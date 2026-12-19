@@ -490,7 +490,7 @@ the pages are read today.
 | What a `Zone.partitions` entry holds | Whether the patch can be shown by name |
 | The cost of the damage-done-by-target stream | The quota of a provisioned night (§7.2) |
 | How a live log exposes a pull in progress | The follow loop's handling of the last pull (§7.5) |
-| DuckDB with one writer and readers in other processes | The follow loop's locking (§7.5) |
+| DuckDB with one writer and readers in other processes | The follow loop's locking (§7.5). Measured 2026-12-19, DuckDB 2.0.1 on Windows 10: another process cannot open the file while a writer holds it, even read-only, and can once it is closed (tests/lab/test_store.py). |
 
 Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
 

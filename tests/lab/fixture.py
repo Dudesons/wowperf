@@ -25,13 +25,29 @@ CAST_ROWS: list[dict[str, Any]] = [
     }
 ]
 
+# The three kinds of row the live stream mixes (wcl-api, "Positions, and what the
+# resource flag adds"): a `resourceActor: 2` row positions its victim; a
+# `resourceActor: 1` row carries a position and health never shown to be the
+# victim's, placed here where neither player stood; a row with no `resourceActor`
+# carries neither.
 HIT_ROWS: list[dict[str, Any]] = [
     {
         "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
         "amount": 500, "unmitigatedAmount": 650, "absorbed": 150, "hitType": 1,
         "isAoE": False, "buffs": "391395.", "timestamp": 3_000, "resourceActor": 2,
         "hitPoints": 690_000, "maxHitPoints": 1_000_000, "x": 12_100, "y": 34_050,
-    }
+    },
+    {
+        "type": "damage", "sourceID": 701, "targetID": 12, "abilityGameID": 900,
+        "amount": 800, "unmitigatedAmount": 800, "absorbed": 0, "hitType": 1,
+        "isAoE": False, "timestamp": 3_200, "resourceActor": 1,
+        "hitPoints": 40_000_000, "maxHitPoints": 50_000_000, "x": 20_000, "y": 20_000,
+    },
+    {
+        "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
+        "amount": 300, "unmitigatedAmount": 300, "absorbed": 0, "hitType": 1,
+        "isAoE": False, "timestamp": 3_400,
+    },
 ]
 
 
