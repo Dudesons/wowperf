@@ -32,10 +32,11 @@ CAST_ROWS: list[dict[str, Any]] = [
 # carries neither.
 HIT_ROWS: list[dict[str, Any]] = [
     {
-        "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
-        "amount": 500, "unmitigatedAmount": 650, "absorbed": 150, "hitType": 1,
-        "isAoE": False, "buffs": "391395.", "timestamp": 3_000, "resourceActor": 2,
-        "hitPoints": 690_000, "maxHitPoints": 1_000_000, "x": 12_100, "y": 34_050,
+        "type": "damage", "sourceID": 701, "sourceInstance": 2, "targetID": 11,
+        "abilityGameID": 900, "amount": 500, "unmitigatedAmount": 650, "absorbed": 150,
+        "mitigated": 120, "hitType": 1, "isAoE": False, "buffs": "391395.",
+        "timestamp": 3_000, "resourceActor": 2, "hitPoints": 690_000,
+        "maxHitPoints": 1_000_000, "x": 12_100, "y": 34_050,
     },
     {
         "type": "damage", "sourceID": 701, "targetID": 12, "abilityGameID": 900,
@@ -45,10 +46,45 @@ HIT_ROWS: list[dict[str, Any]] = [
     },
     {
         "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
-        "amount": 300, "unmitigatedAmount": 300, "absorbed": 0, "hitType": 1,
-        "isAoE": False, "timestamp": 3_400,
+        "amount": 300, "unmitigatedAmount": 300, "absorbed": 0, "overkill": 25,
+        "hitType": 1, "tick": True, "isAoE": False, "timestamp": 3_400,
     },
 ]
+
+# Where the core's raid fixture leaves a field the lab stores unset, the lab answers
+# its own rows, so that a misspelt key cannot read as an absent one. The core's
+# tests never see these: `raid_payload` serves them unchanged.
+DEATH_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "death", "sourceID": -1, "targetID": 11, "timestamp": 5_000,
+        "killerID": 701, "killerInstance": 2, "killingAbilityGameID": 900,
+    }
+]
+
+HEALING_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "heal", "abilityGameID": 774, "sourceID": 12, "targetID": 11,
+        "amount": 4200, "timestamp": 4_500,
+    },
+    {
+        "type": "absorbed", "abilityGameID": 1_100, "sourceID": 11, "targetID": 11,
+        "amount": 1_800, "extraAbilityGameID": 900, "attackerID": 701, "timestamp": 4_700,
+    },
+]
+
+RESURRECT_ROWS: list[dict[str, Any]] = [
+    {"type": "resurrect", "abilityGameID": 1_200, "sourceID": 12, "targetID": 11,
+     "timestamp": 6_000}
+]
+
+
+def _fights(variables: dict[str, Any]) -> dict[str, Any]:
+    """The core's fight list, with the kill's boss percentage and last phase given."""
+    payload = raid_payload("Fights", variables)
+    for fight in payload["reportData"]["report"]["fights"]:
+        if fight["id"] == 22:
+            fight.update({"bossPercentage": 0.0, "lastPhase": 2})
+    return payload
 
 
 def _aura_table(actor_id: int) -> dict[str, Any]:
@@ -87,8 +123,16 @@ class LabApi:
             return {"reportData": {"report": None}}
         if name == "RateLimit":
             return {}
+        if name == "Fights":
+            return _fights(variables)
         if name == "Casts":
             return raid_events(CAST_ROWS)
+        if name == "Deaths":
+            return raid_events(DEATH_ROWS)
+        if name == "Healing":
+            return raid_events(HEALING_ROWS)
+        if name == "Resurrects":
+            return raid_events(RESURRECT_ROWS)
         if name == "DamageTakenPositions":
             return raid_events(HIT_ROWS)
         if name == "AuraTable":

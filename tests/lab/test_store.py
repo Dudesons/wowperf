@@ -9,7 +9,7 @@ import pytest
 
 from tests.lab.fixture import CODE, provisioned
 from wowperf.lab.raw_store import NotInRawStore, RawStore
-from wowperf.lab.store import TABLES, connect, load_report
+from wowperf.lab.store import TABLES, StoreError, connect, load_into, load_report
 
 LOCK_PROBE = (
     "import sys\n"
@@ -79,12 +79,16 @@ def test_a_pull_is_one_fight_row_with_its_outcome_and_where_its_partition_came_f
 ) -> None:
     rows = loaded_rows(
         tmp_path,
-        "SELECT fight_id, side, encounter_id, boss_name, kill, size, start_ms, end_ms, "
+        "SELECT fight_id, side, encounter_id, boss_name, difficulty, kill, size, "
+        "fight_percentage, boss_percentage, last_phase, start_ms, end_ms, "
         "report_start_ms, wcl_partition, partition_source FROM fights",
     )
 
     assert rows == [
-        (22, "ours", 3421, "The Twin Fangs", True, 20, 1_000, 375_000, 0, 1, "report rankings")
+        (
+            22, "ours", 3421, "The Twin Fangs", 4, True, 20, 0.01, 0.0, 2, 1_000, 375_000,
+            0, 1, "report rankings",
+        )
     ]
 
 
@@ -118,11 +122,23 @@ def test_players_carry_the_server_that_keys_them_across_reports(tmp_path: Path) 
 def test_casts_keep_the_position_and_health_that_ingestion_drops(tmp_path: Path) -> None:
     rows = loaded_rows(
         tmp_path,
-        "SELECT seq, ts, event_type, source_id, ability_id, hit_points, max_hit_points, "
-        "resource_actor, x, y FROM casts",
+        "SELECT seq, ts, event_type, source_id, target_id, target_instance, ability_id, "
+        "hit_points, max_hit_points, resource_actor, x, y FROM casts",
     )
 
-    assert rows == [(0, 2_000, "cast", 11, 900, 700_000, 1_000_000, 1, 12_000, 34_000)]
+    assert rows == [
+        (0, 2_000, "cast", 11, -1, 0, 900, 700_000, 1_000_000, 1, 12_000, 34_000)
+    ]
+
+
+def test_an_absent_instance_is_the_first_copy(tmp_path: Path) -> None:
+    """The log leaves an instance out when it is the first copy (wcl-api, "Event
+    streams `ingest.py` reads"), and the core reads it as 0; a NULL here would drop
+    the row from every join on (actor, instance). The fixture's cast names no target
+    instance."""
+    rows = loaded_rows(tmp_path, "SELECT target_instance FROM casts")
+
+    assert rows == [(0,)]
 
 
 def test_damage_taken_comes_from_the_stream_that_carries_positions(tmp_path: Path) -> None:
@@ -130,16 +146,35 @@ def test_damage_taken_comes_from_the_stream_that_carries_positions(tmp_path: Pat
     `resourceActor`: what a row's position locates is the positions view's call."""
     rows = loaded_rows(
         tmp_path,
-        "SELECT ts, source_id, target_id, ability_id, amount, unmitigated_amount, absorbed, "
-        "hit_type, is_aoe, buffs, resource_actor, hit_points, x, y FROM damage_taken "
-        "ORDER BY seq",
+        "SELECT ts, source_id, source_instance, target_id, ability_id, amount, "
+        "unmitigated_amount, absorbed, mitigated, overkill, hit_type, tick, is_aoe, buffs, "
+        "resource_actor, hit_points, max_hit_points, x, y FROM damage_taken ORDER BY seq",
     )
 
     assert rows == [
-        (3_000, 701, 11, 900, 500, 650, 150, 1, False, "391395.", 2, 690_000, 12_100, 34_050),
-        (3_200, 701, 12, 900, 800, 800, 0, 1, False, None, 1, 40_000_000, 20_000, 20_000),
-        (3_400, 701, 11, 900, 300, 300, 0, 1, False, None, None, None, None, None),
+        (
+            3_000, 701, 2, 11, 900, 500, 650, 150, 120, None, 1, None, False, "391395.",
+            2, 690_000, 1_000_000, 12_100, 34_050,
+        ),
+        (
+            3_200, 701, 0, 12, 900, 800, 800, 0, None, None, 1, None, False, None,
+            1, 40_000_000, 50_000_000, 20_000, 20_000,
+        ),
+        (
+            3_400, 701, 0, 11, 900, 300, 300, 0, None, 25, 1, True, False, None,
+            None, None, None, None, None,
+        ),
     ]
+
+
+def test_an_enemy_cast_keeps_its_caster_and_which_copy_cast_it(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT ts, event_type, source_id, source_instance, target_id, ability_id "
+        "FROM enemy_casts",
+    )
+
+    assert rows == [(2_500, "cast", 701, 0, None, 950)]
 
 
 def test_positions_come_from_casts_and_from_hits_taken(tmp_path: Path) -> None:
@@ -171,30 +206,47 @@ def test_every_other_stream_lands_in_its_own_table(tmp_path: Path) -> None:
         "(SELECT count(*) FROM resurrections)",
     )
 
-    assert rows == [(1, 1, 1, 1, 0)]
+    assert rows == [(1, 1, 1, 2, 1)]
 
 
-def test_a_death_keeps_who_died(tmp_path: Path) -> None:
-    rows = loaded_rows(tmp_path, "SELECT ts, target_id FROM deaths")
+def test_a_death_keeps_who_died_and_what_killed_them(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT ts, target_id, killer_id, killer_instance, killing_ability_id FROM deaths",
+    )
 
-    assert rows == [(5_000, 11)]
+    assert rows == [(5_000, 11, 701, 2, 900)]
 
 
 def test_an_interrupt_keeps_the_kick_and_the_spell_it_stopped(tmp_path: Path) -> None:
     rows = loaded_rows(
         tmp_path,
-        "SELECT source_id, target_id, ability_id, interrupted_ability_id FROM interrupts",
+        "SELECT event_type, source_id, target_id, target_instance, ability_id, "
+        "interrupted_ability_id FROM interrupts",
     )
 
-    assert rows == [(11, 701, 300, 950)]
+    assert rows == [("interrupt", 11, 701, 0, 300, 950)]
 
 
 def test_a_heal_keeps_its_healer_and_its_target(tmp_path: Path) -> None:
     rows = loaded_rows(
-        tmp_path, "SELECT event_type, source_id, target_id, ability_id, amount FROM healing"
+        tmp_path,
+        "SELECT event_type, source_id, target_id, ability_id, amount, soaked_ability_id, "
+        "attacker_id FROM healing ORDER BY seq",
     )
 
-    assert rows == [("heal", 12, 11, 774, 4_200)]
+    assert rows == [
+        ("heal", 12, 11, 774, 4_200, None, None),
+        ("absorbed", 11, 11, 1_100, 1_800, 900, 701),
+    ]
+
+
+def test_a_resurrection_keeps_who_was_brought_back_and_by_whom(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path, "SELECT ts, source_id, target_id, ability_id FROM resurrections"
+    )
+
+    assert rows == [(6_000, 12, 11, 1_200)]
 
 
 def test_abilities_are_loaded_once_per_report(tmp_path: Path) -> None:
@@ -219,9 +271,12 @@ def test_loading_twice_replaces_a_pull_rather_than_doubling_it(tmp_path: Path) -
     assert counts == [(1, 1, 1)]
 
 
-def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path) -> None:
+@pytest.mark.parametrize("stream", ["Interrupts", "DamageTakenPositions", "AuraTable"])
+def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream: str) -> None:
+    """The core's assembly finds a missing core stream; the lab's two own streams,
+    the flagged damage taken and the aura tables, only the loader can miss."""
     store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    (tmp_path / "raw" / "ours" / CODE / "30" / "Interrupts.json").unlink()
+    (tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json").unlink()
     con = connect(tmp_path / "lab.duckdb")
     try:
         summary = load_report(con, store, "ours", CODE)
@@ -231,8 +286,63 @@ def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path) -> Non
 
     assert summary.loaded == (22,)
     assert [fight_id for fight_id, _ in summary.incomplete] == [30]
-    assert "Interrupts" in summary.incomplete[0][1]
+    assert stream in summary.incomplete[0][1]
     assert fights == [(22,)]
+
+
+def test_a_table_whose_columns_sit_in_another_order_gets_each_value_in_its_own(
+    tmp_path: Path,
+) -> None:
+    """A database made under an earlier schema keeps its tables as they were made:
+    `CREATE TABLE IF NOT EXISTS` leaves an existing table alone."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP TABLE abilities")
+    con.execute(
+        "CREATE TABLE abilities (report_code VARCHAR, ability_id BIGINT, icon VARCHAR, "
+        "name VARCHAR)"
+    )
+    con.close()
+
+    rows = loaded_rows(tmp_path, "SELECT ability_id, name, icon FROM abilities")
+
+    assert rows == [(900, "Venom Bolt", "spell_x.jpg")]
+
+
+def test_a_load_the_database_refuses_is_a_store_error(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP TABLE fights")
+    con.execute("CREATE TABLE fights (report_code VARCHAR)")
+    con.close()
+
+    with pytest.raises(StoreError, match=f"Loading report {CODE} into"):
+        load_into(database, provisioned(tmp_path / "raw"), "ours", CODE)
+
+
+def test_a_database_that_cannot_be_opened_is_a_store_error(tmp_path: Path) -> None:
+    with pytest.raises(StoreError, match="could not be opened"):
+        load_into(tmp_path, RawStore(tmp_path / "raw"), "ours", CODE)
+
+
+def test_a_connect_that_fails_lets_go_of_the_file(tmp_path: Path) -> None:
+    """While the error is still in hand, another process can open the file: the
+    connection that could not set the schema up was closed, not left holding it."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP VIEW positions")
+    con.execute("CREATE TABLE positions (actor_id INTEGER)")
+    con.close()
+
+    with pytest.raises(StoreError, match="could not be opened") as refused:
+        load_into(database, RawStore(tmp_path / "raw"), "ours", CODE)
+    probe = subprocess.run(
+        [sys.executable, "-c", LOCK_PROBE, str(database)],
+        capture_output=True, timeout=120, check=False,
+    )
+
+    assert probe.returncode == 0
+    assert "positions" in str(refused.value)
 
 
 def test_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:

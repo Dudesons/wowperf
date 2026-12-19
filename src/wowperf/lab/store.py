@@ -122,6 +122,9 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("target_id", "INTEGER"),
         ("ability_id", "BIGINT"),
     ),
+    # Not a pull's healing. Only what landed on a dying player in the run-up to each
+    # of their deaths: the core fetches the stream scoped to that player, over the
+    # windows `healing_windows` cuts. A pull without deaths has no rows here.
     "healing": (
         *EVENT_KEY,
         ("event_type", "VARCHAR"),
@@ -169,12 +172,16 @@ class LoadSummary(NamedTuple):
     incomplete: tuple[tuple[int, str], ...]
 
 
+# The log leaves an instance out when it is the first copy, and the core reads a
+# missing one as 0 (`.claude/skills/wcl-api/SKILL.md`, "Event streams `ingest.py`
+# reads"). Stored as 0, so that a join on (actor, instance) finds the first copy.
+# Every other absent field stays NULL: absent is not zero.
 def _cast_row(event: Row) -> Row:
     return {
         "event_type": event.get("type"),
         "source_id": event.get("sourceID"),
         "target_id": event.get("targetID"),
-        "target_instance": event.get("targetInstance"),
+        "target_instance": event.get("targetInstance") or 0,
         "ability_id": event.get("abilityGameID"),
         "hit_points": event.get("hitPoints"),
         "max_hit_points": event.get("maxHitPoints"),
@@ -188,7 +195,7 @@ def _enemy_cast_row(event: Row) -> Row:
     return {
         "event_type": event.get("type"),
         "source_id": event.get("sourceID"),
-        "source_instance": event.get("sourceInstance"),
+        "source_instance": event.get("sourceInstance") or 0,
         "target_id": event.get("targetID"),
         "ability_id": event.get("abilityGameID"),
     }
@@ -198,7 +205,7 @@ def _death_row(event: Row) -> Row:
     return {
         "target_id": event.get("targetID"),
         "killer_id": event.get("killerID"),
-        "killer_instance": event.get("killerInstance"),
+        "killer_instance": event.get("killerInstance") or 0,
         "killing_ability_id": event.get("killingAbilityGameID"),
     }
 
@@ -206,7 +213,7 @@ def _death_row(event: Row) -> Row:
 def _damage_row(event: Row) -> Row:
     return {
         "source_id": event.get("sourceID"),
-        "source_instance": event.get("sourceInstance"),
+        "source_instance": event.get("sourceInstance") or 0,
         "target_id": event.get("targetID"),
         "ability_id": event.get("abilityGameID"),
         "amount": event.get("amount"),
@@ -231,7 +238,7 @@ def _interrupt_row(event: Row) -> Row:
         "event_type": event.get("type"),
         "source_id": event.get("sourceID"),
         "target_id": event.get("targetID"),
-        "target_instance": event.get("targetInstance"),
+        "target_instance": event.get("targetInstance") or 0,
         "ability_id": event.get("abilityGameID"),
         "interrupted_ability_id": event.get("extraAbilityGameID"),
     }
@@ -275,10 +282,16 @@ def connect(path: Path) -> duckdb.DuckDBPyConnection:
     """Open the lab database, creating its tables and views where they are missing."""
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
-    for table, columns in TABLES.items():
-        declared = ", ".join(f"{name} {kind}" for name, kind in columns)
-        con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
-    con.execute(POSITIONS_VIEW)
+    try:
+        for table, columns in TABLES.items():
+            declared = ", ".join(f"{name} {kind}" for name, kind in columns)
+            con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
+        con.execute(POSITIONS_VIEW)
+    except BaseException:
+        # An open connection holds the file's lock: one left behind by a failed
+        # setup would lock every other process out for as long as it lived.
+        con.close()
+        raise
     return con
 
 
@@ -292,11 +305,16 @@ def _insert(con: duckdb.DuckDBPyConnection, table: str, rows: list[Row]) -> None
     with tempfile.TemporaryDirectory() as directory:
         staging = Path(directory) / f"{table}.ndjson"
         with staging.open("w", encoding="utf-8") as stream:
+            # Every column read by name, so that a mapper which forgets one fails
+            # here rather than storing NULL for it.
             for row in rows:
-                stream.write(json.dumps({name: row.get(name) for name, _ in columns}) + "\n")
+                stream.write(json.dumps({name: row[name] for name, _ in columns}) + "\n")
         source = staging.as_posix().replace("'", "''")
+        # Named on both sides, so that a table made in another column order, as
+        # one made under an earlier schema may be, still receives each value in
+        # its own column rather than by position.
         con.execute(
-            f"INSERT INTO {table} SELECT {names} FROM read_json('{source}', "
+            f"INSERT INTO {table} ({names}) SELECT {names} FROM read_json('{source}', "
             f"format = 'newline_delimited', columns = {{{struct}}})"
         )
 
