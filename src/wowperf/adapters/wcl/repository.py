@@ -113,11 +113,14 @@ def healing_windows(deaths: Sequence[Death]) -> list[tuple[int, int, int]]:
 def healing_variables(
     report_code: str, fight_id: int, deaths: Sequence[Death]
 ) -> list[dict[str, Any]]:
-    """The variables of each healing request one boss fight's deaths call for.
+    """The variables of each healing request one fight's deaths call for.
 
     One request per window `healing_windows` cuts, scoped to the dying player,
     with the bounds as floats, as the query declares them. The raid lab replays
-    these same requests from its raw store, so both build them here.
+    these same requests from its raw store, so both build them here. So do a
+    night's deep pulls and a Mythic+ key: the disk cache keys on these
+    variables, and one window built two ways would be cached, and paid for,
+    twice.
     """
     return [
         {
@@ -919,14 +922,7 @@ class WclRunRepository:
         # player, exactly as `load_encounter` fetches it.
         healing: list[HealingEvent] = []
         if deep:
-            for actor_id, start, end in healing_windows(deaths):
-                scoped = {
-                    "code": attempt.report_code,
-                    "fightId": attempt.fight_id,
-                    "actorId": actor_id,
-                    "startTime": float(start),
-                    "endTime": float(end),
-                }
+            for scoped in healing_variables(attempt.report_code, attempt.fight_id, deaths):
                 healing.extend(
                     build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
                 )
@@ -1139,14 +1135,7 @@ class WclRunRepository:
         # `type = 'resurrect'` costs one point for the whole fight rather than
         # one point per death.
         healing: list[HealingEvent] = []
-        for actor_id, start, end in healing_windows(deaths):
-            scoped = {
-                "code": report_code,
-                "fightId": run.fight_id,
-                "actorId": actor_id,
-                "startTime": float(start),
-                "endTime": float(end),
-            }
+        for scoped in healing_variables(report_code, run.fight_id, deaths):
             healing.extend(
                 build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
             )
