@@ -1,7 +1,9 @@
 # A raid lab: whole nights in a local database, the recurring questions as tested commands
 
 **Status:** approved design, brainstormed 2026-12-19 section by section with the repository owner.
-Nothing is built. Each slice in §11 gets its own implementation plan before any code.
+Slice 1 is built, by `docs/plans/2026-12-19-raid-lab-foundations-plan.md`. Where it did otherwise
+than this design, an amendment note says so in place and points to that plan's "Deviations from the
+design". Each later slice in §11 gets its own implementation plan before any code.
 **Component:** `wowperf lab` (provisional name), a separate component inside this repository. The
 core — `analyze`, `raid`, `progression`, `night`, `character` — keeps its invariants unchanged.
 
@@ -151,6 +153,11 @@ The data never enters git: the database and the raw store live in a git-ignored 
 - **Two things the core can take up later.** The death kinds of §5.2 are written in the domain,
   where the core's death cards could use them. The import test protects the whole repository.
 
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 1): one core module imports `lab`. `src/wowperf/cli.py`, the
+> composition root, registers the `lab` commands; `tests/test_boundaries.py` exempts it alone, and
+> `CLAUDE.md` names it.
+
 ## 5. Analyses: Python judges one pull, SQL aggregates
 
 ### 5.1 The rule
@@ -202,6 +209,14 @@ does not, and the page says so.
 
 A report-level stream, such as fights, actors, abilities or player details, sits under the report.
 
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 2): a file holds no cost. A query's cost is known only when the
+> next quota reading arrives, so `lab provision` prints its cost by operation instead, as every
+> command does. A file holds its query text once, then each response with its variables and fetch
+> time. Of the report-level streams, slice 1 stores fights and abilities only: the players' actors
+> arrive inside the fight list, and player details, which the raid assembly does not ask for, carry
+> a `fightId`, so they would sit under the pull.
+
 The core's hash-addressed `DiskCache` is not reused for this, for two reasons:
 - a change to a query's text orphans every response stored under the old hash;
 - a purge by guild or by boss would have to open every file.
@@ -223,6 +238,14 @@ Timestamps are stored in milliseconds and rounded only for display (§10 shows w
 | `findings` | The core's findings per pull: id, confidence, subject, title, evidence, figures. |
 
 The schema is declared, never inferred. During the spike, inference typed some ids as `HUGEINT`.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", items 6 to 8): slice 1's schema holds what slice 1 loads. The rest
+> of this table arrives with the slice whose views read it, as item 7 lists; `fights.side` already
+> says ours or others. An `abilities` table, names and icons per report, is added. A fight's
+> partition is stored only when the report's own rankings row gives it (§6.4). `positions` is a view
+> over the casts and damage-taken tables, and `healing` holds only what landed on each dying player
+> in the run-up to their death, as the core fetches it (`src/wowperf/lab/store.py`).
 
 ### 6.3 Positions
 
@@ -260,6 +283,12 @@ Partition and kill duration are shown beside them, not used to filter. The core'
 `data/season.toml` hard-codes `partition = 1`, which was stale by 2026-12-19; `lab` reads partition
 from the data instead.
 
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 8): the data gives a partition on a kill only, in the report's
+> own rankings row. On a wipe there is no such row and the core falls back to `data/season.toml`,
+> so the lab stores NULL there rather than that stale value. `fights.partition_source` says which
+> source the core used.
+
 ### 6.5 Placement views
 
 The views are generic; every boss-specific geometry lives in the zones data file. They answer:
@@ -296,14 +325,26 @@ Not yet measured, and measured in slice 1:
 - what the resource flag adds to the damage-taken stream;
 - what the damage-done-by-target stream costs.
 
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", items 3 and 7): slice 1 fetches for our nights the streams the
+> core's encounter assembly asks for, the plain damage-taken stream among them, then the
+> damage-taken stream with the resource flag and one aura table per player per pull. The streams
+> §6.2 defers arrive with their slices.
+
 ### 7.3 Budget
 
 - **Every query already reports its own cost** (`with_rate_limit`).
-- **A reserve.** Provisioning stops above the hour's budget less a reserve, then waits out
-  `pointsResetIn`. The reserve defaults to 20 % of the hour, 720 points, and is configurable. It
-  keeps commands run by hand possible while provisioning runs.
+- **A reserve.** Provisioning stops once the hour's spend reaches the hour's budget less a reserve,
+  then waits out `pointsResetIn`. The reserve defaults to 20 % of the hour, 720 points, and is
+  configurable. It keeps commands run by hand possible while provisioning runs.
 - **A 429 waits, it does not crash.** `RateLimitExceeded` from `WclClient` puts provisioning to
   sleep until the reset. No real 429 has been seen yet; the first one is recorded in `wcl-api`.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 5): the reserve is read before each pull, so a pull begun
+> under it may end past it. A 429 that outlasts the client's own two waits makes the pull wait for
+> the reset once and ask again for what is still missing. Refused a second time, the command stops,
+> keeping every pull already on disk and what the refused pull had fetched (§7.4).
 
 ### 7.4 Resumption
 
@@ -312,6 +353,15 @@ Not yet measured, and measured in slice 1:
 - A re-run skips every stream already on disk.
 - Ingestion replaces a pull's rows rather than adding to them. A pull ingested twice stays one
   pull.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 4, as the fix to slice 1's final review changed it): what a
+> pull fetches is written once the pull has arrived, or, when the pull fails partway, as far as it
+> got. Each file is still written atomically, but a stream can be on disk in part. Resumption is
+> per request, not per stream: a re-run answers every request whose response is on disk under its
+> exact query text and variables, and fetches only the rest. The loader replays the same requests,
+> so a pull with any of them unanswered is named incomplete and none of it is loaded. Item 4's last
+> sentence, that a pull cut off midway is fetched again, no longer holds.
 
 ### 7.5 Follow loop
 
@@ -406,6 +456,10 @@ the call, so slice 2 re-reads it with the cut of §5.2.
 - DuckDB is imported under `lab` only.
 - The domain never imports the adapters.
 - No name from a reference reaches a page.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 1): the core never imports `lab` except in
+> `src/wowperf/cli.py`, the composition root (§4.3).
 
 ### 9.4 `CLAUDE.md`, invariant by invariant
 
