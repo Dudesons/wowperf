@@ -62,6 +62,32 @@ def test_an_hour_rollover_drops_the_pair_rather_than_recording_a_negative_cost()
     assert ledger.costs() == [QueryCost(operation="Affixes", points=1.00)]
 
 
+def test_each_fall_of_the_hourly_counter_is_counted_as_a_reset() -> None:
+    """Each reset leaves one query unpriced, so a total of the costs must say how
+    many it lacks. A run crosses one by running through the hour, or by waiting
+    the budget out, and a long run can cross several."""
+    ledger = CostLedger()
+    assert ledger.resets() == 0
+
+    ledger.record("Fights", 3590.00)
+    ledger.record("Affixes", 1.00)
+    ledger.record("Casts", 3.00)
+    assert ledger.resets() == 1
+
+    ledger.record("Casts", 0.50)
+    ledger.record("RateLimit", 2.00)
+    assert ledger.resets() == 2
+
+
+def test_float_noise_is_not_counted_as_a_reset() -> None:
+    """The same tolerance as for pricing: a free query reading back a hair low."""
+    ledger = CostLedger()
+    ledger.record("Free", 0.1 + 0.2)
+    ledger.record("Next", 0.3)
+
+    assert ledger.resets() == 0
+
+
 def test_the_trailing_operation_is_named_as_the_one_still_unpriced() -> None:
     """So a report can say what its total leaves out instead of assuming."""
     ledger = CostLedger()
