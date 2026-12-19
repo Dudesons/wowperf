@@ -178,6 +178,41 @@ def test_a_report_with_no_boss_fight_says_so(tmp_path: Path) -> None:
         repository.load_progression("abc123", None, None)
 
 
+def a_keystone(fight_id: int) -> dict[str, Any]:
+    """A Mythic+ run as a report lists it: the dungeon's own encounterID and a keystone level."""
+    return {**a_fight(fight_id, 12660, 10, 0.0, 1800.0), "keystoneLevel": 16}
+
+
+def test_a_report_holding_only_a_keystone_run_has_no_boss_fight(tmp_path: Path) -> None:
+    """A key carries its dungeon's encounterID, so that id alone would read it as a boss.
+
+    Read that way, the whole run would come back as one long attempt at a boss
+    nobody fought, and the page would never say it was a key.
+    """
+    one_key: dict[str, Any] = json.loads(json.dumps(NIGHT))
+    one_key["reportData"]["report"]["fights"] = [a_keystone(4)]
+    repository, _ = a_repository_counting_calls(tmp_path, one_key)
+
+    with pytest.raises(ValueError, match="no boss fight"):
+        repository.load_progression("abc123", None, None)
+
+
+def test_a_keystone_run_beside_one_boss_is_not_a_second_boss(tmp_path: Path) -> None:
+    """One boss and one key need no `--boss`: the key is not a candidate at all."""
+    boss_and_key: dict[str, Any] = json.loads(json.dumps(NIGHT))
+    fights = boss_and_key["reportData"]["report"]["fights"]
+    boss_and_key["reportData"]["report"]["fights"] = [a_keystone(4)] + [
+        f for f in fights if f["encounterID"] == 3492 and f["difficulty"] == 5
+    ]
+    repository, _ = a_repository_counting_calls(tmp_path, boss_and_key)
+
+    progression = repository.load_progression("abc123", None, None)
+
+    assert progression.encounter_id == 3492
+    seen = [a.fight_id for a in progression.attempts + progression.discarded]
+    assert 4 not in seen
+
+
 def test_an_explicit_boss_with_no_difficulty_takes_its_first_fights_difficulty(
     tmp_path: Path,
 ) -> None:

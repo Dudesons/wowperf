@@ -10,9 +10,10 @@ import pytest
 
 from tests.adapters.wcl.test_load_progression_attempts import _UncachedDiskCache
 from tests.adapters.wcl.test_repository import operation_name
-from wowperf.adapters.cache.disk import DiskCache
+from wowperf.adapters.cache.disk import DiskCache, cache_key
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import RateLimitExceeded, WclClient
+from wowperf.adapters.wcl.queries import HEALING_QUERY
 from wowperf.adapters.wcl.repository import WclRunRepository
 
 
@@ -195,6 +196,24 @@ def test_a_report_with_no_boss_fight_is_an_empty_night_not_an_error(tmp_path: Pa
 
     assert repository.load_night("abc123", None).bosses == ()
     assert repository.load_night("abc123", 5).bosses == ()
+
+
+def test_a_keystone_run_in_the_report_is_not_one_of_the_night_s_bosses(
+    tmp_path: Path,
+) -> None:
+    """A key carries its dungeon's encounterID, so that id alone would read it as a boss.
+
+    The night would then draw the dungeon as a fourth boss, fought once for
+    half an hour, and never say it was a key.
+    """
+    with_a_key: dict[str, Any] = json.loads(json.dumps(THREE_BOSS_NIGHT))
+    keystone = {**a_fight(4, 12660, 10, 0.0, 1800.0), "keystoneLevel": 16}
+    with_a_key["reportData"]["report"]["fights"].insert(0, keystone)
+    repository, _ = a_repository_counting_calls(tmp_path, with_a_key)
+
+    night = repository.load_night("abc123", None)
+
+    assert [boss.encounter_id for boss in night.bosses] == [3492, 3429, 3388]
 
 
 # --- Deepening the attempts -------------------------------------------------
@@ -526,6 +545,30 @@ def test_only_the_fight_named_deep_reaches_the_deep_tier(tmp_path: Path) -> None
     # deepened, not substituted for the night.
     for stream in (*BASE_TIER, *CARD_TIER):
         assert _fights_for(calls, stream) == set(QUALIFYING), f"{stream} covers every pull"
+
+
+def test_a_deep_pull_s_healing_window_is_cached_under_its_settled_key(tmp_path: Path) -> None:
+    """The one window fight 29's death calls for, under exactly these variables.
+
+    The disk cache keys on the canonical variables, where `5000.0` and `5000`
+    are two different keys, so a bound sent as an int, or a field renamed or
+    added, would miss every healing window already cached and spend the quota
+    on each one again. The window ends at the death and opens one run-up
+    before it.
+    """
+    repository, _ = a_repository_recording_calls(tmp_path)
+    night = repository.load_night("abc123", None)
+
+    repository.load_night_attempts(night, deep_fights=frozenset({29}), death_cards=True)
+
+    settled = cache_key(
+        HEALING_QUERY,
+        {"code": "abc123", "fightId": 29, "actorId": 11,
+         "startTime": 5000.0 - 10_000, "endTime": 5000.0},
+    )
+    miss = {"miss": "the repository did not cache this window"}
+    healing_payload, _ = repository.cache.get_or_fetch(settled, lambda: miss)
+    assert healing_payload != miss
 
 
 def test_a_fight_named_deep_reaches_the_card_rung_under_no_death_cards(tmp_path: Path) -> None:

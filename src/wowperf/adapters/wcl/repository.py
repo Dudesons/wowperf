@@ -12,6 +12,7 @@ from wowperf.adapters.wcl.client import RateLimit, RateLimitExceeded, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import (
     IngestError,
+    boss_fights,
     build_casts,
     build_damage_done,
     build_damage_taken,
@@ -112,11 +113,14 @@ def healing_windows(deaths: Sequence[Death]) -> list[tuple[int, int, int]]:
 def healing_variables(
     report_code: str, fight_id: int, deaths: Sequence[Death]
 ) -> list[dict[str, Any]]:
-    """The variables of each healing request one boss fight's deaths call for.
+    """The variables of each healing request one fight's deaths call for.
 
     One request per window `healing_windows` cuts, scoped to the dying player,
     with the bounds as floats, as the query declares them. The raid lab replays
-    these same requests from its raw store, so both build them here.
+    these same requests from its raw store, so both build them here. So do a
+    night's deep pulls and a Mythic+ key: the disk cache keys on these
+    variables, and one window built two ways would be cached, and paid for,
+    twice.
     """
     return [
         {
@@ -561,15 +565,15 @@ class WclRunRepository:
         and is carried only because `Encounter` requires one.
         """
         report = self._report(report_code)
-        boss_fights = [f for f in report.get("fights") or () if f.get("encounterID")]
-        if not boss_fights:
+        fights = boss_fights(report.get("fights") or [])
+        if not fights:
             raise ValueError(f"Report {report_code} holds no boss fight")
 
-        encounter_id, difficulty = _pick_boss(boss_fights, encounter_id, difficulty)
+        encounter_id, difficulty = _pick_boss(fights, encounter_id, difficulty)
         partition = load_raid_partition()
         phases, separates_wipes = build_phases(report, encounter_id)
         encounters = [
-            build_encounter(report, fight, partition=partition) for fight in boss_fights
+            build_encounter(report, fight, partition=partition) for fight in fights
         ]
         return build_progression(
             encounters,
@@ -605,12 +609,12 @@ class WclRunRepository:
         with a different cause, than a report with no boss fights at all.
         """
         report = self._report(report_code)
-        boss_fights = [f for f in report.get("fights") or () if f.get("encounterID")]
-        if not boss_fights:
+        fights = boss_fights(report.get("fights") or [])
+        if not fights:
             return Night(report_code=report_code, bosses=())
 
         boss_ids: list[int] = []
-        for fight in boss_fights:
+        for fight in fights:
             boss_id = int(fight["encounterID"])
             if boss_id not in boss_ids:
                 boss_ids.append(boss_id)
@@ -621,11 +625,11 @@ class WclRunRepository:
                 for boss_id in boss_ids
                 if any(
                     fight["encounterID"] == boss_id and int(fight["difficulty"]) == difficulty
-                    for fight in boss_fights
+                    for fight in fights
                 )
             ]
             if not boss_ids:
-                present = sorted({int(fight["difficulty"]) for fight in boss_fights})
+                present = sorted({int(fight["difficulty"]) for fight in fights})
                 named = ", ".join(str(one) for one in present)
                 raise ValueError(
                     f"This report holds no boss fight at difficulty {difficulty}; "
@@ -634,12 +638,12 @@ class WclRunRepository:
 
         partition = load_raid_partition()
         encounters = [
-            build_encounter(report, fight, partition=partition) for fight in boss_fights
+            build_encounter(report, fight, partition=partition) for fight in fights
         ]
 
         bosses: list[Progression] = []
         for boss_id in boss_ids:
-            resolved_id, resolved_difficulty = _pick_boss(boss_fights, boss_id, difficulty)
+            resolved_id, resolved_difficulty = _pick_boss(fights, boss_id, difficulty)
             phases, separates_wipes = build_phases(report, resolved_id)
             bosses.append(
                 build_progression(
@@ -918,14 +922,7 @@ class WclRunRepository:
         # player, exactly as `load_encounter` fetches it.
         healing: list[HealingEvent] = []
         if deep:
-            for actor_id, start, end in healing_windows(deaths):
-                scoped = {
-                    "code": attempt.report_code,
-                    "fightId": attempt.fight_id,
-                    "actorId": actor_id,
-                    "startTime": float(start),
-                    "endTime": float(end),
-                }
+            for scoped in healing_variables(attempt.report_code, attempt.fight_id, deaths):
                 healing.extend(
                     build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
                 )
@@ -1138,14 +1135,7 @@ class WclRunRepository:
         # `type = 'resurrect'` costs one point for the whole fight rather than
         # one point per death.
         healing: list[HealingEvent] = []
-        for actor_id, start, end in healing_windows(deaths):
-            scoped = {
-                "code": report_code,
-                "fightId": run.fight_id,
-                "actorId": actor_id,
-                "startTime": float(start),
-                "endTime": float(end),
-            }
+        for scoped in healing_variables(report_code, run.fight_id, deaths):
             healing.extend(
                 build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
             )
