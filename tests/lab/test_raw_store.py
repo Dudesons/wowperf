@@ -20,6 +20,10 @@ CASTS = (
     "query Casts($code: String!, $fightId: Int!) "
     "{ reportData { report(code: $code) { code } } }"
 )
+DEATHS = (
+    "query Deaths($code: String!, $fightId: Int!) "
+    "{ reportData { report(code: $code) { code } } }"
+)
 FIGHTS = "query Fights($code: String!) { reportData { report(code: $code) { code } } }"
 PULL: dict[str, Any] = {"code": "abc123", "fightId": 22, "startTime": 1000.0, "endTime": 2000.0}
 WHEN = datetime(2026, 12, 19, 20, 0, tzinfo=UTC)
@@ -243,3 +247,38 @@ def test_a_commit_that_fails_to_write_keeps_what_was_fetched_for_the_next_try(
     assert source.commit() == 1
     assert store.lookup("ours", CASTS, PULL) == page(1)
     assert len(network.asked) == 1
+
+
+def test_a_commit_retried_after_a_partial_write_stores_each_response_once(
+    tmp_path: Path,
+) -> None:
+    """The first try writes Casts, then fails on Deaths; the retry writes both again."""
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    source(CASTS, PULL)
+    source(DEATHS, PULL)
+    blocker = store.stream_path("ours", "Deaths", PULL)
+    blocker.mkdir(parents=True)
+    with pytest.raises(OSError):
+        source.commit()
+    assert store.entries("ours", "abc123", 22, "Casts") is not None
+
+    blocker.rmdir()
+    source.commit()
+
+    casts = store.entries("ours", "abc123", 22, "Casts")
+    deaths = store.entries("ours", "abc123", 22, "Deaths")
+    assert casts is not None and deaths is not None
+    assert [stored.payload for stored in casts] == [page(1)]
+    assert [stored.payload for stored in deaths] == [page(2)]
+
+
+def test_saving_a_response_again_replaces_it_rather_than_adding_a_copy(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1), entry(CASTS, {**PULL, "startTime": 1500}, 2)])
+
+    store.save("ours", [entry(CASTS, dict(reversed(list(PULL.items()))), 3)])
+
+    entries = store.entries("ours", "abc123", 22, "Casts")
+    assert entries is not None
+    assert [stored.payload for stored in entries] == [page(2), page(3)]

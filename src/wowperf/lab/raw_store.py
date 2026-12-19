@@ -105,7 +105,11 @@ class RawStore:
         return None
 
     def save(self, side: Side, entries: Sequence[RawEntry]) -> None:
-        """Add responses to their streams, each file rewritten whole and atomically."""
+        """Add responses to their streams, each file rewritten whole and atomically.
+
+        A response to a request the stream already answers replaces the stored
+        one, so that saving the same responses twice stores each of them once.
+        """
         grouped: dict[Path, list[RawEntry]] = {}
         for entry in entries:
             path = self.stream_path(side, _operation(entry.query), entry.variables)
@@ -115,8 +119,12 @@ class RawStore:
             if any(entry.query != query for entry in group):
                 raise ValueError(f"Two query texts were fetched for one stream, {path.name}")
             document = self._read(path)
-            kept = document["responses"] if document and document["query"] == query else []
-            self._write(path, query, [*kept, *(_response(entry) for entry in group)])
+            stored = document["responses"] if document and document["query"] == query else []
+            fresh = {canonical(entry.variables): _response(entry) for entry in group}
+            kept = [
+                response for response in stored if canonical(response["variables"]) not in fresh
+            ]
+            self._write(path, query, [*kept, *fresh.values()])
 
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
@@ -171,8 +179,10 @@ class ReplaySource:
 class RecordingSource:
     """A payload source that answers from the store first and fetches the rest.
 
-    What it fetches is held back until `commit`, so a pull cut off midway leaves
-    nothing half-written on disk: the next run fetches it again.
+    What it fetches is held back until `commit`, which rewrites each stream's
+    file whole and atomically, so no file is ever half-written. A pull can
+    still be partly on disk until it is finished, as when a commit fails after
+    writing some of its streams: the next run fetches only what is missing.
     """
 
     def __init__(
