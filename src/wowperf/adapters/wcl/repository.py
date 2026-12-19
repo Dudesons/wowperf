@@ -109,6 +109,27 @@ def healing_windows(deaths: Sequence[Death]) -> list[tuple[int, int, int]]:
     return windows
 
 
+def healing_variables(
+    report_code: str, fight_id: int, deaths: Sequence[Death]
+) -> list[dict[str, Any]]:
+    """The variables of each healing request one boss fight's deaths call for.
+
+    One request per window `healing_windows` cuts, scoped to the dying player,
+    with the bounds as floats, as the query declares them. The raid lab replays
+    these same requests from its raw store, so both build them here.
+    """
+    return [
+        {
+            "code": report_code,
+            "fightId": fight_id,
+            "actorId": actor_id,
+            "startTime": float(start),
+            "endTime": float(end),
+        }
+        for actor_id, start, end in healing_windows(deaths)
+    ]
+
+
 def _pick_boss(
     fights: list[dict[str, Any]],
     encounter_id: int | None,
@@ -325,14 +346,7 @@ def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -
     # One healing window per stretch of run-ups, scoped to the dying player,
     # exactly as `load` fetches it.
     healing: list[HealingEvent] = []
-    for actor_id, start, end in healing_windows(deaths):
-        scoped = {
-            "code": report_code,
-            "fightId": encounter.fight_id,
-            "actorId": actor_id,
-            "startTime": float(start),
-            "endTime": float(end),
-        }
+    for scoped in healing_variables(report_code, encounter.fight_id, deaths):
         healing.extend(
             build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
         )

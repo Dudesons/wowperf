@@ -1,13 +1,17 @@
 # ABOUTME: Behaviour tests for the lab database: the schema, and a pull loaded from the raw store.
 # ABOUTME: Rows keep positions and raw health; a reload replaces a pull; DuckDB's locking is pinned.
 
+import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from tests.lab.fixture import CODE, provisioned
+from tests.adapters.wcl.test_repository import raid_events
+from tests.lab.fixture import CAST_ROWS, CODE, provisioned
 from wowperf.lab.raw_store import NotInRawStore, RawStore
 from wowperf.lab.store import TABLES, StoreError, connect, load_into, load_report
 
@@ -288,6 +292,82 @@ def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream
     assert [fight_id for fight_id, _ in summary.incomplete] == [30]
     assert stream in summary.incomplete[0][1]
     assert fights == [(22,)]
+
+
+def rewrite(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    """Edit a stored stream file in place, as an older build or a lost response leaves it."""
+    document = json.loads(path.read_text(encoding="utf-8"))
+    change(document)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def positions_under_an_older_text(document: dict[str, Any]) -> None:
+    document["query"] = document["query"].replace("includeResources: true", "")
+
+
+def auras_under_an_older_text(document: dict[str, Any]) -> None:
+    document["query"] = document["query"].replace("onSelf: ", "")
+
+
+def one_player_s_auras_lost(document: dict[str, Any]) -> None:
+    document["responses"] = [
+        response for response in document["responses"] if response["variables"]["actorId"] != 12
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stream", "change"),
+    [
+        ("DamageTakenPositions", positions_under_an_older_text),
+        ("AuraTable", auras_under_an_older_text),
+        ("AuraTable", one_player_s_auras_lost),
+    ],
+    ids=["positions under an older text", "auras under an older text", "one player's auras lost"],
+)
+def test_a_pull_whose_stored_stream_no_longer_answers_its_requests_is_left_out(
+    tmp_path: Path, stream: str, change: Callable[[dict[str, Any]], None]
+) -> None:
+    """A file on disk is not an answer: the pull's requests are replayed exactly, so
+    a stream stored under another query text, or short of one player, names the
+    pull incomplete rather than loading it in part."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    rewrite(tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json", change)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        summary = load_report(con, store, "ours", CODE)
+        fights = con.execute("SELECT DISTINCT fight_id FROM auras ORDER BY 1").fetchall()
+    finally:
+        con.close()
+
+    assert summary.loaded == (22,)
+    assert [fight_id for fight_id, _ in summary.incomplete] == [30]
+    assert stream in summary.incomplete[0][1]
+    assert fights == [(22,)]
+
+
+def test_a_stored_page_from_another_window_is_not_loaded(tmp_path: Path) -> None:
+    """Only the responses to the pull's own requests become rows: a page kept from a
+    window the fight list no longer gives is not one of them."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22,))
+
+    def add_a_page_from_another_window(document: dict[str, Any]) -> None:
+        stored = document["responses"][0]
+        other = {
+            **stored,
+            "variables": {**stored["variables"], "endTime": stored["variables"]["endTime"] + 1},
+            "payload": raid_events([{**CAST_ROWS[0], "timestamp": 9_000}]),
+        }
+        document["responses"].append(other)
+
+    rewrite(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json", add_a_page_from_another_window)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute("SELECT ts FROM casts").fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(2_000,)]
 
 
 def test_a_table_whose_columns_sit_in_another_order_gets_each_value_in_its_own(

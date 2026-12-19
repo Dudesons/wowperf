@@ -18,15 +18,23 @@ from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
     AURA_TABLE_QUERY,
+    CASTS_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
+    DEATHS_QUERY,
+    ENEMY_CASTS_QUERY,
     FIGHTS_QUERY,
+    HEALING_QUERY,
+    INTERRUPTS_QUERY,
+    RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import (
     assemble_encounter,
     event_variables,
+    healing_variables,
     read_report,
     require_report,
 )
+from wowperf.domain.encounter import LoadedEncounter
 from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
 
 DEFAULT_RESERVE = 0.2
@@ -61,16 +69,58 @@ def _fetching(client: WclClient) -> Execute:
     return fetch
 
 
-def fetch_pull(source: Execute, report_code: str, fight_id: int) -> None:
-    """Ask `source` for everything one pull needs: the core's streams, then the lab's own."""
+class PullStreams(NamedTuple):
+    """What one pull's requests answered, in the shape the loader reads it.
+
+    `events` holds, for each query the lab keeps rows of, every event it
+    answered, in the order its pages and windows were asked for. `auras` holds
+    each player's aura table, by actor id.
+    """
+
+    loaded: LoadedEncounter
+    events: dict[str, list[dict[str, Any]]]
+    auras: dict[int, dict[str, Any]]
+
+
+# The streams the lab keeps rows of that are read over the pull's whole window.
+# Healing is read per death instead, over the requests the core's assembly makes.
+WINDOW_QUERIES = (
+    CASTS_QUERY,
+    ENEMY_CASTS_QUERY,
+    DEATHS_QUERY,
+    INTERRUPTS_QUERY,
+    RESURRECTS_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+)
+
+
+def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
+    """Ask `source` for everything one pull needs: the core's streams, then the lab's own.
+
+    The one definition of a whole pull. The provisioner fetches through it and
+    the loader replays it from the raw store, so a pull is complete exactly when
+    every request it makes, by query text and variables, has its answer on disk.
+    The core's streams are asked for twice, once by the assembly and once for
+    the lab's rows; the provisioner's recording answers the second from what the
+    first fetched, so the network is asked once.
+    """
     loaded = assemble_encounter(source, report_code, fight_id)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
-    fetch_all_events(source, DAMAGE_TAKEN_POSITIONS_QUERY, event_variables(report_code, fight))
-    for player in loaded.encounter.players:
-        source(
+    window = event_variables(report_code, fight)
+    events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
+    events[HEALING_QUERY] = [
+        event
+        for variables in healing_variables(report_code, fight_id, loaded.deaths)
+        for event in fetch_all_events(source, HEALING_QUERY, variables)
+    ]
+    auras = {
+        player.actor_id: source(
             AURA_TABLE_QUERY,
             {"code": report_code, "fightId": fight_id, "actorId": player.actor_id},
         )
+        for player in loaded.encounter.players
+    }
+    return PullStreams(loaded, events, auras)
 
 
 def _seconds_to_reset(reading: RateLimit | None) -> float:

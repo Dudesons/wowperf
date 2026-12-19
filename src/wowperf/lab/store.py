@@ -10,11 +10,17 @@ from typing import Any, NamedTuple
 import duckdb
 
 from wowperf.adapters.wcl.ingest import IngestError, build_player_auras
-from wowperf.adapters.wcl.repository import (
-    assemble_encounter,
-    read_ability_dictionary,
-    read_report,
+from wowperf.adapters.wcl.queries import (
+    CASTS_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    DEATHS_QUERY,
+    ENEMY_CASTS_QUERY,
+    HEALING_QUERY,
+    INTERRUPTS_QUERY,
+    RESURRECTS_QUERY,
 )
+from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
 
 Column = tuple[str, str]
@@ -264,18 +270,17 @@ def _healing_row(event: Row) -> Row:
     }
 
 
-# Which stored stream fills which table. Healing is fetched only for a pull with
-# deaths, so a pull without its file is still whole.
+# Which query's events fill which table. Healing is asked for only around deaths,
+# so a pull without deaths reads none and is still whole.
 EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
-    ("casts", "Casts", _cast_row),
-    ("enemy_casts", "EnemyCasts", _enemy_cast_row),
-    ("deaths", "Deaths", _death_row),
-    ("damage_taken", "DamageTakenPositions", _damage_row),
-    ("interrupts", "Interrupts", _interrupt_row),
-    ("resurrections", "Resurrects", _resurrection_row),
-    ("healing", "Healing", _healing_row),
+    ("casts", CASTS_QUERY, _cast_row),
+    ("enemy_casts", ENEMY_CASTS_QUERY, _enemy_cast_row),
+    ("deaths", DEATHS_QUERY, _death_row),
+    ("damage_taken", DAMAGE_TAKEN_POSITIONS_QUERY, _damage_row),
+    ("interrupts", INTERRUPTS_QUERY, _interrupt_row),
+    ("resurrections", RESURRECTS_QUERY, _resurrection_row),
+    ("healing", HEALING_QUERY, _healing_row),
 )
-OPTIONAL_STREAMS = frozenset({"Healing"})
 
 
 def connect(path: Path) -> duckdb.DuckDBPyConnection:
@@ -319,30 +324,15 @@ def _insert(con: duckdb.DuckDBPyConnection, table: str, rows: list[Row]) -> None
         )
 
 
-def _stream_events(
-    store: RawStore, side: Side, report_code: str, fight_id: int, operation: str
-) -> list[Row]:
-    entries = store.entries(side, report_code, fight_id, operation)
-    if entries is None:
-        if operation in OPTIONAL_STREAMS:
-            return []
-        raise NotInRawStore(f"Fight {fight_id} has no {operation} stream in the raw store")
-    return [
-        event
-        for entry in entries
-        for event in entry.payload["reportData"]["report"]["events"]["data"]
-    ]
-
-
 def _pull_rows(
-    store: RawStore,
     side: Side,
     source: ReplaySource,
     report: dict[str, Any],
     report_code: str,
     fight_id: int,
 ) -> dict[str, list[Row]]:
-    loaded = assemble_encounter(source, report_code, fight_id)
+    pull = fetch_pull(source, report_code, fight_id)
+    loaded = pull.loaded
     encounter = loaded.encounter
     key: Row = {"report_code": report_code, "fight_id": fight_id}
     actors = (report.get("masterData") or {}).get("actors") or []
@@ -388,27 +378,23 @@ def _pull_rows(
         ],
     }
 
-    for table, operation, row_of in EVENT_STREAMS:
-        events = _stream_events(store, side, report_code, fight_id, operation)
+    for table, query, row_of in EVENT_STREAMS:
         rows[table] = [
             {**key, "seq": seq, "ts": event.get("timestamp"), **row_of(event)}
-            for seq, event in enumerate(events)
+            for seq, event in enumerate(pull.events[query])
         ]
 
-    tables = store.entries(side, report_code, fight_id, "AuraTable")
-    if tables is None and encounter.players:
-        raise NotInRawStore(f"Fight {fight_id} has no AuraTable stream in the raw store")
     rows["auras"] = [
         {
             **key,
-            "actor_id": int(entry.variables["actorId"]),
+            "actor_id": actor_id,
             "ability_id": aura.ability_id,
             "name": aura.name,
             "start_ms": band.start_ms,
             "end_ms": band.end_ms,
         }
-        for entry in tables or []
-        for aura in build_player_auras(entry.payload, int(entry.variables["actorId"])).on_self
+        for actor_id, aura_table in pull.auras.items()
+        for aura in build_player_auras(aura_table, actor_id).on_self
         for band in aura.bands
     ]
     return rows
@@ -420,7 +406,11 @@ def load_report(
     """Replace one report's rows with what its raw store holds, in one transaction.
 
     A pull whose streams are not all on disk is left out and named, rather than
-    loaded in part: a missing stream would read as a quiet pull.
+    loaded in part: a missing stream would read as a quiet pull. Each pull is
+    replayed through `fetch_pull`, the provisioner's own definition of a whole
+    pull, so a request with no answer on disk under its exact query text and
+    variables, whether a page, a window or one player's aura table, is a
+    missing stream.
     """
     source = ReplaySource(store, side)
     try:
@@ -454,7 +444,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(store, side, source, report, report_code, fight_id)
+                rows = _pull_rows(side, source, report, report_code, fight_id)
             except (NotInRawStore, IngestError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue

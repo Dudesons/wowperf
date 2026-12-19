@@ -1,6 +1,7 @@
 # ABOUTME: The encounter assembly runs over any payload source, not only the API behind the cache.
 # ABOUTME: The raid lab replays stored responses through it, so it must match load_encounter.
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -109,6 +110,29 @@ def test_resurrections_and_health_readings_reach_their_fields() -> None:
     ]
     assert [(s.actor_id, s.hit_points, s.max_hit_points) for s in loaded.health_samples] == [
         (11, 61_200, 99_000)
+    ]
+
+
+def test_a_death_s_healing_is_asked_for_over_its_run_up_scoped_to_the_dying_player() -> None:
+    """The raid lab replays these exact requests from its raw store, so their
+    spelling is pinned, the bounds' float type included: the fixture's one death
+    is player 11's, at 5 s."""
+    fixture = fixture_source([])
+    healing: list[str] = []
+
+    def source(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if operation_name(query) == "Healing":
+            healing.append(json.dumps(variables, sort_keys=True))
+        return fixture(query, variables)
+
+    assemble_encounter(source, RAID_REPORT_CODE, 22)
+
+    assert healing == [
+        json.dumps(
+            {"code": RAID_REPORT_CODE, "fightId": 22, "actorId": 11,
+             "startTime": -5_000.0, "endTime": 5_000.0},
+            sort_keys=True,
+        )
     ]
 
 
