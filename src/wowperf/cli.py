@@ -120,9 +120,14 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
+from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.store import LoadSummary, StoreError, load_into
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
+lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database, read offline.")
+app.add_typer(lab_app, name="lab")
 
 DEFAULT_CACHE_DIR = Path("cache")
 
@@ -205,7 +210,8 @@ def main() -> None:
     """
 
 
-def build_repository(cache_dir: Path) -> WclRunRepository:
+def build_client() -> WclClient:
+    """A Warcraft Logs client over the credentials in the environment or a `.env` file."""
     # Credentials come from a `.env` in the working directory, which is how a
     # fresh clone is told to hold them, or from the environment, which wins.
     apply_dotenv(Path.cwd() / ".env", os.environ)
@@ -221,16 +227,17 @@ def build_repository(cache_dir: Path) -> WclRunRepository:
         )
 
     http = httpx.Client(timeout=60.0)
-    return WclRunRepository(
-        WclClient(
-            TokenProvider(client_id, client_secret, http),
-            http,
-            # A wait for the hourly reset can run to an hour, so the reader is
-            # told why the command paused and for how long before it sleeps.
-            on_wait=lambda line: typer.secho(line, err=True, fg="yellow"),
-        ),
-        DiskCache(cache_dir),
+    return WclClient(
+        TokenProvider(client_id, client_secret, http),
+        http,
+        # A wait for the hourly reset can run to an hour, so the reader is
+        # told why the command paused and for how long before it sleeps.
+        on_wait=lambda line: typer.secho(line, err=True, fg="yellow"),
     )
+
+
+def build_repository(cache_dir: Path) -> WclRunRepository:
+    return WclRunRepository(build_client(), DiskCache(cache_dir))
 
 
 def _aura_icons(auras: PlayerAuras | None) -> dict[int, str]:
@@ -2748,6 +2755,112 @@ def night(
     typer.echo(f"report written to {report_file}")
     typer.echo(_quota_sentence(before, after), err=True)
     _echo_cost_breakdown(repository.client.costs)
+
+
+DEFAULT_LAB_DIR = Path("lab-data")
+LAB_RAW_SUBDIR = "raw"
+LAB_DATABASE = "lab.duckdb"
+
+
+def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
+    pulls = len(summary.loaded)
+    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} of {code} loaded into {database}")
+    for fight_id, reason in summary.incomplete:
+        typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
+
+
+@lab_app.command("provision")
+def lab_provision(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    fight: list[int] = typer.Option(
+        [],
+        "--fight",
+        help="A boss fight to fetch. Repeatable; every boss fight in the report when none "
+        "is named",
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Fetch one of our reports into the lab's raw store, then load it into the database.
+
+    A pull already on disk costs nothing to fetch again: only the report's fight
+    list and ability names are read afresh, so a pull logged since the last run
+    is found.
+    """
+    # See the matching comment on `fetch`: Windows gives the process a
+    # locale-dependent stdout encoding that cannot hold non-ASCII names.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    # Refused before anything is fetched. A reserve of 1 or more leaves nothing
+    # to spend, so the run would wait on every pull for a reset that frees none;
+    # a negative one plans to spend past the hour's limit.
+    if not 0.0 <= reserve < 1.0:
+        raise typer.BadParameter(
+            "--reserve is the share of the hourly point budget left unspent, so it must be "
+            f"at least 0 and below 1; {reserve} is not"
+        )
+
+    database = data_dir / LAB_DATABASE
+    try:
+        code, fight_from_url = parse_report_url(report)
+        named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
+        client = build_client()
+        before = client.rate_limit()
+        store = RawStore(data_dir / LAB_RAW_SUBDIR)
+        outcome = provision_report(
+            client,
+            store,
+            code,
+            fight_ids=named,
+            reserve=reserve,
+            say=lambda line: typer.echo(line, err=True),
+        )
+        # `provision_report` answers a report with no boss fight with no pulls
+        # rather than raising, and loading nothing would print "0 pulls loaded",
+        # which reads as a success. Worded as `night` words the same refusal.
+        if not outcome.pulls:
+            raise ValueError(f"Report {code} holds no boss fight")
+        after = client.rate_limit()
+        summary = load_into(database, store, "ours", code)
+    except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
+        # IngestError subclasses ValueError, and NotInRawStore is a LookupError,
+        # named here for that reason. Anything else keeps its traceback, because
+        # an unexpected failure is a bug and should look like one.
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    _echo_lab_summary(code, summary, database)
+    typer.echo(_quota_sentence(before, after), err=True)
+    _echo_cost_breakdown(client.costs)
+
+
+@lab_app.command("load")
+def lab_load(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Rebuild one report's rows in the database from the raw store. Offline: spends nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    database = data_dir / LAB_DATABASE
+    try:
+        code, _ = parse_report_url(report)
+        summary = load_into(database, RawStore(data_dir / LAB_RAW_SUBDIR), "ours", code)
+    except (ValueError, NotInRawStore, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    _echo_lab_summary(code, summary, database)
 
 
 if __name__ == "__main__":

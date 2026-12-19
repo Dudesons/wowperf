@@ -1,0 +1,146 @@
+# ABOUTME: Behaviour tests for `wowperf lab provision` and `wowperf lab load`, offline.
+# ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
+
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+from tests.lab.fixture import CODE, LabApi
+from tests.test_cli import plain
+from wowperf.cli import app
+from wowperf.lab.store import connect
+
+runner = CliRunner()
+
+
+def wire(monkeypatch: pytest.MonkeyPatch, api: LabApi) -> LabApi:
+    """Point the commands at `api`, keeping the real wiring otherwise intact."""
+    real_client = httpx.Client
+
+    def fake_client(*args: Any, **kwargs: Any) -> httpx.Client:
+        return real_client(transport=httpx.MockTransport(api.handler))
+
+    monkeypatch.setattr(httpx, "Client", fake_client)
+    monkeypatch.setenv("WCL_CLIENT_ID", "id")
+    monkeypatch.setenv("WCL_CLIENT_SECRET", "secret")
+    return api
+
+
+@pytest.fixture
+def lab_api(monkeypatch: pytest.MonkeyPatch) -> LabApi:
+    """Point the commands at the lab fixture, keeping the real wiring otherwise intact."""
+    return wire(monkeypatch, LabApi())
+
+
+def fights_in(database: Path) -> list[tuple[object, ...]]:
+    con = connect(database)
+    try:
+        return con.execute("SELECT fight_id FROM fights ORDER BY fight_id").fetchall()
+    finally:
+        con.close()
+
+
+def test_the_lab_offers_provision_and_load() -> None:
+    result = runner.invoke(app, ["lab", "--help"])
+
+    assert result.exit_code == 0
+    offered = plain(result.stdout)
+    assert "provision" in offered
+    assert "load" in offered
+
+
+def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 pull of {CODE} loaded into" in result.stdout
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+    assert (tmp_path / "raw" / "ours" / CODE / "22" / "AuraTable.json").exists()
+
+
+def test_load_rebuilds_the_database_without_the_network(lab_api: LabApi, tmp_path: Path) -> None:
+    setup = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+    assert setup.exit_code == 0, setup.stderr
+    (tmp_path / "lab.duckdb").unlink()
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert lab_api.calls == []
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "wowperf lab provision" in result.stderr
+
+
+def test_a_fight_named_in_the_url_is_the_one_provisioned(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    url = f"https://www.warcraftlogs.com/reports/{CODE}?fight=22"
+
+    result = runner.invoke(app, ["lab", "provision", url, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_a_report_with_no_boss_fight_is_refused_rather_than_loaded_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Provisioning finds no pull to fetch, and "0 pulls loaded" would read as a success."""
+    wire(monkeypatch, LabApi(bossless=True))
+
+    result = runner.invoke(app, ["lab", "provision", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert f"Report {CODE} holds no boss fight" in result.stderr
+    assert "loaded into" not in result.stdout
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+@pytest.mark.parametrize("reserve", ["1", "1.5", "-0.1"])
+def test_a_reserve_outside_zero_to_one_is_refused_before_any_request(
+    lab_api: LabApi, tmp_path: Path, reserve: str
+) -> None:
+    """A reserve of 1 or more leaves nothing to spend, and the run would wait on
+    every pull for a reset that frees none; a negative one plans to spend past
+    the hour's limit."""
+    result = runner.invoke(
+        app,
+        ["lab", "provision", CODE, f"--reserve={reserve}", "--data-dir", str(tmp_path)],
+    )
+
+    assert result.exit_code == 2
+    assert "--reserve" in plain(result.output)
+    assert "Traceback" not in result.output
+    assert lab_api.calls == [], "an unworkable reserve must be refused before it is paid for"
+    assert not (tmp_path / "raw").exists()
+
+
+@pytest.mark.parametrize("reserve", ["0", "0.95"])
+def test_any_reserve_from_zero_up_to_one_is_accepted(
+    lab_api: LabApi, tmp_path: Path, reserve: str
+) -> None:
+    """The fixture reports 100 of 3600 points spent, under either reserve's threshold."""
+    result = runner.invoke(
+        app,
+        [
+            "lab", "provision", CODE, "--fight", "22", f"--reserve={reserve}",
+            "--data-dir", str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]

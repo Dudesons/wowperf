@@ -101,7 +101,8 @@ class LabApi:
 
     `refusals` maps an operation and a fight id to how many 429s it answers
     before it answers properly. `private` makes the report answer as a private
-    one does: a null report.
+    one does: a null report. `bossless` logs every fight as trash, encounterID 0,
+    so the report holds no boss fight.
     """
 
     def __init__(
@@ -109,11 +110,13 @@ class LabApi:
         spent: float = 100.0,
         refusals: dict[tuple[str, int], int] | None = None,
         private: bool = False,
+        bossless: bool = False,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
         self.private = private
+        self.bossless = bossless
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
@@ -123,6 +126,11 @@ class LabApi:
             return {"reportData": {"report": None}}
         if name == "RateLimit":
             return {}
+        if name == "Fights" and self.bossless:
+            payload = _fights(variables)
+            for fight in payload["reportData"]["report"]["fights"]:
+                fight["encounterID"] = 0
+            return payload
         if name == "Fights":
             return _fights(variables)
         if name == "Casts":
