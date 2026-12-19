@@ -1,12 +1,12 @@
 # ABOUTME: The encounter assembly runs over any payload source, not only the API behind the cache.
 # ABOUTME: The raid lab replays stored responses through it, so it must match load_encounter.
 
-import copy
 from collections.abc import Callable
 from typing import Any
 
 from tests.adapters.wcl.test_repository import (
     RAID_REPORT_CODE,
+    raid_events,
     raid_payload,
     recording_raid_repository,
 )
@@ -21,9 +21,17 @@ def fixture_source(asked: list[str]) -> Callable[[str, dict[str, Any]], dict[str
         name = operation_name(query)
         assert name is not None
         asked.append(name)
-        return copy.deepcopy(raid_payload(name, variables))
+        return raid_payload(name, variables)
 
     return source
+
+
+def test_the_fixture_answers_a_fresh_payload_every_time() -> None:
+    """A caller that edits one answer must not change the answer the next caller gets."""
+    first = raid_payload("Fights", {})
+    first["reportData"]["report"]["fights"].clear()
+
+    assert raid_payload("Fights", {})["reportData"]["report"]["fights"]
 
 
 def test_a_plain_source_builds_the_encounter_load_encounter_builds() -> None:
@@ -40,6 +48,68 @@ def test_a_wipe_assembles_as_load_encounter_loads_it() -> None:
     assembled = assemble_encounter(fixture_source([]), RAID_REPORT_CODE, 30)
 
     assert assembled == expected
+
+
+def test_a_kill_assembles_each_stream_into_its_own_field() -> None:
+    """Each field is pinned to the fixture's own row for it, so a stream dropped,
+    truncated or wired into the wrong field fails here. The equality tests cannot
+    catch that, since `load_encounter` runs this same assembly."""
+    loaded = assemble_encounter(fixture_source([]), RAID_REPORT_CODE, 22)
+
+    assert [(p.actor_id, p.talent_import_string) for p in loaded.encounter.players] == [
+        (11, "C4DAAAAA"),
+        (12, "C4DBBBBB"),
+    ]
+    assert [(c.actor_id, c.ability_id, c.timestamp_ms) for c in loaded.casts] == [
+        (11, 900, 2_000)
+    ]
+    assert [(d.actor_id, d.timestamp_ms) for d in loaded.deaths] == [(11, 5_000)]
+    assert [(r.source_id, r.ability_id, r.timestamp_ms) for r in loaded.enemy_cast_rows] == [
+        (701, 950, 2_500)
+    ]
+    assert [(i.actor_id, i.interrupted_ability_id, i.target_id) for i in loaded.interrupts] == [
+        (11, 950, 701)
+    ]
+    assert [(t.actor_id, t.ability_id, t.amount) for t in loaded.damage_taken] == [
+        (11, 900, 500)
+    ]
+    assert [(s.actor_id, s.amounts) for s in loaded.damage_done] == [(11, (600,))]
+    assert [
+        (h.source_id, h.actor_id, h.ability_id, h.amount, h.timestamp_ms) for h in loaded.healing
+    ] == [(12, 11, 774, 4_200, 4_500)]
+    assert loaded.ability_icons == ((900, "spell_x.jpg"),)
+    assert loaded.resurrections == ()
+    assert loaded.health_samples == ()
+
+
+def test_resurrections_and_health_readings_reach_their_fields() -> None:
+    """The shared fixture answers no resurrection and no hit points, so pinning
+    those two fields to it could not tell them from dropped ones. This source
+    answers one row of each and leaves every other answer to the fixture."""
+    fixture = fixture_source([])
+
+    def source(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        name = operation_name(query)
+        if name == "Resurrects":
+            return raid_events(
+                [{"type": "resurrect", "abilityGameID": 61999, "sourceID": 12,
+                  "targetID": 11, "timestamp": 9_000}]
+            )
+        if name == "Casts":
+            return raid_events(
+                [{"type": "cast", "sourceID": 11, "abilityGameID": 900, "timestamp": 2_000,
+                  "hitPoints": 61_200, "maxHitPoints": 99_000}]
+            )
+        return fixture(query, variables)
+
+    loaded = assemble_encounter(source, RAID_REPORT_CODE, 22)
+
+    assert [(r.caster_id, r.actor_id, r.ability_id) for r in loaded.resurrections] == [
+        (12, 11, 61999)
+    ]
+    assert [(s.actor_id, s.hit_points, s.max_hit_points) for s in loaded.health_samples] == [
+        (11, 61_200, 99_000)
+    ]
 
 
 def test_the_source_is_asked_for_every_stream_load_encounter_fetches() -> None:

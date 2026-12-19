@@ -256,9 +256,9 @@ def read_report_rankings(
 def event_variables(report_code: str, fight: dict[str, Any]) -> dict[str, Any]:
     """The window every event stream of one boss fight is fetched over.
 
-    The same variables `load_encounter` has always sent, so every response it
-    cached still answers: `build_encounter` takes `fight_id` from `fight["id"]`,
-    and the bounds are floats, as the queries declare them.
+    `fightId` is `fight["id"]`, as `build_encounter` reads it, and the bounds
+    are floats, as the queries declare them, so the cache keys match the
+    responses already stored.
     """
     return {
         "code": report_code,
@@ -515,16 +515,6 @@ class WclRunRepository:
         """Every stream the analysers and the death cards read."""
         loaded, _ = self._load(report_code, fight_id, profile="full")
         return loaded
-
-    def _report_rankings(
-        self,
-        report_code: str,
-        fight_id: int,
-        metric: str,
-        hits: list[bool] | None = None,
-    ) -> ReportRankings | None:
-        """See `read_report_rankings`."""
-        return read_report_rankings(self._execute_with(hits), report_code, fight_id, metric)
 
     def load_encounter(self, report_code: str, fight_id: int | None) -> LoadedEncounter:
         """Every stream the raid analysers and the death cards read, for one boss fight.

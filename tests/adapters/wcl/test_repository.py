@@ -1,6 +1,7 @@
 # ABOUTME: Integration test wiring client, cache and ingest into a RunRepository.
 # ABOUTME: Confirms a second get is served from the cache rather than the network.
 
+import copy
 import itertools
 import json
 import tempfile
@@ -1114,23 +1115,28 @@ def raid_payload(name: str, variables: dict[str, Any]) -> dict[str, Any]:
     """The `data` block the raid fixture answers for one operation.
 
     An operation with no branch here raises KeyError, so a fetch nobody expected
-    fails the test that made it rather than passing on an empty answer.
+    fails the test that made it rather than passing on an empty answer. Every
+    answer is a fresh copy, so a caller that edits one cannot change the answer
+    the next caller gets.
     """
     if name == "Fights":
-        return RAID_FIGHTS_PAYLOAD
-    if name == "Abilities":
-        return RAID_ABILITIES_PAYLOAD
-    if name == "DamageDoneGraph":
-        return RAID_DAMAGE_DONE_GRAPH_PAYLOAD
-    if name == "ReportRankings":
+        answer = RAID_FIGHTS_PAYLOAD
+    elif name == "Abilities":
+        answer = RAID_ABILITIES_PAYLOAD
+    elif name == "DamageDoneGraph":
+        answer = RAID_DAMAGE_DONE_GRAPH_PAYLOAD
+    elif name == "ReportRankings":
         if variables["fightId"] != 22:
-            return RAID_RANKINGS_EMPTY_PAYLOAD
-        if variables["metric"] == "bossdps":
-            return RAID_RANKINGS_BOSSDPS_PAYLOAD
-        return RAID_RANKINGS_DPS_PAYLOAD
-    if name == "Talents":
-        return RAID_TALENTS_PAYLOAD
-    return RAID_EVENT_PAYLOADS[name]
+            answer = RAID_RANKINGS_EMPTY_PAYLOAD
+        elif variables["metric"] == "bossdps":
+            answer = RAID_RANKINGS_BOSSDPS_PAYLOAD
+        else:
+            answer = RAID_RANKINGS_DPS_PAYLOAD
+    elif name == "Talents":
+        answer = RAID_TALENTS_PAYLOAD
+    else:
+        answer = RAID_EVENT_PAYLOADS[name]
+    return copy.deepcopy(answer)
 
 
 def recording_raid_repository(calls: list[str], tmp_path: Path | None = None) -> WclRunRepository:
