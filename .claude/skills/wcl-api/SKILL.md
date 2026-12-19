@@ -367,6 +367,30 @@ One approximation and three measurements:
   reading a command's own output. Nothing had expired: the 24-hour tier entries fetched earlier the
   same day were still inside their day, so a same-day re-run of a twenty-player raid fight still
   costs the quota reads and nothing more, twenty aura tables included.
+- **`wowperf lab provision` on a whole raid night, cold: 1463.01 points of 3600** (2026-12-19,
+  report `jMB8vZQWh7N6PyD1`, 27 pulls of encounter 3492, every one a Mythic 20-player wipe; the
+  raid lab's slice-1 done-criterion, Task 8 of
+  `docs/plans/2026-12-19-raid-lab-foundations-plan.md`). No reserve wait printed, and the hour did
+  not reset: 2009.28 remained at the close. Composed as the command printed it: `AuraTable` 540
+  calls for 540.00, one per player per pull; `Healing` 519 calls for 519.00, against the night's
+  519 roster deaths; `ReportRankings` 54 calls for 108.00, two a pull; `Talents` 27 for 59.40;
+  `DamageTaken` 30 for 35.61 and `DamageTakenPositions` 30 for 34.99, three pulls running to two
+  pages each; `Casts`, `DamageDoneGraph`, `Deaths`, `EnemyCasts`, `Interrupts` and `Resurrects` 27
+  calls for 27.00 each; `Fights` 1 for 2.01, `Abilities` 1 for 1.00 and `RateLimit` 2 for 1.00.
+  **Aura tables and per-death healing are 1059.00 of the 1463.01, about 72%.** The flagged
+  damage-taken stream cost 0.62 less than the plain one for the same 177864 rows over the same 30
+  pages, so across a whole night too the resource flag cost nothing this reading can see, as
+  "Positions, and what the resource flag adds" found on one of its pulls. The 1362 pull-level
+  responses on disk were fetched between 20:40:14 and 20:48:18 UTC. The plan had estimated 1400 to
+  1800 by per-operation arithmetic over this file's costs; the reading sits at the low end.
+  **About 54.19 points a pull is the total divided by 27: arithmetic over a total, not a measured
+  marginal cost**, and the report-level `Fights`, `Abilities` and opening `RateLimit` read are
+  inside it. **Re-run against the now-warm raw store: 4.01 points** -- `Fights` 1 call for 2.01,
+  `Abilities` 1 for 1.00 and `RateLimit` 2 for 1.00, every pull printing `0 responses fetched` --
+  because the fight list and the ability names are read afresh on every run and every other stream
+  is replayed from disk. The balance fell 5.01 between the two runs' closing reads, from 2009.28 to
+  2004.27: the re-run's 4.01 and the cold run's unpriced closing read. Quote about 5 for a warm
+  re-run when planning an hour, as the eleven-fight reading above does for its 2.00.
 
 ## Every query reports its own cost
 
