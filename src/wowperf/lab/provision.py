@@ -1,0 +1,160 @@
+# ABOUTME: Fetches whole raid nights into the raw store, pull by pull, within the hourly budget.
+# ABOUTME: Drives the core's own encounter assembly, so the store holds exactly what it replays.
+
+import time
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from typing import Any, NamedTuple
+
+from wowperf.adapters.wcl.client import (
+    CYCLE_SECONDS,
+    RESET_MARGIN_SECONDS,
+    RateLimit,
+    RateLimitExceeded,
+    WclClient,
+)
+from wowperf.adapters.wcl.ingest import boss_fights, select_raid_fight
+from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
+from wowperf.adapters.wcl.queries import (
+    ABILITIES_QUERY,
+    AURA_TABLE_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    FIGHTS_QUERY,
+)
+from wowperf.adapters.wcl.repository import (
+    assemble_encounter,
+    event_variables,
+    read_report,
+    require_report,
+)
+from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
+
+DEFAULT_RESERVE = 0.2
+"""Share of the hourly budget provisioning leaves unspent: 720 of 3600 (design section 7.3).
+
+It keeps a command run by hand possible while a night is being fetched."""
+
+
+class ProvisionOutcome(NamedTuple):
+    """The pulls a run provisioned, and how many responses it fetched to do it."""
+
+    pulls: tuple[int, ...]
+    fetched: int
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _silent(_: str) -> None:
+    return None
+
+
+def _fetching(client: WclClient) -> Execute:
+    """The network as a payload source, refusing a null report before it is stored."""
+
+    def fetch(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = client.execute(query, variables)
+        require_report(payload, variables)
+        return payload
+
+    return fetch
+
+
+def fetch_pull(source: Execute, report_code: str, fight_id: int) -> None:
+    """Ask `source` for everything one pull needs: the core's streams, then the lab's own."""
+    loaded = assemble_encounter(source, report_code, fight_id)
+    fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
+    fetch_all_events(source, DAMAGE_TAKEN_POSITIONS_QUERY, event_variables(report_code, fight))
+    for player in loaded.encounter.players:
+        source(
+            AURA_TABLE_QUERY,
+            {"code": report_code, "fightId": fight_id, "actorId": player.actor_id},
+        )
+
+
+def _seconds_to_reset(reading: RateLimit | None) -> float:
+    """How long to wait for the reset a reading names, past it by the client's margin.
+
+    With no reading to count from, a whole cycle: the one wait sure to cross a
+    reset, as `WclClient` itself reasons. Takes the reading rather than the
+    client, so a caller that has just judged one reading waits on that same one.
+    """
+    remaining = float(reading.points_reset_in) if reading is not None else CYCLE_SECONDS
+    return remaining + RESET_MARGIN_SECONDS
+
+
+def wait_for_reserve(
+    client: WclClient,
+    reserve: float,
+    sleep: Callable[[float], None],
+    say: Callable[[str], None],
+) -> None:
+    """Wait for the reset when the hour's spend has reached the reserve, and say so."""
+    reading = client.last_quota
+    if reading is None:
+        return
+    if reading.points_spent_this_hour < reading.limit_per_hour * (1 - reserve):
+        return
+    seconds = _seconds_to_reset(reading)
+    say(
+        f"{reading.points_spent_this_hour:.0f} of {reading.limit_per_hour} points spent this "
+        f"hour, the {reserve:.0%} reserve reached; waiting {seconds:.0f} s for the reset."
+    )
+    sleep(seconds)
+
+
+def provision_report(
+    client: WclClient,
+    store: RawStore,
+    report_code: str,
+    *,
+    fight_ids: Sequence[int] = (),
+    side: Side = "ours",
+    reserve: float = DEFAULT_RESERVE,
+    sleep: Callable[[float], None] = time.sleep,
+    say: Callable[[str], None] = _silent,
+    now: Callable[[], datetime] = _utc_now,
+) -> ProvisionOutcome:
+    """Fetch every boss pull of a report, or the named ones, into the raw store.
+
+    The fight list and the ability names are read afresh on every run, so a
+    pull logged since the last one is found; every other stream already on disk
+    is replayed rather than fetched. A pull is committed whole once it has
+    arrived. A pull the API refuses, after the client's own waits, waits for the
+    reset and is fetched once more; refused again, the run stops, and every pull
+    committed before it stays on disk.
+    """
+    fetch = _fetching(client)
+    fetched = 0
+    for query in (FIGHTS_QUERY, ABILITIES_QUERY):
+        variables = {"code": report_code}
+        fetched_at = now().isoformat(timespec="seconds")
+        store.replace(side, RawEntry(query, variables, fetch(query, variables), fetched_at))
+        fetched += 1
+
+    fights = read_report(ReplaySource(store, side), report_code)["fights"]
+    pulls = tuple(fight_ids) or tuple(int(fight["id"]) for fight in boss_fights(fights))
+    for fight_id in pulls:
+        select_raid_fight(fights, fight_id)
+
+    def fetch_and_commit(fight_id: int) -> int:
+        source = RecordingSource(store, side, fetch, now)
+        fetch_pull(source, report_code, fight_id)
+        return source.commit()
+
+    for fight_id in pulls:
+        wait_for_reserve(client, reserve, sleep, say)
+        try:
+            count = fetch_and_commit(fight_id)
+        except RateLimitExceeded:
+            seconds = _seconds_to_reset(client.last_quota)
+            say(
+                f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
+                "reset, then fetching it again."
+            )
+            sleep(seconds)
+            count = fetch_and_commit(fight_id)
+        say(f"Fight {fight_id}: {count} responses fetched.")
+        fetched += count
+    return ProvisionOutcome(pulls, fetched)

@@ -1,0 +1,111 @@
+# ABOUTME: The raid report the lab provisions offline: the core's raid fixture, lab streams added.
+# ABOUTME: Casts and hits carry positions and each player has an aura table, as the live API has.
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from tests.adapters.wcl.test_repository import RAID_REPORT_CODE, raid_events, raid_payload
+from wowperf.adapters.wcl.auth import TokenProvider
+from wowperf.adapters.wcl.client import WclClient
+from wowperf.adapters.wcl.queries import operation_name
+from wowperf.lab.provision import provision_report
+from wowperf.lab.raw_store import RawStore
+
+CODE = RAID_REPORT_CODE
+
+CAST_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": 900,
+        "timestamp": 2_000, "resourceActor": 1, "hitPoints": 700_000,
+        "maxHitPoints": 1_000_000, "x": 12_000, "y": 34_000,
+    }
+]
+
+HIT_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
+        "amount": 500, "unmitigatedAmount": 650, "absorbed": 150, "hitType": 1,
+        "isAoE": False, "buffs": "391395.", "timestamp": 3_000, "resourceActor": 2,
+        "hitPoints": 690_000, "maxHitPoints": 1_000_000, "x": 12_100, "y": 34_050,
+    }
+]
+
+
+def _aura_table(actor_id: int) -> dict[str, Any]:
+    aura = {
+        "guid": 2825, "name": "Bloodlust", "totalUptime": 40_000, "totalUses": 1,
+        "abilityIcon": "spell_nature_bloodlust.jpg",
+        "bands": [{"startTime": 10_000 + actor_id, "endTime": 50_000}],
+    }
+    return {"reportData": {"report": {"onSelf": {"data": {"auras": [aura]}}}}}
+
+
+class LabApi:
+    """The fixture's API: answers every operation the lab sends, and records each one.
+
+    `refusals` maps an operation and a fight id to how many 429s it answers
+    before it answers properly. `private` makes the report answer as a private
+    one does: a null report.
+    """
+
+    def __init__(
+        self,
+        spent: float = 100.0,
+        refusals: dict[tuple[str, int], int] | None = None,
+        private: bool = False,
+    ) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.spent = spent
+        self.refusals = dict(refusals or {})
+        self.private = private
+
+    def operations(self) -> list[str]:
+        return [name for name, _ in self.calls]
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if self.private and name == "Fights":
+            return {"reportData": {"report": None}}
+        if name == "RateLimit":
+            return {}
+        if name == "Casts":
+            return raid_events(CAST_ROWS)
+        if name == "DamageTakenPositions":
+            return raid_events(HIT_ROWS)
+        if name == "AuraTable":
+            return _aura_table(int(variables["actorId"]))
+        return raid_payload(name, variables)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oauth/token":
+            return httpx.Response(200, json={"access_token": "abc", "expires_in": 3600})
+        body = json.loads(request.content)
+        name = operation_name(body["query"])
+        assert name is not None
+        variables: dict[str, Any] = body["variables"]
+        self.calls.append((name, variables))
+        refusal = (name, int(variables.get("fightId", 0)))
+        if self.refusals.get(refusal, 0) > 0:
+            self.refusals[refusal] -= 1
+            return httpx.Response(429)
+        quota = {"limitPerHour": 3600, "pointsSpentThisHour": self.spent, "pointsResetIn": 600}
+        data = {**self._answer(name, variables), "rateLimitData": quota}
+        return httpx.Response(200, json={"data": data})
+
+    def client(self, sleeps: list[float] | None = None) -> WclClient:
+        """A real client over this fixture, whose own waits are recorded, never slept."""
+        waits = sleeps if sleeps is not None else []
+        http = httpx.Client(transport=httpx.MockTransport(self.handler))
+        return WclClient(
+            TokenProvider("id", "secret", http), http, sleep=waits.append, clock=lambda: 0.0
+        )
+
+
+def provisioned(root: Path, fight_ids: Sequence[int] = (22,)) -> RawStore:
+    """A raw store holding the fixture's pulls, provisioned the way the command does it."""
+    store = RawStore(root)
+    provision_report(LabApi().client(), store, CODE, fight_ids=fight_ids, sleep=lambda _: None)
+    return store

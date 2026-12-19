@@ -60,6 +60,19 @@ def select_keystone_fight(fights: list[dict[str, Any]], fight_id: int | None) ->
     return completed_fights[0]
 
 
+def boss_fights(fights: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every boss fight of a report, in report order.
+
+    A boss fight carries a non-zero encounterID and no keystoneLevel;
+    `select_raid_fight` says why neither test alone is enough.
+    """
+    return [
+        fight
+        for fight in fights
+        if fight.get("encounterID") and fight.get("keystoneLevel") is None
+    ]
+
+
 def select_raid_fight(fights: list[dict[str, Any]], fight_id: int | None) -> dict[str, Any]:
     """Find the boss fight to analyse.
 
@@ -77,11 +90,7 @@ def select_raid_fight(fights: list[dict[str, Any]], fight_id: int | None) -> dic
     rather than choosing. A night holds eight attempts on one boss; picking the
     last, or the only kill, would analyse a fight nobody asked for.
     """
-    boss_fights = [
-        fight
-        for fight in fights
-        if fight.get("encounterID") and fight.get("keystoneLevel") is None
-    ]
+    candidates = boss_fights(fights)
 
     if fight_id is not None:
         chosen = next((fight for fight in fights if fight["id"] == fight_id), None)
@@ -93,7 +102,7 @@ def select_raid_fight(fights: list[dict[str, Any]], fight_id: int | None) -> dic
             raise IngestError(f"Fight {fight_id} is not a boss fight")
         return chosen
 
-    if not boss_fights:
+    if not candidates:
         # The same mistake the explicit-fight_id branch above catches for one
         # fight: a whole report that is a Mythic+ run and holds no boss fight at
         # all. Naming `analyze` here is what turns this from a dead end into a
@@ -105,8 +114,8 @@ def select_raid_fight(fights: list[dict[str, Any]], fight_id: int | None) -> dic
                 "analyze it with `analyze`"
             )
         raise IngestError("This report contains no boss fight")
-    if len(boss_fights) > 1:
-        ids = ", ".join(str(fight["id"]) for fight in boss_fights)
+    if len(candidates) > 1:
+        ids = ", ".join(str(fight["id"]) for fight in candidates)
         # `--fight` first, and the alternative after it: a reader who wanted one
         # of these fights is answered before being offered another command. The
         # second clause is for the reader who pasted a bare report link meaning
@@ -116,7 +125,7 @@ def select_raid_fight(fights: list[dict[str, Any]], fight_id: int | None) -> dic
             f"This report holds several boss fights ({ids}); pass --fight, "
             "or read every one of them with `wowperf night`"
         )
-    return boss_fights[0]
+    return candidates[0]
 
 
 def _build_players(

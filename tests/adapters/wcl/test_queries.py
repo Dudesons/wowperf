@@ -4,6 +4,7 @@
 from wowperf.adapters.wcl import queries
 from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
     FIGHTS_QUERY,
     PLAYER_DETAILS_QUERY,
     RATE_LIMIT_QUERY,
@@ -92,6 +93,17 @@ def test_the_player_details_query_asks_for_combatant_info() -> None:
     # empty list rather than an error, so a query missing it fails silently.
     # Measured 2026-09-14; see the wcl-api skill.
     assert "includeCombatantInfo: true" in PLAYER_DETAILS_QUERY
+
+
+def test_the_positions_query_asks_for_friendly_hits_taken_with_the_resource_flag() -> None:
+    # The victim's x and y ride on the flag alone, and the raid lab's offline
+    # fixture answers by operation name, so a query that dropped the flag or the
+    # filter would still pass every provisioning test. Measured 2026-12-19; see
+    # the wcl-api skill, "Positions, and what the resource flag adds".
+    assert operation_name(DAMAGE_TAKEN_POSITIONS_QUERY) == "DamageTakenPositions"
+    assert "dataType: DamageTaken" in DAMAGE_TAKEN_POSITIONS_QUERY
+    assert "includeResources: true" in DAMAGE_TAKEN_POSITIONS_QUERY
+    assert "hostilityType: Friendlies" in DAMAGE_TAKEN_POSITIONS_QUERY
 
 
 def test_the_player_details_query_is_named_for_its_operation() -> None:
