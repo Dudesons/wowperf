@@ -95,12 +95,27 @@ class LabApi:
         data = {**self._answer(name, variables), "rateLimitData": quota}
         return httpx.Response(200, json={"data": data})
 
-    def client(self, sleeps: list[float] | None = None) -> WclClient:
-        """A real client over this fixture, whose own waits are recorded, never slept."""
+    def client(
+        self, sleeps: list[float] | None = None, now: list[float] | None = None
+    ) -> WclClient:
+        """A real client over this fixture, whose own waits are recorded, never slept.
+
+        Its clock stands still at zero, so every quota reading stays as fresh as
+        when it arrived. Given `now`, the clock reads `now[0]` instead, and each of
+        the client's own waits moves it on, as a real wait would.
+        """
         waits = sleeps if sleeps is not None else []
+        clock = now if now is not None else [0.0]
+        moves = now is not None
+
+        def wait(seconds: float) -> None:
+            waits.append(seconds)
+            if moves:
+                clock[0] += seconds
+
         http = httpx.Client(transport=httpx.MockTransport(self.handler))
         return WclClient(
-            TokenProvider("id", "secret", http), http, sleep=waits.append, clock=lambda: 0.0
+            TokenProvider("id", "secret", http), http, sleep=wait, clock=lambda: clock[0]
         )
 
 

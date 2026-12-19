@@ -136,12 +136,12 @@ query Deaths($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float
 """
 
 # `includeResources` attaches the caster's own hitPoints and maxHitPoints to each
-# cast, the only health reading the log offers for a player; the hits they take,
-# asked for with the same flag, carried both on all 7000 `resourceActor: 2` rows
-# of one raid pull (2026-12-19) against 1 of 22 hits on a Mythic+ run
-# (2026-09-06), and whether that health is the victim's was not checked. See the
-# wcl-api skill, "The event stream, probed for a death recap", and "Positions,
-# and what the resource flag adds".
+# cast, a health reading checked as the player's own and the one every health
+# sample is built from; the hits they take, asked for with the same flag, carried
+# both on all 7000 `resourceActor: 2` rows of one raid pull (2026-12-19) against
+# 1 of 22 hits on a Mythic+ run (2026-09-06), and whether that health is the
+# victim's was not checked. See the wcl-api skill, "The event stream, probed for a
+# death recap", and "Positions, and what the resource flag adds".
 CASTS_QUERY = """
 query Casts($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
   reportData {

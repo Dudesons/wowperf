@@ -122,8 +122,9 @@ def provision_report(
     pull logged since the last one is found; every other stream already on disk
     is replayed rather than fetched. A pull is committed whole once it has
     arrived. A pull the API refuses, after the client's own waits, waits for the
-    reset and is fetched once more; refused again, the run stops, and every pull
-    committed before it stays on disk.
+    reset and is asked for once more, fetching only what had not yet arrived;
+    refused again, the run stops, and every pull committed before it stays on
+    disk.
     """
     fetch = _fetching(client)
     fetched = 0
@@ -138,23 +139,23 @@ def provision_report(
     for fight_id in pulls:
         select_raid_fight(fights, fight_id)
 
-    def fetch_and_commit(fight_id: int) -> int:
-        source = RecordingSource(store, side, fetch, now)
-        fetch_pull(source, report_code, fight_id)
-        return source.commit()
-
     for fight_id in pulls:
         wait_for_reserve(client, reserve, sleep, say)
+        # One recording for the pull, asked again on a retry: what arrived before
+        # the refusal is served from what it holds, so a retry that follows an
+        # hour's wait pays only for what is still missing.
+        source = RecordingSource(store, side, fetch, now)
         try:
-            count = fetch_and_commit(fight_id)
+            fetch_pull(source, report_code, fight_id)
         except RateLimitExceeded:
             seconds = _seconds_to_reset(client.last_quota)
             say(
                 f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
-                "reset, then fetching it again."
+                "reset, then fetching what is still missing."
             )
             sleep(seconds)
-            count = fetch_and_commit(fight_id)
+            fetch_pull(source, report_code, fight_id)
+        count = source.commit()
         say(f"Fight {fight_id}: {count} responses fetched.")
         fetched += count
     return ProvisionOutcome(pulls, fetched)

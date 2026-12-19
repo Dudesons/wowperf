@@ -1,6 +1,7 @@
 # ABOUTME: Behaviour tests for provisioning a raid night into the raw store, pull by pull.
 # ABOUTME: A re-run fetches only what is missing, the reserve waits, and a refusal is retried once.
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from tests.lab.fixture import CODE, LabApi
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawStore
+from wowperf.lab.raw_store import RawStore, canonical
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
@@ -128,6 +129,30 @@ def test_a_spend_exactly_at_the_reserve_waits(tmp_path: Path) -> None:
     assert waits == [605.0]
 
 
+def test_a_spend_short_of_the_hour_less_its_reserve_does_not_wait(tmp_path: Path) -> None:
+    """2000 is past 720, the reserve itself, but short of 2880, the hour less it."""
+    waits: list[float] = []
+
+    provision_report(
+        LabApi(spent=2000.0).client(), RawStore(tmp_path), CODE,
+        fight_ids=(22,), reserve=0.2, sleep=waits.append,
+    )
+
+    assert waits == []
+
+
+def test_a_larger_reserve_waits_at_a_smaller_spend(tmp_path: Path) -> None:
+    """Half the hour held back leaves 1800 to spend, and 2000 is past it."""
+    waits: list[float] = []
+
+    provision_report(
+        LabApi(spent=2000.0).client(), RawStore(tmp_path), CODE,
+        fight_ids=(22,), reserve=0.5, sleep=waits.append,
+    )
+
+    assert waits == [605.0]
+
+
 def test_a_refused_pull_waits_for_the_reset_and_is_fetched_again(tmp_path: Path) -> None:
     api = LabApi(refusals={("AuraTable", 22): 3})
     store = RawStore(tmp_path)
@@ -140,6 +165,37 @@ def test_a_refused_pull_waits_for_the_reset_and_is_fetched_again(tmp_path: Path)
     auras = store.entries("ours", CODE, 22, "AuraTable")
     assert auras is not None
     assert len(auras) == 2
+    # What arrived before the refusal is not asked for again: the refused table
+    # went out three times under the client's own waits and once on the retry,
+    # and every other request went out once.
+    sent = Counter((name, canonical(variables)) for name, variables in api.calls)
+    refused = ("AuraTable", canonical({"code": CODE, "fightId": 22, "actorId": 11}))
+    assert {request: times for request, times in sent.items() if times > 1} == {refused: 4}
+
+
+def test_a_refusal_that_outlasts_the_client_s_own_waits_waits_a_whole_cycle(
+    tmp_path: Path,
+) -> None:
+    """On a clock that moves as the waits do, the client backs off, then waits out
+    the reset its reading named, and is refused again. That reading's hour is over
+    by then, and no nearer reset is known, so the provisioner waits a whole cycle."""
+    api = LabApi(refusals={("AuraTable", 22): 3})
+    now = [0.0]
+    client_waits: list[float] = []
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        now[0] += seconds
+
+    outcome = provision_report(
+        api.client(client_waits, now=now), RawStore(tmp_path), CODE,
+        fight_ids=(22,), sleep=sleep,
+    )
+
+    assert client_waits == [30.0, 575.0]
+    assert waits == [3605.0]
+    assert outcome.pulls == (22,)
 
 
 def test_a_pull_refused_twice_stops_the_run_and_keeps_what_was_committed(
