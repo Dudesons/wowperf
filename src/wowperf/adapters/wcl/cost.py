@@ -8,6 +8,11 @@ from wowperf.domain.base import Frozen
 _ROLLOVER = 1e-9
 
 
+def _resets_between(spent: float, following: float) -> bool:
+    """Whether the hourly counter reset between two readings: it fell, beyond float noise."""
+    return following < spent - _ROLLOVER
+
+
 class QueryCost(Frozen):
     operation: str
     points: float
@@ -47,13 +52,22 @@ class CostLedger:
         priced: list[QueryCost] = []
         pairs = zip(self._readings, self._readings[1:], strict=False)
         for (operation, spent), (_, following) in pairs:
-            if following < spent - _ROLLOVER:
+            if _resets_between(spent, following):
                 # Points reset on a fixed one-hour cycle. This pair straddles a
                 # reset, so its difference is not a cost of anything.
                 continue
             points = round(max(following - spent, 0.0), 2)
             priced.append(QueryCost(operation=operation, points=points))
         return priced
+
+    def resets(self) -> int:
+        """How many times the hourly counter reset between two readings.
+
+        Each reset leaves one query unpriced, the last before it: its cost fell in
+        one hour or the other, and neither reading says which.
+        """
+        pairs = zip(self._readings, self._readings[1:], strict=False)
+        return sum(1 for (_, spent), (_, following) in pairs if _resets_between(spent, following))
 
     def by_operation(self) -> list[OperationCost]:
         """One row per operation, dearest first, so a reader starts at what to cut.
