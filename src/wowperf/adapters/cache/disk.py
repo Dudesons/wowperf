@@ -19,10 +19,11 @@ def cache_key(query: str, variables: dict[str, Any]) -> str:
 def write_atomically(path: Path, text: str) -> None:
     """Write through a temporary neighbour and rename it into place.
 
-    An entry may be read for a day or forever, so a file truncated by a
-    process dying mid-write would poison its key for that whole span.
-    os.replace is atomic on POSIX and on Windows, and the temporary file
-    shares the directory so the rename stays within one filesystem.
+    What is written may be read for a day or forever, as a cache entry or as
+    a raid lab stream, so a file truncated by a process dying mid-write would
+    poison every later read of it for that whole span. os.replace is atomic
+    on POSIX and on Windows, and the temporary file shares the directory so
+    the rename stays within one filesystem.
     """
     handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     try:
@@ -42,8 +43,8 @@ class DiskCache:
     reference run expire, so that no standing store of other players' logs
     accumulates. That is the core's rule: the raid lab keeps a raw store of its
     own, apart from this cache, under the scope `CLAUDE.md` gives it. The age of
-    an entry is its file's modification time, stamped
-    from `now` at write time so a test can drive the clock.
+    an entry is its file's modification time, stamped from `now` at write time
+    so a test can drive the clock.
     """
 
     def __init__(
