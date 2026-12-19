@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from wowperf.adapters.wcl.pagination import fetch_all_events
 from wowperf.lab.raw_store import (
     NotInRawStore,
     RawEntry,
@@ -166,3 +167,79 @@ def test_an_unnamed_query_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="operation name"):
         RawStore(tmp_path).save("ours", [entry(unnamed, PULL, 1)])
+
+
+class PagedNetwork:
+    """Answers with a cursor on its first page and none on its second, and never a third."""
+
+    def __init__(self) -> None:
+        self.asked: list[dict[str, Any]] = []
+
+    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        self.asked.append(dict(variables))
+        if len(self.asked) > 3:
+            raise AssertionError("The paginator asked for a page the stream does not have")
+        answer = page(len(self.asked))
+        if len(self.asked) == 1:
+            answer["reportData"]["report"]["events"]["nextPageTimestamp"] = 1500
+        return answer
+
+
+def test_a_paginated_stream_is_recorded_page_by_page_and_replays_the_same_events(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", PagedNetwork(), lambda: WHEN)
+    requests = 0
+
+    def capped(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        # A source answering a later page with an earlier one would loop forever.
+        nonlocal requests
+        requests += 1
+        if requests > 3:
+            raise AssertionError("The paginator never reached the last page")
+        return source(query, variables)
+
+    recorded = fetch_all_events(capped, CASTS, PULL)
+    source.commit()
+
+    entries = store.entries("ours", "abc123", 22, "Casts")
+    assert entries is not None
+    assert [stored.variables["startTime"] for stored in entries] == [1000.0, 1500]
+    replayed = fetch_all_events(ReplaySource(store, "ours"), CASTS, PULL)
+    assert replayed == recorded == [{"timestamp": 1}, {"timestamp": 2}]
+
+
+def test_a_stream_recorded_under_an_older_query_text_is_discarded_when_the_text_changes(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    other = CASTS.replace("{ code }", "{ title }")
+    store.save("ours", [entry(CASTS, PULL, 1)])
+
+    store.save("ours", [entry(other, PULL, 2)])
+
+    assert store.lookup("ours", other, PULL) == page(2)
+    assert store.lookup("ours", CASTS, PULL) is None
+    entries = store.entries("ours", "abc123", 22, "Casts")
+    assert entries is not None
+    assert [stored.payload for stored in entries] == [page(2)]
+
+
+def test_a_commit_that_fails_to_write_keeps_what_was_fetched_for_the_next_try(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    network = Network()
+    source = RecordingSource(store, "ours", network, lambda: WHEN)
+    source(CASTS, PULL)
+    blocker = store.stream_path("ours", "Casts", PULL)
+    blocker.mkdir(parents=True)
+
+    with pytest.raises(OSError):
+        source.commit()
+
+    blocker.rmdir()
+    assert source.commit() == 1
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+    assert len(network.asked) == 1

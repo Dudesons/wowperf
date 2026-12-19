@@ -199,6 +199,7 @@ class RecordingSource:
 
     def commit(self) -> int:
         """Write everything fetched since the last commit; how many responses that was."""
-        held, self._held = self._held, []
-        self._store.save(self._side, held)
-        return len(held)
+        self._store.save(self._side, self._held)
+        written = len(self._held)
+        self._held = []
+        return written
