@@ -131,6 +131,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # Not a pull's healing. Only what landed on a dying player in the run-up to each
     # of their deaths: the core fetches the stream scoped to that player, over the
     # windows `healing_windows` cuts. A pull without deaths has no rows here.
+    # `seq` counts through those windows one after another, player by player, so
+    # it is not time order across them: order by `(ts, seq)`.
     "healing": (
         *EVENT_KEY,
         ("event_type", "VARCHAR"),
@@ -371,8 +373,10 @@ def _pull_rows(
                 "name": player.name,
                 "server": servers.get(player.actor_id),
                 "class_name": player.class_name,
-                "spec": player.spec,
-                "item_level": player.item_level,
+                # The core reads a spec or item level the log does not give as ""
+                # and 0; stored, those would read as values.
+                "spec": player.spec or None,
+                "item_level": player.item_level or None,
             }
             for player in encounter.players
         ],

@@ -123,6 +123,32 @@ def test_players_carry_the_server_that_keys_them_across_reports(tmp_path: Path) 
     ]
 
 
+def test_a_spec_and_an_item_level_the_log_does_not_give_are_stored_as_null(
+    tmp_path: Path,
+) -> None:
+    """The core reads an unknown spec as "" and an unknown item level as 0. The
+    fight list gives the second player a null spec and no item level at all."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22,))
+
+    def forget_the_second_player_s(document: dict[str, Any]) -> None:
+        report = document["responses"][0]["payload"]["reportData"]["report"]
+        fight = next(fight for fight in report["fights"] if fight["id"] == 22)
+        fight["friendlySpecs"] = ["Arcane", None]
+        fight["friendlyItemLevels"] = [700]
+
+    rewrite(tmp_path / "raw" / "ours" / CODE / "Fights.json", forget_the_second_player_s)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute(
+            "SELECT actor_id, spec, item_level FROM players ORDER BY actor_id"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(11, "Arcane", 700), (12, None, None)]
+
+
 def test_casts_keep_the_position_and_health_that_ingestion_drops(tmp_path: Path) -> None:
     rows = loaded_rows(
         tmp_path,
