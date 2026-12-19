@@ -2833,7 +2833,7 @@ def lab_provision(
         code, fight_from_url = parse_report_url(report)
         named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
         client = build_client()
-        before = client.rate_limit()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
         store = RawStore(data_dir / LAB_RAW_SUBDIR)
         outcome = provision_report(
             client,
@@ -2859,7 +2859,7 @@ def lab_provision(
         raise typer.Exit(1) from error
 
     _echo_lab_summary(code, summary, database)
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     if not summary.loaded:
         raise typer.Exit(1)
