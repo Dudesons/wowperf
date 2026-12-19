@@ -1,0 +1,481 @@
+# ABOUTME: Behaviour tests for the lab database: the schema, and a pull loaded from the raw store.
+# ABOUTME: Rows keep positions and raw health; a reload replaces a pull; DuckDB's locking is pinned.
+
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.adapters.wcl.test_repository import raid_events
+from tests.lab.fixture import CAST_ROWS, CODE, provisioned
+from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.store import TABLES, StoreError, connect, load_into, load_report
+
+LOCK_PROBE = (
+    "import sys\n"
+    "import duckdb\n"
+    "try:\n"
+    "    duckdb.connect(sys.argv[1], read_only=True).close()\n"
+    "except duckdb.Error:\n"
+    "    sys.exit(3)\n"
+)
+
+
+def loaded_rows(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
+    store = provisioned(tmp_path / "raw")
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        kinds = dict(
+            con.execute(
+                "SELECT table_name, table_type FROM information_schema.tables "
+                "WHERE table_schema = 'main'"
+            ).fetchall()
+        )
+        ts_type = con.execute(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name = 'casts' AND column_name = 'ts'"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == set(TABLES)
+    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {"positions"}
+    assert ts_type == [("BIGINT",)]
+
+
+def test_connecting_twice_keeps_the_schema_and_what_was_loaded(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw")
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+    finally:
+        con.close()
+
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        tables = con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE'"
+        ).fetchall()
+        fights = con.execute("SELECT count(*) FROM fights").fetchall()
+    finally:
+        con.close()
+
+    assert {name for (name,) in tables} == set(TABLES)
+    assert fights == [(1,)]
+
+
+def test_a_pull_is_one_fight_row_with_its_outcome_and_where_its_partition_came_from(
+    tmp_path: Path,
+) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT fight_id, side, encounter_id, boss_name, difficulty, kill, size, "
+        "fight_percentage, boss_percentage, last_phase, start_ms, end_ms, "
+        "report_start_ms, wcl_partition, partition_source FROM fights",
+    )
+
+    assert rows == [
+        (
+            22, "ours", 3421, "The Twin Fangs", 4, True, 20, 0.01, 0.0, 2, 1_000, 375_000,
+            0, 1, "report rankings",
+        )
+    ]
+
+
+def test_a_wipe_keeps_no_partition_it_did_not_read_from_the_report(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", fight_ids=(30,))
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute(
+            "SELECT fight_id, kill, wcl_partition, partition_source FROM fights"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(30, False, None, "data/season.toml")]
+
+
+def test_players_carry_the_server_that_keys_them_across_reports(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT actor_id, name, server, class_name, spec, item_level FROM players "
+        "ORDER BY actor_id",
+    )
+
+    assert rows == [
+        (11, "Emberkin", "Hyjal", "Mage", "Arcane", 700),
+        (12, "Stonewake", "Hyjal", "Warrior", "Protection", 702),
+    ]
+
+
+def test_a_spec_and_an_item_level_the_log_does_not_give_are_stored_as_null(
+    tmp_path: Path,
+) -> None:
+    """The core reads an unknown spec as "" and an unknown item level as 0. The
+    fight list gives the second player a null spec and no item level at all."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22,))
+
+    def forget_the_second_player_s(document: dict[str, Any]) -> None:
+        report = document["responses"][0]["payload"]["reportData"]["report"]
+        fight = next(fight for fight in report["fights"] if fight["id"] == 22)
+        fight["friendlySpecs"] = ["Arcane", None]
+        fight["friendlyItemLevels"] = [700]
+
+    rewrite(tmp_path / "raw" / "ours" / CODE / "Fights.json", forget_the_second_player_s)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute(
+            "SELECT actor_id, spec, item_level FROM players ORDER BY actor_id"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(11, "Arcane", 700), (12, None, None)]
+
+
+def test_casts_keep_the_position_and_health_that_ingestion_drops(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT seq, ts, event_type, source_id, target_id, target_instance, ability_id, "
+        "hit_points, max_hit_points, resource_actor, x, y FROM casts",
+    )
+
+    assert rows == [
+        (0, 2_000, "cast", 11, -1, 0, 900, 700_000, 1_000_000, 1, 12_000, 34_000)
+    ]
+
+
+def test_an_absent_instance_is_the_first_copy(tmp_path: Path) -> None:
+    """The log leaves an instance out when it is the first copy (wcl-api, "Event
+    streams `ingest.py` reads"), and the core reads it as 0; a NULL here would drop
+    the row from every join on (actor, instance). The fixture's cast names no target
+    instance."""
+    rows = loaded_rows(tmp_path, "SELECT target_instance FROM casts")
+
+    assert rows == [(0,)]
+
+
+def test_damage_taken_comes_from_the_stream_that_carries_positions(tmp_path: Path) -> None:
+    """Every row of the flagged stream is kept as the log gave it, whatever its
+    `resourceActor`: what a row's position locates is the positions view's call."""
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT ts, source_id, source_instance, target_id, ability_id, amount, "
+        "unmitigated_amount, absorbed, mitigated, overkill, hit_type, tick, is_aoe, buffs, "
+        "resource_actor, hit_points, max_hit_points, x, y FROM damage_taken ORDER BY seq",
+    )
+
+    assert rows == [
+        (
+            3_000, 701, 2, 11, 900, 500, 650, 150, 120, None, 1, None, False, "391395.",
+            2, 690_000, 1_000_000, 12_100, 34_050,
+        ),
+        (
+            3_200, 701, 0, 12, 900, 800, 800, 0, None, None, 1, None, False, None,
+            1, 40_000_000, 50_000_000, 20_000, 20_000,
+        ),
+        (
+            3_400, 701, 0, 11, 900, 300, 300, 0, None, 25, 1, True, False, None,
+            None, None, None, None, None,
+        ),
+    ]
+
+
+def test_an_enemy_cast_keeps_its_caster_and_which_copy_cast_it(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT ts, event_type, source_id, source_instance, target_id, ability_id "
+        "FROM enemy_casts",
+    )
+
+    assert rows == [(2_500, "cast", 701, 0, None, 950)]
+
+
+def test_positions_come_from_casts_and_from_hits_taken(tmp_path: Path) -> None:
+    """A hit places its victim only on a `resourceActor: 2` row. The fixture's
+    `resourceActor: 1` hit carries a position too, but nothing has shown whose,
+    so it places nobody."""
+    rows = loaded_rows(tmp_path, "SELECT actor_id, ts, x, y, source FROM positions ORDER BY ts")
+
+    assert rows == [(11, 2_000, 12_000, 34_000, "cast"), (11, 3_000, 12_100, 34_050, "hit")]
+
+
+def test_aura_bands_are_one_row_per_band(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT actor_id, ability_id, name, start_ms, end_ms FROM auras ORDER BY actor_id",
+    )
+
+    assert rows == [
+        (11, 2825, "Bloodlust", 10_011, 50_000),
+        (12, 2825, "Bloodlust", 10_012, 50_000),
+    ]
+
+
+def test_every_other_stream_lands_in_its_own_table(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT (SELECT count(*) FROM deaths), (SELECT count(*) FROM enemy_casts), "
+        "(SELECT count(*) FROM interrupts), (SELECT count(*) FROM healing), "
+        "(SELECT count(*) FROM resurrections)",
+    )
+
+    assert rows == [(1, 1, 1, 2, 1)]
+
+
+def test_a_death_keeps_who_died_and_what_killed_them(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT ts, target_id, killer_id, killer_instance, killing_ability_id FROM deaths",
+    )
+
+    assert rows == [(5_000, 11, 701, 2, 900)]
+
+
+def test_an_interrupt_keeps_the_kick_and_the_spell_it_stopped(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT event_type, source_id, target_id, target_instance, ability_id, "
+        "interrupted_ability_id FROM interrupts",
+    )
+
+    assert rows == [("interrupt", 11, 701, 0, 300, 950)]
+
+
+def test_a_heal_keeps_its_healer_and_its_target(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT event_type, source_id, target_id, ability_id, amount, soaked_ability_id, "
+        "attacker_id FROM healing ORDER BY seq",
+    )
+
+    assert rows == [
+        ("heal", 12, 11, 774, 4_200, None, None),
+        ("absorbed", 11, 11, 1_100, 1_800, 900, 701),
+    ]
+
+
+def test_a_resurrection_keeps_who_was_brought_back_and_by_whom(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path, "SELECT ts, source_id, target_id, ability_id FROM resurrections"
+    )
+
+    assert rows == [(6_000, 12, 11, 1_200)]
+
+
+def test_abilities_are_loaded_once_per_report(tmp_path: Path) -> None:
+    rows = loaded_rows(tmp_path, "SELECT ability_id, name, icon FROM abilities")
+
+    assert rows == [(900, "Venom Bolt", "spell_x.jpg")]
+
+
+def test_loading_twice_replaces_a_pull_rather_than_doubling_it(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw")
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        load_report(con, store, "ours", CODE)
+        counts = con.execute(
+            "SELECT (SELECT count(*) FROM fights), (SELECT count(*) FROM casts), "
+            "(SELECT count(*) FROM abilities)"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert counts == [(1, 1, 1)]
+
+
+@pytest.mark.parametrize("stream", ["Interrupts", "DamageTakenPositions", "AuraTable"])
+def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream: str) -> None:
+    """The core's assembly finds a missing core stream; the lab's two own streams,
+    the flagged damage taken and the aura tables, only the loader can miss."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    (tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json").unlink()
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        summary = load_report(con, store, "ours", CODE)
+        fights = con.execute("SELECT fight_id FROM fights").fetchall()
+    finally:
+        con.close()
+
+    assert summary.loaded == (22,)
+    assert [fight_id for fight_id, _ in summary.incomplete] == [30]
+    assert stream in summary.incomplete[0][1]
+    assert fights == [(22,)]
+
+
+def rewrite(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    """Edit a stored stream file in place, as an older build or a lost response leaves it."""
+    document = json.loads(path.read_text(encoding="utf-8"))
+    change(document)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def positions_under_an_older_text(document: dict[str, Any]) -> None:
+    document["query"] = document["query"].replace("includeResources: true", "")
+
+
+def auras_under_an_older_text(document: dict[str, Any]) -> None:
+    document["query"] = document["query"].replace("onSelf: ", "")
+
+
+def one_player_s_auras_lost(document: dict[str, Any]) -> None:
+    document["responses"] = [
+        response for response in document["responses"] if response["variables"]["actorId"] != 12
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stream", "change"),
+    [
+        ("DamageTakenPositions", positions_under_an_older_text),
+        ("AuraTable", auras_under_an_older_text),
+        ("AuraTable", one_player_s_auras_lost),
+    ],
+    ids=["positions under an older text", "auras under an older text", "one player's auras lost"],
+)
+def test_a_pull_whose_stored_stream_no_longer_answers_its_requests_is_left_out(
+    tmp_path: Path, stream: str, change: Callable[[dict[str, Any]], None]
+) -> None:
+    """A file on disk is not an answer: the pull's requests are replayed exactly, so
+    a stream stored under another query text, or short of one player, names the
+    pull incomplete rather than loading it in part."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    rewrite(tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json", change)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        summary = load_report(con, store, "ours", CODE)
+        fights = con.execute("SELECT DISTINCT fight_id FROM auras ORDER BY 1").fetchall()
+    finally:
+        con.close()
+
+    assert summary.loaded == (22,)
+    assert [fight_id for fight_id, _ in summary.incomplete] == [30]
+    assert stream in summary.incomplete[0][1]
+    assert fights == [(22,)]
+
+
+def test_a_stored_page_from_another_window_is_not_loaded(tmp_path: Path) -> None:
+    """Only the responses to the pull's own requests become rows: a page kept from a
+    window the fight list no longer gives is not one of them."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22,))
+
+    def add_a_page_from_another_window(document: dict[str, Any]) -> None:
+        stored = document["responses"][0]
+        other = {
+            **stored,
+            "variables": {**stored["variables"], "endTime": stored["variables"]["endTime"] + 1},
+            "payload": raid_events([{**CAST_ROWS[0], "timestamp": 9_000}]),
+        }
+        document["responses"].append(other)
+
+    rewrite(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json", add_a_page_from_another_window)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute("SELECT ts FROM casts").fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(2_000,)]
+
+
+def test_a_table_whose_columns_sit_in_another_order_gets_each_value_in_its_own(
+    tmp_path: Path,
+) -> None:
+    """A database made under an earlier schema keeps its tables as they were made:
+    `CREATE TABLE IF NOT EXISTS` leaves an existing table alone."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP TABLE abilities")
+    con.execute(
+        "CREATE TABLE abilities (report_code VARCHAR, ability_id BIGINT, icon VARCHAR, "
+        "name VARCHAR)"
+    )
+    con.close()
+
+    rows = loaded_rows(tmp_path, "SELECT ability_id, name, icon FROM abilities")
+
+    assert rows == [(900, "Venom Bolt", "spell_x.jpg")]
+
+
+def test_a_load_the_database_refuses_is_a_store_error(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP TABLE fights")
+    con.execute("CREATE TABLE fights (report_code VARCHAR)")
+    con.close()
+
+    with pytest.raises(StoreError, match=f"Loading report {CODE} into"):
+        load_into(database, provisioned(tmp_path / "raw"), "ours", CODE)
+
+
+def test_a_database_that_cannot_be_opened_is_a_store_error(tmp_path: Path) -> None:
+    with pytest.raises(StoreError, match="could not be opened"):
+        load_into(tmp_path, RawStore(tmp_path / "raw"), "ours", CODE)
+
+
+def test_a_connect_that_fails_lets_go_of_the_file(tmp_path: Path) -> None:
+    """While the error is still in hand, another process can open the file: the
+    connection that could not set the schema up was closed, not left holding it."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP VIEW positions")
+    con.execute("CREATE TABLE positions (actor_id INTEGER)")
+    con.close()
+
+    with pytest.raises(StoreError, match="could not be opened") as refused:
+        load_into(database, RawStore(tmp_path / "raw"), "ours", CODE)
+    probe = subprocess.run(
+        [sys.executable, "-c", LOCK_PROBE, str(database)],
+        capture_output=True, timeout=120, check=False,
+    )
+
+    assert probe.returncode == 0
+    assert "positions" in str(refused.value)
+
+
+def test_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        with pytest.raises(NotInRawStore, match="wowperf lab provision"):
+            load_report(con, RawStore(tmp_path / "raw"), "ours", CODE)
+    finally:
+        con.close()
+
+
+def test_a_second_process_cannot_open_the_database_while_a_writer_holds_it(
+    tmp_path: Path,
+) -> None:
+    """Design section 7.5 plans the follow loop on this, so it is pinned here.
+
+    While one process holds the file open for writing, another cannot open it
+    even read-only; once the writer closes it, a reader can.
+    """
+    database = tmp_path / "lab.duckdb"
+    command = [sys.executable, "-c", LOCK_PROBE, str(database)]
+    writer = connect(database)
+    try:
+        refused = subprocess.run(command, capture_output=True, timeout=120, check=False)
+    finally:
+        writer.close()
+    allowed = subprocess.run(command, capture_output=True, timeout=120, check=False)
+
+    assert refused.returncode == 3
+    assert allowed.returncode == 0

@@ -1,0 +1,194 @@
+# ABOUTME: The raid report the lab provisions offline: the core's raid fixture, lab streams added.
+# ABOUTME: Casts and hits carry positions and each player has an aura table, as the live API has.
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from tests.adapters.wcl.test_repository import RAID_REPORT_CODE, raid_events, raid_payload
+from wowperf.adapters.wcl.auth import TokenProvider
+from wowperf.adapters.wcl.client import WclClient
+from wowperf.adapters.wcl.queries import operation_name
+from wowperf.lab.provision import provision_report
+from wowperf.lab.raw_store import RawStore
+
+CODE = RAID_REPORT_CODE
+
+CAST_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": 900,
+        "timestamp": 2_000, "resourceActor": 1, "hitPoints": 700_000,
+        "maxHitPoints": 1_000_000, "x": 12_000, "y": 34_000,
+    }
+]
+
+# The three kinds of row the live stream mixes (wcl-api, "Positions, and what the
+# resource flag adds"): a `resourceActor: 2` row positions its victim; a
+# `resourceActor: 1` row carries a position and health never shown to be the
+# victim's, placed here where neither player stood; a row with no `resourceActor`
+# carries neither.
+HIT_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "damage", "sourceID": 701, "sourceInstance": 2, "targetID": 11,
+        "abilityGameID": 900, "amount": 500, "unmitigatedAmount": 650, "absorbed": 150,
+        "mitigated": 120, "hitType": 1, "isAoE": False, "buffs": "391395.",
+        "timestamp": 3_000, "resourceActor": 2, "hitPoints": 690_000,
+        "maxHitPoints": 1_000_000, "x": 12_100, "y": 34_050,
+    },
+    {
+        "type": "damage", "sourceID": 701, "targetID": 12, "abilityGameID": 900,
+        "amount": 800, "unmitigatedAmount": 800, "absorbed": 0, "hitType": 1,
+        "isAoE": False, "timestamp": 3_200, "resourceActor": 1,
+        "hitPoints": 40_000_000, "maxHitPoints": 50_000_000, "x": 20_000, "y": 20_000,
+    },
+    {
+        "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
+        "amount": 300, "unmitigatedAmount": 300, "absorbed": 0, "overkill": 25,
+        "hitType": 1, "tick": True, "isAoE": False, "timestamp": 3_400,
+    },
+]
+
+# Where the core's raid fixture leaves a field the lab stores unset, the lab answers
+# its own rows, so that a misspelt key cannot read as an absent one. The core's
+# tests never see these: `raid_payload` serves them unchanged.
+DEATH_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "death", "sourceID": -1, "targetID": 11, "timestamp": 5_000,
+        "killerID": 701, "killerInstance": 2, "killingAbilityGameID": 900,
+    }
+]
+
+HEALING_ROWS: list[dict[str, Any]] = [
+    {
+        "type": "heal", "abilityGameID": 774, "sourceID": 12, "targetID": 11,
+        "amount": 4200, "timestamp": 4_500,
+    },
+    {
+        "type": "absorbed", "abilityGameID": 1_100, "sourceID": 11, "targetID": 11,
+        "amount": 1_800, "extraAbilityGameID": 900, "attackerID": 701, "timestamp": 4_700,
+    },
+]
+
+RESURRECT_ROWS: list[dict[str, Any]] = [
+    {"type": "resurrect", "abilityGameID": 1_200, "sourceID": 12, "targetID": 11,
+     "timestamp": 6_000}
+]
+
+
+def _fights(variables: dict[str, Any]) -> dict[str, Any]:
+    """The core's fight list, with the kill's boss percentage and last phase given."""
+    payload = raid_payload("Fights", variables)
+    for fight in payload["reportData"]["report"]["fights"]:
+        if fight["id"] == 22:
+            fight.update({"bossPercentage": 0.0, "lastPhase": 2})
+    return payload
+
+
+def _aura_table(actor_id: int) -> dict[str, Any]:
+    aura = {
+        "guid": 2825, "name": "Bloodlust", "totalUptime": 40_000, "totalUses": 1,
+        "abilityIcon": "spell_nature_bloodlust.jpg",
+        "bands": [{"startTime": 10_000 + actor_id, "endTime": 50_000}],
+    }
+    return {"reportData": {"report": {"onSelf": {"data": {"auras": [aura]}}}}}
+
+
+class LabApi:
+    """The fixture's API: answers every operation the lab sends, and records each one.
+
+    `refusals` maps an operation and a fight id to how many 429s it answers
+    before it answers properly. `private` makes the report answer as a private
+    one does: a null report. `bossless` logs every fight as trash, encounterID 0,
+    so the report holds no boss fight.
+    """
+
+    def __init__(
+        self,
+        spent: float = 100.0,
+        refusals: dict[tuple[str, int], int] | None = None,
+        private: bool = False,
+        bossless: bool = False,
+    ) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.spent = spent
+        self.refusals = dict(refusals or {})
+        self.private = private
+        self.bossless = bossless
+
+    def operations(self) -> list[str]:
+        return [name for name, _ in self.calls]
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if self.private and name == "Fights":
+            return {"reportData": {"report": None}}
+        if name == "RateLimit":
+            return {}
+        if name == "Fights" and self.bossless:
+            payload = _fights(variables)
+            for fight in payload["reportData"]["report"]["fights"]:
+                fight["encounterID"] = 0
+            return payload
+        if name == "Fights":
+            return _fights(variables)
+        if name == "Casts":
+            return raid_events(CAST_ROWS)
+        if name == "Deaths":
+            return raid_events(DEATH_ROWS)
+        if name == "Healing":
+            return raid_events(HEALING_ROWS)
+        if name == "Resurrects":
+            return raid_events(RESURRECT_ROWS)
+        if name == "DamageTakenPositions":
+            return raid_events(HIT_ROWS)
+        if name == "AuraTable":
+            return _aura_table(int(variables["actorId"]))
+        return raid_payload(name, variables)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oauth/token":
+            return httpx.Response(200, json={"access_token": "abc", "expires_in": 3600})
+        body = json.loads(request.content)
+        name = operation_name(body["query"])
+        assert name is not None
+        variables: dict[str, Any] = body["variables"]
+        self.calls.append((name, variables))
+        refusal = (name, int(variables.get("fightId", 0)))
+        if self.refusals.get(refusal, 0) > 0:
+            self.refusals[refusal] -= 1
+            return httpx.Response(429)
+        quota = {"limitPerHour": 3600, "pointsSpentThisHour": self.spent, "pointsResetIn": 600}
+        data = {**self._answer(name, variables), "rateLimitData": quota}
+        return httpx.Response(200, json={"data": data})
+
+    def client(
+        self, sleeps: list[float] | None = None, now: list[float] | None = None
+    ) -> WclClient:
+        """A real client over this fixture, whose own waits are recorded, never slept.
+
+        Its clock stands still at zero, so every quota reading stays as fresh as
+        when it arrived. Given `now`, the clock reads `now[0]` instead, and each of
+        the client's own waits moves it on, as a real wait would.
+        """
+        waits = sleeps if sleeps is not None else []
+        clock = now if now is not None else [0.0]
+        moves = now is not None
+
+        def wait(seconds: float) -> None:
+            waits.append(seconds)
+            if moves:
+                clock[0] += seconds
+
+        http = httpx.Client(transport=httpx.MockTransport(self.handler))
+        return WclClient(
+            TokenProvider("id", "secret", http), http, sleep=wait, clock=lambda: clock[0]
+        )
+
+
+def provisioned(root: Path, fight_ids: Sequence[int] = (22,)) -> RawStore:
+    """A raw store holding the fixture's pulls, provisioned the way the command does it."""
+    store = RawStore(root)
+    provision_report(LabApi().client(), store, CODE, fight_ids=fight_ids, sleep=lambda _: None)
+    return store

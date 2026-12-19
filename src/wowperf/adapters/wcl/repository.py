@@ -109,6 +109,27 @@ def healing_windows(deaths: Sequence[Death]) -> list[tuple[int, int, int]]:
     return windows
 
 
+def healing_variables(
+    report_code: str, fight_id: int, deaths: Sequence[Death]
+) -> list[dict[str, Any]]:
+    """The variables of each healing request one boss fight's deaths call for.
+
+    One request per window `healing_windows` cuts, scoped to the dying player,
+    with the bounds as floats, as the query declares them. The raid lab replays
+    these same requests from its raw store, so both build them here.
+    """
+    return [
+        {
+            "code": report_code,
+            "fightId": fight_id,
+            "actorId": actor_id,
+            "startTime": float(start),
+            "endTime": float(end),
+        }
+        for actor_id, start, end in healing_windows(deaths)
+    ]
+
+
 def _pick_boss(
     fights: list[dict[str, Any]],
     encounter_id: int | None,
@@ -155,6 +176,199 @@ def _pick_boss(
     return encounter_id, difficulty
 
 
+def require_report(payload: dict[str, Any] | None, variables: dict[str, Any]) -> None:
+    """Reject a null report.
+
+    An unlisted or unknown report usually answers HTTP 200 with
+    `reportData.report` null and no GraphQL errors. Since
+    `WclClient.execute` now raises on a null `data` block, only a stale
+    cache entry from an older build can deliver None here. Raising before
+    the payload is cached matters: an entry lives for a day or forever, so
+    caching one would poison the key for that whole span.
+    """
+    if payload is None:
+        raise IngestError(
+            f"Report {variables.get('code')} was not found, or is not accessible "
+            "with these credentials. Private reports need a personal login, which "
+            "this tool does not support."
+        )
+    report_data = payload.get("reportData")
+    if isinstance(report_data, dict) and report_data.get("report") is None:
+        raise IngestError(
+            f"Report {variables.get('code')} was not found, or is not accessible "
+            "with these credentials. Private reports need a personal login, which "
+            "this tool does not support."
+        )
+
+
+def read_report(query: Execute, report_code: str) -> dict[str, Any]:
+    """The report's header and every fight it holds, from the `Fights` query."""
+    return cast(
+        dict[str, Any],
+        query(FIGHTS_QUERY, {"code": report_code})["reportData"]["report"],
+    )
+
+
+def read_talents(query: Execute, report_code: str, fight: dict[str, Any]) -> dict[int, str]:
+    """The talent import string per player, keyed by actor id.
+
+    A player with no recorded build is left out rather than given an empty
+    string: absent and "took no talents" are different claims.
+    """
+    actor_ids = [int(actor_id) for actor_id in fight.get("friendlyPlayers") or []]
+    if not actor_ids:
+        return {}
+
+    payload = query(talents_query(actor_ids), {"code": report_code, "fightId": fight["id"]})
+    fights = payload["reportData"]["report"]["fights"] or [{}]
+    codes = fights[0]
+    return {
+        actor_id: codes[f"a{actor_id}"]
+        for actor_id in actor_ids
+        if codes.get(f"a{actor_id}")
+    }
+
+
+def read_ability_dictionary(
+    query: Execute, report_code: str
+) -> tuple[dict[int, str], tuple[tuple[int, str], ...]]:
+    """The report's ability names by game id, and the icon file names beside them.
+
+    One query for the whole report rather than one per fight, which is why
+    it is keyed by report code alone. An ability with no icon is left out of
+    the second half rather than carried with an empty name: an empty string
+    is not a file name, and a page addressing one draws a broken image where
+    a clean gap belongs.
+    """
+    payload = query(ABILITIES_QUERY, {"code": report_code})
+    try:
+        rows = payload["reportData"]["report"]["masterData"]["abilities"]
+        names = {ability["gameID"]: ability["name"] for ability in rows}
+        icons = tuple(
+            (ability["gameID"], ability["icon"])
+            for ability in rows
+            if ability.get("icon")
+        )
+    except (KeyError, TypeError) as error:
+        raise WclError(
+            "The abilities response did not carry masterData.abilities as expected"
+        ) from error
+    return names, icons
+
+
+def read_report_rankings(
+    query: Execute, report_code: str, fight_id: int, metric: str
+) -> ReportRankings | None:
+    """One `Report.rankings` row for one `playerMetric`, or `None` off a wipe.
+
+    Called once for `dps` and once for `bossdps`: Tasks 7 and 8 each read
+    one of the two rows, and fetching either again later would pay its
+    2.00 points twice. A wipe's row list is empty, with no field
+    distinguishing it from a kill -- design section 14 item 7, measured
+    2026-09-14.
+    """
+    payload = query(
+        REPORT_RANKINGS_QUERY,
+        {"code": report_code, "fightId": fight_id, "metric": metric},
+    )
+    return build_report_rankings(payload, fight_id)
+
+
+def event_variables(report_code: str, fight: dict[str, Any]) -> dict[str, Any]:
+    """The window every event stream of one boss fight is fetched over.
+
+    `fightId` is `fight["id"]`, as `build_encounter` reads it, and the bounds
+    are floats, as the queries declare them, so the cache keys match the
+    responses already stored.
+    """
+    return {
+        "code": report_code,
+        "fightId": int(fight["id"]),
+        "startTime": float(fight["startTime"]),
+        "endTime": float(fight["endTime"]),
+    }
+
+
+def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -> LoadedEncounter:
+    """Every stream the raid analysers and the death cards read, for one boss fight.
+
+    `query` answers one GraphQL request with its `data` block. `load_encounter`
+    passes the API behind the response cache; the raid lab passes its raw store.
+    The same requests, in the same order, build the same `LoadedEncounter`
+    wherever their answers come from, which is why this takes a function rather
+    than a repository.
+    """
+    report = read_report(query, report_code)
+    fight = select_raid_fight(report["fights"], fight_id)
+    talents = read_talents(query, report_code, fight)
+    standing = read_report_rankings(query, report_code, fight["id"], "dps")
+    boss_standing = read_report_rankings(query, report_code, fight["id"], "bossdps")
+    # ReportFight carries no partition field at all. Design 2.2 prescribes
+    # reading it from the report's own `Report.rankings` row, and this is
+    # that read. `boss_standing` is fetched and kept for Tasks 7 and 8 but
+    # takes no part here: only the `dps` row (`standing`) has been
+    # measured against a wipe, so it is the only one this fallback trusts.
+    # A wipe returns no row at all -- measured, design section 14 item 7
+    # -- so `data/season.toml` stays as the fallback for exactly that case
+    # rather than as the source for every case.
+    partition = standing.partition if standing else load_raid_partition()
+    partition_source = "report rankings" if standing else "data/season.toml"
+    encounter = build_encounter(report, fight, partition=partition, talents=talents)
+
+    ability_names, ability_icons = read_ability_dictionary(query, report_code)
+
+    window = event_variables(report_code, fight)
+
+    cast_events = fetch_all_events(query, CASTS_QUERY, window)
+    death_events = fetch_all_events(query, DEATHS_QUERY, window)
+    enemy_cast_events = fetch_all_events(query, ENEMY_CASTS_QUERY, window)
+    interrupt_events = fetch_all_events(query, INTERRUPTS_QUERY, window)
+    damage_taken_events = fetch_all_events(query, DAMAGE_TAKEN_QUERY, window)
+
+    # A boss fight carries no pulls at all, so every builder below gets an
+    # empty tuple where the Mythic+ path passes `run.pulls`: pull_index_at
+    # returns None unconditionally over an empty sequence, which is the
+    # correct answer for an event that is never "inside" or "outside" a pull.
+    no_pulls: tuple[Pull, ...] = ()
+    casts = build_casts(cast_events, no_pulls, ability_names)
+    player_names = {player.actor_id: player.name for player in encounter.players}
+    deaths = build_deaths(death_events, no_pulls, casts, player_names, ability_names)
+    enemy_cast_rows = build_enemy_cast_rows(enemy_cast_events, no_pulls, ability_names)
+    interrupts = build_interrupts(interrupt_events, no_pulls, player_names)
+    damage_taken = build_damage_taken(damage_taken_events, no_pulls, ability_names)
+    # Pre-aggregated by the API, so one call rather than a paginated stream,
+    # exactly as `load` fetches it.
+    damage_done = build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, window))
+    resurrections = build_resurrections(
+        fetch_all_events(query, RESURRECTS_QUERY, window), ability_names
+    )
+
+    # One healing window per stretch of run-ups, scoped to the dying player,
+    # exactly as `load` fetches it.
+    healing: list[HealingEvent] = []
+    for scoped in healing_variables(report_code, encounter.fight_id, deaths):
+        healing.extend(
+            build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
+        )
+
+    return LoadedEncounter(
+        encounter=encounter,
+        casts=casts,
+        deaths=deaths,
+        enemy_cast_rows=enemy_cast_rows,
+        interrupts=interrupts,
+        damage_taken=damage_taken,
+        damage_done=damage_done,
+        health_samples=build_health_samples(cast_events),
+        healing=tuple(healing),
+        resurrections=resurrections,
+        ability_icons=ability_icons,
+        standing=standing,
+        boss_standing=boss_standing,
+        partition_source=partition_source,
+    )
+
+
 class WclRunRepository:
     def __init__(self, client: WclClient, cache: DiskCache) -> None:
         self._client = client
@@ -194,40 +408,25 @@ class WclRunRepository:
         self._require_report(payload, variables)
         return payload
 
+    def _execute_with(self, hits: list[bool] | None) -> Execute:
+        """`_query` as a plain payload source, recording hits into `hits` when given."""
+
+        def query(one_query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            return self._query(one_query, variables, hits)
+
+        return query
+
     @staticmethod
     def _require_report(payload: dict[str, Any] | None, variables: dict[str, Any]) -> None:
-        """Reject a null report.
-
-        An unlisted or unknown report usually answers HTTP 200 with
-        `reportData.report` null and no GraphQL errors. Since
-        `WclClient.execute` now raises on a null `data` block, only a stale
-        cache entry from an older build can deliver None here. Raising before
-        the payload is cached matters: an entry lives for a day or forever, so
-        caching one would poison the key for that whole span.
-        """
-        if payload is None:
-            raise IngestError(
-                f"Report {variables.get('code')} was not found, or is not accessible "
-                "with these credentials. Private reports need a personal login, which "
-                "this tool does not support."
-            )
-        report_data = payload.get("reportData")
-        if isinstance(report_data, dict) and report_data.get("report") is None:
-            raise IngestError(
-                f"Report {variables.get('code')} was not found, or is not accessible "
-                "with these credentials. Private reports need a personal login, which "
-                "this tool does not support."
-            )
+        """Reject a null report; `require_report` says why."""
+        require_report(payload, variables)
 
     def rate_limit(self) -> RateLimit:
         """Read the quota straight from the API; a cached reading would be worthless."""
         return self._client.rate_limit()
 
     def _report(self, report_code: str, hits: list[bool] | None = None) -> dict[str, Any]:
-        return cast(
-            dict[str, Any],
-            self._query(FIGHTS_QUERY, {"code": report_code}, hits)["reportData"]["report"],
-        )
+        return read_report(self._execute_with(hits), report_code)
 
     def _fetch_affixes(self) -> dict[str, Any]:
         """Fetch and validate the affix table, so only a usable payload reaches the cache."""
@@ -304,51 +503,14 @@ class WclRunRepository:
     def _talents(
         self, report_code: str, fight: dict[str, Any], hits: list[bool] | None = None
     ) -> dict[int, str]:
-        """The talent import string per player, keyed by actor id.
-
-        A player with no recorded build is left out rather than given an empty
-        string: absent and "took no talents" are different claims.
-        """
-        actor_ids = [int(actor_id) for actor_id in fight.get("friendlyPlayers") or []]
-        if not actor_ids:
-            return {}
-
-        payload = self._query(
-            talents_query(actor_ids), {"code": report_code, "fightId": fight["id"]}, hits
-        )
-        fights = payload["reportData"]["report"]["fights"] or [{}]
-        codes = fights[0]
-        return {
-            actor_id: codes[f"a{actor_id}"]
-            for actor_id in actor_ids
-            if codes.get(f"a{actor_id}")
-        }
+        """See `read_talents`."""
+        return read_talents(self._execute_with(hits), report_code, fight)
 
     def _ability_dictionary(
         self, report_code: str, hits: list[bool] | None = None
     ) -> tuple[dict[int, str], tuple[tuple[int, str], ...]]:
-        """The report's ability names by game id, and the icon file names beside them.
-
-        One query for the whole report rather than one per fight, which is why
-        it is keyed by report code alone. An ability with no icon is left out of
-        the second half rather than carried with an empty name: an empty string
-        is not a file name, and a page addressing one draws a broken image where
-        a clean gap belongs.
-        """
-        payload = self._query(ABILITIES_QUERY, {"code": report_code}, hits)
-        try:
-            rows = payload["reportData"]["report"]["masterData"]["abilities"]
-            names = {ability["gameID"]: ability["name"] for ability in rows}
-            icons = tuple(
-                (ability["gameID"], ability["icon"])
-                for ability in rows
-                if ability.get("icon")
-            )
-        except (KeyError, TypeError) as error:
-            raise WclError(
-                "The abilities response did not carry masterData.abilities as expected"
-            ) from error
-        return names, icons
+        """See `read_ability_dictionary`."""
+        return read_ability_dictionary(self._execute_with(hits), report_code)
 
     def _loadouts(
         self, report_code: str, fight: dict[str, Any], hits: list[bool] | None = None
@@ -368,28 +530,6 @@ class WclRunRepository:
         loaded, _ = self._load(report_code, fight_id, profile="full")
         return loaded
 
-    def _report_rankings(
-        self,
-        report_code: str,
-        fight_id: int,
-        metric: str,
-        hits: list[bool] | None = None,
-    ) -> ReportRankings | None:
-        """One `Report.rankings` row for one `playerMetric`, or `None` off a wipe.
-
-        Called once for `dps` and once for `bossdps`: Tasks 7 and 8 each read
-        one of the two rows, and fetching either again later would pay its
-        2.00 points twice. A wipe's row list is empty, with no field
-        distinguishing it from a kill -- design section 14 item 7, measured
-        2026-09-14.
-        """
-        payload = self._query(
-            REPORT_RANKINGS_QUERY,
-            {"code": report_code, "fightId": fight_id, "metric": metric},
-            hits,
-        )
-        return build_report_rankings(payload, fight_id)
-
     def load_encounter(self, report_code: str, fight_id: int | None) -> LoadedEncounter:
         """Every stream the raid analysers and the death cards read, for one boss fight.
 
@@ -402,91 +542,7 @@ class WclRunRepository:
         `enemy_deaths` field -- that stream exists to price a keystone's
         enemy-forces requirement, which a boss fight has none of.
         """
-        hits: list[bool] = []
-        report = self._report(report_code, hits)
-        fight = select_raid_fight(report["fights"], fight_id)
-        talents = self._talents(report_code, fight, hits)
-        standing = self._report_rankings(report_code, fight["id"], "dps", hits)
-        boss_standing = self._report_rankings(report_code, fight["id"], "bossdps", hits)
-        # ReportFight carries no partition field at all. Design 2.2 prescribes
-        # reading it from the report's own `Report.rankings` row, and this is
-        # that read. `boss_standing` is fetched and kept for Tasks 7 and 8 but
-        # takes no part here: only the `dps` row (`standing`) has been
-        # measured against a wipe, so it is the only one this fallback trusts.
-        # A wipe returns no row at all -- measured, design section 14 item 7
-        # -- so `data/season.toml` stays as the fallback for exactly that case
-        # rather than as the source for every case.
-        partition = standing.partition if standing else load_raid_partition()
-        partition_source = "report rankings" if standing else "data/season.toml"
-        encounter = build_encounter(report, fight, partition=partition, talents=talents)
-
-        ability_names, ability_icons = self._ability_dictionary(report_code, hits)
-
-        event_variables = {
-            "code": report_code,
-            "fightId": encounter.fight_id,
-            "startTime": float(fight["startTime"]),
-            "endTime": float(fight["endTime"]),
-        }
-
-        def query(one_query: str, variables: dict[str, Any]) -> dict[str, Any]:
-            return self._query(one_query, variables, hits)
-
-        cast_events = fetch_all_events(query, CASTS_QUERY, event_variables)
-        death_events = fetch_all_events(query, DEATHS_QUERY, event_variables)
-        enemy_cast_events = fetch_all_events(query, ENEMY_CASTS_QUERY, event_variables)
-        interrupt_events = fetch_all_events(query, INTERRUPTS_QUERY, event_variables)
-        damage_taken_events = fetch_all_events(query, DAMAGE_TAKEN_QUERY, event_variables)
-
-        # A boss fight carries no pulls at all, so every builder below gets an
-        # empty tuple where the Mythic+ path passes `run.pulls`: pull_index_at
-        # returns None unconditionally over an empty sequence, which is the
-        # correct answer for an event that is never "inside" or "outside" a pull.
-        no_pulls: tuple[Pull, ...] = ()
-        casts = build_casts(cast_events, no_pulls, ability_names)
-        player_names = {player.actor_id: player.name for player in encounter.players}
-        deaths = build_deaths(death_events, no_pulls, casts, player_names, ability_names)
-        enemy_cast_rows = build_enemy_cast_rows(enemy_cast_events, no_pulls, ability_names)
-        interrupts = build_interrupts(interrupt_events, no_pulls, player_names)
-        damage_taken = build_damage_taken(damage_taken_events, no_pulls, ability_names)
-        # Pre-aggregated by the API, so one call rather than a paginated stream,
-        # exactly as `load` fetches it.
-        damage_done = build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, event_variables))
-        resurrections = build_resurrections(
-            fetch_all_events(query, RESURRECTS_QUERY, event_variables), ability_names
-        )
-
-        # One healing window per stretch of run-ups, scoped to the dying player,
-        # exactly as `load` fetches it.
-        healing: list[HealingEvent] = []
-        for actor_id, start, end in healing_windows(deaths):
-            scoped = {
-                "code": report_code,
-                "fightId": encounter.fight_id,
-                "actorId": actor_id,
-                "startTime": float(start),
-                "endTime": float(end),
-            }
-            healing.extend(
-                build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
-            )
-
-        return LoadedEncounter(
-            encounter=encounter,
-            casts=casts,
-            deaths=deaths,
-            enemy_cast_rows=enemy_cast_rows,
-            interrupts=interrupts,
-            damage_taken=damage_taken,
-            damage_done=damage_done,
-            health_samples=build_health_samples(cast_events),
-            healing=tuple(healing),
-            resurrections=resurrections,
-            ability_icons=ability_icons,
-            standing=standing,
-            boss_standing=boss_standing,
-            partition_source=partition_source,
-        )
+        return assemble_encounter(self._execute_with(None), report_code, fight_id)
 
     def load_progression(
         self,
