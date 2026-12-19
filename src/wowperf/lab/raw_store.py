@@ -18,6 +18,10 @@ class NotInRawStore(LookupError):
     """A request the raw store holds no response for."""
 
 
+class DamagedRawFile(ValueError):
+    """A raw store file that cannot be read as the store writes them."""
+
+
 class RawEntry(NamedTuple):
     """One request and its response, as the store keeps them."""
 
@@ -44,6 +48,31 @@ def _operation(query: str) -> str:
 
 def _response(entry: RawEntry) -> dict[str, Any]:
     return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
+
+
+def _well_formed(document: Any) -> bool:
+    """Whether a parsed file holds a query text and its responses, as `_write` lays them out."""
+    if not isinstance(document, dict):
+        return False
+    responses = document.get("responses")
+    return (
+        isinstance(document.get("query"), str)
+        and isinstance(responses, list)
+        and all(
+            isinstance(response, dict)
+            and isinstance(response.get("variables"), dict)
+            and isinstance(response.get("payload"), dict)
+            and isinstance(response.get("fetched_at"), str)
+            for response in responses
+        )
+    )
+
+
+def _damaged(path: Path, problem: str) -> DamagedRawFile:
+    return DamagedRawFile(
+        f"The raw store file {path} {problem}. Delete it, then run `wowperf lab provision` "
+        "for its report again: that fetches what the file held."
+    )
 
 
 class RawStore:
@@ -79,7 +108,14 @@ class RawStore:
     def _read(path: Path) -> dict[str, Any] | None:
         if not path.exists():
             return None
-        return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
+            raise _damaged(path, f"is not valid JSON ({error})") from error
+        if not _well_formed(document):
+            raise _damaged(path, "does not hold a query text and its responses")
+        return cast(dict[str, Any], document)
 
     @staticmethod
     def _write(path: Path, query: str, responses: list[dict[str, Any]]) -> None:

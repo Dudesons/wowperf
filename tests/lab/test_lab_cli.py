@@ -9,7 +9,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from tests.lab.fixture import CODE, LabApi
+from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.test_cli import plain
 from wowperf.cli import app
 from wowperf.lab.store import connect
@@ -112,6 +112,27 @@ def test_a_load_that_loads_no_pull_is_refused_after_saying_why(
     reason = result.stderr.index("fight 22 left out")
     assert "Deaths" in result.stderr[reason:]
     assert result.stderr.index(f"No pull of {CODE} was loaded") > reason
+
+
+@pytest.mark.parametrize(
+    "damage",
+    ['{"operation": "Casts", "que', '{"operation": "Casts"}'],
+    ids=["truncated", "wrong shape"],
+)
+def test_a_damaged_raw_file_is_named_with_what_to_do_about_it(
+    tmp_path: Path, damage: str
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22,))
+    damaged = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    damaged.write_text(damage, encoding="utf-8")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert str(damaged) in result.stderr
+    assert "Delete it" in result.stderr
+    assert "wowperf lab provision" in result.stderr
 
 
 def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:
