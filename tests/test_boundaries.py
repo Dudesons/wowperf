@@ -31,9 +31,16 @@ def imported_modules(path: Path) -> set[str]:
 
 
 def violations(root: Path, banned: tuple[str, ...], exempt: tuple[Path, ...] = ()) -> list[str]:
-    """`file -> module` for every banned import under `root`, outside the exempt paths."""
+    """`file -> module` for every banned import under `root`, outside the exempt paths.
+
+    A root holding no Python file is refused: a check over a tree that has moved
+    would otherwise read nothing and pass.
+    """
+    paths = sorted(root.rglob("*.py"))
+    if not paths:
+        raise ValueError(f"{root} holds no Python file, so a check over it would pass on nothing")
     found = []
-    for path in sorted(root.rglob("*.py")):
+    for path in paths:
         if any(path == skip or skip in path.parents for skip in exempt):
             continue
         for name in sorted(imported_modules(path)):
@@ -85,6 +92,13 @@ def test_an_exempt_file_or_directory_is_not_read(tmp_path: Path) -> None:
     assert violations(
         tmp_path, ("wowperf.lab", "duckdb"), exempt=(tmp_path / "cli.py", tmp_path / "lab")
     ) == ["report.py -> duckdb"]
+
+
+def test_a_root_with_no_python_file_is_refused_rather_than_found_clean(tmp_path: Path) -> None:
+    """A source tree moved away would leave the real-tree checks below reading
+    nothing, and passing."""
+    with pytest.raises(ValueError, match="no Python file"):
+        violations(tmp_path / "moved", ("httpx",))
 
 
 def test_the_domain_imports_nothing_that_touches_the_outside() -> None:
