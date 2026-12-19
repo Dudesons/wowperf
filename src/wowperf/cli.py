@@ -306,25 +306,35 @@ def build_reference_repositories(
     return WclRankingRepository(client, transient), WclRunRepository(client, transient)
 
 
-def _quota_sentence(before: RateLimit, after: RateLimit) -> str:
-    """State the cost of a command's own queries, quota read before and after.
+def _quota_sentence(after: RateLimit, costs: CostLedger) -> str:
+    """State the cost of a command's own queries, as its ledger priced them.
 
-    Point cost per query is undocumented, so both commands read the quota before
-    and after their work. A reading reports the spend before its own query is
-    billed, measured 2026-09-08, so the difference covers the opening read and
-    everything after it, but never the closing read's own cost. `remaining` is
-    optimistic by that same unbilled amount; the figure is the API's own and is
-    not adjusted, because the API does not say what the read cost.
+    Point cost per query is undocumented, so every command reads the quota before
+    and after its work, and every query between carries a reading of its own. A
+    reading reports the spend before its own query is billed, measured 2026-09-08,
+    so the sum covers the opening read and everything after it, but never the
+    closing read's own cost. `remaining` is optimistic by that same unbilled
+    amount; the figure is the API's own and is not adjusted, because the API does
+    not say what the read cost.
+
+    The spend is summed from the ledger rather than read as the closing reading
+    less the opening one, so it is the figure the breakdown beneath it lists. The
+    counter resets on a fixed hourly cycle, and across a reset those two readings
+    say nothing of what lies between them: 100 before and 400 after may be three
+    hundred points or three thousand. The ledger loses only the one query whose
+    readings straddle each reset, and the sentence says so.
     """
     remaining = after.limit_per_hour - after.points_spent_this_hour
-    if after.points_spent_this_hour < before.points_spent_this_hour:
+    spent = sum(cost.points for cost in costs.costs())
+    resets = costs.resets()
+    if resets:
+        crossed = "the hourly reset" if resets == 1 else f"each of the {resets} hourly resets"
         return (
-            "Rate limit: the hourly counter reset while this command ran, so what it spent "
-            f"cannot be read from it; {remaining:.2f} of {after.limit_per_hour} remain "
-            "this hour."
+            f"Rate limit: {spent:.2f} points spent, counting neither the closing quota read "
+            f"nor the last query before {crossed} this command ran across; "
+            f"{remaining:.2f} of {after.limit_per_hour} remain this hour."
         )
 
-    spent = after.points_spent_this_hour - before.points_spent_this_hour
     return (
         f"Rate limit: {spent:.2f} points spent, the opening quota read included and the "
         f"closing one not; {remaining:.2f} of {after.limit_per_hour} remain this hour."
@@ -378,7 +388,7 @@ def fetch(
         code, fight_from_url = parse_report_url(report)
         repository = build_repository(cache_dir)
 
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         run = repository.get(code, fight if fight is not None else fight_from_url)
         after = repository.rate_limit()
     except (ValueError, WclError, httpx.HTTPError, OSError) as error:
@@ -387,7 +397,7 @@ def fetch(
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
     typer.echo(run.model_dump_json(indent=2))
 
@@ -1845,7 +1855,7 @@ def analyze(
         narrative_text = _read_narrative(narrative)
         code, fight_from_url = parse_report_url(report)
         repository = build_repository(cache_dir)
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         analysis = analyse_run(
             repository,
             cache_dir,
@@ -1876,7 +1886,7 @@ def analyze(
         raise typer.Exit(1) from error
 
     typer.echo(f"report written to {report_file}")
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
 
 
@@ -1952,7 +1962,7 @@ def character(
         if zone_id is None:
             raise ValueError(NO_ZONE_MESSAGE)
         repository = build_repository(cache_dir)
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         characters = WclCharacterRepository(repository.client, _transient_cache(cache_dir))
         found_zone = characters.zone(zone_id)
         # Before the runs are listed: a raid zone's rankings are not keys, and
@@ -2068,7 +2078,7 @@ def character(
 
     typer.echo(f"{len(findings)} findings written to {written}")
     typer.echo(f"page written to {page}")
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
 
 
@@ -2120,7 +2130,7 @@ def raid(
     try:
         code, fight_from_url = parse_report_url(report)
         repository = build_repository(cache_dir)
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         loaded = repository.load_encounter(code, fight if fight is not None else fight_from_url)
         # Fetched here, once, so every consumer below sees the same
         # LoadedEncounter -- a held-or-faded answer drawn from bands is silent
@@ -2321,7 +2331,7 @@ def raid(
         raise typer.Exit(1) from error
 
     typer.echo(f"report written to {report_file}")
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
 
 
@@ -2363,7 +2373,7 @@ def progression(
     try:
         code, _ = parse_report_url(report)
         repository = build_repository(cache_dir)
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         progression = repository.load_progression(code, boss, difficulty)
         deep = repository.load_progression_attempts(progression)
         findings = rank_raid_findings(analyse_progression(deep))
@@ -2432,7 +2442,7 @@ def progression(
         raise typer.Exit(1) from error
 
     typer.echo(f"report written to {report_file}")
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
 
 
@@ -2520,7 +2530,7 @@ def night(
     try:
         code, _ = parse_report_url(report)
         repository = build_repository(cache_dir)
-        before = repository.rate_limit()
+        repository.rate_limit()  # opens the ledger that _quota_sentence sums
         night = repository.load_night(code, difficulty)
         # `load_night` answers a report with no boss fight with an empty
         # `Night` rather than raising, because only the command knows which
@@ -2753,7 +2763,7 @@ def night(
         raise typer.Exit(1) from error
 
     typer.echo(f"report written to {report_file}")
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
 
 
@@ -2823,7 +2833,7 @@ def lab_provision(
         code, fight_from_url = parse_report_url(report)
         named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
         client = build_client()
-        before = client.rate_limit()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
         store = RawStore(data_dir / LAB_RAW_SUBDIR)
         outcome = provision_report(
             client,
@@ -2849,7 +2859,7 @@ def lab_provision(
         raise typer.Exit(1) from error
 
     _echo_lab_summary(code, summary, database)
-    typer.echo(_quota_sentence(before, after), err=True)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     if not summary.loaded:
         raise typer.Exit(1)

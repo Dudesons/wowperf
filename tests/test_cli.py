@@ -105,18 +105,21 @@ def operation_name(query: str) -> str:
     return query.split("query ")[1].split("(")[0].split("{")[0].strip()
 
 
-def build_transport(quota: list[float], step: float = 1.0) -> httpx.MockTransport:
+def build_transport(
+    quota: list[float], step: float = 1.0, readings: list[float] | None = None
+) -> httpx.MockTransport:
     """Answer the fights query from the fixture and report a rising point count.
 
     Every response carries a quota block, as the live API's do when each query
     selects one: the explicit reads report `quota` in order, and each real query
-    reports a counter climbing from the first of them by `step`.
+    reports a counter climbing from the first of them by `step` -- or, given
+    `readings`, the next of those in order, so that a run can cross the reset.
     """
     running = quota[0] if quota else 0.0
 
     def carrying_quota(payload: dict[str, Any]) -> httpx.Response:
         nonlocal running
-        running += step
+        running = readings.pop(0) if readings is not None else running + step
         return httpx.Response(
             200,
             json={
@@ -5162,14 +5165,93 @@ def test_the_breakdown_accounts_for_exactly_the_points_the_sentence_reports(
 def test_a_quota_sentence_across_an_hour_boundary_reports_no_spend() -> None:
     """Points reset on a fixed one-hour cycle. Subtracting across the reset used
     to print a negative spend, which the cost table beside it already refuses."""
-    before = RateLimit(limit_per_hour=3600, points_spent_this_hour=3550.0, points_reset_in=5)
+    ledger = CostLedger()
+    ledger.record("RateLimit", 3550.0)
+    ledger.record("RateLimit", 40.0)
     after = RateLimit(limit_per_hour=3600, points_spent_this_hour=40.0, points_reset_in=3595)
 
-    sentence = _quota_sentence(before, after)
+    sentence = _quota_sentence(after, ledger)
 
     assert "-" not in sentence
     assert "reset" in sentence
     assert "3560.00 of 3600 remain" in sentence
+
+
+@pytest.mark.parametrize(
+    ("readings", "expected"),
+    [
+        pytest.param(
+            [3000.0, 3010.0, 5.0, 15.0],
+            "Rate limit: 20.00 points spent, counting neither the closing quota read nor the "
+            "last query before the hourly reset this command ran across; 3585.00 of 3600 "
+            "remain this hour.",
+            id="one-reset",
+        ),
+        pytest.param(
+            [3000.0, 3010.0, 5.0, 3400.0, 2.0, 12.0],
+            "Rate limit: 3415.00 points spent, counting neither the closing quota read nor the "
+            "last query before each of the 2 hourly resets this command ran across; "
+            "3588.00 of 3600 remain this hour.",
+            id="two-resets",
+        ),
+    ],
+)
+def test_a_quota_sentence_names_every_reset_the_run_crossed(
+    readings: list[float], expected: str
+) -> None:
+    """A long night can wait the budget out more than once, and each reset it
+    crosses leaves one more query out of the sum."""
+    ledger = CostLedger()
+    for spent in readings:
+        ledger.record("Casts", spent)
+    after = RateLimit(
+        limit_per_hour=3600, points_spent_this_hour=readings[-1], points_reset_in=3000
+    )
+
+    assert _quota_sentence(after, ledger) == expected
+
+
+@pytest.mark.parametrize(
+    ("closing", "spent", "remaining"),
+    [
+        pytest.param(400.0, "399.00", "3200.00", id="then-spends-more-than-it-started-with"),
+        pytest.param(40.0, "39.00", "3560.00", id="then-spends-less-than-it-started-with"),
+    ],
+)
+def test_a_run_across_the_hourly_reset_states_what_its_breakdown_prices(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, closing: float, spent: str, remaining: str
+) -> None:
+    """The counter resets on a fixed hourly cycle, whatever the command is doing.
+
+    Here the reset lands between `fetch`'s two real queries. The opening read
+    finds 100 spent, the first query reads 101, the counter has fallen to 2 by
+    the second, and the closing read finds `closing`. The first query's cost fell
+    in one hour or the other and no reading says which, so the breakdown leaves
+    it unpriced: the opening read cost 1 and the second query `closing` less 2.
+    Subtracting the opening reading from the closing one says 300 where 399 were
+    priced, and cannot answer at all once the closing reading is the lower.
+    """
+    transport = build_transport([100.0, closing], readings=[101.0, 2.0])
+    real_client = httpx.Client
+
+    def fake_client(*args: Any, **kwargs: Any) -> httpx.Client:
+        return real_client(transport=transport)
+
+    monkeypatch.setattr(httpx, "Client", fake_client)
+    monkeypatch.setenv("WCL_CLIENT_ID", "id")
+    monkeypatch.setenv("WCL_CLIENT_SECRET", "secret")
+
+    result = runner.invoke(app, ["fetch", "abc123", "--cache-dir", str(tmp_path / "cache")])
+
+    assert result.exit_code == 0, result.output
+    [sentence] = [line for line in result.stderr.splitlines() if line.startswith("Rate limit:")]
+    assert sentence.startswith(f"Rate limit: {spent} points spent")
+    assert "reset" in sentence
+    assert f"{remaining} of 3600 remain this hour" in sentence
+    breakdown = " ".join(result.stderr.split("Where they went:")[1].split())
+    tabled = [float(points) for points in re.findall(r"([\d.]+) points\b", breakdown)]
+    assert tabled, "the table listed nothing, so this proves nothing"
+    assert round(sum(tabled), 2) == float(spent)
 
 
 def test_a_compared_analyze_accounts_for_every_point_it_reports(tmp_path: Path) -> None:
