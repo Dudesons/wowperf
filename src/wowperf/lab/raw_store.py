@@ -1,0 +1,204 @@
+# ABOUTME: The raid lab's raw store: every API response it fetched, one JSON file per stream.
+# ABOUTME: Replays those responses to the core's assembly, and fetches only what is not on disk.
+
+import json
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal, NamedTuple, cast
+
+from wowperf.adapters.cache.disk import write_atomically
+from wowperf.adapters.wcl.pagination import Execute
+from wowperf.adapters.wcl.queries import operation_name
+
+Side = Literal["ours", "others"]
+
+
+class NotInRawStore(LookupError):
+    """A request the raw store holds no response for."""
+
+
+class RawEntry(NamedTuple):
+    """One request and its response, as the store keeps them."""
+
+    query: str
+    variables: dict[str, Any]
+    payload: dict[str, Any]
+    fetched_at: str
+
+
+def canonical(variables: Mapping[str, Any]) -> str:
+    """One spelling per set of variables, whatever order its keys came in."""
+    return json.dumps(variables, sort_keys=True, separators=(",", ":"))
+
+
+def _operation(query: str) -> str:
+    name = operation_name(query)
+    if name is None:
+        raise ValueError(
+            "The raw store files a response under its query's operation name, and this "
+            "query has none"
+        )
+    return name
+
+
+def _response(entry: RawEntry) -> dict[str, Any]:
+    return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
+
+
+class RawStore:
+    """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
+
+    A request carrying a `fightId` belongs to that pull's directory, and one
+    without belongs to the report's. A file holds one query text and every
+    response fetched for it, in the order they arrived: the pages of a stream,
+    the windows of the healing stream, one aura table per player. Addressed by
+    run rather than by a hash of the query, so that a night, a guild or a boss
+    can be read or purged by its directory (design section 6.1).
+    """
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    @property
+    def root(self) -> Path:
+        return self._root
+
+    def _directory(self, side: Side, report_code: str, fight_id: int | None) -> Path:
+        report = self._root / side / report_code
+        return report if fight_id is None else report / str(fight_id)
+
+    def stream_path(self, side: Side, operation: str, variables: Mapping[str, Any]) -> Path:
+        fight_id = variables.get("fightId")
+        directory = self._directory(
+            side, str(variables["code"]), None if fight_id is None else int(fight_id)
+        )
+        return directory / f"{operation}.json"
+
+    @staticmethod
+    def _read(path: Path) -> dict[str, Any] | None:
+        if not path.exists():
+            return None
+        return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+
+    @staticmethod
+    def _write(path: Path, query: str, responses: list[dict[str, Any]]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        document = {"operation": _operation(query), "query": query, "responses": responses}
+        write_atomically(path, json.dumps(document))
+
+    def lookup(
+        self, side: Side, query: str, variables: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """The stored answer to exactly this query and these variables, or None.
+
+        A file written for another query text answers nothing: a response to an
+        older selection may lack a field the current one reads.
+        """
+        document = self._read(self.stream_path(side, _operation(query), variables))
+        if document is None or document["query"] != query:
+            return None
+        wanted = canonical(variables)
+        for response in document["responses"]:
+            if canonical(response["variables"]) == wanted:
+                return cast(dict[str, Any], response["payload"])
+        return None
+
+    def save(self, side: Side, entries: Sequence[RawEntry]) -> None:
+        """Add responses to their streams, each file rewritten whole and atomically."""
+        grouped: dict[Path, list[RawEntry]] = {}
+        for entry in entries:
+            path = self.stream_path(side, _operation(entry.query), entry.variables)
+            grouped.setdefault(path, []).append(entry)
+        for path, group in grouped.items():
+            query = group[0].query
+            if any(entry.query != query for entry in group):
+                raise ValueError(f"Two query texts were fetched for one stream, {path.name}")
+            document = self._read(path)
+            kept = document["responses"] if document and document["query"] == query else []
+            self._write(path, query, [*kept, *(_response(entry) for entry in group)])
+
+    def replace(self, side: Side, entry: RawEntry) -> None:
+        """Make this response the stream's only one: for what must be read afresh each run."""
+        path = self.stream_path(side, _operation(entry.query), entry.variables)
+        self._write(path, entry.query, [_response(entry)])
+
+    def entries(
+        self, side: Side, report_code: str, fight_id: int | None, operation: str
+    ) -> list[RawEntry] | None:
+        """Every stored response of one stream, in arrival order, or None with no file."""
+        path = self._directory(side, report_code, fight_id) / f"{operation}.json"
+        document = self._read(path)
+        if document is None:
+            return None
+        return [
+            RawEntry(
+                document["query"],
+                response["variables"],
+                response["payload"],
+                response["fetched_at"],
+            )
+            for response in document["responses"]
+        ]
+
+    def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
+        """The pulls of one report that have a directory, in fight order."""
+        report = self._directory(side, report_code, None)
+        if not report.is_dir():
+            return ()
+        pulls = (path for path in report.iterdir() if path.is_dir() and path.name.isdigit())
+        return tuple(sorted(int(path.name) for path in pulls))
+
+
+class ReplaySource:
+    """A payload source answering from the raw store alone: it never reaches the network."""
+
+    def __init__(self, store: RawStore, side: Side) -> None:
+        self._store = store
+        self._side = side
+
+    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = self._store.lookup(self._side, query, variables)
+        if payload is None:
+            operation = _operation(query)
+            path = self._store.stream_path(self._side, operation, variables)
+            raise NotInRawStore(
+                f"{operation} {canonical(variables)} is not in the raw store at {path}"
+            )
+        return payload
+
+
+class RecordingSource:
+    """A payload source that answers from the store first and fetches the rest.
+
+    What it fetches is held back until `commit`, so a pull cut off midway leaves
+    nothing half-written on disk: the next run fetches it again.
+    """
+
+    def __init__(
+        self, store: RawStore, side: Side, fetch: Execute, now: Callable[[], datetime]
+    ) -> None:
+        self._store = store
+        self._side = side
+        self._fetch = fetch
+        self._now = now
+        self._held: list[RawEntry] = []
+
+    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        wanted = canonical(variables)
+        for entry in self._held:
+            if entry.query == query and canonical(entry.variables) == wanted:
+                return entry.payload
+        stored = self._store.lookup(self._side, query, variables)
+        if stored is not None:
+            return stored
+        payload = self._fetch(query, variables)
+        fetched_at = self._now().isoformat(timespec="seconds")
+        self._held.append(RawEntry(query, dict(variables), payload, fetched_at))
+        return payload
+
+    def commit(self) -> int:
+        """Write everything fetched since the last commit; how many responses that was."""
+        held, self._held = self._held, []
+        self._store.save(self._side, held)
+        return len(held)

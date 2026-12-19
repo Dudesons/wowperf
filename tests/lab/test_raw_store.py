@@ -1,0 +1,168 @@
+# ABOUTME: Behaviour tests for the raid lab's raw store: where a stream lives, what is served back.
+# ABOUTME: A recording fetches only what the store lacks, and writes nothing until it is committed.
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from wowperf.lab.raw_store import (
+    NotInRawStore,
+    RawEntry,
+    RawStore,
+    RecordingSource,
+    ReplaySource,
+)
+
+CASTS = (
+    "query Casts($code: String!, $fightId: Int!) "
+    "{ reportData { report(code: $code) { code } } }"
+)
+FIGHTS = "query Fights($code: String!) { reportData { report(code: $code) { code } } }"
+PULL: dict[str, Any] = {"code": "abc123", "fightId": 22, "startTime": 1000.0, "endTime": 2000.0}
+WHEN = datetime(2026, 12, 19, 20, 0, tzinfo=UTC)
+
+
+def page(marker: int) -> dict[str, Any]:
+    return {"reportData": {"report": {"events": {"data": [{"timestamp": marker}]}}}}
+
+
+def entry(query: str, variables: dict[str, Any], marker: int) -> RawEntry:
+    return RawEntry(query, variables, page(marker), "2026-12-19T20:00:00+00:00")
+
+
+class Network:
+    """Stands where the API would, answering each request with a page of its own."""
+
+    def __init__(self) -> None:
+        self.asked: list[dict[str, Any]] = []
+
+    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        self.asked.append(dict(variables))
+        return page(len(self.asked))
+
+
+def test_a_pull_stream_lives_under_its_fight_and_a_report_stream_under_the_report(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    report = tmp_path / "ours" / "abc123"
+
+    assert store.stream_path("ours", "Casts", PULL) == report / "22" / "Casts.json"
+    assert store.stream_path("ours", "Fights", {"code": "abc123"}) == report / "Fights.json"
+
+
+def test_a_stored_response_is_found_whatever_order_its_variables_come_in(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1)])
+
+    reordered = dict(reversed(list(PULL.items())))
+
+    assert store.lookup("ours", CASTS, reordered) == page(1)
+
+
+def test_a_response_stored_for_another_query_text_is_not_served(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1)])
+
+    other = CASTS.replace("{ code }", "{ title }")
+
+    assert store.lookup("ours", other, PULL) is None
+
+
+def test_a_recording_fetches_what_the_store_lacks_and_writes_it_only_on_commit(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+
+    assert source(CASTS, PULL) == page(1)
+    assert store.lookup("ours", CASTS, PULL) is None
+
+    assert source.commit() == 1
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+
+
+def test_a_recording_serves_the_store_before_the_network(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 7)])
+    network = Network()
+
+    answer = RecordingSource(store, "ours", network, lambda: WHEN)(CASTS, PULL)
+
+    assert answer == page(7)
+    assert network.asked == []
+
+
+def test_a_request_repeated_before_commit_reaches_the_network_once(tmp_path: Path) -> None:
+    network = Network()
+    source = RecordingSource(RawStore(tmp_path), "ours", network, lambda: WHEN)
+
+    source(CASTS, PULL)
+    source(CASTS, PULL)
+
+    assert len(network.asked) == 1
+
+
+def test_entries_keep_the_order_their_pages_arrived_in(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    second = {**PULL, "startTime": 1500}
+    source(CASTS, PULL)
+    source(CASTS, second)
+
+    source.commit()
+
+    entries = store.entries("ours", "abc123", 22, "Casts")
+    assert entries is not None
+    assert [stored.variables for stored in entries] == [PULL, second]
+    assert entries[0].fetched_at == "2026-12-19T20:00:00+00:00"
+
+
+def test_a_later_commit_adds_to_a_stream_rather_than_replacing_it(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1)])
+
+    store.save("ours", [entry(CASTS, {**PULL, "startTime": 1500}, 2)])
+
+    entries = store.entries("ours", "abc123", 22, "Casts")
+    assert entries is not None
+    assert [stored.payload for stored in entries] == [page(1), page(2)]
+
+
+def test_replacing_a_report_stream_keeps_only_the_new_response(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.replace("ours", entry(FIGHTS, {"code": "abc123"}, 1))
+
+    store.replace("ours", entry(FIGHTS, {"code": "abc123"}, 2))
+
+    entries = store.entries("ours", "abc123", None, "Fights")
+    assert entries is not None
+    assert [stored.payload for stored in entries] == [page(2)]
+
+
+def test_a_replay_names_the_stream_it_does_not_hold(tmp_path: Path) -> None:
+    replay = ReplaySource(RawStore(tmp_path), "ours")
+
+    with pytest.raises(NotInRawStore, match="Casts"):
+        replay(CASTS, PULL)
+
+
+def test_the_pulls_on_disk_are_listed_in_order(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, {**PULL, "fightId": 30}, 1), entry(CASTS, PULL, 2)])
+    store.replace("ours", entry(FIGHTS, {"code": "abc123"}, 3))
+
+    assert store.fight_ids("ours", "abc123") == (22, 30)
+
+
+def test_a_report_never_stored_has_no_pulls(tmp_path: Path) -> None:
+    assert RawStore(tmp_path).fight_ids("ours", "abc123") == ()
+
+
+def test_an_unnamed_query_is_refused(tmp_path: Path) -> None:
+    unnamed = "{ reportData { report(code: $code) { code } } }"
+
+    with pytest.raises(ValueError, match="operation name"):
+        RawStore(tmp_path).save("ours", [entry(unnamed, PULL, 1)])
