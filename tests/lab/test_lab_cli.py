@@ -11,7 +11,10 @@ from typer.testing import CliRunner
 
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.test_cli import plain
+from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.cli import app
+from wowperf.lab.provision import provision_report
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import connect
 
 runner = CliRunner()
@@ -112,6 +115,23 @@ def test_a_load_that_loads_no_pull_is_refused_after_saying_why(
     reason = result.stderr.index("fight 22 left out")
     assert "Deaths" in result.stderr[reason:]
     assert result.stderr.index(f"No pull of {CODE} was loaded") > reason
+
+
+def test_load_names_a_pull_whose_provisioning_stopped_partway(tmp_path: Path) -> None:
+    """Refused for good at its first aura table, the pull keeps on disk what it had
+    fetched, and loading it says what is missing rather than loading the rest."""
+    with pytest.raises(RateLimitExceeded):
+        provision_report(
+            LabApi(refusals={("AuraTable", 22): 6}).client(), RawStore(tmp_path / "raw"), CODE,
+            fight_ids=(22,), sleep=lambda _: None,
+        )
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "fight 22 left out" in result.stderr, result.stderr
+    assert "AuraTable" in result.stderr[result.stderr.index("fight 22 left out"):]
+    assert fights_in(tmp_path / "lab.duckdb") == []
 
 
 @pytest.mark.parametrize(

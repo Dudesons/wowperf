@@ -11,6 +11,7 @@ from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore, canonical
+from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
@@ -20,6 +21,14 @@ PULL_STREAMS = {
 
 def nothing(_: float) -> None:
     return None
+
+
+def load(tmp_path: Path, store: RawStore) -> LoadSummary:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        return load_report(con, store, "ours", CODE)
+    finally:
+        con.close()
 
 
 def test_every_boss_fight_is_provisioned_when_none_is_named(tmp_path: Path) -> None:
@@ -202,12 +211,43 @@ def test_a_pull_refused_twice_stops_the_run_and_keeps_what_was_committed(
     tmp_path: Path,
 ) -> None:
     api = LabApi(refusals={("AuraTable", 30): 6})
-    store = RawStore(tmp_path)
+    store = RawStore(tmp_path / "raw")
 
     with pytest.raises(RateLimitExceeded):
         provision_report(api.client(), store, CODE, fight_ids=(22, 30), sleep=nothing)
 
-    assert store.fight_ids("ours", CODE) == (22,)
+    assert load(tmp_path, store).loaded == (22,)
+
+
+def test_a_pull_that_fails_midway_keeps_on_disk_what_it_fetched(tmp_path: Path) -> None:
+    """Refused for good at its first aura table, the pull has already paid for every
+    other stream, and none of that is thrown away."""
+    store = RawStore(tmp_path)
+
+    with pytest.raises(RateLimitExceeded):
+        provision_report(
+            LabApi(refusals={("AuraTable", 22): 6}).client(), store, CODE,
+            fight_ids=(22,), sleep=nothing,
+        )
+
+    pull = tmp_path / "ours" / CODE / "22"
+    assert {path.stem for path in pull.glob("*.json")} == PULL_STREAMS - {"AuraTable"}
+
+
+def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
+    tmp_path: Path,
+) -> None:
+    api = LabApi(refusals={("AuraTable", 22): 6})
+    store = RawStore(tmp_path / "raw")
+    with pytest.raises(RateLimitExceeded):
+        provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    api.calls.clear()
+
+    outcome = provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+
+    assert api.operations() == ["Fights", "Abilities", "AuraTable", "AuraTable"]
+    assert outcome.fetched == 4
+    assert load(tmp_path, store).loaded == (22,)
 
 
 def test_a_private_report_is_refused_before_anything_is_stored(tmp_path: Path) -> None:

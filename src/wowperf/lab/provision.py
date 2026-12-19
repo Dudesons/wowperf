@@ -174,7 +174,9 @@ def provision_report(
     arrived. A pull the API refuses, after the client's own waits, waits for the
     reset and is asked for once more, fetching only what had not yet arrived;
     refused again, the run stops, and every pull committed before it stays on
-    disk.
+    disk. A pull that stops partway, refused or failing any other way, has what
+    it fetched committed before the error goes on: it is not done, so the loader
+    names it incomplete, and the next run fetches only what it still lacks.
     """
     fetch = _fetching(client)
     fetched = 0
@@ -196,16 +198,21 @@ def provision_report(
         # hour's wait pays only for what is still missing.
         source = RecordingSource(store, side, fetch, now)
         try:
-            fetch_pull(source, report_code, fight_id)
-        except RateLimitExceeded:
-            seconds = _seconds_to_reset(client.last_quota)
-            say(
-                f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
-                "reset, then fetching what is still missing."
-            )
-            sleep(seconds)
-            fetch_pull(source, report_code, fight_id)
-        count = source.commit()
+            try:
+                fetch_pull(source, report_code, fight_id)
+            except RateLimitExceeded:
+                seconds = _seconds_to_reset(client.last_quota)
+                say(
+                    f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
+                    "reset, then fetching what is still missing."
+                )
+                sleep(seconds)
+                fetch_pull(source, report_code, fight_id)
+        finally:
+            # Committed even when the pull failed: what arrived was paid for. The
+            # loader names such a pull incomplete, and the next run fetches only
+            # what it still lacks.
+            count = source.commit()
         say(f"Fight {fight_id}: {count} responses fetched.")
         fetched += count
     return ProvisionOutcome(pulls, fetched)
