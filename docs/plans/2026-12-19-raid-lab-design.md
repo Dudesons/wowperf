@@ -1,0 +1,567 @@
+# A raid lab: whole nights in a local database, the recurring questions as tested commands
+
+**Status:** approved design, brainstormed 2026-12-19 section by section with the repository owner.
+Slice 1 is built, by `docs/plans/2026-12-19-raid-lab-foundations-plan.md`. Where it did otherwise
+than this design, an amendment note says so in place and points to that plan's "Deviations from the
+design". Each later slice in §11 gets its own implementation plan before any code.
+**Component:** `wowperf lab` (provisional name), a separate component inside this repository. The
+core — `analyze`, `raid`, `progression`, `night`, `character` — keeps its invariants unchanged.
+
+## 1. Goal
+
+Turn the raid analyses we have been writing by hand into a tool. Between 2026-12-02 and
+2026-12-17 two progression bosses, Coiled Altar and Ula'tek, were analysed night after night with
+throwaway scripts that called wowperf's internals, dumped JSON per night, and injected it into
+hand-copied HTML templates. The pages answered the officer's real questions:
+- why we wipe, pull by pull and over the night;
+- where players stood;
+- whether healing or defensive cooldowns were missing;
+- how one specialisation performed against the top parses, on demand.
+
+The tool must answer the recurring questions with tested commands, keep the boss-specific
+exploration fast, and keep the page style the owner likes.
+
+Concretely, `wowperf lab`:
+1. provisions whole nights of our own logs, and a large sample of other guilds' kills, into a local
+   raw store and a DuckDB database, slowly and within the hourly quota, once or in a follow loop
+   during the night;
+2. answers four recurring questions with tested commands: wipe causes, night over night, damage by
+   target and phase with add lifetimes, and defensives and group cooldowns at the moments that kill;
+3. leaves everything boss-specific to SQL written during an analysis session, over the same
+   database;
+4. renders French pages from a library of tested components, in the style of the hand-made pages.
+
+## 2. Why: what the hand-made pipeline cost
+
+The pipeline, as it ran on 2026-12-17:
+1. `wowperf night`, or an empty stub in its place;
+2. scratch scripts calling private internals such as `build_repository(cache)._query`,
+   `fetch_all_events`, `_transient_cache` and `pace._boss_graphs`;
+3. per-night JSON dumps, re-read by "build" scripts;
+4. a template into which a `make_*.py` injected `__DATA__` and the base CSS;
+5. a browser check over `http.server`.
+
+What went wrong, each observed during that work:
+
+1. **Joins across pulls and nights were done by hand.**
+   - Fight numbers and spell ids were hard-coded in config dictionaries and environment variables.
+   - Functions were copied from script to script.
+   - A chain of about twenty steps was re-run for every night.
+2. **Rules changed mid-way, and every change meant a recount.**
+   - Jumps at the wipe call were first counted as deaths.
+   - A 0.1 s rounding put deaths on the wrong side of a window.
+   - The potion list changed.
+   - Eggs were dated three times, by three methods.
+3. **Constants were hard-coded per night or per boss**, down to the JavaScript of a template: the
+   start of a phase, spell ids, the room's centre, pull numbers.
+4. **Templates were copied from page to page**, then edited by nine `patch_*.py` scripts, with no
+   shared library.
+   - Their JavaScript built sentences from the JSON, 34 `innerHTML` writes on one page, and
+     produced bugs.
+   - Several hand-written sentences turned out to contradict the data.
+5. **API traps**, recorded in memory as they were found:
+   - `sources` under `viewBy: Target` stop at five players;
+   - one add has no row at all in the target tables;
+   - `dataType: All` ignores `targetID`;
+   - an aura id differs from the id of its tick;
+   - ground markers are absent from the API.
+6. **The cache could not be queried.**
+   - It is pages of responses keyed by a hash, not runs.
+   - It freezes a report's fight list: `_report` keys `FIGHTS_QUERY` on the report code alone, and
+     our reports' `DiskCache` has no maximum age (`cli.py:232`). Checked in the code 2026-12-19.
+   - Mirrors of it piled up, one of them 1.3 GB.
+7. **Quota, against 3600 points an hour.** The figures below were recorded during that work, and
+   they are the ones this design plans with.
+
+   | Run | Points |
+   |---|---|
+   | `night` on three Coiled Altar nights | 934, 871 and 257 |
+   | `night` on Ula'tek, 14 December | 561 |
+   | Five reference kills | 41 to 145 |
+8. **Boss knowledge had no home.** The officer's hints entered the rules only by being typed into a
+   script: the jumps at the wipe call, the egg pickup spots.
+
+Most of these are the absence of a data layer and of a shared page kit, not of any particular query
+engine. §10 records the spike that tested DuckDB as that layer.
+
+## 3. Decisions taken while brainstorming, 2026-12-19
+
+1. **On-demand analysis is both kinds.** Tested commands cover what recurs every night. SQL written
+   during a session covers boss-specific one-offs. A session query that keeps being reused becomes
+   a tested view.
+2. **A provisioning script absorbs the API limits.** It fetches and ingests slowly in the
+   background before the analysis work on a boss starts.
+3. **The same script also runs as a follow loop during a night**, picking up new pulls until it is
+   stopped.
+4. **Other guilds: a large sample of the kill board**, filtered afterwards in SQL. "Close to us" is
+   not a stored tag, since our level moves every night. It is a tested view computed at query time
+   from the kill's date and the raid's item level. The patch is stored too, through Warcraft Logs'
+   partition (§6.4).
+5. **The first four tested commands**: wipe causes, night over night, damage by target and phase
+   with add lifetimes, and defensives and group cooldowns at the moments that kill.
+6. **The component lives inside this repository**, not in a sibling repository, so that code is
+   shared in one commit and improvements flow both ways (§4.3).
+7. **The database is local and personal, and may keep other guilds' kills.** It never runs as a
+   service; the only thing that leaves the machine is the HTML page, shared with the raid roster.
+   - The RPGLogs terms as this project paraphrases them (`wcl-api`, "Terms of service", read
+     2026-09-03) prohibit "building databases, and creating permanent copies of content" under
+     §5d, and draw no line between local and served use.
+   - The repository owner decided on 2026-12-19 to accept that for this local tool.
+   - The core's no-corpus invariant is not relaxed (§9.4), and a purge is planned (§7.6).
+   - §2c still binds: one API client, never several credentials to multiply the quota.
+
+Rejected along the way:
+- **A sibling repository importing wowperf.** It would keep the core's invariants intact for free,
+  but it costs two codebases and a versioned boundary for a tool with one user.
+- **Folding everything into the core.** It would relax four or five of the core's invariants
+  (corpus, page language, page script, boss knowledge, badges), which were deliberate choices for
+  the shared reports.
+- **A standalone project with its own Warcraft Logs client.** It would duplicate the verified API
+  knowledge, the quota instrumentation, the ingest, and their tests.
+
+## 4. Architecture and boundaries
+
+### 4.1 Where
+
+The component is a subpackage, `src/wowperf/lab/`, in the same distribution, under a `wowperf lab`
+command group. DuckDB becomes a dependency of the project. A uv workspace with a second package
+would be tighter, but it is more configuration than one user needs.
+
+### 4.2 Components
+
+| Part | Role |
+|---|---|
+| `lab/provision` | Fetches what a night or a reference sample needs, once or in a loop (§7). Reuses the core's client, verified queries, pagination and quota readings. The only part that touches the network. |
+| Raw store | Every API response, kept without expiry, addressed by run (§6.1). |
+| `lab/store` | A declared DuckDB schema, and a loader that builds it from the raw store (§6). |
+| `lab/views` | Tested SQL views: comparable kills, the aggregations of the four commands, placement (§5, §6.5). |
+| `lab/pages` | The French page kit: a view model built in Python, tested Jinja components, the atelier's CSS as a theme (§8). |
+
+The data never enters git: the database and the raw store live in a git-ignored directory, as
+`cache/` and `out/` do. Neither does session SQL: it is analysis work, not repository code.
+
+### 4.3 Boundaries, and what the core gains
+
+- **Imports run one way.** The core never imports `lab`, and DuckDB is imported under `lab` only.
+- **A test enforces it, and the domain invariant with it.** No test today checks that
+  `src/wowperf/domain/` imports nothing from the adapters (grep, 2026-12-19). It holds by
+  convention: the grep found no such import. One import-scanning test guards both boundaries.
+- **One shared seam.** `WclRunRepository.load_encounter` assembles a `LoadedEncounter` from API
+  payloads. That assembly is extracted into a function that takes any source of payloads: the core
+  passes the API through its cache, `lab` passes the raw store. `ingest.py` is already pure — it
+  imports only the domain (checked 2026-12-19) — so the extraction moves no judgement.
+- **Two things the core can take up later.** The death kinds of §5.2 are written in the domain,
+  where the core's death cards could use them. The import test protects the whole repository.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 1): one core module imports `lab`. `src/wowperf/cli.py`, the
+> composition root, registers the `lab` commands; `tests/test_boundaries.py` exempts it alone, and
+> `CLAUDE.md` names it.
+
+## 5. Analyses: Python judges one pull, SQL aggregates
+
+### 5.1 The rule
+
+The raw store feeds two readers.
+
+1. **The core's domain**, through `ingest.py` unchanged. Its tested judgements run as they do today.
+   Their findings are written, one row per finding, into a `findings` table.
+2. **The DuckDB loader**, into event tables. These keep what ingestion drops: `CastEvent` carries
+   no `x`/`y`, and `HealthSample` keeps hit points only (checked 2026-12-19).
+
+A judgement that exists in Python is never rewritten in SQL. SQL counts, joins, windows and compares
+what Python judged, across pulls and across nights. This is what keeps one source of truth per
+judgement.
+
+All analysis runs offline. The core's commands read the quota live before and after their work;
+under `lab`, only `provision` touches the network.
+
+### 5.2 The four commands
+
+| Question | What the core computes today (mapped 2026-12-19) | Decision |
+|---|---|---|
+| **Wipe causes**, per pull and over the night | `wipe.lost` at the fourth roster death (`domain/analysis/wipe_call.py`); first death (`progression_repeats.first_roster_death`); deaths grouped in 10 s chains (`deaths.analyse_deaths`); `wipe.cause` (`attempt_shape.classify_attempt`), which needs reference kills and is withheld without them. **Nothing classifies how a death happened.** | Reuse the Python. Add death kinds — scripted, one-shot, burst, attrition — as a domain function, with the thresholds the 2026-12-17 extraction used (§10). Aggregate over the night in SQL. Count deaths up to the pull's loss only: the hand counts first included the jumps at the wipe call. |
+| **Night over night** | Does not exist. `raid`, `progression` and `night` each read one report, and `repeat_defensives_up` matches players by actor id, which holds within one report only. | New, in SQL over `findings` and the event tables. A player is keyed across reports by name and server, never by actor id. |
+| **Damage by target and phase, add lifetimes** | Damage by target exists per player against a reference sample, on kills only (`comparison/targets.compare_targets`). Damage is split by phase for damage taken only (`mechanics.compare_phase_cost`). Add lifetimes exist for Mythic+ only (`comparison/enemy_lives`); a raid `LoadedEncounter` deliberately carries no enemy deaths (`repository.py:400-403`). | New, in SQL views, over two new streams: damage done by target, and enemy deaths. A boss-specific spawn marker, such as the cast that announces an add, stays in session SQL; the generic view dates an add from its first event. |
+| **Defensives and group cooldowns** at the moments that kill | Defensive state at a death, in seven states (`recap.state_of`). Heavy moments of group damage, and whether a group cooldown answered each (`spikes.analyse_spikes`). The other healers' side of a death (`healer_side`). Nothing is pooled across pulls. | Reuse the Python. Pool across pulls and nights in SQL. |
+
+### 5.3 The figure rule
+
+Every figure on a page carries a badge.
+- `measured`, `derived` and `inferred` keep the meaning they have in the core, and require tested
+  code: Python, or a tested view.
+- A figure from SQL written during a session carries a fourth badge, `exploratory`, rendered
+  `exploratoire` on the French page.
+- A query that keeps being reused becomes a tested view and loses the badge.
+
+This answers the open question of whether a query written on the fly counts as "tested Python": it
+does not, and the page says so.
+
+## 6. Data
+
+### 6.1 Raw store
+
+`raw/<ours|others>/<report>/<fight>/<stream>.json`, one file per stream of one pull, holding:
+- every page of the stream;
+- the query text and its variables;
+- the fetch time;
+- the points it cost.
+
+A report-level stream, such as fights, actors, abilities or player details, sits under the report.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 2): a file holds no cost. A query's cost is known only when the
+> next quota reading arrives, so `lab provision` prints its cost by operation instead, as every
+> command does. A file holds its query text once, then each response with its variables and fetch
+> time. Of the report-level streams, slice 1 stores fights and abilities only: the players' actors
+> arrive inside the fight list, and player details, which the raid assembly does not ask for, carry
+> a `fightId`, so they would sit under the pull.
+
+The core's hash-addressed `DiskCache` is not reused for this, for two reasons:
+- a change to a query's text orphans every response stored under the old hash;
+- a purge by guild or by boss would have to open every file.
+
+Kept raw, a changed ingestion rule costs no quota. The hand pipeline re-fetched instead
+(§2, item 2).
+
+### 6.2 Tables
+
+Timestamps are stored in milliseconds and rounded only for display (§10 shows why).
+
+| Table | Content |
+|---|---|
+| `fights` | Report, fight, encounter, difficulty, size, kill, boss and fight percentage, start and end, phase transitions, partition, the report's absolute start, provenance (ours or other, and the guild). |
+| `players` | Per pull: actor id, name and server (the cross-report key), class, specialisation, role, item level. |
+| Event tables | Deaths, damage taken, damage done by target, friendly casts, enemy casts, enemy deaths, interrupts, resurrections, healing, aura bands. Each row keeps its stream order (`seq`), which breaks ties on one timestamp. |
+| `positions` | Player, instant, `x`, `y` in hundredths of a yard, and the source: cast or hit taken. |
+| `zones` | Per boss: name, shape (circle, rectangle, polygon), coordinates in the log's frame, and how they were calibrated. Loaded from a data file of the component. |
+| `findings` | The core's findings per pull: id, confidence, subject, title, evidence, figures. |
+
+The schema is declared, never inferred. During the spike, inference typed some ids as `HUGEINT`.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", items 6 to 8): slice 1's schema holds what slice 1 loads. The rest
+> of this table arrives with the slice whose views read it, as item 7 lists; `fights.side` already
+> says ours or others. An `abilities` table, names and icons per report, is added. A fight's
+> partition is stored only when the report's own rankings row gives it (§6.4). `positions` is a view
+> over the casts and damage-taken tables, and `healing` holds only what landed on each dying player
+> in the run-up to their death, as the core fetches it (`src/wowperf/lab/store.py`).
+
+### 6.3 Positions
+
+Both sources were measured during the Coiled Altar and Ula'tek work. Neither is recorded in the
+`wcl-api` skill yet; slice 1 adds them.
+
+- **Friendly casts with `includeResources: true`**, which the core already requests. A cast carries
+  `x`, `y`, `facing` and `mapID` for the caster on rows with `resourceActor: 1`. That is about one
+  sample per global cooldown, so players who channel or hard-cast are sampled less often.
+  Measured 2026-12-03 on report `VMjt1LRAqaKpd2Gz`.
+- **Damage taken with `includeResources: true`.** The victim's `x`/`y` sits on rows with
+  `resourceActor: 2`: 9,506 of 9,880 rows for one filtered ability. Measured 2026-12-15 on report
+  `mwWzX3DFhdcRtVPG`. The core requests damage taken without the flag, and the spike's damage
+  rows carried no position. `lab` fetches the whole stream with the flag, so that one stream gives
+  both damage and a dense position track for anyone being hit.
+
+Ground markers are not in the API: the event stream and the schema expose none. Zones are placed
+from a replay screenshot. Map the 0.1 to 99.9 percentile extents of all player positions onto the
+drawn floor, then check the orientation: on Coiled Altar, only x-right, y-up put both tanks under
+their icons.
+
+### 6.4 What "close to us" reads
+
+- **Date:** `Report.startTime`.
+- **Raid item level:** `ReportFight.friendlyItemLevels`, verified 2026-09-04.
+- **Partition:**
+  - it is on each `Report.rankings` row (verified 2026-09-14) and is an argument of
+    `fightRankings`, so a reference kill drawn from one partition's board is labelled for free;
+  - `Zone.partitions` exists (verified 2026-09-15), but the fields of a partition were never read;
+  - whether it gives a readable patch name is measured in slice 1;
+  - no verified field gives the patch number itself.
+
+A comparable-kills view picks references by date window and item-level distance from our pull.
+Partition and kill duration are shown beside them, not used to filter. The core's
+`data/season.toml` hard-codes `partition = 1`, which was stale by 2026-12-19; `lab` reads partition
+from the data instead.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 8): the data gives a partition on a kill only, in the report's
+> own rankings row. On a wipe there is no such row and the core falls back to `data/season.toml`,
+> so the lab stores NULL there rather than that stale value. `fights.partition_source` says which
+> source the core used.
+
+### 6.5 Placement views
+
+The views are generic; every boss-specific geometry lives in the zones data file. They answer:
+- whether a player entered a zone during a window;
+- the time spent per zone;
+- the distance between players at an instant, for stacks, spreads and collisions;
+- the hits a player took against where they stood.
+
+Circles and rectangles are plain SQL; a geometry library is added only when a polygon needs one.
+
+Judge "was the player ever in the zone" over that player's own samples in a window, never on a
+snapshot with a staleness cut. A snapshot drops channelers first; this was seen on Coiled Altar.
+
+## 7. Provisioning
+
+### 7.1 Commands
+
+- `wowperf lab provision <report>` fetches one of our nights in a single pass. With `--follow` it
+  loops until stopped (§7.5). In this version the report code is given by hand. Discovering a
+  guild's new reports would need a query field never verified here.
+- `wowperf lab references <boss>` draws the large sample of other guilds' kills from the boss's
+  kill board.
+- `wowperf lab purge` comes last (§7.6).
+
+### 7.2 What is fetched
+
+| | Our nights | Other guilds' kills |
+|---|---|---|
+| Streams | Everything in §6.2, plus one aura table per player per pull | The same, **without aura tables or healing** |
+| Why | Aura bands decide whether a defensive was held or had faded at a death | That refinement is about our players only |
+| Quota seen so far | 257 to 934 points a night for `night` (§2, item 7) | Extrapolated from five kills at 41 to 145: about 400 to 1,500 points for fifty kills |
+
+Not yet measured, and measured in slice 1:
+- what the resource flag adds to the damage-taken stream;
+- what the damage-done-by-target stream costs.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", items 3 and 7): slice 1 fetches for our nights the streams the
+> core's encounter assembly asks for, the plain damage-taken stream among them, then the
+> damage-taken stream with the resource flag and one aura table per player per pull. The streams
+> §6.2 defers arrive with their slices.
+
+### 7.3 Budget
+
+- **Every query already reports its own cost** (`with_rate_limit`).
+- **A reserve.** Provisioning stops once the hour's spend reaches the hour's budget less a reserve,
+  then waits out `pointsResetIn`. The reserve defaults to 20 % of the hour, 720 points, and is
+  configurable. It keeps commands run by hand possible while provisioning runs.
+- **A 429 waits, it does not crash.** `RateLimitExceeded` from `WclClient` puts provisioning to
+  sleep until the reset. No real 429 has been seen yet; the first one is recorded in `wcl-api`.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 5): the reserve is read before each pull, so a pull begun
+> under it may end past it. A 429 that outlasts the client's own two waits makes the pull wait for
+> the reset once and ask again for what is still missing. Refused a second time, the command stops,
+> keeping every pull already on disk and what the refused pull had fetched (§7.4).
+
+### 7.4 Resumption
+
+- A stream is written only once all its pages have arrived. Each file is written atomically, as the
+  core's cache already does.
+- A re-run skips every stream already on disk.
+- Ingestion replaces a pull's rows rather than adding to them. A pull ingested twice stays one
+  pull.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 4, as the fix to slice 1's final review changed it): what a
+> pull fetches is written once the pull has arrived, or, when the pull fails partway, as far as it
+> got. Each file is still written atomically, but a stream can be on disk in part. Resumption is
+> per request, not per stream: a re-run answers every request whose response is on disk under its
+> exact query text and variables, and fetches only the rest. The loader replays the same requests,
+> so a pull with any of them unanswered is named incomplete and none of it is loaded. Item 4's last
+> sentence, that a pull cut off midway is fetched again, no longer holds.
+
+### 7.5 Follow loop
+
+- **Every two minutes**, the loop re-reads the fight list, bypassing every cache: about 2 points
+  (`Fights` costs 2.01, per `wcl-api`).
+- **It ingests every finished pull it does not hold yet.** It then re-ingests the last pull for as
+  long as that pull changes. How a live log exposes a pull still in progress is unknown and
+  measured in slice 6.
+- **DuckDB's documentation allows one process to write a database file.** The loop therefore opens
+  the database only for the seconds of each ingestion, and session readers retry while it is busy.
+  This must be verified in the slice 1 tests before slice 6 relies on it.
+
+### 7.6 Purge
+
+`wowperf lab purge --others` removes other guilds' raw directories and their rows, optionally by
+boss or by date. Its exact options are settled in its own slice.
+
+## 8. Pages
+
+### 8.1 What changes
+
+The style stays: the atelier's CSS becomes the component's theme. What changes is who writes the
+text.
+- **Python builds a frozen view model, and Jinja writes every sentence on the server**, as in the
+  core's reports. Since 2026-12-16 the hand pipeline already worked this way: Python computed and
+  the page only laid out. Now the sentences are tested too.
+- **Charts are SVG rendered on the server**, position maps and their zones included.
+- **The page carries one inline script**, held to the core's rule. `FORBIDDEN_IN_SCRIPT` bans
+  `fetch`, `XMLHttpRequest`, `import(`, `document.write`, `innerHTML`, `textContent`, local and
+  session storage, `eval` and `WebSocket`. It does not ban pointer events, styles or classes.
+
+### 8.2 Hover
+
+Hover detail on charts and bars is required. The hand pages used four kinds, and all of them survive
+with pre-rendered tooltips that the script shows and positions:
+
+| Hover | Seen on |
+|---|---|
+| The mark nearest the pointer on a lane chart | The Affliction page's spell lanes |
+| A pull's row | The Coiled Altar and Ula'tek night pages |
+| A grid cell | The mind-control stack grid |
+| One mark, keyboard focus included | The egg hatch timelines |
+
+Every chart component ships its hover layer by default. A page grows by its tooltips' text, and in
+exchange no tooltip can contradict the data.
+
+### 8.3 Components
+
+Table, bars, timeline, position map with zones, death card, comparison panel: each is a Jinja macro
+with its own tests. The four commands compose them. A boss-specific session analysis composes them
+around its own data instead of copying a template.
+
+### 8.4 The owner's rules, as tests
+
+- Pages are in French.
+- Our players are named; other guilds' players and guilds never are. A test checks that no name
+  from a reference reaches the page.
+- External comparisons sit in their own section.
+- Median and range, never a mean.
+- Every night is compared to the previous ones.
+
+### 8.5 Sharing
+
+A page is one self-contained HTML file that the owner sends to the roster. Icons are addressed on
+Wowhead's CDN, as in the core.
+
+## 9. Tests and rules
+
+### 9.1 Three levels, test first
+
+- **Unit:**
+  - death kinds, on hand-built domain objects;
+  - every SQL view, on a small DuckDB database built inside the test;
+  - the page builder and each component.
+- **Integration, offline:** raw store to database to views to page, on synthetic raw files that use
+  only the sanctioned names `Emberkin`, `Stonewake`, `Bríala` and `Кириллица`. A real log would
+  bring real players into `tests/`.
+- **End to end, against the API:**
+  - provision one pull of the canonical reports `CLAUDE.md` names, and carry it through to a page;
+  - draw a small reference sample, to spare the quota.
+
+### 9.2 Live runs
+
+A new judgement is done only once a real night has exercised it and the distribution of its states
+has been read. The death kinds already have one, from the spike on 2026-12-17's 27 pulls: burst
+385, attrition 104, one-shot 29, scripted 1. That run counted every death, including those after
+the call, so slice 2 re-reads it with the cut of §5.2.
+
+### 9.3 Boundary tests
+
+- The core never imports `lab`.
+- DuckDB is imported under `lab` only.
+- The domain never imports the adapters.
+- No name from a reference reaches a page.
+
+> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> "Deviations from the design", item 1): the core never imports `lab` except in
+> `src/wowperf/cli.py`, the composition root (§4.3).
+
+### 9.4 `CLAUDE.md`, invariant by invariant
+
+| Invariant | Core | `lab` |
+|---|---|---|
+| No corpus of other players' logs | yes | no: local store, with a purge (§3, item 7) |
+| Page language | English | French |
+| Boss knowledge | no | yes, in the component's data files |
+| A figure comes from tested code | yes | yes, or it carries `exploratory` |
+| Every finding carries a badge | yes | yes |
+| Page script limited, domain without I/O, real names out of the repository | yes | yes |
+
+The `wcl-api` skill's "Terms of service" section and the `DiskCache` docstring are updated in the
+same change, so that no file states the old rule without its scope.
+
+## 10. The spike, 2026-12-19
+
+The spike was throwaway code in the session scratchpad, not kept; this section is its record.
+
+**Question.** Does DuckDB earn its place over the scripts?
+
+**Setup.**
+- `uv run --with duckdb` provided DuckDB 2.0.1 on Python 3.12.14 in under two seconds, in an
+  ephemeral environment. `pyproject.toml` and `uv.lock` were untouched.
+- The 17 December Ula'tek night, report `jMB8vZQWh7N6PyD1`, encounter 3492, 27 pulls, was loaded
+  from a warm copy of the core's cache through `WclRunRepository`.
+- The client in place refused every query, so the spike spent no quota. Only the permanent tier was
+  opened, so nothing was purged.
+
+**What loaded.**
+- 519 deaths, 177,864 damage-taken events, 106,347 friendly casts and 3,644 enemy casts.
+- The Stage One windows the scripts had fetched for 12 pulls.
+- 0.8 s to read and 2.0 s to load, into a 12.1 MB file.
+
+**What it answered.** Three questions the scripts had answered, asked again in 80 lines of SQL:
+
+| Question | Against the scripts |
+|---|---|
+| How each roster death happened, by `extract.py`'s rules | 519 of 519 identical |
+| Stage One damage per target and window, as `build_p1boss.py` sums it | 36 of 36 series identical |
+| Each Wretch's life, from its first Toxic Womb cast to its death | 11 of 12 pulls identical |
+
+All queries and comparisons ran in 0.06 s. `ASOF JOIN` found the last health reading before each
+death in one clause.
+
+**The twelfth Wretch.** The true life was 67,248 ms. Both pipelines first rounded each timestamp to
+hundredths, landing exactly on 67.25 s, then broke that tie in opposite directions. Hence §6.2:
+milliseconds stored, rounding at display.
+
+**Limits found.**
+- The cache held only what the scripts had asked for: Stage One window tables for 12 pulls, and no
+  damage-done stream. Provisioning must fetch every stream of every pull.
+- Inferred types were wrong for some ids, hence a declared schema.
+
+## 11. Slices
+
+Each slice has its own plan in `docs/plans/`, is built test first, and is done only once a real
+night has exercised it. Each one delivers something usable.
+
+| # | Slice | Done when |
+|---|---|---|
+| 1 | **Foundations.** The measurements of §12, except the live log, which only slice 6 can observe. Boundary tests. `CLAUDE.md` scoped. The shared `LoadedEncounter` seam. Raw store and `lab provision` in one pass. Schema and loader, positions included. | One of our nights is provisioned and can be queried offline. |
+| 2 | **First page.** Death kinds in the domain. The core's findings written to `findings`. Views for wipe causes and pooled defensives. A first kit: theme, table, bars, timeline with hover. | A French night page replaces the hand-made ones for these questions. |
+| 3 | **Across nights and by target.** Night over night. Damage by target and phase. Add lifetimes, with their two new streams. | Two nights of one boss compared on one page. |
+| 4 | **Other guilds.** `lab references`. The comparable-kills view. The page's external section. | Our pulls read against comparable kills, with no outside name on the page. |
+| 5 | **Placement.** Position views. The zones data file and its calibration procedure. The map component with hover. | A placement question from Coiled Altar or Ula'tek answered by the views. |
+| 6 | **Follow loop.** `--follow` during a night. | One live night followed to the end. |
+| 7 | **Purge.** `lab purge`. | Other guilds' data removed by boss or date. |
+
+The first slice serves the night page that recurs every week. References come fourth because they
+spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and
+may swap places with slice 4. The follow loop comes after the next-day use, which already covers how
+the pages are read today.
+
+## 12. Measured before anything relies on it
+
+| Unknown | Decides |
+|---|---|
+| What `includeResources` adds to the damage-taken stream. `wcl-api` records 0.30 a page on 2026-09-07 and no surcharge on 2026-09-08. | The cost of the dense position track (§6.3) |
+| Whether damage-taken rows carry the victim's hit points. A 2026-09-06 note says rarely; the 2026-12-15 measurement read positions only. | Whether health curves get denser than one sample per cast |
+| Whether enemy casts carry the enemy's position | Player-to-add and player-to-boss distances |
+| What a `Zone.partitions` entry holds | Whether the patch can be shown by name |
+| The cost of the damage-done-by-target stream | The quota of a provisioned night (§7.2) |
+| How a live log exposes a pull in progress | The follow loop's handling of the last pull (§7.5) |
+| DuckDB with one writer and readers in other processes | The follow loop's locking (§7.5). Measured 2026-12-19, DuckDB 2.0.1 on Windows 10: another process cannot open the file while a writer holds it, even read-only, and can once it is closed (tests/lab/test_store.py). |
+
+Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
+
+## 13. Not in this design
+
+- **No service.** Nothing listens on a network; the page is the only thing shared.
+- **No discovery of a guild's new reports.** The report code is given by hand.
+- **No healing-throughput judgement as a tested command.** It stays session SQL. The core's reason
+  stands: healing done depends on how much damage the group took.
+- **No farm content.**
+- **No name of another guild or of its players** on any page.
+- **No geometry library** until a polygon needs one.
+
+## 14. Open
+
+- **The component's name.** `lab` is provisional.
+- **The death-kind thresholds**: one hit of 80 % of a life, 70 % in the last three seconds. They
+  reproduce the 2026-12-17 extraction, which is what the spike checked, but they were never argued
+  as the right lines. Slice 2's plan states why they stand or changes them, before the live run.
+- **The reserve's default** of 20 % of the hour is the owner's to change.

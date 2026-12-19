@@ -16,14 +16,35 @@ def cache_key(query: str, variables: dict[str, Any]) -> str:
     return hashlib.sha256(f"{query}\n{canonical}".encode()).hexdigest()
 
 
+def write_atomically(path: Path, text: str) -> None:
+    """Write through a temporary neighbour and rename it into place.
+
+    What is written may be read for a day or forever, as a cache entry or as
+    a raid lab stream, so a file truncated by a process dying mid-write would
+    poison every later read of it for that whole span. os.replace is atomic
+    on POSIX and on Windows, and the temporary file shares the directory so
+    the rename stays within one filesystem.
+    """
+    handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
 class DiskCache:
     """One JSON file per key. Entries live forever unless a maximum age is given.
 
     Two policies, one class: report data for a finished fight never changes and
     is kept indefinitely, while leaderboard rows and everything fetched for a
     reference run expire, so that no standing store of other players' logs
-    accumulates. The age of an entry is its file's modification time, stamped
-    from `now` at write time so a test can drive the clock.
+    accumulates. That is the core's rule: the raid lab keeps a raw store of its
+    own, apart from this cache, under the scope `CLAUDE.md` gives it. The age of
+    an entry is its file's modification time, stamped from `now` at write time
+    so a test can drive the clock.
     """
 
     def __init__(
@@ -74,24 +95,12 @@ class DiskCache:
         return value, False
 
     def _write_atomically(self, path: Path, text: str) -> None:
-        """Write through a temporary neighbour and rename it into place.
-
-        An entry may be read for a day or forever, so a file truncated by a
-        process dying mid-write would poison its key for that whole span.
-        os.replace is atomic on POSIX and on Windows, and the temporary file
-        shares the directory so the rename stays within one filesystem.
+        """Write atomically, then stamp the modification time from `now`.
 
         The modification time is stamped from `now` rather than left to the
         filesystem, because the age of an entry is read from it and a test must
         be able to drive that clock.
         """
-        handle, temporary = tempfile.mkstemp(dir=self._directory, suffix=".tmp")
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                stream.write(text)
-            os.replace(temporary, path)
-            stamp = self._now()
-            os.utime(path, (stamp, stamp))
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
+        write_atomically(path, text)
+        stamp = self._now()
+        os.utime(path, (stamp, stamp))

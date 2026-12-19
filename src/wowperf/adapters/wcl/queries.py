@@ -135,10 +135,15 @@ query Deaths($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float
 }
 """
 
-# `includeResources` attaches the caster's own hitPoints and maxHitPoints to each
-# cast, the only health reading the log offers for a player; the hits they take
-# carry none for the target. See the wcl-api skill, "The event stream, probed
-# for a death recap".
+# `includeResources` attaches the caster's own hitPoints and maxHitPoints to most
+# casts, not all: 9259 of 10716 rows of one Mythic+ run carried both and 1457
+# neither (2026-09-07). It is a health reading checked as the player's own and the
+# one every health sample is built from; the hits they take, asked for with the
+# same flag, carried both on all 7000 `resourceActor: 2` rows of one raid pull
+# (2026-12-19) against 1 of 22 hits on a Mythic+ run (2026-09-06), and whether
+# that health is the victim's was not checked. See the wcl-api skill, "The event
+# stream, probed for a death recap", and "Positions, and what the resource flag
+# adds".
 CASTS_QUERY = """
 query Casts($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
   reportData {
@@ -266,6 +271,30 @@ query DamageTaken($code: String!, $fightId: Int!, $startTime: Float!, $endTime: 
         fightIDs: [$fightId]
         startTime: $startTime
         endTime: $endTime
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+# The same stream with the resource flag: the raid lab reads it for where each
+# victim stood, on the rows whose `resourceActor` is 2. `.claude/skills/wcl-api/
+# SKILL.md`, "Positions, and what the resource flag adds", records the measurement.
+DAMAGE_TAKEN_POSITIONS_QUERY = """
+query DamageTakenPositions($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: DamageTaken
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        includeResources: true
         limit: 10000
       ) {
         data

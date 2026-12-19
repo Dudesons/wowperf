@@ -1,6 +1,7 @@
 # ABOUTME: Integration test wiring client, cache and ingest into a RunRepository.
 # ABOUTME: Confirms a second get is served from the cache rather than the network.
 
+import copy
 import itertools
 import json
 import tempfile
@@ -1043,6 +1044,101 @@ RAID_RANKINGS_EMPTY_PAYLOAD: dict[str, Any] = {
 }
 
 
+def raid_events(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"reportData": {"report": {"events": {"data": rows, "nextPageTimestamp": None}}}}
+
+
+RAID_ABILITIES_PAYLOAD: dict[str, Any] = {
+    "reportData": {
+        "report": {
+            "masterData": {
+                "abilities": [{"gameID": 900, "name": "Venom Bolt", "icon": "spell_x.jpg"}]
+            }
+        }
+    }
+}
+
+RAID_DAMAGE_DONE_GRAPH_PAYLOAD: dict[str, Any] = {
+    "reportData": {
+        "report": {
+            "graph": {
+                "data": {
+                    "series": [
+                        {
+                            "id": 11, "guid": 1001, "type": "Mage",
+                            "pointStart": 0, "pointInterval": 6000.0,
+                            "total": 600, "data": [100.0],
+                        }
+                    ],
+                    "startTime": 0, "endTime": 700_000,
+                }
+            }
+        }
+    }
+}
+
+RAID_TALENTS_PAYLOAD: dict[str, Any] = {
+    "reportData": {"report": {"fights": [{"id": 22, "a11": "C4DAAAAA", "a12": "C4DBBBBB"}]}}
+}
+
+RAID_EVENT_PAYLOADS: dict[str, dict[str, Any]] = {
+    "Casts": raid_events(
+        [{"type": "cast", "sourceID": 11, "abilityGameID": 900, "timestamp": 2_000}]
+    ),
+    "Deaths": raid_events(
+        [{"type": "death", "sourceID": -1, "targetID": 11, "timestamp": 5_000}]
+    ),
+    "EnemyCasts": raid_events(
+        [{"type": "cast", "sourceID": 701, "abilityGameID": 950, "timestamp": 2_500}]
+    ),
+    "Interrupts": raid_events(
+        [
+            {
+                "type": "interrupt", "abilityGameID": 300, "extraAbilityGameID": 950,
+                "sourceID": 11, "targetID": 701, "targetInstance": 0, "timestamp": 2_600,
+            }
+        ]
+    ),
+    "DamageTaken": raid_events(
+        [{"type": "damage", "abilityGameID": 900, "targetID": 11, "amount": 500,
+          "timestamp": 3_000}]
+    ),
+    "Healing": raid_events(
+        [{"type": "heal", "abilityGameID": 774, "sourceID": 12, "targetID": 11,
+          "amount": 4200, "timestamp": 4_500}]
+    ),
+    "Resurrects": raid_events([]),
+}
+
+
+def raid_payload(name: str, variables: dict[str, Any]) -> dict[str, Any]:
+    """The `data` block the raid fixture answers for one operation.
+
+    An operation with no branch here raises KeyError, so a fetch nobody expected
+    fails the test that made it rather than passing on an empty answer. Every
+    answer is a fresh copy, so a caller that edits one cannot change the answer
+    the next caller gets.
+    """
+    if name == "Fights":
+        answer = RAID_FIGHTS_PAYLOAD
+    elif name == "Abilities":
+        answer = RAID_ABILITIES_PAYLOAD
+    elif name == "DamageDoneGraph":
+        answer = RAID_DAMAGE_DONE_GRAPH_PAYLOAD
+    elif name == "ReportRankings":
+        if variables["fightId"] != 22:
+            answer = RAID_RANKINGS_EMPTY_PAYLOAD
+        elif variables["metric"] == "bossdps":
+            answer = RAID_RANKINGS_BOSSDPS_PAYLOAD
+        else:
+            answer = RAID_RANKINGS_DPS_PAYLOAD
+    elif name == "Talents":
+        answer = RAID_TALENTS_PAYLOAD
+    else:
+        answer = RAID_EVENT_PAYLOADS[name]
+    return copy.deepcopy(answer)
+
+
 def recording_raid_repository(calls: list[str], tmp_path: Path | None = None) -> WclRunRepository:
     """One repository whose mock transport answers a raid report, recording every
     GraphQL operation name -- the boss-fight counterpart of `recording_repository`.
@@ -1052,98 +1148,13 @@ def recording_raid_repository(calls: list[str], tmp_path: Path | None = None) ->
     builder's result, say) would make a test built on this fixture fail.
     """
 
-    def events_payload(rows: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"reportData": {"report": {"events": {"data": rows, "nextPageTimestamp": None}}}}
-
-    abilities: dict[str, Any] = {
-        "reportData": {
-            "report": {
-                "masterData": {
-                    "abilities": [{"gameID": 900, "name": "Venom Bolt", "icon": "spell_x.jpg"}]
-                }
-            }
-        }
-    }
-    damage_done_graph: dict[str, Any] = {
-        "reportData": {
-            "report": {
-                "graph": {
-                    "data": {
-                        "series": [
-                            {
-                                "id": 11, "guid": 1001, "type": "Mage",
-                                "pointStart": 0, "pointInterval": 6000.0,
-                                "total": 600, "data": [100.0],
-                            }
-                        ],
-                        "startTime": 0, "endTime": 700_000,
-                    }
-                }
-            }
-        }
-    }
-    event_payloads: dict[str, dict[str, Any]] = {
-        "Casts": events_payload(
-            [{"type": "cast", "sourceID": 11, "abilityGameID": 900, "timestamp": 2_000}]
-        ),
-        "Deaths": events_payload(
-            [{"type": "death", "sourceID": -1, "targetID": 11, "timestamp": 5_000}]
-        ),
-        "EnemyCasts": events_payload(
-            [{"type": "cast", "sourceID": 701, "abilityGameID": 950, "timestamp": 2_500}]
-        ),
-        "Interrupts": events_payload(
-            [
-                {
-                    "type": "interrupt", "abilityGameID": 300, "extraAbilityGameID": 950,
-                    "sourceID": 11, "targetID": 701, "targetInstance": 0, "timestamp": 2_600,
-                }
-            ]
-        ),
-        "DamageTaken": events_payload(
-            [{"type": "damage", "abilityGameID": 900, "targetID": 11, "amount": 500,
-              "timestamp": 3_000}]
-        ),
-        "Healing": events_payload(
-            [{"type": "heal", "abilityGameID": 774, "sourceID": 12, "targetID": 11,
-              "amount": 4200, "timestamp": 4_500}]
-        ),
-        "Resurrects": events_payload([]),
-    }
-
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":
             return httpx.Response(200, json={"access_token": "abc", "expires_in": 3600})
         body = json.loads(request.content)
         name = operation_name(body)
         calls.append(name)
-        if name == "Fights":
-            return httpx.Response(200, json={"data": RAID_FIGHTS_PAYLOAD})
-        if name == "Abilities":
-            return httpx.Response(200, json={"data": abilities})
-        if name == "DamageDoneGraph":
-            return httpx.Response(200, json={"data": damage_done_graph})
-        if name == "ReportRankings":
-            variables = body["variables"]
-            if variables["fightId"] != 22:
-                return httpx.Response(200, json={"data": RAID_RANKINGS_EMPTY_PAYLOAD})
-            if variables["metric"] == "bossdps":
-                return httpx.Response(200, json={"data": RAID_RANKINGS_BOSSDPS_PAYLOAD})
-            return httpx.Response(200, json={"data": RAID_RANKINGS_DPS_PAYLOAD})
-        if name == "Talents":
-            return httpx.Response(
-                200,
-                json={
-                    "data": {
-                        "reportData": {
-                            "report": {
-                                "fights": [{"id": 22, "a11": "C4DAAAAA", "a12": "C4DBBBBB"}]
-                            }
-                        }
-                    }
-                },
-            )
-        return httpx.Response(200, json={"data": event_payloads[name]})
+        return httpx.Response(200, json={"data": raid_payload(name, body["variables"])})
 
     cache_dir = tmp_path if tmp_path is not None else Path(tempfile.mkdtemp())
     return a_repository(handler, cache_dir)

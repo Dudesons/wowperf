@@ -114,6 +114,26 @@ class WclClient:
         """What every query this client sent has cost."""
         return self._costs
 
+    @property
+    def last_quota(self) -> RateLimit | None:
+        """The latest quota reading a response carried, its reset counted down to now.
+
+        Free, where `rate_limit` spends a query. None before any response carried
+        a complete reading, and None again once that reading's reset has passed:
+        what it said was spent belongs to an hour that is over.
+        """
+        if self._last_quota is None:
+            return None
+        spent, limit, reset_in, taken_at = self._last_quota
+        remaining = reset_in - (self._clock() - taken_at)
+        if remaining <= 0:
+            return None
+        return RateLimit(
+            limit_per_hour=int(limit),
+            points_spent_this_hour=spent,
+            points_reset_in=round(remaining),
+        )
+
     def _wait_for(self, response: httpx.Response, waited: int) -> tuple[float, str]:
         """How long to wait before retrying a 429, and why, in words.
 

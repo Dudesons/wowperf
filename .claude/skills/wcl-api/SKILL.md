@@ -367,6 +367,30 @@ One approximation and three measurements:
   reading a command's own output. Nothing had expired: the 24-hour tier entries fetched earlier the
   same day were still inside their day, so a same-day re-run of a twenty-player raid fight still
   costs the quota reads and nothing more, twenty aura tables included.
+- **`wowperf lab provision` on a whole raid night, cold: 1463.01 points of 3600** (2026-12-19,
+  report `jMB8vZQWh7N6PyD1`, 27 pulls of encounter 3492, every one a Mythic 20-player wipe; the
+  raid lab's slice-1 done-criterion, Task 8 of
+  `docs/plans/2026-12-19-raid-lab-foundations-plan.md`). No reserve wait printed, and the hour did
+  not reset: 2009.28 remained at the close. Composed as the command printed it: `AuraTable` 540
+  calls for 540.00, one per player per pull; `Healing` 519 calls for 519.00, against the night's
+  519 roster deaths; `ReportRankings` 54 calls for 108.00, two a pull; `Talents` 27 for 59.40;
+  `DamageTaken` 30 for 35.61 and `DamageTakenPositions` 30 for 34.99, three pulls running to two
+  pages each; `Casts`, `DamageDoneGraph`, `Deaths`, `EnemyCasts`, `Interrupts` and `Resurrects` 27
+  calls for 27.00 each; `Fights` 1 for 2.01, `Abilities` 1 for 1.00 and `RateLimit` 2 for 1.00.
+  **Aura tables and per-death healing are 1059.00 of the 1463.01, about 72%.** The flagged
+  damage-taken stream cost 0.62 less than the plain one for the same 177864 rows over the same 30
+  pages, so across a whole night too the resource flag cost nothing this reading can see, as
+  "Positions, and what the resource flag adds" found on one of its pulls. The 1362 pull-level
+  responses on disk were fetched between 20:40:14 and 20:48:18 UTC. The plan had estimated 1400 to
+  1800 by per-operation arithmetic over this file's costs; the reading sits at the low end.
+  **About 54.19 points a pull is the total divided by 27: arithmetic over a total, not a measured
+  marginal cost**, and the report-level `Fights`, `Abilities` and opening `RateLimit` read are
+  inside it. **Re-run against the now-warm raw store: 4.01 points** -- `Fights` 1 call for 2.01,
+  `Abilities` 1 for 1.00 and `RateLimit` 2 for 1.00, every pull printing `0 responses fetched` --
+  because the fight list and the ability names are read afresh on every run and every other stream
+  is replayed from disk. The balance fell 5.01 between the two runs' closing reads, from 2009.28 to
+  2004.27: the re-run's 4.01 and the cold run's unpriced closing read. Quote about 5 for a warm
+  re-run when planning an hour, as the eleven-fight reading above does for its 2.00.
 
 ## Every query reports its own cost
 
@@ -645,7 +669,9 @@ work can start from facts.
   almost nothing: 21 of 22 hits in a twelve-second window carried no hit points, and the one that
   did was a hit the player dealt to themselves. A dying player's health curve therefore comes from
   the events they are the source of — their `cast` and `resourcechange` events, which did carry
-  `hitPoints` — not from the hits they took.
+  `hitPoints` — not from the hits they took. A raid pull read on 2026-12-19 found `hitPoints` on
+  all 7000 of its 9057 hits taken that carried `resourceActor: 2`; see "Positions, and what the
+  resource flag adds" below.
 - **`dataType: Healing` scoped by `targetID`** returns `heal` events, `absorbed` events (a shield
   soaking a hit) and `removebuff` events. Observed keys: `abilityGameID`, `amount`, `attackerID`,
   `buffs`, `extraAbilityGameID`, `fight`, `sourceID`, `targetID`, `timestamp`, `type`. No
@@ -713,6 +739,102 @@ net of the `rateLimitData` query used to read it, which costs 1.00 point of its 
   including one of the two quota reads it makes itself, never both — see "Every query reports its
   own cost" above. About thirty-five of those points predate the recap. The rest is one healing
   window per death, one resurrections query for the fight, and the resource flag on the casts.
+
+## Positions, and what the resource flag adds
+
+Measured 2026-12-19 against report `jMB8vZQWh7N6PyD1` fight 27, one of our own pulls: encounter
+3492, a Mythic 20-player wipe of 266.5 s. A throwaway probe ran the queries below and printed
+counts and costs only, for the raid lab design (`docs/plans/2026-12-19-raid-lab-design.md` §6.3
+and §12). Checked against `src/wowperf/adapters/wcl/queries.py` the same day, the probe's five
+event queries stand to the code as follows. Two are its own queries, sent unchanged:
+`CASTS_QUERY` (friendly casts, with the flag) and `DAMAGE_TAKEN_QUERY` (damage taken, without
+it). Two read a stream it already sends as `events`, but with a flag it does not send: no query
+there asks for damage taken with `includeResources`, and `ENEMY_CASTS_QUERY` asks for enemy
+casts without it. The fifth reads `DamageDone` as `events`, which nothing there sends:
+`DamageDone` goes out only as a `graph` (`DAMAGE_DONE_GRAPH_QUERY`, `BOSS_DAMAGE_GRAPH_QUERY`)
+and as a `sourceID`-scoped `table` viewed by target (`DAMAGE_DONE_TARGETS_QUERY`). No query there
+selects `Zone.partitions`; `ZONE_QUERY` selects `id`, `name`, `difficulties` and `encounters`.
+The probe also sent `FIGHTS_QUERY` unchanged, to find the pull's window.
+
+**Friendly casts carry the caster's position on `resourceActor: 1` rows.** `CASTS_QUERY`, which
+always sends `includeResources: true`, returned 5463 rows in one page: 4618 with
+`resourceActor: 1` and 845 without a `resourceActor`. All 4618 carried `x` and `y`. The units
+are hundredths of a yard, and the same rows carry `facing` and `mapID`, measured 2026-12-03 on
+report `VMjt1LRAqaKpd2Gz` (raid lab design §6.3); this probe counted `x` and `y` only.
+
+**Damage taken with `includeResources: true` returns the same events as without it.** 9057 rows
+either way, one page each, agreeing row for row and in order on `timestamp`, `type`, `sourceID`,
+`sourceInstance`, `targetID`, `abilityGameID`, `amount`, `unmitigatedAmount` and `absorbed`.
+With the flag, 7000 rows carry `resourceActor: 2`, 942 carry `resourceActor: 1` and 1115 carry
+none. All 7000 `resourceActor: 2` rows held `x` and `y`, and so did all 942
+`resourceActor: 1` rows. **The position on a `resourceActor: 2` row is the victim's:** 6381 of
+those hits had a positioned cast by their victim within 1.5 s, and that cast's position sat a
+median of 0.1 yd and a 90th percentile of 3.8 yd from the hit's. One stream therefore
+gives both the damage and a position track for anyone being hit. What the 942
+`resourceActor: 1` rows locate was not checked; by the convention friendly casts follow, it
+would be the hit's source. The keys seen across the `resourceActor: 2` rows were exactly
+`abilityGameID`, `absorb`, `absorbed`, `amount`, `armor`, `attackPower`, `avoidance`, `buffs`,
+`classResources`, `facing`, `fight`, `hitPoints`, `hitType`, `isAoE`, `itemLevel`, `mapID`,
+`maxHitPoints`, `mitigated`, `overkill`, `resourceActor`, `sourceID`, `sourceInstance`,
+`spellPower`, `subtractsFromSupportedActor`, `supportID`, `targetID`, `targetMarker`, `tick`,
+`timestamp`, `type`, `unmitigatedAmount`, `versatility`, `x` and `y`: a union over the rows,
+not a list every row carries.
+
+**Every `resourceActor: 2` row carries `hitPoints` and `maxHitPoints`: 7000 of 7000**, and so
+does every `resourceActor: 1` row, 942 of 942. This reads against the 2026-09-06 note in "The
+event stream, probed for a death recap" above, where 21 of 22 hits in a twelve-second window of
+a Mythic+ run carried no hit points. Both readings are recorded; nothing here reconciles them.
+That the health on a `resourceActor: 2` row is the victim's is what the field and the matched
+positions imply, not something checked on its own against the victim's health on their own
+casts. Once it is, a health curve can take a sample at every hit taken, not only at every cast.
+
+**The flag cost nothing this reading can see on damage taken.** `ProbeDamageTakenResources`,
+with the flag, cost 1.35 points for its one page. `DamageTaken`, the core's query without it,
+cost 2.25 for the same 9057 rows, and ran first. One reading of each: the flagged page coming in
+0.90 cheaper says whatever moves a page's price between calls outweighs whatever the flag adds,
+and the 2.25 sits inside the 1.00 to 3.30 this file already records for one `DamageTaken`
+page. This sides with the 2026-09-08 instrumentation (no surcharge on casts) over the
+2026-09-07 note of about 0.30 a page, without settling that dispute: it is a different stream.
+
+**Enemy casts with the flag carry a position on some rows.** `dataType: Casts, hostilityType:
+Enemies, includeResources: true` returned 187 rows in one page for 1.00 point: 102 with
+`resourceActor: 1`, 2 with `resourceActor: 2` and 83 without a `resourceActor`. `x` and `y`
+appeared on 104 of the 187, which is the number of rows carrying a `resourceActor`; the probe
+did not cross the two counts row by row. Whose position a row holds was not checked against a
+distance, as it was for hits; by the convention friendly casts follow, a `resourceActor: 1` row
+places the casting enemy. The core's `ENEMY_CASTS_QUERY` does not send the flag.
+
+**The damage-done stream, whole pull: 96775 rows over 10 pages for 10.03 points**, on the
+266.5 s pull, so about one point per 10,000-row page. The query was `dataType: DamageDone,
+hostilityType: Friendlies`, without the flag. The keys seen across its rows were `abilityGameID`,
+`absorbed`, `amount`, `buffs`, `fight`, `hitType`, `isAoE`, `mitigated`, `overkill`, `sourceID`,
+`sourceInstance`, `sourceMarker`, `subtractsFromSupportedActor`, `supportID`, `supportInstance`,
+`targetID`, `targetInstance`, `tick`, `timestamp`, `type` and `unmitigatedAmount`, a union over
+the rows; how many rows carry each key was not counted. With `targetID` and `targetInstance`
+among them, the stream can be grouped by source and target, but only per source as logged:
+`events` does not fold a pet's damage into its owner, where `graph` does. The comment over
+`DAMAGE_DONE_GRAPH_QUERY` records both halves, dated 2026-09-12, and "The damage graph is
+pre-aggregated, and its points are a rate" below measures the `graph` half. A player's damage by
+target read from this stream therefore leaves out their pets until they are folded in by
+`petOwner` (verified 2026-09-12).
+
+**A partition names its patch, on this zone.** `Zone` carries `brackets`, `difficulties`,
+`encounters`, `expansion`, `frozen`, `id`, `name` and `partitions`, the same list the
+2026-09-15 introspection below recorded. `Zone.partitions` leads to the type `Partition`, whose
+fields are exactly `id` (`Int`), `name` (`String`), `compactName` (`String`) and `default`
+(`Boolean`). Queried live as `worldData { encounter(id: 3492) { zone { id name partitions { id
+name compactName default } } } }`, zone 53 ("The Venomous Abyss") returned two: id 1, named and
+compact-named `12.1`, `default: false`; and id 2, named and compact-named `12.1.5`,
+`default: true`. The patch can therefore be shown by name for this zone; whether every zone
+names its partitions by patch was not measured. `data/season.toml` still reads `partition = 1`,
+verified 2026-09-14, and this zone's default on 2026-12-19 is 2.
+
+**What the probe cost: 21.64 points of 3600**, as the client priced it. `ProbeDamageDone` 10
+calls for 10.03, `ProbeType` (three introspections) 3 for 3.00, `DamageTaken` 1 for 2.25,
+`Fights` 1 for 2.01, `ProbeDamageTakenResources` 1 for 1.35, `Casts` 1 for 1.00,
+`ProbeEnemyCastsResources` 1 for 1.00, `ProbePartitions` 1 for 1.00, and the closing `RateLimit`
+read unpriced. A second script then sent one more `Fights` query to read the pull's length; its
+own run left it unpriced, and the probe's identical query cost 2.01.
 
 ## Aura tables
 
@@ -1685,6 +1807,12 @@ standing corpus of other players' logs is not.
 
 Consequence: we never accumulate a dataset. Every reference run is fetched for one comparison and
 cached only as long as it stays useful locally.
+
+**Scoped 2026-12-19.** The consequence above binds the core commands. `wowperf lab` keeps our own
+raid nights and a sample of other guilds' kills in a local store that never leaves the machine,
+by the repository owner's decision of 2026-12-19, with a purge planned
+(`docs/plans/2026-12-19-raid-lab-design.md` §3 item 7). §2c binds both: one API client, never
+several credentials.
 
 ## Corrections to widespread errors
 
