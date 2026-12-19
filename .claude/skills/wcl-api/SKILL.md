@@ -721,9 +721,16 @@ net of the `rateLimitData` query used to read it, which costs 1.00 point of its 
 Measured 2026-12-19 against report `jMB8vZQWh7N6PyD1` fight 27, one of our own pulls: encounter
 3492, a Mythic 20-player wipe of 266.5 s. A throwaway probe ran the queries below and printed
 counts and costs only, for the raid lab design (`docs/plans/2026-12-19-raid-lab-design.md` §6.3
-and §12). Only `Fights`, `Casts` and `DamageTaken` are queries `queries.py` sends; the damage
-taken with the flag, the enemy casts with the flag, the damage done and the partitions are not
-sent by anything yet, and are recorded so the lab's schema starts from facts.
+and §12). Checked against `src/wowperf/adapters/wcl/queries.py` the same day, the probe's five
+event queries stand to the code as follows. Two are its own queries, sent unchanged:
+`CASTS_QUERY` (friendly casts, with the flag) and `DAMAGE_TAKEN_QUERY` (damage taken, without
+it). Two read a stream it already sends as `events`, but with a flag it does not send: no query
+there asks for damage taken with `includeResources`, and `ENEMY_CASTS_QUERY` asks for enemy
+casts without it. The fifth reads `DamageDone` as `events`, which nothing there sends:
+`DamageDone` goes out only as a `graph` (`DAMAGE_DONE_GRAPH_QUERY`, `BOSS_DAMAGE_GRAPH_QUERY`)
+and as a `sourceID`-scoped `table` viewed by target (`DAMAGE_DONE_TARGETS_QUERY`). No query there
+selects `Zone.partitions`; `ZONE_QUERY` selects `id`, `name`, `difficulties` and `encounters`.
+The probe also sent `FIGHTS_QUERY` unchanged, to find the pull's window.
 
 **Friendly casts carry the caster's position on `resourceActor: 1` rows.** `CASTS_QUERY`, which
 always sends `includeResources: true`, returned 5463 rows in one page: 4618 with
@@ -779,9 +786,13 @@ hostilityType: Friendlies`, without the flag. The keys seen across its rows were
 `absorbed`, `amount`, `buffs`, `fight`, `hitType`, `isAoE`, `mitigated`, `overkill`, `sourceID`,
 `sourceInstance`, `sourceMarker`, `subtractsFromSupportedActor`, `supportID`, `supportInstance`,
 `targetID`, `targetInstance`, `tick`, `timestamp`, `type` and `unmitigatedAmount`, a union over
-the rows. With `targetID` and `targetInstance` among them, damage by target can be grouped from
-this stream rather than fetched by a query of its own; how many rows carry each key was not
-counted.
+the rows; how many rows carry each key was not counted. With `targetID` and `targetInstance`
+among them, the stream can be grouped by source and target, but only per source as logged:
+`events` does not fold a pet's damage into its owner, where `graph` does. The comment over
+`DAMAGE_DONE_GRAPH_QUERY` records both halves, dated 2026-09-12, and "The damage graph is
+pre-aggregated, and its points are a rate" below measures the `graph` half. A player's damage by
+target read from this stream therefore leaves out their pets until they are folded in by
+`petOwner` (verified 2026-09-12).
 
 **A partition names its patch, on this zone.** `Zone` carries `brackets`, `difficulties`,
 `encounters`, `expansion`, `frozen`, `id`, `name` and `partitions`, the same list the
