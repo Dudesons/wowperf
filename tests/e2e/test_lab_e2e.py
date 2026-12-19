@@ -1,5 +1,5 @@
 # ABOUTME: End-to-end: the canonical wipe provisioned into the lab and loaded, against the live API.
-# ABOUTME: Spends quota, about seventy points cold. Marked e2e so the offline gate skips it.
+# ABOUTME: Spends about sixty points cold, as measured. Marked e2e so the offline gate skips it.
 
 from pathlib import Path
 
@@ -17,7 +17,10 @@ WIPE = 30  # the canonical wipe CLAUDE.md names
 @pytest.mark.e2e
 def test_the_canonical_wipe_is_provisioned_and_answers_offline(tmp_path: Path) -> None:
     store = RawStore(tmp_path / "raw")
-    outcome = provision_report(build_client(), store, REPORT, fight_ids=(WIPE,))
+    # No reserve: with the default, an hour already well spent would hold the
+    # test in a silent wait for the reset, up to an hour, before it fetched
+    # anything. A real refusal still waits in the client, as in every e2e test.
+    outcome = provision_report(build_client(), store, REPORT, fight_ids=(WIPE,), reserve=0.0)
     assert outcome.pulls == (WIPE,)
 
     con = connect(tmp_path / "lab.duckdb")

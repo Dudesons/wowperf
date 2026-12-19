@@ -2763,10 +2763,19 @@ LAB_DATABASE = "lab.duckdb"
 
 
 def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
-    pulls = len(summary.loaded)
-    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} of {code} loaded into {database}")
+    """Say which pulls were left out and why, then what was loaded.
+
+    The reasons come first, so that a load which loaded nothing has already
+    said why before it says so. Each command refuses such a load with exit 1
+    once its own closing lines are out: "0 pulls loaded" would read as a success.
+    """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
+    if not summary.loaded:
+        typer.echo(f"No pull of {code} was loaded into {database}", err=True)
+        return
+    pulls = len(summary.loaded)
+    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} of {code} loaded into {database}")
 
 
 @lab_app.command("provision")
@@ -2798,9 +2807,11 @@ def lab_provision(
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    # Refused before anything is fetched. A reserve of 1 or more leaves nothing
-    # to spend, so the run would wait on every pull for a reset that frees none;
-    # a negative one plans to spend past the hour's limit.
+    # Refused before anything is fetched. At 1 or more, every quota reading is
+    # past the threshold, so the run would wait for the hourly reset before each
+    # pull and then fetch it anyway: one pull an hour. Below 0, the threshold
+    # sits above the hour's limit, so the run would never pause and would spend
+    # until the API itself refused it.
     if not 0.0 <= reserve < 1.0:
         raise typer.BadParameter(
             "--reserve is the share of the hourly point budget left unspent, so it must be "
@@ -2823,8 +2834,9 @@ def lab_provision(
             say=lambda line: typer.echo(line, err=True),
         )
         # `provision_report` answers a report with no boss fight with no pulls
-        # rather than raising, and loading nothing would print "0 pulls loaded",
-        # which reads as a success. Worded as `night` words the same refusal.
+        # rather than raising. Refused here, before the load, so that no
+        # database is made for a report holding nothing the lab can store.
+        # Worded as `night` words the same refusal.
         if not outcome.pulls:
             raise ValueError(f"Report {code} holds no boss fight")
         after = client.rate_limit()
@@ -2839,6 +2851,8 @@ def lab_provision(
     _echo_lab_summary(code, summary, database)
     typer.echo(_quota_sentence(before, after), err=True)
     _echo_cost_breakdown(client.costs)
+    if not summary.loaded:
+        raise typer.Exit(1)
 
 
 @lab_app.command("load")
@@ -2861,6 +2875,8 @@ def lab_load(
         raise typer.Exit(1) from error
 
     _echo_lab_summary(code, summary, database)
+    if not summary.loaded:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

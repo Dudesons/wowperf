@@ -1,6 +1,7 @@
 # ABOUTME: Behaviour tests for `wowperf lab provision` and `wowperf lab load`, offline.
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -44,12 +45,15 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
 
 
 def test_the_lab_offers_provision_and_load() -> None:
+    """Each command is looked for as a row of its own: provision's help says "then
+    load it", so a bare "load" anywhere in the listing would be found without a
+    load command at all."""
     result = runner.invoke(app, ["lab", "--help"])
 
     assert result.exit_code == 0
     offered = plain(result.stdout)
-    assert "provision" in offered
-    assert "load" in offered
+    assert re.search(r"^\W*provision\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
 
 
 def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) -> None:
@@ -61,6 +65,18 @@ def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) 
     assert f"1 pull of {CODE} loaded into" in result.stdout
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
     assert (tmp_path / "raw" / "ours" / CODE / "22" / "AuraTable.json").exists()
+
+
+def test_provision_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    spent = plain(result.stderr)
+    assert "Rate limit:" in spent
+    assert "Where they went:" in spent
+    assert spent.index("Rate limit:") < spent.index("Where they went:")
 
 
 def test_load_rebuilds_the_database_without_the_network(lab_api: LabApi, tmp_path: Path) -> None:
@@ -76,6 +92,26 @@ def test_load_rebuilds_the_database_without_the_network(lab_api: LabApi, tmp_pat
     assert result.exit_code == 0, result.stderr
     assert lab_api.calls == []
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_a_load_that_loads_no_pull_is_refused_after_saying_why(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """A pull missing one of its streams is left out whole, and with nothing else
+    to load, "0 pulls loaded" would read as a success."""
+    setup = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+    assert setup.exit_code == 0, setup.stderr
+    (tmp_path / "raw" / "ours" / CODE / "22" / "Deaths.json").unlink()
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    reason = result.stderr.index("fight 22 left out")
+    assert "Deaths" in result.stderr[reason:]
+    assert result.stderr.index(f"No pull of {CODE} was loaded") > reason
 
 
 def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:
@@ -114,9 +150,9 @@ def test_a_report_with_no_boss_fight_is_refused_rather_than_loaded_empty(
 def test_a_reserve_outside_zero_to_one_is_refused_before_any_request(
     lab_api: LabApi, tmp_path: Path, reserve: str
 ) -> None:
-    """A reserve of 1 or more leaves nothing to spend, and the run would wait on
-    every pull for a reset that frees none; a negative one plans to spend past
-    the hour's limit."""
+    """At 1 or more, the run would wait for the hourly reset before each pull and
+    then fetch it anyway, one pull an hour; below 0, it would never pause and
+    would spend until the API itself refused it."""
     result = runner.invoke(
         app,
         ["lab", "provision", CODE, f"--reserve={reserve}", "--data-dir", str(tmp_path)],
