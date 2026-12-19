@@ -12,6 +12,7 @@ from wowperf.adapters.wcl.client import RateLimit, RateLimitExceeded, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import (
     IngestError,
+    boss_fights,
     build_casts,
     build_damage_done,
     build_damage_taken,
@@ -561,15 +562,15 @@ class WclRunRepository:
         and is carried only because `Encounter` requires one.
         """
         report = self._report(report_code)
-        boss_fights = [f for f in report.get("fights") or () if f.get("encounterID")]
-        if not boss_fights:
+        fights = boss_fights(report.get("fights") or [])
+        if not fights:
             raise ValueError(f"Report {report_code} holds no boss fight")
 
-        encounter_id, difficulty = _pick_boss(boss_fights, encounter_id, difficulty)
+        encounter_id, difficulty = _pick_boss(fights, encounter_id, difficulty)
         partition = load_raid_partition()
         phases, separates_wipes = build_phases(report, encounter_id)
         encounters = [
-            build_encounter(report, fight, partition=partition) for fight in boss_fights
+            build_encounter(report, fight, partition=partition) for fight in fights
         ]
         return build_progression(
             encounters,
@@ -605,12 +606,12 @@ class WclRunRepository:
         with a different cause, than a report with no boss fights at all.
         """
         report = self._report(report_code)
-        boss_fights = [f for f in report.get("fights") or () if f.get("encounterID")]
-        if not boss_fights:
+        fights = boss_fights(report.get("fights") or [])
+        if not fights:
             return Night(report_code=report_code, bosses=())
 
         boss_ids: list[int] = []
-        for fight in boss_fights:
+        for fight in fights:
             boss_id = int(fight["encounterID"])
             if boss_id not in boss_ids:
                 boss_ids.append(boss_id)
@@ -621,11 +622,11 @@ class WclRunRepository:
                 for boss_id in boss_ids
                 if any(
                     fight["encounterID"] == boss_id and int(fight["difficulty"]) == difficulty
-                    for fight in boss_fights
+                    for fight in fights
                 )
             ]
             if not boss_ids:
-                present = sorted({int(fight["difficulty"]) for fight in boss_fights})
+                present = sorted({int(fight["difficulty"]) for fight in fights})
                 named = ", ".join(str(one) for one in present)
                 raise ValueError(
                     f"This report holds no boss fight at difficulty {difficulty}; "
@@ -634,12 +635,12 @@ class WclRunRepository:
 
         partition = load_raid_partition()
         encounters = [
-            build_encounter(report, fight, partition=partition) for fight in boss_fights
+            build_encounter(report, fight, partition=partition) for fight in fights
         ]
 
         bosses: list[Progression] = []
         for boss_id in boss_ids:
-            resolved_id, resolved_difficulty = _pick_boss(boss_fights, boss_id, difficulty)
+            resolved_id, resolved_difficulty = _pick_boss(fights, boss_id, difficulty)
             phases, separates_wipes = build_phases(report, resolved_id)
             bosses.append(
                 build_progression(

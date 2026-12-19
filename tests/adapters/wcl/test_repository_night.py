@@ -197,6 +197,24 @@ def test_a_report_with_no_boss_fight_is_an_empty_night_not_an_error(tmp_path: Pa
     assert repository.load_night("abc123", 5).bosses == ()
 
 
+def test_a_keystone_run_in_the_report_is_not_one_of_the_night_s_bosses(
+    tmp_path: Path,
+) -> None:
+    """A key carries its dungeon's encounterID, so that id alone would read it as a boss.
+
+    The night would then draw the dungeon as a fourth boss, fought once for
+    half an hour, and never say it was a key.
+    """
+    with_a_key: dict[str, Any] = json.loads(json.dumps(THREE_BOSS_NIGHT))
+    keystone = {**a_fight(4, 12660, 10, 0.0, 1800.0), "keystoneLevel": 16}
+    with_a_key["reportData"]["report"]["fights"].insert(0, keystone)
+    repository, _ = a_repository_counting_calls(tmp_path, with_a_key)
+
+    night = repository.load_night("abc123", None)
+
+    assert [boss.encounter_id for boss in night.bosses] == [3492, 3429, 3388]
+
+
 # --- Deepening the attempts -------------------------------------------------
 #
 # Two bosses over four fights, with a two-player roster so an aura table is a
