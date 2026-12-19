@@ -22,7 +22,9 @@ class DiskCache:
     Two policies, one class: report data for a finished fight never changes and
     is kept indefinitely, while leaderboard rows and everything fetched for a
     reference run expire, so that no standing store of other players' logs
-    accumulates. The age of an entry is its file's modification time, stamped
+    accumulates. That is the core's rule: the raid lab keeps a raw store of its
+    own, apart from this cache, under the scope `CLAUDE.md` gives it. The age of
+    an entry is its file's modification time, stamped
     from `now` at write time so a test can drive the clock.
     """
 

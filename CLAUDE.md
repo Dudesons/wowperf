@@ -285,7 +285,8 @@ lines are unreliable, so the code is the record.
 
 - **The domain layer performs no I/O.** Nothing under `src/wowperf/domain/` imports `httpx`,
   `jinja2`, or anything else that touches the network, the disk, or a template. Adapters do
-  that, behind the ports in `src/wowperf/domain/ports.py`.
+  that, behind the ports in `src/wowperf/domain/ports.py`. `tests/test_boundaries.py` reads
+  every import under `src/wowperf/domain/` and fails on a crossing.
 - **The LLM never computes a number.** Every metric comes from tested Python. Claude reads
   the findings JSON and interprets it; it does not calculate, and it does not parse the HTML.
   The narrative it writes states **no numbers at all** — `analyze --narrative` refuses a file
@@ -297,7 +298,8 @@ lines are unreliable, so the code is the record.
   occurs is a defect, not a quiet success: `held` rendered zero times in 252 rows with the
   whole offline suite green, and only the distribution said so.
 - **Never accumulate a corpus of other players' logs.** RPGLogs terms §5d prohibit it.
-  Reference runs are fetched for one comparison and cached locally, never warehoused.
+  Reference runs are fetched for one comparison and cached locally, never warehoused. This
+  binds the core; the lab below is scoped apart.
 - **No hardcoded season data.** Zone, encounter, and affix IDs resolve from `worldData` and
   `gameData` at runtime. Constants with no API source live in `data/season.toml` with a
   verified-on date.
@@ -314,6 +316,24 @@ lines are unreliable, so the code is the record.
   `tests/adapters/render/test_html_invariants.py` enforces both halves: the script's limits,
   and that every address the page draws points at that host. The report is therefore online:
   it renders its art when opened with a connection and names every ability without one.
+
+### The lab component
+
+`src/wowperf/lab/`, run as `wowperf lab`, keeps whole raid nights in a local DuckDB database
+for the raid leader's own analysis (`docs/plans/2026-12-19-raid-lab-design.md`). It is a
+separate component inside this repository. Every invariant above binds it, except where this
+table says otherwise:
+
+| Invariant | Core | Lab |
+| --- | --- | --- |
+| No corpus of other players' logs | yes | no: a local store that never leaves the machine, with a purge, by the repository owner's decision of 2026-12-19. RPGLogs §2c still binds both: one API client, never several credentials |
+| Page language | English | French |
+| Boss knowledge | none | in the component's own data files |
+| A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
+
+The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
+outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
+`src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
 
 ## Commands
 
