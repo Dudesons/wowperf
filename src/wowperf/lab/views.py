@@ -3,13 +3,15 @@
 
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
-    # loss, and the loss's moment into the pull where it was lost.
+    # loss, the loss's moment into the pull where it was lost, and why it was lost
+    # there: its fourth death, or the wipe call before it.
     "wipe_summary": """
 SELECT f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty, f.kill,
        f.boss_percentage, f.start_ms, f.end_ms, f.end_ms - f.start_ms AS duration_ms,
        count(d.actor_id) AS roster_deaths,
        count(d.actor_id) FILTER (WHERE d.before_loss) AS deaths_before_loss,
-       max(d.ts) FILTER (WHERE d.is_loss) - f.start_ms AS lost_at_ms
+       max(d.ts) FILTER (WHERE d.is_loss) - f.start_ms AS lost_at_ms,
+       max(d.loss_reason) FILTER (WHERE d.is_loss) AS loss_reason
 FROM fights f
 LEFT JOIN death_kinds d ON d.report_code = f.report_code AND d.fight_id = f.fight_id
 GROUP BY f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty,
@@ -28,7 +30,8 @@ LEFT JOIN players p
 LEFT JOIN abilities a
   ON a.report_code = d.report_code AND a.ability_id = d.killing_ability_id
 """,
-    # What killed, before each pull's loss, by kind.
+    # What killed, before each pull's loss, by kind. A fall names no ability, so falls
+    # are counted in the row whose ability is NULL, beside any other unnamed death.
     "killing_abilities": """
 SELECT report_code, side, encounter_id, difficulty, killing_ability_id, ability_name,
        count(*) AS deaths,
@@ -36,6 +39,7 @@ SELECT report_code, side, encounter_id, difficulty, killing_ability_id, ability_
        count(*) FILTER (WHERE kind = 'one_shot') AS one_shot,
        count(*) FILTER (WHERE kind = 'burst') AS burst,
        count(*) FILTER (WHERE kind = 'attrition') AS attrition,
+       count(*) FILTER (WHERE kind = 'fall') AS fall,
        count(*) FILTER (WHERE kind = 'unjudged') AS unjudged
 FROM death_detail
 WHERE before_loss

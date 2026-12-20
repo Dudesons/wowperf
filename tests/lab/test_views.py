@@ -56,6 +56,35 @@ def test_a_pull_without_a_death_is_summarised_with_no_loss(con: Connection) -> N
     assert rows == [(2, True, 0, 0, None)]
 
 
+def test_a_pull_says_why_it_was_lost_and_at_the_call_counts_only_what_came_before(
+    con: Connection,
+) -> None:
+    """At the call, the fall it is dated at is the loss and is not counted."""
+    put(con, "fights", fight(1), fight(2), fight(3, kill=True))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000),
+        death(1, 12, 2, 41_000, "fall", killing_ability_id=None),
+        death(1, 13, 3, 52_000, "fall", killing_ability_id=None, before_loss=False,
+              is_loss=True, loss_reason="wipe_call"),
+        death(1, 14, 4, 53_000, "fall", killing_ability_id=None, before_loss=False),
+        death(2, 11, 1, 30_000), death(2, 12, 2, 40_000), death(2, 13, 3, 50_000),
+        death(2, 14, 4, 60_000, is_loss=True, loss_reason="fourth_death"),
+        death(2, 11, 5, 70_000, before_loss=False),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, roster_deaths, deaths_before_loss, lost_at_ms, loss_reason "
+        "FROM wipe_summary ORDER BY fight_id"
+    ).fetchall()
+
+    assert rows == [
+        (1, 4, 2, 52_000, "wipe_call"),
+        (2, 5, 4, 60_000, "fourth_death"),
+        (3, 0, 0, None, None),
+    ]
+
+
 def test_a_death_reads_with_its_player_its_ability_and_its_moment_into_the_pull(
     con: Connection,
 ) -> None:
@@ -108,6 +137,28 @@ def test_killing_abilities_count_deaths_before_the_loss_by_kind_on_each_side(
         ("Acidic Expulsion", 1, 0, 1, 0, 0, 0),
     ]
     assert others == [("Venom Bolt", 1)]
+
+
+def test_falls_before_the_loss_are_counted_apart_in_the_row_that_names_no_ability(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000, "fall", killing_ability_id=None),
+        death(1, 12, 2, 40_000, "unjudged", killing_ability_id=None),
+        death(1, 13, 3, 50_000, "burst"),
+        death(1, 14, 4, 60_000, "fall", killing_ability_id=None, before_loss=False,
+              is_loss=True, loss_reason="wipe_call"),
+    )
+
+    rows = con.execute(
+        "SELECT ability_name, deaths, fall, unjudged, burst FROM killing_abilities "
+        "ORDER BY deaths DESC"
+    ).fetchall()
+
+    assert rows == [(None, 2, 1, 1, 0), ("Venom Bolt", 1, 0, 0, 1)]
 
 
 def test_defensive_states_are_pooled_per_player_and_ability_up_to_each_loss(
