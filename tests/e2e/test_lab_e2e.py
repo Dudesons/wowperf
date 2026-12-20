@@ -117,8 +117,8 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         pets = con.execute("SELECT count(*) FROM actors WHERE pet_owner IS NOT NULL").fetchall()
         lives = con.execute(
             "SELECT count(*), min(arrival_ms) >= 0, max(arrival_ms) <= ?, "
-            "count(*) FILTER (WHERE state_at_loss = 'killed' AND (death_ms IS NULL "
-            "OR death_ms < arrival_ms)) FROM add_lives",
+            "max(arrival_ms) > 1000, count(*) FILTER (WHERE state_at_loss = 'killed' "
+            "AND (death_ms IS NULL OR death_ms < arrival_ms)) FROM add_lives",
             [end_ms - start_ms],
         ).fetchall()
         states = {
@@ -192,9 +192,10 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         assert streamed == table, f"{name} ({target_id}): stream {streamed}, table {table}"
     assert enemy_deaths[0][0] > 0
     assert pets[0][0] > 0
-    # Every add arrives within its pull, and every one killed dies after it arrived.
-    ((count, from_start, within, misdated),) = lives
-    assert count > 0 and from_start and within and misdated == 0
+    # Every add arrives within its pull, and every one killed dies after it arrived. Some
+    # arrival is past one second, which a column stored in seconds would not reach.
+    ((count, from_start, within, in_ms, misdated),) = lives
+    assert count > 0 and from_start and within and in_ms and misdated == 0
     assert "killed" in states and states <= STATES
 
 
