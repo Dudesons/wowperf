@@ -145,11 +145,12 @@
 <ul class="meth">
 <li><b>Soirées.</b> Chaque rapport de notre guilde sur ce boss, à cette difficulté, est une soirée, nommée par sa date lue en temps universel ; deux soirées d'une même date portent aussi leur code de rapport.</li>
 <li><b>Issue d'un pull.</b> Perdu : à la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, ou à l'appel du wipe quand il vient avant, sur un boss qui le lit. Reset : un wipe abandonné avant sa perte. Kill : le boss meurt, quelles que soient les morts d'avant. Un reset n'entre ni dans le moment de la perte ni dans la courbe.</li>
+<li><b>Meilleur pull perdu.</b> Le pull perdu dont la perte vient le plus tard, avec sa phase. Sur un boss dont les phases s'ouvrent sur les points de vie du boss, plus tard n'est pas toujours plus loin.</li>
 <li><b>Phase.</b> Celle que nomment les transitions du journal au moment de la perte, pas la dernière atteinte : un pull peut mourir en phase un puis glisser en phase deux. Un trait de phase est à l'ouverture médiane de la phase sur les pulls qui l'ont atteinte ; la première phase n'en a pas. « Sans phase » : le journal n'en nomme aucune à ce moment ; « phase inconnue » : il en nomme une que la liste du boss ignore.</li>
 <li><b>Courbe.</b> À chaque seconde, la part des pulls perdus ou gagnés d'une soirée encore debout ; un pull perdu à 3,5 secondes est encore debout à 3 et tombé à 4. Un kill reste debout jusqu'au bout.</li>
 <li><b>Ce qui tue.</b> Les morts comptées de chaque soirée par capacité, une capacité étant reconnue par son identifiant d'un rapport à l'autre. Sa ligne apparaît dès qu'elle fait {{ page.killing.killer_percent }} % des morts comptées d'une soirée.</li>
 <li><b>Joueurs.</b> Morts par pull : les morts comptées sur les pulls joués. Première mort : la première mort du pull, quand elle compte. Défensif prêt : un défensif du joueur prêt et non pressé à sa mort, en supposant les temps de recharge de la liste du projet.</li>
-<li><b>Chiffres.</b> Une médiane et sa plage, jamais une autre mesure du centre. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas.</li>
+<li><b>Chiffres.</b> Un moment, ou un compte d'un pull : une médiane et sa plage. Pour comparer des soirées de tailles différentes : une part, ou un taux par pull, le total divisé par les pulls joués. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas.</li>
 <li><b>Ce qui n'est pas ici.</b> Les adds, et les dégâts par cible et par phase, viendront avec la partie suivante.</li>
 </ul>
 </div>
@@ -184,7 +185,7 @@
 {% for player in group.players %}
 {% for night in player.nights %}
 {% if night.tip_id %}
-{% call kit.tip(night.tip_id) %}<b>{{ player.name }}{% if player.shares_name %} ({{ player.server or "serveur inconnu" }}){% endif %}</b> · {{ page.nights[loop.index0].label }}{% for line in night.lines %}<br>Pull {{ line.rank }}, {{ line.clock }} : {{ kit.ability_label(line.ability, line.kind) }} ({{ kit.kind_label(line.kind) }}){% if line.first %}, première mort{% endif %}{% if line.ready %}, défensif prêt{% endif %}{% endfor %}{% endcall %}
+{% call kit.tip(night.tip_id) %}<b>{{ player.name }}{% if player.shares_name %} ({{ player.server or "serveur inconnu" }}){% endif %}</b> · {{ page.nights[loop.index0].label }}{% for line in night.lines %}<br>Pull {{ line.rank }} · combat {{ line.fight_id }}, {{ line.clock }} : {{ kit.ability_label(line.ability, line.kind) }} ({{ kit.kind_label(line.kind) }}){% if line.first %}, première mort{% endif %}{% if line.ready %}, défensif prêt{% endif %}{% endfor %}{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}

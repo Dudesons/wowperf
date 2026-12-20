@@ -399,9 +399,14 @@ def test_boss_names_the_pulls_it_leaves_out_at_another_difficulty_by_report(
 def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path: Path) -> None:
     loaded_lab(tmp_path, (22, 30))
 
-    result = runner.invoke(app, ["lab", "boss", "9999", "--data-dir", str(tmp_path)])
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "9999", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
 
     assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
     refusal = plain(result.stderr)
     assert "no pull of ours at boss 9999" in refusal
     assert "3421 The Twin Fangs (1 pull); 3492 Ula'tek (1 pull)" in refusal
@@ -410,18 +415,27 @@ def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path:
 def test_boss_refuses_a_difficulty_we_never_pulled_it_at(tmp_path: Path) -> None:
     loaded_lab(tmp_path, (30,))
 
+    out = tmp_path / "pages"
+
     result = runner.invoke(
-        app, ["lab", "boss", "3492", "--difficulty", "5", "--data-dir", str(tmp_path)]
+        app, ["lab", "boss", "3492", "--difficulty", "5", "--data-dir", str(tmp_path),
+              "--out", str(out)]
     )
 
     assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
     assert "it holds difficulties 4 (1 pull)" in plain(result.stderr)
 
 
 def test_boss_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["lab", "boss", "3492", "--data-dir", str(tmp_path)])
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
 
     assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
     assert "wowperf lab provision" in plain(result.stderr)
     assert not (tmp_path / "lab.duckdb").exists()
 
@@ -432,7 +446,12 @@ def test_boss_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
     con.execute("DROP TABLE lab_schema")
     con.close()
 
-    result = runner.invoke(app, ["lab", "boss", "3492", "--data-dir", str(tmp_path)])
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
 
     assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
     assert "schema version 1" in plain(result.stderr)

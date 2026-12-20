@@ -1,7 +1,7 @@
 # ABOUTME: The boss page's view model, and the pure builder that fills it from the lab's rows.
 # ABOUTME: Our nights at one boss side by side: where pulls are lost, what kills, each player.
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import median
@@ -399,9 +399,25 @@ def _lanes(moments: Sequence[float], gap_permille: int, axis_ms: int) -> list[in
     return found
 
 
-def _rules(openings: Sequence[OpeningFacts], axis_ms: int) -> tuple[Rule, ...]:
+def _latest_names(
+    named: Iterable[tuple[str, int | None, str | None]], nights: Sequence[Night]
+) -> dict[int | None, str]:
+    """Each phase id's name as the latest night that names it gives it, `nights` running
+    oldest first: the rule and the phase table agree whatever order the rows came in."""
+    order = {night.report_code: index for index, night in enumerate(nights)}
+    names: dict[int | None, str] = {}
+    for _, phase_id, name in sorted(named, key=lambda found: order.get(found[0], -1)):
+        if name is not None:
+            names[phase_id] = name
+    return names
+
+
+def _rules(
+    openings: Sequence[OpeningFacts], nights: Sequence[Night], axis_ms: int
+) -> tuple[Rule, ...]:
     """A rule for every phase whose median opening comes after the pull's start, the
     earliest first: the phase every pull opens on marks nothing."""
+    names = _latest_names(((o.report_code, o.phase_id, o.name) for o in openings), nights)
     by_phase: dict[int, list[OpeningFacts]] = {}
     for opening in openings:
         by_phase.setdefault(opening.phase_id, []).append(opening)
@@ -411,8 +427,7 @@ def _rules(openings: Sequence[OpeningFacts], axis_ms: int) -> tuple[Rule, ...]:
         middle = median(moments)
         opened = spread(moments, clock)
         if middle > 0 and opened is not None:
-            name = next((o.name for o in found if o.name is not None), None)
-            opened_late.append((middle, phase_id, name, opened))
+            opened_late.append((middle, phase_id, names.get(phase_id), opened))
     opened_late.sort(key=lambda late: (late[0], late[1]))
     lanes = _lanes([late[0] for late in opened_late], RULE_GAP_PERMILLE, axis_ms)
     return tuple(
@@ -527,15 +542,18 @@ def _phase_key(phase: PhaseTag) -> tuple[bool, int]:
 
 
 def _phases(groups: Sequence[_NightPulls]) -> tuple[PhaseTag, ...]:
-    """Every phase some pull was lost in, named as the first pull that names it."""
-    names: dict[int | None, str | None] = {}
-    for group in groups:
-        for pull, _ in _lost(group):
-            if names.get(pull.phase_id) is None:
-                names[pull.phase_id] = pull.phase_name
+    """Every phase some pull was lost in, named as the latest night that names it does."""
+    lost = [pull for group in groups for pull, _ in _lost(group)]
+    names = _latest_names(
+        ((pull.report_code, pull.phase_id, pull.phase_name) for pull in lost),
+        [group.night for group in groups],
+    )
     return tuple(
         sorted(
-            (PhaseTag(phase_id=phase_id, name=name) for phase_id, name in names.items()),
+            (
+                PhaseTag(phase_id=phase_id, name=names.get(phase_id))
+                for phase_id in {pull.phase_id for pull in lost}
+            ),
             key=_phase_key,
         )
     )
@@ -555,13 +573,15 @@ def _phase_row(group: _NightPulls, phases: Sequence[PhaseTag]) -> NightPhases:
     return NightPhases(night=group.night, cells=tuple(cells))
 
 
-def _wall(groups: Sequence[_NightPulls], openings: Sequence[OpeningFacts]) -> Wall:
+def _wall(
+    groups: Sequence[_NightPulls], nights: Sequence[Night], openings: Sequence[OpeningFacts]
+) -> Wall:
     """The time axis runs to the longest pull, rounded up to a whole second."""
     longest = max((pull.end_ms - pull.start_ms for g in groups for pull in g.pulls), default=0)
     axis_ms = 1000 * max(-(-longest // 1000), 1)
     survival, strips = _survival(groups, axis_ms)
     phases = _phases(groups)
-    rules = _rules(openings, axis_ms)
+    rules = _rules(openings, nights, axis_ms)
     return Wall(
         axis_clock=clock(axis_ms),
         ticks=ticks(axis_ms),
@@ -931,7 +951,7 @@ def build_boss_page(rows: BossRows) -> BossPage:
         pulls=sum(len(group.pulls) for group in groups),
         kills=sum(_count(group, Outcome.KILL) for group in groups),
         call_deaths=WIPE_CALL_DEATHS,
-        wall=_wall(groups, rows.openings),
+        wall=_wall(groups, nights, rows.openings),
         killing=_killing(groups, rows.deaths, rows.reads_falls),
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,

@@ -384,6 +384,47 @@ def test_the_phases_lost_in_run_by_id_with_no_phase_last() -> None:
     )
 
 
+def test_a_phase_is_named_as_the_latest_night_names_it_whatever_the_order_of_the_rows() -> None:
+    def rows(order: int) -> BossRows:
+        old = pull("a16", 1, phase_id=2, phase_name="Stage Two (old)", reach_ms=120_000)
+        new = pull("b17", 4, phase_id=2, phase_name="Stage Two", reach_ms=210_000)
+        old_open = opening("a16", 1, 2, 100_000).model_copy(update={"name": "Stage Two (old)"})
+        new_open = opening("b17", 4, 2, 180_000).model_copy(update={"name": "Stage Two"})
+        forward = order == 0
+        return boss_rows(
+            nights=(night("a16", NIGHT_16), night("b17", NIGHT_17)) if forward
+            else (night("b17", NIGHT_17), night("a16", NIGHT_16)),
+            pulls=(old, new) if forward else (new, old),
+            openings=(old_open, new_open) if forward else (new_open, old_open),
+        )
+
+    for order in (0, 1):
+        page = build_boss_page(rows(order))
+        (rule,) = page.wall.rules
+        assert rule.phase == PhaseTag(phase_id=2, name="Stage Two")
+        assert page.wall.phases == (PhaseTag(phase_id=2, name="Stage Two"),)
+        # A pull's own tooltip keeps the name its own report gave.
+        assert {point.pull.phase.name for panel in page.wall.panels for point in panel.points} == {
+            "Stage Two (old)", "Stage Two",
+        }
+
+
+def test_a_phase_the_latest_night_leaves_unnamed_takes_the_next_older_night_s_name() -> None:
+    old = pull("a16", 1, phase_id=2, phase_name="Stage Two", reach_ms=120_000)
+    new = pull("b17", 4, phase_id=2, phase_name=None, reach_ms=210_000)
+    new_open = opening("b17", 4, 2, 180_000).model_copy(update={"name": None})
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a16", NIGHT_16), night("b17", NIGHT_17)),
+            pulls=(old, new),
+            openings=(opening("a16", 1, 2, 100_000), new_open),
+        )
+    )
+
+    assert page.wall.rules[0].phase.name == "Stage Two"
+    assert page.wall.phases == (PhaseTag(phase_id=2, name="Stage Two"),)
+
+
 def test_each_night_states_its_pulls_lost_in_each_phase_and_when() -> None:
     page = build_boss_page(two_nights())
 

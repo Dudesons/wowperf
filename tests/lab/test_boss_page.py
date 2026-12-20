@@ -141,6 +141,7 @@ def test_every_hover_target_has_its_tooltip_and_every_tooltip_starts_hidden() ->
         tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
 
         assert targets == set(tips)
+        assert len(tips) == len(set(tips))
         assert html.count('class="tipc"') == len(tips)
 
 
@@ -206,6 +207,39 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "au moins 5 % des morts comptées" in text
     assert "perdu à 3,5 secondes est encore debout à 3 et tombé à 4" in text
     assert "wowperf lab boss" in text
+    assert "Meilleur pull perdu." in text
+    assert "dont la perte vient le plus tard" in text
+
+
+def test_the_figures_line_names_the_total_per_pull_rate_beside_the_median() -> None:
+    text = visible_text(page_html())
+
+    assert "jamais une autre mesure du centre" not in text
+    assert "le total divisé par les pulls joués" in text
+    assert "moyenne" not in text.lower()
+
+
+def test_a_player_s_tooltip_line_names_the_fight_of_the_death() -> None:
+    html = page_html()
+    tips = re.findall(r'<div class="tipc" id="(tip-j[^"]*)"[^>]*>(.*?)</div>', html, flags=re.S)
+    text = " ".join(visible_text(body) for _, body in tips)
+
+    # Bríala's deaths on the 17th are in fights 4 and 7.
+    assert "Pull 1 · combat 4," in text
+    assert "Pull 3 · combat 7," in text
+
+
+def test_a_right_hand_cell_is_empty_or_holds_text_so_a_narrow_screen_can_tell_them_apart() -> None:
+    for html in every_page():
+        cells = re.findall(r'<span class="r">(.*?)</span>', html, flags=re.S)
+        assert cells
+        for cell in cells:
+            assert cell == "" or visible_text(cell).strip() != ""
+            assert cell == cell.strip()
+
+
+def test_a_boss_with_no_fall_entry_shows_no_fall_on_its_page() -> None:
+    assert "chute" not in visible_text(page_html())
 
 
 def test_each_night_links_to_its_report_and_each_best_pull_to_its_fight() -> None:

@@ -260,3 +260,11 @@ def test_on_a_narrow_screen_the_first_tick_keeps_clear_of_the_y_labels() -> None
 
 def test_on_a_narrow_screen_every_other_tick_is_hidden() -> None:
     assert ".ticks span:nth-child(even){display:none}" in narrow_rules()
+
+
+def test_on_a_narrow_screen_only_the_empty_right_hand_cells_are_hidden() -> None:
+    narrow = narrow_rules()
+
+    assert ".wl>.r{display:none}" not in narrow
+    assert ".wl>.r:empty{display:none}" in narrow
+    assert ".wl>.r:not(:empty){grid-column:2;white-space:normal}" in narrow
