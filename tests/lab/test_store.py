@@ -13,7 +13,15 @@ import pytest
 from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.fixture import CAST_ROWS, CODE, provisioned
 from wowperf.lab.raw_store import NotInRawStore, RawStore
-from wowperf.lab.store import TABLES, StoreError, connect, load_into, load_report
+from wowperf.lab.store import (
+    SCHEMA_VERSION,
+    TABLES,
+    SchemaOutdated,
+    StoreError,
+    connect,
+    load_into,
+    load_report,
+)
 
 LOCK_PROBE = (
     "import sys\n"
@@ -51,7 +59,9 @@ def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -
     finally:
         con.close()
 
-    assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == set(TABLES)
+    assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == {
+        *TABLES, "lab_schema"
+    }
     assert {name for name, kind in kinds.items() if kind == "VIEW"} == {"positions"}
     assert ts_type == [("BIGINT",)]
 
@@ -74,8 +84,55 @@ def test_connecting_twice_keeps_the_schema_and_what_was_loaded(tmp_path: Path) -
     finally:
         con.close()
 
-    assert {name for (name,) in tables} == set(TABLES)
+    assert {name for (name,) in tables} == {*TABLES, "lab_schema"}
     assert fights == [(1,)]
+
+
+def test_a_new_database_records_the_schema_version_it_was_made_under(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        version = con.execute("SELECT version FROM lab_schema").fetchall()
+    finally:
+        con.close()
+
+    assert version == [(SCHEMA_VERSION,)]
+
+
+def test_a_database_from_before_versions_existed_is_refused_and_left_on_disk(
+    tmp_path: Path,
+) -> None:
+    """Slice 1 wrote no version: a database holding its tables and no version table is
+    version 1. The refusal says how to rebuild, deletes nothing, and lets go of the file."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 1") as refused:
+        connect(database)
+    probe = subprocess.run(
+        [sys.executable, "-c", LOCK_PROBE, str(database)],
+        capture_output=True, timeout=120, check=False,
+    )
+
+    assert "wowperf lab load" in str(refused.value)
+    assert database.exists()
+    assert probe.returncode == 0
+
+
+def test_a_database_of_another_version_is_refused(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = ?", [SCHEMA_VERSION + 1])
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match=f"schema version {SCHEMA_VERSION + 1}"):
+        connect(database)
+
+
+def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:
+    """The commands catch `StoreError`; an outdated database must reach them as one."""
+    assert issubclass(SchemaOutdated, StoreError)
 
 
 def test_a_pull_is_one_fight_row_with_its_outcome_and_where_its_partition_came_from(

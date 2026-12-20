@@ -82,6 +82,22 @@ def test_provision_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: 
     assert spent.index("Rate limit:") < spent.index("Where they went:")
 
 
+def test_load_refuses_a_database_of_an_older_schema_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    refusal = plain(result.stderr)
+    assert "schema version 1" in refusal
+    assert "wowperf lab load" in refusal
+
+
 def test_load_rebuilds_the_database_without_the_network(lab_api: LabApi, tmp_path: Path) -> None:
     setup = runner.invoke(
         app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]

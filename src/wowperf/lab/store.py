@@ -25,6 +25,8 @@ from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
 
 Column = tuple[str, str]
 Row = dict[str, Any]
+Connection = duckdb.DuckDBPyConnection
+"""The database connection, named here so that tests need not import DuckDB."""
 
 PULL_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
 EVENT_KEY: tuple[Column, ...] = (*PULL_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
@@ -169,10 +171,18 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
+SCHEMA_VERSION = 2
+"""Raised whenever a table changes shape. A database of another version is refused,
+not migrated: the raw store keeps every response, so rebuilding it spends nothing.
+Version 1 is slice 1's, which recorded no version."""
 
 
 class StoreError(Exception):
     """The database refused to open or to load. Carries DuckDB's own message."""
+
+
+class SchemaOutdated(StoreError):
+    """The database was made under another schema version than this code reads."""
 
 
 class LoadSummary(NamedTuple):
@@ -285,14 +295,46 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
 )
 
 
-def connect(path: Path) -> duckdb.DuckDBPyConnection:
-    """Open the lab database, creating its tables and views where they are missing."""
+def _schema_version(con: Connection) -> int | None:
+    """The version the database was made under, or None for a new database."""
+    tables = {
+        name
+        for (name,) in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE'"
+        ).fetchall()
+    }
+    if "lab_schema" in tables:
+        row = con.execute("SELECT max(version) FROM lab_schema").fetchone()
+        return None if row is None or row[0] is None else int(row[0])
+    # Slice 1 made its tables and recorded no version.
+    return 1 if "fights" in tables else None
+
+
+def connect(path: Path) -> Connection:
+    """Open the lab database, creating its tables and views where they are missing.
+
+    A database made under another schema version is refused with how to rebuild
+    it. It is never deleted here: the owner may keep tables of his own in it.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
     try:
+        found = _schema_version(con)
+        if found is not None and found != SCHEMA_VERSION:
+            raise SchemaOutdated(
+                f"The lab database at {path} holds schema version {found}, and this wowperf "
+                f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
+                "<report>` for each report in the raw store: the database is rebuilt offline "
+                "and nothing is fetched again. It is not deleted for you, because it may hold "
+                "tables of your own."
+            )
         for table, columns in TABLES.items():
             declared = ", ".join(f"{name} {kind}" for name, kind in columns)
             con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
+        if found is None:
+            con.execute("CREATE TABLE lab_schema (version INTEGER)")
+            con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
