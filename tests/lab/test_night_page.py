@@ -9,6 +9,7 @@ from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
 from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import KillerFacts, NightRows, build_night_page
 from wowperf.lab.pages.render import render_night_page
@@ -167,6 +168,23 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "80 % d'une vie" in text
     assert "70 % d'une vie encaissés dans les 3 dernières secondes" in text
     assert "4e mort" in text
+
+
+def test_the_method_states_the_run_up_the_defensives_are_judged_over() -> None:
+    text = visible_text(page_html())
+    assert f"dans les {round(RUN_UP_SECONDS)} secondes avant la mort" in text
+    assert build_night_page(a_night()).run_up_seconds == round(RUN_UP_SECONDS)
+
+
+def test_the_method_says_the_killing_blow_alone_makes_a_one_shot() -> None:
+    text = visible_text(page_html())
+    assert "One-shot : le coup fatal à lui seul" in text
+    assert "un seul coup" not in text
+
+
+def test_the_method_dates_the_burst_observation_to_the_night_it_was_measured_on() -> None:
+    text = visible_text(page_html())
+    assert "Sur la soirée du 17 décembre, le burst était le cas courant" in text
 
 
 def test_a_night_with_nothing_to_count_still_renders() -> None:

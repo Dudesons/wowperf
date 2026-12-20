@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE, DeathKind
+from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.figures import Spread, clock, percent_text, share, spread
@@ -157,6 +158,7 @@ class NightPage(Frozen):
     one_hit_percent: int
     window_percent: int
     window_seconds: int
+    run_up_seconds: int
 
 
 def at_left(ms: int, axis_ms: int) -> float:
@@ -300,4 +302,5 @@ def build_night_page(rows: NightRows) -> NightPage:
         one_hit_percent=round(100 * ONE_HIT_SHARE),
         window_percent=round(100 * WINDOW_SHARE),
         window_seconds=WINDOW_MS // 1000,
+        run_up_seconds=round(RUN_UP_SECONDS),
     )
