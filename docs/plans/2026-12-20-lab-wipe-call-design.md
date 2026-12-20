@@ -183,3 +183,82 @@ A wipe is lost at its fourth roster death or at its call, whichever comes first.
   and it becomes a new `suicide` value.
 - Dating the call from the raid's activity (§1.1).
 - Kills. A kill has no call.
+
+## 5. Outcome, measured 2026-12-20
+
+The plan is `docs/plans/2026-12-20-lab-wipe-call-plan.md`. Its "Decisions and deviations" hold the
+interpretations made, items 1 to 3 above all:
+- the fall is badged `derived`;
+- this design's numbers are fight ids;
+- a call on the fourth death itself loses the pull at the call.
+
+**Method.** Both nights were re-read offline from a copy of the raw store under schema version 3,
+with `wowperf lab load`, and counted by SQL. The figures below are the queries' output, not
+computed by hand.
+
+| 7 December, The Coiled Altar, 25 pulls | Scripted | One-shot | Burst | Attrition | Fall | Unjudged |
+|---|---|---|---|---|---|---|
+| Counted | 9 | 20 | 27 | 4 | 3 | 7 |
+| Every | 31 | 124 | 80 | 26 | 183 | 26 |
+
+| 17 December, Ula'tek, 27 pulls | Scripted | One-shot | Burst | Attrition | Fall | Unjudged |
+|---|---|---|---|---|---|---|
+| Counted | 0 | 9 | 87 | 12 | none | none |
+| Every | 1 | 29 | 369 | 120 | none | none |
+
+**The rule stored per pull.** All 25 pulls of 7 December read `fall` with a lead of 15000 ms. All 27
+pulls of 17 December read no rule.
+
+**Loss reasons.**
+- 7 December: 13 pulls lose at the call and 12 at the fourth death.
+- 17 December: all 27 lose at the fourth death.
+- No call is dated by a death other than a fall.
+
+**Where each call falls in the order of deaths**, on 7 December:
+
+| Order of the call's death | Fights |
+|---|---|
+| First | 2, 8, 14 |
+| Second | 10, 13 |
+| Third | 5, 6, 26, 27 |
+| Fourth | 9, 15, 20, 22 |
+
+The four calls in the last row depend on decision 3 above: each is the fourth death itself.
+
+**Falls counted as causes.** Fights 20, 23 and 25 count one each. Each is the pull's second death,
+at 185304, 191252 and 184223 ms into its fight.
+
+**The pulls §3 names:**
+
+| Fight | Counted deaths | Lost at, ms into the fight | Reason |
+|---|---|---|---|
+| 8 | 0 | 50881 | `wipe_call` |
+| 9 | 3 | 206701 | `wipe_call` |
+| 20 | 3 | 329282 | `wipe_call` |
+| 23 | 4 | 343723 | `fourth_death` |
+| 25 | 4 | 202919 | `fourth_death` |
+
+**Agreement.** Every count meets §3 and equals the prototype's, with no difference to explain.
+
+**The end-to-end test passed once, live.** It ran on the canonical report `cW38jmwdnZfbHVL4` and
+checked three things:
+- the canonical wipe loses at its fourth death;
+- no fall is read on Ula'tek;
+- `positions_of` gives the same positions as the `positions` view on the live streams.
+
+The test does not print what it spent.
+
+**The pages, looked at in a browser.**
+- The Coiled Altar page reads « chute » in the legend, 13 rows « (appel) » and 12 « (4e mort) ».
+  Each call pull's tooltip reads « Wipe appelé à ». The killers card has its falls bar.
+- Three pulls show « — » for their first death: fights 2, 8 and 14, whose call is their first
+  death. The header's median of first deaths is therefore taken over 22 pulls.
+- The Ula'tek page has no « chute » and no « appel », and every lost row reads « (4e mort) ».
+
+**What the cut does not reach.** On the 13 pulls lost at the call, the core's stored findings keep
+the core's cut at the fourth death:
+- `wipe.lost`, on all 13;
+- `healing.spikes`, on the 4 where it was drawn; the other 9 carry `healing.spikes.unavailable`.
+
+No page reads these findings yet. A slice that reads them on a boss with an entry must cut them at
+the call first.
