@@ -44,14 +44,14 @@
 <div class="wrap">
 <h2>Le mur</h2>
 <p class="note">Où chaque pull est perdu, et dans quelle phase. Les traits en pointillé marquent l'ouverture médiane de chaque phase après la première ; survolez-les pour leur plage.</p>
-{% macro rule_labels() %}<div class="wl"><span></span><div class="rls" style="height:{{ page.wall.rule_height }}px">{% for rule in page.wall.rules %}<span class="rl" style="left:{{ rule.left }}%;top:{{ rule.top }}px" tabindex="0" data-tip="{{ rule.tip_id }}">{{ kit.phase_label(rule.phase) }}</span>{% endfor %}</div><span></span></div>{% endmacro %}
-{% macro time_axis() %}<div class="wl tx"><span></span><div class="ticks">{% for tick in page.wall.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span></span></div>{% endmacro %}
+{% macro rule_labels() %}<div class="wl"><span></span><div class="rls" style="height:{{ page.wall.rule_height }}px">{% for rule in page.wall.rules %}<span class="rl" style="left:{{ rule.left }}%;top:{{ rule.top }}px" tabindex="0" data-tip="{{ rule.tip_id }}">{{ kit.phase_label(rule.phase) }}</span>{% endfor %}</div><span class="r"></span></div>{% endmacro %}
+{% macro time_axis() %}<div class="wl tx"><span></span><div class="ticks">{% for tick in page.wall.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span class="r"></span></div>{% endmacro %}
 <div class="card chart" id="survie">
 <h3>Pulls encore debout, seconde par seconde {{ kit.badge("derived") }}</h3>
 <p class="legend">{% for line in page.wall.survival %}{{ kit.night_label(line.night) }}{% endfor %}{% if page.wall.resets %}<span>{{ page.wall.resets }} reset{{ "s" if page.wall.resets > 1 else "" }} hors de la courbe</span>{% endif %}</p>
 {% if page.wall.survival %}
 {{ rule_labels() }}
-<div class="wl"><div class="ly"><span style="top:0">100 %</span><span style="top:50%">50 %</span><span style="top:100%">0 %</span></div>{{ kit.line_chart(page.wall.survival, page.wall.strips, page.wall.rules) }}<span></span></div>
+<div class="wl"><div class="ly"><span style="top:0">100 %</span><span style="top:50%">50 %</span><span style="top:100%">0 %</span></div>{{ kit.line_chart(page.wall.survival, page.wall.strips, page.wall.rules) }}<span class="r"></span></div>
 {{ time_axis() }}
 {% else %}
 <p class="note">Aucun pull perdu ni gagné : rien à tracer.</p>

@@ -256,3 +256,7 @@ def test_on_a_narrow_screen_each_phase_name_takes_a_line_of_its_own() -> None:
 
 def test_on_a_narrow_screen_the_first_tick_keeps_clear_of_the_y_labels() -> None:
     assert ".ticks span:first-child{transform:none}" in narrow_rules()
+
+
+def test_on_a_narrow_screen_every_other_tick_is_hidden() -> None:
+    assert ".ticks span:nth-child(even){display:none}" in narrow_rules()

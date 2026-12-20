@@ -214,3 +214,10 @@ def test_each_night_links_to_its_report_and_each_best_pull_to_its_fight() -> Non
     assert '<a href="https://www.warcraftlogs.com/reports/a16">' in html
     # The 17th's deepest loss is its third pull, fight 7.
     assert '<a href="https://www.warcraftlogs.com/reports/b17#fight=7">pull 3</a>' in html
+
+
+def test_no_wall_row_ends_in_an_unclassed_empty_cell() -> None:
+    # Below 600 px the grid has two columns and hides `.r`; an empty cell with no class
+    # would wrap onto a row of its own.
+    for html in every_page():
+        assert "<span></span></div>" not in html
