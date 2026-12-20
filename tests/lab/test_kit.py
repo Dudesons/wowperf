@@ -7,9 +7,12 @@ import pytest
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
 from tests.lab.page_rules import MEASURING, assert_self_contained
+from tests.lab.test_boss_model import two_nights
+from wowperf.lab.boss_model import Night, PhaseTag, Tone, build_boss_page
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.pages.render import PAGES_DIR, environment
+from wowperf.lab.reach import Outcome
 
 
 def rendered(source: str, **context: object) -> str:
@@ -129,6 +132,91 @@ def test_the_fall_is_coloured_as_the_palette_validator_passed_it() -> None:
 
     assert "--k4:light-dark(#f2a600,#d28e05)" in theme
     assert ".k-fall{background:var(--k4)}" in theme
+
+
+def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
+    """Magenta for the latest night and green for the one before, validated light and dark
+    against each other on 2026-12-20; older nights take the secondary ink. Another colour
+    is validated again before it replaces one of these."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+
+    assert "--n1:light-dark(#ee7fac,#e24d8b)" in theme
+    assert "--n2:light-dark(#008a17,#0aac23)" in theme
+    for tone, colour in (("latest", "--n1"), ("previous", "--n2"), ("older", "--ink2")):
+        assert f".nt-{tone}{{--c:var({colour})}}" in theme
+
+
+@pytest.mark.parametrize("tone", list(Tone))
+def test_a_night_is_named_with_the_swatch_of_its_tone(tone: Tone) -> None:
+    night = Night(report_code="a16", label="16/12", tone=tone, link="#")
+
+    assert rendered("{{ kit.night_label(n) }}", n=night) == (
+        f'<span class="nl nt-{tone.value}"><i class="sw"></i>16/12</span>'
+    )
+
+
+@pytest.mark.parametrize(
+    ("phase", "label"),
+    [
+        (PhaseTag(phase_id=2, name="Stage Two"), "Stage Two"),
+        (PhaseTag(phase_id=9, name=None), "phase inconnue"),
+        (PhaseTag(phase_id=None, name=None), "sans phase"),
+    ],
+)
+def test_a_phase_is_named_or_its_absence_said_for_what_it_is(
+    phase: PhaseTag, label: str
+) -> None:
+    assert rendered("{{ kit.phase_label(p) }}", p=phase) == label
+
+
+@pytest.mark.parametrize(
+    ("role", "label"),
+    [("tank", "Tanks"), ("healer", "Soigneurs"), ("damage", "DPS"), (None, "Rôle inconnu")],
+)
+def test_each_role_has_its_french_heading(role: str | None, label: str) -> None:
+    assert rendered("{{ kit.role_label(r) }}", r=role) == label
+
+
+@pytest.mark.parametrize(
+    ("outcome", "label"),
+    [(Outcome.LOST, "perdu"), (Outcome.RESET, "reset"), (Outcome.KILL, "kill")],
+)
+def test_each_outcome_has_its_french_name(outcome: Outcome, label: str) -> None:
+    assert rendered("{{ kit.outcome_label(o) }}", o=outcome) == label
+
+
+def test_a_lost_pull_s_dot_is_placed_coloured_focusable_and_names_its_pull() -> None:
+    wall = build_boss_page(two_nights()).wall
+    html = rendered("{{ kit.dot_strip(r, rules) }}", r=wall.dots[0], rules=wall.rules)
+
+    assert html.startswith('<span class="dtrk" style="height:12px">')
+    assert (
+        '<span class="nd nt-previous" style="left:40.0%;top:0px" tabindex="0" role="img" '
+        'aria-label="16/12, pull 1, perdu à 2:00, Stage One" data-tip="tip-n0-p1"></span>'
+    ) in html
+
+
+def test_the_small_multiples_draw_every_pull_shaped_by_its_outcome() -> None:
+    wall = build_boss_page(two_nights()).wall
+    html = rendered("{{ kit.multiples(p, rules) }}", p=wall.panels, rules=wall.rules)
+
+    assert html.count('<figure class="smp">') == 2
+    assert html.count('class="mp o-lost nt-previous"') == 2
+    assert html.count('class="mp o-reset nt-previous"') == 1
+    assert html.count('class="mp o-lost nt-latest"') == 1
+    assert html.count('class="mp o-kill nt-latest"') == 1
+
+
+def test_the_line_chart_draws_a_line_per_night_and_a_hover_strip_per_second() -> None:
+    wall = build_boss_page(two_nights()).wall
+    html = rendered(
+        "{{ kit.line_chart(l, s, r) }}", l=wall.survival, s=wall.strips, r=wall.rules
+    )
+
+    assert 'viewBox="0 0 100 100" preserveAspectRatio="none"' in html
+    assert html.count('<polyline class="cv nt-') == 2
+    assert html.count('<span class="xh" ') == 300
+    assert 'data-tip="tip-s0"' in html and 'data-tip="tip-s299"' in html
 
 
 def test_the_script_only_shows_hides_and_places() -> None:
