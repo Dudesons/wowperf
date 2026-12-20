@@ -115,6 +115,7 @@ The tasks cite these entries as "settled N" for the first list, and "decision N"
 7. **The end-to-end check** compares the stream's sum with a `targetID`-scoped damage-done table on the boss of the canonical wipe. It never compares a player's whole total: the tables leave out part of one add.
 8. **On 17 December, the hand count's "second wave of 15" is wave 4 under the rule.**
 9. **A database of schema version 4 is refused**, with the offline rebuild command. Until a pull is re-provisioned for the new requests, the loader names it incomplete.
+10. **An NPC that bears a boss's name is no add** (design §5.2 and §13). An actor typed NPC whose name equals the name of an actor typed `Boss` in the same report is left out of the adds, as the boss is. The whole name must match, nothing looser. §5.4 follows it: the players' shares read only the add types the judge found, and in the raid's table such an NPC heads the rows with the bosses, as a part of the boss. The rule names no boss, so design decision 5 holds. Its cost: an add named exactly after its boss, a clone for instance, would be hidden; a per-boss filter file, which design decision 5 allows, is the remedy for such a boss, not a change of the rule.
 
 ### Interpretations and deviations, decided while writing this plan
 
@@ -153,14 +154,17 @@ The tasks cite these entries as "settled N" for the first list, and "decision N"
     - The fixture serves fixed timestamps to every pull, and fight 30's window would otherwise see fight 22's casts.
 11. **The earliest death row of a copy is its death.** A death at the cut is a kill before the loss, and an arrival at the cut is alive at it. The cut is `start_ms + reach_ms`: the loss on a lost pull, the end on a kill or a reset.
 12. **Arrivals of one type in one pull are sorted by arrival, then actor id, then instance**, so two copies arriving at one millisecond take a fixed order. A type is a game id.
-13. **An add is an actor typed `NPC` whose `subType` is not `Boss`, with a positive id and a positive game id.**
+13. **An add is an actor typed `NPC` whose `subType` is not `Boss`, whose name is not the whole name of an actor typed `Boss`, with a positive id and a positive game id.**
     - The log's Environment is typed NPC, as actor -1 with game id 0: `id -1`, `gameID 0`, `type NPC`, `subType NPC` on report `jMB8vZQWh7N6PyD1`'s actors, measured 2026-12-20. It is the source of thousands of hits on us, and is no creature.
     - Players and pets are left out by type, since players are sources of hits on themselves.
-    - NPC-typed actors named after a boss, such as Ula'tek's second and third actors, **will show as adds.** No per-boss list is kept, by design decision 5. The live run reports what they look like, and the owner decides.
+    - The name rule is settled 10, the owner's decision recorded in design §13. On 17 December four such actors act in every pull and never die: two « Ula'tek » of game id 268029, one « Gore Rattle » of game id 267418, and one « Ula'tek » of game id 268956. Without the rule they would read as adds alive at every loss. A name that holds a boss's, or writes it in another case, stays an add's.
+    - The names compared are those of every boss of the report, as design §5.2 and §13 word the rule: the lab holds the report's actors once for all its pulls (`PullStreams.actors`). A pull's own bosses would differ only where an add shares its name with another encounter's boss. Task 14 reports any actor a boss of another encounter left out.
+    - The damage section follows the rule from the add lives, not from the views: decisions 20 and 21.
 14. **The views.**
     - `phase_time` clips each phase window at the cut. It adds a « sans phase » row for the reach not covered by any window, when that is positive.
     - `target_damage` and `player_damage` put each hit in the phase of the latest window opening at or before it, `phase_at`'s rule, with an `ASOF LEFT JOIN`. This was checked on DuckDB 2.0.1 on 2026-12-20.
     - Both keep NPC targets only, and cut at the stored loss.
+    - Their `is_boss` reads `sub_type` alone. The page no longer reads it, since a boss-named NPC is no `Boss` actor; the views keep it for SQL in a session, and the facts still carry it.
     - `player_damage` folds pets by `petOwner` in SQL. This is attribution, a join; it judges nothing.
 15. **The 10 s floor and the medians are applied in the model, not in a view.**
     - Design §7 lists the floor under the view tests. Part 3a placed every median in the model, and a median needs the per-pull values.
@@ -194,19 +198,22 @@ The tasks cite these entries as "settled N" for the first list, and "decision N"
     - **Page size is a risk the live run measures.** Ula'tek's page covers two nights, 16 and 17 December, and their add count is not measured. The Rawling waves of design §13 hold about 40 a pull at most, so at most about 1,100 a night over 27 pulls, and the other types come on top. The code reviewer rendered a synthetic page at about 392 bytes per add at most, page included: 2,500 adds make about 1 MB and 5,000 about 2 MB.
 20. **The raid's damage: one table per phase.**
     - The phases are those some pull spent the floor in.
-    - Its rows are the targets hit in that phase: bosses first, then by damage taken over every night, then by name.
+    - Its rows are the targets hit in that phase. The parts of the boss come first: every target that is no add type the judge found, a `Boss` actor or an NPC bearing a boss's name (settled 10), since every NPC we hit before the loss was sighted. Then come the add types. Each group runs by damage taken over every night, then by name.
+    - The add types are the game ids of the page's add lives, `BossRows.adds`, passed into the damage section. The rule is judged once, in `adds.py`, and no view repeats it.
+    - The line's field is `part_of_boss`, not `is_boss`: it no longer means a `Boss` actor alone. The page writes « (boss) » after such a target.
     - Its columns are the nights. A cell is the median damage per second over the night's pulls that spent the floor in the phase, with the range and the pull count in its tooltip.
     - Rates are written short, in French: `1,23 M`, `45,3 k`, `850`.
 21. **The players' shares: one `<details>` per add type, inside one card.**
     - Rows are the players, by role then name, as the players' table has them.
     - Columns are phase by night, over the same phases as the raid's tables.
-    - A cell is the player's damage to that type, over all their damage to NPCs, in that phase over that night's pulls: the night's sums, per design §5.4.
+    - The tables are those of the add types the judge found. A part of the boss has none, even when a player dealt it more than any add.
+    - A cell is the player's damage to that type, over all their damage to NPCs, in that phase over that night's pulls: the night's sums, per design §5.4. A part of the boss counts in that whole.
     - « — » where they dealt no damage to an NPC in that phase that night.
-22. **A name borne by two game ids on the page is followed by the game id.** Ula'tek's NPC-typed actors share the boss's name.
+22. **A name borne by two game ids on the page is followed by the game id.** It still happens under settled 10: the damage tables list a boss-named NPC we hit beside its boss, and two add types may share a name no boss bears.
 23. **The page keeps its four `card chart` cards.**
     - The new charts are in `<details>` inside `card scroll` cards, so the badge test's count of 4 stands.
     - A new test requires a badge in every `<summary>`.
-24. **The method gains « Adds », « Vagues » and « Dégâts »**, each stating the figure the code applies: 14 s from `WAVE_GAP_MS`, 10 s from `PHASE_FLOOR_MS`. « Adds » says that an add the log shows only in its death row is not counted (decision 9). « Dégâts » says that the killing blow's surplus is counted, since overkill stays inside `amount` (design §13). « Ce qui n'est pas ici » now names the other guilds and the positions.
+24. **The method gains « Adds », « Vagues » and « Dégâts »**, each stating the figure the code applies: 14 s from `WAVE_GAP_MS`, 10 s from `PHASE_FLOOR_MS`. « Adds » says that an add the log shows only in its death row is not counted (decision 9), and that an NPC bearing the name of one of the night's bosses is no add (settled 10, decision 13). « Dégâts » says that the killing blow's surplus is counted, since overkill stays inside `amount` (design §13). « Ce qui n'est pas ici » now names the other guilds and the positions.
 25. **The fixture places its new rows from each pull's `startTime`**, so that both fixture pulls hold them.
     - The seven damage-done rows are a hit on a third copy, a pet's hit on a first copy, two hits on the boss, a support row, a hit on a friendly player, and a late hit 250 s in.
     - The hit on the third copy comes 2.5 s in. On fight 22 that copy's hit on us, 2 s in, comes first; fight 30's window leaves that hit out, so our hit is the first sight there. Each of the two sightings is then a copy's first sight on one pull.
@@ -273,7 +280,7 @@ Every code step below is an exact edit, in the order given:
 
 If an anchor is not found exactly once, stop and report it: the file has moved since this plan was written. Do not guess where the edit belongs.
 
-Every edit was applied, task by task, to a copy of the branch `lab-adds-and-targets` at `2a478f6` on 2026-12-20. In Tasks 1 to 11, the task's tests failed before its code and passed after it. Task 12's test failed under its stated change, and Task 13's tests were collected, not run. The gate was clean after every task. The full suite went from 3920 to 3993 passed.
+Every edit was applied, task by task, to a copy of the branch `lab-adds-and-targets` at `2a478f6` on 2026-12-20. In Tasks 1 to 11, the task's tests failed before its code and passed after it. Task 12's test failed under its stated change, and Task 13's tests were collected, not run. The gate was clean after every task. The full suite went from 3920 to 3995 passed.
 
 ---
 
@@ -1514,7 +1521,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `WAVE_GAP_MS = 14_000`, with its measured hollow and its date (design §13);
   - `AddState`, a `StrEnum` of `killed`, `alive` and `after_loss`;
   - `AddLife(actor_id, game_id, instance, arrival_ms, death_ms, wave, state)`, its times from the pull's start (decision 8);
-  - `add_types(actors) -> dict[int, int]`: each actor that can be an add, with its game id (decision 13);
+  - `add_types(actors) -> dict[int, int]`: each actor that can be an add, with its game id, an NPC bearing a boss's name left out (settled 10, decision 13);
   - `waves(arrivals, gap_ms=WAVE_GAP_MS) -> list[int]`: the wave of each sorted arrival (design §5.3);
   - `add_lives(actors, damage_done, enemy_casts, damage_taken, enemy_deaths, start_ms, end_ms, cut_ms) -> tuple[AddLife, ...]` (decisions 9 to 12).
 
@@ -1525,7 +1532,8 @@ The tests hold the rule at its edges:
 - each of the three sightings can give the arrival alone;
 - a death at the cut is a kill before the loss, and an arrival at the cut is alive at it;
 - a copy seen only in its death is no add;
-- the Environment, players and pets are no add, and nor is a `Boss` NPC.
+- the Environment, players and pets are no add, and nor is a `Boss` NPC;
+- nor is an NPC bearing a `Boss` actor's whole name, with an id and a game id of its own; one whose name holds the boss's, or writes it in another case, stays an add, and a boss of another name leaves out no NPC whose name no boss bears. So a rule dropped, matched by substring or matched whatever the case fails a test.
 
 **`tests/lab/test_adds.py`.** Create `tests/lab/test_adds.py` with:
 
@@ -1540,7 +1548,7 @@ import pytest
 from wowperf.lab.adds import WAVE_GAP_MS, AddLife, AddState, add_lives, add_types, waves
 
 START, END = 1_000_000, 1_300_000
-RAWLING, WRETCH, BOSS, OTHER_RAWLING = 701, 702, 703, 704
+RAWLING, WRETCH, BOSS, OTHER_RAWLING, BOSS_NAMED = 701, 702, 703, 704, 706
 RAWLINGS, WRETCHES = 900_001, 900_002
 
 ACTORS: list[dict[str, Any]] = [
@@ -1557,6 +1565,8 @@ ACTORS: list[dict[str, Any]] = [
     # An NPC with no game id is no creature of the game either.
     {"id": 705, "gameID": 0, "name": "Unnamed", "type": "NPC", "subType": "NPC"},
     {"id": BOSS, "gameID": 257758, "name": "Ula'tek", "type": "NPC", "subType": "Boss"},
+    # An NPC bearing the boss's name, with an id and a game id of its own (design section 13).
+    {"id": BOSS_NAMED, "gameID": 900_706, "name": "Ula'tek", "type": "NPC", "subType": "NPC"},
 ]
 
 
@@ -1685,16 +1695,32 @@ def test_on_a_kill_or_a_reset_the_state_is_read_at_the_pull_s_end() -> None:
     assert found == (life(0, 280_000),)
 
 
-def test_a_boss_a_player_a_pet_and_the_environment_are_no_adds() -> None:
+def test_a_boss_an_npc_bearing_its_name_a_player_a_pet_and_the_environment_are_no_adds() -> None:
     found = lives(
-        done=[hit(BOSS, 10_000), hit(11, 10_000), hit(13, 10_000)],
-        casts=[cast(BOSS, 11_000), cast(13, 11_000)],
-        taken=[struck(-1, 12_000), struck(11, 12_000)],
-        deaths=[death(BOSS, 200_000)],
+        done=[hit(BOSS, 10_000), hit(BOSS_NAMED, 10_000), hit(11, 10_000), hit(13, 10_000)],
+        casts=[cast(BOSS, 11_000), cast(BOSS_NAMED, 11_000), cast(13, 11_000)],
+        taken=[struck(-1, 12_000), struck(BOSS_NAMED, 12_000), struck(11, 12_000)],
+        deaths=[death(BOSS, 200_000), death(BOSS_NAMED, 210_000)],
     )
 
     assert found == ()
     assert add_types(ACTORS) == {RAWLING: RAWLINGS, OTHER_RAWLING: RAWLINGS, WRETCH: WRETCHES}
+
+
+def test_only_a_boss_s_whole_name_as_written_leaves_an_npc_out() -> None:
+    near = [
+        # The boss's name inside a longer one, or in another case: adds.
+        {"id": 707, "gameID": 900_707, "name": "Ula'tek's Brood", "type": "NPC",
+         "subType": "NPC"},
+        {"id": 708, "gameID": 900_708, "name": "ULA'TEK", "type": "NPC", "subType": "NPC"},
+        # A boss of another name leaves out no NPC whose name no boss bears.
+        {"id": 709, "gameID": 900_709, "name": "Gore Rattle", "type": "NPC", "subType": "Boss"},
+    ]
+
+    assert add_types([*ACTORS, *near]) == {
+        RAWLING: RAWLINGS, OTHER_RAWLING: RAWLINGS, WRETCH: WRETCHES,
+        707: 900_707, 708: 900_708,
+    }
 
 
 def test_the_death_is_the_copy_s_first() -> None:
@@ -1831,14 +1857,22 @@ class AddLife(Frozen):
 
 def add_types(actors: Iterable[Event]) -> dict[int, int]:
     """Each actor that can be an add, with its game id: an NPC Warcraft Logs does not type
-    `Boss`. The log's Environment is typed NPC too, as actor -1 with game id 0 (17
-    December's actors, measured 2026-12-20): it is no creature, so an actor needs a
-    positive id and a positive game id."""
+    `Boss`, and whose name is not the whole name, as written, of an actor it types `Boss`.
+
+    An NPC bearing a boss's name is left out as the boss is (design section 13, decided with
+    the owner on 2026-12-20): on 17 December four such actors act in every pull and never
+    die. The actors are the report's, so the names are those of every boss of the report.
+    The log's Environment is typed NPC too, as actor -1 with game id 0 (17 December's
+    actors, measured 2026-12-20): it is no creature, so an actor needs a positive id and a
+    positive game id."""
+    listed = list(actors)
+    bosses = {actor.get("name") for actor in listed if actor.get("subType") == "Boss"} - {None}
     return {
         int(actor["id"]): int(actor["gameID"])
-        for actor in actors
+        for actor in listed
         if actor.get("type") == "NPC"
         and actor.get("subType") != "Boss"
+        and actor.get("name") not in bosses
         and int(actor.get("id") or 0) > 0
         and int(actor.get("gameID") or 0) > 0
     }
@@ -1959,7 +1993,9 @@ An add arrives when the log first shows it: our hit on it, its cast, or
 its hit on us. A gap of more than 14 s between arrivals of one type opens
 a wave, the middle of the hollow measured on 17 December, where no gap
 within a wave exceeds 9.35 s and none between waves is under 18.62 s.
-The judgement is Python, so the views only count it.
+An NPC bearing a boss's whole name is no add, as the boss is not: the
+owner's rule, which names no boss. The judgement is Python, so the
+views only count it.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -2773,16 +2809,18 @@ def test_a_bar_runs_to_the_add_s_death_or_to_its_pull_s_end() -> None:
 
 
 def test_a_name_two_types_bear_is_marked_so_that_the_page_adds_their_game_ids() -> None:
+    # Two add types under one name no boss bears (an NPC bearing a boss's name is no add).
     twins = (
         lived("b17", 4, 0, 10_000, None, 1, ALIVE, actor_id=801, game_id=900_801,
-              name="Ula'tek"),
+              name="Blightscale Spawn"),
         lived("b17", 4, 0, 20_000, None, 1, ALIVE, actor_id=802, game_id=900_802,
-              name="Ula'tek"),
+              name="Blightscale Spawn"),
     )
     page = build_boss_page(two_nights(adds=(*twins, *LIVES)))
 
     assert [(kind.game_id, kind.shares_name) for kind in page.adds.types] == [
-        (RAWLINGS, False), (WRETCHES, False), (900_801, True), (900_802, True),
+        # One arrival each: the Spawns before the Wretch by name.
+        (RAWLINGS, False), (900_801, True), (900_802, True), (WRETCHES, False),
     ]
 
 
@@ -3282,11 +3320,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `PhaseTimeFacts`, `TargetDamageFacts` and `PlayerDamageFacts`, one row of each view;
   - `BossRows.phase_time`, `BossRows.targets` and `BossRows.player_damage`, each defaulting to `()`;
   - `PHASE_FLOOR_MS = 10_000`;
-  - `TargetCell`, `TargetLine`, `PhaseTargets`, `ShareLine`, `ShareGroup`, `AddShares` and `Damage`;
+  - `TargetCell`, `TargetLine` with `part_of_boss`, `PhaseTargets`, `ShareLine`, `ShareGroup`, `AddShares` and `Damage`;
   - `BossPage.damage: Damage` (decisions 15, 20, 21);
   - `_roster(codes, players)`, drawn out of `_roles`, which keeps its docstring and its behaviour (decision 16).
 
-The floor is tested at 9 999 ms and at exactly 10 000 ms. With no phase above the floor, the model gives no table of the raid and no table of shares. A table of shares with no phase would have no column.
+The add types are the game ids of `BossRows.adds`, the lives the judge found: a target outside them is a part of the boss, heads the raid's table, and has no table of shares (decisions 20 and 21). The floor is tested at 9 999 ms and at exactly 10 000 ms. With no phase above the floor, the model gives no table of the raid and no table of shares. A table of shares with no phase would have no column.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -3418,7 +3456,10 @@ DEALT = (
 
 
 def damage_rows() -> BossRows:
-    return two_nights(phase_time=SPENT, targets=TARGETS, players=PLAYERS, player_damage=DEALT)
+    """The add lives give the add types: the Rawlings and the Wretches."""
+    return two_nights(
+        adds=LIVES, phase_time=SPENT, targets=TARGETS, players=PLAYERS, player_damage=DEALT
+    )
 
 
 def test_the_section_s_phases_are_those_some_pull_spent_ten_seconds_in() -> None:
@@ -3444,7 +3485,7 @@ def test_a_target_s_rate_is_a_median_over_the_night_s_pulls_timed_in_the_phase()
     page = build_boss_page(damage_rows())
     stage_one, stage_two = page.damage.raid
 
-    assert [(line.name, line.is_boss) for line in stage_one.targets] == [
+    assert [(line.name, line.part_of_boss) for line in stage_one.targets] == [
         ("Ula'tek", True), ("Blightscale Rawling", False),
     ]
     boss, rawling = (line.cells for line in stage_one.targets)
@@ -3498,12 +3539,13 @@ def test_a_pull_counts_in_a_phase_s_rate_from_exactly_ten_seconds_in_it() -> Non
 def test_the_bosses_head_the_raid_s_table_whatever_they_took() -> None:
     page = build_boss_page(
         two_nights(
+            adds=LIVES,
             phase_time=(spent("a16", 1, 1, 120_000),),
             targets=(took("a16", 1, 1, ULATEK, 1_000), took("a16", 1, 1, RAWLINGS, 2_000_000)),
         )
     )
 
-    assert [line.is_boss for line in page.damage.raid[0].targets] == [True, False]
+    assert [line.part_of_boss for line in page.damage.raid[0].targets] == [True, False]
 
 
 def test_the_add_type_we_hit_hardest_heads_the_shares_whatever_its_name() -> None:
@@ -3513,6 +3555,7 @@ def test_the_add_type_we_hit_hardest_heads_the_shares_whatever_its_name() -> Non
     )
     page = build_boss_page(
         two_nights(
+            adds=LIVES,
             phase_time=SPENT,
             targets=(*TARGETS, wretch),
             players=PLAYERS,
@@ -3524,6 +3567,44 @@ def test_the_add_type_we_hit_hardest_heads_the_shares_whatever_its_name() -> Non
     # name.
     assert [kind.name for kind in page.damage.shares] == [
         "Blightscale Wretch", "Blightscale Rawling",
+    ]
+
+
+def test_a_target_with_no_add_life_is_a_part_of_the_boss_and_never_an_add_type() -> None:
+    """Design section 13: an NPC the add judgement left out, here one bearing the boss's
+    name, heads the raid's table with the boss whatever it took. It is never an add type in
+    the players' shares, and their damage to it still counts in their whole."""
+    namesake = 900_903
+    page = build_boss_page(
+        two_nights(
+            adds=LIVES,
+            phase_time=(spent("a16", 1, 1, 120_000),),
+            targets=(
+                took("a16", 1, 1, ULATEK, 1_000_000),
+                TargetDamageFacts(
+                    report_code="a16", fight_id=1, phase_id=1, game_id=namesake,
+                    name="Ula'tek", is_boss=False, damage=6_000_000,
+                ),
+                took("a16", 1, 1, RAWLINGS, 9_000_000),
+            ),
+            players=PLAYERS,
+            player_damage=(
+                dealt_by("a16", "Emberkin", 1, RAWLINGS, 400),
+                dealt_by("a16", "Emberkin", 1, namesake, 600),
+            ),
+        )
+    )
+
+    # It took more than the boss and less than the Rawlings: it heads with the boss.
+    assert [(line.game_id, line.part_of_boss) for line in page.damage.raid[0].targets] == [
+        (namesake, True), (ULATEK, True), (RAWLINGS, False),
+    ]
+    # No add type, though its 600 is the most a player dealt any NPC.
+    assert [kind.game_id for kind in page.damage.shares] == [RAWLINGS]
+    # Emberkin's 400 on the Rawlings is 40 % of the 1,000 they dealt every NPC.
+    (rawlings,) = page.damage.shares
+    assert [(line.name, line.cells) for group in rawlings.groups for line in group.players] == [
+        ("Stonewake", (None, None)), ("Bríala", (None, None)), ("Emberkin", (40, None)),
     ]
 ```
 
@@ -3751,9 +3832,13 @@ class TargetCell(Frozen):
 
 
 class TargetLine(Frozen):
+    """One target of one phase. `part_of_boss` marks a target that is no add type: an actor
+    Warcraft Logs types `Boss`, or an NPC the add judgement leaves out for bearing a boss's
+    name (design section 13). It heads the table with the bosses."""
+
     game_id: int
     name: str | None
-    is_boss: bool
+    part_of_boss: bool
     shares_name: bool
     cells: tuple[TargetCell, ...]
 
@@ -3821,11 +3906,13 @@ def _raid(
     spent: Sequence[PhaseTimeFacts],
     targets: Sequence[TargetDamageFacts],
     names: dict[int | None, str],
+    add_types: frozenset[int],
 ) -> tuple[PhaseTargets, ...]:
-    """Per phase, each target we hit in it: bosses first, then by the damage it took over
-    every night, then by name."""
+    """Per phase, each target we hit in it: the parts of the boss first, every target that
+    is no add type the judge found, then by the damage it took over every night, then by
+    name. Every NPC we hit before the loss was sighted, so a target outside `add_types` is
+    a `Boss` actor or an NPC bearing a boss's name."""
     dealt = {(t.report_code, t.fight_id, t.phase_id, t.game_id): t.damage for t in targets}
-    bosses = {t.game_id for t in targets if t.is_boss}
     tables = []
     for phase_index, phase in enumerate(phases):
         timed = [
@@ -3839,7 +3926,7 @@ def _raid(
         order = sorted(
             taken,
             key=lambda game_id: (
-                game_id not in bosses, -taken[game_id], names.get(game_id) or "", game_id
+                game_id in add_types, -taken[game_id], names.get(game_id) or "", game_id
             ),
         )
         shared = _shared([names.get(game_id) for game_id in order])
@@ -3865,7 +3952,8 @@ def _raid(
                 )
             lines.append(
                 TargetLine(
-                    game_id=game_id, name=names.get(game_id), is_boss=game_id in bosses,
+                    game_id=game_id, name=names.get(game_id),
+                    part_of_boss=game_id not in add_types,
                     shares_name=shared[target_index], cells=tuple(cells),
                 )
             )
@@ -3879,9 +3967,12 @@ def _shares(
     players: Sequence[PlayerPullsFacts],
     damage: Sequence[PlayerDamageFacts],
     names: dict[int | None, str],
+    add_types: frozenset[int],
 ) -> tuple[AddShares, ...]:
-    """Per add type, each player's share of their own damage that went to it, as a ratio of
-    the night's sums: the most damaged type first."""
+    """Per add type the judge found, each player's share of their own damage that went to
+    it, as a ratio of the night's sums: the most damaged type first. A target that is no add
+    type, a part of the boss, has no table of its own and still counts in each player's
+    whole, their damage to every NPC."""
     codes = [group.night.report_code for group in groups]
     whole: Counter[tuple[str, str, str | None, int | None]] = Counter()
     taken: Counter[int] = Counter()
@@ -3889,7 +3980,7 @@ def _shares(
     for row in damage:
         whole[(row.report_code, row.name, row.server, row.phase_id)] += row.damage
         part[(row.report_code, row.name, row.server, row.phase_id, row.game_id)] = row.damage
-        if not row.is_boss:
+        if row.game_id in add_types:
             taken[row.game_id] += row.damage
     order = sorted(
         taken, key=lambda game_id: (-taken[game_id], names.get(game_id) or "", game_id)
@@ -3935,16 +4026,19 @@ def _damage(
     targets: Sequence[TargetDamageFacts],
     damage: Sequence[PlayerDamageFacts],
     players: Sequence[PlayerPullsFacts],
+    add_types: frozenset[int],
 ) -> Damage:
+    """The damage section. `add_types` are the game ids of the page's add lives: the
+    targets the judge found to be adds, the rule of `adds.add_types` read once, at load."""
     phases = _damage_phases(groups, spent)
     names = _latest_names(
         ((t.report_code, t.game_id, t.name) for t in targets), [group.night for group in groups]
     )
     return Damage(
         phases=phases,
-        raid=_raid(groups, phases, spent, targets, names),
+        raid=_raid(groups, phases, spent, targets, names, add_types),
         # With no phase to head its columns, a table of shares would have none.
-        shares=_shares(groups, phases, players, damage, names) if phases else (),
+        shares=_shares(groups, phases, players, damage, names, add_types) if phases else (),
         floor=seconds_text(PHASE_FLOOR_MS),
     )
 ```
@@ -3980,7 +4074,8 @@ with:
 ```python
         adds=_adds(groups, rows.adds, axis_ms),
         damage=_damage(
-            groups, rows.phase_time, rows.targets, rows.player_damage, rows.players
+            groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
+            frozenset(life.game_id for life in rows.adds),
         ),
     )
 ```
@@ -4007,7 +4102,9 @@ The raid's damage is a rate per second spent in a phase, the median over
 the night's pulls that spent at least 10 s in it, so nights of different
 lengths compare. A player's share of an add type is a ratio of the
 night's sums, phase by phase, with the players listed as the players'
-table lists them.
+table lists them. The add types are those the judge found: a target
+that is none, an NPC bearing a boss's name, heads the table with the
+boss and has no share of its own.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -4257,7 +4354,7 @@ from wowperf.lab.boss_model import Night, PhaseTag, TargetLine, Tone, build_boss
 def test_an_enemy_type_is_named_with_its_game_id_where_another_type_bears_the_name(
     name: str | None, shared: bool, label: str
 ) -> None:
-    kind = TargetLine(game_id=900_801, name=name, is_boss=False, shares_name=shared, cells=())
+    kind = TargetLine(game_id=900_801, name=name, part_of_boss=False, shares_name=shared, cells=())
 
     assert rendered("{{ kit.add_label(k) }}", k=kind) == label
 
@@ -4364,7 +4461,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - the sections `adds` and `degats`, between `joueurs` and `methode`;
   - their tooltips;
   - the method's « Adds », « Vagues » and « Dégâts » (decision 24);
-  - a heading counting over every night, the header « Vie des tués », a lane chart's note naming the pointer, and a survivor's tooltip giving the time it was seen (decisions 17 to 19).
+  - a heading counting over every night, the header « Vie des tués », a lane chart's note naming the pointer, and a survivor's tooltip giving the time it was seen (decisions 17 to 19);
+  - the method's clause stating that an NPC bearing the name of one of the night's bosses is no add (settled 10).
 
 Where a phase is timed above the floor but no NPC was hit in it, the page says so in a note rather than draw an empty table.
 
@@ -4524,6 +4622,7 @@ add:
     assert "en médiane sur les pulls qui y ont passé au moins 10 secondes" in text
     assert "comme Warcraft Logs les attribue" in text
     assert "un add que le journal ne montre qu'à sa mort n'est pas compté" in text
+    assert "Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus." in text
     assert "le surplus du coup fatal compris" in text
     assert "Les autres guildes, et où chacun se tenait." in text
     assert "partie suivante" not in text
@@ -4702,7 +4801,7 @@ The three edits below go to `boss.html.j2`:
 <thead><tr><th>Cible</th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for target in table.targets %}
-<tr><td>{{ kit.add_label(target) }}{% if target.is_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
+<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -4750,7 +4849,7 @@ The three edits below go to `boss.html.j2`:
 with:
 
 ```jinja
-<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss. Un add arrive au premier signe qu'en donne le journal : un coup qu'on lui porte, un sort qu'il lance, un coup qu'il nous porte ; il meurt à sa mort dans le journal. Un add qui ne fait ni ne subit rien n'apparaît pas, et un add que le journal ne montre qu'à sa mort n'est pas compté. Tué avant la perte : mort au plus tard à la perte de son pull, ou à sa fin sur un kill et sur un reset.</li>
+<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss. Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus. Un add arrive au premier signe qu'en donne le journal : un coup qu'on lui porte, un sort qu'il lance, un coup qu'il nous porte ; il meurt à sa mort dans le journal. Un add qui ne fait ni ne subit rien n'apparaît pas, et un add que le journal ne montre qu'à sa mort n'est pas compté. Tué avant la perte : mort au plus tard à la perte de son pull, ou à sa fin sur un kill et sur un reset.</li>
 <li><b>Vagues.</b> Les arrivées d'un type dans un pull, dans l'ordre : une arrivée plus de {{ page.adds.wave_gap }} secondes après la précédente ouvre la vague suivante. La vague 2 d'un pull se lit à côté de la vague 2 des autres. Par pull : sur les pulls où la vague est arrivée avant la perte. Vie : sur les adds tués avant la perte.</li>
 <li><b>Dégâts.</b> Ceux d'une cible : ce qu'elle a encaissé, boucliers compris, le surplus du coup fatal compris, l'aide d'un joueur à un autre n'étant comptée qu'une fois. Ceux d'un joueur : les siens et ceux de ses familiers, plus l'aide qu'il apporte, moins celle qu'il reçoit, comme Warcraft Logs les attribue. Les dégâts sur un allié ne comptent nulle part. Par seconde : sur le temps passé dans la phase jusqu'à la perte, en médiane sur les pulls qui y ont passé au moins {{ page.damage.floor }} secondes ; un pull qui n'a pas touché la cible compte pour zéro.</li>
 <li><b>Ce qui n'est pas ici.</b> Les autres guildes, et où chacun se tenait.</li>
@@ -5224,7 +5323,9 @@ Count with DuckDB queries over `lab-data/lab.duckdb`, through `uv run python -c`
 - **Lives that die before they arrive.** Per night, the lives with `death_ms` below `arrival_ms`. One such life would put a negative value into the « Vie des tués » median. A non-zero count goes to the owner.
 - **W's hollow, re-measured with all three sources.** On 17 December, for each pull and each type, sort the arrivals and take the gaps between neighbours. Report the largest gap of 14 000 ms or less, and the smallest above it, against §13's 9.35 s and 18.62 s. If a gap falls between 10 and 15 s, report it to the owner. `WAVE_GAP_MS` stays as it is until the owner decides.
 - **Deaths of adds never sighted** (decision 9). These are the `enemy_deaths` rows whose target and instance have no row in `add_lives`, per night, by NPC name and game id. They are what the rule leaves out.
-- **NPCs named after a boss shown as adds** (decision 13). These are the types in `boss_adds` whose name is also the name of an actor typed `Boss` in the same pull. List them per night, with their game id, their lives and their states. The controller measured four on 17 December offline, on 2026-12-20: two « Ula'tek » of game id 268029, casting about fifty times each over 27 pulls; one « Gore Rattle » of game id 267418, casting 694 times over 27 pulls; and one « Ula'tek » of game id 268956, hitting us 52 times over 12 pulls. Each shows in « Les adds » as never killed and alive at every loss. The open question for the owner is one generic rule: an NPC-typed actor whose name equals the name of an actor typed `Boss` in the same pull is not an add. Put it as that rule, never as a per-boss list.
+- **The actors the boss-name rule leaves out** (settled 10, decision 13). Per night and per boss, list every actor typed NPC, not typed `Boss`, whose name equals the name of an actor typed `Boss` in `actors`. Give its id, its game id, its name, and over the boss's pulls its casts (`enemy_casts`), its hits on us (`damage_taken`) and our hits on it (`damage_done`). On 17 December expect at least the four the controller measured offline: two « Ula'tek » of game id 268029, one « Gore Rattle » of game id 267418, and one « Ula'tek » of game id 268956. Name the boss whose name left each out, and report any left out by a boss of another encounter of the same night: the rule reads the report's bosses (design §13), so that case is where it can hide a real add.
+
+  The owner checks that none of them is a real add. If one is, stop before Step 7 and take it to the owner: the remedy the design names is a per-boss filter file, not a change of the rule. Any with our hits on it heads the raid's table with its boss, as a part of the boss (decision 20): check on the page that it does.
 - **Damage the damage views cannot see.** Per night, sum `amount` plus `absorbed` over the `damage_done` rows without `subtracts`:
   - whose target has no row in `actors` for its pull: the inner join drops it (decision 29);
   - whose target is neither typed NPC, nor a player, nor a pet whose owner is a player: design §13 counts damage to every enemy, and the views read NPCs only.
@@ -5247,7 +5348,7 @@ No whole-page screenshot: « Les joueurs » and the share tables name every play
 - [ ] **Step 7: Record the outcome**
 
 Add `## 14. Outcome of part 3b` to `docs/plans/2026-12-20-lab-across-nights-design.md`, after §13. State:
-- the counts of Step 5, per night;
+- the counts of Step 5, per night, among them how many actors the boss-name rule left out on each night;
 - the disk, the load time and the page sizes;
 - what Step 6 found, and every fix it led to;
 - the departures from the design, among them that a lane bar's tooltip answers the bar under the pointer, not the nearest mark (decision 19);

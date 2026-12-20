@@ -232,7 +232,9 @@ Both streams join `provision.fetch_pull`, so the loader replays them as it repla
 ### 5.2 An add's life
 
 An add is one NPC actor and one instance. A missing `sourceInstance` or `targetInstance` reads 0, as
-in the core. NPCs Warcraft Logs types `Boss` are not adds. They appear in §5.4 as targets.
+in the core. NPCs Warcraft Logs types `Boss` are not adds. They appear in §5.4 as targets. Nor is
+an NPC that bears the name of an NPC typed `Boss` in the same report, a rule added on 2026-12-20
+and explained in §13's decisions.
 
 Judged in Python per pull, at load, into `add_lives`. Each row holds `report_code`, `fight_id`,
 `actor_id`, `game_id`, `instance`, `arrival_ms`, `death_ms`, `wave` and `state_at_loss`:
@@ -576,3 +578,20 @@ against the 300 of §9.
   the actor its `supportID` names, a pet's share from the pet's owner. A target's damage leaves such
   rows out, as the tables do. Each player then reads the share Warcraft Logs would show them.
   Damage to a friendly target counts nowhere, since §5.4 reads damage to enemies only.
+- **An NPC that bears a boss's name is no add.** An actor typed NPC whose name equals the name of
+  an actor typed `Boss` in the same report is left out of the adds, as the boss is. The report and
+  not the pull, because the lab holds the report's actors once for all its pulls; the two differ
+  only where an add shares its name with another encounter's boss. On 17 December four such
+  actors act in every pull, measured offline from the report's actors and the lab's casts and
+  hits:
+  - two named Ula'tek, game id 268029, cast about fifty times each over 27 pulls;
+  - one named Gore Rattle, game id 267418, casts 694 times over 27 pulls;
+  - one named Ula'tek, game id 268956, hits us 52 times over 12 pulls.
+
+  They would otherwise show as adds never killed and alive at every loss. The rule names no boss,
+  so decision 5 holds. §5.4 follows it: the players' shares read only the add types the judge
+  found, so such an NPC is never an add type there, and in the raid's table it heads the rows with
+  the bosses, as a part of the boss. Its cost: an add named exactly after its boss, a clone for
+  instance, would be hidden. The live run lists, per boss, every actor the rule leaves out. A
+  per-boss filter file, which decision 5 allows, can come later for a boss where the rule hides a
+  real add.
