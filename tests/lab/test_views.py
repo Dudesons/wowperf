@@ -342,23 +342,30 @@ def test_a_player_s_pulls_are_counted_by_name_and_server_with_their_latest_known
 
 
 def test_an_add_s_life_reads_with_its_pull_and_its_type_s_name(con: Connection) -> None:
-    put(con, "fights", fight(1))
-    put(con, "actors", actor(1, 701, "Blightscale Rawling"))
+    put(con, "fights", fight(1), fight(2, difficulty=4))
+    # The store copies the report's actors onto each pull: a join that ignores the pull
+    # would read each life once per copy.
+    put(
+        con, "actors",
+        actor(1, 701, "Blightscale Rawling"), actor(2, 701, "Blightscale Rawling"),
+    )
     put(
         con, "add_lives",
         life(1, 701, 0, 40_000, 52_000, state_at_loss="killed"),
         life(1, 701, 1, 41_000, None),
+        life(2, 701, 0, 30_000, None, wave=2),
     )
 
     rows = con.execute(
         "SELECT fight_id, side, encounter_id, difficulty, actor_id, game_id, name, instance, "
-        "arrival_ms, death_ms, wave, state_at_loss FROM boss_adds ORDER BY instance"
+        "arrival_ms, death_ms, wave, state_at_loss FROM boss_adds ORDER BY fight_id, instance"
     ).fetchall()
 
     assert rows == [
         (1, "ours", 3492, 5, 701, 900_701, "Blightscale Rawling", 0, 40_000, 52_000, 1,
          "killed"),
         (1, "ours", 3492, 5, 701, 900_701, "Blightscale Rawling", 1, 41_000, None, 1, "alive"),
+        (2, "ours", 3492, 4, 701, 900_701, "Blightscale Rawling", 0, 30_000, None, 2, "alive"),
     ]
 
 
