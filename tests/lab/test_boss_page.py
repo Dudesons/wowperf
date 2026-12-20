@@ -336,6 +336,14 @@ def test_each_add_type_states_its_waves_night_beside_night() -> None:
     )
 
 
+def test_the_second_night_s_wave_tooltip_names_that_night_and_that_wave() -> None:
+    assert tip_text(page_html(), "tip-w0-2-n1") == (
+        "Blightscale Rawling · vague 2 · 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
+        "1 arrivé avant la perte, dont 100 % tué avant elle "
+        "Arrivée : 2:14 Vie des tués : 0:16"
+    )
+
+
 def test_the_lane_chart_is_closed_until_opened_and_draws_every_add() -> None:
     html = page_html()
     summaries = re.findall(r"<summary>(.*?)</summary>", html, flags=re.S)
@@ -361,6 +369,10 @@ def test_a_bar_s_tooltip_says_when_its_add_arrived_and_died_or_that_none_was_log
         "Arrivée à 2:14, aucune mort au journal jusqu'à la fin du pull, 5:00 ; vue 2:46 "
         "jusqu'à la fin Arrivé après la perte"
     )
+    assert tip_text(html, "tip-a0-n1-p4-1") == (
+        "Blightscale Rawling · vague 2 17/12 · pull 1 · combat 4 "
+        "Arrivée à 2:14, mort à 2:30 ; vie 0:16"
+    )
 
 
 def test_the_raid_s_damage_is_a_rate_per_phase_with_the_bosses_first() -> None:
@@ -374,6 +386,10 @@ def test_the_raid_s_damage_is_a_rate_per_phase_with_the_bosses_first() -> None:
     assert tip_text(html, "tip-d0-1-n0") == (
         "Blightscale Rawling · Stage One · 16/12 médiane 10,0 k, de 0 à 20,0 k par seconde, "
         "sur 3 pulls d'au moins 10 secondes dans la phase"
+    )
+    assert tip_text(html, "tip-d1-1-n1") == (
+        "Blightscale Rawling · Stage Two · 17/12 médiane 5,0 k, de 0 à 10,0 k par seconde, "
+        "sur 2 pulls d'au moins 10 secondes dans la phase"
     )
 
 
@@ -402,3 +418,20 @@ def test_a_phase_timed_with_no_hit_on_an_enemy_says_so_rather_than_draw_an_empty
 
     assert "Aucun coup porté à un PNJ dans cette phase." in html
     assert "<tbody>\n</tbody>" not in html
+
+
+def test_a_damage_cell_with_no_rate_is_a_dash_and_carries_no_tooltip() -> None:
+    # The 17th spent no time in Stage Two, so its column there has no rate to show.
+    rows = rich_rows().model_copy(update={
+        "phase_time": tuple(
+            spent for spent in SPENT if not (spent.phase_id == 2 and spent.report_code == "b17")
+        )
+    })
+    html = render_boss_page(build_boss_page(rows))
+
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-d1-0-n0">200,0 k</td>'
+        '<td class="num">—</td></tr>'
+    ) in html
+    assert "tip-d1-0-n1" not in html
+    assert "tip-d1-1-n1" not in html
