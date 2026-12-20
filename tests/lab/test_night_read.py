@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state
-from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
 from wowperf.lab.night_model import build_night_page
 from wowperf.lab.store import Connection, connect
+from wowperf.lab.wipe_calls import Suicide
 
 OTHER_BOSS = 3421
 
@@ -90,7 +91,7 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     assert [pull.fight_id for pull in rows.pulls] == [1, 2]
     assert rows.left_out == (3,)
     assert [(d.fight_id, d.order, d.player, d.kind) for d in rows.deaths] == [
-        (1, 1, "Emberkin", DeathKind.BURST), (1, 2, "Stonewake", DeathKind.ONE_SHOT)
+        (1, 1, "Emberkin", LabKind.BURST), (1, 2, "Stonewake", LabKind.ONE_SHOT)
     ]
     assert [(k.ability, k.burst, k.one_shot) for k in rows.killers] == [("Venom Bolt", 1, 1)]
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
@@ -113,7 +114,7 @@ def test_two_killers_alike_in_count_and_name_keep_the_order_of_their_ids(
 
     assert sorted(killer.ability_id for killer in rows.killers if killer.ability_id) == [901, 902]
     assert [[count.kind for count in row.kinds] for row in page.killers] == [
-        [DeathKind.BURST], [DeathKind.ATTRITION]
+        [LabKind.BURST], [LabKind.ATTRITION]
     ]
 
 
@@ -139,3 +140,41 @@ def test_no_name_from_another_guild_is_read(con: Connection) -> None:
     rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
 
     assert "Кириллица" not in rows.model_dump_json()
+
+
+def test_the_night_reads_each_loss_s_reason_the_falls_and_the_rule_applied(
+    con: Connection,
+) -> None:
+    rule = {"wipe_call_suicide": "fall", "wipe_call_lead_ms": 15_000}
+    put(con, "fights", fight(1, **rule), fight(2, **rule))
+    put(
+        con, "players",
+        player(1, 11, "Emberkin"), player(1, 12, "Stonewake"), player(2, 11, "Emberkin"),
+    )
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000, "fall", killing_ability_id=None),
+        death(1, 12, 2, 40_000, "fall", killing_ability_id=None, before_loss=False,
+              is_loss=True, loss_reason="wipe_call"),
+        death(2, 11, 1, 20_000, is_loss=True, loss_reason="fourth_death"),
+    )
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 2))
+
+    assert [(pull.fight_id, pull.loss_reason) for pull in rows.pulls] == [
+        (1, LossReason.WIPE_CALL), (2, LossReason.FOURTH_DEATH)
+    ]
+    assert [(d.fight_id, d.kind, d.ability) for d in rows.deaths] == [
+        (1, LabKind.FALL, None), (2, LabKind.BURST, "Venom Bolt")
+    ]
+    assert sorted((k.ability or "", k.fall, k.burst) for k in rows.killers) == [
+        ("", 1, 0), ("Venom Bolt", 0, 1)
+    ]
+    assert (rows.suicide, rows.lead_ms) == (Suicide.FALL, 15_000)
+
+
+def test_a_boss_without_an_entry_reads_no_rule(con: Connection) -> None:
+    a_night(con)
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert (rows.suicide, rows.lead_ms) == (None, None)

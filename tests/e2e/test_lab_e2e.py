@@ -1,15 +1,18 @@
 # ABOUTME: End-to-end: the canonical wipe provisioned into the lab and loaded, against the live API.
 # ABOUTME: Spends about sixty points cold, as measured; the page is drawn offline. Marked e2e.
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
+from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
+from wowperf.lab.falls import positions_of
 from wowperf.lab.night import write_night_page
-from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawStore
+from wowperf.lab.provision import fetch_pull, provision_report
+from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.store import connect, load_report
 
 REPORT = "cW38jmwdnZfbHVL4"
@@ -45,6 +48,12 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
             "AND p.fight_id = d.fight_id AND p.actor_id = d.target_id"
         ).fetchall()
         losses = con.execute("SELECT count(*) FROM death_kinds WHERE is_loss").fetchall()
+        reasons = con.execute("SELECT loss_reason FROM death_kinds WHERE is_loss").fetchall()
+        falls = con.execute("SELECT count(*) FROM death_kinds WHERE kind = 'fall'").fetchall()
+        rule = con.execute("SELECT wipe_call_suicide, wipe_call_lead_ms FROM fights").fetchall()
+        view_positions = Counter(
+            con.execute("SELECT actor_id, ts, x, y FROM positions").fetchall()
+        )
         findings = con.execute("SELECT count(*) FROM findings").fetchall()
     finally:
         con.close()
@@ -52,6 +61,13 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
 
     plain = store.entries("ours", REPORT, WIPE, "DamageTaken") or []
     plain_rows = sum(len(e.payload["reportData"]["report"]["events"]["data"]) for e in plain)
+    pull = fetch_pull(ReplaySource(store, "ours"), REPORT, WIPE)
+    read_positions = Counter(
+        (position.actor_id, position.ts, position.x, position.y)
+        for position in positions_of(
+            pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]
+        )
+    )
 
     assert summary.loaded == (WIPE,)
     assert summary.incomplete == ()
@@ -68,6 +84,13 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # twenty-odd deaths, is lost at exactly one of them.
     assert judged == roster_deaths
     assert losses == [(1,)]
+    # Ula'tek has no entry in data/lab/wipe_calls.toml: no death is a fall, and the
+    # canonical wipe is lost at its fourth death. An entry for it changes these three.
+    assert reasons == [("fourth_death",)]
+    assert falls == [(0,)]
+    assert rule == [(None, None)]
+    # A fall reads positions by the view's rule; the live stream mixes every kind of row.
+    assert read_positions == view_positions
     assert findings[0][0] > 0
     html = page.path.read_text(encoding="utf-8")
     assert_self_contained(html)

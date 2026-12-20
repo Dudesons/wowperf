@@ -1,5 +1,5 @@
 # ABOUTME: The lab's judgements of one pull: the core's findings, death kinds and defensive states.
-# ABOUTME: Each runs the core's own tested Python; this module only turns their answers into rows.
+# ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
 from typing import Any, NamedTuple
@@ -13,7 +13,8 @@ from wowperf.adapters.config.toml import (
     load_throughput_cooldowns,
 )
 from wowperf.adapters.wcl.ingest import build_player_auras
-from wowperf.domain.analysis.death_kinds import DeathReading, read_deaths
+from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
+from wowperf.domain.analysis.death_kinds import DeathReading
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
 from wowperf.domain.analysis.spikes import answers_for
@@ -27,13 +28,16 @@ from wowperf.domain.season import (
     SelfResurrections,
     ThroughputCooldowns,
 )
+from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.provision import PullStreams
+from wowperf.lab.wipe_calls import WipeCalls, load_wipe_calls
 
 Row = dict[str, Any]
 
 
 class Catalogue(NamedTuple):
-    """The hand-maintained class data every judgement reads, loaded once per report."""
+    """The hand-maintained data every judgement reads, loaded once per report: the class
+    data, and the lab's own boss knowledge of the wipe call."""
 
     defensives: Defensives
     externals: Externals
@@ -41,6 +45,7 @@ class Catalogue(NamedTuple):
     roles: Roles
     self_resurrections: SelfResurrections
     throughput: ThroughputCooldowns
+    wipe_calls: WipeCalls
 
 
 def load_catalogue() -> Catalogue:
@@ -51,6 +56,7 @@ def load_catalogue() -> Catalogue:
         roles=load_roles(),
         self_resurrections=load_self_resurrections(),
         throughput=load_throughput_cooldowns(),
+        wipe_calls=load_wipe_calls(),
     )
 
 
@@ -94,23 +100,24 @@ def finding_rows(findings: list[Finding], key: Row) -> list[Row]:
     return rows
 
 
-def death_kind_rows(readings: tuple[DeathReading, ...], key: Row) -> list[Row]:
+def death_kind_rows(readings: tuple[LabReading, ...], key: Row) -> list[Row]:
     return [
         {
             **key,
-            "actor_id": reading.death.actor_id,
-            "ts": reading.death.timestamp_ms,
-            "death_order": reading.order,
-            "before_loss": reading.before_loss,
-            "is_loss": reading.is_loss,
-            "kind": reading.kind.value,
-            "max_hit_points": reading.max_hit_points,
-            "killing_hit": reading.killing_hit,
-            "window_damage": reading.window_damage,
+            "actor_id": lab.reading.death.actor_id,
+            "ts": lab.reading.death.timestamp_ms,
+            "death_order": lab.reading.order,
+            "before_loss": lab.before_loss,
+            "is_loss": lab.is_loss,
+            "kind": lab.kind.value,
+            "max_hit_points": lab.reading.max_hit_points,
+            "killing_hit": lab.reading.killing_hit,
+            "window_damage": lab.reading.window_damage,
             # Zero is the log naming no ability: absent, not an id.
-            "killing_ability_id": reading.death.killing_blow_id or None,
+            "killing_ability_id": lab.reading.death.killing_blow_id or None,
+            "loss_reason": None if lab.loss_reason is None else lab.loss_reason.value,
         }
-        for reading in readings
+        for lab in readings
     ]
 
 
@@ -166,6 +173,9 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     The findings are those `wowperf raid --no-compare` computes for a pull with
     no reference sample, self-resurrections included: the lab reads offline and
     draws none. `wowperf night` passes no self-resurrections.
+
+    The death kinds are the lab's (`falls.py`): the core's, with a fall read on a boss
+    whose entry says so, and the loss moved to the wipe call where it comes first.
     """
     loaded = with_auras(pull)
     findings = analyse_encounter(
@@ -178,9 +188,15 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
             loaded.players, catalogue.throughput, catalogue.externals, catalogue.roles
         ),
     )
-    readings = read_deaths(loaded)
+    deaths = read_lab_deaths(
+        loaded,
+        positions_of(pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]),
+        catalogue.wipe_calls.rule_for(loaded.encounter.encounter_id),
+    )
     return {
         "findings": finding_rows(findings, key),
-        "death_kinds": death_kind_rows(readings, key),
-        "death_defensives": defensive_rows(loaded, readings, catalogue, key),
+        "death_kinds": death_kind_rows(deaths, key),
+        "death_defensives": defensive_rows(
+            loaded, tuple(death.reading for death in deaths), catalogue, key
+        ),
     }

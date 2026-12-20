@@ -131,6 +131,22 @@ def test_a_database_of_another_version_is_refused(tmp_path: Path) -> None:
         connect(database)
 
 
+def test_a_database_of_schema_version_2_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    """Version 2 stored no loss reason and no wipe-call rule. It is rebuilt from the raw
+    store, offline, never migrated."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 2")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 2") as refused:
+        connect(database)
+
+    assert "wowperf lab load" in str(refused.value)
+
+
 def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:
     """The commands catch `StoreError`; an outdated database must reach them as one."""
     assert issubclass(SchemaOutdated, StoreError)

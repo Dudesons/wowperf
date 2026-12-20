@@ -17,6 +17,7 @@ from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import connect, load_into
+from wowperf.lab.wipe_calls import load_wipe_calls
 
 runner = CliRunner()
 
@@ -178,6 +179,30 @@ def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path)
 
     assert result.exit_code == 1
     assert "wowperf lab provision" in result.stderr
+
+
+def test_load_refuses_a_wipe_call_entry_it_cannot_apply_and_names_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refused before anything is written: a night read under a broken entry would be
+    cut by the wrong rule."""
+    provisioned(tmp_path / "raw")
+    broken = tmp_path / "wipe_calls.toml"
+    broken.write_text(
+        '[[boss]]\nencounter_id = 3421\nsuicide = "jump"\nlead_seconds = 15\n'
+        'verified = "2026-12-20"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("wowperf.lab.judge.load_wipe_calls", lambda: load_wipe_calls(broken))
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert str(broken) in refusal
+    assert "suicide 'jump'" in refusal
+    assert fights_in(tmp_path / "lab.duckdb") == []
 
 
 def test_a_fight_named_in_the_url_is_the_one_provisioned(

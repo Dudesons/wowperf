@@ -477,6 +477,27 @@ the call, so slice 2 re-reads it with the cut of §5.2.
 > - externals: ready, cooldown, pressed, unjudged and unseen;
 > - survival consumables: ready, cooldown and pressed.
 
+> **Amended 2026-12-20, after the wipe call's live runs** (`docs/plans/2026-12-20-lab-wipe-call-design.md`
+> §5). The 7 December night was re-read under schema 3:
+> - an unnamed death at the room's edge is now a fall;
+> - a pull is lost at the wipe call when that comes no later than its fourth death.
+>
+> | 7 December, The Coiled Altar | Scripted | One-shot | Burst | Attrition | Fall | Unjudged |
+> |---|---|---|---|---|---|---|
+> | Counted, schema 2 (above) | 12 | 21 | 27 | 4 | — | 36 |
+> | Counted, schema 3 | 9 | 20 | 27 | 4 | 3 | 7 |
+> | Every, schema 2 (above) | 31 | 124 | 80 | 26 | — | 209 |
+> | Every, schema 3 | 31 | 124 | 80 | 26 | 183 | 26 |
+>
+> **Every death.** Only the unjudged deaths moved: 183 of the 209 are falls. The other kinds are
+> unchanged.
+>
+> **Counted deaths.** Every counted figure is the same or lower, because 13 of the 25 pulls now lose
+> at the call, before their fourth death.
+>
+> **The 17 December night** has no entry for its boss, so its rows are unchanged, and all 27 of its
+> pulls still lose at the fourth death.
+
 ### 9.3 Boundary tests
 
 - The core never imports `lab`.
@@ -617,4 +638,9 @@ Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
   > - The December hand analysis read such a death as scripted. The plan's deviation 1 reads it as
   >   unjudged, because nothing in the log proves an execution.
   > - Whether it should be scripted, a kind of its own, or stay unjudged is the owner's call.
+  >
+  > **Settled 2026-12-20** by `docs/plans/2026-12-20-lab-wipe-call-design.md`. The positions show
+  > these deaths are falls off the room's edge, most of them the raid jumping at the wipe call. On a
+  > boss whose data file says so, an unnamed death at the edge is a fall, and the first fall of the
+  > final cascade dates the call. Every other unnamed death stays unjudged.
 - **The reserve's default** of 20 % of the hour is the owner's to change.

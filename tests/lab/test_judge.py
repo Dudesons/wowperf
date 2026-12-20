@@ -6,9 +6,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.lab.fixture import CODE, provisioned
 from tests.lab.test_store import loaded_rows, rewrite
+from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
+from wowperf.domain.events import Death
+from wowperf.lab.falls import LabKind, LabReading, LossReason
+from wowperf.lab.judge import death_kind_rows
 from wowperf.lab.store import connect, load_report
+from wowperf.lab.wipe_calls import load_wipe_calls
 
 Change = Callable[[dict[str, Any]], None]
 
@@ -30,6 +37,52 @@ def loaded_after(tmp_path: Path, stream: str, change: Change, sql: str) -> list[
         return con.execute(sql).fetchall()
     finally:
         con.close()
+
+
+FALLS = """
+[[boss]]
+encounter_id = {encounter}
+suicide = "fall"
+lead_seconds = 15
+verified = "2026-12-20"
+"""
+
+
+def falls_on(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, encounter: int) -> None:
+    """Point the lab's boss knowledge at a data file reading falls on `encounter`."""
+    path = tmp_path / "wipe_calls.toml"
+    path.write_text(FALLS.format(encounter=encounter), encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.judge.load_wipe_calls", lambda: load_wipe_calls(path))
+
+
+def names_no_killing_ability(document: dict[str, Any]) -> None:
+    for response in document["responses"]:
+        for event in response["payload"]["reportData"]["report"]["events"]["data"]:
+            event.pop("killingAbilityGameID", None)
+
+
+def unnamed_death_of(tmp_path: Path, fight_id: int, sql: str) -> list[tuple[object, ...]]:
+    """Load the fixture's pull `fight_id`, its one death naming no killing ability.
+
+    The fixture places the Arcane mage twice before that death, by a cast and by a
+    hit about a yard apart. The centre sits between them, both lie at the same distance
+    from it, and that distance is the edge: the hit, the later, is at the edge.
+    """
+    store = provisioned(tmp_path / "raw", fight_ids=(fight_id,))
+    rewrite(
+        tmp_path / "raw" / "ours" / CODE / str(fight_id) / "Deaths.json",
+        names_no_killing_ability,
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+DEATH = "SELECT kind, before_loss, is_loss, loss_reason, killing_ability_id FROM death_kinds"
+RULE = "SELECT fight_id, wipe_call_suicide, wipe_call_lead_ms FROM fights"
 
 
 def test_a_pull_s_findings_are_stored_in_the_order_the_core_returns_them(tmp_path: Path) -> None:
@@ -140,3 +193,62 @@ def test_loading_a_report_again_replaces_its_judgements(tmp_path: Path) -> None:
         con.close()
 
     assert counts == [[(4,)], [(1,)], [(6,)]]
+
+
+def test_on_a_wipe_of_a_falls_boss_an_unnamed_death_at_the_edge_is_the_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fight 30 is a wipe of two players: one death is a cascade, so the fall is the call,
+    the pull's loss, and not counted."""
+    falls_on(monkeypatch, tmp_path, 3492)
+
+    assert unnamed_death_of(tmp_path, 30, DEATH) == [("fall", False, True, "wipe_call", None)]
+
+
+def test_on_a_kill_a_fall_is_counted_and_nothing_is_lost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    falls_on(monkeypatch, tmp_path, 3421)
+
+    assert unnamed_death_of(tmp_path, 22, DEATH) == [("fall", True, False, None, None)]
+
+
+def test_on_a_boss_without_an_entry_an_unnamed_death_stays_unjudged(tmp_path: Path) -> None:
+    """The shipped data file names The Coiled Altar only, so Ula'tek keeps the core's rule."""
+    assert unnamed_death_of(tmp_path, 30, DEATH) == [("unjudged", True, False, None, None)]
+
+
+def test_a_pull_records_the_rule_its_deaths_were_read_under(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    falls_on(monkeypatch, tmp_path, 3421)
+
+    assert loaded_rows(tmp_path, RULE) == [(22, "fall", 15_000)]
+
+
+def test_a_pull_of_a_boss_without_an_entry_records_no_rule(tmp_path: Path) -> None:
+    assert loaded_rows(tmp_path, RULE) == [(22, None, None)]
+
+
+def test_the_loss_reason_is_written_on_the_loss_s_death_alone() -> None:
+    def lab(order: int, reason: LossReason | None = None) -> LabReading:
+        death = Death(
+            player_name="Emberkin", actor_id=11, timestamp_ms=order * 1_000, killing_blow=""
+        )
+        reading = DeathReading(
+            death=death, order=order, before_loss=True, is_loss=False, kind=DeathKind.UNJUDGED
+        )
+        return LabReading(
+            reading=reading, kind=LabKind.FALL, before_loss=reason is None,
+            is_loss=reason is not None, loss_reason=reason,
+        )
+
+    rows = death_kind_rows(
+        (lab(1), lab(2, LossReason.WIPE_CALL)), {"report_code": CODE, "fight_id": 30}
+    )
+
+    assert [
+        (row["death_order"], row["kind"], row["before_loss"], row["is_loss"],
+         row["loss_reason"], row["killing_ability_id"])
+        for row in rows
+    ] == [(1, "fall", True, False, None, None), (2, "fall", False, True, "wipe_call", None)]
