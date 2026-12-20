@@ -455,3 +455,34 @@ def test_boss_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert not list(out.glob("*.html"))
     assert "schema version 1" in plain(result.stderr)
+
+
+def test_boss_states_the_adds_and_our_damage_from_the_streams_it_loaded(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """Fight 30 holds three copies of one add type, in two waves, and our hits on them and on
+    the boss, all in Stage One: the first player's 2.3 k on the adds is 58 % of their 4 k
+    on enemies, their pet's hits theirs and the support given them taken off; the second
+    player hit only the boss."""
+    two_nights_lab(tmp_path)
+    lab_api.calls.clear()
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    html = (out / "boss-3492-4.html").read_text(encoding="utf-8")
+    # Three a pull, on each night.
+    assert "Blightscale Rawling · 6 arrivés avant la perte" in html
+    # Nothing was hit in Stage Two, which the pull spent 76 s in: a note, no empty table.
+    assert "Aucun coup porté à un PNJ dans cette phase." in html
+    assert "<tbody>\n</tbody>" not in html
+    shares = (
+        '<td class="num">{0} %</td><td class="num">{0} %</td>'
+        '<td class="num">—</td><td class="num">—</td></tr>'
+    )
+    assert "<td>Emberkin</td>" + shares.format(58) in html
+    assert "<td>Stonewake</td>" + shares.format(0) in html
+    assert lab_api.calls == []
