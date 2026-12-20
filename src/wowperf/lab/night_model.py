@@ -1,0 +1,303 @@
+# ABOUTME: The night page's view model, and the pure builder that fills it from the lab's rows.
+# ABOUTME: Python computes and formats every figure; the template writes every sentence, in French.
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE, DeathKind
+from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
+from wowperf.domain.base import Frozen
+from wowperf.lab.figures import Spread, clock, percent_text, share, spread
+
+REPORT_URL = "https://www.warcraftlogs.com/reports/"
+KIND_ORDER = (
+    DeathKind.SCRIPTED, DeathKind.ONE_SHOT, DeathKind.BURST, DeathKind.ATTRITION,
+    DeathKind.UNJUDGED,
+)
+TICK_MS = 60_000
+
+
+class PullFacts(Frozen):
+    """One pull, as the `wipe_summary` view reads it."""
+
+    fight_id: int
+    kill: bool
+    boss_percentage: float | None
+    start_ms: int
+    end_ms: int
+    deaths_before_loss: int
+    lost_at_ms: int | None
+
+
+class DeathFacts(Frozen):
+    """One death counted before its pull's loss, as the `death_detail` view reads it."""
+
+    fight_id: int
+    order: int
+    at_ms: int
+    is_loss: bool
+    kind: DeathKind
+    player: str
+    ability: str | None
+    max_hit_points: int | None
+    killing_hit: int | None
+    window_damage: int | None
+
+
+class KillerFacts(Frozen):
+    """One killing ability's deaths before the loss, by kind, from `killing_abilities`."""
+
+    ability: str | None
+    scripted: int
+    one_shot: int
+    burst: int
+    attrition: int
+    unjudged: int
+
+
+class PooledFacts(Frozen):
+    """One player's defensive or consumable, its states pooled over the night's deaths."""
+
+    group: str
+    player: str
+    ability: str
+    deaths: int
+    ready: int
+    held: int
+    faded: int
+    pressed: int
+    cooldown: int
+    unjudged: int
+    unseen: int
+
+
+class NightRows(Frozen):
+    """Everything the page reads for one boss on one night, our side only.
+
+    `left_out` names the boss's pulls at another difficulty than its first
+    pull's: the page leaves them out, and the command says so.
+    """
+
+    report_code: str
+    boss: str
+    difficulty: int
+    report_start_ms: int | None
+    pulls: tuple[PullFacts, ...]
+    deaths: tuple[DeathFacts, ...]
+    killers: tuple[KillerFacts, ...]
+    pooled: tuple[PooledFacts, ...]
+    left_out: tuple[int, ...]
+
+
+class Mark(Frozen):
+    tip_id: str
+    left: float
+    kind: DeathKind
+    order: int
+    clock: str
+    player: str
+    ability: str | None
+    is_loss: bool
+    hit_share: int | None
+    window_share: int | None
+
+
+class PullRow(Frozen):
+    fight_id: int
+    attempt: int
+    tip_id: str
+    link: str
+    duration: str
+    width: float
+    kill: bool
+    boss_percent: str | None
+    deaths_before_loss: int
+    lost_clock: str | None
+    lost_left: float | None
+    marks: tuple[Mark, ...]
+
+
+class KindCount(Frozen):
+    kind: DeathKind
+    count: int
+
+
+class KillerRow(Frozen):
+    ability: str | None
+    deaths: int
+    width: float
+    kinds: tuple[KindCount, ...]
+
+
+class Tick(Frozen):
+    left: float
+    clock: str
+
+
+class NightPage(Frozen):
+    """The page, every figure formatted; its stated rules come from the code applying them."""
+
+    report_code: str
+    report_link: str
+    boss: str
+    difficulty: int
+    date: str | None
+    pulls: tuple[PullRow, ...]
+    kills: int
+    best_wipe: str | None
+    duration: Spread | None
+    first_death: Spread | None
+    lost_at: Spread | None
+    kind_counts: tuple[KindCount, ...]
+    killers: tuple[KillerRow, ...]
+    defensives: tuple[PooledFacts, ...]
+    consumables: tuple[PooledFacts, ...]
+    ticks: tuple[Tick, ...]
+    call_deaths: int
+    one_hit_percent: int
+    window_percent: int
+    window_seconds: int
+
+
+def at_left(ms: int, axis_ms: int) -> float:
+    """Where a moment, or a length, sits along an axis, as a percentage of its width."""
+    return round(100 * ms / axis_ms, 2)
+
+
+def _marks(pull: PullFacts, deaths: Sequence[DeathFacts], axis_ms: int) -> tuple[Mark, ...]:
+    return tuple(
+        Mark(
+            tip_id=f"tip-d{pull.fight_id}-{death.order}",
+            left=at_left(death.at_ms, axis_ms),
+            kind=death.kind,
+            order=death.order,
+            clock=clock(death.at_ms),
+            player=death.player,
+            ability=death.ability,
+            is_loss=death.is_loss,
+            hit_share=share(death.killing_hit, death.max_hit_points),
+            window_share=share(death.window_damage, death.max_hit_points),
+        )
+        for death in sorted(deaths, key=lambda death: death.order)
+    )
+
+
+def _pull_row(
+    attempt: int,
+    pull: PullFacts,
+    deaths: Sequence[DeathFacts],
+    report_code: str,
+    axis_ms: int,
+) -> PullRow:
+    length = pull.end_ms - pull.start_ms
+    lost = pull.lost_at_ms
+    return PullRow(
+        fight_id=pull.fight_id,
+        attempt=attempt,
+        tip_id=f"tip-p{pull.fight_id}",
+        link=f"{REPORT_URL}{report_code}#fight={pull.fight_id}",
+        duration=clock(length),
+        width=at_left(length, axis_ms),
+        kill=pull.kill,
+        boss_percent=(
+            None if pull.kill or pull.boss_percentage is None
+            else percent_text(pull.boss_percentage)
+        ),
+        deaths_before_loss=pull.deaths_before_loss,
+        lost_clock=None if lost is None else clock(lost),
+        lost_left=None if lost is None else at_left(lost, axis_ms),
+        marks=_marks(pull, deaths, axis_ms),
+    )
+
+
+def _kind_counts(deaths: Sequence[DeathFacts]) -> tuple[KindCount, ...]:
+    """Every kind with its count; the unknown only when some death reads as it."""
+    counts = tuple(
+        KindCount(kind=kind, count=sum(1 for death in deaths if death.kind is kind))
+        for kind in KIND_ORDER
+    )
+    return tuple(c for c in counts if c.kind is not DeathKind.UNJUDGED or c.count)
+
+
+def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
+    found = {
+        DeathKind.SCRIPTED: killer.scripted,
+        DeathKind.ONE_SHOT: killer.one_shot,
+        DeathKind.BURST: killer.burst,
+        DeathKind.ATTRITION: killer.attrition,
+        DeathKind.UNJUDGED: killer.unjudged,
+    }
+    return tuple(KindCount(kind=kind, count=found[kind]) for kind in KIND_ORDER if found[kind])
+
+
+def _killer_rows(killers: Sequence[KillerFacts]) -> tuple[KillerRow, ...]:
+    """Largest first, each bar as wide as its share of the largest."""
+    totals = [(sum(count.count for count in _kinds_of(k)), k) for k in killers]
+    largest = max((total for total, _ in totals), default=0)
+    ordered = sorted(totals, key=lambda pair: (-pair[0], pair[1].ability or ""))
+    return tuple(
+        KillerRow(
+            ability=killer.ability, deaths=total, width=at_left(total, largest),
+            kinds=_kinds_of(killer),
+        )
+        for total, killer in ordered
+    )
+
+
+def _pooled(pooled: Sequence[PooledFacts], group: str) -> tuple[PooledFacts, ...]:
+    """One group's rows, readiest first. A tool never seen at any of its deaths is left out:
+    a talent not taken looks exactly like a button never pressed."""
+    rows = [row for row in pooled if row.group == group and row.unseen < row.deaths]
+    return tuple(sorted(rows, key=lambda row: (-row.ready, -row.deaths, row.player, row.ability)))
+
+
+def _ticks(axis_ms: int) -> tuple[Tick, ...]:
+    return tuple(
+        Tick(left=at_left(ms, axis_ms), clock=clock(ms)) for ms in range(0, axis_ms + 1, TICK_MS)
+    )
+
+
+def _date(report_start_ms: int | None) -> str | None:
+    """The night's date, read in UTC: a European raid logs its start the same day there."""
+    if report_start_ms is None:
+        return None
+    return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).strftime("%d/%m/%Y")
+
+
+def build_night_page(rows: NightRows) -> NightPage:
+    pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
+    axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
+    by_fight: dict[int, list[DeathFacts]] = {}
+    for death in rows.deaths:
+        by_fight.setdefault(death.fight_id, []).append(death)
+    wipes = [
+        percent
+        for pull in pulls
+        if not pull.kill and (percent := pull.boss_percentage) is not None
+    ]
+    losses = [lost for pull in pulls if (lost := pull.lost_at_ms) is not None]
+    return NightPage(
+        report_code=rows.report_code,
+        report_link=f"{REPORT_URL}{rows.report_code}",
+        boss=rows.boss,
+        difficulty=rows.difficulty,
+        date=_date(rows.report_start_ms),
+        pulls=tuple(
+            _pull_row(attempt, pull, by_fight.get(pull.fight_id, []), rows.report_code, axis_ms)
+            for attempt, pull in enumerate(pulls, start=1)
+        ),
+        kills=sum(1 for pull in pulls if pull.kill),
+        best_wipe=percent_text(min(wipes)) if wipes else None,
+        duration=spread([pull.end_ms - pull.start_ms for pull in pulls], clock),
+        first_death=spread([death.at_ms for death in rows.deaths if death.order == 1], clock),
+        lost_at=spread(losses, clock),
+        kind_counts=_kind_counts(rows.deaths),
+        killers=_killer_rows(rows.killers),
+        defensives=_pooled(rows.pooled, "own"),
+        consumables=_pooled(rows.pooled, "consumable"),
+        ticks=_ticks(axis_ms),
+        call_deaths=WIPE_CALL_DEATHS,
+        one_hit_percent=round(100 * ONE_HIT_SHARE),
+        window_percent=round(100 * WINDOW_SHARE),
+        window_seconds=WINDOW_MS // 1000,
+    )
