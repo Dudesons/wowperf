@@ -4,13 +4,19 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
+from statistics import median
 from typing import NamedTuple
 
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread, clock, percent_text, spread
-from wowperf.lab.night_model import REPORT_URL
+from wowperf.lab.night_model import (
+    REPORT_URL,
+    Tick,
+    at_left,
+    ticks,
+)
 from wowperf.lab.reach import Outcome
 
 
@@ -264,6 +270,310 @@ def _head(group: _NightPulls) -> NightHead:
     )
 
 
+# --- The wall
+
+DOT_GAP_PERMILLE = 12
+"""Two lost pulls closer than this, in thousandths of the time axis, sit in separate lanes
+of the dot strip, so that no dot hides another."""
+LANE_PX = 12
+"""The height of one lane of the dot strip, in pixels."""
+RULE_GAP_PERMILLE = 250
+"""Two phase names closer than this, in thousandths of the time axis, sit on separate lines
+above the chart, so that no name runs over another."""
+RULE_PX = 16
+"""The height of one line of phase names, in pixels."""
+
+
+class Rule(Frozen):
+    """Where a phase opens, at its median opening over every pull that reached it."""
+
+    phase: PhaseTag
+    left: float
+    top: int
+    opening: Spread
+    tip_id: str
+
+
+class SurvivalLine(Frozen):
+    """One night's share of pulls still standing, second by second, as SVG points in a
+    100 by 100 box. `counted` is its lost pulls and its kills."""
+
+    night: Night
+    points: str
+    counted: int
+
+
+class CrossLine(Frozen):
+    night: Night
+    standing: int
+    counted: int
+    percent: int
+
+
+class CrossStrip(Frozen):
+    """One second of the survival chart: its hover strip, and what its tooltip says."""
+
+    tip_id: str
+    left: float
+    width: float
+    clock: str
+    lines: tuple[CrossLine, ...]
+
+
+class Dot(Frozen):
+    pull: PullMark
+    left: float
+    top: int
+
+
+class DotRow(Frozen):
+    night: Night
+    dots: tuple[Dot, ...]
+    height: int
+    resets: int
+    kills: int
+
+
+class MultiPoint(Frozen):
+    pull: PullMark
+    left: float
+    bottom: float
+
+
+class Panel(Frozen):
+    night: Night
+    points: tuple[MultiPoint, ...]
+
+
+class PhaseCell(Frozen):
+    """A night's pulls lost in one phase: how many, their share of the night's pulls, and
+    when into the pull."""
+
+    lost: int
+    percent: int
+    moment: Spread | None
+
+
+class NightPhases(Frozen):
+    night: Night
+    cells: tuple[PhaseCell, ...]
+
+
+class Wall(Frozen):
+    """Where each night's pulls were lost, and in which phase (design section 4.2)."""
+
+    axis_clock: str
+    ticks: tuple[Tick, ...]
+    rules: tuple[Rule, ...]
+    rule_height: int
+    survival: tuple[SurvivalLine, ...]
+    resets: int
+    strips: tuple[CrossStrip, ...]
+    dots: tuple[DotRow, ...]
+    panels: tuple[Panel, ...]
+    phases: tuple[PhaseTag, ...]
+    phase_rows: tuple[NightPhases, ...]
+
+
+def _lanes(moments: Sequence[float], gap_permille: int, axis_ms: int) -> list[int]:
+    """The lane of each moment, taken in ascending order: the first lane whose last moment
+    lies at least `gap_permille` thousandths of the axis before it, or a new lane below."""
+    lasts: list[float] = []
+    found = []
+    for moment in moments:
+        lane = next(
+            (
+                index for index, last in enumerate(lasts)
+                if 1000 * (moment - last) >= gap_permille * axis_ms
+            ),
+            len(lasts),
+        )
+        if lane == len(lasts):
+            lasts.append(moment)
+        else:
+            lasts[lane] = moment
+        found.append(lane)
+    return found
+
+
+def _rules(openings: Sequence[OpeningFacts], axis_ms: int) -> tuple[Rule, ...]:
+    """A rule for every phase whose median opening comes after the pull's start, the
+    earliest first: the phase every pull opens on marks nothing."""
+    by_phase: dict[int, list[OpeningFacts]] = {}
+    for opening in openings:
+        by_phase.setdefault(opening.phase_id, []).append(opening)
+    opened_late = []
+    for phase_id, found in by_phase.items():
+        moments = [opening.opened_at_ms for opening in found]
+        middle = median(moments)
+        opened = spread(moments, clock)
+        if middle > 0 and opened is not None:
+            name = next((o.name for o in found if o.name is not None), None)
+            opened_late.append((middle, phase_id, name, opened))
+    opened_late.sort(key=lambda late: (late[0], late[1]))
+    lanes = _lanes([late[0] for late in opened_late], RULE_GAP_PERMILLE, axis_ms)
+    return tuple(
+        Rule(
+            phase=PhaseTag(phase_id=phase_id, name=name),
+            left=at_left(middle, axis_ms),
+            top=lane * RULE_PX,
+            opening=opened,
+            tip_id=f"tip-r{phase_id}",
+        )
+        for (middle, phase_id, name, opened), lane in zip(opened_late, lanes, strict=True)
+    )
+
+
+def _standing(losses: Sequence[int], counted: int, second: int) -> int:
+    """The pulls still standing at `second`: a pull lost at or before that instant is down."""
+    return counted - sum(1 for lost_ms in losses if lost_ms <= second * 1000)
+
+
+def _curve(losses: Sequence[int], counted: int, seconds: int) -> str:
+    """A step line in a 100 by 100 box, from full at the top: down a step at each second a
+    pull was lost."""
+    points: list[tuple[float, float]] = []
+    for second in range(seconds + 1):
+        x = at_left(second, seconds)
+        y = round(100 - 100 * _standing(losses, counted, second) / counted, 2)
+        if points and points[-1][1] != y:
+            points.append((x, points[-1][1]))
+        if not points or points[-1][1] != y:
+            points.append((x, y))
+    if points[-1][0] != 100.0:
+        points.append((100.0, points[-1][1]))
+    return " ".join(f"{x:g},{y:g}" for x, y in points)
+
+
+def _survival(
+    groups: Sequence[_NightPulls], axis_ms: int
+) -> tuple[tuple[SurvivalLine, ...], tuple[CrossStrip, ...]]:
+    """Each night's curve, over its lost pulls and its kills, and one crosshair strip for
+    each second of the axis. A reset is left out: abandoned, it was neither lost nor won.
+    A night of resets alone has no curve, and with no curve there is nothing to cross."""
+    seconds = axis_ms // 1000
+    drawn = []
+    for group in groups:
+        losses = sorted(pull.reach_ms for pull, _ in _lost(group))
+        total = len(losses) + _count(group, Outcome.KILL)
+        if total:
+            drawn.append((group, losses, total))
+    lines = tuple(
+        SurvivalLine(night=group.night, points=_curve(losses, total, seconds), counted=total)
+        for group, losses, total in drawn
+    )
+    strips = []
+    for second in range(seconds if drawn else 0):
+        crossing = []
+        for group, losses, total in drawn:
+            standing = _standing(losses, total, second)
+            crossing.append(
+                CrossLine(
+                    night=group.night, standing=standing, counted=total,
+                    percent=round(100 * standing / total),
+                )
+            )
+        strips.append(
+            CrossStrip(
+                tip_id=f"tip-s{second}",
+                left=at_left(second * 1000, axis_ms),
+                width=at_left(1000, axis_ms),
+                clock=clock(second * 1000),
+                lines=tuple(crossing),
+            )
+        )
+    return lines, tuple(strips)
+
+
+def _dot_row(group: _NightPulls, axis_ms: int) -> DotRow:
+    """The night's lost pulls at their loss. A dot too close to the last one of every lane
+    opens a lane below them."""
+    lost = sorted(_lost(group), key=lambda found: (found[0].reach_ms, found[1].rank))
+    lanes = _lanes([pull.reach_ms for pull, _ in lost], DOT_GAP_PERMILLE, axis_ms)
+    return DotRow(
+        night=group.night,
+        dots=tuple(
+            Dot(pull=mark, left=at_left(pull.reach_ms, axis_ms), top=lane * LANE_PX)
+            for (pull, mark), lane in zip(lost, lanes, strict=True)
+        ),
+        height=(max(lanes, default=0) + 1) * LANE_PX,
+        resets=_count(group, Outcome.RESET),
+        kills=_count(group, Outcome.KILL),
+    )
+
+
+def _panel(group: _NightPulls, axis_ms: int) -> Panel:
+    """Every pull of the night, in the order pulled, at its reach."""
+    pulls = len(group.pulls)
+    return Panel(
+        night=group.night,
+        points=tuple(
+            MultiPoint(
+                pull=mark,
+                left=at_left(mark.rank - 0.5, pulls),
+                bottom=at_left(pull.reach_ms, axis_ms),
+            )
+            for pull, mark in zip(group.pulls, group.marks, strict=True)
+        ),
+    )
+
+
+def _phase_key(phase: PhaseTag) -> tuple[bool, int]:
+    """Phases by id, as the encounter numbers them, and « sans phase » last."""
+    return (phase.phase_id is None, phase.phase_id or 0)
+
+
+def _phases(groups: Sequence[_NightPulls]) -> tuple[PhaseTag, ...]:
+    """Every phase some pull was lost in, named as the first pull that names it."""
+    names: dict[int | None, str | None] = {}
+    for group in groups:
+        for pull, _ in _lost(group):
+            if names.get(pull.phase_id) is None:
+                names[pull.phase_id] = pull.phase_name
+    return tuple(
+        sorted(
+            (PhaseTag(phase_id=phase_id, name=name) for phase_id, name in names.items()),
+            key=_phase_key,
+        )
+    )
+
+
+def _phase_row(group: _NightPulls, phases: Sequence[PhaseTag]) -> NightPhases:
+    cells = []
+    for phase in phases:
+        moments = [pull.reach_ms for pull, _ in _lost(group) if pull.phase_id == phase.phase_id]
+        cells.append(
+            PhaseCell(
+                lost=len(moments),
+                percent=round(100 * len(moments) / len(group.pulls)),
+                moment=spread(moments, clock),
+            )
+        )
+    return NightPhases(night=group.night, cells=tuple(cells))
+
+
+def _wall(groups: Sequence[_NightPulls], openings: Sequence[OpeningFacts]) -> Wall:
+    """The time axis runs to the longest pull, rounded up to a whole second."""
+    longest = max((pull.end_ms - pull.start_ms for g in groups for pull in g.pulls), default=0)
+    axis_ms = 1000 * max(-(-longest // 1000), 1)
+    survival, strips = _survival(groups, axis_ms)
+    phases = _phases(groups)
+    rules = _rules(openings, axis_ms)
+    return Wall(
+        axis_clock=clock(axis_ms),
+        ticks=ticks(axis_ms),
+        rules=rules,
+        rule_height=max((rule.top for rule in rules), default=0) + RULE_PX,
+        survival=survival,
+        resets=sum(_count(group, Outcome.RESET) for group in groups),
+        strips=strips,
+        dots=tuple(_dot_row(group, axis_ms) for group in groups),
+        panels=tuple(_panel(group, axis_ms) for group in groups),
+        phases=phases,
+        phase_rows=tuple(_phase_row(group, phases) for group in groups if group.pulls),
+    )
+
+
 # --- The page
 
 
@@ -276,6 +586,7 @@ class BossPage(Frozen):
     pulls: int
     kills: int
     call_deaths: int
+    wall: Wall
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -290,4 +601,5 @@ def build_boss_page(rows: BossRows) -> BossPage:
         pulls=sum(len(group.pulls) for group in groups),
         kills=sum(_count(group, Outcome.KILL) for group in groups),
         call_deaths=WIPE_CALL_DEATHS,
+        wall=_wall(groups, rows.openings),
     )

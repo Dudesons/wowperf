@@ -201,3 +201,194 @@ def test_a_pull_s_mark_names_its_night_its_rank_its_reach_its_phase_and_its_loss
         LabKind.BURST, "Venom Bolt", 4,
     )
     assert lost.boss_percent == "40,0"
+
+
+# --- The wall
+
+
+def test_a_kill_s_mark_states_no_boss_life() -> None:
+    page = build_boss_page(two_nights())
+    kill = page.wall.panels[1].points[1].pull
+
+    assert (kill.outcome, kill.boss_percent, kill.loss_kind) == (Outcome.KILL, None, None)
+
+
+def test_the_time_axis_runs_to_the_longest_pull_rounded_up_to_a_whole_second() -> None:
+    page = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1, end_ms=1_240_500),))
+    )
+
+    assert page.wall.axis_clock == "4:01"
+    assert page.wall.ticks[-1].clock == "4:00"
+
+
+def test_a_phase_rule_stands_at_its_median_opening_and_the_first_phase_has_none() -> None:
+    page = build_boss_page(
+        two_nights(
+            openings=(
+                opening("a16", 1, 1, 0), opening("a16", 3, 1, 0), opening("b17", 4, 1, 0),
+                opening("a16", 3, 2, 170_000), opening("b17", 4, 2, 174_000),
+                opening("b17", 5, 2, 180_000),
+            )
+        )
+    )
+
+    (rule,) = page.wall.rules
+    assert rule.phase == PhaseTag(phase_id=2, name="Stage Two")
+    assert rule.left == 58.0
+    assert rule.opening == Spread(median="2:54", low="2:50", high="3:00", count=3)
+    assert rule.tip_id == "tip-r2"
+    assert (rule.top, page.wall.rule_height) == (0, 16)
+
+
+def test_a_phase_name_too_close_to_the_last_one_on_its_line_takes_the_next_line() -> None:
+    """On a 300-second axis a quarter is 75 seconds: phase 3 opens 26 seconds after phase 2,
+    phase 4 a hundred and six seconds after it."""
+    page = build_boss_page(
+        two_nights(
+            openings=(
+                opening("b17", 5, 4, 280_000), opening("b17", 5, 2, 174_000),
+                opening("b17", 5, 3, 200_000),
+            )
+        )
+    )
+
+    assert [(rule.phase.phase_id, rule.top) for rule in page.wall.rules] == [
+        (2, 0), (3, 16), (4, 0),
+    ]
+    assert page.wall.rule_height == 32
+
+
+def test_the_survival_curve_steps_down_at_each_loss_and_a_kill_stands_to_the_end() -> None:
+    """Lost at 3,5 s and at 7 s, and a kill: three pulls counted on a ten-second axis. A
+    pull lost at 3,5 s still stands at 3 s."""
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=3_500, end_ms=1_003_500),
+                pull("a", 2, reach_ms=7_000, end_ms=2_007_000),
+                pull("a", 3, Outcome.KILL, reach_ms=10_000, end_ms=3_010_000),
+            ),
+        )
+    )
+
+    (line,) = page.wall.survival
+    assert line.counted == 3
+    assert line.points == "0,0 40,0 40,33.33 70,33.33 70,66.67 100,66.67"
+
+
+def test_a_reset_is_left_out_of_the_curve_and_counted_beside_it() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a", NIGHT_16), night("b", NIGHT_17)),
+            pulls=(
+                pull("a", 1, Outcome.RESET, reach_ms=300_000),
+                pull("b", 2, reach_ms=150_000),
+                pull("b", 3, Outcome.RESET, reach_ms=300_000),
+            ),
+        )
+    )
+
+    # The 16th, all resets, draws no curve; the 17th counts its one lost pull.
+    assert [(line.night.report_code, line.counted) for line in page.wall.survival] == [("b", 1)]
+    assert page.wall.resets == 2
+
+
+def test_each_second_has_a_crosshair_saying_how_many_pulls_still_stand_each_night() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=3_500, end_ms=1_003_500),
+                pull("a", 2, reach_ms=7_000, end_ms=2_007_000),
+                pull("a", 3, Outcome.KILL, reach_ms=10_000, end_ms=3_010_000),
+            ),
+        )
+    )
+
+    strips = page.wall.strips
+    assert [strip.tip_id for strip in strips] == [f"tip-s{second}" for second in range(10)]
+    assert (strips[4].left, strips[4].width, strips[4].clock) == (40.0, 10.0, "0:04")
+    (line,) = strips[4].lines
+    assert (line.standing, line.counted, line.percent) == (2, 3, 67)
+    assert [strip.lines[0].standing for strip in strips] == [3, 3, 3, 3, 2, 2, 2, 1, 1, 1]
+
+
+def test_with_no_curve_drawn_there_is_no_crosshair() -> None:
+    page = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1, Outcome.RESET, reach_ms=100_000),))
+    )
+
+    assert (page.wall.survival, page.wall.strips) == ((), ())
+
+
+def test_lost_pulls_close_together_take_separate_lanes_of_the_dot_strip() -> None:
+    """On a 300 s axis, 1,2 % is 3,6 s: a loss 3 s after another drops a lane, one 4 s
+    after goes back to the first."""
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=100_000),
+                pull("a", 2, reach_ms=103_000),
+                pull("a", 3, reach_ms=104_000),
+                pull("a", 4, Outcome.KILL, reach_ms=300_000),
+                pull("a", 5, Outcome.RESET, reach_ms=300_000),
+            ),
+        )
+    )
+
+    (row,) = page.wall.dots
+    assert [(dot.pull.fight_id, dot.left, dot.top) for dot in row.dots] == [
+        (1, 33.33, 0), (2, 34.33, 12), (3, 34.67, 0),
+    ]
+    assert (row.height, row.resets, row.kills) == (24, 1, 1)
+
+
+def test_small_multiples_place_every_pull_in_order_at_its_reach() -> None:
+    page = build_boss_page(two_nights())
+    sixteenth = page.wall.panels[0]
+
+    assert [(p.pull.fight_id, p.left, p.bottom) for p in sixteenth.points] == [
+        (1, 16.67, 40.0), (2, 50.0, 100.0), (3, 83.33, 50.0),
+    ]
+    assert [p.pull.outcome for p in sixteenth.points] == [
+        Outcome.LOST, Outcome.RESET, Outcome.LOST,
+    ]
+
+
+def test_the_phases_lost_in_run_by_id_with_no_phase_last() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, phase_id=None),
+                pull("a", 2, phase_id=2),
+                pull("a", 3, phase_id=9, phase_name=None),
+                pull("a", 4, phase_id=1),
+                pull("a", 5, Outcome.KILL, phase_id=4, phase_name="Stage Three"),
+            ),
+        )
+    )
+
+    # The kill reached a phase no pull was lost in: it has no column.
+    assert page.wall.phases == (
+        PhaseTag(phase_id=1, name="Stage One"),
+        PhaseTag(phase_id=2, name="Stage Two"),
+        PhaseTag(phase_id=9, name=None),
+        PhaseTag(phase_id=None, name=None),
+    )
+
+
+def test_each_night_states_its_pulls_lost_in_each_phase_and_when() -> None:
+    page = build_boss_page(two_nights())
+
+    assert page.wall.phases == (
+        PhaseTag(phase_id=1, name="Stage One"), PhaseTag(phase_id=2, name="Stage Two"),
+    )
+    sixteenth, seventeenth = page.wall.phase_rows
+    assert [(cell.lost, cell.percent) for cell in sixteenth.cells] == [(2, 67), (0, 0)]
+    assert sixteenth.cells[0].moment == Spread(median="2:15", low="2:00", high="2:30", count=2)
+    assert sixteenth.cells[1].moment is None
+    assert [(cell.lost, cell.percent) for cell in seventeenth.cells] == [(0, 0), (1, 50)]

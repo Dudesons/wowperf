@@ -188,7 +188,7 @@ class NightPage(Frozen):
     cascade_seconds: str
 
 
-def at_left(ms: int, axis_ms: int) -> float:
+def at_left(ms: float, axis_ms: float) -> float:
     """Where a moment, or a length, sits along an axis, as a percentage of its width."""
     return round(100 * ms / axis_ms, 2)
 
@@ -316,7 +316,7 @@ def _pooled(pooled: Sequence[PooledFacts], group: str) -> tuple[PooledFacts, ...
     )
 
 
-def _ticks(axis_ms: int) -> tuple[Tick, ...]:
+def ticks(axis_ms: int) -> tuple[Tick, ...]:
     return tuple(
         Tick(left=at_left(ms, axis_ms), clock=clock(ms)) for ms in range(0, axis_ms + 1, TICK_MS)
     )
@@ -360,7 +360,7 @@ def build_night_page(rows: NightRows) -> NightPage:
         killers=_killer_rows(rows.killers),
         defensives=_pooled(rows.pooled, "own"),
         consumables=_pooled(rows.pooled, "consumable"),
-        ticks=_ticks(axis_ms),
+        ticks=ticks(axis_ms),
         call_deaths=WIPE_CALL_DEATHS,
         one_hit_percent=round(100 * ONE_HIT_SHARE),
         window_percent=round(100 * WINDOW_SHARE),
