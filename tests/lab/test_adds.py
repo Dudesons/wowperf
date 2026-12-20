@@ -253,6 +253,21 @@ def test_two_types_in_one_pull_count_their_waves_apart() -> None:
     ]
 
 
+def test_waves_follow_the_arrival_order_not_the_order_the_streams_are_read_in() -> None:
+    """The streams are read hits we deal first, then casts, then hits on us: a copy first seen
+    by a cast at 40 s comes after one hit at 134 s, and must still be numbered first."""
+    found = lives(
+        done=[hit(RAWLING, 134_000, 3), hit(OTHER_RAWLING, 45_000)],
+        casts=[cast(RAWLING, 40_000, 1)],
+    )
+
+    assert found == (
+        life(1, 40_000),
+        life(0, 45_000, actor_id=OTHER_RAWLING),
+        life(3, 134_000, wave=2),
+    )
+
+
 def test_two_actors_of_one_type_share_its_waves() -> None:
     found = lives(done=[hit(RAWLING, 40_000), hit(OTHER_RAWLING, 45_000)])
 
