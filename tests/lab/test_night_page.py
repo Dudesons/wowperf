@@ -38,10 +38,11 @@ def rich_rows() -> NightRows:
         ),
         "killers": (
             KillerFacts(
-                ability="Venom Bolt", scripted=1, one_shot=1, burst=2, attrition=1, unjudged=0
+                ability="Venom Bolt", scripted=1, one_shot=1, burst=2, attrition=1, fall=0,
+                unjudged=0
             ),
             KillerFacts(
-                ability=None, scripted=0, one_shot=0, burst=0, attrition=0, unjudged=1
+                ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=0, unjudged=1
             ),
         ),
         "pooled": (

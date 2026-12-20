@@ -67,22 +67,26 @@ def choose_boss(report_code: str, bosses: Sequence[BossPulls], boss: int | None)
 
 
 def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
-    """Everything the page draws for `boss`, at the difficulty of its first pull."""
+    """Everything the page draws for `boss`, at the difficulty of its first pull.
+
+    The wipe-call rule is read from that first pull too: one load reads a whole
+    report under one data file, so every pull of the boss carries the same rule.
+    """
     first = con.execute(
-        "SELECT difficulty, report_start_ms FROM fights WHERE report_code = ? AND side = 'ours' "
-        "AND encounter_id = ? ORDER BY start_ms LIMIT 1",
+        "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
+        "WHERE report_code = ? AND side = 'ours' AND encounter_id = ? ORDER BY start_ms LIMIT 1",
         [report_code, boss.encounter_id],
     ).fetchone()
     if first is None:
         raise ValueError(f"Report {report_code} holds no pull of boss {boss.encounter_id}")
-    difficulty, report_start_ms = int(first[0]), first[1]
+    difficulty, report_start_ms, suicide, lead_ms = int(first[0]), first[1], first[2], first[3]
     scope = [report_code, boss.encounter_id, difficulty]
 
     # Each query names its columns after the fields of the facts it fills.
     pulls = _records(
         con,
         "SELECT fight_id, kill, boss_percentage, start_ms, end_ms, deaths_before_loss, "
-        f"lost_at_ms FROM wipe_summary WHERE {OURS} ORDER BY start_ms",
+        f"lost_at_ms, loss_reason FROM wipe_summary WHERE {OURS} ORDER BY start_ms",
         scope,
     )
     deaths = _records(
@@ -95,7 +99,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
     killers = _records(
         con,
         "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
-        "burst, attrition, unjudged "
+        "burst, attrition, fall, unjudged "
         f"FROM killing_abilities WHERE {OURS}",
         scope,
     )
@@ -121,6 +125,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
         killers=tuple(KillerFacts(**row) for row in killers),
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
+        suicide=suicide, lead_ms=lead_ms,
     )
 
 

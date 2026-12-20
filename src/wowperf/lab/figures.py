@@ -51,6 +51,11 @@ def percent_text(value: float) -> str:
     return f"{value:.1f}".replace(".", ",")
 
 
+def seconds_text(ms: int) -> str:
+    """Milliseconds as seconds, whole where they are, with the French decimal comma: "7,5"."""
+    return f"{ms / 1000:g}".replace(".", ",")
+
+
 def share(part: int | None, whole: int | None) -> int | None:
     """`part` as a whole percentage of `whole`, or None when either is missing."""
     if part is None or not whole:

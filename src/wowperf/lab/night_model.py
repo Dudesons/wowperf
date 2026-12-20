@@ -8,12 +8,21 @@ from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
-from wowperf.lab.falls import LabKind
-from wowperf.lab.figures import Spread, clock, percent_text, share, spread
+from wowperf.lab.falls import (
+    CASCADE_HALF_WINDOW_MS,
+    CASCADE_ROSTER_SHARE,
+    EDGE_SHARE,
+    LOOK_BACK_MS,
+    LabKind,
+    LossReason,
+)
+from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
+from wowperf.lab.wipe_calls import Suicide
 
 REPORT_URL = "https://www.warcraftlogs.com/reports/"
 KIND_ORDER = (
-    LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST, LabKind.ATTRITION, LabKind.UNJUDGED,
+    LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST, LabKind.ATTRITION, LabKind.FALL,
+    LabKind.UNJUDGED,
 )
 TICK_MS = 60_000
 
@@ -28,6 +37,7 @@ class PullFacts(Frozen):
     end_ms: int
     deaths_before_loss: int
     lost_at_ms: int | None
+    loss_reason: LossReason | None
 
 
 class DeathFacts(Frozen):
@@ -46,7 +56,8 @@ class DeathFacts(Frozen):
 
 
 class KillerFacts(Frozen):
-    """One killing ability's deaths before the loss, by kind, from `killing_abilities`."""
+    """One killing ability's deaths before the loss, by kind, from `killing_abilities`.
+    A fall names no ability, so falls sit in the row whose ability is None."""
 
     ability: str | None
     ability_id: int | None = None
@@ -54,6 +65,7 @@ class KillerFacts(Frozen):
     one_shot: int
     burst: int
     attrition: int
+    fall: int
     unjudged: int
 
 
@@ -79,6 +91,9 @@ class NightRows(Frozen):
 
     `left_out` names the boss's pulls at another difficulty than its first
     pull's: the page leaves them out, and the command says so.
+
+    `suicide` and `lead_ms` are the wipe-call rule the boss's pulls were read under,
+    both None for a boss without an entry.
     """
 
     report_code: str
@@ -90,6 +105,8 @@ class NightRows(Frozen):
     killers: tuple[KillerFacts, ...]
     pooled: tuple[PooledFacts, ...]
     left_out: tuple[int, ...]
+    suicide: Suicide | None
+    lead_ms: int | None
 
 
 class Mark(Frozen):
@@ -117,6 +134,7 @@ class PullRow(Frozen):
     deaths_before_loss: int
     lost_clock: str | None
     lost_left: float | None
+    loss_reason: LossReason | None
     marks: tuple[Mark, ...]
 
 
@@ -127,6 +145,7 @@ class KindCount(Frozen):
 
 class KillerRow(Frozen):
     ability: str | None
+    is_fall: bool
     deaths: int
     width: float
     kinds: tuple[KindCount, ...]
@@ -161,6 +180,12 @@ class NightPage(Frozen):
     window_percent: int
     window_seconds: int
     run_up_seconds: int
+    suicide: Suicide | None
+    call_lead: str | None
+    edge_percentile: int
+    look_back_seconds: int
+    cascade_percent: int
+    cascade_seconds: str
 
 
 def at_left(ms: int, axis_ms: int) -> float:
@@ -210,17 +235,20 @@ def _pull_row(
         deaths_before_loss=pull.deaths_before_loss,
         lost_clock=None if lost is None else clock(lost),
         lost_left=None if lost is None else at_left(lost, axis_ms),
+        loss_reason=pull.loss_reason,
         marks=_marks(pull, deaths, axis_ms),
     )
 
 
-def _kind_counts(deaths: Sequence[DeathFacts]) -> tuple[KindCount, ...]:
-    """Every kind with its count; the unknown only when some death reads as it."""
+def _kind_counts(deaths: Sequence[DeathFacts], reads_falls: bool) -> tuple[KindCount, ...]:
+    """Every kind with its count. The unknown only when some death reads as it, and the
+    fall only on a boss whose entry reads falls."""
     counts = tuple(
         KindCount(kind=kind, count=sum(1 for death in deaths if death.kind is kind))
         for kind in KIND_ORDER
     )
-    return tuple(c for c in counts if c.kind is not LabKind.UNJUDGED or c.count)
+    hidden_at_zero = {LabKind.UNJUDGED} if reads_falls else {LabKind.UNJUDGED, LabKind.FALL}
+    return tuple(c for c in counts if c.count or c.kind not in hidden_at_zero)
 
 
 def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
@@ -229,6 +257,7 @@ def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
         LabKind.ONE_SHOT: killer.one_shot,
         LabKind.BURST: killer.burst,
         LabKind.ATTRITION: killer.attrition,
+        LabKind.FALL: killer.fall,
         LabKind.UNJUDGED: killer.unjudged,
     }
     return tuple(KindCount(kind=kind, count=found[kind]) for kind in KIND_ORDER if found[kind])
@@ -239,17 +268,35 @@ def _id_key(ability_id: int | None) -> tuple[bool, int]:
     return (ability_id is not None, ability_id or 0)
 
 
+def _split_falls(killer: KillerFacts) -> tuple[KillerFacts, ...]:
+    """A killer's falls as a row of their own: a fall names no ability, and is not an
+    unnamed one. The rest stays, unless nothing is left of it."""
+    if not killer.fall:
+        return (killer,)
+    falls = KillerFacts(
+        ability=None, ability_id=None, scripted=0, one_shot=0, burst=0, attrition=0,
+        fall=killer.fall, unjudged=0,
+    )
+    rest = killer.model_copy(update={"fall": 0})
+    return (falls, rest) if _kinds_of(rest) else (falls,)
+
+
 def _killer_rows(killers: Sequence[KillerFacts]) -> tuple[KillerRow, ...]:
-    """Largest first, each bar as wide as its share of the largest."""
-    totals = [(sum(count.count for count in _kinds_of(k)), k) for k in killers]
+    """Largest first, each bar as wide as its share of the largest; falls on a bar of their
+    own, before an unnamed bar of the same count."""
+    split = [part for killer in killers for part in _split_falls(killer)]
+    totals = [(sum(count.count for count in _kinds_of(k)), k) for k in split]
     largest = max((total for total, _ in totals), default=0)
     ordered = sorted(
-        totals, key=lambda pair: (-pair[0], pair[1].ability or "", _id_key(pair[1].ability_id))
+        totals,
+        key=lambda pair: (
+            -pair[0], pair[1].ability or "", _id_key(pair[1].ability_id), not pair[1].fall
+        ),
     )
     return tuple(
         KillerRow(
-            ability=killer.ability, deaths=total, width=at_left(total, largest),
-            kinds=_kinds_of(killer),
+            ability=killer.ability, is_fall=bool(killer.fall), deaths=total,
+            width=at_left(total, largest), kinds=_kinds_of(killer),
         )
         for total, killer in ordered
     )
@@ -309,7 +356,7 @@ def build_night_page(rows: NightRows) -> NightPage:
         duration=spread([pull.end_ms - pull.start_ms for pull in pulls], clock),
         first_death=spread([death.at_ms for death in rows.deaths if death.order == 1], clock),
         lost_at=spread(losses, clock),
-        kind_counts=_kind_counts(rows.deaths),
+        kind_counts=_kind_counts(rows.deaths, reads_falls=rows.suicide is Suicide.FALL),
         killers=_killer_rows(rows.killers),
         defensives=_pooled(rows.pooled, "own"),
         consumables=_pooled(rows.pooled, "consumable"),
@@ -319,4 +366,10 @@ def build_night_page(rows: NightRows) -> NightPage:
         window_percent=round(100 * WINDOW_SHARE),
         window_seconds=WINDOW_MS // 1000,
         run_up_seconds=round(RUN_UP_SECONDS),
+        suicide=rows.suicide,
+        call_lead=None if rows.lead_ms is None else seconds_text(rows.lead_ms),
+        edge_percentile=round(100 * EDGE_SHARE),
+        look_back_seconds=LOOK_BACK_MS // 1000,
+        cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
+        cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
     )
