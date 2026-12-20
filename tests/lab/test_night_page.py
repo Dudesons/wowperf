@@ -307,6 +307,15 @@ def test_the_method_states_the_fall_and_the_call_with_the_lines_the_code_applies
     assert "au moins 25 % du roster du pull, arrondi au-dessus" in text
     assert "dans les 7,5 secondes avant ou après elle" in text
     assert "de 15 secondes au plus" in text
+    assert "un pull est perdu à l'appel quand il vient au plus tard à la 4e mort" in text
+
+
+def test_the_method_reads_the_lead_from_the_boss_s_entry() -> None:
+    rows = falls_rows().model_copy(update={"lead_ms": 12_500})
+    text = visible_text(render_night_page(build_night_page(rows)))
+
+    assert "de 12,5 secondes au plus" in text
+    assert "de 15 secondes au plus" not in text
 
 
 def test_the_unjudged_item_keeps_its_wording_on_a_boss_whose_entry_reads_falls() -> None:
