@@ -318,3 +318,38 @@ def test_a_pull_lost_at_its_fourth_death_reaches_that_death_in_its_phase(
 
     # The reach is the loss the night page states, read from the same death.
     assert rows == [("lost", 210_000, 2, "Stage Two", 36_000, 210_000)]
+
+
+def test_each_add_s_life_is_stored_with_its_wave_and_where_it_stood_at_the_pull_s_end(
+    tmp_path: Path,
+) -> None:
+    rows = loaded_pulls(
+        tmp_path, LabApi(),
+        "SELECT fight_id, actor_id, game_id, instance, arrival_ms, death_ms, wave, "
+        "state_at_loss FROM add_lives ORDER BY fight_id, instance",
+    )
+
+    # In fight 22 the first copy casts 1.5 s in, before the pet's hit; in fight 30 that
+    # cast lies outside the window, so the pet's hit is the first sight of it. In fight 22
+    # the third copy's hit on us, 2 s in, comes before our hit on it, 2.5 s in; in fight 30
+    # that hit on us lies outside the window. The third copy dies 2.8 s in. A fourth
+    # arrives 250 s in, after a hollow: the second wave. Neither pull is lost, so each
+    # state is read at the pull's end.
+    assert rows == [
+        (22, 701, 900_001, 0, 1_500, None, 1, "alive"),
+        (22, 701, 900_001, 2, 2_000, 2_800, 1, "killed"),
+        (22, 701, 900_001, 3, 250_000, None, 2, "alive"),
+        (30, 701, 900_001, 0, 1_800, None, 1, "alive"),
+        (30, 701, 900_001, 2, 2_500, 2_800, 1, "killed"),
+        (30, 701, 900_001, 3, 250_000, None, 2, "alive"),
+    ]
+
+
+def test_an_add_that_arrived_after_the_loss_is_stored_as_such(tmp_path: Path) -> None:
+    rows = loaded_pulls(
+        tmp_path, LabApi(deaths=FOUR_DEATHS),
+        "SELECT instance, state_at_loss FROM add_lives WHERE fight_id = 30 ORDER BY instance",
+    )
+
+    # Lost 210 s in: the fourth copy, 250 s in, came after the loss.
+    assert rows == [(0, "alive"), (2, "killed"), (3, "after_loss")]

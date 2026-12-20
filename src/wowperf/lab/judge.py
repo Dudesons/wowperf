@@ -1,4 +1,4 @@
-# ABOUTME: The lab's judgements of one pull: the core's findings, death kinds and defensive states.
+# ABOUTME: The lab's judgements of one pull: the core's findings, death kinds, defensives, adds.
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
@@ -13,7 +13,13 @@ from wowperf.adapters.config.toml import (
     load_throughput_cooldowns,
 )
 from wowperf.adapters.wcl.ingest import build_player_auras
-from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
+from wowperf.adapters.wcl.queries import (
+    CASTS_QUERY,
+    DAMAGE_DONE_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    ENEMY_CASTS_QUERY,
+    ENEMY_DEATHS_QUERY,
+)
 from wowperf.domain.analysis.death_kinds import DeathReading
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
@@ -28,6 +34,7 @@ from wowperf.domain.season import (
     SelfResurrections,
     ThroughputCooldowns,
 )
+from wowperf.lab.adds import add_lives
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.provision import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
@@ -201,6 +208,35 @@ def reach_row(encounter: Encounter, loss_ms: int | None, key: Row) -> Row:
     }
 
 
+def add_life_rows(pull: PullStreams, cut_ms: int, key: Row) -> list[Row]:
+    """Each add's life in the pull (`adds.py`), its state read at `cut_ms`, the
+    report-relative moment the pull is reached at."""
+    encounter = pull.loaded.encounter
+    lives = add_lives(
+        pull.actors,
+        pull.events[DAMAGE_DONE_QUERY],
+        pull.events[ENEMY_CASTS_QUERY],
+        pull.events[DAMAGE_TAKEN_POSITIONS_QUERY],
+        pull.events[ENEMY_DEATHS_QUERY],
+        encounter.start_ms,
+        encounter.end_ms,
+        cut_ms,
+    )
+    return [
+        {
+            **key,
+            "actor_id": life.actor_id,
+            "game_id": life.game_id,
+            "instance": life.instance,
+            "arrival_ms": life.arrival_ms,
+            "death_ms": life.death_ms,
+            "wave": life.wave,
+            "state_at_loss": life.state.value,
+        }
+        for life in lives
+    ]
+
+
 def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, list[Row]]:
     """The rows of every judgement the lab stores for one pull.
 
@@ -213,6 +249,8 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The phase windows and the reach are the lab's (`reach.py`): the pull is reached at
     the death it is lost at, the one `death_kinds.is_loss` marks.
+
+    The add lives are the lab's (`adds.py`), each add's state read at that same reach.
     """
     loaded = with_auras(pull)
     findings = analyse_encounter(
@@ -233,6 +271,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     loss_ms = next(
         (lab.reading.death.timestamp_ms for lab in deaths if lab.is_loss), None
     )
+    reach = reach_row(loaded.encounter, loss_ms, key)
     return {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, key),
@@ -240,5 +279,8 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
             loaded, tuple(death.reading for death in deaths), catalogue, key
         ),
         "phase_windows": window_rows(loaded.encounter, key),
-        "pull_reach": [reach_row(loaded.encounter, loss_ms, key)],
+        "pull_reach": [reach],
+        "add_lives": add_life_rows(
+            pull, loaded.encounter.start_ms + int(reach["reach_ms"]), key
+        ),
     }
