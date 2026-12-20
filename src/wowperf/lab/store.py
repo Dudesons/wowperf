@@ -52,6 +52,11 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("report_start_ms", "BIGINT"),
         ("wcl_partition", "INTEGER"),
         ("partition_source", "VARCHAR"),
+        # The wipe-call rule the pull's deaths were read under (`lab/wipe_calls.py`),
+        # NULL for a boss without an entry: the page states the rule applied, not one
+        # edited in the data file since.
+        ("wipe_call_suicide", "VARCHAR"),
+        ("wipe_call_lead_ms", "BIGINT"),
     ),
     "players": (
         *PULL_KEY,
@@ -174,8 +179,12 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("quantifier", "VARCHAR"),
         ("player_slug", "VARCHAR"),
     ),
-    # Every roster death, with how it happened (`domain/analysis/death_kinds.py`).
-    # `before_loss` is the cut the night page counts up to; every death is kept.
+    # Every roster death, with how it happened: the core's kind
+    # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose entry
+    # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
+    # to; every death is kept. `loss_reason` is set on the death the pull is lost at:
+    # `fourth_death`, or `wipe_call` where the call came first, and that death is then
+    # not counted.
     "death_kinds": (
         *PULL_KEY,
         ("actor_id", "INTEGER"),
@@ -188,6 +197,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("killing_hit", "BIGINT"),
         ("window_damage", "BIGINT"),
         ("killing_ability_id", "BIGINT"),
+        ("loss_reason", "VARCHAR"),
     ),
     # At each roster death, every saving tool in the death card's seven states.
     # `grp` is own, consumable or external; a death is (pull, actor_id, ts).
@@ -210,6 +220,8 @@ PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
 # whose resourceActor is 1, a hit places its victim on rows whose resourceActor
 # is 2 (`.claude/skills/wcl-api/SKILL.md`, "Positions, and what the resource
 # flag adds").
+# `falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds
+# the two equal.
 POSITIONS_VIEW = """
 CREATE OR REPLACE VIEW positions AS
 SELECT report_code, fight_id, source_id AS actor_id, ts, x, y, 'cast' AS source
@@ -220,10 +232,11 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 """Raised whenever a table changes shape. A database of another version is refused,
 not migrated: the raw store keeps every response, so rebuilding it spends nothing.
-Version 1 is slice 1's, which recorded no version."""
+Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
+reason and the wipe-call rule each pull was read under."""
 
 
 class StoreError(Exception):
@@ -431,6 +444,7 @@ def _pull_rows(
     loaded = pull.loaded
     encounter = loaded.encounter
     key: Row = {"report_code": report_code, "fight_id": fight_id}
+    rule = catalogue.wipe_calls.rule_for(encounter.encounter_id)
     actors = (report.get("masterData") or {}).get("actors") or []
     servers = {int(actor["id"]): actor.get("server") for actor in actors}
 
@@ -458,6 +472,8 @@ def _pull_rows(
                     encounter.partition if loaded.partition_source == "report rankings" else None
                 ),
                 "partition_source": loaded.partition_source,
+                "wipe_call_suicide": None if rule is None else rule.suicide.value,
+                "wipe_call_lead_ms": None if rule is None else rule.lead_ms,
             }
         ],
         "players": [
