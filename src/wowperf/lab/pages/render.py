@@ -1,0 +1,24 @@
+# ABOUTME: The lab's page environment: Jinja over the templates beside this file, escaping on.
+# ABOUTME: One theme, one script that shows and places tooltips, and the kit's French macros.
+
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
+PAGES_DIR = Path(__file__).parent
+
+
+def environment() -> Environment:
+    """Autoescaping on, as in the core: names and ability names come from an external API.
+
+    Undefined is strict, so that a template naming a field the view model does not
+    have fails the render rather than printing nothing.
+    """
+    return Environment(
+        loader=FileSystemLoader(PAGES_DIR),
+        autoescape=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+        undefined=StrictUndefined,
+    )
