@@ -617,4 +617,9 @@ Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
   > - The December hand analysis read such a death as scripted. The plan's deviation 1 reads it as
   >   unjudged, because nothing in the log proves an execution.
   > - Whether it should be scripted, a kind of its own, or stay unjudged is the owner's call.
+  >
+  > **Settled 2026-12-20** by `docs/plans/2026-12-20-lab-wipe-call-design.md`. The positions show
+  > these deaths are falls off the room's edge, most of them the raid jumping at the wipe call. On a
+  > boss whose data file says so, an unnamed death at the edge is a fall, and the first fall of the
+  > final cascade dates the call. Every other unnamed death stays unjudged.
 - **The reserve's default** of 20 % of the hour is the owner's to change.
