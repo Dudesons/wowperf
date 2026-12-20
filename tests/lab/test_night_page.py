@@ -170,9 +170,14 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "4e mort" in text
 
 
-def test_the_method_states_the_run_up_the_defensives_are_judged_over() -> None:
+def test_the_method_judges_a_defensive_at_the_death_and_a_press_over_the_run_up() -> None:
     text = visible_text(page_html())
-    assert f"dans les {round(RUN_UP_SECONDS)} secondes avant la mort" in text
+    assert "Chaque défensif est jugé à la mort." in text
+    assert (
+        f"Utilisé dans les {round(RUN_UP_SECONDS)} secondes qui la précèdent, "
+        "il est pressé, tenu ou estompé" in text
+    )
+    assert "secondes avant la mort" not in text
     assert build_night_page(a_night()).run_up_seconds == round(RUN_UP_SECONDS)
 
 
@@ -180,6 +185,14 @@ def test_the_method_says_the_killing_blow_alone_makes_a_one_shot() -> None:
     text = visible_text(page_html())
     assert "One-shot : le coup fatal à lui seul" in text
     assert "un seul coup" not in text
+
+
+def test_the_method_names_each_reason_a_death_is_unjudged() -> None:
+    text = visible_text(page_html())
+    assert (
+        "La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui "
+        "qu'elle nomme, ou il n'a jamais lu la vie du joueur" in text
+    )
 
 
 def test_the_method_dates_the_burst_observation_to_the_night_it_was_measured_on() -> None:
