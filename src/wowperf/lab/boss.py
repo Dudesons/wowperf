@@ -1,8 +1,11 @@
-# ABOUTME: Reads one boss across our nights from the lab's views, at one difficulty.
+# ABOUTME: Reads one boss across our nights from the lab's views, and writes its page.
 # ABOUTME: Our side only: the page's facts come from tested views, and nothing here judges.
 
 from collections import Counter
+from pathlib import Path
 from typing import NamedTuple
+
+import duckdb
 
 from wowperf.lab.boss_model import (
     BossRows,
@@ -11,9 +14,11 @@ from wowperf.lab.boss_model import (
     OpeningFacts,
     PlayerPullsFacts,
     ReachFacts,
+    build_boss_page,
 )
 from wowperf.lab.night import records
-from wowperf.lab.store import Connection
+from wowperf.lab.pages.render import render_boss_page
+from wowperf.lab.store import Connection, StoreError, connect
 from wowperf.lab.wipe_calls import Suicide
 
 SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"
@@ -136,3 +141,42 @@ def left_out_of(con: Connection, choice: BossChoice) -> tuple[LeftOut, ...]:
     return tuple(
         LeftOut(str(code), tuple(int(fight_id) for fight_id in fights)) for code, fights in rows
     )
+
+
+class BossPageFile(NamedTuple):
+    path: Path
+    difficulty: int
+    left_out: tuple[LeftOut, ...]
+
+
+def write_boss_page(
+    database: Path, encounter_id: int, difficulty: int | None, out: Path
+) -> BossPageFile:
+    """Read one boss over our nights and write its page as `boss-<encounter>-<difficulty>.html`.
+
+    Offline. A missing database is refused rather than created: `connect` would
+    make an empty one, and the page would then report a boss never loaded.
+    """
+    if not database.exists():
+        raise ValueError(
+            f"There is no lab database at {database}; fetch a report with "
+            "`wowperf lab provision <report>` first"
+        )
+    try:
+        con = connect(database)
+    except duckdb.Error as error:
+        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    try:
+        choice = choose_difficulty(con, encounter_id, difficulty)
+        rows = read_boss(con, choice)
+        left_out = left_out_of(con, choice)
+    except duckdb.Error as error:
+        raise StoreError(
+            f"Reading boss {encounter_id} from {database} failed: {error}"
+        ) from error
+    finally:
+        con.close()
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"boss-{choice.encounter_id}-{choice.difficulty}.html"
+    path.write_text(render_boss_page(build_boss_page(rows)), encoding="utf-8")
+    return BossPageFile(path, choice.difficulty, left_out)

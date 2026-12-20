@@ -5,6 +5,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from wowperf.lab.boss_model import BossPage
 from wowperf.lab.night_model import NightPage
 
 PAGES_DIR = Path(__file__).parent
@@ -29,3 +30,8 @@ def environment() -> Environment:
 def render_night_page(page: NightPage) -> str:
     """One self-contained page: one inline script that only shows and places tooltips."""
     return environment().get_template("night.html.j2").render(page=page)
+
+
+def render_boss_page(page: BossPage) -> str:
+    """One self-contained page, by the same rules as the night page."""
+    return environment().get_template("boss.html.j2").render(page=page)
