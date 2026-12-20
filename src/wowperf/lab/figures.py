@@ -56,6 +56,16 @@ def seconds_text(ms: int) -> str:
     return f"{ms / 1000:g}".replace(".", ",")
 
 
+def count_text(value: float) -> str:
+    """A count, or the median of counts, whole where it is, with the French decimal comma: "2,5"."""
+    return f"{value:g}".replace(".", ",")
+
+
+def rate_text(count: int, pulls: int) -> str:
+    """`count` per pull, to two decimals, with the French decimal comma: "0,41"."""
+    return f"{count / pulls:.2f}".replace(".", ",")
+
+
 def share(part: int | None, whole: int | None) -> int | None:
     """`part` as a whole percentage of `whole`, or None when either is missing."""
     if part is None or not whole:

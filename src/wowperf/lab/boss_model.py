@@ -10,11 +10,14 @@ from typing import NamedTuple
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.falls import LabKind
-from wowperf.lab.figures import Spread, clock, percent_text, spread
+from wowperf.lab.figures import Spread, clock, count_text, percent_text, rate_text, share, spread
 from wowperf.lab.night_model import (
+    KIND_ORDER,
     REPORT_URL,
+    KindCount,
     Tick,
     at_left,
+    kind_counts,
     ticks,
 )
 from wowperf.lab.reach import Outcome
@@ -574,6 +577,330 @@ def _wall(groups: Sequence[_NightPulls], openings: Sequence[OpeningFacts]) -> Wa
     )
 
 
+# --- What kills before the loss
+
+KILLER_PERCENT = 5
+"""A killing ability has a row of its own where it makes at least this share of one night's
+counted deaths; the rest fold into « autres » (design section 4.3)."""
+
+
+class KindPart(Frozen):
+    kind: LabKind
+    count: int
+    percent: int
+    tip_id: str
+
+
+class KindBar(Frozen):
+    """One night's counted deaths by kind, and the median of its pulls' counted deaths."""
+
+    night: Night
+    parts: tuple[KindPart, ...]
+    deaths: int
+    per_pull: Spread | None
+
+
+class KillerCell(Frozen):
+    """One killing ability on one night. `percent` is None on a night with no counted death;
+    `width` is its share against the largest share of the grid."""
+
+    count: int
+    percent: int | None
+    width: float
+    rate: str
+    tip_id: str | None
+    kinds: tuple[KindCount, ...]
+    first: int
+    fights: tuple[int, ...]
+
+
+class KillerLine(Frozen):
+    ability: str | None
+    is_fall: bool
+    is_rest: bool
+    cells: tuple[KillerCell, ...]
+
+
+class Killing(Frozen):
+    """What killed before each loss, night beside night (design section 4.3)."""
+
+    legend: tuple[KindCount, ...]
+    bars: tuple[KindBar, ...]
+    killers: tuple[KillerLine, ...]
+    killer_percent: int
+
+
+def _kind_bar(
+    index: int, group: _NightPulls, deaths: Sequence[CountedDeathFacts], reads_falls: bool
+) -> KindBar:
+    """The night's counted deaths as one bar of their kinds, each part its share."""
+    counts = kind_counts((death.kind for death in deaths), reads_falls)
+    return KindBar(
+        night=group.night,
+        parts=tuple(
+            KindPart(
+                kind=count.kind, count=count.count,
+                percent=round(100 * count.count / len(deaths)),
+                tip_id=f"tip-b{index}-{count.kind.value}",
+            )
+            for count in counts
+            if count.count
+        ),
+        deaths=len(deaths),
+        per_pull=spread([pull.deaths_before_loss for pull in group.pulls], count_text),
+    )
+
+
+_KillerKey = tuple[int, int]
+FALL_KEY: _KillerKey = (1, 0)
+UNNAMED_KEY: _KillerKey = (2, 0)
+
+
+def _killer_key(death: CountedDeathFacts) -> _KillerKey:
+    """A killing ability by id, which holds across reports. Falls and unnamed deaths each
+    have a row of their own, the falls before the unnamed, as on the night page."""
+    if death.kind is LabKind.FALL:
+        return FALL_KEY
+    if death.killing_ability_id is None:
+        return UNNAMED_KEY
+    return (0, death.killing_ability_id)
+
+
+def _killer_name(parts: Sequence[Sequence[CountedDeathFacts]]) -> str | None:
+    """The ability's name as the latest night that names it gives it."""
+    for part in reversed(parts):
+        for death in part:
+            if death.ability_name is not None:
+                return death.ability_name
+    return None
+
+
+def _killer_cell(
+    part: Sequence[CountedDeathFacts], total: int, pulls: int, largest: float, tip_id: str
+) -> KillerCell:
+    count = len(part)
+    return KillerCell(
+        count=count,
+        percent=share(count, total),
+        width=at_left(count / total, largest) if count else 0.0,
+        rate=rate_text(count, pulls),
+        tip_id=tip_id if count else None,
+        kinds=tuple(
+            KindCount(kind=kind, count=found)
+            for kind in KIND_ORDER
+            if (found := sum(1 for death in part if death.kind is kind))
+        ),
+        first=sum(1 for death in part if death.death_order == 1),
+        fights=tuple(sorted({death.fight_id for death in part})),
+    )
+
+
+def _killers(
+    groups: Sequence[_NightPulls], night_deaths: Sequence[Sequence[CountedDeathFacts]]
+) -> tuple[KillerLine, ...]:
+    """A row for each ability making at least `KILLER_PERCENT` of one night's counted
+    deaths, the latest night's largest first, then « autres » for the rest."""
+    totals = [len(deaths) for deaths in night_deaths]
+    keyed: dict[_KillerKey, list[list[CountedDeathFacts]]] = {}
+    for index, deaths in enumerate(night_deaths):
+        for death in deaths:
+            keyed.setdefault(_killer_key(death), [[] for _ in groups])[index].append(death)
+    kept = sorted(
+        (
+            key for key, parts in keyed.items()
+            if any(
+                part and 100 * len(part) >= KILLER_PERCENT * total
+                for part, total in zip(parts, totals, strict=True)
+            )
+        ),
+        key=lambda key: (
+            -len(keyed[key][-1]),
+            -sum(len(part) for part in keyed[key]),
+            _killer_name(keyed[key]) or "",
+            key,
+        ),
+    )
+    rows = [(_killer_name(keyed[key]), key == FALL_KEY, False, keyed[key]) for key in kept]
+    rest = [
+        [death for key, parts in keyed.items() if key not in kept for death in parts[index]]
+        for index in range(len(groups))
+    ]
+    if any(rest):
+        rows.append((None, False, True, rest))
+    largest = max(
+        (
+            len(part) / total
+            for *_, parts in rows
+            for part, total in zip(parts, totals, strict=True)
+            if total
+        ),
+        default=0.0,
+    )
+    return tuple(
+        KillerLine(
+            ability=ability,
+            is_fall=is_fall,
+            is_rest=is_rest,
+            cells=tuple(
+                _killer_cell(
+                    part, total, len(group.pulls), largest or 1.0, f"tip-k{line}-n{index}"
+                )
+                for index, (group, part, total) in enumerate(
+                    zip(groups, parts, totals, strict=True)
+                )
+            ),
+        )
+        for line, (ability, is_fall, is_rest, parts) in enumerate(rows)
+    )
+
+
+def _killing(
+    groups: Sequence[_NightPulls], deaths: Sequence[CountedDeathFacts], reads_falls: bool
+) -> Killing:
+    night_deaths = [
+        [death for death in deaths if death.report_code == group.night.report_code]
+        for group in groups
+    ]
+    return Killing(
+        legend=kind_counts((death.kind for death in deaths), reads_falls),
+        bars=tuple(
+            _kind_bar(index, group, found, reads_falls)
+            for index, (group, found) in enumerate(zip(groups, night_deaths, strict=True))
+        ),
+        killers=_killers(groups, night_deaths),
+        killer_percent=KILLER_PERCENT,
+    )
+
+
+# --- The players
+
+ROLE_ORDER: tuple[str | None, ...] = ("tank", "healer", "damage", None)
+"""The roles the lab stores (`Roles.role_of`), in the page's order; None is a player whose
+spec the log never gave."""
+
+
+class DeathLine(Frozen):
+    rank: int
+    fight_id: int
+    clock: str
+    ability: str | None
+    kind: LabKind
+    first: bool
+    ready: bool
+
+
+class PlayerNight(Frozen):
+    """One player on one night; `pulls` is None where they did not play it."""
+
+    pulls: int | None
+    per_pull: str | None
+    deaths: int
+    first: int
+    ready: int
+    tip_id: str | None
+    lines: tuple[DeathLine, ...]
+
+
+class PlayerLine(Frozen):
+    """`shares_name` where another player on the page has the same name on another server,
+    so the page names the server too."""
+
+    name: str
+    server: str | None
+    shares_name: bool
+    nights: tuple[PlayerNight, ...]
+
+
+class RoleGroup(Frozen):
+    role: str | None
+    players: tuple[PlayerLine, ...]
+
+
+def _player_night(
+    played: PlayerPullsFacts | None,
+    died: Sequence[CountedDeathFacts],
+    ranks: dict[tuple[str, int], int],
+    tip_id: str,
+) -> PlayerNight:
+    """`died` in the order the night lived them: by pull, then by death within it."""
+    if played is None:
+        return PlayerNight(
+            pulls=None, per_pull=None, deaths=0, first=0, ready=0, tip_id=None, lines=()
+        )
+    lines = tuple(
+        DeathLine(
+            rank=ranks[(death.report_code, death.fight_id)],
+            fight_id=death.fight_id,
+            clock=clock(death.at_ms),
+            ability=death.ability_name,
+            kind=death.kind,
+            first=death.death_order == 1,
+            ready=death.own_ready,
+        )
+        for death in sorted(
+            died, key=lambda death: (ranks[(death.report_code, death.fight_id)], death.death_order)
+        )
+    )
+    return PlayerNight(
+        pulls=played.pulls,
+        per_pull=rate_text(len(died), played.pulls),
+        deaths=len(died),
+        first=sum(1 for line in lines if line.first),
+        ready=sum(1 for line in lines if line.ready),
+        tip_id=tip_id if lines else None,
+        lines=lines,
+    )
+
+
+def _roles(
+    groups: Sequence[_NightPulls],
+    players: Sequence[PlayerPullsFacts],
+    deaths: Sequence[CountedDeathFacts],
+) -> tuple[RoleGroup, ...]:
+    """Every player by role, then by name. A player is a name and a server: one renamed or
+    moved is another player. The role is their latest night's known one."""
+    codes = [group.night.report_code for group in groups]
+    ranks = {
+        (pull.report_code, pull.fight_id): mark.rank
+        for group in groups
+        for pull, mark in zip(group.pulls, group.marks, strict=True)
+    }
+    keys = sorted(
+        {(p.name, p.server) for p in players if p.report_code in codes},
+        key=lambda key: (key[0], key[1] or ""),
+    )
+    by_role: dict[str | None, list[PlayerLine]] = {}
+    for index, (name, server) in enumerate(keys):
+        own = [p for p in players if (p.name, p.server) == (name, server)]
+        known = [p for p in own if p.role is not None and p.report_code in codes]
+        latest = max(known, key=lambda p: codes.index(p.report_code), default=None)
+        role = latest.role if latest is not None and latest.role in ROLE_ORDER else None
+        nights = tuple(
+            _player_night(
+                next((p for p in own if p.report_code == code), None),
+                [
+                    death for death in deaths
+                    if death.report_code == code and (death.name, death.server) == (name, server)
+                ],
+                ranks,
+                f"tip-j{index}-n{night_index}",
+            )
+            for night_index, code in enumerate(codes)
+        )
+        line = PlayerLine(
+            name=name,
+            server=server,
+            shares_name=[key[0] for key in keys].count(name) > 1,
+            nights=nights,
+        )
+        by_role.setdefault(role, []).append(line)
+    return tuple(
+        RoleGroup(role=role, players=tuple(by_role[role]))
+        for role in ROLE_ORDER
+        if role in by_role
+    )
+
+
 # --- The page
 
 
@@ -587,6 +914,9 @@ class BossPage(Frozen):
     kills: int
     call_deaths: int
     wall: Wall
+    killing: Killing
+    roles: tuple[RoleGroup, ...]
+    reads_falls: bool
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -602,4 +932,7 @@ def build_boss_page(rows: BossRows) -> BossPage:
         kills=sum(_count(group, Outcome.KILL) for group in groups),
         call_deaths=WIPE_CALL_DEATHS,
         wall=_wall(groups, rows.openings),
+        killing=_killing(groups, rows.deaths, rows.reads_falls),
+        roles=_roles(groups, rows.players, rows.deaths),
+        reads_falls=rows.reads_falls,
     )

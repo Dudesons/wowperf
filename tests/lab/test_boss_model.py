@@ -19,6 +19,7 @@ from wowperf.lab.boss_model import (
 )
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
+from wowperf.lab.night_model import KindCount
 from wowperf.lab.reach import Outcome
 
 NIGHT_14, NIGHT_16, NIGHT_17 = 1_797_276_600_000, 1_797_449_400_000, 1_797_535_800_000
@@ -442,3 +443,247 @@ def test_two_phase_names_exactly_a_quarter_of_the_axis_apart_share_a_line() -> N
 
     assert [rule.top for rule in apart.wall.rules] == [0, 0]
     assert [rule.top for rule in closer.wall.rules] == [0, RULE_PX]
+
+
+# --- What kills before the loss
+
+
+def test_each_night_has_one_bar_of_its_counted_deaths_by_kind() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 30_000, LabKind.ONE_SHOT),
+                died("a16", 1, "Stonewake", 2, 40_000),
+                died("a16", 3, "Emberkin", 1, 50_000),
+                died("a16", 3, "Bríala", 2, 60_000),
+            ),
+        )
+    )
+    sixteenth, seventeenth = page.killing.bars
+
+    assert [(p.kind, p.count, p.percent, p.tip_id) for p in sixteenth.parts] == [
+        (LabKind.ONE_SHOT, 1, 25, "tip-b0-one_shot"), (LabKind.BURST, 3, 75, "tip-b0-burst"),
+    ]
+    assert sixteenth.deaths == 4
+    # Each pull of the fixture counts four deaths before its loss, kill and reset included.
+    assert sixteenth.per_pull == Spread(median="4", low="4", high="4", count=3)
+    assert (seventeenth.parts, seventeenth.deaths) == ((), 0)
+
+
+def test_the_median_of_counted_deaths_per_pull_reads_with_a_decimal_comma() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, deaths_before_loss=2), pull("a", 2, deaths_before_loss=3)),
+        )
+    )
+
+    assert page.killing.bars[0].per_pull == Spread(median="2,5", low="2", high="3", count=2)
+
+
+def test_the_fall_is_a_kind_of_the_legend_only_on_a_boss_read_for_falls() -> None:
+    deaths = (died("a", 1, "Emberkin", 1, 30_000),)
+    plain = build_boss_page(boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths))
+    falls = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths, reads_falls=True)
+    )
+
+    assert LabKind.FALL not in [count.kind for count in plain.killing.legend]
+    assert KindCount(kind=LabKind.FALL, count=0) in falls.killing.legend
+
+
+def test_an_ability_keeps_its_row_from_five_percent_of_one_night_and_the_rest_fold() -> None:
+    """Twenty deaths on the 16th: one is five per cent, and keeps its row. Twenty-one on the
+    17th: one is less, and folds into « autres »."""
+    sixteenth = [died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(19)]
+    sixteenth.append(died("a16", 1, "Emberkin", 2, 50_000, killing_ability_id=901,
+                          ability_name="Acidic Expulsion"))
+    seventeenth = [died("b17", 4, "Emberkin", 1, 1_000 * n) for n in range(20)]
+    seventeenth.append(died("b17", 4, "Emberkin", 2, 50_000, killing_ability_id=902,
+                            ability_name="Tail Lash"))
+    page = build_boss_page(two_nights(deaths=(*sixteenth, *seventeenth)))
+
+    assert [(k.ability, k.is_rest) for k in page.killing.killers] == [
+        ("Venom Bolt", False), ("Acidic Expulsion", False), (None, True),
+    ]
+    rest = page.killing.killers[2]
+    assert [cell.count for cell in rest.cells] == [0, 1]
+    assert page.killing.killer_percent == 5
+
+
+def test_killers_run_by_the_latest_night_then_by_every_night_then_by_name() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                # Bolt: 3 on the 16th, then 1. Lash: none, then 2. Acid and Fang: 1, then 1
+                # each, and apart only by name.
+                *(died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(3)),
+                died("b17", 4, "Emberkin", 1, 1_000),
+                *(
+                    died("b17", 4, "Emberkin", 2, 2_000 + n, killing_ability_id=902,
+                         ability_name="Tail Lash")
+                    for n in range(2)
+                ),
+                died("b17", 4, "Emberkin", 3, 3_000, killing_ability_id=903, ability_name="Fang"),
+                died("b17", 4, "Emberkin", 3, 4_000, killing_ability_id=904, ability_name="Acid"),
+                died("a16", 1, "Emberkin", 2, 5_000, killing_ability_id=904, ability_name="Acid"),
+                died("a16", 1, "Emberkin", 3, 6_000, killing_ability_id=903, ability_name="Fang"),
+            )
+        )
+    )
+
+    assert [k.ability for k in page.killing.killers] == [
+        "Tail Lash", "Venom Bolt", "Acid", "Fang",
+    ]
+
+
+def test_a_killer_is_named_as_the_latest_night_names_it() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 1_000, ability_name="Venom Bolt (old)"),
+                died("b17", 4, "Emberkin", 1, 1_000),
+            )
+        )
+    )
+
+    assert [k.ability for k in page.killing.killers] == ["Venom Bolt"]
+
+
+def test_a_fall_and_an_unnamed_death_each_have_a_row_of_their_own() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("b17", 4, "Emberkin", 1, 1_000, LabKind.FALL, killing_ability_id=None,
+                     ability_name=None),
+                died("b17", 4, "Stonewake", 2, 2_000, LabKind.UNJUDGED, killing_ability_id=None,
+                     ability_name=None),
+            ),
+            reads_falls=True,
+        )
+    )
+
+    assert [(k.ability, k.is_fall, k.is_rest) for k in page.killing.killers] == [
+        (None, True, False), (None, False, False),
+    ]
+
+
+def test_a_killer_s_cell_states_its_share_its_rate_and_what_its_tooltip_lists() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 1_000, LabKind.ONE_SHOT),
+                died("a16", 3, "Emberkin", 2, 2_000),
+                died("a16", 3, "Stonewake", 3, 3_000, killing_ability_id=901,
+                     ability_name="Acid"),
+                died("a16", 3, "Bríala", 4, 4_000, killing_ability_id=901, ability_name="Acid"),
+            )
+        )
+    )
+
+    # Two deaths each, none on the 17th: apart by name.
+    acid, bolt = page.killing.killers
+    sixteenth, seventeenth = bolt.cells
+    assert (sixteenth.count, sixteenth.percent, sixteenth.rate) == (2, 50, "0,67")
+    assert sixteenth.width == 100.0
+    assert sixteenth.kinds == (
+        KindCount(kind=LabKind.ONE_SHOT, count=1), KindCount(kind=LabKind.BURST, count=1),
+    )
+    assert (sixteenth.first, sixteenth.fights, sixteenth.tip_id) == (1, (1, 3), "tip-k1-n0")
+    # The 17th counted no death: no share, an empty bar, and no tooltip.
+    assert (seventeenth.count, seventeenth.percent, seventeenth.width) == (0, None, 0.0)
+    assert (seventeenth.rate, seventeenth.tip_id) == ("0,00", None)
+    assert acid.cells[0].tip_id == "tip-k0-n0"
+
+
+def test_a_cell_s_bar_is_as_wide_as_its_share_of_the_largest_in_the_grid() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                *(died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(3)),
+                died("a16", 1, "Emberkin", 2, 9_000, killing_ability_id=901, ability_name="Acid"),
+                died("b17", 4, "Emberkin", 1, 1_000),
+                died("b17", 4, "Emberkin", 2, 2_000, killing_ability_id=901, ability_name="Acid"),
+            )
+        )
+    )
+
+    # Shares: Bolt 75 % then 50 %, Acid 25 % then 50 %; the largest is 75 %.
+    bolt, acid = page.killing.killers
+    assert [cell.width for cell in bolt.cells] == [100.0, 66.67]
+    assert [cell.width for cell in acid.cells] == [33.33, 66.67]
+
+
+# --- The players
+
+
+def players_rows(**changes: Any) -> BossRows:
+    values: dict[str, Any] = {
+        "players": (
+            played("a16", "Stonewake", 3, role="tank"),
+            played("b17", "Stonewake", 2, role="tank"),
+            played("a16", "Emberkin", 3, role="healer"),
+            played("b17", "Emberkin", 2, role="damage"),
+            played("b17", "Bríala", 2, role=None),
+            played("a16", "Кириллица", 3, role="healer"),
+            played("b17", "Кириллица", 1, role=None),
+            played("a16", "Emberkin", 1, server="Dalaran"),
+        ),
+        "deaths": (
+            died("a16", 3, "Emberkin", 2, 61_000, own_ready=True),
+            died("a16", 1, "Emberkin", 1, 30_000),
+            died("a16", 3, "Emberkin", 3, 62_000, LabKind.ATTRITION, ability_name=None,
+                 killing_ability_id=None),
+            died("b17", 4, "Stonewake", 1, 40_000),
+        ),
+    }
+    return two_nights(**{**values, **changes})
+
+
+def test_players_are_grouped_by_role_and_sorted_by_name_within_it() -> None:
+    page = build_boss_page(players_rows())
+
+    assert [(group.role, [(p.name, p.server) for p in group.players]) for group in page.roles] == [
+        ("tank", [("Stonewake", "Hyjal")]),
+        # A role the log gave on an earlier night stands where the latest gave none.
+        ("healer", [("Кириллица", "Hyjal")]),
+        ("damage", [("Emberkin", "Dalaran"), ("Emberkin", "Hyjal")]),
+        (None, [("Bríala", "Hyjal")]),
+    ]
+
+
+def test_a_name_two_servers_share_says_so_and_a_name_alone_does_not() -> None:
+    page = build_boss_page(players_rows())
+
+    assert [
+        (p.name, p.shares_name) for group in page.roles for p in group.players
+    ] == [
+        ("Stonewake", False), ("Кириллица", False), ("Emberkin", True), ("Emberkin", True),
+        ("Bríala", False),
+    ]
+
+
+def test_a_player_s_night_counts_their_pulls_deaths_first_deaths_and_ready_defensives() -> None:
+    page = build_boss_page(players_rows())
+    emberkin = page.roles[2].players[1]
+    sixteenth, seventeenth = emberkin.nights
+
+    assert (sixteenth.pulls, sixteenth.per_pull, sixteenth.deaths) == (3, "1,00", 3)
+    assert (sixteenth.first, sixteenth.ready, sixteenth.tip_id) == (1, 1, "tip-j2-n0")
+    assert [(line.rank, line.fight_id, line.clock) for line in sixteenth.lines] == [
+        (1, 1, "0:30"), (3, 3, "1:01"), (3, 3, "1:02"),
+    ]
+    assert [(line.first, line.ready) for line in sixteenth.lines] == [
+        (True, False), (False, True), (False, False),
+    ]
+    assert sixteenth.lines[2].ability is None
+    assert (seventeenth.pulls, seventeenth.per_pull, seventeenth.deaths) == (2, "0,00", 0)
+    assert (seventeenth.tip_id, seventeenth.lines) == (None, ())
+
+
+def test_a_night_a_player_did_not_play_states_nothing_for_them() -> None:
+    page = build_boss_page(players_rows())
+    other = page.roles[2].players[0]
+
+    assert other.nights[1].pulls is None
+    assert (other.nights[1].per_pull, other.nights[1].deaths) == (None, 0)
