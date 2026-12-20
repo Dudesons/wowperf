@@ -5,6 +5,8 @@ from typing import Any
 
 from tests.lab.rows import PHASES
 from wowperf.lab.boss_model import (
+    LANE_PX,
+    RULE_PX,
     BossRows,
     CountedDeathFacts,
     NightFacts,
@@ -392,3 +394,51 @@ def test_each_night_states_its_pulls_lost_in_each_phase_and_when() -> None:
     assert sixteenth.cells[0].moment == Spread(median="2:15", low="2:00", high="2:30", count=2)
     assert sixteenth.cells[1].moment is None
     assert [(cell.lost, cell.percent) for cell in seventeenth.cells] == [(0, 0), (1, 50)]
+
+
+def test_a_pull_lost_at_a_whole_second_is_down_at_that_second_and_not_before() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=4_000),
+                pull("a", 2, reach_ms=100_000),
+            ),
+        )
+    )
+
+    strips = page.wall.strips
+    assert [strips[second].lines[0].standing for second in (3, 4)] == [2, 1]
+
+
+def test_two_lost_pulls_exactly_one_gap_apart_share_a_lane_of_the_dot_strip() -> None:
+    """On a 300 s axis the gap is 3 600 ms: one ms closer, the second dot drops a lane."""
+    apart = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, reach_ms=3_000), pull("a", 2, reach_ms=6_600)),
+        )
+    )
+    closer = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, reach_ms=3_000), pull("a", 2, reach_ms=6_599)),
+        )
+    )
+
+    assert [dot.top for dot in apart.wall.dots[0].dots] == [0, 0]
+    assert [dot.top for dot in closer.wall.dots[0].dots] == [0, LANE_PX]
+
+
+def test_two_phase_names_exactly_a_quarter_of_the_axis_apart_share_a_line() -> None:
+    """On a 300 s axis a quarter is 75 000 ms: one ms closer, the second name takes the
+    next line."""
+    apart = build_boss_page(
+        two_nights(openings=(opening("b17", 5, 2, 100_000), opening("b17", 5, 3, 175_000)))
+    )
+    closer = build_boss_page(
+        two_nights(openings=(opening("b17", 5, 2, 100_000), opening("b17", 5, 3, 174_999)))
+    )
+
+    assert [rule.top for rule in apart.wall.rules] == [0, 0]
+    assert [rule.top for rule in closer.wall.rules] == [0, RULE_PX]
