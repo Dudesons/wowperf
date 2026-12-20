@@ -328,7 +328,7 @@ table says otherwise:
 | --- | --- | --- |
 | No corpus of other players' logs | yes | no: a local store that never leaves the machine, with a purge, by the repository owner's decision of 2026-12-19. RPGLogs §2c still binds both: one API client, never several credentials |
 | Page language | English | French |
-| Boss knowledge | none | in the component's own data files |
+| Boss knowledge | none | in the component's own data files, under `data/lab/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
 | The page's script | shows, hides and highlights; the page hides nothing before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
@@ -356,7 +356,7 @@ outside `src/wowperf/lab/` that may, to register its commands. DuckDB is importe
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store; offline, spends nothing |
-| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; the loss is the fourth death, or the wipe call when earlier on a boss whose suicide `data/lab/wipe_calls.toml` names; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
