@@ -515,3 +515,53 @@ is still open, and §11 holds it.
 - **The lane chart** of §6 draws one bar per add, so it ships with part 3b (plan decision 33).
 - **Phase names.** Where two reports name one phase differently, the rules and the phase table use
   the latest night's name, and each pull's tooltip keeps its own log's. The design did not say.
+
+## 13. Measured before part 3b
+
+Measured 2026-12-20, the five items of §5.5, on 17 December (`jMB8vZQWh7N6PyD1`). The API facts,
+with every figure, are in `.claude/skills/wcl-api/SKILL.md`, "What the damage-done stream sums to,
+and where the tables fall short". The probe spent 25.69 points.
+
+1. **Size on disk.** Fight 27's damage-done stream, 266.5 s, is 36.8 MB as the raw store writes
+   it, against 10.36 MB for all of that pull's other raw files, and 1.9 MB under gzip. Scaled by
+   pull time, a night is about 700 MB, or about 36 MB under gzip: 703 MB for 17 December, 634 MB
+   for 16 December, 712 MB for The Coiled Altar on 7 December. The raw store holds 180 to 260 MB a
+   night today. These night figures are extrapolated from one pull, not measured.
+2. **Which fields sum to Warcraft Logs' total.**
+   - A target's damage is `amount` plus `absorbed` over the rows without
+     `subtractsFromSupportedActor`. Shields count: the Blightscale Spawns take most of their damage
+     into them. Overkill stays inside `amount`.
+   - A row with `subtractsFromSupportedActor` is the Augmentation Evoker's share of a hit already
+     counted for the player it supported. Warcraft Logs moves it, per player, from the supported
+     player to the Evoker.
+   - The tables leave out the Blightscale Rawlings of Stage One, instances 1 to 15 on fight 27, and
+     the stream keeps them. So the stream is the reference for damage by target, and Warcraft Logs'
+     tables are not, on this boss.
+   - **§7 changes accordingly.** The end-to-end test checks the stream's sum against a
+     `targetID`-scoped table on the boss, which the tables count whole. A player's whole total
+     would fail on any pull with a Stage One Rawling.
+3. **The pet's owner.** The raw `Fights` payload carries no `type`, `gameID` or `petOwner`, so part
+   3b adds one request per report, `ACTORS_QUERY`, already in `queries.py`. On fight 27 every pet
+   that dealt damage, 47 of them, carries `petOwner`.
+4. **The `Boss` NPCs** are Ula'tek, Gore Rattle and Venomous Heart, as §5.5 expected.
+5. ***W* is 14 s.**
+   - It was measured from two of the three arrival sources, the add's casts and its hits on us,
+     over the 26 pulls of 17 December with a Rawling and the 27 with a Wretch.
+   - Within a wave, no gap between arrivals exceeds 9.35 s (fight 9). Between waves, none is under
+     18.62 s (fight 18). No gap falls between 10 and 15 s, and 14 s sits in the middle of the
+     hollow.
+   - On fight 27 the third source, our hits on the add, moved one arrival 7.1 s earlier and showed
+     no instance the other two missed. The two sources missed none of the adds we hit, and they
+     saw three instances that no one hit.
+   - **The Rawling waves at 14 s** arrive at about 40 s (up to 8 a pull), 134 s (4 to 8), 190 s
+     (5 or 6), 227 to 235 s (3 to 15) and, on fights 18 and 21 only, 260 to 266 s (3). The two
+     Wretches arrive 60 to 90 s apart, so each is a wave of its own.
+   - **The hand analysis's "second wave of 15" is wave 4 under this rule**, the second wave of Stage
+     Two: it holds up to 15 Rawlings, 15 on fight 18 and 14 on fights 12, 21 and 22. The §5.3
+     check against the hand count reads wave 4.
+   - The live run re-measures the hollow with all three sources.
+
+**Cost of part 3b, extrapolated.** The stream costs about one point per 10,000 rows. Scaled by pull
+time, 17 December holds about 1.85 million rows, or about 190 points. With one enemy-deaths request
+per pull and one actors request per report, re-provisioning a night costs about 220 points,
+against the 300 of §9.
