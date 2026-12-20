@@ -1,6 +1,7 @@
 # ABOUTME: The raid lab's boss knowledge of the wipe call: how the raid kills itself, per boss.
 # ABOUTME: Read from data/lab/wipe_calls.toml; an entry the lab cannot apply refuses the load.
 
+import math
 import tomllib
 from datetime import date
 from enum import StrEnum
@@ -102,7 +103,12 @@ def _rule(path: Path, number: int, entry: dict[str, Any]) -> WipeCallRule:
     if not isinstance(suicide, str) or suicide not in known:
         raise WipeCallsError(f"{where}: suicide {suicide!r} is not one of: {', '.join(known)}")
     lead = entry["lead_seconds"]
-    if not isinstance(lead, int | float) or isinstance(lead, bool) or lead <= 0:
+    if (
+        not isinstance(lead, int | float)
+        or isinstance(lead, bool)
+        or not math.isfinite(lead)
+        or round(lead * 1000) <= 0
+    ):
         raise WipeCallsError(
             f"{where}: lead_seconds must be a positive number of seconds, not {lead!r}"
         )

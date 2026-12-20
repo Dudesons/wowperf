@@ -76,6 +76,12 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
         (entry(lead_seconds="-3"), "lead_seconds must be a positive number of seconds, not -3"),
         (entry(lead_seconds='"15"'), "lead_seconds must be a positive number of seconds, not '15'"),
         (entry(lead_seconds="true"), "lead_seconds must be a positive number of seconds, not True"),
+        (entry(lead_seconds="inf"), "lead_seconds must be a positive number of seconds, not inf"),
+        (entry(lead_seconds="nan"), "lead_seconds must be a positive number of seconds, not nan"),
+        (
+            entry(lead_seconds="0.0004"),
+            "lead_seconds must be a positive number of seconds, not 0.0004",
+        ),
         (entry(encounter_id='"3429"'), "encounter_id must be a whole number"),
         (entry(verified='"yesterday"'), 'verified must be a date written "YYYY-MM-DD"'),
         (entry() + entry(lead_seconds="10"), "entry 2 (encounter 3429) repeats encounter 3429"),
@@ -84,7 +90,8 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
     ],
     ids=[
         "unknown suicide", "no encounter_id", "no suicide", "no lead_seconds", "no verified",
-        "zero lead", "negative lead", "lead as text", "lead as a boolean", "encounter as text",
+        "zero lead", "negative lead", "lead as text", "lead as a boolean", "infinite lead",
+        "lead not a number", "lead under half a millisecond", "encounter as text",
         "verified not a date", "one boss twice", "boss not tables", "not TOML",
     ],
 )
