@@ -450,6 +450,33 @@ has been read. The death kinds already have one, from the spike on 2026-12-17's 
 385, attrition 104, one-shot 29, scripted 1. That run counted every death, including those after
 the call, so slice 2 re-reads it with the cut of §5.2.
 
+> **Amended 2026-12-20, after slice 2's live runs** (`docs/plans/2026-12-20-raid-lab-first-page-plan.md`,
+> Task 10). The counts below come from the lab's `death_kinds` table, read by SQL. "Counted" means
+> up to each pull's loss, and "every" means every roster death.
+>
+> | Night | Scripted | One-shot | Burst | Attrition | Unjudged |
+> |---|---|---|---|---|---|
+> | 17 December, Ula'tek, 27 pulls: counted | 0 | 9 | 87 | 12 | 0 |
+> | 17 December: every | 1 | 29 | 369 | 120 | 0 |
+> | 7 December, The Coiled Altar, 25 pulls: counted | 12 | 21 | 27 | 4 | 36 |
+> | 7 December: every | 31 | 124 | 80 | 26 | 209 |
+>
+> **The 17 December night.**
+> - The counted row is the plan's own table under "Decisions" item 1.
+> - Every death taken together, burst and attrition differ from the spike's by 16 deaths, with the
+>   same total of 519. The plan's deviation 2 explains this: the window now ends at the death, not
+>   50 ms after it.
+> - Its one scripted death came after the loss, so the page does not count it.
+>
+> **The 7 December night.**
+> - Scripted is reached before the loss.
+> - Its 36 counted unjudged deaths are the open question of §14.
+>
+> **Defensive states.** Every state was reached at counted deaths on both nights:
+> - the player's own defensives: ready, cooldown, pressed, held, faded, unjudged and unseen;
+> - externals: ready, cooldown, pressed, unjudged and unseen;
+> - survival consumables: ready, cooldown and pressed.
+
 ### 9.3 Boundary tests
 
 - The core never imports `lab`.
@@ -529,6 +556,15 @@ night has exercised it. Each one delivers something usable.
 | 6 | **Follow loop.** `--follow` during a night. | One live night followed to the end. |
 | 7 | **Purge.** `lab purge`. | Other guilds' data removed by boss or date. |
 
+> **Amended 2026-12-20.** Slice 2 shipped as `wowperf lab night`. What it changed from row 2 is listed
+> under "Decisions and deviations" in `docs/plans/2026-12-20-raid-lab-first-page-plan.md`:
+> - one page per boss;
+> - two of §8.2's four hover kinds;
+> - no ability icons;
+> - an unnamed killing blow reads unjudged.
+>
+> Its live runs are recorded in §9.2.
+
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and
 may swap places with slice 4. The follow loop comes after the next-day use, which already covers how
@@ -561,7 +597,24 @@ Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
 ## 14. Open
 
 - **The component's name.** `lab` is provisional.
-- **The death-kind thresholds**: one hit of 80 % of a life, 70 % in the last three seconds. They
-  reproduce the 2026-12-17 extraction, which is what the spike checked, but they were never argued
-  as the right lines. Slice 2's plan states why they stand or changes them, before the live run.
+- **The death-kind thresholds.**
+
+  > **Amended 2026-12-20.**
+  >
+  > **The lines stand:** one hit of 80 % of a life, and 70 % in the last three seconds.
+  > - The reasons are in "Decisions" item 1 of `docs/plans/2026-12-20-raid-lab-first-page-plan.md`,
+  >   with the 2026-12-20 measurements.
+  > - The one-hit line sits in a sparse tail: moving it ten points either way moved 3 to 5 of
+  >   17 December's 108 counted deaths.
+  > - The window line sits where burst is the common case.
+  > - Both nights' live distributions are in §9.2.
+  >
+  > **One question stays open: the unnamed killing blow.**
+  > - On 7 December, 35 of the 36 counted unjudged deaths, and 203 of the night's 209, carry no killer
+  >   and no killing ability on the death event.
+  > - Their last hit lands one to two seconds earlier and carries no overkill.
+  > - They fall in every role, and on pulls 20 to 25 they recur three to three and a half minutes in.
+  > - The December hand analysis read such a death as scripted. The plan's deviation 1 reads it as
+  >   unjudged, because nothing in the log proves an execution.
+  > - Whether it should be scripted, a kind of its own, or stay unjudged is the owner's call.
 - **The reserve's default** of 20 % of the hour is the owner's to change.
