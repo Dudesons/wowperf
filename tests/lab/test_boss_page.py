@@ -3,11 +3,16 @@
 
 import re
 import tempfile
+from html import unescape
 from pathlib import Path
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.rows import death, fight, player, put, reach
+from tests.lab.rows import actor, dealt, death, fight, life, player, put, reach
 from tests.lab.test_boss_model import (
+    DEALT,
+    LIVES,
+    SPENT,
+    TARGETS,
     boss_rows,
     died,
     night,
@@ -27,9 +32,14 @@ from wowperf.lab.store import connect
 def rich_rows() -> BossRows:
     """Two nights reaching every branch the page words: a phase rule, a reset, a kill, a
     pull with no phase and one in a phase the boss's list ignores, an unnamed death, a
-    killer under the line, a shared name and a player with no role."""
+    killer under the line, a shared name, a player with no role, two add types, a wave a
+    night never saw before its losses, an add after a loss, and damage in two phases."""
     base = players_rows()
     return base.model_copy(update={
+        "adds": LIVES,
+        "phase_time": SPENT,
+        "targets": TARGETS,
+        "player_damage": DEALT,
         "pulls": (
             *base.pulls,
             pull("a16", 6, reach_ms=40_000, phase_id=None),
@@ -80,6 +90,17 @@ def single_guild_html() -> str:
             put(con, "pull_reach", reach(1, "lost", 30_000), reach(2, "lost", 20_000))
             put(con, "players", player(1, 11, "Emberkin"), player(2, 11, "Кириллица"))
             put(con, "death_kinds", death(1, 11, 1, 30_000), death(2, 11, 1, 20_000))
+            # Each side's add and its player's hit on it; the other guild's add is a Wretch.
+            for fight_id, add, name, kind in (
+                (1, 701, "Emberkin", "Blightscale Rawling"),
+                (2, 702, "Кириллица", "Blightscale Wretch"),
+            ):
+                put(
+                    con, "actors",
+                    actor(fight_id, add, kind), actor(fight_id, 11, name, "Player"),
+                )
+                put(con, "add_lives", life(fight_id, add, 0, 10_000, None))
+                put(con, "damage_done", dealt(fight_id, 0, 15_000, 11, add, 1_000))
             rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
         finally:
             con.close()
@@ -177,6 +198,9 @@ def test_a_boss_with_nothing_lost_or_killed_still_renders() -> None:
     assert "Aucun pull perdu ni gagné : rien à tracer." in html
     assert "Aucun pull perdu." in html
     assert "Aucune mort comptée." in html
+    assert "Aucun add arrivé avant la perte." in html
+    assert "Aucune phase où un pull a passé 10 secondes." in html
+    assert "Aucun dégât sur un add." in html
 
 
 def test_a_name_from_another_guild_never_reaches_the_page() -> None:
@@ -184,6 +208,8 @@ def test_a_name_from_another_guild_never_reaches_the_page() -> None:
 
     assert "Emberkin" in html
     assert "Кириллица" not in html
+    assert "Blightscale Rawling" in html
+    assert "Blightscale Wretch" not in html
 
 
 def test_a_fall_has_its_own_row_and_the_note_says_what_it_is() -> None:
@@ -209,6 +235,14 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "wowperf lab boss" in text
     assert "Meilleur pull perdu." in text
     assert "dont la perte vient le plus tard" in text
+    assert "une arrivée plus de 14 secondes après la précédente ouvre la vague suivante" in text
+    assert "en médiane sur les pulls qui y ont passé au moins 10 secondes" in text
+    assert "comme Warcraft Logs les attribue" in text
+    assert "un add que le journal ne montre qu'à sa mort n'est pas compté" in text
+    assert "Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus." in text
+    assert "le surplus du coup fatal compris" in text
+    assert "Les autres guildes, et où chacun se tenait." in text
+    assert "partie suivante" not in text
 
 
 def test_the_figures_line_names_the_total_per_pull_rate_beside_the_median() -> None:
@@ -255,3 +289,116 @@ def test_no_wall_row_ends_in_an_unclassed_empty_cell() -> None:
     # would wrap onto a row of its own.
     for html in every_page():
         assert "<span></span></div>" not in html
+
+
+def test_the_sections_run_in_the_design_s_order() -> None:
+    sections = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page_html())
+
+    assert sections == ["soirees", "mur", "tueurs", "joueurs", "adds", "degats", "methode"]
+
+
+def flat(html: str) -> str:
+    """The visible text with its entities read and its spaces collapsed, as a reader sees it
+    across the tags."""
+    return " ".join(unescape(visible_text(html)).split())
+
+
+def tip_text(html: str, tip_id: str) -> str:
+    tip = re.search(rf'<div class="tipc" id="{tip_id}"[^>]*>(.*?)</div>', html, flags=re.S)
+    assert tip is not None, tip_id
+    return flat(tip.group(1))
+
+
+def test_each_add_type_states_its_waves_night_beside_night() -> None:
+    html = page_html()
+    text = flat(html)
+
+    # The heading's counts span every night, and says so.
+    assert (
+        "Blightscale Rawling · 7 arrivés avant la perte sur toutes les soirées dérivé "
+        "et 1 après elle"
+    ) in text
+    assert "Blightscale Wretch · 1 arrivé avant la perte sur toutes les soirées dérivé" in text
+    # The life is that of the killed alone, and the header says so.
+    assert '<th class="num">Vie des tués <span class="badge">dérivé</span></th>' in html
+    # The 16th's first wave: per pull, killed before the loss, arrival, life.
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-w0-1-n0">2,5</td>'
+        '<td class="num" data-tip="tip-w0-1-n0">80 %</td>'
+        '<td class="num" data-tip="tip-w0-1-n0">0:41</td>'
+        '<td class="num" data-tip="tip-w0-1-n0">0:15</td>'
+    ) in html
+    # The 16th holds four pulls here: pull 6 saw no add.
+    assert tip_text(html, "tip-w0-1-n0") == (
+        "Blightscale Rawling · vague 1 · 16/12 Arrivée sur 2 pulls sur 4 ; par pull : "
+        "médiane 2,5, de 2 à 3 5 arrivés avant la perte, dont 80 % tués avant elle "
+        "Arrivée : médiane 0:41, de 0:40 à 0:43 Vie des tués : médiane 0:15, de 0:07 à 0:27"
+    )
+
+
+def test_the_lane_chart_is_closed_until_opened_and_draws_every_add() -> None:
+    html = page_html()
+    summaries = re.findall(r"<summary>(.*?)</summary>", html, flags=re.S)
+
+    assert "<details open" not in html
+    assert html.count('<span class="ab ') == 9
+    # Two lane charts, and one table of players' shares.
+    assert len(summaries) == 3
+    assert all('class="badge"' in summary for summary in summaries)
+    # A bar's own figures reach the pointer alone, and the note says so.
+    assert "Le détail d'une barre se lit au pointeur." in flat(html)
+
+
+def test_a_bar_s_tooltip_says_when_its_add_arrived_and_died_or_that_none_was_logged() -> None:
+    html = page_html()
+
+    assert tip_text(html, "tip-a0-n0-p1-0") == (
+        "Blightscale Rawling · vague 1 16/12 · pull 1 · combat 1 "
+        "Arrivée à 0:40, mort à 0:52 ; vie 0:12"
+    )
+    assert tip_text(html, "tip-a0-n0-p1-2") == (
+        "Blightscale Rawling · vague 2 16/12 · pull 1 · combat 1 "
+        "Arrivée à 2:14, aucune mort au journal jusqu'à la fin du pull, 5:00 ; vue 2:46 "
+        "jusqu'à la fin Arrivé après la perte"
+    )
+
+
+def test_the_raid_s_damage_is_a_rate_per_phase_with_the_bosses_first() -> None:
+    html = page_html()
+    text = flat(html)
+    stage_one = text[text.index("Le raid en Stage One"):text.index("Le raid en Stage Two")]
+
+    assert "dégâts par seconde passée dans la phase" in stage_one
+    assert stage_one.index("Ula'tek (boss)") < stage_one.index("Blightscale Rawling")
+    assert '<td class="num" tabindex="0" data-tip="tip-d0-0-n0">100,0 k</td>' in html
+    assert tip_text(html, "tip-d0-1-n0") == (
+        "Blightscale Rawling · Stage One · 16/12 médiane 10,0 k, de 0 à 20,0 k par seconde, "
+        "sur 3 pulls d'au moins 10 secondes dans la phase"
+    )
+
+
+def test_each_player_s_share_of_an_add_type_reads_phase_by_phase_and_night_by_night() -> None:
+    html = page_html()
+    card = re.search(r'<div class="card scroll" id="parts">(.*?)</section>', html, flags=re.S)
+
+    assert card is not None
+    cells = re.findall(r'<td class="num">(.*?)</td>', card.group(1))
+    # The tank, the healer, the two damage dealers named Emberkin, the player with no role;
+    # Stage One on the 16th and on the 17th, then Stage Two on each.
+    assert [cells[index:index + 4] for index in range(0, len(cells), 4)] == [
+        ["75 %", "—", "—", "—"],
+        ["—", "—", "—", "—"],
+        ["—", "—", "—", "—"],
+        ["40 %", "10 %", "0 %", "—"],
+        ["—", "—", "—", "—"],
+    ]
+
+
+def test_a_phase_timed_with_no_hit_on_an_enemy_says_so_rather_than_draw_an_empty_table() -> None:
+    rows = rich_rows().model_copy(
+        update={"targets": tuple(target for target in TARGETS if target.phase_id == 1)}
+    )
+    html = render_boss_page(build_boss_page(rows))
+
+    assert "Aucun coup porté à un PNJ dans cette phase." in html
+    assert "<tbody>\n</tbody>" not in html
