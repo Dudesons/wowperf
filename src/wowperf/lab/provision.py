@@ -13,15 +13,18 @@ from wowperf.adapters.wcl.client import (
     RateLimitExceeded,
     WclClient,
 )
-from wowperf.adapters.wcl.ingest import boss_fights, select_raid_fight
+from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
+    ACTORS_QUERY,
     AURA_TABLE_QUERY,
     CASTS_QUERY,
+    DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
+    ENEMY_DEATHS_QUERY,
     FIGHTS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
@@ -74,12 +77,14 @@ class PullStreams(NamedTuple):
 
     `events` holds, for each query the lab keeps rows of, every event it
     answered, in the order its pages and windows were asked for. `auras` holds
-    each player's aura table, by actor id.
+    each player's aura table, by actor id. `actors` is the report's actor list,
+    the same for every pull of it.
     """
 
     loaded: LoadedEncounter
     events: dict[str, list[dict[str, Any]]]
     auras: dict[int, dict[str, Any]]
+    actors: list[dict[str, Any]]
 
 
 # The streams the lab keeps rows of that are read over the pull's whole window.
@@ -91,7 +96,21 @@ WINDOW_QUERIES = (
     INTERRUPTS_QUERY,
     RESURRECTS_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
+    DAMAGE_DONE_QUERY,
+    ENEMY_DEATHS_QUERY,
 )
+
+
+def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
+    """Every actor of the report, typed: players, pets with their owner, NPCs with their
+    game id. The fight list carries none of the three (wcl-api skill, "What the damage-done
+    stream sums to"), so the adds and the pets are read here."""
+    payload = source(ACTORS_QUERY, {"code": report_code})
+    report = (payload.get("reportData") or {}).get("report") or {}
+    actors = (report.get("masterData") or {}).get("actors")
+    if not isinstance(actors, list):
+        raise IngestError(f"Report {report_code}'s actor list came back without its actors")
+    return actors
 
 
 def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
@@ -107,6 +126,7 @@ def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
     loaded = assemble_encounter(source, report_code, fight_id)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
     window = event_variables(report_code, fight)
+    actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
     events[HEALING_QUERY] = [
         event
@@ -120,7 +140,7 @@ def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
         )
         for player in loaded.encounter.players
     }
-    return PullStreams(loaded, events, auras)
+    return PullStreams(loaded, events, auras, actors)
 
 
 def _seconds_to_reset(reading: RateLimit | None) -> float:
@@ -168,8 +188,9 @@ def provision_report(
 ) -> ProvisionOutcome:
     """Fetch every boss pull of a report, or the named ones, into the raw store.
 
-    The fight list and the ability names are read afresh on every run, so a
-    pull logged since the last one is found; every other stream already on disk
+    The fight list, the ability names and the actors are read afresh on every
+    run, so a pull logged since the last one is found with its adds; every other
+    stream already on disk
     is replayed rather than fetched. A pull is committed whole once it has
     arrived. A pull the API refuses, after the client's own waits, waits for the
     reset and is asked for once more, fetching only what had not yet arrived;
@@ -180,7 +201,7 @@ def provision_report(
     """
     fetch = _fetching(client)
     fetched = 0
-    for query in (FIGHTS_QUERY, ABILITIES_QUERY):
+    for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
         variables = {"code": report_code}
         fetched_at = now().isoformat(timespec="seconds")
         store.replace(side, RawEntry(query, variables, fetch(query, variables), fetched_at))

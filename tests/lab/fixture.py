@@ -1,5 +1,5 @@
 # ABOUTME: The raid report the lab provisions offline: the core's raid fixture, lab streams added.
-# ABOUTME: Casts and hits carry positions and each player has an aura table, as the live API has.
+# ABOUTME: Casts and hits carry positions, each player has an aura table, hits dealt name adds.
 
 import json
 from collections.abc import Sequence
@@ -76,6 +76,58 @@ RESURRECT_ROWS: list[dict[str, Any]] = [
     {"type": "resurrect", "abilityGameID": 1_200, "sourceID": 12, "targetID": 11,
      "timestamp": 6_000}
 ]
+
+# The report's actors as `ACTORS_QUERY` reads them: the two players, a pet of the first,
+# an add type, the boss, and the log's Environment, which is no creature. The Environment's
+# row is as 17 December's actors carry it, and so is Ula'tek's boss actor, both measured
+# 2026-12-20; the other game ids are the fixture's own.
+ACTOR_ROWS: list[dict[str, Any]] = [
+    {"id": 11, "name": "Emberkin", "type": "Player", "subType": "Mage"},
+    {"id": 12, "name": "Stonewake", "type": "Player", "subType": "Warrior"},
+    {"id": 13, "gameID": 900_013, "name": "Imp", "type": "Pet", "subType": "Pet",
+     "petOwner": 11},
+    {"id": 701, "gameID": 900_001, "name": "Blightscale Rawling", "type": "NPC",
+     "subType": "NPC"},
+    {"id": 702, "gameID": 257_758, "name": "Ula'tek", "type": "NPC", "subType": "Boss"},
+    {"id": -1, "gameID": 0, "name": "Environment", "type": "NPC", "subType": "NPC"},
+]
+
+
+def _damage_done_rows(start: int) -> list[dict[str, Any]]:
+    """Our hits in a pull, placed from its start so that every pull holds them: the first
+    player's hit on the add's third copy, their pet's on its first, both players' hits on
+    the boss, a support row the second player carries for the first, a hit on a friendly
+    player, and a hit on a fourth copy 250 s in."""
+    return [
+        {"type": "damage", "sourceID": 11, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 900, "amount": 1_000, "absorbed": 200, "hitType": 1,
+         "isAoE": False, "timestamp": start + 2_500},
+        {"type": "damage", "sourceID": 13, "sourceInstance": 1, "targetID": 701,
+         "abilityGameID": 901, "amount": 400, "hitType": 1, "isAoE": False,
+         "timestamp": start + 1_800},
+        {"type": "damage", "sourceID": 12, "targetID": 702, "abilityGameID": 902,
+         "amount": 5_000, "unmitigatedAmount": 6_000, "mitigated": 1_000, "overkill": 0,
+         "hitType": 2, "tick": True, "isAoE": True, "timestamp": start + 2_000},
+        {"type": "damage", "sourceID": 11, "targetID": 702, "abilityGameID": 900,
+         "amount": 2_000, "hitType": 1, "isAoE": False, "timestamp": start + 2_050},
+        {"type": "damage", "sourceID": 12, "targetID": 702, "abilityGameID": 903,
+         "amount": 300, "hitType": 1, "isAoE": False, "supportID": 11,
+         "subtractsFromSupportedActor": True, "timestamp": start + 2_100},
+        {"type": "damage", "sourceID": 11, "targetID": 12, "abilityGameID": 900,
+         "amount": 50, "hitType": 1, "isAoE": False, "timestamp": start + 2_200},
+        {"type": "damage", "sourceID": 11, "targetID": 701, "targetInstance": 3,
+         "abilityGameID": 900, "amount": 700, "hitType": 1, "isAoE": False,
+         "timestamp": start + 250_000},
+    ]
+
+
+def _enemy_death_rows(start: int) -> list[dict[str, Any]]:
+    """The add's third copy dies 2.8 s into the pull."""
+    return [
+        {"type": "death", "sourceID": -1, "targetID": 701, "targetInstance": 2,
+         "killerID": 11, "killingAbilityGameID": 900, "abilityGameID": 0,
+         "timestamp": start + 2_800},
+    ]
 
 
 # Ula'tek's phases as the report lists them, and fight 30's transitions. The wipe goes back
@@ -169,6 +221,12 @@ class LabApi:
             return raid_events(RESURRECT_ROWS)
         if name == "DamageTakenPositions":
             return raid_events(HIT_ROWS)
+        if name == "Actors":
+            return {"reportData": {"report": {"masterData": {"actors": ACTOR_ROWS}}}}
+        if name == "DamageDone":
+            return raid_events(_damage_done_rows(int(variables["startTime"])))
+        if name == "EnemyDeaths":
+            return raid_events(_enemy_death_rows(int(variables["startTime"])))
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
         return raid_payload(name, variables)
