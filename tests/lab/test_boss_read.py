@@ -153,14 +153,16 @@ def test_the_adds_and_the_damage_are_read_over_every_report_of_ours_at_one_diffi
     con: Connection,
 ) -> None:
     two_reports(con)
+    put(con, "fights", fight(5, encounter_id=3421, boss_name="Twin Fangs"))
     put(
         con, "pull_reach",
         reach(1, "lost", 100_000), reach(2, "reset", 240_000),
         reach(3, "lost", 63_000, report_code=OTHER), reach(4, "lost", 50_000),
+        reach(5, "lost", 70_000),
     )
     for fight_id, code, name in (
         (1, CODE, "Emberkin"), (2, CODE, "Emberkin"), (3, OTHER, "Emberkin"),
-        (4, CODE, "Кириллица"),
+        (4, CODE, "Кириллица"), (5, CODE, "Emberkin"),
     ):
         put(
             con, "actors",
@@ -173,7 +175,7 @@ def test_the_adds_and_the_damage_are_read_over_every_report_of_ours_at_one_diffi
 
     rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
 
-    # Fight 1 is Heroic, and fight 4 another guild's: neither is read.
+    # Fight 1 is Heroic, fight 4 another guild's and fight 5 another boss's: none is read.
     assert sorted((a.report_code, a.fight_id, a.name, a.state_at_loss) for a in rows.adds) == [
         (CODE, 2, "Blightscale Rawling", AddState.ALIVE),
         (OTHER, 3, "Blightscale Rawling", AddState.ALIVE),
