@@ -107,7 +107,8 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         # Each boss actor we hit, and what the stream says it took: `amount` plus `absorbed`
         # over the rows that are not a second attribution.
         bosses = con.execute(
-            "SELECT d.target_id, sum(coalesce(d.amount, 0) + coalesce(d.absorbed, 0)) "
+            "SELECT d.target_id, any_value(a.name), "
+            "sum(coalesce(d.amount, 0) + coalesce(d.absorbed, 0)) "
             "FROM damage_done d JOIN actors a ON a.report_code = d.report_code "
             "AND a.fight_id = d.fight_id AND a.actor_id = d.target_id "
             "WHERE a.sub_type = 'Boss' AND d.subtracts IS NOT TRUE GROUP BY d.target_id"
@@ -183,8 +184,12 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     }
     client = build_client()
     assert bosses
-    for target_id, streamed in bosses:
-        assert streamed == table_total(client, window, int(target_id)), target_id
+    # Exact on purpose: the measurement matched to the unit (design section 13, wcl-api skill,
+    # "What the damage-done stream sums to, and where the tables fall short"), so a drift of
+    # one is a defect, not rounding.
+    for target_id, name, streamed in bosses:
+        table = table_total(client, window, int(target_id))
+        assert streamed == table, f"{name} ({target_id}): stream {streamed}, table {table}"
     assert enemy_deaths[0][0] > 0
     assert pets[0][0] > 0
     # Every add arrives within its pull, and every one killed dies after it arrived.
