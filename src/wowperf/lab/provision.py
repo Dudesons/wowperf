@@ -190,9 +190,8 @@ def provision_report(
 
     The fight list, the ability names and the actors are read afresh on every
     run, so a pull logged since the last one is found with its adds; every other
-    stream already on disk
-    is replayed rather than fetched. A pull is committed whole once it has
-    arrived. A pull the API refuses, after the client's own waits, waits for the
+    stream already on disk is replayed rather than fetched. A pull is committed
+    whole once it has arrived. A pull the API refuses, after the client's own waits, waits for the
     reset and is asked for once more, fetching only what had not yet arrived;
     refused again, the run stops, and every pull committed before it stays on
     disk. A pull that stops partway, refused or failing any other way, has what

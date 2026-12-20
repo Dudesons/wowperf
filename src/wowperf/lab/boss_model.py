@@ -1,5 +1,5 @@
 # ABOUTME: The boss page's view model, and the pure builder that fills it from the lab's rows.
-# ABOUTME: Our nights at one boss side by side: where pulls are lost, what kills, each player.
+# ABOUTME: Our nights at one boss side by side: the wall, what kills, adds, damage, players.
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -1337,8 +1337,9 @@ def _raid(
 ) -> tuple[PhaseTargets, ...]:
     """Per phase, each target we hit in it: the parts of the boss first, every target that
     is no add type the judge found, then by the damage it took over every night, then by
-    name. Every NPC we hit before the loss was sighted, so a target outside `add_types` is
-    a `Boss` actor or an NPC bearing a boss's name."""
+    name. A target whose type is not among `add_types` is a part of the boss: a `Boss`
+    actor, an NPC bearing a boss's name, or an NPC the add rule dropped for a non-positive
+    id or game id."""
     dealt = {(t.report_code, t.fight_id, t.phase_id, t.game_id): t.damage for t in targets}
     tables = []
     for phase_index, phase in enumerate(phases):

@@ -15,7 +15,7 @@
 <div>
 <p class="sub">{{ kit.difficulty(page.difficulty) }} · {{ page.nights|length }} soirée{{ "s" if page.nights|length > 1 else "" }}</p>
 <h1>{{ page.boss }}</h1>
-<p class="lede">Nos soirées sur ce boss, côte à côte : où les pulls sont perdus et dans quelle phase, ce qui tue avant la perte, et chaque joueur.</p>
+<p class="lede">Nos soirées sur ce boss, côte à côte : où les pulls sont perdus et dans quelle phase, ce qui tue avant la perte, les adds, les dégâts par cible et par phase, et chaque joueur.</p>
 </div>
 <div class="figs">
 {{ kit.figure(page.nights|length, "soirées" if page.nights|length > 1 else "soirée", "measured") }}
