@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import ability, death, fight, player, put, state
+from tests.lab.rows import ability, death, fight, player, put, reach, state, window
 from wowperf.lab.store import Connection, connect
 from wowperf.lab.views import VIEWS
 
@@ -210,3 +210,118 @@ def test_an_external_is_pooled_per_owner_not_folded_across_teammates(con: Connec
     ).fetchall()
 
     assert rows == [(12, 1, 1, 0), (13, 1, 0, 1)]
+
+
+def test_a_lost_pull_carries_its_reach_its_phase_and_the_death_it_was_lost_at(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1, last_phase=2, report_start_ms=86_400_000))
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000), death(1, 12, 2, 41_000), death(1, 13, 3, 52_000),
+        death(1, 14, 4, 63_000, is_loss=True, kind="one_shot", loss_reason="fourth_death"),
+    )
+    put(con, "pull_reach", reach(1, "lost", 63_000, 1, since_phase_ms=63_000))
+
+    rows = con.execute(
+        "SELECT fight_id, side, encounter_id, difficulty, boss_name, kill, deaths_before_loss, "
+        "loss_reason, report_start_ms, last_phase, outcome, reach_ms, phase_id, phase_name, "
+        "since_phase_ms, loss_kind, loss_ability FROM boss_pulls"
+    ).fetchall()
+
+    assert rows == [
+        (
+            1, "ours", 3492, 5, "Ula'tek", False, 4, "fourth_death", 86_400_000, 2, "lost",
+            63_000, 1, "Stage One", 63_000, "one_shot", "Venom Bolt",
+        )
+    ]
+
+
+def test_a_reset_pull_names_no_death_it_was_lost_at(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    put(con, "pull_reach", reach(1, "reset", 240_000, None))
+
+    rows = con.execute(
+        "SELECT outcome, reach_ms, phase_id, loss_kind, loss_ability FROM boss_pulls"
+    ).fetchall()
+
+    assert rows == [("reset", 240_000, None, None, None)]
+
+
+def test_a_phase_opens_where_it_first_opened_in_the_pull(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 100_000), window(1, 1, 2, 100_000, 150_000),
+        window(1, 2, 1, 150_000, 200_000), window(1, 3, 2, 200_000, 240_000),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, side, encounter_id, difficulty, phase_id, name, opened_at_ms "
+        "FROM phase_openings ORDER BY phase_id"
+    ).fetchall()
+
+    assert rows == [
+        (1, "ours", 3492, 5, 1, "Stage One", 0),
+        (1, "ours", 3492, 5, 2, "Stage Two", 100_000),
+    ]
+
+
+def test_counted_deaths_stop_at_the_loss_and_say_whether_an_own_defensive_was_ready(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(
+        con, "players",
+        player(1, 11, "Emberkin"), player(1, 12, "Stonewake", role="tank"),
+        player(1, 13, "Bríala", role="healer"),
+    )
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000), death(1, 12, 2, 41_000), death(1, 13, 3, 52_000),
+        death(1, 11, 4, 70_000, before_loss=False),
+    )
+    put(
+        con, "death_defensives",
+        # Ready and own: counted. Pressed, or ready but a teammate's external: not.
+        state(1, 11, 30_000, "Ice Block", "ready"),
+        state(1, 12, 41_000, "Shield Wall", "pressed"),
+        state(1, 13, 52_000, "Pain Suppression", "ready", grp="external", owner_id=12),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, actor_id, name, server, role, death_order, at_ms, kind, "
+        "killing_ability_id, own_ready FROM counted_deaths ORDER BY death_order"
+    ).fetchall()
+
+    assert rows == [
+        (1, 11, "Emberkin", "Hyjal", "damage", 1, 30_000, "burst", 900, True),
+        (1, 12, "Stonewake", "Hyjal", "tank", 2, 41_000, "burst", 900, False),
+        (1, 13, "Bríala", "Hyjal", "healer", 3, 52_000, "burst", 900, False),
+    ]
+
+
+def test_a_player_s_pulls_are_counted_by_name_and_server_with_their_latest_known_role(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(2), fight(3))
+    put(
+        con, "players",
+        player(1, 11, "Emberkin", role="healer"),
+        player(2, 11, "Emberkin", role="damage"),
+        # The log gave no spec on the latest pull: the latest role known stands.
+        player(3, 11, "Emberkin", role=None, spec=None),
+        player(1, 12, "Emberkin", server="Dalaran"),
+    )
+
+    rows = con.execute(
+        "SELECT side, encounter_id, difficulty, name, server, pulls, role FROM player_pulls "
+        "ORDER BY server"
+    ).fetchall()
+
+    assert rows == [
+        ("ours", 3492, 5, "Emberkin", "Dalaran", 1, "damage"),
+        ("ours", 3492, 5, "Emberkin", "Hyjal", 3, "damage"),
+    ]

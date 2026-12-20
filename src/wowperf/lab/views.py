@@ -1,5 +1,5 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
-# ABOUTME: Wipe summary, death detail, killing abilities and defensive states pooled up to the loss.
+# ABOUTME: Pulls, deaths, killers and defensives cut at the loss; reach, phases, players by night.
 
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
@@ -70,5 +70,53 @@ LEFT JOIN players p
 WHERE d.before_loss
 GROUP BY x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, x.grp,
          x.owner_id, x.ability_id, x.name
+""",
+    # One row per pull for the comparison of nights: its summary, how far it got and the
+    # phase it was in then (`pull_reach`), and the death it was lost at, where it was lost.
+    "boss_pulls": """
+SELECT w.report_code, w.fight_id, w.side, w.encounter_id, w.boss_name, w.difficulty, w.kill,
+       w.boss_percentage, w.start_ms, w.end_ms, w.deaths_before_loss, w.loss_reason,
+       f.report_start_ms, f.last_phase, r.outcome, r.reach_ms, r.phase_id, r.phase_name,
+       r.since_phase_ms, l.kind AS loss_kind, l.ability_name AS loss_ability
+FROM wipe_summary w
+JOIN fights f ON f.report_code = w.report_code AND f.fight_id = w.fight_id
+JOIN pull_reach r ON r.report_code = w.report_code AND r.fight_id = w.fight_id
+LEFT JOIN death_detail l
+  ON l.report_code = w.report_code AND l.fight_id = w.fight_id AND l.is_loss
+""",
+    # When each phase first opened in each pull, from the pull's start. The boss page draws
+    # a phase's rule at the median of these over the pulls that reached the phase.
+    "phase_openings": """
+SELECT w.report_code, w.fight_id, f.side, f.encounter_id, f.difficulty, w.phase_id,
+       min(w.name) AS name, min(w.start_ms) - f.start_ms AS opened_at_ms
+FROM phase_windows w
+JOIN fights f ON f.report_code = w.report_code AND f.fight_id = w.fight_id
+GROUP BY w.report_code, w.fight_id, f.side, f.encounter_id, f.difficulty, w.phase_id,
+         f.start_ms
+""",
+    # Every death counted up to its pull's loss, with the player's name and server, which
+    # key a player across reports, and whether one of their own defensives was ready and
+    # unpressed at it: the death card's state, judged at load and only read here.
+    "counted_deaths": """
+SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_id, d.name,
+       d.server, d.role, d.death_order, d.at_ms, d.kind, d.killing_ability_id, d.ability_name,
+       EXISTS (
+         SELECT 1 FROM death_defensives x
+         WHERE x.report_code = d.report_code AND x.fight_id = d.fight_id
+           AND x.actor_id = d.actor_id AND x.ts = d.ts
+           AND x.grp = 'own' AND x.state = 'ready'
+       ) AS own_ready
+FROM death_detail d
+WHERE d.before_loss
+""",
+    # The pulls each player played in each report, keyed by name and server, since an
+    # actor id holds within one report only, with the role of their latest pull whose spec
+    # the log gave: `arg_max` passes over a NULL role (DuckDB 2.0.1, 2026-12-20).
+    "player_pulls": """
+SELECT p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server,
+       count(*) AS pulls, arg_max(p.role, f.start_ms) AS role
+FROM players p
+JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
+GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server
 """,
 }
