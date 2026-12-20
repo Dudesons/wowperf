@@ -191,6 +191,7 @@ def test_the_death_is_the_copy_s_first() -> None:
             {**death(RAWLING, 45_000), "type": "damage"},
             death(RAWLING, 58_000),
             death(RAWLING, 52_000),
+            death(RAWLING, 60_000),
         ],
     )
 

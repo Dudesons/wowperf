@@ -1,4 +1,4 @@
-# ABOUTME: Unit tests for the boss page's model: nights, the wall, what kills, the players.
+# ABOUTME: Unit tests for the boss page's model: nights, wall, killers, adds, damage, players.
 # ABOUTME: Facts are built in the test; every figure the page states is checked here.
 
 from typing import Any
@@ -1119,6 +1119,10 @@ def test_a_target_with_no_add_life_is_a_part_of_the_boss_and_never_an_add_type()
 
     # It took more than the boss and less than the Rawlings: it heads with the boss.
     assert [(line.game_id, line.part_of_boss) for line in page.damage.raid[0].targets] == [
+        (namesake, True), (ULATEK, True), (RAWLINGS, False),
+    ]
+    # Two rows bear « Ula'tek »: both are flagged, the Rawlings is not.
+    assert [(line.game_id, line.shares_name) for line in page.damage.raid[0].targets] == [
         (namesake, True), (ULATEK, True), (RAWLINGS, False),
     ]
     # No add type, though its 600 is the most a player dealt any NPC.
