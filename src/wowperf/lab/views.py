@@ -1,5 +1,5 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
-# ABOUTME: Pulls, deaths, killers and defensives cut at the loss; reach, phases, players by night.
+# ABOUTME: Deaths, killers, defensives, adds and damage cut at the loss; reach, phases, players.
 
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
@@ -118,5 +118,116 @@ SELECT p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server,
 FROM players p
 JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
 GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server
+""",
+    # Each add's life as the load judged it (`lab/adds.py`), with its pull and its name.
+    "boss_adds": """
+SELECT l.report_code, l.fight_id, f.side, f.encounter_id, f.difficulty, l.actor_id, l.game_id,
+       a.name, l.instance, l.arrival_ms, l.death_ms, l.wave, l.state_at_loss
+FROM add_lives l
+JOIN fights f ON f.report_code = l.report_code AND f.fight_id = l.fight_id
+JOIN actors a
+  ON a.report_code = l.report_code AND a.fight_id = l.fight_id AND a.actor_id = l.actor_id
+""",
+    # The time each pull spent in each phase up to its loss, or its end on a kill or a
+    # reset: each window clipped at that moment. The reach no window covers is a row of its
+    # own with no phase, as a whole pull is on a boss that names none.
+    "phase_time": """
+WITH reached AS (
+  SELECT f.report_code, f.fight_id, f.side, f.encounter_id, f.difficulty, r.reach_ms,
+         f.start_ms + r.reach_ms AS cut_ms
+  FROM fights f
+  JOIN pull_reach r ON r.report_code = f.report_code AND r.fight_id = f.fight_id
+),
+windowed AS (
+  SELECT c.report_code, c.fight_id, w.phase_id, min(w.name) AS phase_name,
+         sum(greatest(least(w.end_ms, c.cut_ms) - w.start_ms, 0)) AS spent_ms
+  FROM phase_windows w
+  JOIN reached c ON c.report_code = w.report_code AND c.fight_id = w.fight_id
+  GROUP BY c.report_code, c.fight_id, w.phase_id
+)
+SELECT c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, w.phase_id,
+       w.phase_name, w.spent_ms
+FROM reached c
+JOIN windowed w ON w.report_code = c.report_code AND w.fight_id = c.fight_id
+WHERE w.spent_ms > 0
+UNION ALL
+SELECT c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, NULL, NULL,
+       c.reach_ms - coalesce(sum(w.spent_ms), 0)
+FROM reached c
+LEFT JOIN windowed w ON w.report_code = c.report_code AND w.fight_id = c.fight_id
+GROUP BY c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, c.reach_ms
+HAVING c.reach_ms - coalesce(sum(w.spent_ms), 0) > 0
+""",
+    # Our damage to each enemy type in each phase of each pull, up to its loss: `amount` plus
+    # `absorbed`, over the rows that are not a second attribution (wcl-api skill, "What the
+    # damage-done stream sums to"). A hit is in the phase of the latest window opened at or
+    # before it, the rule `domain/phase_windows.phase_at` reads; with no window, in none.
+    "target_damage": """
+WITH hits AS (
+  SELECT d.report_code, d.fight_id, d.ts, d.target_id,
+         coalesce(d.amount, 0) + coalesce(d.absorbed, 0) AS damage
+  FROM damage_done d
+  WHERE d.subtracts IS NOT TRUE
+),
+phased AS (
+  SELECT h.report_code, h.fight_id, h.ts, h.target_id, h.damage, w.phase_id
+  FROM hits h
+  ASOF LEFT JOIN phase_windows w
+    ON w.report_code = h.report_code AND w.fight_id = h.fight_id AND h.ts >= w.start_ms
+)
+SELECT p.report_code, p.fight_id, f.side, f.encounter_id, f.difficulty, p.phase_id,
+       a.game_id, any_value(a.name) AS name,
+       coalesce(bool_or(a.sub_type = 'Boss'), false) AS is_boss,
+       sum(p.damage) AS damage
+FROM phased p
+JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
+JOIN pull_reach r ON r.report_code = p.report_code AND r.fight_id = p.fight_id
+JOIN actors a
+  ON a.report_code = p.report_code AND a.fight_id = p.fight_id AND a.actor_id = p.target_id
+WHERE a.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
+GROUP BY p.report_code, p.fight_id, f.side, f.encounter_id, f.difficulty, p.phase_id,
+         a.game_id
+""",
+    # Each player's damage to each enemy type in each phase, over each report's pulls, each
+    # cut at its loss, as Warcraft Logs attributes it: their own hits and their pets',
+    # folded by `pet_owner`, plus the support they gave, less the support given them or
+    # their pets. A hit on a friendly target counts for no one. Keyed by name and server.
+    "player_damage": """
+WITH credited AS (
+  SELECT d.report_code, d.fight_id, d.ts, d.target_id, d.source_id AS actor_id,
+         coalesce(d.amount, 0) + coalesce(d.absorbed, 0) AS damage
+  FROM damage_done d
+  UNION ALL
+  SELECT d.report_code, d.fight_id, d.ts, d.target_id, d.support_id,
+         -(coalesce(d.amount, 0) + coalesce(d.absorbed, 0))
+  FROM damage_done d
+  WHERE d.subtracts IS TRUE
+),
+owned AS (
+  SELECT c.report_code, c.fight_id, c.ts, c.target_id,
+         coalesce(o.pet_owner, c.actor_id) AS actor_id, c.damage
+  FROM credited c
+  LEFT JOIN actors o
+    ON o.report_code = c.report_code AND o.fight_id = c.fight_id AND o.actor_id = c.actor_id
+),
+phased AS (
+  SELECT o.report_code, o.fight_id, o.ts, o.target_id, o.actor_id, o.damage, w.phase_id
+  FROM owned o
+  ASOF LEFT JOIN phase_windows w
+    ON w.report_code = o.report_code AND w.fight_id = o.fight_id AND o.ts >= w.start_ms
+)
+SELECT p.report_code, f.side, f.encounter_id, f.difficulty, pl.name, pl.server, p.phase_id,
+       t.game_id, coalesce(bool_or(t.sub_type = 'Boss'), false) AS is_boss,
+       sum(p.damage) AS damage
+FROM phased p
+JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
+JOIN pull_reach r ON r.report_code = p.report_code AND r.fight_id = p.fight_id
+JOIN actors t
+  ON t.report_code = p.report_code AND t.fight_id = p.fight_id AND t.actor_id = p.target_id
+JOIN players pl
+  ON pl.report_code = p.report_code AND pl.fight_id = p.fight_id AND pl.actor_id = p.actor_id
+WHERE t.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
+GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, pl.name, pl.server, p.phase_id,
+         t.game_id
 """,
 }
