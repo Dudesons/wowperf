@@ -42,10 +42,12 @@ WHERE before_loss
 GROUP BY report_code, side, encounter_id, difficulty, killing_ability_id, ability_name
 """,
     # Each saving tool's states over the deaths before each loss, keyed by the dying
-    # player's name and server: an actor id holds within one report only.
+    # player's name and server: an actor id holds within one report only. An external
+    # is also keyed by its owner, the teammate who held it; own and consumable rows
+    # have no owner and pool as before.
     "pooled_defensives": """
 SELECT x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, x.grp,
-       x.ability_id, x.name AS ability_name,
+       x.owner_id, x.ability_id, x.name AS ability_name,
        count(*) AS deaths,
        count(*) FILTER (WHERE x.state = 'ready') AS ready,
        count(*) FILTER (WHERE x.state = 'held') AS held,
@@ -63,6 +65,6 @@ LEFT JOIN players p
   ON p.report_code = x.report_code AND p.fight_id = x.fight_id AND p.actor_id = x.actor_id
 WHERE d.before_loss
 GROUP BY x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, x.grp,
-         x.ability_id, x.name
+         x.owner_id, x.ability_id, x.name
 """,
 }

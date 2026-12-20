@@ -139,3 +139,23 @@ def test_defensive_states_are_pooled_per_player_and_ability_up_to_each_loss(
         ("Emberkin", "Hyjal", "consumable", "healthstone", 1, 0, 0, 0, 1, 0, 0, 0),
         ("Emberkin", "Hyjal", "own", "Ice Block", 2, 1, 0, 0, 0, 1, 0, 0),
     ]
+
+
+def test_an_external_is_pooled_per_owner_not_folded_across_teammates(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "Pain Suppression", "ready", grp="external", owner_id=12,
+              ability_id=33206),
+        state(1, 11, 30_000, "Pain Suppression", "cooldown", grp="external", owner_id=13,
+              ability_id=33206),
+    )
+
+    rows = con.execute(
+        "SELECT owner_id, deaths, ready, cooldown FROM pooled_defensives "
+        "WHERE grp = 'external' ORDER BY owner_id"
+    ).fetchall()
+
+    assert rows == [(12, 1, 1, 0), (13, 1, 0, 1)]
