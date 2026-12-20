@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
 from wowperf.lab.night_model import (
     DeathFacts,
@@ -42,7 +42,7 @@ def death_facts(
     fight_id: int,
     order: int,
     at_s: int,
-    kind: DeathKind = DeathKind.BURST,
+    kind: LabKind = LabKind.BURST,
     *,
     player: str = "Emberkin",
     ability: str | None = "Venom Bolt",
@@ -88,9 +88,9 @@ def a_night() -> NightRows:
             pull_facts(2, start_s=1_500, length_s=60, boss=55.0),
         ],
         deaths=[
-            death_facts(1, 1, 30), death_facts(1, 2, 41, DeathKind.ATTRITION),
-            death_facts(1, 3, 52), death_facts(1, 4, 63, DeathKind.ONE_SHOT, is_loss=True),
-            death_facts(3, 1, 150, DeathKind.SCRIPTED, player="Stonewake"),
+            death_facts(1, 1, 30), death_facts(1, 2, 41, LabKind.ATTRITION),
+            death_facts(1, 3, 52), death_facts(1, 4, 63, LabKind.ONE_SHOT, is_loss=True),
+            death_facts(3, 1, 150, LabKind.SCRIPTED, player="Stonewake"),
         ],
     )
 
@@ -128,7 +128,7 @@ def test_each_counted_death_is_a_mark_at_its_moment_with_its_shares_of_a_life() 
 def test_a_death_whose_life_was_never_read_has_no_shares() -> None:
     rows = night_rows(
         pulls=[pull_facts(1, start_s=0, length_s=100)],
-        deaths=[death_facts(1, 1, 10, DeathKind.UNJUDGED, life=None)],
+        deaths=[death_facts(1, 1, 10, LabKind.UNJUDGED, life=None)],
     )
     mark = build_night_page(rows).pulls[0].marks[0]
     assert (mark.hit_share, mark.window_share) == (None, None)
@@ -150,14 +150,14 @@ def test_a_night_with_no_death_and_no_wipe_has_no_such_figures() -> None:
 def test_kinds_are_counted_in_a_fixed_order_and_the_unknown_only_when_it_occurs() -> None:
     page = build_night_page(a_night())
     assert page.kind_counts == (
-        KindCount(kind=DeathKind.SCRIPTED, count=1),
-        KindCount(kind=DeathKind.ONE_SHOT, count=1),
-        KindCount(kind=DeathKind.BURST, count=2),
-        KindCount(kind=DeathKind.ATTRITION, count=1),
+        KindCount(kind=LabKind.SCRIPTED, count=1),
+        KindCount(kind=LabKind.ONE_SHOT, count=1),
+        KindCount(kind=LabKind.BURST, count=2),
+        KindCount(kind=LabKind.ATTRITION, count=1),
     )
-    with_unknown = night_rows(deaths=[death_facts(1, 1, 10, DeathKind.UNJUDGED, life=None)])
+    with_unknown = night_rows(deaths=[death_facts(1, 1, 10, LabKind.UNJUDGED, life=None)])
     assert build_night_page(with_unknown).kind_counts[-1] == KindCount(
-        kind=DeathKind.UNJUDGED, count=1
+        kind=LabKind.UNJUDGED, count=1
     )
 
 
@@ -173,7 +173,7 @@ def test_killing_abilities_come_largest_first_with_their_kinds() -> None:
         ("Venom Bolt", 4, 100.0), ("Acidic Expulsion", 1, 25.0)
     ]
     assert rows[0].kinds == (
-        KindCount(kind=DeathKind.BURST, count=3), KindCount(kind=DeathKind.ATTRITION, count=1)
+        KindCount(kind=LabKind.BURST, count=3), KindCount(kind=LabKind.ATTRITION, count=1)
     )
 
 
@@ -192,7 +192,7 @@ def test_killers_alike_in_count_and_label_come_in_the_order_of_their_ids_null_fi
     ]
     rows = build_night_page(night_rows(killers=killers[::-1] if reverse else killers)).killers
     assert [row.kinds[0].kind for row in rows] == [
-        DeathKind.SCRIPTED, DeathKind.ONE_SHOT, DeathKind.BURST
+        LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST
     ]
 
 

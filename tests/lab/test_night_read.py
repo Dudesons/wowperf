@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state
-from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.lab.falls import LabKind
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
 from wowperf.lab.night_model import build_night_page
 from wowperf.lab.store import Connection, connect
@@ -90,7 +90,7 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     assert [pull.fight_id for pull in rows.pulls] == [1, 2]
     assert rows.left_out == (3,)
     assert [(d.fight_id, d.order, d.player, d.kind) for d in rows.deaths] == [
-        (1, 1, "Emberkin", DeathKind.BURST), (1, 2, "Stonewake", DeathKind.ONE_SHOT)
+        (1, 1, "Emberkin", LabKind.BURST), (1, 2, "Stonewake", LabKind.ONE_SHOT)
     ]
     assert [(k.ability, k.burst, k.one_shot) for k in rows.killers] == [("Venom Bolt", 1, 1)]
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
@@ -113,7 +113,7 @@ def test_two_killers_alike_in_count_and_name_keep_the_order_of_their_ids(
 
     assert sorted(killer.ability_id for killer in rows.killers if killer.ability_id) == [901, 902]
     assert [[count.kind for count in row.kinds] for row in page.killers] == [
-        [DeathKind.BURST], [DeathKind.ATTRITION]
+        [LabKind.BURST], [LabKind.ATTRITION]
     ]
 
 

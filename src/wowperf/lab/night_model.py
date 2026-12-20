@@ -4,16 +4,16 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE, DeathKind
+from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread, clock, percent_text, share, spread
 
 REPORT_URL = "https://www.warcraftlogs.com/reports/"
 KIND_ORDER = (
-    DeathKind.SCRIPTED, DeathKind.ONE_SHOT, DeathKind.BURST, DeathKind.ATTRITION,
-    DeathKind.UNJUDGED,
+    LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST, LabKind.ATTRITION, LabKind.UNJUDGED,
 )
 TICK_MS = 60_000
 
@@ -37,7 +37,7 @@ class DeathFacts(Frozen):
     order: int
     at_ms: int
     is_loss: bool
-    kind: DeathKind
+    kind: LabKind
     player: str
     ability: str | None
     max_hit_points: int | None
@@ -95,7 +95,7 @@ class NightRows(Frozen):
 class Mark(Frozen):
     tip_id: str
     left: float
-    kind: DeathKind
+    kind: LabKind
     order: int
     clock: str
     player: str
@@ -121,7 +121,7 @@ class PullRow(Frozen):
 
 
 class KindCount(Frozen):
-    kind: DeathKind
+    kind: LabKind
     count: int
 
 
@@ -220,16 +220,16 @@ def _kind_counts(deaths: Sequence[DeathFacts]) -> tuple[KindCount, ...]:
         KindCount(kind=kind, count=sum(1 for death in deaths if death.kind is kind))
         for kind in KIND_ORDER
     )
-    return tuple(c for c in counts if c.kind is not DeathKind.UNJUDGED or c.count)
+    return tuple(c for c in counts if c.kind is not LabKind.UNJUDGED or c.count)
 
 
 def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
     found = {
-        DeathKind.SCRIPTED: killer.scripted,
-        DeathKind.ONE_SHOT: killer.one_shot,
-        DeathKind.BURST: killer.burst,
-        DeathKind.ATTRITION: killer.attrition,
-        DeathKind.UNJUDGED: killer.unjudged,
+        LabKind.SCRIPTED: killer.scripted,
+        LabKind.ONE_SHOT: killer.one_shot,
+        LabKind.BURST: killer.burst,
+        LabKind.ATTRITION: killer.attrition,
+        LabKind.UNJUDGED: killer.unjudged,
     }
     return tuple(KindCount(kind=kind, count=found[kind]) for kind in KIND_ORDER if found[kind])
 

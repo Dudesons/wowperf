@@ -8,8 +8,8 @@ from pathlib import Path
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
-from wowperf.domain.analysis.death_kinds import DeathKind
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
+from wowperf.lab.falls import LabKind
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import KillerFacts, NightRows, build_night_page
 from wowperf.lab.pages.render import render_night_page
@@ -34,7 +34,7 @@ def rich_rows() -> NightRows:
         "pulls": (*base.pulls, pull_facts(4, start_s=3_000, length_s=120, boss=None, counted=1)),
         "deaths": (
             *base.deaths,
-            death_facts(4, 1, 20, DeathKind.UNJUDGED, ability=None, life=None),
+            death_facts(4, 1, 20, LabKind.UNJUDGED, ability=None, life=None),
         ),
         "killers": (
             KillerFacts(
