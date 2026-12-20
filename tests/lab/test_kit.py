@@ -1,6 +1,7 @@
 # ABOUTME: The lab's page kit: each macro in French, the theme without a font link, the script.
 # ABOUTME: A minimal page built from the kit keeps every rule the core's reports keep.
 
+import re
 from pathlib import Path
 
 import pytest
@@ -239,3 +240,19 @@ def test_a_page_built_from_the_kit_keeps_every_rule() -> None:
 def test_every_page_file_ships_beside_the_renderer() -> None:
     names = {path.name for path in Path(PAGES_DIR).iterdir()}
     assert {"theme.css", "tips.js", "kit.html.j2"} <= names
+
+
+def narrow_rules() -> str:
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    return "".join(re.findall(r"@media\(max-width:600px\)\{(.*)\}", theme))
+
+
+def test_on_a_narrow_screen_each_phase_name_takes_a_line_of_its_own() -> None:
+    narrow = narrow_rules()
+
+    assert ".rls{height:auto!important}" in narrow
+    assert ".rl{position:relative;display:block;width:max-content;top:auto!important}" in narrow
+
+
+def test_on_a_narrow_screen_the_first_tick_keeps_clear_of_the_y_labels() -> None:
+    assert ".ticks span:first-child{transform:none}" in narrow_rules()
