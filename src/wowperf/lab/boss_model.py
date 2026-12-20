@@ -1,6 +1,7 @@
 # ABOUTME: The boss page's view model, and the pure builder that fills it from the lab's rows.
 # ABOUTME: Our nights at one boss side by side: where pulls are lost, what kills, each player.
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -9,8 +10,18 @@ from typing import NamedTuple
 
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.lab.adds import WAVE_GAP_MS, AddState
 from wowperf.lab.falls import LabKind
-from wowperf.lab.figures import Spread, clock, count_text, percent_text, rate_text, share, spread
+from wowperf.lab.figures import (
+    Spread,
+    clock,
+    count_text,
+    percent_text,
+    rate_text,
+    seconds_text,
+    share,
+    spread,
+)
 from wowperf.lab.night_model import (
     KIND_ORDER,
     REPORT_URL,
@@ -83,10 +94,26 @@ class PlayerPullsFacts(Frozen):
     role: str | None
 
 
+class AddLifeFacts(Frozen):
+    """One add's life in one pull, from the `boss_adds` view; times from the pull's start."""
+
+    report_code: str
+    fight_id: int
+    actor_id: int
+    game_id: int
+    name: str | None
+    instance: int
+    arrival_ms: int
+    death_ms: int | None
+    wave: int
+    state_at_loss: AddState
+
+
 class BossRows(Frozen):
     """Everything the page reads for one boss at one difficulty, our side only.
 
-    `reads_falls` is whether any of its pulls was read under a rule that reads falls.
+    `reads_falls` is whether any of its pulls was read under a rule that reads falls. The
+    rows of part 3b default to none, so that a page built without them states no add.
     """
 
     encounter_id: int
@@ -98,6 +125,7 @@ class BossRows(Frozen):
     deaths: tuple[CountedDeathFacts, ...]
     players: tuple[PlayerPullsFacts, ...]
     reads_falls: bool
+    adds: tuple[AddLifeFacts, ...] = ()
 
 
 # --- The nights and their heads
@@ -412,6 +440,11 @@ def _latest_names(
     return names
 
 
+def _shared(names: Sequence[str | None]) -> list[bool]:
+    """Whether each name is borne by another entry of the list too."""
+    return [name is not None and names.count(name) > 1 for name in names]
+
+
 def _rules(
     openings: Sequence[OpeningFacts], nights: Sequence[Night], axis_ms: int
 ) -> tuple[Rule, ...]:
@@ -573,12 +606,19 @@ def _phase_row(group: _NightPulls, phases: Sequence[PhaseTag]) -> NightPhases:
     return NightPhases(night=group.night, cells=tuple(cells))
 
 
-def _wall(
-    groups: Sequence[_NightPulls], nights: Sequence[Night], openings: Sequence[OpeningFacts]
-) -> Wall:
-    """The time axis runs to the longest pull, rounded up to a whole second."""
+def _axis_ms(groups: Sequence[_NightPulls]) -> int:
+    """The page's time axis, the wall's and the lane chart's: it runs to the longest pull,
+    rounded up to a whole second."""
     longest = max((pull.end_ms - pull.start_ms for g in groups for pull in g.pulls), default=0)
-    axis_ms = 1000 * max(-(-longest // 1000), 1)
+    return 1000 * max(-(-longest // 1000), 1)
+
+
+def _wall(
+    groups: Sequence[_NightPulls],
+    nights: Sequence[Night],
+    openings: Sequence[OpeningFacts],
+    axis_ms: int,
+) -> Wall:
     survival, strips = _survival(groups, axis_ms)
     phases = _phases(groups)
     rules = _rules(openings, nights, axis_ms)
@@ -921,6 +961,221 @@ def _roles(
     )
 
 
+# --- The adds
+
+TRACK_PX = 6
+"""The height of one track of a lane of the lane chart: the bars of one pull that overlap
+in time take separate tracks, so that no bar hides another."""
+
+
+class WaveCell(Frozen):
+    """One wave of one type on one night, over the adds that arrived before their pull's
+    loss: `pulls` of the night's `night_pulls` saw one, `arrived` came, `killed` is the
+    share of them killed before the loss, and `life` runs over those killed."""
+
+    pulls: int
+    night_pulls: int
+    arrived: int
+    per_pull: Spread | None
+    killed: int | None
+    arrival: Spread | None
+    life: Spread | None
+    tip_id: str | None
+
+
+class WaveLine(Frozen):
+    wave: int
+    cells: tuple[WaveCell, ...]
+
+
+class AddBar(Frozen):
+    """One add on its pull's lane, from its arrival to its death, or to the pull's end."""
+
+    tip_id: str
+    left: float
+    width: float
+    top: int
+    wave: int
+    arrival: str
+    end: str
+    life: str
+    died: bool
+    after_loss: bool
+
+
+class AddLane(Frozen):
+    """One pull's adds of one type; `loss_left` marks the loss of a lost pull."""
+
+    pull: PullMark
+    height: int
+    loss_left: float | None
+    bars: tuple[AddBar, ...]
+
+
+class AddType(Frozen):
+    """One NPC type: its waves, night beside night, and its lane chart. `shares_name` where
+    another type on the page bears the same name, so the page names its game id too."""
+
+    game_id: int
+    name: str | None
+    shares_name: bool
+    arrived: int
+    after_loss: int
+    waves: tuple[WaveLine, ...]
+    lanes: tuple[AddLane, ...]
+
+
+class Adds(Frozen):
+    types: tuple[AddType, ...]
+    wave_gap: str
+
+
+def _before_loss(life: AddLifeFacts) -> bool:
+    return life.state_at_loss is not AddState.AFTER_LOSS
+
+
+def _wave_cell(night_pulls: int, lives: Sequence[AddLifeFacts], tip_id: str) -> WaveCell:
+    arrived = [life for life in lives if _before_loss(life)]
+    per_pull = Counter(life.fight_id for life in arrived)
+    killed = [life for life in arrived if life.state_at_loss is AddState.KILLED]
+    return WaveCell(
+        pulls=len(per_pull),
+        night_pulls=night_pulls,
+        arrived=len(arrived),
+        per_pull=spread(sorted(per_pull.values()), count_text),
+        killed=share(len(killed), len(arrived)),
+        arrival=spread([life.arrival_ms for life in arrived], clock),
+        life=spread(
+            [life.death_ms - life.arrival_ms for life in killed if life.death_ms is not None],
+            clock,
+        ),
+        tip_id=tip_id if arrived else None,
+    )
+
+
+def _waves(
+    groups: Sequence[_NightPulls], own: Sequence[AddLifeFacts], type_index: int
+) -> tuple[WaveLine, ...]:
+    """Every wave in which some add of the type arrived before its pull's loss."""
+    numbers = sorted({life.wave for life in own if _before_loss(life)})
+    return tuple(
+        WaveLine(
+            wave=wave,
+            cells=tuple(
+                _wave_cell(
+                    len(group.pulls),
+                    [
+                        life for life in own
+                        if life.wave == wave and life.report_code == group.night.report_code
+                    ],
+                    f"tip-w{type_index}-{wave}-n{night_index}",
+                )
+                for night_index, group in enumerate(groups)
+            ),
+        )
+        for wave in numbers
+    )
+
+
+def _tracks(spans: Sequence[tuple[int, int]]) -> list[int]:
+    """The track of each span, taken in order of its start: the first track whose last span
+    ended at or before it starts, or a new track below them."""
+    ends: list[int] = []
+    found = []
+    for start, end in spans:
+        track = next((index for index, last in enumerate(ends) if last <= start), len(ends))
+        if track == len(ends):
+            ends.append(end)
+        else:
+            ends[track] = end
+        found.append(track)
+    return found
+
+
+def _lane(
+    night_index: int,
+    pull: ReachFacts,
+    mark: PullMark,
+    own: Sequence[AddLifeFacts],
+    type_index: int,
+    axis_ms: int,
+) -> AddLane:
+    """One pull's adds of the type, in order of arrival."""
+    length = pull.end_ms - pull.start_ms
+    lives = sorted(
+        (
+            life for life in own
+            if (life.report_code, life.fight_id) == (pull.report_code, pull.fight_id)
+        ),
+        key=lambda life: (life.arrival_ms, life.actor_id, life.instance),
+    )
+    spans = [
+        (life.arrival_ms, length if life.death_ms is None else life.death_ms) for life in lives
+    ]
+    tracks = _tracks(spans)
+    return AddLane(
+        pull=mark,
+        height=(max(tracks, default=0) + 1) * TRACK_PX,
+        loss_left=at_left(pull.reach_ms, axis_ms) if pull.outcome is Outcome.LOST else None,
+        bars=tuple(
+            AddBar(
+                tip_id=f"tip-a{type_index}-n{night_index}-p{pull.fight_id}-{index}",
+                left=at_left(start, axis_ms),
+                width=at_left(end - start, axis_ms),
+                top=track * TRACK_PX,
+                wave=life.wave,
+                arrival=clock(start),
+                end=clock(end),
+                life=clock(end - start),
+                died=life.death_ms is not None,
+                after_loss=not _before_loss(life),
+            )
+            for index, (life, (start, end), track) in enumerate(
+                zip(lives, spans, tracks, strict=True)
+            )
+        ),
+    )
+
+
+def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms: int) -> Adds:
+    """Every NPC type of which some add arrived before its pull's loss, the most arrivals
+    first, named as the latest night that names it does."""
+    names = _latest_names(
+        ((life.report_code, life.game_id, life.name) for life in lives),
+        [group.night for group in groups],
+    )
+    by_type: dict[int, list[AddLifeFacts]] = {}
+    for life in lives:
+        by_type.setdefault(life.game_id, []).append(life)
+    arrived = {
+        game_id: sum(1 for life in own if _before_loss(life)) for game_id, own in by_type.items()
+    }
+    shown = sorted(
+        (game_id for game_id, count in arrived.items() if count),
+        key=lambda game_id: (-arrived[game_id], names.get(game_id) or "", game_id),
+    )
+    shared = _shared([names.get(game_id) for game_id in shown])
+    return Adds(
+        types=tuple(
+            AddType(
+                game_id=game_id,
+                name=names.get(game_id),
+                shares_name=shared[type_index],
+                arrived=arrived[game_id],
+                after_loss=len(by_type[game_id]) - arrived[game_id],
+                waves=_waves(groups, by_type[game_id], type_index),
+                lanes=tuple(
+                    _lane(night_index, pull, mark, by_type[game_id], type_index, axis_ms)
+                    for night_index, group in enumerate(groups)
+                    for pull, mark in zip(group.pulls, group.marks, strict=True)
+                ),
+            )
+            for type_index, game_id in enumerate(shown)
+        ),
+        wave_gap=seconds_text(WAVE_GAP_MS),
+    )
+
+
 # --- The page
 
 
@@ -937,11 +1192,13 @@ class BossPage(Frozen):
     killing: Killing
     roles: tuple[RoleGroup, ...]
     reads_falls: bool
+    adds: Adds
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
     nights = _nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
+    axis_ms = _axis_ms(groups)
     return BossPage(
         encounter_id=rows.encounter_id,
         boss=rows.boss,
@@ -951,8 +1208,9 @@ def build_boss_page(rows: BossRows) -> BossPage:
         pulls=sum(len(group.pulls) for group in groups),
         kills=sum(_count(group, Outcome.KILL) for group in groups),
         call_deaths=WIPE_CALL_DEATHS,
-        wall=_wall(groups, nights, rows.openings),
+        wall=_wall(groups, nights, rows.openings, axis_ms),
         killing=_killing(groups, rows.deaths, rows.reads_falls),
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
+        adds=_adds(groups, rows.adds, axis_ms),
     )
