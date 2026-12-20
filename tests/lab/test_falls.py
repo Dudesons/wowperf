@@ -341,6 +341,17 @@ def test_an_early_fall_longer_before_the_cascade_than_the_lead_is_a_counted_caus
     ]
 
 
+def test_a_cascade_of_named_deaths_does_not_date_a_call_from_a_lone_earlier_fall() -> None:
+    """The call is a fall: five named deaths 10 s after a lone fall open no call, and the
+    fall is a counted cause rather than a call that hides the cause."""
+    deaths = [jumped(1, 50_000), *[died(n, 60_000 + 1_000 * (n - 2)) for n in range(2, 7)]]
+
+    assert cut(read(*deaths)) == [
+        counted(FALL), counted(ONE_SHOT), counted(ONE_SHOT), fourth(ONE_SHOT),
+        uncounted(ONE_SHOT), uncounted(ONE_SHOT),
+    ]
+
+
 def test_a_cascade_counts_deaths_seven_and_a_half_seconds_either_side_of_the_fall() -> None:
     deaths = [
         died(1, 92_500), died(2, 95_000), jumped(3, 100_000), died(4, 105_000),

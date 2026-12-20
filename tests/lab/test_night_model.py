@@ -303,6 +303,16 @@ def test_falls_get_a_bar_of_their_own_apart_from_the_unnamed_abilities() -> None
     assert rows[2].kinds == (KindCount(kind=LabKind.UNJUDGED, count=1),)
 
 
+def test_a_killer_row_holding_only_falls_gives_the_falls_bar_and_no_empty_unnamed_one() -> None:
+    killers = [
+        KillerFacts(ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=3,
+                    unjudged=0),
+    ]
+    rows = build_night_page(night_rows(killers=killers)).killers
+
+    assert [(row.ability, row.is_fall, row.deaths) for row in rows] == [(None, True, 3)]
+
+
 def test_a_falls_bar_comes_before_an_unnamed_bar_of_the_same_count() -> None:
     killers = [
         KillerFacts(ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=2,
