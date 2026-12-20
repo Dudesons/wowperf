@@ -433,6 +433,12 @@ reported, and a state never reached is a defect, not a quiet success.
   decide.
 - **The palette for older nights.** Grey holds for one or two older nights. Whether a long series
   needs more than grey waits for a page with several older nights.
+- **The dot strip on a narrow screen.** Its lanes are set in thousandths of the axis, sized for the
+  wide plot, where a gap of 1.2 % is about 10 px, a dot's width. At 375 px the same gap is under
+  3 px, so dots crowd into clusters, against the plan's rule that nothing on the wall hides anything
+  else. Each pull keeps its own mark in the night-by-night panels below the strip. Lanes set in
+  pixels need the plot's width, which the page knows only once drawn, and the lab's script may only
+  show, hide and position tooltips.
 
 ## 12. Outcome of part 3a
 
@@ -465,26 +471,30 @@ Measured 2026-12-20, against the live API and the lab's database, by Task 12 of
   same way, reads `lost` with no window and no phase, and its page reads « sans phase ».
 - **« phase inconnue »** occurs nowhere. None of the 641 cached pulls with a phase list enters a
   phase its list lacks. The state is held by the unit tests alone until a log reaches it.
+- **A phase transition at its pull's end**, which `reach_of` would read and the phase windows drop,
+  occurs in none of the 1660 transitions the cached `Fights` payloads hold, over 957 fights with an
+  encounter id. Nothing guards it: a pull reaching it would read that phase, 0:00 after its opening.
 
 ### 12.2 What looking at the pages found
 
 The pages were read at 1280 and 375 px, light and dark. At 1280 px both pages read as designed:
-16/12 green and 17/12 magenta on Ula'tek; The Coiled Altar's one night magenta; every tooltip shown
-on hover and on keyboard focus. Three narrow-screen defects were fixed:
+16/12 green and 17/12 magenta on Ula'tek; The Coiled Altar's one night magenta; a phase name's
+tooltip shown on hover and a dot's on keyboard focus. Four narrow-screen defects were fixed:
 
 - **Phase names over one another** (fixture preview, `6413b0c`). The rule that puts two names on
   one line is in thousandths of the axis and cannot know the pixel width. Below 600 px each name now
   takes a line of its own, still centred on its rule.
 - **The axis over the dots** (live pages, `f495714`). Three wall rows ended in an empty cell that the
   narrow two-column grid wrapped onto a row of its own. The time axis collapsed, and its labels rose
-  over the last night's dots. The empty cells are now hidden there like the other right-hand cells.
+  over the last night's dots. The empty cells are now hidden there.
 - **Crowded ticks** (live pages, `f495714`). The Coiled Altar's seven minutes on about 226 px ran
   "0:00" into "1:00". Below 600 px every other tick is hidden.
+- **Figures hidden on a phone** (final review). Below 600 px every right-hand cell of the wall was
+  hidden, among them the kind bars' count of deaths and median per pull, which the page states
+  nowhere else. Only the empty cells are hidden now; the others wrap under their row.
 
-One limit stays. The dot strip's lanes are set in thousandths of the axis, sized for the wide plot,
-where a gap of 1.2 % is about 10 px, a dot's width. At 375 px the same gap is under 3 px, so dots
-crowd into clusters there. Each pull still has its own mark in the night-by-night panels below the
-strip, and the players table scrolls inside its card at 1280 px, by design.
+The players table scrolls inside its card at 1280 px, by design. The dot strip's crowding on a phone
+is still open, and §11 holds it.
 
 ### 12.3 Spend
 
@@ -494,3 +504,14 @@ strip, and the players table scrolls inside its card at 1280 px, by design.
   with the kill test cut short by an `httpx.ReadTimeout` from the API. **The kill test re-run alone:
   40.37 points**, and it passed. The wipe test alone was not measured apart.
 - **The two single pulls of 12.1: 38.21 and 58.21 points.**
+
+### 12.4 Where the page departs from this design
+
+- **Roles** are tank, healer, DPS and unknown, not §4.4's tank, healer, melee and ranged. Nothing in
+  the repository tells melee from ranged, and a hand-kept list of melee specs is the repository
+  owner's call (plan decision 1).
+- **The share of pulls lost in each phase** is stated once, in the wall's phase table beside the
+  median moment, not also in the header where §3 lists it (plan decision 32).
+- **The lane chart** of §6 draws one bar per add, so it ships with part 3b (plan decision 33).
+- **Phase names.** Where two reports name one phase differently, the rules and the phase table use
+  the latest night's name, and each pull's tooltip keeps its own log's. The design did not say.
