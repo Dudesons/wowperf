@@ -330,6 +330,7 @@ table says otherwise:
 | Page language | English | French |
 | Boss knowledge | none | in the component's own data files |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
+| The page's script | shows, hides and highlights; the page hides nothing before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
 outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
@@ -361,10 +362,10 @@ Five commands read a report and take a report URL or a bare report code; `charac
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
 the local cache and spends nothing. The raid lab's three commands, `lab provision`, `lab load`
-and `lab night`, also take a report
-URL or a bare report code, and file the report as one of ours: `lab provision` prints its spend
-broken down by operation, `lab load` reads only the lab's raw store, and `lab night` only its
-database; neither of the two spends anything.
+and `lab night`, also take a report URL or a bare report code. `lab provision` and `lab load`
+file the report as one of ours; `lab night` files nothing and reads only the lab's database.
+`lab provision` prints its spend broken down by operation, `lab load` reads only the lab's raw
+store, and neither `lab load` nor `lab night` spends anything.
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of
 them is a `.py` file, so no test running from the source tree would notice one missing.

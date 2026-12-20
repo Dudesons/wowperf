@@ -17,12 +17,16 @@ would be doing arithmetic outside the tested layer."""
 
 
 def assert_self_contained(html: str) -> None:
-    """Every rule `tests/adapters/render/test_html_invariants.py` holds the core's pages to.
+    """The rules of `tests/adapters/render/test_html_invariants.py` this helper holds a page to.
 
-    The script may show, hide and place what is already on the page, without
-    measuring it. The only addresses a page may draw are the icon host's, and
-    the only links it may carry point into itself, at a Warcraft Logs report,
-    or at the icon host.
+    Exactly one inline script, with none of `FORBIDDEN_IN_SCRIPT` and none of
+    `MEASURING`, that finds its elements by id; no `@import`; no `<link>`; no
+    remote `src`; every `url(` on the icon host; every `href` into the page, at
+    a Warcraft Logs report, or at the icon host; no `data:image`; unique ids.
+
+    The core's `test_the_page_hides_nothing_before_the_script_runs` is not held
+    here: the lab's tooltips start `hidden` and need the script, unlike the
+    core's.
     """
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, flags=re.S | re.I)
     assert len(scripts) == 1, f"{len(scripts)} scripts, not one"

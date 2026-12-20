@@ -49,8 +49,9 @@ class DeathReading(Frozen):
     before the raid jumps. `is_loss` marks the death the pull is lost at.
 
     The kind is a documented rule with lines that could be wrong, so a page
-    badges it derived. The three figures are None where the kind is UNJUDGED
-    for want of them.
+    badges it derived. Where the kind is UNJUDGED, `killing_hit` and
+    `window_damage` are None. `max_hit_points` is None only when the log never
+    read the player's health; with only the killing hit missing it is kept.
     """
 
     death: Death

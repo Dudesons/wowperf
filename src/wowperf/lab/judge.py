@@ -163,8 +163,9 @@ def defensive_rows(
 def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, list[Row]]:
     """The rows of every judgement the lab stores for one pull.
 
-    The findings are those `wowperf night` computes for a pull with no reference
-    sample: the lab reads offline and draws none.
+    The findings are those `wowperf raid --no-compare` computes for a pull with
+    no reference sample, self-resurrections included: the lab reads offline and
+    draws none. `wowperf night` passes no self-resurrections.
     """
     loaded = with_auras(pull)
     findings = analyse_encounter(
