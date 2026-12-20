@@ -3,10 +3,12 @@
 
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
+from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
 from wowperf.lab.boss import write_boss_page
@@ -19,6 +21,37 @@ from wowperf.lab.store import connect, load_report
 REPORT = "cW38jmwdnZfbHVL4"
 WIPE = 30  # the canonical wipe CLAUDE.md names
 KILL = 2  # the canonical kill CLAUDE.md names
+
+STATES = {"killed", "alive", "after_loss"}
+
+# One target's damage-done table, as the measurement of 2026-12-20 read it (wcl-api skill,
+# "What the damage-done stream sums to, and where the tables fall short"). The product never
+# sends it: it is the check that the stream sums to Warcraft Logs' own figure.
+TARGET_TABLE_QUERY = """
+query DamageDoneTargetTable(
+  $code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!, $targetId: Int!
+) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      table(
+        dataType: DamageDone
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        targetID: $targetId
+      )
+    }
+  }
+}
+"""
+
+
+def table_total(client: WclClient, window: dict[str, Any], target_id: int) -> int:
+    """The damage-done table scoped to one target: the sum of its entries' totals."""
+    payload = client.execute(TARGET_TABLE_QUERY, {**window, "targetId": target_id})
+    entries = payload["reportData"]["report"]["table"]["data"]["entries"]
+    return sum(int(entry["total"]) for entry in entries)
 
 
 @pytest.mark.e2e
@@ -70,6 +103,27 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
             "SELECT r.outcome, r.reach_ms > 0, r.phase_id IS NOT NULL, r.phase_name IS NOT NULL "
             "FROM pull_reach r"
         ).fetchall()
+        ((start_ms, end_ms),) = con.execute("SELECT start_ms, end_ms FROM fights").fetchall()
+        # Each boss actor we hit, and what the stream says it took: `amount` plus `absorbed`
+        # over the rows that are not a second attribution.
+        bosses = con.execute(
+            "SELECT d.target_id, sum(coalesce(d.amount, 0) + coalesce(d.absorbed, 0)) "
+            "FROM damage_done d JOIN actors a ON a.report_code = d.report_code "
+            "AND a.fight_id = d.fight_id AND a.actor_id = d.target_id "
+            "WHERE a.sub_type = 'Boss' AND d.subtracts IS NOT TRUE GROUP BY d.target_id"
+        ).fetchall()
+        enemy_deaths = con.execute("SELECT count(*) FROM enemy_deaths").fetchall()
+        pets = con.execute("SELECT count(*) FROM actors WHERE pet_owner IS NOT NULL").fetchall()
+        lives = con.execute(
+            "SELECT count(*), min(arrival_ms) >= 0, max(arrival_ms) <= ?, "
+            "count(*) FILTER (WHERE state_at_loss = 'killed' AND (death_ms IS NULL "
+            "OR death_ms < arrival_ms)) FROM add_lives",
+            [end_ms - start_ms],
+        ).fetchall()
+        states = {
+            str(state)
+            for (state,) in con.execute("SELECT DISTINCT state_at_loss FROM add_lives").fetchall()
+        }
     finally:
         con.close()
     page = write_night_page(tmp_path / "lab.duckdb", REPORT, None, tmp_path / "out")
@@ -117,6 +171,26 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     boss_html = boss_page.path.read_text(encoding="utf-8")
     assert_self_contained(boss_html)
     assert "Le mur" in boss_html
+    assert "Les adds" in boss_html and "Dégâts par cible et par phase" in boss_html
+    # The damage-done stream is kept compressed, and nothing else is.
+    pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
+    assert "DamageDone.json.gz" in pull_files and "DamageDone.json" not in pull_files
+    # Design section 13: the stream sums to Warcraft Logs' own figure on a target the tables
+    # count whole, the boss. A player's total is never compared: the tables leave out part
+    # of one add.
+    window = {
+        "code": REPORT, "fightId": WIPE, "startTime": float(start_ms), "endTime": float(end_ms)
+    }
+    client = build_client()
+    assert bosses
+    for target_id, streamed in bosses:
+        assert streamed == table_total(client, window, int(target_id)), target_id
+    assert enemy_deaths[0][0] > 0
+    assert pets[0][0] > 0
+    # Every add arrives within its pull, and every one killed dies after it arrived.
+    ((count, from_start, within, misdated),) = lives
+    assert count > 0 and from_start and within and misdated == 0
+    assert "killed" in states and states <= STATES
 
 
 @pytest.mark.e2e
@@ -129,6 +203,10 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     try:
         summary = load_report(con, store, "ours", REPORT)
         encounter = con.execute("SELECT encounter_id, kill FROM fights").fetchall()
+        lives = con.execute(
+            "SELECT count(*), count(*) FILTER (WHERE state_at_loss = 'after_loss') "
+            "FROM add_lives"
+        ).fetchall()
         reached = con.execute(
             "SELECT r.outcome, r.reach_ms = f.end_ms - f.start_ms "
             "FROM pull_reach r JOIN fights f USING (report_code, fight_id)"
@@ -142,6 +220,9 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     assert kill is True
     # A kill reaches its end, whatever deaths came before it.
     assert reached == [("kill", True)]
+    # Its adds are read at its end, so none can have arrived after a loss.
+    ((count, after_loss),) = lives
+    assert count > 0 and after_loss == 0
     html = page.path.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert "Le mur" in html
