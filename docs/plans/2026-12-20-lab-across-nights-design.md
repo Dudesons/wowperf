@@ -565,3 +565,14 @@ and where the tables fall short". The probe spent 25.69 points.
 time, 17 December holds about 1.85 million rows, or about 190 points. With one enemy-deaths request
 per pull and one actors request per report, re-provisioning a night costs about 220 points,
 against the 300 of §9.
+
+**Decisions taken with the owner, 2026-12-20, on these measurements.**
+
+- **The raw store compresses the damage-done stream, and only it.** That request's file is written
+  under gzip and read back through it: about 36 MB a night against about 700. Every other stream
+  stays plain JSON, and no file already on disk is rewritten.
+- **A player's damage follows Warcraft Logs' attribution of support.** A row with
+  `subtractsFromSupportedActor` counts for its source, the Augmentation Evoker, and is taken from
+  the actor its `supportID` names, a pet's share from the pet's owner. A target's damage leaves such
+  rows out, as the tables do. Each player then reads the share Warcraft Logs would show them.
+  Damage to a friendly target counts nowhere, since §5.4 reads damage to enemies only.
