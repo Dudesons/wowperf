@@ -110,9 +110,11 @@ The three lines stay documented constants in the lab's code, not configuration:
 - **The call is the earliest fall** that either is in a cascade, or comes at most `lead_seconds`
   before the first fall in a cascade. A pull with no fall in a cascade has no call.
 
-On 7 December the isolated falls were of three sorts:
+On 7 December the isolated falls were of three sorts. In the table, and wherever this design numbers
+a pull, the number is the report's fight id. The page numbers attempts instead: fights 8, 9, 20, 23
+and 25 are attempts 7, 8, 18, 21 and 23.
 
-| Pull | Order | At | Before the cascade | Reading |
+| Fight | Order | At | Before the cascade | Reading |
 |---|---|---|---|---|
 | 8 | 1st | 0:51 | 4.9 s | an early jumper: the call |
 | 9 | 4th | 3:27 | 9.4 s | an early jumper: the call |
@@ -143,7 +145,7 @@ A wipe is lost at its fourth roster death or at its call, whichever comes first.
 
 ### 2.5 The page
 
-- **The legend** gains « chute », badged `déduit`. Its colour comes from the reference palette and
+- **The legend** gains « chute », badged `derived` (« dérivé »), as §2.2 says. Its colour comes from the reference palette and
   must pass `validate_palette.js` in light and dark against the five kinds already drawn.
 - **The pull table's « Perdu à » column** reads « 3:10 (appel) » or « 3:10 (4e mort) ».
 - **A pull's tooltip** reads « Wipe appelé à 3:10 » or « Perdu à 3:10 ».
@@ -171,7 +173,7 @@ A wipe is lost at its fourth roster death or at its call, whichever comes first.
   entry.
 - **Live runs**, read by SQL:
   - **7 December.** Both loss reasons must occur, as must a fall counted as a cause and a fall in a
-    call. Pulls 20, 23 and 25 each count one fall, and pulls 8 and 9 lose at the call.
+    call. Fights 20, 23 and 25 each count one fall, and fights 8 and 9 lose at the call.
   - **17 December.** The counted kinds must stay 87 burst, 12 attrition, 9 one-shot and 0 scripted.
     Ula'tek has no entry, so every loss reads `fourth_death`.
 
