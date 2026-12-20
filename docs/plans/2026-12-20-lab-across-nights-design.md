@@ -433,3 +433,64 @@ reported, and a state never reached is a defect, not a quiet success.
   decide.
 - **The palette for older nights.** Grey holds for one or two older nights. Whether a long series
   needs more than grey waits for a page with several older nights.
+
+## 12. Outcome of part 3a
+
+Measured 2026-12-20, against the live API and the lab's database, by Task 12 of
+`2026-12-20-lab-across-nights-3a-plan.md`.
+
+### 12.1 Every state, per night
+
+| Boss, night | Pulls | `lost` | `reset` | `kill` | Phase at the loss | `lastPhase` differs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ula'tek, 16/12 (`zNK6kt9XrGaMLpTc`) | 25 | 25 | 0 | 0 | Stage One 16, Stage Two 9 | fights 7, 25 |
+| Ula'tek, 17/12 (`jMB8vZQWh7N6PyD1`) | 27 | 27 | 0 | 0 | Stage One 14, Stage Two 13 | fights 16, 19 |
+| The Coiled Altar, 07/12 (`XYPqZwa1ArTkt76d`) | 25 | 25 | 0 | 0 | Stage One 7, Stage Two 12, Stage Three 6 | fights 4, 11, 19, 20, 23, 24 |
+
+- **Fights 16 and 19 on 17 December** are the two §8 named: the log's last phase is not the phase
+  the pull was lost in. Each night has such pulls, and The Coiled Altar has six.
+- **The wall's lanes.** Each night's dot strip takes three lanes; the most dots in one lane are 17
+  (16/12), 16 (17/12) and 19 (07/12). Ula'tek's one phase name takes one line. The Coiled Altar's
+  three, Stage Two, the intermission and Stage Three, take two: the intermission opens too close to
+  Stage Three to share a line, as the plan expected.
+- **`kill`** occurs on no night, as §8 expected. The canonical kill reaches it in the end-to-end
+  test, which passed.
+- **`reset`** occurs on no night either. A search of the night findings files already written found
+  a 67-second Mythic wipe with no death: `6jHcTvtB4XAMGZag` fight 11, Entombed Sentinels.
+  Provisioned alone into a scratch data directory, it reads `reset`, reached at the pull's end, in
+  Stage One, and its page draws it as an open dot counted beside the curve.
+- **« sans phase »** occurs on no night of ours: every encounter here names its phases. A scan of
+  every cached `Fights` payload read 713 raid boss pulls, 72 of them of three encounters with no
+  phase list (3455, 3421, 3379). `6jHcTvtB4XAMGZag` fight 20, of encounter 3455, provisioned the
+  same way, reads `lost` with no window and no phase, and its page reads « sans phase ».
+- **« phase inconnue »** occurs nowhere. None of the 641 cached pulls with a phase list enters a
+  phase its list lacks. The state is held by the unit tests alone until a log reaches it.
+
+### 12.2 What looking at the pages found
+
+The pages were read at 1280 and 375 px, light and dark. At 1280 px both pages read as designed:
+16/12 green and 17/12 magenta on Ula'tek; The Coiled Altar's one night magenta; every tooltip shown
+on hover and on keyboard focus. Three narrow-screen defects were fixed:
+
+- **Phase names over one another** (fixture preview, `6413b0c`). The rule that puts two names on
+  one line is in thousandths of the axis and cannot know the pixel width. Below 600 px each name now
+  takes a line of its own, still centred on its rule.
+- **The axis over the dots** (live pages, `f495714`). Three wall rows ended in an empty cell that the
+  narrow two-column grid wrapped onto a row of its own. The time axis collapsed, and its labels rose
+  over the last night's dots. The empty cells are now hidden there like the other right-hand cells.
+- **Crowded ticks** (live pages, `f495714`). The Coiled Altar's seven minutes on about 226 px ran
+  "0:00" into "1:00". Below 600 px every other tick is hidden.
+
+One limit stays. The dot strip's lanes are set in thousandths of the axis, sized for the wide plot,
+where a gap of 1.2 % is about 10 px, a dot's width. At 375 px the same gap is under 3 px, so dots
+crowd into clusters there. Each pull still has its own mark in the night-by-night panels below the
+strip, and the players table scrolls inside its card at 1280 px, by design.
+
+### 12.3 Spend
+
+- **Provisioning 16 December: 1345.92 points**, against the 1400 of §9. The breakdown is in
+  `.claude/skills/wcl-api/SKILL.md`, "Rate limit".
+- **The two end-to-end tests: 69.49 points**, read from the hour's spend just before and after,
+  with the kill test cut short by an `httpx.ReadTimeout` from the API. **The kill test re-run alone:
+  40.37 points**, and it passed. The wipe test alone was not measured apart.
+- **The two single pulls of 12.1: 38.21 and 58.21 points.**
