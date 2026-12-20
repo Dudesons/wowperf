@@ -1,0 +1,435 @@
+# The raid lab compares our nights at one boss: the wall, the players, the adds
+
+**Status:** approved design, agreed 2026-12-20 with the repository owner in conversation, section by
+section.
+
+**Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, slice 3 of §11 ("Across nights and by target")
+and rows 2 and 3 of §5.2. That design's rule holds throughout: Python judges one pull, SQL aggregates
+(§5.1), and every figure on a page carries a badge (§5.3).
+
+## 1. The question
+
+The night page answers "what happened tonight". The raid leader's recurring question at a progression
+boss is another one: **is the wall moving?** That is, where in the fight our pulls are lost, what kills
+us before the loss, who dies, and which adds we fail to kill, from one night to the next.
+
+The first boss is Ula'tek (encounter 3492), Mythic, on two of our nights: 16 December
+(`zNK6kt9XrGaMLpTc`, 25 pulls, to be provisioned) and 17 December (`jMB8vZQWh7N6PyD1`, 27 pulls,
+already in the lab).
+
+### 1.1 What the 17 December night shows
+
+Measured 2026-12-20 by SQL over the lab database and the raw store's `Fights` payload:
+
+- **Every pull has a loss.** 27 of 27 pulls reach their fourth roster death.
+- **Ula'tek's encounter names four phases:**
+  1. Stage One: Fury of the Serpent Mother;
+  2. Stage Two: Children of the Doomscale;
+  3. Intermission: The Shattering;
+  4. Stage Three: Ula'tek's Ascension.
+- **Stage Two opens at a fixed time.** On the 15 pulls that reached it, it opened between 174031 and
+  174111 ms into the pull.
+- **14 pulls are lost in Stage One and 13 in Stage Two.**
+- **The log's `lastPhase` is not the phase of the loss.** Fights 16 and 19 read `lastPhase` 2, yet were
+  lost in Stage One, at 137.5 s and 160.2 s. The pull went on dying into Stage Two after its loss.
+- **The boss's percentage does not measure progress in Stage Two.** Nothing damages the boss there
+  (measured 2026-12-18), and `fightPercentage` stays between 67.77 and 75.04 on the 13 pulls lost in
+  Stage Two.
+- **No suicide signature.** 411 deaths come after a loss, and every one of them names its killing
+  ability. Ula'tek keeps the fourth-death cut, and gets no entry in `data/lab/wipe_calls.toml`.
+
+The hand analysis of 17 and 18 December, made with session scripts and not with tested code, counted
+two things that this design must find again:
+- of the second wave of Blightscale Rawlings, we kill 0 to 4 of 15 per long pull;
+- the two Wretches die at about 1:10 and 2:02.
+
+## 2. Decisions taken with the owner, 2026-12-20
+
+1. **Two parts, one design.** Part 3a compares nights over the tables the lab already holds. Part 3b
+   adds two event streams, the adds and damage by target. Each part gets its own plan and its own pull
+   request.
+2. **The wall leads.** The page opens on how far pulls get and what kills before the loss. The players
+   follow, and the adds and damage close the page.
+3. **Every night, by date.** The page covers each of our nights at the boss and difficulty, in date
+   order, the most recent highlighted. It is never a chosen pair.
+4. **The players are named, never ranked.** The page is shared with the roster. Players are grouped by
+   role and sorted by name, and each figure sits beside the same figure for the other nights. No figure
+   is coloured as good or bad.
+5. **Every NPC, with automatic waves.** No per-boss list of adds. A general rule cuts waves from the
+   gaps between arrivals (§5.3). A per-boss file may come later, to filter or rename only.
+6. **A new command.** `lab night` stays one night's anatomy. `lab boss` answers whether the wall moves.
+
+## 3. The command and the page
+
+```
+wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]
+```
+
+- **Offline.** It reads the lab database only and spends nothing, like `lab night`.
+- **Difficulty.** By default, the difficulty of our most recent pull at the boss. The command lists the
+  pulls it leaves out at any other difficulty.
+- **Output:** `out/lab/boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab`).
+- **A night** is one of our reports (`side = 'ours'`) holding the boss at that difficulty. Nights are
+  ordered by `report_start_ms`, and named by their date, `16/12`.
+  - Two reports on one date are not merged. Each is named by its date followed by its report code.
+- **A pull's loss** is the one the night page uses (`death_kinds.is_loss`): the fourth roster death, or
+  the wipe call where it comes no later, on a boss with an entry in `data/lab/wipe_calls.toml`.
+- **Three outcomes per pull:**
+  - `lost`: a wipe with a loss;
+  - `reset`: a wipe with no loss, abandoned before its fourth death and with no call;
+  - `kill`.
+  A reset is shown and counted, but enters no median of the loss. A kill counts as reaching the end and
+  enters no median of the loss either.
+- **Comparisons between nights are shares or rates per pull, never raw totals.** Nights hold different
+  numbers of pulls: 25 on 16 December, 27 on 17 December, 33 on 14 December.
+- **Medians and ranges, never means**, as on the night page.
+
+The page, in French, holds seven sections:
+1. **En-tête.** One line per night:
+   - its date and its number of pulls;
+   - the share of its pulls lost in each phase;
+   - its best pull;
+   - the median moment of the loss.
+2. **Le mur** (§4.2).
+3. **Ce qui tue avant la perte** (§4.3).
+4. **Les joueurs** (§4.4).
+5. **Les adds** (part 3b, §5.2 and §5.3).
+6. **Dégâts par cible et par phase** (part 3b, §5.4).
+7. **Méthode et limites.** It states every rule this design names, with the figures the code applies.
+
+## 4. Part 3a: the wall and the players
+
+### 4.1 Data and judgements, schema version 4
+
+The phases and their transitions are already in each report's raw `Fights` payload. Today only
+`lastPhase` reaches the `fights` table. Part 3a loads the rest and judges, in Python, at load time:
+
+- **`phase_windows`.** One row per window of a pull: `report_code`, `fight_id`, `seq`, `phase_id`,
+  `name`, `is_intermission`, `start_ms`, `end_ms`.
+  - The windows come from `Encounter.phases` and `Encounter.phase_transitions`, by the core's rule in
+    `domain/phase_windows.phase_at`.
+  - The phase at an instant is the one the latest transition at or before it names, never the highest
+    id seen. A transition list is not a ladder: one measured attempt ran 1, 2, 1, 2, 1.
+  - A transition naming an id the phase list lacks gives a window with no name. The page reads it
+    « phase inconnue » and keeps it.
+  - A boss whose encounter names no phases gives no window, and the page shows no phase.
+- **`pull_reach`.** One row per pull: `report_code`, `fight_id`, `outcome`, `reach_ms`, `phase_id`,
+  `phase_name`, `since_phase_ms`.
+  - `reach_ms` is the loss for a lost pull and the pull's end for a reset or a kill, in ms from the
+    pull's start.
+  - `phase_id` and `phase_name` are those of the phase at `reach_ms`. A loss at the very instant a
+    transition opens belongs to the new phase.
+  - `since_phase_ms` is the time from that phase's opening to `reach_ms`.
+- **The best pull** is the lost pull whose loss comes latest, stated with its phase. The method says so.
+  On a boss whose phases open on the boss's health, a later loss is not always a deeper one. That is
+  recorded under §11.
+
+**Badges.**
+- The moment of the loss is `derived`, as on the night page.
+- A phase and its opening come from the log, and are `measured`.
+- The phase at the loss is `derived`.
+
+### 4.2 The wall
+
+Three charts. Colour encodes the night (§6), and the same night keeps the same colour throughout the
+page.
+
+**Phase rules.** Every chart carries a vertical rule at each phase's median opening across the pulls
+that reached it, labelled with the phase's name. Its tooltip gives the range of openings. On Ula'tek
+this is one sharp rule at 2:54.
+
+1. **Pull survival.**
+   - One line per night. At each second of the fight, it gives the share of the night's pulls not yet
+     lost.
+   - A wall shows as a steep drop.
+   - Resets stay out of the curve, and the header counts them. A kill stays at the top until its end.
+   - Hover is a crosshair. At the pointer's second, it gives each night's share and its count, as
+     « 9 pulls sur 26 ».
+2. **Where each pull is lost.**
+   - One row per night, one point per pull at the moment of its loss. Clusters of points are the walls.
+   - Hover on a point gives:
+     - the pull's fight id;
+     - the moment of the loss and its phase;
+     - the losing death's kind and killing ability;
+     - the deaths before the loss;
+     - the boss's percentage, read from the log.
+3. **Pull after pull.**
+   - Small multiples, one per night. The x axis is the pull's rank in its night, and the y axis is the
+     moment of its loss.
+   - It shows whether a night learns or levels off.
+   - Hover gives what chart 2 gives.
+
+Under the charts, a table per night and per phase:
+- the pulls lost in the phase, as a share of the night's pulls;
+- the median moment of those losses, with its range.
+
+### 4.3 What kills before the loss
+
+The deaths counted are the night page's: up to and including the loss, without the fall that dates a
+call (`death_kinds.before_loss`).
+
+- **Death kinds by night.**
+  - One 100 % bar per night, split by kind, in the night page's kind colours. « chute » appears only on
+    a boss with an entry.
+  - Each segment's tooltip gives its count and share.
+  - Beside each bar, the median number of counted deaths per pull.
+- **Killing abilities, a grid of ability × night.**
+  - **Rows.** Every ability that carries at least 5 % of the counted deaths of at least one night. The
+    rest are pooled in one row, « autres ».
+  - **Row order.** By share on the most recent night, descending.
+  - **Cells.** The share of counted deaths, with a small bar, and the rate per pull.
+  - **A cell's tooltip** gives:
+    - the count;
+    - the split by kind;
+    - how often the ability made the pull's first death;
+    - the fight ids where it killed.
+  - **No column of differences.** At about a hundred counted deaths a night, a gap of a few points would
+    read as a trend without being one. The nights sit side by side, and the reader compares.
+
+### 4.4 The players
+
+- **Who a player is across nights.**
+  - A player is keyed by name and server, as `pooled_defensives` already does. An actor id holds within
+    one report only.
+  - A renamed or transferred character counts as another player. The method says so.
+- **A player's role** is the one they held on their most recent night.
+- **Grouping.** Players are grouped by role (tank, healer, melee, ranged) and sorted by name within a
+  role. Nothing ranks them.
+- **Four columns per night:**
+  1. pulls played;
+  2. counted deaths, per pull played;
+  3. how many times they were the pull's first death;
+  4. at their counted deaths, how many times at least one of their own defensives was ready and
+     unpressed (`death_defensives.state`).
+- A night the player did not play reads « — ».
+- **A cell's tooltip** lists the deaths behind it, one by one: the fight id, the moment, the killing
+  ability and the kind.
+- **No colour of judgement.** No red, no green, no arrow.
+
+**Badges.** Death counts and first deaths are `measured`. The cut at the loss is `derived`. A
+defensive's state is the death card's, judged in Python, and SQL only counts it.
+
+## 5. Part 3b: the adds and damage by target
+
+### 5.1 Two new streams, schema version 5
+
+Both streams join `provision.fetch_pull`, so the loader replays them as it replays the others.
+
+- **Damage done, as events:** `dataType: DamageDone, hostilityType: Friendlies`, over the pull's
+  window.
+  - Measured 2026-12-19 on `jMB8vZQWh7N6PyD1` fight 27: 96775 rows over 10 pages, for 10.03 points
+    (`wcl-api` skill).
+  - Rows come per source as logged. A pet's damage is folded into its owner through `petOwner`.
+- **Enemy deaths:** `ENEMY_DEATHS_QUERY` (`dataType: Deaths, hostilityType: Enemies`), which
+  `queries.py` already holds and the lab does not yet fetch. Priced at 1.00 a call in the Mythic+ runs.
+- **Re-provisioning a night already in the lab** fetches only the new requests, because resumption is
+  per request (`2026-12-19-raid-lab-design.md` §7.4).
+  - Until a pull is re-provisioned, the loader names it incomplete, as it names any pull whose stream
+    is missing.
+  - About 300 points for a night of 27 pulls. This is extrapolated from the one measured pull, not
+    measured.
+
+### 5.2 An add's life
+
+An add is one NPC actor and one instance. A missing `sourceInstance` or `targetInstance` reads 0, as
+in the core. NPCs Warcraft Logs types `Boss` are not adds. They appear in §5.4 as targets.
+
+Judged in Python per pull, at load, into `add_lives`. Each row holds `report_code`, `fight_id`,
+`actor_id`, `game_id`, `instance`, `arrival_ms`, `death_ms`, `wave` and `state_at_loss`:
+- **Arrival.** The first moment the log shows the add, taking the earliest of three:
+  - a hit we deal it (`damage_done`);
+  - a cast it makes (`enemy_casts`);
+  - a hit it deals us (`damage_taken`).
+
+  The arrival is when the log first shows the add, not when it spawned, so it is `derived`.
+- **Death.** Its row in `enemy_deaths`, `measured`. With none, the add was not killed.
+- **`state_at_loss`.** One of three: killed before the loss, alive at the loss, or arrived after the
+  loss. A kill or a reset uses the pull's end in place of the loss.
+- **What the log cannot show.** An add that nobody hit, that cast nothing and that hit nobody is
+  invisible. The method says so.
+
+### 5.3 Waves
+
+- **The rule.** Within one pull, the arrivals of one NPC type are sorted. A gap longer than *W*
+  seconds after the previous arrival opens a new wave, and a gap of exactly *W* stays in the same wave.
+- **Waves across pulls.** Wave *n* lines up with wave *n* of every other pull. A pull lost early simply
+  has fewer waves.
+- ***W* is chosen before any code depends on it.** It is set on 17 December, from the gaps between
+  arrivals of the Blightscale Rawlings and the Wretches, in the hollow between the gaps within a wave
+  and the gaps between waves.
+  - It is checked against the hand analysis's two waves of Rawlings.
+  - The constant, its measured hollow and its date go in the code and in this design's outcome.
+- **The wave is `derived`.**
+
+**On the page**, the section « Les adds » holds one table per NPC type and wave, one column per night:
+- the adds that arrive per pull, as a median;
+- the share killed before the loss;
+- the median moment of arrival;
+- the median life.
+
+For 17 December, the row of the second wave of Rawlings must find the hand count again.
+
+Each NPC type also opens a native `<details>` element, closed by default, so no script is needed. It
+holds a lane chart:
+- one lane per pull, one bar per add, from its arrival to its death, or to the pull's end if it
+  survived;
+- a bar's tooltip gives the arrival, the end, the life and the wave.
+
+### 5.4 Damage by target and phase
+
+Aggregated by tested SQL views over `damage_done`, `phase_windows`, `pull_reach` and the NPC actors:
+- **For the raid.**
+  - For each target and each phase, our damage per second spent in the phase, counted up to the loss.
+    It is the median over the night's pulls that spent at least 10 s in that phase.
+  - A boss made of several NPCs is shown one NPC per row. On Ula'tek, the boss, the tail and the heart
+    share one health pool.
+- **For the players.**
+  - Named, grouped by role and sorted by name.
+  - The share of each player's damage, up to the loss, that went to each add type, phase by phase.
+  - It is a ratio of the night's sums, with the nights side by side.
+
+**Badges.** Damage sums are `measured`. Cut at the loss, they are `derived`.
+
+### 5.5 Measured before anything relies on it
+
+Part 3b's plan opens on these measurements. Each is dated in the `wcl-api` skill, or in this design's
+outcome section:
+
+1. **The damage-done stream's size on disk.**
+   - Today the raw store holds 458 MB for two nights.
+   - The `damage_taken` table holds 177864 rows for all 27 pulls of 17 December. One pull's damage
+     done holds 96775.
+   - If one pull's file is large enough to matter, the owner decides whether the raw store compresses
+     that stream.
+2. **Which fields sum to Warcraft Logs' own damage-done total:** `amount` alone, or `amount` with what
+   enemy shields absorbed. This is checked against one pull's total, not assumed.
+3. **The pet's owner.** Check that the raw store holds `petOwner` for every pet that deals damage.
+   Check also where the NPC actors' names, game ids and `subType` come from. The `wcl-api` skill
+   records that `masterData.actors` accepts `type: "NPC"`, and that `ReportActor` carries `gameID`,
+   `name`, `petOwner` and `subType`.
+4. **Which of Ula'tek's NPCs carry `subType` `Boss`:** the boss, the tail (Gore Rattle) and the
+   Venomous Heart.
+5. ***W***, on 17 December (§5.3).
+
+## 6. Colour and hover
+
+- **What colour encodes.**
+  - The most recent night takes the accent hue, the night before a second hue, and older nights a
+    neutral grey.
+  - Identity always comes from the date label, by direct label and legend, never from colour alone.
+- **The palette** is run through the dataviz validator, in light and in dark, before it ships.
+- **Hover.** The page uses the four hover kinds of `2026-12-19-raid-lab-design.md` §8.2:
+  - the nearest mark under the pointer, which here drives the survival curve's crosshair and the lane
+    chart;
+  - a tooltip per mark, with keyboard focus;
+  - a tooltip per grid cell;
+  - a tooltip per row.
+
+  Slice 2 shipped two of them. Tooltip text is rendered in Python, starts hidden, and the one script
+  only shows and positions it.
+- **New kit components**, each tested on its own:
+  - a line chart with a crosshair;
+  - a dot strip;
+  - small multiples;
+  - a lane chart.
+
+## 7. Tests
+
+Test first, at the three levels of `2026-12-19-raid-lab-design.md` §9.1. Fixtures use only the
+sanctioned names.
+
+- **Unit tests.**
+  - **Phase windows.**
+    - Transitions that go back (1, 2, 1, 2).
+    - A phase id the list lacks.
+    - A boss with no phases.
+  - **`pull_reach`.**
+    - Each of its three outcomes.
+    - A loss at the instant a transition opens.
+    - The phase at the loss differing from `lastPhase`.
+  - **`add_lives`.**
+    - Each of the three sources of arrival.
+    - A missing instance.
+    - Each `state_at_loss`.
+    - A `Boss` NPC left out.
+  - **Waves.**
+    - A gap of exactly *W*.
+    - A gap just above it.
+    - A single arrival.
+    - Two types in one pull.
+  - **Views, on a small DuckDB built in the test.**
+    - The survival points.
+    - Shares per night.
+    - A player missing from a night.
+    - A renamed character.
+    - The 5 % killer threshold and the « autres » row.
+    - The 10 s floor of damage per phase.
+  - **The page.**
+    - French, with every figure badged.
+    - Medians, never means.
+    - No other guild's name.
+    - Players grouped by role and sorted by name.
+    - A boss with no entry shows no « chute ».
+    - A page with a single night still renders.
+- **Integration test.** Two synthetic nights of one boss in raw files, through `lab load`, then
+  `lab boss` writes the page.
+- **End-to-end tests, on the canonical report `cW38jmwdnZfbHVL4`.**
+  - **Part 3a.**
+    - The canonical wipe's phase windows tile its fight.
+    - Its `pull_reach` reads `lost`.
+    - The canonical kill's reads `kill`. The lab's end-to-end test provisions only the canonical wipe
+      today, so this adds the kill's fetch to its cost.
+  - **Part 3b.**
+    - On one player of the canonical wipe, the damage-done rows sum to the total of §5.5 item 2.
+    - Enemy deaths are present.
+
+## 8. Live runs
+
+A judgement is done only once a real log has reached each of its states. The count of each state is
+reported, and a state never reached is a defect, not a quiet success.
+
+- **Part 3a.**
+  - Provision 16 December, then load both nights and write Ula'tek's page.
+  - Count per night:
+    - the outcomes;
+    - the phase at the loss;
+    - the pulls whose `lastPhase` differs from the phase at the loss. Fights 16 and 19 on 17 December
+      are the known two.
+  - `kill` is not expected on either night, and is reached by the canonical kill in the end-to-end test.
+  - `reset` is not expected either. A cheap pre-check over cached logs looks for one before any full
+    run. If none exists, the method and this design's outcome say so.
+- **Part 3b.**
+  - Re-provision both nights for the two streams.
+  - Count the adds per type and wave, and each `state_at_loss`.
+  - Find the hand analysis's counts again for 17 December, and explain any difference.
+  - Write The Coiled Altar's page, which has one night, to check a single-night page.
+
+## 9. Cost and delivery
+
+- **Cost.**
+  - Provisioning 16 December cold: about 1400 points. 17 December cost 1463.01 for 27 pulls, and
+    7 December 1360.29 for 25. That is one night per hour of budget.
+  - Part 3b: about 300 points per night already in the lab, extrapolated (§5.1).
+- **Delivery.**
+  - Part 3a, then part 3b, each with its own plan, pull request and schema version (4, then 5).
+  - A database of an older version is refused with the offline rebuild command. The owner deletes it,
+    and `lab load` rebuilds it from the raw store.
+  - `CLAUDE.md` gains the `lab boss` row.
+  - Row 3 of §11 of `2026-12-19-raid-lab-design.md` is amended when part 3b ships.
+
+## 10. Not in scope
+
+- **Comparison with other guilds.** That is slice 4.
+- **Placement and positions.** That is slice 5.
+- **A per-boss file of adds** (decision 5).
+- **Ula'tek's wipe call** (§1.1).
+- **A health-gated measure of depth.** The best pull is the latest loss (§4.1). See §11.
+
+## 11. Open
+
+- **Depth on a boss whose phases open on health.** On such a boss, the latest loss may not be the
+  deepest pull. The boss's percentage would then measure depth better, within a phase, than time does.
+  Ula'tek opens Stage Two on a timer, so this design does not need it, and the first such boss will
+  decide.
+- **The palette for older nights.** Grey holds for one or two older nights. Whether a long series
+  needs more than grey waits for a page with several older nights.
