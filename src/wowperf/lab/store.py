@@ -1,5 +1,5 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
-# ABOUTME: Rows keep what ingestion drops, positions and raw health among them, and judge nothing.
+# ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
 import json
 import tempfile
@@ -20,6 +20,7 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
 
@@ -59,6 +60,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("class_name", "VARCHAR"),
         ("spec", "VARCHAR"),
         ("item_level", "INTEGER"),
+        ("role", "VARCHAR"),
     ),
     "abilities": (
         ("report_code", "VARCHAR"),
@@ -152,6 +154,52 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("name", "VARCHAR"),
         ("start_ms", "BIGINT"),
         ("end_ms", "BIGINT"),
+    ),
+    # One row per finding the core returns for the pull, in its order. Evidence and
+    # facts are kept as JSON text: SQL reads them with `CAST(evidence AS JSON)`.
+    "findings": (
+        *PULL_KEY,
+        ("seq", "INTEGER"),
+        ("finding_id", "VARCHAR"),
+        ("title", "VARCHAR"),
+        ("detail", "VARCHAR"),
+        ("confidence", "VARCHAR"),
+        ("seconds_lost", "DOUBLE"),
+        ("evidence", "VARCHAR"),
+        ("facts", "VARCHAR"),
+        ("pull_index", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("quantifier", "VARCHAR"),
+        ("player_slug", "VARCHAR"),
+    ),
+    # Every roster death, with how it happened (`domain/analysis/death_kinds.py`).
+    # `before_loss` is the cut the night page counts up to; every death is kept.
+    "death_kinds": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("death_order", "INTEGER"),
+        ("before_loss", "BOOLEAN"),
+        ("is_loss", "BOOLEAN"),
+        ("kind", "VARCHAR"),
+        ("max_hit_points", "BIGINT"),
+        ("killing_hit", "BIGINT"),
+        ("window_damage", "BIGINT"),
+        ("killing_ability_id", "BIGINT"),
+    ),
+    # At each roster death, every saving tool in the death card's seven states.
+    # `grp` is own, consumable or external; a death is (pull, actor_id, ts).
+    "death_defensives": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("grp", "VARCHAR"),
+        ("owner_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("name", "VARCHAR"),
+        ("state", "VARCHAR"),
+        ("seconds", "DOUBLE"),
     ),
 }
 
@@ -374,6 +422,7 @@ def _pull_rows(
     report: dict[str, Any],
     report_code: str,
     fight_id: int,
+    catalogue: Catalogue,
 ) -> dict[str, list[Row]]:
     pull = fetch_pull(source, report_code, fight_id)
     loaded = pull.loaded
@@ -419,6 +468,12 @@ def _pull_rows(
                 # and 0; stored, those would read as values.
                 "spec": player.spec or None,
                 "item_level": player.item_level or None,
+                # Read off the spec: an unknown spec has no role, not "damage".
+                "role": (
+                    catalogue.roles.role_of(player.class_name, player.spec)
+                    if player.spec
+                    else None
+                ),
             }
             for player in encounter.players
         ],
@@ -443,6 +498,7 @@ def _pull_rows(
         for aura in build_player_auras(aura_table, actor_id).on_self
         for band in aura.bands
     ]
+    rows.update(judge_pull(pull, catalogue, key))
     return rows
 
 
@@ -457,6 +513,9 @@ def load_report(
     pull, so a request with no answer on disk under its exact query text and
     variables, whether a page, a window or one player's aura table, is a
     missing stream.
+
+    Each pull loaded is also judged (`judge.py`): the class data those judgements
+    read is loaded once for the report.
     """
     source = ReplaySource(store, side)
     try:
@@ -468,6 +527,7 @@ def load_report(
         ) from error
     names, icons = read_ability_dictionary(source, report_code)
     icon_of = dict(icons)
+    catalogue = load_catalogue()
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
@@ -490,7 +550,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(side, source, report, report_code, fight_id)
+                rows = _pull_rows(side, source, report, report_code, fight_id, catalogue)
             except (NotInRawStore, IngestError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue
