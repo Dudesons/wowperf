@@ -2,7 +2,10 @@
 # ABOUTME: The page's facts come from tested views; nothing here judges or computes a figure.
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, NamedTuple
+
+import duckdb
 
 from wowperf.lab.night_model import (
     DeathFacts,
@@ -10,8 +13,10 @@ from wowperf.lab.night_model import (
     NightRows,
     PooledFacts,
     PullFacts,
+    build_night_page,
 )
-from wowperf.lab.store import Connection
+from wowperf.lab.pages.render import render_night_page
+from wowperf.lab.store import Connection, StoreError, connect
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
@@ -122,3 +127,38 @@ def _records(con: Connection, sql: str, params: Sequence[object]) -> list[dict[s
     cursor = con.execute(sql, list(params))
     names = [column[0] for column in cursor.description or ()]
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
+class NightPageFile(NamedTuple):
+    path: Path
+    left_out: tuple[int, ...]
+
+
+def write_night_page(
+    database: Path, report_code: str, boss: int | None, out: Path
+) -> NightPageFile:
+    """Read one boss's night from the database and write its page as `<code>-<encounter>.html`.
+
+    Offline. A missing database is refused rather than created: `connect` would
+    make an empty one, and the page would then report a report never loaded.
+    """
+    if not database.exists():
+        raise ValueError(
+            f"There is no lab database at {database}; fetch the report with "
+            f"`wowperf lab provision {report_code}` first"
+        )
+    try:
+        con = connect(database)
+    except duckdb.Error as error:
+        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    try:
+        chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
+        rows = read_night(con, report_code, chosen)
+    except duckdb.Error as error:
+        raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
+    finally:
+        con.close()
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{report_code}-{chosen.encounter_id}.html"
+    path.write_text(render_night_page(build_night_page(rows)), encoding="utf-8")
+    return NightPageFile(path, rows.left_out)

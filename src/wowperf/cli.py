@@ -120,6 +120,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawStore
 from wowperf.lab.store import LoadSummary, StoreError, load_into
@@ -2770,6 +2771,7 @@ def night(
 DEFAULT_LAB_DIR = Path("lab-data")
 LAB_RAW_SUBDIR = "raw"
 LAB_DATABASE = "lab.duckdb"
+DEFAULT_LAB_OUT = Path("out") / "lab"
 
 
 def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
@@ -2887,6 +2889,38 @@ def lab_load(
     _echo_lab_summary(code, summary, database)
     if not summary.loaded:
         raise typer.Exit(1)
+
+
+@lab_app.command("night")
+def lab_night(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the boss to draw; required when the report holds "
+        "several"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+    out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+) -> None:
+    """Write one boss's night page, in French, from the lab's database. Offline: spends nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    try:
+        code, _ = parse_report_url(report)
+        written = write_night_page(data_dir / LAB_DATABASE, code, boss, out)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    if written.left_out:
+        fights = ", ".join(str(fight_id) for fight_id in written.left_out)
+        typer.secho(
+            f"fights {fights} left out: at another difficulty than the boss's first pull",
+            err=True, fg="yellow",
+        )
+    typer.echo(f"page written to {written.path}")
 
 
 if __name__ == "__main__":

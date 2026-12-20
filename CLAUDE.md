@@ -355,14 +355,16 @@ outside `src/wowperf/lab/` that may, to register its commands. DuckDB is importe
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store; offline, spends nothing |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
-the local cache and spends nothing. The raid lab's two commands, `lab provision` and
-`lab load`, also take a report URL or a bare report code, and file the report as one of ours:
-`lab provision` prints its spend broken down by operation, and `lab load` reads only the lab's
-raw store and spends nothing.
+the local cache and spends nothing. The raid lab's three commands, `lab provision`, `lab load`
+and `lab night`, also take a report
+URL or a bare report code, and file the report as one of ours: `lab provision` prints its spend
+broken down by operation, `lab load` reads only the lab's raw store, and `lab night` only its
+database; neither of the two spends anything.
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of
 them is a `.py` file, so no test running from the source tree would notice one missing.
