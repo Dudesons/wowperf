@@ -19,6 +19,7 @@ from wowperf.lab.boss_model import (
     PlayerDamageFacts,
     PlayerPullsFacts,
     ReachFacts,
+    TargetCell,
     TargetDamageFacts,
     Tone,
     build_boss_page,
@@ -970,8 +971,8 @@ def test_the_section_s_phases_are_those_some_pull_spent_ten_seconds_in() -> None
     page = build_boss_page(damage_rows())
     short = build_boss_page(
         two_nights(
-            phase_time=(spent("a16", 1, 1, 9_999),), targets=TARGETS, players=PLAYERS,
-            player_damage=DEALT,
+            adds=LIVES, phase_time=(spent("a16", 1, 1, 9_999),), targets=TARGETS,
+            players=PLAYERS, player_damage=DEALT,
         )
     )
     floor = build_boss_page(two_nights(phase_time=(spent("a16", 1, 1, 10_000),)))
@@ -1035,9 +1036,26 @@ def test_a_pull_counts_in_a_phase_s_rate_from_exactly_ten_seconds_in_it() -> Non
         )
     )
 
-    assert page.damage.raid[0].targets[0].cells[0].rate == Spread(
-        median="100,0 k", low="100,0 k", high="100,0 k", count=1
+    boss = page.damage.raid[0].targets[0].cells
+    assert boss[0].rate == Spread(median="100,0 k", low="100,0 k", high="100,0 k", count=1)
+    # The other night spent no time in the phase: no rate, and no tip to show one.
+    assert boss[1] == TargetCell(rate=None, tip_id=None)
+
+
+def test_a_night_whose_only_pull_in_a_phase_is_under_the_floor_has_no_rate_there() -> None:
+    page = build_boss_page(
+        two_nights(
+            phase_time=(spent("a16", 1, 1, 5_000), spent("b17", 4, 1, 120_000)),
+            targets=(
+                took("a16", 1, 1, ULATEK, 1_000_000), took("b17", 4, 1, ULATEK, 12_000_000),
+            ),
+        )
     )
+
+    short, timed = page.damage.raid[0].targets[0].cells
+    assert short == TargetCell(rate=None, tip_id=None)
+    assert timed.rate == Spread(median="100,0 k", low="100,0 k", high="100,0 k", count=1)
+    assert timed.tip_id == "tip-d0-0-n1"
 
 
 def test_the_bosses_head_the_raid_s_table_whatever_they_took() -> None:
