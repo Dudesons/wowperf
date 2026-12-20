@@ -1,0 +1,128 @@
+{% import "kit.html.j2" as kit %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }}{% if page.date %} · {{ page.date }}{% endif %}</title>
+<style>
+{% include "theme.css" %}
+</style>
+</head>
+<body>
+<header class="band" id="haut">
+<div class="wrap top">
+<div>
+<p class="sub">{{ kit.difficulty(page.difficulty) }}{% if page.date %} · soirée du {{ page.date }}{% endif %} · <a href="{{ page.report_link }}">rapport Warcraft Logs</a></p>
+<h1>{{ page.boss }}</h1>
+<p class="lede">Pourquoi les pulls sont perdus, et ce qu'il restait à chaque mort, jusqu'à la perte de chaque pull.</p>
+</div>
+<div class="figs">
+{{ kit.figure(page.pulls|length, "pulls" if page.pulls|length > 1 else "pull", "measured") }}
+{{ kit.figure(page.kills, "kills" if page.kills > 1 else "kill", "measured") }}
+{% if page.best_wipe %}
+{{ kit.figure(page.best_wipe ~ " %", "vie du boss au meilleur wipe", "measured") }}
+{% else %}
+{{ kit.figure("—", "vie du boss au meilleur wipe", "measured", "aucun wipe") }}
+{% endif %}
+{{ kit.spread_figure(page.duration, "durée d'un pull", "measured", "aucun pull") }}
+{{ kit.spread_figure(page.first_death, "première mort", "measured", "aucune mort") }}
+{{ kit.spread_figure(page.lost_at, "moment de la perte", "derived", "aucun pull perdu") }}
+</div>
+</div>
+</header>
+<section class="band alt" id="wipes">
+<div class="wrap">
+<h2>Pourquoi on wipe</h2>
+<p class="note">Une mort compte jusqu'à la perte du pull, à la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur ; sur un kill, et sur un wipe qui n'y arrive pas, toutes les morts comptent. Celles d'après, quand le raid saute, ne comptent pas.</p>
+<p class="legend">{% for count in page.kind_counts %}<span><i class="sw k-{{ count.kind }}"></i>{{ kit.kind_label(count.kind) }} {{ count.count }}</span>{% endfor %}{{ kit.badge("derived") }}</p>
+<div class="card chart" id="chronologie">
+<h3>Chaque pull et ses morts comptées {{ kit.badge("derived") }}</h3>
+<div class="axis"><span></span><div class="ticks">{% for tick in page.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span></span></div>
+<div class="rows">
+{% for pull in page.pulls %}
+<div class="row" data-tip="{{ pull.tip_id }}"><span class="n">{{ pull.attempt }}</span><span class="trk"><span class="seg {{ 'kill' if pull.kill else 'wipe' }}" style="left:0;width:{{ pull.width }}%"></span>{% if pull.lost_left is not none %}<span class="lost" style="left:{{ pull.lost_left }}%"></span>{% endif %}{% for mark in pull.marks %}{{ kit.mark(mark.tip_id, mark.left, mark.kind, mark.player ~ ", " ~ kit.kind_label(mark.kind) ~ ", " ~ mark.clock, mark.is_loss) }}{% endfor %}</span><span class="r">{{ pull.duration }} <b>{% if pull.kill %}kill{% else %}wipe{% endif %}</b></span></div>
+{% endfor %}
+</div>
+</div>
+<div class="card chart" id="tueurs">
+<h3>Ce qui tue avant la perte {{ kit.badge("derived") }}</h3>
+{% for killer in page.killers %}
+{{ kit.bar(killer.ability or "capacité non nommée", killer.width, killer.deaths) }}
+<p class="kinds note">{% for count in killer.kinds %}{{ kit.kind_label(count.kind) }} {{ count.count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% else %}
+<p class="note">Aucune mort comptée.</p>
+{% endfor %}
+</div>
+<div class="card scroll" id="pulls">
+<h3>Les pulls</h3>
+<table class="stack">
+<thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">Morts comptées {{ kit.badge("derived") }}</th><th class="num">Perdu à {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("derived") }}</th></tr></thead>
+<tbody>
+{% for pull in page.pulls %}
+<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ pull.deaths_before_loss }}</td><td class="num" data-l="Perdu à">{{ pull.lost_clock or "—" }}</td><td data-l="Première mort">{% if pull.marks %}{{ pull.marks[0].clock }} {{ pull.marks[0].player }}, {{ pull.marks[0].ability or "capacité non nommée" }} ({{ kit.kind_label(pull.marks[0].kind) }}){% else %}—{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="band" id="defensifs">
+<div class="wrap">
+<h2>Défensifs à chaque mort</h2>
+<p class="note">À chaque mort comptée, l'état de chaque défensif du joueur au coup fatal, cumulé sur la soirée, le plus souvent prêt en tête. Un défensif jamais vu à aucune de ses morts est omis : un talent non pris ressemble à un bouton jamais pressé.</p>
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th>Joueur</th><th>Défensif</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt {{ kit.badge("inferred") }}</th><th class="num">Tenu {{ kit.badge("derived") }}</th><th class="num">Estompé {{ kit.badge("derived") }}</th><th class="num">Pressé {{ kit.badge("measured") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th class="num">Non jugé {{ kit.badge("derived") }}</th><th class="num">Jamais vu {{ kit.badge("measured") }}</th></tr></thead>
+<tbody>
+{% for row in page.defensives %}
+<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Défensif">{{ row.ability }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt">{{ row.ready }}</td><td class="num" data-l="Tenu">{{ row.held }}</td><td class="num" data-l="Estompé">{{ row.faded }}</td><td class="num" data-l="Pressé">{{ row.pressed }}</td><td class="num" data-l="En recharge">{{ row.cooldown }}</td><td class="num" data-l="Non jugé">{{ row.unjudged }}</td><td class="num" data-l="Jamais vu">{{ row.unseen }}</td></tr>
+{% else %}
+<tr><td colspan="10">Aucun défensif vu à une mort comptée.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<h3>Consommables de survie</h3>
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th>Joueur</th><th>Consommable</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt {{ kit.badge("inferred") }}</th><th class="num">Bu {{ kit.badge("measured") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th class="num">Non jugé {{ kit.badge("derived") }}</th></tr></thead>
+<tbody>
+{% for row in page.consumables %}
+<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Consommable">{{ kit.consumable_label(row.ability) }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt">{{ row.ready }}</td><td class="num" data-l="Bu">{{ row.pressed }}</td><td class="num" data-l="En recharge">{{ row.cooldown }}</td><td class="num" data-l="Non jugé">{{ row.unjudged }}</td></tr>
+{% else %}
+<tr><td colspan="7">Aucun consommable jugé à une mort comptée.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section class="band alt" id="methode">
+<div class="wrap">
+<h2>Méthode et limites</h2>
+<ul class="meth">
+<li><b>Type de mort.</b> Lu sur les coups reçus par le joueur, rapportés à sa vie maximale. Scripté : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : un seul coup, absorbé et excès compris, fait au moins {{ page.one_hit_percent }} % d'une vie. Burst : au moins {{ page.window_percent }} % d'une vie encaissés dans les {{ page.window_seconds }} dernières secondes, absorbé compris, excès non compris. Usure : tout le reste. Le burst est le cas courant et l'usure sa traîne : la plupart des morts encaissent une vie entière dans leurs dernières secondes.</li>
+<li><b>Non jugé.</b> Le journal ne porte pas le coup fatal que la mort nomme, ou n'a jamais lu la vie du joueur : la page le dit plutôt que de deviner.</li>
+<li><b>Vie maximale.</b> La dernière lecture portée par un sort du joueur avant sa mort, sinon la plus haute de son pull.</li>
+<li><b>Perte d'un pull.</b> À la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, comptée dans l'ordre du temps ; un joueur relevé qui meurt de nouveau compte deux fois. C'est une règle fixe, mesurée sur des pulls à vingt, et elle peut se tromper : un raid peut s'en relever.</li>
+<li><b>Défensifs.</b> Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Tenu : pressé et encore actif au coup fatal. Estompé : pressé, mais fini avant. Pressé : sans qu'on puisse le dire. Non jugé : la recharge remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que si sa recharge tient entière dans le pull.</li>
+<li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
+<li><b>Ce qui n'est pas ici.</b> Les recharges de groupe aux moments les plus lourds, et la comparaison aux soirées précédentes comme aux autres guildes, viendront avec les prochaines étapes du lab.</li>
+</ul>
+</div>
+</section>
+<footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.</p></div></footer>
+<div class="tips">
+{% for pull in page.pulls %}
+{% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>Perdu à {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ mark.ability or "capacité non nommée" }} ({{ kit.kind_label(mark.kind) }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
+{% for mark in pull.marks %}
+{% call kit.tip(mark.tip_id) %}<b>{{ mark.player }}</b> · {{ kit.ordinal(mark.order) }} mort à {{ mark.clock }}<br>{{ mark.ability or "capacité non nommée" }} · {{ kit.kind_label(mark.kind) }}{% if mark.hit_share is not none %}<br>Coup fatal : {{ mark.hit_share }} % d'une vie{% endif %}{% if mark.window_share is not none %}<br>{{ page.window_seconds }} dernières secondes : {{ mark.window_share }} % d'une vie{% endif %}{% endcall %}
+{% endfor %}
+{% endfor %}
+</div>
+<script>
+{% include "tips.js" %}
+</script>
+</body>
+</html>

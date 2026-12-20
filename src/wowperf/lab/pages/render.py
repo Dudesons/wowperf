@@ -5,6 +5,8 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from wowperf.lab.night_model import NightPage
+
 PAGES_DIR = Path(__file__).parent
 
 
@@ -22,3 +24,8 @@ def environment() -> Environment:
         keep_trailing_newline=True,
         undefined=StrictUndefined,
     )
+
+
+def render_night_page(page: NightPage) -> str:
+    """One self-contained page: one inline script that only shows and places tooltips."""
+    return environment().get_template("night.html.j2").render(page=page)
