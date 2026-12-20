@@ -22,6 +22,7 @@ from wowperf.lab.store import (
     load_into,
     load_report,
 )
+from wowperf.lab.views import VIEWS
 
 LOCK_PROBE = (
     "import sys\n"
@@ -62,7 +63,7 @@ def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -
     assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == {
         *TABLES, "lab_schema"
     }
-    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {"positions"}
+    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {"positions", *VIEWS}
     assert ts_type == [("BIGINT",)]
 
 
@@ -476,8 +477,9 @@ def test_a_table_whose_columns_sit_in_another_order_gets_each_value_in_its_own(
 def test_a_load_the_database_refuses_is_a_store_error(tmp_path: Path) -> None:
     database = tmp_path / "lab.duckdb"
     con = connect(database)
-    con.execute("DROP TABLE fights")
-    con.execute("CREATE TABLE fights (report_code VARCHAR)")
+    # Broken in a table no view reads: a view binds its columns when connect creates it.
+    con.execute("DROP TABLE interrupts")
+    con.execute("CREATE TABLE interrupts (report_code VARCHAR)")
     con.close()
 
     with pytest.raises(StoreError, match=f"Loading report {CODE} into"):

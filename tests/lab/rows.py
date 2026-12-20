@@ -1,0 +1,70 @@
+# ABOUTME: Rows written straight into a lab database, for the tests of its views and readers.
+# ABOUTME: Each builder fills the columns a test leaves out, with the sanctioned names only.
+
+from typing import Any
+
+from wowperf.lab.store import TABLES, Connection
+
+CODE = "abc123"
+ENCOUNTER = 3492
+PULL_MS = 1_000_000
+"""Pull `n` starts at `n * PULL_MS`, so that a moment into a pull is easy to place."""
+
+Row = dict[str, Any]
+
+
+def put(con: Connection, table: str, *rows: Row) -> None:
+    """Insert each row with every column of the table named; a column left out is NULL."""
+    names = [name for name, _ in TABLES[table]]
+    for row in rows:
+        unknown = sorted(set(row) - set(names))
+        assert not unknown, f"{table} has no column {unknown}"
+        con.execute(
+            f"INSERT INTO {table} ({', '.join(names)}) "
+            f"VALUES ({', '.join('?' for _ in names)})",
+            [row.get(name) for name in names],
+        )
+
+
+def fight(fight_id: int, **changes: Any) -> Row:
+    start = fight_id * PULL_MS
+    return {
+        "report_code": CODE, "fight_id": fight_id, "side": "ours", "encounter_id": ENCOUNTER,
+        "boss_name": "Ula'tek", "difficulty": 5, "size": 20, "kill": False,
+        "fight_percentage": 40.0, "boss_percentage": 30.0, "last_phase": 1,
+        "start_ms": start, "end_ms": start + 240_000, "report_start_ms": 0,
+        "wcl_partition": None, "partition_source": "report rankings", **changes,
+    }
+
+
+def player(fight_id: int, actor_id: int, name: str, **changes: Any) -> Row:
+    return {
+        "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id, "name": name,
+        "server": "Hyjal", "class_name": "Mage", "spec": "Frost", "item_level": 700,
+        "role": "damage", **changes,
+    }
+
+
+def ability(ability_id: int, name: str) -> Row:
+    return {"report_code": CODE, "ability_id": ability_id, "name": name, "icon": "spell_x.jpg"}
+
+
+def death(
+    fight_id: int, actor_id: int, order: int, at_ms: int, kind: str = "burst", **changes: Any
+) -> Row:
+    return {
+        "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
+        "ts": fight_id * PULL_MS + at_ms, "death_order": order, "before_loss": True,
+        "is_loss": False, "kind": kind, "max_hit_points": 1_000_000, "killing_hit": 400_000,
+        "window_damage": 800_000, "killing_ability_id": 900, **changes,
+    }
+
+
+def state(
+    fight_id: int, actor_id: int, at_ms: int, name: str, value: str, **changes: Any
+) -> Row:
+    return {
+        "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
+        "ts": fight_id * PULL_MS + at_ms, "grp": "own", "owner_id": None, "ability_id": None,
+        "name": name, "state": value, "seconds": None, **changes,
+    }

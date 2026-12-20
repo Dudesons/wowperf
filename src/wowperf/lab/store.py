@@ -23,6 +23,7 @@ from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
+from wowperf.lab.views import VIEWS
 
 Column = tuple[str, str]
 Row = dict[str, Any]
@@ -384,6 +385,8 @@ def connect(path: Path) -> Connection:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
             con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
+        for name, body in VIEWS.items():
+            con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
