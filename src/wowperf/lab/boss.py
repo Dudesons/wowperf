@@ -1,0 +1,182 @@
+# ABOUTME: Reads one boss across our nights from the lab's views, and writes its page.
+# ABOUTME: Our side only: the page's facts come from tested views, and nothing here judges.
+
+from collections import Counter
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+from wowperf.lab.boss_model import (
+    BossRows,
+    CountedDeathFacts,
+    NightFacts,
+    OpeningFacts,
+    PlayerPullsFacts,
+    ReachFacts,
+    build_boss_page,
+)
+from wowperf.lab.night import records
+from wowperf.lab.pages.render import render_boss_page
+from wowperf.lab.store import Connection, StoreError, connect
+from wowperf.lab.wipe_calls import Suicide
+
+SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"
+"""The page's scope: our side, one boss, one difficulty, every report. No other guild's row
+passes it, which is how no name of theirs reaches the page."""
+
+
+class BossChoice(NamedTuple):
+    encounter_id: int
+    boss_name: str
+    difficulty: int
+
+
+class LeftOut(NamedTuple):
+    """One report's pulls of the boss at another difficulty than the page's."""
+
+    report_code: str
+    fight_ids: tuple[int, ...]
+
+
+def _pulls(count: int) -> str:
+    return f"{count} pull{'' if count == 1 else 's'}"
+
+
+def choose_difficulty(con: Connection, encounter_id: int, difficulty: int | None) -> BossChoice:
+    """The boss at the difficulty named, or at our most recent pull's, named as our most
+    recent pull at that difficulty names it."""
+    found = con.execute(
+        "SELECT difficulty, boss_name FROM fights WHERE side = 'ours' AND encounter_id = ? "
+        "ORDER BY coalesce(report_start_ms, 0) + start_ms DESC",
+        [encounter_id],
+    ).fetchall()
+    if not found:
+        bosses = con.execute(
+            "SELECT encounter_id, any_value(boss_name), count(*) FROM fights "
+            "WHERE side = 'ours' GROUP BY encounter_id ORDER BY encounter_id"
+        ).fetchall()
+        if not bosses:
+            raise ValueError(
+                "The lab database holds none of our pulls; fetch a report with "
+                "`wowperf lab provision <report>` first"
+            )
+        listing = "; ".join(f"{code} {name} ({_pulls(count)})" for code, name, count in bosses)
+        raise ValueError(
+            f"The lab holds no pull of ours at boss {encounter_id}; it holds: {listing}"
+        )
+    chosen = int(found[0][0]) if difficulty is None else difficulty
+    named = next((str(name) for level, name in found if int(level) == chosen), None)
+    if named is None:
+        levels = Counter(int(level) for level, _ in found)
+        listing = "; ".join(
+            f"{level} ({_pulls(count)})" for level, count in sorted(levels.items())
+        )
+        raise ValueError(
+            f"The lab holds no pull of ours at boss {encounter_id} at difficulty {chosen}; "
+            f"it holds difficulties {listing}"
+        )
+    return BossChoice(encounter_id, named, chosen)
+
+
+def read_boss(con: Connection, choice: BossChoice) -> BossRows:
+    """Everything the page draws for the boss at the chosen difficulty, over every report."""
+    scope = [choice.encounter_id, choice.difficulty]
+    # Each query names its columns after the fields of the facts it fills.
+    nights = records(
+        con,
+        "SELECT report_code, min(report_start_ms) AS report_start_ms "
+        f"FROM fights WHERE {SCOPE} GROUP BY report_code",
+        scope,
+    )
+    pulls = records(
+        con,
+        "SELECT report_code, fight_id, start_ms, end_ms, boss_percentage, deaths_before_loss, "
+        "outcome, reach_ms, phase_id, phase_name, since_phase_ms, loss_kind, loss_ability "
+        f"FROM boss_pulls WHERE {SCOPE} ORDER BY report_code, start_ms",
+        scope,
+    )
+    openings = records(
+        con,
+        "SELECT report_code, fight_id, phase_id, name, opened_at_ms "
+        f"FROM phase_openings WHERE {SCOPE}",
+        scope,
+    )
+    deaths = records(
+        con,
+        "SELECT report_code, fight_id, name, server, death_order, at_ms, kind, "
+        f"killing_ability_id, ability_name, own_ready FROM counted_deaths WHERE {SCOPE}",
+        scope,
+    )
+    players = records(
+        con,
+        f"SELECT report_code, name, server, pulls, role FROM player_pulls WHERE {SCOPE}",
+        scope,
+    )
+    falls = con.execute(
+        f"SELECT count(*) FROM fights WHERE {SCOPE} AND wipe_call_suicide = ?",
+        [*scope, Suicide.FALL.value],
+    ).fetchone()
+    return BossRows(
+        encounter_id=choice.encounter_id,
+        boss=choice.boss_name,
+        difficulty=choice.difficulty,
+        nights=tuple(NightFacts(**row) for row in nights),
+        pulls=tuple(ReachFacts(**row) for row in pulls),
+        openings=tuple(OpeningFacts(**row) for row in openings),
+        deaths=tuple(CountedDeathFacts(**row) for row in deaths),
+        players=tuple(PlayerPullsFacts(**row) for row in players),
+        reads_falls=falls is not None and int(falls[0]) > 0,
+    )
+
+
+def left_out_of(con: Connection, choice: BossChoice) -> tuple[LeftOut, ...]:
+    """Our pulls of the boss at another difficulty, by report, the earliest report first."""
+    rows = con.execute(
+        "SELECT report_code, list(fight_id ORDER BY start_ms) FROM fights "
+        "WHERE side = 'ours' AND encounter_id = ? AND difficulty <> ? GROUP BY report_code "
+        "ORDER BY min(coalesce(report_start_ms, 0) + start_ms)",
+        [choice.encounter_id, choice.difficulty],
+    ).fetchall()
+    return tuple(
+        LeftOut(str(code), tuple(int(fight_id) for fight_id in fights)) for code, fights in rows
+    )
+
+
+class BossPageFile(NamedTuple):
+    path: Path
+    difficulty: int
+    left_out: tuple[LeftOut, ...]
+
+
+def write_boss_page(
+    database: Path, encounter_id: int, difficulty: int | None, out: Path
+) -> BossPageFile:
+    """Read one boss over our nights and write its page as `boss-<encounter>-<difficulty>.html`.
+
+    Offline. A missing database is refused rather than created: `connect` would
+    make an empty one, and the page would then report a boss never loaded.
+    """
+    if not database.exists():
+        raise ValueError(
+            f"There is no lab database at {database}; fetch a report with "
+            "`wowperf lab provision <report>` first"
+        )
+    try:
+        con = connect(database)
+    except duckdb.Error as error:
+        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    try:
+        choice = choose_difficulty(con, encounter_id, difficulty)
+        rows = read_boss(con, choice)
+        left_out = left_out_of(con, choice)
+    except duckdb.Error as error:
+        raise StoreError(
+            f"Reading boss {encounter_id} from {database} failed: {error}"
+        ) from error
+    finally:
+        con.close()
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"boss-{choice.encounter_id}-{choice.difficulty}.html"
+    path.write_text(render_boss_page(build_boss_page(rows)), encoding="utf-8")
+    return BossPageFile(path, choice.difficulty, left_out)

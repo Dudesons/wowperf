@@ -405,6 +405,23 @@ One approximation and three measurements:
   its pulls and its deaths. 54.41 points a pull is the total divided by 25, arithmetic over a total
   like the 54.19 above, not a measured marginal cost. The plan had estimated about 1500 by analogy
   with the first night.
+- **The same command on a third night, cold: 1345.92 points of 3600** (2026-12-20, report
+  `zNK6kt9XrGaMLpTc`, 25 pulls of encounter 3492, Ula'tek, every one a Mythic 20-player wipe; the
+  raid lab's part-3a live run, Task 12 of `docs/plans/2026-12-20-lab-across-nights-3a-plan.md`).
+  The hour had 1.00 spent when it started; no reserve wait printed; 2252.08 remained at the close.
+  Composed as the command printed it: `AuraTable` 500 calls for 500.00, one per player per pull;
+  `Healing` 480 calls for 480.00, against the night's 480 roster deaths; `ReportRankings` 50 for
+  100.00, two a pull; `Talents` 25 for 55.00; `DamageTaken` 25 for 29.31 and `DamageTakenPositions`
+  25 for 27.60, one page a pull; `Casts`, `DamageDoneGraph`, `Deaths`, `EnemyCasts`, `Interrupts`
+  and `Resurrects` 25 calls for 25.00 each; `Fights` 1 for 2.01, `Abilities` 1 for 1.00 and
+  `RateLimit` 2 for 1.00. **Aura tables and per-death healing are 980.00 of the 1345.92, about
+  73%**, the shape of the two nights above. 53.84 points a pull is the total divided by 25,
+  arithmetic over a total, not a measured marginal cost. The design had projected about 1400.
+  **One pull provisioned alone with `--fight` pays the report-level reads again**: a 67-second
+  Mythic wipe with no death spent 38.21, of which `Fights` 2.01, `Abilities` 1.00 and `RateLimit`
+  1.00, and `AuraTable` 20 calls for 20.00; a second pull of the same report, provisioned the same
+  way into the same directory, spent 58.21 (report `6jHcTvtB4XAMGZag`, fights 11 and 20, the same
+  day, its breakdown not recorded).
 
 ## Every query reports its own cost
 

@@ -120,6 +120,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.boss import write_boss_page
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawStore
@@ -2918,6 +2919,39 @@ def lab_night(
         fights = ", ".join(str(fight_id) for fight_id in written.left_out)
         typer.secho(
             f"fights {fights} left out: at another difficulty than the boss's first pull",
+            err=True, fg="yellow",
+        )
+    typer.echo(f"page written to {written.path}")
+
+
+@lab_app.command("boss")
+def lab_boss(
+    encounter: int = typer.Argument(..., help="Encounter id of the boss"),
+    difficulty: int | None = typer.Option(
+        None, "--difficulty", help="Difficulty id to draw; defaults to that of our latest pull "
+        "of the boss"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+    out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+) -> None:
+    """Write one boss's page across our nights, in French, from the lab's database. Offline:
+    spends nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    try:
+        written = write_boss_page(data_dir / LAB_DATABASE, encounter, difficulty, out)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    for left_out in written.left_out:
+        fights = ", ".join(str(fight_id) for fight_id in left_out.fight_ids)
+        typer.secho(
+            f"report {left_out.report_code}: fights {fights} left out, at another difficulty "
+            f"than {written.difficulty}",
             err=True, fg="yellow",
         )
     typer.echo(f"page written to {written.path}")

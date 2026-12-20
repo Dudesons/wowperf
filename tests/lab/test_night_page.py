@@ -331,3 +331,10 @@ def test_a_boss_without_an_entry_has_no_fall_and_no_call_on_its_page() -> None:
     assert "chute" not in text
     assert "Appel du wipe" not in text
     assert "appel" not in text
+
+
+def test_the_closing_note_sends_the_reader_to_the_boss_page_for_earlier_nights() -> None:
+    text = visible_text(page_html())
+
+    assert "La comparaison aux soirées précédentes est sur la page du boss" in text
+    assert "wowperf lab boss" in text

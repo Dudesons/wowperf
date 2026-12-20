@@ -49,7 +49,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_load_and_night() -> None:
+def test_the_lab_offers_provision_load_night_and_boss() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -60,6 +60,7 @@ def test_the_lab_offers_provision_load_and_night() -> None:
     assert re.search(r"^\W*provision\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
 
 
 def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) -> None:
@@ -335,4 +336,122 @@ def test_night_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
     result = runner.invoke(app, ["lab", "night", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
+    assert "schema version 1" in plain(result.stderr)
+
+
+SECOND = "zz9second"
+"""A second report of ours. The fixture's API answers every report code with the same
+report, so provisioning it under this code gives the database a second night at one boss."""
+
+
+def two_nights_lab(tmp_path: Path) -> None:
+    """Fight 30, the fixture's Ula'tek wipe, provisioned and loaded under both codes."""
+    store = RawStore(tmp_path / "raw")
+    for code in (CODE, SECOND):
+        provision_report(LabApi().client(), store, code, fight_ids=(30,), sleep=lambda _: None)
+        load_into(tmp_path / "lab.duckdb", store, "ours", code)
+
+
+def test_boss_writes_one_page_over_both_nights_without_touching_the_network(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    two_nights_lab(tmp_path)
+    lab_api.calls.clear()
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    page = out / "boss-3492-4.html"
+    assert page.name in result.stdout
+    html = page.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    # The page escapes the boss's apostrophe, as it escapes every name the log gives.
+    assert "<h1>Ula&#39;tek</h1>" in html and "Héroïque" in html
+    # One date, two reports: each night is named by its code as well.
+    assert f"· {CODE}" in html and f"· {SECOND}" in html
+    assert "Le mur" in html
+    assert lab_api.calls == []
+
+
+def test_boss_names_the_pulls_it_leaves_out_at_another_difficulty_by_report(
+    tmp_path: Path,
+) -> None:
+    two_nights_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("UPDATE fights SET difficulty = 5 WHERE report_code = ?", [SECOND])
+    con.close()
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--difficulty", "4", "--data-dir", str(tmp_path),
+              "--out", str(tmp_path / "pages")],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert f"report {SECOND}: fights 30 left out, at another difficulty than 4" in plain(
+        result.stderr
+    )
+    assert (tmp_path / "pages" / "boss-3492-4.html").exists()
+
+
+def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path: Path) -> None:
+    loaded_lab(tmp_path, (22, 30))
+
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "9999", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
+    refusal = plain(result.stderr)
+    assert "no pull of ours at boss 9999" in refusal
+    assert "3421 The Twin Fangs (1 pull); 3492 Ula'tek (1 pull)" in refusal
+
+
+def test_boss_refuses_a_difficulty_we_never_pulled_it_at(tmp_path: Path) -> None:
+    loaded_lab(tmp_path, (30,))
+
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--difficulty", "5", "--data-dir", str(tmp_path),
+              "--out", str(out)]
+    )
+
+    assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
+    assert "it holds difficulties 4 (1 pull)" in plain(result.stderr)
+
+
+def test_boss_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
+    assert "wowperf lab provision" in plain(result.stderr)
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_boss_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
     assert "schema version 1" in plain(result.stderr)

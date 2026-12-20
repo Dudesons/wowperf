@@ -1,0 +1,136 @@
+# ABOUTME: The boss page's reader on a small database: its difficulty, its scope, what it reads.
+# ABOUTME: Our side only, every report at one difficulty, and the pulls left out by report.
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.lab.rows import CODE, death, fight, player, put, reach, state, window
+from wowperf.lab.boss import BossChoice, LeftOut, choose_difficulty, left_out_of, read_boss
+from wowperf.lab.falls import LabKind
+from wowperf.lab.reach import Outcome
+from wowperf.lab.store import Connection, connect
+
+OTHER = "def456"
+"""A second report of ours, a day after `CODE`."""
+DAY = 86_400_000
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def two_reports(con: Connection) -> None:
+    """Ours: fight 1 at Heroic and fight 2 at Mythic on one night, fight 3 at Mythic the next
+    day. Another guild's fight 4, at Mythic, holds a name of theirs."""
+    put(
+        con, "fights",
+        fight(1, difficulty=4),
+        fight(2),
+        fight(3, report_code=OTHER, report_start_ms=DAY, boss_name="Ula'tek, Serpent"),
+        fight(4, side="others"),
+    )
+
+
+def test_the_difficulty_is_our_most_recent_pull_s_and_the_boss_is_named_as_it_is(
+    con: Connection,
+) -> None:
+    two_reports(con)
+
+    assert choose_difficulty(con, 3492, None) == BossChoice(3492, "Ula'tek, Serpent", 5)
+    assert choose_difficulty(con, 3492, 4) == BossChoice(3492, "Ula'tek", 4)
+
+
+def test_a_difficulty_we_never_pulled_the_boss_at_is_refused_with_the_ones_we_did(
+    con: Connection,
+) -> None:
+    two_reports(con)
+
+    with pytest.raises(ValueError) as refused:
+        choose_difficulty(con, 3492, 3)
+
+    assert "difficulty 3" in str(refused.value)
+    assert "4 (1 pull); 5 (2 pulls)" in str(refused.value)
+
+
+def test_a_boss_we_never_pulled_is_refused_with_the_ones_we_did(con: Connection) -> None:
+    two_reports(con)
+    put(con, "fights", fight(5, encounter_id=3421, boss_name="Twin Fangs"))
+
+    with pytest.raises(ValueError) as refused:
+        choose_difficulty(con, 9999, None)
+
+    assert "no pull of ours at boss 9999" in str(refused.value)
+    assert "3421 Twin Fangs (1 pull); 3492 Ula'tek" in str(refused.value)
+
+
+def test_an_empty_database_is_refused_with_how_to_fill_it(con: Connection) -> None:
+    put(con, "fights", fight(4, side="others"))
+
+    with pytest.raises(ValueError, match="wowperf lab provision"):
+        choose_difficulty(con, 3492, None)
+
+
+def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Connection) -> None:
+    two_reports(con)
+    put(
+        con, "pull_reach",
+        reach(1, "lost", 100_000), reach(2, "reset", 240_000),
+        reach(3, "lost", 63_000, 2, report_code=OTHER, since_phase_ms=3_000),
+        reach(4, "lost", 50_000),
+    )
+    put(con, "phase_windows", window(3, 0, 1, 0, 60_000, report_code=OTHER))
+    put(
+        con, "players",
+        player(2, 11, "Emberkin"), player(3, 11, "Emberkin", report_code=OTHER),
+        player(4, 11, "Кириллица"),
+    )
+    put(
+        con, "death_kinds",
+        death(3, 11, 1, 30_000, report_code=OTHER), death(4, 11, 1, 20_000),
+    )
+    put(con, "death_defensives", state(3, 11, 30_000, "Ice Block", "ready", report_code=OTHER))
+
+    rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
+
+    assert sorted((n.report_code, n.report_start_ms) for n in rows.nights) == [
+        (CODE, 0), (OTHER, DAY),
+    ]
+    assert [(p.report_code, p.fight_id, p.outcome) for p in rows.pulls] == [
+        (CODE, 2, Outcome.RESET), (OTHER, 3, Outcome.LOST),
+    ]
+    assert rows.pulls[1].phase_name == "Stage Two"
+    assert [(o.fight_id, o.phase_id, o.opened_at_ms) for o in rows.openings] == [(3, 1, 0)]
+    assert [(d.name, d.kind, d.own_ready) for d in rows.deaths] == [
+        ("Emberkin", LabKind.BURST, True),
+    ]
+    assert sorted((p.report_code, p.name, p.pulls) for p in rows.players) == [
+        (CODE, "Emberkin", 1), (OTHER, "Emberkin", 1),
+    ]
+    assert not rows.reads_falls
+
+
+def test_the_fall_is_read_where_a_pull_was_read_under_a_rule_that_reads_falls(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(2, wipe_call_suicide="fall", wipe_call_lead_ms=15_000))
+
+    assert read_boss(con, BossChoice(3492, "Ula'tek", 5)).reads_falls
+
+
+def test_the_pulls_at_another_difficulty_are_left_out_by_report(con: Connection) -> None:
+    two_reports(con)
+    put(
+        con, "fights",
+        fight(6, difficulty=4), fight(7, difficulty=4, report_code=OTHER, report_start_ms=DAY),
+    )
+
+    assert left_out_of(con, BossChoice(3492, "Ula'tek", 5)) == (
+        LeftOut(CODE, (1, 6)), LeftOut(OTHER, (7,)),
+    )

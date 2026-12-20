@@ -1,7 +1,7 @@
 # ABOUTME: The night page's view model, and the pure builder that fills it from the lab's rows.
 # ABOUTME: Python computes and formats every figure; the template writes every sentence, in French.
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 
 from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
@@ -188,7 +188,7 @@ class NightPage(Frozen):
     cascade_seconds: str
 
 
-def at_left(ms: int, axis_ms: int) -> float:
+def at_left(ms: float, axis_ms: float) -> float:
     """Where a moment, or a length, sits along an axis, as a percentage of its width."""
     return round(100 * ms / axis_ms, 2)
 
@@ -240,13 +240,11 @@ def _pull_row(
     )
 
 
-def _kind_counts(deaths: Sequence[DeathFacts], reads_falls: bool) -> tuple[KindCount, ...]:
+def kind_counts(kinds: Iterable[LabKind], reads_falls: bool) -> tuple[KindCount, ...]:
     """Every kind with its count. The unknown only when some death reads as it, and the
     fall only on a boss whose entry reads falls."""
-    counts = tuple(
-        KindCount(kind=kind, count=sum(1 for death in deaths if death.kind is kind))
-        for kind in KIND_ORDER
-    )
+    found = list(kinds)
+    counts = tuple(KindCount(kind=kind, count=found.count(kind)) for kind in KIND_ORDER)
     hidden_at_zero = {LabKind.UNJUDGED} if reads_falls else {LabKind.UNJUDGED, LabKind.FALL}
     return tuple(c for c in counts if c.count or c.kind not in hidden_at_zero)
 
@@ -316,7 +314,7 @@ def _pooled(pooled: Sequence[PooledFacts], group: str) -> tuple[PooledFacts, ...
     )
 
 
-def _ticks(axis_ms: int) -> tuple[Tick, ...]:
+def ticks(axis_ms: int) -> tuple[Tick, ...]:
     return tuple(
         Tick(left=at_left(ms, axis_ms), clock=clock(ms)) for ms in range(0, axis_ms + 1, TICK_MS)
     )
@@ -356,11 +354,13 @@ def build_night_page(rows: NightRows) -> NightPage:
         duration=spread([pull.end_ms - pull.start_ms for pull in pulls], clock),
         first_death=spread([death.at_ms for death in rows.deaths if death.order == 1], clock),
         lost_at=spread(losses, clock),
-        kind_counts=_kind_counts(rows.deaths, reads_falls=rows.suicide is Suicide.FALL),
+        kind_counts=kind_counts(
+            (death.kind for death in rows.deaths), reads_falls=rows.suicide is Suicide.FALL
+        ),
         killers=_killer_rows(rows.killers),
         defensives=_pooled(rows.pooled, "own"),
         consumables=_pooled(rows.pooled, "consumable"),
-        ticks=_ticks(axis_ms),
+        ticks=ticks(axis_ms),
         call_deaths=WIPE_CALL_DEATHS,
         one_hit_percent=round(100 * ONE_HIT_SHARE),
         window_percent=round(100 * WINDOW_SHARE),

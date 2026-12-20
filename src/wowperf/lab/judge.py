@@ -18,7 +18,7 @@ from wowperf.domain.analysis.death_kinds import DeathReading
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
 from wowperf.domain.analysis.spikes import answers_for
-from wowperf.domain.encounter import LoadedEncounter
+from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.findings import Finding
 from wowperf.domain.season import (
     Consumables,
@@ -30,6 +30,7 @@ from wowperf.domain.season import (
 )
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.provision import PullStreams
+from wowperf.lab.reach import phase_windows, reach_of
 from wowperf.lab.wipe_calls import WipeCalls, load_wipe_calls
 
 Row = dict[str, Any]
@@ -167,6 +168,39 @@ def defensive_rows(
     return rows
 
 
+def window_rows(encounter: Encounter, key: Row) -> list[Row]:
+    """The pull's phase windows, in time order."""
+    windows = phase_windows(encounter.phases, encounter.phase_transitions, encounter.end_ms)
+    return [
+        {
+            **key,
+            "seq": seq,
+            "phase_id": window.phase_id,
+            "name": window.name,
+            "is_intermission": window.is_intermission,
+            "start_ms": window.start_ms,
+            "end_ms": window.end_ms,
+        }
+        for seq, window in enumerate(windows)
+    ]
+
+
+def reach_row(encounter: Encounter, loss_ms: int | None, key: Row) -> Row:
+    """How far the pull got: `loss_ms` is the report-relative moment of its loss, if any."""
+    reach = reach_of(
+        encounter.kill, encounter.start_ms, encounter.end_ms, loss_ms,
+        encounter.phases, encounter.phase_transitions,
+    )
+    return {
+        **key,
+        "outcome": reach.outcome.value,
+        "reach_ms": reach.reach_ms,
+        "phase_id": reach.phase_id,
+        "phase_name": reach.phase_name,
+        "since_phase_ms": reach.since_phase_ms,
+    }
+
+
 def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, list[Row]]:
     """The rows of every judgement the lab stores for one pull.
 
@@ -176,6 +210,9 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The death kinds are the lab's (`falls.py`): the core's, with a fall read on a boss
     whose entry says so, and the loss moved to the wipe call where it comes first.
+
+    The phase windows and the reach are the lab's (`reach.py`): the pull is reached at
+    the death it is lost at, the one `death_kinds.is_loss` marks.
     """
     loaded = with_auras(pull)
     findings = analyse_encounter(
@@ -193,10 +230,15 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         positions_of(pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]),
         catalogue.wipe_calls.rule_for(loaded.encounter.encounter_id),
     )
+    loss_ms = next(
+        (lab.reading.death.timestamp_ms for lab in deaths if lab.is_loss), None
+    )
     return {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, key),
         "death_defensives": defensive_rows(
             loaded, tuple(death.reading for death in deaths), catalogue, key
         ),
+        "phase_windows": window_rows(loaded.encounter, key),
+        "pull_reach": [reach_row(loaded.encounter, loss_ms, key)],
     }

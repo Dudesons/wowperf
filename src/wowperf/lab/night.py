@@ -83,27 +83,27 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
     scope = [report_code, boss.encounter_id, difficulty]
 
     # Each query names its columns after the fields of the facts it fills.
-    pulls = _records(
+    pulls = records(
         con,
         "SELECT fight_id, kill, boss_percentage, start_ms, end_ms, deaths_before_loss, "
         f"lost_at_ms, loss_reason FROM wipe_summary WHERE {OURS} ORDER BY start_ms",
         scope,
     )
-    deaths = _records(
+    deaths = records(
         con,
         'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
         "ability_name AS ability, max_hit_points, killing_hit, window_damage "
         f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
     )
-    killers = _records(
+    killers = records(
         con,
         "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
         "burst, attrition, fall, unjudged "
         f"FROM killing_abilities WHERE {OURS}",
         scope,
     )
-    pooled = _records(
+    pooled = records(
         con,
         'SELECT grp AS "group", name AS player, ability_name AS ability, ability_id, deaths, '
         "ready, held, "
@@ -111,7 +111,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
         "AND grp IN ('own', 'consumable')",
         scope,
     )
-    left_out = _records(
+    left_out = records(
         con,
         "SELECT fight_id FROM fights WHERE report_code = ? AND side = 'ours' "
         "AND encounter_id = ? AND difficulty <> ? ORDER BY start_ms",
@@ -129,7 +129,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
     )
 
 
-def _records(con: Connection, sql: str, params: Sequence[object]) -> list[dict[str, Any]]:
+def records(con: Connection, sql: str, params: Sequence[object]) -> list[dict[str, Any]]:
     """Each row of a query as a dict keyed by its column names."""
     cursor = con.execute(sql, list(params))
     names = [column[0] for column in cursor.description or ()]

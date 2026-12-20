@@ -1,7 +1,17 @@
 # ABOUTME: How the lab states a figure: a median and its range, French numbers, shares of a life.
 # ABOUTME: Pure formatting, checked on its edges: one value, an even count, none at all.
 
-from wowperf.lab.figures import Badge, Spread, clock, percent_text, seconds_text, share, spread
+from wowperf.lab.figures import (
+    Badge,
+    Spread,
+    clock,
+    count_text,
+    percent_text,
+    rate_text,
+    seconds_text,
+    share,
+    spread,
+)
 
 
 def test_a_spread_is_the_median_and_the_range_as_shown() -> None:
@@ -44,3 +54,11 @@ def test_the_badges_are_the_core_s_three_and_the_lab_s_exploratory() -> None:
     assert [badge.value for badge in Badge] == [
         "measured", "derived", "inferred", "exploratory"
     ]
+
+
+def test_a_count_or_the_median_of_counts_is_whole_where_it_is() -> None:
+    assert (count_text(4), count_text(2.5), count_text(0)) == ("4", "2,5", "0")
+
+
+def test_a_rate_per_pull_has_two_decimals_and_the_decimal_comma() -> None:
+    assert (rate_text(9, 22), rate_text(0, 3), rate_text(3, 3)) == ("0,41", "0,00", "1,00")

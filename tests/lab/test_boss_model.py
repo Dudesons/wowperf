@@ -1,0 +1,730 @@
+# ABOUTME: Unit tests for the boss page's model: nights, the wall, what kills, the players.
+# ABOUTME: Facts are built in the test; every figure the page states is checked here.
+
+from typing import Any
+
+from tests.lab.rows import PHASES
+from wowperf.lab.boss_model import (
+    LANE_PX,
+    RULE_PX,
+    BossRows,
+    CountedDeathFacts,
+    NightFacts,
+    OpeningFacts,
+    PhaseTag,
+    PlayerPullsFacts,
+    ReachFacts,
+    Tone,
+    build_boss_page,
+)
+from wowperf.lab.falls import LabKind
+from wowperf.lab.figures import Spread
+from wowperf.lab.night_model import KindCount
+from wowperf.lab.reach import Outcome
+
+NIGHT_14, NIGHT_16, NIGHT_17 = 1_797_276_600_000, 1_797_449_400_000, 1_797_535_800_000
+"""19:30 UTC on the 14th, 16th and 17th of December 2026."""
+
+
+def night(code: str, start_ms: int | None = NIGHT_17) -> NightFacts:
+    return NightFacts(report_code=code, report_start_ms=start_ms)
+
+
+def pull(
+    code: str,
+    fight_id: int,
+    outcome: Outcome = Outcome.LOST,
+    reach_ms: int = 200_000,
+    phase_id: int | None = 1,
+    **changes: Any,
+) -> ReachFacts:
+    """A pull of 300 s starting at `fight_id` million ms, lost to a burst unless it says."""
+    start = fight_id * 1_000_000
+    lost = outcome is Outcome.LOST
+    values: dict[str, Any] = {
+        "report_code": code, "fight_id": fight_id, "start_ms": start, "end_ms": start + 300_000,
+        "boss_percentage": 40.0, "deaths_before_loss": 4, "outcome": outcome,
+        "reach_ms": reach_ms, "phase_id": phase_id,
+        "phase_name": None if phase_id is None else PHASES.get(phase_id),
+        "since_phase_ms": None if phase_id is None else reach_ms,
+        "loss_kind": LabKind.BURST if lost else None,
+        "loss_ability": "Venom Bolt" if lost else None,
+    }
+    return ReachFacts(**{**values, **changes})
+
+
+def opening(code: str, fight_id: int, phase_id: int, at_ms: int) -> OpeningFacts:
+    return OpeningFacts(
+        report_code=code, fight_id=fight_id, phase_id=phase_id, name=PHASES.get(phase_id),
+        opened_at_ms=at_ms,
+    )
+
+
+def died(
+    code: str,
+    fight_id: int,
+    name: str,
+    order: int,
+    at_ms: int,
+    kind: LabKind = LabKind.BURST,
+    **changes: Any,
+) -> CountedDeathFacts:
+    values: dict[str, Any] = {
+        "report_code": code, "fight_id": fight_id, "name": name, "server": "Hyjal",
+        "death_order": order, "at_ms": at_ms, "kind": kind, "killing_ability_id": 900,
+        "ability_name": "Venom Bolt", "own_ready": False,
+    }
+    return CountedDeathFacts(**{**values, **changes})
+
+
+def played(code: str, name: str, pulls: int, **changes: Any) -> PlayerPullsFacts:
+    values: dict[str, Any] = {
+        "report_code": code, "name": name, "server": "Hyjal", "pulls": pulls, "role": "damage",
+    }
+    return PlayerPullsFacts(**{**values, **changes})
+
+
+def boss_rows(**changes: Any) -> BossRows:
+    values: dict[str, Any] = {
+        "encounter_id": 3492, "boss": "Ula'tek", "difficulty": 5, "nights": (), "pulls": (),
+        "openings": (), "deaths": (), "players": (), "reads_falls": False,
+    }
+    return BossRows(**{**values, **changes})
+
+
+def two_nights(**changes: Any) -> BossRows:
+    """The 16th: two pulls lost and a reset. The 17th: a pull lost in Stage Two and a kill."""
+    values: dict[str, Any] = {
+        "nights": (night("b17", NIGHT_17), night("a16", NIGHT_16)),
+        "pulls": (
+            pull("a16", 3, reach_ms=150_000),
+            pull("a16", 1, reach_ms=120_000),
+            pull("a16", 2, Outcome.RESET, reach_ms=300_000),
+            pull("b17", 4, reach_ms=210_000, phase_id=2, since_phase_ms=36_000),
+            pull("b17", 5, Outcome.KILL, reach_ms=300_000, phase_id=2, boss_percentage=0.0),
+        ),
+    }
+    return boss_rows(**{**values, **changes})
+
+
+# --- Nights and their heads
+
+
+def test_nights_run_by_date_named_by_day_and_month_with_the_latest_last() -> None:
+    page = build_boss_page(
+        boss_rows(nights=(night("c", NIGHT_17), night("a", NIGHT_14), night("b", NIGHT_16)))
+    )
+
+    assert [(n.report_code, n.label) for n in page.nights] == [
+        ("a", "14/12"), ("b", "16/12"), ("c", "17/12"),
+    ]
+    assert [n.link for n in page.nights] == [
+        f"https://www.warcraftlogs.com/reports/{code}" for code in "abc"
+    ]
+
+
+def test_the_latest_night_the_one_before_it_and_every_older_one_each_have_a_tone() -> None:
+    three = build_boss_page(
+        boss_rows(nights=(night("c", NIGHT_17), night("a", NIGHT_14), night("b", NIGHT_16)))
+    )
+    one = build_boss_page(boss_rows(nights=(night("a"),)))
+
+    assert [n.tone for n in three.nights] == [Tone.OLDER, Tone.PREVIOUS, Tone.LATEST]
+    assert [n.tone for n in one.nights] == [Tone.LATEST]
+
+
+def test_two_nights_on_one_date_are_each_named_with_their_report_code() -> None:
+    """A year apart, or two logs of one night: the date alone would not tell them apart."""
+    a_year_before = NIGHT_17 - 365 * 86_400_000
+    page = build_boss_page(
+        boss_rows(nights=(night("b", NIGHT_17), night("a", a_year_before), night("c", NIGHT_16)))
+    )
+
+    assert [n.label for n in page.nights] == ["17/12 · a", "16/12", "17/12 · b"]
+
+
+def test_a_night_whose_report_gave_no_start_is_named_by_its_code_and_comes_first() -> None:
+    page = build_boss_page(boss_rows(nights=(night("b", NIGHT_17), night("a", None))))
+
+    assert [(n.report_code, n.label) for n in page.nights] == [("a", "a"), ("b", "17/12")]
+
+
+def test_a_night_s_head_counts_its_outcomes_and_names_its_latest_loss() -> None:
+    page = build_boss_page(two_nights())
+    sixteenth, seventeenth = page.heads
+
+    assert (sixteenth.pulls, sixteenth.lost, sixteenth.resets, sixteenth.kills) == (3, 2, 1, 0)
+    assert sixteenth.lost_at == Spread(median="2:15", low="2:00", high="2:30", count=2)
+    assert sixteenth.best is not None
+    assert (sixteenth.best.fight_id, sixteenth.best.rank, sixteenth.best.clock) == (3, 3, "2:30")
+    assert (seventeenth.pulls, seventeenth.lost, seventeenth.kills) == (2, 1, 1)
+    assert (page.pulls, page.kills) == (5, 1)
+
+
+def test_of_two_losses_at_one_moment_the_best_is_the_one_pulled_first() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 2, reach_ms=150_000), pull("a", 1, reach_ms=150_000)),
+        )
+    )
+
+    best = page.heads[0].best
+    assert best is not None
+    assert (best.fight_id, best.rank) == (1, 1)
+
+
+def test_a_night_with_no_loss_names_no_best_pull_and_no_moment() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, Outcome.KILL, reach_ms=300_000), pull("a", 2, Outcome.RESET)),
+        )
+    )
+
+    head = page.heads[0]
+    assert (head.lost, head.resets, head.kills, head.best, head.lost_at) == (0, 1, 1, None, None)
+
+
+def test_a_pull_s_mark_names_its_night_its_rank_its_reach_its_phase_and_its_loss() -> None:
+    page = build_boss_page(two_nights())
+    lost = page.heads[1].best
+
+    assert lost is not None
+    assert lost.tip_id == "tip-n1-p4"
+    assert lost.night.report_code == "b17"
+    assert lost.link == "https://www.warcraftlogs.com/reports/b17#fight=4"
+    assert (lost.rank, lost.outcome, lost.clock, lost.since_clock) == (
+        1, Outcome.LOST, "3:30", "0:36",
+    )
+    assert lost.phase == PhaseTag(phase_id=2, name="Stage Two")
+    # The first phase opens with the pull: how long it had run is the reach itself.
+    assert page.heads[0].best is not None and page.heads[0].best.since_clock is None
+    assert (lost.loss_kind, lost.loss_ability, lost.deaths_before_loss) == (
+        LabKind.BURST, "Venom Bolt", 4,
+    )
+    assert lost.boss_percent == "40,0"
+
+
+# --- The wall
+
+
+def test_a_kill_s_mark_states_no_boss_life() -> None:
+    page = build_boss_page(two_nights())
+    kill = page.wall.panels[1].points[1].pull
+
+    assert (kill.outcome, kill.boss_percent, kill.loss_kind) == (Outcome.KILL, None, None)
+
+
+def test_the_time_axis_runs_to_the_longest_pull_rounded_up_to_a_whole_second() -> None:
+    page = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1, end_ms=1_240_500),))
+    )
+
+    assert page.wall.axis_clock == "4:01"
+    assert page.wall.ticks[-1].clock == "4:00"
+
+
+def test_a_phase_rule_stands_at_its_median_opening_and_the_first_phase_has_none() -> None:
+    page = build_boss_page(
+        two_nights(
+            openings=(
+                opening("a16", 1, 1, 0), opening("a16", 3, 1, 0), opening("b17", 4, 1, 0),
+                opening("a16", 3, 2, 170_000), opening("b17", 4, 2, 174_000),
+                opening("b17", 5, 2, 180_000),
+            )
+        )
+    )
+
+    (rule,) = page.wall.rules
+    assert rule.phase == PhaseTag(phase_id=2, name="Stage Two")
+    assert rule.left == 58.0
+    assert rule.opening == Spread(median="2:54", low="2:50", high="3:00", count=3)
+    assert rule.tip_id == "tip-r2"
+    assert (rule.top, page.wall.rule_height) == (0, 16)
+
+
+def test_a_phase_name_too_close_to_the_last_one_on_its_line_takes_the_next_line() -> None:
+    """On a 300-second axis a quarter is 75 seconds: phase 3 opens 26 seconds after phase 2,
+    phase 4 a hundred and six seconds after it."""
+    page = build_boss_page(
+        two_nights(
+            openings=(
+                opening("b17", 5, 4, 280_000), opening("b17", 5, 2, 174_000),
+                opening("b17", 5, 3, 200_000),
+            )
+        )
+    )
+
+    assert [(rule.phase.phase_id, rule.top) for rule in page.wall.rules] == [
+        (2, 0), (3, 16), (4, 0),
+    ]
+    assert page.wall.rule_height == 32
+
+
+def test_the_survival_curve_steps_down_at_each_loss_and_a_kill_stands_to_the_end() -> None:
+    """Lost at 3,5 s and at 7 s, and a kill: three pulls counted on a ten-second axis. A
+    pull lost at 3,5 s still stands at 3 s."""
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=3_500, end_ms=1_003_500),
+                pull("a", 2, reach_ms=7_000, end_ms=2_007_000),
+                pull("a", 3, Outcome.KILL, reach_ms=10_000, end_ms=3_010_000),
+            ),
+        )
+    )
+
+    (line,) = page.wall.survival
+    assert line.counted == 3
+    assert line.points == "0,0 40,0 40,33.33 70,33.33 70,66.67 100,66.67"
+
+
+def test_a_reset_is_left_out_of_the_curve_and_counted_beside_it() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a", NIGHT_16), night("b", NIGHT_17)),
+            pulls=(
+                pull("a", 1, Outcome.RESET, reach_ms=300_000),
+                pull("b", 2, reach_ms=150_000),
+                pull("b", 3, Outcome.RESET, reach_ms=300_000),
+            ),
+        )
+    )
+
+    # The 16th, all resets, draws no curve; the 17th counts its one lost pull.
+    assert [(line.night.report_code, line.counted) for line in page.wall.survival] == [("b", 1)]
+    assert page.wall.resets == 2
+
+
+def test_each_second_has_a_crosshair_saying_how_many_pulls_still_stand_each_night() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=3_500, end_ms=1_003_500),
+                pull("a", 2, reach_ms=7_000, end_ms=2_007_000),
+                pull("a", 3, Outcome.KILL, reach_ms=10_000, end_ms=3_010_000),
+            ),
+        )
+    )
+
+    strips = page.wall.strips
+    assert [strip.tip_id for strip in strips] == [f"tip-s{second}" for second in range(10)]
+    assert (strips[4].left, strips[4].width, strips[4].clock) == (40.0, 10.0, "0:04")
+    (line,) = strips[4].lines
+    assert (line.standing, line.counted, line.percent) == (2, 3, 67)
+    assert [strip.lines[0].standing for strip in strips] == [3, 3, 3, 3, 2, 2, 2, 1, 1, 1]
+
+
+def test_with_no_curve_drawn_there_is_no_crosshair() -> None:
+    page = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1, Outcome.RESET, reach_ms=100_000),))
+    )
+
+    assert (page.wall.survival, page.wall.strips) == ((), ())
+
+
+def test_lost_pulls_close_together_take_separate_lanes_of_the_dot_strip() -> None:
+    """On a 300 s axis, 1,2 % is 3,6 s: a loss 3 s after another drops a lane, one 4 s
+    after goes back to the first."""
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=100_000),
+                pull("a", 2, reach_ms=103_000),
+                pull("a", 3, reach_ms=104_000),
+                pull("a", 4, Outcome.KILL, reach_ms=300_000),
+                pull("a", 5, Outcome.RESET, reach_ms=300_000),
+            ),
+        )
+    )
+
+    (row,) = page.wall.dots
+    assert [(dot.pull.fight_id, dot.left, dot.top) for dot in row.dots] == [
+        (1, 33.33, 0), (2, 34.33, 12), (3, 34.67, 0),
+    ]
+    assert (row.height, row.resets, row.kills) == (24, 1, 1)
+
+
+def test_small_multiples_place_every_pull_in_order_at_its_reach() -> None:
+    page = build_boss_page(two_nights())
+    sixteenth = page.wall.panels[0]
+
+    assert [(p.pull.fight_id, p.left, p.bottom) for p in sixteenth.points] == [
+        (1, 16.67, 40.0), (2, 50.0, 100.0), (3, 83.33, 50.0),
+    ]
+    assert [p.pull.outcome for p in sixteenth.points] == [
+        Outcome.LOST, Outcome.RESET, Outcome.LOST,
+    ]
+
+
+def test_the_phases_lost_in_run_by_id_with_no_phase_last() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, phase_id=None),
+                pull("a", 2, phase_id=2),
+                pull("a", 3, phase_id=9, phase_name=None),
+                pull("a", 4, phase_id=1),
+                pull("a", 5, Outcome.KILL, phase_id=4, phase_name="Stage Three"),
+            ),
+        )
+    )
+
+    # The kill reached a phase no pull was lost in: it has no column.
+    assert page.wall.phases == (
+        PhaseTag(phase_id=1, name="Stage One"),
+        PhaseTag(phase_id=2, name="Stage Two"),
+        PhaseTag(phase_id=9, name=None),
+        PhaseTag(phase_id=None, name=None),
+    )
+
+
+def test_a_phase_is_named_as_the_latest_night_names_it_whatever_the_order_of_the_rows() -> None:
+    def rows(order: int) -> BossRows:
+        old = pull("a16", 1, phase_id=2, phase_name="Stage Two (old)", reach_ms=120_000)
+        new = pull("b17", 4, phase_id=2, phase_name="Stage Two", reach_ms=210_000)
+        old_open = opening("a16", 1, 2, 100_000).model_copy(update={"name": "Stage Two (old)"})
+        new_open = opening("b17", 4, 2, 180_000).model_copy(update={"name": "Stage Two"})
+        forward = order == 0
+        return boss_rows(
+            nights=(night("a16", NIGHT_16), night("b17", NIGHT_17)) if forward
+            else (night("b17", NIGHT_17), night("a16", NIGHT_16)),
+            pulls=(old, new) if forward else (new, old),
+            openings=(old_open, new_open) if forward else (new_open, old_open),
+        )
+
+    for order in (0, 1):
+        page = build_boss_page(rows(order))
+        (rule,) = page.wall.rules
+        assert rule.phase == PhaseTag(phase_id=2, name="Stage Two")
+        assert page.wall.phases == (PhaseTag(phase_id=2, name="Stage Two"),)
+        # A pull's own tooltip keeps the name its own report gave.
+        assert {point.pull.phase.name for panel in page.wall.panels for point in panel.points} == {
+            "Stage Two (old)", "Stage Two",
+        }
+
+
+def test_a_phase_the_latest_night_leaves_unnamed_takes_the_next_older_night_s_name() -> None:
+    old = pull("a16", 1, phase_id=2, phase_name="Stage Two", reach_ms=120_000)
+    new = pull("b17", 4, phase_id=2, phase_name=None, reach_ms=210_000)
+    new_open = opening("b17", 4, 2, 180_000).model_copy(update={"name": None})
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a16", NIGHT_16), night("b17", NIGHT_17)),
+            pulls=(old, new),
+            openings=(opening("a16", 1, 2, 100_000), new_open),
+        )
+    )
+
+    assert page.wall.rules[0].phase.name == "Stage Two"
+    assert page.wall.phases == (PhaseTag(phase_id=2, name="Stage Two"),)
+
+
+def test_each_night_states_its_pulls_lost_in_each_phase_and_when() -> None:
+    page = build_boss_page(two_nights())
+
+    assert page.wall.phases == (
+        PhaseTag(phase_id=1, name="Stage One"), PhaseTag(phase_id=2, name="Stage Two"),
+    )
+    sixteenth, seventeenth = page.wall.phase_rows
+    assert [(cell.lost, cell.percent) for cell in sixteenth.cells] == [(2, 67), (0, 0)]
+    assert sixteenth.cells[0].moment == Spread(median="2:15", low="2:00", high="2:30", count=2)
+    assert sixteenth.cells[1].moment is None
+    assert [(cell.lost, cell.percent) for cell in seventeenth.cells] == [(0, 0), (1, 50)]
+
+
+def test_a_pull_lost_at_a_whole_second_is_down_at_that_second_and_not_before() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(
+                pull("a", 1, reach_ms=4_000),
+                pull("a", 2, reach_ms=100_000),
+            ),
+        )
+    )
+
+    strips = page.wall.strips
+    assert [strips[second].lines[0].standing for second in (3, 4)] == [2, 1]
+
+
+def test_two_lost_pulls_exactly_one_gap_apart_share_a_lane_of_the_dot_strip() -> None:
+    """On a 300 s axis the gap is 3 600 ms: one ms closer, the second dot drops a lane."""
+    apart = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, reach_ms=3_000), pull("a", 2, reach_ms=6_600)),
+        )
+    )
+    closer = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, reach_ms=3_000), pull("a", 2, reach_ms=6_599)),
+        )
+    )
+
+    assert [dot.top for dot in apart.wall.dots[0].dots] == [0, 0]
+    assert [dot.top for dot in closer.wall.dots[0].dots] == [0, LANE_PX]
+
+
+def test_two_phase_names_exactly_a_quarter_of_the_axis_apart_share_a_line() -> None:
+    """On a 300 s axis a quarter is 75 000 ms: one ms closer, the second name takes the
+    next line."""
+    apart = build_boss_page(
+        two_nights(openings=(opening("b17", 5, 2, 100_000), opening("b17", 5, 3, 175_000)))
+    )
+    closer = build_boss_page(
+        two_nights(openings=(opening("b17", 5, 2, 100_000), opening("b17", 5, 3, 174_999)))
+    )
+
+    assert [rule.top for rule in apart.wall.rules] == [0, 0]
+    assert [rule.top for rule in closer.wall.rules] == [0, RULE_PX]
+
+
+# --- What kills before the loss
+
+
+def test_each_night_has_one_bar_of_its_counted_deaths_by_kind() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 30_000, LabKind.ONE_SHOT),
+                died("a16", 1, "Stonewake", 2, 40_000),
+                died("a16", 3, "Emberkin", 1, 50_000),
+                died("a16", 3, "Bríala", 2, 60_000),
+            ),
+        )
+    )
+    sixteenth, seventeenth = page.killing.bars
+
+    assert [(p.kind, p.count, p.percent, p.tip_id) for p in sixteenth.parts] == [
+        (LabKind.ONE_SHOT, 1, 25, "tip-b0-one_shot"), (LabKind.BURST, 3, 75, "tip-b0-burst"),
+    ]
+    assert sixteenth.deaths == 4
+    # Each pull of the fixture counts four deaths before its loss, kill and reset included.
+    assert sixteenth.per_pull == Spread(median="4", low="4", high="4", count=3)
+    assert (seventeenth.parts, seventeenth.deaths) == ((), 0)
+
+
+def test_the_median_of_counted_deaths_per_pull_reads_with_a_decimal_comma() -> None:
+    page = build_boss_page(
+        boss_rows(
+            nights=(night("a"),),
+            pulls=(pull("a", 1, deaths_before_loss=2), pull("a", 2, deaths_before_loss=3)),
+        )
+    )
+
+    assert page.killing.bars[0].per_pull == Spread(median="2,5", low="2", high="3", count=2)
+
+
+def test_the_fall_is_a_kind_of_the_legend_only_on_a_boss_read_for_falls() -> None:
+    deaths = (died("a", 1, "Emberkin", 1, 30_000),)
+    plain = build_boss_page(boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths))
+    falls = build_boss_page(
+        boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths, reads_falls=True)
+    )
+
+    assert LabKind.FALL not in [count.kind for count in plain.killing.legend]
+    assert KindCount(kind=LabKind.FALL, count=0) in falls.killing.legend
+
+
+def test_an_ability_keeps_its_row_from_five_percent_of_one_night_and_the_rest_fold() -> None:
+    """Twenty deaths on the 16th: one is five per cent, and keeps its row. Twenty-one on the
+    17th: one is less, and folds into « autres »."""
+    sixteenth = [died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(19)]
+    sixteenth.append(died("a16", 1, "Emberkin", 2, 50_000, killing_ability_id=901,
+                          ability_name="Acidic Expulsion"))
+    seventeenth = [died("b17", 4, "Emberkin", 1, 1_000 * n) for n in range(20)]
+    seventeenth.append(died("b17", 4, "Emberkin", 2, 50_000, killing_ability_id=902,
+                            ability_name="Tail Lash"))
+    page = build_boss_page(two_nights(deaths=(*sixteenth, *seventeenth)))
+
+    assert [(k.ability, k.is_rest) for k in page.killing.killers] == [
+        ("Venom Bolt", False), ("Acidic Expulsion", False), (None, True),
+    ]
+    rest = page.killing.killers[2]
+    assert [cell.count for cell in rest.cells] == [0, 1]
+    assert page.killing.killer_percent == 5
+
+
+def test_killers_run_by_the_latest_night_then_by_every_night_then_by_name() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                # Bolt: 3 on the 16th, then 1. Lash: none, then 2. Acid and Fang: 1, then 1
+                # each, and apart only by name.
+                *(died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(3)),
+                died("b17", 4, "Emberkin", 1, 1_000),
+                *(
+                    died("b17", 4, "Emberkin", 2, 2_000 + n, killing_ability_id=902,
+                         ability_name="Tail Lash")
+                    for n in range(2)
+                ),
+                died("b17", 4, "Emberkin", 3, 3_000, killing_ability_id=903, ability_name="Fang"),
+                died("b17", 4, "Emberkin", 3, 4_000, killing_ability_id=904, ability_name="Acid"),
+                died("a16", 1, "Emberkin", 2, 5_000, killing_ability_id=904, ability_name="Acid"),
+                died("a16", 1, "Emberkin", 3, 6_000, killing_ability_id=903, ability_name="Fang"),
+            )
+        )
+    )
+
+    assert [k.ability for k in page.killing.killers] == [
+        "Tail Lash", "Venom Bolt", "Acid", "Fang",
+    ]
+
+
+def test_a_killer_is_named_as_the_latest_night_names_it() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 1_000, ability_name="Venom Bolt (old)"),
+                died("b17", 4, "Emberkin", 1, 1_000),
+            )
+        )
+    )
+
+    assert [k.ability for k in page.killing.killers] == ["Venom Bolt"]
+
+
+def test_a_fall_and_an_unnamed_death_each_have_a_row_of_their_own() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("b17", 4, "Emberkin", 1, 1_000, LabKind.FALL, killing_ability_id=None,
+                     ability_name=None),
+                died("b17", 4, "Stonewake", 2, 2_000, LabKind.UNJUDGED, killing_ability_id=None,
+                     ability_name=None),
+            ),
+            reads_falls=True,
+        )
+    )
+
+    assert [(k.ability, k.is_fall, k.is_rest) for k in page.killing.killers] == [
+        (None, True, False), (None, False, False),
+    ]
+
+
+def test_a_killer_s_cell_states_its_share_its_rate_and_what_its_tooltip_lists() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                died("a16", 1, "Emberkin", 1, 1_000, LabKind.ONE_SHOT),
+                died("a16", 3, "Emberkin", 2, 2_000),
+                died("a16", 3, "Stonewake", 3, 3_000, killing_ability_id=901,
+                     ability_name="Acid"),
+                died("a16", 3, "Bríala", 4, 4_000, killing_ability_id=901, ability_name="Acid"),
+            )
+        )
+    )
+
+    # Two deaths each, none on the 17th: apart by name.
+    acid, bolt = page.killing.killers
+    sixteenth, seventeenth = bolt.cells
+    assert (sixteenth.count, sixteenth.percent, sixteenth.rate) == (2, 50, "0,67")
+    assert sixteenth.width == 100.0
+    assert sixteenth.kinds == (
+        KindCount(kind=LabKind.ONE_SHOT, count=1), KindCount(kind=LabKind.BURST, count=1),
+    )
+    assert (sixteenth.first, sixteenth.fights, sixteenth.tip_id) == (1, (1, 3), "tip-k1-n0")
+    # The 17th counted no death: no share, an empty bar, and no tooltip.
+    assert (seventeenth.count, seventeenth.percent, seventeenth.width) == (0, None, 0.0)
+    assert (seventeenth.rate, seventeenth.tip_id) == ("0,00", None)
+    assert acid.cells[0].tip_id == "tip-k0-n0"
+
+
+def test_a_cell_s_bar_is_as_wide_as_its_share_of_the_largest_in_the_grid() -> None:
+    page = build_boss_page(
+        two_nights(
+            deaths=(
+                *(died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(3)),
+                died("a16", 1, "Emberkin", 2, 9_000, killing_ability_id=901, ability_name="Acid"),
+                died("b17", 4, "Emberkin", 1, 1_000),
+                died("b17", 4, "Emberkin", 2, 2_000, killing_ability_id=901, ability_name="Acid"),
+            )
+        )
+    )
+
+    # Shares: Bolt 75 % then 50 %, Acid 25 % then 50 %; the largest is 75 %.
+    bolt, acid = page.killing.killers
+    assert [cell.width for cell in bolt.cells] == [100.0, 66.67]
+    assert [cell.width for cell in acid.cells] == [33.33, 66.67]
+
+
+# --- The players
+
+
+def players_rows(**changes: Any) -> BossRows:
+    values: dict[str, Any] = {
+        "players": (
+            played("a16", "Stonewake", 3, role="tank"),
+            played("b17", "Stonewake", 2, role="tank"),
+            played("a16", "Emberkin", 3, role="healer"),
+            played("b17", "Emberkin", 2, role="damage"),
+            played("b17", "Bríala", 2, role=None),
+            played("a16", "Кириллица", 3, role="healer"),
+            played("b17", "Кириллица", 1, role=None),
+            played("a16", "Emberkin", 1, server="Dalaran"),
+        ),
+        "deaths": (
+            died("a16", 3, "Emberkin", 2, 61_000, own_ready=True),
+            died("a16", 1, "Emberkin", 1, 30_000),
+            died("a16", 3, "Emberkin", 3, 62_000, LabKind.ATTRITION, ability_name=None,
+                 killing_ability_id=None),
+            died("b17", 4, "Stonewake", 1, 40_000),
+        ),
+    }
+    return two_nights(**{**values, **changes})
+
+
+def test_players_are_grouped_by_role_and_sorted_by_name_within_it() -> None:
+    page = build_boss_page(players_rows())
+
+    assert [(group.role, [(p.name, p.server) for p in group.players]) for group in page.roles] == [
+        ("tank", [("Stonewake", "Hyjal")]),
+        # A role the log gave on an earlier night stands where the latest gave none.
+        ("healer", [("Кириллица", "Hyjal")]),
+        ("damage", [("Emberkin", "Dalaran"), ("Emberkin", "Hyjal")]),
+        (None, [("Bríala", "Hyjal")]),
+    ]
+
+
+def test_a_name_two_servers_share_says_so_and_a_name_alone_does_not() -> None:
+    page = build_boss_page(players_rows())
+
+    assert [
+        (p.name, p.shares_name) for group in page.roles for p in group.players
+    ] == [
+        ("Stonewake", False), ("Кириллица", False), ("Emberkin", True), ("Emberkin", True),
+        ("Bríala", False),
+    ]
+
+
+def test_a_player_s_night_counts_their_pulls_deaths_first_deaths_and_ready_defensives() -> None:
+    page = build_boss_page(players_rows())
+    emberkin = page.roles[2].players[1]
+    sixteenth, seventeenth = emberkin.nights
+
+    assert (sixteenth.pulls, sixteenth.per_pull, sixteenth.deaths) == (3, "1,00", 3)
+    assert (sixteenth.first, sixteenth.ready, sixteenth.tip_id) == (1, 1, "tip-j2-n0")
+    assert [(line.rank, line.fight_id, line.clock) for line in sixteenth.lines] == [
+        (1, 1, "0:30"), (3, 3, "1:01"), (3, 3, "1:02"),
+    ]
+    assert [(line.first, line.ready) for line in sixteenth.lines] == [
+        (True, False), (False, True), (False, False),
+    ]
+    assert sixteenth.lines[2].ability is None
+    assert (seventeenth.pulls, seventeenth.per_pull, seventeenth.deaths) == (2, "0,00", 0)
+    assert (seventeenth.tip_id, seventeenth.lines) == (None, ())
+
+
+def test_a_night_a_player_did_not_play_states_nothing_for_them() -> None:
+    page = build_boss_page(players_rows())
+    other = page.roles[2].players[0]
+
+    assert other.nights[1].pulls is None
+    assert (other.nights[1].per_pull, other.nights[1].deaths) == (None, 0)

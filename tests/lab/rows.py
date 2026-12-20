@@ -9,6 +9,7 @@ CODE = "abc123"
 ENCOUNTER = 3492
 PULL_MS = 1_000_000
 """Pull `n` starts at `n * PULL_MS`, so that a moment into a pull is easy to place."""
+PHASES = {1: "Stage One", 2: "Stage Two"}
 
 Row = dict[str, Any]
 
@@ -67,4 +68,27 @@ def state(
         "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
         "ts": fight_id * PULL_MS + at_ms, "grp": "own", "owner_id": None, "ability_id": None,
         "name": name, "state": value, "seconds": None, **changes,
+    }
+
+
+def window(
+    fight_id: int, seq: int, phase_id: int, start_ms: int, end_ms: int, **changes: Any
+) -> Row:
+    """A phase window, its times given from the pull's start and stored report-relative."""
+    start = fight_id * PULL_MS
+    return {
+        "report_code": CODE, "fight_id": fight_id, "seq": seq, "phase_id": phase_id,
+        "name": PHASES.get(phase_id), "is_intermission": False,
+        "start_ms": start + start_ms, "end_ms": start + end_ms, **changes,
+    }
+
+
+def reach(
+    fight_id: int, outcome: str, reach_ms: int, phase_id: int | None = 1, **changes: Any
+) -> Row:
+    """How far a pull got, in a phase open since the pull's start unless `changes` says."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "outcome": outcome, "reach_ms": reach_ms,
+        "phase_id": phase_id, "phase_name": None if phase_id is None else PHASES.get(phase_id),
+        "since_phase_ms": None if phase_id is None else reach_ms, **changes,
     }
