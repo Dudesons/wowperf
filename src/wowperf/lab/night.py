@@ -94,13 +94,15 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
     )
     killers = _records(
         con,
-        "SELECT ability_name AS ability, scripted, one_shot, burst, attrition, unjudged "
+        "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
+        "burst, attrition, unjudged "
         f"FROM killing_abilities WHERE {OURS}",
         scope,
     )
     pooled = _records(
         con,
-        'SELECT grp AS "group", name AS player, ability_name AS ability, deaths, ready, held, '
+        'SELECT grp AS "group", name AS player, ability_name AS ability, ability_id, deaths, '
+        "ready, held, "
         f"faded, pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
         "AND grp IN ('own', 'consumable')",
         scope,

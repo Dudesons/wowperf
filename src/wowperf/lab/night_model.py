@@ -49,6 +49,7 @@ class KillerFacts(Frozen):
     """One killing ability's deaths before the loss, by kind, from `killing_abilities`."""
 
     ability: str | None
+    ability_id: int | None = None
     scripted: int
     one_shot: int
     burst: int
@@ -62,6 +63,7 @@ class PooledFacts(Frozen):
     group: str
     player: str
     ability: str
+    ability_id: int | None = None
     deaths: int
     ready: int
     held: int
@@ -232,11 +234,18 @@ def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
     return tuple(KindCount(kind=kind, count=found[kind]) for kind in KIND_ORDER if found[kind])
 
 
+def _id_key(ability_id: int | None) -> tuple[bool, int]:
+    """An ability id as a sort key that makes no id a tie: a missing one sorts first."""
+    return (ability_id is not None, ability_id or 0)
+
+
 def _killer_rows(killers: Sequence[KillerFacts]) -> tuple[KillerRow, ...]:
     """Largest first, each bar as wide as its share of the largest."""
     totals = [(sum(count.count for count in _kinds_of(k)), k) for k in killers]
     largest = max((total for total, _ in totals), default=0)
-    ordered = sorted(totals, key=lambda pair: (-pair[0], pair[1].ability or ""))
+    ordered = sorted(
+        totals, key=lambda pair: (-pair[0], pair[1].ability or "", _id_key(pair[1].ability_id))
+    )
     return tuple(
         KillerRow(
             ability=killer.ability, deaths=total, width=at_left(total, largest),
@@ -250,7 +259,14 @@ def _pooled(pooled: Sequence[PooledFacts], group: str) -> tuple[PooledFacts, ...
     """One group's rows, readiest first. A tool never seen at any of its deaths is left out:
     a talent not taken looks exactly like a button never pressed."""
     rows = [row for row in pooled if row.group == group and row.unseen < row.deaths]
-    return tuple(sorted(rows, key=lambda row: (-row.ready, -row.deaths, row.player, row.ability)))
+    return tuple(
+        sorted(
+            rows,
+            key=lambda row: (
+                -row.ready, -row.deaths, row.player, row.ability, _id_key(row.ability_id)
+            ),
+        )
+    )
 
 
 def _ticks(axis_ms: int) -> tuple[Tick, ...]:

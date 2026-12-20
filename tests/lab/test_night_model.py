@@ -4,6 +4,8 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+import pytest
+
 from wowperf.domain.analysis.death_kinds import DeathKind
 from wowperf.lab.figures import Spread
 from wowperf.lab.night_model import (
@@ -173,6 +175,34 @@ def test_killing_abilities_come_largest_first_with_their_kinds() -> None:
     assert rows[0].kinds == (
         KindCount(kind=DeathKind.BURST, count=3), KindCount(kind=DeathKind.ATTRITION, count=1)
     )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_killers_alike_in_count_and_label_come_in_the_order_of_their_ids_null_first(
+    reverse: bool,
+) -> None:
+    # Each killer has one death of its own kind, so the page shows which row is which.
+    killers = [
+        KillerFacts(ability="capacité non nommée", ability_id=None, scripted=1, one_shot=0,
+                    burst=0, attrition=0, unjudged=0),
+        KillerFacts(ability="capacité non nommée", ability_id=5, scripted=0, one_shot=1,
+                    burst=0, attrition=0, unjudged=0),
+        KillerFacts(ability="capacité non nommée", ability_id=9, scripted=0, one_shot=0,
+                    burst=1, attrition=0, unjudged=0),
+    ]
+    rows = build_night_page(night_rows(killers=killers[::-1] if reverse else killers)).killers
+    assert [row.kinds[0].kind for row in rows] == [
+        DeathKind.SCRIPTED, DeathKind.ONE_SHOT, DeathKind.BURST
+    ]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_tools_alike_in_every_key_come_in_the_order_of_their_ids(reverse: bool) -> None:
+    tools = [
+        pooled("Emberkin", "Ice Block", ability_id=ability_id, held=1) for ability_id in (5, 9)
+    ]
+    page = build_night_page(night_rows(pooled_rows=tools[::-1] if reverse else tools))
+    assert [row.ability_id for row in page.defensives] == [5, 9]
 
 
 def test_defensives_come_readiest_first_and_one_never_seen_is_left_out() -> None:
