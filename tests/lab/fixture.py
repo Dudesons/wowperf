@@ -78,12 +78,35 @@ RESURRECT_ROWS: list[dict[str, Any]] = [
 ]
 
 
+# Ula'tek's phases as the report lists them, and fight 30's transitions. The wipe goes back
+# to Stage One, as live attempts do: a transition list is not a ladder (wcl-api skill,
+# 2026-09-18). The Twin Fangs names no phase.
+ULATEK_PHASES: dict[str, Any] = {
+    "encounterID": 3492,
+    "separatesWipes": True,
+    "phases": [
+        {"id": 1, "name": "Stage One", "isIntermission": False},
+        {"id": 2, "name": "Stage Two", "isIntermission": False},
+    ],
+}
+ULATEK_TRANSITIONS: list[dict[str, Any]] = [
+    {"id": 1, "startTime": 400_000},
+    {"id": 2, "startTime": 574_000},
+    {"id": 1, "startTime": 650_000},
+]
+
+
 def _fights(variables: dict[str, Any]) -> dict[str, Any]:
-    """The core's fight list, with the kill's boss percentage and last phase given."""
+    """The core's fight list, with the kill's boss percentage and last phase given, and
+    Ula'tek's phases and its wipe's transitions."""
     payload = raid_payload("Fights", variables)
-    for fight in payload["reportData"]["report"]["fights"]:
+    report = payload["reportData"]["report"]
+    report["phases"] = [ULATEK_PHASES]
+    for fight in report["fights"]:
         if fight["id"] == 22:
             fight.update({"bossPercentage": 0.0, "lastPhase": 2})
+        if fight["id"] == 30:
+            fight["phaseTransitions"] = ULATEK_TRANSITIONS
     return payload
 
 
@@ -102,7 +125,8 @@ class LabApi:
     `refusals` maps an operation and a fight id to how many 429s it answers
     before it answers properly. `private` makes the report answer as a private
     one does: a null report. `bossless` logs every fight as trash, encounterID 0,
-    so the report holds no boss fight.
+    so the report holds no boss fight. `deaths` replaces the one death the fixture logs in
+    every fight.
     """
 
     def __init__(
@@ -111,12 +135,14 @@ class LabApi:
         refusals: dict[tuple[str, int], int] | None = None,
         private: bool = False,
         bossless: bool = False,
+        deaths: list[dict[str, Any]] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
         self.private = private
         self.bossless = bossless
+        self.deaths = DEATH_ROWS if deaths is None else deaths
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
@@ -136,7 +162,7 @@ class LabApi:
         if name == "Casts":
             return raid_events(CAST_ROWS)
         if name == "Deaths":
-            return raid_events(DEATH_ROWS)
+            return raid_events(self.deaths)
         if name == "Healing":
             return raid_events(HEALING_ROWS)
         if name == "Resurrects":
@@ -187,8 +213,12 @@ class LabApi:
         )
 
 
-def provisioned(root: Path, fight_ids: Sequence[int] = (22,)) -> RawStore:
+def provisioned(
+    root: Path, fight_ids: Sequence[int] = (22,), api: LabApi | None = None
+) -> RawStore:
     """A raw store holding the fixture's pulls, provisioned the way the command does it."""
     store = RawStore(root)
-    provision_report(LabApi().client(), store, CODE, fight_ids=fight_ids, sleep=lambda _: None)
+    provision_report(
+        (api or LabApi()).client(), store, CODE, fight_ids=fight_ids, sleep=lambda _: None
+    )
     return store

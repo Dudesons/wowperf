@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tests.lab.fixture import CODE, provisioned
+from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.test_store import loaded_rows, rewrite
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.events import Death
@@ -252,3 +252,69 @@ def test_the_loss_reason_is_written_on_the_loss_s_death_alone() -> None:
          row["loss_reason"], row["killing_ability_id"])
         for row in rows
     ] == [(1, "fall", True, False, None, None), (2, "fall", False, True, "wipe_call", None)]
+
+
+def loaded_pulls(tmp_path: Path, api: LabApi, sql: str) -> list[tuple[object, ...]]:
+    """Load the fixture's pulls 22 and 30, provisioned from `api`."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30), api=api)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+# Four roster deaths in fight 30: the two players die, and each dies again. The fourth, at
+# 610 000, is the loss, 210 s into the pull and 36 s into its Stage Two.
+FOUR_DEATHS: list[dict[str, Any]] = [
+    {
+        "type": "death", "sourceID": -1, "targetID": target, "timestamp": at,
+        "killerID": 701, "killerInstance": 2, "killingAbilityGameID": 900,
+    }
+    for target, at in ((11, 560_000), (12, 590_000), (11, 600_000), (12, 610_000))
+]
+
+
+def test_a_pull_keeps_its_phase_windows_in_time_order(tmp_path: Path) -> None:
+    rows = loaded_pulls(
+        tmp_path, LabApi(),
+        "SELECT fight_id, seq, phase_id, name, is_intermission, start_ms, end_ms "
+        "FROM phase_windows ORDER BY fight_id, seq",
+    )
+
+    # The Twin Fangs names no phase; Ula'tek's wipe went back to Stage One.
+    assert rows == [
+        (30, 0, 1, "Stage One", False, 400_000, 574_000),
+        (30, 1, 2, "Stage Two", False, 574_000, 650_000),
+        (30, 2, 1, "Stage One", False, 650_000, 700_000),
+    ]
+
+
+def test_a_kill_and_a_wipe_with_no_loss_reach_their_end(tmp_path: Path) -> None:
+    rows = loaded_pulls(
+        tmp_path, LabApi(),
+        "SELECT fight_id, outcome, reach_ms, phase_id, phase_name, since_phase_ms "
+        "FROM pull_reach ORDER BY fight_id",
+    )
+
+    # Fight 30 has one roster death, so no loss: it was reset, in the Stage One it went
+    # back to 50 s before its end.
+    assert rows == [
+        (22, "kill", 374_000, None, None, None),
+        (30, "reset", 300_000, 1, "Stage One", 50_000),
+    ]
+
+
+def test_a_pull_lost_at_its_fourth_death_reaches_that_death_in_its_phase(
+    tmp_path: Path,
+) -> None:
+    rows = loaded_pulls(
+        tmp_path, LabApi(deaths=FOUR_DEATHS),
+        "SELECT r.outcome, r.reach_ms, r.phase_id, r.phase_name, r.since_phase_ms, "
+        "w.lost_at_ms FROM pull_reach r JOIN wipe_summary w USING (report_code, fight_id) "
+        "WHERE r.fight_id = 30",
+    )
+
+    # The reach is the loss the night page states, read from the same death.
+    assert rows == [("lost", 210_000, 2, "Stage Two", 36_000, 210_000)]

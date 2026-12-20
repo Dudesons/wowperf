@@ -212,6 +212,28 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("state", "VARCHAR"),
         ("seconds", "DOUBLE"),
     ),
+    # A pull cut into the phases its log names (`lab/reach.py`, by the core's `phase_at`
+    # rule), report-relative as `ts` is. A boss whose log names no phase has no row; a
+    # transition naming an id the encounter's list lacks has a row with no name.
+    "phase_windows": (
+        *PULL_KEY,
+        ("seq", "INTEGER"),
+        ("phase_id", "INTEGER"),
+        ("name", "VARCHAR"),
+        ("is_intermission", "BOOLEAN"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    # How far each pull got (`lab/reach.py`): lost, reset or kill, the moment reached in ms
+    # from the pull's start, and the phase it was in then, with how long it had been open.
+    "pull_reach": (
+        *PULL_KEY,
+        ("outcome", "VARCHAR"),
+        ("reach_ms", "BIGINT"),
+        ("phase_id", "INTEGER"),
+        ("phase_name", "VARCHAR"),
+        ("since_phase_ms", "BIGINT"),
+    ),
 }
 
 PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
@@ -232,11 +254,12 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 """Raised whenever a table changes shape. A database of another version is refused,
 not migrated: the raw store keeps every response, so rebuilding it spends nothing.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
-reason and the wipe-call rule each pull was read under."""
+reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
+windows and how far it got."""
 
 
 class StoreError(Exception):
