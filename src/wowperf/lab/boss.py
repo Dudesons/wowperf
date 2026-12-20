@@ -8,12 +8,16 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.lab.boss_model import (
+    AddLifeFacts,
     BossRows,
     CountedDeathFacts,
     NightFacts,
     OpeningFacts,
+    PhaseTimeFacts,
+    PlayerDamageFacts,
     PlayerPullsFacts,
     ReachFacts,
+    TargetDamageFacts,
     build_boss_page,
 )
 from wowperf.lab.night import records
@@ -113,6 +117,30 @@ def read_boss(con: Connection, choice: BossChoice) -> BossRows:
         f"SELECT report_code, name, server, pulls, role FROM player_pulls WHERE {SCOPE}",
         scope,
     )
+    adds = records(
+        con,
+        "SELECT report_code, fight_id, actor_id, game_id, name, instance, arrival_ms, "
+        f"death_ms, wave, state_at_loss FROM boss_adds WHERE {SCOPE}",
+        scope,
+    )
+    spent = records(
+        con,
+        "SELECT report_code, fight_id, phase_id, phase_name, spent_ms "
+        f"FROM phase_time WHERE {SCOPE}",
+        scope,
+    )
+    targets = records(
+        con,
+        "SELECT report_code, fight_id, phase_id, game_id, name, is_boss, damage "
+        f"FROM target_damage WHERE {SCOPE}",
+        scope,
+    )
+    damage = records(
+        con,
+        "SELECT report_code, name, server, phase_id, game_id, is_boss, damage "
+        f"FROM player_damage WHERE {SCOPE}",
+        scope,
+    )
     falls = con.execute(
         f"SELECT count(*) FROM fights WHERE {SCOPE} AND wipe_call_suicide = ?",
         [*scope, Suicide.FALL.value],
@@ -127,6 +155,10 @@ def read_boss(con: Connection, choice: BossChoice) -> BossRows:
         deaths=tuple(CountedDeathFacts(**row) for row in deaths),
         players=tuple(PlayerPullsFacts(**row) for row in players),
         reads_falls=falls is not None and int(falls[0]) > 0,
+        adds=tuple(AddLifeFacts(**row) for row in adds),
+        phase_time=tuple(PhaseTimeFacts(**row) for row in spent),
+        targets=tuple(TargetDamageFacts(**row) for row in targets),
+        player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
     )
 
 
