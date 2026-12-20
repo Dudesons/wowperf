@@ -7,7 +7,7 @@ import pytest
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
 from tests.lab.page_rules import MEASURING, assert_self_contained
-from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.pages.render import PAGES_DIR, environment
 
@@ -34,15 +34,31 @@ def test_each_badge_names_its_confidence_in_french(badge: Badge, word: str) -> N
 @pytest.mark.parametrize(
     ("kind", "word"),
     [
-        (DeathKind.SCRIPTED, "scripté"),
-        (DeathKind.ONE_SHOT, "one-shot"),
-        (DeathKind.BURST, "burst"),
-        (DeathKind.ATTRITION, "usure"),
-        (DeathKind.UNJUDGED, "non jugé"),
+        (LabKind.SCRIPTED, "scripté"),
+        (LabKind.ONE_SHOT, "one-shot"),
+        (LabKind.BURST, "burst"),
+        (LabKind.ATTRITION, "usure"),
+        (LabKind.FALL, "chute"),
+        (LabKind.UNJUDGED, "non jugé"),
     ],
 )
-def test_each_death_kind_has_its_french_name(kind: DeathKind, word: str) -> None:
+def test_each_death_kind_has_its_french_name(kind: LabKind, word: str) -> None:
     assert rendered("{{ kit.kind_label(k) }}", k=kind) == word
+
+
+@pytest.mark.parametrize(
+    ("ability", "kind", "label"),
+    [
+        ("Venom Bolt", LabKind.BURST, "Venom Bolt"),
+        (None, LabKind.FALL, "aucun coup fatal nommé"),
+        (None, LabKind.UNJUDGED, "capacité non nommée"),
+        ("<Venom>", LabKind.FALL, "&lt;Venom&gt;"),
+    ],
+)
+def test_a_killing_ability_is_named_or_its_absence_said_for_what_it_is(
+    ability: str | None, kind: LabKind, label: str
+) -> None:
+    assert rendered("{{ kit.ability_label(a, k) }}", a=ability, k=kind) == label
 
 
 def test_ordinals_and_difficulties_are_written_in_french() -> None:
@@ -84,7 +100,7 @@ def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
 
 def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     html = rendered(
-        '{{ kit.mark("tip-d1-1", 12.5, k, "<Emberkin>, 0:30", true) }}', k=DeathKind.ONE_SHOT
+        '{{ kit.mark("tip-d1-1", 12.5, k, "<Emberkin>, 0:30", true) }}', k=LabKind.ONE_SHOT
     )
     assert html == (
         '<span class="dt k-one_shot loss" style="left:12.5%" tabindex="0" role="img" '
@@ -102,8 +118,17 @@ def test_the_theme_loads_no_font_and_colours_every_kind() -> None:
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
     assert "Figtree" not in theme
     assert "url(" not in theme
-    for kind in DeathKind:
+    for kind in LabKind:
         assert f".k-{kind.value}{{" in theme
+
+
+def test_the_fall_is_coloured_as_the_palette_validator_passed_it() -> None:
+    """Slot 4 of the reference palette, validated light and dark against the four coloured
+    kinds on 2026-12-20. Another colour is validated again before it replaces this one."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+
+    assert "--k4:light-dark(#f2a600,#d28e05)" in theme
+    assert ".k-fall{background:var(--k4)}" in theme
 
 
 def test_the_script_only_shows_hides_and_places() -> None:

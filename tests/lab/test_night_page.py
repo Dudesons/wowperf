@@ -9,11 +9,12 @@ from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
-from wowperf.lab.falls import LabKind
+from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import KillerFacts, NightRows, build_night_page
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.store import connect
+from wowperf.lab.wipe_calls import Suicide
 
 ENGLISH = re.compile(
     r"\b(the|and|with|died|deaths|ready|cooldown|pressed|held|faded|unseen|unjudged"
@@ -53,6 +54,44 @@ def rich_rows() -> NightRows:
     })
 
 
+def falls_rows() -> NightRows:
+    """The richer night on a boss whose entry reads falls: a fifth pull lost at the call
+    after a fall counted as a cause, and the night's unnamed deaths in one killer row,
+    one fall and one unjudged, as the view gives them."""
+    base = rich_rows()
+    return base.model_copy(update={
+        "suicide": Suicide.FALL,
+        "lead_ms": 15_000,
+        "pulls": (
+            *base.pulls,
+            pull_facts(
+                5, start_s=4_000, length_s=200, counted=1, lost_s=190,
+                reason=LossReason.WIPE_CALL,
+            ),
+        ),
+        "deaths": (
+            *base.deaths,
+            death_facts(5, 1, 150, LabKind.FALL, player="Stonewake", ability=None, life=None),
+        ),
+        "killers": (
+            base.killers[0],
+            KillerFacts(
+                ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=1, unjudged=1
+            ),
+        ),
+    })
+
+
+def falls_html() -> str:
+    return render_night_page(build_night_page(falls_rows()))
+
+
+def tip_text(html: str, tip_id: str) -> str:
+    tip = re.search(rf'<div class="tipc" id="{tip_id}"[^>]*>(.*?)</div>', html, flags=re.S)
+    assert tip is not None
+    return tip.group(1)
+
+
 def page_html() -> str:
     return render_night_page(build_night_page(rich_rows()))
 
@@ -82,7 +121,7 @@ def single_guild_html() -> str:
 
 
 def every_page() -> list[str]:
-    return [page_html(), empty_html(), single_guild_html()]
+    return [page_html(), empty_html(), single_guild_html(), falls_html()]
 
 
 def visible_text(html: str) -> str:
@@ -213,3 +252,73 @@ def test_a_name_from_another_guild_never_reaches_the_page() -> None:
 
     assert "Emberkin" in html
     assert "Кириллица" not in html
+
+
+def test_a_pull_lost_at_the_fourth_death_says_so_in_its_row() -> None:
+    assert "1:03 (4e mort)" in visible_text(page_html())
+    assert "Perdu à 1:03" in tip_text(page_html(), "tip-p1")
+
+
+def test_a_pull_lost_at_the_call_says_so_in_its_row_and_its_tooltip() -> None:
+    html = falls_html()
+
+    assert "3:10 (appel)" in visible_text(html)
+    assert "Wipe appelé à 3:10" in tip_text(html, "tip-p5")
+    assert "Perdu à" not in tip_text(html, "tip-p5")
+
+
+def test_the_legend_names_the_fall_on_a_boss_whose_entry_reads_falls() -> None:
+    legend = re.search(r'<p class="legend">(.*?)</p>', falls_html(), flags=re.S)
+
+    assert legend is not None
+    assert '<i class="sw k-fall"></i>chute 1' in legend.group(1)
+
+
+def test_falls_have_a_bar_of_their_own_naming_no_killing_blow() -> None:
+    html = falls_html()
+    killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
+
+    assert "chute, aucun coup fatal nommé" in killers
+    assert "capacité non nommée" in killers
+
+
+def test_a_fall_names_no_killing_blow_wherever_its_death_is_listed() -> None:
+    html = falls_html()
+
+    assert "aucun coup fatal nommé · chute" in tip_text(html, "tip-d5-1")
+    assert "2:30 Stonewake : aucun coup fatal nommé (chute)" in tip_text(html, "tip-p5")
+    assert "2:30 Stonewake, aucun coup fatal nommé (chute)" in visible_text(html)
+
+
+def test_the_note_states_the_call_on_a_boss_whose_entry_reads_falls() -> None:
+    called = "à l'appel du wipe ou à la 4e mort d'un joueur, la première des deux"
+
+    assert called in visible_text(falls_html())
+    assert called not in visible_text(page_html())
+
+
+def test_the_method_states_the_fall_and_the_call_with_the_lines_the_code_applies() -> None:
+    text = visible_text(falls_html())
+
+    assert "Chute." in text
+    assert "dans les 5 secondes qui la précèdent" in text
+    assert "au 95e centile des distances du pull à son centre ou au-delà" in text
+    assert "Appel du wipe." in text
+    assert "au moins 25 % du roster du pull, arrondi au-dessus" in text
+    assert "dans les 7,5 secondes avant ou après elle" in text
+    assert "de 15 secondes au plus" in text
+
+
+def test_the_unjudged_item_keeps_its_wording_on_a_boss_whose_entry_reads_falls() -> None:
+    assert (
+        "La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui "
+        "qu'elle nomme, ou il n'a jamais lu la vie du joueur" in visible_text(falls_html())
+    )
+
+
+def test_a_boss_without_an_entry_has_no_fall_and_no_call_on_its_page() -> None:
+    text = visible_text(page_html())
+
+    assert "chute" not in text
+    assert "Appel du wipe" not in text
+    assert "appel" not in text
