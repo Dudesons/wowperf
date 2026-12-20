@@ -1,5 +1,5 @@
 # ABOUTME: The page rules helper accepts a page that keeps every rule and refuses each breach.
-# ABOUTME: One breach per case, so that each rule is shown to be enforced on its own.
+# ABOUTME: One breach per case, each matched on the message of the rule that refuses it.
 
 import pytest
 
@@ -18,22 +18,42 @@ def test_a_page_keeping_every_rule_passes() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old", "new"),
+    ("old", "new", "match"),
     [
-        ("</body>", "<script>var b = 1;</script></body>"),
-        ("<script>", '<script src="https://example.com/a.js">'),
-        ('.hidden = false', '.innerHTML = "x"'),
-        ('.hidden = false', '.textContent = "x"'),
-        ('document.getElementById("a")', 'fetch("https://example.com")'),
-        ('.hidden = false', '.style.left = this.getBoundingClientRect().left + "px"'),
-        ('getElementById("a")', 'querySelector("#a")'),
-        (".a{color:red}", "@import 'x.css';"),
-        ("<style>", '<link rel="stylesheet" href="https://fonts.example.com/x.css"><style>'),
-        ('<div id="a">', '<div id="a"><img src="https://example.com/x.png">'),
-        (".a{color:red}", ".a{background:url(https://example.com/x.png)}"),
-        ('<div id="a">', '<div id="a"><img src="data:image/png;base64,AAAA">'),
-        ('href="#a"', 'href="https://example.com/"'),
-        ('<div id="a">', '<div id="a"><span id="a"></span>'),
+        ("</body>", "<script>var b = 1;</script></body>", "2 scripts, not one"),
+        ("<script>", '<script src="a.js">', "the script carries a src attribute"),
+        ('.hidden = false', '.innerHTML = "x"', "forbidden in script: innerHTML"),
+        ('.hidden = false', '.textContent = "x"', "forbidden in script: textContent"),
+        (
+            'document.getElementById("a")',
+            'fetch("https://example.com")',
+            "forbidden in script: fetch",
+        ),
+        (
+            '.hidden = false',
+            '.style.left = this.getBoundingClientRect().left + "px"',
+            "forbidden in script: getBoundingClientRect",
+        ),
+        (
+            'getElementById("a")',
+            'querySelector("#a")',
+            "does not find its elements by getElementById",
+        ),
+        (".a{color:red}", "@import 'x.css';", "an @import"),
+        ("<style>", '<link rel="stylesheet" href="#x"><style>', "a <link> element"),
+        (
+            '<div id="a">',
+            '<div id="a"><img src="https://example.com/x.png">',
+            "remote src: https://example.com/x.png",
+        ),
+        (".a{color:red}", ".a{background:url(https://example.com/x.png)}", "url off the icon host"),
+        (
+            '<div id="a">',
+            '<div id="a"><img src="data:image/png;base64,AAAA">',
+            "embedded image bytes",
+        ),
+        ('href="#a"', 'href="https://example.com/"', "href off the page"),
+        ('<div id="a">', '<div id="a"><span id="a"></span>', "duplicate id"),
     ],
     ids=[
         "a second script", "a script with a source", "innerHTML", "textContent", "fetch",
@@ -41,7 +61,7 @@ def test_a_page_keeping_every_rule_passes() -> None:
         "a url off the icon host", "embedded image bytes", "a foreign link", "a duplicate id",
     ],
 )
-def test_each_breach_is_refused(old: str, new: str) -> None:
+def test_each_breach_is_refused(old: str, new: str, match: str) -> None:
     assert old in VALID
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match=match):
         assert_self_contained(VALID.replace(old, new, 1))

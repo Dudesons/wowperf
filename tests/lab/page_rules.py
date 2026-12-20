@@ -27,22 +27,22 @@ def assert_self_contained(html: str) -> None:
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, flags=re.S | re.I)
     assert len(scripts) == 1, f"{len(scripts)} scripts, not one"
     attributes, body = scripts[0]
-    assert "src=" not in attributes.lower(), attributes
+    assert "src=" not in attributes.lower(), "the script carries a src attribute"
     for forbidden in (*FORBIDDEN_IN_SCRIPT, *MEASURING):
-        assert forbidden not in body, forbidden
+        assert forbidden not in body, f"forbidden in script: {forbidden}"
     # Finding ids carry dots, which querySelector would read as classes.
     assert "getElementById" in body, "the script does not find its elements by getElementById"
     lowered = html.lower()
     assert "@import" not in lowered, "an @import"
     assert "<link" not in lowered, "a <link> element"
     for src in re.findall(r'src="([^"]*)"', html, flags=re.I):
-        assert not src.startswith(("http://", "https://", "//")), src
+        assert not src.startswith(("http://", "https://", "//")), f"remote src: {src}"
     for address in re.findall(r"url\(([^)]*)\)", html):
-        assert address.startswith(ICON_HOST), address
+        assert address.startswith(ICON_HOST), f"url off the icon host: {address}"
     assert "data:image" not in html, "embedded image bytes"
     for href in re.findall(r'href="([^"]*)"', html):
-        assert href.startswith(("#", REPORT_HOST, ICON_HOST)), href
+        assert href.startswith(("#", REPORT_HOST, ICON_HOST)), f"href off the page: {href}"
     ids = re.findall(r'\sid="([^"]+)"', html)
     assert ids, "a page with no element ids would pass the uniqueness rule vacuously"
     duplicates = sorted({value for value in ids if ids.count(value) > 1})
-    assert duplicates == [], duplicates
+    assert duplicates == [], f"duplicate id: {duplicates}"
