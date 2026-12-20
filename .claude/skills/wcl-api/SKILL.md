@@ -391,6 +391,20 @@ One approximation and three measurements:
   is replayed from disk. The balance fell 5.01 between the two runs' closing reads, from 2009.28 to
   2004.27: the re-run's 4.01 and the cold run's unpriced closing read. Quote about 5 for a warm
   re-run when planning an hour, as the eleven-fight reading above does for its 2.00.
+- **The same command on a second night, cold: 1360.29 points of 3600** (2026-12-20, report
+  `XYPqZwa1ArTkt76d`, 25 pulls of encounter 3429, The Coiled Altar, every one a Mythic wipe, one
+  pull of 15 players and the rest of 20; the raid lab's slice-2 live run, Task 10 of
+  `docs/plans/2026-12-20-raid-lab-first-page-plan.md`). No reserve wait printed; 2178.01 remained at
+  the close. Composed as the command printed it: `AuraTable` 495 calls for 495.00, one per player per
+  pull; `Healing` 470 calls for 470.00, against the night's 470 roster deaths; `ReportRankings` 50
+  for 100.00, two a pull; `Talents` 25 for 54.95; `DamageTakenPositions` 43 for 43.31 and
+  `DamageTaken` 43 for 43.02, 43 pages over 25 pulls; `Casts`, `DamageDoneGraph`,
+  `Deaths`, `EnemyCasts`, `Interrupts` and `Resurrects` 25 calls for 25.00 each; `Fights` 1 for 2.01,
+  `Abilities` 1 for 1.00 and `RateLimit` 2 for 1.00. **Aura tables and per-death healing are 965.00
+  of the 1360.29, about 71%**, the same shape as the first night's 72%: the price of a night follows
+  its pulls and its deaths. 54.41 points a pull is the total divided by 25, arithmetic over a total
+  like the 54.19 above, not a measured marginal cost. The plan had estimated about 1500 by analogy
+  with the first night.
 
 ## Every query reports its own cost
 

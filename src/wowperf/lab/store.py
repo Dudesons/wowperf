@@ -1,5 +1,5 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
-# ABOUTME: Rows keep what ingestion drops, positions and raw health among them, and judge nothing.
+# ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
 import json
 import tempfile
@@ -20,11 +20,15 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
+from wowperf.lab.views import VIEWS
 
 Column = tuple[str, str]
 Row = dict[str, Any]
+Connection = duckdb.DuckDBPyConnection
+"""The database connection, named here so that tests need not import DuckDB."""
 
 PULL_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
 EVENT_KEY: tuple[Column, ...] = (*PULL_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
@@ -57,6 +61,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("class_name", "VARCHAR"),
         ("spec", "VARCHAR"),
         ("item_level", "INTEGER"),
+        ("role", "VARCHAR"),
     ),
     "abilities": (
         ("report_code", "VARCHAR"),
@@ -151,6 +156,52 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("start_ms", "BIGINT"),
         ("end_ms", "BIGINT"),
     ),
+    # One row per finding the core returns for the pull, in its order. Evidence and
+    # facts are kept as JSON text: SQL reads them with `CAST(evidence AS JSON)`.
+    "findings": (
+        *PULL_KEY,
+        ("seq", "INTEGER"),
+        ("finding_id", "VARCHAR"),
+        ("title", "VARCHAR"),
+        ("detail", "VARCHAR"),
+        ("confidence", "VARCHAR"),
+        ("seconds_lost", "DOUBLE"),
+        ("evidence", "VARCHAR"),
+        ("facts", "VARCHAR"),
+        ("pull_index", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("quantifier", "VARCHAR"),
+        ("player_slug", "VARCHAR"),
+    ),
+    # Every roster death, with how it happened (`domain/analysis/death_kinds.py`).
+    # `before_loss` is the cut the night page counts up to; every death is kept.
+    "death_kinds": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("death_order", "INTEGER"),
+        ("before_loss", "BOOLEAN"),
+        ("is_loss", "BOOLEAN"),
+        ("kind", "VARCHAR"),
+        ("max_hit_points", "BIGINT"),
+        ("killing_hit", "BIGINT"),
+        ("window_damage", "BIGINT"),
+        ("killing_ability_id", "BIGINT"),
+    ),
+    # At each roster death, every saving tool in the death card's seven states.
+    # `grp` is own, consumable or external; a death is (pull, actor_id, ts).
+    "death_defensives": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("grp", "VARCHAR"),
+        ("owner_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("name", "VARCHAR"),
+        ("state", "VARCHAR"),
+        ("seconds", "DOUBLE"),
+    ),
 }
 
 PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
@@ -169,10 +220,18 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
+SCHEMA_VERSION = 2
+"""Raised whenever a table changes shape. A database of another version is refused,
+not migrated: the raw store keeps every response, so rebuilding it spends nothing.
+Version 1 is slice 1's, which recorded no version."""
 
 
 class StoreError(Exception):
     """The database refused to open or to load. Carries DuckDB's own message."""
+
+
+class SchemaOutdated(StoreError):
+    """The database was made under another schema version than this code reads."""
 
 
 class LoadSummary(NamedTuple):
@@ -285,15 +344,49 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
 )
 
 
-def connect(path: Path) -> duckdb.DuckDBPyConnection:
-    """Open the lab database, creating its tables and views where they are missing."""
+def _schema_version(con: Connection) -> int | None:
+    """The version the database was made under, or None for a new database."""
+    tables = {
+        name
+        for (name,) in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE'"
+        ).fetchall()
+    }
+    if "lab_schema" in tables:
+        row = con.execute("SELECT max(version) FROM lab_schema").fetchone()
+        return None if row is None or row[0] is None else int(row[0])
+    # Slice 1 made its tables and recorded no version.
+    return 1 if "fights" in tables else None
+
+
+def connect(path: Path) -> Connection:
+    """Open the lab database, creating its tables and views where they are missing.
+
+    A database made under another schema version is refused with how to rebuild
+    it. It is never deleted here: the owner may keep tables of his own in it.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
     try:
+        found = _schema_version(con)
+        if found is not None and found != SCHEMA_VERSION:
+            raise SchemaOutdated(
+                f"The lab database at {path} holds schema version {found}, and this wowperf "
+                f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
+                "<report>` for each report in the raw store: the database is rebuilt offline "
+                "and nothing is fetched again. It is not deleted for you, because it may hold "
+                "tables of your own."
+            )
         for table, columns in TABLES.items():
             declared = ", ".join(f"{name} {kind}" for name, kind in columns)
             con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
+        if found is None:
+            con.execute("CREATE TABLE lab_schema (version INTEGER)")
+            con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
+        for name, body in VIEWS.items():
+            con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
@@ -332,6 +425,7 @@ def _pull_rows(
     report: dict[str, Any],
     report_code: str,
     fight_id: int,
+    catalogue: Catalogue,
 ) -> dict[str, list[Row]]:
     pull = fetch_pull(source, report_code, fight_id)
     loaded = pull.loaded
@@ -377,6 +471,12 @@ def _pull_rows(
                 # and 0; stored, those would read as values.
                 "spec": player.spec or None,
                 "item_level": player.item_level or None,
+                # Read off the spec: an unknown spec has no role, not "damage".
+                "role": (
+                    catalogue.roles.role_of(player.class_name, player.spec)
+                    if player.spec
+                    else None
+                ),
             }
             for player in encounter.players
         ],
@@ -401,6 +501,7 @@ def _pull_rows(
         for aura in build_player_auras(aura_table, actor_id).on_self
         for band in aura.bands
     ]
+    rows.update(judge_pull(pull, catalogue, key))
     return rows
 
 
@@ -415,6 +516,9 @@ def load_report(
     pull, so a request with no answer on disk under its exact query text and
     variables, whether a page, a window or one player's aura table, is a
     missing stream.
+
+    Each pull loaded is also judged (`judge.py`): the class data those judgements
+    read is loaded once for the report.
     """
     source = ReplaySource(store, side)
     try:
@@ -426,6 +530,7 @@ def load_report(
         ) from error
     names, icons = read_ability_dictionary(source, report_code)
     icon_of = dict(icons)
+    catalogue = load_catalogue()
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
@@ -448,7 +553,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(side, source, report, report_code, fight_id)
+                rows = _pull_rows(side, source, report, report_code, fight_id, catalogue)
             except (NotInRawStore, IngestError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue

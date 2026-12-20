@@ -1,0 +1,141 @@
+# ABOUTME: Reading one boss's night from the lab's views: our side only, one difficulty.
+# ABOUTME: Choosing the boss: alone it is taken, among several it must be named.
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state
+from wowperf.domain.analysis.death_kinds import DeathKind
+from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
+from wowperf.lab.night_model import build_night_page
+from wowperf.lab.store import Connection, connect
+
+OTHER_BOSS = 3421
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def a_night(con: Connection) -> None:
+    """Two Mythic pulls of one boss, one Heroic pull of it, one pull of another boss,
+    and another guild's pull of the same boss."""
+    put(
+        con, "fights",
+        fight(1, report_start_ms=1_000), fight(2, kill=True), fight(3, difficulty=4),
+        fight(4, encounter_id=OTHER_BOSS, boss_name="The Twin Fangs"),
+        fight(5, side="others"),
+    )
+    put(
+        con, "players",
+        player(1, 11, "Emberkin"), player(1, 12, "Stonewake"), player(2, 11, "Emberkin"),
+        player(5, 11, "Кириллица"),
+    )
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000), death(1, 12, 2, 41_000, "one_shot"),
+        death(1, 11, 3, 70_000, before_loss=False), death(5, 11, 1, 20_000),
+    )
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438),
+        state(5, 11, 20_000, "Ice Block", "ready", ability_id=45438),
+    )
+
+
+def test_the_bosses_of_our_side_are_listed_in_the_order_first_pulled(con: Connection) -> None:
+    a_night(con)
+    assert bosses_in(con, CODE) == (
+        BossPulls(ENCOUNTER, "Ula'tek", 3), BossPulls(OTHER_BOSS, "The Twin Fangs", 1)
+    )
+
+
+def test_a_report_s_only_boss_is_taken_without_being_named() -> None:
+    only = BossPulls(ENCOUNTER, "Ula'tek", 3)
+    assert choose_boss(CODE, (only,), None) == only
+
+
+def test_among_several_bosses_one_must_be_named_and_the_choices_are_listed() -> None:
+    bosses = (BossPulls(ENCOUNTER, "Ula'tek", 3), BossPulls(OTHER_BOSS, "The Twin Fangs", 1))
+    with pytest.raises(ValueError, match="--boss") as refused:
+        choose_boss(CODE, bosses, None)
+    assert "3492 Ula'tek (3 pulls)" in str(refused.value)
+    assert "3421 The Twin Fangs (1 pull)" in str(refused.value)
+    assert choose_boss(CODE, bosses, OTHER_BOSS) == bosses[1]
+
+
+def test_a_boss_the_report_does_not_hold_is_refused_with_the_ones_it_does() -> None:
+    with pytest.raises(ValueError, match="no boss 9999.*3492 Ula'tek"):
+        choose_boss(CODE, (BossPulls(ENCOUNTER, "Ula'tek", 3),), 9999)
+
+
+def test_a_report_the_database_does_not_hold_says_how_to_load_it() -> None:
+    with pytest.raises(ValueError, match="wowperf lab provision"):
+        choose_boss(CODE, (), None)
+
+
+def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Connection) -> None:
+    a_night(con)
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert (rows.boss, rows.difficulty, rows.report_start_ms) == ("Ula'tek", 5, 1_000)
+    assert [pull.fight_id for pull in rows.pulls] == [1, 2]
+    assert rows.left_out == (3,)
+    assert [(d.fight_id, d.order, d.player, d.kind) for d in rows.deaths] == [
+        (1, 1, "Emberkin", DeathKind.BURST), (1, 2, "Stonewake", DeathKind.ONE_SHOT)
+    ]
+    assert [(k.ability, k.burst, k.one_shot) for k in rows.killers] == [("Venom Bolt", 1, 1)]
+    assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
+
+
+@pytest.mark.parametrize("burst_first", [True, False])
+def test_two_killers_alike_in_count_and_name_keep_the_order_of_their_ids(
+    con: Connection, burst_first: bool
+) -> None:
+    # Two abilities named alike, each with one death: id 901 by burst, id 902 by attrition.
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"), player(1, 12, "Stonewake"))
+    put(con, "abilities", ability(901, "Venom Bolt"), ability(902, "Venom Bolt"))
+    by_burst = death(1, 11, 1, 30_000, "burst", killing_ability_id=901)
+    by_attrition = death(1, 12, 2, 41_000, "attrition", killing_ability_id=902)
+    deaths = (by_burst, by_attrition) if burst_first else (by_attrition, by_burst)
+    put(con, "death_kinds", *deaths)
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 1))
+    page = build_night_page(rows)
+
+    assert sorted(killer.ability_id for killer in rows.killers if killer.ability_id) == [901, 902]
+    assert [[count.kind for count in row.kinds] for row in page.killers] == [
+        [DeathKind.BURST], [DeathKind.ATTRITION]
+    ]
+
+
+@pytest.mark.parametrize("held_first", [True, False])
+def test_two_tools_alike_in_every_key_keep_the_order_of_their_ids(
+    con: Connection, held_first: bool
+) -> None:
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    held = state(1, 11, 30_000, "Ice Block", "held", ability_id=45438)
+    pressed = state(1, 11, 30_000, "Ice Block", "pressed", ability_id=414658)
+    put(con, "death_defensives", *((held, pressed) if held_first else (pressed, held)))
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 1))
+    page = build_night_page(rows)
+
+    assert sorted(row.ability_id for row in rows.pooled if row.ability_id) == [45438, 414658]
+    assert [(row.held, row.pressed) for row in page.defensives] == [(1, 0), (0, 1)]
+
+
+def test_no_name_from_another_guild_is_read(con: Connection) -> None:
+    a_night(con)
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert "Кириллица" not in rows.model_dump_json()

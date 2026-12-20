@@ -1,11 +1,13 @@
 # ABOUTME: End-to-end: the canonical wipe provisioned into the lab and loaded, against the live API.
-# ABOUTME: Spends about sixty points cold, as measured. Marked e2e so the offline gate skips it.
+# ABOUTME: Spends about sixty points cold, as measured; the page is drawn offline. Marked e2e.
 
 from pathlib import Path
 
 import pytest
 
+from tests.lab.page_rules import assert_self_contained
 from wowperf.cli import build_client
+from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import connect, load_report
@@ -15,7 +17,7 @@ WIPE = 30  # the canonical wipe CLAUDE.md names
 
 
 @pytest.mark.e2e
-def test_the_canonical_wipe_is_provisioned_and_answers_offline(tmp_path: Path) -> None:
+def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Path) -> None:
     store = RawStore(tmp_path / "raw")
     # No reserve: with the default, an hour already well spent would hold the
     # test in a silent wait for the reset, up to an hour, before it fetched
@@ -37,8 +39,16 @@ def test_the_canonical_wipe_is_provisioned_and_answers_offline(tmp_path: Path) -
             "WHERE q.fight_id = p.fight_id AND q.actor_id = p.actor_id)"
         ).fetchall()
         aura_players = con.execute("SELECT count(DISTINCT actor_id) FROM auras").fetchall()
+        judged = con.execute("SELECT count(*) FROM death_kinds").fetchall()
+        roster_deaths = con.execute(
+            "SELECT count(*) FROM deaths d JOIN players p ON p.report_code = d.report_code "
+            "AND p.fight_id = d.fight_id AND p.actor_id = d.target_id"
+        ).fetchall()
+        losses = con.execute("SELECT count(*) FROM death_kinds WHERE is_loss").fetchall()
+        findings = con.execute("SELECT count(*) FROM findings").fetchall()
     finally:
         con.close()
+    page = write_night_page(tmp_path / "lab.duckdb", REPORT, None, tmp_path / "out")
 
     plain = store.entries("ours", REPORT, WIPE, "DamageTaken") or []
     plain_rows = sum(len(e.payload["reportData"]["report"]["events"]["data"]) for e in plain)
@@ -54,3 +64,11 @@ def test_the_canonical_wipe_is_provisioned_and_answers_offline(tmp_path: Path) -
     assert sources.get("hit", 0) > 0
     assert unplaced == [(0,)]
     assert aura_players == [(20,)]
+    # Every roster death the log lists is judged, and the canonical wipe, with its
+    # twenty-odd deaths, is lost at exactly one of them.
+    assert judged == roster_deaths
+    assert losses == [(1,)]
+    assert findings[0][0] > 0
+    html = page.path.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "Pourquoi on wipe" in html

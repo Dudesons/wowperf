@@ -52,17 +52,22 @@ jobs:
         # the source tree, where they are present however the wheel is
         # configured. An installed wowperf missing one fails at the moment it
         # renders a report, so the wheel is opened here and its contents
-        # compared against the render directory rather than a list kept by hand.
+        # compared against the template directories rather than a list kept by hand.
         run: |
           uv build --wheel --out-dir dist
           uv run python -c "
           import glob, pathlib, sys, zipfile
           wheel = sorted(glob.glob('dist/*.whl'))[-1]
           names = set(zipfile.ZipFile(wheel).namelist())
-          render = pathlib.Path('src/wowperf/adapters/render')
-          assets = [p for p in sorted(render.iterdir()) if p.is_file() and p.suffix != '.py']
-          if not assets:
-              sys.exit(f'no templates found under {render}')
+          assets = []
+          for render in (
+              pathlib.Path('src/wowperf/adapters/render'),
+              pathlib.Path('src/wowperf/lab/pages'),
+          ):
+              found = [p for p in sorted(render.iterdir()) if p.is_file() and p.suffix != '.py']
+              if not found:
+                  sys.exit(f'no templates found under {render}')
+              assets += found
           missing = [str(p) for p in assets if p.relative_to('src').as_posix() not in names]
           if missing:
               sys.exit(f'{wheel} is missing {len(missing)}: ' + ', '.join(missing))

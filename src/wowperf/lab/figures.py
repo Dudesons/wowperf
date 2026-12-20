@@ -1,0 +1,58 @@
+# ABOUTME: How the lab's pages state a figure: a badge for its confidence, a median and a range.
+# ABOUTME: Pure formatting, in French: a decimal comma, and clocks as minutes and seconds.
+
+from collections.abc import Callable, Sequence
+from enum import StrEnum
+from statistics import median
+
+from wowperf.domain.base import Frozen
+from wowperf.domain.comparison.pace import clock_text
+
+
+class Badge(StrEnum):
+    """How far a figure can be trusted: the core's three confidences and one of the lab's.
+
+    EXPLORATORY marks a figure from SQL written during a session rather than from
+    tested code (design section 5.3).
+    """
+
+    MEASURED = "measured"
+    DERIVED = "derived"
+    INFERRED = "inferred"
+    EXPLORATORY = "exploratory"
+
+
+class Spread(Frozen):
+    """A median and the observed range over `count` values, never a mean."""
+
+    median: str
+    low: str
+    high: str
+    count: int
+
+
+def spread(values: Sequence[float], show: Callable[[float], str]) -> Spread | None:
+    """The median and the range of `values` as `show` writes them, or None when there are none."""
+    if not values:
+        return None
+    return Spread(
+        median=show(median(values)), low=show(min(values)), high=show(max(values)),
+        count=len(values),
+    )
+
+
+def clock(ms: float) -> str:
+    """Milliseconds as the page's clock, "2:41"."""
+    return clock_text(ms / 1000)
+
+
+def percent_text(value: float) -> str:
+    """A percentage to one decimal, with the French decimal comma: "12,3"."""
+    return f"{value:.1f}".replace(".", ",")
+
+
+def share(part: int | None, whole: int | None) -> int | None:
+    """`part` as a whole percentage of `whole`, or None when either is missing."""
+    if part is None or not whole:
+        return None
+    return round(100 * part / whole)

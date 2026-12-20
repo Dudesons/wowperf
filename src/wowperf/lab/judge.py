@@ -1,0 +1,186 @@
+# ABOUTME: The lab's judgements of one pull: the core's findings, death kinds and defensive states.
+# ABOUTME: Each runs the core's own tested Python; this module only turns their answers into rows.
+
+import json
+from typing import Any, NamedTuple
+
+from wowperf.adapters.config.toml import (
+    load_consumables,
+    load_defensives,
+    load_externals,
+    load_roles,
+    load_self_resurrections,
+    load_throughput_cooldowns,
+)
+from wowperf.adapters.wcl.ingest import build_player_auras
+from wowperf.domain.analysis.death_kinds import DeathReading, read_deaths
+from wowperf.domain.analysis.encounter_service import analyse_encounter
+from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
+from wowperf.domain.analysis.spikes import answers_for
+from wowperf.domain.encounter import LoadedEncounter
+from wowperf.domain.findings import Finding
+from wowperf.domain.season import (
+    Consumables,
+    Defensives,
+    Externals,
+    Roles,
+    SelfResurrections,
+    ThroughputCooldowns,
+)
+from wowperf.lab.provision import PullStreams
+
+Row = dict[str, Any]
+
+
+class Catalogue(NamedTuple):
+    """The hand-maintained class data every judgement reads, loaded once per report."""
+
+    defensives: Defensives
+    externals: Externals
+    consumables: Consumables
+    roles: Roles
+    self_resurrections: SelfResurrections
+    throughput: ThroughputCooldowns
+
+
+def load_catalogue() -> Catalogue:
+    return Catalogue(
+        defensives=load_defensives(),
+        externals=load_externals(),
+        consumables=load_consumables(),
+        roles=load_roles(),
+        self_resurrections=load_self_resurrections(),
+        throughput=load_throughput_cooldowns(),
+    )
+
+
+def with_auras(pull: PullStreams) -> LoadedEncounter:
+    """The pull as `wowperf raid` reads it: the players' own buff bands attached.
+
+    The bands are what refine a pressed defensive to held or faded.
+    """
+    auras = tuple(build_player_auras(table, actor_id) for actor_id, table in pull.auras.items())
+    return pull.loaded.model_copy(update={"auras": auras})
+
+
+def finding_rows(findings: list[Finding], key: Row) -> list[Row]:
+    """One row per finding, in the order the core returned them.
+
+    The core writes "" for a finding about no ability, no aggregate or no one
+    player; absent is stored NULL, as everywhere in the lab, so it never reads
+    as a value.
+    """
+    rows: list[Row] = []
+    for seq, finding in enumerate(findings):
+        dumped = finding.model_dump(mode="json")
+        rows.append(
+            {
+                **key,
+                "seq": seq,
+                "finding_id": finding.id,
+                "title": finding.title,
+                "detail": finding.detail,
+                "confidence": finding.confidence.value,
+                "seconds_lost": finding.seconds_lost,
+                "evidence": json.dumps(dumped["evidence"]),
+                "facts": json.dumps(dumped["facts"]),
+                "pull_index": finding.pull_index,
+                "ability_id": finding.ability_id,
+                "ability_name": finding.ability_name or None,
+                "quantifier": finding.quantifier or None,
+                "player_slug": finding.player_slug or None,
+            }
+        )
+    return rows
+
+
+def death_kind_rows(readings: tuple[DeathReading, ...], key: Row) -> list[Row]:
+    return [
+        {
+            **key,
+            "actor_id": reading.death.actor_id,
+            "ts": reading.death.timestamp_ms,
+            "death_order": reading.order,
+            "before_loss": reading.before_loss,
+            "is_loss": reading.is_loss,
+            "kind": reading.kind.value,
+            "max_hit_points": reading.max_hit_points,
+            "killing_hit": reading.killing_hit,
+            "window_damage": reading.window_damage,
+            # Zero is the log naming no ability: absent, not an id.
+            "killing_ability_id": reading.death.killing_blow_id or None,
+        }
+        for reading in readings
+    ]
+
+
+def defensive_rows(
+    loaded: LoadedEncounter,
+    readings: tuple[DeathReading, ...],
+    catalogue: Catalogue,
+    key: Row,
+) -> list[Row]:
+    """Every saving tool at every roster death, judged exactly as the death card judges it.
+
+    The arguments are the ones `domain/report/deaths.py` passes: visible from
+    the fight's start, the dying player's own bands, and the killing blow's
+    moment rather than the death's.
+    """
+    rows: list[Row] = []
+    for reading in readings:
+        death = reading.death
+        at = availability_at(
+            loaded.players, loaded.casts, death,
+            catalogue.defensives, catalogue.consumables, catalogue.externals,
+            visible_from_ms=loaded.window_ms[0],
+            auras=loaded.auras_by_actor.get(death.actor_id),
+            window=loaded.window_ms,
+            blow_ms=killing_blow_ms(loaded.damage_taken, death),
+        )
+        groups: tuple[tuple[str, tuple[AbilityState, ...]], ...] = (
+            ("own", at.own or ()),
+            ("consumable", at.consumables or ()),
+            ("external", at.externals),
+        )
+        for group, states in groups:
+            for state in states:
+                rows.append(
+                    {
+                        **key,
+                        "actor_id": death.actor_id,
+                        "ts": death.timestamp_ms,
+                        "grp": group,
+                        "owner_id": state.owner_id,
+                        "ability_id": state.ability_id,
+                        "name": state.name,
+                        "state": state.state,
+                        "seconds": state.seconds,
+                    }
+                )
+    return rows
+
+
+def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, list[Row]]:
+    """The rows of every judgement the lab stores for one pull.
+
+    The findings are those `wowperf raid --no-compare` computes for a pull with
+    no reference sample, self-resurrections included: the lab reads offline and
+    draws none. `wowperf night` passes no self-resurrections.
+    """
+    loaded = with_auras(pull)
+    findings = analyse_encounter(
+        loaded,
+        catalogue.defensives,
+        catalogue.consumables,
+        roles=catalogue.roles,
+        self_resurrections=catalogue.self_resurrections,
+        answers=answers_for(
+            loaded.players, catalogue.throughput, catalogue.externals, catalogue.roles
+        ),
+    )
+    readings = read_deaths(loaded)
+    return {
+        "findings": finding_rows(findings, key),
+        "death_kinds": death_kind_rows(readings, key),
+        "death_defensives": defensive_rows(loaded, readings, catalogue, key),
+    }

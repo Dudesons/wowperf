@@ -1,0 +1,161 @@
+# ABOUTME: The lab's views, each on a small database built inside the test.
+# ABOUTME: Wipe summary, death detail, killing abilities and pooled defensives, cut at the loss.
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.lab.rows import ability, death, fight, player, put, state
+from wowperf.lab.store import Connection, connect
+from wowperf.lab.views import VIEWS
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def test_connecting_creates_every_view(con: Connection) -> None:
+    views = con.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_type = 'VIEW'"
+    ).fetchall()
+
+    assert {name for (name,) in views} == {"positions", *VIEWS}
+
+
+def test_a_lost_wipe_counts_its_deaths_up_to_the_loss_and_says_when_it_was_lost(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000), death(1, 12, 2, 41_000), death(1, 13, 3, 52_000),
+        death(1, 14, 4, 63_000, is_loss=True), death(1, 11, 5, 70_000, before_loss=False),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, duration_ms, roster_deaths, deaths_before_loss, lost_at_ms "
+        "FROM wipe_summary"
+    ).fetchall()
+
+    assert rows == [(1, 240_000, 5, 4, 63_000)]
+
+
+def test_a_pull_without_a_death_is_summarised_with_no_loss(con: Connection) -> None:
+    put(con, "fights", fight(2, kill=True))
+
+    rows = con.execute(
+        "SELECT fight_id, kill, roster_deaths, deaths_before_loss, lost_at_ms FROM wipe_summary"
+    ).fetchall()
+
+    assert rows == [(2, True, 0, 0, None)]
+
+
+def test_a_death_reads_with_its_player_its_ability_and_its_moment_into_the_pull(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(con, "death_kinds", death(1, 11, 1, 30_000, "one_shot"))
+
+    rows = con.execute(
+        "SELECT name, server, at_ms, kind, ability_name, encounter_id, side FROM death_detail"
+    ).fetchall()
+
+    assert rows == [("Emberkin", "Hyjal", 30_000, "one_shot", "Venom Bolt", 3492, "ours")]
+
+
+def test_a_killing_ability_the_report_does_not_name_reads_as_null(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "death_kinds", death(1, 11, 1, 30_000, killing_ability_id=None))
+
+    assert con.execute("SELECT ability_name FROM death_detail").fetchall() == [(None,)]
+
+
+def test_killing_abilities_count_deaths_before_the_loss_by_kind_on_each_side(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(2), fight(3, side="others"))
+    put(con, "abilities", ability(900, "Venom Bolt"), ability(901, "Acidic Expulsion"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000, "burst"),
+        death(1, 12, 2, 40_000, "burst"),
+        death(1, 13, 3, 50_000, "one_shot", killing_ability_id=901),
+        death(1, 14, 4, 60_000, "attrition", is_loss=True),
+        death(1, 11, 5, 70_000, "scripted", before_loss=False),
+        death(2, 12, 1, 20_000, "burst"),
+        death(3, 31, 1, 20_000, "burst"),
+    )
+
+    rows = con.execute(
+        "SELECT ability_name, deaths, scripted, one_shot, burst, attrition, unjudged "
+        "FROM killing_abilities WHERE side = 'ours' ORDER BY deaths DESC"
+    ).fetchall()
+    others = con.execute(
+        "SELECT ability_name, deaths FROM killing_abilities WHERE side = 'others'"
+    ).fetchall()
+
+    assert rows == [
+        ("Venom Bolt", 4, 0, 0, 3, 1, 0),
+        ("Acidic Expulsion", 1, 0, 1, 0, 0, 0),
+    ]
+    assert others == [("Venom Bolt", 1)]
+
+
+def test_defensive_states_are_pooled_per_player_and_ability_up_to_each_loss(
+    con: Connection,
+) -> None:
+    """Pooled by the dying player's name and server, not by actor id: the same player
+    can carry another id in another pull, as across reports."""
+    put(con, "fights", fight(1), fight(2))
+    put(con, "players", player(1, 11, "Emberkin"), player(2, 21, "Emberkin"))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 30_000), death(1, 11, 5, 70_000, before_loss=False),
+        death(2, 21, 1, 20_000),
+    )
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438),
+        state(1, 11, 70_000, "Ice Block", "ready", ability_id=45438),
+        state(2, 21, 20_000, "Ice Block", "cooldown", ability_id=45438, seconds=40.0),
+        state(1, 11, 30_000, "healthstone", "pressed", grp="consumable", seconds=2.0),
+    )
+
+    rows = con.execute(
+        "SELECT name, server, grp, ability_name, deaths, ready, held, faded, pressed, "
+        "cooldown, unjudged, unseen FROM pooled_defensives ORDER BY grp, ability_name"
+    ).fetchall()
+
+    assert rows == [
+        ("Emberkin", "Hyjal", "consumable", "healthstone", 1, 0, 0, 0, 1, 0, 0, 0),
+        ("Emberkin", "Hyjal", "own", "Ice Block", 2, 1, 0, 0, 0, 1, 0, 0),
+    ]
+
+
+def test_an_external_is_pooled_per_owner_not_folded_across_teammates(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "Pain Suppression", "ready", grp="external", owner_id=12,
+              ability_id=33206),
+        state(1, 11, 30_000, "Pain Suppression", "cooldown", grp="external", owner_id=13,
+              ability_id=33206),
+    )
+
+    rows = con.execute(
+        "SELECT owner_id, deaths, ready, cooldown FROM pooled_defensives "
+        "WHERE grp = 'external' ORDER BY owner_id"
+    ).fetchall()
+
+    assert rows == [(12, 1, 1, 0), (13, 1, 0, 1)]

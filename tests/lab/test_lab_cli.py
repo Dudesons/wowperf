@@ -10,12 +10,13 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import connect
+from wowperf.lab.store import connect, load_into
 
 runner = CliRunner()
 
@@ -47,7 +48,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_and_load() -> None:
+def test_the_lab_offers_provision_load_and_night() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -57,6 +58,7 @@ def test_the_lab_offers_provision_and_load() -> None:
     offered = plain(result.stdout)
     assert re.search(r"^\W*provision\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
 
 
 def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) -> None:
@@ -80,6 +82,22 @@ def test_provision_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: 
     assert "Rate limit:" in spent
     assert "Where they went:" in spent
     assert spent.index("Rate limit:") < spent.index("Where they went:")
+
+
+def test_load_refuses_a_database_of_an_older_schema_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    refusal = plain(result.stderr)
+    assert "schema version 1" in refusal
+    assert "wowperf lab load" in refusal
 
 
 def test_load_rebuilds_the_database_without_the_network(lab_api: LabApi, tmp_path: Path) -> None:
@@ -221,3 +239,75 @@ def test_any_reserve_from_zero_up_to_one_is_accepted(
 
     assert result.exit_code == 0, result.stderr
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def loaded_lab(tmp_path: Path, fight_ids: tuple[int, ...] = (22,)) -> None:
+    """A lab database holding the fixture's pulls, loaded the way the commands load them."""
+    store = provisioned(tmp_path / "raw", fight_ids=fight_ids)
+    load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
+
+
+def test_night_writes_the_boss_page_without_touching_the_network(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    # The wiring routes the setup's own provisioning to `lab_api` too: forget it, so the
+    # assertion below covers the command alone.
+    lab_api.calls.clear()
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    page = out / f"{CODE}-3421.html"
+    assert page.name in result.stdout
+    html = page.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "The Twin Fangs" in html
+    assert "Emberkin" in html
+    assert lab_api.calls == []
+
+
+def test_night_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:
+    loaded_lab(tmp_path, (22, 30))
+
+    result = runner.invoke(app, ["lab", "night", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    refusal = plain(result.stderr)
+    assert "--boss" in refusal
+    assert "3421 The Twin Fangs (1 pull)" in refusal
+    assert "3492 Ula'tek (1 pull)" in refusal
+
+
+def test_night_refuses_a_boss_the_report_does_not_hold(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--boss", "9999", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "no boss 9999" in plain(result.stderr)
+
+
+def test_night_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lab", "night", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "wowperf lab provision" in plain(result.stderr)
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_night_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "night", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "schema version 1" in plain(result.stderr)
