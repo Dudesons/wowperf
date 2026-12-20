@@ -181,6 +181,13 @@ def test_a_player_whose_health_the_log_never_read_is_unjudged() -> None:
     assert (only.max_hit_points, only.killing_hit, only.window_damage) == (None, None, None)
 
 
+def test_a_player_is_never_judged_against_another_player_s_health() -> None:
+    # Only actor 1 was read; actor 2 died, and their killing blow is in the log.
+    (only,) = read_deaths(a_pull([died(actor=2)], [hit(800_000, actor=2)], (reading(actor=1),)))
+    assert only.kind == DeathKind.UNJUDGED
+    assert only.max_hit_points is None
+
+
 def test_a_death_naming_no_killing_ability_is_unjudged() -> None:
     (only,) = read_deaths(a_pull([died(ability=0)], [hit(800_000, ability=0)]))
     assert only.kind == DeathKind.UNJUDGED
