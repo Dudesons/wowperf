@@ -1,6 +1,8 @@
 # ABOUTME: Behaviour tests for the raid lab's raw store: where a stream lives, what is served back.
 # ABOUTME: A recording fetches only what the store lacks, and writes nothing until it is committed.
 
+import gzip
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -9,6 +11,7 @@ import pytest
 
 from wowperf.adapters.wcl.pagination import fetch_all_events
 from wowperf.lab.raw_store import (
+    DamagedRawFile,
     NotInRawStore,
     RawEntry,
     RawStore,
@@ -25,6 +28,12 @@ DEATHS = (
     "{ reportData { report(code: $code) { code } } }"
 )
 FIGHTS = "query Fights($code: String!) { reportData { report(code: $code) { code } } }"
+DAMAGE = (
+    "query DamageDone($code: String!, $fightId: Int!) "
+    "{ reportData { report(code: $code) { code } } }"
+)
+WHOLE = gzip.compress(json.dumps({"query": DAMAGE, "responses": []}).encode("utf-8"))
+"""A compressed stream file as the store writes one, holding no response yet."""
 PULL: dict[str, Any] = {"code": "abc123", "fightId": 22, "startTime": 1000.0, "endTime": 2000.0}
 WHEN = datetime(2026, 12, 19, 20, 0, tzinfo=UTC)
 
@@ -282,3 +291,58 @@ def test_saving_a_response_again_replaces_it_rather_than_adding_a_copy(tmp_path:
     entries = store.entries("ours", "abc123", 22, "Casts")
     assert entries is not None
     assert [stored.payload for stored in entries] == [page(2), page(3)]
+
+
+def test_the_damage_done_stream_alone_is_kept_compressed_and_read_back(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+
+    store.save("ours", [entry(DAMAGE, PULL, 1), entry(CASTS, PULL, 2)])
+
+    pull = tmp_path / "ours" / "abc123" / "22"
+    assert sorted(path.name for path in pull.iterdir()) == ["Casts.json", "DamageDone.json.gz"]
+    stored = json.loads(gzip.decompress((pull / "DamageDone.json.gz").read_bytes()))
+    assert stored["query"] == DAMAGE
+    assert store.stream_path("ours", "DamageDone", PULL) == pull / "DamageDone.json.gz"
+    assert store.lookup("ours", DAMAGE, PULL) == page(1)
+    entries = store.entries("ours", "abc123", 22, "DamageDone")
+    assert entries is not None
+    assert [stored_entry.payload for stored_entry in entries] == [page(1)]
+
+
+def test_a_compressed_stream_carries_no_timestamp(tmp_path: Path) -> None:
+    """gzip writes the time into its header unless told not to, and a stream saved twice
+    would then differ for nothing. Bytes 4 to 7 of the header hold that time (RFC 1952)."""
+    store = RawStore(tmp_path)
+
+    store.save("ours", [entry(DAMAGE, PULL, 1)])
+
+    data = store.stream_path("ours", "DamageDone", PULL).read_bytes()
+    assert data[:2] == bytes([0x1F, 0x8B])
+    assert data[4:8] == bytes(4)
+
+
+@pytest.mark.parametrize(
+    ("damage", "problem"),
+    [
+        (WHOLE[:-12], "is not a whole gzip file"),
+        (b"{not gzip", "is not a whole gzip file"),
+        (WHOLE[:10] + bytes([0xFF] * 20), "is not a whole gzip file"),
+        (gzip.compress(b"not json"), "is not valid JSON"),
+    ],
+    ids=["cut short", "not gzip", "a corrupt deflate stream", "not JSON inside"],
+)
+def test_a_damaged_compressed_stream_is_named_with_what_to_do_about_it(
+    tmp_path: Path, damage: bytes, problem: str
+) -> None:
+    """Cut short, gzip raises EOFError; not gzip, BadGzipFile; a corrupt deflate stream,
+    zlib.error (each checked with Python 3.12 on 2026-12-20). All three are one damage."""
+    store = RawStore(tmp_path)
+    path = store.stream_path("ours", "DamageDone", PULL)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(damage)
+
+    with pytest.raises(DamagedRawFile, match=problem) as refused:
+        store.lookup("ours", DAMAGE, PULL)
+
+    assert str(path) in str(refused.value)
+    assert "Delete it" in str(refused.value)

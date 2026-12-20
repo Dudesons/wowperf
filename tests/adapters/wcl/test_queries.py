@@ -4,6 +4,7 @@
 from wowperf.adapters.wcl import queries
 from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
+    DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     FIGHTS_QUERY,
     PLAYER_DETAILS_QUERY,
@@ -104,6 +105,17 @@ def test_the_positions_query_asks_for_friendly_hits_taken_with_the_resource_flag
     assert "dataType: DamageTaken" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "includeResources: true" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "hostilityType: Friendlies" in DAMAGE_TAKEN_POSITIONS_QUERY
+
+
+def test_the_damage_done_query_asks_for_every_hit_we_deal_as_events() -> None:
+    # The raid lab's offline fixture answers by operation name, so a query that lost its
+    # filter would still pass every provisioning test. Measured 2026-12-20; see the wcl-api
+    # skill, "What the damage-done stream sums to, and where the tables fall short".
+    assert operation_name(DAMAGE_DONE_QUERY) == "DamageDone"
+    assert "events(" in DAMAGE_DONE_QUERY
+    assert "dataType: DamageDone" in DAMAGE_DONE_QUERY
+    assert "hostilityType: Friendlies" in DAMAGE_DONE_QUERY
+    assert "nextPageTimestamp" in DAMAGE_DONE_QUERY
 
 
 def test_the_player_details_query_is_named_for_its_operation() -> None:

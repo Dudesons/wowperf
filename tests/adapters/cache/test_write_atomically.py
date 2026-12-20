@@ -22,3 +22,14 @@ def test_a_second_write_replaces_the_first(tmp_path: Path) -> None:
     write_atomically(target, "second")
 
     assert target.read_text(encoding="utf-8") == "second"
+
+
+def test_bytes_land_as_they_are(tmp_path: Path) -> None:
+    """Every byte value, a newline among them: a text-mode write would turn it into two on
+    Windows and corrupt a compressed file."""
+    target = tmp_path / "entry.json.gz"
+
+    write_atomically(target, bytes(range(256)))
+
+    assert target.read_bytes() == bytes(range(256))
+    assert [path.name for path in tmp_path.iterdir()] == ["entry.json.gz"]
