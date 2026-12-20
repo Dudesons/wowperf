@@ -15,8 +15,11 @@ from wowperf.lab.boss_model import (
     NightFacts,
     OpeningFacts,
     PhaseTag,
+    PhaseTimeFacts,
+    PlayerDamageFacts,
     PlayerPullsFacts,
     ReachFacts,
+    TargetDamageFacts,
     Tone,
     build_boss_page,
 )
@@ -892,4 +895,218 @@ def test_the_type_with_the_most_arrivals_comes_first_whatever_its_name() -> None
 
     assert [kind.name for kind in page.adds.types] == [
         "Blightscale Wretch", "Blightscale Rawling",
+    ]
+
+
+# --- Damage by target and phase
+
+ULATEK = 257_758
+
+
+def spent(code: str, fight_id: int, phase_id: int | None, ms: int) -> PhaseTimeFacts:
+    return PhaseTimeFacts(
+        report_code=code, fight_id=fight_id, phase_id=phase_id,
+        phase_name=None if phase_id is None else PHASES.get(phase_id), spent_ms=ms,
+    )
+
+
+def took(
+    code: str, fight_id: int, phase_id: int, game_id: int, damage: int
+) -> TargetDamageFacts:
+    return TargetDamageFacts(
+        report_code=code, fight_id=fight_id, phase_id=phase_id, game_id=game_id,
+        name="Ula'tek" if game_id == ULATEK else "Blightscale Rawling",
+        is_boss=game_id == ULATEK, damage=damage,
+    )
+
+
+def dealt_by(
+    code: str, name: str, phase_id: int, game_id: int, damage: int
+) -> PlayerDamageFacts:
+    return PlayerDamageFacts(
+        report_code=code, name=name, server="Hyjal", phase_id=phase_id, game_id=game_id,
+        is_boss=game_id == ULATEK, damage=damage,
+    )
+
+
+# On `two_nights`: each pull's time in each phase, then our damage to each target in it.
+SPENT = (
+    spent("a16", 1, 1, 120_000),
+    spent("a16", 2, 1, 174_000), spent("a16", 2, 2, 126_000),
+    spent("a16", 3, 1, 145_000), spent("a16", 3, 2, 5_000),
+    spent("b17", 4, 1, 174_000), spent("b17", 4, 2, 36_000),
+    spent("b17", 5, 1, 174_000), spent("b17", 5, 2, 126_000),
+)
+TARGETS = (
+    took("a16", 1, 1, ULATEK, 12_000_000), took("a16", 1, 1, RAWLINGS, 2_400_000),
+    took("a16", 2, 1, ULATEK, 17_400_000), took("a16", 2, 2, ULATEK, 25_200_000),
+    took("a16", 3, 1, ULATEK, 29_000_000), took("a16", 3, 1, RAWLINGS, 1_450_000),
+    took("a16", 3, 2, ULATEK, 1_000_000),
+    took("b17", 4, 1, ULATEK, 34_800_000), took("b17", 4, 2, ULATEK, 7_200_000),
+    took("b17", 4, 2, RAWLINGS, 360_000),
+    took("b17", 5, 1, ULATEK, 34_800_000), took("b17", 5, 2, ULATEK, 25_200_000),
+)
+PLAYERS = (
+    played("a16", "Emberkin", 3), played("b17", "Emberkin", 2),
+    played("a16", "Stonewake", 3, role="tank"), played("b17", "Stonewake", 2, role="tank"),
+    played("b17", "Bríala", 2, role="healer"),
+)
+DEALT = (
+    dealt_by("a16", "Emberkin", 1, ULATEK, 600), dealt_by("a16", "Emberkin", 1, RAWLINGS, 400),
+    dealt_by("b17", "Emberkin", 1, ULATEK, 900), dealt_by("b17", "Emberkin", 1, RAWLINGS, 100),
+    dealt_by("a16", "Emberkin", 2, ULATEK, 1_000),
+    dealt_by("a16", "Stonewake", 1, RAWLINGS, 300), dealt_by("a16", "Stonewake", 1, ULATEK, 100),
+)
+
+
+def damage_rows() -> BossRows:
+    """The add lives give the add types: the Rawlings and the Wretches."""
+    return two_nights(
+        adds=LIVES, phase_time=SPENT, targets=TARGETS, players=PLAYERS, player_damage=DEALT
+    )
+
+
+def test_the_section_s_phases_are_those_some_pull_spent_ten_seconds_in() -> None:
+    page = build_boss_page(damage_rows())
+    short = build_boss_page(
+        two_nights(
+            phase_time=(spent("a16", 1, 1, 9_999),), targets=TARGETS, players=PLAYERS,
+            player_damage=DEALT,
+        )
+    )
+    floor = build_boss_page(two_nights(phase_time=(spent("a16", 1, 1, 10_000),)))
+
+    assert page.damage.floor == "10"
+    assert page.damage.phases == (
+        PhaseTag(phase_id=1, name="Stage One"), PhaseTag(phase_id=2, name="Stage Two"),
+    )
+    # No phase to head a column: no table of the raid, and none of shares.
+    assert (short.damage.phases, short.damage.raid, short.damage.shares) == ((), (), ())
+    assert floor.damage.phases == (PhaseTag(phase_id=1, name="Stage One"),)
+
+
+def test_a_target_s_rate_is_a_median_over_the_night_s_pulls_timed_in_the_phase() -> None:
+    page = build_boss_page(damage_rows())
+    stage_one, stage_two = page.damage.raid
+
+    assert [(line.name, line.part_of_boss) for line in stage_one.targets] == [
+        ("Ula'tek", True), ("Blightscale Rawling", False),
+    ]
+    boss, rawling = (line.cells for line in stage_one.targets)
+    assert boss[0].rate == Spread(median="100,0 k", low="100,0 k", high="200,0 k", count=3)
+    assert boss[1].rate == Spread(median="200,0 k", low="200,0 k", high="200,0 k", count=2)
+    assert boss[0].tip_id == "tip-d0-0-n0"
+    # A pull that dealt the target nothing in the phase counts as nothing.
+    assert rawling[0].rate == Spread(median="10,0 k", low="0", high="20,0 k", count=3)
+    assert rawling[1].rate == Spread(median="0", low="0", high="0", count=2)
+    # Pull 3 spent 5 s in Stage Two: under the floor, it is left out of that phase.
+    assert [cell.rate for cell in stage_two.targets[1].cells] == [
+        Spread(median="0", low="0", high="0", count=1),
+        Spread(median="5,0 k", low="0", high="10,0 k", count=2),
+    ]
+    assert stage_two.targets[0].cells[0].rate == Spread(
+        median="200,0 k", low="200,0 k", high="200,0 k", count=1
+    )
+
+
+def test_a_player_s_share_of_an_add_type_is_of_their_damage_to_enemies_that_night() -> None:
+    page = build_boss_page(damage_rows())
+    (rawlings,) = page.damage.shares
+
+    assert rawlings.name == "Blightscale Rawling"
+    # Phase by phase, and night by night within a phase; nothing where they dealt nothing.
+    assert [
+        (group.role, [(line.name, line.cells) for line in group.players])
+        for group in rawlings.groups
+    ] == [
+        ("tank", [("Stonewake", (75, None, None, None))]),
+        ("healer", [("Bríala", (None, None, None, None))]),
+        ("damage", [("Emberkin", (40, 10, 0, None))]),
+    ]
+
+
+def test_a_pull_counts_in_a_phase_s_rate_from_exactly_ten_seconds_in_it() -> None:
+    page = build_boss_page(
+        two_nights(
+            phase_time=(spent("a16", 1, 1, 9_999), spent("a16", 2, 1, 10_000)),
+            targets=(
+                took("a16", 1, 1, ULATEK, 9_999_000), took("a16", 2, 1, ULATEK, 1_000_000),
+            ),
+        )
+    )
+
+    assert page.damage.raid[0].targets[0].cells[0].rate == Spread(
+        median="100,0 k", low="100,0 k", high="100,0 k", count=1
+    )
+
+
+def test_the_bosses_head_the_raid_s_table_whatever_they_took() -> None:
+    page = build_boss_page(
+        two_nights(
+            adds=LIVES,
+            phase_time=(spent("a16", 1, 1, 120_000),),
+            targets=(took("a16", 1, 1, ULATEK, 1_000), took("a16", 1, 1, RAWLINGS, 2_000_000)),
+        )
+    )
+
+    assert [line.part_of_boss for line in page.damage.raid[0].targets] == [True, False]
+
+
+def test_the_add_type_we_hit_hardest_heads_the_shares_whatever_its_name() -> None:
+    wretch = TargetDamageFacts(
+        report_code="a16", fight_id=1, phase_id=1, game_id=WRETCHES,
+        name="Blightscale Wretch", is_boss=False, damage=900,
+    )
+    page = build_boss_page(
+        two_nights(
+            adds=LIVES,
+            phase_time=SPENT,
+            targets=(*TARGETS, wretch),
+            players=PLAYERS,
+            player_damage=(*DEALT, dealt_by("a16", "Emberkin", 1, WRETCHES, 900)),
+        )
+    )
+
+    # 900 on the Wretches against 800 on the Rawlings: the Wretches first, though later by
+    # name.
+    assert [kind.name for kind in page.damage.shares] == [
+        "Blightscale Wretch", "Blightscale Rawling",
+    ]
+
+
+def test_a_target_with_no_add_life_is_a_part_of_the_boss_and_never_an_add_type() -> None:
+    """Design section 13: an NPC the add judgement left out, here one bearing the boss's
+    name, heads the raid's table with the boss whatever it took. It is never an add type in
+    the players' shares, and their damage to it still counts in their whole."""
+    namesake = 900_903
+    page = build_boss_page(
+        two_nights(
+            adds=LIVES,
+            phase_time=(spent("a16", 1, 1, 120_000),),
+            targets=(
+                took("a16", 1, 1, ULATEK, 1_000_000),
+                TargetDamageFacts(
+                    report_code="a16", fight_id=1, phase_id=1, game_id=namesake,
+                    name="Ula'tek", is_boss=False, damage=6_000_000,
+                ),
+                took("a16", 1, 1, RAWLINGS, 9_000_000),
+            ),
+            players=PLAYERS,
+            player_damage=(
+                dealt_by("a16", "Emberkin", 1, RAWLINGS, 400),
+                dealt_by("a16", "Emberkin", 1, namesake, 600),
+            ),
+        )
+    )
+
+    # It took more than the boss and less than the Rawlings: it heads with the boss.
+    assert [(line.game_id, line.part_of_boss) for line in page.damage.raid[0].targets] == [
+        (namesake, True), (ULATEK, True), (RAWLINGS, False),
+    ]
+    # No add type, though its 600 is the most a player dealt any NPC.
+    assert [kind.game_id for kind in page.damage.shares] == [RAWLINGS]
+    # Emberkin's 400 on the Rawlings is 40 % of the 1,000 they dealt every NPC.
+    (rawlings,) = page.damage.shares
+    assert [(line.name, line.cells) for group in rawlings.groups for line in group.players] == [
+        ("Stonewake", (None, None)), ("Bríala", (None, None)), ("Emberkin", (40, None)),
     ]

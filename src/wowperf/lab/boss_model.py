@@ -16,6 +16,7 @@ from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    per_second_text,
     percent_text,
     rate_text,
     seconds_text,
@@ -109,6 +110,41 @@ class AddLifeFacts(Frozen):
     state_at_loss: AddState
 
 
+class PhaseTimeFacts(Frozen):
+    """How long one pull spent in one phase before its loss, from the `phase_time` view."""
+
+    report_code: str
+    fight_id: int
+    phase_id: int | None
+    phase_name: str | None
+    spent_ms: int
+
+
+class TargetDamageFacts(Frozen):
+    """Our damage to one NPC type in one phase of one pull, from the `target_damage` view."""
+
+    report_code: str
+    fight_id: int
+    phase_id: int | None
+    game_id: int
+    name: str | None
+    is_boss: bool
+    damage: int
+
+
+class PlayerDamageFacts(Frozen):
+    """One player's damage to one NPC type in one phase over one night, from the
+    `player_damage` view."""
+
+    report_code: str
+    name: str
+    server: str | None
+    phase_id: int | None
+    game_id: int
+    is_boss: bool
+    damage: int
+
+
 class BossRows(Frozen):
     """Everything the page reads for one boss at one difficulty, our side only.
 
@@ -126,6 +162,9 @@ class BossRows(Frozen):
     players: tuple[PlayerPullsFacts, ...]
     reads_falls: bool
     adds: tuple[AddLifeFacts, ...] = ()
+    phase_time: tuple[PhaseTimeFacts, ...] = ()
+    targets: tuple[TargetDamageFacts, ...] = ()
+    player_damage: tuple[PlayerDamageFacts, ...] = ()
 
 
 # --- The nights and their heads
@@ -912,6 +951,39 @@ def _player_night(
     )
 
 
+class _Member(NamedTuple):
+    """A player of the page: a name and a server, with the role of their latest night that
+    gives one, and `place` their place by name among every player of the page."""
+
+    place: int
+    name: str
+    server: str | None
+    role: str | None
+    shares_name: bool
+
+
+def _roster(codes: Sequence[str], players: Sequence[PlayerPullsFacts]) -> list[_Member]:
+    """Every player of the page's nights, by name then server. A player is a name and a
+    server: one renamed or moved is another player. The role is their latest night's known
+    one."""
+    keys = sorted(
+        {(p.name, p.server) for p in players if p.report_code in codes},
+        key=lambda key: (key[0], key[1] or ""),
+    )
+    shared = _shared([name for name, _ in keys])
+    members = []
+    for index, (name, server) in enumerate(keys):
+        known = [
+            p for p in players
+            if (p.name, p.server) == (name, server) and p.role is not None
+            and p.report_code in codes
+        ]
+        latest = max(known, key=lambda p: codes.index(p.report_code), default=None)
+        role = latest.role if latest is not None and latest.role in ROLE_ORDER else None
+        members.append(_Member(index, name, server, role, shared[index]))
+    return members
+
+
 def _roles(
     groups: Sequence[_NightPulls],
     players: Sequence[PlayerPullsFacts],
@@ -925,35 +997,29 @@ def _roles(
         for group in groups
         for pull, mark in zip(group.pulls, group.marks, strict=True)
     }
-    keys = sorted(
-        {(p.name, p.server) for p in players if p.report_code in codes},
-        key=lambda key: (key[0], key[1] or ""),
-    )
     by_role: dict[str | None, list[PlayerLine]] = {}
-    for index, (name, server) in enumerate(keys):
-        own = [p for p in players if (p.name, p.server) == (name, server)]
-        known = [p for p in own if p.role is not None and p.report_code in codes]
-        latest = max(known, key=lambda p: codes.index(p.report_code), default=None)
-        role = latest.role if latest is not None and latest.role in ROLE_ORDER else None
+    for member in _roster(codes, players):
+        key = (member.name, member.server)
+        own = [p for p in players if (p.name, p.server) == key]
         nights = tuple(
             _player_night(
                 next((p for p in own if p.report_code == code), None),
                 [
                     death for death in deaths
-                    if death.report_code == code and (death.name, death.server) == (name, server)
+                    if death.report_code == code and (death.name, death.server) == key
                 ],
                 ranks,
-                f"tip-j{index}-n{night_index}",
+                f"tip-j{member.place}-n{night_index}",
             )
             for night_index, code in enumerate(codes)
         )
         line = PlayerLine(
-            name=name,
-            server=server,
-            shares_name=[key[0] for key in keys].count(name) > 1,
+            name=member.name,
+            server=member.server,
+            shares_name=member.shares_name,
             nights=nights,
         )
-        by_role.setdefault(role, []).append(line)
+        by_role.setdefault(member.role, []).append(line)
     return tuple(
         RoleGroup(role=role, players=tuple(by_role[role]))
         for role in ROLE_ORDER
@@ -1176,6 +1242,234 @@ def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms:
     )
 
 
+# --- Damage by target and phase
+
+PHASE_FLOOR_MS = 10_000
+"""A pull counts in a phase's median damage per second only once it spent this long in the
+phase before its loss (design `2026-12-20-lab-across-nights-design.md` section 5.4): over a few
+seconds, a handful of hits would read as a rate."""
+
+
+class TargetCell(Frozen):
+    """One target in one phase on one night: damage per second over the night's pulls that
+    spent the floor or more in the phase, a pull that dealt it nothing counting 0."""
+
+    rate: Spread | None
+    tip_id: str | None
+
+
+class TargetLine(Frozen):
+    """One target of one phase. `part_of_boss` marks a target that is no add type: an actor
+    Warcraft Logs types `Boss`, or an NPC the add judgement leaves out for bearing a boss's
+    name (design section 13). It heads the table with the bosses."""
+
+    game_id: int
+    name: str | None
+    part_of_boss: bool
+    shares_name: bool
+    cells: tuple[TargetCell, ...]
+
+
+class PhaseTargets(Frozen):
+    phase: PhaseTag
+    targets: tuple[TargetLine, ...]
+
+
+class ShareLine(Frozen):
+    """One player's share of their damage dealt to one add type, phase by phase and, within
+    a phase, night by night; None where they dealt nothing in that phase that night."""
+
+    name: str
+    server: str | None
+    shares_name: bool
+    cells: tuple[int | None, ...]
+
+
+class ShareGroup(Frozen):
+    role: str | None
+    players: tuple[ShareLine, ...]
+
+
+class AddShares(Frozen):
+    game_id: int
+    name: str | None
+    shares_name: bool
+    groups: tuple[ShareGroup, ...]
+
+
+class Damage(Frozen):
+    """`phases` heads every table of the section; `floor` is the floor in seconds."""
+
+    phases: tuple[PhaseTag, ...]
+    raid: tuple[PhaseTargets, ...]
+    shares: tuple[AddShares, ...]
+    floor: str
+
+
+def _damage_phases(
+    groups: Sequence[_NightPulls], spent: Sequence[PhaseTimeFacts]
+) -> tuple[PhaseTag, ...]:
+    """Every phase some pull spent the floor or more in, by id with « sans phase » last,
+    named as the latest night that names it does."""
+    kept = [row for row in spent if row.spent_ms >= PHASE_FLOOR_MS]
+    names = _latest_names(
+        ((row.report_code, row.phase_id, row.phase_name) for row in kept),
+        [group.night for group in groups],
+    )
+    return tuple(
+        sorted(
+            (
+                PhaseTag(phase_id=phase_id, name=names.get(phase_id))
+                for phase_id in {row.phase_id for row in kept}
+            ),
+            key=_phase_key,
+        )
+    )
+
+
+def _raid(
+    groups: Sequence[_NightPulls],
+    phases: Sequence[PhaseTag],
+    spent: Sequence[PhaseTimeFacts],
+    targets: Sequence[TargetDamageFacts],
+    names: dict[int | None, str],
+    add_types: frozenset[int],
+) -> tuple[PhaseTargets, ...]:
+    """Per phase, each target we hit in it: the parts of the boss first, every target that
+    is no add type the judge found, then by the damage it took over every night, then by
+    name. Every NPC we hit before the loss was sighted, so a target outside `add_types` is
+    a `Boss` actor or an NPC bearing a boss's name."""
+    dealt = {(t.report_code, t.fight_id, t.phase_id, t.game_id): t.damage for t in targets}
+    tables = []
+    for phase_index, phase in enumerate(phases):
+        timed = [
+            row for row in spent
+            if row.phase_id == phase.phase_id and row.spent_ms >= PHASE_FLOOR_MS
+        ]
+        taken: Counter[int] = Counter()
+        for target in targets:
+            if target.phase_id == phase.phase_id:
+                taken[target.game_id] += target.damage
+        order = sorted(
+            taken,
+            key=lambda game_id: (
+                game_id in add_types, -taken[game_id], names.get(game_id) or "", game_id
+            ),
+        )
+        shared = _shared([names.get(game_id) for game_id in order])
+        lines = []
+        for target_index, game_id in enumerate(order):
+            cells = []
+            for night_index, group in enumerate(groups):
+                rates = [
+                    1000 * dealt.get((row.report_code, row.fight_id, phase.phase_id, game_id), 0)
+                    / row.spent_ms
+                    for row in timed
+                    if row.report_code == group.night.report_code
+                ]
+                rate = spread(rates, per_second_text)
+                cells.append(
+                    TargetCell(
+                        rate=rate,
+                        tip_id=(
+                            None if rate is None
+                            else f"tip-d{phase_index}-{target_index}-n{night_index}"
+                        ),
+                    )
+                )
+            lines.append(
+                TargetLine(
+                    game_id=game_id, name=names.get(game_id),
+                    part_of_boss=game_id not in add_types,
+                    shares_name=shared[target_index], cells=tuple(cells),
+                )
+            )
+        tables.append(PhaseTargets(phase=phase, targets=tuple(lines)))
+    return tuple(tables)
+
+
+def _shares(
+    groups: Sequence[_NightPulls],
+    phases: Sequence[PhaseTag],
+    players: Sequence[PlayerPullsFacts],
+    damage: Sequence[PlayerDamageFacts],
+    names: dict[int | None, str],
+    add_types: frozenset[int],
+) -> tuple[AddShares, ...]:
+    """Per add type the judge found, each player's share of their own damage that went to
+    it, as a ratio of the night's sums: the most damaged type first. A target that is no add
+    type, a part of the boss, has no table of its own and still counts in each player's
+    whole, their damage to every NPC."""
+    codes = [group.night.report_code for group in groups]
+    whole: Counter[tuple[str, str, str | None, int | None]] = Counter()
+    taken: Counter[int] = Counter()
+    part: dict[tuple[str, str, str | None, int | None, int], int] = {}
+    for row in damage:
+        whole[(row.report_code, row.name, row.server, row.phase_id)] += row.damage
+        part[(row.report_code, row.name, row.server, row.phase_id, row.game_id)] = row.damage
+        if row.game_id in add_types:
+            taken[row.game_id] += row.damage
+    order = sorted(
+        taken, key=lambda game_id: (-taken[game_id], names.get(game_id) or "", game_id)
+    )
+    shared = _shared([names.get(game_id) for game_id in order])
+    roster = _roster(codes, players)
+    tables = []
+    for type_index, game_id in enumerate(order):
+        by_role: dict[str | None, list[ShareLine]] = {}
+        for member in roster:
+            cells = tuple(
+                share(
+                    part.get((code, member.name, member.server, phase.phase_id, game_id), 0),
+                    whole.get((code, member.name, member.server, phase.phase_id)),
+                )
+                for phase in phases
+                for code in codes
+            )
+            by_role.setdefault(member.role, []).append(
+                ShareLine(
+                    name=member.name, server=member.server, shares_name=member.shares_name,
+                    cells=cells,
+                )
+            )
+        tables.append(
+            AddShares(
+                game_id=game_id,
+                name=names.get(game_id),
+                shares_name=shared[type_index],
+                groups=tuple(
+                    ShareGroup(role=role, players=tuple(by_role[role]))
+                    for role in ROLE_ORDER
+                    if role in by_role
+                ),
+            )
+        )
+    return tuple(tables)
+
+
+def _damage(
+    groups: Sequence[_NightPulls],
+    spent: Sequence[PhaseTimeFacts],
+    targets: Sequence[TargetDamageFacts],
+    damage: Sequence[PlayerDamageFacts],
+    players: Sequence[PlayerPullsFacts],
+    add_types: frozenset[int],
+) -> Damage:
+    """The damage section. `add_types` are the game ids of the page's add lives: the
+    targets the judge found to be adds, the rule of `adds.add_types` read once, at load."""
+    phases = _damage_phases(groups, spent)
+    names = _latest_names(
+        ((t.report_code, t.game_id, t.name) for t in targets), [group.night for group in groups]
+    )
+    return Damage(
+        phases=phases,
+        raid=_raid(groups, phases, spent, targets, names, add_types),
+        # With no phase to head its columns, a table of shares would have none.
+        shares=_shares(groups, phases, players, damage, names, add_types) if phases else (),
+        floor=seconds_text(PHASE_FLOOR_MS),
+    )
+
+
 # --- The page
 
 
@@ -1193,6 +1487,7 @@ class BossPage(Frozen):
     roles: tuple[RoleGroup, ...]
     reads_falls: bool
     adds: Adds
+    damage: Damage
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -1213,4 +1508,8 @@ def build_boss_page(rows: BossRows) -> BossPage:
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
         adds=_adds(groups, rows.adds, axis_ms),
+        damage=_damage(
+            groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
+            frozenset(life.game_id for life in rows.adds),
+        ),
     )
