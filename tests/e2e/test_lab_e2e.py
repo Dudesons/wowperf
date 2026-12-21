@@ -1,5 +1,5 @@
 # ABOUTME: End-to-end: the canonical wipe and kill provisioned into the lab, against the live API.
-# ABOUTME: Each spends under seventy points cold; the pages are drawn offline. Marked e2e.
+# ABOUTME: Both spent 126.03 points cold on 2026-12-21; the pages are drawn offline. Marked e2e.
 
 from collections import Counter
 from pathlib import Path

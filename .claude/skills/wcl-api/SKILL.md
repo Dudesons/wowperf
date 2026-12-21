@@ -422,6 +422,19 @@ One approximation and three measurements:
   1.00, and `AuraTable` 20 calls for 20.00; a second pull of the same report, provisioned the same
   way into the same directory, spent 58.21 (report `6jHcTvtB4XAMGZag`, fights 11 and 20, the same
   day, its breakdown not recorded).
+- **The same command after part 3b, on the three nights above, their earlier streams already in
+  the raw store: 214.60, 230.35 and 177.90 points of 3600** (2026-12-21, reports
+  `zNK6kt9XrGaMLpTc` with 25 pulls, `jMB8vZQWh7N6PyD1` with 27 and `XYPqZwa1ArTkt76d` with 25, one
+  after the other in one hour; Task 14 of `docs/plans/2026-12-20-lab-across-nights-3b-plan.md`).
+  Every earlier stream was replayed from disk; only part 3b's two pull streams and the report's
+  reads were fetched. Composed as the command printed it: `DamageDone` 181 calls for 184.59, 193
+  for 198.34 and 117 for 147.89; `EnemyDeaths` one call a pull, 25.00, 27.00 and 25.00; and on each
+  night `Fights` 1 for 2.01, `Abilities` 1 for 1.00, `Actors` 1 for 1.00 and `RateLimit` 2 for
+  1.00. 2973.15 remained at the close of the third. A pull fetched 2 to 12 responses in all. Design
+  §13 of `docs/plans/2026-12-20-lab-across-nights-design.md` had extrapolated about 190 points for
+  17 December's damage-done stream and about 220 for re-provisioning a night; 17 December read
+  198.34 and 230.35. **The damage-done stream is 83 to 86% of a night's re-provisioning**, and
+  part 3b's three requests together are what a cold night now costs beyond the figures above.
 
 ## Every query reports its own cost
 
@@ -1749,6 +1762,11 @@ unscoped `table(dataType: DamageDone, hostilityType: Friendlies)`; the same tabl
   `petOwner`. `ACTORS_QUERY` returned 403 actors: 239 players, 133 pets of which 90 carry
   `petOwner`, and 31 NPCs. All 47 pets that dealt damage in the pull carry `petOwner`. Three NPCs
   read `subType: "Boss"`: Ula'tek (257758), Gore Rattle (259555) and Venomous Heart (267460).
+  **The environment is an actor too**: `id: -1`, `name: "Environment"`, `gameID: 0`, `type: "NPC"`,
+  `subType: "NPC"` and `petOwner: null`, the one actor with an id below 1 in the report's
+  `ACTORS_QUERY` response (measured 2026-12-20, re-read 2026-12-21 from the lab's raw store of the
+  same report). So an actor typed NPC need not be a creature: a rule that reads every NPC as an
+  enemy unit has to require a positive id and game id to leave it out.
 - **Enemy deaths: 25 rows**, keyed `abilityGameID`, `fight`, `killerID`, `killingAbilityGameID`,
   `sourceID`, `targetID`, `targetInstance`, `timestamp` and `type`: 20 Blightscale Rawlings, 2
   Blightscale Wretches, 2 Doomscale Wardens and 1 Blightscale Viper.
