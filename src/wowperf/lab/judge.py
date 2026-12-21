@@ -251,18 +251,24 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     the death it is lost at, the one `death_kinds.is_loss` marks.
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
+
+    A pull whose profile fetched no healing or no auras, another guild's kill, gets no
+    findings and no defensive states: both read what it did not fetch (design
+    `2026-12-21-lab-references-design.md` section 5.4).
     """
     loaded = with_auras(pull)
-    findings = analyse_encounter(
-        loaded,
-        catalogue.defensives,
-        catalogue.consumables,
-        roles=catalogue.roles,
-        self_resurrections=catalogue.self_resurrections,
-        answers=answers_for(
-            loaded.players, catalogue.throughput, catalogue.externals, catalogue.roles
-        ),
-    )
+    findings: list[Finding] = []
+    if pull.profile.judged:
+        findings = analyse_encounter(
+            loaded,
+            catalogue.defensives,
+            catalogue.consumables,
+            roles=catalogue.roles,
+            self_resurrections=catalogue.self_resurrections,
+            answers=answers_for(
+                loaded.players, catalogue.throughput, catalogue.externals, catalogue.roles
+            ),
+        )
     deaths = read_lab_deaths(
         loaded,
         positions_of(pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]),
@@ -275,8 +281,10 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     return {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, key),
-        "death_defensives": defensive_rows(
-            loaded, tuple(death.reading for death in deaths), catalogue, key
+        "death_defensives": (
+            defensive_rows(loaded, tuple(death.reading for death in deaths), catalogue, key)
+            if pull.profile.judged
+            else []
         ),
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],

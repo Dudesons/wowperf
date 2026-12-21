@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from tests.adapters.wcl.test_repository import raid_events
-from tests.lab.fixture import CAST_ROWS, CODE, provisioned
+from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawStore
 from wowperf.lab.store import (
     SCHEMA_VERSION,
@@ -408,7 +409,9 @@ def test_loading_twice_replaces_a_pull_rather_than_doubling_it(tmp_path: Path) -
     assert counts == [(1, 1, 1)]
 
 
-@pytest.mark.parametrize("stream", ["Interrupts", "DamageTakenPositions", "AuraTable"])
+@pytest.mark.parametrize(
+    "stream", ["Interrupts", "DamageTakenPositions", "AuraTable", "Healing"]
+)
 def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream: str) -> None:
     """The core's assembly finds a missing core stream; the lab's two own streams,
     the flagged damage taken and the aura tables, only the loader can miss."""
@@ -655,3 +658,47 @@ def test_each_pull_carries_the_report_s_actors(tmp_path: Path) -> None:
         con.close()
 
     assert counts == [(22, 6), (30, 6)]
+
+
+def loaded_reference(
+    tmp_path: Path, sql: str, api: LabApi | None = None
+) -> list[tuple[object, ...]]:
+    """The fixture's kill, fight 22, provisioned and loaded as another guild's."""
+    store = RawStore(tmp_path / "raw")
+    provision_report(
+        (api or LabApi()).client(), store, CODE, fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        summary = load_report(con, store, "others", CODE)
+        assert summary.loaded == (22,), summary.incomplete
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def test_a_reference_kill_loads_without_healing_or_auras(tmp_path: Path) -> None:
+    """Neither is fetched for a reference (design `2026-12-21-lab-references-design.md`
+    section 5.2), so neither is missing: the pull loads whole, its own streams in place."""
+    rows = loaded_reference(
+        tmp_path,
+        "SELECT (SELECT count(*) FROM healing), (SELECT count(*) FROM auras), "
+        "(SELECT count(*) FROM casts), (SELECT count(*) FROM damage_done), "
+        "(SELECT count(*) FROM players)",
+    )
+
+    assert rows == [(0, 0, 1, 7, 2)]
+
+
+def test_a_reference_kill_keeps_no_partition_since_it_reads_no_report_rankings(
+    tmp_path: Path,
+) -> None:
+    """Without the report's rankings the core falls back to data/season.toml, as on a wipe,
+    and the lab stores no partition from it. The partition a reference is compared on is the
+    board's (design section 5.3)."""
+    rows = loaded_reference(
+        tmp_path, "SELECT fight_id, side, kill, wcl_partition, partition_source FROM fights"
+    )
+
+    assert rows == [(22, "others", True, None, "data/season.toml")]

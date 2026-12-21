@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from tests.lab.fixture import CODE, LabApi, provisioned
-from tests.lab.test_store import loaded_rows, rewrite
+from tests.lab.test_store import loaded_reference, loaded_rows, rewrite
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.events import Death
 from wowperf.lab.falls import LabKind, LabReading, LossReason
@@ -353,3 +353,63 @@ def test_an_add_that_arrived_after_the_loss_is_stored_as_such(tmp_path: Path) ->
 
     # Lost 210 s in: the fourth copy, 250 s in, came after the loss.
     assert rows == [(0, "alive"), (2, "killed"), (3, "after_loss")]
+
+
+# Four roster deaths in fight 22, the fixture's kill: the two players die, and each dies again.
+KILL_DEATHS: list[dict[str, Any]] = [
+    {
+        "type": "death", "sourceID": -1, "targetID": target, "timestamp": at,
+        "killerID": 701, "killerInstance": 2, "killingAbilityGameID": 900,
+    }
+    for target, at in ((11, 5_000), (12, 6_000), (11, 7_000), (12, 8_000))
+]
+
+
+def test_a_reference_kill_has_no_loss_and_counts_every_roster_death(tmp_path: Path) -> None:
+    """A kill has no loss: a fourth death on a wipe would be its loss, and here it is counted
+    like the three before it (design `2026-12-21-lab-references-design.md` section 5.4)."""
+    rows = loaded_reference(
+        tmp_path,
+        "SELECT death_order, before_loss, is_loss, loss_reason FROM death_kinds "
+        "ORDER BY death_order",
+        LabApi(deaths=KILL_DEATHS),
+    )
+
+    assert rows == [
+        (1, True, False, None),
+        (2, True, False, None),
+        (3, True, False, None),
+        (4, True, False, None),
+    ]
+
+
+def test_a_reference_kill_is_reached_at_its_end_and_reads_its_adds_there(
+    tmp_path: Path,
+) -> None:
+    """The fourth copy, 250 s in, is still alive at the kill's end, and nothing comes after
+    that end, so no add can be read as arriving after a loss."""
+    rows = loaded_reference(
+        tmp_path,
+        "SELECT r.outcome, r.reach_ms, l.instance, l.state_at_loss FROM pull_reach r "
+        "JOIN add_lives l USING (report_code, fight_id) ORDER BY l.instance",
+        LabApi(deaths=KILL_DEATHS),
+    )
+
+    assert rows == [
+        ("kill", 374_000, 0, "alive"),
+        ("kill", 374_000, 2, "killed"),
+        ("kill", 374_000, 3, "alive"),
+    ]
+
+
+def test_a_reference_kill_stores_no_finding_and_no_defensive_state(tmp_path: Path) -> None:
+    """Both read the healing and the auras a reference does not fetch, and no page reads them
+    for another guild. The same pull loaded as ours stores both (the tests above)."""
+    rows = loaded_reference(
+        tmp_path,
+        "SELECT (SELECT count(*) FROM findings), (SELECT count(*) FROM death_defensives), "
+        "(SELECT count(*) FROM death_kinds)",
+        LabApi(deaths=KILL_DEATHS),
+    )
+
+    assert rows == [(0, 0, 4)]

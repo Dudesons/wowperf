@@ -23,7 +23,7 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
-from wowperf.lab.provision import fetch_pull
+from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
 
@@ -565,7 +565,7 @@ def _pull_rows(
     fight_id: int,
     catalogue: Catalogue,
 ) -> dict[str, list[Row]]:
-    pull = fetch_pull(source, report_code, fight_id)
+    pull = fetch_pull(source, report_code, fight_id, PROFILES[side])
     loaded = pull.loaded
     encounter = loaded.encounter
     key: Row = {"report_code": report_code, "fight_id": fight_id}
