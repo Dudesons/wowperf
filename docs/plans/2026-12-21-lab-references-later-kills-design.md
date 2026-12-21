@@ -407,11 +407,17 @@ What looking found:
 - **The draw and the page diverge when the board moves between draws** (§11.3). Sifting every
   stored draw's rows of the boss would align them. This is a known limit. This draw came ten hours
   after the last; how many unused kills a draw weeks later fetches has not been measured.
+
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-earlier-draws-design.md`
+  > (part 4d), which makes the draw sift every earlier draw's rows with its own.
 - **Each load of another guild's report re-reads every stored board page** (§11.1). It grows with
   the stored draws times the loads, but took about 0.03 seconds over 55 pages: not worth changing
   yet.
 - **The version-6 refusal's wording** says each boss where a draw is by boss and difficulty. It does
   not say that the second rebuild fetches the kills newly chosen: here 10, for 545.75 points.
+
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-earlier-draws-design.md` §5
+  > (part 4d), which words the refusal per boss and difficulty and says what a rebuild draw spends.
 
 ## Not in scope
 

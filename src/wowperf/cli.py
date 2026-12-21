@@ -2983,6 +2983,14 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
         f"{bracket} ({pages} page{'' if pages == 1 else 's'})" for bracket, pages in draw.brackets
     )
     typer.echo(f"Brackets read: {read}.")
+    if draw.earlier_pages:
+        pages, rows = draw.earlier_pages, draw.earlier_rows
+        typer.echo(
+            f"Earlier draws read again: {pages} page{'' if pages == 1 else 's'}, "
+            f"{rows} row{'' if rows == 1 else 's'}."
+        )
+    else:
+        typer.echo("Earlier draws read again: none.")
     sift = draw.sift
     typer.echo(
         f"{len(sift.candidates)} candidates; set aside: {sift.ours} of ours, "

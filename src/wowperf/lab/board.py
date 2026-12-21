@@ -187,8 +187,13 @@ def bracket_order(start: int, last: int) -> Iterator[int]:
                 yield bracket
 
 
+def _kill(row: BoardRow) -> tuple[str, int]:
+    """The kill a row names, as rows are told apart: by report code and fight id."""
+    return (row.report_code, row.fight_id)
+
+
 class Sift(NamedTuple):
-    """The candidates, ranked nearest first, and how many rows were set aside: as ours, at
+    """The candidates, ranked nearest first, and how many kills were set aside: as ours, at
     another raid size, or as a guild's kill other than its oldest."""
 
     candidates: tuple[BoardRow, ...]
@@ -198,15 +203,21 @@ class Sift(NamedTuple):
 
 
 def sift(rows: Iterable[BoardRow], ours: frozenset[str], size: int, item_level: float) -> Sift:
-    """Design section 4, in its order: a candidate is not a report of ours and has our raid
-    size; of a guild's candidates, its oldest is kept; and they rank by distance to us."""
-    read = list(rows)
-    theirs = [row for row in read if row.report_code not in ours]
+    """Design section 4, in its order, over each kill once: where several rows name one kill,
+    the first stands, so the caller gives the earliest fetched first (design
+    `2026-12-21-lab-references-earlier-draws-design.md` section 3). A candidate is not a report
+    of ours and has our raid size; of a guild's candidates, its oldest is kept; and they rank
+    by distance to us."""
+    first: dict[tuple[str, int], BoardRow] = {}
+    for row in rows:
+        first.setdefault(_kill(row), row)
+    kills = list(first.values())
+    theirs = [row for row in kills if row.report_code not in ours]
     sized = [row for row in theirs if row.size == size]
     kept = oldest_per_guild(sized)
     return Sift(
         tuple(nearest(kept, item_level)),
-        len(read) - len(theirs),
+        len(kills) - len(theirs),
         len(theirs) - len(sized),
         len(sized) - len(kept),
     )
@@ -235,12 +246,14 @@ def enough(
 
 
 def _lookahead(reads: Sequence[BracketRead], chosen: Sequence[BoardRow]) -> int | None:
-    """The bracket just below the lowest one read that holds a chosen kill: where that kill's
-    guild may hold an older one, which the board shows only there (design
-    `2026-12-21-lab-references-later-kills-design.md` section 4). None when no kill is chosen,
-    or when that lowest bracket is the zone's first."""
-    kept = set(chosen)
-    holding = [read.bracket for read in reads if kept.intersection(read.rows)]
+    """The bracket just below the lowest one this draw read that holds a chosen kill: where
+    that kill's guild may hold an older one, which the board shows only there (design
+    `2026-12-21-lab-references-later-kills-design.md` section 4). A chosen kill is found by its
+    report code and fight id, since the row an earlier draw kept of it stands over this draw's.
+    None when no bracket this draw read holds a chosen kill, or when the lowest that does is
+    the zone's first."""
+    kept = {_kill(row) for row in chosen}
+    holding = [read.bracket for read in reads if kept.intersection(map(_kill, read.rows))]
     if not holding or min(holding) == 1:
         return None
     return min(holding) - 1
@@ -264,9 +277,44 @@ def _next_bracket(
     return next((bracket for bracket in order if bracket not in done), None)
 
 
+class Earlier(NamedTuple):
+    """What earlier draws kept of one boss's board at one difficulty and partition: how many
+    stored pages, and every row on them, earliest-fetched page first, a kill as often as the
+    pages name it."""
+
+    pages: int
+    rows: tuple[BoardRow, ...]
+
+
+def read_earlier(
+    pages: Iterable[RawEntry], encounter_id: int, difficulty: int, partition: int
+) -> Earlier:
+    """The rows of every stored page whose variables name this boss, difficulty and partition
+    (design `2026-12-21-lab-references-earlier-draws-design.md` section 3), the pages in the
+    order they were fetched, as `kill_facts` reads them. A page of another boss, difficulty or
+    partition adds nothing, and a row naming no report code or no guild is left out, as
+    `read_page` leaves it out of every draw."""
+    wanted = (encounter_id, difficulty, partition)
+    kept = sorted(
+        (
+            page
+            for page in pages
+            if (
+                int(page.variables["encounterId"]),
+                int(page.variables["difficulty"]),
+                int(page.variables["partition"]),
+            )
+            == wanted
+        ),
+        key=lambda page: page.fetched_at,
+    )
+    return Earlier(len(kept), tuple(row for page in kept for row in read_page(page.payload).rows))
+
+
 class BoardDraw(NamedTuple):
     """One draw: the zone it read, the bracket it started from, each bracket read with its
-    number of pages, in the order read, what the rows came to, and the kills it chose."""
+    number of pages, in the order read, what the rows came to, the kills it chose, and how
+    many stored pages of earlier draws it read again, and their rows."""
 
     zone: Zone
     start: int
@@ -274,6 +322,8 @@ class BoardDraw(NamedTuple):
     sift: Sift
     unusable: int
     chosen: tuple[BoardRow, ...]
+    earlier_pages: int
+    earlier_rows: int
 
 
 def draw_board(
@@ -286,7 +336,10 @@ def draw_board(
 ) -> BoardDraw:
     """Read the board around our item level until the `count` nearest candidates are known
     and the bracket below the lowest holding one of them is read, keeping the zone and every
-    bracket read in the raw store, and choose them."""
+    bracket read in the raw store, and choose them. The rows every earlier draw of the boss
+    kept at the zone's partition are sifted with this draw's, so a kill the board no longer
+    shows stays a candidate (design `2026-12-21-lab-references-earlier-draws-design.md`
+    section 3)."""
     drawn_at = now()
     variables = {"encounterId": point.encounter_id}
     payload = source(ENCOUNTER_ZONE_QUERY, variables)
@@ -299,6 +352,10 @@ def draw_board(
         [RawEntry(ENCOUNTER_ZONE_QUERY, variables, payload, fetched_at)],
     )
     zone = zone_of(payload)
+    # Read before this draw keeps any bracket, so that none of its own pages is among them.
+    earlier = read_earlier(
+        store.board_pages(), point.encounter_id, point.difficulty, zone.partition
+    )
     start = zone.bracket_of(point.item_level)
     order = bracket_order(start, zone.last)
     reads: list[BracketRead] = []
@@ -313,7 +370,10 @@ def draw_board(
         )
         reads.append(read)
         sifted = sift(
-            (row for read in reads for row in read.rows), ours, point.size, point.item_level
+            (*earlier.rows, *(row for read in reads for row in read.rows)),
+            ours,
+            point.size,
+            point.item_level,
         )
         bracket = _next_bracket(reads, sifted.candidates, order, point.item_level, zone, count)
     return BoardDraw(
@@ -323,6 +383,8 @@ def draw_board(
         sifted,
         sum(read.unusable for read in reads),
         sifted.candidates[:count],
+        earlier.pages,
+        len(earlier.rows),
     )
 
 

@@ -27,6 +27,7 @@ from wowperf.lab.board import (
     kill_facts,
     partition_names,
     read_bracket,
+    read_earlier,
     read_page,
     sift,
     zone_of,
@@ -248,6 +249,23 @@ def test_our_reports_other_sizes_and_a_guild_s_later_kills_are_set_aside_and_cou
     # Ours and other sizes go before a guild keeps its oldest, so neither displaces a kill.
     assert [row.report_code for row in result.candidates] == ["older", "third", "sized"]
     assert (result.ours, result.other_size, result.second_kills) == (1, 1, 1)
+
+
+def test_a_kill_named_by_two_rows_is_sifted_once_and_its_first_row_stands() -> None:
+    """Two rows of one kill, by report code and fight id, are one kill: neither is set aside
+    as its guild's later kill, and the first, here the one of 374 seconds, is the one kept."""
+    rows = [
+        at(701.0, "twice", guild=1),
+        at(701.0, "twice", guild=1)._replace(duration_ms=300_000),
+        at(701.5, "other", guild=2),
+    ]
+
+    result = sift(rows, frozenset(), 20, 701.0)
+
+    assert [(row.report_code, row.duration_ms) for row in result.candidates] == [
+        ("twice", 374_000), ("other", 374_000),
+    ]
+    assert (result.ours, result.other_size, result.second_kills) == (0, 0, 0)
 
 
 def test_enough_counts_only_candidates_no_farther_than_the_nearest_unread_edge() -> None:
@@ -508,3 +526,171 @@ def test_a_partition_takes_its_name_from_the_latest_draw_of_its_boss() -> None:
     assert partition_names([later, earlier, other_boss]) == {
         (3421, 1): "12.1", (3421, 2): "12.1.5", (3492, 2): "12.2",
     }
+
+
+def test_the_earlier_rows_come_earliest_fetched_page_first_each_as_often_as_named() -> None:
+    """The page fetched on 14 December comes first, whatever order the store gives, and the
+    kill both pages name is there twice: the sift, not this reading, counts it once."""
+    later = board_entry([board_row("twice", 1, 701.0, 1_000), board_row("later", 2, 701.0, 1_000)])
+    earlier = board_entry(
+        [board_row("twice", 1, 701.0, 1_000, duration=300_000)], bracket=5
+    )._replace(fetched_at="2026-12-14T10:00:00+00:00")
+
+    found = read_earlier([later, earlier], 3421, 4, 2)
+
+    assert found.pages == 2
+    assert [(row.report_code, row.duration_ms) for row in found.rows] == [
+        ("twice", 300_000), ("twice", 374_000), ("later", 374_000),
+    ]
+
+
+EARLIER = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+"""When the earlier draw of the tests below began: a day before `WHEN`."""
+
+
+def keep_earlier(store: RawStore, rows: list[dict[str, Any]], **variables: int) -> None:
+    """Keep in `store` one page of an earlier draw holding `rows`, fetched at `EARLIER` and
+    filed as `draw_board` files a bracket: the fixture boss's bracket 6 at difficulty 4 and
+    partition 2, unless `variables` says otherwise."""
+    page = board_entry(rows, **variables)._replace(
+        fetched_at=EARLIER.isoformat(timespec="seconds")
+    )
+    store.save_draw(
+        int(page.variables["encounterId"]),
+        int(page.variables["difficulty"]),
+        EARLIER,
+        f"bracket-{page.variables['bracket']}",
+        [page],
+    )
+
+
+def test_a_kill_only_an_earlier_draw_names_is_chosen_when_it_is_among_the_nearest(
+    tmp_path: Path,
+) -> None:
+    """The board no longer shows guild 7's kill, 0.1 from us, as when its guild has left the
+    bracket's 1000. The earlier draw kept it, so it is a candidate, and chosen beside this
+    draw's nearest; the draw counts the one page and the one row it read again."""
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("gone", 7, 701.1, 1_000)])
+    board = one_page({
+        6: [board_row("near", 1, 701.0, 1_000), board_row("upper", 2, 703.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 2, lambda: WHEN)
+
+    assert [row.report_code for row in draw.chosen] == ["near", "gone"]
+    assert [row.report_code for row in draw.sift.candidates] == ["near", "gone", "upper"]
+    assert (draw.earlier_pages, draw.earlier_rows) == (1, 1)
+    assert draw.brackets == ((6, 1), (5, 1))
+
+
+@pytest.mark.parametrize(
+    "variables",
+    [{"encounterId": 3492}, {"difficulty": 3}, {"partition": 1}],
+    ids=["another-boss", "another-difficulty", "another-partition"],
+)
+def test_an_earlier_page_of_another_boss_difficulty_or_partition_adds_nothing(
+    tmp_path: Path, variables: dict[str, int]
+) -> None:
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("gone", 7, 701.1, 1_000)], **variables)
+    board = one_page({
+        6: [board_row("near", 1, 701.0, 1_000), board_row("upper", 2, 703.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 2, lambda: WHEN)
+
+    assert [row.report_code for row in draw.chosen] == ["near", "upper"]
+    assert (draw.earlier_pages, draw.earlier_rows) == (0, 0)
+
+
+def test_a_kill_both_draws_name_counts_once_and_is_not_its_guild_s_later_kill(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("both", 1, 701.0, 1_000)])
+    board = one_page({
+        6: [board_row("both", 1, 701.0, 1_000), board_row("other", 2, 701.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 2, lambda: WHEN)
+
+    assert [row.report_code for row in draw.chosen] == ["both", "other"]
+    assert (draw.sift.ours, draw.sift.other_size, draw.sift.second_kills) == (0, 0, 0)
+    assert (draw.earlier_pages, draw.earlier_rows) == (1, 1)
+
+
+def test_a_kill_both_draws_name_keeps_the_earlier_row_and_has_the_bracket_below_read(
+    tmp_path: Path,
+) -> None:
+    """The two rows of one kill differ, here in duration. The earlier draw's row stands, as
+    `kill_facts` keeps the earliest page's facts, and the bracket this draw read the kill in
+    still holds it, so the bracket below is read."""
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("both", 1, 701.0, 1_000, duration=300_000)])
+    board = one_page({6: [board_row("both", 1, 701.0, 1_000)]})
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 1, lambda: WHEN)
+
+    assert [(row.report_code, row.duration_ms) for row in draw.chosen] == [("both", 300_000)]
+    assert draw.brackets == ((6, 1), (5, 1))
+
+
+def test_a_guild_whose_older_kill_an_earlier_draw_saw_loses_the_later_row_this_draw_reads(
+    tmp_path: Path,
+) -> None:
+    """By this draw, guild 1's row shows its later kill, nearer us. The earlier draw saw its
+    older kill, so the later row is set aside, and the older kill ranks at its own distance."""
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("older", 1, 701.5, 1_000)])
+    board = one_page({
+        6: [
+            board_row("later", 1, 701.0, 5_000),
+            board_row("second", 2, 701.2, 1_000),
+            board_row("third", 3, 701.8, 1_000),
+        ],
+    })
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 2, lambda: WHEN)
+
+    assert [row.report_code for row in draw.chosen] == ["second", "older"]
+    assert draw.sift.second_kills == 1
+
+
+def test_earlier_candidates_count_toward_the_stopping_rule_and_our_bracket_is_still_read(
+    tmp_path: Path,
+) -> None:
+    """This board shows one kill within bracket 5's edge, where three are wanted, and the
+    earlier draw kept two more. The rule holds after our bracket, and the bracket below the
+    one holding this draw's chosen kill is read; bracket 7, which a draw without the earlier
+    rows would read next, is not."""
+    store = RawStore(tmp_path)
+    keep_earlier(
+        store, [board_row("first", 1, 701.1, 1_000), board_row("second", 2, 701.3, 1_000)]
+    )
+    board = one_page({
+        6: [board_row("third", 3, 701.2, 1_000)],
+        7: [board_row("upper", 4, 704.2, 1_000)],
+    })
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    draw = draw_board(board_source(board, asked), store, POINT, frozenset(), 3, lambda: WHEN)
+
+    assert [variables["bracket"] for name, variables in asked if name == "KillBoard"] == [6, 5]
+    assert [row.report_code for row in draw.chosen] == ["first", "third", "second"]
+
+
+def test_a_chosen_kill_only_an_earlier_draw_read_has_no_bracket_read_below_it(
+    tmp_path: Path,
+) -> None:
+    """The one kill chosen is the earlier draw's alone, so no bracket this draw read holds it,
+    and the draw stops after our bracket (design
+    `2026-12-21-lab-references-earlier-draws-design.md`, "Not in scope")."""
+    store = RawStore(tmp_path)
+    keep_earlier(store, [board_row("gone", 7, 701.0, 1_000)])
+    board = one_page({6: [board_row("upper", 2, 702.5, 1_000)]})
+
+    draw = draw_board(board_source(board, []), store, POINT, frozenset(), 1, lambda: WHEN)
+
+    assert [row.report_code for row in draw.chosen] == ["gone"]
+    assert draw.brackets == ((6, 1),)
