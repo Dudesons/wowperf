@@ -19,6 +19,7 @@ from tests.lab.test_boss_model import (
     opening,
     players_rows,
     pull,
+    spent,
 )
 from tests.lab.test_level_model import (
     KILLS,
@@ -120,6 +121,8 @@ def single_guild_html() -> str:
 def level_rows() -> BossRows:
     """`rich_rows`, its 17th read against five kills of other guilds, every table filled."""
     return rich_rows().model_copy(update={
+        # The 17th's kill spent five seconds in the intermission, under the damage floor.
+        "phase_time": (*SPENT, spent("b17", 5, 3, 5_000)),
         "level": drawn(
             pulls=kill_pulls(), openings=kill_openings(), deaths=kill_deaths(),
             adds=kill_lives(), phase_time=kill_time(), targets=kill_damage(),
@@ -643,7 +646,7 @@ def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() 
         "Ula'tek · Stage One · Kills proches médiane 250,0 k, de 250,0 k à 300,0 k par seconde, "
         "sur 5 kills d'au moins 10 secondes dans la phase"
     )
-    # No pull of ours spent ten seconds in the intermission.
+    # Our one pull in the intermission spent five seconds there, under the floor of ten.
     assert (
         "<tr><td>Venom Heart <small class=\"note\">(boss)</small></td>"
         '<td class="num">—</td>'

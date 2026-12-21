@@ -18,6 +18,7 @@ from tests.lab.test_boss_model import (
     lived,
     opening,
     pull,
+    spent,
     two_nights,
 )
 from wowperf.lab.boss_model import (
@@ -383,9 +384,11 @@ def kill_damage() -> tuple[TargetDamageFacts, ...]:
 
 
 def damage_rows() -> BossRows:
+    """The 17th's kill spent five seconds in the intermission: under the floor, so its cell
+    stays empty, where without the floor it would read the rate of a pull that hit nothing."""
     return level_rows(
         drawn(phase_time=kill_time(), targets=kill_damage(), adds=kill_lives()),
-        phase_time=SPENT, targets=TARGETS, adds=LIVES,
+        phase_time=(*SPENT, spent("b17", 5, 3, 5_000)), targets=TARGETS, adds=LIVES,
     )
 
 
@@ -419,7 +422,7 @@ def test_a_target_s_rate_reads_our_latest_night_then_the_kills_then_the_fastest(
     assert stage_two.targets[2].cells[0].rate == Spread(
         median="5,0 k", low="0", high="10,0 k", count=2
     )
-    # No pull of ours spent the floor in the intermission.
+    # Our one pull in the intermission spent five seconds there, under the floor.
     ours, kills, _ = intermission.targets[0].cells
     assert (ours.rate, ours.tip_id) == (None, None)
     assert kills.rate == Spread(median="100,0 k", low="100,0 k", high="100,0 k", count=5)
