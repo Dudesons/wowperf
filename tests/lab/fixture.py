@@ -182,7 +182,8 @@ class LabApi:
     so the report holds no boss fight. `deaths` replaces the one death the fixture logs in
     every fight. `board` is the kill board it answers, by bracket, `BOARD` when not given.
     `names` renames actors in the reports it names, by report code and actor id, in the fight
-    list and in the actor list alike.
+    list and in the actor list alike. `realms` gives the players of the reports it names that
+    realm, in the fight list, the one list that carries a server.
     """
 
     def __init__(
@@ -194,6 +195,7 @@ class LabApi:
         deaths: list[dict[str, Any]] | None = None,
         board: dict[int, list[dict[str, Any]]] | None = None,
         names: dict[str, dict[int, str]] | None = None,
+        realms: dict[str, str] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
@@ -203,6 +205,7 @@ class LabApi:
         self.deaths = DEATH_ROWS if deaths is None else deaths
         self.board = BOARD if board is None else board
         self.names = dict(names or {})
+        self.realms = dict(realms or {})
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
@@ -210,8 +213,17 @@ class LabApi:
     def _renamed(
         self, actors: list[dict[str, Any]], variables: dict[str, Any]
     ) -> list[dict[str, Any]]:
-        names = self.names.get(str(variables.get("code")), {})
-        return [{**actor, "name": names.get(int(actor["id"]), actor["name"])} for actor in actors]
+        code = str(variables.get("code"))
+        names = self.names.get(code, {})
+        realm = self.realms.get(code)
+        return [
+            {
+                **actor,
+                "name": names.get(int(actor["id"]), actor["name"]),
+                **({"server": realm} if realm is not None and "server" in actor else {}),
+            }
+            for actor in actors
+        ]
 
     def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
         if self.private and name == "Fights":
