@@ -234,9 +234,10 @@ server or player is named here.
 - **The reports of other guilds already on disk**, loaded offline with the owner's go-ahead (plan
   discrepancy 1): 60 reports, 60 pulls loaded, 0 incomplete. These are part 4b's 50 and this draw's
   10.
-  - The load ran for more than ten minutes.
-  - Each load of another guild's report rebuilds the two new tables from every stored board page
-    (plan decision 3).
+  - The load ran for more than ten minutes. The time goes to the pulls, not to the board.
+  - Measured afterwards: one such report loaded into an empty database took 5.38 seconds. Reading
+    the 55 stored board pages and rebuilding the two new tables from them (plan decision 3) took
+    about 0.03 seconds of that.
 
 ### 11.2 Every figure against the raw store and the database
 
@@ -406,8 +407,9 @@ What looking found:
 - **The draw and the page diverge when the board moves between draws** (§11.3). Sifting every
   stored draw's rows of the boss would align them. This is a known limit. This draw came ten hours
   after the last; how many unused kills a draw weeks later fetches has not been measured.
-- **Each load of another guild's report re-reads every stored board page** (§11.1). The cost grows
-  with the stored draws times the loads.
+- **Each load of another guild's report re-reads every stored board page** (§11.1). It grows with
+  the stored draws times the loads, but took about 0.03 seconds over 55 pages: not worth changing
+  yet.
 - **The version-6 refusal's wording** says each boss where a draw is by boss and difficulty. It does
   not say that the second rebuild fetches the kills newly chosen: here 10, for 545.75 points.
 
