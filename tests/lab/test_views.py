@@ -15,6 +15,7 @@ from tests.lab.rows import (
     dealt,
     death,
     fight,
+    first_kill,
     life,
     player,
     put,
@@ -562,7 +563,38 @@ def test_reference_pulls_lists_each_drawn_kill_of_another_guild_with_its_players
     rows = con.execute("SELECT * FROM reference_pulls").fetchall()
 
     # The partition is the board's, the start and duration the pull's own, as ours are read.
+    # The board's own start follows, and no stored page names the guild's oldest kill.
     assert rows == [
         (CODE, 1, 3492, 5, 20, 2, 7, PULL_MS + 5, 580_000, 335.5, 335.5,
-         "2026-12-21T10:00:00+00:00"),
+         "2026-12-21T10:00:00+00:00", PULL_MS, None),
     ]
+
+
+def test_reference_pulls_gives_each_kill_its_guild_s_oldest_board_kill_at_its_level(
+    con: Connection,
+) -> None:
+    """Guild 7's oldest kill at the kill's boss, difficulty, partition and size is the one at
+    500; its kills at another partition, size, difficulty or boss are older and do not count.
+    Guild 8 is named only at another partition, and guild 9 nowhere: both read NULL."""
+    put(con, "fights", *(fight(index, side="others", kill=True) for index in (1, 2, 3)))
+    put(con, "players", *(player(index, 11, "Bríala", item_level=335) for index in (1, 2, 3)))
+    put(
+        con, "reference_kills",
+        reference(1, guild_id=7), reference(2, guild_id=8), reference(3, guild_id=9),
+    )
+    put(
+        con, "guild_first_kills",
+        first_kill(7, 500),
+        first_kill(7, 100, wcl_partition=1),
+        first_kill(7, 200, size=25),
+        first_kill(7, 300, difficulty=4),
+        first_kill(7, 400, encounter_id=3491),
+        first_kill(8, 50, wcl_partition=1),
+        first_kill(10, 10),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, guild_first_start_ms FROM reference_pulls ORDER BY fight_id"
+    ).fetchall()
+
+    assert rows == [(1, 500), (2, None), (3, None)]

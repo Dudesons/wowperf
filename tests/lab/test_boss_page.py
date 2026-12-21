@@ -814,11 +814,21 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
         assert "resets et kills compris" in text
         assert "l'alignement par numéro tient pour des arrivées réglées sur le temps" in text
         assert "ne montre que les 1000 guildes les plus rapides" in text
-        assert "un kill plus tardif et plus rapide de sa guilde" in text
+        assert (
+            "wowperf lab references lit donc aussi la tranche juste sous la plus basse qui "
+            "contient un kill retenu"
+        ) in text
+        assert (
+            "la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu"
+        ) in text
+        assert (
+            "Un kill retenu peut encore être un kill plus tardif et plus rapide de sa guilde "
+            "quand les deux tombent dans la même tranche."
+        ) in text
         assert "Les défensifs, les soins et les auras des autres guildes" in text
         assert "aucun de leurs rapports n'est lié" in text
         assert "la base n'en garde pas le nom" in text
-        assert "Combien de fois, cela n'a pas été mesuré." in text
+        assert "cela n'a pas été mesuré" not in text
         assert (
             "Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à "
             "la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée."

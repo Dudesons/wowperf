@@ -30,7 +30,8 @@ def kill(code: str, guild: int, item_level: float, **changes: Any) -> ReferenceP
     return ReferencePull(
         report_code=code, fight_id=1, encounter_id=3492, difficulty=5, size=20,
         wcl_partition=2, guild_id=guild, kill_start_ms=1_000, duration_ms=580_000,
-        item_level=item_level, first_drawn_at=LATER,
+        item_level=item_level, first_drawn_at=LATER, board_start_ms=1_000,
+        guild_first_start_ms=None,
     )._replace(**changes)
 
 
@@ -108,6 +109,24 @@ def test_a_guild_is_chosen_once_by_its_oldest_kill() -> None:
 
     assert "newer" not in codes(choice.nearest)
     assert "older" in codes(choice.nearest)
+
+
+def test_a_kill_whose_guild_has_an_older_kill_on_the_board_is_set_aside() -> None:
+    """Design `2026-12-21-lab-references-later-kills-design.md` section 6. Guild 1's one
+    loaded kill follows an older one on the board, so the guild has none chosen. Guild 2's
+    oldest board kill is loaded, and the guild keeps it over its nearer later kill. No stored
+    page names guild 3, whose kill stays."""
+    kills = [
+        kill("later", 1, 335.45, board_start_ms=5_000, guild_first_start_ms=1_000),
+        kill("first", 2, 335.60, board_start_ms=2_000, guild_first_start_ms=2_000),
+        kill("second", 2, 335.45, kill_start_ms=6_000, board_start_ms=6_000,
+             guild_first_start_ms=2_000),
+        kill("unnamed", 3, 335.50),
+    ]
+
+    choice = choose(kills, POINT)
+
+    assert codes(choice.nearest) == ["unnamed", "first"]
 
 
 def test_the_count_nearest_are_chosen() -> None:

@@ -106,7 +106,9 @@ def our_point(
 
 
 class ReferencePull(NamedTuple):
-    """One loaded kill of another guild, as the view `reference_pulls` lists it."""
+    """One loaded kill of another guild, as the view `reference_pulls` lists it.
+    `board_start_ms` is its start as the board gave it, and `guild_first_start_ms` that of
+    its guild's oldest kill on the board, None where no stored page names the guild."""
 
     report_code: str
     fight_id: int
@@ -119,6 +121,16 @@ class ReferencePull(NamedTuple):
     duration_ms: int
     item_level: float
     first_drawn_at: str
+    board_start_ms: int
+    guild_first_start_ms: int | None
+
+
+def _later_kill(kill: ReferencePull) -> bool:
+    """Whether the board shows the kill's guild an older kill (design
+    `2026-12-21-lab-references-later-kills-design.md` section 6). Both starts are the board's
+    own, so a kill that is its guild's oldest is never older than itself."""
+    first = kill.guild_first_start_ms
+    return first is not None and first < kill.board_start_ms
 
 
 class ReferenceChoice(NamedTuple):
@@ -139,8 +151,9 @@ def choose(
     kills: Iterable[ReferencePull], point: OurPoint, count: int = DEFAULT_COUNT
 ) -> ReferenceChoice:
     """Design section 6, in its order: the same boss, difficulty and size, and the partition
-    of the latest draw; per guild, its oldest kill; the `count` nearest our item level; and
-    the fastest quarter of those, rounded up, by fight duration."""
+    of the latest draw; a kill whose guild has an older kill on the board set aside; per
+    guild, its oldest kill; the `count` nearest our item level; and the fastest quarter of
+    those, rounded up, by fight duration."""
     boss = [
         kill
         for kill in kills
@@ -150,7 +163,9 @@ def choose(
         return ReferenceChoice(None, (), ())
     partition = max(boss, key=lambda kill: kill.first_drawn_at).wcl_partition
     comparable = [
-        kill for kill in boss if kill.size == point.size and kill.wcl_partition == partition
+        kill
+        for kill in boss
+        if kill.size == point.size and kill.wcl_partition == partition and not _later_kill(kill)
     ]
     chosen = tuple(nearest(oldest_per_guild(comparable), point.item_level)[:count])
     if len(chosen) < MIN_KILLS:

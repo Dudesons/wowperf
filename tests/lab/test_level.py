@@ -13,6 +13,7 @@ from tests.lab.rows import (
     dealt,
     death,
     fight,
+    first_kill,
     life,
     player,
     put,
@@ -157,6 +158,19 @@ def test_below_three_comparable_kills_none_is_read_but_the_count(con: Connection
     )
     assert [kill.report_code for kill in level.kills] == ["refB"]
     assert (level.pulls, level.deaths, level.adds) == ((), (), ())
+
+
+def test_a_kill_whose_guild_has_an_older_kill_on_the_board_is_left_out(con: Connection) -> None:
+    """The board shows guild 1 an older kill than refA, which is set aside though loaded.
+    Guild 2's oldest board kill is refB itself, at the start the board gave it, and stays."""
+    our_nights(con)
+    their_kills(con)
+    put(con, "guild_first_kills", first_kill(1, PULL_MS - 1), first_kill(2, PULL_MS))
+
+    level = read_level(con, 3492, 5)
+
+    assert level.state is LevelState.TOO_FEW
+    assert [kill.report_code for kill in level.kills] == ["refB", "refC"]
 
 
 def test_the_chosen_kills_are_read_with_their_rows_and_no_player_s_name(con: Connection) -> None:

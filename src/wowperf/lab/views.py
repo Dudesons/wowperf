@@ -241,15 +241,21 @@ GROUP BY p.report_code, p.fight_id
     # Every loaded kill of another guild a draw named, as `lab/comparable.py` chooses from it:
     # the board's partition and guild, and the pull's own start, duration and item level,
     # read as ours are. A kill whose players carry no item level cannot be placed, and is
-    # left out.
+    # left out. Beside them, the kill's start as the board gave it, and the start of its
+    # guild's oldest kill on the board at its boss, difficulty, partition and size, NULL
+    # where no stored page names the guild there.
     "reference_pulls": """
 SELECT k.report_code, k.fight_id, f.encounter_id, f.difficulty, f.size, k.wcl_partition,
        k.guild_id, f.report_start_ms + f.start_ms AS kill_start_ms,
        f.end_ms - f.start_ms AS duration_ms, i.item_level, k.board_item_level,
-       k.first_drawn_at
+       k.first_drawn_at, k.kill_start_ms AS board_start_ms,
+       g.kill_start_ms AS guild_first_start_ms
 FROM reference_kills k
 JOIN fights f ON f.report_code = k.report_code AND f.fight_id = k.fight_id
 JOIN pull_item_levels i ON i.report_code = k.report_code AND i.fight_id = k.fight_id
+LEFT JOIN guild_first_kills g
+  ON g.encounter_id = k.encounter_id AND g.difficulty = k.difficulty
+ AND g.wcl_partition = k.wcl_partition AND g.size = f.size AND g.guild_id = k.guild_id
 WHERE f.side = 'others' AND f.kill AND i.item_level IS NOT NULL
 """,
 }

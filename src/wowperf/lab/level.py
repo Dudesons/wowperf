@@ -72,8 +72,8 @@ def read_choice(con: Connection, point: OurPoint, count: int = DEFAULT_COUNT) ->
         for row in records(
             con,
             "SELECT report_code, fight_id, encounter_id, difficulty, size, wcl_partition, "
-            "guild_id, kill_start_ms, duration_ms, item_level, first_drawn_at "
-            "FROM reference_pulls",
+            "guild_id, kill_start_ms, duration_ms, item_level, first_drawn_at, "
+            "board_start_ms, guild_first_start_ms FROM reference_pulls",
             (),
         )
     ]
