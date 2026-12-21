@@ -714,6 +714,45 @@ def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None
     ]
 
 
+def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_each_place() -> None:
+    page = build_boss_page(level_rows())
+    level, deaths = page.level, page.level.deaths
+    assert deaths is not None
+    bars = (*deaths.bars[:-1], deaths.bars[-1].model_copy(update={"parts": (), "deaths": 0}))
+    first, *others = deaths.killers
+    # A killer whose ability the log never named, and no death of the fastest to it.
+    deathless = first.cells[-1].model_copy(update={
+        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "kinds": (), "first": 0,
+        "fights": (),
+    })
+    unnamed = first.model_copy(update={"ability": None, "cells": (*first.cells[:-1], deathless)})
+    drawn_level = level.model_copy(update={
+        "adds": (), "kill_only": (),
+        "deaths": deaths.model_copy(update={"bars": bars, "killers": (unnamed, *others)}),
+    })
+    silent_level = level.model_copy(update={
+        "adds": (), "kill_only": (),
+        "deaths": deaths.model_copy(update={"bars": bars, "killers": ()}),
+    })
+    html = section(render_boss_page(page.model_copy(update={"level": drawn_level})))
+
+    assert "Aucun add arrivé avant la perte d'un de nos pulls ni avant la fin d'un kill." in (
+        flat(html)
+    )
+    assert "Seuls les kills rencontrent aussi" not in flat(html)
+    # The fastest's bar is a dash, and its cell in the unnamed ability's row is another.
+    assert re.search(r'<tr><td>Par type</td>.*<td class="kc">—</td></tr>', html)
+    assert "<tr><td>capacité non nommée</td>" in html
+    assert re.search(
+        r'<tr><td>capacité non nommée</td><td class="num"[^>]*>.*?'
+        r'<td class="num fa">—</td></tr>',
+        html,
+    )
+    # A level with no counted death at all has no ability to name.
+    text = flat(section(render_boss_page(page.model_copy(update={"level": silent_level}))))
+    assert "Aucune mort." in text
+
+
 def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
     html = section(level_html())
     headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
