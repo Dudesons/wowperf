@@ -1,0 +1,381 @@
+# Ula'tek's eggs against the raid plan: the raid lab's first placement question
+
+**Status:** approved design, agreed 2026-12-22 with the repository owner in conversation.
+
+**Extends:** `docs/plans/2026-12-19-raid-lab-design.md` §6.3 (positions), §6.5 (placement views),
+§8.2 and §8.3 (hover and the map component) and §11 row 5 (slice 5, placement). Its rules hold
+throughout: the page is in French, boss knowledge lives under `data/lab/`, a figure on the page
+comes from tested code or carries the badge `exploratoire`, and no player is named in this
+repository.
+
+This is part 5a of slice 5: Ula'tek's eggs, one plan and one pull request. The tail waves, the
+other placement question the atelier answered for Ula'tek, are a later part.
+
+## 1. The question
+
+In Stage One of Ula'tek (encounter 3492), the raid carries eggs in two series. The raid plan
+cuts the room into four quarters along its two diagonals and puts a number of carriers in each.
+The raid leader wants to know, night after night:
+- how many eggs were carried, how many delivered, and how many hatched, and why;
+- where each egg was picked up, against the plan's quarters;
+- whether each carrier keeps to their own quarter.
+
+Slice 5's done-when (raid lab design §11) is "a placement question from Coiled Altar or Ula'tek
+answered by the views". This is that question.
+
+## 2. Decisions taken with the owner, 2026-12-22
+
+- **Eggs first.** The tail waves (an expanding ring) come in a later part.
+- **The plan's spots, with no names.** The comparison reads a tracked file under `data/lab/`.
+  There is no list of which player is assigned where: that would put real names in the repository.
+- **The zones are the plan's four diagonal quarters, for both Stage One series.** The pickup
+  plan the raid uses (the atelier's `plan_2`) draws an X from corner to corner of the octagonal
+  room: two carriers in the quarter on the boss's side, one on each side, four opposite.
+- **Both pages.** The night page carries the detail pull by pull; the boss page carries one
+  column per night, so the effect of a change to the raid note shows from one night to the next.
+- **The debuff stream**, not damage alone (§4). The atelier's damage-only reading missed the
+  venom entirely and split carries; its debuff reading gave each hatch its exact cause.
+
+## 3. What the log shows
+
+### 3.1 Pickups do not repeat in place (measured 2026-12-22)
+
+Read-only probes over `lab-data/lab.duckdb`, our 52 Mythic pulls of Ula'tek from two reports
+(`zNK6kt9XrGaMLpTc`, 16 December; `jMB8vZQWh7N6PyD1`, 17 December). A pickup here is the
+carrier's position at the first Noxious Shell tick (1307617) after a silence of more than 3 s,
+the atelier's older rule.
+
+- The 52 pulls' position centres sit a median 6.7 yd from their common median, 12.9 at most.
+- 54913 shell ticks carry a position; they give 1200 pickups.
+- **Before 80 s:** 537 pickups, 9 to 12 a pull, mostly 10 or 11, against 8 carriers in the plan.
+  A median 21.7 yd from the centre (1.3 to 41.1). They fall in 158 cells of 4 yd, and the 8
+  fullest cells hold 17 % of them.
+- **From 80 to 180 s:** 442 pickups over 44 pulls, a median 19.1 yd from the centre; 156 cells,
+  the 8 fullest holding 14 %.
+- **From 180 s (Stage Two):** 221 pickups over 17 pulls, a median 99.2 yd from the Stage One
+  centre: another area.
+- **No quarter turn explains them.** Over the first 45 s, for each of the 1326 pairs of pulls,
+  the turn of 0°, 90°, 180° or 270° that best laid one pull's pickups on the other's was 0° for
+  662 pairs, 90° for 235, 180° for 184 and 270° for 245. The median miss was 7.5 yd with no turn
+  and 6.5 yd with the best one.
+
+So eggs do not appear at eight fixed places, and comparing a pickup with fixed spots would
+measure where the egg fell rather than what the carrier did. The owner confirmed the mechanic:
+each carrier covers a zone.
+
+### 3.2 The room (measured 2026-12-22)
+
+Over the 358208 positions read inside the 52 pulls' Stage One windows (`phase_windows`, phase 1,
+a median 172.49 s long):
+- the centre of the 0.1 to 99.9 percentile extents is **(-0.1, 1552.9) yd**, with half extents
+  of 43.0 yd on x and 43.9 on y;
+- the reach of the 99.9th percentile projection varies only from 41.3 to 44.1 yd by direction,
+  so the octagon's walls do not fix its rotation;
+- the tanks stand a median (0.9, 4.6) yd from the centre, direction 78°: the boss's side is +y.
+
+### 3.3 Carriers keep to a quarter, loosely (measured 2026-12-22)
+
+For every angle of the quarters' first border from 0° to 85° by 5°, the share of each carrier's
+pickups that fall in the quarter holding most of them, over carriers with at least 4 pickups:
+- **from 0 to 75 s** (8 carriers a night, 523 pickups): 49 % at 0°, rising to 59 % at 55-60°,
+  58 % at 45°;
+- **from 75 to 150 s** (8 and 9 carriers, 431 pickups): 37 % to 43 %, 43 % at 45°.
+
+Borders at 45° and 135°, an X drawn from corner to corner of a room square to the log's axes,
+sit on both plateaus. The data fix the angle only within about ±15°. The atelier found 67 % and
+43 % for the two series on 16 December alone.
+
+### 3.4 The mechanic, as the atelier established it
+
+From `out/atelier/ulatek/` (git-ignored), chiefly `hatch_truth.py`, the most recent method:
+- **A carry** is the debuff Noxious Shell (1307612) on a player, applied then removed. Its damage
+  ticks (1307617) land about once a second and carry the carrier's position.
+- **A normal end** is the shell dropping with no hatch and no death: "delivered", inferred from
+  the absence of a hatch. Rancid Yolk (1312150) also lands on a delivery and proves nothing.
+- **A hatch** is Putrid Membrane (1301268) on the raid. Applications within 0.03 s form one
+  hatch, on at least two targets. It matches a shell end within 0.12 s, or up to 1.6 s after
+  when the carrier died within 0.3 s of the end. Two eggs breaking together share one mark and
+  count as two.
+- **The cause** is the debuff on the carrier from 0.6 s before to 0.06 s after the shell drops,
+  in this priority: Noxious Splash (1307635, contact), Caustic Waves (1292403, the tail's wave),
+  Deadly Venom (1297338, the room's edge, from about 37 yd); then the carrier's death; then
+  unknown. Failing a debuff, a hit of the same ability from 0.35 s before to 0.25 s after the end
+  stands in: Aspect of the Turtle hides the wave's debuff. The atelier's handoff note says
+  "< 0.15 s"; the code says 0.6 s, and the code is what produced its counts.
+- **A hatch matched to no carry** is an egg that hatched on the ground.
+- **A hatched egg releases a Blightscale Viper**, first seen 2 to 8 s after the carry ends.
+- **Counts on 16 December:** 24 hatches to the wave, 21 to contact, 11 to the venom, 24 to
+  another death, 2 unknown, 3 on the ground; 89 hatches for 95 vipers. On 14 December: 36, 48,
+  19, 42, 5 and 10; 190 hatches for 185 vipers.
+- **Not established:** how many eggs a series holds, and why the tick rule finds 9 to 12
+  pickups a series. The debuff stream counts carries exactly; §6.1 says what is done if it still
+  finds more than 8.
+
+## 4. The stream and the tables
+
+### 4.1 The stream
+
+One request more per pull: the players' debuffs, filtered on the server.
+
+```
+events(dataType: Debuffs, hostilityType: Friendlies, fightIDs: [$fightId],
+       startTime: $startTime, endTime: $endTime, limit: 10000,
+       filterExpression: "ability.id in (…)")
+```
+
+- The ids are those of the boss's entry in `data/lab/eggs.toml` (§5): the shell, the hatch and
+  the three causes.
+- `PullProfile` gains `debuffs: bool`, true for `OURS` and false for `REFERENCE`. The request is
+  made only for a pull of ours at a boss with an entry. Other bosses and other guilds' kills
+  cost nothing more.
+- `fetch_pull` makes the request, so the raw store's rule holds: a pull is complete when every
+  request it makes has its answer on disk. A pull of ours at Ula'tek provisioned before this part
+  lacks one answer; `lab load` names it incomplete, and the next `lab provision` fetches that
+  answer alone.
+- **Before any code relies on it**, the first task verifies the request live: that
+  `ability.id in (…)` filters a friendly Debuffs stream (the atelier's scripts used it; the
+  `wcl-api` skill has no row for it), which fields its events carry, and what it costs on one
+  pull. It records a dated row in the skill. The estimate is about one point a pull, so about 60
+  points for both nights with their report lists; the probe replaces it.
+
+### 4.2 The tables
+
+`SCHEMA_VERSION` moves from 7 to 8. The lab refuses a version 7 file and says to delete it and
+run `lab load` again, as before; the owner moves the old file.
+
+- **`debuffs`**, raw: report_code, fight_id, ts, type, ability_id, source_id, target_id. The
+  exact columns are those the probe sees on the events, not assumed ones.
+- **`eggs`**, written by the judge at load as `death_kinds` and `add_lives` are
+  (`judge.py`). One row per carry, one application of Noxious Shell on one player, and one row
+  per egg that hatched on the ground:
+  - series;
+  - carrier, none for a ground egg;
+  - pickup instant, x and y, quarter and neighbouring quarter (§6.4), none for a ground egg or a
+    pickup without a position;
+  - end instant;
+  - outcome: delivered, hatched, after the loss;
+  - cause of a hatch: contact, wave, venom, carrier's death, unknown; and whether the damage
+    fallback found it.
+
+## 5. The eggs file and its calibration
+
+### 5.1 `data/lab/eggs.toml`
+
+One entry per boss, naming no one, with the date it was verified:
+- **ids:** the shell (1307612), the hatch (1301268), the causes in priority order (contact
+  1307635, wave 1292403, venom 1297338), and the Blightscale Viper's game id for the cross-check,
+  read from the log during the plan;
+- **windows:** hatch grouping 0.03 s and at least 2 targets; matching 0.12 s, or 1.6 s with a
+  carrier's death within 0.3 s; cause by debuff from 0.6 s before to 0.06 s after; cause by
+  damage from 0.35 s before to 0.25 s after; a pickup's position within 1.5 s of the
+  application;
+- **series:** a shell applied more than 20 s after the previous one was removed opens the next
+  series; only the Stage One window counts;
+- **the room:** the centre in yards, the angle of the X's arms, the tolerance band (3 yd), and a
+  line saying how it was calibrated;
+- **the plan, for one difficulty:** `difficulty = 5`, and for each quarter its name (haut, bas,
+  gauche, droite), its direction and its planned carriers (2, 4, 1, 1). The ids, windows and room
+  hold at every difficulty; a night at another difficulty shows its eggs without the comparison
+  to the plan.
+
+The loader refuses an entry missing any of these, naming what is missing, as
+`wipe_calls.toml`'s does.
+
+### 5.2 The calibration, in two steps
+
+**From the data (§3.2, §3.3):** the centre (-0.1, 1552.9) yd; the boss's side +y; the arms at
+45° and 135°, which is both the plan's geometry and where both series keep their quarters best.
+
+**From one replay screenshot:**
+- **Left and right.** The plan is symmetric: one carrier on each side, a tail on each side.
+  Nothing in the positions says whether +x is the plan's left or its right. Got wrong, the page
+  would put each side's carrier on the other side.
+- **The exact rotation**, which the data fix only within about ±15°.
+
+The procedure is raid lab design §6.3's, already used on Coiled Altar: a frame of the replay at
+a moment where the ground markers (cross, square, skull, moon) and a few players show, mapped
+onto the log's frame. The Warcraft Logs site shows the in-app browser a bot check, so the owner
+takes the screenshot.
+
+### 5.3 The tolerance band
+
+A pickup within 3 yd of an arm of the X belongs to both neighbouring quarters; at the centre,
+to all four. It is then never out of its quarter. 3 yd is about the accuracy of a calibration
+from a screenshot (2 to 3 yd on Coiled Altar), so no pickup is held against a carrier for a
+degree of calibration.
+
+## 6. The judgements
+
+Each is tested Python, in a module of its own, `src/wowperf/lab/eggs.py`, called by the judge at
+load. Every threshold comes from the file.
+
+### 6.1 The carry
+
+From the application of Noxious Shell on a player to its removal. It counts only when it starts
+in the Stage One window and before the pull's loss (`reach_ms`: the fourth death, or the wipe
+call when it comes earlier, as everywhere in the lab). Ending after the loss, its outcome is
+"after the loss" and it counts among no hatch.
+
+**The first load counts the shell applications per series.** If more than 8 a series remain,
+the reason is found (an egg taken twice, a substitute, a re-application) before the page calls
+them eggs rather than carries.
+
+### 6.2 The series
+
+The first shell of Stage One opens series 1. A shell applied more than 20 s after the previous
+removal opens the next.
+
+### 6.3 The pickup
+
+The carrier's first position at or after the application, within 1.5 s, from the `positions`
+view (their casts and the hits they take, the shell's ticks among them). Without one, the pickup
+counts, has no quarter, and the page says so.
+
+### 6.4 The quarter
+
+From the pickup's angle around the centre. Within 3 yd of an arm, the neighbouring quarter too;
+at the centre, all four.
+
+### 6.5 The hatch and the ground egg
+
+Putrid Membrane applications within 0.03 s of each other, on at least 2 players, form one hatch.
+It matches every carry ending within 0.12 s, or up to 1.6 s after when the carrier died within
+0.3 s of the end: two eggs broken together are two hatches. A hatch that matches no carry is a
+ground egg.
+
+### 6.6 The cause
+
+Tried in this order:
+1. the first debuff on the carrier from 0.6 s before to 0.06 s after the end, in the order
+   contact, wave, venom;
+2. failing one, a hit of the same three abilities on the carrier from 0.35 s before to 0.25 s
+   after (Aspect of the Turtle);
+3. the carrier's death;
+4. otherwise, unknown.
+
+### 6.7 The habitual quarter
+
+Computed when the page is built, not at load: the quarter holding most of a carrier's located
+pickups over the night, both series together, from 4 pickups. A tie gives no habitual quarter,
+and the page says so. A pickup is out of its quarter when neither its quarter nor its
+neighbouring one is the habitual quarter.
+
+### 6.8 The vipers
+
+`add_lives` already holds a row for every NPC. The cross-check counts the Blightscale Viper's
+rows arriving in Stage One before the loss, beside the hatches.
+
+### 6.9 Badges
+
+- Pickups, and the vipers' line: **measured**.
+- Delivered, a shell removed with no matched hatch: **derived**, an inference from an absence.
+- Hatches, their causes, the quarter and the habitual quarter: **derived**.
+
+## 7. The pages
+
+The section shows only for a boss with an entry in `eggs.toml`. The page models
+(`night_model.py`, `boss_model.py`) make every decision; the template loops. The page's script
+is today's: it shows, hides and positions pre-rendered tooltips, hidden at first, and nothing
+more.
+
+### 7.1 The night page, « Les œufs »
+
+1. **A table by pull and series**, 52 rows for a 26-pull night: pull, série, portés, livrés,
+   éclos by cause (contact, vague, venin, mort du porteur, inconnue), au sol, hors quart. The
+   pull's number links to its map.
+2. **A small map per pull, in a grid**, all at one scale (±46 yd around the centre), the boss's
+   side up, left and right as the screenshot fixed them:
+   - the octagon and its X as the background;
+   - one mark per pickup, round for series 1, a diamond for series 2;
+   - **the colour is the outcome**: six hues, delivered in a neutral one, then one per cause, in a
+     fixed order, the palette validated with the `dataviz` skill's script in light and dark mode;
+   - **a ring marks a pickup out of the habitual quarter**: a second encoding, not colour alone;
+   - under the map, one line counting the ground eggs and the pickups without a position;
+   - each mark's tooltip: the carrier, the instant, the quarter (and « sur la ligne »), the
+     outcome and cause, and the habitual quarter when the pickup is out of it;
+   - one legend above the grid.
+
+   It reuses the kit's `tip` and `mark` macros, with a vertical coordinate added.
+3. **The quarters against the plan**, by series: for each quarter, the plan's carriers beside
+   the pickups a pull (median, low and high, with the kit's `spread_text`).
+4. **The carriers over the night:** pickups in series 1 and 2; habitual quarter, or « égalité »,
+   or « moins de 4 prises »; the share of pickups in it; hatches by cause.
+5. **The cross-check:** hatches counted against vipers arrived, with its badge.
+
+### 7.2 The boss page
+
+An « Les œufs » section in the part about our nights, one column per night as the other
+sections have. For each series: carries a pull (median, low and high), the share delivered,
+hatches by cause, the share of pickups in the habitual quarter.
+
+The part comparing us with other guilds' kills has no eggs section, and one sentence says why:
+their debuff stream is not fetched.
+
+### 7.3 Width
+
+The lab's tables already overflow at 1280 px (« Les adds », « Les joueurs »). The table by pull
+has 11 columns; it is held inside the section's width and checked in the browser at 1280 px.
+
+## 8. Tests
+
+**Unit, on events built by hand.** Every threshold is tested just below, at and just above:
+the series at 20 s, the pickup at 1.5 s, the band at 3 yd, the grouping at 0.03 s and 2 targets,
+the matching at 0.12 s and 1.6 s, the cause windows. Every state is reached:
+- delivered, hatched, ground egg, after the loss;
+- the five causes, and the damage fallback;
+- in the quarter, on the line, out of it, no position;
+- habitual quarter, tie, fewer than 4 pickups.
+
+**The file and the provisioner.** The loader refuses an incomplete entry. The stream is asked for
+our pulls at a boss with an entry only, never for a reference. The filter carries the file's ids.
+
+**Integration.** A test raw store runs through the load (schema 8, `debuffs` and `eggs`) and both
+pages, under the lab's page rules (`tests/lab/page_rules.py`). Test names are the sanctioned
+ones.
+
+**End to end.** `tests/e2e/test_lab_e2e.py` gains the debuff stream on the canonical wipe
+(`cW38jmwdnZfbHVL4` fight 30, Ula'tek, Heroic) and checks that `eggs` fills. The local cache
+holds 464 shell ticks on a fight 30, most likely this one; the first task's probe confirms it. If
+that fight holds no shell, the owner is asked before another report is chosen.
+
+## 9. Live run
+
+After the re-provision of 16 and 17 December, the frequency of every reachable state, night by
+night, read against the atelier's counts for 16 December (§3.4). Every difference is explained.
+A state that never occurs is a defect until it is explained.
+
+## 10. Plan order and spend
+
+1. The live probe: the filter, the events' fields and the cost on one pull, the shells of fight
+   30, and dated rows in `wcl-api`.
+2. `eggs.toml` and its loader.
+3. The provisioner: the request and `PullProfile.debuffs`.
+4. Schema 8: `debuffs` and `eggs`.
+5. `eggs.py`: series, carry, pickup, quarter, hatch, cause, ground egg.
+6. The habitual quarter and the aggregates.
+7. The night page's section, with the map and the validated palette.
+8. The boss page's section.
+9. Left, right and the rotation from the owner's replay screenshot.
+10. The end-to-end test, the live run, `CLAUDE.md`, and this design's outcome section.
+
+Each live spend waits for the owner's yes: the probe, a few points; the re-provision of two
+nights, about 60 points estimated; the end-to-end test, 126.03 points measured cold on
+2026-12-21, plus the stream. The owner moves the old database before the schema 8 load.
+
+## Departures from the raid lab design
+
+- **No `zones` table yet.** §6.2 planned one, loaded from a data file, with circles, rectangles
+  and polygons. The quarters are none of those, and one question does not make a general table:
+  they live in `eggs.toml`. A zones table waits for a second question that needs one.
+- **Judged in Python at load, not in SQL views.** §6.5 listed placement views. Whether a pickup
+  is in its quarter is a judgement on one pull, so it follows §5.1's rule: Python judges one pull,
+  SQL aggregates.
+
+## Not in scope
+
+- Stage Two's shells.
+- Other guilds' eggs.
+- The tail waves: the next part of slice 5.
+- A list of who is assigned where.
+- Coiled Altar's placement questions.
+- A geometry library.
