@@ -873,3 +873,37 @@ def test_a_load_rebuilds_each_guild_s_oldest_board_kill_and_each_partition_s_nam
 
     assert firsts == [(3421, 4, 2, 20, 1, 1_000), (3421, 4, 2, 25, 2, 1_500)]
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
+
+
+def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(
+    tmp_path: Path,
+) -> None:
+    """The board tables are rebuilt from the draws by a load of another guild's report only:
+    a load of ours holds no draw, and would empty `guild_first_kills` if it rebuilt them."""
+    store = RawStore(tmp_path / "raw")
+    drawn(store, EARLIER, [board_row("refkillA", 1, 701.0, 2_000)])
+    zoned(store, EARLIER, {1: "12.1", 2: "12.1.5"})
+    provision_report(
+        LabApi().client(), store, "refkillA", fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), sleep=lambda _: None
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "others", "refkillA")
+        firsts = con.execute("SELECT * FROM guild_first_kills ORDER BY guild_id").fetchall()
+        names = con.execute("SELECT * FROM partitions ORDER BY wcl_partition").fetchall()
+        load_report(con, store, "ours", CODE)
+        firsts_after = con.execute(
+            "SELECT * FROM guild_first_kills ORDER BY guild_id"
+        ).fetchall()
+        names_after = con.execute("SELECT * FROM partitions ORDER BY wcl_partition").fetchall()
+    finally:
+        con.close()
+
+    assert firsts == [(3421, 4, 2, 20, 1, 2_000)]
+    assert firsts_after == firsts
+    assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
+    assert names_after == names

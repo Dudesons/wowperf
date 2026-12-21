@@ -151,13 +151,14 @@ def test_below_three_comparable_kills_none_is_read_but_the_count(con: Connection
     our_nights(con)
     # refB2 is guild 2's second kill, ref25 at another size: one guild's kill is left.
     their_kills(con, ("refB", "refB2", "ref25"))
+    put(con, "partitions", partition(2, "12.1.5"))
 
     level = read_level(con, 3492, 5)
 
     assert (level.state, level.report_code, level.item_level, level.partition) == (
         LevelState.TOO_FEW, LATER, 701.0, 2,
     )
-    assert level.partition_name is None
+    assert level.partition_name == "12.1.5"
     assert [kill.report_code for kill in level.kills] == ["refB"]
     assert (level.pulls, level.deaths, level.adds) == ((), (), ())
 

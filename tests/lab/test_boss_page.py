@@ -849,9 +849,11 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
             "la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu"
         ) in text
         assert (
-            "Un kill retenu peut encore être un kill plus tardif et plus rapide de sa guilde "
-            "quand les deux tombent dans la même tranche."
+            "Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus "
+            "ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une "
+            "tranche au-dessus."
         ) in text
+        assert "un kill plus tardif et plus rapide de sa guilde" not in text
         assert "Les défensifs, les soins et les auras des autres guildes" in text
         assert "aucun de leurs rapports n'est lié" in text
         assert (
