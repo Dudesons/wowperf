@@ -6,7 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from wowperf.adapters.wcl.client import WclClient
+import httpx
+
+from wowperf.adapters.wcl.client import RateLimitExceeded, WclClient
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.lab.board import BoardDraw, draw_board
 from wowperf.lab.boss import choose_difficulty
@@ -114,8 +117,10 @@ def draw_references(
 
     A kill already on disk costs nothing. The reserve is read before each kill, and a kill
     refused for quota waits for the reset once, as `lab provision` does; refused again, the
-    draw stops, and every kill loaded before it stays. A kill whose report cannot be read,
-    a private one, is refused and counted, never replaced by the next candidate.
+    draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
+    private one, one the API answers with an error, or one whose request fails over HTTP, is
+    refused and counted, never replaced by the next candidate; only a spent quota stops the
+    draw.
     """
     draw = draw_board(client.execute, store, point, ours, count, now)
     fetched = 0
@@ -134,7 +139,9 @@ def draw_references(
                 say=say,
                 now=now,
             )
-        except IngestError as error:
+        except RateLimitExceeded:
+            raise
+        except (IngestError, WclError, httpx.HTTPError) as error:
             refused.append(Refused(kill.report_code, kill.fight_id, str(error)))
             continue
         load_into(database, store, "others", kill.report_code)

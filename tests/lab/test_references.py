@@ -42,6 +42,23 @@ class RefusingReport(LabApi):
         return super().handler(request)
 
 
+class FailingReport(LabApi):
+    """The fixture, answering every request about one report code with `response`, as the
+    API does a report it cannot serve."""
+
+    def __init__(self, failing_code: str, response: httpx.Response) -> None:
+        super().__init__()
+        self.failing_code = failing_code
+        self.response = response
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/oauth/token":
+            variables = json.loads(request.content)["variables"]
+            if variables.get("code") == self.failing_code:
+                return self.response
+        return super().handler(request)
+
+
 def draw(
     api: LabApi,
     store: RawStore,
@@ -207,6 +224,53 @@ def test_a_kill_whose_report_cannot_be_read_is_refused_and_counted(tmp_path: Pat
         ]
     finally:
         con.close()
+
+
+def loaded_codes(database: Path) -> list[str]:
+    con = connect(database)
+    try:
+        return [
+            str(code)
+            for (code,) in con.execute(
+                "SELECT DISTINCT report_code FROM fights WHERE side = 'others' "
+                "ORDER BY report_code"
+            ).fetchall()
+        ]
+    finally:
+        con.close()
+
+
+def test_a_kill_whose_report_answers_a_graphql_error_is_refused_and_the_draw_goes_on(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = FailingReport(
+        "refkillD", httpx.Response(200, json={"errors": [{"message": "Report is broken"}]})
+    )
+
+    outcome = draw(api, store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
+    assert "Report is broken" in outcome.refused[0].reason
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+
+
+def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_on(
+    tmp_path: Path,
+) -> None:
+    """The client raises an HTTP 5xx as `httpx.HTTPStatusError`, neither retried nor wrapped."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = FailingReport("refkillD", httpx.Response(500))
+
+    outcome = draw(api, store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
+    assert "500" in outcome.refused[0].reason
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
 
 
 def test_a_draw_refused_for_quota_stops_rather_than_counting_a_refusal(tmp_path: Path) -> None:
