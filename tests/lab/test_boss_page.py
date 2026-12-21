@@ -675,6 +675,19 @@ def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
         "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
         "Premières morts : 5"
     )
+    # The counts the card prints: the legend's total of each kind across the columns, each
+    # column's bar note, and the count each part names to a reader who cannot see its width.
+    card = html[html.index('id="niveau-morts"'):]
+    legend = re.search(r'<p class="legend">(.*?)</p>', card, flags=re.S)
+    assert legend is not None
+    assert flat(legend.group(1)) == "scripté 0 one-shot 4 burst 32 usure 2 dérivé"
+    bars = card.split("<h3>Ce qui tue")[0]
+    assert re.findall(r'<small class="note">(\d+ morts?)</small>', bars) == [
+        "21 morts", "17 morts", "9 morts",
+    ]
+    assert re.findall(r'aria-label="([^"]+)"', card) == [
+        "burst, 21", "one-shot, 4", "burst, 11", "usure, 2", "one-shot, 2", "burst, 5", "usure, 2",
+    ]
     # The cells the reader sees: the rate's unit is pull for us, kill for each column of kills.
     cells = re.findall(
         r'data-tip="(tip-vk0-n\d)">(\d+) %<span class="mb"><span style="width:[\d.]+%"></span>'
