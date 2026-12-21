@@ -270,6 +270,13 @@ def test_on_a_narrow_screen_only_the_empty_right_hand_cells_are_hidden() -> None
     assert ".wl>.r:not(:empty){grid-column:2;white-space:normal}" in narrow
 
 
+def test_on_a_narrow_screen_a_lane_s_loss_text_sits_above_the_line_closing_its_own_pull() -> None:
+    narrow = narrow_rules()
+
+    assert ".wl.lane .ln{border-bottom:0}" in narrow
+    assert ".wl.lane{border-bottom:1px solid var(--line);padding-bottom:2px}" in narrow
+
+
 @pytest.mark.parametrize(
     ("name", "shared", "label"),
     [
