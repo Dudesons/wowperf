@@ -11,6 +11,10 @@ GUILD = "Кириллица"
 REALM = "Dalaran"
 """The realm every board row names. No table the pages read may hold it."""
 
+THEIR_REALM = "Kirin Tor"
+"""The realm of a reference report's players, distinct from ours: kept by `players` alone,
+which no page reads for another guild."""
+
 
 def board_row(
     code: str,

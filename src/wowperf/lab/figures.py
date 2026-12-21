@@ -61,6 +61,11 @@ def count_text(value: float) -> str:
     return f"{value:g}".replace(".", ",")
 
 
+def item_level_text(value: float) -> str:
+    """An item level to two decimals, with the French decimal comma: "335,45"."""
+    return f"{value:.2f}".replace(".", ",")
+
+
 def rate_text(count: int, pulls: int) -> str:
     """`count` per pull, to two decimals, with the French decimal comma: "0,41"."""
     return f"{count / pulls:.2f}".replace(".", ",")

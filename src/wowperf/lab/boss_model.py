@@ -6,16 +6,18 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import median
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
+from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    item_level_text,
     per_second_text,
     percent_text,
     rate_text,
@@ -145,11 +147,56 @@ class PlayerDamageFacts(Frozen):
     damage: int
 
 
+class LevelState(StrEnum):
+    """Whether the kills of other guilds can be read against our latest night, or why not
+    (design `2026-12-21-lab-references-design.md` section 6): no kill of the boss is loaded
+    at the difficulty, our night carries no item level to choose by, fewer than three kills
+    are comparable, or the comparison is drawn."""
+
+    NO_KILLS = "no_kills"
+    NO_ITEM_LEVEL = "no_item_level"
+    TOO_FEW = "too_few"
+    DRAWN = "drawn"
+
+
+class ChosenKill(Frozen):
+    """One kill of another guild our latest night is read against, as the choice lists it;
+    `fastest` where it is one of the fastest quarter."""
+
+    report_code: str
+    fight_id: int
+    kill_start_ms: int
+    duration_ms: int
+    item_level: float
+    fastest: bool
+
+
+class LevelRows(Frozen):
+    """The kills of other guilds our latest night is read against, and their rows; nothing
+    here names a guild, a server or a player. `report_code` and `item_level` are our night
+    and its point, `partition` the latest draw's. Below a drawn comparison the rows stay
+    empty."""
+
+    state: LevelState = LevelState.NO_KILLS
+    report_code: str | None = None
+    item_level: float | None = None
+    partition: int | None = None
+    kills: tuple[ChosenKill, ...] = ()
+    pulls: tuple[ReachFacts, ...] = ()
+    openings: tuple[OpeningFacts, ...] = ()
+    deaths: tuple[CountedDeathFacts, ...] = ()
+    adds: tuple[AddLifeFacts, ...] = ()
+    phase_time: tuple[PhaseTimeFacts, ...] = ()
+    targets: tuple[TargetDamageFacts, ...] = ()
+
+
 class BossRows(Frozen):
-    """Everything the page reads for one boss at one difficulty, our side only.
+    """Everything the page reads for one boss at one difficulty: our side, and the kills of
+    other guilds our latest night is read against.
 
     `reads_falls` is whether any of its pulls was read under a rule that reads falls. The
-    rows of part 3b default to none, so that a page built without them states no add.
+    rows of part 3b default to none, so that a page built without them states no add, and
+    `level` defaults to no kill loaded.
     """
 
     encounter_id: int
@@ -165,6 +212,7 @@ class BossRows(Frozen):
     phase_time: tuple[PhaseTimeFacts, ...] = ()
     targets: tuple[TargetDamageFacts, ...] = ()
     player_damage: tuple[PlayerDamageFacts, ...] = ()
+    level: LevelRows = LevelRows()
 
 
 # --- The nights and their heads
@@ -338,6 +386,34 @@ def _head(group: _NightPulls) -> NightHead:
         lost_at=spread([pull.reach_ms for pull, _ in lost], clock),
         best=None if best is None else best[1],
     )
+
+
+class _Keyed(Protocol):
+    """A row of one pull: the report and the fight it belongs to."""
+
+    @property
+    def report_code(self) -> str: ...
+
+    @property
+    def fight_id(self) -> int: ...
+
+
+def _within[R: _Keyed](rows: Iterable[R], keys: frozenset[tuple[str, int]]) -> list[R]:
+    """The rows of the pulls `keys` names."""
+    return [row for row in rows if (row.report_code, row.fight_id) in keys]
+
+
+class _Column(NamedTuple):
+    """A group of pulls a figure is counted over: a night's, or on the section of kills one
+    of its columns. `pulls` counts them, and `keys` names each by report code and fight id."""
+
+    pulls: int
+    keys: frozenset[tuple[str, int]]
+
+
+def _column(pulls: Iterable[ReachFacts]) -> _Column:
+    found = list(pulls)
+    return _Column(len(found), frozenset((pull.report_code, pull.fight_id) for pull in found))
 
 
 # --- The wall
@@ -729,22 +805,28 @@ class Killing(Frozen):
     killer_percent: int
 
 
+def _kind_parts(
+    deaths: Sequence[CountedDeathFacts], reads_falls: bool, tip_prefix: str
+) -> tuple[KindPart, ...]:
+    """Deaths as the parts of one bar of their kinds, each part its share."""
+    return tuple(
+        KindPart(
+            kind=count.kind, count=count.count,
+            percent=round(100 * count.count / len(deaths)),
+            tip_id=f"{tip_prefix}-{count.kind.value}",
+        )
+        for count in kind_counts((death.kind for death in deaths), reads_falls)
+        if count.count
+    )
+
+
 def _kind_bar(
     index: int, group: _NightPulls, deaths: Sequence[CountedDeathFacts], reads_falls: bool
 ) -> KindBar:
     """The night's counted deaths as one bar of their kinds, each part its share."""
-    counts = kind_counts((death.kind for death in deaths), reads_falls)
     return KindBar(
         night=group.night,
-        parts=tuple(
-            KindPart(
-                kind=count.kind, count=count.count,
-                percent=round(100 * count.count / len(deaths)),
-                tip_id=f"tip-b{index}-{count.kind.value}",
-            )
-            for count in counts
-            if count.count
-        ),
+        parts=_kind_parts(deaths, reads_falls, f"tip-b{index}"),
         deaths=len(deaths),
         per_pull=spread([pull.deaths_before_loss for pull in group.pulls], count_text),
     )
@@ -766,7 +848,8 @@ def _killer_key(death: CountedDeathFacts) -> _KillerKey:
 
 
 def _killer_name(parts: Sequence[Sequence[CountedDeathFacts]]) -> str | None:
-    """The ability's name as the latest night that names it gives it."""
+    """The ability's name as the last group that names it gives it: the latest night, or on the
+    section of kills the last column, the fastest, then the kills, then ours."""
     for part in reversed(parts):
         for death in part:
             if death.ability_name is not None:
@@ -795,15 +878,22 @@ def _killer_cell(
 
 
 def _killers(
-    groups: Sequence[_NightPulls], night_deaths: Sequence[Sequence[CountedDeathFacts]]
+    pulls: Sequence[int],
+    night_deaths: Sequence[Sequence[CountedDeathFacts]],
+    prefix: str = "k",
+    lead: int = -1,
 ) -> tuple[KillerLine, ...]:
-    """A row for each ability making at least `KILLER_PERCENT` of one night's counted
-    deaths, the latest night's largest first, then « autres » for the rest."""
+    """A row for each ability making at least `KILLER_PERCENT` of one group's counted
+    deaths, the largest in the group at `lead` first, then « autres » for the rest. A group is
+    a night, the latest leading, or on the section of kills a column, ours leading; `pulls`
+    counts each group's pulls. Of two abilities as large in the lead group, the one with more
+    deaths in all the groups first; the tiebreak sums every column's deaths, so on the section
+    the fastest, already among the kills, count twice."""
     totals = [len(deaths) for deaths in night_deaths]
     keyed: dict[_KillerKey, list[list[CountedDeathFacts]]] = {}
     for index, deaths in enumerate(night_deaths):
         for death in deaths:
-            keyed.setdefault(_killer_key(death), [[] for _ in groups])[index].append(death)
+            keyed.setdefault(_killer_key(death), [[] for _ in pulls])[index].append(death)
     kept = sorted(
         (
             key for key, parts in keyed.items()
@@ -813,7 +903,7 @@ def _killers(
             )
         ),
         key=lambda key: (
-            -len(keyed[key][-1]),
+            -len(keyed[key][lead]),
             -sum(len(part) for part in keyed[key]),
             _killer_name(keyed[key]) or "",
             key,
@@ -822,7 +912,7 @@ def _killers(
     rows = [(_killer_name(keyed[key]), key == FALL_KEY, False, keyed[key]) for key in kept]
     rest = [
         [death for key, parts in keyed.items() if key not in kept for death in parts[index]]
-        for index in range(len(groups))
+        for index in range(len(pulls))
     ]
     if any(rest):
         rows.append((None, False, True, rest))
@@ -841,11 +931,9 @@ def _killers(
             is_fall=is_fall,
             is_rest=is_rest,
             cells=tuple(
-                _killer_cell(
-                    part, total, len(group.pulls), largest or 1.0, f"tip-k{line}-n{index}"
-                )
-                for index, (group, part, total) in enumerate(
-                    zip(groups, parts, totals, strict=True)
+                _killer_cell(part, total, count, largest or 1.0, f"tip-{prefix}{line}-n{index}")
+                for index, (count, part, total) in enumerate(
+                    zip(pulls, parts, totals, strict=True)
                 )
             ),
         )
@@ -866,7 +954,7 @@ def _killing(
             _kind_bar(index, group, found, reads_falls)
             for index, (group, found) in enumerate(zip(groups, night_deaths, strict=True))
         ),
-        killers=_killers(groups, night_deaths),
+        killers=_killers([len(group.pulls) for group in groups], night_deaths),
         killer_percent=KILLER_PERCENT,
     )
 
@@ -1102,7 +1190,7 @@ def _before_loss(life: AddLifeFacts) -> bool:
 
 def _wave_cell(night_pulls: int, lives: Sequence[AddLifeFacts], tip_id: str) -> WaveCell:
     arrived = [life for life in lives if _before_loss(life)]
-    per_pull = Counter(life.fight_id for life in arrived)
+    per_pull = Counter((life.report_code, life.fight_id) for life in arrived)
     killed = [life for life in arrived if life.state_at_loss is AddState.KILLED]
     return WaveCell(
         pulls=len(per_pull),
@@ -1120,23 +1208,21 @@ def _wave_cell(night_pulls: int, lives: Sequence[AddLifeFacts], tip_id: str) -> 
 
 
 def _waves(
-    groups: Sequence[_NightPulls], own: Sequence[AddLifeFacts], type_index: int
+    columns: Sequence[_Column], own: Sequence[AddLifeFacts], type_index: int, prefix: str = "w"
 ) -> tuple[WaveLine, ...]:
-    """Every wave in which some add of the type arrived before its pull's loss."""
+    """Every wave in which some add of the type arrived before its pull's loss, with a cell
+    for each group of pulls: a night, or on the section of kills a column."""
     numbers = sorted({life.wave for life in own if _before_loss(life)})
     return tuple(
         WaveLine(
             wave=wave,
             cells=tuple(
                 _wave_cell(
-                    len(group.pulls),
-                    [
-                        life for life in own
-                        if life.wave == wave and life.report_code == group.night.report_code
-                    ],
-                    f"tip-w{type_index}-{wave}-n{night_index}",
+                    column.pulls,
+                    [life for life in _within(own, column.keys) if life.wave == wave],
+                    f"tip-{prefix}{type_index}-{wave}-n{index}",
                 )
-                for night_index, group in enumerate(groups)
+                for index, column in enumerate(columns)
             ),
         )
         for wave in numbers
@@ -1221,6 +1307,7 @@ def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms:
         key=lambda game_id: (-arrived[game_id], names.get(game_id) or "", game_id),
     )
     shared = _shared([names.get(game_id) for game_id in shown])
+    columns = [_column(group.pulls) for group in groups]
     return Adds(
         types=tuple(
             AddType(
@@ -1229,7 +1316,7 @@ def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms:
                 shares_name=shared[type_index],
                 arrived=arrived[game_id],
                 after_loss=len(by_type[game_id]) - arrived[game_id],
-                waves=_waves(groups, by_type[game_id], type_index),
+                waves=_waves(columns, by_type[game_id], type_index),
                 lanes=tuple(
                     _lane(night_index, pull, mark, by_type[game_id], type_index, axis_ms)
                     for night_index, group in enumerate(groups)
@@ -1308,14 +1395,13 @@ class Damage(Frozen):
 
 
 def _damage_phases(
-    groups: Sequence[_NightPulls], spent: Sequence[PhaseTimeFacts]
+    nights: Sequence[Night], spent: Sequence[PhaseTimeFacts]
 ) -> tuple[PhaseTag, ...]:
     """Every phase some pull spent the floor or more in, by id with « sans phase » last,
     named as the latest night that names it does."""
     kept = [row for row in spent if row.spent_ms >= PHASE_FLOOR_MS]
     names = _latest_names(
-        ((row.report_code, row.phase_id, row.phase_name) for row in kept),
-        [group.night for group in groups],
+        ((row.report_code, row.phase_id, row.phase_name) for row in kept), nights
     )
     return tuple(
         sorted(
@@ -1328,19 +1414,39 @@ def _damage_phases(
     )
 
 
+def _rate(
+    timed: Sequence[PhaseTimeFacts],
+    dealt: dict[tuple[str, int, int | None, int], int],
+    game_id: int,
+) -> Spread | None:
+    """Damage per second on one target in one phase, over the pulls whose rows of that
+    phase `timed` holds, each spent the floor or more in it; a pull that dealt the target
+    nothing counts 0."""
+    return spread(
+        [
+            1000 * dealt.get((row.report_code, row.fight_id, row.phase_id, game_id), 0)
+            / row.spent_ms
+            for row in timed
+        ],
+        per_second_text,
+    )
+
+
 def _raid(
-    groups: Sequence[_NightPulls],
+    columns: Sequence[_Column],
     phases: Sequence[PhaseTag],
     spent: Sequence[PhaseTimeFacts],
     targets: Sequence[TargetDamageFacts],
     names: dict[int | None, str],
     add_types: frozenset[int],
+    prefix: str = "d",
 ) -> tuple[PhaseTargets, ...]:
-    """Per phase, each target we hit in it: the parts of the boss first, every target that
-    is no add type the judge found, then by the damage it took over every night, then by
-    name. A target whose type is not among `add_types` is a part of the boss: a `Boss`
-    actor, an NPC bearing a boss's name, or an NPC the add rule dropped for a non-positive
-    id or game id."""
+    """Per phase, each target hit in it: the parts of the boss first, every target that
+    is no add type the judge found, then by the damage it took over every row given, then by
+    name, with a cell for each group of pulls: a night, or on the section of kills a column.
+    A target whose type is not among `add_types` is a part of the boss: a `Boss` actor, an
+    NPC bearing a boss's name, or an NPC the add rule dropped for a non-positive id or game
+    id."""
     dealt = {(t.report_code, t.fight_id, t.phase_id, t.game_id): t.damage for t in targets}
     shown = {phase.phase_id for phase in phases}
     listed = sorted({target.game_id for target in targets if target.phase_id in shown})
@@ -1364,20 +1470,14 @@ def _raid(
         lines = []
         for target_index, game_id in enumerate(order):
             cells = []
-            for night_index, group in enumerate(groups):
-                rates = [
-                    1000 * dealt.get((row.report_code, row.fight_id, phase.phase_id, game_id), 0)
-                    / row.spent_ms
-                    for row in timed
-                    if row.report_code == group.night.report_code
-                ]
-                rate = spread(rates, per_second_text)
+            for index, column in enumerate(columns):
+                rate = _rate(_within(timed, column.keys), dealt, game_id)
                 cells.append(
                     TargetCell(
                         rate=rate,
                         tip_id=(
                             None if rate is None
-                            else f"tip-d{phase_index}-{target_index}-n{night_index}"
+                            else f"tip-{prefix}{phase_index}-{target_index}-n{index}"
                         ),
                     )
                 )
@@ -1461,16 +1561,416 @@ def _damage(
 ) -> Damage:
     """The damage section. `add_types` are the game ids of the page's add lives: the
     targets the judge found to be adds, the rule of `adds.add_types` read once, at load."""
-    phases = _damage_phases(groups, spent)
-    names = _latest_names(
-        ((t.report_code, t.game_id, t.name) for t in targets), [group.night for group in groups]
-    )
+    nights = [group.night for group in groups]
+    phases = _damage_phases(nights, spent)
+    names = _latest_names(((t.report_code, t.game_id, t.name) for t in targets), nights)
     return Damage(
         phases=phases,
-        raid=_raid(groups, phases, spent, targets, names, add_types),
+        raid=_raid(
+            [_column(group.pulls) for group in groups], phases, spent, targets, names, add_types
+        ),
         # With no phase to head its columns, a table of shares would have none.
         shares=_shares(groups, phases, players, damage, names, add_types) if phases else (),
         floor=seconds_text(PHASE_FLOOR_MS),
+    )
+
+
+# --- Face aux kills de notre niveau
+
+
+class ColumnTone(StrEnum):
+    """A column's colour: our latest night's, the kills', or the fastest quarter's, paler."""
+
+    LATEST = "latest"
+    KILLS = "kills"
+    FASTEST = "fastest"
+
+
+class LevelColumn(Frozen):
+    """One column of the section: our latest night, named by `night`, or a group of kills;
+    `pulls` counts its pulls, or its kills."""
+
+    tone: ColumnTone
+    night: Night | None
+    pulls: int
+
+
+class LevelHead(Frozen):
+    """What the section reads: how many kills, and how many of them are the fastest; the
+    item levels they span against ours; the days they were killed on; the partition of the
+    board they were drawn from."""
+
+    kills: int
+    fastest: int
+    low: str
+    high: str
+    ours: str
+    first: str
+    last: str
+    partition: int
+
+
+class SpreadCell(Frozen):
+    """One column's figure: a median and its range, or None where the column has none, and
+    the tooltip that states them."""
+
+    spread: Spread | None
+    tip_id: str | None
+
+
+class OurTempo(Frozen):
+    """One phase on our latest night. `reached` pulls opened it by their loss, or by their
+    end, `percent` of the night's; `opening` is when, over them; `lost` is when the pulls
+    lost in it were lost. On « sans phase », which no pull opens, `reached` is None."""
+
+    opening: Spread | None
+    reached: int | None
+    percent: int | None
+    lost: Spread | None
+    tip_id: str
+
+
+class KillTempo(Frozen):
+    """One phase over a group of kills: when it opened, and the time spent in it."""
+
+    opening: Spread | None
+    spent: Spread | None
+    tip_id: str | None
+
+
+class TempoLine(Frozen):
+    phase: PhaseTag
+    ours: OurTempo
+    kills: tuple[KillTempo, ...]
+
+
+class LevelKindBar(Frozen):
+    """One column's deaths by kind: before the loss for us, over the whole kill for the
+    kills."""
+
+    column: LevelColumn
+    parts: tuple[KindPart, ...]
+    deaths: int
+
+
+class LevelDeaths(Frozen):
+    per_pull: tuple[SpreadCell, ...]
+    legend: tuple[KindCount, ...]
+    bars: tuple[LevelKindBar, ...]
+    killers: tuple[KillerLine, ...]
+    killer_percent: int
+
+
+class LevelAddType(Frozen):
+    """One type of « Les adds », as the page names it, its waves aligned by number across the
+    section's columns."""
+
+    game_id: int
+    name: str | None
+    shares_name: bool
+    waves: tuple[WaveLine, ...]
+
+
+class AddName(Frozen):
+    """A type only the kills met: named below the table, not tabled."""
+
+    game_id: int
+    name: str | None
+    shares_name: bool
+
+
+class Level(Frozen):
+    """The section « Face aux kills de notre niveau » (design
+    `2026-12-21-lab-references-design.md` section 7). Below a drawn comparison only `state`
+    and `kills` speak: they say why there is none."""
+
+    state: LevelState
+    kills: int
+    min_kills: int
+    max_kills: int
+    head: LevelHead | None = None
+    columns: tuple[LevelColumn, ...] = ()
+    tempo: tuple[TempoLine, ...] = ()
+    durations: tuple[SpreadCell, ...] = ()
+    adds: tuple[LevelAddType, ...] = ()
+    kill_only: tuple[AddName, ...] = ()
+    damage: tuple[PhaseTargets, ...] = ()
+    deaths: LevelDeaths | None = None
+
+
+def _day(ms: int) -> str:
+    """A kill's day, read in UTC as a night's is, with its year: the kills span months."""
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%d/%m/%Y")
+
+
+def _level_head(kills: Sequence[ChosenKill], item_level: float, partition: int) -> LevelHead:
+    levels = [kill.item_level for kill in kills]
+    starts = [kill.kill_start_ms for kill in kills]
+    return LevelHead(
+        kills=len(kills),
+        fastest=sum(1 for kill in kills if kill.fastest),
+        low=item_level_text(min(levels)),
+        high=item_level_text(max(levels)),
+        ours=item_level_text(item_level),
+        first=_day(min(starts)),
+        last=_day(max(starts)),
+        partition=partition,
+    )
+
+
+def _level_columns(
+    pulls: Sequence[ReachFacts], latest: Night, kills: Sequence[ChosenKill]
+) -> list[tuple[LevelColumn, _Column]]:
+    """Our latest night, every pull of it as « Ce qui tue » and « Les adds » count them; the
+    kills nearest our item level; and the fastest quarter of them. The night is the one the
+    reader took our point from: the latest by its report's start, then its code."""
+    ours = _column(pull for pull in pulls if pull.report_code == latest.report_code)
+    nearest = _Column(len(kills), frozenset((k.report_code, k.fight_id) for k in kills))
+    quick = [kill for kill in kills if kill.fastest]
+    fastest = _Column(len(quick), frozenset((k.report_code, k.fight_id) for k in quick))
+    return [
+        (LevelColumn(tone=ColumnTone.LATEST, night=latest, pulls=ours.pulls), ours),
+        (LevelColumn(tone=ColumnTone.KILLS, night=None, pulls=nearest.pulls), nearest),
+        (LevelColumn(tone=ColumnTone.FASTEST, night=None, pulls=fastest.pulls), fastest),
+    ]
+
+
+def _union(columns: Sequence[tuple[LevelColumn, _Column]]) -> frozenset[tuple[str, int]]:
+    """Every pull of the section: ours and the kills; the fastest are among the kills."""
+    return frozenset(key for _, column in columns for key in column.keys)
+
+
+def _our_tempo(
+    index: int, phase: PhaseTag, pulls: Sequence[ReachFacts], openings: Sequence[OpeningFacts]
+) -> OurTempo:
+    reach = {(pull.report_code, pull.fight_id): pull.reach_ms for pull in pulls}
+    opened = [
+        opening.opened_at_ms
+        for opening in _within(openings, frozenset(reach))
+        if opening.phase_id == phase.phase_id
+        and opening.opened_at_ms <= reach[(opening.report_code, opening.fight_id)]
+    ]
+    lost = [
+        pull.reach_ms
+        for pull in pulls
+        if pull.outcome is Outcome.LOST and pull.phase_id == phase.phase_id
+    ]
+    reached = None if phase.phase_id is None else len(opened)
+    return OurTempo(
+        opening=spread(opened, clock),
+        reached=reached,
+        percent=None if reached is None else share(reached, len(pulls)),
+        lost=spread(lost, clock),
+        tip_id=f"tip-vt{index}-n0",
+    )
+
+
+def _kill_tempo(
+    index: int,
+    column_index: int,
+    phase: PhaseTag,
+    column: _Column,
+    openings: Sequence[OpeningFacts],
+    spent: Sequence[PhaseTimeFacts],
+) -> KillTempo:
+    opening = spread(
+        [o.opened_at_ms for o in _within(openings, column.keys) if o.phase_id == phase.phase_id],
+        clock,
+    )
+    time = spread(
+        [s.spent_ms for s in _within(spent, column.keys) if s.phase_id == phase.phase_id], clock
+    )
+    return KillTempo(
+        opening=opening,
+        spent=time,
+        tip_id=None if opening is None and time is None else f"tip-vt{index}-n{column_index}",
+    )
+
+
+def _tempo(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    openings: Sequence[OpeningFacts],
+    spent: Sequence[PhaseTimeFacts],
+    nights: Sequence[Night],
+) -> tuple[TempoLine, ...]:
+    """A line for each phase some column opened, or some pull of ours was lost in: by id,
+    with « sans phase » last, named as our latest night names it, else as the kills do."""
+    (_, ours), *kills = columns
+    our_pulls = _within(pulls, ours.keys)
+    seen = _within(openings, _union(columns))
+    lost = [pull for pull in our_pulls if pull.outcome is Outcome.LOST]
+    named: list[tuple[str, int | None, str | None]] = [
+        *((o.report_code, o.phase_id, o.name) for o in seen),
+        *((p.report_code, p.phase_id, p.phase_name) for p in lost),
+    ]
+    names = _latest_names(named, nights)
+    ids: set[int | None] = {*(o.phase_id for o in seen), *(p.phase_id for p in lost)}
+    phases = sorted(
+        (PhaseTag(phase_id=phase_id, name=names.get(phase_id)) for phase_id in ids),
+        key=_phase_key,
+    )
+    return tuple(
+        TempoLine(
+            phase=phase,
+            ours=_our_tempo(index, phase, our_pulls, openings),
+            kills=tuple(
+                _kill_tempo(index, column_index, phase, column, openings, spent)
+                for column_index, (_, column) in enumerate(kills, start=1)
+            ),
+        )
+        for index, phase in enumerate(phases)
+    )
+
+
+def _durations(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    kills: Sequence[ChosenKill],
+) -> tuple[SpreadCell, ...]:
+    """How long a kill took: ours, where the night holds one, then each group of kills'."""
+    (_, ours), *groups = columns
+    lengths = {(kill.report_code, kill.fight_id): kill.duration_ms for kill in kills}
+    cells = [
+        spread(
+            [pull.reach_ms for pull in _within(pulls, ours.keys) if pull.outcome is Outcome.KILL],
+            clock,
+        ),
+        *(spread([lengths[key] for key in column.keys], clock) for _, column in groups),
+    ]
+    return tuple(
+        SpreadCell(spread=cell, tip_id=None if cell is None else f"tip-vu-n{index}")
+        for index, cell in enumerate(cells)
+    )
+
+
+def _level_adds(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    types: Sequence[AddType],
+    lives: Sequence[AddLifeFacts],
+) -> tuple[tuple[LevelAddType, ...], tuple[AddName, ...]]:
+    """The types of « Les adds » some pull of the section met before its loss or its end, in
+    the page's order and named as it names them; then the types only the kills met, the most
+    arrivals first."""
+    by_type: dict[int, list[AddLifeFacts]] = {}
+    for life in _within(lives, _union(columns)):
+        if _before_loss(life):
+            by_type.setdefault(life.game_id, []).append(life)
+    groups = [column for _, column in columns]
+    met = [kind for kind in types if kind.game_id in by_type]
+    tabled = tuple(
+        LevelAddType(
+            game_id=kind.game_id,
+            name=kind.name,
+            shares_name=kind.shares_name,
+            waves=_waves(groups, by_type[kind.game_id], type_index, "vw"),
+        )
+        for type_index, kind in enumerate(met)
+    )
+    page = {kind.game_id for kind in types}
+    names = _latest_names(((life.report_code, life.game_id, life.name) for life in lives), [])
+    others = sorted(
+        (game_id for game_id in by_type if game_id not in page),
+        key=lambda game_id: (-len(by_type[game_id]), names.get(game_id) or "", game_id),
+    )
+    shared = _shared(
+        [*(kind.name for kind in types), *(names.get(game_id) for game_id in others)]
+    )[len(types):]
+    return tabled, tuple(
+        AddName(game_id=game_id, name=names.get(game_id), shares_name=shares)
+        for game_id, shares in zip(others, shared, strict=True)
+    )
+
+
+def _level_damage(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    nights: Sequence[Night],
+    spent: Sequence[PhaseTimeFacts],
+    targets: Sequence[TargetDamageFacts],
+    add_types: frozenset[int],
+) -> tuple[PhaseTargets, ...]:
+    """Damage per second on each target, phase by phase, by part 3b's rules, over the pulls of
+    the section: the phases some column spent the floor in, the parts of the boss first."""
+    keys = _union(columns)
+    timed = _within(spent, keys)
+    hit = _within(targets, keys)
+    names = _latest_names(((t.report_code, t.game_id, t.name) for t in hit), nights)
+    return _raid(
+        [column for _, column in columns], _damage_phases(nights, timed), timed, hit, names,
+        add_types, "vd",
+    )
+
+
+def _level_deaths(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    deaths: Sequence[CountedDeathFacts],
+    reads_falls: bool,
+) -> LevelDeaths:
+    """Each column's deaths: per pull, by kind, and by killing ability, our night leading."""
+    found = [_within(deaths, column.keys) for _, column in columns]
+    per_pull = [
+        spread([pull.deaths_before_loss for pull in _within(pulls, column.keys)], count_text)
+        for _, column in columns
+    ]
+    return LevelDeaths(
+        per_pull=tuple(
+            SpreadCell(spread=cell, tip_id=None if cell is None else f"tip-vm-n{index}")
+            for index, cell in enumerate(per_pull)
+        ),
+        legend=kind_counts(
+            (death.kind for death in _within(deaths, _union(columns))), reads_falls
+        ),
+        bars=tuple(
+            LevelKindBar(
+                column=column, parts=_kind_parts(own, reads_falls, f"tip-vb{index}"),
+                deaths=len(own),
+            )
+            for index, ((column, _), own) in enumerate(zip(columns, found, strict=True))
+        ),
+        killers=_killers([column.pulls for _, column in columns], found, "vk", 0),
+        killer_percent=KILLER_PERCENT,
+    )
+
+
+def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) -> Level:
+    level = rows.level
+    if level.state is not LevelState.DRAWN:
+        return Level(
+            state=level.state, kills=len(level.kills), min_kills=MIN_KILLS,
+            max_kills=DEFAULT_COUNT,
+        )
+    ours = next((night for night in nights if night.report_code == level.report_code), None)
+    if ours is None or level.item_level is None or level.partition is None:
+        raise ValueError(
+            "A drawn comparison needs our night on the page, its item level and the draw's "
+            "partition"
+        )
+    columns = _level_columns(rows.pulls, ours, level.kills)
+    pulls = (*rows.pulls, *level.pulls)
+    lives = (*rows.adds, *level.adds)
+    adds, kill_only = _level_adds(columns, types, lives)
+    return Level(
+        state=level.state,
+        kills=len(level.kills),
+        min_kills=MIN_KILLS,
+        max_kills=DEFAULT_COUNT,
+        head=_level_head(level.kills, level.item_level, level.partition),
+        columns=tuple(column for column, _ in columns),
+        tempo=_tempo(
+            columns, pulls, (*rows.openings, *level.openings),
+            (*rows.phase_time, *level.phase_time), nights,
+        ),
+        durations=_durations(columns, pulls, level.kills),
+        adds=adds,
+        kill_only=kill_only,
+        damage=_level_damage(
+            columns, nights, (*rows.phase_time, *level.phase_time),
+            (*rows.targets, *level.targets), frozenset(life.game_id for life in lives),
+        ),
+        deaths=_level_deaths(
+            columns, pulls, (*rows.deaths, *level.deaths), rows.reads_falls
+        ),
     )
 
 
@@ -1492,12 +1992,14 @@ class BossPage(Frozen):
     reads_falls: bool
     adds: Adds
     damage: Damage
+    level: Level
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
     nights = _nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
     axis_ms = _axis_ms(groups)
+    adds = _adds(groups, rows.adds, axis_ms)
     return BossPage(
         encounter_id=rows.encounter_id,
         boss=rows.boss,
@@ -1511,9 +2013,10 @@ def build_boss_page(rows: BossRows) -> BossPage:
         killing=_killing(groups, rows.deaths, rows.reads_falls),
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
-        adds=_adds(groups, rows.adds, axis_ms),
+        adds=adds,
         damage=_damage(
             groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
             frozenset(life.game_id for life in rows.adds),
         ),
+        level=_level(rows, nights, adds.types),
     )

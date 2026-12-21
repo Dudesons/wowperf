@@ -13,13 +13,9 @@ from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.comparable import OurPoint
+from wowperf.lab.level import read_choice
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.references import (
-    ReferencesOutcome,
-    draw_references,
-    our_point_in,
-    read_choice,
-)
+from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
 
 WHEN = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)

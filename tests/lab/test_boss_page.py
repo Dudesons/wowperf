@@ -19,10 +19,21 @@ from tests.lab.test_boss_model import (
     opening,
     players_rows,
     pull,
+    spent,
+)
+from tests.lab.test_level_model import (
+    KILLS,
+    drawn,
+    kill_damage,
+    kill_deaths,
+    kill_lives,
+    kill_openings,
+    kill_pulls,
+    kill_time,
 )
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import BossChoice, read_boss
-from wowperf.lab.boss_model import BossRows, build_boss_page
+from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.reach import Outcome
@@ -107,8 +118,24 @@ def single_guild_html() -> str:
     return render_boss_page(build_boss_page(rows))
 
 
+def level_rows() -> BossRows:
+    """`rich_rows`, its 17th read against five kills of other guilds, every table filled."""
+    return rich_rows().model_copy(update={
+        # The 17th's kill spent five seconds in the intermission, under the damage floor.
+        "phase_time": (*SPENT, spent("b17", 5, 3, 5_000)),
+        "level": drawn(
+            pulls=kill_pulls(), openings=kill_openings(), deaths=kill_deaths(),
+            adds=kill_lives(), phase_time=kill_time(), targets=kill_damage(),
+        ),
+    })
+
+
+def level_html() -> str:
+    return render_boss_page(build_boss_page(level_rows()))
+
+
 def every_page() -> list[str]:
-    return [page_html(), empty_html(), single_guild_html()]
+    return [page_html(), empty_html(), single_guild_html(), level_html()]
 
 
 def test_the_page_keeps_every_rule_the_core_s_reports_keep() -> None:
@@ -241,7 +268,8 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "un add que le journal ne montre qu'à sa mort n'est pas compté" in text
     assert "Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus." in text
     assert "le surplus du coup fatal compris" in text
-    assert "Les autres guildes, et où chacun se tenait." in text
+    assert "Où chacun se tenait." in text
+    assert "Les autres guildes, et" not in text
     assert "partie suivante" not in text
 
 
@@ -292,9 +320,12 @@ def test_no_wall_row_ends_in_an_unclassed_empty_cell() -> None:
 
 
 def test_the_sections_run_in_the_design_s_order() -> None:
-    sections = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page_html())
+    for html in (page_html(), level_html()):
+        sections = re.findall(r'<section class="band[^"]*" id="([^"]+)"', html)
 
-    assert sections == ["soirees", "mur", "tueurs", "joueurs", "adds", "degats", "methode"]
+        assert sections == [
+            "soirees", "mur", "tueurs", "joueurs", "adds", "degats", "niveau", "methode",
+        ]
 
 
 def flat(html: str) -> str:
@@ -435,3 +466,378 @@ def test_a_damage_cell_with_no_rate_is_a_dash_and_carries_no_tooltip() -> None:
     ) in html
     assert "tip-d1-0-n1" not in html
     assert "tip-d1-1-n1" not in html
+
+
+def section(html: str) -> str:
+    """The section « Face aux kills de notre niveau », as drawn."""
+    found = re.search(r'<section class="band alt" id="niveau">(.*?)</section>', html, flags=re.S)
+    assert found is not None
+    return found.group(1)
+
+
+def test_with_no_kill_loaded_the_section_names_the_command_that_draws_them() -> None:
+    text = flat(section(page_html()))
+
+    assert "Face aux kills de notre niveau" in text
+    assert "Aucun kill d'une autre guilde n'est chargé pour ce boss à cette difficulté" in text
+    assert "wowperf lab references 3492 --difficulty 5" in text
+    assert "<table>" not in section(page_html())
+
+
+def test_without_our_item_level_or_below_three_kills_the_section_says_why() -> None:
+    def text(level: LevelRows) -> str:
+        rows = rich_rows().model_copy(update={"level": level})
+        return flat(section(render_boss_page(build_boss_page(rows))))
+
+    assert "Notre dernière soirée ne porte aucun niveau d'objet" in text(
+        LevelRows(state=LevelState.NO_ITEM_LEVEL)
+    )
+    few = text(LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:2]))
+    assert "2 kills d'autres guildes comparables à notre dernière soirée" in few
+    assert "en dessous de 3 kills, aucune comparaison n'est tirée" in few
+    one = text(LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:1]))
+    assert "1 kill d'autres guildes comparable à notre dernière soirée" in one
+
+
+def test_the_too_few_section_reads_its_minimum_from_the_model_not_from_the_template() -> None:
+    page = build_boss_page(
+        rich_rows().model_copy(update={
+            "level": LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:2]),
+        })
+    )
+    raised = page.model_copy(update={"level": page.level.model_copy(update={"min_kills": 5})})
+
+    text = flat(section(render_boss_page(raised)))
+
+    assert "en dessous de 5 kills, aucune comparaison n'est tirée" in text
+    assert "en dessous de 3 kills" not in text
+
+
+def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_partition() -> None:
+    text = flat(section(level_html()))
+
+    assert "5 kills d'autres guildes mesuré , les plus proches de notre niveau d'objet" in text
+    assert "de 335,35 à 335,55, pour nos 335,45 dérivé" in text
+    assert "Tués du 01/12/2026 au 15/12/2026 mesuré" in text
+    assert "dans la partition 2 du classement de Warcraft Logs mesuré" in text
+    assert "le quart le plus rapide de ces kills, 2 dérivé" in text
+    assert "Aucune guilde, aucun serveur, aucun joueur n'est nommé." in text
+
+
+def test_the_section_s_columns_are_named_with_their_colours() -> None:
+    html = section(level_html())
+
+    for tone, name in (
+        ("latest", "Nous, 17/12"), ("kills", "Kills proches"), ("fastest", "Les plus rapides"),
+    ):
+        assert f'<span class="nl nt-{tone}"><i class="sw"></i>{name}</span>' in html
+    # The note ties each colour to its column, true in the light and the dark theme alike.
+    assert (
+        "Notre dernière soirée en magenta, chacun de ses pulls compté ; les kills proches en "
+        "bleu, en médiane et sa plage ; les plus rapides en bleu atténué."
+    ) in flat(html)
+
+
+def test_no_kill_s_report_is_named_or_linked() -> None:
+    html = level_html()
+
+    for kill in KILLS:
+        assert kill.report_code not in html
+
+
+def test_the_tempo_reads_each_phase_for_us_and_for_the_kills() -> None:
+    html = level_html()
+
+    # Stage Two: two of the 17th's three pulls opened it by their loss, pull 4 lost in it.
+    assert (
+        "<tr><td>Stage Two</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vt1-n0">2:57</td>'
+        '<td class="num" data-tip="tip-vt1-n0">2 (67 %)</td>'
+        '<td class="num" data-tip="tip-vt1-n0">3:30</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vt1-n1">2:54</td>'
+        '<td class="num" data-tip="tip-vt1-n1">2:25</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vt1-n2">2:53</td>'
+        '<td class="num fa" data-tip="tip-vt1-n2">2:25</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vt1-n0") == (
+        "Stage Two · Nous, 17/12 Atteinte par 2 pulls sur 3 (67 %) "
+        "Ouverture : médiane 2:57, de 2:54 à 3:00, sur 2 pulls "
+        "Perdus dans la phase : 1, à 3:30"
+    )
+    assert tip_text(html, "tip-vt1-n1") == (
+        "Stage Two · Kills proches Ouverture : médiane 2:54, de 2:52 à 2:55, sur 5 kills "
+        "Temps passé : médiane 2:25, de 2:24 à 2:26, sur 5 kills"
+    )
+
+
+def test_a_phase_only_we_reached_is_empty_for_the_kills_and_kill_length_ends_the_table() -> None:
+    html = level_html()
+
+    # Pull 7 was lost in a phase the boss's list ignores, opened 20 seconds before.
+    assert (
+        "<tr><td>phase inconnue</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vt3-n0">4:20</td>'
+        '<td class="num" data-tip="tip-vt3-n0">1 (33 %)</td>'
+        '<td class="num" data-tip="tip-vt3-n0">4:40</td>'
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+        "</tr>"
+    ) in html
+    assert (
+        "<tr><td>Durée d'un kill</td>"
+        '<td class="num" colspan="3" tabindex="0" data-tip="tip-vu-n0">5:00</td>'
+        '<td class="num" colspan="2" tabindex="0" data-tip="tip-vu-n1">9:50</td>'
+        '<td class="num fa" colspan="2" tabindex="0" data-tip="tip-vu-n2">9:00</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vu-n0") == "Durée d'un kill · Nous, 17/12 5:00, sur 1 kill"
+    assert tip_text(html, "tip-vu-n2") == (
+        "Durée d'un kill · Les plus rapides médiane 9:00, de 8:40 à 9:20, sur 2 kills"
+    )
+
+
+def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
+    html = level_html()
+    text = flat(section(html))
+
+    assert "Blightscale Rawling, vague par vague" in text
+    assert "Blightscale Wretch, vague par vague" in text
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vw0-1-n1">2</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">100 %</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">0:41</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">0:14</td>'
+    ) in html
+    assert tip_text(html, "tip-vw0-1-n1") == (
+        "Blightscale Rawling · vague 1 · Kills proches Arrivée sur 5 kills sur 5 ; par kill : "
+        "médiane 2, de 2 à 3 11 arrivés avant la fin, dont 100 % tués avant elle "
+        "Arrivée : médiane 0:41, de 0:40 à 0:42 Vie des tués : médiane 0:14, de 0:10 à 0:18"
+    )
+    assert tip_text(html, "tip-vw0-1-n0") == (
+        "Blightscale Rawling · vague 1 · Nous, 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
+        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 Vie des tués : 0:11"
+    )
+
+
+def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
+    html = level_html()
+
+    assert (
+        "<tr><td>3</td>"
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vw0-3-n1">1</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">0 %</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">5:00</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
+    ) in html
+    assert "Seuls les kills rencontrent aussi : Venom Egg." in flat(section(html))
+
+
+def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() -> None:
+    html = level_html()
+    text = flat(section(html))
+    stage_one = text[text.index("Le raid en Stage One"):text.index("Le raid en Stage Two")]
+
+    assert stage_one.index("Ula'tek (boss)") < stage_one.index("Blightscale Rawling")
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vd0-0-n0">200,0 k</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd0-0-n1">250,0 k</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vd0-0-n2">300,0 k</td>'
+    ) in html
+    assert tip_text(html, "tip-vd0-0-n1") == (
+        "Ula'tek · Stage One · Kills proches médiane 250,0 k, de 250,0 k à 300,0 k par seconde, "
+        "sur 5 kills d'au moins 10 secondes dans la phase"
+    )
+    # Our one pull in the intermission spent five seconds there, under the floor of ten.
+    assert (
+        "<tr><td>Venom Heart <small class=\"note\">(boss)</small></td>"
+        '<td class="num">—</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd2-0-n1">100,0 k</td>'
+    ) in html
+
+
+def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
+    html = level_html()
+
+    assert (
+        "<tr><td>Morts par pull</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vm-n0">4</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vm-n1">3</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vm-n2">4,5</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vm-n1") == (
+        "Morts par pull · Kills proches médiane 3, de 1 à 6, sur 5 kills"
+    )
+    assert tip_text(html, "tip-vb1-burst") == (
+        "Kills proches burst : 11 morts, 65 % des morts de la colonne"
+    )
+    # The 17th's deaths to Venom Bolt: 18 of its 21, over 3 pulls; the kills' 11 of 17.
+    assert tip_text(html, "tip-vk0-n0") == (
+        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull burst 18 "
+        "Premières morts : 2 Combats : 4, 7"
+    )
+    assert tip_text(html, "tip-vk0-n1") == (
+        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
+        "Premières morts : 5"
+    )
+    # The counts the card prints: the legend's total of each kind across the columns, each
+    # column's bar note, and the count each part names to a reader who cannot see its width.
+    card = html[html.index('id="niveau-morts"'):]
+    legend = re.search(r'<p class="legend">(.*?)</p>', card, flags=re.S)
+    assert legend is not None
+    assert flat(legend.group(1)) == "scripté 0 one-shot 4 burst 32 usure 2 dérivé"
+    bars = card.split("<h3>Ce qui tue")[0]
+    assert re.findall(r'<small class="note">(\d+ morts?)</small>', bars) == [
+        "21 morts", "17 morts", "9 morts",
+    ]
+    assert re.findall(r'aria-label="([^"]+)"', card) == [
+        "burst, 21", "one-shot, 4", "burst, 11", "usure, 2", "one-shot, 2", "burst, 5", "usure, 2",
+    ]
+    # The cells the reader sees: the rate's unit is pull for us, kill for each column of kills.
+    cells = re.findall(
+        r'data-tip="(tip-vk0-n\d)">(\d+) %<span class="mb"><span style="width:[\d.]+%"></span>'
+        r'</span><small class="note">([^<]+)</small>',
+        section(html),
+    )
+    assert cells == [
+        ("tip-vk0-n0", "86", "6,00 par pull"),
+        ("tip-vk0-n1", "65", "2,20 par kill"),
+        ("tip-vk0-n2", "56", "2,50 par kill"),
+    ]
+
+
+def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None:
+    html = section(level_html())
+    table = html[html.index("<h3>Ce qui tue</h3>"):]
+
+    # Acid, one of the 17th's twenty-one deaths and none of the kills', folds into « autres ».
+    assert re.findall(r'<tr><td>([^<]+)</td><td class="num', table) == [
+        "Venom Bolt", "Tail Lash", "Blight", "autres",
+    ]
+
+
+def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_each_place() -> None:
+    page = build_boss_page(level_rows())
+    level, deaths = page.level, page.level.deaths
+    assert deaths is not None
+    bars = (*deaths.bars[:-1], deaths.bars[-1].model_copy(update={"parts": (), "deaths": 0}))
+    first, *others = deaths.killers
+    # A killer whose ability the log never named, and no death of the fastest to it.
+    deathless = first.cells[-1].model_copy(update={
+        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "kinds": (), "first": 0,
+        "fights": (),
+    })
+    unnamed = first.model_copy(update={"ability": None, "cells": (*first.cells[:-1], deathless)})
+    drawn_level = level.model_copy(update={
+        "adds": (), "kill_only": (),
+        "deaths": deaths.model_copy(update={"bars": bars, "killers": (unnamed, *others)}),
+    })
+    silent_level = level.model_copy(update={
+        "adds": (), "kill_only": (),
+        "deaths": deaths.model_copy(update={"bars": bars, "killers": ()}),
+    })
+    html = section(render_boss_page(page.model_copy(update={"level": drawn_level})))
+
+    assert "Aucun add arrivé avant la perte d'un de nos pulls ni avant la fin d'un kill." in (
+        flat(html)
+    )
+    assert "Seuls les kills rencontrent aussi" not in flat(html)
+    # The fastest's bar is a dash, and its cell in the unnamed ability's row is another.
+    assert re.search(r'<tr><td>Par type</td>.*<td class="kc">—</td></tr>', html)
+    assert "<tr><td>capacité non nommée</td>" in html
+    assert re.search(
+        r'<tr><td>capacité non nommée</td><td class="num"[^>]*>.*?'
+        r'<td class="num fa">—</td></tr>',
+        html,
+    )
+    # A level with no counted death at all has no ability to name.
+    text = flat(section(render_boss_page(page.model_copy(update={"level": silent_level}))))
+    assert "Aucune mort." in text
+
+
+def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
+    html = section(level_html())
+    headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
+    marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
+
+    assert headers and all('class="badge"' in header for header in headers)
+    # A part for each kind a column's bar holds: one for us, three for each group of kills.
+    assert len(marks) == 1 + 3 + 3
+    for mark in marks:
+        assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark
+
+
+def test_the_section_reads_its_damage_floor_at_all_three_sites_from_the_model() -> None:
+    page = build_boss_page(level_rows())
+    floored = page.model_copy(update={"damage": page.damage.model_copy(update={"floor": "7"})})
+    html = render_boss_page(floored)
+
+    # The damage note and the damage tooltip name the floor the model holds.
+    assert "au moins 7 secondes" in flat(section(html))
+    assert tip_text(html, "tip-vd0-0-n1") == (
+        "Ula'tek · Stage One · Kills proches médiane 250,0 k, de 250,0 k à 300,0 k par seconde, "
+        "sur 5 kills d'au moins 7 secondes dans la phase"
+    )
+    # The empty-phase note is the branch a level with no damage table draws.
+    empty = floored.model_copy(update={"level": floored.level.model_copy(update={"damage": ()})})
+    assert "Aucune phase où un pull ou un kill a passé 7 secondes." in flat(
+        section(render_boss_page(empty))
+    )
+
+
+def test_the_section_reads_its_killer_threshold_from_the_model_not_the_template() -> None:
+    page = build_boss_page(level_rows())
+    assert page.level.deaths is not None
+    raised = page.model_copy(update={
+        "level": page.level.model_copy(update={
+            "deaths": page.level.deaths.model_copy(update={"killer_percent": 8}),
+        }),
+    })
+
+    text = flat(section(render_boss_page(raised)))
+
+    assert "au moins 8 % des morts d'une colonne" in text
+    assert "au moins 5 % des morts d'une colonne" not in text
+
+
+def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
+    for html in (page_html(), level_html()):
+        text = flat(html)
+
+        assert "la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs" in text
+        assert "puis dans les tranches voisines" in text
+        assert (
+            "de chaque guilde, son kill le plus ancien ; puis les 50 plus proches de notre "
+            "niveau d'objet"
+        ) in text
+        assert "En dessous de 3 kills, aucune comparaison n'est tirée." in text
+        assert "Le quart le plus rapide des kills retenus, arrondi au-dessus" in text
+        assert "Un kill n'a pas de perte" in text
+        assert "resets et kills compris" in text
+        assert "l'alignement par numéro tient pour des arrivées réglées sur le temps" in text
+        assert "ne montre que les 1000 guildes les plus rapides" in text
+        assert "un kill plus tardif et plus rapide de sa guilde" in text
+        assert "Les défensifs, les soins et les auras des autres guildes" in text
+        assert "aucun de leurs rapports n'est lié" in text
+        assert "la base n'en garde pas le nom" in text
+        assert "Combien de fois, cela n'a pas été mesuré." in text
+        assert (
+            "Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à "
+            "la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée."
+        ) in text
+        assert (
+            "Pour un kill, le temps passé dans une phase additionne ses fenêtres, chacune de son "
+            "ouverture à la phase suivante, ou à la fin du kill."
+        ) in text
+
+
+def test_the_method_reads_its_draw_numbers_from_the_model_not_the_template() -> None:
+    page = build_boss_page(level_rows())
+    raised = page.model_copy(
+        update={"level": page.level.model_copy(update={"max_kills": 40, "min_kills": 4})}
+    )
+
+    text = flat(render_boss_page(raised))
+
+    assert "puis les 40 plus proches de notre niveau d'objet" in text
+    assert "En dessous de 4 kills, aucune comparaison n'est tirée." in text
+    assert "puis les 50 plus proches" not in text
+    assert "En dessous de 3 kills" not in text

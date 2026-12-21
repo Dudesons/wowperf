@@ -9,7 +9,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from tests.lab.boards import GUILD, REALM
+from tests.lab.boards import GUILD, REALM, THEIR_REALM
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
@@ -17,7 +17,7 @@ from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import TABLES, connect, load_into
+from wowperf.lab.store import connect, load_into
 from wowperf.lab.wipe_calls import load_wipe_calls
 
 runner = CliRunner()
@@ -612,10 +612,15 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
 ) -> None:
     """The lab design's section 9.3 asks for this: another guild and its players are never
     named on a page. The board names a guild and a realm, kept by no table; the reference
-    report names a player, kept only as its pull's own row, which no page reads."""
+    report names a player and their realm, kept only as its pull's own rows, which no page
+    reads. The page draws the kills beside our night all the same.
+
+    Every base table is swept, not only the ones the store declares, so that a table added
+    another way cannot keep a name unseen."""
     loaded_lab(tmp_path)
-    renamed = {code: {11: "Bríala"} for code in ("refkillA", "refkillD", "refkillE")}
-    wire(monkeypatch, LabApi(names=renamed))
+    codes = ("refkillA", "refkillD", "refkillE")
+    renamed = {code: {11: "Bríala"} for code in codes}
+    wire(monkeypatch, LabApi(names=renamed, realms=dict.fromkeys(codes, THEIR_REALM)))
     drawn = runner.invoke(
         app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
     )
@@ -627,22 +632,28 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
     )
 
     assert paged.exit_code == 0, paged.stderr
-    for name in (GUILD, REALM, "Bríala"):
+    names = (GUILD, REALM, THEIR_REALM, "Bríala")
+    for name in names:
         for output in (drawn.stdout, drawn.stderr, paged.stdout, paged.stderr):
             assert name not in plain(output), name
     con = connect(tmp_path / "lab.duckdb")
     try:
-        found: dict[str, list[str]] = {GUILD: [], REALM: [], "Bríala": []}
-        for table, columns in TABLES.items():
-            for column, kind in columns:
-                if kind != "VARCHAR":
-                    continue
-                for name, places in found.items():
-                    [(count,)] = con.execute(
-                        f"SELECT count(*) FROM {table} WHERE contains({column}, ?)", [name]
-                    ).fetchall()
-                    if count:
-                        places.append(f"{table}.{column}")
+        found: dict[str, list[str]] = {name: [] for name in names}
+        text_columns = con.execute(
+            "SELECT c.table_name, c.column_name FROM information_schema.columns c "
+            "JOIN information_schema.tables t "
+            "ON t.table_schema = c.table_schema AND t.table_name = c.table_name "
+            "WHERE t.table_type = 'BASE TABLE' AND c.data_type = 'VARCHAR' "
+            "ORDER BY c.table_name, c.ordinal_position"
+        ).fetchall()
+        assert text_columns
+        for table, column in text_columns:
+            for name, places in found.items():
+                [(count,)] = con.execute(
+                    f"SELECT count(*) FROM {table} WHERE contains({column}, ?)", [name]
+                ).fetchall()
+                if count:
+                    places.append(f"{table}.{column}")
         sides = con.execute(
             "SELECT DISTINCT f.side FROM players p JOIN fights f "
             "ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
@@ -650,8 +661,14 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
         ).fetchall()
     finally:
         con.close()
-    assert found == {GUILD: [], REALM: [], "Bríala": ["players.name", "actors.name"]}
+    assert found == {
+        GUILD: [], REALM: [], THEIR_REALM: ["players.server"],
+        "Bríala": ["actors.name", "players.name"],
+    }
     assert sides == [("others",)]
     html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
-    for name in (GUILD, REALM, "Bríala"):
+    assert "3 kills d'autres guildes" in html
+    for name in names:
         assert name not in html, name
+    for code in codes:
+        assert code not in html, code
