@@ -1641,6 +1641,23 @@ class TempoLine(Frozen):
     kills: tuple[KillTempo, ...]
 
 
+class LevelKindBar(Frozen):
+    """One column's deaths by kind: before the loss for us, over the whole kill for the
+    kills."""
+
+    column: LevelColumn
+    parts: tuple[KindPart, ...]
+    deaths: int
+
+
+class LevelDeaths(Frozen):
+    per_pull: tuple[SpreadCell, ...]
+    legend: tuple[KindCount, ...]
+    bars: tuple[LevelKindBar, ...]
+    killers: tuple[KillerLine, ...]
+    killer_percent: int
+
+
 class LevelAddType(Frozen):
     """One type of « Les adds », as the page names it, its waves aligned by number across the
     section's columns."""
@@ -1674,6 +1691,7 @@ class Level(Frozen):
     adds: tuple[LevelAddType, ...] = ()
     kill_only: tuple[AddName, ...] = ()
     damage: tuple[PhaseTargets, ...] = ()
+    deaths: LevelDeaths | None = None
 
 
 def _day(ms: int) -> str:
@@ -1879,6 +1897,38 @@ def _level_damage(
     )
 
 
+def _level_deaths(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    deaths: Sequence[CountedDeathFacts],
+    reads_falls: bool,
+) -> LevelDeaths:
+    """Each column's deaths: per pull, by kind, and by killing ability, our night leading."""
+    found = [_within(deaths, column.keys) for _, column in columns]
+    per_pull = [
+        spread([pull.deaths_before_loss for pull in _within(pulls, column.keys)], count_text)
+        for _, column in columns
+    ]
+    return LevelDeaths(
+        per_pull=tuple(
+            SpreadCell(spread=cell, tip_id=None if cell is None else f"tip-vm-n{index}")
+            for index, cell in enumerate(per_pull)
+        ),
+        legend=kind_counts(
+            (death.kind for death in _within(deaths, _union(columns))), reads_falls
+        ),
+        bars=tuple(
+            LevelKindBar(
+                column=column, parts=_kind_parts(own, reads_falls, f"tip-vb{index}"),
+                deaths=len(own),
+            )
+            for index, ((column, _), own) in enumerate(zip(columns, found, strict=True))
+        ),
+        killers=_killers([column.pulls for _, column in columns], found, "vk", 0),
+        killer_percent=KILLER_PERCENT,
+    )
+
+
 def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) -> Level:
     level = rows.level
     if level.state is not LevelState.DRAWN:
@@ -1909,6 +1959,9 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
         damage=_level_damage(
             columns, nights, (*rows.phase_time, *level.phase_time),
             (*rows.targets, *level.targets), frozenset(life.game_id for life in lives),
+        ),
+        deaths=_level_deaths(
+            columns, pulls, (*rows.deaths, *level.deaths), rows.reads_falls
         ),
     )
 

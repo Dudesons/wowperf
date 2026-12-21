@@ -14,6 +14,7 @@ from tests.lab.test_boss_model import (
     SPENT,
     TARGETS,
     ULATEK,
+    died,
     lived,
     opening,
     pull,
@@ -25,16 +26,20 @@ from wowperf.lab.boss_model import (
     BossRows,
     ChosenKill,
     ColumnTone,
+    CountedDeathFacts,
     LevelHead,
     LevelRows,
     LevelState,
     OpeningFacts,
     PhaseTag,
     PhaseTimeFacts,
+    ReachFacts,
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
+from wowperf.lab.night_model import KindCount
 from wowperf.lab.reach import Outcome
 
 
@@ -416,3 +421,100 @@ def test_a_target_s_rate_reads_our_latest_night_then_the_kills_then_the_fastest(
     ours, kills, _ = intermission.targets[0].cells
     assert (ours.rate, ours.tip_id) == (None, None)
     assert kills.rate == Spread(median="100,0 k", low="100,0 k", high="100,0 k", count=5)
+
+
+BOLT, LASH, BLIGHT = 900, 901, 902
+ABILITIES = {BOLT: "Venom Bolt", LASH: "Tail Lash", BLIGHT: "Blight"}
+KINDS = {BOLT: LabKind.BURST, LASH: LabKind.ONE_SHOT, BLIGHT: LabKind.ATTRITION}
+
+# Each kill's deaths, by killing ability: 17 in all, the fastest 9.
+KILL_DEATHS = {
+    "ref1": (BOLT, BOLT),
+    "ref2": (BOLT, BOLT, BLIGHT),
+    "ref3": (BOLT, BOLT, BOLT, LASH, LASH),
+    "ref4": (BOLT,),
+    "ref5": (BOLT, BOLT, BOLT, LASH, LASH, BLIGHT),
+}
+
+
+def kill_deaths() -> tuple[CountedDeathFacts, ...]:
+    """A kill's deaths, read with no name or server: the reader selects none."""
+    return tuple(
+        CountedDeathFacts(
+            report_code=code, fight_id=1, name=None, server=None, death_order=order,
+            at_ms=order * 10_000, kind=KINDS[ability], killing_ability_id=ability,
+            ability_name=ABILITIES[ability], own_ready=False,
+        )
+        for code, abilities in KILL_DEATHS.items()
+        for order, ability in enumerate(abilities, start=1)
+    )
+
+
+def kill_pulls() -> tuple[ReachFacts, ...]:
+    return tuple(
+        pull(kill.report_code, 1, Outcome.KILL, reach_ms=kill.duration_ms, phase_id=3,
+             deaths_before_loss=len(KILL_DEATHS[kill.report_code]))
+        for kill in KILLS
+    )
+
+
+def death_rows() -> BossRows:
+    """The 17th: two deaths to Blight on pull 4, one to Venom Bolt on the kill. The 16th:
+    one to Tail Lash, in no column."""
+    ours = (
+        died("b17", 4, "Emberkin", 1, 100_000, LabKind.ATTRITION, killing_ability_id=BLIGHT,
+             ability_name="Blight"),
+        died("b17", 4, "Stonewake", 2, 150_000, LabKind.ATTRITION, killing_ability_id=BLIGHT,
+             ability_name="Blight"),
+        died("b17", 5, "Bríala", 1, 200_000),
+        died("a16", 3, "Emberkin", 1, 50_000, LabKind.ONE_SHOT, killing_ability_id=LASH,
+             ability_name="Tail Lash"),
+    )
+    return level_rows(drawn(pulls=kill_pulls(), deaths=kill_deaths()), deaths=ours)
+
+
+def test_deaths_per_pull_run_to_the_loss_for_us_and_to_the_kill_for_the_kills() -> None:
+    deaths = build_boss_page(death_rows()).level.deaths
+
+    assert deaths is not None
+    # The 17th's pulls each count four deaths, as `pull` makes them.
+    assert [cell.spread for cell in deaths.per_pull] == [
+        Spread(median="4", low="4", high="4", count=2),
+        Spread(median="3", low="1", high="6", count=5),
+        Spread(median="4,5", low="3", high="6", count=2),
+    ]
+    assert [cell.tip_id for cell in deaths.per_pull] == ["tip-vm-n0", "tip-vm-n1", "tip-vm-n2"]
+
+
+def test_each_column_s_deaths_make_one_bar_of_their_kinds() -> None:
+    deaths = build_boss_page(death_rows()).level.deaths
+
+    assert deaths is not None
+    assert [
+        [(part.kind, part.count, part.percent) for part in bar.parts] for bar in deaths.bars
+    ] == [
+        [(LabKind.BURST, 1, 33), (LabKind.ATTRITION, 2, 67)],
+        [(LabKind.ONE_SHOT, 4, 24), (LabKind.BURST, 11, 65), (LabKind.ATTRITION, 2, 12)],
+        [(LabKind.ONE_SHOT, 2, 22), (LabKind.BURST, 5, 56), (LabKind.ATTRITION, 2, 22)],
+    ]
+    assert [bar.deaths for bar in deaths.bars] == [3, 17, 9]
+    assert deaths.bars[1].parts[1].tip_id == "tip-vb1-burst"
+    # The legend counts each death of the section once: the fastest are among the kills.
+    assert deaths.legend == (
+        KindCount(kind=LabKind.SCRIPTED, count=0), KindCount(kind=LabKind.ONE_SHOT, count=4),
+        KindCount(kind=LabKind.BURST, count=12), KindCount(kind=LabKind.ATTRITION, count=4),
+    )
+
+
+def test_the_killers_run_by_our_night_first_each_a_rate_per_pull_of_its_column() -> None:
+    deaths = build_boss_page(death_rows()).level.deaths
+
+    assert deaths is not None
+    assert [line.ability for line in deaths.killers] == ["Blight", "Venom Bolt", "Tail Lash"]
+    blight, _, lash = deaths.killers
+    assert [(cell.count, cell.percent, cell.rate) for cell in blight.cells] == [
+        (2, 67, "1,00"), (2, 12, "0,40"), (2, 22, "1,00"),
+    ]
+    assert [cell.tip_id for cell in blight.cells] == ["tip-vk0-n0", "tip-vk0-n1", "tip-vk0-n2"]
+    # The 16th's death to Tail Lash is in no column.
+    assert (lash.cells[0].count, lash.cells[0].tip_id) == (0, None)
