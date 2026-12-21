@@ -11,6 +11,7 @@ import httpx
 from tests.adapters.wcl.test_repository import RAID_REPORT_CODE, raid_events, raid_payload
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
+from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import operation_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
@@ -230,6 +231,18 @@ class LabApi:
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
         return raid_payload(name, variables)
+
+    def source(self, asked: list[tuple[str, dict[str, Any]]]) -> Execute:
+        """The fixture as a plain payload source, with no client between: each request's
+        query text and variables are recorded in `asked`, in the order they came."""
+
+        def answer(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            name = operation_name(query)
+            assert name is not None
+            asked.append((query, dict(variables)))
+            return self._answer(name, variables)
+
+        return answer
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":

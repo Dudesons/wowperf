@@ -10,7 +10,34 @@ import pytest
 from tests.lab.fixture import CODE, LabApi
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.ingest import IngestError
-from wowperf.lab.provision import provision_report, report_actors
+from wowperf.adapters.wcl.queries import (
+    ABILITIES_QUERY,
+    ACTORS_QUERY,
+    AURA_TABLE_QUERY,
+    CASTS_QUERY,
+    DAMAGE_DONE_GRAPH_QUERY,
+    DAMAGE_DONE_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    DAMAGE_TAKEN_QUERY,
+    DEATHS_QUERY,
+    ENEMY_CASTS_QUERY,
+    ENEMY_DEATHS_QUERY,
+    FIGHTS_QUERY,
+    HEALING_QUERY,
+    INTERRUPTS_QUERY,
+    REPORT_RANKINGS_QUERY,
+    RESURRECTS_QUERY,
+    operation_name,
+    talents_query,
+)
+from wowperf.lab.provision import (
+    OURS,
+    PROFILES,
+    REFERENCE,
+    fetch_pull,
+    provision_report,
+    report_actors,
+)
 from wowperf.lab.raw_store import RawStore, canonical
 from wowperf.lab.store import LoadSummary, connect, load_report
 
@@ -20,6 +47,56 @@ PULL_STREAMS = {
     "EnemyDeaths",
 }
 """Every stream of a pull kept as plain JSON. The damage-done stream is kept under gzip."""
+
+REFERENCE_STREAMS = {
+    "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken", "Resurrects",
+    "DamageTakenPositions", "EnemyDeaths",
+}
+"""Every stream of a reference kill kept as plain JSON: no aura table, no healing, no report
+rankings, no talents and no damage graph (design `2026-12-21-lab-references-design.md`
+section 5.2). The damage-done stream is kept under gzip."""
+
+WINDOW: dict[str, Any] = {
+    "code": CODE, "fightId": 22, "startTime": 1_000.0, "endTime": 375_000.0
+}
+"""Fight 22's window, over which every stream of the pull is asked for."""
+
+RUN_UP: dict[str, Any] = {
+    "code": CODE, "fightId": 22, "actorId": 11, "startTime": -5_000.0, "endTime": 5_000.0
+}
+"""The healing window before the fixture's one death, player 11's at 5 s."""
+
+OUR_PULL: list[tuple[str, dict[str, Any]]] = [
+    (FIGHTS_QUERY, {"code": CODE}),
+    (talents_query([11, 12]), {"code": CODE, "fightId": 22}),
+    (REPORT_RANKINGS_QUERY, {"code": CODE, "fightId": 22, "metric": "dps"}),
+    (REPORT_RANKINGS_QUERY, {"code": CODE, "fightId": 22, "metric": "bossdps"}),
+    (ABILITIES_QUERY, {"code": CODE}),
+    (CASTS_QUERY, WINDOW),
+    (DEATHS_QUERY, WINDOW),
+    (ENEMY_CASTS_QUERY, WINDOW),
+    (INTERRUPTS_QUERY, WINDOW),
+    (DAMAGE_TAKEN_QUERY, WINDOW),
+    (DAMAGE_DONE_GRAPH_QUERY, WINDOW),
+    (RESURRECTS_QUERY, WINDOW),
+    (HEALING_QUERY, RUN_UP),
+    (FIGHTS_QUERY, {"code": CODE}),
+    (ACTORS_QUERY, {"code": CODE}),
+    (CASTS_QUERY, WINDOW),
+    (ENEMY_CASTS_QUERY, WINDOW),
+    (DEATHS_QUERY, WINDOW),
+    (INTERRUPTS_QUERY, WINDOW),
+    (RESURRECTS_QUERY, WINDOW),
+    (DAMAGE_TAKEN_POSITIONS_QUERY, WINDOW),
+    (DAMAGE_DONE_QUERY, WINDOW),
+    (ENEMY_DEATHS_QUERY, WINDOW),
+    (HEALING_QUERY, RUN_UP),
+    (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 11}),
+    (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 12}),
+]
+"""Every request one pull of ours makes, query text and variables, in order, as the code
+made them on 2026-12-21. Pinned so that the reference profile cannot change what our
+nights fetch (design section 5.2)."""
 
 
 def nothing(_: float) -> None:
@@ -306,3 +383,63 @@ def test_an_actor_list_that_comes_back_without_its_actors_is_refused() -> None:
 
     with pytest.raises(IngestError, match="without its actors"):
         report_actors(answer, CODE)
+
+
+def test_a_pull_of_ours_asks_for_exactly_what_it_asked_for_before_references() -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    pull = fetch_pull(LabApi().source(asked), CODE, 22)
+
+    assert asked == OUR_PULL
+    assert pull.profile is OURS
+    assert PROFILES["ours"] is OURS
+
+
+def test_a_reference_pull_asks_for_no_aura_healing_ranking_talent_or_damage_graph() -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    pull = fetch_pull(LabApi().source(asked), CODE, 22, REFERENCE)
+
+    assert [operation_name(query) for query, _ in asked] == [
+        "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
+        "Resurrects", "Fights", "Actors", "Casts", "EnemyCasts", "Deaths", "Interrupts",
+        "Resurrects", "DamageTakenPositions", "DamageDone", "EnemyDeaths",
+    ]
+    assert pull.auras == {}
+    assert pull.events[HEALING_QUERY] == []
+    assert pull.loaded.healing == () and pull.loaded.damage_done == ()
+    assert pull.profile is REFERENCE
+    assert PROFILES["others"] is REFERENCE
+
+
+def test_a_reference_kill_is_stored_with_the_lean_streams_alone(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+    )
+
+    pull = tmp_path / "others" / CODE / "22"
+    assert {path.stem for path in pull.glob("*.json")} == REFERENCE_STREAMS
+    assert (pull / "DamageDone.json.gz").is_file()
+    assert {path.stem for path in (tmp_path / "others" / CODE).glob("*.json")} == {
+        "Fights", "Abilities", "Actors",
+    }
+    assert not (tmp_path / "ours").exists()
+
+
+def test_a_reference_kill_already_on_disk_costs_no_request_at_all(tmp_path: Path) -> None:
+    """A logged kill does not change, so its report's fight list, abilities and actors are
+    read once, unlike ours, which are read afresh on every run."""
+    api = LabApi()
+    store = RawStore(tmp_path)
+    provision_report(api.client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing)
+    api.calls.clear()
+
+    outcome = provision_report(
+        api.client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+    )
+
+    assert api.operations() == []
+    assert outcome.pulls == (22,)
+    assert outcome.fetched == 0
