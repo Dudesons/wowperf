@@ -670,6 +670,17 @@ def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
         "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
         "Premières morts : 5"
     )
+    # The cells the reader sees: the rate's unit is pull for us, kill for each column of kills.
+    cells = re.findall(
+        r'data-tip="(tip-vk0-n\d)">(\d+) %<span class="mb"><span style="width:[\d.]+%"></span>'
+        r'</span><small class="note">([^<]+)</small>',
+        section(html),
+    )
+    assert cells == [
+        ("tip-vk0-n0", "86", "6,00 par pull"),
+        ("tip-vk0-n1", "65", "2,20 par kill"),
+        ("tip-vk0-n2", "56", "2,50 par kill"),
+    ]
 
 
 def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None:
@@ -692,3 +703,36 @@ def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_s
     assert len(marks) == 1 + 3 + 3
     for mark in marks:
         assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark
+
+
+def test_the_section_reads_its_damage_floor_at_all_three_sites_from_the_model() -> None:
+    page = build_boss_page(level_rows())
+    floored = page.model_copy(update={"damage": page.damage.model_copy(update={"floor": "7"})})
+    html = render_boss_page(floored)
+
+    # The damage note and the damage tooltip name the floor the model holds.
+    assert "au moins 7 secondes" in flat(section(html))
+    assert tip_text(html, "tip-vd0-0-n1") == (
+        "Ula'tek · Stage One · Kills proches médiane 250,0 k, de 250,0 k à 300,0 k par seconde, "
+        "sur 5 kills d'au moins 7 secondes dans la phase"
+    )
+    # The empty-phase note is the branch a level with no damage table draws.
+    empty = floored.model_copy(update={"level": floored.level.model_copy(update={"damage": ()})})
+    assert "Aucune phase où un pull ou un kill a passé 7 secondes." in flat(
+        section(render_boss_page(empty))
+    )
+
+
+def test_the_section_reads_its_killer_threshold_from_the_model_not_the_template() -> None:
+    page = build_boss_page(level_rows())
+    assert page.level.deaths is not None
+    raised = page.model_copy(update={
+        "level": page.level.model_copy(update={
+            "deaths": page.level.deaths.model_copy(update={"killer_percent": 8}),
+        }),
+    })
+
+    text = flat(section(render_boss_page(raised)))
+
+    assert "au moins 8 % des morts d'une colonne" in text
+    assert "au moins 5 % des morts d'une colonne" not in text
