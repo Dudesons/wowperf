@@ -58,18 +58,18 @@ def zone_of(payload: dict[str, Any]) -> Zone:
     brackets = zone.get("brackets")
     if not isinstance(brackets, dict) or brackets.get("type") != ITEM_LEVEL_BRACKETS:
         raise WclError(f"The zone's brackets are not item levels: {brackets!r}")
-    bucket = float(brackets["bucket"])
+    bucket = float(_required(brackets, "bucket", "The zone's brackets"))
     if bucket <= 0:
         raise WclError(f"The zone's brackets have a bucket of {bucket}, so none can be read")
     defaults = [partition for partition in zone.get("partitions") or () if partition.get("default")]
     if len(defaults) != 1:
         raise WclError(f"The zone names {len(defaults)} default partitions, not one")
     return Zone(
-        float(brackets["min"]),
-        float(brackets["max"]),
+        float(_required(brackets, "min", "The zone's brackets")),
+        float(_required(brackets, "max", "The zone's brackets")),
         bucket,
-        int(defaults[0]["id"]),
-        str(defaults[0]["name"]),
+        int(_required(defaults[0], "id", "The default partition")),
+        str(_required(defaults[0], "name", "The default partition")),
     )
 
 
@@ -95,10 +95,10 @@ class Page(NamedTuple):
     more: bool
 
 
-def _required(block: dict[str, Any], field: str) -> Any:
+def _required(block: dict[str, Any], field: str, owner: str = "A kill board row") -> Any:
     value = block.get(field)
     if value is None:
-        raise WclError(f"A kill board row carried no `{field}`")
+        raise WclError(f"{owner} carried no `{field}`")
     return value
 
 

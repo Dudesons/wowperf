@@ -112,6 +112,24 @@ def test_a_zone_the_board_cannot_be_read_by_is_refused(
         zone_of(payload)
 
 
+@pytest.mark.parametrize("field", ["min", "max", "bucket"])
+def test_a_zone_whose_brackets_lack_a_field_is_refused_naming_it(field: str) -> None:
+    brackets = {"min": 680, "max": 720, "bucket": 4, "type": "Item Level"}
+    del brackets[field]
+
+    with pytest.raises(WclError, match=field):
+        zone_of(_zone_with(brackets=brackets))
+
+
+@pytest.mark.parametrize("field", ["id", "name"])
+def test_a_default_partition_lacking_a_field_is_refused_naming_it(field: str) -> None:
+    partition = {"id": 2, "name": "12.1.5", "default": True}
+    del partition[field]
+
+    with pytest.raises(WclError, match=f"`{field}`"):
+        zone_of(_zone_with(partitions=[partition]))
+
+
 def test_a_page_reads_each_row_s_kill_guild_item_level_duration_deaths_and_size() -> None:
     row = board_row("abc", 7, 701.25, 5_000, fight_id=3, size=25, duration=300_000, deaths=4)
 
