@@ -535,3 +535,89 @@ def test_no_kill_s_report_is_named_or_linked() -> None:
 
     for kill in KILLS:
         assert kill.report_code not in html
+
+
+def test_the_tempo_reads_each_phase_for_us_and_for_the_kills() -> None:
+    html = level_html()
+
+    # Stage Two: two of the 17th's three pulls opened it by their loss, pull 4 lost in it.
+    assert (
+        "<tr><td>Stage Two</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vt1-n0">2:57</td>'
+        '<td class="num" data-tip="tip-vt1-n0">2 (67 %)</td>'
+        '<td class="num" data-tip="tip-vt1-n0">3:30</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vt1-n1">2:54</td>'
+        '<td class="num" data-tip="tip-vt1-n1">2:25</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vt1-n2">2:53</td>'
+        '<td class="num fa" data-tip="tip-vt1-n2">2:25</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vt1-n0") == (
+        "Stage Two · Nous, 17/12 Atteinte par 2 pulls sur 3 (67 %) "
+        "Ouverture : médiane 2:57, de 2:54 à 3:00, sur 2 pulls "
+        "Perdus dans la phase : 1, à 3:30"
+    )
+    assert tip_text(html, "tip-vt1-n1") == (
+        "Stage Two · Kills proches Ouverture : médiane 2:54, de 2:52 à 2:55, sur 5 kills "
+        "Temps passé : médiane 2:25, de 2:24 à 2:26, sur 5 kills"
+    )
+
+
+def test_a_phase_only_we_reached_is_empty_for_the_kills_and_kill_length_ends_the_table() -> None:
+    html = level_html()
+
+    # Pull 7 was lost in a phase the boss's list ignores, opened 20 seconds before.
+    assert (
+        "<tr><td>phase inconnue</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vt3-n0">4:20</td>'
+        '<td class="num" data-tip="tip-vt3-n0">1 (33 %)</td>'
+        '<td class="num" data-tip="tip-vt3-n0">4:40</td>'
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+        "</tr>"
+    ) in html
+    assert (
+        "<tr><td>Durée d'un kill</td>"
+        '<td class="num" colspan="3" tabindex="0" data-tip="tip-vu-n0">5:00</td>'
+        '<td class="num" colspan="2" tabindex="0" data-tip="tip-vu-n1">9:50</td>'
+        '<td class="num fa" colspan="2" tabindex="0" data-tip="tip-vu-n2">9:00</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vu-n0") == "Durée d'un kill · Nous, 17/12 5:00, sur 1 kill"
+    assert tip_text(html, "tip-vu-n2") == (
+        "Durée d'un kill · Les plus rapides médiane 9:00, de 8:40 à 9:20, sur 2 kills"
+    )
+
+
+def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
+    html = level_html()
+    text = flat(section(html))
+
+    assert "Blightscale Rawling, vague par vague" in text
+    assert "Blightscale Wretch, vague par vague" in text
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vw0-1-n1">2</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">100 %</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">0:41</td>'
+        '<td class="num" data-tip="tip-vw0-1-n1">0:14</td>'
+    ) in html
+    assert tip_text(html, "tip-vw0-1-n1") == (
+        "Blightscale Rawling · vague 1 · Kills proches Arrivée sur 5 kills sur 5 ; par kill : "
+        "médiane 2, de 2 à 3 11 arrivés avant la fin, dont 100 % tués avant elle "
+        "Arrivée : médiane 0:41, de 0:40 à 0:42 Vie des tués : médiane 0:14, de 0:10 à 0:18"
+    )
+    assert tip_text(html, "tip-vw0-1-n0") == (
+        "Blightscale Rawling · vague 1 · Nous, 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
+        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 Vie des tués : 0:11"
+    )
+
+
+def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
+    html = level_html()
+
+    assert (
+        "<tr><td>3</td>"
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vw0-3-n1">1</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">0 %</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">5:00</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
+    ) in html
+    assert "Seuls les kills rencontrent aussi : Venom Egg." in flat(section(html))

@@ -220,12 +220,52 @@
 <section class="band alt" id="niveau">
 <div class="wrap">
 <h2>Face aux kills de notre niveau</h2>
+{% macro of(column, n) %}{{ n }} {{ "pull" if column.night else "kill" }}{{ "s" if n > 1 else "" }}{% endmacro %}
 {% set level = page.level %}
 {% if level.state == "drawn" %}
 {% set head = level.head %}
 <p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, les plus proches de notre niveau d'objet moyen : de {{ head.low }} à {{ head.high }}, pour nos {{ head.ours }} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
 <p class="legend">{% for column in level.columns %}{{ kit.column_label(column) }}{% endfor %}</p>
 <p class="note">Notre dernière soirée en magenta, chacun de ses pulls compté ; les kills proches en bleu, en médiane et sa plage ; les plus rapides en bleu pâle. Le détail d'une case se lit au pointeur ou au clavier.</p>
+<div class="card scroll" id="tempo">
+<h3>Le tempo des phases</h3>
+<p class="note">Pour nous : le moment où la phase s'ouvre, sur les pulls qui l'atteignent avant leur perte ; leur part ; le moment de la perte quand elle tombe dans la phase. Pour les kills : le moment où elle s'ouvre, et le temps passé dedans.</p>
+<table>
+<thead>
+<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
+<tr><th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Pulls qui l'atteignent {{ kit.badge("derived") }}</th><th class="num">Perte {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Temps passé {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% for line in level.tempo %}
+{% set ours = line.ours %}
+<tr><td>{{ kit.phase_label(line.phase) }}</td><td class="num" tabindex="0" data-tip="{{ ours.tip_id }}">{{ ours.opening.median if ours.opening else "—" }}</td><td class="num" data-tip="{{ ours.tip_id }}">{% if ours.reached is none %}—{% else %}{{ ours.reached }} ({{ ours.percent }} %){% endif %}</td><td class="num" data-tip="{{ ours.tip_id }}">{{ ours.lost.median if ours.lost else "—" }}</td>{% for cell in line.kills %}{% set fa = " fa" if loop.last else "" %}{% if cell.tip_id %}<td class="num{{ fa }}" tabindex="0" data-tip="{{ cell.tip_id }}">{{ cell.opening.median if cell.opening else "—" }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.spent.median if cell.spent else "—" }}</td>{% else %}<td class="num">—</td><td class="num">—</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+<tr><td>Durée d'un kill</td>{% for cell in level.durations %}<td class="num{{ " fa" if loop.last else "" }}" colspan="{{ 3 if loop.first else 2 }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.spread.median if cell.spread else "—" }}</td>{% endfor %}</tr>
+</tbody>
+</table>
+</div>
+<p class="note">Les types et les vagues de « Les adds », alignés par numéro de vague. Tués : avant la perte pour nous, avant la fin pour les kills. « — » : une vague que la colonne n'atteint pas.</p>
+{% for kind in level.adds %}
+<div class="card scroll">
+<h3>{{ kit.add_label(kind) }}, vague par vague</h3>
+<table>
+<thead>
+<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
+<tr>{% for column in level.columns %}<th class="num">Par {{ "pull" if column.night else "kill" }} {{ kit.badge("derived") }}</th><th class="num">Tués {{ kit.badge("derived") }}</th><th class="num">Arrivée {{ kit.badge("derived") }}</th><th class="num">Vie des tués {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% for line in kind.waves %}
+<tr><td>{{ line.wave }}</td>{% for cell in line.cells %}{% set fa = " fa" if loop.last else "" %}{% if cell.tip_id %}<td class="num{{ fa }}" tabindex="0" data-tip="{{ cell.tip_id }}">{{ cell.per_pull.median }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.killed }} %</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.arrival.median }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.life.median if cell.life else "—" }}</td>{% else %}<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="note">Aucun add arrivé avant la perte d'un de nos pulls ni avant la fin d'un kill.</p>
+{% endfor %}
+{% if level.kill_only %}
+<p class="note">Seuls les kills rencontrent aussi : {% for kind in level.kill_only %}{{ kit.add_label(kind) }}{{ ", " if not loop.last else "." }}{% endfor %}</p>
+{% endif %}
 {% elif level.state == "too_few" %}
 <p class="note">{{ level.kills }} kill{{ "s" if level.kills > 1 else "" }} d'autres guildes comparable{{ "s" if level.kills > 1 else "" }} à notre dernière soirée, à notre taille et dans la partition du dernier tirage ; en dessous de {{ level.min_kills }} kills, aucune comparaison n'est tirée.</p>
 {% elif level.state == "no_item_level" %}
@@ -312,6 +352,35 @@
 {% endfor %}
 {% endfor %}
 {% endfor %}
+{% if page.level.state == "drawn" %}
+{% set level = page.level %}
+{% set ours_column = level.columns[0] %}
+{% for line in level.tempo %}
+{% set ours = line.ours %}
+{% call kit.tip(ours.tip_id) %}<b>{{ kit.phase_label(line.phase) }} · {{ kit.column_name(ours_column) }}</b><br>{% if ours.reached is none %}Aucun pull ne l'ouvre{% else %}Atteinte par {{ of(ours_column, ours.reached) }} sur {{ ours_column.pulls }} ({{ ours.percent }} %){% endif %}{% if ours.opening %}<br>Ouverture : {{ kit.spread_text(ours.opening) }}, sur {{ of(ours_column, ours.opening.count) }}{% endif %}{% if ours.lost %}<br>Perdus dans la phase : {{ ours.lost.count }}, à {{ kit.spread_text(ours.lost) }}{% endif %}{% endcall %}
+{% for cell in line.kills %}
+{% if cell.tip_id %}
+{% set column = level.columns[loop.index] %}
+{% call kit.tip(cell.tip_id) %}<b>{{ kit.phase_label(line.phase) }} · {{ kit.column_name(column) }}</b>{% if cell.opening %}<br>Ouverture : {{ kit.spread_text(cell.opening) }}, sur {{ of(column, cell.opening.count) }}{% endif %}{% if cell.spent %}<br>Temps passé : {{ kit.spread_text(cell.spent) }}, sur {{ of(column, cell.spent.count) }}{% endif %}{% endcall %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% for cell in level.durations %}
+{% if cell.tip_id %}
+{% call kit.tip(cell.tip_id) %}<b>Durée d'un kill · {{ kit.column_name(level.columns[loop.index0]) }}</b><br>{{ kit.spread_text(cell.spread) }}, sur {{ cell.spread.count }} kill{{ "s" if cell.spread.count > 1 else "" }}{% endcall %}
+{% endif %}
+{% endfor %}
+{% for kind in level.adds %}
+{% for line in kind.waves %}
+{% for cell in line.cells %}
+{% if cell.tip_id %}
+{% set column = level.columns[loop.index0] %}
+{% call kit.tip(cell.tip_id) %}<b>{{ kit.add_label(kind) }} · vague {{ line.wave }}</b> · {{ kit.column_name(column) }}<br>Arrivée sur {{ of(column, cell.pulls) }} sur {{ cell.night_pulls }} ; par {{ "pull" if column.night else "kill" }} : {{ kit.spread_text(cell.per_pull) }}<br>{{ cell.arrived }} arrivé{{ "s" if cell.arrived > 1 else "" }} {{ "avant la perte" if column.night else "avant la fin" }}, dont {{ cell.killed }} % tué{{ "s" if cell.arrived > 1 else "" }} avant elle<br>Arrivée : {{ kit.spread_text(cell.arrival) }}{% if cell.life %}<br>Vie des tués : {{ kit.spread_text(cell.life) }}{% endif %}{% endcall %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% endif %}
 </div>
 <script>
 {% include "tips.js" %}
