@@ -9,9 +9,10 @@ import pytest
 
 from wowperf.cli import build_client
 from wowperf.lab.board import MAX_PAGE
+from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.references import draw_references, our_point_in, read_choice
+from wowperf.lab.references import draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
 
 REPORT = "6jHcTvtB4XAMGZag"
