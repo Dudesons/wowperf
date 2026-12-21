@@ -614,8 +614,10 @@ night has exercised it. Each one delivers something usable.
 > (`docs/plans/2026-12-21-lab-references-4b-plan.md`). Its design is
 > `docs/plans/2026-12-21-lab-references-design.md`, whose §13 and §14 record each part's live run.
 > Part 4c, `docs/plans/2026-12-21-lab-references-later-kills-design.md`, sets aside a guild's later
-> kill and names the partition; its §11 records the part's live run. What changed from row 4, §6.4
-> and §7.1:
+> kill and names the partition; its §11 records the part's live run. Part 4d,
+> `docs/plans/2026-12-21-lab-references-earlier-draws-design.md`, makes the draw sift its earlier
+> draws' rows with its own, so that it chooses the kills the page chooses. What changed from row 4,
+> §6.4 and §7.1:
 > - the references are the kills nearest our item level, 50 by default, read from the speed board
 >   one item-level bracket at a time, not a large sample of the whole board;
 > - Python chooses them at render time from a view of the loaded kills. It filters by raid size and

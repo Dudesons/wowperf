@@ -1,0 +1,210 @@
+# The raid lab's draw reads its earlier draws again
+
+**Status:** approved design, agreed 2026-12-21 with the repository owner in conversation.
+
+**Extends:** `docs/plans/2026-12-21-lab-references-design.md` §4 (reading the board), and
+`docs/plans/2026-12-21-lab-references-later-kills-design.md` (part 4c) §4 and §11. Their rules hold
+throughout: a figure on the page comes from tested code, and no other guild, server or player is
+named on a page, in a table or in this repository.
+
+This is part 4d of slice 4: one plan and one pull request.
+
+## 1. The question
+
+The page and the draw choose their kills from different rows. Part 4c's live run showed it (part 4c
+§11.3):
+- **The page** chooses from every kill loaded. It sets aside a kill whose guild has an older kill on
+  any stored board page.
+- **The draw** chooses from the rows of its own pages only.
+
+When the board moves between two draws, the two choices part:
+- **A guild's row moves to a later kill.** The draw sees only the later kill and fetches it. The page
+  sets it aside and keeps the older kill, loaded since the earlier draw.
+- **A guild leaves the board.** A bracket shows at most 1000 guilds. When a guild drops out, the
+  draw no longer sees its kill. The page still chooses it, since it is loaded.
+
+The draw then fetches kills the page does not use. Ten hours after part 4b's draw, part 4c's
+fetched 10 kills, and the page used 8. The 2 cost about 109 points.
+
+A replay from the two stored draws (part 4c §11.3) tried three rules for the draw:
+
+| Rule for the draw | Equal to the page's 50 | Kills fetched | …that the page uses |
+| --- | --- | --- | --- |
+| As shipped: sift the latest draw's rows | no | 10 | 8 |
+| Also set aside a candidate whose guild has an older kill on any stored page | no | 10 | 8 |
+| Sift every stored draw's rows of the boss | yes | 8 | 8 |
+
+Done when:
+- the draw sifts the rows of every earlier draw with its own, and so chooses the kills the page
+  chooses;
+- a re-draw fetches only kills the page uses;
+- the page states the rule;
+- the version-6 refusal says what a rebuild draw costs.
+
+## 2. Decisions taken with the owner, 2026-12-21
+
+1. **A kill the current board no longer shows stays a reference.** Its guild may have left the
+   bracket's 1000, or its row may now show a later kill. Either way it is still that guild's kill at
+   our item level, and the page keeps it already. A new partition, such as patch 12.2's in February,
+   starts afresh, since neither the draw nor the page reads another partition's rows.
+2. **The draw reads its earlier draws from the raw store, and sifts their rows with its own.**
+   These are the pages `guild_first_kills` is built from, so the draw and the page read one source.
+   Two alternatives were rejected:
+   - **The kills loaded in the database as extra candidates.** The database is built from these
+     same pages, and the draw would then depend on it as well as on the raw store.
+   - **The board read as before, the earlier rows joined only at the final choice.** It chooses
+     the same kills, but needs two sifts and two sets of counts to print.
+3. **The rebuild of the board tables at each load is not changed.** One load of another guild's
+   report took 5.38 seconds, of which reading 55 stored pages and rebuilding the two tables took
+   about 0.03 (part 4c §11.1).
+4. **No schema change.** No table or view changes, so the database at version 7 stands and needs
+   no rebuild.
+
+## 3. The draw
+
+The draw reads the zone, as before. Then, before it reads or keeps any bracket of its own:
+- **It reads the earlier rows.** These are the rows of every stored board page whose variables name
+  the boss, the difficulty and the zone's partition. A page of another partition, another boss or
+  another difficulty adds nothing.
+- **A kill counts once.** Rows are told apart by report code and fight id. Where several pages name
+  one kill, the earliest-fetched row stands, as `kill_facts` takes the earliest page's facts. A kill
+  that an earlier draw and this one both name counts once, too. Otherwise it would be set aside as
+  its own guild's later kill.
+
+**The sift reads the earlier rows and this draw's rows together**, each kill once. Its order is
+unchanged:
+1. our reports and other raid sizes go;
+2. of each guild's kills, its oldest is kept;
+3. the kills rank by distance to our item level.
+
+So a kill the board no longer shows stays a candidate. A later row of a guild whose older kill an
+earlier draw saw is set aside.
+
+**The walk is unchanged**: our bracket, then the brackets beside it in turn, until the stopping rule
+holds, then the lookahead bracket of part 4c §4. Here "read" means read by this draw:
+- the stopping rule's span is this draw's brackets, but it counts every candidate, earlier ones
+  included;
+- the lookahead looks for the lowest bracket this draw read that holds a chosen kill.
+
+This draw always reads our bracket, and the lookahead below the lowest bracket it read that holds a
+chosen kill. A kill new to the board there is never missed. An earlier kill can only make the
+stopping rule hold sooner, and only where the rule already guarantees that no unread bracket holds
+a nearer kill.
+
+**What the command prints.** One line more, after « Brackets read »:
+- « Earlier draws read again: 55 pages, 2725 rows. », the stored pages read again and the rows they
+  hold, duplicates included;
+- or « Earlier draws read again: none. » on a boss's first draw at the partition.
+
+The counts on the candidates line, and those of rows set aside, now cover each kill of every draw
+once. `unusable` stays this draw's own, since `read_page` drops those rows before any page is
+stored.
+
+## 4. The choice and the page
+
+**The choice is unchanged** (references design §6, as part 4c §6 amends it). It chooses from the
+kills loaded.
+
+**Why the page's 50 are the draw's.**
+- Every loaded kill was chosen by some draw from a stored page, so it is among the rows the draw now
+  sifts.
+- Both set aside a guild's later kill by the same rule, over the same pages, and both rank by
+  `nearest`.
+
+Two cases still part them:
+- **A kill the draw chose and could not fetch**, refused or loaded incomplete. The page then holds
+  fewer kills.
+- **A kill whose board start differs from its pull's own start.** The draw breaks a tie on the
+  board's start, and the page on the pull's. The two were equal on 60 of 60 live kills (part 4c
+  §11.2).
+
+**« Méthode et limites », « Classement »** gains one sentence, and « sur le classement lu » becomes
+« sur l'un des classements lus »:
+
+> « **Classement.** Dans une tranche, le classement de Warcraft Logs ne montre que les 1000 guildes
+> les plus rapides, et de chacune son meilleur kill. `wowperf lab references` lit donc aussi la
+> tranche juste sous la plus basse qui contient un kill retenu, car un kill plus ancien de la même
+> guilde peut s'y trouver. Il garde aussi ce que ses tirages précédents ont lu : un kill que le
+> classement ne montre plus, parce que sa guilde est sortie des 1000 ou montre désormais un kill plus
+> tardif, reste candidat. La page écarte tout kill dont la guilde a un kill plus ancien sur l'un des
+> classements lus. Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus
+> ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une tranche
+> au-dessus. »
+
+Nothing else on the page changes.
+
+## 5. The refusal of an older database
+
+`store.connect` refuses a database at another schema version and names two rebuilds. The second
+becomes:
+- **Per boss and difficulty:** « `wowperf lab references <encounter> --difficulty <N>` for each boss
+  and difficulty whose kills of other guilds you drew ».
+- **What it spends:** « It reads the kill board again and spends quota: each kill it chooses that is
+  already on disk is loaded without fetching it, and each kill the board now offers nearer our item
+  level is fetched. »
+
+This part changes no schema, so no one meets the message until the next version. Part 4c's rebuild
+spent 584 points following it without warning.
+
+## 6. Documents
+
+This design's own commit carries the notes:
+- **`docs/plans/2026-12-21-lab-references-design.md` §4** gains an inline note: the draw also sifts
+  its earlier draws' rows, per this design.
+- **`docs/plans/2026-12-21-lab-references-later-kills-design.md` §11.9**: the known limit's bullet
+  gains a note naming this design.
+- **`docs/plans/2026-12-19-raid-lab-design.md` §11**: slice 4's amendment names part 4d.
+
+The plan carries the rest. **`CLAUDE.md`**'s `lab references` row says the draw sifts its rows with
+those of every earlier draw of the boss at the same partition, so a kill the board no longer shows
+stays a candidate. `.claude/skills/wcl-api/SKILL.md` is unchanged, since no query changes.
+
+## 7. Tests
+
+Test first, at the three levels the repository requires, with the sanctioned names only.
+
+- **The draw** (`tests/lab/test_board.py`), with an earlier draw kept in a temporary raw store:
+  - a kill only the earlier draw names is chosen when it is among the nearest;
+  - an earlier page of another partition, another boss or another difficulty adds nothing;
+  - a kill both draws name counts once, and is not set aside as its guild's later kill;
+  - a guild whose older kill an earlier draw saw loses the later row this draw reads;
+  - earlier candidates count toward the stopping rule, and our bracket and the lookahead bracket are
+    still read;
+  - with no earlier draw, everything is as before: the existing tests stand unchanged.
+- **The command** (`tests/lab/test_references.py`, `tests/lab/test_lab_cli.py`, over
+  `httpx.MockTransport`). Two draws, with the board moving between them as it did live: one guild's
+  row moves to a later kill, and another guild leaves the board.
+  - The second draw fetches only kills the page chooses, and the page's choice equals the draw's.
+  - The command prints the earlier draws' pages and rows, and « none » on a first draw.
+- **The store**: the refusal names both rebuilds, the second per boss and difficulty, and says it
+  spends quota.
+- **The page**: the « Classement » line.
+- **End to end** (`tests/e2e/test_lab_references_e2e.py`): a second draw right after the first.
+  - It reads the first draw's pages again from disk.
+  - It chooses the same kill, and fetches nothing.
+  - Its cost is its own board pages, a few points; the live run measures it.
+
+## 8. Live run
+
+With the owner's go-ahead, since it spends quota. The database at version 7 stands as it is.
+1. **Draw Ula'tek Mythic a third time**: `lab references 3492 --difficulty 5`. Expected:
+   - the 55 stored pages read again;
+   - brackets 22 and 21 read, about 36 points;
+   - fetched, only the kills the board now offers nearer our item level, at about 55 points each.
+     How many there will be is not known.
+2. **Check that the page chooses the draw's 50.** This is the check part 4c's run failed. Then
+   recount the section's figures against the views, and count each state this part can reach.
+3. **The end-to-end test**, with its second draw. About 90 points, and a few more for the second
+   draw.
+
+The outcome goes into a §9 of this design.
+
+## Not in scope
+
+- **Letting earlier rows expire.** A partition bounds them, and `lab purge` (slice 7) is where data
+  leaves.
+- **The rebuild of the board tables at each load** (decision 3).
+- **Reloading other guilds' reports offline in a rebuild, without a draw.** Since the draw now sifts
+  the rows it read before, a rebuild draw fetches only what the board newly offers.
+- **A lookahead below the bracket of a chosen kill that only an earlier draw read.** That kill's
+  guild is judged on the pages kept, by the draw and the page alike.
