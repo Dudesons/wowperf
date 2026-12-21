@@ -420,3 +420,115 @@ Emberkin, Stonewake, Bríala, Кириллица.
   boss.
 - **A second boss in the live run**, The Coiled Altar, would double the spend. It is not planned unless
   the owner asks for it.
+
+## 13. Outcome of part 4a
+
+Measured live on 2026-12-21, against our 17 December night at Ula'tek Mythic (encounter 3492,
+difficulty 5). The lab's database was first rebuilt at schema version 6 from the raw store: three
+nights of ours, 77 pulls, none incomplete, nothing spent. Every count below reads ids, sides, kinds
+and numbers. No other guild, server or player is named here.
+
+### 13.1 The draw
+
+- **Our point:** item level 335.45 at size 20, bracket 22 of 24, patch 12.1.5, partition 2, the
+  zone's default.
+- **Brackets read:** our own only, bracket 22, in 20 pages, the board's cap. The stopping rule held
+  at once: the 50 nearest sat 0.10 either side of our item level, and the nearer unread edge, the
+  bracket's floor at 335, was 0.45 below it.
+- **Candidates:** 1000 rows from 1000 distinct guilds. None was set aside: 0 of ours, 0 at another
+  size, 0 as a guild's later kill, and 0 rows left out as unusable (no report, no guild id, or a code
+  outside the alphabet).
+- **Item levels:** the candidates span 335.00 to 337.95, the 50 chosen 335.35 to 335.55.
+- **Kills:** 50 fetched, 0 already there, 0 refused, and none loaded incomplete.
+
+Three set-aside states never occurred, and none could on this draw. A kill at another size cannot
+occur on a Mythic board, where every row is twenty players. A kill of ours cannot occur at a boss we
+have not killed. A guild's later kill needs a guild seen in two brackets, and one bracket was read.
+The offline suite exercises all three. A Heroic draw, or a draw reaching a second bracket, would
+exercise them live.
+
+### 13.2 States on the kills
+
+- **Size:** 20 on all 50.
+- **Add lives:** 3330 `killed` and 4162 `alive`. `after_loss` did not occur, as §5.4 requires of a
+  kill.
+- **Death kinds:** 183 deaths, `burst` 142, `one_shot` 36, `attrition` 4, `unjudged` 1. No death is
+  marked a loss or as after one.
+  - `scripted` did not occur on a kill. It occurs twice on our own pulls of the boss, so it is
+    reachable, and rare.
+  - `fall` cannot occur at this boss: the lab holds no room for it.
+- **Phases reached:** all 50 kills reached phase 4, "Stage Three: Ula'tek's Ascension", with the
+  outcome `kill`.
+- **No judgement of ours:** 0 rows of `findings`, `death_defensives`, `healing` and `auras` on the
+  kills.
+- **The choice:** partition 2, 50 nearest, 13 fastest (a quarter of 50, rounded up), drawn.
+
+### 13.3 What the board's fields measure
+
+- **`bracketData` is the raid's mean item level** (§3.1). It equals the mean of the kill's players
+  on all 50 kills, the difference 0.00 at both ends.
+- **A row's `startTime` is the kill's own start** (plan design discrepancy 3, settled). It equals the
+  report's start plus the fight's start on all 50 kills, and the report's start on none. "Oldest per
+  guild" and "most recent" therefore read kill starts.
+- **A row's `duration` is the pull's own:** equal on all 50 kills.
+- **Plan design discrepancy 2 is not settled by this run.** The draw read one bracket, so no guild
+  could be seen in two. The speed board holds one row per guild in a bracket, so "one kill per
+  guild, its oldest" only acts across brackets. Whether a chosen kill's guild holds an older kill in
+  bracket 21 was not measured.
+
+### 13.4 Cost
+
+- **The end-to-end test:** 87.24 points, cold, read as the hour's spend on either side of the test.
+  That covers the Mythic wipe it provisions, one lean kill and the board pages it read, against the
+  120 to 136 estimated (§10).
+- **The draw of fifty:** 2391.94 points as the command printed them, the opening quota read included
+  and the closing one not. It ran within one hourly cycle, about 35 minutes by the quota's reset
+  clock, and never waited at the reserve.
+
+| Operation | Calls | Points |
+| --- | --- | --- |
+| `DamageDone` | 946 | 1225.25 |
+| `DamageTaken` | 126 | 283.69 |
+| `DamageTakenPositions` | 126 | 278.85 |
+| `Casts` | 100 | 131.45 |
+| `Fights` | 50 | 100.50 |
+| `Abilities`, `Actors`, `Deaths`, `EnemyCasts`, `EnemyDeaths`, `Interrupts`, `Resurrects` | 50 each | 50.00 each |
+| `KillBoard` | 20 | 20.20 |
+| `EncounterZone` | 1 | 1.00 |
+| `RateLimit` | 2 | 1.00 |
+
+- **One lean kill:** 47.39 points on average over the 50: the draw's total, less the board pages,
+  the zone and the opening quota read, divided by 50. §3.3 measured 54.71 and 70.62 on two kills.
+  `DamageDone` alone is 1225.25 of the 2391.94, 18.92 calls a kill.
+- **A board page:** 1.01 points, 20 pages for 20.20.
+- **A board error inside a bracket** stops the draw and keeps none of that bracket's pages already
+  paid: at most 19 points lost, since a bracket is saved whole.
+
+### 13.5 Where the plan departed from this design
+
+The plan's decisions and design discrepancies, and the final review's fixes:
+- **A draw's files** add a zone file, `EncounterZone.json`, beside one file per bracket (§5.1). It
+  records the brackets and the partition the draw was read under.
+- **A report code from the board is checked** against the alphabet `[A-Za-z0-9]+` before any use. A
+  row whose code fails, or that names no report or guild, is counted and left out, and the raw store
+  refuses such a code before building any path.
+- **Our reports** are every report of side `ours`, whatever the boss.
+- **"The partition of the latest draw"** (§6) is read as that of the loaded kill with the latest
+  first draw.
+- **Board pages do not wait on the reserve.** On a Heroic board short of kills at our size, a draw
+  can read bracket after bracket at up to 20 points each, whatever `--reserve` says.
+- **The end-to-end test** has a file of its own and reads a Mythic night, `6jHcTvtB4XAMGZag` fight 8,
+  not the canonical Heroic wipe (§8).
+- **`lab load` loads our side only.** After a rebuild, a reference kill returns when a later
+  `lab references` chooses it again, at no cost but the board pages.
+- **The version-5 refusal names both rebuilds:** `lab load` for each report of ours, and
+  `lab references` for each boss whose kills were drawn.
+- **`partition_source` on a reference kill** reads `data/season.toml`, not NULL (§5.3, corrected),
+  and `encounter_rankings.raid_size` is public (§4, corrected).
+- **A kill whose report cannot be read is refused and counted** whatever the API answers: an ingest
+  refusal, a GraphQL error or an HTTP error. A spent quota still stops the draw. The final review
+  widened this from ingest refusals alone, so that a private report cannot stop every later draw at
+  its rank.
+- **A kill the loader names incomplete** is said on the command's output.
+
+Neither of the last two occurred in this run.

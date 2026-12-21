@@ -22,9 +22,9 @@ WIPE = 8
 
 @pytest.mark.e2e
 def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Path) -> None:
-    """About 65 points for the wipe, 55 to 71 for the kill (design
-    `2026-12-21-lab-references-design.md` section 3.3), and about one a board page, up to
-    twenty a bracket. The report's players are real people: nothing here prints a name."""
+    """87.24 points measured cold on 2026-12-21 for the wipe, the kill and the board pages
+    together (design `2026-12-21-lab-references-design.md` section 13.4). The report's players
+    are real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"

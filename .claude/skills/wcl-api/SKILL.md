@@ -610,6 +610,28 @@ proportional to nothing else. The refinement those tables buy is real -- `held` 
 against a bare `pressed` -- and it is what a reader is paying for; see
 `docs/plans/2026-09-22-raid-defensive-ceiling-design.md`.
 
+**A draw of fifty reference kills, cold, 2026-12-21: 2391.94 points of 3600.** `wowperf lab
+references 3492 --difficulty 5`: Ula'tek Mythic, one bracket of the kill board read in 20 pages,
+fifty kills of other guilds fetched on the lean reference profile, none refused. Composed as the
+command printed it.
+
+| Operation | Calls | Points |
+| --- | --- | --- |
+| `DamageDone` | 946 | 1225.25 |
+| `DamageTaken` | 126 | 283.69 |
+| `DamageTakenPositions` | 126 | 278.85 |
+| `Casts` | 100 | 131.45 |
+| `Fights` | 50 | 100.50 |
+| `Abilities`, `Actors`, `Deaths`, `EnemyCasts`, `EnemyDeaths`, `Interrupts`, `Resurrects` | 50 each | 50.00 each |
+| `KillBoard` | 20 | 20.20 |
+| `EncounterZone` | 1 | 1.00 |
+| `RateLimit` | 2 | 1.00 |
+
+Without the board pages, the zone and the opening quota read, that is **47.39 points a kill**, an
+average over fifty. The two kills priced while the slice was designed cost 54.71 and 70.62
+(`docs/plans/2026-12-21-lab-references-design.md` §3.3). `DamageDone` is half the price, at 18.92
+calls a kill. The whole draw ran in one hourly cycle, about 35 minutes by the quota's reset clock.
+
 ## Mythic+ in the schema
 
 Verified 2026-09-03 against the Warcraft Logs GraphQL schema.
@@ -1519,6 +1541,39 @@ difficulty read `{0: 7, 1: 15, 2: 9, 3: 8, 4: 6, 5: 2, 6: 3}`. Whether the 0-to-
 a different board or the board has simply moved in four days is not established, and the older
 line is left standing rather than overwritten: what is recorded here is that a range deep enough
 for this measurement has to be looked for rather than assumed.
+
+## A raid kill board is read by item-level bracket
+
+Measured 2026-12-21 on Ula'tek (encounter 3492) at Mythic (difficulty 5), zone 53, partition 2,
+while `docs/plans/2026-12-21-lab-references-design.md` §3 was written, then by that design's live
+draw the same day (§13). Each claim below says which.
+
+- **`fightRankings(bracket:)` on a raid board selects an item-level bracket** (measured 2026-12-21,
+  design probes). Bracket N covers `min + (N - 1) * bucket` up to `min + N * bucket`, the zone's
+  values below. Mythic+ passes `bracket` too (the section above); on a raid board it is an
+  item-level bracket.
+- **`Zone.brackets` reads `{min, max, bucket, type}`** (measured 2026-12-21, design probes). Zone 53
+  read `272`, `344`, `3` and `"Item Level"`: 24 brackets of 3 item levels. **`Zone.partitions`
+  names exactly one default.** `queries.py` reads both through `ENCOUNTER_ZONE_QUERY`.
+- **A board answers 20 pages at most** (measured 2026-12-21, design probes). Page 21 answers
+  `{"error": "The maximum page value supported by the API is 20."}` inside the rankings JSON, not as a
+  GraphQL error. A bracket's board is therefore its 1000 fastest guilds.
+- **A row's keys** (measured 2026-12-21, design probes): `bracketData`, `damageTaken`, `deaths`,
+  `duration`, `guild{faction,id,name}`, `healers`, `melee`, `ranged`, `report{code,fightID,startTime}`,
+  `server{id,name,region}`, `startTime`, `tanks`. A Mythic row carries no `size`, as the 2026-09-18
+  note above records for difficulty 5.
+- **The speed board holds one row per guild in a bracket** (measured 2026-12-21, live draw): bracket
+  22's 1000 rows named 1000 distinct guild ids.
+- **`bracketData` is the raid's mean item level on the kill** (measured 2026-12-21, live draw). It
+  equalled the mean of the kill's own players on 50 of 50 kills, with a difference of 0.00 at both
+  ends.
+- **A row's `startTime` is the kill's own start**, epoch milliseconds (measured 2026-12-21, live
+  draw). It equalled the report's `startTime` plus the fight's `startTime` on 50 of 50 kills, and the
+  report's start on none. **A row's `duration` is the fight's own**, equal on 50 of 50.
+- **Cost** (measured 2026-12-21, live draw): **1.01 points a board page**, 20 pages for 20.20, and
+  **47.39 points a reference kill** fetched on the lean profile, an average over 50 kills. The
+  end-to-end test, provisioning one Mythic wipe and drawing one kill, cost 87.24 cold. The draw's
+  breakdown is under "Every query reports its own cost".
 
 ## A difficulty's name lives on its zone, not on the fight or the encounter
 
