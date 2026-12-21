@@ -5,6 +5,8 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
 from tests.adapters.wcl.test_repository import (
     RAID_REPORT_CODE,
     raid_events,
@@ -12,7 +14,7 @@ from tests.adapters.wcl.test_repository import (
     recording_raid_repository,
 )
 from wowperf.adapters.wcl.queries import operation_name
-from wowperf.adapters.wcl.repository import assemble_encounter
+from wowperf.adapters.wcl.repository import AssemblyPart, assemble_encounter
 
 
 def fixture_source(asked: list[str]) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
@@ -144,3 +146,64 @@ def test_the_source_is_asked_for_every_stream_load_encounter_fetches() -> None:
     assemble_encounter(fixture_source(asked), RAID_REPORT_CODE, 22)
 
     assert asked == calls
+
+
+EVERY_PART: frozenset[AssemblyPart] = frozenset(
+    {"report_rankings", "talents", "damage_graph", "healing"}
+)
+
+
+def test_the_parts_skipped_are_never_asked_for() -> None:
+    """The raid lab's reference kills skip all four (design
+    `2026-12-21-lab-references-design.md` section 5.2); every other stream is still asked
+    for, in the order the whole assembly asks."""
+    asked: list[str] = []
+
+    assemble_encounter(fixture_source(asked), RAID_REPORT_CODE, 22, skip=EVERY_PART)
+
+    assert asked == [
+        "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
+        "Resurrects",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("part", "operations"),
+    [
+        ("talents", ["Talents"]),
+        ("report_rankings", ["ReportRankings", "ReportRankings"]),
+        ("damage_graph", ["DamageDoneGraph"]),
+        ("healing", ["Healing"]),
+    ],
+)
+def test_each_part_skipped_alone_leaves_out_its_own_requests_and_no_other(
+    part: AssemblyPart, operations: list[str]
+) -> None:
+    whole: list[str] = []
+    assemble_encounter(fixture_source(whole), RAID_REPORT_CODE, 22)
+    asked: list[str] = []
+
+    assemble_encounter(fixture_source(asked), RAID_REPORT_CODE, 22, skip=frozenset({part}))
+
+    expected = list(whole)
+    for operation in operations:
+        expected.remove(operation)
+    assert asked == expected
+
+
+def test_a_skipped_part_reads_as_absent_and_the_partition_falls_back_as_on_a_wipe() -> None:
+    loaded = assemble_encounter(fixture_source([]), RAID_REPORT_CODE, 22, skip=EVERY_PART)
+
+    assert [(p.actor_id, p.talent_import_string) for p in loaded.encounter.players] == [
+        (11, None),
+        (12, None),
+    ]
+    assert loaded.standing is None and loaded.boss_standing is None
+    assert loaded.partition_source == "data/season.toml"
+    assert loaded.damage_done == ()
+    assert loaded.healing == ()
+    # The streams every pull needs are still read.
+    assert [(d.actor_id, d.timestamp_ms) for d in loaded.deaths] == [(11, 5_000)]
+    assert [(t.actor_id, t.ability_id, t.amount) for t in loaded.damage_taken] == [
+        (11, 900, 500)
+    ]
