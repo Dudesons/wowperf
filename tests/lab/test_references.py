@@ -293,6 +293,39 @@ def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_
     assert loaded_codes(database) == ["refkillA", "refkillE"]
 
 
+def test_a_kill_loaded_incomplete_is_said_with_its_report_its_fight_and_the_reason(
+    tmp_path: Path,
+) -> None:
+    """The provisioner and the loader share one definition of a whole pull, so the stream is
+    lost between them: the provisioner's own line about the second kill, said once its
+    responses are committed, is where the test deletes one of that kill's streams."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    said: list[str] = []
+    provisioned_kills = []
+
+    def lose_the_second_kills_casts(line: str) -> None:
+        said.append(line)
+        if line.startswith("Fight 22:"):
+            provisioned_kills.append(line)
+            if len(provisioned_kills) == 2:
+                (tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json").unlink()
+
+    outcome = draw_references(
+        LabApi().client(), store, database, point, ours, 3,
+        sleep=lambda _: None, say=lose_the_second_kills_casts, now=lambda: WHEN,
+    )
+
+    spoken = [line for line in said if "incomplete" in line]
+    assert len(spoken) == 1
+    assert "refkillD" in spoken[0]
+    assert "fight 22" in spoken[0]
+    assert "Casts" in spoken[0]
+    assert "not in the raw store" in spoken[0]
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+    assert outcome.refused == ()
+
+
 def test_a_draw_refused_for_quota_stops_rather_than_counting_a_refusal(tmp_path: Path) -> None:
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)

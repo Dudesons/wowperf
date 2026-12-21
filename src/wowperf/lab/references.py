@@ -120,7 +120,8 @@ def draw_references(
     draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
     private one, one the API answers with an error, or one whose request fails over HTTP, is
     refused and counted, never replaced by the next candidate; only a spent quota stops the
-    draw.
+    draw. A kill the loader names incomplete is said, with its reason, and left out of the
+    choice.
     """
     draw = draw_board(client.execute, store, point, ours, count, now)
     fetched = 0
@@ -144,7 +145,12 @@ def draw_references(
         except (IngestError, WclError, httpx.HTTPError) as error:
             refused.append(Refused(kill.report_code, kill.fight_id, str(error)))
             continue
-        load_into(database, store, "others", kill.report_code)
+        summary = load_into(database, store, "others", kill.report_code)
+        for fight_id, reason in summary.incomplete:
+            say(
+                f"Kill {kill.report_code} fight {fight_id} was loaded incomplete and is "
+                f"left out of the choice: {reason}"
+            )
         if outcome.fetched:
             fetched += 1
         else:
