@@ -59,8 +59,8 @@ def our_point_in(
             "SELECT f.size, i.item_level FROM fights f "
             "LEFT JOIN pull_item_levels i "
             "ON i.report_code = f.report_code AND i.fight_id = f.fight_id "
-            "WHERE f.report_code = ? AND f.encounter_id = ? AND f.difficulty = ? "
-            "ORDER BY f.fight_id",
+            "WHERE f.side = 'ours' AND f.report_code = ? AND f.encounter_id = ? "
+            "AND f.difficulty = ? ORDER BY f.fight_id",
             [report_code, encounter_id, choice.difficulty],
         ).fetchall()
         ours = frozenset(

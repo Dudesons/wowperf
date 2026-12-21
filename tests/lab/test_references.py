@@ -118,6 +118,26 @@ def test_our_point_is_our_latest_night_at_the_boss_its_median_level_and_its_size
     assert ours == frozenset({"older", "latest", "later"})
 
 
+def test_our_point_reads_the_pulls_of_our_side_only(tmp_path: Path) -> None:
+    """A pull of another guild filed under our report's code at the same boss, with a far-off
+    item level, moves neither the point's level nor its size."""
+    database = lab(
+        tmp_path,
+        fights=[
+            fight(1, report_code="latest", report_start_ms=900),
+            fight(2, report_code="latest", report_start_ms=900, side="others", size=10),
+        ],
+        players=[
+            player(1, 11, "Emberkin", report_code="latest", item_level=700),
+            player(2, 11, "Stonewake", report_code="latest", item_level=900),
+        ],
+    )
+
+    point, _ = our_point_in(database, 3492, 5)
+
+    assert point == OurPoint(3492, 5, "latest", 700.0, 20)
+
+
 def test_without_a_database_the_draw_is_refused_and_names_provision(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no lab database") as refused:
         our_point_in(tmp_path / "lab.duckdb", 3492, None)
