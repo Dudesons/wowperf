@@ -221,6 +221,33 @@ def test_a_database_of_schema_version_6_is_refused_and_says_how_to_rebuild_it(
     assert "wowperf lab references" in str(refused.value)
 
 
+def test_the_refusal_names_the_draw_per_boss_and_difficulty_and_says_it_spends_quota(
+    tmp_path: Path,
+) -> None:
+    """A rebuild draw reads the board again: it loads each kill already on disk and fetches
+    each kill the board now offers nearer our item level (design
+    `2026-12-21-lab-references-earlier-draws-design.md` section 5)."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 6")
+    con.close()
+
+    with pytest.raises(SchemaOutdated) as refused:
+        connect(database)
+
+    refusal = str(refused.value)
+    assert "`wowperf lab load <report>` for each report of ours" in refusal
+    assert (
+        "`wowperf lab references <encounter> --difficulty <N>` for each boss and difficulty "
+        "whose kills of other guilds you drew."
+    ) in refusal
+    assert (
+        "It reads the kill board again and spends quota: each kill it chooses that is already "
+        "on disk is loaded without fetching it, and each kill the board now offers nearer our "
+        "item level is fetched."
+    ) in refusal
+
+
 def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:
     """The commands catch `StoreError`; an outdated database must reach them as one."""
     assert issubclass(SchemaOutdated, StoreError)

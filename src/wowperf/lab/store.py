@@ -553,10 +553,12 @@ def connect(path: Path) -> Connection:
                 f"The lab database at {path} holds schema version {found}, and this wowperf "
                 f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
                 "<report>` for each report of ours in the raw store, which rebuilds the "
-                "database offline and fetches nothing, and `wowperf lab references <encounter>` "
-                "for each boss whose kills of other guilds you drew, which reads the kill board "
-                "again and loads each kill it chooses that is already on disk without fetching "
-                "it. It is not deleted for you, because it may hold tables of your own."
+                "database offline and fetches nothing, and `wowperf lab references <encounter> "
+                "--difficulty <N>` for each boss and difficulty whose kills of other guilds you "
+                "drew. It reads the kill board again and spends quota: each kill it chooses that "
+                "is already on disk is loaded without fetching it, and each kill the board now "
+                "offers nearer our item level is fetched. It is not deleted for you, because it "
+                "may hold tables of your own."
             )
         for table, columns in TABLES.items():
             declared = ", ".join(f"{name} {kind}" for name, kind in columns)
