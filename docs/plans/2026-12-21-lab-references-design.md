@@ -165,7 +165,7 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
 - **A candidate** is a row that:
   - names a report;
   - has our raid size: the row's `size`, or the sum of its four role counts where it has none, as
-    `encounter_rankings._raid_size` reads it;
+    `encounter_rankings.raid_size` reads it (made public for this, so the rule has one home);
   - is not a report of ours.
 - **One kill per guild:** of the rows that carry one `guild.id`, the one with the oldest `startTime`.
 - **Ranking.**
@@ -211,8 +211,10 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
 
 ### 5.3 Tables
 
-- **`fights`** holds a reference kill with `side = 'others'`, `kill = true`, and NULL in `wcl_partition`
-  and `partition_source`, since the report rankings are not fetched.
+- **`fights`** holds a reference kill with `side = 'others'`, `kill = true`, and NULL in
+  `wcl_partition`, since the report rankings are not fetched. `partition_source` reads
+  `data/season.toml`, where the core's assembly falls back without them, as on a wipe of ours. The
+  partition a kill is compared on is the board's, in `reference_kills`.
 - **`reference_kills`**, new: one row per kill fetched into the raw store, rebuilt by every load from the
   stored draws. It holds the pull key and:
   - the encounter, the difficulty, the partition and the bracket;
@@ -224,8 +226,10 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   A kill named by several draws takes the facts of the earliest one.
 - **`players`** holds a reference kill's players as it holds ours, item level included. No page reads
   their names.
-- **The schema version is 6.** A database at version 5 is refused, and the error names the offline
-  `lab load` that rebuilds it.
+- **The schema version is 6.** A database at version 5 is refused. The error names the two rebuilds:
+  the offline `lab load` for each report of ours, and `lab references` for each boss whose kills were
+  drawn, since `lab load` reads our side only. The second reads the board again and loads the kills
+  already on disk without fetching them.
 
 ### 5.4 Judgements
 
@@ -353,11 +357,15 @@ Emberkin, Stonewake, Bríala, Кириллица.
 - **Integration, offline.** Synthetic raw files, a draw included, through the database, the view and
   the choice, and in part 4b through the page.
 - **End to end, against the API.**
-  - Provision the canonical wipe, `cW38jmwdnZfbHVL4` fight 30, into a temporary data directory.
+  - Provision a Mythic wipe, `6jHcTvtB4XAMGZag` fight 8, into a temporary data directory. It is the
+    fight CLAUDE.md names for the council's test, and for the same reason: every row of a Mythic
+    board is twenty players, where a Heroic board can hold no kill of our size near an item level
+    and be read bracket after bracket. The canonical Heroic wipe is not used.
   - Draw one kill with `--count 1`.
   - Check that the board reading stopped, that the kill loaded as `others`, and that the choice holds
     it.
-  - About 55 to 71 points for the kill, plus the board pages read: up to 20 a bracket.
+  - About 65 points for the wipe, 55 to 71 for the kill, plus the board pages read: one for an empty
+    bracket, up to 20 for a full one.
 
 ## 9. Live runs
 
@@ -380,7 +388,8 @@ Emberkin, Stonewake, Bríala, Кириллица.
 
 - **About 55 to 71 points a kill** on the lean list (§3.3), so about 2736 to 3531 for fifty, plus a few
   dozen for the board. A draw of fifty is a little over an hour of provisioning in the background.
-- **The end-to-end test** costs about 55 to 71 points a run, plus the board pages it reads.
+- **The end-to-end test** costs about 65 points for the wipe it provisions and 55 to 71 for the kill,
+  plus the board pages it reads.
 - **Part 4a**, one plan and one pull request:
   - the command;
   - the fetch profile;
