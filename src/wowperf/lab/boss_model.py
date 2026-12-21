@@ -11,11 +11,13 @@ from typing import NamedTuple, Protocol
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
+from wowperf.lab.comparable import MIN_KILLS
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    item_level_text,
     per_second_text,
     percent_text,
     rate_text,
@@ -145,11 +147,56 @@ class PlayerDamageFacts(Frozen):
     damage: int
 
 
+class LevelState(StrEnum):
+    """Whether the kills of other guilds can be read against our latest night, or why not
+    (design `2026-12-21-lab-references-design.md` section 6): no kill of the boss is loaded
+    at the difficulty, our night carries no item level to choose by, fewer than three kills
+    are comparable, or the comparison is drawn."""
+
+    NO_KILLS = "no_kills"
+    NO_ITEM_LEVEL = "no_item_level"
+    TOO_FEW = "too_few"
+    DRAWN = "drawn"
+
+
+class ChosenKill(Frozen):
+    """One kill of another guild our latest night is read against, as the choice lists it;
+    `fastest` where it is one of the fastest quarter."""
+
+    report_code: str
+    fight_id: int
+    kill_start_ms: int
+    duration_ms: int
+    item_level: float
+    fastest: bool
+
+
+class LevelRows(Frozen):
+    """The kills of other guilds our latest night is read against, and their rows; nothing
+    here names a guild, a server or a player. `report_code` and `item_level` are our night
+    and its point, `partition` the latest draw's. Below a drawn comparison the rows stay
+    empty."""
+
+    state: LevelState = LevelState.NO_KILLS
+    report_code: str | None = None
+    item_level: float | None = None
+    partition: int | None = None
+    kills: tuple[ChosenKill, ...] = ()
+    pulls: tuple[ReachFacts, ...] = ()
+    openings: tuple[OpeningFacts, ...] = ()
+    deaths: tuple[CountedDeathFacts, ...] = ()
+    adds: tuple[AddLifeFacts, ...] = ()
+    phase_time: tuple[PhaseTimeFacts, ...] = ()
+    targets: tuple[TargetDamageFacts, ...] = ()
+
+
 class BossRows(Frozen):
-    """Everything the page reads for one boss at one difficulty, our side only.
+    """Everything the page reads for one boss at one difficulty: our side, and the kills of
+    other guilds our latest night is read against.
 
     `reads_falls` is whether any of its pulls was read under a rule that reads falls. The
-    rows of part 3b default to none, so that a page built without them states no add.
+    rows of part 3b default to none, so that a page built without them states no add, and
+    `level` defaults to no kill loaded.
     """
 
     encounter_id: int
@@ -165,6 +212,7 @@ class BossRows(Frozen):
     phase_time: tuple[PhaseTimeFacts, ...] = ()
     targets: tuple[TargetDamageFacts, ...] = ()
     player_damage: tuple[PlayerDamageFacts, ...] = ()
+    level: LevelRows = LevelRows()
 
 
 # --- The nights and their heads
@@ -1524,6 +1572,110 @@ def _damage(
     )
 
 
+# --- Face aux kills de notre niveau
+
+
+class ColumnTone(StrEnum):
+    """A column's colour: our latest night's, the kills', or the fastest quarter's, paler."""
+
+    LATEST = "latest"
+    KILLS = "kills"
+    FASTEST = "fastest"
+
+
+class LevelColumn(Frozen):
+    """One column of the section: our latest night, named by `night`, or a group of kills;
+    `pulls` counts its pulls, or its kills."""
+
+    tone: ColumnTone
+    night: Night | None
+    pulls: int
+
+
+class LevelHead(Frozen):
+    """What the section reads: how many kills, and how many of them are the fastest; the
+    item levels they span against ours; the days they were killed on; the partition of the
+    board they were drawn from."""
+
+    kills: int
+    fastest: int
+    low: str
+    high: str
+    ours: str
+    first: str
+    last: str
+    partition: int
+
+
+class Level(Frozen):
+    """The section « Face aux kills de notre niveau » (design
+    `2026-12-21-lab-references-design.md` section 7). Below a drawn comparison only `state`
+    and `kills` speak: they say why there is none."""
+
+    state: LevelState
+    kills: int
+    min_kills: int
+    head: LevelHead | None = None
+    columns: tuple[LevelColumn, ...] = ()
+
+
+def _day(ms: int) -> str:
+    """A kill's day, read in UTC as a night's is, with its year: the kills span months."""
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%d/%m/%Y")
+
+
+def _level_head(kills: Sequence[ChosenKill], item_level: float, partition: int) -> LevelHead:
+    levels = [kill.item_level for kill in kills]
+    starts = [kill.kill_start_ms for kill in kills]
+    return LevelHead(
+        kills=len(kills),
+        fastest=sum(1 for kill in kills if kill.fastest),
+        low=item_level_text(min(levels)),
+        high=item_level_text(max(levels)),
+        ours=item_level_text(item_level),
+        first=_day(min(starts)),
+        last=_day(max(starts)),
+        partition=partition,
+    )
+
+
+def _level_columns(
+    pulls: Sequence[ReachFacts], latest: Night, kills: Sequence[ChosenKill]
+) -> list[tuple[LevelColumn, _Column]]:
+    """Our latest night, every pull of it as « Ce qui tue » and « Les adds » count them; the
+    kills nearest our item level; and the fastest quarter of them. The night is the one the
+    reader took our point from: the latest by its report's start, then its code."""
+    ours = _column(pull for pull in pulls if pull.report_code == latest.report_code)
+    nearest = _Column(len(kills), frozenset((k.report_code, k.fight_id) for k in kills))
+    quick = [kill for kill in kills if kill.fastest]
+    fastest = _Column(len(quick), frozenset((k.report_code, k.fight_id) for k in quick))
+    return [
+        (LevelColumn(tone=ColumnTone.LATEST, night=latest, pulls=ours.pulls), ours),
+        (LevelColumn(tone=ColumnTone.KILLS, night=None, pulls=nearest.pulls), nearest),
+        (LevelColumn(tone=ColumnTone.FASTEST, night=None, pulls=fastest.pulls), fastest),
+    ]
+
+
+def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
+    level = rows.level
+    if level.state is not LevelState.DRAWN:
+        return Level(state=level.state, kills=len(level.kills), min_kills=MIN_KILLS)
+    ours = next((night for night in nights if night.report_code == level.report_code), None)
+    if ours is None or level.item_level is None or level.partition is None:
+        raise ValueError(
+            "A drawn comparison needs our night on the page, its item level and the draw's "
+            "partition"
+        )
+    columns = _level_columns(rows.pulls, ours, level.kills)
+    return Level(
+        state=level.state,
+        kills=len(level.kills),
+        min_kills=MIN_KILLS,
+        head=_level_head(level.kills, level.item_level, level.partition),
+        columns=tuple(column for column, _ in columns),
+    )
+
+
 # --- The page
 
 
@@ -1542,6 +1694,7 @@ class BossPage(Frozen):
     reads_falls: bool
     adds: Adds
     damage: Damage
+    level: Level
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -1566,4 +1719,5 @@ def build_boss_page(rows: BossRows) -> BossPage:
             groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
             frozenset(life.game_id for life in rows.adds),
         ),
+        level=_level(rows, nights),
     )

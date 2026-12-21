@@ -6,6 +6,7 @@ from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    item_level_text,
     per_second_text,
     percent_text,
     rate_text,
@@ -59,6 +60,12 @@ def test_the_badges_are_the_core_s_three_and_the_lab_s_exploratory() -> None:
 
 def test_a_count_or_the_median_of_counts_is_whole_where_it_is() -> None:
     assert (count_text(4), count_text(2.5), count_text(0)) == ("4", "2,5", "0")
+
+
+def test_an_item_level_has_two_decimals_and_the_decimal_comma() -> None:
+    assert [item_level_text(value) for value in (335.45, 335.4, 700)] == [
+        "335,45", "335,40", "700,00",
+    ]
 
 
 def test_a_rate_per_pull_has_two_decimals_and_the_decimal_comma() -> None:
