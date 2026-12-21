@@ -27,9 +27,9 @@ WIPE = 8
 def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Path) -> None:
     """87.24 and 88.32 points, measured cold on two runs on 2026-12-21, for the wipe, the kill
     and the board pages together (design `2026-12-21-lab-references-design.md` sections 13.4 and
-    14.1), before the draw read the bracket below the chosen kill's: that bracket adds at most
-    20 pages, about 20 points (design `2026-12-21-lab-references-later-kills-design.md`
-    section 4). The report's players are real people: nothing here prints a name."""
+    14.1), before the draw read the bracket below the chosen kill's; 88.39 points, measured cold
+    on 2026-12-21 once it did (design `2026-12-21-lab-references-later-kills-design.md`
+    section 11.6). The report's players are real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"
