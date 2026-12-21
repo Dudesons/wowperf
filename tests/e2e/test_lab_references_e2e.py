@@ -1,0 +1,88 @@
+# ABOUTME: End-to-end: one kill of another guild drawn against a Mythic wipe, live. Marked e2e.
+# ABOUTME: The board read stops, the kill loads as another guild's, and the choice holds it.
+
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from wowperf.cli import build_client
+from wowperf.lab.board import MAX_PAGE
+from wowperf.lab.provision import provision_report
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.references import draw_references, our_point_in, read_choice
+from wowperf.lab.store import connect, load_into
+
+REPORT = "6jHcTvtB4XAMGZag"
+# The Mythic wipe CLAUDE.md names for the council test. Every row of a Mythic board is
+# twenty players, so the board answers this night with candidates where a Heroic one may not.
+WIPE = 8
+
+
+@pytest.mark.e2e
+def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Path) -> None:
+    """About 65 points for the wipe, 55 to 71 for the kill (design
+    `2026-12-21-lab-references-design.md` section 3.3), and about one a board page, up to
+    twenty a bracket. The report's players are real people: nothing here prints a name."""
+    client = build_client()
+    store = RawStore(tmp_path / "raw")
+    database = tmp_path / "lab.duckdb"
+    # No reserve: with the default, an hour already well spent would hold the test in a
+    # silent wait for the reset before it fetched anything.
+    provision_report(client, store, REPORT, fight_ids=(WIPE,), reserve=0.0)
+    load_into(database, store, "ours", REPORT)
+    con = connect(database)
+    try:
+        [(encounter_id, size)] = con.execute("SELECT encounter_id, size FROM fights").fetchall()
+    finally:
+        con.close()
+    point, ours = our_point_in(database, encounter_id, None)
+
+    outcome = draw_references(
+        client, store, database, point, ours, 1, reserve=0.0, sleep=time.sleep,
+        say=lambda _: None, now=lambda: datetime.now(UTC),
+    )
+
+    assert (point.report_code, point.size) == (REPORT, size)
+    assert ours == frozenset({REPORT})
+    draw = outcome.draw
+    # The read stopped: it began at our bracket, and left some bracket of the zone unread.
+    assert draw.brackets[0][0] == draw.start
+    assert len(draw.brackets) < draw.zone.last
+    assert all(1 <= pages <= MAX_PAGE for _, pages in draw.brackets)
+    assert outcome.refused == ()
+    assert (outcome.fetched, outcome.already) == (1, 0)
+    [kill] = draw.chosen
+    con = connect(database)
+    try:
+        fight = con.execute(
+            "SELECT side, kill, encounter_id, difficulty, size FROM fights "
+            "WHERE report_code = ? AND fight_id = ?",
+            [kill.report_code, kill.fight_id],
+        ).fetchall()
+        facts = con.execute(
+            "SELECT wcl_partition, bracket, guild_id FROM reference_kills"
+        ).fetchall()
+        judged = con.execute(
+            "SELECT (SELECT count(*) FROM findings WHERE report_code = ?), "
+            "(SELECT count(*) FROM death_defensives WHERE report_code = ?), "
+            "(SELECT count(*) FROM healing WHERE report_code = ?), "
+            "(SELECT count(*) FROM auras WHERE report_code = ?)",
+            [kill.report_code] * 4,
+        ).fetchall()
+        choice = read_choice(con, point, 1)
+    finally:
+        con.close()
+    assert fight == [("others", True, point.encounter_id, point.difficulty, point.size)]
+    [(partition, bracket, guild_id)] = facts
+    assert partition == draw.zone.partition
+    assert bracket in {read for read, _ in draw.brackets}
+    assert guild_id == kill.guild_id
+    assert judged == [(0, 0, 0, 0)]
+    assert choice.partition == draw.zone.partition
+    assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
+        (kill.report_code, kill.fight_id)
+    ]
+    # One kill is fewer than three: it is chosen, and no comparison is drawn from it.
+    assert not choice.drawn
