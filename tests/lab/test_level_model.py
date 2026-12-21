@@ -6,7 +6,19 @@ from typing import Any
 
 import pytest
 
-from tests.lab.test_boss_model import ALIVE, KILLED, LIVES, lived, opening, pull, two_nights
+from tests.lab.test_boss_model import (
+    ALIVE,
+    KILLED,
+    LIVES,
+    RAWLINGS,
+    SPENT,
+    TARGETS,
+    ULATEK,
+    lived,
+    opening,
+    pull,
+    two_nights,
+)
 from wowperf.lab.boss_model import (
     AddLifeFacts,
     AddName,
@@ -19,6 +31,7 @@ from wowperf.lab.boss_model import (
     OpeningFacts,
     PhaseTag,
     PhaseTimeFacts,
+    TargetDamageFacts,
     build_boss_page,
 )
 from wowperf.lab.figures import Spread
@@ -330,3 +343,76 @@ def test_a_wave_we_never_reached_reads_empty_and_an_add_alive_at_a_kill_is_not_k
     assert (ours.arrived, ours.tip_id) == (0, None)
     assert (kills.arrived, kills.killed, kills.life) == (5, 0, None)
     assert kills.arrival == Spread(median="5:00", low="5:00", high="5:00", count=5)
+
+
+HEART = 900_005
+"""A target of the intermission no add life names: a part of the boss."""
+
+
+def kill_damage() -> tuple[TargetDamageFacts, ...]:
+    """Each kill's damage, at a steady rate through each phase: on Ula'tek 250 k a second in
+    Stage One, 300 k on the fastest, and 200 k in Stage Two; 20 k on the Rawlings in Stage
+    One; 30 k on the Venom Eggs in Stage Two; 100 k on the heart in the intermission."""
+    names = {ULATEK: "Ula'tek", RAWLINGS: "Blightscale Rawling", VENOM_EGG: "Venom Egg",
+             HEART: "Venom Heart"}
+    fastest = {kill.report_code for kill in KILLS if kill.fastest}
+    rates = {
+        1: {ULATEK: 250_000, RAWLINGS: 20_000}, 2: {ULATEK: 200_000, VENOM_EGG: 30_000},
+        3: {HEART: 100_000},
+    }
+    return tuple(
+        TargetDamageFacts(
+            report_code=row.report_code, fight_id=1, phase_id=row.phase_id, game_id=game_id,
+            name=names[game_id], is_boss=game_id == ULATEK,
+            damage=(
+                300_000 if (game_id, row.phase_id) == (ULATEK, 1) and row.report_code in fastest
+                else rate
+            ) * row.spent_ms // 1000,
+        )
+        for row in kill_time()
+        if row.phase_id is not None
+        for game_id, rate in rates[row.phase_id].items()
+    )
+
+
+def damage_rows() -> BossRows:
+    return level_rows(
+        drawn(phase_time=kill_time(), targets=kill_damage(), adds=kill_lives()),
+        phase_time=SPENT, targets=TARGETS, adds=LIVES,
+    )
+
+
+def test_the_damage_reads_each_phase_a_column_spent_the_floor_in_the_boss_first() -> None:
+    damage = build_boss_page(damage_rows()).level.damage
+
+    assert [table.phase.name for table in damage] == ["Stage One", "Stage Two", "Intermission"]
+    assert [
+        [(line.name, line.part_of_boss) for line in table.targets] for table in damage
+    ] == [
+        [("Ula'tek", True), ("Blightscale Rawling", False)],
+        # The Venom Eggs are an add type by the kills' lives alone.
+        [("Ula'tek", True), ("Venom Egg", False), ("Blightscale Rawling", False)],
+        [("Venom Heart", True)],
+    ]
+
+
+def test_a_target_s_rate_reads_our_latest_night_then_the_kills_then_the_fastest() -> None:
+    stage_one, stage_two, intermission = build_boss_page(damage_rows()).level.damage
+    boss, rawling = (line.cells for line in stage_one.targets)
+
+    # The 16th's pulls, 100 k and 120 k on Ula'tek, are in no column.
+    assert [cell.rate for cell in boss] == [
+        Spread(median="200,0 k", low="200,0 k", high="200,0 k", count=2),
+        Spread(median="250,0 k", low="250,0 k", high="300,0 k", count=5),
+        Spread(median="300,0 k", low="300,0 k", high="300,0 k", count=2),
+    ]
+    assert [cell.tip_id for cell in boss] == ["tip-vd0-0-n0", "tip-vd0-0-n1", "tip-vd0-0-n2"]
+    # Our pulls dealt the Rawlings nothing in Stage One: each counts 0.
+    assert rawling[0].rate == Spread(median="0", low="0", high="0", count=2)
+    assert stage_two.targets[2].cells[0].rate == Spread(
+        median="5,0 k", low="0", high="10,0 k", count=2
+    )
+    # No pull of ours spent the floor in the intermission.
+    ours, kills, _ = intermission.targets[0].cells
+    assert (ours.rate, ours.tip_id) == (None, None)
+    assert kills.rate == Spread(median="100,0 k", low="100,0 k", high="100,0 k", count=5)

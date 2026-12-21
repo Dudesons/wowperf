@@ -1673,6 +1673,7 @@ class Level(Frozen):
     durations: tuple[SpreadCell, ...] = ()
     adds: tuple[LevelAddType, ...] = ()
     kill_only: tuple[AddName, ...] = ()
+    damage: tuple[PhaseTargets, ...] = ()
 
 
 def _day(ms: int) -> str:
@@ -1859,6 +1860,25 @@ def _level_adds(
     )
 
 
+def _level_damage(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    nights: Sequence[Night],
+    spent: Sequence[PhaseTimeFacts],
+    targets: Sequence[TargetDamageFacts],
+    add_types: frozenset[int],
+) -> tuple[PhaseTargets, ...]:
+    """Damage per second on each target, phase by phase, by part 3b's rules, over the pulls of
+    the section: the phases some column spent the floor in, the parts of the boss first."""
+    keys = _union(columns)
+    timed = _within(spent, keys)
+    hit = _within(targets, keys)
+    names = _latest_names(((t.report_code, t.game_id, t.name) for t in hit), nights)
+    return _raid(
+        [column for _, column in columns], _damage_phases(nights, timed), timed, hit, names,
+        add_types, "vd",
+    )
+
+
 def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) -> Level:
     level = rows.level
     if level.state is not LevelState.DRAWN:
@@ -1871,7 +1891,8 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
         )
     columns = _level_columns(rows.pulls, ours, level.kills)
     pulls = (*rows.pulls, *level.pulls)
-    adds, kill_only = _level_adds(columns, types, (*rows.adds, *level.adds))
+    lives = (*rows.adds, *level.adds)
+    adds, kill_only = _level_adds(columns, types, lives)
     return Level(
         state=level.state,
         kills=len(level.kills),
@@ -1885,6 +1906,10 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
         durations=_durations(columns, pulls, level.kills),
         adds=adds,
         kill_only=kill_only,
+        damage=_level_damage(
+            columns, nights, (*rows.phase_time, *level.phase_time),
+            (*rows.targets, *level.targets), frozenset(life.game_id for life in lives),
+        ),
     )
 
 
