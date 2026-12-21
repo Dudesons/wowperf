@@ -179,7 +179,7 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
 
     assert point == OurPoint(3421, 4, CODE, 701.0, 20)
     assert ours == frozenset({CODE})
-    assert outcome.draw.brackets == ((6, 2),)
+    assert outcome.draw.brackets == ((6, 2), (5, 1))
     assert [kill.report_code for kill in outcome.draw.chosen] == [
         "refkillA", "refkillD", "refkillE",
     ]
@@ -216,7 +216,7 @@ def test_a_second_draw_finds_its_kills_already_there_and_asks_only_the_board(
 
     outcome = draw(api, store, database, point, ours, LATER)
 
-    assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard"]
+    assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard", "KillBoard"]
     assert (outcome.fetched, outcome.already, outcome.refused) == (0, 3, ())
     draws = tmp_path / "raw" / "others" / "boards" / "3421-4"
     assert len(list(draws.iterdir())) == 2

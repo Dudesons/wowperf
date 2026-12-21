@@ -521,7 +521,7 @@ def test_references_draws_fetches_and_says_what_it_read(
         f"Our night {CODE}: item level 701.00 at size 20, bracket 6 of 10, patch 12.1.5 "
         "(partition 2)." in said
     )
-    assert "Brackets read: 6 (2 pages)." in said
+    assert "Brackets read: 6 (2 pages), 5 (1 page)." in said
     assert (
         "3 candidates; set aside: 1 of ours, 1 at another size, 1 a guild's later kill, "
         "1 naming no report code or guild." in said
