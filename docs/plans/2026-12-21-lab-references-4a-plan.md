@@ -8,7 +8,7 @@
 - **Two queries and one shared rule in the core.** `queries.py` gains `KILL_BOARD_QUERY` (the `speed` board of one item-level bracket) and `ENCOUNTER_ZONE_QUERY` (the boss's zone, its brackets and partitions). `encounter_rankings.raid_size` becomes public, so the board reads a row's size by the rule the core already uses.
 - **The core's assembly can leave parts out.** `assemble_encounter(..., skip=...)` skips the report rankings, the talents, the damage graph or the healing. Its default is unchanged, so the core's commands fetch what they fetch today.
 - **A fetch profile per side.** `provision.PullProfile`: `OURS` fetches what a pull of ours fetches today, pinned request by request. `REFERENCE` skips the aura tables, the healing, the report rankings, the talents and the damage graph, and reads a kill's report-level files once. `PROFILES` maps a side to its profile, so the provisioner and the loader agree.
-- **The board, in a lab module of its own.** `src/wowperf/lab/board.py` reads the zone, places our item level in a bracket, reads brackets page by page (never past page 20), one below and one above in turn, until no unread bracket can hold a nearer kill, and sifts the rows: our reports out, our raid size only, one kill per guild, its oldest. Every page read is kept under `raw/others/boards/`.
+- **The board, in a lab module of its own.** `src/wowperf/lab/board.py` reads the zone, places our item level in a bracket, reads brackets page by page (never past page 20), one below and one above in turn, until no unread bracket can hold a nearer kill, and sifts the rows: our reports out, our raid size only, one kill per guild, its oldest. Every bracket read to its end is kept, page by page, under `raw/others/boards/`. A bracket whose reading stops partway, on a quota refusal or a changed board, is not kept, and the next draw reads it again: at most nineteen pages paid twice.
 - **A pure choice.** `src/wowperf/lab/comparable.py` holds the ranking (distance, then the most recent kill, then report and fight) and the render-time choice: same boss, difficulty, size and latest partition, one kill per guild, the nearest `count`, and the fastest quarter; below three kills, no comparison.
 - **Schema version 6.** `reference_kills` keeps the board's facts of each loaded kill, `guild_id` and never a name, rebuilt at every load from the draws on disk. Two views: `pull_item_levels`, a pull's players' mean item level, and `reference_pulls`, every loaded reference kill as the choice reads it.
 - **The command.** `src/wowperf/lab/references.py` reads our point from the database before any request, draws the board, provisions and loads each chosen kill, and counts what was fetched, already there and refused. `cli.py` gains `lab references`.
@@ -2320,7 +2320,7 @@ Each mutation the tests catch:
 - `test_the_zone_reads_its_brackets_and_its_default_partition`: the first partition taken in place of the default.
 - `test_a_zone_the_board_cannot_be_read_by_is_refused`: any one of the four refusals removed, `len(defaults) != 1` weakened to `not defaults`, or `bucket <= 0` weakened to `bucket < 0`.
 - `test_a_page_reads_each_row_s_kill_guild_item_level_duration_deaths_and_size`: any field read from the wrong key. This includes the report's own `startTime` read for the kill's, which the fixture puts a minute earlier, and `deaths` not read.
-- `test_a_row_without_size_is_sized_by_its_four_role_counts`: the size read by anything but `raid_size`.
+- `test_a_row_without_size_is_sized_by_its_four_role_counts`: the size read by anything but `raid_size`, a size of twenty assumed for a row without one included: the second row's roles sum to 25.
 - `test_a_row_naming_no_report_or_no_guild_is_counted_and_left_out`: the guild check removed, or the row kept rather than counted.
 - `test_a_row_whose_report_code_is_not_one_is_counted_and_left_out`: the `REPORT_CODE.fullmatch` check removed. The row `../Emberkin` is then kept.
 - `test_a_row_without_its_start_item_level_or_duration_is_refused`: a default in place of `_required`.
@@ -2589,9 +2589,15 @@ def test_a_page_reads_each_row_s_kill_guild_item_level_duration_deaths_and_size(
 
 
 def test_a_row_without_size_is_sized_by_its_four_role_counts() -> None:
-    page = read_page(board_page([board_row("abc", 7, 701.0, 5_000)], more=False))
+    twenty = board_row("abc", 7, 701.0, 5_000)
+    # 2 tanks, 4 healers, 12 melee and 7 ranged: a raid of 25 that names no size, so a
+    # size of twenty assumed for a row without one is caught.
+    twenty_five = board_row("def", 8, 701.0, 5_000)
+    twenty_five["melee"] = 12
 
-    assert page.rows[0].size == 20
+    page = read_page(board_page([twenty, twenty_five], more=False))
+
+    assert [row.size for row in page.rows] == [20, 25]
     assert not page.more
 
 
@@ -3267,7 +3273,7 @@ def test_a_database_of_schema_version_5_is_refused_and_says_how_to_rebuild_it(
 
     assert "wowperf lab load" in str(refused.value)
     # `lab load` rebuilds our side only: the kills of other guilds come back through the
-    # command that drew them (decision 24).
+    # command that drew them (design section 5.3).
     assert "wowperf lab references" in str(refused.value)
 ```
 
@@ -3522,11 +3528,11 @@ with:
 
 ```python
                 f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "<report>` for each report of ours in the raw store, which is rebuilt offline "
-                "and fetches nothing, and `wowperf lab references <encounter>` for each boss "
-                "whose kills of other guilds you drew, which reads the kill board again and "
-                "loads the kills already on disk without fetching them. It is not deleted for "
-                "you, because it may hold tables of your own."
+                "<report>` for each report of ours in the raw store, which rebuilds the "
+                "database offline and fetches nothing, and `wowperf lab references <encounter>` "
+                "for each boss whose kills of other guilds you drew, which reads the kill board "
+                "again and loads each kill it chooses that is already on disk without fetching "
+                "it. It is not deleted for you, because it may hold tables of your own."
 ```
 
 **`src/wowperf/lab/store.py`, edit 4 of 9.** Before the line `def _pull_rows(`, add:
@@ -4905,7 +4911,15 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert not choice.drawn
 ```
 
+What the test catches when Task 12 runs it live:
+- the kill loaded as one of ours, or judged with our findings, defensive states, healing or auras: the `fight` and `judged` assertions;
+- the board's facts not stored, or stored from the wrong bracket or partition: the `facts` assertions;
+- a board read that never stops, or that skips our own bracket: the `brackets` assertions;
+- the choice reading another partition, or dropping the kill: the `choice` assertions.
+
 - [ ] **Step 2: Check that the test is collected, without running it**
+
+`--collect-only` lists the test without running it, so this step spends nothing: it is not the `pytest -m e2e` run the Global Constraints forbid.
 
 Run: `uv run pytest tests/e2e/test_lab_references_e2e.py -m e2e --collect-only -q`
 
