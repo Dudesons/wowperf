@@ -71,6 +71,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
             "(SELECT count(*) FROM auras WHERE report_code = ?)",
             [kill.report_code] * 4,
         ).fetchall()
+        reach = con.execute(
+            "SELECT count(*) FROM pull_reach WHERE report_code = ? AND fight_id = ?",
+            [kill.report_code, kill.fight_id],
+        ).fetchall()
         choice = read_choice(con, point, 1)
     finally:
         con.close()
@@ -80,6 +84,9 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert bracket in {read for read, _ in draw.brackets}
     assert guild_id == kill.guild_id
     assert judged == [(0, 0, 0, 0)]
+    # The zero counts show the kill was not judged as ours are; this one shows it was loaded
+    # and judged as a reference: the judge writes a reach row for every pull.
+    assert reach == [(1,)]
     assert choice.partition == draw.zone.partition
     assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
         (kill.report_code, kill.fight_id)
