@@ -9,8 +9,10 @@ from typing import Any
 import httpx
 
 from tests.adapters.wcl.test_repository import RAID_REPORT_CODE, raid_events, raid_payload
+from tests.lab.boards import BOARD, board_answer
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
+from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import operation_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
@@ -178,7 +180,9 @@ class LabApi:
     before it answers properly. `private` makes the report answer as a private
     one does: a null report. `bossless` logs every fight as trash, encounterID 0,
     so the report holds no boss fight. `deaths` replaces the one death the fixture logs in
-    every fight.
+    every fight. `board` is the kill board it answers, by bracket, `BOARD` when not given.
+    `names` renames actors in the reports it names, by report code and actor id, in the fight
+    list and in the actor list alike.
     """
 
     def __init__(
@@ -188,6 +192,8 @@ class LabApi:
         private: bool = False,
         bossless: bool = False,
         deaths: list[dict[str, Any]] | None = None,
+        board: dict[int, list[dict[str, Any]]] | None = None,
+        names: dict[str, dict[int, str]] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
@@ -195,22 +201,35 @@ class LabApi:
         self.private = private
         self.bossless = bossless
         self.deaths = DEATH_ROWS if deaths is None else deaths
+        self.board = BOARD if board is None else board
+        self.names = dict(names or {})
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
+
+    def _renamed(
+        self, actors: list[dict[str, Any]], variables: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        names = self.names.get(str(variables.get("code")), {})
+        return [{**actor, "name": names.get(int(actor["id"]), actor["name"])} for actor in actors]
 
     def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
         if self.private and name == "Fights":
             return {"reportData": {"report": None}}
         if name == "RateLimit":
             return {}
-        if name == "Fights" and self.bossless:
-            payload = _fights(variables)
-            for fight in payload["reportData"]["report"]["fights"]:
-                fight["encounterID"] = 0
-            return payload
+        if name in ("EncounterZone", "KillBoard"):
+            return board_answer(self.board, name, variables)
         if name == "Fights":
-            return _fights(variables)
+            payload = _fights(variables)
+            report = payload["reportData"]["report"]
+            if self.bossless:
+                for fight in report["fights"]:
+                    fight["encounterID"] = 0
+            report["masterData"]["actors"] = self._renamed(
+                report["masterData"]["actors"], variables
+            )
+            return payload
         if name == "Casts":
             return raid_events(CAST_ROWS)
         if name == "Deaths":
@@ -222,7 +241,8 @@ class LabApi:
         if name == "DamageTakenPositions":
             return raid_events(HIT_ROWS)
         if name == "Actors":
-            return {"reportData": {"report": {"masterData": {"actors": ACTOR_ROWS}}}}
+            actors = self._renamed(ACTOR_ROWS, variables)
+            return {"reportData": {"report": {"masterData": {"actors": actors}}}}
         if name == "DamageDone":
             return raid_events(_damage_done_rows(int(variables["startTime"])))
         if name == "EnemyDeaths":
@@ -230,6 +250,18 @@ class LabApi:
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
         return raid_payload(name, variables)
+
+    def source(self, asked: list[tuple[str, dict[str, Any]]]) -> Execute:
+        """The fixture as a plain payload source, with no client between: each request's
+        query text and variables are recorded in `asked`, in the order they came."""
+
+        def answer(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            name = operation_name(query)
+            assert name is not None
+            asked.append((query, dict(variables)))
+            return self._answer(name, variables)
+
+        return answer
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":

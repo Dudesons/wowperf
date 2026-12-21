@@ -1,0 +1,355 @@
+# ABOUTME: Behaviour tests for drawing kills of other guilds: our point, the draw, and the choice.
+# ABOUTME: Synthetic raw files run through the board, the provisioner, the database and the view.
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.rows import fight, player, put
+from wowperf.adapters.wcl.client import RateLimitExceeded
+from wowperf.lab.comparable import OurPoint
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.references import (
+    ReferencesOutcome,
+    draw_references,
+    our_point_in,
+    read_choice,
+)
+from wowperf.lab.store import connect, load_into
+
+WHEN = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 21, 11, 0, tzinfo=UTC)
+
+
+class RefusingReport(LabApi):
+    """The fixture, refusing every request about one report code with a 429, as a quota stop
+    does to the one kill it reaches."""
+
+    def __init__(self, refused_code: str) -> None:
+        super().__init__()
+        self.refused_code = refused_code
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/oauth/token":
+            variables = json.loads(request.content)["variables"]
+            if variables.get("code") == self.refused_code:
+                return httpx.Response(429)
+        return super().handler(request)
+
+
+class FailingReport(LabApi):
+    """The fixture, answering every request about one report code with `response`, as the
+    API does a report it cannot serve."""
+
+    def __init__(self, failing_code: str, response: httpx.Response) -> None:
+        super().__init__()
+        self.failing_code = failing_code
+        self.response = response
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/oauth/token":
+            variables = json.loads(request.content)["variables"]
+            if variables.get("code") == self.failing_code:
+                return self.response
+        return super().handler(request)
+
+
+def draw(
+    api: LabApi,
+    store: RawStore,
+    database: Path,
+    point: OurPoint,
+    ours: frozenset[str],
+    when: datetime = WHEN,
+) -> ReferencesOutcome:
+    """Draw three kills, every wait and every line said kept from the test's run."""
+    return draw_references(
+        api.client(), store, database, point, ours, 3,
+        sleep=lambda _: None, say=lambda _: None, now=lambda: when,
+    )
+
+
+def lab(tmp_path: Path, **tables: list[dict[str, Any]]) -> Path:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    try:
+        for table, rows in tables.items():
+            put(con, table, *rows)
+    finally:
+        con.close()
+    return database
+
+
+def test_our_point_is_our_latest_night_at_the_boss_its_median_level_and_its_size(
+    tmp_path: Path,
+) -> None:
+    """The latest night's pulls read 701, 704 and no level at difficulty 5; its pull at
+    difficulty 4, the older night and another guild's kill are not ours to read."""
+    database = lab(
+        tmp_path,
+        fights=[
+            fight(1, report_code="older", report_start_ms=100),
+            fight(2, report_code="latest", report_start_ms=900),
+            fight(3, report_code="latest", report_start_ms=900),
+            fight(4, report_code="latest", report_start_ms=900),
+            fight(5, report_code="latest", report_start_ms=900, difficulty=4),
+            fight(6, report_code="later", report_start_ms=2_000, encounter_id=3421),
+            fight(7, report_code="theirs", report_start_ms=3_000, side="others", kill=True),
+        ],
+        players=[
+            player(1, 11, "Emberkin", report_code="older", item_level=690),
+            player(2, 11, "Emberkin", report_code="latest", item_level=700),
+            player(2, 12, "Stonewake", report_code="latest", item_level=702),
+            player(3, 11, "Emberkin", report_code="latest", item_level=704),
+            player(4, 11, "Emberkin", report_code="latest", item_level=None),
+            player(5, 11, "Emberkin", report_code="latest", item_level=600),
+            player(7, 11, "Bríala", report_code="theirs", item_level=800),
+        ],
+    )
+
+    point, ours = our_point_in(database, 3492, 5)
+
+    assert point == OurPoint(3492, 5, "latest", 702.5, 20)
+    assert ours == frozenset({"older", "latest", "later"})
+
+
+def test_our_point_reads_the_pulls_of_our_side_only(tmp_path: Path) -> None:
+    """A pull of another guild filed under our report's code at the same boss, with a far-off
+    item level, moves neither the point's level nor its size."""
+    database = lab(
+        tmp_path,
+        fights=[
+            fight(1, report_code="latest", report_start_ms=900),
+            fight(2, report_code="latest", report_start_ms=900, side="others", size=10),
+        ],
+        players=[
+            player(1, 11, "Emberkin", report_code="latest", item_level=700),
+            player(2, 11, "Stonewake", report_code="latest", item_level=900),
+        ],
+    )
+
+    point, _ = our_point_in(database, 3492, 5)
+
+    assert point == OurPoint(3492, 5, "latest", 700.0, 20)
+
+
+def test_without_a_database_the_draw_is_refused_and_names_provision(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no lab database") as refused:
+        our_point_in(tmp_path / "lab.duckdb", 3492, None)
+
+    assert "wowperf lab provision" in str(refused.value)
+
+
+def test_without_a_night_of_ours_at_the_boss_the_draw_is_refused_and_names_provision(
+    tmp_path: Path,
+) -> None:
+    database = lab(tmp_path, fights=[fight(1, encounter_id=3421)])
+
+    with pytest.raises(ValueError, match="no pull of ours at boss 3492") as refused:
+        our_point_in(database, 3492, None)
+
+    assert "wowperf lab provision" in str(refused.value)
+
+
+def test_a_night_whose_players_carry_no_item_level_is_refused(tmp_path: Path) -> None:
+    database = lab(
+        tmp_path, fights=[fight(1)], players=[player(1, 11, "Emberkin", item_level=None)]
+    )
+
+    with pytest.raises(ValueError, match="carries no item level"):
+        our_point_in(database, 3492, 5)
+
+
+def our_night(tmp_path: Path) -> tuple[RawStore, Path]:
+    """The fixture's kill of The Twin Fangs, fight 22, as our night: 701.0 at size 20."""
+    store = provisioned(tmp_path / "raw")
+    database = tmp_path / "lab.duckdb"
+    load_into(database, store, "ours", CODE)
+    return store, database
+
+
+def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_holds_them(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+
+    outcome = draw(LabApi(), store, database, point, ours)
+
+    assert point == OurPoint(3421, 4, CODE, 701.0, 20)
+    assert ours == frozenset({CODE})
+    assert outcome.draw.brackets == ((6, 2),)
+    assert [kill.report_code for kill in outcome.draw.chosen] == [
+        "refkillA", "refkillD", "refkillE",
+    ]
+    assert (outcome.fetched, outcome.already, outcome.refused) == (3, 0, ())
+    con = connect(database)
+    try:
+        sides = con.execute(
+            "SELECT report_code, side, kill FROM fights ORDER BY report_code"
+        ).fetchall()
+        choice = read_choice(con, point, 3)
+    finally:
+        con.close()
+    assert sides == [
+        (CODE, "ours", True),
+        ("refkillA", "others", True),
+        ("refkillD", "others", True),
+        ("refkillE", "others", True),
+    ]
+    # Every fixture report is the same report, so the three tie on their players' mean and
+    # their start, and the report code orders them.
+    assert choice.partition == 2
+    assert [kill.report_code for kill in choice.nearest] == ["refkillA", "refkillD", "refkillE"]
+    assert [kill.report_code for kill in choice.fastest] == ["refkillA"]
+    assert choice.drawn
+
+
+def test_a_second_draw_finds_its_kills_already_there_and_asks_only_the_board(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours)
+    api = LabApi()
+
+    outcome = draw(api, store, database, point, ours, LATER)
+
+    assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard"]
+    assert (outcome.fetched, outcome.already, outcome.refused) == (0, 3, ())
+    draws = tmp_path / "raw" / "others" / "boards" / "3421-4"
+    assert len(list(draws.iterdir())) == 2
+
+
+def test_a_kill_whose_report_cannot_be_read_is_refused_and_counted(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+
+    outcome = draw(LabApi(private=True), store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (0, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [
+        ("refkillA", 22), ("refkillD", 22), ("refkillE", 22),
+    ]
+    assert all("not accessible" in kill.reason for kill in outcome.refused)
+    con = connect(database)
+    try:
+        assert con.execute("SELECT count(*) FROM fights WHERE side = 'others'").fetchall() == [
+            (0,)
+        ]
+    finally:
+        con.close()
+
+
+def loaded_codes(database: Path) -> list[str]:
+    con = connect(database)
+    try:
+        return [
+            str(code)
+            for (code,) in con.execute(
+                "SELECT DISTINCT report_code FROM fights WHERE side = 'others' "
+                "ORDER BY report_code"
+            ).fetchall()
+        ]
+    finally:
+        con.close()
+
+
+def test_a_kill_whose_report_answers_a_graphql_error_is_refused_and_the_draw_goes_on(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = FailingReport(
+        "refkillD", httpx.Response(200, json={"errors": [{"message": "Report is broken"}]})
+    )
+
+    outcome = draw(api, store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
+    assert "Report is broken" in outcome.refused[0].reason
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+
+
+def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_on(
+    tmp_path: Path,
+) -> None:
+    """The client raises an HTTP 5xx as `httpx.HTTPStatusError`, neither retried nor wrapped."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = FailingReport("refkillD", httpx.Response(500))
+
+    outcome = draw(api, store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
+    assert "500" in outcome.refused[0].reason
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+
+
+def test_a_kill_loaded_incomplete_is_said_with_its_report_its_fight_and_the_reason(
+    tmp_path: Path,
+) -> None:
+    """The provisioner and the loader share one definition of a whole pull, so the stream is
+    lost between them: the provisioner's own line about the second kill, said once its
+    responses are committed, is where the test deletes one of that kill's streams."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    said: list[str] = []
+    provisioned_kills = []
+
+    def lose_the_second_kills_casts(line: str) -> None:
+        said.append(line)
+        if line.startswith("Fight 22:"):
+            provisioned_kills.append(line)
+            if len(provisioned_kills) == 2:
+                (tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json").unlink()
+
+    outcome = draw_references(
+        LabApi().client(), store, database, point, ours, 3,
+        sleep=lambda _: None, say=lose_the_second_kills_casts, now=lambda: WHEN,
+    )
+
+    spoken = [line for line in said if "incomplete" in line]
+    assert len(spoken) == 1
+    assert "refkillD" in spoken[0]
+    assert "fight 22" in spoken[0]
+    assert "Casts" in spoken[0]
+    assert "not in the raw store" in spoken[0]
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+    assert outcome.refused == ()
+
+
+def test_a_draw_refused_for_quota_stops_rather_than_counting_a_refusal(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = LabApi(refusals={("Fights", 0): 99})
+
+    with pytest.raises(RateLimitExceeded):
+        draw(api, store, database, point, ours)
+
+
+def test_a_draw_stopped_for_quota_keeps_the_kills_already_loaded(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = RefusingReport("refkillD")
+
+    with pytest.raises(RateLimitExceeded):
+        draw(api, store, database, point, ours)
+
+    asked = {variables.get("code") for _, variables in api.calls}
+    assert "refkillE" not in asked
+    con = connect(database)
+    try:
+        loaded = con.execute(
+            "SELECT DISTINCT report_code FROM fights WHERE side = 'others' ORDER BY report_code"
+        ).fetchall()
+    finally:
+        con.close()
+    assert loaded == [("refkillA",)]

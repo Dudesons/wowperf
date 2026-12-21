@@ -5,8 +5,9 @@ import functools
 import json
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -121,9 +122,11 @@ from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import LoadSummary, StoreError, load_into
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
@@ -2775,6 +2778,21 @@ LAB_DATABASE = "lab.duckdb"
 DEFAULT_LAB_OUT = Path("out") / "lab"
 
 
+def _check_reserve(reserve: float) -> None:
+    """Refuse a reserve the lab cannot honour, before anything is fetched.
+
+    At 1 or more, every quota reading is past the threshold, so the run would wait
+    for the hourly reset before each pull and then fetch it anyway: one pull an
+    hour. Below 0, the threshold sits above the hour's limit, so the run would
+    never pause and would spend until the API itself refused it.
+    """
+    if not 0.0 <= reserve < 1.0:
+        raise typer.BadParameter(
+            "--reserve is the share of the hourly point budget left unspent, so it must be "
+            f"at least 0 and below 1; {reserve} is not"
+        )
+
+
 def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     """Say which pulls were left out and why, then what was loaded.
 
@@ -2820,16 +2838,7 @@ def lab_provision(
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    # Refused before anything is fetched. At 1 or more, every quota reading is
-    # past the threshold, so the run would wait for the hourly reset before each
-    # pull and then fetch it anyway: one pull an hour. Below 0, the threshold
-    # sits above the hour's limit, so the run would never pause and would spend
-    # until the API itself refused it.
-    if not 0.0 <= reserve < 1.0:
-        raise typer.BadParameter(
-            "--reserve is the share of the hourly point budget left unspent, so it must be "
-            f"at least 0 and below 1; {reserve} is not"
-        )
+    _check_reserve(reserve)
 
     database = data_dir / LAB_DATABASE
     try:
@@ -2955,6 +2964,114 @@ def lab_boss(
             err=True, fg="yellow",
         )
     typer.echo(f"page written to {written.path}")
+
+
+def _span(levels: Sequence[float]) -> str:
+    return f"{min(levels):.2f} to {max(levels):.2f}"
+
+
+def _echo_draw(outcome: ReferencesOutcome) -> None:
+    """Say what a draw read and what became of the kills it chose, naming no guild, server
+    or player: the report codes alone address the kills."""
+    point, draw = outcome.point, outcome.draw
+    typer.echo(
+        f"Our night {point.report_code}: item level {point.item_level:.2f} at size "
+        f"{point.size}, bracket {draw.start} of {draw.zone.last}, patch {draw.zone.patch} "
+        f"(partition {draw.zone.partition})."
+    )
+    read = ", ".join(
+        f"{bracket} ({pages} page{'' if pages == 1 else 's'})" for bracket, pages in draw.brackets
+    )
+    typer.echo(f"Brackets read: {read}.")
+    sift = draw.sift
+    typer.echo(
+        f"{len(sift.candidates)} candidates; set aside: {sift.ours} of ours, "
+        f"{sift.other_size} at another size, {sift.second_kills} a guild's later kill, "
+        f"{draw.unusable} naming no report code or guild."
+    )
+    if draw.chosen:
+        candidates = _span([row.item_level for row in sift.candidates])
+        chosen = _span([row.item_level for row in draw.chosen])
+        typer.echo(
+            f"Item levels: candidates {candidates}, the {len(draw.chosen)} chosen {chosen}."
+        )
+    kills = len(draw.chosen)
+    typer.echo(
+        f"{kills} kill{'' if kills == 1 else 's'}: {outcome.fetched} fetched, "
+        f"{outcome.already} already there, {len(outcome.refused)} refused."
+    )
+    for refused in outcome.refused:
+        typer.secho(
+            f"{refused.report_code} fight {refused.fight_id} refused: {refused.reason}",
+            err=True,
+            fg="yellow",
+        )
+
+
+@lab_app.command("references")
+def lab_references(
+    encounter: int = typer.Argument(..., help="Encounter id of the boss"),
+    difficulty: int | None = typer.Option(
+        None, "--difficulty", help="Difficulty id to draw at; defaults to that of our latest "
+        "pull of the boss"
+    ),
+    count: int = typer.Option(
+        DEFAULT_COUNT, "--count", help="How many kills nearest our item level to draw and "
+        "fetch; at least 1"
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Draw the kills of other guilds nearest our latest night at a boss from its kill board,
+    and fetch them into the lab as another guild's, then load them.
+
+    A kill already on disk costs nothing. Nothing is fetched without a night of ours at the
+    boss in the lab's database. No guild, server or player is named.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    if count < 1:
+        raise typer.BadParameter(
+            f"--count is how many kills to draw, so it must be at least 1; {count} is not"
+        )
+    _check_reserve(reserve)
+
+    database = data_dir / LAB_DATABASE
+    try:
+        # Our point is read first, so that a refusal makes no request at all.
+        point, ours = our_point_in(database, encounter, difficulty)
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        outcome = draw_references(
+            client,
+            RawStore(data_dir / LAB_RAW_SUBDIR),
+            database,
+            point,
+            ours,
+            count,
+            reserve=reserve,
+            sleep=time.sleep,
+            say=lambda line: typer.echo(line, err=True),
+            now=lambda: datetime.now(UTC),
+        )
+        after = client.rate_limit()
+    except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    _echo_draw(outcome)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    # "0 kills" would read as a success, as "0 pulls loaded" would for `lab provision`.
+    if not outcome.fetched + outcome.already:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

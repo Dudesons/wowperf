@@ -358,16 +358,19 @@ outside `src/wowperf/lab/` that may, to register its commands. DuckDB is importe
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store; offline, spends nothing |
 | `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; the loss is the fourth death, or the wipe call when it comes no later, on a boss with an entry in `data/lab/wipe_calls.toml`; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 | `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss, each player's deaths, each add type's waves, and our damage by target and phase with each player's share on each add type, night beside night; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
+| `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill; fetch each into the raid lab's raw store as another guild's, without auras, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, and no guild, server or player is named |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
 the local cache and spends nothing. The raid lab's `lab provision`, `lab load` and `lab night`
-also take a report URL or a bare report code; `lab boss` takes an encounter id instead and reads
-every report of ours that holds the boss. `lab provision` and `lab load` file the report as one
-of ours; `lab night` and `lab boss` file nothing and read only the lab's database.
-`lab provision` prints its spend broken down by operation, `lab load` reads only the lab's raw
-store, and none of `lab load`, `lab night` and `lab boss` spends anything.
+also take a report URL or a bare report code; `lab boss` and `lab references` take an encounter
+id instead, and `lab boss` reads every report of ours that holds the boss. `lab provision` and
+`lab load` file the report as one of ours; `lab references` files each kill it draws as another
+guild's; `lab night` and `lab boss` file nothing and read only the lab's database.
+`lab provision` and `lab references` print their spend broken down by operation, `lab load`
+reads only the lab's raw store, and none of `lab load`, `lab night` and `lab boss` spends
+anything.
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of
 them is a `.py` file, so no test running from the source tree would notice one missing.

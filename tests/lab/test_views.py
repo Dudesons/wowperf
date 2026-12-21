@@ -9,6 +9,7 @@ import pytest
 
 from tests.lab.rows import (
     CODE,
+    PULL_MS,
     ability,
     actor,
     dealt,
@@ -18,6 +19,7 @@ from tests.lab.rows import (
     player,
     put,
     reach,
+    reference,
     state,
     window,
 )
@@ -511,4 +513,56 @@ def test_a_player_s_damage_takes_their_pets_and_the_support_they_give_not_what_t
         (CODE, "Emberkin", "Hyjal", None, 900_701, False, 600),
         (CODE, "Stonewake", "Hyjal", 1, 900_701, False, 320),
         (CODE, "Stonewake", "Hyjal", 1, 900_702, True, 200),
+    ]
+
+
+def test_a_pull_s_item_level_is_its_players_mean_with_unknown_levels_left_out(
+    con: Connection,
+) -> None:
+    """The mean, not the median: 700, 702 and 707 have a median of 702."""
+    put(
+        con, "players",
+        player(1, 11, "Emberkin", item_level=700), player(1, 12, "Stonewake", item_level=702),
+        player(1, 13, "Кириллица", item_level=707), player(1, 14, "Bríala", item_level=None),
+        player(2, 11, "Emberkin", item_level=None),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, item_level FROM pull_item_levels ORDER BY fight_id"
+    ).fetchall()
+
+    assert rows == [(1, 703.0), (2, None)]
+
+
+def test_reference_pulls_lists_each_drawn_kill_of_another_guild_with_its_players_mean(
+    con: Connection,
+) -> None:
+    """Pull 1 is listed. Pull 2 was named by no draw, pull 3 is ours, pull 4 carries no item
+    level and pull 5 is no kill, so none of them is."""
+    put(
+        con, "fights",
+        fight(1, side="others", kill=True, report_start_ms=5, end_ms=PULL_MS + 580_000),
+        fight(2, side="others", kill=True),
+        fight(3, kill=True),
+        fight(4, side="others", kill=True),
+        fight(5, side="others"),
+    )
+    put(
+        con, "players",
+        player(1, 11, "Bríala", item_level=335), player(1, 12, "Stonewake", item_level=336),
+        player(2, 11, "Bríala"), player(3, 11, "Emberkin"),
+        player(4, 11, "Bríala", item_level=None), player(5, 11, "Bríala"),
+    )
+    put(
+        con, "reference_kills",
+        reference(1, guild_id=7, board_item_level=335.5, duration_ms=600_000), reference(3),
+        reference(4), reference(5),
+    )
+
+    rows = con.execute("SELECT * FROM reference_pulls").fetchall()
+
+    # The partition is the board's, the start and duration the pull's own, as ours are read.
+    assert rows == [
+        (CODE, 1, 3492, 5, 20, 2, 7, PULL_MS + 5, 580_000, 335.5, 335.5,
+         "2026-12-21T10:00:00+00:00"),
     ]

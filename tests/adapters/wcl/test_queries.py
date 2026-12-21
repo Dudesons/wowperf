@@ -6,7 +6,9 @@ from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
+    ENCOUNTER_ZONE_QUERY,
     FIGHTS_QUERY,
+    KILL_BOARD_QUERY,
     PLAYER_DETAILS_QUERY,
     RATE_LIMIT_QUERY,
     ZONE_QUERY,
@@ -116,6 +118,25 @@ def test_the_damage_done_query_asks_for_every_hit_we_deal_as_events() -> None:
     assert "dataType: DamageDone" in DAMAGE_DONE_QUERY
     assert "hostilityType: Friendlies" in DAMAGE_DONE_QUERY
     assert "nextPageTimestamp" in DAMAGE_DONE_QUERY
+
+
+def test_the_kill_board_query_reads_one_item_level_bracket_of_the_speed_board() -> None:
+    # The raid lab's offline fixture answers by operation name, so a query that lost an
+    # argument would still pass every draw test. Measured 2026-12-21: design
+    # `2026-12-21-lab-references-design.md` section 3.
+    assert operation_name(KILL_BOARD_QUERY) == "KillBoard"
+    for argument in (
+        "metric: speed", "difficulty: $difficulty", "partition: $partition",
+        "bracket: $bracket", "page: $page",
+    ):
+        assert argument in KILL_BOARD_QUERY, argument
+
+
+def test_the_encounter_zone_query_reads_the_zone_s_brackets_and_partitions() -> None:
+    assert operation_name(ENCOUNTER_ZONE_QUERY) == "EncounterZone"
+    assert "encounter(id: $encounterId)" in ENCOUNTER_ZONE_QUERY
+    assert "brackets { min max bucket type }" in ENCOUNTER_ZONE_QUERY
+    assert "partitions { id name default }" in ENCOUNTER_ZONE_QUERY
 
 
 def test_the_player_details_query_is_named_for_its_operation() -> None:

@@ -5,6 +5,11 @@ import re
 from typing import NamedTuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
+REPORT_CODE = re.compile(r"[A-Za-z0-9]+")
+"""A report code's alphabet, as `REPORT_PATTERN` reads it from a pasted URL. A code the API
+gives becomes a file or directory name, so it is checked against this, with `fullmatch`,
+before any path is built from it."""
+
 REPORT_PATTERN = re.compile(
     r"^(?:https?://[^/]*warcraftlogs\.com/reports/)?(?P<code>[A-Za-z0-9]{6,})"
     r"(?P<rest>[/?#].*)?$"

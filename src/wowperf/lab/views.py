@@ -230,4 +230,26 @@ WHERE t.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
 GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, pl.name, pl.server, p.phase_id,
          t.game_id
 """,
+    # A pull's item level: its players' mean, where the log gives one. Ours and the kills of
+    # other guilds are measured by this one formula (design
+    # `2026-12-21-lab-references-design.md` section 6).
+    "pull_item_levels": """
+SELECT p.report_code, p.fight_id, avg(p.item_level) AS item_level
+FROM players p
+GROUP BY p.report_code, p.fight_id
+""",
+    # Every loaded kill of another guild a draw named, as `lab/comparable.py` chooses from it:
+    # the board's partition and guild, and the pull's own start, duration and item level,
+    # read as ours are. A kill whose players carry no item level cannot be placed, and is
+    # left out.
+    "reference_pulls": """
+SELECT k.report_code, k.fight_id, f.encounter_id, f.difficulty, f.size, k.wcl_partition,
+       k.guild_id, f.report_start_ms + f.start_ms AS kill_start_ms,
+       f.end_ms - f.start_ms AS duration_ms, i.item_level, k.board_item_level,
+       k.first_drawn_at
+FROM reference_kills k
+JOIN fights f ON f.report_code = k.report_code AND f.fight_id = k.fight_id
+JOIN pull_item_levels i ON i.report_code = k.report_code AND i.fight_id = k.fight_id
+WHERE f.side = 'others' AND f.kill AND i.item_level IS NOT NULL
+""",
 }

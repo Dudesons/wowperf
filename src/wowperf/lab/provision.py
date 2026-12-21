@@ -31,6 +31,7 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import (
+    AssemblyPart,
     assemble_encounter,
     event_variables,
     healing_variables,
@@ -72,19 +73,62 @@ def _fetching(client: WclClient) -> Execute:
     return fetch
 
 
+class PullProfile(NamedTuple):
+    """What one pull fetches beyond the streams every pull needs (design
+    `2026-12-21-lab-references-design.md` section 5.2).
+
+    `skip` names the parts of the core's assembly left out; a skipped `healing`
+    leaves out the lab's own healing rows too, which replay the same requests.
+    `auras` asks for one aura table per player. `fresh_report` reads the
+    report's fight list, abilities and actors again on every run.
+    """
+
+    skip: frozenset[AssemblyPart]
+    auras: bool
+    fresh_report: bool
+
+    @property
+    def healing(self) -> bool:
+        return "healing" not in self.skip
+
+    @property
+    def judged(self) -> bool:
+        """Whether the core's findings and the defensive states can be read: both read
+        the healing and the auras."""
+        return self.auras and self.healing
+
+
+OURS = PullProfile(skip=frozenset(), auras=True, fresh_report=True)
+"""A pull of ours: everything, as before the references existed. A night of ours can be
+logged further, so its report is read afresh on every run."""
+
+REFERENCE = PullProfile(
+    skip=frozenset({"report_rankings", "talents", "damage_graph", "healing"}),
+    auras=False,
+    fresh_report=False,
+)
+"""A kill of another guild: no aura table, no healing, no report rankings, no talents and no
+damage graph, which only the findings and the defensive states of our own players read. A
+logged kill does not change, so its report is read once."""
+
+PROFILES: dict[Side, PullProfile] = {"ours": OURS, "others": REFERENCE}
+"""The profile follows the side, so the provisioner and the loader can never disagree."""
+
+
 class PullStreams(NamedTuple):
     """What one pull's requests answered, in the shape the loader reads it.
 
     `events` holds, for each query the lab keeps rows of, every event it
     answered, in the order its pages and windows were asked for. `auras` holds
     each player's aura table, by actor id. `actors` is the report's actor list,
-    the same for every pull of it.
+    the same for every pull of it. `profile` says what was asked for.
     """
 
     loaded: LoadedEncounter
     events: dict[str, list[dict[str, Any]]]
     auras: dict[int, dict[str, Any]]
     actors: list[dict[str, Any]]
+    profile: PullProfile
 
 
 # The streams the lab keeps rows of that are read over the pull's whole window.
@@ -113,7 +157,9 @@ def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
     return actors
 
 
-def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
+def fetch_pull(
+    source: Execute, report_code: str, fight_id: int, profile: PullProfile = OURS
+) -> PullStreams:
     """Ask `source` for everything one pull needs: the core's streams, then the lab's own.
 
     The one definition of a whole pull. The provisioner fetches through it and
@@ -121,26 +167,34 @@ def fetch_pull(source: Execute, report_code: str, fight_id: int) -> PullStreams:
     every request it makes, by query text and variables, has its answer on disk.
     The core's streams are asked for twice, once by the assembly and once for
     the lab's rows; the provisioner's recording answers the second from what the
-    first fetched, so the network is asked once.
+    first fetched, so the network is asked once. `profile` leaves parts out.
     """
-    loaded = assemble_encounter(source, report_code, fight_id)
+    loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
-    events[HEALING_QUERY] = [
-        event
-        for variables in healing_variables(report_code, fight_id, loaded.deaths)
-        for event in fetch_all_events(source, HEALING_QUERY, variables)
-    ]
-    auras = {
-        player.actor_id: source(
-            AURA_TABLE_QUERY,
-            {"code": report_code, "fightId": fight_id, "actorId": player.actor_id},
-        )
-        for player in loaded.encounter.players
-    }
-    return PullStreams(loaded, events, auras, actors)
+    events[HEALING_QUERY] = (
+        [
+            event
+            for variables in healing_variables(report_code, fight_id, loaded.deaths)
+            for event in fetch_all_events(source, HEALING_QUERY, variables)
+        ]
+        if profile.healing
+        else []
+    )
+    auras = (
+        {
+            player.actor_id: source(
+                AURA_TABLE_QUERY,
+                {"code": report_code, "fightId": fight_id, "actorId": player.actor_id},
+            )
+            for player in loaded.encounter.players
+        }
+        if profile.auras
+        else {}
+    )
+    return PullStreams(loaded, events, auras, actors, profile)
 
 
 def _seconds_to_reset(reading: RateLimit | None) -> float:
@@ -188,8 +242,10 @@ def provision_report(
 ) -> ProvisionOutcome:
     """Fetch every boss pull of a report, or the named ones, into the raw store.
 
-    The fight list, the ability names and the actors are read afresh on every
-    run, so a pull logged since the last one is found with its adds; every other
+    The side's profile (`PROFILES`) says what a pull fetches. On our side the
+    fight list, the ability names and the actors are read afresh on every run,
+    so a pull logged since the last one is found with its adds; another guild's
+    logged kill does not change, so its report's are read once. Every other
     stream already on disk is replayed rather than fetched. A pull is committed
     whole once it has arrived. A pull the API refuses, after the client's own waits, waits for the
     reset and is asked for once more, fetching only what had not yet arrived;
@@ -198,10 +254,13 @@ def provision_report(
     it fetched committed before the error goes on: it is not done, so the loader
     names it incomplete, and the next run fetches only what it still lacks.
     """
+    profile = PROFILES[side]
     fetch = _fetching(client)
     fetched = 0
     for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
         variables = {"code": report_code}
+        if not profile.fresh_report and store.lookup(side, query, variables) is not None:
+            continue
         fetched_at = now().isoformat(timespec="seconds")
         store.replace(side, RawEntry(query, variables, fetch(query, variables), fetched_at))
         fetched += 1
@@ -219,7 +278,7 @@ def provision_report(
         source = RecordingSource(store, side, fetch, now)
         try:
             try:
-                fetch_pull(source, report_code, fight_id)
+                fetch_pull(source, report_code, fight_id, profile)
             except RateLimitExceeded:
                 seconds = _seconds_to_reset(client.last_quota)
                 say(
@@ -227,7 +286,7 @@ def provision_report(
                     "reset, then fetching what is still missing."
                 )
                 sleep(seconds)
-                fetch_pull(source, report_code, fight_id)
+                fetch_pull(source, report_code, fight_id, profile)
         finally:
             # Committed even when the pull failed: what arrived was paid for. The
             # loader names such a pull incomplete, and the next run fetches only

@@ -132,3 +132,13 @@ def life(
         "game_id": 900_000 + actor_id, "instance": instance, "arrival_ms": arrival_ms,
         "death_ms": death_ms, "wave": wave, "state_at_loss": state_at_loss, **changes,
     }
+
+
+def reference(fight_id: int, **changes: Any) -> Row:
+    """Another guild's kill as the board named it: pull `fight_id` of report `CODE`."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "encounter_id": ENCOUNTER, "difficulty": 5,
+        "wcl_partition": 2, "bracket": 22, "guild_id": 1, "board_item_level": 335.45,
+        "duration_ms": 580_000, "deaths": 2, "kill_start_ms": fight_id * PULL_MS,
+        "first_drawn_at": "2026-12-21T10:00:00+00:00", **changes,
+    }

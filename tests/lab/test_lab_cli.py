@@ -9,6 +9,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
+from tests.lab.boards import GUILD, REALM
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
@@ -16,7 +17,7 @@ from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import connect, load_into
+from wowperf.lab.store import TABLES, connect, load_into
 from wowperf.lab.wipe_calls import load_wipe_calls
 
 runner = CliRunner()
@@ -486,3 +487,171 @@ def test_boss_states_the_adds_and_our_damage_from_the_streams_it_loaded(
     assert "<td>Emberkin</td>" + shares.format(58) in html
     assert "<td>Stonewake</td>" + shares.format(0) in html
     assert lab_api.calls == []
+
+
+def test_the_lab_offers_references() -> None:
+    result = runner.invoke(app, ["lab", "--help"])
+
+    assert result.exit_code == 0
+    offered = plain(result.stdout)
+    assert re.search(r"^\W*references\s{2,}", offered, re.MULTILINE), offered
+
+
+def test_references_help_names_each_option() -> None:
+    result = runner.invoke(app, ["lab", "references", "--help"])
+
+    assert result.exit_code == 0
+    offered = plain(result.stdout)
+    for option in ("--difficulty", "--count", "--reserve", "--data-dir"):
+        assert option in offered, option
+
+
+def test_references_draws_fetches_and_says_what_it_read(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout)
+    assert (
+        f"Our night {CODE}: item level 701.00 at size 20, bracket 6 of 10, patch 12.1.5 "
+        "(partition 2)." in said
+    )
+    assert "Brackets read: 6 (2 pages)." in said
+    assert (
+        "3 candidates; set aside: 1 of ours, 1 at another size, 1 a guild's later kill, "
+        "1 naming no report code or guild." in said
+    )
+    assert "Item levels: candidates 700.60 to 701.90, the 3 chosen 700.60 to 701.90." in said
+    assert "3 kills: 3 fetched, 0 already there, 0 refused." in said
+    assert (tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json").exists()
+
+
+def test_references_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    spent = plain(result.stderr)
+    assert "Rate limit:" in spent
+    assert "Where they went:" in spent
+    assert spent.index("Rate limit:") < spent.index("Where they went:")
+    assert "KillBoard" in spent
+
+
+def test_references_without_a_database_says_how_to_make_one_before_any_request(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    result = runner.invoke(app, ["lab", "references", "3421", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "wowperf lab provision" in plain(result.stderr)
+    assert lab_api.calls == []
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_references_refuses_a_boss_we_never_pulled_before_any_request(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, ["lab", "references", "3492", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    refusal = plain(result.stderr)
+    assert "no pull of ours at boss 3492" in refusal
+    assert "wowperf lab provision" in refusal
+    assert lab_api.calls == []
+
+
+@pytest.mark.parametrize(
+    ("option", "value"), [("--count", "0"), ("--reserve", "1"), ("--reserve", "-0.1")]
+)
+def test_references_refuses_a_count_or_reserve_it_cannot_honour_before_any_request(
+    lab_api: LabApi, tmp_path: Path, option: str, value: str
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", option, value, "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2
+    assert option in plain(result.stderr)
+    assert lab_api.calls == []
+
+
+def test_references_names_each_kill_refused_and_fails_with_none_in_hand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(private=True))
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "3 kills: 0 fetched, 0 already there, 3 refused." in plain(result.stdout)
+    refusals = plain(result.stderr)
+    for code in ("refkillA", "refkillD", "refkillE"):
+        assert f"{code} fight 22 refused: Report {code} was not found" in refusals
+
+
+def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The lab design's section 9.3 asks for this: another guild and its players are never
+    named on a page. The board names a guild and a realm, kept by no table; the reference
+    report names a player, kept only as its pull's own row, which no page reads."""
+    loaded_lab(tmp_path)
+    renamed = {code: {11: "Bríala"} for code in ("refkillA", "refkillD", "refkillE")}
+    wire(monkeypatch, LabApi(names=renamed))
+    drawn = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+    assert drawn.exit_code == 0, drawn.stderr
+    out = tmp_path / "pages"
+
+    paged = runner.invoke(
+        app, ["lab", "boss", "3421", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert paged.exit_code == 0, paged.stderr
+    for name in (GUILD, REALM, "Bríala"):
+        for output in (drawn.stdout, drawn.stderr, paged.stdout, paged.stderr):
+            assert name not in plain(output), name
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        found: dict[str, list[str]] = {GUILD: [], REALM: [], "Bríala": []}
+        for table, columns in TABLES.items():
+            for column, kind in columns:
+                if kind != "VARCHAR":
+                    continue
+                for name, places in found.items():
+                    [(count,)] = con.execute(
+                        f"SELECT count(*) FROM {table} WHERE contains({column}, ?)", [name]
+                    ).fetchall()
+                    if count:
+                        places.append(f"{table}.{column}")
+        sides = con.execute(
+            "SELECT DISTINCT f.side FROM players p JOIN fights f "
+            "ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
+            "WHERE p.name = 'Bríala'"
+        ).fetchall()
+    finally:
+        con.close()
+    assert found == {GUILD: [], REALM: [], "Bríala": ["players.name", "actors.name"]}
+    assert sides == [("others",)]
+    html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
+    for name in (GUILD, REALM, "Bríala"):
+        assert name not in html, name

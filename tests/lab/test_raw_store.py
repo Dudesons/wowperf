@@ -346,3 +346,102 @@ def test_a_damaged_compressed_stream_is_named_with_what_to_do_about_it(
 
     assert str(path) in str(refused.value)
     assert "Delete it" in str(refused.value)
+
+
+BOARD = "query KillBoard($bracket: Int!, $page: Int!) { worldData { encounter { id } } }"
+ZONE = "query EncounterZone($encounterId: Int!) { worldData { encounter { id } } }"
+LATER = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+
+
+def board_entry(bracket: int, number: int) -> RawEntry:
+    """One page of a kill board's bracket, marked by its page number."""
+    return RawEntry(
+        BOARD, {"bracket": bracket, "page": number}, page(number), "2026-12-19T20:00:00+00:00"
+    )
+
+
+def test_a_draw_keeps_each_file_under_its_boss_and_the_moment_it_began(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+
+    path = store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 1), board_entry(22, 2)])
+
+    draw = tmp_path / "others" / "boards" / "3492-5" / "20261219T200000000000Z"
+    assert path == draw / "bracket-22.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["operation"] == "KillBoard"
+    assert [response["variables"]["page"] for response in document["responses"]] == [1, 2]
+
+
+def test_a_draw_file_is_never_replaced(tmp_path: Path) -> None:
+    """A guild's row can change between two draws (design
+    `2026-12-21-lab-references-design.md` section 5.1), so what a draw read is kept."""
+    store = RawStore(tmp_path)
+    path = store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 1)])
+
+    with pytest.raises(FileExistsError, match="never replaced"):
+        store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 2)])
+
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert [response["payload"] for response in document["responses"]] == [page(1)]
+
+
+def test_a_draw_file_holds_at_least_one_response_and_one_query_text(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    zone = RawEntry(ZONE, {"encounterId": 3492}, page(0), "2026-12-19T20:00:00+00:00")
+
+    with pytest.raises(ValueError, match="has none"):
+        store.save_draw(3492, 5, WHEN, "bracket-22", [])
+    with pytest.raises(ValueError, match="Two query texts"):
+        store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 1), zone])
+
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_the_board_pages_are_every_bracket_of_every_draw_without_the_zone(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save_draw(3492, 5, LATER, "bracket-22", [board_entry(22, 7)])
+    store.save_draw(
+        3492,
+        5,
+        WHEN,
+        "EncounterZone",
+        [RawEntry(ZONE, {"encounterId": 3492}, page(0), "2026-12-19T20:00:00+00:00")],
+    )
+    store.save_draw(3492, 5, WHEN, "bracket-21", [board_entry(21, 5)])
+    store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 6)])
+
+    pages = store.board_pages()
+
+    assert [(entry.variables["bracket"], entry.variables["page"]) for entry in pages] == [
+        (21, 5),
+        (22, 6),
+        (22, 7),
+    ]
+    assert all(entry.query == BOARD for entry in pages)
+
+
+def test_a_store_that_never_drew_holds_no_board_page(tmp_path: Path) -> None:
+    assert RawStore(tmp_path).board_pages() == []
+
+
+@pytest.mark.parametrize(
+    "code", ["../Emberkin", "Emberkin/..", "abc\\123", "abc 123", "abc123\n", ".", ""]
+)
+def test_a_report_code_that_is_not_one_path_segment_is_refused_before_any_path(
+    tmp_path: Path, code: str
+) -> None:
+    """A report code read from a kill board is the API's to choose, and it names a directory:
+    nothing may write outside `<root>/<side>/`."""
+    store = RawStore(tmp_path / "raw")
+    entry = RawEntry("query Casts { x }", {"code": code, "fightId": 1}, page(1), "2026")
+
+    with pytest.raises(ValueError, match="not a report code"):
+        store.replace("others", entry)
+    with pytest.raises(ValueError, match="not a report code"):
+        store.lookup("others", entry.query, entry.variables)
+    with pytest.raises(ValueError, match="not a report code"):
+        store.fight_ids("others", code)
+
+    assert list(tmp_path.rglob("*")) == []

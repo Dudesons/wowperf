@@ -70,6 +70,11 @@ from wowperf.domain.progression import LoadedProgression, Progression, build_pro
 # trimmed reference profiles, each fetching only the streams its own axis reads.
 _Profile = Literal["full", "speed", "parse"]
 
+AssemblyPart = Literal["report_rankings", "talents", "damage_graph", "healing"]
+"""A part of `assemble_encounter` a caller may leave out. The raid lab's reference kills
+leave out all four (design `2026-12-21-lab-references-design.md` section 5.2); the core's
+commands leave out none."""
+
 
 class RaidReference(NamedTuple):
     """One raid boss fight fetched to stand beside ours, as the three values a
@@ -293,7 +298,13 @@ def event_variables(report_code: str, fight: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -> LoadedEncounter:
+def assemble_encounter(
+    query: Execute,
+    report_code: str,
+    fight_id: int | None,
+    *,
+    skip: frozenset[AssemblyPart] = frozenset(),
+) -> LoadedEncounter:
     """Every stream the raid analysers and the death cards read, for one boss fight.
 
     `query` answers one GraphQL request with its `data` block. `load_encounter`
@@ -301,12 +312,19 @@ def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -
     The same requests, in the same order, build the same `LoadedEncounter`
     wherever their answers come from, which is why this takes a function rather
     than a repository.
+
+    A part named in `skip` is never asked for, and reads as a log that gives
+    none: no talents, no report rankings, so that the partition falls back as
+    it does on a wipe, no damage graph and no healing.
     """
     report = read_report(query, report_code)
     fight = select_raid_fight(report["fights"], fight_id)
-    talents = read_talents(query, report_code, fight)
-    standing = read_report_rankings(query, report_code, fight["id"], "dps")
-    boss_standing = read_report_rankings(query, report_code, fight["id"], "bossdps")
+    talents = {} if "talents" in skip else read_talents(query, report_code, fight)
+    standing: ReportRankings | None = None
+    boss_standing: ReportRankings | None = None
+    if "report_rankings" not in skip:
+        standing = read_report_rankings(query, report_code, fight["id"], "dps")
+        boss_standing = read_report_rankings(query, report_code, fight["id"], "bossdps")
     # ReportFight carries no partition field at all. Design 2.2 prescribes
     # reading it from the report's own `Report.rankings` row, and this is
     # that read. `boss_standing` is fetched and kept for Tasks 7 and 8 but
@@ -342,7 +360,9 @@ def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -
     damage_taken = build_damage_taken(damage_taken_events, no_pulls, ability_names)
     # Pre-aggregated by the API, so one call rather than a paginated stream,
     # exactly as `load` fetches it.
-    damage_done = build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, window))
+    damage_done = (
+        () if "damage_graph" in skip else build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, window))
+    )
     resurrections = build_resurrections(
         fetch_all_events(query, RESURRECTS_QUERY, window), ability_names
     )
@@ -350,10 +370,11 @@ def assemble_encounter(query: Execute, report_code: str, fight_id: int | None) -
     # One healing window per stretch of run-ups, scoped to the dying player,
     # exactly as `load` fetches it.
     healing: list[HealingEvent] = []
-    for scoped in healing_variables(report_code, encounter.fight_id, deaths):
-        healing.extend(
-            build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
-        )
+    if "healing" not in skip:
+        for scoped in healing_variables(report_code, encounter.fight_id, deaths):
+            healing.extend(
+                build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
+            )
 
     return LoadedEncounter(
         encounter=encounter,
