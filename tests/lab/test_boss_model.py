@@ -1092,6 +1092,40 @@ def test_the_add_type_we_hit_hardest_heads_the_shares_whatever_its_name() -> Non
     ]
 
 
+def test_a_name_borne_by_two_add_types_is_followed_by_the_id_in_every_phase_table() -> None:
+    """Decision 22: each Spawn is hit in one phase only, so no phase table holds both, and
+    the name is still shared across the section."""
+    first, second = 900_011, 900_012
+
+    def spawn(game_id: int, phase_id: int) -> TargetDamageFacts:
+        return TargetDamageFacts(
+            report_code="a16", fight_id=1, phase_id=phase_id, game_id=game_id,
+            name="Blightscale Spawn", is_boss=False, damage=1_000_000,
+        )
+
+    page = build_boss_page(
+        two_nights(
+            adds=(
+                lived("a16", 1, 0, 40_000, 52_000, 1, KILLED),
+                lived("a16", 1, 0, 40_000, 52_000, 1, KILLED, actor_id=711, game_id=first,
+                      name="Blightscale Spawn"),
+                lived("a16", 1, 0, 40_000, 52_000, 1, KILLED, actor_id=712, game_id=second,
+                      name="Blightscale Spawn"),
+            ),
+            phase_time=(spent("a16", 1, 1, 120_000), spent("a16", 1, 2, 120_000)),
+            targets=(
+                took("a16", 1, 1, RAWLINGS, 500_000), spawn(first, 1), spawn(second, 2),
+            ),
+        )
+    )
+
+    stage_one, stage_two = page.damage.raid
+    assert [(line.game_id, line.shares_name) for line in stage_one.targets] == [
+        (first, True), (RAWLINGS, False),
+    ]
+    assert [(line.game_id, line.shares_name) for line in stage_two.targets] == [(second, True)]
+
+
 def test_a_target_with_no_add_life_is_a_part_of_the_boss_and_never_an_add_type() -> None:
     """Design section 13: an NPC the add judgement left out, here one bearing the boss's
     name, heads the raid's table with the boss whatever it took. It is never an add type in

@@ -1259,9 +1259,10 @@ class TargetCell(Frozen):
 
 
 class TargetLine(Frozen):
-    """One target of one phase. `part_of_boss` marks a target that is no add type: an actor
-    Warcraft Logs types `Boss`, or an NPC the add judgement leaves out for bearing a boss's
-    name (design section 13). It heads the table with the bosses."""
+    """One target of one phase. `part_of_boss` marks any target whose type is not among the
+    add types the judge found: an actor Warcraft Logs types `Boss`, an NPC the add judgement
+    leaves out for bearing a boss's name (design section 13), or an NPC the add rule dropped
+    for a non-positive id or game id. It heads the table with the bosses."""
 
     game_id: int
     name: str | None
@@ -1341,6 +1342,9 @@ def _raid(
     actor, an NPC bearing a boss's name, or an NPC the add rule dropped for a non-positive
     id or game id."""
     dealt = {(t.report_code, t.fight_id, t.phase_id, t.game_id): t.damage for t in targets}
+    shown = {phase.phase_id for phase in phases}
+    listed = sorted({target.game_id for target in targets if target.phase_id in shown})
+    shared = dict(zip(listed, _shared([names.get(game_id) for game_id in listed]), strict=True))
     tables = []
     for phase_index, phase in enumerate(phases):
         timed = [
@@ -1357,7 +1361,6 @@ def _raid(
                 game_id in add_types, -taken[game_id], names.get(game_id) or "", game_id
             ),
         )
-        shared = _shared([names.get(game_id) for game_id in order])
         lines = []
         for target_index, game_id in enumerate(order):
             cells = []
@@ -1382,7 +1385,7 @@ def _raid(
                 TargetLine(
                     game_id=game_id, name=names.get(game_id),
                     part_of_boss=game_id not in add_types,
-                    shares_name=shared[target_index], cells=tuple(cells),
+                    shares_name=shared[game_id], cells=tuple(cells),
                 )
             )
         tables.append(PhaseTargets(phase=phase, targets=tuple(lines)))
