@@ -2,6 +2,7 @@
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -9,14 +10,15 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from tests.lab.boards import GUILD, REALM, THEIR_REALM
+from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
+from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.cli import app
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawStore
+from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.store import connect, load_into
 from wowperf.lab.wipe_calls import load_wipe_calls
 
@@ -522,6 +524,8 @@ def test_references_draws_fetches_and_says_what_it_read(
         "(partition 2)." in said
     )
     assert "Brackets read: 6 (2 pages), 5 (1 page)." in said
+    assert "Earlier draws read again: none." in said
+    assert said.index("Brackets read:") < said.index("Earlier draws read again:")
     assert (
         "3 candidates; set aside: 1 of ours, 1 at another size, 1 a guild's later kill, "
         "1 naming no report code or guild." in said
@@ -529,6 +533,87 @@ def test_references_draws_fetches_and_says_what_it_read(
     assert "Item levels: candidates 700.60 to 701.90, the 3 chosen 700.60 to 701.90." in said
     assert "3 kills: 3 fetched, 0 already there, 0 refused." in said
     assert (tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json").exists()
+
+
+def test_a_second_draw_says_what_it_read_again_and_counts_each_kill_once(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """The first draw kept three pages: bracket 6's two, whose seven rows hold one naming no
+    report, and bracket 5's empty one. The second reads their six rows again with its own, and
+    its candidates line counts each kill of both draws once, as the first draw's did. The third
+    reads both earlier draws' six pages, and counts their twelve rows, each kill twice: the rows
+    printed are the rows read, not the kills they name."""
+    loaded_lab(tmp_path)
+    command = ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    first = runner.invoke(app, command)
+    assert first.exit_code == 0, first.stderr
+    candidates = (
+        "3 candidates; set aside: 1 of ours, 1 at another size, 1 a guild's later kill, "
+        "1 naming no report code or guild."
+    )
+
+    result = runner.invoke(app, command)
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout)
+    assert "Earlier draws read again: 3 pages, 6 rows." in said
+    assert candidates in said
+    assert "3 kills: 0 fetched, 3 already there, 0 refused." in said
+
+    third = runner.invoke(app, command)
+
+    assert third.exit_code == 0, third.stderr
+    said = plain(third.stdout)
+    assert "Earlier draws read again: 6 pages, 12 rows." in said
+    assert candidates in said
+    assert "3 kills: 0 fetched, 3 already there, 0 refused." in said
+
+
+def test_a_single_row_read_again_is_said_in_the_singular(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A board of one kill: the first draw keeps bracket 6's page and bracket 5's empty one,
+    and the second reads both again."""
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(board={
+        6: [board_page([board_row("refkillA", 1, 701.0, 1_000)], more=False)],
+    }))
+    command = ["lab", "references", "3421", "--count", "1", "--data-dir", str(tmp_path)]
+    first = runner.invoke(app, command)
+    assert first.exit_code == 0, first.stderr
+
+    result = runner.invoke(app, command)
+
+    assert result.exit_code == 0, result.stderr
+    assert "Earlier draws read again: 2 pages, 1 row." in plain(result.stdout)
+
+
+def test_a_single_page_read_again_is_said_in_the_singular(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """One earlier page, kept before the command runs, holds two rows that name kills the board
+    shows again. The line says « 1 page, 2 rows », so that a line always writing `pages` fails
+    here: the command's own fixture never reads back exactly one page."""
+    loaded_lab(tmp_path)
+    earlier = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    variables = {"encounterId": 3421, "difficulty": 4, "partition": 2, "bracket": 6, "page": 1}
+    page = RawEntry(
+        KILL_BOARD_QUERY,
+        variables,
+        board_page(
+            [board_row("refkillA", 1, 701.0, 1_000), board_row("refkillD", 3, 700.6, 3_000)],
+            more=False,
+        ),
+        earlier.isoformat(timespec="seconds"),
+    )
+    RawStore(tmp_path / "raw").save_draw(3421, 4, earlier, "bracket-6", [page])
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "Earlier draws read again: 1 page, 2 rows." in plain(result.stdout)
 
 
 def test_the_boss_page_names_the_partition_as_the_draw_s_zone_names_it(

@@ -166,6 +166,10 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-later-kills-design.md` §4: once
   > that rule holds, the draw also reads the bracket just below the lowest one holding a chosen kill,
   > so a guild's older kill there is seen.
+
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-earlier-draws-design.md` §3: the
+  > draw sifts its rows together with those of every earlier draw of the boss at the same partition,
+  > each kill once, so a kill the board no longer shows stays a candidate.
 - **A candidate** is a row that:
   - names a report;
   - has our raid size: the row's `size`, or the sum of its four role counts where it has none, as
