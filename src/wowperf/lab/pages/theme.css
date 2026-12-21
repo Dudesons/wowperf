@@ -70,6 +70,9 @@ tbody tr[data-tip]:hover td{background:var(--panel)}
 .nt-older{--c:var(--ink2)}
 .nt-kills{--c:var(--kr)}
 .nt-fastest{--c:var(--kr2)}
+td.fa{color:var(--ink2)}
+td.kc{min-width:140px}
+.kc small{display:block;margin-top:2px}
 .nl{white-space:nowrap}
 .nl .sw{background:var(--c)}
 .wl{display:grid;grid-template-columns:96px minmax(0,1fr) 120px;gap:10px;align-items:center}

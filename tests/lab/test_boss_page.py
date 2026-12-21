@@ -621,3 +621,74 @@ def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
         '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
     ) in html
     assert "Seuls les kills rencontrent aussi : Venom Egg." in flat(section(html))
+
+
+def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() -> None:
+    html = level_html()
+    text = flat(section(html))
+    stage_one = text[text.index("Le raid en Stage One"):text.index("Le raid en Stage Two")]
+
+    assert stage_one.index("Ula'tek (boss)") < stage_one.index("Blightscale Rawling")
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vd0-0-n0">200,0 k</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd0-0-n1">250,0 k</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vd0-0-n2">300,0 k</td>'
+    ) in html
+    assert tip_text(html, "tip-vd0-0-n1") == (
+        "Ula'tek · Stage One · Kills proches médiane 250,0 k, de 250,0 k à 300,0 k par seconde, "
+        "sur 5 kills d'au moins 10 secondes dans la phase"
+    )
+    # No pull of ours spent ten seconds in the intermission.
+    assert (
+        "<tr><td>Venom Heart <small class=\"note\">(boss)</small></td>"
+        '<td class="num">—</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd2-0-n1">100,0 k</td>'
+    ) in html
+
+
+def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
+    html = level_html()
+
+    assert (
+        "<tr><td>Morts par pull</td>"
+        '<td class="num" tabindex="0" data-tip="tip-vm-n0">4</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vm-n1">3</td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vm-n2">4,5</td></tr>'
+    ) in html
+    assert tip_text(html, "tip-vm-n1") == (
+        "Morts par pull · Kills proches médiane 3, de 1 à 6, sur 5 kills"
+    )
+    assert tip_text(html, "tip-vb1-burst") == (
+        "Kills proches burst : 11 morts, 65 % des morts de la colonne"
+    )
+    # The 17th's deaths to Venom Bolt: 18 of its 21, over 3 pulls; the kills' 11 of 17.
+    assert tip_text(html, "tip-vk0-n0") == (
+        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull burst 18 "
+        "Premières morts : 2 Combats : 4, 7"
+    )
+    assert tip_text(html, "tip-vk0-n1") == (
+        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
+        "Premières morts : 5"
+    )
+
+
+def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None:
+    html = section(level_html())
+    table = html[html.index("<h3>Ce qui tue</h3>"):]
+
+    # Acid, one of the 17th's twenty-one deaths and none of the kills', folds into « autres ».
+    assert re.findall(r'<tr><td>([^<]+)</td><td class="num', table) == [
+        "Venom Bolt", "Tail Lash", "Blight", "autres",
+    ]
+
+
+def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
+    html = section(level_html())
+    headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
+    marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
+
+    assert headers and all('class="badge"' in header for header in headers)
+    # A part for each kind a column's bar holds: one for us, three for each group of kills.
+    assert len(marks) == 1 + 3 + 3
+    for mark in marks:
+        assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark
