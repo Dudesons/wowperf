@@ -1,5 +1,5 @@
 # ABOUTME: End-to-end: one kill of another guild drawn against a Mythic wipe, live. Marked e2e.
-# ABOUTME: The board read stops, the kill loads as another guild's, and the choice holds it.
+# ABOUTME: The board read stops, the kill loads as another guild's, the choice and page hold it.
 
 import time
 from datetime import UTC, datetime
@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.lab.page_rules import assert_self_contained
 from wowperf.cli import build_client
 from wowperf.lab.board import MAX_PAGE
+from wowperf.lab.boss import write_boss_page
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
@@ -94,3 +96,9 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     ]
     # One kill is fewer than three: it is chosen, and no comparison is drawn from it.
     assert not choice.drawn
+    # The boss page, written offline, says so, and names nothing of the other guild's.
+    page = write_boss_page(database, encounter_id, None, tmp_path / "out")
+    html = page.path.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "1 kill d'autres guildes comparable à notre dernière soirée" in html
+    assert kill.report_code not in html
