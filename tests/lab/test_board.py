@@ -12,17 +12,20 @@ from tests.lab.boards import BOARD, NO_REPORT, board_answer, board_page, board_r
 from tests.lab.fixture import CODE
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY, operation_name
+from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY, operation_name
 from wowperf.lab.board import (
     MAX_PAGE,
     BoardRow,
+    FirstKill,
     KillFacts,
     Page,
     Zone,
     bracket_order,
     draw_board,
     enough,
+    first_kills,
     kill_facts,
+    partition_names,
     read_bracket,
     read_page,
     sift,
@@ -271,24 +274,28 @@ def test_a_candidate_on_the_edge_counts_despite_float_noise() -> None:
     assert enough([at(702.1)], 701.05, FIXTURE, 6, 6, 1)
 
 
-def test_a_draw_stops_once_the_count_is_held_within_the_nearest_unread_edge(
+def test_a_draw_stops_once_the_count_is_held_and_the_bracket_below_the_chosen_is_read(
     tmp_path: Path,
 ) -> None:
+    """Bracket 6 holds the three nearest within bracket 5's edge, and bracket 5, below them, is
+    read for a guild's older kill; it holds none."""
     asked: list[tuple[str, dict[str, Any]]] = []
     store = RawStore(tmp_path)
 
     draw = draw_board(board_source(BOARD, asked), store, POINT, frozenset({CODE}), 3,
                       lambda: WHEN)
 
-    assert [name for name, _ in asked] == ["EncounterZone", "KillBoard", "KillBoard"]
+    assert [(name, variables.get("bracket")) for name, variables in asked] == [
+        ("EncounterZone", None), ("KillBoard", 6), ("KillBoard", 6), ("KillBoard", 5),
+    ]
     assert asked[0][1] == {"encounterId": 3421}
-    assert (draw.zone, draw.start, draw.brackets) == (FIXTURE, 6, ((6, 2),))
+    assert (draw.zone, draw.start, draw.brackets) == (FIXTURE, 6, ((6, 2), (5, 1)))
     assert [row.report_code for row in draw.chosen] == ["refkillA", "refkillD", "refkillE"]
     assert (draw.sift.ours, draw.sift.other_size, draw.sift.second_kills) == (1, 1, 1)
     assert draw.unusable == 1
     directory = tmp_path / "others" / "boards" / "3421-4" / "20261221T100000000000Z"
     assert sorted(path.name for path in directory.iterdir()) == [
-        "EncounterZone.json", "bracket-6.json",
+        "EncounterZone.json", "bracket-5.json", "bracket-6.json",
     ]
     zone = json.loads((directory / "EncounterZone.json").read_text(encoding="utf-8"))
     assert zone["responses"][0]["payload"] == zone_payload()
@@ -312,6 +319,102 @@ def test_a_draw_chooses_only_the_count_nearest_of_its_candidates(tmp_path: Path)
         "refkillA", "refkillD", "refkillE",
     ]
     assert [row.report_code for row in draw.chosen] == ["refkillA", "refkillD"]
+
+
+def one_page(rows: dict[int, list[dict[str, Any]]]) -> dict[int, list[dict[str, Any]]]:
+    """A board whose brackets each answer one page of `rows`; every other bracket is empty."""
+    return {bracket: [board_page(found, more=False)] for bracket, found in rows.items()}
+
+
+def test_the_bracket_below_the_chosen_is_not_read_again_when_the_rule_read_it(
+    tmp_path: Path,
+) -> None:
+    """The two nearest sit in bracket 6. Bracket 5, read for the stopping rule, holds neither,
+    and it is the one below them: nothing further is read."""
+    board = one_page({
+        6: [board_row("near", 1, 701.0, 1_000), board_row("upper", 2, 703.9, 1_000)],
+        5: [board_row("far", 3, 696.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), RawStore(tmp_path), POINT, frozenset(), 2,
+                      lambda: WHEN)
+
+    assert draw.brackets == ((6, 1), (5, 1))
+    assert [row.report_code for row in draw.chosen] == ["near", "upper"]
+
+
+def test_a_draw_whose_chosen_sit_in_the_first_bracket_reads_none_below_it(
+    tmp_path: Path,
+) -> None:
+    board = one_page({
+        1: [board_row("first", 1, 681.0, 1_000), board_row("second", 2, 682.0, 1_000)],
+    })
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    draw = draw_board(board_source(board, asked), RawStore(tmp_path),
+                      POINT._replace(item_level=681.0), frozenset(), 2, lambda: WHEN)
+
+    assert [variables["bracket"] for name, variables in asked if name == "KillBoard"] == [1]
+    assert draw.brackets == ((1, 1),)
+
+
+def test_a_guild_s_older_kill_in_the_bracket_below_takes_the_place_of_its_later_one(
+    tmp_path: Path,
+) -> None:
+    """Guild 1's kill in bracket 6 is its later one. Its older kill sits in bracket 5, farther
+    from us, so the next guild's kill is chosen in its place."""
+    board = one_page({
+        6: [
+            board_row("later", 1, 701.0, 5_000),
+            board_row("second", 2, 701.2, 1_000),
+            board_row("third", 3, 701.5, 1_000),
+        ],
+        5: [board_row("older", 1, 699.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), RawStore(tmp_path), POINT, frozenset(), 2,
+                      lambda: WHEN)
+
+    assert draw.brackets == ((6, 1), (5, 1))
+    assert [row.report_code for row in draw.chosen] == ["second", "third"]
+    assert [row.report_code for row in draw.sift.candidates] == ["second", "third", "older"]
+    assert draw.sift.second_kills == 1
+
+
+def test_a_draw_reads_on_when_the_bracket_below_breaks_the_stopping_rule(
+    tmp_path: Path,
+) -> None:
+    """Guild 1's older kill in bracket 5 sits 4.5 from us, beyond bracket 7's edge at 3.0: one
+    candidate is left within it, so the draw reads bracket 7, in its order, before it stops."""
+    board = one_page({
+        6: [board_row("later", 1, 701.0, 5_000), board_row("second", 2, 701.5, 1_000)],
+        5: [board_row("older", 1, 696.5, 1_000)],
+        7: [board_row("upper", 3, 704.5, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), RawStore(tmp_path), POINT, frozenset(), 2,
+                      lambda: WHEN)
+
+    assert draw.brackets == ((6, 1), (5, 1), (7, 1))
+    assert [row.report_code for row in draw.chosen] == ["second", "upper"]
+
+
+def test_a_chosen_kill_found_in_the_bracket_below_has_the_one_below_it_read_too(
+    tmp_path: Path,
+) -> None:
+    """Our 700.1 sits a tenth above bracket 6's floor. Guild 2's kill there is its later one,
+    and its older kill, just under the floor in bracket 5, is still among the two nearest: the
+    draw reads bracket 4, below that kill, as well."""
+    board = one_page({
+        6: [board_row("first", 1, 700.1, 1_000), board_row("later", 2, 700.15, 5_000)],
+        5: [board_row("older", 2, 699.98, 1_000)],
+    })
+
+    draw = draw_board(board_source(board, []), RawStore(tmp_path),
+                      POINT._replace(item_level=700.1), frozenset(), 2, lambda: WHEN)
+
+    assert draw.brackets == ((6, 1), (5, 1), (4, 1))
+    assert [row.report_code for row in draw.chosen] == ["first", "older"]
 
 
 def entry(page: dict[str, Any], fetched_at: str, partition: int = 2) -> RawEntry:
@@ -339,4 +442,69 @@ def test_a_kill_named_by_several_draws_takes_the_facts_of_the_earliest() -> None
             bracket=6, guild_id=1, item_level=701.0, duration_ms=374_000, deaths=2,
             kill_start_ms=1_000, first_drawn_at="2026-12-14T10:00:00+00:00",
         )
+    }
+
+
+def board_entry(rows: list[dict[str, Any]], **variables: int) -> RawEntry:
+    """One stored page holding `rows`, of the fixture boss's bracket 6 at difficulty 4 and
+    partition 2 unless `variables` says otherwise."""
+    named = {"encounterId": 3421, "difficulty": 4, "partition": 2, "bracket": 6, "page": 1,
+             **variables}
+    return RawEntry(
+        KILL_BOARD_QUERY, named, board_page(rows, more=False), "2026-12-21T10:00:00+00:00"
+    )
+
+
+def test_a_guild_s_first_kill_is_its_oldest_on_any_stored_page() -> None:
+    """Guild 1's oldest kill at partition 2 and size 20 is the one in bracket 5. Its kills in
+    partition 3 and at size 25 stand apart, as do guild 2's at another boss and at another
+    difficulty. A row naming no report counts nowhere."""
+    pages = [
+        board_entry([
+            board_row("later", 1, 701.0, 5_000), board_row("big", 1, 701.0, 500, size=25),
+        ]),
+        board_entry([board_row("third", 1, 701.2, 4_000)], page=2),
+        board_entry([board_row("older", 1, 699.0, 2_000)], bracket=5),
+        board_entry([board_row("patch", 1, 701.0, 1_000)], partition=3),
+        board_entry([board_row("boss", 2, 335.0, 3_000)], encounterId=3492),
+        board_entry([board_row("normal", 2, 701.0, 6_000), NO_REPORT], difficulty=3),
+    ]
+
+    assert first_kills(pages) == [
+        FirstKill(3421, 3, 2, 20, 2, 6_000),
+        FirstKill(3421, 4, 2, 20, 1, 2_000),
+        FirstKill(3421, 4, 2, 25, 1, 500),
+        FirstKill(3421, 4, 3, 20, 1, 1_000),
+        FirstKill(3492, 4, 2, 20, 2, 3_000),
+    ]
+
+
+def zone_entry(
+    encounter_id: int, partitions: list[dict[str, Any]], fetched_at: str
+) -> RawEntry:
+    """One draw's zone of a boss, naming `partitions` as `ENCOUNTER_ZONE_QUERY` answers them."""
+    payload = {"worldData": {"encounter": {"id": encounter_id,
+                                           "zone": {"id": 53, "partitions": partitions}}}}
+    return RawEntry(ENCOUNTER_ZONE_QUERY, {"encounterId": encounter_id}, payload, fetched_at)
+
+
+def test_a_partition_takes_its_name_from_the_latest_draw_of_its_boss() -> None:
+    later = zone_entry(
+        3421, [{"id": 2, "name": "12.1.5", "default": True}], "2026-12-21T10:00:00+00:00"
+    )
+    earlier = zone_entry(
+        3421,
+        [
+            {"id": 1, "name": "12.1", "default": False},
+            {"id": 2, "name": "12.1.5 early", "default": True},
+            {"id": 3, "name": None, "default": False},
+        ],
+        "2026-12-14T10:00:00+00:00",
+    )
+    other_boss = zone_entry(
+        3492, [{"id": 2, "name": "12.2", "default": True}], "2026-12-07T10:00:00+00:00"
+    )
+
+    assert partition_names([later, earlier, other_boss]) == {
+        (3421, 1): "12.1", (3421, 2): "12.1.5", (3492, 2): "12.2",
     }

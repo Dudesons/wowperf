@@ -519,7 +519,7 @@ def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_part
     assert "5 kills d'autres guildes mesuré , les plus proches de notre niveau d'objet" in text
     assert "de 335,35 à 335,55, pour nos 335,45 dérivé" in text
     assert "Tués du 01/12/2026 au 15/12/2026 mesuré" in text
-    assert "dans la partition 2 du classement de Warcraft Logs mesuré" in text
+    assert "dans la partition 12.1.5 du classement de Warcraft Logs mesuré" in text
     assert "le quart le plus rapide de ces kills, 2 dérivé" in text
     assert "Aucune guilde, aucun serveur, aucun joueur n'est nommé." in text
 
@@ -753,9 +753,36 @@ def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_ea
     assert "Aucune mort." in text
 
 
+def header_rows(html: str) -> list[list[str]]:
+    """Each table's header rows, in the order the section draws its tables."""
+    return [
+        re.findall(r"<tr>(.*?)</tr>", head, flags=re.S)
+        for head in re.findall(r"<thead>(.*?)</thead>", html, flags=re.S)
+    ]
+
+
+def test_a_table_of_column_groups_carries_one_badge_per_group_and_none_below() -> None:
+    """Design `2026-12-21-lab-references-later-kills-design.md` section 7. Every column of a
+    group is `dérivé`, so its group's header says so once: the tempo table and each add type's
+    waves, three groups each."""
+    grouped = [rows for rows in header_rows(section(level_html())) if len(rows) == 2]
+
+    assert len(grouped) == 3
+    for groups_row, columns_row in grouped:
+        groups = re.findall(r'<th colspan="\d">(.*?)</th>', groups_row, flags=re.S)
+        assert len(groups) == 3
+        assert [group.count('class="badge"') for group in groups] == [1, 1, 1]
+        assert 'class="badge"' not in columns_row
+
+
 def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
     html = section(level_html())
-    headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
+    # A table of column groups carries its badges in its groups' row, read above.
+    headers = [
+        header
+        for rows in header_rows(html) if len(rows) == 1
+        for header in re.findall(r'<th class="num">(.*?)</th>', rows[0], flags=re.S)
+    ]
     marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
 
     assert headers and all('class="badge"' in header for header in headers)
@@ -814,11 +841,31 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
         assert "resets et kills compris" in text
         assert "l'alignement par numéro tient pour des arrivées réglées sur le temps" in text
         assert "ne montre que les 1000 guildes les plus rapides" in text
-        assert "un kill plus tardif et plus rapide de sa guilde" in text
+        assert (
+            "wowperf lab references lit donc aussi la tranche juste sous la plus basse qui "
+            "contient un kill retenu"
+        ) in text
+        assert (
+            "la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu"
+        ) in text
+        assert (
+            "Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus "
+            "ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une "
+            "tranche au-dessus."
+        ) in text
+        assert "un kill plus tardif et plus rapide de sa guilde" not in text
         assert "Les défensifs, les soins et les auras des autres guildes" in text
         assert "aucun de leurs rapports n'est lié" in text
-        assert "la base n'en garde pas le nom" in text
-        assert "Combien de fois, cela n'a pas été mesuré." in text
+        assert (
+            "l'en-tête nomme celle du dernier tirage, ou donne son numéro quand aucun tirage "
+            "n'en a gardé le nom"
+        ) in text
+        assert "Nos wipes n'en portent aucune" in text
+        assert (
+            "les kills restent ceux de la précédente jusqu'au prochain wowperf lab references"
+        ) in text
+        assert "la base n'en garde pas le nom" not in text
+        assert "cela n'a pas été mesuré" not in text
         assert (
             "Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à "
             "la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée."

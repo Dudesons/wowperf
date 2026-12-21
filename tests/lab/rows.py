@@ -142,3 +142,16 @@ def reference(fight_id: int, **changes: Any) -> Row:
         "duration_ms": 580_000, "deaths": 2, "kill_start_ms": fight_id * PULL_MS,
         "first_drawn_at": "2026-12-21T10:00:00+00:00", **changes,
     }
+
+
+def first_kill(guild_id: int, kill_start_ms: int, **changes: Any) -> Row:
+    """A guild's oldest kill on the board, at the fixture boss, Mythic, partition 2, size 20."""
+    return {
+        "encounter_id": ENCOUNTER, "difficulty": 5, "wcl_partition": 2, "size": 20,
+        "guild_id": guild_id, "kill_start_ms": kill_start_ms, **changes,
+    }
+
+
+def partition(wcl_partition: int, name: str, **changes: Any) -> Row:
+    """A partition of the board at the fixture boss, as a draw's zone named it."""
+    return {"encounter_id": ENCOUNTER, "wcl_partition": wcl_partition, "name": name, **changes}

@@ -162,6 +162,10 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   - Then it reads the brackets beside it, one below and one above in turn.
   - It stops when it holds `--count` candidates whose distance to our item level is no greater than
     the distance to the nearest edge of any unread bracket, or when no bracket is left on either side.
+
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-later-kills-design.md` §4: once
+  > that rule holds, the draw also reads the bracket just below the lowest one holding a chosen kill,
+  > so a guild's older kill there is seen.
 - **A candidate** is a row that:
   - names a report;
   - has our raid size: the row's `size`, or the sum of its four role counts where it has none, as
@@ -231,6 +235,9 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   drawn, since `lab load` reads our side only. The second reads the board again and loads the kills
   already on disk without fetching them.
 
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-later-kills-design.md` §5: the
+  > schema version is 7, which adds `guild_first_kills` and `partitions`.
+
 ### 5.4 Judgements
 
 A reference pull is judged by the same functions as ours:
@@ -258,6 +265,9 @@ Python chooses from it (`lab/comparable.py`), with our latest night's item level
 1. **The same boss, difficulty and size, and the partition of the latest draw.** A change of patch
    therefore drops the older kills by itself.
 2. **Per guild, its oldest stored kill.**
+
+   > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-later-kills-design.md` §6: a
+   > loaded kill whose guild has an older kill on a stored board page is set aside first.
 3. **The 50 nearest our item level.** Ties go to the most recent kill, then to the report code and the
    fight id.
 4. **The fastest quarter of them**, rounded up and by fight duration, is the group « les plus rapides
@@ -277,6 +287,10 @@ one formula. The live run checks that the two agree on every drawn kill (§9).
 - the item-level span they cover against ours, for example « 334,90 à 336,10, pour nos 335,45 »;
 - their dates;
 - the patch.
+
+> **Amended 2026-12-21.** Part 4b named the partition by its number, since the database kept no name
+> (§14.7). `docs/plans/2026-12-21-lab-references-later-kills-design.md` §7 names it, « dans la
+> partition 12.1.5 ».
 
 **Columns.** Each of its four tables has three columns of figures:
 - **« Nous, 17/12 »:** our latest night, in its colour on the page.

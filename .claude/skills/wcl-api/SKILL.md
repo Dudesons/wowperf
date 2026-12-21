@@ -1570,6 +1570,13 @@ draw the same day (§13). Each claim below says which.
 - **A row's `startTime` is the kill's own start**, epoch milliseconds (measured 2026-12-21, live
   draw). It equalled the report's `startTime` plus the fight's `startTime` on 50 of 50 kills, and the
   report's start on none. **A row's `duration` is the fight's own**, equal on 50 of 50.
+- **A guild can hold a row in more than one bracket, and its older kill can sit in the one
+  below** (measured 2026-12-21, `docs/plans/2026-12-21-lab-references-later-kills-design.md`
+  §3.1, below the live draw's bracket 22). Bracket 21 answered 15 pages, 725 rows, none
+  unusable, and named 420 of bracket 22's guilds; 8 of the draw's 50 chosen kills had their
+  guild's older kill there. Bracket 20 answered 2 pages, 82 rows, none unusable, and named 63
+  of bracket 22's guilds, holding an older kill for 2 of the chosen: at most 2 more than
+  bracket 21, which was not read again with it. Reading them cost 16.15 and 3.02 points.
 - **Cost** (measured 2026-12-21, live draw): **1.01 points a board page**, 20 pages for 20.20, and
   **47.39 points a reference kill** fetched on the lean profile, an average over 50 kills. The
   end-to-end test, provisioning one Mythic wipe and drawing one kill, cost 87.24 cold. The draw's

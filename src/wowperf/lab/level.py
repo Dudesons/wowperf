@@ -72,8 +72,8 @@ def read_choice(con: Connection, point: OurPoint, count: int = DEFAULT_COUNT) ->
         for row in records(
             con,
             "SELECT report_code, fight_id, encounter_id, difficulty, size, wcl_partition, "
-            "guild_id, kill_start_ms, duration_ms, item_level, first_drawn_at "
-            "FROM reference_pulls",
+            "guild_id, kill_start_ms, duration_ms, item_level, first_drawn_at, "
+            "board_start_ms, guild_first_start_ms FROM reference_pulls",
             (),
         )
     ]
@@ -87,6 +87,15 @@ def _chosen(
     return [
         row for row in records(con, sql, scope) if (row["report_code"], row["fight_id"]) in keys
     ]
+
+
+def _partition_name(con: Connection, encounter_id: int, partition: int) -> str | None:
+    """The partition's name as the latest draw's zone gave it, None where no draw kept one."""
+    found = con.execute(
+        "SELECT name FROM partitions WHERE encounter_id = ? AND wcl_partition = ?",
+        [encounter_id, partition],
+    ).fetchall()
+    return str(found[0][0]) if found else None
 
 
 def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows:
@@ -103,6 +112,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
     choice = read_choice(con, point)
     if choice.partition is None:
         return LevelRows(state=LevelState.NO_KILLS)
+    partition_name = _partition_name(con, encounter_id, choice.partition)
     fastest = {(kill.report_code, kill.fight_id) for kill in choice.fastest}
     kills = tuple(
         ChosenKill(
@@ -118,7 +128,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
     if not choice.drawn:
         return LevelRows(
             state=LevelState.TOO_FEW, report_code=report_code, item_level=point.item_level,
-            partition=choice.partition, kills=kills,
+            partition=choice.partition, partition_name=partition_name, kills=kills,
         )
     keys = frozenset((kill.report_code, kill.fight_id) for kill in kills)
     scope: list[object] = [encounter_id, difficulty]
@@ -129,6 +139,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
         report_code=report_code,
         item_level=point.item_level,
         partition=choice.partition,
+        partition_name=partition_name,
         kills=kills,
         pulls=tuple(
             ReachFacts(**row)

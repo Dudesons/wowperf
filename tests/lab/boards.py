@@ -108,7 +108,8 @@ BOARD: dict[int, list[dict[str, Any]]] = {
 item level, 701.0, sits in bracket 6, from 700 up to 704. Bracket 6 holds our own kill, a
 guild's two kills, a kill at size 25, two more guilds' kills and a row with no report; every
 other bracket is empty. Kept by guild and size, the nearest are A at 0, D at 0.4 and E at 0.9,
-all within the 1.0 to bracket 5's edge, so a draw of three stops after bracket 6."""
+all within the 1.0 to bracket 5's edge, so a draw of three reads bracket 6, then bracket 5
+below the chosen, which is empty, and stops."""
 
 
 def board_answer(

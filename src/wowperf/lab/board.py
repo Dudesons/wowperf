@@ -234,6 +234,36 @@ def enough(
     return sum(1 for row in candidates if distance(row, item_level) <= edge) >= count
 
 
+def _lookahead(reads: Sequence[BracketRead], chosen: Sequence[BoardRow]) -> int | None:
+    """The bracket just below the lowest one read that holds a chosen kill: where that kill's
+    guild may hold an older one, which the board shows only there (design
+    `2026-12-21-lab-references-later-kills-design.md` section 4). None when no kill is chosen,
+    or when that lowest bracket is the zone's first."""
+    kept = set(chosen)
+    holding = [read.bracket for read in reads if kept.intersection(read.rows)]
+    if not holding or min(holding) == 1:
+        return None
+    return min(holding) - 1
+
+
+def _next_bracket(
+    reads: Sequence[BracketRead],
+    candidates: Sequence[BoardRow],
+    order: Iterator[int],
+    item_level: float,
+    zone: Zone,
+    count: int,
+) -> int | None:
+    """The bracket to read next, or None when the draw is done. Once the `count` nearest are
+    known, it is the lookahead bracket, unless that one is read or does not exist; until then,
+    the next unread bracket of `bracket_order`."""
+    done = {read.bracket for read in reads}
+    if enough(candidates, item_level, zone, min(done), max(done), count):
+        below = _lookahead(reads, candidates[:count])
+        return None if below is None or below in done else below
+    return next((bracket for bracket in order if bracket not in done), None)
+
+
 class BoardDraw(NamedTuple):
     """One draw: the zone it read, the bracket it started from, each bracket read with its
     number of pages, in the order read, what the rows came to, and the kills it chose."""
@@ -254,8 +284,9 @@ def draw_board(
     count: int,
     now: Callable[[], datetime],
 ) -> BoardDraw:
-    """Read the board around our item level until the `count` nearest candidates are known,
-    keeping the zone and every bracket read in the raw store, and choose them."""
+    """Read the board around our item level until the `count` nearest candidates are known
+    and the bracket below the lowest holding one of them is read, keeping the zone and every
+    bracket read in the raw store, and choose them."""
     drawn_at = now()
     variables = {"encounterId": point.encounter_id}
     payload = source(ENCOUNTER_ZONE_QUERY, variables)
@@ -269,14 +300,11 @@ def draw_board(
     )
     zone = zone_of(payload)
     start = zone.bracket_of(point.item_level)
+    order = bracket_order(start, zone.last)
     reads: list[BracketRead] = []
     sifted = Sift((), 0, 0, 0)
-    for bracket in bracket_order(start, zone.last):
-        if reads:
-            read_brackets = [read.bracket for read in reads]
-            lowest, highest = min(read_brackets), max(read_brackets)
-            if enough(sifted.candidates, point.item_level, zone, lowest, highest, count):
-                break
+    bracket: int | None = next(order)
+    while bracket is not None:
         read = read_bracket(
             source, point.encounter_id, point.difficulty, zone.partition, bracket, now
         )
@@ -287,6 +315,7 @@ def draw_board(
         sifted = sift(
             (row for read in reads for row in read.rows), ours, point.size, point.item_level
         )
+        bracket = _next_bracket(reads, sifted.candidates, order, point.item_level, zone, count)
     return BoardDraw(
         zone,
         start,
@@ -340,3 +369,51 @@ def kill_facts(pages: Iterable[RawEntry]) -> dict[tuple[str, int], KillFacts]:
                 first_drawn_at=entry.fetched_at,
             )
     return facts
+
+
+class FirstKill(NamedTuple):
+    """A guild's oldest kill on the stored board pages at one boss, difficulty, partition and
+    raid size, as `guild_first_kills` keeps it. The guild is an id, never a name."""
+
+    encounter_id: int
+    difficulty: int
+    partition: int
+    size: int
+    guild_id: int
+    kill_start_ms: int
+
+
+def first_kills(pages: Iterable[RawEntry]) -> list[FirstKill]:
+    """Each guild's oldest kill on the stored board pages, whichever draw and bracket named it
+    (design `2026-12-21-lab-references-later-kills-design.md` section 5). Kept by raid size,
+    as the draw's sift keeps a guild's oldest at our size alone: a kill at another size never
+    sets aside one at ours."""
+    oldest: dict[tuple[int, int, int, int, int], int] = {}
+    for entry in pages:
+        variables = entry.variables
+        for row in read_page(entry.payload).rows:
+            key = (
+                int(variables["encounterId"]),
+                int(variables["difficulty"]),
+                int(variables["partition"]),
+                row.size,
+                row.guild_id,
+            )
+            oldest[key] = min(oldest.get(key, row.kill_start_ms), row.kill_start_ms)
+    return [FirstKill(*key, start) for key, start in sorted(oldest.items())]
+
+
+def partition_names(zones: Iterable[RawEntry]) -> dict[tuple[int, int], str]:
+    """Each partition's name by boss and partition id, as the stored zone files give it. Where
+    two draws name one partition differently, the latest draw's name stands (design
+    `2026-12-21-lab-references-later-kills-design.md` section 5). A partition given no id or
+    no name is left out."""
+    names: dict[tuple[int, int], str] = {}
+    for entry in sorted(zones, key=lambda zone: zone.fetched_at):
+        encounter_id = int(entry.variables["encounterId"])
+        encounter = (entry.payload.get("worldData") or {}).get("encounter") or {}
+        for partition in (encounter.get("zone") or {}).get("partitions") or ():
+            if partition.get("id") is None or partition.get("name") is None:
+                continue
+            names[(encounter_id, int(partition["id"]))] = str(partition["name"])
+    return names

@@ -232,8 +232,8 @@
 <p class="note">Pour nous : le moment où la phase s'ouvre, sur les pulls qui l'atteignent avant leur perte ; leur part ; le moment de la perte quand elle tombe dans la phase. Pour les kills : le moment où elle s'ouvre, et le temps passé dedans.</p>
 <table>
 <thead>
-<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
-<tr><th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Pulls qui l'atteignent {{ kit.badge("derived") }}</th><th class="num">Perte {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Temps passé {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }} {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th class="num">Ouverture</th><th class="num">Pulls qui l'atteignent</th><th class="num">Perte</th>{% for column in level.columns[1:] %}<th class="num">Ouverture</th><th class="num">Temps passé</th>{% endfor %}</tr>
 </thead>
 <tbody>
 {% for line in level.tempo %}
@@ -250,8 +250,8 @@
 <h3>{{ kit.add_label(kind) }}, vague par vague</h3>
 <table>
 <thead>
-<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
-<tr>{% for column in level.columns %}<th class="num">Par {{ "pull" if column.night else "kill" }} {{ kit.badge("derived") }}</th><th class="num">Tués {{ kit.badge("derived") }}</th><th class="num">Arrivée {{ kit.badge("derived") }}</th><th class="num">Vie des tués {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr>{% for column in level.columns %}<th class="num">Par {{ "pull" if column.night else "kill" }}</th><th class="num">Tués</th><th class="num">Arrivée</th><th class="num">Vie des tués</th>{% endfor %}</tr>
 </thead>
 <tbody>
 {% for line in kind.waves %}
@@ -340,8 +340,8 @@
 <li><b>Comptes.</b> Un kill n'a pas de perte : ses morts, ses adds et ses dégâts courent jusqu'à sa fin, quand les nôtres s'arrêtent à la perte. Notre colonne compte chaque pull de la soirée, resets et kills compris, comme « Ce qui tue » et « Les adds ».</li>
 <li><b>Tempo.</b> Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée. Pour un kill, le temps passé dans une phase additionne ses fenêtres, chacune de son ouverture à la phase suivante, ou à la fin du kill.</li>
 <li><b>Vagues alignées.</b> La vague 2 d'un kill se lit à côté de notre vague 2 : l'alignement par numéro tient pour des arrivées réglées sur le temps, et les moments d'arrivée montrent où il glisse.</li>
-<li><b>Classement.</b> Dans une tranche, le classement de Warcraft Logs ne montre que les 1000 guildes les plus rapides, et de chacune son meilleur kill : « son kill le plus ancien » n'agit donc qu'entre les tranches, et un kill retenu peut être un kill plus tardif et plus rapide de sa guilde. Combien de fois, cela n'a pas été mesuré.</li>
-<li><b>Partition.</b> Le classement range les kills par partition, le découpage de la saison que fait Warcraft Logs ; la page nomme celle du dernier tirage par son numéro, car la base n'en garde pas le nom.</li>
+<li><b>Classement.</b> Dans une tranche, le classement de Warcraft Logs ne montre que les 1000 guildes les plus rapides, et de chacune son meilleur kill. <code>wowperf lab references</code> lit donc aussi la tranche juste sous la plus basse qui contient un kill retenu, car un kill plus ancien de la même guilde peut s'y trouver, et la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu. Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une tranche au-dessus.</li>
+<li><b>Partition.</b> Le classement range les kills par partition, le découpage de la saison que fait Warcraft Logs ; l'en-tête nomme celle du dernier tirage, ou donne son numéro quand aucun tirage n'en a gardé le nom. Nos wipes n'en portent aucune : la page ne vérifie pas que notre soirée tombe dans la même. Quand une nouvelle partition s'ouvre, les kills restent ceux de la précédente jusqu'au prochain <code>wowperf lab references</code>, et le nom de l'en-tête dit de laquelle ils viennent.</li>
 <li><b>Ce qui n'est pas jugé.</b> Les défensifs, les soins et les auras des autres guildes : ni lus ni jugés. Aucune guilde, aucun serveur, aucun joueur d'une autre guilde n'est nommé, et aucun de leurs rapports n'est lié.</li>
 <li><b>Ce qui n'est pas ici.</b> Où chacun se tenait.</li>
 </ul>

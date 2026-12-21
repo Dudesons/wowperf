@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests.lab.boards import board_page, board_row
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
@@ -179,7 +180,7 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
 
     assert point == OurPoint(3421, 4, CODE, 701.0, 20)
     assert ours == frozenset({CODE})
-    assert outcome.draw.brackets == ((6, 2),)
+    assert outcome.draw.brackets == ((6, 2), (5, 1))
     assert [kill.report_code for kill in outcome.draw.chosen] == [
         "refkillA", "refkillD", "refkillE",
     ]
@@ -216,10 +217,45 @@ def test_a_second_draw_finds_its_kills_already_there_and_asks_only_the_board(
 
     outcome = draw(api, store, database, point, ours, LATER)
 
-    assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard"]
+    assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard", "KillBoard"]
     assert (outcome.fetched, outcome.already, outcome.refused) == (0, 3, ())
     draws = tmp_path / "raw" / "others" / "boards" / "3421-4"
     assert len(list(draws.iterdir())) == 2
+
+
+def test_a_kill_an_earlier_draw_loaded_is_set_aside_once_a_later_draw_shows_an_older_one(
+    tmp_path: Path,
+) -> None:
+    """Design `2026-12-21-lab-references-later-kills-design.md` section 2. The first board
+    shows guild 1 only its later kill, refkillA; by the second draw, bracket 5 holds its older
+    refkillB. Every fixture kill starts at one moment, so without the board's starts the guild
+    would keep refkillA by its report code: the choice leaves it out, though it stays loaded."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    first = {6: [board_page([
+        board_row("refkillA", 1, 701.0, 2_000),
+        board_row("refkillD", 3, 700.6, 3_000),
+        board_row("refkillE", 4, 701.9, 4_000),
+    ], more=False)]}
+    draw(LabApi(board=first), store, database, point, ours)
+    second = {**first, 5: [board_page([board_row("refkillB", 1, 699.0, 1_000)], more=False)]}
+
+    outcome = draw(LabApi(board=second), store, database, point, ours, LATER)
+
+    assert [kill.report_code for kill in outcome.draw.chosen] == [
+        "refkillD", "refkillE", "refkillB",
+    ]
+    assert outcome.draw.brackets == ((6, 1), (5, 1), (4, 1))
+    assert (outcome.fetched, outcome.already) == (1, 2)
+    assert loaded_codes(database) == ["refkillA", "refkillB", "refkillD", "refkillE"]
+    con = connect(database)
+    try:
+        choice = read_choice(con, point, 3)
+    finally:
+        con.close()
+    assert sorted(kill.report_code for kill in choice.nearest) == [
+        "refkillB", "refkillD", "refkillE",
+    ]
 
 
 def test_a_kill_whose_report_cannot_be_read_is_refused_and_counted(tmp_path: Path) -> None:
