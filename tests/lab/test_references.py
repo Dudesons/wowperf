@@ -1,10 +1,12 @@
 # ABOUTME: Behaviour tests for drawing kills of other guilds: our point, the draw, and the choice.
 # ABOUTME: Synthetic raw files run through the board, the provisioner, the database and the view.
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from tests.lab.fixture import CODE, LabApi, provisioned
@@ -22,6 +24,22 @@ from wowperf.lab.store import connect, load_into
 
 WHEN = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
 LATER = datetime(2026, 12, 21, 11, 0, tzinfo=UTC)
+
+
+class RefusingReport(LabApi):
+    """The fixture, refusing every request about one report code with a 429, as a quota stop
+    does to the one kill it reaches."""
+
+    def __init__(self, refused_code: str) -> None:
+        super().__init__()
+        self.refused_code = refused_code
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/oauth/token":
+            variables = json.loads(request.content)["variables"]
+            if variables.get("code") == self.refused_code:
+                return httpx.Response(429)
+        return super().handler(request)
 
 
 def draw(
@@ -198,3 +216,23 @@ def test_a_draw_refused_for_quota_stops_rather_than_counting_a_refusal(tmp_path:
 
     with pytest.raises(RateLimitExceeded):
         draw(api, store, database, point, ours)
+
+
+def test_a_draw_stopped_for_quota_keeps_the_kills_already_loaded(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = RefusingReport("refkillD")
+
+    with pytest.raises(RateLimitExceeded):
+        draw(api, store, database, point, ours)
+
+    asked = {variables.get("code") for _, variables in api.calls}
+    assert "refkillE" not in asked
+    con = connect(database)
+    try:
+        loaded = con.execute(
+            "SELECT DISTINCT report_code FROM fights WHERE side = 'others' ORDER BY report_code"
+        ).fetchall()
+    finally:
+        con.close()
+    assert loaded == [("refkillA",)]
