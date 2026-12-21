@@ -627,6 +627,9 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
     )
 
     assert paged.exit_code == 0, paged.stderr
+    for name in (GUILD, REALM, "Bríala"):
+        for output in (drawn.stdout, drawn.stderr, paged.stdout, paged.stderr):
+            assert name not in plain(output), name
     con = connect(tmp_path / "lab.duckdb")
     try:
         found: dict[str, list[str]] = {GUILD: [], REALM: [], "Bríala": []}
