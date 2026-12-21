@@ -528,7 +528,11 @@ def test_the_section_s_columns_are_named_with_their_colours() -> None:
         ("latest", "Nous, 17/12"), ("kills", "Kills proches"), ("fastest", "Les plus rapides"),
     ):
         assert f'<span class="nl nt-{tone}"><i class="sw"></i>{name}</span>' in html
-    assert "en magenta" in flat(html) and "en bleu pâle" in flat(html)
+    # The note ties each colour to its column, true in the light and the dark theme alike.
+    assert (
+        "Notre dernière soirée en magenta, chacun de ses pulls compté ; les kills proches en "
+        "bleu, en médiane et sa plage ; les plus rapides en bleu atténué."
+    ) in flat(html)
 
 
 def test_no_kill_s_report_is_named_or_linked() -> None:
@@ -765,8 +769,8 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
             "la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée."
         ) in text
         assert (
-            "Pour un kill, le temps passé dans une phase va de son ouverture à la suivante, ou à "
-            "la fin du kill."
+            "Pour un kill, le temps passé dans une phase additionne ses fenêtres, chacune de son "
+            "ouverture à la phase suivante, ou à la fin du kill."
         ) in text
 
 
