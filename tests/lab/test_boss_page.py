@@ -495,6 +495,20 @@ def test_without_our_item_level_or_below_three_kills_the_section_says_why() -> N
     assert "1 kill d'autres guildes comparable à notre dernière soirée" in one
 
 
+def test_the_too_few_section_reads_its_minimum_from_the_model_not_from_the_template() -> None:
+    page = build_boss_page(
+        rich_rows().model_copy(update={
+            "level": LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:2]),
+        })
+    )
+    raised = page.model_copy(update={"level": page.level.model_copy(update={"min_kills": 5})})
+
+    text = flat(section(render_boss_page(raised)))
+
+    assert "en dessous de 5 kills, aucune comparaison n'est tirée" in text
+    assert "en dessous de 3 kills" not in text
+
+
 def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_partition() -> None:
     text = flat(section(level_html()))
 
