@@ -848,7 +848,8 @@ def _killer_key(death: CountedDeathFacts) -> _KillerKey:
 
 
 def _killer_name(parts: Sequence[Sequence[CountedDeathFacts]]) -> str | None:
-    """The ability's name as the latest night that names it gives it."""
+    """The ability's name as the last group that names it gives it: the latest night, or on the
+    section of kills the last column, the fastest, then the kills, then ours."""
     for part in reversed(parts):
         for death in part:
             if death.ability_name is not None:
@@ -885,7 +886,9 @@ def _killers(
     """A row for each ability making at least `KILLER_PERCENT` of one group's counted
     deaths, the largest in the group at `lead` first, then « autres » for the rest. A group is
     a night, the latest leading, or on the section of kills a column, ours leading; `pulls`
-    counts each group's pulls."""
+    counts each group's pulls. Of two abilities as large in the lead group, the one with more
+    deaths in all the groups first; the tiebreak sums every column's deaths, so on the section
+    the fastest, already among the kills, count twice."""
     totals = [len(deaths) for deaths in night_deaths]
     keyed: dict[_KillerKey, list[list[CountedDeathFacts]]] = {}
     for index, deaths in enumerate(night_deaths):
