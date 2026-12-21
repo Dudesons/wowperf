@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 
 from tests.adapters.wcl.test_repository import raid_events
-from tests.lab.boards import board_page, board_row
+from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
-from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
+from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
 from wowperf.lab.store import (
@@ -199,6 +199,25 @@ def test_a_database_of_schema_version_5_is_refused_and_says_how_to_rebuild_it(
     assert "wowperf lab load" in str(refused.value)
     # `lab load` rebuilds our side only: the kills of other guilds come back through the
     # command that drew them (design section 5.3).
+    assert "wowperf lab references" in str(refused.value)
+
+
+def test_a_database_of_schema_version_6_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    """Version 6 kept no guild's oldest board kill and no partition's name. It is rebuilt
+    from the raw store, never migrated: our reports offline, and each boss's kills by a draw
+    that loads those already on disk without fetching them (design
+    `2026-12-21-lab-references-later-kills-design.md` section 5)."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 6")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 6") as refused:
+        connect(database)
+
+    assert "wowperf lab load" in str(refused.value)
     assert "wowperf lab references" in str(refused.value)
 
 
@@ -727,16 +746,36 @@ def test_a_reference_kill_keeps_no_partition_since_it_reads_no_report_rankings(
 
 
 def drawn(
-    store: RawStore, when: datetime, rows: list[dict[str, Any]], partition: int = 2
+    store: RawStore,
+    when: datetime,
+    rows: list[dict[str, Any]],
+    partition: int = 2,
+    bracket: int = 6,
 ) -> None:
-    """One draw of the fixture boss's board: bracket 6, one page holding `rows`."""
+    """One draw of the fixture boss's board: one page of `bracket` holding `rows`."""
     variables = {
-        "encounterId": 3421, "difficulty": 4, "partition": partition, "bracket": 6, "page": 1
+        "encounterId": 3421, "difficulty": 4, "partition": partition, "bracket": bracket,
+        "page": 1,
     }
     page = board_page(rows, more=False)
     fetched_at = when.isoformat(timespec="seconds")
     store.save_draw(
-        3421, 4, when, "bracket-6", [RawEntry(KILL_BOARD_QUERY, variables, page, fetched_at)]
+        3421, 4, when, f"bracket-{bracket}",
+        [RawEntry(KILL_BOARD_QUERY, variables, page, fetched_at)],
+    )
+
+
+def zoned(store: RawStore, when: datetime, names: dict[int, str]) -> None:
+    """One draw's zone of the fixture boss, naming each partition of `names` by its id."""
+    payload = zone_payload()
+    payload["worldData"]["encounter"]["zone"]["partitions"] = [
+        {"id": partition, "name": name, "default": partition == max(names)}
+        for partition, name in names.items()
+    ]
+    fetched_at = when.isoformat(timespec="seconds")
+    store.save_draw(
+        3421, 4, when, "EncounterZone",
+        [RawEntry(ENCOUNTER_ZONE_QUERY, {"encounterId": 3421}, payload, fetched_at)],
     )
 
 
@@ -800,3 +839,37 @@ def test_a_kill_of_another_guild_no_draw_names_is_no_reference(tmp_path: Path) -
     )
 
     assert rows == [(1, 0, 0)]
+
+
+def test_a_load_rebuilds_each_guild_s_oldest_board_kill_and_each_partition_s_name(
+    tmp_path: Path,
+) -> None:
+    """Rebuilt whole from every draw by each load of another guild's report (design
+    `2026-12-21-lab-references-later-kills-design.md` section 5): a draw saved between two
+    loads counts at the second, and no row is kept twice. Guild 1's oldest kill moves to the
+    later draw's bracket 5; guild 2's, at size 25, stands apart; and the later zone's name for
+    partition 2 replaces the earlier one."""
+    store = RawStore(tmp_path / "raw")
+    drawn(store, EARLIER, [
+        board_row("refkillA", 1, 701.0, 2_000), board_row("refkillB", 2, 701.0, 1_500, size=25),
+    ])
+    zoned(store, EARLIER, {1: "12.1", 2: "12.1.5 early"})
+    provision_report(
+        LabApi().client(), store, "refkillA", fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "others", "refkillA")
+        drawn(store, LATER, [board_row("refkillC", 1, 699.0, 1_000)], bracket=5)
+        zoned(store, LATER, {1: "12.1", 2: "12.1.5"})
+        load_report(con, store, "others", "refkillA")
+        firsts = con.execute(
+            "SELECT * FROM guild_first_kills ORDER BY guild_id"
+        ).fetchall()
+        names = con.execute("SELECT * FROM partitions ORDER BY wcl_partition").fetchall()
+    finally:
+        con.close()
+
+    assert firsts == [(3421, 4, 2, 20, 1, 1_000), (3421, 4, 2, 25, 2, 1_500)]
+    assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]

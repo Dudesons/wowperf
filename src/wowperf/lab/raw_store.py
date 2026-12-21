@@ -259,12 +259,21 @@ class RawStore:
     def board_pages(self) -> list[RawEntry]:
         """Every kill board page of every draw, boss by boss, each boss's draws in the order
         they were made. The zone each draw read is not a page."""
-        pages: list[RawEntry] = []
-        for path in sorted((self._root / "others" / BOARDS).glob("*/*/bracket-*.json")):
+        return self._draw_entries("bracket-*.json")
+
+    def board_zones(self) -> list[RawEntry]:
+        """The zone every draw read, boss by boss, each boss's draws in the order they were
+        made."""
+        return self._draw_entries("EncounterZone.json")
+
+    def _draw_entries(self, name: str) -> list[RawEntry]:
+        """The responses of every draw file matching `name`, in path order."""
+        entries: list[RawEntry] = []
+        for path in sorted((self._root / "others" / BOARDS).glob(f"*/*/{name}")):
             document = self._read(path)
             if document is None:
                 continue
-            pages.extend(
+            entries.extend(
                 RawEntry(
                     document["query"],
                     response["variables"],
@@ -273,7 +282,7 @@ class RawStore:
                 )
                 for response in document["responses"]
             )
-        return pages
+        return entries
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""

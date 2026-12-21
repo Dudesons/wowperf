@@ -426,6 +426,23 @@ def test_a_store_that_never_drew_holds_no_board_page(tmp_path: Path) -> None:
     assert RawStore(tmp_path).board_pages() == []
 
 
+def test_the_board_zones_are_the_zone_of_every_draw_without_its_pages(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    for when, marker in ((LATER, 2), (WHEN, 1)):
+        zone = RawEntry(ZONE, {"encounterId": 3492}, page(marker), when.isoformat())
+        store.save_draw(3492, 5, when, "EncounterZone", [zone])
+    store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 6)])
+
+    zones = store.board_zones()
+
+    assert [entry.payload for entry in zones] == [page(1), page(2)]
+    assert all(entry.query == ZONE for entry in zones)
+
+
+def test_a_store_that_never_drew_holds_no_zone(tmp_path: Path) -> None:
+    assert RawStore(tmp_path).board_zones() == []
+
+
 @pytest.mark.parametrize(
     "code", ["../Emberkin", "Emberkin/..", "abc\\123", "abc 123", "abc123\n", ".", ""]
 )

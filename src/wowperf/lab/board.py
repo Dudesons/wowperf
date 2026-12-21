@@ -369,3 +369,51 @@ def kill_facts(pages: Iterable[RawEntry]) -> dict[tuple[str, int], KillFacts]:
                 first_drawn_at=entry.fetched_at,
             )
     return facts
+
+
+class FirstKill(NamedTuple):
+    """A guild's oldest kill on the stored board pages at one boss, difficulty, partition and
+    raid size, as `guild_first_kills` keeps it. The guild is an id, never a name."""
+
+    encounter_id: int
+    difficulty: int
+    partition: int
+    size: int
+    guild_id: int
+    kill_start_ms: int
+
+
+def first_kills(pages: Iterable[RawEntry]) -> list[FirstKill]:
+    """Each guild's oldest kill on the stored board pages, whichever draw and bracket named it
+    (design `2026-12-21-lab-references-later-kills-design.md` section 5). Kept by raid size,
+    as the draw's sift keeps a guild's oldest at our size alone: a kill at another size never
+    sets aside one at ours."""
+    oldest: dict[tuple[int, int, int, int, int], int] = {}
+    for entry in pages:
+        variables = entry.variables
+        for row in read_page(entry.payload).rows:
+            key = (
+                int(variables["encounterId"]),
+                int(variables["difficulty"]),
+                int(variables["partition"]),
+                row.size,
+                row.guild_id,
+            )
+            oldest[key] = min(oldest.get(key, row.kill_start_ms), row.kill_start_ms)
+    return [FirstKill(*key, start) for key, start in sorted(oldest.items())]
+
+
+def partition_names(zones: Iterable[RawEntry]) -> dict[tuple[int, int], str]:
+    """Each partition's name by boss and partition id, as the stored zone files give it. Where
+    two draws name one partition differently, the latest draw's name stands (design
+    `2026-12-21-lab-references-later-kills-design.md` section 5). A partition given no id or
+    no name is left out."""
+    names: dict[tuple[int, int], str] = {}
+    for entry in sorted(zones, key=lambda zone: zone.fetched_at):
+        encounter_id = int(entry.variables["encounterId"])
+        encounter = (entry.payload.get("worldData") or {}).get("encounter") or {}
+        for partition in (encounter.get("zone") or {}).get("partitions") or ():
+            if partition.get("id") is None or partition.get("name") is None:
+                continue
+            names[(encounter_id, int(partition["id"]))] = str(partition["name"])
+    return names

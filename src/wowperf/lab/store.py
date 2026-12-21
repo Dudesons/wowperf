@@ -22,10 +22,10 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
-from wowperf.lab.board import KillFacts, kill_facts
+from wowperf.lab.board import KillFacts, first_kills, kill_facts, partition_names
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import PROFILES, fetch_pull
-from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
+from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
 
 Column = tuple[str, str]
@@ -308,9 +308,30 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("kill_start_ms", "BIGINT"),
         ("first_drawn_at", "VARCHAR"),
     ),
+    # Each guild's oldest kill on the stored board pages, by boss, difficulty, partition and
+    # raid size, and each partition's name as the latest draw's zone gives it (design
+    # `2026-12-21-lab-references-later-kills-design.md` section 5): a guild is an id, never a
+    # name. Rebuilt whole from the draws by every load of another guild's report; no pull has
+    # a row.
+    "guild_first_kills": (
+        ("encounter_id", "INTEGER"),
+        ("difficulty", "INTEGER"),
+        ("wcl_partition", "INTEGER"),
+        ("size", "INTEGER"),
+        ("guild_id", "BIGINT"),
+        ("kill_start_ms", "BIGINT"),
+    ),
+    "partitions": (
+        ("encounter_id", "INTEGER"),
+        ("wcl_partition", "INTEGER"),
+        ("name", "VARCHAR"),
+    ),
 }
 
-PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
+BOARD_TABLES = ("guild_first_kills", "partitions")
+"""The tables a load rebuilds whole from the stored draws, rather than pull by pull."""
+
+PULL_TABLES = tuple(table for table in TABLES if table not in ("abilities", *BOARD_TABLES))
 
 # Where a player stood, in hundredths of a yard: a cast places its caster on rows
 # whose resourceActor is 1, a hit places its victim on rows whose resourceActor
@@ -328,14 +349,15 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 """Raised whenever a table changes shape. A database of another version is refused,
 not migrated: the raw store keeps every response, so rebuilding it spends nothing.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
 enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
-draw named."""
+draw named. Version 7 added each guild's oldest kill on the board and each partition's
+name."""
 
 
 class StoreError(Exception):
@@ -687,6 +709,33 @@ def _pull_rows(
     return rows
 
 
+def _replace_board(
+    con: duckdb.DuckDBPyConnection, pages: list[RawEntry], zones: list[RawEntry]
+) -> None:
+    """Rebuild `guild_first_kills` and `partitions` whole from every draw kept, so that a
+    draw read since the last load is counted and none is counted twice."""
+    for table in BOARD_TABLES:
+        con.execute(f"DELETE FROM {table}")
+    _insert(
+        con,
+        "guild_first_kills",
+        [
+            {"encounter_id": kill.encounter_id, "difficulty": kill.difficulty,
+             "wcl_partition": kill.partition, "size": kill.size, "guild_id": kill.guild_id,
+             "kill_start_ms": kill.kill_start_ms}
+            for kill in first_kills(pages)
+        ],
+    )
+    _insert(
+        con,
+        "partitions",
+        [
+            {"encounter_id": encounter_id, "wcl_partition": partition, "name": name}
+            for (encounter_id, partition), name in partition_names(zones).items()
+        ],
+    )
+
+
 def load_report(
     con: duckdb.DuckDBPyConnection, store: RawStore, side: Side, report_code: str
 ) -> LoadSummary:
@@ -701,7 +750,8 @@ def load_report(
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
-    the earliest board draw naming it, read once for the report from every draw kept.
+    the earliest board draw naming it, read once for the report from every draw kept, and
+    each guild's oldest board kill and each partition's name are rebuilt from those draws.
     """
     source = ReplaySource(store, side)
     try:
@@ -714,12 +764,15 @@ def load_report(
     names, icons = read_ability_dictionary(source, report_code)
     icon_of = dict(icons)
     catalogue = load_catalogue()
-    named = kill_facts(store.board_pages()) if side == "others" else {}
+    pages = store.board_pages() if side == "others" else []
+    named = kill_facts(pages)
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
     con.execute("BEGIN TRANSACTION")
     try:
+        if side == "others":
+            _replace_board(con, pages, store.board_zones())
         con.execute("DELETE FROM abilities WHERE report_code = ?", [report_code])
         _insert(
             con,

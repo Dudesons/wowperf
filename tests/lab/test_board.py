@@ -12,17 +12,20 @@ from tests.lab.boards import BOARD, NO_REPORT, board_answer, board_page, board_r
 from tests.lab.fixture import CODE
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY, operation_name
+from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY, operation_name
 from wowperf.lab.board import (
     MAX_PAGE,
     BoardRow,
+    FirstKill,
     KillFacts,
     Page,
     Zone,
     bracket_order,
     draw_board,
     enough,
+    first_kills,
     kill_facts,
+    partition_names,
     read_bracket,
     read_page,
     sift,
@@ -439,4 +442,69 @@ def test_a_kill_named_by_several_draws_takes_the_facts_of_the_earliest() -> None
             bracket=6, guild_id=1, item_level=701.0, duration_ms=374_000, deaths=2,
             kill_start_ms=1_000, first_drawn_at="2026-12-14T10:00:00+00:00",
         )
+    }
+
+
+def board_entry(rows: list[dict[str, Any]], **variables: int) -> RawEntry:
+    """One stored page holding `rows`, of the fixture boss's bracket 6 at difficulty 4 and
+    partition 2 unless `variables` says otherwise."""
+    named = {"encounterId": 3421, "difficulty": 4, "partition": 2, "bracket": 6, "page": 1,
+             **variables}
+    return RawEntry(
+        KILL_BOARD_QUERY, named, board_page(rows, more=False), "2026-12-21T10:00:00+00:00"
+    )
+
+
+def test_a_guild_s_first_kill_is_its_oldest_on_any_stored_page() -> None:
+    """Guild 1's oldest kill at partition 2 and size 20 is the one in bracket 5. Its kills in
+    partition 3 and at size 25 stand apart, as do guild 2's at another boss and at another
+    difficulty. A row naming no report counts nowhere."""
+    pages = [
+        board_entry([
+            board_row("later", 1, 701.0, 5_000), board_row("big", 1, 701.0, 500, size=25),
+        ]),
+        board_entry([board_row("third", 1, 701.2, 4_000)], page=2),
+        board_entry([board_row("older", 1, 699.0, 2_000)], bracket=5),
+        board_entry([board_row("patch", 1, 701.0, 1_000)], partition=3),
+        board_entry([board_row("boss", 2, 335.0, 3_000)], encounterId=3492),
+        board_entry([board_row("normal", 2, 701.0, 6_000), NO_REPORT], difficulty=3),
+    ]
+
+    assert first_kills(pages) == [
+        FirstKill(3421, 3, 2, 20, 2, 6_000),
+        FirstKill(3421, 4, 2, 20, 1, 2_000),
+        FirstKill(3421, 4, 2, 25, 1, 500),
+        FirstKill(3421, 4, 3, 20, 1, 1_000),
+        FirstKill(3492, 4, 2, 20, 2, 3_000),
+    ]
+
+
+def zone_entry(
+    encounter_id: int, partitions: list[dict[str, Any]], fetched_at: str
+) -> RawEntry:
+    """One draw's zone of a boss, naming `partitions` as `ENCOUNTER_ZONE_QUERY` answers them."""
+    payload = {"worldData": {"encounter": {"id": encounter_id,
+                                           "zone": {"id": 53, "partitions": partitions}}}}
+    return RawEntry(ENCOUNTER_ZONE_QUERY, {"encounterId": encounter_id}, payload, fetched_at)
+
+
+def test_a_partition_takes_its_name_from_the_latest_draw_of_its_boss() -> None:
+    later = zone_entry(
+        3421, [{"id": 2, "name": "12.1.5", "default": True}], "2026-12-21T10:00:00+00:00"
+    )
+    earlier = zone_entry(
+        3421,
+        [
+            {"id": 1, "name": "12.1", "default": False},
+            {"id": 2, "name": "12.1.5 early", "default": True},
+            {"id": 3, "name": None, "default": False},
+        ],
+        "2026-12-14T10:00:00+00:00",
+    )
+    other_boss = zone_entry(
+        3492, [{"id": 2, "name": "12.2", "default": True}], "2026-12-07T10:00:00+00:00"
+    )
+
+    assert partition_names([later, earlier, other_boss]) == {
+        (3421, 1): "12.1", (3421, 2): "12.1.5", (3492, 2): "12.2",
     }
