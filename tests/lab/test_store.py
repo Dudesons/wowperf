@@ -5,15 +5,18 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.adapters.wcl.test_repository import raid_events
+from tests.lab.boards import board_page, board_row
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     TABLES,
@@ -178,6 +181,25 @@ def test_a_database_of_schema_version_4_is_refused_and_says_how_to_rebuild_it(
         connect(database)
 
     assert "wowperf lab load" in str(refused.value)
+
+
+def test_a_database_of_schema_version_5_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    """Version 5 kept no reference kill. It is rebuilt from the raw store, offline, never
+    migrated."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 5")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 5") as refused:
+        connect(database)
+
+    assert "wowperf lab load" in str(refused.value)
+    # `lab load` rebuilds our side only: the kills of other guilds come back through the
+    # command that drew them (design section 5.3).
+    assert "wowperf lab references" in str(refused.value)
 
 
 def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:
@@ -702,3 +724,79 @@ def test_a_reference_kill_keeps_no_partition_since_it_reads_no_report_rankings(
     )
 
     assert rows == [(22, "others", True, None, "data/season.toml")]
+
+
+def drawn(
+    store: RawStore, when: datetime, rows: list[dict[str, Any]], partition: int = 2
+) -> None:
+    """One draw of the fixture boss's board: bracket 6, one page holding `rows`."""
+    variables = {
+        "encounterId": 3421, "difficulty": 4, "partition": partition, "bracket": 6, "page": 1
+    }
+    page = board_page(rows, more=False)
+    fetched_at = when.isoformat(timespec="seconds")
+    store.save_draw(
+        3421, 4, when, "bracket-6", [RawEntry(KILL_BOARD_QUERY, variables, page, fetched_at)]
+    )
+
+
+EARLIER = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+
+
+def test_a_reference_kill_keeps_the_facts_of_the_earliest_draw_naming_it(
+    tmp_path: Path,
+) -> None:
+    """Rebuilt by every load, one row however many draws name the kill (design
+    `2026-12-21-lab-references-design.md` section 5.3)."""
+    store = RawStore(tmp_path / "raw")
+    drawn(store, LATER, [board_row("refkillA", 1, 701.4, 1_000, duration=300_000)], 3)
+    drawn(store, EARLIER, [board_row("refkillA", 1, 701.0, 1_000)])
+    provision_report(
+        LabApi().client(), store, "refkillA", fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "others", "refkillA")
+        load_report(con, store, "others", "refkillA")
+        kills = con.execute("SELECT * FROM reference_kills").fetchall()
+        pulls = con.execute(
+            "SELECT report_code, fight_id, size, wcl_partition, kill_start_ms, duration_ms, "
+            "item_level, board_item_level FROM reference_pulls"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert kills == [
+        ("refkillA", 22, 3421, 4, 2, 6, 1, 701.0, 374_000, 2, 1_000,
+         "2026-12-14T10:00:00+00:00"),
+    ]
+    assert pulls == [("refkillA", 22, 20, 2, 1_000, 374_000, 701.0, 701.0)]
+
+
+def test_a_pull_of_ours_keeps_no_reference_row_even_where_a_board_names_it(
+    tmp_path: Path,
+) -> None:
+    store = provisioned(tmp_path / "raw")
+    drawn(store, EARLIER, [board_row(CODE, 1, 701.0, 1_000)])
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute(
+            "SELECT (SELECT count(*) FROM fights), (SELECT count(*) FROM reference_kills)"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(1, 0)]
+
+
+def test_a_kill_of_another_guild_no_draw_names_is_no_reference(tmp_path: Path) -> None:
+    rows = loaded_reference(
+        tmp_path,
+        "SELECT (SELECT count(*) FROM fights), (SELECT count(*) FROM reference_kills), "
+        "(SELECT count(*) FROM reference_pulls)",
+    )
+
+    assert rows == [(1, 0, 0)]

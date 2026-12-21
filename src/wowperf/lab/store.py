@@ -22,6 +22,7 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab.board import KillFacts, kill_facts
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side
@@ -291,6 +292,22 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wave", "INTEGER"),
         ("state_at_loss", "VARCHAR"),
     ),
+    # Another guild's kill as the board named it (`lab/board.py`), with the facts of the
+    # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
+    # the draws the raw store keeps; a pull of ours never has one.
+    "reference_kills": (
+        *PULL_KEY,
+        ("encounter_id", "INTEGER"),
+        ("difficulty", "INTEGER"),
+        ("wcl_partition", "INTEGER"),
+        ("bracket", "INTEGER"),
+        ("guild_id", "BIGINT"),
+        ("board_item_level", "DOUBLE"),
+        ("duration_ms", "BIGINT"),
+        ("deaths", "INTEGER"),
+        ("kill_start_ms", "BIGINT"),
+        ("first_drawn_at", "VARCHAR"),
+    ),
 }
 
 PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
@@ -311,13 +328,14 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 """Raised whenever a table changes shape. A database of another version is refused,
 not migrated: the raw store keeps every response, so rebuilding it spends nothing.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
-enemies' deaths and each add's life."""
+enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
+draw named."""
 
 
 class StoreError(Exception):
@@ -512,9 +530,11 @@ def connect(path: Path) -> Connection:
             raise SchemaOutdated(
                 f"The lab database at {path} holds schema version {found}, and this wowperf "
                 f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "<report>` for each report in the raw store: the database is rebuilt offline "
-                "and nothing is fetched again. It is not deleted for you, because it may hold "
-                "tables of your own."
+                "<report>` for each report of ours in the raw store, which rebuilds the "
+                "database offline and fetches nothing, and `wowperf lab references <encounter>` "
+                "for each boss whose kills of other guilds you drew, which reads the kill board "
+                "again and loads each kill it chooses that is already on disk without fetching "
+                "it. It is not deleted for you, because it may hold tables of your own."
             )
         for table, columns in TABLES.items():
             declared = ", ".join(f"{name} {kind}" for name, kind in columns)
@@ -557,6 +577,23 @@ def _insert(con: duckdb.DuckDBPyConnection, table: str, rows: list[Row]) -> None
         )
 
 
+def _reference_row(facts: KillFacts) -> Row:
+    return {
+        "report_code": facts.report_code,
+        "fight_id": facts.fight_id,
+        "encounter_id": facts.encounter_id,
+        "difficulty": facts.difficulty,
+        "wcl_partition": facts.partition,
+        "bracket": facts.bracket,
+        "guild_id": facts.guild_id,
+        "board_item_level": facts.item_level,
+        "duration_ms": facts.duration_ms,
+        "deaths": facts.deaths,
+        "kill_start_ms": facts.kill_start_ms,
+        "first_drawn_at": facts.first_drawn_at,
+    }
+
+
 def _pull_rows(
     side: Side,
     source: ReplaySource,
@@ -564,6 +601,7 @@ def _pull_rows(
     report_code: str,
     fight_id: int,
     catalogue: Catalogue,
+    named: dict[tuple[str, int], KillFacts],
 ) -> dict[str, list[Row]]:
     pull = fetch_pull(source, report_code, fight_id, PROFILES[side])
     loaded = pull.loaded
@@ -643,6 +681,8 @@ def _pull_rows(
         for band in aura.bands
     ]
     rows["actors"] = [{**key, **_actor_row(actor)} for actor in pull.actors]
+    facts = named.get((report_code, fight_id))
+    rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
     rows.update(judge_pull(pull, catalogue, key))
     return rows
 
@@ -660,7 +700,8 @@ def load_report(
     missing stream.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
-    read is loaded once for the report.
+    read is loaded once for the report. Another guild's pull is also given the facts of
+    the earliest board draw naming it, read once for the report from every draw kept.
     """
     source = ReplaySource(store, side)
     try:
@@ -673,6 +714,7 @@ def load_report(
     names, icons = read_ability_dictionary(source, report_code)
     icon_of = dict(icons)
     catalogue = load_catalogue()
+    named = kill_facts(store.board_pages()) if side == "others" else {}
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
@@ -695,7 +737,9 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(side, source, report, report_code, fight_id, catalogue)
+                rows = _pull_rows(
+                    side, source, report, report_code, fight_id, catalogue, named
+                )
             except (NotInRawStore, IngestError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue
