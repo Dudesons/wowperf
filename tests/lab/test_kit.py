@@ -9,7 +9,15 @@ import pytest
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
-from wowperf.lab.boss_model import Night, PhaseTag, TargetLine, Tone, build_boss_page
+from wowperf.lab.boss_model import (
+    ColumnTone,
+    LevelColumn,
+    Night,
+    PhaseTag,
+    TargetLine,
+    Tone,
+    build_boss_page,
+)
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.pages.render import PAGES_DIR, environment
@@ -145,6 +153,38 @@ def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
     assert "--n2:light-dark(#008a17,#0aac23)" in theme
     for tone, colour in (("latest", "--n1"), ("previous", "--n2"), ("older", "--ink2")):
         assert f".nt-{tone}{{--c:var({colour})}}" in theme
+
+
+def test_the_kills_are_coloured_as_the_palette_validator_passed_them() -> None:
+    """Blue for the kills nearest our level, a paler blue for the fastest of them, validated
+    light and dark against the nights' magenta and green and against each other on
+    2026-12-21. The blue is the burst's: no other hue of the palette passed."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+
+    assert "--kr:light-dark(#257de0,#338ced)" in theme
+    assert "--kr2:light-dark(#84b9f3,#1757ac)" in theme
+    for tone, colour in (("kills", "--kr"), ("fastest", "--kr2")):
+        assert f".nt-{tone}{{--c:var({colour})}}" in theme
+
+
+@pytest.mark.parametrize(
+    ("tone", "night", "name"),
+    [
+        (ColumnTone.LATEST, Night(report_code="b17", label="17/12", tone=Tone.LATEST, link="#"),
+         "Nous, 17/12"),
+        (ColumnTone.KILLS, None, "Kills proches"),
+        (ColumnTone.FASTEST, None, "Les plus rapides"),
+    ],
+)
+def test_a_column_of_the_kills_section_is_named_with_the_swatch_of_its_tone(
+    tone: ColumnTone, night: Night | None, name: str
+) -> None:
+    column = LevelColumn(tone=tone, night=night, pulls=5)
+
+    assert rendered("{{ kit.column_label(c) }}", c=column) == (
+        f'<span class="nl nt-{tone.value}"><i class="sw"></i>{name}</span>'
+    )
+    assert rendered("{{ kit.column_name(c) }}", c=column) == name
 
 
 @pytest.mark.parametrize("tone", list(Tone))

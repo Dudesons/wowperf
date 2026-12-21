@@ -1,5 +1,5 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--panel:light-dark(#f6f7f9,#1a1d21);--ink:light-dark(#15181d,#eceef1);--ink2:light-dark(#5b6370,#a0a7b2);--line:light-dark(#e4e7ec,#2b3036);--bar:light-dark(#4a5260,#b8bec8);--k1:light-dark(#257de0,#338ced);--k2:light-dark(#f47230,#e76624);--k3:light-dark(#00b894,#00a888);--k4:light-dark(#f2a600,#d28e05);--k7:light-dark(#6a4ce2,#9887ef);--good:#0aac23}
-:root{--n1:light-dark(#ee7fac,#e24d8b);--n2:light-dark(#008a17,#0aac23)}
+:root{--n1:light-dark(#ee7fac,#e24d8b);--n2:light-dark(#008a17,#0aac23);--kr:light-dark(#257de0,#338ced);--kr2:light-dark(#84b9f3,#1757ac)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -68,6 +68,8 @@ tbody tr[data-tip]:hover td{background:var(--panel)}
 .nt-latest{--c:var(--n1)}
 .nt-previous{--c:var(--n2)}
 .nt-older{--c:var(--ink2)}
+.nt-kills{--c:var(--kr)}
+.nt-fastest{--c:var(--kr2)}
 .nl{white-space:nowrap}
 .nl .sw{background:var(--c)}
 .wl{display:grid;grid-template-columns:96px minmax(0,1fr) 120px;gap:10px;align-items:center}

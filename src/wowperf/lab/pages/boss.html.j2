@@ -217,7 +217,25 @@
 </div>
 </div>
 </section>
-<section class="band alt" id="methode">
+<section class="band alt" id="niveau">
+<div class="wrap">
+<h2>Face aux kills de notre niveau</h2>
+{% set level = page.level %}
+{% if level.state == "drawn" %}
+{% set head = level.head %}
+<p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, les plus proches de notre niveau d'objet moyen : de {{ head.low }} à {{ head.high }}, pour nos {{ head.ours }} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
+<p class="legend">{% for column in level.columns %}{{ kit.column_label(column) }}{% endfor %}</p>
+<p class="note">Notre dernière soirée en magenta, chacun de ses pulls compté ; les kills proches en bleu, en médiane et sa plage ; les plus rapides en bleu pâle. Le détail d'une case se lit au pointeur ou au clavier.</p>
+{% elif level.state == "too_few" %}
+<p class="note">{{ level.kills }} kill{{ "s" if level.kills > 1 else "" }} d'autres guildes comparable{{ "s" if level.kills > 1 else "" }} à notre dernière soirée, à notre taille et dans la partition du dernier tirage ; en dessous de {{ level.min_kills }} kills, aucune comparaison n'est tirée.</p>
+{% elif level.state == "no_item_level" %}
+<p class="note">Notre dernière soirée ne porte aucun niveau d'objet : aucun kill ne peut être choisi près de nous.</p>
+{% else %}
+<p class="note">Aucun kill d'une autre guilde n'est chargé pour ce boss à cette difficulté. <code>wowperf lab references {{ page.encounter_id }} --difficulty {{ page.difficulty }}</code> les tire du classement de Warcraft Logs.</p>
+{% endif %}
+</div>
+</section>
+<section class="band" id="methode">
 <div class="wrap">
 <h2>Méthode et limites</h2>
 <ul class="meth">
@@ -236,7 +254,7 @@
 </ul>
 </div>
 </section>
-<footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab boss</code>, depuis la base locale du lab.</p></div></footer>
+<footer class="band alt"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab boss</code>, depuis la base locale du lab.</p></div></footer>
 <div class="tips">
 {% for rule in page.wall.rules %}
 {% call kit.tip(rule.tip_id) %}<b>{{ kit.phase_label(rule.phase) }}</b><br>{% if rule.opening.count == 1 %}S'ouvre à {{ rule.opening.median }}, sur un seul pull{% elif rule.opening.low == rule.opening.high %}S'ouvre à {{ rule.opening.median }} sur chacun des {{ rule.opening.count }} pulls{% else %}S'ouvre à {{ rule.opening.median }} en médiane, de {{ rule.opening.low }} à {{ rule.opening.high }}, sur {{ rule.opening.count }} pulls{% endif %}{% endcall %}

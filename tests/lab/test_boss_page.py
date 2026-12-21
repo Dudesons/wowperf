@@ -20,9 +20,19 @@ from tests.lab.test_boss_model import (
     players_rows,
     pull,
 )
+from tests.lab.test_level_model import (
+    KILLS,
+    drawn,
+    kill_damage,
+    kill_deaths,
+    kill_lives,
+    kill_openings,
+    kill_pulls,
+    kill_time,
+)
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import BossChoice, read_boss
-from wowperf.lab.boss_model import BossRows, build_boss_page
+from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.reach import Outcome
@@ -107,8 +117,22 @@ def single_guild_html() -> str:
     return render_boss_page(build_boss_page(rows))
 
 
+def level_rows() -> BossRows:
+    """`rich_rows`, its 17th read against five kills of other guilds, every table filled."""
+    return rich_rows().model_copy(update={
+        "level": drawn(
+            pulls=kill_pulls(), openings=kill_openings(), deaths=kill_deaths(),
+            adds=kill_lives(), phase_time=kill_time(), targets=kill_damage(),
+        ),
+    })
+
+
+def level_html() -> str:
+    return render_boss_page(build_boss_page(level_rows()))
+
+
 def every_page() -> list[str]:
-    return [page_html(), empty_html(), single_guild_html()]
+    return [page_html(), empty_html(), single_guild_html(), level_html()]
 
 
 def test_the_page_keeps_every_rule_the_core_s_reports_keep() -> None:
@@ -292,9 +316,12 @@ def test_no_wall_row_ends_in_an_unclassed_empty_cell() -> None:
 
 
 def test_the_sections_run_in_the_design_s_order() -> None:
-    sections = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page_html())
+    for html in (page_html(), level_html()):
+        sections = re.findall(r'<section class="band[^"]*" id="([^"]+)"', html)
 
-    assert sections == ["soirees", "mur", "tueurs", "joueurs", "adds", "degats", "methode"]
+        assert sections == [
+            "soirees", "mur", "tueurs", "joueurs", "adds", "degats", "niveau", "methode",
+        ]
 
 
 def flat(html: str) -> str:
@@ -435,3 +462,62 @@ def test_a_damage_cell_with_no_rate_is_a_dash_and_carries_no_tooltip() -> None:
     ) in html
     assert "tip-d1-0-n1" not in html
     assert "tip-d1-1-n1" not in html
+
+
+def section(html: str) -> str:
+    """The section « Face aux kills de notre niveau », as drawn."""
+    found = re.search(r'<section class="band alt" id="niveau">(.*?)</section>', html, flags=re.S)
+    assert found is not None
+    return found.group(1)
+
+
+def test_with_no_kill_loaded_the_section_names_the_command_that_draws_them() -> None:
+    text = flat(section(page_html()))
+
+    assert "Face aux kills de notre niveau" in text
+    assert "Aucun kill d'une autre guilde n'est chargé pour ce boss à cette difficulté" in text
+    assert "wowperf lab references 3492 --difficulty 5" in text
+    assert "<table>" not in section(page_html())
+
+
+def test_without_our_item_level_or_below_three_kills_the_section_says_why() -> None:
+    def text(level: LevelRows) -> str:
+        rows = rich_rows().model_copy(update={"level": level})
+        return flat(section(render_boss_page(build_boss_page(rows))))
+
+    assert "Notre dernière soirée ne porte aucun niveau d'objet" in text(
+        LevelRows(state=LevelState.NO_ITEM_LEVEL)
+    )
+    few = text(LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:2]))
+    assert "2 kills d'autres guildes comparables à notre dernière soirée" in few
+    assert "en dessous de 3 kills, aucune comparaison n'est tirée" in few
+    one = text(LevelRows(state=LevelState.TOO_FEW, kills=KILLS[:1]))
+    assert "1 kill d'autres guildes comparable à notre dernière soirée" in one
+
+
+def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_partition() -> None:
+    text = flat(section(level_html()))
+
+    assert "5 kills d'autres guildes mesuré , les plus proches de notre niveau d'objet" in text
+    assert "de 335,35 à 335,55, pour nos 335,45 dérivé" in text
+    assert "Tués du 01/12/2026 au 15/12/2026 mesuré" in text
+    assert "dans la partition 2 du classement de Warcraft Logs mesuré" in text
+    assert "le quart le plus rapide de ces kills, 2 dérivé" in text
+    assert "Aucune guilde, aucun serveur, aucun joueur n'est nommé." in text
+
+
+def test_the_section_s_columns_are_named_with_their_colours() -> None:
+    html = section(level_html())
+
+    for tone, name in (
+        ("latest", "Nous, 17/12"), ("kills", "Kills proches"), ("fastest", "Les plus rapides"),
+    ):
+        assert f'<span class="nl nt-{tone}"><i class="sw"></i>{name}</span>' in html
+    assert "en magenta" in flat(html) and "en bleu pâle" in flat(html)
+
+
+def test_no_kill_s_report_is_named_or_linked() -> None:
+    html = level_html()
+
+    for kill in KILLS:
+        assert kill.report_code not in html

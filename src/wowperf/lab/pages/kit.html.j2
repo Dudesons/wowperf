@@ -11,6 +11,8 @@
 {% macro mark(tip_id, left, kind, label, emphasis=false) %}<span class="dt k-{{ kind }}{% if emphasis %} loss{% endif %}" style="left:{{ left }}%" tabindex="0" role="img" aria-label="{{ label }}" data-tip="{{ tip_id }}"></span>{% endmacro %}
 {% macro bar(label, width, value) %}<div class="hb"><span class="lab">{{ label }}</span><span class="trk2"><span class="b" style="width:{{ width }}%"></span></span><span class="v">{{ value }}</span></div>{% endmacro %}
 {% macro night_label(night) %}<span class="nl nt-{{ night.tone }}"><i class="sw"></i>{{ night.label }}</span>{% endmacro %}
+{% macro column_name(column) %}{% if column.night %}Nous, {{ column.night.label }}{% elif column.tone == "kills" %}Kills proches{% else %}Les plus rapides{% endif %}{% endmacro %}
+{% macro column_label(column) %}<span class="nl nt-{{ column.tone }}"><i class="sw"></i>{{ column_name(column) }}</span>{% endmacro %}
 {% macro phase_label(phase) %}{% if phase.name %}{{ phase.name }}{% elif phase.phase_id is not none %}phase inconnue{% else %}sans phase{% endif %}{% endmacro %}
 {% macro role_label(role) %}{% if role == "tank" %}Tanks{% elif role == "healer" %}Soigneurs{% elif role == "damage" %}DPS{% else %}Rôle inconnu{% endif %}{% endmacro %}
 {% macro outcome_label(outcome) %}{% if outcome == "lost" %}perdu{% elif outcome == "reset" %}reset{% elif outcome == "kill" %}kill{% endif %}{% endmacro %}
