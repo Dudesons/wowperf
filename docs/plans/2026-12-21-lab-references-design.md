@@ -532,3 +532,163 @@ The plan's decisions and design discrepancies, and the final review's fixes:
 - **A kill the loader names incomplete** is said on the command's output.
 
 Neither of the last two occurred in this run.
+
+## 14. Outcome of part 4b
+
+Measured live on 2026-12-21, against the database §13 describes: schema version 6, our 17 December
+night at Ula'tek Mythic, and the 50 kills of other guilds §13 drew. Every figure below was read with
+the plan's tasks and its final fix wave applied. Every count reads ids, phases, kinds and numbers. No
+other guild, server or player is named here.
+
+### 14.1 The end-to-end test
+
+- **1 passed**, in 43 seconds, against our Mythic night `6jHcTvtB4XAMGZag`, fight 8. One kill was
+  drawn, fetched and chosen. The boss page was then written offline: self-contained, reading « 1 kill
+  d'autres guildes comparable à notre dernière soirée », and without the kill's report code. The state
+  `too_few` is reached live here.
+- **Spend:** 88.32 points, read as the hour's spend on either side of the test. §13.4 read 87.24 for
+  the same test. Both runs were cold, and the board may have offered a different kill to each.
+
+### 14.2 Every figure against the database
+
+A script recomputed each figure of the section from the views' rows, without the page's code, and
+compared it with the model the page draws. **320 figures checked, 320 equal.** The same check ran
+again after the final fix wave, with the same result.
+
+### 14.3 The states the section showed
+
+Every count equals the plan's trial of the same day.
+
+- **The head:**
+  - 50 kills, 13 fastest, partition 2;
+  - item levels 335.35 to 335.55 for our 335.45;
+  - the first kill on 21/10/2026 and the last on 20/12/2026.
+- **The columns:** our 27 pulls, the 50 kills and the 13 fastest.
+- **The tempo:**
+  - four phases, and no « phase inconnue » line;
+  - ours reached phase 1 on 27 pulls (100 %), phase 2 on 13 (48 %), and phases 3 and 4 on none;
+  - 14 losses in phase 1 and 13 in phase 2;
+  - no kill cell empty.
+- **« Durée d'un kill »:** ours empty, since the night has no kill; the kills 9:52 (8:42 to 9:56);
+  the fastest 9:39 (8:42 to 9:45).
+- **The adds:**
+  - 11 types in the section, and 3 on the kill-only line;
+  - 30 waves;
+  - our cell empty on 9 waves, the kills' on 1, the fastest's on 3;
+  - one type met by our night alone.
+- **The damage:**
+  - 4 phases, with 7, 8, 4 and 7 targets, of which 3, 2, 1 and 2 are parts of the boss;
+  - our column empty in phases 3 and 4, 11 cells;
+  - no kill cell empty.
+- **The deaths per pull:** ours 4 (4 to 4), the kills 3 (0 to 8), the fastest 2 (0 to 6). The
+  section counts a pull's deaths up to its loss, and each of our 27 pulls counted four.
+- **The deaths by kind:**
+
+  | Column | `one_shot` | `burst` | `attrition` | `unjudged` |
+  | --- | --- | --- | --- | --- |
+  | Ours | 9 | 87 | 12 | 0 |
+  | The kills | 36 | 142 | 4 | 1 |
+  | The fastest | 8 | 22 | 0 | 0 |
+
+- **The legend:** `scripted` 0, `one_shot` 45, `burst` 229, `attrition` 16, `unjudged` 1. It counts
+  our pulls and the kills once each. The fastest are among the kills, so the legend's 291 deaths are
+  not the 321 of the three bars.
+- **The killers:**
+  - 12 rows, one of them « autres », no fall row and no unnamed row;
+  - cells empty in our column 1, the kills' 3, the fastest's 4.
+- **Tooltips:** 198 in the section, each `data-tip` with its tooltip.
+- **Privacy:** no reference report code appears on the page.
+
+**States reached elsewhere:**
+- `no_kills` occurs live on The Coiled Altar's page (encounter 3429), which has no kill loaded.
+- `too_few` occurs live in the end-to-end test (§14.1).
+- `no_item_level` needs a night of ours whose players carry no item level. No night of the lab has
+  one, and the offline tests reach it.
+
+**States that cannot occur on this page:**
+- « phase inconnue » needs a pull of ours lost with no phase, and the 17th has none.
+- An empty kill cell in the tempo needs a phase only we saw.
+- `scripted` in the section: it occurs twice on our pulls of this boss, on other nights (§13.2).
+- A fall row: this boss has no fall room in the lab.
+
+### 14.4 Size
+
+- `out/lab/boss-3492-5.html`: 1,432,739 bytes. The section is 52,568 characters of a page of
+  1,405,281.
+- `out/lab/boss-3429-5.html`: 355,251 bytes.
+
+The plan's trial read 52,565 and 1,405,242 characters. The difference is the two sentences the final
+fix wave rewrote.
+
+### 14.5 Reading the page
+
+The page was read at 1280 and 375 pixels, light and dark:
+- **Layout:** the section sits before « Méthode et limites », and the bands alternate. The page does
+  not overflow at 375 pixels, and every table of the section scrolls inside its card.
+- **Colours:** « Nous, 17/12 » is drawn in magenta, « Kills proches » in blue, and « Les plus
+  rapides » in the dimmer blue, with dimmer figures.
+- **Tooltips:** each figure cell shows its tooltip on hover and on keyboard focus. On focus it sits
+  at the page's foot, where `tips.js` places every keyboard tooltip. A group with no figure shows
+  none.
+- **Kind bars:** one bar per column, each of its 9 parts with a tooltip.
+- **Copy:** the kill-only line and the method's lines read as French.
+
+What looking found:
+1. **The colours note was false in dark mode.** It said « bleu pâle » for the fastest, but their
+   dark step, `#1757ac`, is a deeper blue. It now says « bleu atténué », and its test ties each
+   phrase to its tone.
+2. **At 1280 pixels the wave tables are wider than their cards.** Each is 1601 pixels in a 1135-pixel
+   card, and the tempo table is 1208. The fastest group stays off-screen until the card is scrolled.
+   The page's own add and player tables already overflow by about 180 pixels. Nothing was changed:
+   one badge per column group, instead of one per column, would fit, and the choice is the owner's.
+3. **The kills' blue is the same as « burst »'s** (discrepancy 2 below). In the deaths card, the
+   kind bars draw « burst » in the blue of the « Kills proches » swatch. The legend naming « burst »
+   sits right above the bars, so the column swatches were kept.
+
+### 14.6 The bracket below our draw
+
+The plan's design discrepancy 3, left open by §13.3, measured with the owner's go-ahead. Bracket 21
+was read live at partition 2, and nothing was written.
+
+- **Bracket 21:** 15 pages, 725 rows, 0 unusable. Bracket 22, as stored: 20 pages, 1000 rows.
+- **420 guilds** appear in both brackets.
+- **Of the 50 chosen kills,** 8 belong to a guild with a kill in bracket 21. All 8 of those kills
+  are older than the chosen one.
+- **Spend:** 16.15 points, read on either side.
+
+Had the draw read bracket 21, "one kill per guild, its oldest" would have replaced 8 of the 50
+kills. So 8 of the 50 references are a guild's later kill, made at a higher item level than its
+oldest. Reading one more bracket down would change part 4a's stopping rule, for about 15 to 20
+points a boss. That is the owner's call, and it belongs in a plan of its own.
+
+### 14.7 Where the plan departed from this design
+
+- **The partition is named by number** (the plan's design discrepancy 1). The head reads « dans la
+  partition 2 du classement de Warcraft Logs ». The database keeps the partition's number, not its
+  name, and the method's « Partition » line says why. Naming the patch would need schema version 7
+  and a rebuild of the owner's database. That was ruled out of this plan, and it stays open.
+- **The kills' hue is « burst »'s blue** (discrepancy 2). Against the nights' magenta and green,
+  light and dark, the palette validator passed no hue but blue. The kills' blue marks only the
+  column swatches; §14.5 item 3 is what it looks like.
+- **The four tables** (discrepancy 4). The section draws one tempo table, one table per add type,
+  one damage table per phase and one deaths card of three parts. These are the four kinds of table
+  §7 lists, cut as the page's own sections are.
+- **"The number of kills behind it"** (discrepancy 5). Our column's tooltips count our night's pulls
+  and say « par pull ». The kills' tooltips count kills and say « par kill ».
+
+The task reviews and the final review also left these behind:
+- **Every figure the page prints from the model is pinned.** That covers the minimum of kills, the
+  count drawn, the damage floor, the killer threshold, and the deaths card's legend, bar and part
+  counts. Each has a test that renders the model with another value, so a copied literal fails.
+- **The « Tempo » method line** says a kill's time in a phase adds up its windows. That is what
+  `phase_time` sums when a phase recurs.
+- **The prose of the empty cases is pinned:** no add, no death, an empty bar, an empty killer cell,
+  and an unnamed ability.
+
+### 14.8 Open
+
+- **Reading one more bracket down** (§14.6).
+- **The wave tables' width** at 1280 pixels (§14.5).
+- **Schema version 7,** to name the partition's patch (§14.7).
+- **The page's night sections** print the damage floor and the killer threshold with no test that
+  would fail on a copied literal. The section of kills at our level has such tests.
