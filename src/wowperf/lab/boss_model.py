@@ -11,7 +11,7 @@ from typing import NamedTuple, Protocol
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
-from wowperf.lab.comparable import MIN_KILLS
+from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
@@ -1684,6 +1684,7 @@ class Level(Frozen):
     state: LevelState
     kills: int
     min_kills: int
+    max_kills: int
     head: LevelHead | None = None
     columns: tuple[LevelColumn, ...] = ()
     tempo: tuple[TempoLine, ...] = ()
@@ -1932,7 +1933,10 @@ def _level_deaths(
 def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) -> Level:
     level = rows.level
     if level.state is not LevelState.DRAWN:
-        return Level(state=level.state, kills=len(level.kills), min_kills=MIN_KILLS)
+        return Level(
+            state=level.state, kills=len(level.kills), min_kills=MIN_KILLS,
+            max_kills=DEFAULT_COUNT,
+        )
     ours = next((night for night in nights if night.report_code == level.report_code), None)
     if ours is None or level.item_level is None or level.partition is None:
         raise ValueError(
@@ -1947,6 +1951,7 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
         state=level.state,
         kills=len(level.kills),
         min_kills=MIN_KILLS,
+        max_kills=DEFAULT_COUNT,
         head=_level_head(level.kills, level.item_level, level.partition),
         columns=tuple(column for column, _ in columns),
         tempo=_tempo(

@@ -265,7 +265,8 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "un add que le journal ne montre qu'à sa mort n'est pas compté" in text
     assert "Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus." in text
     assert "le surplus du coup fatal compris" in text
-    assert "Les autres guildes, et où chacun se tenait." in text
+    assert "Où chacun se tenait." in text
+    assert "Les autres guildes, et" not in text
     assert "partie suivante" not in text
 
 
@@ -736,3 +737,25 @@ def test_the_section_reads_its_killer_threshold_from_the_model_not_the_template(
 
     assert "au moins 8 % des morts d'une colonne" in text
     assert "au moins 5 % des morts d'une colonne" not in text
+
+
+def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
+    for html in (page_html(), level_html()):
+        text = flat(html)
+
+        assert "la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs" in text
+        assert "puis dans les tranches voisines" in text
+        assert (
+            "de chaque guilde, son kill le plus ancien ; puis les 50 plus proches de notre "
+            "niveau d'objet"
+        ) in text
+        assert "En dessous de 3 kills, aucune comparaison n'est tirée." in text
+        assert "Le quart le plus rapide des kills retenus, arrondi au-dessus" in text
+        assert "Un kill n'a pas de perte" in text
+        assert "resets et kills compris" in text
+        assert "l'alignement par numéro tient pour des arrivées réglées sur le temps" in text
+        assert "ne montre que les 1000 guildes les plus rapides" in text
+        assert "un kill plus tardif et plus rapide de sa guilde" in text
+        assert "Les défensifs, les soins et les auras des autres guildes" in text
+        assert "aucun de leurs rapports n'est lié" in text
+        assert "la base n'en garde pas le nom" in text

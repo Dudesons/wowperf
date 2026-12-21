@@ -82,6 +82,8 @@ def test_a_page_built_with_no_kill_loaded_says_so() -> None:
 
     assert (level.state, level.kills, level.min_kills) == (LevelState.NO_KILLS, 0, 3)
     assert (level.head, level.columns) == (None, ())
+    # The page chooses at most this many, whatever count the last draw fetched.
+    assert level.max_kills == 50
 
 
 @pytest.mark.parametrize(
