@@ -1,14 +1,11 @@
 # ABOUTME: Reads a zone's dungeons and one character's per-dungeon rankings off the API's answer.
 # ABOUTME: A rank with no public report is kept with no code, so selection can say why it skipped.
 
-import re
 from collections.abc import Sequence
 from typing import Any
 
 from wowperf.domain.character.model import Dungeon, RankedRun, Zone
-
-REPORT_CODE = re.compile(r"[A-Za-z0-9]+")
-"""A report code's alphabet, as `urls.REPORT_PATTERN` reads it from a pasted URL."""
+from wowperf.urls import REPORT_CODE
 
 
 def build_zone(payload: dict[str, Any]) -> Zone:

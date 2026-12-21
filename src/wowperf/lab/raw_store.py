@@ -5,13 +5,14 @@ import gzip
 import json
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
+from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
 
@@ -53,6 +54,10 @@ COMPRESSED = frozenset({_operation(DAMAGE_DONE_QUERY)})
 compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
 the owner's decision of 2026-12-20). Every other stream stays plain JSON, so no file already
 on disk changes format."""
+
+
+BOARDS = "boards"
+"""The directory, under `others/`, of every draw of a kill board. No report code is a word."""
 
 
 def file_name(operation: str) -> str:
@@ -111,6 +116,12 @@ class RawStore:
         return self._root
 
     def _directory(self, side: Side, report_code: str, fight_id: int | None) -> Path:
+        # A code read from a kill board is the API's to choose: refused unless it is one
+        # path segment of a report code's own alphabet, so no path leaves `<root>/<side>/`.
+        if not REPORT_CODE.fullmatch(report_code):
+            raise ValueError(
+                f"{report_code!r} is not a report code, so it names no directory of the raw store"
+            )
         report = self._root / side / report_code
         return report if fight_id is None else report / str(fight_id)
 
@@ -213,6 +224,56 @@ class RawStore:
             )
             for response in document["responses"]
         ]
+
+    def draw_directory(self, encounter_id: int, difficulty: int, drawn_at: datetime) -> Path:
+        """`others/boards/<encounter>-<difficulty>/<start>/`, one directory per draw of one
+        boss's board, named by the UTC moment it began, to the microsecond, so that the draws
+        of a boss sort in the order they were made."""
+        stamp = drawn_at.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        return self._root / "others" / BOARDS / f"{encounter_id}-{difficulty}" / stamp
+
+    def save_draw(
+        self,
+        encounter_id: int,
+        difficulty: int,
+        drawn_at: datetime,
+        name: str,
+        entries: Sequence[RawEntry],
+    ) -> Path:
+        """Keep one file of a draw, `<name>.json`: the zone it read, or one bracket's pages.
+
+        Never replaced: a guild's row can change between two draws, and what each read is
+        kept (design `2026-12-21-lab-references-design.md` section 5.1).
+        """
+        if not entries:
+            raise ValueError(f"A draw file holds at least one response, and {name} has none")
+        query = entries[0].query
+        if any(entry.query != query for entry in entries):
+            raise ValueError(f"Two query texts were fetched for one draw file, {name}")
+        path = self.draw_directory(encounter_id, difficulty, drawn_at) / f"{name}.json"
+        if path.exists():
+            raise FileExistsError(f"The draw file {path} exists, and a draw is never replaced")
+        self._write(path, query, [_response(entry) for entry in entries])
+        return path
+
+    def board_pages(self) -> list[RawEntry]:
+        """Every kill board page of every draw, boss by boss, each boss's draws in the order
+        they were made. The zone each draw read is not a page."""
+        pages: list[RawEntry] = []
+        for path in sorted((self._root / "others" / BOARDS).glob("*/*/bracket-*.json")):
+            document = self._read(path)
+            if document is None:
+                continue
+            pages.extend(
+                RawEntry(
+                    document["query"],
+                    response["variables"],
+                    response["payload"],
+                    response["fetched_at"],
+                )
+                for response in document["responses"]
+            )
+        return pages
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""
