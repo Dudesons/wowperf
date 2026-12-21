@@ -531,6 +531,27 @@ def test_references_draws_fetches_and_says_what_it_read(
     assert (tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json").exists()
 
 
+def test_the_boss_page_names_the_partition_as_the_draw_s_zone_names_it(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """The draw keeps the zone, the load stores the partition's name, and the page reads it
+    (design `2026-12-21-lab-references-later-kills-design.md` section 7)."""
+    loaded_lab(tmp_path)
+    drawn = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+    assert drawn.exit_code == 0, drawn.stderr
+    out = tmp_path / "pages"
+
+    paged = runner.invoke(
+        app, ["lab", "boss", "3421", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert paged.exit_code == 0, paged.stderr
+    html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
+    assert "dans la partition 12.1.5 du classement de Warcraft Logs" in html
+
+
 def test_references_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: Path) -> None:
     loaded_lab(tmp_path)
 

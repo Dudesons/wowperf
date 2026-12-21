@@ -15,6 +15,7 @@ from tests.lab.rows import (
     fight,
     first_kill,
     life,
+    partition,
     player,
     put,
     reach,
@@ -156,8 +157,26 @@ def test_below_three_comparable_kills_none_is_read_but_the_count(con: Connection
     assert (level.state, level.report_code, level.item_level, level.partition) == (
         LevelState.TOO_FEW, LATER, 701.0, 2,
     )
+    assert level.partition_name is None
     assert [kill.report_code for kill in level.kills] == ["refB"]
     assert (level.pulls, level.deaths, level.adds) == ((), (), ())
+
+
+def test_the_partition_is_named_as_the_draws_named_it_at_that_boss(con: Connection) -> None:
+    """Another boss's partition 2 and this boss's partition 1 are stored first, so that a
+    query missing either condition reads one of them."""
+    our_nights(con)
+    their_kills(con)
+    put(
+        con, "partitions",
+        partition(2, "12.2", encounter_id=3491), partition(1, "12.1"), partition(2, "12.1.5"),
+    )
+
+    level = read_level(con, 3492, 5)
+
+    assert (level.state, level.partition, level.partition_name) == (
+        LevelState.DRAWN, 2, "12.1.5",
+    )
 
 
 def test_a_kill_whose_guild_has_an_older_kill_on_the_board_is_left_out(con: Connection) -> None:

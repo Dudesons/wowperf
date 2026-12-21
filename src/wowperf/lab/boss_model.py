@@ -174,13 +174,14 @@ class ChosenKill(Frozen):
 class LevelRows(Frozen):
     """The kills of other guilds our latest night is read against, and their rows; nothing
     here names a guild, a server or a player. `report_code` and `item_level` are our night
-    and its point, `partition` the latest draw's. Below a drawn comparison the rows stay
-    empty."""
+    and its point, `partition` the latest draw's, and `partition_name` its name where a
+    draw's zone gave one. Below a drawn comparison the rows stay empty."""
 
     state: LevelState = LevelState.NO_KILLS
     report_code: str | None = None
     item_level: float | None = None
     partition: int | None = None
+    partition_name: str | None = None
     kills: tuple[ChosenKill, ...] = ()
     pulls: tuple[ReachFacts, ...] = ()
     openings: tuple[OpeningFacts, ...] = ()
@@ -1598,7 +1599,7 @@ class LevelColumn(Frozen):
 class LevelHead(Frozen):
     """What the section reads: how many kills, and how many of them are the fastest; the
     item levels they span against ours; the days they were killed on; the partition of the
-    board they were drawn from."""
+    board they were drawn from, by its name, or by its number where no draw kept a name."""
 
     kills: int
     fastest: int
@@ -1607,7 +1608,7 @@ class LevelHead(Frozen):
     ours: str
     first: str
     last: str
-    partition: int
+    partition: str
 
 
 class SpreadCell(Frozen):
@@ -1703,7 +1704,9 @@ def _day(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%d/%m/%Y")
 
 
-def _level_head(kills: Sequence[ChosenKill], item_level: float, partition: int) -> LevelHead:
+def _level_head(
+    kills: Sequence[ChosenKill], item_level: float, partition: int, name: str | None
+) -> LevelHead:
     levels = [kill.item_level for kill in kills]
     starts = [kill.kill_start_ms for kill in kills]
     return LevelHead(
@@ -1714,7 +1717,7 @@ def _level_head(kills: Sequence[ChosenKill], item_level: float, partition: int) 
         ours=item_level_text(item_level),
         first=_day(min(starts)),
         last=_day(max(starts)),
-        partition=partition,
+        partition=str(partition) if name is None else name,
     )
 
 
@@ -1955,7 +1958,7 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
         kills=len(level.kills),
         min_kills=MIN_KILLS,
         max_kills=DEFAULT_COUNT,
-        head=_level_head(level.kills, level.item_level, level.partition),
+        head=_level_head(level.kills, level.item_level, level.partition, level.partition_name),
         columns=tuple(column for column, _ in columns),
         tempo=_tempo(
             columns, pulls, (*rows.openings, *level.openings),

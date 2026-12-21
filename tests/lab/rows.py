@@ -150,3 +150,8 @@ def first_kill(guild_id: int, kill_start_ms: int, **changes: Any) -> Row:
         "encounter_id": ENCOUNTER, "difficulty": 5, "wcl_partition": 2, "size": 20,
         "guild_id": guild_id, "kill_start_ms": kill_start_ms, **changes,
     }
+
+
+def partition(wcl_partition: int, name: str, **changes: Any) -> Row:
+    """A partition of the board at the fixture boss, as a draw's zone named it."""
+    return {"encounter_id": ENCOUNTER, "wcl_partition": wcl_partition, "name": name, **changes}

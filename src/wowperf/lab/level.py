@@ -89,6 +89,15 @@ def _chosen(
     ]
 
 
+def _partition_name(con: Connection, encounter_id: int, partition: int) -> str | None:
+    """The partition's name as the latest draw's zone gave it, None where no draw kept one."""
+    found = con.execute(
+        "SELECT name FROM partitions WHERE encounter_id = ? AND wcl_partition = ?",
+        [encounter_id, partition],
+    ).fetchall()
+    return str(found[0][0]) if found else None
+
+
 def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows:
     """The kills of other guilds our latest night at the boss is read against, and their
     rows, or why there are none (design `2026-12-21-lab-references-design.md` sections 6
@@ -103,6 +112,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
     choice = read_choice(con, point)
     if choice.partition is None:
         return LevelRows(state=LevelState.NO_KILLS)
+    partition_name = _partition_name(con, encounter_id, choice.partition)
     fastest = {(kill.report_code, kill.fight_id) for kill in choice.fastest}
     kills = tuple(
         ChosenKill(
@@ -118,7 +128,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
     if not choice.drawn:
         return LevelRows(
             state=LevelState.TOO_FEW, report_code=report_code, item_level=point.item_level,
-            partition=choice.partition, kills=kills,
+            partition=choice.partition, partition_name=partition_name, kills=kills,
         )
     keys = frozenset((kill.report_code, kill.fight_id) for kill in kills)
     scope: list[object] = [encounter_id, difficulty]
@@ -129,6 +139,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
         report_code=report_code,
         item_level=point.item_level,
         partition=choice.partition,
+        partition_name=partition_name,
         kills=kills,
         pulls=tuple(
             ReachFacts(**row)

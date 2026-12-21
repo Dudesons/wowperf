@@ -68,7 +68,7 @@ KILLS = (
 def drawn(**changes: Any) -> LevelRows:
     values: dict[str, Any] = {
         "state": LevelState.DRAWN, "report_code": "b17", "item_level": 335.45, "partition": 2,
-        "kills": KILLS,
+        "partition_name": "12.1.5", "kills": KILLS,
     }
     return LevelRows(**{**values, **changes})
 
@@ -106,8 +106,15 @@ def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_part
 
     assert head == LevelHead(
         kills=5, fastest=2, low="335,35", high="335,55", ours="335,45",
-        first="01/12/2026", last="15/12/2026", partition=2,
+        first="01/12/2026", last="15/12/2026", partition="12.1.5",
     )
+
+
+def test_a_partition_no_draw_kept_a_name_for_is_named_by_its_number() -> None:
+    head = build_boss_page(level_rows(drawn(partition_name=None))).level.head
+
+    assert head is not None
+    assert head.partition == "2"
 
 
 def test_the_columns_are_every_pull_of_our_latest_night_then_the_kills_then_the_fastest() -> None:

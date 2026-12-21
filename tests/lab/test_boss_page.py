@@ -519,7 +519,7 @@ def test_the_head_states_the_kills_their_levels_against_ours_their_days_and_part
     assert "5 kills d'autres guildes mesuré , les plus proches de notre niveau d'objet" in text
     assert "de 335,35 à 335,55, pour nos 335,45 dérivé" in text
     assert "Tués du 01/12/2026 au 15/12/2026 mesuré" in text
-    assert "dans la partition 2 du classement de Warcraft Logs mesuré" in text
+    assert "dans la partition 12.1.5 du classement de Warcraft Logs mesuré" in text
     assert "le quart le plus rapide de ces kills, 2 dérivé" in text
     assert "Aucune guilde, aucun serveur, aucun joueur n'est nommé." in text
 
@@ -827,7 +827,15 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
         ) in text
         assert "Les défensifs, les soins et les auras des autres guildes" in text
         assert "aucun de leurs rapports n'est lié" in text
-        assert "la base n'en garde pas le nom" in text
+        assert (
+            "l'en-tête nomme celle du dernier tirage, ou donne son numéro quand aucun tirage "
+            "n'en a gardé le nom"
+        ) in text
+        assert "Nos wipes n'en portent aucune" in text
+        assert (
+            "les kills restent ceux de la précédente jusqu'au prochain wowperf lab references"
+        ) in text
+        assert "la base n'en garde pas le nom" not in text
         assert "cela n'a pas été mesuré" not in text
         assert (
             "Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à "
