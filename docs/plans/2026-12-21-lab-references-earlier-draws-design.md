@@ -215,6 +215,135 @@ With the owner's go-ahead, since it spends quota. The database at version 7 stan
 
 The outcome goes into a §9 of this design.
 
+## 9. Outcome of part 4d
+
+Run on 2026-12-21 against the owner's database, at version 7, with no rebuild.
+
+### 9.1 Before the draw
+
+- The database: schema 7, 60 kills of other guilds.
+- The replay of the stored draws with this part's code, offline: 55 pages and 2725 rows read again;
+  1311 candidates, 1 at another size and 438 a guild's later kill; the 50 chosen from 335.30 to
+  335.60 for our 335.45, equal to the page's choice, and all 50 on disk.
+
+### 9.2 The draw
+
+`wowperf lab references 3492 --difficulty 5`, the third draw of Ula'tek Mythic, printed:
+- « Our night jMB8vZQWh7N6PyD1: item level 335.45 at size 20, bracket 22 of 24, patch 12.1.5
+  (partition 2). »
+- « Brackets read: 22 (20 pages), 21 (15 pages). »
+- « Earlier draws read again: 55 pages, 2725 rows. »
+- « 1317 candidates; set aside: 0 of ours, 1 at another size, 444 a guild's later kill, 0 naming no
+  report code or guild. »
+- « Item levels: candidates 332.00 to 337.95, the 50 chosen 335.30 to 335.55. »
+- « 50 kills: 3 fetched, 47 already there, 0 refused. »
+
+The board offered 6 more candidates than the replay counted, and the draw chose 3 kills no earlier
+draw had fetched.
+
+**Spend: 210.42 points as printed, 211.42 by the hourly counter** (1.00 before, 213.42 after, less
+the closing read). The board's 35 pages cost 35.35 and the zone 1.00, as in part 4c. The 3 kills
+cost 173.07 together, 57.69 each, against 54.58 in part 4c: `DamageDone` 49 calls for 91.11,
+`DamageTakenPositions` 8 for 24.08, `DamageTaken` 8 for 21.87, `Casts` 6 for 8.98, `Fights` 3 for
+6.03, and seven more operations at 3 calls for 3.00 each.
+
+### 9.3 The page chooses the draw's 50
+
+`check_earlier.py` recomputed the draw from the stored pages without the draw's code:
+- 3 draws of the boss, the latest reading brackets 21 and 22; 55 earlier pages and 2725 rows;
+- 1317 candidates, the same counts set aside as the command printed;
+- 1715 kills named by an earlier draw and by this one, **0 of them with rows that differ**;
+- 2 chosen kills this draw's pages do not name, and 15 of its rows set aside for an older kill only
+  earlier draws name;
+- 63 kills of other guilds loaded, 9 of them set aside on the page as a guild's later kill.
+
+Its seven checks were all `ok`:
+- the bracket below the lowest holding a chosen kill was read;
+- **the page chooses the draw's kills**: 50, the same 50. Part 4c's run failed this check;
+- every kill the draw chose is loaded;
+- **the draw fetched only kills the page chooses**: 3 fetched, all 3 chosen;
+- no chosen kill is a later kill;
+- the board's start equals the pull's own on every loaded kill;
+- the head names the partition, « 12.1.5 ».
+
+Of §4's cases that part the two choices, none occurred: no kill was refused, no kill's rows differ
+across draws, the starts agree, and we have no kill of the boss. The item level and the size were not
+compared in this run.
+
+### 9.4 The page
+
+`wowperf lab boss 3492 --difficulty 5`, then `check_level.py`: 320 figures checked, 320 equal. The
+section's states against part 4c's (later-kills design §11.4). The 3 kills fetched entered the 50,
+so 3 of part 4c's left; the count of loaded kills set aside stays 9. Every difference comes from them.
+- **The head:** 50 kills, 13 fastest, partition « 12.1.5 »; 335.30 to 335.55 for our 335.45 (part
+  4c: 335.30 to 335.60); the first kill on 21/10/2026, the last on 21/12/2026 (part 4c: 20/12/2026).
+- **The tempo:** unchanged. Four phases, no « phase inconnue »; ours reached phase 1 on 27 pulls and
+  phase 2 on 13; no kill cell empty.
+- **« Durée d'un kill »:** the kills 9:52 (9:03 to 9:56), unchanged; the fastest 9:44 (9:03 to 9:49),
+  against 9:42 (9:03 to 9:47).
+- **The adds:** 11 types, 3 on the kill-only line, 30 waves, one type met by our night alone, as in
+  part 4c; empty cells ours 9, the kills' 1, the fastest's 3 (part 4c: 2).
+- **The damage:** 4 phases with 7, 8, 4 and 7 targets (part 4c: 7, 8, 6 and 7), of which 3, 2, 1 and
+  2 are parts of the boss (part 4c: 3, 2, 2 and 2); our column empty in phases 3 and 4, 11 cells
+  (part 4c: 13); no kill cell empty.
+- **The deaths per pull:** ours 4 (4 to 4); the kills 4 (1 to 8), against 3,5 (1 to 8); the fastest
+  3 (1 to 6), against 2 (1 to 6).
+- **The deaths by kind:**
+
+  | Column | `one_shot` | `burst` | `attrition` | `unjudged` |
+  | --- | --- | --- | --- | --- |
+  | Ours | 9 | 87 | 12 | 0 |
+  | The kills | 36 | 146 | 8 | 1 |
+  | The fastest | 6 | 31 | 1 | 0 |
+
+- **The legend:** `scripted` 0, `one_shot` 45, `burst` 233, `attrition` 20, `unjudged` 1.
+- **The killers:** 14 rows (part 4c: 13), one « autres », no fall row or unnamed row; empty cells
+  ours 2, the kills' 3, the fastest's 4 (part 4c: 2, 2 and 3).
+- **Tooltips:** 204 in the section (part 4c: 208), each `data-tip` with its tooltip.
+- **Size:** the section is 50,181 characters of a page of 1,404,722 (part 4c: 50,273 of 1,405,586).
+- **« Classement »:** « Il garde aussi ce que ses tirages précédents ont lu » and « sur l'un des
+  classements lus » once each; « sur le classement lu » nowhere.
+- **Privacy:** no reference report code appears on the page.
+
+The page was not read in a browser: this part changes one sentence and no layout.
+
+### 9.5 The states of this part
+
+| State | Live | Where else it is reached |
+| --- | --- | --- |
+| Earlier draws read again | yes: 55 pages, 2725 rows | `test_a_kill_only_an_earlier_draw_names_is_chosen_when_it_is_among_the_nearest`, `test_a_second_draw_says_what_it_read_again_and_counts_each_kill_once` |
+| No earlier draw, « none » | no: two draws were stored | `test_references_draws_fetches_and_says_what_it_read` |
+| A kill an earlier draw and this one both name, counted once | yes: 1715 | `test_a_kill_both_draws_name_counts_once_and_is_not_its_guild_s_later_kill` |
+| Two rows of one kill that differ | no: 0 of 1715 | `test_a_kill_both_draws_name_keeps_the_earlier_row_and_has_the_bracket_below_read` |
+| A chosen kill this draw's pages do not name | yes: 2 | `test_a_kill_only_an_earlier_draw_names_is_chosen_when_it_is_among_the_nearest` |
+| A row of this draw set aside for an older kill only an earlier draw names | yes: 15 | `test_a_guild_whose_older_kill_an_earlier_draw_saw_loses_the_later_row_this_draw_reads` |
+| The stopping rule held sooner by earlier candidates | no: it held after our bracket, the first read, as in part 4c | `test_earlier_candidates_count_toward_the_stopping_rule_and_our_bracket_is_still_read` |
+| A chosen kill only an earlier draw read, with no bracket read below it | no: bracket 22 holds chosen kills of this draw, so 21 was read | `test_a_chosen_kill_only_an_earlier_draw_read_has_no_bracket_read_below_it` |
+| The refusal's wording | no: this part changes no schema | `test_the_refusal_names_the_draw_per_boss_and_difficulty_and_says_it_spends_quota` |
+| « Classement »'s sentences | yes | `test_the_method_states_how_the_kills_are_drawn_chosen_and_read` |
+
+Every state expected live occurred.
+
+### 9.6 The end-to-end test
+
+1 passed, in 45 seconds. **Spend: 92.80 points**, read on either side (214.42 before, 308.22 after,
+less the closing read): 4.41 above the 88.39 of part 4c's run without the second draw, where the
+three readings of the test without it spread over 1.15. The second draw's share is not shown by
+operation, since the test prints no breakdown. The test's docstring now gives the figure.
+
+The hour's counter closed at 308.22 of 3600.
+
+### 9.7 Departures from this design
+
+- The draw reads its earlier pages inside `draw_board`, after the zone and before its first bracket,
+  filtered by each page's own variables (plan decision 1).
+- `_lookahead` finds a chosen kill by report code and fight id rather than by row (plan decision 2),
+  so a kill whose earlier row stands is still found in the bracket this draw read it in.
+- `BoardDraw` carries the earlier pages and rows counted (plan decision 3).
+- The end-to-end test draws a second time right after the first (plan decision 5).
+- The final review found §3's reason for `unusable`, §3's rows and §7's cost misstated, and §4's
+  list of cases incomplete; they were corrected before the live run.
+
 ## Not in scope
 
 - **Letting earlier rows expire.** A partition bounds them, and `lab purge` (slice 7) is where data
