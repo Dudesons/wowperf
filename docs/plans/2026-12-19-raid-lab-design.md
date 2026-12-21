@@ -608,6 +608,22 @@ night has exercised it. Each one delivers something usable.
 >   leave out part of one add;
 > - the other departures §12.4 and §14.4 of the across-nights design record.
 
+> **Amended 2026-12-21.** Slice 4 shipped as `wowperf lab references` and the boss page's section
+> « Face aux kills de notre niveau », in two parts, each with its plan: part 4a, the draw, the store
+> and the choice (`docs/plans/2026-12-21-lab-references-4a-plan.md`); part 4b, the section
+> (`docs/plans/2026-12-21-lab-references-4b-plan.md`). Its design is
+> `docs/plans/2026-12-21-lab-references-design.md`, whose §13 and §14 record each part's live run.
+> Part 4c, `docs/plans/2026-12-21-lab-references-later-kills-design.md`, sets aside a guild's later
+> kill and names the partition. What changed from row 4, §6.4 and §7.1:
+> - the references are the kills nearest our item level, 50 by default, read from the speed board
+>   one item-level bracket at a time, not a large sample of the whole board;
+> - Python chooses them at render time from a view of the loaded kills. It filters by raid size and
+>   by the latest draw's partition, not by a date window;
+> - a guild gives one kill, its oldest, and the fastest quarter of the chosen kills is a second group;
+> - a reference kill fetches no auras, healing, report rankings, talents or damage graph, and writes
+>   no findings;
+> - `Zone.partitions` names its partitions, `12.1` and `12.1.5` on zone 53, measured 2026-12-21.
+
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and
 may swap places with slice 4. The follow loop comes after the next-day use, which already covers how
