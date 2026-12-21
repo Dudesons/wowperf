@@ -759,3 +759,26 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
         assert "Les défensifs, les soins et les auras des autres guildes" in text
         assert "aucun de leurs rapports n'est lié" in text
         assert "la base n'en garde pas le nom" in text
+        assert "Combien de fois, cela n'a pas été mesuré." in text
+        assert (
+            "Pour nous, une phase est atteinte quand elle s'ouvre au plus tard à la perte, ou à "
+            "la fin d'un reset ou d'un kill ; sa part est prise sur tous les pulls de la soirée."
+        ) in text
+        assert (
+            "Pour un kill, le temps passé dans une phase va de son ouverture à la suivante, ou à "
+            "la fin du kill."
+        ) in text
+
+
+def test_the_method_reads_its_draw_numbers_from_the_model_not_the_template() -> None:
+    page = build_boss_page(level_rows())
+    raised = page.model_copy(
+        update={"level": page.level.model_copy(update={"max_kills": 40, "min_kills": 4})}
+    )
+
+    text = flat(render_boss_page(raised))
+
+    assert "puis les 40 plus proches de notre niveau d'objet" in text
+    assert "En dessous de 4 kills, aucune comparaison n'est tirée." in text
+    assert "puis les 50 plus proches" not in text
+    assert "En dessous de 3 kills" not in text
