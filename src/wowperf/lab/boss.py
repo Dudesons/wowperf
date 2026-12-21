@@ -1,5 +1,5 @@
 # ABOUTME: Reads one boss across our nights from the lab's views, and writes its page.
-# ABOUTME: Our side only: the page's facts come from tested views, and nothing here judges.
+# ABOUTME: Our side, and the kills near our level through `lab/level.py`; nothing here judges.
 
 from collections import Counter
 from pathlib import Path
@@ -20,6 +20,7 @@ from wowperf.lab.boss_model import (
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.level import read_level
 from wowperf.lab.night import records
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.store import Connection, StoreError, connect
@@ -27,7 +28,8 @@ from wowperf.lab.wipe_calls import Suicide
 
 SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: our side, one boss, one difficulty, every report. No other guild's row
-passes it, which is how no name of theirs reaches the page."""
+passes it; the kills of other guilds are read by `lab/level.py`, which selects no name of
+theirs."""
 
 
 class BossChoice(NamedTuple):
@@ -159,6 +161,7 @@ def read_boss(con: Connection, choice: BossChoice) -> BossRows:
         phase_time=tuple(PhaseTimeFacts(**row) for row in spent),
         targets=tuple(TargetDamageFacts(**row) for row in targets),
         player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
+        level=read_level(con, choice.encounter_id, choice.difficulty),
     )
 
 
