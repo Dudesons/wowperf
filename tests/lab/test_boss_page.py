@@ -846,8 +846,16 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
             "contient un kill retenu"
         ) in text
         assert (
-            "la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu"
+            "car un kill plus ancien de la même guilde peut s'y trouver. Il garde aussi ce que "
+            "ses tirages précédents ont lu : un kill que le classement ne montre plus, parce que "
+            "sa guilde est sortie des 1000 ou montre désormais un kill plus tardif, reste "
+            "candidat."
         ) in text
+        assert (
+            "La page écarte tout kill dont la guilde a un kill plus ancien sur l'un des "
+            "classements lus."
+        ) in text
+        assert "sur le classement lu" not in text
         assert (
             "Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus "
             "ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une "

@@ -9,7 +9,7 @@ import pytest
 
 from tests.lab.page_rules import assert_self_contained
 from wowperf.cli import build_client
-from wowperf.lab.board import MAX_PAGE
+from wowperf.lab.board import MAX_PAGE, read_earlier
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
@@ -29,7 +29,11 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     and the board pages together (design `2026-12-21-lab-references-design.md` sections 13.4 and
     14.1), before the draw read the bracket below the chosen kill's; 88.39 points, measured cold
     on 2026-12-21 once it did (design `2026-12-21-lab-references-later-kills-design.md`
-    section 11.6). The report's players are real people: nothing here prints a name."""
+    section 11.6). A second draw right after adds the zone and the first draw's board pages
+    again: 92.80 points for the whole test, measured cold on 2026-12-21, 4.41 above the 88.39
+    without it, where the three readings above spread over 1.15 (design
+    `2026-12-21-lab-references-earlier-draws-design.md` section 9). The report's players are
+    real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"
@@ -120,3 +124,20 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert_self_contained(html)
     assert "1 kill d'autres guildes comparable à notre dernière soirée" in html
     assert kill.report_code not in html
+    # A second draw right after reads the first one's pages again from disk, chooses the same
+    # kill, and finds it there: it spends the zone and its own board pages alone.
+    kept = read_earlier(
+        store.board_pages(), point.encounter_id, point.difficulty, draw.zone.partition
+    )
+
+    again = draw_references(
+        client, store, database, point, ours, 1, reserve=0.0, sleep=time.sleep,
+        say=lambda _: None, now=lambda: datetime.now(UTC),
+    )
+
+    assert kept.pages == sum(pages for _, pages in draw.brackets)
+    assert (again.draw.earlier_pages, again.draw.earlier_rows) == (kept.pages, len(kept.rows))
+    assert [(chosen.report_code, chosen.fight_id) for chosen in again.draw.chosen] == [
+        (kill.report_code, kill.fight_id)
+    ]
+    assert (again.fetched, again.already, again.refused) == (0, 1, ())

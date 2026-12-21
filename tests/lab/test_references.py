@@ -258,6 +258,54 @@ def test_a_kill_an_earlier_draw_loaded_is_set_aside_once_a_later_draw_shows_an_o
     ]
 
 
+def test_a_draw_after_the_board_moved_chooses_the_page_s_kills_and_fetches_only_those(
+    tmp_path: Path,
+) -> None:
+    """Design `2026-12-21-lab-references-earlier-draws-design.md` section 1, as the board moved
+    live between two draws. By the second, guild 1's row shows its later refkillB, guild 4's
+    refkillE has left the board, and guild 6's refkillC is new. The draw keeps refkillA,
+    guild 1's older kill, and refkillE as candidates, chooses refkillA, refkillC and refkillD,
+    and fetches refkillC alone.
+
+    Every fixture kill ties on its players' mean item level and on its start, so the page
+    orders the loaded kills by report code. The codes follow the board's order, so that the
+    page's three are the three nearest on the board."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    first = {6: [board_page([
+        board_row("refkillA", 1, 701.0, 1_000),
+        board_row("refkillD", 3, 700.6, 3_000),
+        board_row("refkillE", 4, 701.9, 4_000),
+        board_row("refkillF", 5, 702.5, 5_000),
+    ], more=False)]}
+    draw(LabApi(board=first), store, database, point, ours)
+    moved = {6: [board_page([
+        board_row("refkillB", 1, 701.2, 6_000),
+        board_row("refkillC", 6, 701.1, 7_000),
+        board_row("refkillD", 3, 700.6, 3_000),
+        board_row("refkillF", 5, 702.5, 5_000),
+    ], more=False)]}
+    api = LabApi(board=moved)
+
+    outcome = draw(api, store, database, point, ours, LATER)
+
+    chosen = {(kill.report_code, kill.fight_id) for kill in outcome.draw.chosen}
+    assert chosen == {("refkillA", 22), ("refkillC", 22), ("refkillD", 22)}
+    assert (outcome.fetched, outcome.already, outcome.refused) == (1, 2, ())
+    fetched = {variables["code"] for _, variables in api.calls if "code" in variables}
+    assert fetched == {"refkillC"}
+    assert (outcome.draw.earlier_pages, outcome.draw.earlier_rows) == (2, 4)
+    assert outcome.draw.sift.second_kills == 1
+    assert loaded_codes(database) == ["refkillA", "refkillC", "refkillD", "refkillE"]
+    con = connect(database)
+    try:
+        choice = read_choice(con, point, 3)
+    finally:
+        con.close()
+    assert {(kill.report_code, kill.fight_id) for kill in choice.nearest} == chosen
+    assert fetched <= {kill.report_code for kill in choice.nearest}
+
+
 def test_a_kill_whose_report_cannot_be_read_is_refused_and_counted(tmp_path: Path) -> None:
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
