@@ -232,8 +232,8 @@
 <p class="note">Pour nous : le moment où la phase s'ouvre, sur les pulls qui l'atteignent avant leur perte ; leur part ; le moment de la perte quand elle tombe dans la phase. Pour les kills : le moment où elle s'ouvre, et le temps passé dedans.</p>
 <table>
 <thead>
-<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
-<tr><th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Pulls qui l'atteignent {{ kit.badge("derived") }}</th><th class="num">Perte {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th class="num">Ouverture {{ kit.badge("derived") }}</th><th class="num">Temps passé {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }} {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th class="num">Ouverture</th><th class="num">Pulls qui l'atteignent</th><th class="num">Perte</th>{% for column in level.columns[1:] %}<th class="num">Ouverture</th><th class="num">Temps passé</th>{% endfor %}</tr>
 </thead>
 <tbody>
 {% for line in level.tempo %}
@@ -250,8 +250,8 @@
 <h3>{{ kit.add_label(kind) }}, vague par vague</h3>
 <table>
 <thead>
-<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }}</th>{% endfor %}</tr>
-<tr>{% for column in level.columns %}<th class="num">Par {{ "pull" if column.night else "kill" }} {{ kit.badge("derived") }}</th><th class="num">Tués {{ kit.badge("derived") }}</th><th class="num">Arrivée {{ kit.badge("derived") }}</th><th class="num">Vie des tués {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr>{% for column in level.columns %}<th class="num">Par {{ "pull" if column.night else "kill" }}</th><th class="num">Tués</th><th class="num">Arrivée</th><th class="num">Vie des tués</th>{% endfor %}</tr>
 </thead>
 <tbody>
 {% for line in kind.waves %}

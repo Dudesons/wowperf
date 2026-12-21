@@ -753,9 +753,36 @@ def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_ea
     assert "Aucune mort." in text
 
 
+def header_rows(html: str) -> list[list[str]]:
+    """Each table's header rows, in the order the section draws its tables."""
+    return [
+        re.findall(r"<tr>(.*?)</tr>", head, flags=re.S)
+        for head in re.findall(r"<thead>(.*?)</thead>", html, flags=re.S)
+    ]
+
+
+def test_a_table_of_column_groups_carries_one_badge_per_group_and_none_below() -> None:
+    """Design `2026-12-21-lab-references-later-kills-design.md` section 7. Every column of a
+    group is `dérivé`, so its group's header says so once: the tempo table and each add type's
+    waves, three groups each."""
+    grouped = [rows for rows in header_rows(section(level_html())) if len(rows) == 2]
+
+    assert len(grouped) == 3
+    for groups_row, columns_row in grouped:
+        groups = re.findall(r'<th colspan="\d">(.*?)</th>', groups_row, flags=re.S)
+        assert len(groups) == 3
+        assert [group.count('class="badge"') for group in groups] == [1, 1, 1]
+        assert 'class="badge"' not in columns_row
+
+
 def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
     html = section(level_html())
-    headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
+    # A table of column groups carries its badges in its groups' row, read above.
+    headers = [
+        header
+        for rows in header_rows(html) if len(rows) == 1
+        for header in re.findall(r'<th class="num">(.*?)</th>', rows[0], flags=re.S)
+    ]
     marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
 
     assert headers and all('class="badge"' in header for header in headers)
