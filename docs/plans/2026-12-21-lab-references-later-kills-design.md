@@ -416,6 +416,9 @@ What looking found:
 - **The version-6 refusal's wording** says each boss where a draw is by boss and difficulty. It does
   not say that the second rebuild fetches the kills newly chosen: here 10, for 545.75 points.
 
+  > **Amended 2026-12-21** by `docs/plans/2026-12-21-lab-references-earlier-draws-design.md` §5
+  > (part 4d), which words the refusal per boss and difficulty and says what a rebuild draw spends.
+
 ## Not in scope
 
 - **Reading more than one bracket below.** §3.1 measured what it would add.

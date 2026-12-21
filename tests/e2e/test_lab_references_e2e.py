@@ -30,8 +30,8 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     14.1), before the draw read the bracket below the chosen kill's; 88.39 points, measured cold
     on 2026-12-21 once it did (design `2026-12-21-lab-references-later-kills-design.md`
     section 11.6). A second draw right after adds the zone and the first draw's board pages
-    again, about one point a page (design `2026-12-21-lab-references-earlier-draws-design.md`
-    section 7). The report's players are real people: nothing here prints a name."""
+    again, about one point a page (design `2026-12-21-lab-references-design.md` section 13.4).
+    The report's players are real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"

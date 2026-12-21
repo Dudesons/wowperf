@@ -92,13 +92,15 @@ stopping rule hold sooner, and only where the rule already guarantees that no un
 a nearer kill.
 
 **What the command prints.** One line more, after « Brackets read »:
-- « Earlier draws read again: 55 pages, 2725 rows. », the stored pages read again and the rows they
-  hold, duplicates included;
+- « Earlier draws read again: 55 pages, 2725 rows. », the stored pages read again and the rows
+  `read_page` keeps on them, duplicates included. A row naming no report code or no guild is left
+  out, as it is left out of every draw;
 - or « Earlier draws read again: none. » on a boss's first draw at the partition.
 
 The counts on the candidates line, and those of rows set aside, now cover each kill of every draw
-once. `unusable` stays this draw's own, since `read_page` drops those rows before any page is
-stored.
+once. `unusable` stays this draw's own. A draw stores each page's whole payload, unusable rows
+included, and `read_page` drops them when an earlier page is read again, so they enter neither the
+sift nor the rows counted.
 
 ## 4. The choice and the page
 
@@ -111,12 +113,25 @@ kills loaded.
 - Both set aside a guild's later kill by the same rule, over the same pages, and both rank by
   `nearest`.
 
-Two cases still part them:
-- **A kill the draw chose and could not fetch**, refused or loaded incomplete. The page then holds
-  fewer kills.
-- **A kill whose board start differs from its pull's own start.** The draw breaks a tie on the
-  board's start, and the page on the pull's. The two were equal on 60 of 60 live kills (part 4c
-  §11.2).
+The two choices are equal under preconditions. Four cases break one of them:
+- **A kill the draw chose and could not fetch**: refused, loaded incomplete, or loaded with no item
+  level on its players. The page then holds fewer kills. A re-draw keeps an earlier row, so such a
+  kill keeps its place among the draw's nearest on every later draw at the partition, even after
+  the board drops it. Each re-draw tries it again, and the page keeps holding one kill fewer. None
+  was refused live.
+- **A kill's rows disagree across draws.** The draw judges a kill by its earliest-fetched row. The
+  page's `guild_first_kills` takes the earliest start over every row, under every guild id a kill
+  was shown with. On the two stored draws, 0 of the 975 kills both name had rows that differ
+  (measured 2026-12-21 while planning).
+- **A kill's board facts differ from its pull's.** The draw ranks on the board's item level,
+  filters on the row's size, and breaks a tie on the board's start. The page ranks on its players'
+  mean item level, filters on the fight's size, and breaks a tie on the pull's start. The item
+  level was equal on 50 of 50 kills (references design §13.3) and the start on 60 of 60 (part 4c
+  §11.2). The size was never compared.
+- **A report of ours shown on the board as a kill.** The draw drops our reports before it sets
+  aside a guild's later kill. `guild_first_kills` does not. Once we kill the boss, a stored page
+  showing our kill sets aside our guild's later rows on the page but not in the draw. This is not
+  reached while we have no kill.
 
 **« Méthode et limites », « Classement »** gains one sentence, and « sur le classement lu » becomes
 « sur l'un des classements lus »:
@@ -182,7 +197,8 @@ Test first, at the three levels the repository requires, with the sanctioned nam
 - **End to end** (`tests/e2e/test_lab_references_e2e.py`): a second draw right after the first.
   - It reads the first draw's pages again from disk.
   - It chooses the same kill, and fetches nothing.
-  - Its cost is its own board pages, a few points; the live run measures it.
+  - Its cost is the zone and the same brackets as the first draw, at about one point a page
+    (references design §13.4), up to 41 pages. The live run measures it.
 
 ## 8. Live run
 
