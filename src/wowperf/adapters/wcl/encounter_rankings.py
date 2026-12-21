@@ -31,7 +31,7 @@ def _required(row: dict[str, Any], field: str) -> Any:
         raise WclError(f"An execution leaderboard row carried no `{field}`") from None
 
 
-def _raid_size(row: dict[str, Any]) -> int:
+def raid_size(row: dict[str, Any]) -> int:
     """The row's own `size`, or the roster composition standing in for it.
 
     The board omits `size` at a difficulty whose raid size cannot vary.
@@ -58,7 +58,7 @@ def build_reference_kill_rows(rows: list[dict[str, Any]]) -> tuple[ReferenceKill
             ReferenceKillRow(
                 report_code=report["code"],
                 fight_id=report["fightID"],
-                size=_raid_size(row),
+                size=raid_size(row),
                 duration_ms=_required(row, "duration"),
                 deaths=row.get("deaths") or 0,
             )

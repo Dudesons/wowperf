@@ -13,6 +13,7 @@ from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.encounter_rankings import (
     WclEncounterRankingRepository,
     build_reference_kill_rows,
+    raid_size,
 )
 from wowperf.adapters.wcl.errors import WclError
 
@@ -244,3 +245,9 @@ def test_a_row_missing_a_required_field_names_it() -> None:
             [{"report": {"code": "abc123", "fightID": 13}, "size": 20}]
         )
     assert "duration" in str(raised.value)
+
+
+def test_the_raid_size_is_read_by_any_board_the_same_way() -> None:
+    """The raid lab's kill board reads a row's size with this same rule, so it is public."""
+    assert raid_size({"size": 25, "tanks": 2, "healers": 4, "melee": 7, "ranged": 7}) == 25
+    assert raid_size({"tanks": 2, "healers": 4, "melee": 7, "ranged": 7}) == 20

@@ -547,6 +547,31 @@ query EncounterKillRankings(
 }
 """
 
+# The raid lab's kill board: the `speed` board of one item-level `bracket`, at one
+# difficulty and partition. Measured 2026-12-21 (design
+# `2026-12-21-lab-references-design.md` section 3): a board answers 20 pages at most, page 21
+# answering an error inside the rankings JSON; a Mythic row carries no `size`; and
+# `bracketData` is the raid's mean item level on the kill.
+KILL_BOARD_QUERY = """
+query KillBoard(
+  $encounterId: Int!, $difficulty: Int!, $partition: Int!, $bracket: Int!, $page: Int!
+) {
+  worldData {
+    encounter(id: $encounterId) {
+      id
+      name
+      fightRankings(
+        metric: speed
+        difficulty: $difficulty
+        partition: $partition
+        bracket: $bracket
+        page: $page
+      )
+    }
+  }
+}
+"""
+
 # `metric` is a variable because this plan draws both `dps` and `bossdps`. The
 # boards are not a reordering of each other -- measured 2026-09-14, their top
 # rows are different reports entirely -- so both are drawn and the reference
@@ -731,6 +756,25 @@ query Zone($zoneId: Int!) {
       name
       difficulties { id name }
       encounters { id name }
+    }
+  }
+}
+"""
+
+# A boss's zone, as the raid lab's kill board reads it: its item-level brackets, measured
+# 2026-12-21 (zone 53 read min 272, max 344, bucket 3, type "Item Level"), and its
+# partitions, one of them the default, measured 2026-12-19 (wcl-api skill, "A partition
+# names its patch, on this zone").
+ENCOUNTER_ZONE_QUERY = """
+query EncounterZone($encounterId: Int!) {
+  worldData {
+    encounter(id: $encounterId) {
+      id
+      zone {
+        id
+        brackets { min max bucket type }
+        partitions { id name default }
+      }
     }
   }
 }

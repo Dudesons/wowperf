@@ -78,6 +78,11 @@ covers it otherwise.
 | `recentReports` | `Character` | 2026-10-14 | no |
 | `difficulties` | `Zone` | 2026-10-14 | yes |
 | `encounters` | `Zone` | 2026-10-14 | yes |
+| `zone` | `Encounter` | 2026-12-19 | yes |
+| `brackets` | `Zone` | 2026-12-21 | yes |
+| `bucket` | `Zone.brackets` | 2026-12-21 | yes |
+| `partitions` | `Zone` | 2026-12-19 | yes |
+| `bracket` | `fightRankings` argument, a raid board's item-level bracket | 2026-12-21 | yes |
 
 `tests/test_skills.py` holds this table against `src/wowperf/adapters/wcl/queries.py`. When it
 rejects a row, correct the row rather than the test: the table is a claim about the code, and the
