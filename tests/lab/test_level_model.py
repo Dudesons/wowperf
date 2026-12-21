@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests.lab.test_boss_model import pull, two_nights
+from tests.lab.test_boss_model import opening, pull, two_nights
 from wowperf.lab.boss_model import (
     BossRows,
     ChosenKill,
@@ -14,8 +14,12 @@ from wowperf.lab.boss_model import (
     LevelHead,
     LevelRows,
     LevelState,
+    OpeningFacts,
+    PhaseTag,
+    PhaseTimeFacts,
     build_boss_page,
 )
+from wowperf.lab.figures import Spread
 from wowperf.lab.reach import Outcome
 
 
@@ -106,3 +110,139 @@ def test_a_drawn_comparison_without_our_night_its_level_or_a_partition_is_refuse
 ) -> None:
     with pytest.raises(ValueError, match="our night on the page"):
         build_boss_page(level_rows(drawn(**changes)))
+
+
+STAGES = {1: "Stage One", 2: "Second Stage", 3: "Intermission"}
+"""The phases as the kills name them: Stage Two otherwise than our nights do."""
+
+# When Stage Two and the intermission opened on each kill, in seconds from its start.
+OPENED = {
+    "ref1": (174, 319), "ref2": (174, 318), "ref3": (175, 320), "ref4": (174, 319),
+    "ref5": (172, 318),
+}
+
+
+def opened(code: str, phase_id: int, seconds: int) -> OpeningFacts:
+    return OpeningFacts(
+        report_code=code, fight_id=1, phase_id=phase_id, name=STAGES[phase_id],
+        opened_at_ms=seconds * 1000,
+    )
+
+
+def kill_openings() -> tuple[OpeningFacts, ...]:
+    return tuple(
+        found
+        for code, (two, three) in OPENED.items()
+        for found in (opened(code, 1, 0), opened(code, 2, two), opened(code, 3, three))
+    )
+
+
+def kill_time() -> tuple[PhaseTimeFacts, ...]:
+    """Each kill's time in each phase: Stage One until Stage Two, and so on to the kill."""
+    lengths = {kill.report_code: kill.duration_ms // 1000 for kill in KILLS}
+    return tuple(
+        PhaseTimeFacts(
+            report_code=code, fight_id=1, phase_id=phase_id, phase_name=STAGES[phase_id],
+            spent_ms=seconds * 1000,
+        )
+        for code, (two, three) in OPENED.items()
+        for phase_id, seconds in ((1, two), (2, three - two), (3, lengths[code] - three))
+    )
+
+
+# The 17th: pull 4 lost in Stage Two at 3:30, pull 5 a kill, pull 6 lost in Stage One at
+# 2:30, which slid into Stage Two after its loss.
+OUR_OPENINGS = (
+    opening("b17", 4, 1, 0), opening("b17", 4, 2, 174_000),
+    opening("b17", 5, 1, 0), opening("b17", 5, 2, 180_000),
+    opening("b17", 6, 1, 0), opening("b17", 6, 2, 174_000),
+)
+
+
+def tempo_rows(**changes: Any) -> BossRows:
+    rows = level_rows(
+        drawn(openings=kill_openings(), phase_time=kill_time()), openings=OUR_OPENINGS
+    )
+    return rows.model_copy(
+        update={"pulls": (*rows.pulls, pull("b17", 6, reach_ms=150_000)), **changes}
+    )
+
+
+def test_each_phase_some_column_opened_is_a_line_named_by_us_first_then_by_the_kills() -> None:
+    rows = tempo_rows()
+    # Our pulls name no phase here: only the openings do, ours before the kills'.
+    rows = rows.model_copy(update={
+        "pulls": tuple(found.model_copy(update={"phase_name": None}) for found in rows.pulls)
+    })
+    tempo = build_boss_page(rows).level.tempo
+
+    assert [line.phase for line in tempo] == [
+        PhaseTag(phase_id=1, name="Stage One"), PhaseTag(phase_id=2, name="Stage Two"),
+        PhaseTag(phase_id=3, name="Intermission"),
+    ]
+
+
+def test_our_tempo_reads_a_phase_reached_by_the_loss_and_the_losses_in_it() -> None:
+    one, two, three = (line.ours for line in build_boss_page(tempo_rows()).level.tempo)
+
+    assert (one.reached, one.percent, one.lost) == (3, 100, Spread(
+        median="2:30", low="2:30", high="2:30", count=1
+    ))
+    # Pull 6 opened Stage Two after its loss: it did not reach it.
+    assert two.opening == Spread(median="2:57", low="2:54", high="3:00", count=2)
+    assert (two.reached, two.percent) == (2, 67)
+    # The kill ended in Stage Two, and is no loss.
+    assert two.lost == Spread(median="3:30", low="3:30", high="3:30", count=1)
+    assert (three.opening, three.reached, three.percent, three.lost) == (None, 0, 0, None)
+    assert [one.tip_id, two.tip_id, three.tip_id] == ["tip-vt0-n0", "tip-vt1-n0", "tip-vt2-n0"]
+
+
+def test_the_kills_tempo_reads_when_a_phase_opened_and_the_time_spent_in_it() -> None:
+    nearest, fastest = build_boss_page(tempo_rows()).level.tempo[1].kills
+
+    assert nearest.opening == Spread(median="2:54", low="2:52", high="2:55", count=5)
+    assert nearest.spent == Spread(median="2:25", low="2:24", high="2:26", count=5)
+    # The fastest quarter: ref2 and ref5.
+    assert fastest.opening == Spread(median="2:53", low="2:52", high="2:54", count=2)
+    assert fastest.spent == Spread(median="2:25", low="2:24", high="2:26", count=2)
+    assert (nearest.tip_id, fastest.tip_id) == ("tip-vt1-n1", "tip-vt1-n2")
+
+
+def test_a_phase_only_we_saw_leaves_the_kills_empty_and_sans_phase_reads_no_reach() -> None:
+    rows = tempo_rows()
+    rows = rows.model_copy(update={
+        "pulls": (
+            *rows.pulls,
+            pull("b17", 7, reach_ms=260_000, phase_id=9),
+            pull("b17", 8, reach_ms=20_000, phase_id=None),
+        ),
+        # Opened at the very moment of the loss: reached, as `phase_at` reads it.
+        "openings": (*rows.openings, opening("b17", 7, 9, 260_000)),
+    })
+    *_, nine, none = build_boss_page(rows).level.tempo
+
+    assert nine.phase == PhaseTag(phase_id=9, name=None)
+    assert [(cell.opening, cell.spent, cell.tip_id) for cell in nine.kills] == [
+        (None, None, None), (None, None, None),
+    ]
+    assert (nine.ours.reached, nine.ours.percent) == (1, 20)
+    assert none.phase == PhaseTag(phase_id=None, name=None)
+    assert (none.ours.reached, none.ours.percent) == (None, None)
+    assert none.ours.lost == Spread(median="0:20", low="0:20", high="0:20", count=1)
+
+
+def test_the_last_line_is_how_long_a_kill_took() -> None:
+    durations = build_boss_page(tempo_rows()).level.durations
+    no_kill = tempo_rows()
+    no_kill = no_kill.model_copy(
+        update={"pulls": tuple(p for p in no_kill.pulls if p.outcome is not Outcome.KILL)}
+    )
+
+    assert [cell.spread for cell in durations] == [
+        Spread(median="5:00", low="5:00", high="5:00", count=1),
+        Spread(median="9:50", low="8:40", high="10:00", count=5),
+        Spread(median="9:00", low="8:40", high="9:20", count=2),
+    ]
+    assert [cell.tip_id for cell in durations] == ["tip-vu-n0", "tip-vu-n1", "tip-vu-n2"]
+    ours = build_boss_page(no_kill).level.durations[0]
+    assert (ours.spread, ours.tip_id) == (None, None)

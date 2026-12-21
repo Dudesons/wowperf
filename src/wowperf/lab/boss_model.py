@@ -1607,6 +1607,40 @@ class LevelHead(Frozen):
     partition: int
 
 
+class SpreadCell(Frozen):
+    """One column's figure: a median and its range, or None where the column has none, and
+    the tooltip that states them."""
+
+    spread: Spread | None
+    tip_id: str | None
+
+
+class OurTempo(Frozen):
+    """One phase on our latest night. `reached` pulls opened it by their loss, or by their
+    end, `percent` of the night's; `opening` is when, over them; `lost` is when the pulls
+    lost in it were lost. On « sans phase », which no pull opens, `reached` is None."""
+
+    opening: Spread | None
+    reached: int | None
+    percent: int | None
+    lost: Spread | None
+    tip_id: str
+
+
+class KillTempo(Frozen):
+    """One phase over a group of kills: when it opened, and the time spent in it."""
+
+    opening: Spread | None
+    spent: Spread | None
+    tip_id: str | None
+
+
+class TempoLine(Frozen):
+    phase: PhaseTag
+    ours: OurTempo
+    kills: tuple[KillTempo, ...]
+
+
 class Level(Frozen):
     """The section « Face aux kills de notre niveau » (design
     `2026-12-21-lab-references-design.md` section 7). Below a drawn comparison only `state`
@@ -1617,6 +1651,8 @@ class Level(Frozen):
     min_kills: int
     head: LevelHead | None = None
     columns: tuple[LevelColumn, ...] = ()
+    tempo: tuple[TempoLine, ...] = ()
+    durations: tuple[SpreadCell, ...] = ()
 
 
 def _day(ms: int) -> str:
@@ -1656,6 +1692,115 @@ def _level_columns(
     ]
 
 
+def _union(columns: Sequence[tuple[LevelColumn, _Column]]) -> frozenset[tuple[str, int]]:
+    """Every pull of the section: ours and the kills; the fastest are among the kills."""
+    return frozenset(key for _, column in columns for key in column.keys)
+
+
+def _our_tempo(
+    index: int, phase: PhaseTag, pulls: Sequence[ReachFacts], openings: Sequence[OpeningFacts]
+) -> OurTempo:
+    reach = {(pull.report_code, pull.fight_id): pull.reach_ms for pull in pulls}
+    opened = [
+        opening.opened_at_ms
+        for opening in _within(openings, frozenset(reach))
+        if opening.phase_id == phase.phase_id
+        and opening.opened_at_ms <= reach[(opening.report_code, opening.fight_id)]
+    ]
+    lost = [
+        pull.reach_ms
+        for pull in pulls
+        if pull.outcome is Outcome.LOST and pull.phase_id == phase.phase_id
+    ]
+    reached = None if phase.phase_id is None else len(opened)
+    return OurTempo(
+        opening=spread(opened, clock),
+        reached=reached,
+        percent=None if reached is None else share(reached, len(pulls)),
+        lost=spread(lost, clock),
+        tip_id=f"tip-vt{index}-n0",
+    )
+
+
+def _kill_tempo(
+    index: int,
+    column_index: int,
+    phase: PhaseTag,
+    column: _Column,
+    openings: Sequence[OpeningFacts],
+    spent: Sequence[PhaseTimeFacts],
+) -> KillTempo:
+    opening = spread(
+        [o.opened_at_ms for o in _within(openings, column.keys) if o.phase_id == phase.phase_id],
+        clock,
+    )
+    time = spread(
+        [s.spent_ms for s in _within(spent, column.keys) if s.phase_id == phase.phase_id], clock
+    )
+    return KillTempo(
+        opening=opening,
+        spent=time,
+        tip_id=None if opening is None and time is None else f"tip-vt{index}-n{column_index}",
+    )
+
+
+def _tempo(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    openings: Sequence[OpeningFacts],
+    spent: Sequence[PhaseTimeFacts],
+    nights: Sequence[Night],
+) -> tuple[TempoLine, ...]:
+    """A line for each phase some column opened, or some pull of ours was lost in: by id,
+    with « sans phase » last, named as our latest night names it, else as the kills do."""
+    (_, ours), *kills = columns
+    our_pulls = _within(pulls, ours.keys)
+    seen = _within(openings, _union(columns))
+    lost = [pull for pull in our_pulls if pull.outcome is Outcome.LOST]
+    named: list[tuple[str, int | None, str | None]] = [
+        *((o.report_code, o.phase_id, o.name) for o in seen),
+        *((p.report_code, p.phase_id, p.phase_name) for p in lost),
+    ]
+    names = _latest_names(named, nights)
+    ids: set[int | None] = {*(o.phase_id for o in seen), *(p.phase_id for p in lost)}
+    phases = sorted(
+        (PhaseTag(phase_id=phase_id, name=names.get(phase_id)) for phase_id in ids),
+        key=_phase_key,
+    )
+    return tuple(
+        TempoLine(
+            phase=phase,
+            ours=_our_tempo(index, phase, our_pulls, openings),
+            kills=tuple(
+                _kill_tempo(index, column_index, phase, column, openings, spent)
+                for column_index, (_, column) in enumerate(kills, start=1)
+            ),
+        )
+        for index, phase in enumerate(phases)
+    )
+
+
+def _durations(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    pulls: Sequence[ReachFacts],
+    kills: Sequence[ChosenKill],
+) -> tuple[SpreadCell, ...]:
+    """How long a kill took: ours, where the night holds one, then each group of kills'."""
+    (_, ours), *groups = columns
+    lengths = {(kill.report_code, kill.fight_id): kill.duration_ms for kill in kills}
+    cells = [
+        spread(
+            [pull.reach_ms for pull in _within(pulls, ours.keys) if pull.outcome is Outcome.KILL],
+            clock,
+        ),
+        *(spread([lengths[key] for key in column.keys], clock) for _, column in groups),
+    ]
+    return tuple(
+        SpreadCell(spread=cell, tip_id=None if cell is None else f"tip-vu-n{index}")
+        for index, cell in enumerate(cells)
+    )
+
+
 def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
     level = rows.level
     if level.state is not LevelState.DRAWN:
@@ -1667,12 +1812,18 @@ def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
             "partition"
         )
     columns = _level_columns(rows.pulls, ours, level.kills)
+    pulls = (*rows.pulls, *level.pulls)
     return Level(
         state=level.state,
         kills=len(level.kills),
         min_kills=MIN_KILLS,
         head=_level_head(level.kills, level.item_level, level.partition),
         columns=tuple(column for column, _ in columns),
+        tempo=_tempo(
+            columns, pulls, (*rows.openings, *level.openings),
+            (*rows.phase_time, *level.phase_time), nights,
+        ),
+        durations=_durations(columns, pulls, level.kills),
     )
 
 
