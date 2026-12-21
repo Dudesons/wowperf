@@ -6,8 +6,10 @@ from typing import Any
 
 import pytest
 
-from tests.lab.test_boss_model import opening, pull, two_nights
+from tests.lab.test_boss_model import ALIVE, KILLED, LIVES, lived, opening, pull, two_nights
 from wowperf.lab.boss_model import (
+    AddLifeFacts,
+    AddName,
     BossRows,
     ChosenKill,
     ColumnTone,
@@ -246,3 +248,85 @@ def test_the_last_line_is_how_long_a_kill_took() -> None:
     assert [cell.tip_id for cell in durations] == ["tip-vu-n0", "tip-vu-n1", "tip-vu-n2"]
     ours = build_boss_page(no_kill).level.durations[0]
     assert (ours.spread, ours.tip_id) == (None, None)
+
+
+VENOM_EGG = 900_003
+"""A type only the kills meet."""
+
+
+def kill_lives() -> tuple[AddLifeFacts, ...]:
+    """On every kill, the Rawlings' three waves: two adds killed, one killed, one alive at
+    the kill; a third add in ref2's first wave; a Venom Egg alive at the end of ref1 and
+    ref3."""
+    lives = [
+        found
+        for kill in KILLS
+        for found in (
+            lived(kill.report_code, 1, 0, 40_000, 50_000, 1, KILLED),
+            lived(kill.report_code, 1, 1, 41_000, 55_000, 1, KILLED),
+            lived(kill.report_code, 1, 2, 134_000, 144_000, 2, KILLED),
+            lived(kill.report_code, 1, 3, 300_000, None, 3, ALIVE),
+        )
+    ]
+    lives.append(lived("ref2", 1, 4, 42_000, 60_000, 1, KILLED))
+    lives.extend(
+        lived(code, 1, 0, 100_000, None, 1, ALIVE, actor_id=704, game_id=VENOM_EGG,
+              name="Venom Egg")
+        for code in ("ref1", "ref3")
+    )
+    return tuple(lives)
+
+
+def add_rows() -> BossRows:
+    """`LIVES` on our two nights, and a Hatchling the 16th alone met."""
+    hatchling = lived("a16", 3, 3, 50_000, 60_000, 1, KILLED, actor_id=703, game_id=900_004,
+                      name="Blightscale Hatchling")
+    return level_rows(drawn(adds=kill_lives()), adds=(*LIVES, hatchling))
+
+
+def test_the_adds_are_the_types_of_les_adds_some_column_met_in_its_order_and_names() -> None:
+    page = build_boss_page(add_rows())
+
+    assert [kind.name for kind in page.adds.types] == [
+        "Blightscale Rawling", "Blightscale Hatchling", "Blightscale Wretch",
+    ]
+    # The 16th's Hatchling is in no column of the section.
+    assert [(kind.name, kind.shares_name) for kind in page.level.adds] == [
+        ("Blightscale Rawling", False), ("Blightscale Wretch", False),
+    ]
+    rawling, wretch = page.level.adds
+    assert [line.wave for line in rawling.waves] == [1, 2, 3]
+    assert [line.wave for line in wretch.waves] == [1]
+
+
+def test_a_type_only_the_kills_meet_is_named_below_the_table() -> None:
+    level = build_boss_page(add_rows()).level
+
+    assert level.kill_only == (AddName(game_id=VENOM_EGG, name="Venom Egg", shares_name=False),)
+
+
+def test_a_wave_s_cells_read_our_latest_night_then_the_kills_then_the_fastest() -> None:
+    ours, kills, fastest = build_boss_page(add_rows()).level.adds[0].waves[0].cells
+
+    # The 17th: pull 4 saw one Rawling, killed; the kill saw none. Every kill is fight 1 of
+    # its report: a pull is told by its report and its fight.
+    assert (ours.pulls, ours.night_pulls, ours.arrived, ours.killed) == (1, 2, 1, 100)
+    assert kills.model_dump() == {
+        "pulls": 5, "night_pulls": 5, "arrived": 11,
+        "per_pull": {"median": "2", "low": "2", "high": "3", "count": 5},
+        "killed": 100,
+        "arrival": {"median": "0:41", "low": "0:40", "high": "0:42", "count": 11},
+        "life": {"median": "0:14", "low": "0:10", "high": "0:18", "count": 11},
+        "tip_id": "tip-vw0-1-n1",
+    }
+    assert (fastest.pulls, fastest.night_pulls, fastest.arrived) == (2, 2, 5)
+    assert fastest.per_pull == Spread(median="2,5", low="2", high="3", count=2)
+    assert fastest.tip_id == "tip-vw0-1-n2"
+
+
+def test_a_wave_we_never_reached_reads_empty_and_an_add_alive_at_a_kill_is_not_killed() -> None:
+    ours, kills, _ = build_boss_page(add_rows()).level.adds[0].waves[2].cells
+
+    assert (ours.arrived, ours.tip_id) == (0, None)
+    assert (kills.arrived, kills.killed, kills.life) == (5, 0, None)
+    assert kills.arrival == Spread(median="5:00", low="5:00", high="5:00", count=5)

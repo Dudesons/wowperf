@@ -1187,7 +1187,7 @@ def _before_loss(life: AddLifeFacts) -> bool:
 
 def _wave_cell(night_pulls: int, lives: Sequence[AddLifeFacts], tip_id: str) -> WaveCell:
     arrived = [life for life in lives if _before_loss(life)]
-    per_pull = Counter(life.fight_id for life in arrived)
+    per_pull = Counter((life.report_code, life.fight_id) for life in arrived)
     killed = [life for life in arrived if life.state_at_loss is AddState.KILLED]
     return WaveCell(
         pulls=len(per_pull),
@@ -1641,6 +1641,24 @@ class TempoLine(Frozen):
     kills: tuple[KillTempo, ...]
 
 
+class LevelAddType(Frozen):
+    """One type of « Les adds », as the page names it, its waves aligned by number across the
+    section's columns."""
+
+    game_id: int
+    name: str | None
+    shares_name: bool
+    waves: tuple[WaveLine, ...]
+
+
+class AddName(Frozen):
+    """A type only the kills met: named below the table, not tabled."""
+
+    game_id: int
+    name: str | None
+    shares_name: bool
+
+
 class Level(Frozen):
     """The section « Face aux kills de notre niveau » (design
     `2026-12-21-lab-references-design.md` section 7). Below a drawn comparison only `state`
@@ -1653,6 +1671,8 @@ class Level(Frozen):
     columns: tuple[LevelColumn, ...] = ()
     tempo: tuple[TempoLine, ...] = ()
     durations: tuple[SpreadCell, ...] = ()
+    adds: tuple[LevelAddType, ...] = ()
+    kill_only: tuple[AddName, ...] = ()
 
 
 def _day(ms: int) -> str:
@@ -1801,7 +1821,45 @@ def _durations(
     )
 
 
-def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
+def _level_adds(
+    columns: Sequence[tuple[LevelColumn, _Column]],
+    types: Sequence[AddType],
+    lives: Sequence[AddLifeFacts],
+) -> tuple[tuple[LevelAddType, ...], tuple[AddName, ...]]:
+    """The types of « Les adds » some pull of the section met before its loss or its end, in
+    the page's order and named as it names them; then the types only the kills met, the most
+    arrivals first."""
+    by_type: dict[int, list[AddLifeFacts]] = {}
+    for life in _within(lives, _union(columns)):
+        if _before_loss(life):
+            by_type.setdefault(life.game_id, []).append(life)
+    groups = [column for _, column in columns]
+    met = [kind for kind in types if kind.game_id in by_type]
+    tabled = tuple(
+        LevelAddType(
+            game_id=kind.game_id,
+            name=kind.name,
+            shares_name=kind.shares_name,
+            waves=_waves(groups, by_type[kind.game_id], type_index, "vw"),
+        )
+        for type_index, kind in enumerate(met)
+    )
+    page = {kind.game_id for kind in types}
+    names = _latest_names(((life.report_code, life.game_id, life.name) for life in lives), [])
+    others = sorted(
+        (game_id for game_id in by_type if game_id not in page),
+        key=lambda game_id: (-len(by_type[game_id]), names.get(game_id) or "", game_id),
+    )
+    shared = _shared(
+        [*(kind.name for kind in types), *(names.get(game_id) for game_id in others)]
+    )[len(types):]
+    return tabled, tuple(
+        AddName(game_id=game_id, name=names.get(game_id), shares_name=shares)
+        for game_id, shares in zip(others, shared, strict=True)
+    )
+
+
+def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) -> Level:
     level = rows.level
     if level.state is not LevelState.DRAWN:
         return Level(state=level.state, kills=len(level.kills), min_kills=MIN_KILLS)
@@ -1813,6 +1871,7 @@ def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
         )
     columns = _level_columns(rows.pulls, ours, level.kills)
     pulls = (*rows.pulls, *level.pulls)
+    adds, kill_only = _level_adds(columns, types, (*rows.adds, *level.adds))
     return Level(
         state=level.state,
         kills=len(level.kills),
@@ -1824,6 +1883,8 @@ def _level(rows: BossRows, nights: Sequence[Night]) -> Level:
             (*rows.phase_time, *level.phase_time), nights,
         ),
         durations=_durations(columns, pulls, level.kills),
+        adds=adds,
+        kill_only=kill_only,
     )
 
 
@@ -1852,6 +1913,7 @@ def build_boss_page(rows: BossRows) -> BossPage:
     nights = _nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
     axis_ms = _axis_ms(groups)
+    adds = _adds(groups, rows.adds, axis_ms)
     return BossPage(
         encounter_id=rows.encounter_id,
         boss=rows.boss,
@@ -1865,10 +1927,10 @@ def build_boss_page(rows: BossRows) -> BossPage:
         killing=_killing(groups, rows.deaths, rows.reads_falls),
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
-        adds=_adds(groups, rows.adds, axis_ms),
+        adds=adds,
         damage=_damage(
             groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
             frozenset(life.game_id for life in rows.adds),
         ),
-        level=_level(rows, nights),
+        level=_level(rows, nights, adds.types),
     )
