@@ -232,7 +232,9 @@ Both streams join `provision.fetch_pull`, so the loader replays them as it repla
 ### 5.2 An add's life
 
 An add is one NPC actor and one instance. A missing `sourceInstance` or `targetInstance` reads 0, as
-in the core. NPCs Warcraft Logs types `Boss` are not adds. They appear in §5.4 as targets.
+in the core. NPCs Warcraft Logs types `Boss` are not adds. They appear in §5.4 as targets. Nor is
+an NPC that bears the name of an NPC typed `Boss` in the same report, a rule added on 2026-12-20
+and explained in §13's decisions.
 
 Judged in Python per pull, at load, into `add_lives`. Each row holds `report_code`, `fight_id`,
 `actor_id`, `game_id`, `instance`, `arrival_ms`, `death_ms`, `wave` and `state_at_loss`:
@@ -515,3 +517,232 @@ is still open, and §11 holds it.
 - **The lane chart** of §6 draws one bar per add, so it ships with part 3b (plan decision 33).
 - **Phase names.** Where two reports name one phase differently, the rules and the phase table use
   the latest night's name, and each pull's tooltip keeps its own log's. The design did not say.
+
+## 13. Measured before part 3b
+
+Measured 2026-12-20, the five items of §5.5, on 17 December (`jMB8vZQWh7N6PyD1`). The API facts,
+with every figure, are in `.claude/skills/wcl-api/SKILL.md`, "What the damage-done stream sums to,
+and where the tables fall short". The probe spent 25.69 points.
+
+1. **Size on disk.** Fight 27's damage-done stream, 266.5 s, is 36.8 MB as the raw store writes
+   it, against 10.36 MB for all of that pull's other raw files, and 1.9 MB under gzip. Scaled by
+   pull time, a night is about 700 MB, or about 36 MB under gzip: 703 MB for 17 December, 634 MB
+   for 16 December, 712 MB for The Coiled Altar on 7 December. The raw store holds 180 to 260 MB a
+   night today. These night figures are extrapolated from one pull, not measured.
+2. **Which fields sum to Warcraft Logs' total.**
+   - A target's damage is `amount` plus `absorbed` over the rows without
+     `subtractsFromSupportedActor`. Shields count: the Blightscale Spawns take most of their damage
+     into them. Overkill stays inside `amount`.
+   - A row with `subtractsFromSupportedActor` is the Augmentation Evoker's share of a hit already
+     counted for the player it supported. Warcraft Logs moves it, per player, from the supported
+     player to the Evoker.
+   - The tables leave out the Blightscale Rawlings of Stage One, instances 1 to 15 on fight 27, and
+     the stream keeps them. So the stream is the reference for damage by target, and Warcraft Logs'
+     tables are not, on this boss.
+   - **§7 changes accordingly.** The end-to-end test checks the stream's sum against a
+     `targetID`-scoped table on the boss, which the tables count whole. A player's whole total
+     would fail on any pull with a Stage One Rawling.
+3. **The pet's owner.** The raw `Fights` payload carries no `type`, `gameID` or `petOwner`, so part
+   3b adds one request per report, `ACTORS_QUERY`, already in `queries.py`. On fight 27 every pet
+   that dealt damage, 47 of them, carries `petOwner`.
+4. **The `Boss` NPCs** are Ula'tek, Gore Rattle and Venomous Heart, as §5.5 expected.
+5. ***W* is 14 s.**
+   - It was measured from two of the three arrival sources, the add's casts and its hits on us,
+     over the 26 pulls of 17 December with a Rawling and the 27 with a Wretch.
+   - Within a wave, no gap between arrivals exceeds 9.35 s (fight 9). Between waves, none is under
+     18.62 s (fight 18). No gap falls between 10 and 15 s, and 14 s sits in the middle of the
+     hollow.
+   - On fight 27 the third source, our hits on the add, moved one arrival 7.1 s earlier and showed
+     no instance the other two missed. The two sources missed none of the adds we hit, and they
+     saw three instances that no one hit.
+   - **The Rawling waves at 14 s** arrive at about 40 s (up to 8 a pull), 134 s (4 to 8), 190 s
+     (5 or 6), 227 to 235 s (3 to 15) and, on fights 18 and 21 only, 260 to 266 s (3). The two
+     Wretches arrive 60 to 90 s apart, so each is a wave of its own.
+   - **The hand analysis's "second wave of 15" is wave 4 under this rule**, the second wave of Stage
+     Two: it holds up to 15 Rawlings, 15 on fight 18 and 14 on fights 12, 21 and 22. The §5.3
+     check against the hand count reads wave 4.
+   - The live run re-measures the hollow with all three sources.
+
+**Cost of part 3b, extrapolated.** The stream costs about one point per 10,000 rows. Scaled by pull
+time, 17 December holds about 1.85 million rows, or about 190 points. With one enemy-deaths request
+per pull and one actors request per report, re-provisioning a night costs about 220 points,
+against the 300 of §9.
+
+**Decisions taken with the owner, 2026-12-20, on these measurements.**
+
+- **The raw store compresses the damage-done stream, and only it.** That request's file is written
+  under gzip and read back through it: about 36 MB a night against about 700. Every other stream
+  stays plain JSON, and no file already on disk is rewritten.
+- **A player's damage follows Warcraft Logs' attribution of support.** A row with
+  `subtractsFromSupportedActor` counts for its source, the Augmentation Evoker, and is taken from
+  the actor its `supportID` names, a pet's share from the pet's owner. A target's damage leaves such
+  rows out, as the tables do. Each player then reads the share Warcraft Logs would show them.
+  Damage to a friendly target counts nowhere, since §5.4 reads damage to enemies only.
+- **An NPC that bears a boss's name is no add.** An actor typed NPC whose name equals the name of
+  an actor typed `Boss` in the same report is left out of the adds, as the boss is. The report and
+  not the pull, because the lab holds the report's actors once for all its pulls; the two differ
+  only where an add shares its name with another encounter's boss. On 17 December four such
+  actors act in every pull, measured offline from the report's actors and the lab's casts and
+  hits:
+  - two named Ula'tek, game id 268029, cast about fifty times each over 27 pulls;
+  - one named Gore Rattle, game id 267418, casts 694 times over 27 pulls;
+  - one named Ula'tek, game id 268956, hits us 52 times over 12 pulls.
+
+  They would otherwise show as adds never killed and alive at every loss. The rule names no boss,
+  so decision 5 holds. §5.4 follows it: the players' shares read only the add types the judge
+  found, so such an NPC is never an add type there, and in the raid's table it heads the rows with
+  the bosses, as a part of the boss. Its cost: an add named exactly after its boss, a clone for
+  instance, would be hidden. The live run lists, per boss, every actor the rule leaves out. A
+  per-boss filter file, which decision 5 allows, can come later for a boss where the rule hides a
+  real add.
+
+## 14. Outcome of part 3b
+
+Measured 2026-12-21, against the live API and the lab's database, by Task 14 of
+`2026-12-20-lab-across-nights-3b-plan.md`. The three nights were re-provisioned into a database
+rebuilt at schema version 5. Every figure below comes from a query over that database or from the
+page model, and none names a player.
+
+### 14.1 Every state, per night
+
+| Boss, night | Pulls | Add lives | `killed` | `alive` | `after_loss` | Types | Waves, at most |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ula'tek, 16/12 (`zNK6kt9XrGaMLpTc`) | 25 | 1369 | 339 | 808 | 222 | 12 | 4 |
+| Ula'tek, 17/12 (`jMB8vZQWh7N6PyD1`) | 27 | 1639 | 411 | 1011 | 217 | 12 | 5 |
+| The Coiled Altar, 07/12 (`XYPqZwa1ArTkt76d`) | 25 | 546 | 34 | 482 | 30 | 3 | 5 |
+
+Every state occurs on every night. The Coiled Altar's Manifestations of Dread and Axegrinders are
+never killed: we never hit them.
+
+- **The hand analysis's waves, found by their time.** On 17 December the first Stage Two wave of
+  Blightscale Rawlings arrives between 189.6 and 191.4 s and is wave 3 in each of the 12 pulls that
+  reach it. The second arrives between 227.0 and 234.9 s and is wave 4 in each of the 11. The third
+  sighting moved no number from §13. A fifth wave arrives on fights 18 (260.5 s) and 21 (266.3 s).
+- **The hand count, second Stage Two wave.** Arrivals, all and before the loss: 15 and 15 on fight
+  18, 14 and 14 on each of fights 12, 21 and 22, as §13 counted. Other pulls: fight 13, 11 and 11;
+  fight 7, 13 and 6; fight 25, 8 and 3; fights 4, 6, 9 and 27, 3, 9, 11 and 5, none before the
+  loss. Kills before the loss: 1 on fight 12, none elsewhere. Kills in all: 4 on fight 18, 1 on
+  each of fights 12 and 13, none elsewhere, within the hand analysis's 0 to 4 of 15. The
+  difference between the two kill counts is the cut at the loss.
+- **The page row of that wave, 17 December:** 14 per pull, from 3 to 15, over 7 pulls; 1 % killed
+  before the loss, 1 of 77; arrival 3:56, from 3:47 to 4:04; one life, 0:26. 16 December has no
+  wave 4 before a loss.
+- **The Blightscale Wretches**, 17 December: the two waves' median death times are 1:09 (22 deaths)
+  and 2:01 (19 deaths), against the hand analysis's 1:10 and 2:02. Those medians take every death,
+  the cut not applied.
+- **Which sighting gave each arrival.** 17 December: our hit 427, the add's cast 1087, its hit on us
+  82, two at one millisecond 43, all three 0. 16 December: 337, 932, 21, 79 and 0. 7 December:
+  the cast, 546 of 546. The Coiled Altar's adds cast as they appear: Manifestations of Dread and
+  Axegrinders are never hit by us, and the first hit on a Spiteful Soulcoiler comes 0.06 s or more
+  after its first cast. Recomputed from the stored streams, the stored arrival is the earliest
+  sighting for all 3554 lives.
+- **Lives that die before they arrive:** none, on any night. None dies at its arrival either.
+- **W's hollow, re-measured with all three sightings on 17 December.**
+  - Over §13's population, the Rawlings and the Wretches: no gap within a wave exceeds 10.76 s, and
+    none between waves is under 18.62 s. The 10.76 s is fight 6's wave 3: its third and fourth
+    Rawlings are first seen by our hits, at 192.46 s, and its fifth by its own cast, at 203.22 s.
+    The two sources §13 measured saw the third and fourth later, so the gap was shorter. W keeps
+    the fifth in its wave; 10 s would split it.
+  - Over every type: the smallest gap between waves is 14.91 s, a Blightscale Viper on fight 22.
+  - Four gaps fall between 10 and 15 s: that Rawling, and three Vipers, 10.12 s (fight 13), 10.26 s
+    (fight 20) and 14.91 s (fight 22). The Vipers arrive at any moment from 20 s to 273 s into a
+    pull, so their waves group arrivals that fall close together rather than a timed spawn.
+  - `WAVE_GAP_MS` stays at 14 s. Every W from 10.77 s up to 18.61 s finds the same Rawling and
+    Wretch waves, and 14 s sits inside that range.
+- **Deaths of adds never sighted.** 7 December: Zul'jan (257911), typed `Boss`, 18 deaths in 18
+  pulls. 17 December: Auto-Hammer (113831), typed NPC with `subType` Unknown, 1 death. 16 December:
+  none. A life begins at a sighting, so these deaths open none; Zul'jan is one of the encounter's
+  bosses. The enemy-death stream also holds deaths of actors typed `Pet`: 6, 5 and 3 on 16, 17 and
+  7 December.
+- **The actors the boss-name rule leaves out.**
+  - 16 and 17 December, Ula'tek: the four §13 named, on each night, left out by the encounter's own
+    boss names: two « Ula'tek » of game id 268029, casting about fifty times each, one of them also
+    hitting us about 240 times; one « Gore Rattle » of game id 267418, casting about 700 times; one
+    « Ula'tek » of game id 268956, hitting us about 50 times.
+  - 7 December, The Coiled Altar: « Zul'jan » of game id 270093 and « Hex Lord Malacrass » of game
+    id 270405, left out by that encounter's own `Boss` actors, 257911 and 259854. Neither casts, hits
+    us or is hit.
+  - No actor is left out by the boss of another encounter: each report holds one encounter in the
+    lab. We hit none of them, so none heads a raid table. The four on Ula'tek are §13's, kept out by
+    the rule the owner chose knowing them; the two on The Coiled Altar show in none of the three
+    sightings.
+- **Damage the damage views cannot see:** none, on any night. No hit targets an actor missing from
+  its pull's actors, and none targets an actor that is neither an NPC, nor a player, nor a
+  player's pet.
+- **The actors decision 13 might have taken wrongly.** No add life belongs to an actor carrying
+  `petOwner`. No NPC we hit before the loss is outside the add types, the `Boss` actors and the
+  boss-named NPCs, so no target reads « (boss) » for the positive-id rule alone.
+- **The floor.** Pulls under 10 s in a phase they entered: 7 December, 1 in Stage One and 2 in
+  Stage Two; 17 and 16 December, 1 each in Stage Two. Such a pull is left out of the raid's medians
+  and still counts in the players' shares, which sum the night. Every phase on each night has at
+  least 6 pulls at or above the floor.
+- **Shown types.** Weakened Doomscale, whose 7 lives all arrive after the loss, has no row, as
+  decision 18 says. Two types are named « Blightscale Spawn », 265644 and 268121, and the page
+  names both ids.
+- **The end-to-end test's boss check** held on the canonical wipe, `cW38jmwdnZfbHVL4` fight 30:
+  the stream equals the scoped table on every `Boss` NPC that pull hit.
+
+### 14.2 Disk, load time and page size
+
+- **Disk.** The gzipped damage-done files hold 30.69 MB for 16 December, 33.11 MB for 17 December
+  and 19.18 MB for 7 December, against §13's 36 MB a night. `lab.duckdb` is 122171392 bytes after
+  the three provisions. One `lab load` of 17 December grows it to 178270208, and a second leaves it
+  at 176959488: DuckDB keeps the freed blocks and reuses them.
+- **Load time.** `lab load jMB8vZQWh7N6PyD1`, 27 pulls, offline: 50.2 s and 48.7 s, against
+  decision 31's estimate of about 2.5 minutes. The process's peak working set was 573 MB. No cache
+  is needed.
+- **Page size.** Ula'tek's page, two nights and 3008 add lives: 1327177 bytes, about 441 bytes an
+  add, page included, against decision 19's 392. The Coiled Altar's page, one night and 546 add
+  lives: 352160 bytes.
+
+### 14.3 What looking at the pages found
+
+The pages were read at 1280 and 375 px, light and dark.
+- The waves tables read night beside night.
+- A wave cell's tooltip shows on hover and on keyboard focus.
+- The lane charts open. Ula'tek's 3001 bars in 572 lanes and The Coiled Altar's 546 in 75 cover
+  none of one another.
+- A surviving add's bar says the log saw it until the pull's end, and an add arriving after the
+  loss says so.
+- Every wide table scrolls inside its card, and no page is wider than 375 px.
+- The Coiled Altar's page reads as one night.
+- The 64 px lane label wraps onto two lines at 375 px and is never clipped.
+
+Two defects were fixed, test first:
+
+- **A shared name decided phase by phase** (`627fe92`). Plan decision 22 follows a name borne by
+  two game ids on the page with the id. The raid's tables decided it within each phase, so the two
+  Blightscale Spawns, 265644 in Stage One and 268121 in Stage Two, read bare there, while the adds
+  section and the share tables named both ids. The tables now decide it over every phase together.
+- **A loss under the next pull** (`f628145`). Below 600 px the end text of a lane row, « perdu à
+  2:02 », wraps under its lane, and it fell below the line that closes the pull, so it read as the
+  next pull's loss. The line now closes the whole row.
+
+A fresh tab served a copy of The Coiled Altar's page from before part 3b, from the browser's
+cache. A query string on the address bypassed it.
+
+### 14.4 Where the page departs from this design
+
+- **A lane bar's tooltip answers the bar under the pointer**, not the nearest mark of §6's hover
+  kind 1, and a bar takes no keyboard focus: hundreds of tab stops would make the page unusable from
+  the keyboard. The waves table gives the keyboard the medians (plan decision 19).
+- **« Vie des tués »**: the waves table's life is the median over the adds killed before the loss,
+  since a survivor's life ends where the log stops seeing it (plan decision 17).
+- **A type shows only once one of its adds arrived before a loss**, and a wave only once one of its
+  adds did. Adds arriving after the loss are counted in the type's heading and drawn on the lane
+  chart (plan decision 18).
+- **The raid's tables list the parts of the boss first**, every target that is no add type, and
+  write « (boss) » after them (plan decision 20, after §13's decision on boss-named NPCs).
+- **The 10 s floor and every median are applied in the model**, not in a view as §7 lists them
+  (plan decision 15).
+- **A phase with no hit, and a page with no phase**: the first keeps its heading with a note, the
+  second builds no table of shares (plan decision 30).
+- **W's hollow is no longer empty** with all three sightings: §14.1.
+
+### 14.5 Spend
+
+- **Re-provisioning the three nights: 622.85 points**, against §13's about 220 a night: 214.60 for
+  16 December, 230.35 for 17 December and 177.90 for 7 December. The breakdown is in
+  `.claude/skills/wcl-api/SKILL.md`, "Rate limit".
+- **The two end-to-end tests: 126.03 points**, read from the hour's spend just before and after,
+  against the seventy each the file's ABOUTME stated. Both passed.

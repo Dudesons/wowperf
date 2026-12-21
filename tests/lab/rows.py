@@ -92,3 +92,43 @@ def reach(
         "phase_id": phase_id, "phase_name": None if phase_id is None else PHASES.get(phase_id),
         "since_phase_ms": None if phase_id is None else reach_ms, **changes,
     }
+
+
+def actor(
+    fight_id: int, actor_id: int, name: str, actor_type: str = "NPC", **changes: Any
+) -> Row:
+    """An actor of the report, as each pull carries it. Its game id is `900_000 + actor_id`
+    unless `changes` says: the fixture's own, which no NPC of the game is claimed to have."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
+        "game_id": 900_000 + actor_id, "name": name, "actor_type": actor_type,
+        "sub_type": "NPC" if actor_type == "NPC" else actor_type, "pet_owner": None,
+        **changes,
+    }
+
+
+def dealt(
+    fight_id: int, seq: int, at_ms: int, source: int, target: int, amount: int,
+    **changes: Any,
+) -> Row:
+    """A hit we dealt, `at_ms` into the pull, on the first copy of its target."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "seq": seq,
+        "ts": fight_id * PULL_MS + at_ms, "source_id": source, "source_instance": 0,
+        "target_id": target, "target_instance": 0, "ability_id": 900, "amount": amount,
+        "absorbed": None, "overkill": None, "mitigated": None, "unmitigated_amount": None,
+        "hit_type": 1, "tick": None, "is_aoe": False, "support_id": None, "subtracts": None,
+        **changes,
+    }
+
+
+def life(
+    fight_id: int, actor_id: int, instance: int, arrival_ms: int, death_ms: int | None,
+    wave: int = 1, state_at_loss: str = "alive", **changes: Any,
+) -> Row:
+    """One add's life, its times from the pull's start as the loader stores them."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
+        "game_id": 900_000 + actor_id, "instance": instance, "arrival_ms": arrival_ms,
+        "death_ms": death_ms, "wave": wave, "state_at_loss": state_at_loss, **changes,
+    }

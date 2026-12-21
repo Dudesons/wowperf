@@ -163,6 +163,22 @@ def test_a_database_of_schema_version_3_is_refused_and_says_how_to_rebuild_it(
     assert "wowperf lab load" in str(refused.value)
 
 
+def test_a_database_of_schema_version_4_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    """Version 4 stored no actor, no hit we dealt, no enemy death and no add. It is rebuilt
+    from the raw store, offline, never migrated."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 4")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 4") as refused:
+        connect(database)
+
+    assert "wowperf lab load" in str(refused.value)
+
+
 def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:
     """The commands catch `StoreError`; an outdated database must reach them as one."""
     assert issubclass(SchemaOutdated, StoreError)
@@ -571,3 +587,71 @@ def test_a_second_process_cannot_open_the_database_while_a_writer_holds_it(
 
     assert refused.returncode == 3
     assert allowed.returncode == 0
+
+
+def test_our_hits_keep_their_target_s_copy_and_the_support_they_carry(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT seq, ts, source_id, source_instance, target_id, target_instance, ability_id, "
+        "amount, absorbed, overkill, mitigated, unmitigated_amount, hit_type, tick, is_aoe, "
+        "support_id, subtracts FROM damage_done ORDER BY seq",
+    )
+
+    # Fight 22 starts at 1 000; the fixture places its hits from there.
+    assert rows == [
+        (0, 3_500, 11, 0, 701, 2, 900, 1_000, 200, None, None, None, 1, None, False, None,
+         None),
+        (1, 2_800, 13, 1, 701, 0, 901, 400, None, None, None, None, 1, None, False, None,
+         None),
+        (2, 3_000, 12, 0, 702, 0, 902, 5_000, None, 0, 1_000, 6_000, 2, True, True, None,
+         None),
+        (3, 3_050, 11, 0, 702, 0, 900, 2_000, None, None, None, None, 1, None, False, None,
+         None),
+        (4, 3_100, 12, 0, 702, 0, 903, 300, None, None, None, None, 1, None, False, 11, True),
+        (5, 3_200, 11, 0, 12, 0, 900, 50, None, None, None, None, 1, None, False, None, None),
+        (6, 251_000, 11, 0, 701, 3, 900, 700, None, None, None, None, 1, None, False, None,
+         None),
+    ]
+
+
+def test_an_enemy_death_keeps_which_copy_died_and_who_killed_it(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT fight_id, ts, source_id, target_id, target_instance, killer_id, "
+        "killing_ability_id, ability_id FROM enemy_deaths",
+    )
+
+    assert rows == [(22, 3_800, -1, 701, 2, 11, 900, 0)]
+
+
+def test_the_report_s_actors_are_kept_typed_with_each_pet_s_owner(tmp_path: Path) -> None:
+    rows = loaded_rows(
+        tmp_path,
+        "SELECT actor_id, game_id, name, actor_type, sub_type, pet_owner FROM actors "
+        "ORDER BY actor_id",
+    )
+
+    assert rows == [
+        (-1, 0, "Environment", "NPC", "NPC", None),
+        (11, None, "Emberkin", "Player", "Mage", None),
+        (12, None, "Stonewake", "Player", "Warrior", None),
+        (13, 900_013, "Imp", "Pet", "Pet", 11),
+        (701, 900_001, "Blightscale Rawling", "NPC", "NPC", None),
+        (702, 257_758, "Ula'tek", "NPC", "Boss", None),
+    ]
+
+
+def test_each_pull_carries_the_report_s_actors(tmp_path: Path) -> None:
+    """Copied onto every pull, so that a pull's rows are deleted and replaced together."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        load_report(con, store, "ours", CODE)
+        counts = con.execute(
+            "SELECT fight_id, count(*) FROM actors GROUP BY fight_id ORDER BY fight_id"
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert counts == [(22, 6), (30, 6)]

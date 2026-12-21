@@ -6,7 +6,20 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import CODE, death, fight, player, put, reach, state, window
+from tests.lab.rows import (
+    CODE,
+    actor,
+    dealt,
+    death,
+    fight,
+    life,
+    player,
+    put,
+    reach,
+    state,
+    window,
+)
+from wowperf.lab.adds import AddState
 from wowperf.lab.boss import BossChoice, LeftOut, choose_difficulty, left_out_of, read_boss
 from wowperf.lab.falls import LabKind
 from wowperf.lab.reach import Outcome
@@ -134,3 +147,45 @@ def test_the_pulls_at_another_difficulty_are_left_out_by_report(con: Connection)
     assert left_out_of(con, BossChoice(3492, "Ula'tek", 5)) == (
         LeftOut(CODE, (1, 6)), LeftOut(OTHER, (7,)),
     )
+
+
+def test_the_adds_and_the_damage_are_read_over_every_report_of_ours_at_one_difficulty(
+    con: Connection,
+) -> None:
+    two_reports(con)
+    put(con, "fights", fight(5, encounter_id=3421, boss_name="Twin Fangs"))
+    put(
+        con, "pull_reach",
+        reach(1, "lost", 100_000), reach(2, "reset", 240_000),
+        reach(3, "lost", 63_000, report_code=OTHER), reach(4, "lost", 50_000),
+        reach(5, "lost", 70_000),
+    )
+    for fight_id, code, name in (
+        (1, CODE, "Emberkin"), (2, CODE, "Emberkin"), (3, OTHER, "Emberkin"),
+        (4, CODE, "Кириллица"), (5, CODE, "Emberkin"),
+    ):
+        put(
+            con, "actors",
+            actor(fight_id, 701, "Blightscale Rawling", report_code=code),
+            actor(fight_id, 11, name, "Player", report_code=code),
+        )
+        put(con, "players", player(fight_id, 11, name, report_code=code))
+        put(con, "add_lives", life(fight_id, 701, 0, 40_000, None, report_code=code))
+        put(con, "damage_done", dealt(fight_id, 0, 45_000, 11, 701, 1_000, report_code=code))
+
+    rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
+
+    # Fight 1 is Heroic, fight 4 another guild's and fight 5 another boss's: none is read.
+    assert sorted((a.report_code, a.fight_id, a.name, a.state_at_loss) for a in rows.adds) == [
+        (CODE, 2, "Blightscale Rawling", AddState.ALIVE),
+        (OTHER, 3, "Blightscale Rawling", AddState.ALIVE),
+    ]
+    assert sorted(
+        (t.report_code, t.fight_id, t.phase_id, t.spent_ms) for t in rows.phase_time
+    ) == [(CODE, 2, None, 240_000), (OTHER, 3, None, 63_000)]
+    assert sorted((t.report_code, t.fight_id, t.game_id, t.damage) for t in rows.targets) == [
+        (CODE, 2, 900_701, 1_000), (OTHER, 3, 900_701, 1_000),
+    ]
+    assert sorted((d.report_code, d.name, d.damage) for d in rows.player_damage) == [
+        (CODE, "Emberkin", 1_000), (OTHER, "Emberkin", 1_000),
+    ]

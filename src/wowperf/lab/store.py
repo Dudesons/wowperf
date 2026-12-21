@@ -12,9 +12,11 @@ import duckdb
 from wowperf.adapters.wcl.ingest import IngestError, build_player_auras
 from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
+    DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
+    ENEMY_DEATHS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
     RESURRECTS_QUERY,
@@ -234,6 +236,61 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("phase_name", "VARCHAR"),
         ("since_phase_ms", "BIGINT"),
     ),
+    # The report's actors, copied onto each of its pulls so that a pull's rows are deleted
+    # and replaced together. `actor_type` is the log's `type`: Player, Pet or NPC; an NPC's
+    # `sub_type` reads Boss, NPC or Unknown; a pet names its owner.
+    "actors": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("game_id", "BIGINT"),
+        ("name", "VARCHAR"),
+        ("actor_type", "VARCHAR"),
+        ("sub_type", "VARCHAR"),
+        ("pet_owner", "INTEGER"),
+    ),
+    # Every hit our side dealt. A row whose `subtracts` is true is a second attribution of
+    # damage another row already counts: its source is the supporting player, `support_id`
+    # the actor supported (wcl-api skill, "What the damage-done stream sums to").
+    "damage_done": (
+        *EVENT_KEY,
+        ("source_id", "INTEGER"),
+        ("source_instance", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("target_instance", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("amount", "BIGINT"),
+        ("absorbed", "BIGINT"),
+        ("overkill", "BIGINT"),
+        ("mitigated", "BIGINT"),
+        ("unmitigated_amount", "BIGINT"),
+        ("hit_type", "INTEGER"),
+        ("tick", "BOOLEAN"),
+        ("is_aoe", "BOOLEAN"),
+        ("support_id", "INTEGER"),
+        ("subtracts", "BOOLEAN"),
+    ),
+    "enemy_deaths": (
+        *EVENT_KEY,
+        ("source_id", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("target_instance", "INTEGER"),
+        ("killer_id", "INTEGER"),
+        ("killing_ability_id", "BIGINT"),
+        ("ability_id", "BIGINT"),
+    ),
+    # Each add's life in its pull (`lab/adds.py`), in ms from the pull's start as `reach_ms`
+    # is: first seen, dead (NULL where the log shows no death), its wave among the arrivals
+    # of its type, and where it stood at the pull's loss, or its end on a kill or a reset.
+    "add_lives": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("game_id", "BIGINT"),
+        ("instance", "INTEGER"),
+        ("arrival_ms", "BIGINT"),
+        ("death_ms", "BIGINT"),
+        ("wave", "INTEGER"),
+        ("state_at_loss", "VARCHAR"),
+    ),
 }
 
 PULL_TABLES = tuple(table for table in TABLES if table != "abilities")
@@ -254,12 +311,13 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 """Raised whenever a table changes shape. A database of another version is refused,
 not migrated: the raw store keeps every response, so rebuilding it spends nothing.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
-windows and how far it got."""
+windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
+enemies' deaths and each add's life."""
 
 
 class StoreError(Exception):
@@ -367,6 +425,48 @@ def _healing_row(event: Row) -> Row:
     }
 
 
+def _damage_done_row(event: Row) -> Row:
+    return {
+        "source_id": event.get("sourceID"),
+        "source_instance": event.get("sourceInstance") or 0,
+        "target_id": event.get("targetID"),
+        "target_instance": event.get("targetInstance") or 0,
+        "ability_id": event.get("abilityGameID"),
+        "amount": event.get("amount"),
+        "absorbed": event.get("absorbed"),
+        "overkill": event.get("overkill"),
+        "mitigated": event.get("mitigated"),
+        "unmitigated_amount": event.get("unmitigatedAmount"),
+        "hit_type": event.get("hitType"),
+        "tick": event.get("tick"),
+        "is_aoe": event.get("isAoE"),
+        "support_id": event.get("supportID"),
+        "subtracts": event.get("subtractsFromSupportedActor"),
+    }
+
+
+def _enemy_death_row(event: Row) -> Row:
+    return {
+        "source_id": event.get("sourceID"),
+        "target_id": event.get("targetID"),
+        "target_instance": event.get("targetInstance") or 0,
+        "killer_id": event.get("killerID"),
+        "killing_ability_id": event.get("killingAbilityGameID"),
+        "ability_id": event.get("abilityGameID"),
+    }
+
+
+def _actor_row(actor: Row) -> Row:
+    return {
+        "actor_id": actor.get("id"),
+        "game_id": actor.get("gameID"),
+        "name": actor.get("name"),
+        "actor_type": actor.get("type"),
+        "sub_type": actor.get("subType"),
+        "pet_owner": actor.get("petOwner"),
+    }
+
+
 # Which query's events fill which table. Healing is asked for only around deaths,
 # so a pull without deaths reads none and is still whole.
 EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
@@ -377,6 +477,8 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
     ("interrupts", INTERRUPTS_QUERY, _interrupt_row),
     ("resurrections", RESURRECTS_QUERY, _resurrection_row),
     ("healing", HEALING_QUERY, _healing_row),
+    ("damage_done", DAMAGE_DONE_QUERY, _damage_done_row),
+    ("enemy_deaths", ENEMY_DEATHS_QUERY, _enemy_death_row),
 )
 
 
@@ -540,6 +642,7 @@ def _pull_rows(
         for aura in build_player_auras(aura_table, actor_id).on_self
         for band in aura.bands
     ]
+    rows["actors"] = [{**key, **_actor_row(actor)} for actor in pull.actors]
     rows.update(judge_pull(pull, catalogue, key))
     return rows
 

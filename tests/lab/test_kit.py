@@ -8,8 +8,8 @@ import pytest
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
 from tests.lab.page_rules import MEASURING, assert_self_contained
-from tests.lab.test_boss_model import two_nights
-from wowperf.lab.boss_model import Night, PhaseTag, Tone, build_boss_page
+from tests.lab.test_boss_model import LIVES, two_nights
+from wowperf.lab.boss_model import Night, PhaseTag, TargetLine, Tone, build_boss_page
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.pages.render import PAGES_DIR, environment
@@ -268,3 +268,61 @@ def test_on_a_narrow_screen_only_the_empty_right_hand_cells_are_hidden() -> None
     assert ".wl>.r{display:none}" not in narrow
     assert ".wl>.r:empty{display:none}" in narrow
     assert ".wl>.r:not(:empty){grid-column:2;white-space:normal}" in narrow
+
+
+def test_on_a_narrow_screen_a_lane_s_loss_text_sits_above_the_line_closing_its_own_pull() -> None:
+    narrow = narrow_rules()
+
+    assert ".wl.lane .ln{border-bottom:0}" in narrow
+    assert ".wl.lane{border-bottom:1px solid var(--line);padding-bottom:2px}" in narrow
+
+
+@pytest.mark.parametrize(
+    ("name", "shared", "label"),
+    [
+        ("Blightscale Rawling", False, "Blightscale Rawling"),
+        ("Ula'tek", True, "Ula&#39;tek (900801)"),
+        (None, False, "PNJ sans nom"),
+    ],
+)
+def test_an_enemy_type_is_named_with_its_game_id_where_another_type_bears_the_name(
+    name: str | None, shared: bool, label: str
+) -> None:
+    kind = TargetLine(game_id=900_801, name=name, part_of_boss=False, shares_name=shared, cells=())
+
+    assert rendered("{{ kit.add_label(k) }}", k=kind) == label
+
+
+def test_a_spread_in_a_sentence_is_its_value_or_its_median_and_range() -> None:
+    one = Spread(median="0:11", low="0:11", high="0:11", count=1)
+    many = Spread(median="2,5", low="2", high="3", count=2)
+
+    assert rendered("{{ kit.spread_text(s) }}", s=one) == "0:11"
+    assert rendered("{{ kit.spread_text(s) }}", s=many) == "médiane 2,5, de 2 à 3"
+
+
+def test_the_lane_chart_draws_a_lane_per_pull_a_bar_per_add_and_each_loss() -> None:
+    lanes = build_boss_page(two_nights(adds=LIVES)).adds.types[0].lanes
+    html = rendered("{{ kit.lane_chart(l) }}", l=lanes)
+
+    assert html.count('<div class="wl lane">') == 5
+    assert html.count('<span class="ab ') == 8
+    assert (
+        '<span class="ab nt-previous" style="left:13.33%;width:4.0%;top:0px" '
+        'data-tip="tip-a0-n0-p1-0"></span>'
+    ) in html
+    assert '<span class="ln" style="height:12px"><span class="lx" style="left:40.0%">' in html
+    assert html.count('class="lx"') == 3
+    assert "<span>16/12 · pull 1</span>" in html
+    assert '<span class="r">perdu à 2:00</span>' in html
+    # A bar is the hover target under the pointer and takes no tab stop: its figures
+    # reach the pointer alone, as the crosshair's per-second shares do.
+    assert "tabindex" not in html
+
+
+def test_a_lane_s_bars_sit_on_it_in_their_night_s_colour_and_its_loss_is_a_solid_line() -> None:
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+
+    assert ".ln{position:relative;display:block;border-bottom:1px solid var(--line)}" in theme
+    assert ".ab{position:absolute;height:4px;min-width:2px;background:var(--c)}" in theme
+    assert ".lx{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink)}" in theme

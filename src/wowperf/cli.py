@@ -2812,8 +2812,8 @@ def lab_provision(
     """Fetch one of our reports into the lab's raw store, then load it into the database.
 
     A pull already on disk costs nothing to fetch again: only the report's fight
-    list and ability names are read afresh, so a pull logged since the last run
-    is found.
+    list, ability names and actors are read afresh, so a pull logged since the
+    last run is found.
     """
     # See the matching comment on `fetch`: Windows gives the process a
     # locale-dependent stdout encoding that cannot hold non-ASCII names.

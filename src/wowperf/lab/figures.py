@@ -66,6 +66,18 @@ def rate_text(count: int, pulls: int) -> str:
     return f"{count / pulls:.2f}".replace(".", ",")
 
 
+def per_second_text(value: float) -> str:
+    """Damage per second, short, with the French decimal comma: "1,23 M", "45,3 k", "850".
+
+    The unit is chosen from the figure as it would be shown, so that 999.6 reads "1,0 k"
+    and 999 999 reads "1,00 M", never "1000" or "1000,0 k"."""
+    if round(value / 1_000, 1) >= 1_000:
+        return f"{value / 1_000_000:.2f} M".replace(".", ",")
+    if round(value) >= 1_000:
+        return f"{value / 1_000:.1f} k".replace(".", ",")
+    return f"{value:.0f}"
+
+
 def share(part: int | None, whole: int | None) -> int | None:
     """`part` as a whole percentage of `whole`, or None when either is missing."""
     if part is None or not whole:

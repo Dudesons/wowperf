@@ -15,7 +15,7 @@
 <div>
 <p class="sub">{{ kit.difficulty(page.difficulty) }} · {{ page.nights|length }} soirée{{ "s" if page.nights|length > 1 else "" }}</p>
 <h1>{{ page.boss }}</h1>
-<p class="lede">Nos soirées sur ce boss, côte à côte : où les pulls sont perdus et dans quelle phase, ce qui tue avant la perte, et chaque joueur.</p>
+<p class="lede">Nos soirées sur ce boss, côte à côte : où les pulls sont perdus et dans quelle phase, ce qui tue avant la perte, les adds, les dégâts par cible et par phase, et chaque joueur.</p>
 </div>
 <div class="figs">
 {{ kit.figure(page.nights|length, "soirées" if page.nights|length > 1 else "soirée", "measured") }}
@@ -139,6 +139,84 @@
 </div>
 </div>
 </section>
+<section class="band alt" id="adds">
+<div class="wrap">
+<h2>Les adds</h2>
+<p class="note">Chaque PNJ que le journal ne marque pas comme boss, par type et par vague, compté jusqu'à la perte de son pull ; sur un kill et sur un reset, jusqu'à sa fin. Une vague s'ouvre après plus de {{ page.adds.wave_gap }} secondes sans arrivée de son type.</p>
+{% for kind in page.adds.types %}
+<div class="card scroll" id="add-{{ loop.index0 }}">
+<h3>{{ kit.add_label(kind) }} · {{ kind.arrived }} arrivé{{ "s" if kind.arrived > 1 else "" }} avant la perte sur toutes les soirées {{ kit.badge("derived") }}{% if kind.after_loss %} <small class="note">et {{ kind.after_loss }} après elle, hors du tableau</small>{% endif %}</h3>
+<table>
+<thead>
+<tr><th rowspan="2">Vague</th>{% for night in page.nights %}<th colspan="4">{{ kit.night_label(night) }}</th>{% endfor %}</tr>
+<tr>{% for night in page.nights %}<th class="num">Par pull {{ kit.badge("derived") }}</th><th class="num">Tués avant la perte {{ kit.badge("derived") }}</th><th class="num">Arrivée {{ kit.badge("derived") }}</th><th class="num">Vie des tués {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% for line in kind.waves %}
+<tr><td>{{ line.wave }}</td>{% for cell in line.cells %}{% if cell.tip_id %}<td class="num" tabindex="0" data-tip="{{ cell.tip_id }}">{{ cell.per_pull.median }}</td><td class="num" data-tip="{{ cell.tip_id }}">{{ cell.killed }} %</td><td class="num" data-tip="{{ cell.tip_id }}">{{ cell.arrival.median }}</td><td class="num" data-tip="{{ cell.tip_id }}">{{ cell.life.median if cell.life else "—" }}</td>{% else %}<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+<details><summary>Chaque add, pull par pull {{ kit.badge("derived") }}</summary>
+<p class="note">Une ligne par pull, une barre par add, de son arrivée à sa mort, ou à la fin du pull quand le journal ne le voit pas mourir ; le trait plein marque la perte. Le détail d'une barre se lit au pointeur.</p>
+{{ kit.lane_chart(kind.lanes) }}
+{{ time_axis() }}
+</details>
+</div>
+{% else %}
+<p class="note">Aucun add arrivé avant la perte.</p>
+{% endfor %}
+</div>
+</section>
+<section class="band" id="degats">
+<div class="wrap">
+<h2>Dégâts par cible et par phase</h2>
+<p class="note">Nos dégâts jusqu'à la perte de chaque pull ; sur un kill et sur un reset, jusqu'à sa fin. Une phase compte pour un pull qui y a passé au moins {{ page.damage.floor }} secondes avant sa perte.</p>
+{% for table in page.damage.raid %}
+<div class="card scroll">
+<h3>Le raid en {{ kit.phase_label(table.phase) }} : dégâts par seconde passée dans la phase</h3>
+{% if table.targets %}
+<table>
+<thead><tr><th>Cible</th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for target in table.targets %}
+<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucun coup porté à un PNJ dans cette phase.</p>
+{% endif %}
+</div>
+{% else %}
+<p class="note">Aucune phase où un pull a passé {{ page.damage.floor }} secondes.</p>
+{% endfor %}
+<div class="card scroll" id="parts">
+<h3>Part de chaque joueur sur chaque type d'add {{ kit.badge("derived") }}</h3>
+<p class="note">Pour chaque phase et chaque soirée : les dégâts du joueur sur ce type, rapportés à tous ses dégâts sur des PNJ, en sommes de la soirée. « — » : aucun dégât sur un PNJ dans cette phase cette soirée-là.</p>
+{% for kind in page.damage.shares %}
+<details><summary>{{ kit.add_label(kind) }} {{ kit.badge("derived") }}</summary>
+<table>
+<thead>
+<tr><th rowspan="2">Joueur</th>{% for phase in page.damage.phases %}<th colspan="{{ page.nights|length }}">{{ kit.phase_label(phase) }}</th>{% endfor %}</tr>
+<tr>{% for phase in page.damage.phases %}{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }} {{ kit.badge("derived") }}</th>{% endfor %}{% endfor %}</tr>
+</thead>
+<tbody>
+{% for group in kind.groups %}
+<tr class="rg"><th colspan="{{ 1 + page.damage.phases|length * page.nights|length }}">{{ kit.role_label(group.role) }}</th></tr>
+{% for player in group.players %}
+<tr><td>{{ player.name }}{% if player.shares_name %} <small class="note">({{ player.server or "serveur inconnu" }})</small>{% endif %}</td>{% for cell in player.cells %}<td class="num">{{ "—" if cell is none else cell ~ " %" }}</td>{% endfor %}</tr>
+{% endfor %}
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% else %}
+<p class="note">Aucun dégât sur un add.</p>
+{% endfor %}
+</div>
+</div>
+</section>
 <section class="band alt" id="methode">
 <div class="wrap">
 <h2>Méthode et limites</h2>
@@ -151,7 +229,10 @@
 <li><b>Ce qui tue.</b> Les morts comptées de chaque soirée par capacité, une capacité étant reconnue par son identifiant d'un rapport à l'autre. Sa ligne apparaît dès qu'elle fait {{ page.killing.killer_percent }} % des morts comptées d'une soirée.</li>
 <li><b>Joueurs.</b> Morts par pull : les morts comptées sur les pulls joués. Première mort : la première mort du pull, quand elle compte. Défensif prêt : un défensif du joueur prêt et non pressé à sa mort, en supposant les temps de recharge de la liste du projet.</li>
 <li><b>Chiffres.</b> Un moment, ou un compte d'un pull : une médiane et sa plage. Pour comparer des soirées de tailles différentes : une part, ou un taux par pull, le total divisé par les pulls joués. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas.</li>
-<li><b>Ce qui n'est pas ici.</b> Les adds, et les dégâts par cible et par phase, viendront avec la partie suivante.</li>
+<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss. Un PNJ qui porte le nom d'un boss de la soirée n'est pas un add non plus. Un add arrive au premier signe qu'en donne le journal : un coup qu'on lui porte, un sort qu'il lance, un coup qu'il nous porte ; il meurt à sa mort dans le journal. Un add qui ne fait ni ne subit rien n'apparaît pas, et un add que le journal ne montre qu'à sa mort n'est pas compté. Tué avant la perte : mort au plus tard à la perte de son pull, ou à sa fin sur un kill et sur un reset.</li>
+<li><b>Vagues.</b> Les arrivées d'un type dans un pull, dans l'ordre : une arrivée plus de {{ page.adds.wave_gap }} secondes après la précédente ouvre la vague suivante. La vague 2 d'un pull se lit à côté de la vague 2 des autres. Par pull : sur les pulls où la vague est arrivée avant la perte. Vie : sur les adds tués avant la perte.</li>
+<li><b>Dégâts.</b> Ceux d'une cible : ce qu'elle a encaissé, boucliers compris, le surplus du coup fatal compris, l'aide d'un joueur à un autre n'étant comptée qu'une fois. Ceux d'un joueur : les siens et ceux de ses familiers, plus l'aide qu'il apporte, moins celle qu'il reçoit, comme Warcraft Logs les attribue. Les dégâts sur un allié ne comptent nulle part. Par seconde : sur le temps passé dans la phase jusqu'à la perte, en médiane sur les pulls qui y ont passé au moins {{ page.damage.floor }} secondes ; un pull qui n'a pas touché la cible compte pour zéro.</li>
+<li><b>Ce qui n'est pas ici.</b> Les autres guildes, et où chacun se tenait.</li>
 </ul>
 </div>
 </section>
@@ -186,6 +267,29 @@
 {% for night in player.nights %}
 {% if night.tip_id %}
 {% call kit.tip(night.tip_id) %}<b>{{ player.name }}{% if player.shares_name %} ({{ player.server or "serveur inconnu" }}){% endif %}</b> · {{ page.nights[loop.index0].label }}{% for line in night.lines %}<br>Pull {{ line.rank }} · combat {{ line.fight_id }}, {{ line.clock }} : {{ kit.ability_label(line.ability, line.kind) }} ({{ kit.kind_label(line.kind) }}){% if line.first %}, première mort{% endif %}{% if line.ready %}, défensif prêt{% endif %}{% endfor %}{% endcall %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% for kind in page.adds.types %}
+{% for line in kind.waves %}
+{% for cell in line.cells %}
+{% if cell.tip_id %}
+{% call kit.tip(cell.tip_id) %}<b>{{ kit.add_label(kind) }} · vague {{ line.wave }}</b> · {{ page.nights[loop.index0].label }}<br>Arrivée sur {{ cell.pulls }} pull{{ "s" if cell.pulls > 1 else "" }} sur {{ cell.night_pulls }} ; par pull : {{ kit.spread_text(cell.per_pull) }}<br>{{ cell.arrived }} arrivé{{ "s" if cell.arrived > 1 else "" }} avant la perte, dont {{ cell.killed }} % tué{{ "s" if cell.arrived > 1 else "" }} avant elle<br>Arrivée : {{ kit.spread_text(cell.arrival) }}{% if cell.life %}<br>Vie des tués : {{ kit.spread_text(cell.life) }}{% endif %}{% endcall %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% for lane in kind.lanes %}
+{% for bar in lane.bars %}
+{% call kit.tip(bar.tip_id) %}<b>{{ kit.add_label(kind) }} · vague {{ bar.wave }}</b><br>{{ lane.pull.night.label }} · pull {{ lane.pull.rank }} · combat {{ lane.pull.fight_id }}<br>Arrivée à {{ bar.arrival }}, {% if bar.died %}mort à {{ bar.end }} ; vie {{ bar.life }}{% else %}aucune mort au journal jusqu'à la fin du pull, {{ bar.end }} ; vue {{ bar.life }} jusqu'à la fin{% endif %}{% if bar.after_loss %}<br>Arrivé après la perte{% endif %}{% endcall %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% for table in page.damage.raid %}
+{% for target in table.targets %}
+{% for cell in target.cells %}
+{% if cell.tip_id %}
+{% call kit.tip(cell.tip_id) %}<b>{{ kit.add_label(target) }}</b> · {{ kit.phase_label(table.phase) }} · {{ page.nights[loop.index0].label }}<br>{{ kit.spread_text(cell.rate) }} par seconde, sur {{ cell.rate.count }} pull{{ "s" if cell.rate.count > 1 else "" }} d'au moins {{ page.damage.floor }} secondes dans la phase{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}

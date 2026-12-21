@@ -261,6 +261,31 @@ query EnemyDeaths($code: String!, $fightId: Int!, $startTime: Float!, $endTime: 
 }
 """
 
+# Every hit our side dealt in a window, as events: the raid lab reads each add's first hit,
+# and the damage by target and phase, from it. A target's damage is `amount` plus `absorbed`
+# over the rows without `subtractsFromSupportedActor`. `.claude/skills/wcl-api/SKILL.md`,
+# "What the damage-done stream sums to, and where the tables fall short", records the
+# measurement.
+DAMAGE_DONE_QUERY = """
+query DamageDone($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: DamageDone
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 DAMAGE_TAKEN_QUERY = """
 query DamageTaken($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
   reportData {

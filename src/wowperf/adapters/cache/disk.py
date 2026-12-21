@@ -16,19 +16,24 @@ def cache_key(query: str, variables: dict[str, Any]) -> str:
     return hashlib.sha256(f"{query}\n{canonical}".encode()).hexdigest()
 
 
-def write_atomically(path: Path, text: str) -> None:
+def write_atomically(path: Path, content: str | bytes) -> None:
     """Write through a temporary neighbour and rename it into place.
 
     What is written may be read for a day or forever, as a cache entry or as
     a raid lab stream, so a file truncated by a process dying mid-write would
     poison every later read of it for that whole span. os.replace is atomic
     on POSIX and on Windows, and the temporary file shares the directory so
-    the rename stays within one filesystem.
+    the rename stays within one filesystem. Text is written as UTF-8, and
+    bytes as they are.
     """
     handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
+        if isinstance(content, bytes):
+            with os.fdopen(handle, "wb") as binary:
+                binary.write(content)
+        else:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                stream.write(content)
         os.replace(temporary, path)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)

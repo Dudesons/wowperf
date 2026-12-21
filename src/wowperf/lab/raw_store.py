@@ -1,7 +1,9 @@
-# ABOUTME: The raid lab's raw store: every API response it fetched, one JSON file per stream.
+# ABOUTME: The raid lab's raw store: every API response it fetched, one file per stream.
 # ABOUTME: Replays those responses to the core's assembly, and fetches only what is not on disk.
 
+import gzip
 import json
+import zlib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -9,7 +11,7 @@ from typing import Any, Literal, NamedTuple, cast
 
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import operation_name
+from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 
 Side = Literal["ours", "others"]
 
@@ -46,6 +48,18 @@ def _operation(query: str) -> str:
     return name
 
 
+COMPRESSED = frozenset({_operation(DAMAGE_DONE_QUERY)})
+"""The streams kept under gzip: the damage-done stream alone, 36.8 MB as JSON and 1.9 MB
+compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
+the owner's decision of 2026-12-20). Every other stream stays plain JSON, so no file already
+on disk changes format."""
+
+
+def file_name(operation: str) -> str:
+    """The file one stream is kept in: `<operation>.json`, or `.json.gz` when compressed."""
+    return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
+
+
 def _response(entry: RawEntry) -> dict[str, Any]:
     return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
 
@@ -78,6 +92,9 @@ def _damaged(path: Path, problem: str) -> DamagedRawFile:
 class RawStore:
     """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
 
+    The damage-done stream is `<operation>.json.gz` instead, the same document
+    under gzip (`COMPRESSED`).
+
     A request carrying a `fightId` belongs to that pull's directory, and one
     without belongs to the report's. A file holds one query text and every
     response fetched for it, in the order they arrived: the pages of a stream,
@@ -102,14 +119,21 @@ class RawStore:
         directory = self._directory(
             side, str(variables["code"]), None if fight_id is None else int(fight_id)
         )
-        return directory / f"{operation}.json"
+        return directory / file_name(operation)
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any] | None:
         if not path.exists():
             return None
+        raw = path.read_bytes()
+        if path.suffix == ".gz":
+            try:
+                raw = gzip.decompress(raw)
+            except (gzip.BadGzipFile, EOFError, zlib.error) as error:
+                # Not gzip at all, cut short, or a corrupt deflate stream.
+                raise _damaged(path, f"is not a whole gzip file ({error})") from error
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            document = json.loads(raw.decode("utf-8"))
         except ValueError as error:
             # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
             raise _damaged(path, f"is not valid JSON ({error})") from error
@@ -121,7 +145,12 @@ class RawStore:
     def _write(path: Path, query: str, responses: list[dict[str, Any]]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         document = {"operation": _operation(query), "query": query, "responses": responses}
-        write_atomically(path, json.dumps(document))
+        text = json.dumps(document)
+        if path.suffix == ".gz":
+            # No timestamp in the header, so the same responses write the same bytes.
+            write_atomically(path, gzip.compress(text.encode("utf-8"), compresslevel=6, mtime=0))
+        else:
+            write_atomically(path, text)
 
     def lookup(
         self, side: Side, query: str, variables: Mapping[str, Any]
@@ -171,7 +200,7 @@ class RawStore:
         self, side: Side, report_code: str, fight_id: int | None, operation: str
     ) -> list[RawEntry] | None:
         """Every stored response of one stream, in arrival order, or None with no file."""
-        path = self._directory(side, report_code, fight_id) / f"{operation}.json"
+        path = self._directory(side, report_code, fight_id) / file_name(operation)
         document = self._read(path)
         if document is None:
             return None

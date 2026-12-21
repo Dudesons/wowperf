@@ -217,6 +217,13 @@ A report-level stream, such as fights, actors, abilities or player details, sits
 > arrive inside the fight list, and player details, which the raid assembly does not ask for, carry
 > a `fightId`, so they would sit under the pull.
 
+> **Amended 2026-12-21 by slice 3's part 3b** (`docs/plans/2026-12-20-lab-across-nights-design.md`
+> §13 and §14): the report's actors are a report-level stream, `Actors.json`, beside the fights and
+> the abilities, fetched once per report and replaced on every run, since the fight list carries no
+> `type`, `gameID` or `petOwner`. One pull stream is compressed: `DamageDone.json.gz`, written
+> under gzip and read back through it, about 19 to 33 MB a night where the plain file would be
+> about 700 MB. Every other stream stays plain JSON.
+
 The core's hash-addressed `DiskCache` is not reused for this, for two reasons:
 - a change to a query's text orphans every response stored under the old hash;
 - a purge by guild or by boss would have to open every file.
@@ -585,6 +592,21 @@ night has exercised it. Each one delivers something usable.
 > - an unnamed killing blow reads unjudged.
 >
 > Its live runs are recorded in §9.2.
+
+> **Amended 2026-12-21.** Slice 3 shipped as `wowperf lab boss`, in two parts, each with its plan:
+> part 3a, the wall, what kills before the loss and the players
+> (`docs/plans/2026-12-20-lab-across-nights-3a-plan.md`); part 3b, the adds and damage by target and
+> phase (`docs/plans/2026-12-20-lab-across-nights-3b-plan.md`). Its design is
+> `docs/plans/2026-12-20-lab-across-nights-design.md`, whose §12 and §14 record each part's live
+> run. What changed from row 3:
+> - roles are tank, healer, DPS and unknown, not melee and ranged;
+> - the lane chart of an add type's lives moved from part 3a to 3b, since it draws one bar per add;
+> - a lane bar's tooltip answers the bar under the pointer, not the nearest mark, and takes no
+>   keyboard focus;
+> - an NPC bearing the name of one of the report's `Boss` actors is no add;
+> - the damage-done stream is the reference for damage by target, not Warcraft Logs' tables, which
+>   leave out part of one add;
+> - the other departures §12.4 and §14.4 of the across-nights design record.
 
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and

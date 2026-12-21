@@ -422,6 +422,19 @@ One approximation and three measurements:
   1.00, and `AuraTable` 20 calls for 20.00; a second pull of the same report, provisioned the same
   way into the same directory, spent 58.21 (report `6jHcTvtB4XAMGZag`, fights 11 and 20, the same
   day, its breakdown not recorded).
+- **The same command after part 3b, on the three nights above, their earlier streams already in
+  the raw store: 214.60, 230.35 and 177.90 points of 3600** (2026-12-21, reports
+  `zNK6kt9XrGaMLpTc` with 25 pulls, `jMB8vZQWh7N6PyD1` with 27 and `XYPqZwa1ArTkt76d` with 25, one
+  after the other in one hour; Task 14 of `docs/plans/2026-12-20-lab-across-nights-3b-plan.md`).
+  Every earlier stream was replayed from disk; only part 3b's two pull streams and the report's
+  reads were fetched. Composed as the command printed it: `DamageDone` 181 calls for 184.59, 193
+  for 198.34 and 117 for 147.89; `EnemyDeaths` one call a pull, 25.00, 27.00 and 25.00; and on each
+  night `Fights` 1 for 2.01, `Abilities` 1 for 1.00, `Actors` 1 for 1.00 and `RateLimit` 2 for
+  1.00. 2973.15 remained at the close of the third. A pull fetched 2 to 12 responses in all. Design
+  §13 of `docs/plans/2026-12-20-lab-across-nights-design.md` had extrapolated about 190 points for
+  17 December's damage-done stream and about 220 for re-provisioning a night; 17 December read
+  198.34 and 230.35. **The damage-done stream is 83 to 86% of a night's re-provisioning**, and
+  part 3b's three requests together are what a cold night now costs beyond the figures above.
 
 ## Every query reports its own cost
 
@@ -1709,6 +1722,59 @@ the fight's own `enemyNPCs`.)* The two council
 encounters on this report (Entombed Sentinels, The Coiled Altar) each field two `Boss` actors,
 neither named after the fight. A reference fight's boss is found by our boss's `gameID` in that
 fight's `enemyNPCs`, 1.00 point each, and was found on all four references read.
+
+## What the damage-done stream sums to, and where the tables fall short
+
+Measured 2026-12-20 against report `jMB8vZQWh7N6PyD1` fight 27, a 266.5 s Mythic wipe at Ula'tek,
+for `docs/plans/2026-12-20-lab-across-nights-design.md` §5.5. Fetched: the whole
+`events(dataType: DamageDone, hostilityType: Friendlies)` stream, 96775 rows over 10 pages; the
+unscoped `table(dataType: DamageDone, hostilityType: Friendlies)`; the same table scoped by
+`targetID` to each of the ten NPC actors the stream hit; `ACTORS_QUERY`; and `ENEMY_DEATHS_QUERY`.
+
+- **Every row is `type: "damage"`.** Rows carrying each key, of 96775: `abilityGameID`, `amount`,
+  `buffs`, `fight`, `hitType`, `isAoE`, `sourceID`, `targetID`, `timestamp` and `type` on all;
+  `unmitigatedAmount` on 96212; `targetInstance` on 68422; `subtractsFromSupportedActor` and
+  `supportID` on 42937; `tick` on 14697; `absorbed` on 12208; `mitigated` on 11057;
+  `sourceInstance` on 7320; `supportInstance` on 6792; `sourceMarker` on 4225; `overkill` on 1026.
+- **A target's damage, as the tables count it, is `amount` plus `absorbed` over the rows without
+  `subtractsFromSupportedActor`.** It matched to the unit on nine of the ten `targetID`-scoped
+  tables. Two of them show that `absorbed` counts: both Blightscale Spawn actors take most of their
+  damage into shields, 75961342 absorbed against 6606225 in `amount` on one, and their tables equal
+  the sum. Several of the nine carry `overkill` and match with it left inside `amount`, so the
+  tables do not subtract it.
+- **A `subtractsFromSupportedActor` row is a second attribution, not more damage.** All 42937 have
+  one Augmentation Evoker as `sourceID`, and `supportID` names the actor supported: a player on
+  33418 rows, a pet on 9519. They sum to 50861134 in `amount`. A target's total leaves them out. A
+  player's entry in the unscoped table moves them instead: it adds each to the Evoker and takes it
+  from the supported actor, a pet's folded into its owner by `petOwner`. Under that rule every
+  player's entry matched to the unit but three, whose differences, -2228, -1884 and -2319, sum to
+  6431: exactly the support rows whose target was a friendly player, which the table credits to
+  the Evoker without taking from the player supported.
+- **The tables leave out part of one add, and the stream does not.** Blightscale Rawling's
+  `targetID`-scoped table summed 57350138 against 224664638 in the stream. The stream names 22
+  instances, and each one killed took exactly 11154300. The table equals instances 16 to 23
+  exactly and leaves out instances 1 to 15, the two Stage One waves. The unscoped table's player
+  totals leave them out too, and its per-player `targets` lists sum to 870241714 against the
+  entries' 1073840348. A check that the stream agrees with Warcraft Logs is therefore made on a
+  target the tables count whole, such as the boss, and never on a player's whole total.
+- **`ACTORS_QUERY` carries what the lab's `Fights` request does not.** The lab's raw `Fights`
+  payload holds `id`, `name`, `server` and `subType` for each actor, and no `type`, `gameID` or
+  `petOwner`. `ACTORS_QUERY` returned 403 actors: 239 players, 133 pets of which 90 carry
+  `petOwner`, and 31 NPCs. All 47 pets that dealt damage in the pull carry `petOwner`. Three NPCs
+  read `subType: "Boss"`: Ula'tek (257758), Gore Rattle (259555) and Venomous Heart (267460).
+  **The environment is an actor too**: `id: -1`, `name: "Environment"`, `gameID: 0`, `type: "NPC"`,
+  `subType: "NPC"` and `petOwner: null`, the one actor with an id below 1 in the report's
+  `ACTORS_QUERY` response (measured 2026-12-20, re-read 2026-12-21 from the lab's raw store of the
+  same report). So an actor typed NPC need not be a creature: a rule that reads every NPC as an
+  enemy unit has to require a positive id and game id to leave it out.
+- **Enemy deaths: 25 rows**, keyed `abilityGameID`, `fight`, `killerID`, `killingAbilityGameID`,
+  `sourceID`, `targetID`, `targetInstance`, `timestamp` and `type`: 20 Blightscale Rawlings, 2
+  Blightscale Wretches, 2 Doomscale Wardens and 1 Blightscale Viper.
+- **Size on disk: 36801762 bytes** for the stream written as the lab's raw store writes a request,
+  `json.dumps` of its operation, query and responses, against 10.36 MB for every other raw file of
+  the same pull. Compressed by gzip at level 6: 1903860 bytes.
+- **Cost: 14.41 points** for the stream, the unscoped table, the actors and the enemy deaths, read
+  from the hour's spend before and after, and **11.28** for the ten scoped tables.
 
 ## A boss's actor name can differ from its fight's, and a council has no boss named for it
 

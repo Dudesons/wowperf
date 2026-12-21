@@ -3,20 +3,23 @@
 
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.lab.fixture import CODE, LabApi
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.ingest import IngestError
-from wowperf.lab.provision import provision_report
+from wowperf.lab.provision import provision_report, report_actors
 from wowperf.lab.raw_store import RawStore, canonical
 from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
     "DamageDoneGraph", "Resurrects", "Healing", "DamageTakenPositions", "AuraTable",
+    "EnemyDeaths",
 }
+"""Every stream of a pull kept as plain JSON. The damage-done stream is kept under gzip."""
 
 
 def nothing(_: float) -> None:
@@ -68,8 +71,9 @@ def test_a_pull_holds_the_core_streams_the_positions_and_one_aura_table_per_play
 
     pull = tmp_path / "ours" / CODE / "22"
     assert {path.stem for path in pull.glob("*.json")} == PULL_STREAMS
+    assert (pull / "DamageDone.json.gz").is_file()
     assert {path.stem for path in (tmp_path / "ours" / CODE).glob("*.json")} == {
-        "Fights", "Abilities",
+        "Fights", "Abilities", "Actors",
     }
     auras = store.entries("ours", CODE, 22, "AuraTable")
     assert auras is not None
@@ -86,8 +90,8 @@ def test_a_second_run_reads_the_report_afresh_and_fetches_nothing_of_the_pull(
 
     outcome = provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
 
-    assert api.operations() == ["Fights", "Abilities"]
-    assert outcome.fetched == 2
+    assert api.operations() == ["Fights", "Abilities", "Actors"]
+    assert outcome.fetched == 3
 
 
 def test_at_the_reserve_each_pull_waits_for_the_reset_first(tmp_path: Path) -> None:
@@ -245,8 +249,8 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
 
     outcome = provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
 
-    assert api.operations() == ["Fights", "Abilities", "AuraTable", "AuraTable"]
-    assert outcome.fetched == 4
+    assert api.operations() == ["Fights", "Abilities", "Actors", "AuraTable", "AuraTable"]
+    assert outcome.fetched == 5
     assert load(tmp_path, store).loaded == (22,)
 
 
@@ -255,3 +259,50 @@ def test_a_private_report_is_refused_before_anything_is_stored(tmp_path: Path) -
         provision_report(LabApi(private=True).client(), RawStore(tmp_path), CODE, sleep=nothing)
 
     assert not (tmp_path / "ours").exists()
+
+
+def test_a_pull_asks_for_our_hits_and_the_enemies_deaths_over_its_window(
+    tmp_path: Path,
+) -> None:
+    api = LabApi()
+
+    provision_report(api.client(), RawStore(tmp_path), CODE, fight_ids=(30,), sleep=nothing)
+
+    window = {"code": CODE, "fightId": 30, "startTime": 400_000.0, "endTime": 700_000.0}
+    assert ("DamageDone", window) in api.calls
+    assert ("EnemyDeaths", window) in api.calls
+    # Read once per run, beside the fights: the pull's own request is served from disk.
+    assert [variables for name, variables in api.calls if name == "Actors"] == [{"code": CODE}]
+
+
+@pytest.mark.parametrize(
+    "lost",
+    ["Actors.json", "30/DamageDone.json.gz", "30/EnemyDeaths.json"],
+    ids=["the report's actors", "the damage we dealt", "the enemies' deaths"],
+)
+def test_a_pull_without_a_new_stream_is_named_incomplete_until_provisioned_again(
+    tmp_path: Path, lost: str
+) -> None:
+    """A raw store filled before part 3b holds none of the three: each pull of it is named
+    incomplete, and provisioning it again fetches what it lacks."""
+    store = RawStore(tmp_path / "raw")
+    provision_report(LabApi().client(), store, CODE, fight_ids=(22, 30), sleep=nothing)
+    (tmp_path / "raw" / "ours" / CODE / lost).unlink()
+
+    summary = load(tmp_path, store)
+
+    stem = lost.split("/")[-1].split(".")[0]
+    named = [fight_id for fight_id, reason in summary.incomplete if stem in reason]
+    assert named == ([22, 30] if lost == "Actors.json" else [30])
+
+    provision_report(LabApi().client(), store, CODE, fight_ids=(22, 30), sleep=nothing)
+
+    assert load(tmp_path, store).loaded == (22, 30)
+
+
+def test_an_actor_list_that_comes_back_without_its_actors_is_refused() -> None:
+    def answer(_: str, __: dict[str, Any]) -> dict[str, Any]:
+        return {"reportData": {"report": {"masterData": None}}}
+
+    with pytest.raises(IngestError, match="without its actors"):
+        report_actors(answer, CODE)

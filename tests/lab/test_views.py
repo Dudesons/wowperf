@@ -1,13 +1,26 @@
 # ABOUTME: The lab's views, each on a small database built inside the test.
 # ABOUTME: Covers wipe_summary, death_detail, killing_abilities, pooled_defensives, boss_pulls,
-# ABOUTME: phase_openings, counted_deaths and player_pulls, cut at the loss.
+# ABOUTME: phase_openings, counted_deaths, player_pulls, and the adds and damage, cut at the loss.
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import ability, death, fight, player, put, reach, state, window
+from tests.lab.rows import (
+    CODE,
+    ability,
+    actor,
+    dealt,
+    death,
+    fight,
+    life,
+    player,
+    put,
+    reach,
+    state,
+    window,
+)
 from wowperf.lab.store import Connection, connect
 from wowperf.lab.views import VIEWS
 
@@ -325,4 +338,177 @@ def test_a_player_s_pulls_are_counted_by_name_and_server_with_their_latest_known
     assert rows == [
         ("ours", 3492, 5, "Emberkin", "Dalaran", 1, "damage"),
         ("ours", 3492, 5, "Emberkin", "Hyjal", 3, "damage"),
+    ]
+
+
+def test_an_add_s_life_reads_with_its_pull_and_its_type_s_name(con: Connection) -> None:
+    put(con, "fights", fight(1), fight(2, difficulty=4))
+    # The store copies the report's actors onto each pull: a join that ignores the pull
+    # would read each life once per copy.
+    put(
+        con, "actors",
+        actor(1, 701, "Blightscale Rawling"), actor(2, 701, "Blightscale Rawling"),
+    )
+    put(
+        con, "add_lives",
+        life(1, 701, 0, 40_000, 52_000, state_at_loss="killed"),
+        life(1, 701, 1, 41_000, None),
+        life(2, 701, 0, 30_000, None, wave=2),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, side, encounter_id, difficulty, actor_id, game_id, name, instance, "
+        "arrival_ms, death_ms, wave, state_at_loss FROM boss_adds ORDER BY fight_id, instance"
+    ).fetchall()
+
+    assert rows == [
+        (1, "ours", 3492, 5, 701, 900_701, "Blightscale Rawling", 0, 40_000, 52_000, 1,
+         "killed"),
+        (1, "ours", 3492, 5, 701, 900_701, "Blightscale Rawling", 1, 41_000, None, 1, "alive"),
+        (2, "ours", 3492, 4, 701, 900_701, "Blightscale Rawling", 0, 30_000, None, 2, "alive"),
+    ]
+
+
+def test_the_time_spent_in_each_phase_stops_at_the_loss(con: Connection) -> None:
+    put(con, "fights", fight(1), fight(2), fight(3), fight(4))
+    put(
+        con, "pull_reach",
+        reach(1, "lost", 200_000), reach(2, "lost", 30_000, None), reach(3, "kill", 240_000),
+        reach(4, "lost", 60_000),
+    )
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 100_000), window(1, 1, 2, 100_000, 150_000),
+        window(1, 2, 1, 150_000, 240_000), window(3, 0, 1, 20_000, 240_000),
+        window(4, 0, 1, 0, 100_000), window(4, 1, 2, 100_000, 240_000),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, phase_id, phase_name, spent_ms FROM phase_time "
+        "ORDER BY fight_id, phase_id NULLS LAST"
+    ).fetchall()
+
+    # Pull 1 went back to Stage One and was lost 50 s into it; pull 2 names no phase; pull
+    # 3's only window opens 20 s in; pull 4 was lost before its Stage Two opened.
+    assert rows == [
+        (1, 1, "Stage One", 150_000),
+        (1, 2, "Stage Two", 50_000),
+        (2, None, None, 30_000),
+        (3, 1, "Stage One", 220_000),
+        (3, None, None, 20_000),
+        (4, 1, "Stage One", 60_000),
+    ]
+
+
+def test_a_target_s_damage_counts_shields_once_by_phase_up_to_the_loss(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(2))
+    put(con, "pull_reach", reach(1, "lost", 200_000, 2), reach(2, "lost", 30_000, None))
+    put(con, "phase_windows", window(1, 0, 1, 0, 100_000), window(1, 1, 2, 100_000, 240_000))
+    put(
+        con, "actors",
+        actor(1, 701, "Blightscale Rawling"),
+        # A second actor of the same type: one game id, one target.
+        actor(1, 704, "Blightscale Rawling", game_id=900_701),
+        actor(1, 702, "Ula'tek", sub_type="Boss"),
+        actor(1, 11, "Emberkin", "Player"),
+        actor(1, 12, "Stonewake", "Player"),
+        actor(1, 13, "Imp", "Pet", pet_owner=11),
+        actor(2, 701, "Blightscale Rawling"),
+    )
+    put(
+        con, "damage_done",
+        # Overkill lies inside the amount, and is never added to it.
+        dealt(1, 0, 10_000, 11, 701, 1_000, absorbed=500, overkill=150),
+        dealt(1, 1, 20_000, 13, 704, 300),
+        dealt(1, 2, 30_000, 12, 702, 4_000),
+        # A second attribution of damage another row counts: left out of the target's.
+        dealt(1, 3, 40_000, 12, 701, 200, support_id=11, subtracts=True),
+        # A hit on a friendly player: no target of ours.
+        dealt(1, 4, 50_000, 11, 12, 50),
+        dealt(1, 5, 60_000, 11, 701, 100, subtracts=False),
+        # The moment Stage Two opens is Stage Two's.
+        dealt(1, 6, 100_000, 11, 702, 2_000),
+        # At the loss, then a millisecond after it.
+        dealt(1, 7, 200_000, 11, 702, 700),
+        dealt(1, 8, 200_001, 11, 702, 9_999),
+        dealt(2, 0, 5_000, 11, 701, 800),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, phase_id, game_id, name, is_boss, damage FROM target_damage "
+        "ORDER BY fight_id, phase_id NULLS LAST, game_id"
+    ).fetchall()
+
+    assert rows == [
+        (1, 1, 900_701, "Blightscale Rawling", False, 1_900),
+        (1, 1, 900_702, "Ula'tek", True, 4_000),
+        (1, 2, 900_702, "Ula'tek", True, 2_700),
+        (2, None, 900_701, "Blightscale Rawling", False, 800),
+    ]
+
+
+def test_a_player_s_damage_takes_their_pets_and_the_support_they_give_not_what_they_get(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(2), fight(3))
+    put(
+        con, "pull_reach",
+        reach(1, "lost", 200_000, 2), reach(2, "lost", 30_000, None), reach(3, "kill", 240_000),
+    )
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 100_000), window(1, 1, 2, 100_000, 240_000),
+        window(3, 0, 1, 0, 240_000),
+    )
+    for fight_id in (1, 2, 3):
+        put(
+            con, "actors",
+            actor(fight_id, 701, "Blightscale Rawling"),
+            actor(fight_id, 702, "Ula'tek", sub_type="Boss"),
+            actor(fight_id, 11, "Emberkin", "Player"),
+            actor(fight_id, 12, "Stonewake", "Player"),
+            actor(fight_id, 13, "Imp", "Pet", pet_owner=11),
+        )
+        put(
+            con, "players",
+            player(fight_id, 11, "Emberkin"),
+            player(fight_id, 12, "Stonewake", class_name="Evoker", spec="Augmentation"),
+        )
+    put(
+        con, "damage_done",
+        # Overkill lies inside the amount, and is never added to it.
+        dealt(1, 0, 10_000, 11, 701, 1_000, overkill=90),
+        # The pet's hits are its owner's.
+        dealt(1, 1, 20_000, 13, 701, 400),
+        dealt(1, 2, 25_000, 13, 702, 1_000),
+        # Support: added to its source, taken from the player supported or the pet's owner.
+        dealt(1, 3, 30_000, 12, 701, 300, support_id=11, subtracts=True, absorbed=20),
+        dealt(1, 4, 35_000, 12, 702, 200, support_id=13, subtracts=True),
+        # Support on a hit on a friendly player counts for no one.
+        dealt(1, 5, 40_000, 12, 11, 70, support_id=11, subtracts=True),
+        dealt(1, 6, 150_000, 11, 702, 5_000),
+        # After the loss.
+        dealt(1, 7, 210_000, 11, 702, 9_000),
+        # The moment Stage Two opens, and the loss itself.
+        dealt(1, 8, 100_000, 11, 702, 40),
+        dealt(1, 9, 200_000, 11, 702, 7),
+        dealt(2, 0, 10_000, 11, 701, 600),
+        dealt(3, 0, 5_000, 11, 701, 250),
+    )
+
+    rows = con.execute(
+        "SELECT report_code, name, server, phase_id, game_id, is_boss, damage "
+        "FROM player_damage ORDER BY name, phase_id NULLS LAST, game_id"
+    ).fetchall()
+
+    # Summed over the report's pulls: pull 3's 250 joins pull 1's Stage One.
+    assert rows == [
+        (CODE, "Emberkin", "Hyjal", 1, 900_701, False, 1_330),
+        (CODE, "Emberkin", "Hyjal", 1, 900_702, True, 800),
+        (CODE, "Emberkin", "Hyjal", 2, 900_702, True, 5_047),
+        (CODE, "Emberkin", "Hyjal", None, 900_701, False, 600),
+        (CODE, "Stonewake", "Hyjal", 1, 900_701, False, 320),
+        (CODE, "Stonewake", "Hyjal", 1, 900_702, True, 200),
     ]

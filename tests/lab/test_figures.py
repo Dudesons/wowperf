@@ -6,6 +6,7 @@ from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    per_second_text,
     percent_text,
     rate_text,
     seconds_text,
@@ -62,3 +63,15 @@ def test_a_count_or_the_median_of_counts_is_whole_where_it_is() -> None:
 
 def test_a_rate_per_pull_has_two_decimals_and_the_decimal_comma() -> None:
     assert (rate_text(9, 22), rate_text(0, 3), rate_text(3, 3)) == ("0,41", "0,00", "1,00")
+
+
+def test_damage_per_second_is_short_with_the_decimal_comma() -> None:
+    assert per_second_text(1_234_567) == "1,23 M"
+    assert per_second_text(45_300) == "45,3 k"
+    assert (per_second_text(850), per_second_text(0)) == ("850", "0")
+
+
+def test_the_unit_of_a_rate_is_chosen_from_the_figure_as_it_is_shown() -> None:
+    assert [per_second_text(value) for value in (999, 999.6, 1_000, 999_999, 1_000_000)] == [
+        "999", "1,0 k", "1,0 k", "1,00 M", "1,00 M",
+    ]
