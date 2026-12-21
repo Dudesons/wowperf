@@ -1,0 +1,324 @@
+# ABOUTME: Behaviour tests for reading a boss's kill board: brackets, pages, the stop, the facts.
+# ABOUTME: Our reports, other sizes and a guild's later kills are set aside, and every page is kept.
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.lab.boards import BOARD, NO_REPORT, board_answer, board_page, board_row, zone_payload
+from tests.lab.fixture import CODE
+from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.pagination import Execute
+from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY, operation_name
+from wowperf.lab.board import (
+    MAX_PAGE,
+    BoardRow,
+    KillFacts,
+    Page,
+    Zone,
+    bracket_order,
+    draw_board,
+    enough,
+    kill_facts,
+    read_bracket,
+    read_page,
+    sift,
+    zone_of,
+)
+from wowperf.lab.comparable import OurPoint
+from wowperf.lab.raw_store import RawEntry, RawStore
+
+ULATEK = Zone(low=272.0, high=344.0, bucket=3.0, partition=2, patch="12.1.5")
+"""Zone 53's brackets as read on 2026-12-21 (design `2026-12-21-lab-references-design.md`
+section 3.2)."""
+
+FIXTURE = Zone(low=680.0, high=720.0, bucket=4.0, partition=2, patch="12.1.5")
+"""The fixture boss's zone, `zone_payload`: ten brackets, the sixth from 700 up to 704."""
+
+WHEN = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+POINT = OurPoint(encounter_id=3421, difficulty=4, report_code=CODE, item_level=701.0, size=20)
+
+
+def at(item_level: float, code: str = "k", guild: int = 1, start: int = 1_000) -> BoardRow:
+    return BoardRow(code, 22, guild, start, item_level, 374_000, 2, 20)
+
+
+def board_source(
+    board: dict[int, list[dict[str, Any]]], asked: list[tuple[str, dict[str, Any]]]
+) -> Execute:
+    def answer(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        name = operation_name(query)
+        assert name is not None
+        asked.append((name, dict(variables)))
+        return board_answer(board, name, variables)
+
+    return answer
+
+
+def test_a_bracket_is_a_bucket_wide_from_the_zone_s_floor() -> None:
+    assert ULATEK.bracket_of(335.45) == 22
+    assert ULATEK.bracket_of(335.0) == 22
+    assert ULATEK.bracket_of(334.99) == 21
+    assert ULATEK.floor_of(22) == 335.0
+    assert ULATEK.last == 24
+
+
+def test_a_zone_of_no_whole_number_of_buckets_ends_on_a_narrower_bracket() -> None:
+    """The last bracket, narrower than a bucket, still holds the zone's top item levels."""
+    zone = ULATEK._replace(high=345.0)
+
+    assert zone.last == 25
+    assert zone.bracket_of(344.5) == 25
+
+
+def test_an_item_level_outside_the_zone_is_clamped_to_its_first_or_last_bracket() -> None:
+    assert ULATEK.bracket_of(250.0) == 1
+    assert ULATEK.bracket_of(344.0) == 24
+    assert ULATEK.bracket_of(350.0) == 24
+
+
+def test_the_zone_reads_its_brackets_and_its_default_partition() -> None:
+    assert zone_of(zone_payload()) == FIXTURE
+
+
+def _zone_with(**changes: Any) -> dict[str, Any]:
+    payload = zone_payload()
+    payload["worldData"]["encounter"]["zone"].update(changes)
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("payload", "words"),
+    [
+        ({"worldData": {"encounter": {"id": 3421, "zone": None}}}, "no zone"),
+        (_zone_with(brackets={"min": 2, "max": 20, "bucket": 1, "type": "Keystone Level"}),
+         "not item levels"),
+        (_zone_with(brackets={"min": 680, "max": 720, "bucket": 0, "type": "Item Level"}),
+         "bucket"),
+        (_zone_with(partitions=[{"id": 1, "name": "12.1", "default": False}]),
+         "0 default partitions"),
+        (_zone_with(partitions=[{"id": 1, "name": "12.1", "default": True},
+                                {"id": 2, "name": "12.1.5", "default": True}]),
+         "2 default partitions"),
+    ],
+)
+def test_a_zone_the_board_cannot_be_read_by_is_refused(
+    payload: dict[str, Any], words: str
+) -> None:
+    with pytest.raises(WclError, match=words):
+        zone_of(payload)
+
+
+def test_a_page_reads_each_row_s_kill_guild_item_level_duration_deaths_and_size() -> None:
+    row = board_row("abc", 7, 701.25, 5_000, fight_id=3, size=25, duration=300_000, deaths=4)
+
+    page = read_page(board_page([row], more=True))
+
+    assert page == Page((BoardRow("abc", 3, 7, 5_000, 701.25, 300_000, 4, 25),), 0, True)
+
+
+def test_a_row_without_size_is_sized_by_its_four_role_counts() -> None:
+    twenty = board_row("abc", 7, 701.0, 5_000)
+    # 2 tanks, 4 healers, 12 melee and 7 ranged: a raid of 25 that names no size, so a
+    # size of twenty assumed for a row without one is caught.
+    twenty_five = board_row("def", 8, 701.0, 5_000)
+    twenty_five["melee"] = 12
+
+    page = read_page(board_page([twenty, twenty_five], more=False))
+
+    assert [row.size for row in page.rows] == [20, 25]
+    assert not page.more
+
+
+def test_a_row_naming_no_report_or_no_guild_is_counted_and_left_out() -> None:
+    guildless = board_row("abc", 7, 701.0, 5_000)
+    guildless["guild"] = None
+
+    page = read_page(board_page([NO_REPORT, guildless, board_row("def", 8, 701.0, 1)], False))
+
+    assert [row.report_code for row in page.rows] == ["def"]
+    assert page.unusable == 2
+
+
+def test_a_row_whose_report_code_is_not_one_is_counted_and_left_out() -> None:
+    """The code names a directory of the raw store, so a row naming anything but a report
+    code's own alphabet is never used."""
+    page = read_page(
+        board_page([board_row("../Emberkin", 7, 701.0, 1), board_row("def", 8, 701.0, 1)], False)
+    )
+
+    assert [row.report_code for row in page.rows] == ["def"]
+    assert page.unusable == 1
+
+
+@pytest.mark.parametrize("field", ["startTime", "bracketData", "duration"])
+def test_a_row_without_its_start_item_level_or_duration_is_refused(field: str) -> None:
+    row = board_row("abc", 7, 701.0, 5_000)
+    del row[field]
+
+    with pytest.raises(WclError, match=f"`{field}`"):
+        read_page(board_page([row], more=False))
+
+
+def test_the_error_page_21_answers_is_refused_in_its_own_words() -> None:
+    """Measured 2026-12-21: the board answers page 21 with an error inside its rankings."""
+    payload = {"worldData": {"encounter": {"fightRankings": {
+        "error": "The maximum page value supported by the API is 20."
+    }}}}
+
+    with pytest.raises(WclError, match="maximum page value"):
+        read_page(payload)
+
+
+def test_a_bracket_is_read_page_after_page_until_the_board_says_no_more() -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+    moments = iter([WHEN, WHEN.replace(second=1)])
+
+    read = read_bracket(board_source(BOARD, asked), 3421, 4, 2, 6, lambda: next(moments))
+
+    assert asked == [
+        ("KillBoard", {"encounterId": 3421, "difficulty": 4, "partition": 2, "bracket": 6,
+                       "page": page})
+        for page in (1, 2)
+    ]
+    assert [row.report_code for row in read.rows] == [
+        CODE, "refkillA", "refkillB", "refkillC", "refkillD", "refkillE",
+    ]
+    assert read.unusable == 1
+    assert [entry.fetched_at for entry in read.entries] == [
+        "2026-12-21T10:00:00+00:00", "2026-12-21T10:00:01+00:00",
+    ]
+    assert [entry.payload for entry in read.entries] == BOARD[6]
+    assert all(entry.query == KILL_BOARD_QUERY for entry in read.entries)
+
+
+def test_a_bracket_is_never_read_past_page_20() -> None:
+    endless = {6: [board_page([], more=True, page=number) for number in range(1, 30)]}
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    read = read_bracket(board_source(endless, asked), 3421, 4, 2, 6, lambda: WHEN)
+
+    assert MAX_PAGE == 20
+    assert [variables["page"] for _, variables in asked] == list(range(1, 21))
+    assert len(read.entries) == 20
+
+
+def test_the_brackets_beside_ours_are_read_one_below_and_one_above_in_turn() -> None:
+    assert list(bracket_order(22, 24)) == [22, 21, 23, 20, 24, *range(19, 0, -1)]
+    assert list(bracket_order(1, 4)) == [1, 2, 3, 4]
+    assert list(bracket_order(4, 4)) == [4, 3, 2, 1]
+
+
+def test_our_reports_other_sizes_and_a_guild_s_later_kills_are_set_aside_and_counted() -> None:
+    rows = [
+        at(701.0, "ours0001", guild=1, start=100),
+        at(701.0, "older", guild=1, start=1_000),
+        at(701.0, "later", guild=1, start=2_000),
+        at(701.0, "bigger", guild=2, start=100)._replace(size=25),
+        at(701.5, "sized", guild=2, start=3_000),
+        at(700.8, "third", guild=3),
+    ]
+
+    result = sift(rows, frozenset({"ours0001"}), 20, 701.0)
+
+    # Ours and other sizes go before a guild keeps its oldest, so neither displaces a kill.
+    assert [row.report_code for row in result.candidates] == ["older", "third", "sized"]
+    assert (result.ours, result.other_size, result.second_kills) == (1, 1, 1)
+
+
+def test_enough_counts_only_candidates_no_farther_than_the_nearest_unread_edge() -> None:
+    rows = [at(700.5), at(702.0), at(703.5)]
+
+    # Bracket 6 read alone: bracket 5's edge is 1.0 away, bracket 7's 3.0.
+    assert enough(rows, 701.0, FIXTURE, 6, 6, 2)
+    assert not enough(rows, 701.0, FIXTURE, 6, 6, 3)
+    # Bracket 5 read too: its lower edge is 5.0 away, so bracket 7's 3.0 bounds them.
+    assert enough(rows, 701.0, FIXTURE, 5, 6, 3)
+
+
+def test_the_zone_s_own_edges_bound_nothing() -> None:
+    assert enough([at(683.9)], 681.0, FIXTURE, 1, 1, 1)
+    assert enough([at(716.5)], 719.0, FIXTURE, 10, 10, 1)
+    assert enough([], 701.0, FIXTURE, 1, 10, 50)
+
+
+def test_a_candidate_on_the_edge_counts_despite_float_noise() -> None:
+    """702.1 and bracket 5's edge, 700, both lie 1.05 from 701.05; float arithmetic puts the
+    kill a hair farther, and the rounding puts it back on the edge."""
+    assert 702.1 - 701.05 > 701.05 - 700.0
+
+    assert enough([at(702.1)], 701.05, FIXTURE, 6, 6, 1)
+
+
+def test_a_draw_stops_once_the_count_is_held_within_the_nearest_unread_edge(
+    tmp_path: Path,
+) -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+    store = RawStore(tmp_path)
+
+    draw = draw_board(board_source(BOARD, asked), store, POINT, frozenset({CODE}), 3,
+                      lambda: WHEN)
+
+    assert [name for name, _ in asked] == ["EncounterZone", "KillBoard", "KillBoard"]
+    assert asked[0][1] == {"encounterId": 3421}
+    assert (draw.zone, draw.start, draw.brackets) == (FIXTURE, 6, ((6, 2),))
+    assert [row.report_code for row in draw.chosen] == ["refkillA", "refkillD", "refkillE"]
+    assert (draw.sift.ours, draw.sift.other_size, draw.sift.second_kills) == (1, 1, 1)
+    assert draw.unusable == 1
+    directory = tmp_path / "others" / "boards" / "3421-4" / "20261221T100000000000Z"
+    assert sorted(path.name for path in directory.iterdir()) == [
+        "EncounterZone.json", "bracket-6.json",
+    ]
+    zone = json.loads((directory / "EncounterZone.json").read_text(encoding="utf-8"))
+    assert zone["responses"][0]["payload"] == zone_payload()
+
+
+def test_a_draw_short_of_its_count_reads_every_bracket_of_the_zone(tmp_path: Path) -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    draw = draw_board(board_source(BOARD, asked), RawStore(tmp_path), POINT,
+                      frozenset({CODE}), 4, lambda: WHEN)
+
+    assert [bracket for bracket, _ in draw.brackets] == [6, 5, 7, 4, 8, 3, 9, 2, 10, 1]
+    assert [row.report_code for row in draw.chosen] == ["refkillA", "refkillD", "refkillE"]
+
+
+def test_a_draw_chooses_only_the_count_nearest_of_its_candidates(tmp_path: Path) -> None:
+    draw = draw_board(board_source(BOARD, []), RawStore(tmp_path), POINT,
+                      frozenset({CODE}), 2, lambda: WHEN)
+
+    assert [row.report_code for row in draw.sift.candidates] == [
+        "refkillA", "refkillD", "refkillE",
+    ]
+    assert [row.report_code for row in draw.chosen] == ["refkillA", "refkillD"]
+
+
+def entry(page: dict[str, Any], fetched_at: str, partition: int = 2) -> RawEntry:
+    variables = {"encounterId": 3421, "difficulty": 4, "partition": partition, "bracket": 6,
+                 "page": 1}
+    return RawEntry(KILL_BOARD_QUERY, variables, page, fetched_at)
+
+
+def test_a_kill_named_by_several_draws_takes_the_facts_of_the_earliest() -> None:
+    later = entry(
+        board_page([board_row("refkillA", 1, 701.4, 1_000, duration=300_000)], False),
+        "2026-12-21T10:00:00+00:00",
+        partition=3,
+    )
+    earlier = entry(
+        board_page([board_row("refkillA", 1, 701.0, 1_000)], False),
+        "2026-12-14T10:00:00+00:00",
+    )
+
+    facts = kill_facts([later, earlier])
+
+    assert facts == {
+        ("refkillA", 22): KillFacts(
+            report_code="refkillA", fight_id=22, encounter_id=3421, difficulty=4, partition=2,
+            bracket=6, guild_id=1, item_level=701.0, duration_ms=374_000, deaths=2,
+            kill_start_ms=1_000, first_drawn_at="2026-12-14T10:00:00+00:00",
+        )
+    }
