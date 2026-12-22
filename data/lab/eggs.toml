@@ -42,8 +42,12 @@ centre = [-0.1, 1552.9]
 band_yards = 3
 calibrated = """Centre from the 0.1 to 99.9 percentile extents of our Stage One positions \
 on 16 and 17 December 2026; the boss's side +y from where the tanks stand; the arms at 45 and \
-135 degrees, where both series keep their quarters best. Left and right not yet checked \
-against a replay screenshot."""
+135 degrees, where both series keep their quarters best. Left and right and the rotation from \
+the eight ground markers of one replay frame (report znq6apbDhYkWRmJ9, fight 24, 0.579 s into \
+the pull), mapped onto the log's frame through two players' positions, on 2026-12-22: two \
+markers to a quarter, each pair centred within one degree of its quarter's direction, droite on \
+the skull and moon side as the raid's plan names it, and the markers' own centre 0.3 yd from \
+the room's."""
 
 [[boss.room.quarters]]
 name = "haut"

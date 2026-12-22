@@ -109,7 +109,8 @@ def test_the_shipped_file_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> No
         Quarter(name="gauche", toward_deg=180, planned=1),
     )
     assert rule.plan_difficulty == 5
-    assert "replay screenshot" in rule.calibrated
+    assert "replay frame" in rule.calibrated
+    assert "not yet checked" not in rule.calibrated
 
 
 def test_the_shipped_file_names_no_other_boss() -> None:
