@@ -290,7 +290,8 @@ Carries are matched in the order of their ends, as `hatch_truth.py` does:
    hatches.
 
 A carry matched is **hatched**. Unmatched, it is **carrier died** when its carrier died within
-0.3 s of the end, and **delivered** otherwise. A hatch no carry took is a ground egg.
+0.3 s of the end, and **delivered** otherwise. A hatch no carry took is a ground egg when it
+falls inside Stage One and at or before the loss.
 
 ### 6.6 The cause
 

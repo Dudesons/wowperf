@@ -229,7 +229,10 @@ def test_the_method_states_the_egg_thresholds_the_code_applies() -> None:
     assert "à moins de 3 yards d'un bras du X" in text
     assert "à 0,12 seconde au plus" in text
     assert "même après la fin de la phase 1 pour une coquille posée pendant" in text
-    assert "n'est un œuf au sol que dans la phase 1" in text
+    assert (
+        "sinon inconnue. Une éclosion qu'aucune coquille ne prend n'est un œuf au sol que "
+        "dans la phase 1."
+    ) in text
     assert "à partir de 4 ;" in text
 
 

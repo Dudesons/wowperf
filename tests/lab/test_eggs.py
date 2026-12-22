@@ -834,6 +834,15 @@ def test_a_dead_carrier_s_hatch_is_read_past_stage_one_s_end() -> None:
     assert eggs[0].hatched_after_stage_one
 
 
+def test_a_carry_ending_at_the_loss_past_stage_one_still_takes_its_hatch() -> None:
+    """The carrier is the death the pull is lost at, and the shell falls with them."""
+    eggs = judged([*shell(11, 290_000, 310_000), *hatch(311_000, 12, 13)],
+                  deaths=[death(11, 310_000)], cut=310_000)
+
+    assert ends(eggs) == [(EggOutcome.HATCHED, 310_000)]
+    assert eggs[0].hatched_after_stage_one
+
+
 @pytest.mark.parametrize(
     ("at", "after"), [(299_999, False), (300_000, True)],
     ids=["just before stage one's close", "at it"],

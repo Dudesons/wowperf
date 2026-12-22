@@ -169,6 +169,35 @@ def test_an_egg_hatched_after_stage_one_is_read_as_such_on_its_report_alone(
     ] == [(CODE, 1, "Emberkin")]
 
 
+def test_the_late_hatch_marks_only_the_carry_it_was_recorded_for(con: Connection) -> None:
+    """Each of the other three shares all but one of the marked carry's fight, carrier and
+    application."""
+    put(con, "fights", fight(8), fight(9))
+    put(
+        con, "eggs",
+        stored_egg(8, 1, 11, 20_000, "delivered"),
+        stored_egg(8, 1, 11, 60_000, "hatched"),
+        stored_egg(8, 1, 12, 60_000, "delivered"),
+        stored_egg(9, 1, 11, 60_000, "delivered"),
+    )
+    put(
+        con, "eggs_hatched_after_stage_one",
+        {"report_code": CODE, "fight_id": 8, "carrier_id": 11, "applied_ms": 50_000},
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, end_ms, outcome, hatched_after_stage_one FROM egg_detail "
+        "WHERE fight_id IN (8, 9) ORDER BY fight_id, end_ms, outcome"
+    ).fetchall()
+
+    assert rows == [
+        (8, 20_000, "delivered", False),
+        (8, 60_000, "delivered", False),
+        (8, 60_000, "hatched", True),
+        (9, 60_000, "delivered", False),
+    ]
+
+
 def test_the_eggs_of_another_boss_are_not_read(con: Connection) -> None:
     put(con, "fights", fight(6, encounter_id=3000))
     put(con, "players", player(6, 11, "Emberkin"))

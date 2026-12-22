@@ -14,6 +14,7 @@ import pytest
 from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from tests.lab.rows import fight, put, stored_egg
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
@@ -979,3 +980,28 @@ def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(
     assert firsts_after == firsts
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
     assert names_after == names
+
+
+def test_a_database_without_the_late_hatch_table_gains_it_empty_on_opening(
+    tmp_path: Path,
+) -> None:
+    """A file of the current version made before the table existed opens as it is: the table
+    is added empty, and no egg reads as hatched after Stage One."""
+    path = tmp_path / "lab.duckdb"
+    con = connect(path)
+    try:
+        put(con, "fights", fight(1))
+        put(con, "eggs", stored_egg(1, 1, 11, 20_000, "hatched"))
+        con.execute("DROP TABLE eggs_hatched_after_stage_one")
+    finally:
+        con.close()
+
+    con = connect(path)
+    try:
+        rows = con.execute("SELECT end_ms, hatched_after_stage_one FROM egg_detail").fetchall()
+        version = con.execute("SELECT version FROM lab_schema").fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(20_000, False)]
+    assert version == [(SCHEMA_VERSION,)]
