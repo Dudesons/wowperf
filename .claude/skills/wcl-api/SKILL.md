@@ -2172,7 +2172,8 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
   `cW38jmwdnZfbHVL4` (Heroic, before the egg entry stopped reading Heroic pulls) and on fight 21
   of `jMB8vZQWh7N6PyD1` (Mythic), every event returned carried one of the five ids the filter
   named.
-- Not measured: the cost of one filtered request. About one point a pull is an estimate.
+- Measured on 2026-12-22: 53.08 points for the PlayerDebuffs requests of 52 Ula'tek pulls over
+  two nights, 1.02 a pull.
 
 ## Ground markers
 

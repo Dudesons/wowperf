@@ -379,7 +379,7 @@ If that fight holds no shell, the owner is asked before another report is chosen
 *(Amended 2026-12-22: the first live run found no shell on that fight, a Heroic pull, and the
 egg entry now lists only the difficulties its ids were checked on (section 5). The canonical
 wipe checks that a Heroic pull is not read for eggs, and a third test reads the eggs of one
-Mythic pull of ours, `jMB8vZQWh7N6PyD1` fight 21.)*
+Mythic pull of ours, `jMB8vZQWh7N6PyD1` fight 21, which `CLAUDE.md`, Test Data, names.)*
 
 ## 9. Live run
 
@@ -420,3 +420,204 @@ estimated; the end-to-end test, 126.03 points measured cold on 2026-12-21, plus 
 - A list of who is assigned where.
 - Coiled Altar's placement questions.
 - A geometry library.
+
+## Outcome, 2026-12-22
+
+The live run of section 9, on the database rebuilt at schema 8. Every figure here was printed by
+the commands themselves or by a scratch script reading `lab-data/lab.duckdb` read-only.
+
+### The spend
+
+| Step | Points |
+| --- | --- |
+| Task 9, the ground-marker probe over `zNK6kt9XrGaMLpTc` | 18.36 |
+| Task 9, the replay frame's read | 3.06 |
+| Task 10, the end-to-end tests' first live run (0 passed, 2 failed) | 86.86 |
+| Task 10, their second live run (3 passed) | 194.39 |
+| Task 11, `lab provision zNK6kt9XrGaMLpTc` | 30.56 |
+| Task 11, `lab provision jMB8vZQWh7N6PyD1` | 32.54 |
+
+Together 365.77. Each provision fetched one response a pull, its players' debuffs, and read the
+report's fight list (2.01), abilities (1.00) and actors (1.00) afresh, with two quota reads
+(1.00, the closing one unpriced). The stream itself, 25 and 27 `PlayerDebuffs` calls for 25.55
+and 27.53 points, cost 53.08 points for 52 pulls, 1.02 a pull, against the one a pull §4.1
+estimated; the `wcl-api` skill records it. The hourly counter, read before and after each
+provision, moved by 32.56 and 34.54: the provision's closing quota read and the reading's own are
+not in its breakdown. `XYPqZwa1ArTkt76d`, the Coiled Altar night the schema 7 database also held,
+came back offline with `lab load`, 25 pulls, spending nothing.
+
+### The counts, night by night
+
+| | 16 December, `zNK6kt9XrGaMLpTc` | 17 December, `jMB8vZQWh7N6PyD1` |
+| --- | --- | --- |
+| delivered | 287 | 326 |
+| hatched, contact, from a debuff | 21 | 16 |
+| hatched, contact, from the killing blow | 0 | 1 |
+| hatched, wave, from a debuff | 23 | 9 |
+| hatched, venom, from a debuff | 8 | 3 |
+| hatched, the carrier's death | 7 | 6 |
+| hatched, unknown | 2 | 0 |
+| carrier died, the carrier's death | 11 | 2 |
+| carrier died, wave, from the killing blow | 0 | 1 |
+| after the loss | 28 | 11 |
+| on the ground | 3 | 0 |
+| eggs in series 1 and 2, ground eggs included | 217 and 173 | 215 and 160 |
+| pickups in one quarter, on the line, with no position | 286, 96, 5 | 276, 99, 0 |
+| pickups in haut, droite, bas, gauche | 88, 86, 90, 118 | 91, 92, 82, 110 |
+| carriers with a habit, a tie, fewer than 4 pickups | 10, 0, 7 | 7, 3, 2 |
+| pickups in the habit, out of it, not judged | 219, 153, 15 | 161, 116, 98 |
+| hatches read, vipers arrived | 64, 53 | 35, 31 |
+
+The night pages' cross-check lines read the same: 64 hatches for 53 vipers, and 35 for 31.
+
+**How many eggs a series holds** (§3.4's open question): 8. On 16 December 44 series hold 8
+carries, one 3 and two 16; on 17 December 46 hold 8 and one 7. The two short series end with
+their pull: fight 22 of 16 December was lost at 94.5 s, its third carry of series 2 applied at
+92.8 s; fight 5 of 17 December was lost at 28.0 s, its seventh carry applied at 23.8 s. The two
+series of 16 are the first gated count below.
+
+### Against the atelier's 16 December
+
+| | Atelier (§3.4) | Lab, to the loss | Lab, Stage One to the pull's end |
+| --- | --- | --- | --- |
+| contact | 21 | 21 | 25 |
+| wave | 24 | 23 | 26 |
+| venom | 11 | 8 | 14 |
+| the carrier's death | 24 | 18 | 32 |
+| unknown | 2 | 2 | 2 |
+| on the ground | 3 | 3 | 3 |
+| hatches read | 89 | 64 | 89 |
+| vipers arrived in Stage One | 95 | 53 | 96 |
+
+The lab's causes count the eggs hatched or with their carrier dead, as Task 11 set them beside
+the atelier's. The third column is `judge_eggs` as committed, re-run by a scratch script from the
+database's own rows with the pull's end in place of its loss; with the loss, the same rebuild
+reproduces the stored eggs of all 52 pulls exactly. 17 December has no atelier count in this
+design and is not compared.
+
+- **The loss.** The lab reads each pull to its fourth death or its wipe call, the atelier to its
+  end. Read to the end, the hatches come to the atelier's 89 and the vipers to 96 against 95. The
+  figures move on 12 pulls: fight 2 (venom 0 to 1, death 1 to 3, hatches 4 to 7, vipers 4 to 7),
+  4 (vipers 1 to 8), 5 (wave 1 to 3, death 0 to 1, hatches 6 to 9, vipers 5 to 9), 9 (venom 0 to
+  1, death 2 to 3, hatches 6 to 8, vipers 3 to 8), 15 (death 0 to 1, hatches 2 to 3, vipers 2 to
+  3), 18 (death 0 to 1, vipers 4 to 7), 19 (vipers 3 to 4), 20 (contact 2 to 4, venom 0 to 3,
+  death 0 to 1, hatches 2 to 8, vipers 2 to 8), 21 (wave 1 to 2, venom 1 to 2, death 0 to 2,
+  hatches 4 to 8, vipers 3 to 8), 22 (death 1 to 4, hatches 4 to 6, vipers 3 to 6), 23 (contact
+  0 to 2, death 0 to 1, hatches 2 to 5, vipers 2 to 5) and 24 (death 0 to 1, hatches 5 to 6,
+  vipers 4 to 6). A viper arrives 2 to 8 s after its hatch, so a hatch shortly before the loss
+  counts without its viper: hence 64 hatches for 53 vipers.
+- **The split by cause, which reading to the end does not close:** contact 4 more than the
+  atelier, wave 2, venom 3, the carrier's death 8. It is not traced to pulls: the atelier's
+  per-pull rows are under `out/atelier/`, which holds real names and was not read. What the lab's
+  side shows:
+  - the atelier's five causes sum to 82 against its 86 carried hatches, its 89 less its 3 on the
+    ground, so its split leaves four of its own hatches out; the lab's 86 hatched eggs, read to
+    the end, sum to 86 by cause;
+  - the lab's causes also count 13 eggs whose carrier died with no hatch matched, every one the
+    carrier's death; whether the atelier's « another death » holds such eggs is not known here;
+  - of the 86 hatched eggs, those whose carrier died within 0.3 s of the end read 19 as the
+    carrier's death, 4 as contact and 3 as wave from a debuff, and 2 as wave from the killing
+    blow: a chain reading the death first for them would move the last three groups to the
+    carrier's death;
+  - 6 hatched eggs share a hatch with another (§6.5, step 3) and count as two, as the atelier's do.
+- **The cause chain's departure (§6.6)** changes no figure on 16 December: every egg whose
+  carrier died with no hatch matched reads the carrier's death there, 11 to the loss and 13 to the
+  end, so skipping the debuff for them reads the same. On 17 December it reads one, fight 10's
+  egg, as wave from the killing blow.
+- **Carries from the shell's applications.** §3.4 describes `hatch_truth.py`'s carry as the shell
+  applied then removed; the plan's Task 11 says the atelier counted carries from the shell's ticks.
+  Which produced the 16 December counts is not settled here. The hatches and vipers agree once
+  read to the end either way.
+
+### Every state
+
+- **Outcomes.** Delivered, hatched, carrier died and after the loss occur on both nights; on the
+  ground on 16 December only (3, fight 22). 17 December has none before the loss; read to the
+  end it has 12, on fights 8, 11 and 14, all after the loss.
+- **Causes.** Contact, wave, venom and the carrier's death occur on both nights; unknown on 16
+  December only (2, fights 3 and 19).
+- **What a cause was read from.** A debuff on both nights; the killing blow on 17 December only
+  (fight 5, a hatched egg, contact; fight 10, a carrier dead, wave). **A hit, never before the
+  loss.** It is step 3, reached only for a lost egg with no cause's debuff in its window and no
+  cause's killing blow. On 16 December, 44 lost eggs had a cause's hit in the hit window, every
+  one with the debuff too; on 17 December, 26 had both, and 2 more the hit with the killing blow.
+  The 20 and 8 lost eggs read from nothing had no cause's hit within 5 s of their end. So no lost
+  egg before a loss had a hit without its debuff or killing blow, the case the step was written
+  for (Aspect of the Turtle hiding the wave's debuff). The stream the step reads holds the three
+  ids (16 December: wave 2780 hits, venom 1099, contact 205), and the step is reachable on live
+  data: read to the pull's end, fight 23 of 16 December has one hatched egg, contact, read from a
+  hit, after the loss.
+- **Pickups.** In one quarter and on the line on both nights. With no position, 5 on 16
+  December (fights 3, 9, 14, 16 and 23) and none on 17 December: each carrier's first position
+  came 1542 to 3049 ms after the application, past `pickup_within_seconds`' 1.5 s, and each had
+  one 1 to 954 ms before it.
+- **Habits.** Set and fewer than 4 pickups on both nights; a tie on 17 December only, 3 carriers.
+  Pickups in the habit, out of it and not judged occur on both nights.
+
+### The gated counts
+
+| | 16 December | 17 December |
+| --- | --- | --- |
+| series with more than 8 carries | 2 | 0 |
+| carried eggs whose carrier `egg_detail` does not name | 0 | 0 |
+| names held by two or more carriers in one night | 0 | 0 |
+| carries ending after their pull's first Stage One window | 0 | 1 |
+| hatches in the 2 s after that window | 0 | 0 |
+
+The window is `eggs.stage_one` over the stored `phase_windows`; the hatches are `eggs.hatches`,
+run on past the window so that a group opened inside it keeps its events, counting the groups
+that open in (end, end + 2 s]. Each non-zero count stops the merge until the owner decides:
+- **Two series of 16 carries, 16 December fights 5 and 23, series 1.** Each holds both of its
+  pull's series: no egg was taken twice by two players, and nothing was re-applied.
+  - Fight 5: seven shells were applied from 15.5 s to 31.0 s and dropped by 43.4 s; one carrier
+    who had delivered at 43.4 s took another at 49.9 s, held it to 65.9 s, and it hatched (wave).
+    The next series' first shell came at 87.4 s, 21.5 s after that end, inside the 35 s of
+    `series_gap_seconds`.
+  - Fight 23: one carrier held the shell from 15.6 s to 134.4 s, its damage ticks landing in
+    every 5 s from 16.6 s to 133.6 s, so a shell was held throughout, and the next series'
+    applications from 91.6 s opened nothing.
+  - Measured, not applied: a series opened by an application more than 35 s after the last
+    application, rather than after the last moment a shell was held, cuts exactly these two pulls
+    differently, each into 8 and 8, and leaves every other series of both nights as stored.
+  - Outcomes and causes are not affected; on both pages, these two pulls' second series count in
+    their first.
+- **One carry past Stage One, 17 December fight 7.** A carry of series 2 applied at 92.8 s was
+  held through Stage One's end at 174.0 s, its ticks unbroken, and removed at 184.5 s, 10495 ms
+  into Stage Two. No hatch event of the pull falls between 170 s and 238.9 s, so reading hatches
+  in Stage One alone missed none at its end, and `delivered` stands.
+
+### The calibration (Task 9)
+
+The frame is report `znq6apbDhYkWRmJ9`, fight 24, 0.579 s into the pull, mapped onto the log's
+frame through two players' positions. The centre stays (-0.1, 1552.9) yd and the band 3 yd; haut
+faces 90°, droite 0°, bas 270° and gauche 180°, the X's arms at 45° and 135°. Droite is the
+skull and moon side, as the raid's plan names it. `data/lab/eggs.toml` records it.
+
+### The ground markers
+
+Section 5 expected four. The room had eight, two to a quarter, each pair centred within a degree
+of its quarter's direction, their own centre 0.3 yd from the room's. The owner's raw combat log of
+21 December, report `znq6apbDhYkWRmJ9`, carries them as `WORLD_MARKER_PLACED` lines, each within
+0.7 yd of the replay-frame calibration. The filtered GraphQL query over `zNK6kt9XrGaMLpTc`
+returned no marker row for 18.36 points. The `wcl-api` skill's « Ground markers » section holds
+the details.
+
+### Heroic pulls (Task 10a)
+
+The canonical Heroic wipe, `cW38jmwdnZfbHVL4` fight 30, carries the hatch (1301268) and no
+Noxious Shell (1307612). Its report's abilities list Malignant Shell (1295360, 1297213), which
+our Mythic nights never show. So the entry lists `difficulties = [5]`, and a Heroic pull is not
+read for eggs.
+
+### The reference kills
+
+Not drawn again. The schema 7 database, moved aside by the owner to
+`lab-data/lab-schema7.duckdb`, held 63 Ula'tek Mythic kills of other guilds; bringing them back
+takes `lab references 3492 --difficulty 5`, which reads the kill board again and waits on the
+owner's own yes. Until then the boss page shows no comparison with other guilds.
+
+### Waiting on the owner
+
+- The two series of 16 carries, and whether the series rule changes.
+- The carry held past Stage One on 17 December.
+- The reference kills.
