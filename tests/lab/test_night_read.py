@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state
+from wowperf.lab.database import Connection
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
 from wowperf.lab.night_model import build_night_page
-from wowperf.lab.store import Connection, connect
+from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
 OTHER_BOSS = 3421

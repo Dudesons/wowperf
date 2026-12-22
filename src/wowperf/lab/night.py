@@ -3,10 +3,11 @@
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import duckdb
 
+from wowperf.lab.database import Connection, records
 from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.egg_rules import NO_EGGS, EggRule, EggRules, load_egg_rules
 from wowperf.lab.night_model import (
@@ -18,7 +19,7 @@ from wowperf.lab.night_model import (
     build_night_page,
 )
 from wowperf.lab.pages.render import render_night_page
-from wowperf.lab.store import Connection, StoreError, connect
+from wowperf.lab.store import StoreError, connect
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
@@ -163,13 +164,6 @@ def read_night(
         suicide=suicide, lead_ms=lead_ms,
         eggs=read_eggs(con, eggs.rule_for(boss.encounter_id, difficulty), OURS, scope),
     )
-
-
-def records(con: Connection, sql: str, params: Sequence[object]) -> list[dict[str, Any]]:
-    """Each row of a query as a dict keyed by its column names."""
-    cursor = con.execute(sql, list(params))
-    names = [column[0] for column in cursor.description or ()]
-    return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
 
 class NightPageFile(NamedTuple):

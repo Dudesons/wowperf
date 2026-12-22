@@ -1,8 +1,6 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
-import json
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -24,18 +22,20 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab.board import KillFacts, first_kills, kill_facts, partition_names
+from wowperf.lab.database import (
+    EVENT_KEY,
+    PULL_KEY,
+    Column,
+    Connection,
+    Row,
+    create_tables,
+    create_views,
+    insert,
+)
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
-
-Column = tuple[str, str]
-Row = dict[str, Any]
-Connection = duckdb.DuckDBPyConnection
-"""The database connection, named here so that tests need not import DuckDB."""
-
-PULL_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
-EVENT_KEY: tuple[Column, ...] = (*PULL_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
 
 # Declared, never inferred: inference typed some ids HUGEINT in the spike (design
 # section 10). Timestamps are milliseconds, as the log gives them, and stay so.
@@ -624,45 +624,18 @@ def connect(path: Path) -> Connection:
                 "offers nearer our item level is fetched. It is not deleted for you, because it "
                 "may hold tables of your own."
             )
-        for table, columns in TABLES.items():
-            declared = ", ".join(f"{name} {kind}" for name, kind in columns)
-            con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
+        create_tables(con, TABLES)
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
             con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
-        for name, body in VIEWS.items():
-            con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
+        create_views(con, VIEWS)
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
         con.close()
         raise
     return con
-
-
-def _insert(con: duckdb.DuckDBPyConnection, table: str, rows: list[Row]) -> None:
-    """Bulk-insert through a newline-delimited JSON file read with the declared types."""
-    if not rows:
-        return
-    columns = TABLES[table]
-    names = ", ".join(name for name, _ in columns)
-    struct = ", ".join(f"'{name}': '{kind}'" for name, kind in columns)
-    with tempfile.TemporaryDirectory() as directory:
-        staging = Path(directory) / f"{table}.ndjson"
-        with staging.open("w", encoding="utf-8") as stream:
-            # Every column read by name, so that a mapper which forgets one fails
-            # here rather than storing NULL for it.
-            for row in rows:
-                stream.write(json.dumps({name: row[name] for name, _ in columns}) + "\n")
-        source = staging.as_posix().replace("'", "''")
-        # Named on both sides, so that a table made in another column order, as
-        # one made under an earlier schema may be, still receives each value in
-        # its own column rather than by position.
-        con.execute(
-            f"INSERT INTO {table} ({names}) SELECT {names} FROM read_json('{source}', "
-            f"format = 'newline_delimited', columns = {{{struct}}})"
-        )
 
 
 def _reference_row(facts: KillFacts) -> Row:
@@ -776,15 +749,16 @@ def _pull_rows(
 
 
 def _replace_board(
-    con: duckdb.DuckDBPyConnection, pages: list[RawEntry], zones: list[RawEntry]
+    con: Connection, pages: list[RawEntry], zones: list[RawEntry]
 ) -> None:
     """Rebuild `guild_first_kills` and `partitions` whole from every draw kept, so that a
     draw read since the last load is counted and none is counted twice."""
     for table in BOARD_TABLES:
         con.execute(f"DELETE FROM {table}")
-    _insert(
+    insert(
         con,
         "guild_first_kills",
+        TABLES["guild_first_kills"],
         [
             {"encounter_id": kill.encounter_id, "difficulty": kill.difficulty,
              "wcl_partition": kill.partition, "size": kill.size, "guild_id": kill.guild_id,
@@ -792,9 +766,10 @@ def _replace_board(
             for kill in first_kills(pages)
         ],
     )
-    _insert(
+    insert(
         con,
         "partitions",
+        TABLES["partitions"],
         [
             {"encounter_id": encounter_id, "wcl_partition": partition, "name": name}
             for (encounter_id, partition), name in partition_names(zones).items()
@@ -803,7 +778,7 @@ def _replace_board(
 
 
 def load_report(
-    con: duckdb.DuckDBPyConnection, store: RawStore, side: Side, report_code: str
+    con: Connection, store: RawStore, side: Side, report_code: str
 ) -> LoadSummary:
     """Replace one report's rows with what its raw store holds, in one transaction.
 
@@ -840,9 +815,10 @@ def load_report(
         if side == "others":
             _replace_board(con, pages, store.board_zones())
         con.execute("DELETE FROM abilities WHERE report_code = ?", [report_code])
-        _insert(
+        insert(
             con,
             "abilities",
+            TABLES["abilities"],
             [
                 {"report_code": report_code, "ability_id": ability_id, "name": name,
                  "icon": icon_of.get(ability_id)}
@@ -863,7 +839,7 @@ def load_report(
                 incomplete.append((fight_id, str(error)))
                 continue
             for table, table_rows in rows.items():
-                _insert(con, table, table_rows)
+                insert(con, table, TABLES[table], table_rows)
             loaded.append(fight_id)
         con.execute("COMMIT")
     except BaseException:

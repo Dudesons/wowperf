@@ -24,7 +24,8 @@ from tests.lab.rows import (
     state,
     window,
 )
-from wowperf.lab.store import Connection, connect
+from wowperf.lab.database import Connection
+from wowperf.lab.store import connect
 from wowperf.lab.views import VIEWS
 
 

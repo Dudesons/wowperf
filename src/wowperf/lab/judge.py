@@ -2,7 +2,7 @@
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from wowperf.adapters.config.toml import (
     load_consumables,
@@ -37,14 +37,13 @@ from wowperf.domain.season import (
     ThroughputCooldowns,
 )
 from wowperf.lab.adds import add_lives
+from wowperf.lab.database import Row
 from wowperf.lab.egg_rules import EggRule, EggRules, load_egg_rules
 from wowperf.lab.eggs import judge_eggs
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.provision import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
 from wowperf.lab.wipe_calls import WipeCalls, load_wipe_calls
-
-Row = dict[str, Any]
 
 
 class Catalogue(NamedTuple):

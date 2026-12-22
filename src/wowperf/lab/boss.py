@@ -20,11 +20,12 @@ from wowperf.lab.boss_model import (
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.database import Connection, records
 from wowperf.lab.egg_rules import NO_EGGS, EggRules, load_egg_rules
 from wowperf.lab.level import read_level
-from wowperf.lab.night import read_eggs, records
+from wowperf.lab.night import read_eggs
 from wowperf.lab.pages.render import render_boss_page
-from wowperf.lab.store import Connection, StoreError, connect
+from wowperf.lab.store import StoreError, connect
 from wowperf.lab.wipe_calls import Suicide
 
 SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"

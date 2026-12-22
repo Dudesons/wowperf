@@ -3,7 +3,8 @@
 
 from typing import Any
 
-from wowperf.lab.store import TABLES, Connection
+from wowperf.lab.database import Connection
+from wowperf.lab.store import TABLES
 
 CODE = "abc123"
 ENCOUNTER = 3492

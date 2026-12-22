@@ -18,11 +18,12 @@ from tests.lab.rows import (
     window,
 )
 from wowperf.lab.boss import BossChoice, read_boss
+from wowperf.lab.database import Connection
 from wowperf.lab.egg_model import EggFacts, ViperFacts
 from wowperf.lab.egg_rules import NO_EGGS, load_egg_rules
 from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.night import OURS, BossPulls, read_eggs, read_night
-from wowperf.lab.store import Connection, connect
+from wowperf.lab.store import connect
 
 VIPER = 261_915
 OTHER = "def456"
