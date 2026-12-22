@@ -141,7 +141,7 @@ def _milliseconds(where: str, entry: dict[str, Any], field: str) -> int:
     return round(float(seconds) * 1000)
 
 
-def _turn(a: float, b: float) -> float:
+def turn_between(a: float, b: float) -> float:
     """The angle from `b` to `a`, in degrees, folded into [-180, 180)."""
     return (a - b + 180) % 360 - 180
 
@@ -178,7 +178,7 @@ def _quarters(where: str, room: dict[str, Any], plan: dict[str, Any]) -> tuple[Q
             f"{where}: room.quarters must face four directions 90 degrees apart, not "
             f"{', '.join(f'{name} {toward[name]:g}' for name in names)}"
         )
-    if not math.isclose(abs(_turn(toward["bas"], toward["haut"])), 180):
+    if not math.isclose(abs(turn_between(toward["bas"], toward["haut"])), 180):
         raise EggRulesError(f"{where}: room.quarters must put bas opposite haut")
     carriers = plan["carriers"]
     if not isinstance(carriers, dict):

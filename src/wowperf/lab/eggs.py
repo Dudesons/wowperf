@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Any
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.egg_rules import EggRule
+from wowperf.lab.egg_rules import EggRule, turn_between
 from wowperf.lab.falls import Position
 from wowperf.lab.reach import PhaseWindow
 
@@ -151,11 +151,6 @@ def series_of(counted: Sequence[Carry], gap_ms: int) -> tuple[int, ...]:
     return tuple(numbers)
 
 
-def _turn(a: float, b: float) -> float:
-    """The angle from `b` to `a`, in degrees, folded into [-180, 180)."""
-    return (a - b + 180) % 360 - 180
-
-
 def quarter_of(rule: EggRule, x: float, y: float) -> tuple[str, tuple[str, ...]]:
     """The quarter a point in yards falls in, by its angle around the centre, and the
     neighbouring quarters it is on the line with: within the band of the arm of the X between
@@ -163,13 +158,13 @@ def quarter_of(rule: EggRule, x: float, y: float) -> tuple[str, tuple[str, ...]]
     an arm falls in the quarter listed first in the file."""
     dx, dy = x - rule.centre_x, y - rule.centre_y
     angle = math.degrees(math.atan2(dy, dx))
-    home = min(rule.quarters, key=lambda quarter: abs(_turn(angle, quarter.toward_deg)))
+    home = min(rule.quarters, key=lambda quarter: abs(turn_between(angle, quarter.toward_deg)))
     others = [quarter for quarter in rule.quarters if quarter is not home]
     if math.hypot(dx, dy) < rule.band_yards:
         return home.name, tuple(quarter.name for quarter in others)
     also: list[str] = []
     for quarter in others:
-        turn = _turn(quarter.toward_deg, home.toward_deg)
+        turn = turn_between(quarter.toward_deg, home.toward_deg)
         if not math.isclose(abs(turn), 90):
             continue
         arm = math.radians(home.toward_deg + turn / 2)
