@@ -2148,6 +2148,51 @@ passed mechanic is known to have occurred, so a candidate can be confirmed rathe
 fights read 904 and 953, and every other fight reads 10 or fewer. Either that measurement was of a
 different report, or it counted by a different rule. Recorded rather than resolved.
 
+## The players' debuffs, filtered by ability
+
+Verified offline on 2026-12-22, on responses the raid atelier fetched for the nights of 14 to 17
+December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.md` section
+4.1).
+
+- `events(dataType: Debuffs, hostilityType: Friendlies, filterExpression: "ability.id in (...)")`
+  filters on the server: 85 pages fetched with a six-id filter held only those ids (12,817
+  events), and 83 fetched with the hatching debuff's id alone held only that id (12,521 events),
+  where 19 unfiltered pages of the same stream held 49 distinct ids.
+- The events' types are `applydebuff`, `removedebuff`, `refreshdebuff` and `applydebuffstack`.
+  Every event carries `timestamp`, `type`, `sourceID`, `targetID`, `abilityGameID` and `fight`;
+  some carry `stack`, `sourceInstance`, `targetInstance`, `sourceMarker`, `targetMarker`, `pin`
+  or `absorb`.
+- On Ula'tek, the shell's 1,403 applications met 1,401 removals and no refresh.
+- `filterExpression` is declared `String`, nullable, in the introspected schema committed to
+  `math280h/go-wcl` (`schema/schema.graphql`, branch `main`, read 2026-12-22), described as
+  "Optional. An expression in the site's query language that will be applied as a filter to the
+  events." `PLAYER_DEBUFFS_QUERY` passes the filter as a variable declared `String!`, which a
+  nullable `String` argument accepts.
+- The lab's own request was sent live on 2026-12-22: on the canonical wipe of
+  `cW38jmwdnZfbHVL4` (Heroic, before the egg entry stopped reading Heroic pulls) and on fight 21
+  of `jMB8vZQWh7N6PyD1` (Mythic), every event returned carried one of the five ids the filter
+  named.
+- Measured on 2026-12-22: 53.08 points for the PlayerDebuffs requests of 52 Ula'tek pulls over
+  two nights, 1.02 a pull.
+
+## Ground markers
+
+Checked 2026-12-22. Warcraft Logs' own scripting documentation for World of Warcraft lists a
+`WorldMarkerPlacedEvent`, `type` `"worldmarkerplaced"`, with `icon`, `mapId`, `x` and `y` (read in
+a browser; the page refuses automated fetches). The game's own advanced combat log carries the
+same thing: `WORLD_MARKER_PLACED,<map>,<index 0-7>,<a>,<b>` and `WORLD_MARKER_REMOVED,<index>`,
+seen in the owner's raw log of the night behind report `znq6apbDhYkWRmJ9`, where `(-b, a)` is
+the marker's position in the frame of the API's `x` and `y`, within a yard of a replay-frame
+calibration. That log holds 9 `WORLD_MARKER_PLACED` lines and 9 `WORLD_MARKER_REMOVED` lines,
+each of the latter with nothing after the index (counted 2026-12-22).
+
+The GraphQL API did not return one. `events(dataType: All, filterExpression: "type in
+('worldmarkerplaced', 'worldmarkerremoved')")` over the whole of report `zNK6kt9XrGaMLpTc`,
+185.9 minutes from its first event to its last, returned no row and cost 18.36 points: a type
+filter is not cheap over a long raid report. Whether that night's log held any marker is not
+known, so this does not yet show that the API withholds them; a query over the window where the
+`znq6apbDhYkWRmJ9` log placed its markers would.
+
 ## Friendly-sourced damage is 90% self-damage, and the rest is one encounter
 
 Measured 2026-09-16 over the same 19 fights, **139,891 rows** of

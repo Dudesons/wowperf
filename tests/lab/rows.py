@@ -155,3 +155,17 @@ def first_kill(guild_id: int, kill_start_ms: int, **changes: Any) -> Row:
 def partition(wcl_partition: int, name: str, **changes: Any) -> Row:
     """A partition of the board at the fixture boss, as a draw's zone named it."""
     return {"encounter_id": ENCOUNTER, "wcl_partition": wcl_partition, "name": name, **changes}
+
+
+def stored_egg(
+    fight_id: int, series: int, carrier_id: int | None, end_ms: int, outcome: str,
+    **changes: Any,
+) -> Row:
+    """One stored egg, its times from the pull's start: carried for ten seconds unless
+    `changes` says, or on the ground when it has no carrier."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "series": series, "carrier_id": carrier_id,
+        "applied_ms": None if carrier_id is None else end_ms - 10_000, "pickup_ms": None,
+        "pickup_x": None, "pickup_y": None, "quarter": None, "also_quarters": [],
+        "end_ms": end_ms, "outcome": outcome, "cause": None, "cause_read": None, **changes,
+    }

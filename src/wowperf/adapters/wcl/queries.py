@@ -221,6 +221,34 @@ query EnemyDebuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime:
 }
 """
 
+# The debuffs the players took, of the abilities `$filter` names: a raid lab stream, asked
+# for on a boss whose `data/lab/eggs.toml` entry says which abilities carry and break an
+# egg. The filter is the API's own `filterExpression`, so a pull pays for the few events it
+# names rather than every debuff the raid took (wcl-api skill, "The players' debuffs,
+# filtered by ability"). As a variable, the filter is part of the raw store's key.
+PLAYER_DEBUFFS_QUERY = """
+query PlayerDebuffs(
+  $code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!, $filter: String!
+) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: Debuffs
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        filterExpression: $filter
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 INTERRUPTS_QUERY = """
 query Interrupts($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
   reportData {

@@ -13,6 +13,7 @@ from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.events import DamageTakenEvent, Death, HealthSample
 from wowperf.domain.model import Player
+from wowperf.lab.egg_rules import load_egg_rules
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -188,7 +189,7 @@ def test_the_positions_a_fall_reads_are_the_positions_view_s(tmp_path: Path) -> 
     source = ReplaySource(store, "ours")
     read_back: Counter[tuple[object, ...]] = Counter()
     for fight_id in (22, 30):
-        pull = fetch_pull(source, CODE, fight_id)
+        pull = fetch_pull(source, CODE, fight_id, eggs=load_egg_rules())
         for position in positions_of(
             pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]
         ):

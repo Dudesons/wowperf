@@ -7,6 +7,8 @@ from typing import Any, NamedTuple
 
 import duckdb
 
+from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
+from wowperf.lab.egg_rules import NO_EGGS, EggRule, EggRules, load_egg_rules
 from wowperf.lab.night_model import (
     DeathFacts,
     KillerFacts,
@@ -66,11 +68,44 @@ def choose_boss(report_code: str, bosses: Sequence[BossPulls], boss: int | None)
     raise ValueError(f"Report {report_code} holds no boss {boss}; it holds: {listing}")
 
 
-def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
+def read_eggs(
+    con: Connection, rule: EggRule | None, scope_sql: str, scope: Sequence[object]
+) -> EggRows | None:
+    """The eggs and the vipers of the pulls `scope_sql` keeps, under the boss's entry; None
+    on a boss with no entry, or at a difficulty its entry does not list, whose page has no
+    eggs section."""
+    if rule is None:
+        return None
+    eggs = records(
+        con,
+        "SELECT report_code, fight_id, series, carrier, applied_ms, pickup_ms, pickup_x, "
+        "pickup_y, quarter, also_quarters, end_ms, outcome, cause, hatched_after_stage_one "
+        "FROM egg_detail "
+        f"WHERE {scope_sql} ORDER BY report_code, fight_id, coalesce(applied_ms, end_ms), "
+        "carrier",
+        scope,
+    )
+    vipers = records(
+        con,
+        "SELECT report_code, fight_id, arrived FROM stage_one_arrivals "
+        f"WHERE {scope_sql} AND game_id = ? ORDER BY report_code, fight_id",
+        [*scope, rule.viper],
+    )
+    return EggRows(
+        rule=rule,
+        eggs=tuple(EggFacts(**row) for row in eggs),
+        vipers=tuple(ViperFacts(**row) for row in vipers),
+    )
+
+
+def read_night(
+    con: Connection, report_code: str, boss: BossPulls, eggs: EggRules = NO_EGGS
+) -> NightRows:
     """Everything the page draws for `boss`, at the difficulty of its first pull.
 
     The wipe-call rule is read from that first pull too: one load reads a whole
     report under one data file, so every pull of the boss carries the same rule.
+    The eggs are read under the boss's entry in `eggs`, the data file as it is now.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -126,6 +161,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
+        eggs=read_eggs(con, eggs.rule_for(boss.encounter_id, difficulty), OURS, scope),
     )
 
 
@@ -154,13 +190,14 @@ def write_night_page(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
         )
+    eggs = load_egg_rules()
     try:
         con = connect(database)
     except duckdb.Error as error:
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
-        rows = read_night(con, report_code, chosen)
+        rows = read_night(con, report_code, chosen, eggs)
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:

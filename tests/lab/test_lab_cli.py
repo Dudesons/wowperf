@@ -778,3 +778,82 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
         assert name not in html, name
     for code in codes:
         assert code not in html, code
+
+
+BROKEN_EGGS = '[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n'
+"""An egg entry the lab cannot apply: it names none of the ids, windows, room or plan."""
+
+
+def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refused before anything is written: a night read under a broken entry would hold eggs
+    judged by the wrong rule."""
+    provisioned(tmp_path / "raw")
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert str(broken) in refusal
+    assert "has no shell" in refusal
+    assert fights_in(tmp_path / "lab.duckdb") == []
+
+
+@pytest.mark.parametrize("command", ["night", "boss"])
+def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
+) -> None:
+    two_nights_lab(tmp_path)
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    target = CODE if command == "night" else "3492"
+
+    result = runner.invoke(
+        app, ["lab", command, target, "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+    )
+
+    assert result.exit_code == 1
+    assert str(broken) in plain(result.stderr)
+    assert not (tmp_path / "out").exists()
+
+
+def wire_recording_every_request(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Wire the fixture and list the path of every request it gets. `LabApi.calls` holds the
+    queries alone, and the token request comes before the first of them."""
+    api = LabApi()
+    paths: list[str] = []
+    answer = api.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return answer(request)
+
+    monkeypatch.setattr(api, "handler", handler)
+    wire(monkeypatch, api)
+    return paths
+
+
+@pytest.mark.parametrize("command", [("provision", CODE), ("references", "3421")])
+def test_the_commands_that_spend_refuse_an_egg_entry_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: tuple[str, str]
+) -> None:
+    loaded_lab(tmp_path)
+    paths = wire_recording_every_request(monkeypatch)
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+
+    result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert str(broken) in refusal
+    assert "has no shell" in refusal
+    assert paths == []
