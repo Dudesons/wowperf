@@ -6,9 +6,9 @@ from typing import Any
 
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
 from wowperf.lab.egg_rules import load_egg_rules
-from wowperf.lab.judge import egg_rows
+from wowperf.lab.judge import egg_rows, judge_pull, load_catalogue
 from wowperf.lab.provision import fetch_pull
-from wowperf.lab.store import connect, load_report
+from wowperf.lab.store import connect, load_into, load_report
 
 SHELL, HATCH, CONTACT = 1307612, 1301268, 1307635
 # The fixture's Ula'tek pull, fight 30, starts at 400 000; its first Stage One runs to 574 000.
@@ -38,15 +38,39 @@ EGG_DEBUFFS: list[dict[str, Any]] = [
 ]
 
 
+def mythic(**answers: Any) -> LabApi:
+    """The fixture's API with fight 30 at Mythic, the difficulty the egg entry lists."""
+    return LabApi(ulatek_difficulty=5, **answers)
+
+
 def stored(tmp_path: Path, sql: str, api: LabApi | None = None) -> list[tuple[object, ...]]:
     """Run `sql` over the fixture's two pulls, provisioned from `api` and loaded."""
     store = provisioned(
-        tmp_path / "raw", fight_ids=(22, 30), api=api or LabApi(debuffs=EGG_DEBUFFS)
+        tmp_path / "raw", fight_ids=(22, 30), api=api or mythic(debuffs=EGG_DEBUFFS)
     )
     con = connect(tmp_path / "lab.duckdb")
     try:
         load_report(con, store, "ours", CODE)
         return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def load_mythic_eggs(tmp_path: Path) -> None:
+    """The fixture's two pulls with their eggs, fight 30 at Mythic, loaded into
+    `tmp_path`'s lab.duckdb."""
+    store = provisioned(
+        tmp_path / "raw", fight_ids=(22, 30),
+        api=mythic(debuffs=EGG_DEBUFFS, casts=EGG_CASTS),
+    )
+    load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
+
+
+def file_ulatek_as_heroic(database: Path) -> None:
+    """Change the stored difficulty of fight 30 alone: its eggs stay as they were judged."""
+    con = connect(database)
+    try:
+        con.execute("UPDATE fights SET difficulty = 4 WHERE fight_id = 30")
     finally:
         con.close()
 
@@ -92,7 +116,7 @@ def test_each_egg_of_stage_one_is_stored_in_ms_from_the_pull_s_start(tmp_path: P
         "SELECT series, carrier_id, applied_ms, pickup_ms, pickup_x, pickup_y, quarter, "
         "also_quarters, end_ms, outcome, cause, cause_read FROM eggs WHERE fight_id = 30 "
         "ORDER BY series, end_ms",
-        LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS),
+        mythic(debuffs=EGG_DEBUFFS, casts=EGG_CASTS),
     )
 
     assert rows == [
@@ -116,7 +140,7 @@ def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None
     """Each egg's row, field by field, for the states the fixture's own pull does not reach:
     a pickup on the line keeps the quarter it borders, a lost egg says where its cause was
     read, and an egg still in hand at the loss keeps its carrier with no outcome read."""
-    api = LabApi(
+    api = mythic(
         debuffs=[
             # Emberkin's egg, picked up 1.7 yd from the arm between haut and droite: delivered.
             debuff(SHELL, 11, 410_000),
@@ -157,7 +181,7 @@ def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None
     pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
 
     rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492), 480_000, {"report_code": CODE, "fight_id": 30}
+        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
     )
 
     assert [(row["report_code"], row["fight_id"]) for row in rows] == [(CODE, 30)] * 4
@@ -185,7 +209,7 @@ def test_a_lost_pull_s_eggs_are_judged_up_to_its_loss_at_load(tmp_path: Path) ->
     rows = stored(
         tmp_path,
         "SELECT carrier_id, end_ms, outcome FROM eggs WHERE fight_id = 30 ORDER BY series, end_ms",
-        LabApi(debuffs=EGG_DEBUFFS, deaths=deaths),
+        mythic(debuffs=EGG_DEBUFFS, deaths=deaths),
     )
 
     assert rows == [(11, 20_000, "hatched"), (12, 30_000, "after_loss")]
@@ -193,7 +217,7 @@ def test_a_lost_pull_s_eggs_are_judged_up_to_its_loss_at_load(tmp_path: Path) ->
 
 def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
     """The carrier placed by the shell's own tick, a hit they take, and by no cast."""
-    api = LabApi(
+    api = mythic(
         debuffs=[debuff(SHELL, 11, 410_000), debuff(SHELL, 11, 420_000, "removedebuff")],
         casts=[],
         hits=[
@@ -208,15 +232,28 @@ def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
     pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
 
     rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492), 480_000, {"report_code": CODE, "fight_id": 30}
+        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
     )
 
     assert [(row["pickup_ms"], row["quarter"]) for row in rows] == [(10_400, "haut")]
 
 
+def test_the_judge_reads_no_egg_at_a_difficulty_the_entry_does_not_list() -> None:
+    """The same debuffs, held by a pull that says it is Heroic: the judge itself leaves them,
+    whatever the provisioner asked for."""
+    api = mythic(debuffs=EGG_DEBUFFS)
+    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+    encounter = pull.loaded.encounter.model_copy(update={"difficulty": 4})
+    heroic = pull._replace(loaded=pull.loaded.model_copy(update={"encounter": encounter}))
+    key = {"report_code": CODE, "fight_id": 30}
+
+    assert len(judge_pull(pull, load_catalogue(), key)["eggs"]) == 4
+    assert judge_pull(heroic, load_catalogue(), key)["eggs"] == []
+
+
 def test_a_load_judges_the_eggs_again_from_the_raw_store(tmp_path: Path) -> None:
     store = provisioned(
-        tmp_path / "raw", fight_ids=(30,), api=LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)
+        tmp_path / "raw", fight_ids=(30,), api=mythic(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)
     )
     con = connect(tmp_path / "lab.duckdb")
     try:

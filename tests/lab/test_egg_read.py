@@ -82,7 +82,7 @@ def con(tmp_path: Path) -> Iterator[Connection]:
 def test_the_eggs_are_read_from_our_pulls_of_one_report_and_difficulty_with_their_carriers(
     con: Connection,
 ) -> None:
-    rule = load_egg_rules().rule_for(ENCOUNTER)
+    rule = load_egg_rules().rule_for(ENCOUNTER, 5)
     assert rule is not None
 
     rows = read_eggs(con, rule, OURS, [CODE, ENCOUNTER, 5])
@@ -116,7 +116,7 @@ def test_the_vipers_are_each_copy_arrived_in_our_first_stage_one_by_the_loss(
     Stage One; pull 2 counts those at 10 and 30 s, not the one in its intermission or the
     one after its loss. The other add type is not a viper, and no viper of another guild,
     difficulty or report is counted."""
-    rule = load_egg_rules().rule_for(ENCOUNTER)
+    rule = load_egg_rules().rule_for(ENCOUNTER, 5)
     assert rule is not None
 
     rows = read_eggs(con, rule, OURS, [CODE, ENCOUNTER, 5])
@@ -139,7 +139,7 @@ def test_a_pull_s_eggs_are_read_in_the_order_applied_or_hatched_on_the_ground(
         stored_egg(5, 1, None, 8_000, "ground"),
         stored_egg(5, 1, 12, 30_000, "delivered", applied_ms=5_000),
     )
-    rule = load_egg_rules().rule_for(ENCOUNTER)
+    rule = load_egg_rules().rule_for(ENCOUNTER, 5)
     assert rule is not None
 
     rows = read_eggs(con, rule, OURS, [CODE, ENCOUNTER, 5])
@@ -154,7 +154,7 @@ def test_the_eggs_of_another_boss_are_not_read(con: Connection) -> None:
     put(con, "fights", fight(6, encounter_id=3000))
     put(con, "players", player(6, 11, "Emberkin"))
     put(con, "eggs", stored_egg(6, 1, 11, 20_000, "delivered"))
-    rule = load_egg_rules().rule_for(ENCOUNTER)
+    rule = load_egg_rules().rule_for(ENCOUNTER, 5)
     assert rule is not None
 
     rows = read_eggs(con, rule, OURS, [CODE, ENCOUNTER, 5])
@@ -171,7 +171,7 @@ def test_a_pull_opening_in_another_phase_counts_its_vipers_from_stage_one(
     put(con, "pull_reach", reach(7, "lost", 200_000))
     put(con, "add_lives", *(life(7, 65_000, n + 1, at, None, game_id=VIPER)
                             for n, at in enumerate((10_000, 60_000, 70_000))))
-    rule = load_egg_rules().rule_for(ENCOUNTER)
+    rule = load_egg_rules().rule_for(ENCOUNTER, 5)
     assert rule is not None
 
     rows = read_eggs(con, rule, OURS, [CODE, ENCOUNTER, 5])

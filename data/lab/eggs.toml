@@ -5,6 +5,8 @@
 # (docs/plans/2026-12-22-lab-eggs-design.md, sections 5 and 6):
 # - encounter_id: the boss, as Warcraft Logs numbers it;
 # - verified: the day the entry was checked against a real night;
+# - difficulties: the difficulties whose logs the ids were checked against; a pull at another
+#   difficulty is read as on a boss with no entry: no debuff request, no eggs, no section;
 # - shell: the debuff a carrier holds; hatch: the debuff the raid takes when an egg hatches;
 # - contact, wave, venom: the causes' debuffs, in the order a cause is read;
 # - viper: the game id of the add a hatched egg releases, for the cross-check;
@@ -13,12 +15,13 @@
 #   plan's X, how the room was calibrated, and the four quarters, each facing a direction in
 #   degrees counter-clockwise from the log's +x; haut is the boss's side, and the page's map
 #   draws haut up and droite right;
-# - [boss.plan]: the difficulty the raid plan is for, and its carriers in each quarter. The
-#   ids, windows and room hold at every difficulty.
+# - [boss.plan]: the difficulty the raid plan is for, and its carriers in each quarter. Its
+#   difficulty is one of the entry's difficulties.
 
 [[boss]]
 encounter_id = 3492             # Ula'tek
 verified = "2026-12-22"
+difficulties = [5]              # Mythic; a Heroic log (cW38jmwdnZfbHVL4 fight 30) holds no Noxious Shell
 shell = 1307612                 # Noxious Shell, on the carrier
 hatch = 1301268                 # Putrid Membrane, on the raid when an egg hatches
 contact = 1307635               # Noxious Splash

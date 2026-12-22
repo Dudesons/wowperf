@@ -33,7 +33,7 @@ OTHER = "def456"
 
 
 def shipped() -> EggRule:
-    rule = load_egg_rules().rule_for(3492)
+    rule = load_egg_rules().rule_for(3492, 5)
     assert rule is not None
     return rule
 

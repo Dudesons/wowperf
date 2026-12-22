@@ -4,18 +4,16 @@
 import re
 from pathlib import Path
 
-from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_boss_page import level_rows
 from tests.lab.test_egg_model import NIGHT, RULE, egg
-from tests.lab.test_eggs_stored import EGG_CASTS, EGG_DEBUFFS
+from tests.lab.test_eggs_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_model import BossRows, build_boss_page
 from wowperf.lab.egg_model import EggFacts, EggRows
 from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.pages.render import render_boss_page
-from wowperf.lab.store import load_into
 
 NIGHTS = {22: "a16", 30: "b17"}
 """The model test's two pulls, filed under the boss page fixture's two nights."""
@@ -171,11 +169,23 @@ def test_a_boss_whose_pulls_hold_no_egg_says_so() -> None:
     assert "<table" not in html
 
 
+def test_a_boss_page_at_a_difficulty_the_entry_does_not_list_draws_no_eggs(
+    tmp_path: Path,
+) -> None:
+    """The same stored eggs, their pull filed as Heroic."""
+    load_mythic_eggs(tmp_path)
+    file_ulatek_as_heroic(tmp_path / "lab.duckdb")
+
+    written = write_boss_page(tmp_path / "lab.duckdb", 3492, 4, tmp_path / "out")
+
+    html = written.path.read_text(encoding="utf-8")
+    assert written.difficulty == 4
+    assert 'id="oeufs"' not in html
+    assert "<b>Œufs.</b>" not in html
+
+
 def test_the_page_writes_from_the_loaded_eggs(tmp_path: Path) -> None:
-    store = provisioned(
-        tmp_path / "raw", fight_ids=(22, 30), api=LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)
-    )
-    load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
+    load_mythic_eggs(tmp_path)
 
     html = write_boss_page(tmp_path / "lab.duckdb", 3492, None, tmp_path / "out").path.read_text(
         encoding="utf-8"

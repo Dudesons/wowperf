@@ -246,7 +246,8 @@ def add_life_rows(pull: PullStreams, cut_ms: int, key: Row) -> list[Row]:
 def egg_rows(pull: PullStreams, rule: EggRule | None, cut_ms: int, key: Row) -> list[Row]:
     """Each egg of the pull's first Stage One (`eggs.py`), judged up to `cut_ms`, the
     report-relative moment the pull is reached at, its times in ms from the pull's start.
-    No row on a boss with no entry in `data/lab/eggs.toml`."""
+    No row on a boss with no entry in `data/lab/eggs.toml`, or at a difficulty its entry
+    does not list."""
     if rule is None:
         return []
     encounter = pull.loaded.encounter
@@ -296,8 +297,8 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
 
-    The eggs are the lab's (`eggs.py`), on a boss with an entry in `data/lab/eggs.toml`,
-    each judged up to that same reach.
+    The eggs are the lab's (`eggs.py`), on a boss with an entry in `data/lab/eggs.toml`
+    that lists the pull's difficulty, each judged up to that same reach.
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no
     findings and no defensive states: both read what it did not fetch (design
@@ -338,6 +339,11 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         "pull_reach": [reach],
         "add_lives": add_life_rows(pull, cut_ms, key),
         "eggs": egg_rows(
-            pull, catalogue.eggs.rule_for(loaded.encounter.encounter_id), cut_ms, key
+            pull,
+            catalogue.eggs.rule_for(
+                loaded.encounter.encounter_id, loaded.encounter.difficulty
+            ),
+            cut_ms,
+            key,
         ),
     }

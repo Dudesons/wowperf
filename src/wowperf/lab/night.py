@@ -72,7 +72,8 @@ def read_eggs(
     con: Connection, rule: EggRule | None, scope_sql: str, scope: Sequence[object]
 ) -> EggRows | None:
     """The eggs and the vipers of the pulls `scope_sql` keeps, under the boss's entry; None
-    on a boss with no entry, whose page has no eggs section."""
+    on a boss with no entry, or at a difficulty its entry does not list, whose page has no
+    eggs section."""
     if rule is None:
         return None
     eggs = records(
@@ -159,7 +160,7 @@ def read_night(
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
-        eggs=read_eggs(con, eggs.rule_for(boss.encounter_id), OURS, scope),
+        eggs=read_eggs(con, eggs.rule_for(boss.encounter_id, difficulty), OURS, scope),
     )
 
 

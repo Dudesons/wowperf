@@ -27,7 +27,8 @@ from wowperf.lab.reach import PhaseWindow
 SHELL, HATCH, CONTACT, WAVE, VENOM = 1307612, 1301268, 1307635, 1292403, 1297338
 
 RULE = EggRule(
-    encounter_id=3492, shell=SHELL, hatch=HATCH, contact=CONTACT, wave=WAVE, venom=VENOM,
+    encounter_id=3492, difficulties=(5,),
+    shell=SHELL, hatch=HATCH, contact=CONTACT, wave=WAVE, venom=VENOM,
     viper=261915, hatch_group_ms=30, hatch_min_players=2, hatch_match_ms=120,
     death_near_ms=300, dead_carrier_ms=1_600, cause_before_ms=600, cause_after_ms=60,
     hit_before_ms=350, hit_after_ms=250, pickup_within_ms=1_500, series_gap_ms=35_000,

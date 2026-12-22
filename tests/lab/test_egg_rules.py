@@ -18,6 +18,7 @@ from wowperf.lab.judge import load_catalogue
 TOP = """[[boss]]
 encounter_id = 3492
 verified = "2026-12-22"
+difficulties = [5]
 shell = 1307612
 hatch = 1301268
 contact = 1307635
@@ -90,9 +91,10 @@ def written(tmp_path: Path, text: str) -> Path:
 
 
 def test_the_shipped_file_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> None:
-    rule = load_egg_rules().rule_for(3492)
+    rule = load_egg_rules().rule_for(3492, 5)
 
     assert rule is not None
+    assert rule.difficulties == (5,)
     assert (rule.shell, rule.hatch, rule.causes, rule.viper) == (
         1307612, 1301268, (1307635, 1292403, 1297338), 261915
     )
@@ -114,12 +116,26 @@ def test_the_shipped_file_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> No
 
 
 def test_the_shipped_file_names_no_other_boss() -> None:
-    assert load_egg_rules().rule_for(3429) is None
+    assert load_egg_rules().rule_for(3429, 5) is None
     assert EGGS_PATH.name == "eggs.toml"
 
 
+def test_the_shipped_entry_is_not_read_at_a_difficulty_it_does_not_list() -> None:
+    assert load_egg_rules().rule_for(3492, 4) is None
+
+
+def test_an_entry_is_read_at_each_difficulty_it_lists_and_no_other(tmp_path: Path) -> None:
+    text = edited(entry(), "difficulties = [5]", "difficulties = [4, 5]")
+    rules = load_egg_rules(written(tmp_path, text))
+
+    assert rules.rule_for(3492, 4) == rules.rules[0]
+    assert rules.rule_for(3492, 5) == rules.rules[0]
+    assert rules.rule_for(3492, 3) is None
+    assert rules.rules[0].difficulties == (4, 5)
+
+
 def test_the_filter_names_the_shell_the_hatch_and_the_three_causes_in_order() -> None:
-    rule = load_egg_rules().rule_for(3492)
+    rule = load_egg_rules().rule_for(3492, 5)
 
     assert rule is not None
     assert egg_filter(rule) == "ability.id in (1307612, 1301268, 1307635, 1292403, 1297338)"
@@ -127,7 +143,7 @@ def test_the_filter_names_the_shell_the_hatch_and_the_three_causes_in_order() ->
 
 def test_the_filter_reads_the_ids_of_the_entry_it_is_given(tmp_path: Path) -> None:
     text = edited(entry(), "shell = 1307612", "shell = 11")
-    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492)
+    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492, 5)
 
     assert rule is not None
     assert egg_filter(rule) == "ability.id in (11, 1301268, 1307635, 1292403, 1297338)"
@@ -135,7 +151,7 @@ def test_the_filter_reads_the_ids_of_the_entry_it_is_given(tmp_path: Path) -> No
 
 def test_a_window_may_be_a_decimal_and_reads_in_milliseconds(tmp_path: Path) -> None:
     text = edited(entry(), "series_gap_seconds = 35", "series_gap_seconds = 20.5")
-    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492)
+    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492, 5)
 
     assert rule is not None
     assert rule.series_gap_ms == 20_500
@@ -144,7 +160,7 @@ def test_a_window_may_be_a_decimal_and_reads_in_milliseconds(tmp_path: Path) -> 
 def test_the_quarters_may_turn_and_left_and_right_may_swap(tmp_path: Path) -> None:
     """Calibration may turn the room, and may find the plan's droite on the log's -x side."""
     turned = (("haut", "100"), ("droite", "190"), ("bas", "280"), ("gauche", "10"))
-    rule = load_egg_rules(written(tmp_path, entry(quarters=turned))).rule_for(3492)
+    rule = load_egg_rules(written(tmp_path, entry(quarters=turned))).rule_for(3492, 5)
 
     assert rule is not None
     assert [(quarter.name, quarter.toward_deg) for quarter in rule.quarters] == [
@@ -174,6 +190,22 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
         (edited(entry(), "hatch_min_players = 2\n", ""), "has no hatch_min_players"),
         (edited(entry(), "series_gap_seconds = 35\n", ""), "has no series_gap_seconds"),
         (edited(entry(), 'verified = "2026-12-22"\n', ""), "has no verified"),
+        (edited(entry(), "difficulties = [5]\n", ""), "has no difficulties"),
+        (edited(entry(), "difficulties = [5]", "difficulties = 5"),
+         "difficulties must be a list of one or more whole numbers, each once, not 5"),
+        (edited(entry(), "difficulties = [5]", "difficulties = []"),
+         "difficulties must be a list of one or more whole numbers, each once, not []"),
+        (edited(entry(), "difficulties = [5]", 'difficulties = [5, "mythic"]'),
+         "difficulties must be a list of one or more whole numbers, each once, "
+         "not [5, 'mythic']"),
+        (edited(entry(), "difficulties = [5]", "difficulties = [5, true]"),
+         "difficulties must be a list of one or more whole numbers, each once, not [5, True]"),
+        (edited(entry(), "difficulties = [5]", "difficulties = [5.0]"),
+         "difficulties must be a list of one or more whole numbers, each once, not [5.0]"),
+        (edited(entry(), "difficulties = [5]", "difficulties = [5, 5]"),
+         "difficulties must be a list of one or more whole numbers, each once, not [5, 5]"),
+        (edited(entry(), "difficulties = [5]", "difficulties = [4]"),
+         "plan.difficulty must be one of the entry's difficulties (4), not 5"),
         (TOP + PLAN, "has no room"),
         (entry(plan=""), "has no plan"),
         (edited(entry(), "centre = [-0.1, 1552.9]\n", ""), "has no room.centre"),

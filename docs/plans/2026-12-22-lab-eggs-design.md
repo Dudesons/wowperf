@@ -186,9 +186,13 @@ One entry per boss, naming no one, with the date it was verified:
 - **the room:** the centre in yards, the angle of the X's arms, the tolerance band (3 yd), and a
   line saying how it was calibrated;
 - **the plan, for one difficulty:** `difficulty = 5`, and for each quarter its name (haut, bas,
-  gauche, droite), its direction and its planned carriers (2, 4, 1, 1). The ids, windows and room
-  hold at every difficulty; a night at another difficulty shows its eggs without the comparison
-  to the plan.
+  gauche, droite), its direction and its planned carriers (2, 4, 1, 1). The entry also lists the
+  difficulties whose logs its ids were checked against,
+  `difficulties = [5]`; a pull at another difficulty is read as on a boss with no entry: no
+  debuff request, no eggs, no section. *(Amended 2026-12-22: this design first held the ids at
+  every difficulty. The canonical Heroic wipe, `cW38jmwdnZfbHVL4` fight 30, carries the hatch but
+  no Noxious Shell, and shell auras our Mythic nights never show.)* A difficulty listed beside the
+  plan's would show its eggs without the comparison to the plan.
 
 The loader refuses an entry missing any of these, naming what is missing, as
 `wipe_calls.toml`'s does.

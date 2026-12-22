@@ -164,7 +164,9 @@ def read_boss(con: Connection, choice: BossChoice, eggs: EggRules = NO_EGGS) -> 
         targets=tuple(TargetDamageFacts(**row) for row in targets),
         player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
         level=read_level(con, choice.encounter_id, choice.difficulty),
-        eggs=read_eggs(con, eggs.rule_for(choice.encounter_id), SCOPE, scope),
+        eggs=read_eggs(
+            con, eggs.rule_for(choice.encounter_id, choice.difficulty), SCOPE, scope
+        ),
     )
 
 

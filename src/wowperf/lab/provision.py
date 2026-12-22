@@ -168,14 +168,15 @@ def debuff_request(
     report_code: str, fight: dict[str, Any], profile: PullProfile, eggs: EggRules
 ) -> dict[str, Any] | None:
     """The variables of the one debuff request a pull makes, or None for a pull that makes
-    none: another guild's, or one on a boss `eggs` holds no entry for.
+    none: another guild's, one on a boss `eggs` holds no entry for, or at a difficulty its
+    entry does not list.
 
     The one place that decides it, so that the provisioner and the loader, which both
     fetch through `fetch_pull`, ask for the same request and find the same answer.
     """
     if not profile.debuffs:
         return None
-    rule = eggs.rule_for(int(fight["encounterID"]))
+    rule = eggs.rule_for(int(fight["encounterID"]), int(fight["difficulty"]))
     if rule is None:
         return None
     return {**event_variables(report_code, fight), "filter": egg_filter(rule)}
@@ -198,8 +199,8 @@ def fetch_pull(
     the lab's rows; the provisioner's recording answers the second from what the
     first fetched, so the network is asked once. `profile` leaves parts out.
     `eggs` names the abilities the debuff request filters on; with no entry for the
-    pull's boss, or on a profile without debuffs, it is not made, and the pull's
-    debuff stream is empty.
+    pull's boss, or at a difficulty its entry does not list, or on a profile without
+    debuffs, it is not made, and the pull's debuff stream is empty.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)

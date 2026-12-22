@@ -185,7 +185,8 @@ class LabApi:
     list and in the actor list alike. `realms` gives the players of the reports it names that
     realm, in the fight list, the one list that carries a server.
     `debuffs` is the players' debuff stream it answers, none when not given; `casts` and `hits`
-    replace the casts and the hits it logs.
+    replace the casts and the hits it logs. `ulatek_difficulty` is fight 30's difficulty,
+    Heroic as the core's fixture has it unless given; the shipped egg entry lists Mythic alone.
     """
 
     def __init__(
@@ -201,7 +202,9 @@ class LabApi:
         debuffs: list[dict[str, Any]] | None = None,
         casts: list[dict[str, Any]] | None = None,
         hits: list[dict[str, Any]] | None = None,
+        ulatek_difficulty: int = 4,
     ) -> None:
+        self.ulatek_difficulty = ulatek_difficulty
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
@@ -243,6 +246,9 @@ class LabApi:
         if name == "Fights":
             payload = _fights(variables)
             report = payload["reportData"]["report"]
+            for fight in report["fights"]:
+                if fight["id"] == 30:
+                    fight["difficulty"] = self.ulatek_difficulty
             if self.bossless:
                 for fight in report["fights"]:
                     fight["encounterID"] = 0

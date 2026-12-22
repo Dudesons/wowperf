@@ -461,7 +461,7 @@ EGG_FILTER = "ability.id in (1307612, 1301268, 1307635, 1292403, 1297338)"
 the venom."""
 
 ULATEK_FIGHT: dict[str, Any] = {
-    "id": ULATEK, "encounterID": 3492, "startTime": 400_000, "endTime": 700_000
+    "id": ULATEK, "encounterID": 3492, "difficulty": 5, "startTime": 400_000, "endTime": 700_000
 }
 
 SHELL: dict[str, Any] = {
@@ -478,7 +478,7 @@ def test_the_debuff_request_filters_on_the_entry_s_abilities_over_the_pull_s_win
 
 def test_the_debuff_request_s_filter_is_the_entry_s() -> None:
     rules = load_egg_rules()
-    rule = rules.rule_for(3492)
+    rule = rules.rule_for(3492, 5)
     assert rule is not None
     moved = EggRules(rules=(rule.model_copy(update={"shell": 11}),))
 
@@ -497,10 +497,24 @@ def test_no_debuff_is_asked_for_without_an_entry_or_for_another_guild() -> None:
     assert debuff_request(CODE, ULATEK_FIGHT, REFERENCE, eggs) is None
 
 
+def test_our_pull_at_a_difficulty_the_entry_does_not_list_asks_for_no_debuff() -> None:
+    """The fixture's Ula'tek pull as it is, Heroic, on a boss with a Mythic entry."""
+    asked: list[tuple[str, dict[str, Any]]] = []
+    eggs = load_egg_rules()
+
+    assert debuff_request(CODE, {**ULATEK_FIGHT, "difficulty": 4}, OURS, eggs) is None
+    pull = fetch_pull(LabApi(debuffs=[SHELL]).source(asked), CODE, ULATEK, eggs=eggs)
+
+    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
+    assert pull.events[PLAYER_DEBUFFS_QUERY] == []
+
+
 def test_our_pull_at_a_boss_with_an_entry_asks_for_its_debuffs_once_and_keeps_them() -> None:
     asked: list[tuple[str, dict[str, Any]]] = []
 
-    pull = fetch_pull(LabApi(debuffs=[SHELL]).source(asked), CODE, ULATEK, eggs=load_egg_rules())
+    api = LabApi(debuffs=[SHELL], ulatek_difficulty=5)
+
+    pull = fetch_pull(api.source(asked), CODE, ULATEK, eggs=load_egg_rules())
 
     assert [variables for query, variables in asked if query == PLAYER_DEBUFFS_QUERY] == [
         {**ULATEK_WINDOW, "filter": EGG_FILTER}
@@ -510,7 +524,7 @@ def test_our_pull_at_a_boss_with_an_entry_asks_for_its_debuffs_once_and_keeps_th
 
 def test_a_pull_without_an_entry_and_a_kill_of_another_guild_hold_no_debuff() -> None:
     asked: list[tuple[str, dict[str, Any]]] = []
-    api = LabApi(debuffs=[SHELL])
+    api = LabApi(debuffs=[SHELL], ulatek_difficulty=5)
 
     unnamed = fetch_pull(api.source(asked), CODE, ULATEK, eggs=EggRules())
     other = fetch_pull(api.source(asked), CODE, ULATEK, REFERENCE, eggs=load_egg_rules())
@@ -525,9 +539,12 @@ def test_the_debuffs_are_stored_for_our_pull_and_not_for_another_guild_s(
 ) -> None:
     store = RawStore(tmp_path)
 
-    provision_report(LabApi().client(), store, CODE, fight_ids=(ULATEK,), sleep=nothing)
     provision_report(
-        LabApi().client(), store, CODE, fight_ids=(ULATEK,), side="others", sleep=nothing
+        LabApi(ulatek_difficulty=5).client(), store, CODE, fight_ids=(ULATEK,), sleep=nothing
+    )
+    provision_report(
+        LabApi(ulatek_difficulty=5).client(), store, CODE, fight_ids=(ULATEK,), side="others",
+        sleep=nothing,
     )
 
     assert (tmp_path / "ours" / CODE / "30" / "PlayerDebuffs.json").is_file()
@@ -554,7 +571,9 @@ def test_a_pull_provisioned_before_the_eggs_is_incomplete_until_provisioned_agai
     """Design section 4.1: a pull of ours at Ula'tek provisioned before this part lacks one
     answer, the debuffs; the next provision fetches that answer alone."""
     store = RawStore(tmp_path / "raw")
-    provision_report(LabApi().client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing)
+    provision_report(
+        LabApi(ulatek_difficulty=5).client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing
+    )
     (tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json").unlink()
 
     summary = load(tmp_path, store)
@@ -564,7 +583,7 @@ def test_a_pull_provisioned_before_the_eggs_is_incomplete_until_provisioned_agai
         ULATEK
     ]
 
-    api = LabApi()
+    api = LabApi(ulatek_difficulty=5)
     provision_report(api.client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing)
 
     assert api.operations() == ["Fights", "Abilities", "Actors", "PlayerDebuffs"]

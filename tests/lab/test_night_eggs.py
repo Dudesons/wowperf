@@ -4,17 +4,16 @@
 import re
 from pathlib import Path
 
-from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.fixture import CODE
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_egg_model import NIGHT, ONE_OF_EACH, RULE, egg
-from tests.lab.test_eggs_stored import EGG_CASTS, EGG_DEBUFFS
+from tests.lab.test_eggs_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.test_night_model import pull_facts
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, visible_text
 from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.night import write_night_page
 from wowperf.lab.night_model import NightRows, build_night_page
 from wowperf.lab.pages.render import PAGES_DIR, render_night_page
-from wowperf.lab.store import load_into
 
 PULLS = {22: 1, 30: 2}
 """The model test's night, its pulls renumbered onto the rich night's first two."""
@@ -319,10 +318,7 @@ def test_the_plan_table_states_each_quarter_s_carriers_as_the_entry_has_them() -
 
 
 def test_the_page_writes_from_the_loaded_eggs(tmp_path: Path) -> None:
-    store = provisioned(
-        tmp_path / "raw", fight_ids=(22, 30), api=LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)
-    )
-    load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
+    load_mythic_eggs(tmp_path)
 
     ulatek = write_night_page(tmp_path / "lab.duckdb", CODE, 3492, tmp_path / "out").path
     fangs = write_night_page(tmp_path / "lab.duckdb", CODE, 3421, tmp_path / "out").path
@@ -330,5 +326,18 @@ def test_the_page_writes_from_the_loaded_eggs(tmp_path: Path) -> None:
     html = ulatek.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert len(re.findall(r'<span class="em [^"]*"[^>]*>', html)) == 1
-    assert "écrit pour le mode Mythique ; cette soirée est en Héroïque" in html
+    assert 'id="oeufs"' in html
+    assert "écrit pour le mode Mythique" not in html
     assert 'id="oeufs"' not in fangs.read_text(encoding="utf-8")
+
+
+def test_a_night_at_a_difficulty_the_entry_does_not_list_draws_no_eggs(tmp_path: Path) -> None:
+    """The same stored eggs, their pull filed as Heroic."""
+    load_mythic_eggs(tmp_path)
+    file_ulatek_as_heroic(tmp_path / "lab.duckdb")
+
+    path = write_night_page(tmp_path / "lab.duckdb", CODE, 3492, tmp_path / "out").path
+
+    html = path.read_text(encoding="utf-8")
+    assert 'id="oeufs"' not in html
+    assert "Les œufs" not in html

@@ -24,7 +24,10 @@ WINDOWS = (
     "cause_before_seconds", "cause_after_seconds", "hit_before_seconds", "hit_after_seconds",
     "pickup_within_seconds", "series_gap_seconds",
 )
-FIELDS = ("encounter_id", "verified", *IDS, *WINDOWS, "hatch_min_players", "room", "plan")
+FIELDS = (
+    "encounter_id", "verified", *IDS, *WINDOWS, "hatch_min_players", "difficulties", "room",
+    "plan",
+)
 ROOM_FIELDS = ("centre", "band_yards", "calibrated", "quarters")
 PLAN_FIELDS = ("difficulty", "carriers")
 QUARTER_NAMES = ("haut", "droite", "bas", "gauche")
@@ -45,6 +48,7 @@ class EggRule(Frozen):
     """One boss's entry, its windows in milliseconds and its room in yards."""
 
     encounter_id: int
+    difficulties: tuple[int, ...]
     shell: int
     hatch: int
     contact: int
@@ -79,12 +83,20 @@ class EggRule(Frozen):
 
 
 class EggRules(Frozen):
-    """Every boss whose eggs the lab reads. A boss without an entry has no eggs."""
+    """Every boss whose eggs the lab reads. A boss without an entry has no eggs, and neither
+    does a boss at a difficulty its entry does not list."""
 
     rules: tuple[EggRule, ...] = ()
 
-    def rule_for(self, encounter_id: int) -> EggRule | None:
-        return next((rule for rule in self.rules if rule.encounter_id == encounter_id), None)
+    def rule_for(self, encounter_id: int, difficulty: int) -> EggRule | None:
+        return next(
+            (
+                rule
+                for rule in self.rules
+                if rule.encounter_id == encounter_id and difficulty in rule.difficulties
+            ),
+            None,
+        )
 
 
 NO_EGGS = EggRules()
@@ -183,6 +195,17 @@ def _rule(where: str, entry: dict[str, Any]) -> EggRule:
     require(where, entry, FIELDS, EggRulesError)
     encounter = encounter_of(where, entry, EggRulesError)
     check_verified(where, entry, EggRulesError)
+    difficulties = entry["difficulties"]
+    if (
+        not isinstance(difficulties, list)
+        or not difficulties
+        or not all(map(is_whole, difficulties))
+        or len(set(difficulties)) != len(difficulties)
+    ):
+        raise EggRulesError(
+            f"{where}: difficulties must be a list of one or more whole numbers, each once, "
+            f"not {difficulties!r}"
+        )
     for field in IDS:
         if not is_whole(entry[field]) or entry[field] <= 0:
             raise EggRulesError(
@@ -217,8 +240,15 @@ def _rule(where: str, entry: dict[str, Any]) -> EggRule:
         raise EggRulesError(
             f"{where}: plan.difficulty must be a whole number, not {difficulty!r}"
         )
+    if difficulty not in difficulties:
+        listed = ", ".join(str(level) for level in difficulties)
+        raise EggRulesError(
+            f"{where}: plan.difficulty must be one of the entry's difficulties ({listed}), "
+            f"not {difficulty}"
+        )
     return EggRule(
         encounter_id=encounter,
+        difficulties=tuple(difficulties),
         shell=entry["shell"],
         hatch=entry["hatch"],
         contact=entry["contact"],
