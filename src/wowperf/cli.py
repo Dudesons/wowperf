@@ -2889,13 +2889,17 @@ def lab_provision(
         raise typer.Exit(1)
 
 
-def _echo_replaced(summary: LoadSummary) -> None:
+RELOAD_ADVICE = "; `wowperf lab load --all` reads every other report's pulls into them again"
+
+
+def _echo_replaced(summary: LoadSummary, advice: str = RELOAD_ADVICE) -> None:
     """Say which mechanics' tables the load made afresh: every other report's rows went with
-    them, and the pages count those pulls as unread until they are loaded again."""
+    them, and the pages count those pulls as unread until they are loaded again. `advice` says
+    how, for every command but the one that is doing it."""
     for mechanic in summary.replaced:
         typer.secho(
-            f"the {mechanic} tables were made by another version of the lab and were replaced; "
-            "`wowperf lab load --all` reads every other report's pulls into them again",
+            f"the {mechanic} tables were made by another version of the lab and were replaced"
+            f"{advice}",
             err=True, fg="yellow",
         )
 
@@ -2903,9 +2907,10 @@ def _echo_replaced(summary: LoadSummary) -> None:
 def _load_all(database: Path, store: RawStore) -> int:
     """Load every report the raw store holds, ours first, and how many pulls that was.
 
-    Ours are named and summed up as a single load sums one up. The other guilds' are counted
-    and never named, except by a damaged file's path, which is what there is to delete. A
-    report that cannot be read is left out, and the rest are loaded.
+    Ours are named and summed up as a single load sums one up, and say which mechanics'
+    tables they replaced. The other guilds' are counted and never named, except by a damaged
+    file's path, which is what there is to delete. A report that cannot be read, its answer
+    missing or malformed, is left out, and the rest are loaded.
     """
     # Read once ahead of every report, so that a data file the lab cannot apply is refused
     # here rather than after the first of them.
@@ -2925,7 +2930,7 @@ def _load_all(database: Path, store: RawStore) -> int:
             summary = load_into(database, store, side, code)
         except DamagedRawFile as error:
             typer.secho(str(error), err=True, fg="yellow")
-        except (NotInRawStore, IngestError) as error:
+        except (NotInRawStore, IngestError, WclError) as error:
             if side == "ours":
                 typer.secho(str(error), err=True, fg="yellow")
             else:
@@ -2934,6 +2939,7 @@ def _load_all(database: Path, store: RawStore) -> int:
             pulls += len(summary.loaded)
             if side == "ours":
                 _echo_lab_summary(code, summary, database)
+                _echo_replaced(summary, advice="")
             elif not summary.loaded:
                 # A report with no pull directory, as an interrupted draw leaves it, has
                 # nothing incomplete to count and is still a kill left out.
@@ -2986,7 +2992,7 @@ def lab_load(
             _echo_lab_summary(code, summary, database)
             _echo_replaced(summary)
             pulls = len(summary.loaded)
-    except (ValueError, NotInRawStore, OSError, StoreError) as error:
+    except (ValueError, NotInRawStore, WclError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 

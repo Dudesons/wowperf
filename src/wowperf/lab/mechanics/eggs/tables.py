@@ -9,7 +9,9 @@ from wowperf.lab.pull import Event
 
 TABLES: dict[str, tuple[Column, ...]] = {
     # The debuffs our players took of the abilities the boss's `[eggs]` names: an egg's
-    # shell, its hatching, and what breaks one.
+    # shell, its hatching, and what breaks one. Empty on a boss whose file holds no `[eggs]`,
+    # at a difficulty it does not list, on a pull the eggs did not read, and on another
+    # guild's kill, which asks for none.
     "debuffs": (
         *EVENT_KEY,
         ("event_type", "VARCHAR"),

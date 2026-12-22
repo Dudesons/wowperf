@@ -1022,14 +1022,22 @@ def test_load_takes_one_report_or_all_of_them(tmp_path: Path, arguments: list[st
     assert "--all" in plain(result.stderr)
 
 
+def outdate_the_eggs(database: Path) -> None:
+    """A database whose eggs' table another version of the lab made."""
+    con = connect(database)
+    con.execute("ALTER TABLE eggs DROP COLUMN cause_read")
+    con.close()
+
+
+REPLACED = "the eggs tables were made by another version of the lab and were replaced"
+
+
 def test_load_names_the_pull_a_mechanic_did_not_read_and_the_tables_it_replaced(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi(ulatek_difficulty=5))
     (tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json").unlink()
-    con = connect(tmp_path / "lab.duckdb")
-    con.execute("ALTER TABLE eggs DROP COLUMN cause_read")
-    con.close()
+    outdate_the_eggs(tmp_path / "lab.duckdb")
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
@@ -1037,5 +1045,125 @@ def test_load_names_the_pull_a_mechanic_did_not_read_and_the_tables_it_replaced(
     assert f"1 pull of {CODE} loaded into" in result.stdout
     assert "fight 30 loaded without its eggs: PlayerDebuffs" in result.stderr
     assert "wowperf lab provision" in result.stderr
-    assert "the eggs tables were made by another version of the lab" in result.stderr
+    assert REPLACED in result.stderr
     assert "wowperf lab load --all" in result.stderr
+
+
+def test_provision_says_which_mechanic_s_tables_it_replaced(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert REPLACED in result.stderr
+    assert "wowperf lab load --all" in result.stderr
+
+
+def test_load_all_says_once_which_mechanic_s_tables_it_replaced(tmp_path: Path) -> None:
+    """Without the advice a single load gives: this is the command it names."""
+    two_nights_lab(tmp_path)
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stderr.count(REPLACED) == 1
+    assert "wowperf lab load --all" not in result.stderr
+
+
+def malform(stored: Path) -> None:
+    """Make a stored answer one the ingest cannot read, as a fetch that failed leaves an events
+    page on disk."""
+    document = json.loads(stored.read_text(encoding="utf-8"))
+    for response in document["responses"]:
+        response["payload"] = {"reportData": {"report": {"events": None}}}
+    stored.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_load_all_leaves_out_a_pull_of_ours_with_a_malformed_answer_and_loads_the_rest(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "fight 22 left out: An events page" in result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(30,)]
+
+
+def test_load_all_counts_a_kill_of_theirs_with_a_malformed_answer_and_names_it_nowhere(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    reference_kill(tmp_path)
+    malform(tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert "refkillA" not in result.stdout + result.stderr
+
+
+def test_a_pull_whose_mechanic_s_answer_is_malformed_is_left_out_whole(tmp_path: Path) -> None:
+    """Fetched and unreadable is not "never fetched", so it is not loaded without its eggs."""
+    provisioned(tmp_path / "raw", fight_ids=(22, 30), api=LabApi(ulatek_difficulty=5))
+    malform(tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "fight 30 left out: An events page" in result.stderr
+    assert "loaded without" not in result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_a_load_whose_only_pull_has_a_malformed_answer_says_why_and_exits_1(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "fight 22 left out: An events page" in result.stderr
+
+
+def test_a_load_whose_report_has_a_malformed_answer_says_why_and_exits_1(
+    tmp_path: Path,
+) -> None:
+    """The ability names are read once for the report, ahead of its pulls."""
+    provisioned(tmp_path / "raw")
+    malform(tmp_path / "raw" / "ours" / CODE / "Abilities.json")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "masterData" in result.stderr
+
+
+def test_load_all_names_ours_and_counts_theirs_when_a_report_s_own_answer_is_malformed(
+    tmp_path: Path,
+) -> None:
+    two_nights_lab(tmp_path)
+    reference_kill(tmp_path)
+    malform(tmp_path / "raw" / "ours" / SECOND / "Abilities.json")
+    malform(tmp_path / "raw" / "others" / "refkillA" / "Abilities.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert "masterData" in result.stderr
+    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr

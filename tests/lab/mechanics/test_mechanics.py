@@ -10,8 +10,9 @@ import pytest
 
 from tests.lab.mechanics.marks.mechanic import MARKS
 from wowperf.lab import mechanics
+from wowperf.lab.database import holds
 from wowperf.lab.mechanics.base import Mechanic
-from wowperf.lab.store import TABLES
+from wowperf.lab.store import TABLES, connect
 from wowperf.lab.views import VIEWS
 
 PAGE_FILES = (
@@ -58,6 +59,19 @@ def test_a_mechanic_s_tables_bear_its_name(mechanic: Mechanic[Any, Any]) -> None
         for table in mechanic.tables
         if not table.startswith(mechanic.name) and table not in excepted
     ] == []
+
+
+@shipped
+def test_a_database_just_made_holds_a_mechanic_s_tables(
+    mechanic: Mechanic[Any, Any], tmp_path: Path
+) -> None:
+    """A type spelled as DuckDB does not name it, `INT` for `INTEGER`, would never be held:
+    each load of ours would drop the mechanic's rows for every other report."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        assert holds(con, mechanic.tables)
+    finally:
+        con.close()
 
 
 def base_page_ids() -> set[str]:

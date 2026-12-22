@@ -15,7 +15,7 @@ from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
-from wowperf.lab.mechanics.eggs.mechanic import EGGS
+from wowperf.lab import mechanics
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
 from wowperf.lab.store import (
@@ -69,7 +69,7 @@ def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -
         *declared_tables(), "lab_schema"
     }
     assert {name for name, kind in kinds.items() if kind == "VIEW"} == {
-        "positions", *VIEWS, *EGGS.views
+        "positions", *VIEWS, *(view for mechanic in mechanics.MECHANICS for view in mechanic.views)
     }
     assert ts_type == [("BIGINT",)]
 

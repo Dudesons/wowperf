@@ -7,6 +7,7 @@ from typing import Any, NamedTuple
 
 import duckdb
 
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, build_player_auras
 from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
@@ -791,7 +792,9 @@ def load_report(
     pull, so a request with no answer on disk under its exact query text and
     variables, whether a page, a window or one player's aura table, is a
     missing stream. A mechanic's missing answer leaves out that mechanic alone, and
-    is named in the summary.
+    is named in the summary. A pull with a stored answer the ingest cannot read, a
+    mechanic's included, is left out and named too: only an answer never fetched
+    lets a pull load without its mechanic.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
@@ -845,7 +848,7 @@ def load_report(
                 rows, unanswered = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
-            except (NotInRawStore, IngestError) as error:
+            except (NotInRawStore, IngestError, WclError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue
             for table, table_rows in rows.items():
