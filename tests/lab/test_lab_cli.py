@@ -778,3 +778,27 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
         assert name not in html, name
     for code in codes:
         assert code not in html, code
+
+
+BROKEN_EGGS = '[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n'
+"""An egg entry the lab cannot apply: it names none of the ids, windows, room or plan."""
+
+
+def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refused before anything is written: a night read under a broken entry would hold eggs
+    judged by the wrong rule."""
+    provisioned(tmp_path / "raw")
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert str(broken) in refusal
+    assert "has no shell" in refusal
+    assert fights_in(tmp_path / "lab.duckdb") == []

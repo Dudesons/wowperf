@@ -35,6 +35,7 @@ from wowperf.domain.season import (
     ThroughputCooldowns,
 )
 from wowperf.lab.adds import add_lives
+from wowperf.lab.egg_rules import EggRules, load_egg_rules
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.provision import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
@@ -45,7 +46,7 @@ Row = dict[str, Any]
 
 class Catalogue(NamedTuple):
     """The hand-maintained data every judgement reads, loaded once per report: the class
-    data, and the lab's own boss knowledge of the wipe call."""
+    data, and the lab's own boss knowledge of the wipe call and of the eggs."""
 
     defensives: Defensives
     externals: Externals
@@ -54,6 +55,7 @@ class Catalogue(NamedTuple):
     self_resurrections: SelfResurrections
     throughput: ThroughputCooldowns
     wipe_calls: WipeCalls
+    eggs: EggRules
 
 
 def load_catalogue() -> Catalogue:
@@ -65,6 +67,7 @@ def load_catalogue() -> Catalogue:
         self_resurrections=load_self_resurrections(),
         throughput=load_throughput_cooldowns(),
         wipe_calls=load_wipe_calls(),
+        eggs=load_egg_rules(),
     )
 
 

@@ -14,6 +14,7 @@ from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.comparable import OurPoint
+from wowperf.lab.egg_rules import EggRulesError
 from wowperf.lab.level import read_choice
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
@@ -205,6 +206,26 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
     assert [kill.report_code for kill in choice.nearest] == ["refkillA", "refkillD", "refkillE"]
     assert [kill.report_code for kill in choice.fastest] == ["refkillA"]
     assert choice.drawn
+
+
+def test_an_egg_entry_the_lab_cannot_apply_refuses_the_draw_before_any_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every kill a draw fetches is loaded under the lab's data files: a file the lab cannot
+    apply is refused before the board is read, not after the draw has spent (design
+    `2026-12-22-lab-eggs-design.md` section 5)."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    broken = tmp_path / "eggs.toml"
+    broken.write_text('[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n', encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    api = LabApi()
+
+    with pytest.raises(EggRulesError, match="has no shell"):
+        draw(api, store, database, point, ours)
+
+    assert api.calls == []
+    assert not (tmp_path / "raw" / "others").exists()
 
 
 def test_a_second_draw_finds_its_kills_already_there_and_asks_only_the_board(
