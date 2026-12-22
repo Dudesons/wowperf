@@ -3,6 +3,7 @@
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,9 +20,11 @@ from tests.lab.mechanics.marks.mechanic import (
 )
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_page import ENGLISH, visible_text
+from wowperf.lab import mechanics
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_data import BOSSES_DIR
 from wowperf.lab.database import PULL_KEY, Column, Row
+from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import provision_report
 from wowperf.lab.pull import Event, PullStreams
@@ -61,13 +64,19 @@ class WiderMarks(RejudgedMarks):
 
 
 def read_marks(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, marks: Marks = MARKS) -> None:
-    """The marks plugged in and read at both of the fixture's bosses, beside Ula'tek's eggs."""
+    """The marks plugged in and read at both of the fixture's bosses, beside Ula'tek's eggs.
+
+    Ula'tek's file names the marks above the eggs, against the list's order, so that a page
+    following the file's would show.
+    """
     plug_marks(monkeypatch, marks)
     eggs = (BOSSES_DIR / "ulatek.toml").read_text(encoding="utf-8")
+    keys, table, tables = eggs.partition("\n[")
+    assert table, "Ula'tek's file holds no table for the marks to go above"
     use_boss_files(
         monkeypatch,
         tmp_path / "bosses",
-        ulatek=f"{eggs}\n{MARKS_TABLE}",
+        ulatek=f"{keys}\n{MARKS_TABLE}{table}{tables}",
         fangs=f"encounter_id = {FANGS}\n\n{MARKS_TABLE}",
     )
 
@@ -127,6 +136,34 @@ def test_a_second_mechanic_is_fetched_judged_and_stored_beside_the_first(
         "SELECT fight_id, mechanic, version FROM mechanic_pulls ORDER BY fight_id, mechanic",
     ) == [(22, "marks", 1), (30, "eggs", 1), (30, "marks", 1)]
     assert rows(tmp_path, "SELECT count(*) FROM eggs") == [(4,)]
+
+
+def test_each_mechanic_s_rows_name_its_own_tables_and_no_other(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The judge merges them into the pull's rows by name, so a base table's name among them
+    would replace that table's rows in silence. Each real `rows` is called, and what it
+    returned kept."""
+    read_marks(monkeypatch, tmp_path)
+    returned: list[tuple[str, set[str]]] = []
+
+    def keep(mechanic: Mechanic[Any, Any]) -> None:
+        judged = mechanic.rows
+
+        def recorded(*arguments: Any) -> dict[str, list[Row]]:
+            made = judged(*arguments)
+            returned.append((mechanic.name, set(made)))
+            return made
+
+        monkeypatch.setattr(mechanic, "rows", recorded)
+
+    for mechanic in mechanics.MECHANICS:
+        keep(mechanic)
+    load(tmp_path, provisioned(tmp_path / "raw", fight_ids=(22, 30), api=api()))
+
+    declared = {mechanic.name: set(mechanic.tables) for mechanic in mechanics.MECHANICS}
+    assert {name for name, _ in returned} == {"eggs", "marks"}
+    assert returned == [(name, declared[name]) for name, _ in returned]
 
 
 def test_each_page_draws_both_mechanics_in_the_list_s_order_and_keeps_its_rules(
