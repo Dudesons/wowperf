@@ -171,6 +171,49 @@ def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None
     ]
 
 
+def test_a_lost_pull_s_eggs_are_judged_up_to_its_loss_at_load(tmp_path: Path) -> None:
+    """Fight 30 lost at its fourth roster death, 24 s in: Stonewake's egg, ending 30 s in, is
+    after the loss, and neither the ground egg at 40 s nor Emberkin's second egg counts."""
+    deaths = [
+        {
+            "type": "death", "sourceID": -1, "targetID": target, "timestamp": at,
+            "killerID": 701, "killerInstance": 2, "killingAbilityGameID": 900,
+        }
+        for target, at in ((11, 421_000), (12, 422_000), (11, 423_000), (12, 424_000))
+    ]
+
+    rows = stored(
+        tmp_path,
+        "SELECT carrier_id, end_ms, outcome FROM eggs WHERE fight_id = 30 ORDER BY series, end_ms",
+        LabApi(debuffs=EGG_DEBUFFS, deaths=deaths),
+    )
+
+    assert rows == [(11, 20_000, "hatched"), (12, 30_000, "after_loss")]
+
+
+def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
+    """The carrier placed by the shell's own tick, a hit they take, and by no cast."""
+    api = LabApi(
+        debuffs=[debuff(SHELL, 11, 410_000), debuff(SHELL, 11, 420_000, "removedebuff")],
+        casts=[],
+        hits=[
+            {
+                "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 1307617,
+                "amount": 300, "hitType": 1, "isAoE": False, "tick": True, "timestamp": 410_400,
+                "resourceActor": 2, "hitPoints": 700_000, "maxHitPoints": 1_000_000,
+                "x": 990, "y": 157_290,
+            },
+        ],
+    )
+    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+
+    rows = egg_rows(
+        pull, load_egg_rules().rule_for(3492), 480_000, {"report_code": CODE, "fight_id": 30}
+    )
+
+    assert [(row["pickup_ms"], row["quarter"]) for row in rows] == [(10_400, "haut")]
+
+
 def test_a_load_judges_the_eggs_again_from_the_raw_store(tmp_path: Path) -> None:
     store = provisioned(
         tmp_path / "raw", fight_ids=(30,), api=LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)

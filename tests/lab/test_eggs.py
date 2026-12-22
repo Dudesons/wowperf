@@ -671,3 +671,125 @@ def test_an_egg_keeps_its_series_its_application_and_its_pickup() -> None:
         (1, 11, 110_000, Pickup(ms=110_200, x=-10.0, y=10.0, quarter="gauche", also=())),
         (2, 12, 160_000, None),
     ]
+
+
+# --- Part two: the order of the matching, the loss, and the bounds of each rule
+
+
+def ends(eggs: tuple[Egg, ...]) -> list[tuple[EggOutcome, int]]:
+    return [(egg.outcome, egg.end_ms) for egg in eggs]
+
+
+def ground_series(eggs: tuple[Egg, ...]) -> list[tuple[int, int]]:
+    return [(egg.series, egg.end_ms) for egg in eggs if egg.carrier_id is None]
+
+
+def test_the_carry_that_ends_first_takes_the_hatch_though_it_was_applied_later() -> None:
+    events = [
+        *shell(11, 105_000, 120_100), *shell(12, 110_000, 120_050), *hatch(120_080, 13, 14),
+    ]
+
+    assert outcomes(judged(events)) == [
+        (11, EggOutcome.DELIVERED, None, None),
+        (12, EggOutcome.HATCHED, EggCause.UNKNOWN, None),
+    ]
+
+
+def test_a_dead_carrier_takes_a_hatch_near_the_end_before_a_later_one() -> None:
+    events = [*shell(11, 110_000, 120_000), *hatch(119_950, 12, 13), *hatch(120_500, 12, 13)]
+
+    assert ends(judged(events, deaths=[death(11, 120_000)])) == [
+        (EggOutcome.HATCHED, 120_000), (EggOutcome.GROUND, 120_500)
+    ]
+
+
+def test_a_dead_carrier_takes_a_later_free_hatch_before_sharing_a_taken_one() -> None:
+    events = [
+        *shell(11, 110_000, 120_000), *shell(12, 111_000, 120_060), *hatch(120_050, 13, 14),
+        *hatch(120_600, 13, 14), debuff(WAVE, 12, 120_000),
+    ]
+
+    assert [egg.outcome for egg in judged(events, deaths=[death(12, 120_060)])] == [
+        EggOutcome.HATCHED, EggOutcome.HATCHED
+    ]
+
+
+def test_a_dead_carrier_takes_no_later_hatch_another_carry_holds() -> None:
+    events = [*shell(11, 110_000, 120_000), *shell(12, 111_000, 120_050), *hatch(120_100, 13, 14)]
+
+    assert outcomes(judged(events, deaths=[death(12, 120_050)])) == [
+        (11, EggOutcome.HATCHED, EggCause.UNKNOWN, None),
+        (12, EggOutcome.CARRIER_DIED, EggCause.DEATH, None),
+    ]
+
+
+def test_a_cause_s_hit_without_its_debuff_shares_no_hatch() -> None:
+    events = [
+        *shell(11, 110_000, 120_000), *shell(12, 111_000, 120_010), *hatch(120_050, 13, 14),
+        debuff(WAVE, 11, 119_990),
+    ]
+
+    assert outcomes(judged(events, hits=[hit(WAVE, 12, 120_000)])) == [
+        (11, EggOutcome.HATCHED, EggCause.WAVE, CauseRead.DEBUFF),
+        (12, EggOutcome.DELIVERED, None, None),
+    ]
+
+
+def test_of_two_hatches_as_near_the_carry_takes_the_earlier() -> None:
+    events = [*shell(11, 110_000, 120_000), *hatch(119_950, 12, 13), *hatch(120_050, 12, 13)]
+
+    assert ends(judged(events)) == [
+        (EggOutcome.HATCHED, 120_000), (EggOutcome.GROUND, 120_050)
+    ]
+
+
+def test_a_hatch_beside_a_carry_ending_after_the_loss_is_an_egg_on_the_ground() -> None:
+    events = [*shell(11, 110_000, 120_000), *hatch(119_900, 12, 13)]
+
+    assert outcomes(judged(events, cut=119_950)) == [
+        (11, EggOutcome.AFTER_LOSS, None, None), (None, EggOutcome.GROUND, None, None)
+    ]
+
+
+def test_an_egg_after_the_loss_keeps_its_pickup() -> None:
+    (egg,) = judged(
+        shell(11, 110_000, None), cut=200_000, positions=(place(11, 110_200, -10, 10),)
+    )
+
+    assert (egg.outcome, egg.pickup) == (
+        EggOutcome.AFTER_LOSS, Pickup(ms=110_200, x=-10.0, y=10.0, quarter="gauche", also=())
+    )
+
+
+def test_a_shell_applied_after_the_loss_is_no_egg() -> None:
+    events = [*shell(11, 110_000, 120_000), *shell(12, 130_000, 140_000)]
+
+    assert outcomes(judged(events, cut=125_000)) == [(11, EggOutcome.DELIVERED, None, None)]
+
+
+def test_a_cause_s_hit_on_another_player_names_no_cause() -> None:
+    assert lost(hits=[hit(WAVE, 12, 119_900)]) == (EggCause.UNKNOWN, None)
+
+
+def test_a_hatch_at_stage_one_s_first_moment_is_read() -> None:
+    assert [egg.end_ms for egg in judged(hatch(100_000, 12, 13))] == [100_000]
+
+
+def test_a_hatch_more_than_the_fewest_players_take_is_still_a_hatch() -> None:
+    assert [egg.end_ms for egg in judged(hatch(150_000, 11, 12, 13))] == [150_000]
+
+
+def test_a_ground_egg_hatching_as_a_shell_is_applied_is_in_that_shell_s_series() -> None:
+    events = [
+        *shell(11, 110_000, 120_000), *shell(11, 170_000, 175_000), *hatch(170_000, 12, 13),
+    ]
+
+    assert ground_series(judged(events)) == [(2, 170_000)]
+
+
+def test_a_ground_egg_hatching_while_a_shell_is_held_is_in_that_shell_s_series() -> None:
+    events = [
+        *shell(11, 110_000, 120_000), *shell(12, 170_000, 175_000), *hatch(172_000, 13, 14),
+    ]
+
+    assert ground_series(judged(events)) == [(2, 172_000)]
