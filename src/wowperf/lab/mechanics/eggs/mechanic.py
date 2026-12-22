@@ -34,6 +34,7 @@ class Eggs(Mechanic[EggRule]):
     mechanics, `debuffs` included, so that a database made then opens as it is."""
 
     name = "eggs"
+    version = 1
     tables = TABLES
     views = VIEWS
 

@@ -39,7 +39,14 @@ from wowperf.adapters.wcl.repository import (
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.pull import Event, PullProfile, PullStreams
-from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
+from wowperf.lab.raw_store import (
+    NotInRawStore,
+    RawEntry,
+    RawStore,
+    RecordingSource,
+    ReplaySource,
+    Side,
+)
 
 DEFAULT_RESERVE = 0.2
 """Share of the hourly budget provisioning leaves unspent: 720 of 3600 (design section 7.3).
@@ -119,17 +126,22 @@ def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
 
 def _mechanic_answers(
     source: Execute, report_code: str, fight: dict[str, Any], rules: BossRules
-) -> dict[str, dict[str, list[Event]]]:
-    """What each mechanic reading the pull asked for, by its name."""
-    return {
-        mechanic.name: {
-            request.name: fetch_all_events(source, request.query, request.variables)
-            for request in mechanic.requests(rule, report_code, fight)
-        }
-        for mechanic, rule in rules.readings_for(
-            int(fight["encounterID"]), int(fight["difficulty"])
-        )
-    }
+) -> tuple[dict[str, dict[str, list[Event]]], dict[str, str]]:
+    """What each mechanic reading the pull asked for, by its name; and, for each one the raw
+    store cannot answer, why. A pull fetched before a mechanic existed holds no answer to it,
+    and is whole without it (design `2026-12-22-lab-any-boss-design.md` section 5.1). The
+    provisioner's source fetches what the store lacks, so it leaves none unanswered."""
+    answers: dict[str, dict[str, list[Event]]] = {}
+    unanswered: dict[str, str] = {}
+    for mechanic, rule in rules.readings_for(int(fight["encounterID"]), int(fight["difficulty"])):
+        try:
+            answers[mechanic.name] = {
+                request.name: fetch_all_events(source, request.query, request.variables)
+                for request in mechanic.requests(rule, report_code, fight)
+            }
+        except NotInRawStore as error:
+            unanswered[mechanic.name] = str(error)
+    return answers, unanswered
 
 
 def fetch_pull(
@@ -156,7 +168,9 @@ def fetch_pull(
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
-    answers = _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else {}
+    answers, unanswered = (
+        _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
+    )
     events[HEALING_QUERY] = (
         [
             event
@@ -177,7 +191,7 @@ def fetch_pull(
         if profile.auras
         else {}
     )
-    return PullStreams(loaded, events, auras, actors, profile, answers)
+    return PullStreams(loaded, events, auras, actors, profile, answers, unanswered)
 
 
 def _seconds_to_reset(reading: RateLimit | None) -> float:

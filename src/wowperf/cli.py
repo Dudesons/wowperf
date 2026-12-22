@@ -2800,9 +2800,16 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     The reasons come first, so that a load which loaded nothing has already
     said why before it says so. Each command refuses such a load with exit 1
     once its own closing lines are out: "0 pulls loaded" would read as a success.
+    A pull loaded without a mechanic is named with why, since its page will count it
+    as unread.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
+    for unread in summary.unread:
+        typer.secho(
+            f"fight {unread.fight_id} loaded without its {unread.mechanic}: {unread.reason}",
+            err=True, fg="yellow",
+        )
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
@@ -2875,10 +2882,22 @@ def lab_provision(
         raise typer.Exit(1) from error
 
     _echo_lab_summary(code, summary, database)
+    _echo_replaced(summary)
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     if not summary.loaded:
         raise typer.Exit(1)
+
+
+def _echo_replaced(summary: LoadSummary) -> None:
+    """Say which mechanics' tables the load made afresh: every other report's rows went with
+    them, and the pages count those pulls as unread until they are loaded again."""
+    for mechanic in summary.replaced:
+        typer.secho(
+            f"the {mechanic} tables were made by another version of the lab and were replaced; "
+            "`wowperf lab load --all` reads every other report's pulls into them again",
+            err=True, fg="yellow",
+        )
 
 
 def _load_all(database: Path, store: RawStore) -> int:
@@ -2965,6 +2984,7 @@ def lab_load(
             code, _ = parse_report_url(report)
             summary = load_into(database, store, "ours", code)
             _echo_lab_summary(code, summary, database)
+            _echo_replaced(summary)
             pulls = len(summary.loaded)
     except (ValueError, NotInRawStore, OSError, StoreError) as error:
         typer.echo(str(error), err=True)

@@ -33,6 +33,19 @@ def create_views(con: Connection, views: Mapping[str, str]) -> None:
         con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
 
 
+def holds(con: Connection, tables: Tables) -> bool:
+    """Whether the database holds every one of these tables with the columns declared here,
+    names and types, in whatever order."""
+    found = con.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = 'main'"
+    ).fetchall()
+    held: dict[str, set[Column]] = {}
+    for table, name, kind in found:
+        held.setdefault(table, set()).add((name, kind))
+    return all(held.get(table) == set(columns) for table, columns in tables.items())
+
+
 def insert(con: Connection, table: str, columns: Sequence[Column], rows: Sequence[Row]) -> None:
     """Bulk-insert through a newline-delimited JSON file read with the declared types."""
     if not rows:

@@ -477,6 +477,7 @@ def test_our_pull_asks_for_what_its_boss_s_mechanic_wants_once_and_keeps_the_ans
         {**ULATEK_WINDOW, "filter": EGG_FILTER}
     ]
     assert pull.answers == {"eggs": {"debuffs": [SHELL]}}
+    assert pull.unanswered == {}
 
 
 def test_our_pull_at_a_difficulty_the_table_does_not_list_asks_for_no_debuff() -> None:
@@ -499,8 +500,22 @@ def test_a_pull_without_a_boss_file_and_a_kill_of_another_guild_ask_no_mechanic(
     other = fetch_pull(api.source(asked), CODE, ULATEK, REFERENCE, rules=load_boss_rules())
 
     assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
-    assert unnamed.answers == {}
-    assert other.answers == {}
+    assert (unnamed.answers, unnamed.unanswered) == ({}, {})
+    assert (other.answers, other.unanswered) == ({}, {})
+
+
+def test_a_refused_answer_to_a_mechanic_is_not_a_missing_one() -> None:
+    """Only the raw store says it lacks an answer. Whatever else goes wrong with a mechanic's
+    request stops the pull, as it does for every other request."""
+    source = LabApi(ulatek_difficulty=5).source([])
+
+    def refuses_debuffs(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query == PLAYER_DEBUFFS_QUERY:
+            raise IngestError("no events")
+        return source(query, variables)
+
+    with pytest.raises(IngestError, match="no events"):
+        fetch_pull(refuses_debuffs, CODE, ULATEK, rules=load_boss_rules())
 
 
 def test_the_debuffs_are_stored_for_our_pull_and_not_for_another_guild_s(
@@ -532,11 +547,12 @@ def test_a_broken_boss_file_refuses_our_night_before_anything_is_fetched(
     assert api.calls == []
 
 
-def test_a_pull_provisioned_before_the_eggs_is_incomplete_until_provisioned_again(
+def test_a_pull_provisioned_before_a_mechanic_is_loaded_without_it_until_provisioned_again(
     tmp_path: Path,
 ) -> None:
-    """Design section 4.1: a pull of ours at Ula'tek provisioned before this part lacks one
-    answer, the debuffs; the next provision fetches that answer alone."""
+    """Design section 5.1: a pull of ours provisioned before its boss's mechanic existed lacks
+    that mechanic's answer alone. It is loaded, and named as not read for it; the next
+    provision fetches that answer and nothing else of the pull."""
     store = RawStore(tmp_path / "raw")
     provision_report(
         LabApi(ulatek_difficulty=5).client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing
@@ -545,13 +561,15 @@ def test_a_pull_provisioned_before_the_eggs_is_incomplete_until_provisioned_agai
 
     summary = load(tmp_path, store)
 
-    assert summary.loaded == (22,)
-    assert [fight_id for fight_id, reason in summary.incomplete if "PlayerDebuffs" in reason] == [
-        ULATEK
-    ]
+    assert summary.loaded == (22, ULATEK)
+    assert summary.incomplete == ()
+    [unread] = summary.unread
+    assert (unread.fight_id, unread.mechanic) == (ULATEK, "eggs")
+    assert "PlayerDebuffs" in unread.reason
+    assert "wowperf lab provision" in unread.reason
 
     api = LabApi(ulatek_difficulty=5)
     provision_report(api.client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing)
 
     assert api.operations() == ["Fights", "Abilities", "Actors", "PlayerDebuffs"]
-    assert load(tmp_path, store).loaded == (22, ULATEK)
+    assert load(tmp_path, store).unread == ()

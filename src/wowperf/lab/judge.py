@@ -251,7 +251,9 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
 
-    Each mechanic that reads the pull's boss (`mechanics/`) judges it up to that same reach.
+    Each mechanic that read the pull (`mechanics/`) judges it up to that same reach, and
+    `mechanic_pulls` records which read it, at which version. One whose request had no
+    answer did not read it, and leaves no row there.
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no
     findings and no defensive states: both read what it did not fetch (design
@@ -291,6 +293,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],
         "add_lives": add_life_rows(pull, cut_ms, key),
+        "mechanic_pulls": [],
     }
     for mechanic, rule in catalogue.bosses.readings_for(
         loaded.encounter.encounter_id, loaded.encounter.difficulty
@@ -299,4 +302,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         if answers is None:
             continue
         rows.update(mechanic.rows(rule, pull, answers, cut_ms, key))
+        rows["mechanic_pulls"].append(
+            {**key, "mechanic": mechanic.name, "version": mechanic.version}
+        )
     return rows

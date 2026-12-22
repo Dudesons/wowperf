@@ -30,9 +30,11 @@ from wowperf.lab.database import (
     Row,
     create_tables,
     create_views,
+    holds,
     insert,
 )
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
+from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
@@ -327,6 +329,14 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wcl_partition", "INTEGER"),
         ("name", "VARCHAR"),
     ),
+    # Which mechanic read each pull of ours, and at which version of it (design
+    # `2026-12-22-lab-any-boss-design.md` section 5.1). A pull a mechanic should have read
+    # and has no row for was not read, and its page says so.
+    "mechanic_pulls": (
+        *PULL_KEY,
+        ("mechanic", "VARCHAR"),
+        ("version", "INTEGER"),
+    ),
 }
 """The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
@@ -366,19 +376,20 @@ FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
 SCHEMA_VERSION = 8
-"""Raised whenever a table changes shape. A database of another version is refused,
-not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and spends
-nothing, except for a pull of ours provisioned before a request it now makes existed, such as
-version 8's players' debuffs; `lab load` names such a pull incomplete, and the next
-`lab provision` fetches that answer alone.
+"""Raised whenever a table of the base changes shape. A database of another version is
+refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
+spends nothing, except for a pull of ours provisioned before a request the base now makes
+existed; `lab load` names such a pull incomplete, and the next `lab provision` fetches that
+answer alone.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
 enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
 draw named. Version 7 added each guild's oldest kill on the board and each partition's
-name. Version 8 added our players' debuffs, each egg of Stage One and which of them hatched
-after it. A table that is accurate while empty raises no version: `connect()` adds it, so a
-file of the same version may lack it until it is next opened."""
+name. Version 8 added the eggs' tables, before a mechanic had a version of its own
+(`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
+while empty raises no version either: `connect()` adds it, so a file of the same version may
+lack it until it is next opened."""
 
 
 class StoreError(Exception):
@@ -389,9 +400,23 @@ class SchemaOutdated(StoreError):
     """The database was made under another schema version than this code reads."""
 
 
+class Unread(NamedTuple):
+    """A pull loaded without a mechanic that reads its boss, and why."""
+
+    fight_id: int
+    mechanic: str
+    reason: str
+
+
 class LoadSummary(NamedTuple):
+    """The pulls loaded, those left out with why, those loaded without a mechanic, and the
+    mechanics whose tables the load replaced, so that every other report's pulls are to be
+    read again."""
+
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
+    unread: tuple[Unread, ...] = ()
+    replaced: tuple[str, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -563,7 +588,8 @@ def connect(path: Path) -> Connection:
     """Open the lab database, creating its tables and views where they are missing.
 
     A database made under another schema version is refused with how to rebuild
-    it. It is never deleted here: the owner may keep tables of his own in it.
+    it. It is never deleted here: the owner may keep tables of his own in it. Nor is
+    a mechanic's table replaced here: only a load does that (`_replace_outdated`).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
@@ -586,7 +612,11 @@ def connect(path: Path) -> Connection:
         con.execute(POSITIONS_VIEW)
         create_views(con, VIEWS)
         for mechanic in mechanics.MECHANICS:
-            create_views(con, mechanic.views)
+            # Tables made by another version of the mechanic are left as they are, for a
+            # load to replace: its views may name columns they lack, and no page reads
+            # them, since no pull is recorded as read at this version.
+            if holds(con, mechanic.tables):
+                create_views(con, mechanic.views)
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
@@ -620,7 +650,8 @@ def _pull_rows(
     fight_id: int,
     catalogue: Catalogue,
     named: dict[tuple[str, int], KillFacts],
-) -> dict[str, list[Row]]:
+) -> tuple[dict[str, list[Row]], dict[str, str]]:
+    """The pull's rows by table, and why each mechanic that did not read it could not."""
     pull = fetch_pull(source, report_code, fight_id, PROFILES[side], rules=catalogue.bosses)
     loaded = pull.loaded
     encounter = loaded.encounter
@@ -702,7 +733,22 @@ def _pull_rows(
     facts = named.get((report_code, fight_id))
     rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
     rows.update(judge_pull(pull, catalogue, key))
-    return rows
+    return rows, pull.unanswered
+
+
+def _replace_outdated(con: Connection) -> tuple[str, ...]:
+    """Make afresh the tables of each mechanic whose tables another version of it made, and
+    forget which pulls it read: their rows went with the tables. The mechanics replaced."""
+    replaced: list[Mechanic[Any]] = [
+        mechanic for mechanic in mechanics.MECHANICS if not holds(con, mechanic.tables)
+    ]
+    for mechanic in replaced:
+        for table in mechanic.tables:
+            con.execute(f"DROP TABLE IF EXISTS {table}")
+        create_tables(con, mechanic.tables)
+        create_views(con, mechanic.views)
+        con.execute("DELETE FROM mechanic_pulls WHERE mechanic = ?", [mechanic.name])
+    return tuple(mechanic.name for mechanic in replaced)
 
 
 def _replace_board(
@@ -744,12 +790,16 @@ def load_report(
     replayed through `fetch_pull`, the provisioner's own definition of a whole
     pull, so a request with no answer on disk under its exact query text and
     variables, whether a page, a window or one player's aura table, is a
-    missing stream.
+    missing stream. A mechanic's missing answer leaves out that mechanic alone, and
+    is named in the summary.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
     the earliest board draw naming it, read once for the report from every draw kept, and
     each guild's oldest board kill and each partition's name are rebuilt from those draws.
+
+    A load of ours first replaces the tables of a mechanic that another version of it made:
+    no mechanic reads another guild's kill, so a load of theirs replaces none.
     """
     source = ReplaySource(store, side)
     try:
@@ -767,9 +817,11 @@ def load_report(
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
+    unread: list[Unread] = []
     declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
+        replaced = _replace_outdated(con) if PROFILES[side].mechanics else ()
         if side == "others":
             _replace_board(con, pages, store.board_zones())
         con.execute("DELETE FROM abilities WHERE report_code = ?", [report_code])
@@ -790,7 +842,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(
+                rows, unanswered = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
             except (NotInRawStore, IngestError) as error:
@@ -799,11 +851,12 @@ def load_report(
             for table, table_rows in rows.items():
                 insert(con, table, declared[table], table_rows)
             loaded.append(fight_id)
+            unread.extend(Unread(fight_id, name, reason) for name, reason in unanswered.items())
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
-    return LoadSummary(tuple(loaded), tuple(incomplete))
+    return LoadSummary(tuple(loaded), tuple(incomplete), tuple(unread), replaced)
 
 
 def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> LoadSummary:

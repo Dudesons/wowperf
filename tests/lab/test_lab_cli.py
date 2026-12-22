@@ -1020,3 +1020,22 @@ def test_load_takes_one_report_or_all_of_them(tmp_path: Path, arguments: list[st
 
     assert result.exit_code == 2
     assert "--all" in plain(result.stderr)
+
+
+def test_load_names_the_pull_a_mechanic_did_not_read_and_the_tables_it_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi(ulatek_difficulty=5))
+    (tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json").unlink()
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("ALTER TABLE eggs DROP COLUMN cause_read")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 pull of {CODE} loaded into" in result.stdout
+    assert "fight 30 loaded without its eggs: PlayerDebuffs" in result.stderr
+    assert "wowperf lab provision" in result.stderr
+    assert "the eggs tables were made by another version of the lab" in result.stderr
+    assert "wowperf lab load --all" in result.stderr

@@ -28,11 +28,14 @@ class Request(NamedTuple):
 class Mechanic[Rule: MechanicRule](ABC):
     """One mechanic of a boss (design `2026-12-22-lab-any-boss-design.md` section 5).
 
-    `name` is its table in a boss file and its folder under `mechanics/`. A database table's
-    name starts with it, the eggs' `debuffs` alone excepted.
+    `name` is its table in a boss file, its folder under `mechanics/` and how `mechanic_pulls`
+    names it. A database table's name starts with it, the eggs' `debuffs` alone excepted.
+    `version` is raised when its tables or its judgement change, so that a pull read under the
+    earlier one is told apart from one read under this one until `lab load` reads it again.
     """
 
     name: str
+    version: int
     tables: Tables
     views: Mapping[str, str]
 

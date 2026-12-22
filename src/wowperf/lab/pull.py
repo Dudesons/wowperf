@@ -46,7 +46,9 @@ class PullStreams(NamedTuple):
     the same for every pull of it. `profile` says what was asked for.
 
     `answers` holds the events of each mechanic that read the pull, by the
-    mechanic's name and then its request's.
+    mechanic's name and then its request's. `unanswered` holds, for each
+    mechanic whose requests the raw store cannot answer, why it cannot: the
+    pull is whole without it, and that mechanic did not read it.
     """
 
     loaded: LoadedEncounter
@@ -55,3 +57,4 @@ class PullStreams(NamedTuple):
     actors: list[dict[str, Any]]
     profile: PullProfile
     answers: dict[str, dict[str, list[Event]]]
+    unanswered: dict[str, str]
