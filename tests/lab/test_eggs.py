@@ -362,7 +362,7 @@ def test_a_removal_of_the_membrane_is_no_hatch_and_a_refresh_or_stack_is() -> No
     assert hatches(RULE, events, STAGE) == (160_000,)
 
 
-def test_a_hatch_outside_the_first_stage_one_is_not_read() -> None:
+def test_by_default_a_hatch_outside_the_first_stage_one_is_not_read() -> None:
     events = [*hatch(99_000, 11, 12), *hatch(300_000, 11, 12), *hatch(360_000, 11, 12)]
 
     assert hatches(RULE, events, STAGE) == ()

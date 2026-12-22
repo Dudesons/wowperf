@@ -2183,7 +2183,8 @@ a browser; the page refuses automated fetches). The game's own advanced combat l
 same thing: `WORLD_MARKER_PLACED,<map>,<index 0-7>,<a>,<b>` and `WORLD_MARKER_REMOVED,<index>`,
 seen in the owner's raw log of the night behind report `znq6apbDhYkWRmJ9`, where `(-b, a)` is
 the marker's position in the frame of the API's `x` and `y`, within a yard of a replay-frame
-calibration.
+calibration. That log holds 9 `WORLD_MARKER_PLACED` lines and 9 `WORLD_MARKER_REMOVED` lines,
+each of the latter with nothing after the index (counted 2026-12-22).
 
 The GraphQL API did not return one. `events(dataType: All, filterExpression: "type in
 ('worldmarkerplaced', 'worldmarkerremoved')")` over the whole of report `zNK6kt9XrGaMLpTc`,

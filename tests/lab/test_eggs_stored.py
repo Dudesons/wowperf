@@ -32,7 +32,7 @@ EGG_DEBUFFS: list[dict[str, Any]] = [
     # An egg left on the ground: a hatch no carry ends near.
     debuff(HATCH, 11, 440_000),
     debuff(HATCH, 12, 440_000, "refreshdebuff"),
-    # Emberkin's second egg, 75 s after the last shell of the first series ended.
+    # Emberkin's second egg, applied 85 s after the first series' last application.
     debuff(SHELL, 11, 500_000),
     {**debuff(SHELL, 11, 505_000, "removedebuff"), "sourceInstance": 3, "stack": 2},
 ]

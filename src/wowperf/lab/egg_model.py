@@ -249,6 +249,7 @@ class NightEggs(Frozen):
     pickup_within: str
     band_yards: str
     hatch_match: str
+    dead_carrier: str
 
 
 TONES = ("delivered", "lost", "after_loss")
@@ -433,6 +434,7 @@ def build_night_eggs(
         pickup_within=seconds_text(rule.pickup_within_ms),
         band_yards=count_text(rule.band_yards),
         hatch_match=seconds_text(rule.hatch_match_ms),
+        dead_carrier=seconds_text(rule.dead_carrier_ms),
     )
 
 

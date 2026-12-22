@@ -65,6 +65,9 @@ What went wrong, each observed during that work:
    - `dataType: All` ignores `targetID`;
    - an aura id differs from the id of its tick;
    - ground markers are absent from the API.
+     *(Amended 2026-12-22: Warcraft Logs' scripting documentation lists a `worldmarkerplaced`
+     event; one filtered query over one of our reports returned none; the game's raw combat log
+     carries the markers. See the `wcl-api` skill, "Ground markers".)*
 6. **The cache could not be queried.**
    - It is pages of responses keyed by a hash, not runs.
    - It freezes a report's fight list: `_report` keys `FIGHTS_QUERY` on the report code alone, and
@@ -272,7 +275,9 @@ Both sources were measured during the Coiled Altar and Ula'tek work. Neither is 
 Ground markers are not in the API: the event stream and the schema expose none. Zones are placed
 from a replay screenshot. Map the 0.1 to 99.9 percentile extents of all player positions onto the
 drawn floor, then check the orientation: on Coiled Altar, only x-right, y-up put both tanks under
-their icons.
+their icons. *(Amended 2026-12-22: Warcraft Logs' scripting documentation lists a `worldmarkerplaced`
+event; one filtered query over one of our reports returned none; the game's raw combat log
+carries the markers. See the `wcl-api` skill, "Ground markers".)*
 
 ### 6.4 What "close to us" reads
 

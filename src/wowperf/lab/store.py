@@ -282,7 +282,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
     ),
     # The debuffs our players took of the abilities `data/lab/eggs.toml` names for the
     # pull's boss: an egg's shell, its hatching, and what breaks one. Empty on a boss with
-    # no entry, and on another guild's kill, which asks for none.
+    # no entry, at a difficulty the boss's entry does not list, and on another guild's kill,
+    # which asks for none.
     "debuffs": (
         *EVENT_KEY,
         ("event_type", "VARCHAR"),

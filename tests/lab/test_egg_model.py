@@ -335,7 +335,7 @@ def test_the_method_s_thresholds_come_from_the_entry() -> None:
     page = night()
 
     assert (page.series_gap, page.pickup_within, page.band_yards, page.hatch_match,
-            page.habit_min) == ("35", "1,5", "3", "0,12", 4)
+            page.dead_carrier, page.habit_min) == ("35", "1,5", "3", "0,12", "1,6", 4)
 
 
 ONE_OF_EACH = tuple(

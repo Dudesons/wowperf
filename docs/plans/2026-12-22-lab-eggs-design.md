@@ -194,9 +194,8 @@ One entry per boss, naming no one, with the date it was verified:
   line saying how it was calibrated;
 - **the plan, for one difficulty:** `difficulty = 5`, and for each quarter its name (haut, bas,
   gauche, droite), its direction and its planned carriers (2, 4, 1, 1). The entry also lists the
-  difficulties whose logs its ids were checked against,
-  `difficulties = [5]`; a pull at another difficulty is read as on a boss with no entry: no
-  debuff request, no eggs, no section. *(Amended 2026-12-22: this design first held the ids at
+  difficulties whose logs its ids were checked against, `difficulties = [5]`; a pull at another
+  difficulty is read as on a boss with no entry: no debuff request, no eggs, no section. *(Amended 2026-12-22: this design first held the ids at
   every difficulty. The canonical Heroic wipe, `cW38jmwdnZfbHVL4` fight 30, carries the hatch but
   no Noxious Shell, and shell auras our Mythic nights never show.)* A difficulty listed beside the
   plan's would show its eggs without the comparison to the plan.
@@ -254,7 +253,9 @@ fight 23 one shell was held from 15.6 s to 134.4 s. The owner approved the chang
 Measured 2026-12-22 on the atelier's 86 distinct cached pages holding the shell: of the 89
 stretches from the moment no shell is held to the next application, 11 last under 15 s, one 20
 to 25 s, one 30 to 35 s, and 76 at least 40 s. The 20 s first proposed would have cut a series
-in two.
+in two. *(Amended 2026-12-22: these stretches measure the replaced rule's quantity. What shows
+that 35 s does not cut a series under the rule as amended is the live run, where no pull of the
+52 reads a third series (Outcome, "What Task 12 changed").)*
 
 ### 6.3 The pickup
 
@@ -269,7 +270,8 @@ at the centre, all four.
 
 ### 6.5 The hatch and the ground egg
 
-Every Putrid Membrane event but a removal, in Stage One: grouped while within 0.03 s of the
+Every Putrid Membrane event but a removal, in Stage One (for a ground egg; see the amendment
+below): grouped while within 0.03 s of the
 group's first event, a group opening only where at least 2 players take it at one instant. The
 atelier also opened a group when 2 players or fewer were alive; before the loss, the fourth
 death, a raid of 20 never is, so that clause is left out.
@@ -279,7 +281,9 @@ matching window (1.6 s), even past Stage One's end. Such a hatch is never a grou
 cross-check with the vipers (§6.8), counted in Stage One, leaves it out. *(Amended 2026-12-22,
 after the live run: hatches were read in Stage One only. On 17 December, fight 7 holds a carry
 from 92.8 s to 184.5 s while Stage One ends at 174.0 s, and it was called delivered without the
-hatches after 174.0 s being read. The owner approved the change.)*
+hatches after 174.0 s being read. The owner approved the change.)* Stage Two carries the shell
+too and has hatch groups of its own, so a hatch a Stage One carry takes past Stage One could be a
+Stage Two egg's: such a match is unconfirmed, and none occurred on the 52 pulls.
 
 Carries are matched in the order of their ends, as `hatch_truth.py` does:
 1. a hatch no carry has taken, within 0.12 s of the end;
@@ -568,8 +572,8 @@ differently from `hatch_truth.py`, outcome or cause, on any pull. So the 0.3 s d
 step 3's debuff requirement, the cause order and §6.6's departure make no difference on this
 night: the two sides apply the same rules to the same shells.
 
-**Each at its own cut, 19 shells differ, every one by the cut.** One side files each past its
-cut while the other judges it:
+**Each at its own cut, 18 shells are judged by one side only, every one because of the cut, and
+a 19th by neither.** One side files each of the 18 past its cut while the other judges it:
 - fight 2, lost at 122.1 s, the atelier's stop at 140.5 s: five shells ending 124.0 to 135.3 s,
   judged by the atelier alone, one hatched to the venom, two hatched to the carrier's death and
   two delivered;
@@ -696,8 +700,14 @@ never casts included. 17 December has no atelier count in this design and is not
   one 1 to 954 ms before it.
 - **Habits.** Set and fewer than 4 pickups on both nights; a tie on 17 December only, 3 carriers.
   Pickups in the habit, out of it and not judged occur on both nights.
+- **A hatch read past Stage One.** `hatched_after_stage_one` is set 0 times on the 52 pulls, so
+  the cross-check leaves no hatch out. The gated counts below explain it: one carry outlives
+  Stage One, 17 December's fight 7, with no hatch up to its end, and no hatch group opens in the
+  2 s after Stage One, which covers the 1.6 s widest window.
 
 ### The gated counts
+
+Each non-zero count stops the merge until the owner decides.
 
 | | 16 December | 17 December |
 | --- | --- | --- |
@@ -764,4 +774,6 @@ owner's own yes. Until then the boss page shows no comparison with other guilds.
   can one group hold: one, as §6.5 reads it, or as many as the stacks one player gains in it?
 - **The carry held past Stage One on 17 December**, fight 7: what a shell held 10495 ms into
   Stage Two and removed with no hatch is.
+- **A hatch past Stage One.** Stage Two's eggs hatch too, so a Stage One carry that outlives
+  Stage One could take one of theirs (§6.5); such a match is unconfirmed.
 - **The reference kills.**
