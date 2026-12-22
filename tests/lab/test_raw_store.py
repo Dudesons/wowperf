@@ -163,6 +163,28 @@ def test_a_replay_names_the_stream_it_does_not_hold(tmp_path: Path) -> None:
         replay(CASTS, PULL)
 
 
+def test_a_replay_of_ours_names_the_command_that_fetches_what_is_missing(tmp_path: Path) -> None:
+    replay = ReplaySource(RawStore(tmp_path), "ours")
+
+    with pytest.raises(NotInRawStore) as refused:
+        replay(CASTS, PULL)
+
+    assert str(refused.value).endswith(
+        "; `wowperf lab provision abc123` fetches it, and spends quota"
+    )
+
+
+def test_a_replay_of_another_guild_never_names_the_command_that_files_a_report_as_ours(
+    tmp_path: Path,
+) -> None:
+    replay = ReplaySource(RawStore(tmp_path), "others")
+
+    with pytest.raises(NotInRawStore) as refused:
+        replay(CASTS, PULL)
+
+    assert "lab provision" not in str(refused.value)
+
+
 def test_the_pulls_on_disk_are_listed_in_order(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     store.save("ours", [entry(CASTS, {**PULL, "fightId": 30}, 1), entry(CASTS, PULL, 2)])

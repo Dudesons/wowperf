@@ -236,7 +236,13 @@ def test_a_database_of_schema_version_7_is_refused_and_says_how_to_rebuild_it(
     with pytest.raises(SchemaOutdated, match="schema version 7") as refused:
         connect(database)
 
-    assert "wowperf lab load" in str(refused.value)
+    refusal = str(refused.value)
+    assert "wowperf lab load" in refusal
+    assert (
+        "A pull of ours that it leaves out for want of an answer needs `wowperf lab provision "
+        "<report>`, which fetches what is missing and spends quota, before any `lab references` "
+        "for its boss."
+    ) in refusal
     assert database.exists()
 
 

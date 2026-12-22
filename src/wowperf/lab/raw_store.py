@@ -305,8 +305,15 @@ class ReplaySource:
         if payload is None:
             operation = _operation(query)
             path = self._store.stream_path(self._side, operation, variables)
+            # `lab provision` files a report as ours, so it is the remedy on our side alone:
+            # named for another guild's kill, it would file that kill as one of ours.
+            remedy = (
+                f"; `wowperf lab provision {variables['code']}` fetches it, and spends quota"
+                if self._side == "ours"
+                else ""
+            )
             raise NotInRawStore(
-                f"{operation} {canonical(variables)} is not in the raw store at {path}"
+                f"{operation} {canonical(variables)} is not in the raw store at {path}{remedy}"
             )
         return payload
 
