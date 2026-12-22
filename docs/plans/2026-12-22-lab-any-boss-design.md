@@ -1,7 +1,8 @@
 # The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
 
 **Status:** approved by the repository owner, 2026-12-22. Part A's plan is
-`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`; part B's comes after part A is merged.
+`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`; part B's comes after part A is merged. What part
+A measured is in its outcome, at the end.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
@@ -315,3 +316,69 @@ One plan and one pull request each, A first. Neither spends a point, except the 
 - The night of 14 December, which is not in the lab. That of 17 December took about 1,460 points.
 - Measures read player by player.
 - A guess at an unknown boss's mechanics beyond what kills.
+
+## Outcome of part A, 2026-12-22
+
+What each figure rests on: the commands' own output and the plan's throwaway scripts, kept in the
+session's scratchpad. The pages before are those of `2cd2ce47`, from a database that commit built.
+
+### The pages
+
+Written from the owner's database after its reload, and compared byte for byte:
+
+| Page | Bytes before | Bytes after | |
+| --- | --- | --- | --- |
+| Boss 3492, Mythic | 1,437,337 | 1,437,337 | identical |
+| Boss 3429, Mythic | 357,272 | 357,272 | identical |
+| Coiled Altar, `XYPqZwa1ArTkt76d` | 86,778 | 86,778 | identical |
+| Ula'tek, 16 December | 274,084 | 274,093 | the data file's path alone |
+| Ula'tek, 17 December | 271,165 | 271,174 | the data file's path alone |
+
+### The reload
+
+`wowperf lab load --all` on the owner's database: 12 min 33 s, 66 reports, 140 pulls, of which 77 are
+ours and 63 are the kills of other guilds, which came back for no point. No pull and no kill was
+left out. The database opened as it was and gained one table, `mechanic_pulls`.
+
+### Each state of the note, on real data
+
+| Database | Version of the eggs | 16 December | 17 December | Boss 3492 | Coiled Altar's two pages |
+| --- | --- | --- | --- | --- | --- |
+| the owner's, copied before its reload | this one | 25 not read | 27 not read | 52 not read | no section |
+| rebuilt from the raw store | this one | nothing said | nothing said | nothing said | no section |
+| rebuilt from the raw store | the next | 25 read by another | 27 read by another | 52 read by another | no section |
+
+All three states occur. What no real report reaches today: a mechanic's tables being replaced, which
+needs a second version, and a pull loaded without its eggs, which needs a missing answer. The tests
+alone exercise those two.
+
+### The end-to-end tests
+
+`tests/e2e/test_lab_e2e.py`, 3 tests, all passed. On the first run two passed and the kill's was cut
+short: Warcraft Logs did not answer its rankings query in time (`httpx.ReadTimeout`), before any
+assertion. Run again alone, it passed. The hourly counter moved by 206.76 points over both runs.
+
+### Where the build left the plan
+
+- **What `lab load --all` leaves out.** The plan's closing line gave one cause for every kill left
+  out and missed a report with no pull on disk. It now counts both, and says that an answer is
+  missing or that the log cannot be read. A damaged file of another guild no longer points to
+  `lab provision`, which would file their report as ours.
+- **A malformed answer.** An answer on disk that is not what the API promises stopped the whole
+  reload with a traceback. The pull is now left out and named, and the rest are loaded.
+- **The tables replaced.** `lab load --all` says so too, as a single load does.
+- **The folder rule.** The plan's test missed `cli.py`, and a mechanic taken from the list by its
+  name. It now lists what may be imported: `base`, `MECHANICS` and `named`.
+- **« Aucun œuf sur les pulls lus ».** The plan's sentence spoke of "these pulls", unread ones
+  included: the silent zero §5.1 forbids. Both pages now speak of the pulls read.
+- **A section that read no pull** draws nothing in the comparison with the kills either.
+
+### Left open
+
+- A malformed events page is still stored when it arrives, then replayed for ever, so that
+  `lab provision` cannot heal the pull. This is older than part A, none of the 66 reports holds one,
+  and it gets its own change.
+- The tests of the eggs assume that no other mechanic reads Ula'tek. A second one there breaks about
+  twenty of them, all in `tests/`: the next mechanic's plan has to say so.
+- The night page's method names `data/lab/bosses/ulatek.toml` in its template, which is wrong as soon
+  as a second boss has eggs.
