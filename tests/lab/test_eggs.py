@@ -132,7 +132,15 @@ def test_a_carry_counts_when_applied_inside_the_first_stage_one(
 def test_a_carry_counts_when_applied_no_later_than_the_loss(cut: int, counts: bool) -> None:
     found = carries(RULE, shell(11, 150_000, 155_000), STAGE, END, cut)
 
-    assert bool(found) is counts
+    assert found == (
+        (Carry(carrier_id=11, applied_ms=150_000, end_ms=155_000),) if counts else ()
+    )
+
+
+def test_a_shell_never_removed_is_held_past_the_loss_to_the_pull_s_end() -> None:
+    assert carries(RULE, shell(11, 110_000, None), STAGE, END, 150_000) == (
+        Carry(carrier_id=11, applied_ms=110_000, end_ms=END),
+    )
 
 
 def test_carries_are_listed_in_the_order_applied() -> None:
@@ -191,7 +199,9 @@ def place(actor: int, at: int, x_yards: float, y_yards: float) -> Position:
 def test_a_pickup_is_the_carrier_s_first_position_within_the_window(at: int, found: bool) -> None:
     pickup = pickup_of(RULE, carry(110_000, 120_000), (place(11, at, 10, 2),))
 
-    assert (pickup is not None) is found
+    assert pickup == (
+        Pickup(ms=at, x=10.0, y=2.0, quarter="haut", also=("droite",)) if found else None
+    )
 
 
 def test_a_pickup_reads_the_earliest_position_of_the_carrier_alone() -> None:
