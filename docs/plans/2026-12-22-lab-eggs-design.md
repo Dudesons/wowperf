@@ -732,9 +732,11 @@ that open in (end, end + 2 s].
   - The owner approved the rule Task 12 applied, and both pulls now read 8 and 8.
 - **One carry past Stage One, 17 December fight 7**, described under What Task 12 changed. The
   rule now matches it against the hatches up to its end and finds none, so it reads `delivered`.
-  The question for the owner is what such a carry is: a shell held 10495 ms into Stage Two and
-  removed with no hatch. The page calls it a delivery because nothing hatched; whether a
-  delivery can be made in Stage Two, or the shell ended some other way, the log does not say.
+  The page calls it a delivery because nothing hatched; whether a delivery can be made in Stage
+  Two, or the shell ended some other way, the log does not say. **The owner decided on
+  2026-12-22 that it stays `delivered`**: one carry in 52 pulls does not earn an outcome of its
+  own, and `delivered` means that no hatch was read, not that the delivery was seen. If other
+  nights show the case again, it gets its own outcome.
 
 ### The calibration (Task 9)
 
@@ -772,8 +774,6 @@ owner's own yes. Until then the boss page shows no comparison with other guilds.
   on 16 December's fights 3 and 4, the log can hold fewer hatch groups than hatches. Should a
   carrier who died share a group another carry took, without a cause's debuff? And how many eggs
   can one group hold: one, as §6.5 reads it, or as many as the stacks one player gains in it?
-- **The carry held past Stage One on 17 December**, fight 7: what a shell held 10495 ms into
-  Stage Two and removed with no hatch is.
 - **A hatch past Stage One.** Stage Two's eggs hatch too, so a Stage One carry that outlives
   Stage One could take one of theirs (§6.5); such a match is unconfirmed.
 - **The reference kills.**
