@@ -441,8 +441,18 @@ estimated; the end-to-end test, 126.03 points measured cold on 2026-12-21, plus 
 
 ## Outcome, 2026-12-22
 
-The live run of section 9, on the database rebuilt at schema 8. Every figure here was printed by
-the commands themselves or by a scratch script reading `lab-data/lab.duckdb` read-only.
+The live run of section 9, on the database rebuilt at schema 8, then reloaded offline after the
+two rule changes Task 12 made (§§6.2 and 6.5, amended). Where the figures come from:
+- **the spend:** the two provisions' own printouts; Tasks 9 and 10 from the plan's ledger; the
+  hourly counter's four readings were printed during the run but not saved, so the two
+  differences taken from them rest on the run's report;
+- **the counts, the states and the gated counts:** scratch scripts that read
+  `lab-data/lab.duckdb` read-only after the reload, whose outputs are saved in the session's
+  scratchpad, and the night pages' own cross-check lines;
+- **the atelier:** §3.4 for what it published, and `hatch_truth.py`'s own logic, run on its local
+  16 December data, for its counts pull by pull;
+- **the calibration:** `data/lab/eggs.toml`; **the ground markers and the Heroic pulls:** the
+  probes of Tasks 9 and 10a, recorded in the `wcl-api` skill.
 
 ### The spend
 
@@ -464,6 +474,24 @@ provision, moved by 32.56 and 34.54: the provision's closing quota read and the 
 not in its breakdown. `XYPqZwa1ArTkt76d`, the Coiled Altar night the schema 7 database also held,
 came back offline with `lab load`, 25 pulls, spending nothing.
 
+The reload after Task 12 spent nothing: one `lab load` for each night and the three pages, all
+offline. The counter was not read for it, a reading being a request of its own.
+
+### What Task 12 changed
+
+Task 12 changed two rules after the first count, and both nights were reloaded from the raw
+store.
+- **A series opens 35 s after the previous application** (§6.2), no longer after the last moment
+  a shell was held. On 16 December, fights 5 and 23 each read one series of 16 carries before;
+  each now reads 8 and 8. The night's series 1 and 2 went from 217 and 173 eggs to 201 and 189,
+  and its series of 8 carries from 44 to 48, beside one of 3 both times. 17 December kept 215
+  and 160, 46 series of 8 and one of 7. No outcome, cause, pickup or habit moved.
+- **A carry judged before the loss is matched against the hatches up to its own end** (§6.5),
+  even past Stage One. On 17 December, fight 7's carry of series 2, applied at 92.8 s and removed
+  10495 ms after Stage One's end at 174.0 s, is still `delivered`: the pull's first hatch event
+  after 170 s comes at 238.9 s. No egg on either night has its hatch read past Stage One;
+  `eggs_hatched_after_stage_one` holds no row, and the cross-check lines stand as before.
+
 ### The counts, night by night
 
 | | 16 December, `zNK6kt9XrGaMLpTc` | 17 December, `jMB8vZQWh7N6PyD1` |
@@ -479,73 +507,164 @@ came back offline with `lab load`, 25 pulls, spending nothing.
 | carrier died, wave, from the killing blow | 0 | 1 |
 | after the loss | 28 | 11 |
 | on the ground | 3 | 0 |
-| eggs in series 1 and 2, ground eggs included | 217 and 173 | 215 and 160 |
+| eggs in series 1 and 2, ground eggs included | 201 and 189 | 215 and 160 |
 | pickups in one quarter, on the line, with no position | 286, 96, 5 | 276, 99, 0 |
 | pickups in haut, droite, bas, gauche | 88, 86, 90, 118 | 91, 92, 82, 110 |
 | carriers with a habit, a tie, fewer than 4 pickups | 10, 0, 7 | 7, 3, 2 |
 | pickups in the habit, out of it, not judged | 219, 153, 15 | 161, 116, 98 |
-| hatches read, vipers arrived | 64, 53 | 35, 31 |
+| hatches in Stage One up to the loss, in a carry or on the ground | 64 | 35 |
+| vipers arriving in Stage One up to the loss | 53 | 31 |
 
-The night pages' cross-check lines read the same: 64 hatches for 53 vipers, and 35 for 31.
+The night pages' cross-check lines read the same: 64 hatches for 53 vipers, and 35 for 31. A
+viper arrives some seconds after its hatch, so a hatch shortly before the loss counts without
+its viper.
 
-**How many eggs a series holds** (§3.4's open question): 8. On 16 December 44 series hold 8
-carries, one 3 and two 16; on 17 December 46 hold 8 and one 7. The two short series end with
-their pull: fight 22 of 16 December was lost at 94.5 s, its third carry of series 2 applied at
-92.8 s; fight 5 of 17 December was lost at 28.0 s, its seventh carry applied at 23.8 s. The two
-series of 16 are the first gated count below.
+**How many eggs a series holds** (§3.4's open question): 8. On 16 December 48 series hold 8
+carries and one 3; on 17 December 46 hold 8 and one 7. The two short series end with their
+pull: fight 22 of 16 December was lost at 94.5 s, its third carry of series 2 applied at 92.8 s;
+fight 5 of 17 December was lost at 28.0 s, its seventh carry applied at 23.8 s.
 
 ### Against the atelier's 16 December
 
-| | Atelier (§3.4) | Lab, to the loss | Lab, Stage One to the pull's end |
-| --- | --- | --- | --- |
-| contact | 21 | 21 | 25 |
-| wave | 24 | 23 | 26 |
-| venom | 11 | 8 | 14 |
-| the carrier's death | 24 | 18 | 32 |
-| unknown | 2 | 2 | 2 |
-| on the ground | 3 | 3 | 3 |
-| hatches read | 89 | 64 | 89 |
-| vipers arrived in Stage One | 95 | 53 | 96 |
+**Its counts, reproduced.** `hatch_truth.py` reads one local directory a night; 16 December's
+is `ula16`, in the session scratchpad `archive_atelier.py` copied the atelier from. It imports
+`json`, `sys`, `collections` and `pathlib` alone and makes no request: its files were fetched
+earlier by the atelier's other scripts. Its logic, lines 9 to 89 less the positions, was copied
+into a scratch script that also re-runs `judge_eggs` from the lab's rows, prints counts, times
+and outcomes, never a name, and writes nothing. On `ula16` it gives §3.4's figures exactly, and
+shows their scope: the causes, contact 21, wave 24, venom 11, another death 24, unknown 2 and
+ground 3, are counted up to the atelier's stop; the 89 hatches and 95 vipers over the whole first
+Stage One. That is why the first count found its causes summing to fewer than its carried
+hatches.
 
-The lab's causes count the eggs hatched or with their carrier dead, as Task 11 set them beside
-the atelier's. The third column is `judge_eggs` as committed, re-run by a scratch script from the
-database's own rows with the pull's end in place of its loss; with the loss, the same rebuild
-reproduces the stored eggs of all 52 pulls exactly. 17 December has no atelier count in this
-design and is not compared.
+**Carries from the shell's applications.** `hatch_truth.py` opens a carry on the shell's
+`applydebuff` and closes it on its `removedebuff` (its lines 47 to 51), over the rows
+`egg_auras.py` asked for by the shell's id, 1307612, not by its tick's, 1307617. Matched on
+application and removal to the millisecond, every shell of the atelier's first Stage One is one
+of the lab's carries, and the reverse: 388 on each side. The plan's Task 11 is wrong twice on
+the atelier: it counted carries from the applications, not the ticks, and read its causes up to
+its own stop, not to the pull's end.
 
-- **The loss.** The lab reads each pull to its fourth death or its wipe call, the atelier to its
-  end. Read to the end, the hatches come to the atelier's 89 and the vipers to 96 against 95. The
-  figures move on 12 pulls: fight 2 (venom 0 to 1, death 1 to 3, hatches 4 to 7, vipers 4 to 7),
-  4 (vipers 1 to 8), 5 (wave 1 to 3, death 0 to 1, hatches 6 to 9, vipers 5 to 9), 9 (venom 0 to
-  1, death 2 to 3, hatches 6 to 8, vipers 3 to 8), 15 (death 0 to 1, hatches 2 to 3, vipers 2 to
-  3), 18 (death 0 to 1, vipers 4 to 7), 19 (vipers 3 to 4), 20 (contact 2 to 4, venom 0 to 3,
-  death 0 to 1, hatches 2 to 8, vipers 2 to 8), 21 (wave 1 to 2, venom 1 to 2, death 0 to 2,
-  hatches 4 to 8, vipers 3 to 8), 22 (death 1 to 4, hatches 4 to 6, vipers 3 to 6), 23 (contact
-  0 to 2, death 0 to 1, hatches 2 to 5, vipers 2 to 5) and 24 (death 0 to 1, hatches 5 to 6,
-  vipers 4 to 6). A viper arrives 2 to 8 s after its hatch, so a hatch shortly before the loss
-  counts without its viper: hence 64 hatches for 53 vipers.
-- **The split by cause, which reading to the end does not close:** contact 4 more than the
-  atelier, wave 2, venom 3, the carrier's death 8. It is not traced to pulls: the atelier's
-  per-pull rows are under `out/atelier/`, which holds real names and was not read. What the lab's
-  side shows:
-  - the atelier's five causes sum to 82 against its 86 carried hatches, its 89 less its 3 on the
-    ground, so its split leaves four of its own hatches out; the lab's 86 hatched eggs, read to
-    the end, sum to 86 by cause;
-  - the lab's causes also count 13 eggs whose carrier died with no hatch matched, every one the
-    carrier's death; whether the atelier's « another death » holds such eggs is not known here;
-  - of the 86 hatched eggs, those whose carrier died within 0.3 s of the end read 19 as the
-    carrier's death, 4 as contact and 3 as wave from a debuff, and 2 as wave from the killing
-    blow: a chain reading the death first for them would move the last three groups to the
-    carrier's death;
-  - 6 hatched eggs share a hatch with another (§6.5, step 3) and count as two, as the atelier's do.
-- **The cause chain's departure (§6.6)** changes no figure on 16 December: every egg whose
-  carrier died with no hatch matched reads the carrier's death there, 11 to the loss and 13 to the
-  end, so skipping the debuff for them reads the same. On 17 December it reads one, fight 10's
-  egg, as wave from the killing blow.
-- **Carries from the shell's applications.** §3.4 describes `hatch_truth.py`'s carry as the shell
-  applied then removed; the plan's Task 11 says the atelier counted carries from the shell's ticks.
-  Which produced the 16 December counts is not settled here. The hatches and vipers agree once
-  read to the end either way.
+| | Atelier, to its stop | Lab, to its loss | Lab, to the atelier's stop | Atelier, whole Stage One | Lab, Stage One to the pull's end |
+| --- | --- | --- | --- | --- | --- |
+| carries judged before the cut | 371 | 359 | 371 | 388 | 388 |
+| contact | 21 | 21 | 21 | 25 | 25 |
+| wave | 24 | 23 | 24 | 26 | 26 |
+| venom | 11 | 8 | 11 | 14 | 14 |
+| the carrier's death, hatched or not | 24 | 18 | 24 | 32 | 32 |
+| unknown | 2 | 2 | 2 | 2 | 2 |
+| on the ground | 3 | 3 | 3 | 3 | 3 |
+| hatches, in a carry or on the ground | 73 | 64 | 73 | 89 | 89 |
+| vipers arriving before the cut | 65 | 53 | 73 | 95 | 96 |
+
+A cause counts an egg lost before the cut, hatched or with its carrier dead, on both sides.
+
+**Cut at the same instant, the two sides judge every shell alike.** The atelier stops counting
+at its own wipe call, `wipe_calls.py`'s moment when fewer living players press anything over
+the last 3 s than an intact raid ever shows; 16 of the 25 pulls have one, and the others are
+read to Stage One's end. The lab cuts at the loss, the fourth death, Ula'tek having no entry in
+`data/lab/wipe_calls.toml`. Given the atelier's stop as its cut, `judge_eggs` judges no shell
+differently from `hatch_truth.py`, outcome or cause, on any pull. So the 0.3 s death window,
+step 3's debuff requirement, the cause order and §6.6's departure make no difference on this
+night: the two sides apply the same rules to the same shells.
+
+**Each at its own cut, 19 shells differ, every one by the cut.** One side files each past its
+cut while the other judges it:
+- fight 2, lost at 122.1 s, the atelier's stop at 140.5 s: five shells ending 124.0 to 135.3 s,
+  judged by the atelier alone, one hatched to the venom, two hatched to the carrier's death and
+  two delivered;
+- fight 5, 113.6 and 119.0 s: two shells ending at 117.0 and 118.7 s, hatched to the wave and to
+  the carrier's death;
+- fight 9, 126.3 and 131.5 s: one ending at 126.5 s, hatched to the venom;
+- fight 18, 39.4 and 36.0 s: three ending 38.3 to 39.2 s, judged by the lab alone, one hatched
+  to the venom and two to contact;
+- fight 20, 127.3 and 130.5 s: two ending at 129.7 and 130.2 s, both hatched to the venom;
+- fight 22, 94.5 and 99.0 s: two ending at 98.0 s, one hatched and one with its carrier dead,
+  both the carrier's death; and one applied at 99.0 s, past the lab's loss, which the atelier
+  files past its stop;
+- fight 23, 136.0 and 136.5 s: two ending at 136.1 and 136.2 s, both hatched to contact;
+- fight 24, 137.3 and 144.0 s: one ending at 137.5 s, hatched to the carrier's death.
+
+The atelier alone judges 4 of them to the venom, 6 to the carrier's death, 1 to the wave and 2 to
+contact, the lab alone 1 to the venom and 2 to contact. That is the whole of the split: wave 24
+against 23, venom 11 against 8, the carrier's death 24 against 18, contact level at 21, and the
+hatches 73 against 64.
+
+**The vipers are dated differently.** The lab dates a viper at its first sighting in the log: a
+hit we deal it, a cast it makes or a hit it deals us (`adds.py`). The atelier's `viper_pulls.py`
+dates it at its first cast, and counts it only when that cast comes before Stage Two. Over the
+whole Stage One they differ on fight 5 alone: a copy the lab first sees at 126.1 s, Stage One
+ending at 127.7 s, is hit and hits us but never casts, so the atelier never counts it, hence 96
+against 95. Up to a cut, the first sighting comes before the first cast (fight 9: the lab's
+arrivals from 118.1 s, the atelier's first casts from 123.0 s), so the lab counts more vipers
+before the same cut: 73 against 65 at the atelier's stop.
+
+**Read to each pull's end, the two sides differ on fight 5's viper alone:**
+
+| Fight | Carries | Contact | Wave | Venom | Death | Unknown | Ground | Hatches | Vipers, atelier | Vipers, lab |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 16 | 3 | 0 | 1 | 3 | 0 | 0 | 7 | 7 | 7 |
+| 3 | 16 | 0 | 2 | 0 | 3 | 1 | 0 | 3 | 4 | 4 |
+| 4 | 16 | 0 | 0 | 0 | 8 | 0 | 0 | 2 | 8 | 8 |
+| 5 | 16 | 4 | 3 | 1 | 1 | 0 | 0 | 9 | 8 | 9 |
+| 6 | 16 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
+| 7 | 16 | 2 | 1 | 0 | 0 | 0 | 0 | 3 | 3 | 3 |
+| 8 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 9 | 16 | 2 | 2 | 1 | 3 | 0 | 0 | 8 | 8 | 8 |
+| 10 | 16 | 0 | 2 | 0 | 0 | 0 | 0 | 2 | 2 | 2 |
+| 11 | 16 | 0 | 2 | 0 | 0 | 0 | 0 | 2 | 2 | 2 |
+| 12 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 13 | 16 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
+| 14 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 15 | 16 | 0 | 2 | 0 | 1 | 0 | 0 | 3 | 3 | 3 |
+| 16 | 16 | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 |
+| 17 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 18 | 8 | 4 | 0 | 3 | 1 | 0 | 0 | 7 | 7 | 7 |
+| 19 | 16 | 0 | 2 | 0 | 2 | 1 | 0 | 4 | 4 | 4 |
+| 20 | 16 | 4 | 0 | 3 | 1 | 0 | 0 | 8 | 8 | 8 |
+| 21 | 16 | 2 | 2 | 2 | 2 | 0 | 0 | 8 | 8 | 8 |
+| 22 | 12 | 0 | 0 | 0 | 4 | 0 | 3 | 6 | 6 | 6 |
+| 23 | 16 | 2 | 0 | 2 | 1 | 0 | 0 | 5 | 5 | 5 |
+| 24 | 16 | 0 | 5 | 0 | 1 | 0 | 0 | 6 | 6 | 6 |
+| 25 | 16 | 0 | 1 | 1 | 1 | 0 | 0 | 2 | 2 | 2 |
+| 26 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| all | 388 | 25 | 26 | 14 | 32 | 2 | 3 | 89 | 95 | 96 |
+
+**Fights 3 and 4: more vipers than hatches, on both sides.** Over the whole first Stage One the
+hatches fall short of the vipers on these two pulls alone, by one and by six; the lab's 89
+against 96 is theirs entirely, and the atelier's 89 against 95 theirs less fight 5's copy.
+- Fight 4: eight shells of series 2 end from 99.676 to 100.117 s. The first carrier dies at
+  99.688 s to the shell's own tick, then fourteen players die from 100.121 to 100.130 s to one
+  ability. The log holds two hatch groups: at 99.687 s, each of 19 players gaining one stack of
+  Putrid Membrane; at 100.159 s, five players, four of them gaining 7 stacks and one 3. Eight
+  vipers arrive: one at 99.710 s, three at 100.160 s, four from 103.995 to 106.074 s. The first
+  carry takes the first group, and the second, ending at 100.112 s, the second group. The six
+  others' carriers died within 0.3 s, no group is free, and none had a cause's debuff, so step 3
+  does not reach them: carrier died, the carrier's death, on both sides.
+- Fight 3: four shells end from 134.201 to 134.243 s, beside two deaths at 134.246 and
+  134.247 s. One hatch group follows, at 134.274 s, each of its 17 players gaining 2 stacks, and
+  two vipers arrive within 8 s of it, at 136.765 and 137.225 s. The first carry takes the group
+  (hatched, unknown); the next, its carrier alive and with no cause's debuff, reads delivered;
+  the two whose carriers died read carrier died. A fifth, ending at 137.459 s, its carrier dead
+  at 137.494 s, has no group near it and no viper after it.
+- A hatch gives each player one application or one added stack, the refresh that comes with an
+  added stack being the same hatch. Where two carries are known to have broken together, fight 5
+  at 109.867 s, both hatched to contact, each of 19 players gains 2 stacks. So fight 4's second
+  group very likely holds seven hatches, its six carrier-died eggs among them, and fight 3's
+  group two, one more than its carries took; which of fight 3's other carries it was, the log
+  does not say. This is an inference from the stacks and the vipers, not a match: the rules
+  judge these eggs as §6.5 writes them, and the question goes to the owner.
+- Measured, not applied: counting each hatch group as the most stacks one player gains in it
+  gives 97 hatches against 96 vipers in 16 December's first Stage One, one pull apart (fight 22,
+  7 against 6), and 54 against 50 on 17 December (fights 8, 11 and 14).
+
+**Step 3's shared hatches.** Read to the pull's end, 6 carries take a hatch another carry had
+already taken (§6.5, step 3); `hatch_truth.py` makes the same 6 such matches. Fight 5's two
+carries at 109.867 s are one of them.
+
+**Nothing on 16 December is left untraced.** Every difference in carries, causes, ground eggs
+and hatches is the cut; every difference in vipers is the cut or the dating, fight 5's copy that
+never casts included. 17 December has no atelier count in this design and is not compared.
 
 ### Every state
 
@@ -565,6 +684,12 @@ design and is not compared.
   ids (16 December: wave 2780 hits, venom 1099, contact 205), and the step is reachable on live
   data: read to the pull's end, fight 23 of 16 December has one hatched egg, contact, read from a
   hit, after the loss.
+- **§6.6's departure changes no figure on either night.** It concerns a carrier dead with no
+  hatch matched, for whom `hatch_truth.py` skipped the debuff. The lab reads the debuff first for
+  every lost egg and found none for these: on 16 December all 11 before the loss read the
+  carrier's death; on 17 December two read the carrier's death and one, fight 10's, the wave from
+  the killing blow. The killing blow is a step `hatch_truth.py` also takes, its line 77, though
+  §3.4 does not list it.
 - **Pickups.** In one quarter and on the line on both nights. With no position, 5 on 16
   December (fights 3, 9, 14, 16 and 23) and none on 17 December: each carrier's first position
   came 1542 to 3049 ms after the application, past `pickup_within_seconds`' 1.5 s, and each had
@@ -576,7 +701,7 @@ design and is not compared.
 
 | | 16 December | 17 December |
 | --- | --- | --- |
-| series with more than 8 carries | 2 | 0 |
+| series with more than 8 carries | 0 | 0 |
 | carried eggs whose carrier `egg_detail` does not name | 0 | 0 |
 | names held by two or more carriers in one night | 0 | 0 |
 | carries ending after their pull's first Stage One window | 0 | 1 |
@@ -584,25 +709,22 @@ design and is not compared.
 
 The window is `eggs.stage_one` over the stored `phase_windows`; the hatches are `eggs.hatches`,
 run on past the window so that a group opened inside it keeps its events, counting the groups
-that open in (end, end + 2 s]. Each non-zero count stops the merge until the owner decides:
-- **Two series of 16 carries, 16 December fights 5 and 23, series 1.** Each holds both of its
-  pull's series: no egg was taken twice by two players, and nothing was re-applied.
-  - Fight 5: seven shells were applied from 15.5 s to 31.0 s and dropped by 43.4 s; one carrier
-    who had delivered at 43.4 s took another at 49.9 s, held it to 65.9 s, and it hatched (wave).
-    The next series' first shell came at 87.4 s, 21.5 s after that end, inside the 35 s of
-    `series_gap_seconds`.
+that open in (end, end + 2 s].
+- **Series over 8.** Before Task 12, 16 December's fights 5 and 23 read one series of 16 each:
+  - Fight 5: seven shells were applied from 15.5 s to 31.0 s and dropped by 43.4 s. One carrier
+    who had delivered at 43.4 s took another shell at 49.9 s and held it to 65.9 s, when it
+    hatched (wave). The next series' first shell came at 87.4 s, 21.5 s after that end, inside
+    the 35 s gap then measured from the last shell held. What the log shows is consistent with a
+    late eighth egg; it cannot exclude an egg taken a second time.
   - Fight 23: one carrier held the shell from 15.6 s to 134.4 s, its damage ticks landing in
     every 5 s from 16.6 s to 133.6 s, so a shell was held throughout, and the next series'
     applications from 91.6 s opened nothing.
-  - Measured, not applied: a series opened by an application more than 35 s after the last
-    application, rather than after the last moment a shell was held, cuts exactly these two pulls
-    differently, each into 8 and 8, and leaves every other series of both nights as stored.
-  - Outcomes and causes are not affected; on both pages, these two pulls' second series count in
-    their first.
-- **One carry past Stage One, 17 December fight 7.** A carry of series 2 applied at 92.8 s was
-  held through Stage One's end at 174.0 s, its ticks unbroken, and removed at 184.5 s, 10495 ms
-  into Stage Two. No hatch event of the pull falls between 170 s and 238.9 s, so reading hatches
-  in Stage One alone missed none at its end, and `delivered` stands.
+  - The owner approved the rule Task 12 applied, and both pulls now read 8 and 8.
+- **One carry past Stage One, 17 December fight 7**, described under What Task 12 changed. The
+  rule now matches it against the hatches up to its end and finds none, so it reads `delivered`.
+  The question for the owner is what such a carry is: a shell held 10495 ms into Stage Two and
+  removed with no hatch. The page calls it a delivery because nothing hatched; whether a
+  delivery can be made in Stage Two, or the shell ended some other way, the log does not say.
 
 ### The calibration (Task 9)
 
@@ -636,6 +758,10 @@ owner's own yes. Until then the boss page shows no comparison with other guilds.
 
 ### Waiting on the owner
 
-- The two series of 16 carries, and whether the series rule changes.
-- The carry held past Stage One on 17 December.
-- The reference kills.
+- **Eggs broken together beyond the hatch groups.** When several shells end at one instant, as
+  on 16 December's fights 3 and 4, the log can hold fewer hatch groups than hatches. Should a
+  carrier who died share a group another carry took, without a cause's debuff? And how many eggs
+  can one group hold: one, as §6.5 reads it, or as many as the stacks one player gains in it?
+- **The carry held past Stage One on 17 December**, fight 7: what a shell held 10495 ms into
+  Stage Two and removed with no hatch is.
+- **The reference kills.**
