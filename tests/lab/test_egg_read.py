@@ -18,9 +18,9 @@ from tests.lab.rows import (
     window,
 )
 from wowperf.lab.egg_model import EggFacts, ViperFacts
-from wowperf.lab.egg_rules import load_egg_rules
+from wowperf.lab.egg_rules import NO_EGGS, load_egg_rules
 from wowperf.lab.eggs import EggCause, EggOutcome
-from wowperf.lab.night import OURS, read_eggs
+from wowperf.lab.night import OURS, BossPulls, read_eggs, read_night
 from wowperf.lab.store import Connection, connect
 
 VIPER = 261_915
@@ -183,3 +183,13 @@ def test_a_pull_opening_in_another_phase_counts_its_vipers_from_stage_one(
 
 def test_a_boss_without_an_entry_reads_no_eggs(con: Connection) -> None:
     assert read_eggs(con, None, OURS, [CODE, ENCOUNTER, 5]) is None
+
+
+def test_the_night_reads_its_eggs_under_the_entry_it_is_given(con: Connection) -> None:
+    boss = BossPulls(ENCOUNTER, "Ula'tek", 2)
+
+    with_eggs = read_night(con, CODE, boss, load_egg_rules())
+    without = read_night(con, CODE, boss, NO_EGGS)
+
+    assert with_eggs.eggs is not None and len(with_eggs.eggs.eggs) == 3
+    assert without.eggs is None

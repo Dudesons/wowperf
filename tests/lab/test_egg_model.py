@@ -1,21 +1,28 @@
 # ABOUTME: The eggs' page models built from hand-made facts: the habitual quarter, the map's frame,
 # ABOUTME: the night's table, maps, plan and carriers, and the boss page's columns per night.
 
+import math
 from typing import Any
 
 import pytest
 
 from wowperf.lab.egg_model import (
+    CAUSE_ORDER,
     HABIT_MIN,
     EggFacts,
+    EggRows,
     Habit,
     HabitState,
+    ViperFacts,
+    build_night_eggs,
     habits,
     in_habit,
     is_carried,
+    map_point,
 )
-from wowperf.lab.egg_rules import EggRule, load_egg_rules
+from wowperf.lab.egg_rules import EggRule, Quarter, load_egg_rules
 from wowperf.lab.eggs import EggCause, EggOutcome
+from wowperf.lab.figures import Spread
 
 CODE = "abc123"
 OTHER = "def456"
@@ -138,3 +145,182 @@ def test_a_pickup_is_out_of_the_habit_when_neither_its_quarter_nor_its_neighbour
     quarter: str | None, also: tuple[str, ...], habit: Habit | None, expected: bool | None
 ) -> None:
     assert in_habit(egg(1, 1, "Emberkin", quarter, also_quarters=also), habit) is expected
+
+
+# --- The night page
+
+
+@pytest.mark.parametrize(
+    ("across", "along", "left", "bottom"),
+    [(0, 0, 50.0, 50.0), (23, 0, 75.0, 50.0), (0, 23, 50.0, 75.0), (-46, -46, 0.0, 0.0),
+     (60, 0, 100.0, 50.0)],
+    ids=["the centre", "toward droite", "toward haut", "a corner", "beyond the edge"],
+)
+def test_the_map_puts_haut_up_and_droite_right_at_one_scale(
+    across: float, along: float, left: float, bottom: float
+) -> None:
+    assert map_point(RULE, CENTRE_X + across, CENTRE_Y + along) == (left, bottom)
+
+
+def test_the_map_turns_and_mirrors_the_room_as_its_entry_says() -> None:
+    """haut faces 100 degrees and droite 190, the log's -x side: a pickup toward each still
+    sits up and right on the map."""
+    turned = RULE.model_copy(
+        update={
+            "centre_x": 0.0, "centre_y": 0.0,
+            "quarters": (
+                Quarter(name="haut", toward_deg=100, planned=2),
+                Quarter(name="droite", toward_deg=190, planned=1),
+                Quarter(name="bas", toward_deg=280, planned=4),
+                Quarter(name="gauche", toward_deg=10, planned=1),
+            ),
+        }
+    )
+    up = (23 * math.cos(math.radians(100)), 23 * math.sin(math.radians(100)))
+    right = (23 * math.cos(math.radians(190)), 23 * math.sin(math.radians(190)))
+
+    assert map_point(turned, *up) == (50.0, 75.0)
+    assert map_point(turned, *right) == (75.0, 50.0)
+
+
+NIGHT = [
+    egg(30, 1, "Emberkin", "haut"),
+    egg(30, 1, "Stonewake", "bas", EggOutcome.HATCHED, EggCause.WAVE),
+    egg(30, 1, None, None, EggOutcome.GROUND, end_ms=31_000),
+    egg(30, 2, "Emberkin", None, applied_ms=90_000),
+    egg(30, 2, "Stonewake", "gauche", EggOutcome.CARRIER_DIED, EggCause.DEATH, applied_ms=91_000),
+    egg(30, 2, "Bríala", "droite", EggOutcome.AFTER_LOSS, applied_ms=92_000),
+    egg(22, 1, "Emberkin", "haut"),
+    egg(22, 1, "Stonewake", "droite", EggOutcome.HATCHED, EggCause.CONTACT),
+    egg(22, 1, "Emberkin", "gauche", applied_ms=12_000),
+    egg(22, 1, "Emberkin", "droite", also_quarters=("haut",), applied_ms=14_000),
+]
+"""Two pulls of one night: pull 22 is its first attempt, pull 30 its second. Emberkin has
+four located pickups, two in haut: haut is theirs, the one in gauche is out of it and the one
+on the line with haut is not. Stonewake's second egg is lost with them; Bríala's is still in
+hand at the loss."""
+
+
+def night(difficulty: int = 5, vipers: tuple[ViperFacts, ...] = ()) -> Any:
+    return build_night_eggs(
+        EggRows(rule=RULE, eggs=tuple(NIGHT), vipers=vipers), {22: 1, 30: 2}, difficulty
+    )
+
+
+def test_the_table_has_a_row_per_pull_and_series_in_attempt_order() -> None:
+    rows = [(row.attempt, row.series, row.carried, row.delivered, row.lost, row.ground,
+             row.out_of_habit) for row in night().rows]
+
+    assert CAUSE_ORDER == (EggCause.CONTACT, EggCause.WAVE, EggCause.VENOM, EggCause.DEATH,
+                           EggCause.UNKNOWN)
+    assert rows == [
+        (1, 1, 4, 3, (1, 0, 0, 0, 0), 0, 1),
+        (2, 1, 2, 1, (0, 1, 0, 0, 0), 1, 0),
+        (2, 2, 3, 1, (0, 0, 0, 1, 0), 0, 0),
+    ]
+
+
+def test_a_row_links_to_its_pull_s_map() -> None:
+    page = night()
+
+    assert [row.anchor for row in page.rows] == ["oeufs-p22", "oeufs-p30", "oeufs-p30"]
+    assert [m.anchor for m in page.maps] == ["oeufs-p22", "oeufs-p30"]
+
+
+def test_each_map_marks_its_located_carried_pickups_and_counts_the_rest_under_it() -> None:
+    first, second = night().maps
+
+    assert len(first.marks) == 4
+    assert (second.ground, second.unplaced, second.after_loss) == (1, 1, 1)
+    assert [(m.carrier, m.diamond, m.tone, m.hollow, m.cause) for m in second.marks] == [
+        ("Emberkin", False, "delivered", False, None),
+        ("Stonewake", False, "lost", False, EggCause.WAVE),
+        ("Stonewake", True, "lost", True, EggCause.DEATH),
+        ("Bríala", True, "after_loss", False, None),
+    ]
+
+
+def test_a_mark_is_coloured_by_its_egg_s_fate_and_never_by_its_cause() -> None:
+    """Design section 7.1 asked for a hue per cause; on a map any two marks can sit side by
+    side, and no six hues pass the palette validator's every-pair check. Three fates do."""
+    assert night().tones == ("delivered", "lost", "after_loss")
+    assert {
+        (m.outcome, m.cause, m.tone) for page_map in night().maps for m in page_map.marks
+    } == {
+        (EggOutcome.DELIVERED, None, "delivered"),
+        (EggOutcome.HATCHED, EggCause.CONTACT, "lost"),
+        (EggOutcome.HATCHED, EggCause.WAVE, "lost"),
+        (EggOutcome.CARRIER_DIED, EggCause.DEATH, "lost"),
+        (EggOutcome.AFTER_LOSS, None, "after_loss"),
+    }
+
+
+def test_a_mark_out_of_its_carrier_s_habit_is_ringed_and_names_the_habit() -> None:
+    marks = night().maps[0].marks
+
+    assert [(m.quarter, m.also, m.ring, m.habit) for m in marks] == [
+        ("haut", (), False, None),
+        ("droite", (), False, None),
+        ("gauche", (), True, "haut"),
+        ("droite", ("haut",), False, None),
+    ]
+
+
+def test_an_egg_lost_with_its_carrier_is_hollow_in_the_colour_of_the_lost() -> None:
+    lost = egg(30, 1, "Emberkin", "haut", EggOutcome.CARRIER_DIED, EggCause.VENOM)
+    page = build_night_eggs(EggRows(rule=RULE, eggs=(lost,)), {30: 1}, 5)
+
+    assert [(m.tone, m.hollow, m.cause) for m in page.maps[0].marks] == [
+        ("lost", True, EggCause.VENOM)
+    ]
+
+
+def test_the_plan_is_compared_at_its_difficulty_alone() -> None:
+    assert night(5).plan_shown is True
+    assert night(4).plan_shown is False
+    assert night(4).plan_difficulty == 5
+
+
+def test_the_plan_lists_each_quarter_s_carriers_beside_its_pickups_a_pull() -> None:
+    plan = [(row.series, row.quarter, row.planned, row.pickups) for row in night().plan]
+
+    assert plan == [
+        (1, "haut", 2, Spread(median="1", low="1", high="1", count=2)),
+        (1, "droite", 1, Spread(median="1", low="0", high="2", count=2)),
+        (1, "bas", 4, Spread(median="0,5", low="0", high="1", count=2)),
+        (1, "gauche", 1, Spread(median="0,5", low="0", high="1", count=2)),
+        (2, "haut", 2, Spread(median="0", low="0", high="0", count=1)),
+        (2, "droite", 1, Spread(median="1", low="1", high="1", count=1)),
+        (2, "bas", 4, Spread(median="0", low="0", high="0", count=1)),
+        (2, "gauche", 1, Spread(median="1", low="1", high="1", count=1)),
+    ]
+
+
+def test_each_carrier_is_read_over_the_night() -> None:
+    carriers = {row.carrier: row for row in night().carriers}
+
+    assert list(carriers) == ["Bríala", "Emberkin", "Stonewake"]
+    assert carriers["Emberkin"].pickups == (4, 1)
+    assert carriers["Emberkin"].habit == Habit(state=HabitState.SET, quarter="haut", pickups=4)
+    assert carriers["Emberkin"].in_habit == 75
+    assert carriers["Stonewake"].habit.state is HabitState.FEW
+    assert carriers["Stonewake"].in_habit is None
+    assert carriers["Stonewake"].lost == (1, 1, 0, 1, 0)
+    # Bríala's one egg, still in hand at the loss: a pickup, and no outcome.
+    assert carriers["Bríala"].pickups == (0, 1)
+    assert carriers["Bríala"].habit.state is HabitState.FEW
+    assert carriers["Bríala"].lost == (0, 0, 0, 0, 0)
+
+
+def test_the_cross_check_sets_the_hatches_read_beside_the_vipers_arrived() -> None:
+    page = night(vipers=(ViperFacts(report_code=CODE, fight_id=30, arrived=2),
+                         ViperFacts(report_code=CODE, fight_id=31, arrived=9)))
+
+    assert (page.hatched, page.vipers) == (3, 2)
+
+
+def test_the_method_s_thresholds_come_from_the_entry() -> None:
+    page = night()
+
+    assert (page.series_gap, page.pickup_within, page.band_yards, page.hatch_match,
+            page.habit_min) == ("35", "1,5", "3", "0,12", 4)

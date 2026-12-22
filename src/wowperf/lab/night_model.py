@@ -8,6 +8,7 @@ from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.lab.egg_model import EggRows, NightEggs, build_night_eggs
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -107,6 +108,7 @@ class NightRows(Frozen):
     left_out: tuple[int, ...]
     suicide: Suicide | None
     lead_ms: int | None
+    eggs: EggRows | None = None
 
 
 class Mark(Frozen):
@@ -186,6 +188,7 @@ class NightPage(Frozen):
     look_back_seconds: int
     cascade_percent: int
     cascade_seconds: str
+    eggs: NightEggs | None = None
 
 
 def at_left(ms: float, axis_ms: float) -> float:
@@ -372,4 +375,13 @@ def build_night_page(rows: NightRows) -> NightPage:
         look_back_seconds=LOOK_BACK_MS // 1000,
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
+        eggs=(
+            None
+            if rows.eggs is None
+            else build_night_eggs(
+                rows.eggs,
+                {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)},
+                rows.difficulty,
+            )
+        ),
     )

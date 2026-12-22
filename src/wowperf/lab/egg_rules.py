@@ -79,6 +79,10 @@ class EggRules(Frozen):
         return next((rule for rule in self.rules if rule.encounter_id == encounter_id), None)
 
 
+NO_EGGS = EggRules()
+"""No boss's entry: what a page reader is given when it is to draw no eggs section."""
+
+
 class EggRulesError(ValueError):
     """The data file holds what the lab cannot apply. The message names the file and the entry."""
 

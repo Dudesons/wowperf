@@ -802,3 +802,22 @@ def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
     assert str(broken) in refusal
     assert "has no shell" in refusal
     assert fights_in(tmp_path / "lab.duckdb") == []
+
+
+@pytest.mark.parametrize("command", ["night"])
+def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
+) -> None:
+    two_nights_lab(tmp_path)
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    target = CODE if command == "night" else "3492"
+
+    result = runner.invoke(
+        app, ["lab", command, target, "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+    )
+
+    assert result.exit_code == 1
+    assert str(broken) in plain(result.stderr)
+    assert not (tmp_path / "out").exists()

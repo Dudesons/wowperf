@@ -8,7 +8,7 @@ from typing import Any, NamedTuple
 import duckdb
 
 from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
-from wowperf.lab.egg_rules import EggRule
+from wowperf.lab.egg_rules import NO_EGGS, EggRule, EggRules, load_egg_rules
 from wowperf.lab.night_model import (
     DeathFacts,
     KillerFacts,
@@ -96,11 +96,14 @@ def read_eggs(
     )
 
 
-def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
+def read_night(
+    con: Connection, report_code: str, boss: BossPulls, eggs: EggRules = NO_EGGS
+) -> NightRows:
     """Everything the page draws for `boss`, at the difficulty of its first pull.
 
     The wipe-call rule is read from that first pull too: one load reads a whole
     report under one data file, so every pull of the boss carries the same rule.
+    The eggs are read under the boss's entry in `eggs`, the data file as it is now.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -156,6 +159,7 @@ def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
+        eggs=read_eggs(con, eggs.rule_for(boss.encounter_id), OURS, scope),
     )
 
 
@@ -184,13 +188,14 @@ def write_night_page(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
         )
+    eggs = load_egg_rules()
     try:
         con = connect(database)
     except duckdb.Error as error:
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
-        rows = read_night(con, report_code, chosen)
+        rows = read_night(con, report_code, chosen, eggs)
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:
