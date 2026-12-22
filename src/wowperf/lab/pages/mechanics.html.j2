@@ -1,0 +1,15 @@
+{#- Each mechanic's section. The base draws its title and the pulls it did not read, so that no
+mechanic can pass them over; the mechanic's own template draws the rest. -#}
+{% for section in page.mechanics %}
+<section class="band alt" id="{{ section.anchor }}">
+<div class="wrap">
+<h2>{{ section.title }}</h2>
+{% if section.never or section.other_version %}
+<p class="note"><b>Cette section est incomplète.</b>{% if section.never %} {{ section.never }} {% if section.never > 1 %}pulls n'ont pas été lus{% else %}pull n'a pas été lu{% endif %} pour elle.{% endif %}{% if section.other_version %} {{ section.other_version }} {% if section.other_version > 1 %}pulls ont été lus{% else %}pull a été lu{% endif %} par une autre version du lab.{% endif %} Rien de ces pulls n'est compté ici. <code>{{ reload }}</code> les lit depuis le disque, sans dépenser de point ; s'il en laisse sans cette lecture, il nomme la commande qui va chercher ce qui manque.</p>
+{% endif %}
+{% if section.view is not none %}
+{% include section.name ~ page_template %}
+{% endif %}
+</div>
+</section>
+{% endfor %}

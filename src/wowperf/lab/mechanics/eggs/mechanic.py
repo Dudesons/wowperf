@@ -1,6 +1,8 @@
-# ABOUTME: The eggs as the lab's base sees them: their rule, request and rows.
+# ABOUTME: The eggs as the lab's base sees them: their request, rows, facts and sections.
 # ABOUTME: Joins the folder's modules and decides nothing: the rules, judgement and views do.
 
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from wowperf.adapters.wcl.queries import (
@@ -10,10 +12,19 @@ from wowperf.adapters.wcl.queries import (
     PLAYER_DEBUFFS_QUERY,
 )
 from wowperf.adapters.wcl.repository import event_variables
-from wowperf.lab.database import Row
+from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.falls import positions_of
 from wowperf.lab.mechanics.base import Mechanic, Request
 from wowperf.lab.mechanics.eggs.judge import judge_eggs
+from wowperf.lab.mechanics.eggs.model import (
+    BossEggs,
+    EggFacts,
+    EggRows,
+    NightEggs,
+    ViperFacts,
+    build_boss_eggs,
+    build_night_eggs,
+)
 from wowperf.lab.mechanics.eggs.rules import EggRule, egg_filter, egg_rule
 from wowperf.lab.mechanics.eggs.tables import (
     TABLES,
@@ -28,13 +39,16 @@ from wowperf.lab.reach import phase_windows
 DEBUFFS = "debuffs"
 
 
-class Eggs(Mechanic[EggRule]):
+class Eggs(Mechanic[EggRule, EggRows]):
     """The eggs a raid carries through Ula'tek's first Stage One (design
     `2026-12-22-lab-eggs-design.md`). Its tables keep the names they had before the lab had
     mechanics, `debuffs` included, so that a database made then opens as it is."""
 
     name = "eggs"
     version = 1
+    title = "Les œufs"
+    anchor = "oeufs"
+    pages = Path(__file__).parent / "pages"
     tables = TABLES
     views = VIEWS
 
@@ -74,6 +88,39 @@ class Eggs(Mechanic[EggRule]):
             "eggs": egg_rows(eggs, encounter.start_ms, key),
             "eggs_hatched_after_stage_one": late_hatch_rows(eggs, encounter.start_ms, key),
         }
+
+    def read(
+        self, con: Connection, rule: EggRule, scope_sql: str, scope: Sequence[object]
+    ) -> EggRows:
+        """The eggs and the vipers of the pulls `scope_sql` keeps."""
+        eggs = records(
+            con,
+            "SELECT report_code, fight_id, series, carrier, applied_ms, pickup_ms, pickup_x, "
+            "pickup_y, quarter, also_quarters, end_ms, outcome, cause, hatched_after_stage_one "
+            "FROM egg_detail "
+            f"WHERE {scope_sql} ORDER BY report_code, fight_id, coalesce(applied_ms, end_ms), "
+            "carrier",
+            scope,
+        )
+        vipers = records(
+            con,
+            "SELECT report_code, fight_id, arrived FROM stage_one_arrivals "
+            f"WHERE {scope_sql} AND game_id = ? ORDER BY report_code, fight_id",
+            [*scope, rule.viper],
+        )
+        return EggRows(
+            rule=rule,
+            eggs=tuple(EggFacts(**row) for row in eggs),
+            vipers=tuple(ViperFacts(**row) for row in vipers),
+        )
+
+    def night_view(
+        self, facts: EggRows, attempts: Mapping[int, int], difficulty: int
+    ) -> NightEggs:
+        return build_night_eggs(facts, attempts, difficulty)
+
+    def boss_view(self, facts: EggRows, nights: Sequence[str]) -> BossEggs:
+        return build_boss_eggs(facts, nights)
 
 
 EGGS = Eggs()

@@ -1,0 +1,7 @@
+{#- One tooltip per egg drawn on the night page's maps. -#}
+{% import "eggs/kit.html.j2" as egg_kit %}
+{% for map in section.view.maps %}
+{% for mark in map.marks %}
+{% call kit.tip(mark.tip_id) %}<b>{{ mark.carrier }}</b> · série {{ mark.series }}, pris à {{ mark.clock }}<br>Quart {{ mark.quarter }}{% if mark.also %}, sur la ligne avec {{ mark.also|join(", ") }}{% endif %}<br>{{ egg_kit.fate(mark) }}{% if mark.habit %}<br>Hors de son quart habituel, {{ mark.habit }}{% endif %}{% endcall %}
+{% endfor %}
+{% endfor %}

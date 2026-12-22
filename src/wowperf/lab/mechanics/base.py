@@ -2,10 +2,12 @@
 # ABOUTME: The base never names one: `mechanics/__init__.py` lists them, each in its own folder.
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
-from wowperf.lab.database import Row, Tables
+from wowperf.domain.base import Frozen
+from wowperf.lab.database import Connection, Row, Tables
 from wowperf.lab.pull import Event, PullStreams
 
 
@@ -25,17 +27,22 @@ class Request(NamedTuple):
     variables: dict[str, Any]
 
 
-class Mechanic[Rule: MechanicRule](ABC):
+class Mechanic[Rule: MechanicRule, Facts](ABC):
     """One mechanic of a boss (design `2026-12-22-lab-any-boss-design.md` section 5).
 
-    `name` is its table in a boss file, its folder under `mechanics/` and how `mechanic_pulls`
-    names it. A database table's name starts with it, the eggs' `debuffs` alone excepted.
-    `version` is raised when its tables or its judgement change, so that a pull read under the
-    earlier one is told apart from one read under this one until `lab load` reads it again.
+    `name` is its table in a boss file, its folder under `mechanics/`, its templates' prefix
+    and how `mechanic_pulls` names it. A table's name starts with it, the eggs' `debuffs`
+    alone excepted. `version` is raised when its tables or its judgement change, so that a
+    pull read under the earlier one is named as such on the pages until `lab load` reads it
+    again. `title` and `anchor` head its section, and `pages` is the folder of its templates
+    and style.
     """
 
     name: str
     version: int
+    title: str
+    anchor: str
+    pages: Path
     tables: Tables
     views: Mapping[str, str]
 
@@ -55,3 +62,20 @@ class Mechanic[Rule: MechanicRule](ABC):
     ) -> dict[str, list[Row]]:
         """The rows of its tables for one pull, judged up to `cut_ms`, the report-relative
         moment the pull is reached at. `answers` holds its requests' events by their names."""
+
+    @abstractmethod
+    def read(
+        self, con: Connection, rule: Rule, scope_sql: str, scope: Sequence[object]
+    ) -> Facts:
+        """What its sections read, for the pulls `scope_sql` keeps: only pulls it read, at
+        this version."""
+
+    @abstractmethod
+    def night_view(self, facts: Facts, attempts: Mapping[int, int], difficulty: int) -> Frozen:
+        """Its section of the night page. `attempts` numbers each pull of the night, by fight
+        id, as the page's pull table does."""
+
+    @abstractmethod
+    def boss_view(self, facts: Facts, nights: Sequence[str]) -> Frozen:
+        """Its section of the boss page, one column per night of `nights`, report codes in the
+        page's order."""

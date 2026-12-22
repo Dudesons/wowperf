@@ -4,6 +4,7 @@
 import re
 from pathlib import Path
 
+from tests.lab.mechanics.eggs.shipped import every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, RULE, egg
 from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.page_rules import assert_self_contained
@@ -22,7 +23,9 @@ NIGHTS = {22: "a16", 30: "b17"}
 def eggs_rows(eggs: EggRows | None = None) -> BossRows:
     filed = tuple(egg.model_copy(update={"report_code": NIGHTS[egg.fight_id]}) for egg in NIGHT)
     return level_rows().model_copy(
-        update={"eggs": EggRows(rule=RULE, eggs=filed) if eggs is None else eggs}
+        update={
+            "mechanics": every_pull_read(EggRows(rule=RULE, eggs=filed) if eggs is None else eggs)
+        }
     )
 
 

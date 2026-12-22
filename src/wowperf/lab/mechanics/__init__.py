@@ -6,5 +6,9 @@ from typing import Any
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 
-MECHANICS: tuple[Mechanic[Any], ...] = (EGGS,)
+MECHANICS: tuple[Mechanic[Any, Any], ...] = (EGGS,)
 """Read as `mechanics.MECHANICS` at each use, so that a test can plug one more in."""
+
+
+def named(name: str) -> Mechanic[Any, Any]:
+    return next(mechanic for mechanic in MECHANICS if mechanic.name == name)

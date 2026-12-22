@@ -7,8 +7,6 @@ from typing import Any, NamedTuple
 from wowperf.lab import mechanics
 from wowperf.lab.boss_data import BossDataError, BossFile, read_boss_files, table_place
 from wowperf.lab.mechanics.base import Mechanic
-from wowperf.lab.mechanics.eggs.mechanic import EGGS
-from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.wipe_calls import WipeCallRule, wipe_call_rule
 
 WIPE_CALL = "wipe_call"
@@ -19,7 +17,7 @@ is named after the mechanic that reads it."""
 class Reading(NamedTuple):
     """A mechanic, and the rule it reads one boss under."""
 
-    mechanic: Mechanic[Any]
+    mechanic: Mechanic[Any, Any]
     rule: Any
 
 
@@ -41,17 +39,6 @@ class BossRules(NamedTuple):
             reading
             for reading in self.readings.get(encounter_id, ())
             if difficulty in reading.rule.difficulties
-        )
-
-    def eggs_at(self, encounter_id: int, difficulty: int) -> EggRule | None:
-        """The eggs' rule of a pull, for the readers that still know the eggs by name."""
-        return next(
-            (
-                reading.rule
-                for reading in self.readings_for(encounter_id, difficulty)
-                if reading.mechanic is EGGS
-            ),
-            None,
         )
 
 

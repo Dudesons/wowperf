@@ -739,7 +739,7 @@ def _pull_rows(
 def _replace_outdated(con: Connection) -> tuple[str, ...]:
     """Make afresh the tables of each mechanic whose tables another version of it made, and
     forget which pulls it read: their rows went with the tables. The mechanics replaced."""
-    replaced: list[Mechanic[Any]] = [
+    replaced: list[Mechanic[Any, Any]] = [
         mechanic for mechanic in mechanics.MECHANICS if not holds(con, mechanic.tables)
     ]
     for mechanic in replaced:

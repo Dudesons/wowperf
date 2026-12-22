@@ -23,8 +23,8 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
 from wowperf.lab.level import read_level
-from wowperf.lab.night import read_eggs
 from wowperf.lab.pages.render import render_boss_page
+from wowperf.lab.sections import read_mechanics
 from wowperf.lab.store import StoreError, connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -91,7 +91,7 @@ def read_boss(
     con: Connection, choice: BossChoice, rules: BossRules = NO_BOSS_RULES
 ) -> BossRows:
     """Everything the page draws for the boss at the chosen difficulty, over every report.
-    The eggs are read under the boss's file in `rules`, as it is now."""
+    Each mechanic is read under the boss's file in `rules`, as it is now."""
     scope = [choice.encounter_id, choice.difficulty]
     # Each query names its columns after the fields of the facts it fills.
     nights = records(
@@ -167,8 +167,8 @@ def read_boss(
         targets=tuple(TargetDamageFacts(**row) for row in targets),
         player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
         level=read_level(con, choice.encounter_id, choice.difficulty),
-        eggs=read_eggs(
-            con, rules.eggs_at(choice.encounter_id, choice.difficulty), SCOPE, scope
+        mechanics=read_mechanics(
+            con, rules, choice.encounter_id, choice.difficulty, SCOPE, scope
         ),
     )
 

@@ -5,11 +5,13 @@ import re
 from pathlib import Path
 
 from tests.lab.fixture import CODE
+from tests.lab.mechanics.eggs.shipped import every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, ONE_OF_EACH, RULE, egg
 from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import pull_facts
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, visible_text
+from wowperf.lab.mechanics.eggs.mechanic import EGGS as EGG_MECHANIC
 from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.night import write_night_page
 from wowperf.lab.night_model import NightRows, build_night_page
@@ -26,9 +28,11 @@ def eggs_rows(difficulty: int = 5, eggs: tuple[EggFacts, ...] = EGGS) -> NightRo
     return rich_rows().model_copy(
         update={
             "difficulty": difficulty,
-            "eggs": EggRows(
-                rule=RULE, eggs=eggs,
-                vipers=(ViperFacts(report_code="abc123", fight_id=2, arrived=2),),
+            "mechanics": every_pull_read(
+                EggRows(
+                    rule=RULE, eggs=eggs,
+                    vipers=(ViperFacts(report_code="abc123", fight_id=2, arrived=2),),
+                )
             ),
         }
     )
@@ -64,7 +68,7 @@ def test_a_night_without_an_entry_has_no_eggs_section_and_no_eggs_method() -> No
 
 
 def test_a_night_whose_pulls_hold_no_egg_says_so() -> None:
-    rows = rich_rows().model_copy(update={"eggs": EggRows(rule=RULE)})
+    rows = rich_rows().model_copy(update={"mechanics": every_pull_read(EggRows(rule=RULE))})
     html = section(render_night_page(build_night_page(rows)))
 
     assert "Aucun œuf lu sur ces pulls" in html
@@ -154,13 +158,14 @@ def test_the_marks_are_coloured_by_fate_as_the_palette_validator_passed_them() -
     validated light and dark on every pair on 2026-12-22; one delivered takes the secondary
     ink. No other egg colour is left in the theme."""
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    style = (EGG_MECHANIC.pages / "style.css").read_text(encoding="utf-8")
 
     assert re.findall(r"--eg\d:light-dark\([^)]*\)", theme) == [
         "--eg0:light-dark(#5b6370,#a0a7b2)",
         "--eg1:light-dark(#f47230,#e76624)",
         "--eg2:light-dark(#257de0,#338ced)",
     ]
-    assert re.findall(r"\.t-[a-z_]+\{[^}]*\}", theme) == [
+    assert re.findall(r"\.t-[a-z_]+\{[^}]*\}", style) == [
         ".t-delivered{--tone:var(--eg0)}",
         ".t-lost{--tone:var(--eg1)}",
         ".t-after_loss{--tone:var(--eg2)}",
@@ -299,7 +304,9 @@ def test_the_section_numbers_each_pull_as_the_pull_table_does_not_by_its_fight_i
 
 
 def test_a_night_with_no_viper_arrival_reads_zero_on_the_cross_check() -> None:
-    rows = eggs_rows().model_copy(update={"eggs": EggRows(rule=RULE, eggs=EGGS)})
+    rows = eggs_rows().model_copy(
+        update={"mechanics": every_pull_read(EggRows(rule=RULE, eggs=EGGS))}
+    )
     html = section(render_night_page(build_night_page(rows)))
 
     assert "pour 0 vipères arrivées" in html

@@ -7,6 +7,9 @@
 <title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }}{% if page.date %} · {{ page.date }}{% endif %}</title>
 <style>
 {% include "theme.css" %}
+{% for mechanic in mechanics %}
+{% include mechanic.name ~ "/style.css" %}
+{% endfor %}
 </style>
 </head>
 <body>
@@ -102,66 +105,9 @@
 </div>
 </div>
 </section>
-{% if page.eggs %}
-{% set eggs = page.eggs %}
-<section class="band alt" id="oeufs">
-<div class="wrap">
-<h2>Les œufs</h2>
-<p class="note">Chaque œuf de la première phase 1, pull par pull et série par série, jusqu'à la perte du pull. Porté : une coquille posée sur un joueur, finie avant la perte ou encore en main à la perte. Livré : la coquille retirée sans éclosion ni mort du porteur lue à sa fin. Perdu : une éclosion lue à la fin de la coquille, ou le porteur mort avec elle, par cause. Un œuf encore en main à la perte n'est ni livré ni perdu. Au sol : une éclosion qu'aucune coquille n'explique. Hors quart : une prise hors du quart habituel de son porteur.</p>
-{% if eggs.rows %}
-<div class="card scroll">
-<table class="stack">
-<thead><tr><th rowspan="2">Pull</th><th rowspan="2">Série</th><th rowspan="2" class="num">Portés {{ kit.badge("measured") }}</th><th rowspan="2" class="num">Livrés {{ kit.badge("derived") }}</th><th colspan="{{ eggs.causes|length }}">Perdus, par cause</th><th rowspan="2" class="num">Au sol {{ kit.badge("derived") }}</th><th rowspan="2" class="num">Hors quart {{ kit.badge("derived") }}</th></tr>
-<tr>{% for cause in eggs.causes %}<th class="num">{{ kit.egg_cause(cause) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
-<tbody>
-{% for row in eggs.rows %}
-<tr><td data-l="Pull"><a href="#{{ row.anchor }}">{{ row.attempt }}</a></td><td data-l="Série">{{ row.series }}</td><td class="num" data-l="Portés">{{ row.carried }}</td><td class="num" data-l="Livrés">{{ row.delivered }}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ kit.egg_cause(eggs.causes[loop.index0]) }}">{{ count }}</td>{% endfor %}<td class="num" data-l="Au sol">{{ row.ground }}</td><td class="num" data-l="Hors quart">{{ row.out_of_habit }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-<h3>Où chaque œuf a été pris</h3>
-<p class="note">Une carte par pull, toutes à la même échelle, le côté du boss en haut. Rond : série 1 ; losange : séries suivantes. La couleur dit ce que l'œuf est devenu : livré, perdu, ou encore en main à la perte ; la cause d'un œuf perdu est dans son infobulle et dans le tableau. Un contour seul, que son porteur est mort avec lui ; un anneau, une prise hors du quart habituel de son porteur. La salle est dessinée, pas mesurée.</p>
-<p class="legend">{% for tone in eggs.tones %}<span><i class="em e1 t-{{ tone }}"></i>{{ kit.egg_tone(tone) }}</span>{% endfor %}<span><i class="em e1 t-lost hollow"></i>porteur mort</span><span><i class="em e2 t-delivered"></i>série 2</span><span><i class="em e1 t-delivered ring"></i>hors du quart habituel</span>{{ kit.badge("derived") }}</p>
-<div class="sm">
-{% for map in eggs.maps %}
-<figure class="smp" id="{{ map.anchor }}"><figcaption>Pull {{ map.attempt }}</figcaption><div class="eb"><svg class="room" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><polygon points="{{ eggs.outline }}"/><path d="{{ eggs.arms }}"/></svg>{% for mark in map.marks %}{{ kit.egg_mark(mark) }}{% endfor %}</div><p class="note">{{ map.ground }} au sol · {{ map.unplaced }} sans position{% if map.after_loss %} · {{ map.after_loss }} en main à la perte{% endif %}</p></figure>
-{% endfor %}
-</div>
-<h3>Les quarts contre le plan</h3>
-{% if eggs.plan_shown %}
-<p class="note">Pour chaque série, les porteurs que le plan met dans chaque quart, et les prises qu'on y a lues par pull, sur les pulls qui ont vu la série.</p>
-<div class="card scroll">
-<table class="stack">
-<thead><tr><th>Série</th><th>Quart</th><th>Porteurs du plan</th><th class="num">Prises par pull {{ kit.badge("derived") }}</th></tr></thead>
-<tbody>
-{% for row in eggs.plan %}
-<tr><td data-l="Série">{{ row.series }}</td><td data-l="Quart">{{ row.quarter }}</td><td data-l="Porteurs du plan">{{ row.planned }}</td><td class="num" data-l="Prises par pull">{% if row.pickups %}{{ kit.spread_text(row.pickups) }}{% else %}—{% endif %}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% else %}
-<p class="note">Le plan des porteurs est écrit pour le mode {{ kit.difficulty(eggs.plan_difficulty) }} ; cette soirée est en {{ kit.difficulty(page.difficulty) }}, il ne lui est pas comparé.</p>
-{% endif %}
-<h3>Les porteurs sur la soirée</h3>
-<div class="card scroll">
-<table class="stack">
-<thead><tr><th>Porteur</th>{% for number in eggs.series %}<th class="num">Prises, série {{ number }} {{ kit.badge("measured") }}</th>{% endfor %}<th>Quart habituel {{ kit.badge("derived") }}</th><th class="num">Dans ce quart {{ kit.badge("derived") }}</th>{% for cause in eggs.causes %}<th class="num">Perdus, {{ kit.egg_cause(cause) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
-<tbody>
-{% for row in eggs.carriers %}
-<tr><td data-l="Porteur">{{ row.carrier }}</td>{% for count in row.pickups %}<td class="num" data-l="Prises, série {{ eggs.series[loop.index0] }}">{{ count }}</td>{% endfor %}<td data-l="Quart habituel">{% if row.habit.state == "set" %}{{ row.habit.quarter }}{% elif row.habit.state == "tie" %}égalité{% else %}moins de {{ eggs.habit_min }} prises situées{% endif %}</td><td class="num" data-l="Dans ce quart">{% if row.in_habit is not none %}{{ row.in_habit }} %{% else %}—{% endif %}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ kit.egg_cause(eggs.causes[loop.index0]) }}">{{ count }}</td>{% endfor %}</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-<p class="note">Contrôle : {{ eggs.hatched }} éclosions lues {{ kit.badge("derived") }}, en coquille ou au sol, pour {{ eggs.vipers }} vipères arrivées {{ kit.badge("measured") }} dans la même phase avant la perte.</p>
-{% else %}
-<p class="note">Aucun œuf lu sur ces pulls : aucune coquille posée dans leur première phase 1 avant la perte, ou des pulls chargés sans le flux des débuffs.</p>
-{% endif %}
-</div>
-</section>
-{% endif %}
+{% set page_template = "/night_section.html.j2" %}
+{% set reload = "wowperf lab load " ~ page.report_code %}
+{% include "mechanics.html.j2" %}
 <section class="band alt" id="methode">
 <div class="wrap">
 <h2>Méthode et limites</h2>
@@ -178,9 +124,9 @@
 {% endif %}
 <li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est pressé, tenu ou estompé ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Tenu : pressé et encore actif au coup fatal. Estompé : pressé, mais fini avant. Pressé : sans qu'on puisse le dire. Non jugé : la recharge remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que si sa recharge tient entière dans le pull.</li>
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
-{% if page.eggs %}
-<li><b>Œufs.</b> Lus dans la première phase 1 de chaque pull, jusqu'à sa perte. Une série commence quand une coquille est posée plus de {{ page.eggs.series_gap }} secondes après la précédente. La prise est la première position du porteur dans les {{ page.eggs.pickup_within }} secondes qui suivent sa coquille ; son quart est celui que le X de la salle lui donne, et elle est sur la ligne à moins de {{ page.eggs.band_yards }} yards d'un bras du X. Une éclosion est lue à {{ page.eggs.hatch_match }} seconde au plus de la fin d'une coquille, ou jusqu'à {{ page.eggs.dead_carrier }} seconde après elle quand son porteur meurt avec elle, même après la fin de la phase 1 pour une coquille posée pendant ; sa cause est le débuff, le coup fatal ou le coup reçu du porteur à cet instant, sinon sa mort, sinon inconnue. Une éclosion qu'aucune coquille ne prend n'est un œuf au sol que dans la phase 1. Le quart habituel d'un porteur est celui de la plupart de ses prises situées sur la soirée, à partir de {{ page.eggs.habit_min }} ; une égalité n'en donne pas. La salle, ses quarts et le plan viennent de <code>data/lab/bosses/ulatek.toml</code>.</li>
-{% endif %}
+{% for section in page.mechanics if section.view is not none %}
+{% include section.name ~ "/night_method.html.j2" %}
+{% endfor %}
 <li><b>Ce qui n'est pas ici.</b> La comparaison aux soirées précédentes est sur la page du boss, que <code>wowperf lab boss</code> écrit. Les recharges de groupe aux moments les plus lourds, et la comparaison aux autres guildes, viendront avec les prochaines étapes du lab.</li>
 </ul>
 </div>
@@ -193,13 +139,9 @@
 {% call kit.tip(mark.tip_id) %}<b>{{ mark.player }}</b> · {{ kit.ordinal(mark.order) }} mort à {{ mark.clock }}<br>{{ kit.ability_label(mark.ability, mark.kind) }} · {{ kit.kind_label(mark.kind) }}{% if mark.hit_share is not none %}<br>Coup fatal : {{ mark.hit_share }} % d'une vie{% endif %}{% if mark.window_share is not none %}<br>{{ page.window_seconds }} dernières secondes : {{ mark.window_share }} % d'une vie{% endif %}{% endcall %}
 {% endfor %}
 {% endfor %}
-{% if page.eggs %}
-{% for map in page.eggs.maps %}
-{% for mark in map.marks %}
-{% call kit.tip(mark.tip_id) %}<b>{{ mark.carrier }}</b> · série {{ mark.series }}, pris à {{ mark.clock }}<br>Quart {{ mark.quarter }}{% if mark.also %}, sur la ligne avec {{ mark.also|join(", ") }}{% endif %}<br>{{ kit.egg_fate(mark) }}{% if mark.habit %}<br>Hors de son quart habituel, {{ mark.habit }}{% endif %}{% endcall %}
+{% for section in page.mechanics if section.view is not none %}
+{% include section.name ~ "/night_tips.html.j2" %}
 {% endfor %}
-{% endfor %}
-{% endif %}
 </div>
 <script>
 {% include "tips.js" %}

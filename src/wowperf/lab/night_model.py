@@ -8,6 +8,7 @@ from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.lab import mechanics
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -17,7 +18,7 @@ from wowperf.lab.falls import (
     LossReason,
 )
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
-from wowperf.lab.mechanics.eggs.model import EggRows, NightEggs, build_night_eggs
+from wowperf.lab.sections import MechanicFacts, MechanicSection, section
 from wowperf.lab.wipe_calls import Suicide
 
 REPORT_URL = "https://www.warcraftlogs.com/reports/"
@@ -108,7 +109,7 @@ class NightRows(Frozen):
     left_out: tuple[int, ...]
     suicide: Suicide | None
     lead_ms: int | None
-    eggs: EggRows | None = None
+    mechanics: tuple[MechanicFacts, ...] = ()
 
 
 class Mark(Frozen):
@@ -188,7 +189,7 @@ class NightPage(Frozen):
     look_back_seconds: int
     cascade_percent: int
     cascade_seconds: str
-    eggs: NightEggs | None = None
+    mechanics: tuple[MechanicSection, ...] = ()
 
 
 def at_left(ms: float, axis_ms: float) -> float:
@@ -330,6 +331,21 @@ def _date(report_start_ms: int | None) -> str | None:
     return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).strftime("%d/%m/%Y")
 
 
+def _sections(rows: NightRows, attempts: dict[int, int]) -> tuple[MechanicSection, ...]:
+    """Each mechanic's section, `attempts` numbering the pulls as the pull table does."""
+    return tuple(
+        section(
+            facts,
+            None
+            if facts.facts is None
+            else mechanics.named(facts.mechanic).night_view(
+                facts.facts, attempts, rows.difficulty
+            ),
+        )
+        for facts in rows.mechanics
+    )
+
+
 def build_night_page(rows: NightRows) -> NightPage:
     pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
     axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
@@ -375,13 +391,7 @@ def build_night_page(rows: NightRows) -> NightPage:
         look_back_seconds=LOOK_BACK_MS // 1000,
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
-        eggs=(
-            None
-            if rows.eggs is None
-            else build_night_eggs(
-                rows.eggs,
-                {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)},
-                rows.difficulty,
-            )
+        mechanics=_sections(
+            rows, {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)}
         ),
     )

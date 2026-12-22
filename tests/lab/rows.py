@@ -47,6 +47,13 @@ def player(fight_id: int, actor_id: int, name: str, **changes: Any) -> Row:
     }
 
 
+def mechanic_pull(fight_id: int, mechanic: str, version: int, **changes: Any) -> Row:
+    return {
+        "report_code": CODE, "fight_id": fight_id, "mechanic": mechanic, "version": version,
+        **changes,
+    }
+
+
 def ability(ability_id: int, name: str) -> Row:
     return {"report_code": CODE, "ability_id": ability_id, "name": name, "icon": "spell_x.jpg"}
 
