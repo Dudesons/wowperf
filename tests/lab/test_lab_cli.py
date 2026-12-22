@@ -804,7 +804,7 @@ def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
     assert fights_in(tmp_path / "lab.duckdb") == []
 
 
-@pytest.mark.parametrize("command", ["night"])
+@pytest.mark.parametrize("command", ["night", "boss"])
 def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
 ) -> None:

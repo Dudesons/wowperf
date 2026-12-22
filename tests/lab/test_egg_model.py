@@ -17,6 +17,7 @@ from wowperf.lab.egg_model import (
     Habit,
     HabitState,
     ViperFacts,
+    build_boss_eggs,
     build_night_eggs,
     habits,
     in_habit,
@@ -383,3 +384,31 @@ def test_the_walls_facing_the_quarters_sit_43_yards_from_the_centre() -> None:
     # 43 yards up and right of the centre, on a map reaching 46: 50 + 50 * 43 / 46.
     assert min(y for _, y in corners()) == 3.26
     assert max(x for x, _ in corners()) == 96.74
+
+
+# --- The boss page
+
+
+def test_the_boss_page_reads_each_series_night_by_night() -> None:
+    later = [e.model_copy(update={"report_code": OTHER}) for e in NIGHT if e.fight_id == 22]
+    rows = EggRows(rule=RULE, eggs=(*NIGHT, *later))
+
+    section = build_boss_eggs(rows, [CODE, OTHER])
+
+    first, second = section.series
+    assert first.series == 1
+    assert first.carried == (
+        Spread(median="3", low="2", high="4", count=2),
+        Spread(median="4", low="4", high="4", count=1),
+    )
+    assert first.delivered == (67, 75)
+    assert first.lost[0] == ("0,50", "1,00")
+    assert first.lost[1] == ("0,50", "0,00")
+    # The first night's series 1 holds four of Emberkin's pickups, three in haut or on its
+    # line; the second night holds three, too few for a habit.
+    assert first.in_habit == (75, None)
+    # Series 2's three carries hold one still in hand at the loss: it is carried, and the
+    # share delivered is read over the two whose outcome was read.
+    assert second.carried == (Spread(median="3", low="3", high="3", count=1), None)
+    assert second.delivered == (50, None)
+    assert second.lost[3] == ("1,00", None)

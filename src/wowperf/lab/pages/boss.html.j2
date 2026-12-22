@@ -217,9 +217,41 @@
 </div>
 </div>
 </section>
+{% if page.eggs %}
+<section class="band alt" id="oeufs">
+<div class="wrap">
+<h2>Les œufs</h2>
+<p class="note">Les œufs de la première phase 1, soirée par soirée et série par série, jusqu'à la perte de chaque pull. Les cartes, les quarts et les porteurs de chaque pull sont sur la page de la soirée.</p>
+{% if page.eggs.series %}
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th>Série</th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for series in page.eggs.series %}
+<tr class="rg"><th colspan="{{ 1 + page.nights|length }}">Série {{ series.series }}</th></tr>
+<tr><td data-l="Série">Portés par pull {{ kit.badge("measured") }}</td>{% for cell in series.carried %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if cell %}{{ kit.spread_text(cell) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Livrés {{ kit.badge("derived") }}</td>{% for value in series.delivered %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% for cause in page.eggs.causes %}
+{% set values = series.lost[loop.index0] %}
+<tr><td data-l="Série">Perdus par pull, {{ kit.egg_cause(cause) }} {{ kit.badge("derived") }}</td>{% for value in values %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+<tr><td data-l="Série">Dans le quart habituel {{ kit.badge("derived") }}</td>{% for value in series.in_habit %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="note">Aucun œuf lu sur nos pulls de ce boss à cette difficulté.</p>
+{% endif %}
+</div>
+</section>
+{% endif %}
 <section class="band alt" id="niveau">
 <div class="wrap">
 <h2>Face aux kills de notre niveau</h2>
+{% if page.eggs %}
+<p class="note">Les œufs n'y sont pas comparés : le flux des débuffs des autres guildes n'est pas téléchargé.</p>
+{% endif %}
 {% macro of(column, n) %}{{ n }} {{ "pull" if column.night else "kill" }}{{ "s" if n > 1 else "" }}{% endmacro %}
 {% set level = page.level %}
 {% if level.state == "drawn" %}
@@ -343,6 +375,9 @@
 <li><b>Classement.</b> Dans une tranche, le classement de Warcraft Logs ne montre que les 1000 guildes les plus rapides, et de chacune son meilleur kill. <code>wowperf lab references</code> lit donc aussi la tranche juste sous la plus basse qui contient un kill retenu, car un kill plus ancien de la même guilde peut s'y trouver. Il garde aussi ce que ses tirages précédents ont lu : un kill que le classement ne montre plus, parce que sa guilde est sortie des 1000 ou montre désormais un kill plus tardif, reste candidat. La page écarte tout kill dont la guilde a un kill plus ancien sur l'un des classements lus. Un kill retenu peut encore être un kill plus tardif de sa guilde quand le plus ancien tombe dans la même tranche, deux tranches ou plus en dessous, ou dans une tranche au-dessus.</li>
 <li><b>Partition.</b> Le classement range les kills par partition, le découpage de la saison que fait Warcraft Logs ; l'en-tête nomme celle du dernier tirage, ou donne son numéro quand aucun tirage n'en a gardé le nom. Nos wipes n'en portent aucune : la page ne vérifie pas que notre soirée tombe dans la même. Quand une nouvelle partition s'ouvre, les kills restent ceux de la précédente jusqu'au prochain <code>wowperf lab references</code>, et le nom de l'en-tête dit de laquelle ils viennent.</li>
 <li><b>Ce qui n'est pas jugé.</b> Les défensifs, les soins et les auras des autres guildes : ni lus ni jugés. Aucune guilde, aucun serveur, aucun joueur d'une autre guilde n'est nommé, et aucun de leurs rapports n'est lié.</li>
+{% if page.eggs %}
+<li><b>Œufs.</b> Les comptes de la page de soirée, par série : les œufs portés par pull, en médiane et sa plage, sur les pulls qui ont vu la série, ceux encore en main à la perte compris ; la part livrée, sur les œufs portés dont la coquille a fini avant la perte ; les perdus par pull, par cause ; la part des prises situées dans le quart habituel de leur porteur, lu sur la soirée. Les règles sont celles de la page de soirée.</li>
+{% endif %}
 <li><b>Ce qui n'est pas ici.</b> Où chacun se tenait.</li>
 </ul>
 </div>

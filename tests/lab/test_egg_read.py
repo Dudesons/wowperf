@@ -17,6 +17,7 @@ from tests.lab.rows import (
     stored_egg,
     window,
 )
+from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.egg_model import EggFacts, ViperFacts
 from wowperf.lab.egg_rules import NO_EGGS, load_egg_rules
 from wowperf.lab.eggs import EggCause, EggOutcome
@@ -193,3 +194,17 @@ def test_the_night_reads_its_eggs_under_the_entry_it_is_given(con: Connection) -
 
     assert with_eggs.eggs is not None and len(with_eggs.eggs.eggs) == 3
     assert without.eggs is None
+
+
+def test_the_boss_reads_the_eggs_of_every_night_of_ours_at_its_difficulty(
+    con: Connection,
+) -> None:
+    choice = BossChoice(ENCOUNTER, "Ula'tek", 5)
+
+    with_eggs = read_boss(con, choice, load_egg_rules())
+
+    assert with_eggs.eggs is not None
+    assert [(egg.report_code, egg.fight_id, egg.carrier) for egg in with_eggs.eggs.eggs] == [
+        (CODE, 1, "Emberkin"), (CODE, 1, None), (CODE, 2, "Stonewake"), ("def456", 1, "Stonewake")
+    ]
+    assert read_boss(con, choice).eggs is None

@@ -9,7 +9,15 @@ from enum import StrEnum
 from wowperf.domain.base import Frozen
 from wowperf.lab.egg_rules import EggRule
 from wowperf.lab.eggs import EggCause, EggOutcome
-from wowperf.lab.figures import Spread, clock, count_text, seconds_text, share, spread
+from wowperf.lab.figures import (
+    Spread,
+    clock,
+    count_text,
+    rate_text,
+    seconds_text,
+    share,
+    spread,
+)
 
 HABIT_MIN = 4
 """The located pickups a carrier needs over the night before a quarter is called theirs
@@ -422,3 +430,76 @@ def build_night_eggs(
         band_yards=count_text(rule.band_yards),
         hatch_match=seconds_text(rule.hatch_match_ms),
     )
+
+
+# --- The boss page
+
+
+class BossEggSeries(Frozen):
+    """One series across our nights, one value per night column."""
+
+    series: int
+    carried: tuple[Spread | None, ...]
+    delivered: tuple[int | None, ...]
+    lost: tuple[tuple[str | None, ...], ...]
+    in_habit: tuple[int | None, ...]
+
+
+class BossEggs(Frozen):
+    """The boss page's « Les œufs » section."""
+
+    causes: tuple[EggCause, ...]
+    series: tuple[BossEggSeries, ...]
+
+
+def _night_series(eggs: Sequence[EggFacts], number: int) -> tuple[
+    Spread | None, int | None, tuple[str | None, ...], int | None
+]:
+    habit_of = habits(eggs)
+    by_pull: dict[int, list[EggFacts]] = {}
+    for egg in eggs:
+        if egg.series == number:
+            by_pull.setdefault(egg.fight_id, []).append(egg)
+    carried = [egg for pull in by_pull.values() for egg in pull if is_carried(egg)]
+    ended = [egg for egg in carried if egg.outcome is not EggOutcome.AFTER_LOSS]
+    judged = [
+        state
+        for egg in carried
+        if egg.carrier is not None
+        and (state := in_habit(egg, habit_of.get(egg.carrier))) is not None
+    ]
+    lost = _lost_by_cause(carried)
+    pulls = len(by_pull)
+    return (
+        spread([sum(1 for egg in pull if is_carried(egg)) for pull in by_pull.values()],
+               count_text),
+        share(sum(1 for egg in ended if egg.outcome is EggOutcome.DELIVERED), len(ended)),
+        tuple(rate_text(count, pulls) if pulls else None for count in lost),
+        share(sum(judged), len(judged)) if judged else None,
+    )
+
+
+def build_boss_eggs(rows: EggRows, nights: Sequence[str]) -> BossEggs:
+    """The boss page's eggs section: each series, one column per night in `nights`, report
+    codes in the page's order. A night's habits are read over that night alone."""
+    by_night: dict[str, list[EggFacts]] = {code: [] for code in nights}
+    for egg in rows.eggs:
+        if egg.report_code in by_night:
+            by_night[egg.report_code].append(egg)
+    numbers = sorted({egg.series for eggs in by_night.values() for egg in eggs})
+    series: list[BossEggSeries] = []
+    for number in numbers:
+        columns = [_night_series(by_night[code], number) for code in nights]
+        series.append(
+            BossEggSeries(
+                series=number,
+                carried=tuple(column[0] for column in columns),
+                delivered=tuple(column[1] for column in columns),
+                lost=tuple(
+                    tuple(column[2][index] for column in columns)
+                    for index in range(len(CAUSE_ORDER))
+                ),
+                in_habit=tuple(column[3] for column in columns),
+            )
+        )
+    return BossEggs(causes=CAUSE_ORDER, series=tuple(series))

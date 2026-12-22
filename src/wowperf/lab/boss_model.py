@@ -12,6 +12,7 @@ from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
 from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
+from wowperf.lab.egg_model import BossEggs, EggRows, build_boss_eggs
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
@@ -214,6 +215,7 @@ class BossRows(Frozen):
     targets: tuple[TargetDamageFacts, ...] = ()
     player_damage: tuple[PlayerDamageFacts, ...] = ()
     level: LevelRows = LevelRows()
+    eggs: EggRows | None = None
 
 
 # --- The nights and their heads
@@ -1996,6 +1998,7 @@ class BossPage(Frozen):
     adds: Adds
     damage: Damage
     level: Level
+    eggs: BossEggs | None = None
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -2022,4 +2025,9 @@ def build_boss_page(rows: BossRows) -> BossPage:
             frozenset(life.game_id for life in rows.adds),
         ),
         level=_level(rows, nights, adds.types),
+        eggs=(
+            None
+            if rows.eggs is None
+            else build_boss_eggs(rows.eggs, [night.report_code for night in nights])
+        ),
     )
