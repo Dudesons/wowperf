@@ -4,7 +4,10 @@
 from pathlib import Path
 from typing import Any
 
-from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from wowperf.lab.egg_rules import load_egg_rules
+from wowperf.lab.judge import egg_rows
+from wowperf.lab.provision import fetch_pull
 from wowperf.lab.store import connect, load_report
 
 SHELL, HATCH, CONTACT = 1307612, 1301268, 1307635
@@ -66,3 +69,118 @@ def test_a_pull_at_a_boss_without_an_entry_stores_no_debuff_and_no_egg(tmp_path:
         "SELECT (SELECT count(*) FROM debuffs WHERE fight_id = 22), "
         "(SELECT count(*) FROM eggs WHERE fight_id = 22)",
     ) == [(0, 0)]
+
+
+# --- The eggs judged at load
+
+
+EGG_CASTS: list[dict[str, Any]] = [
+    *CAST_ROWS,
+    # Emberkin, half a second after taking the first shell: 9.9 yd east of the room's
+    # centre and 20 yd north of it, in the quarter the shipped entry calls haut.
+    {
+        "type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": 900,
+        "timestamp": 410_500, "resourceActor": 1, "hitPoints": 700_000,
+        "maxHitPoints": 1_000_000, "x": 990, "y": 157_290,
+    },
+]
+
+
+def test_each_egg_of_stage_one_is_stored_in_ms_from_the_pull_s_start(tmp_path: Path) -> None:
+    rows = stored(
+        tmp_path,
+        "SELECT series, carrier_id, applied_ms, pickup_ms, pickup_x, pickup_y, quarter, "
+        "also_quarters, end_ms, outcome, cause, cause_read FROM eggs WHERE fight_id = 30 "
+        "ORDER BY series, end_ms",
+        LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS),
+    )
+
+    assert rows == [
+        (1, 11, 10_000, 10_500, 9.9, 1572.9, "haut", [], 20_000, "hatched", "contact",
+         "debuff"),
+        (1, 12, 15_000, None, None, None, None, [], 30_000, "delivered", None, None),
+        (1, None, None, None, None, None, None, [], 40_000, "ground", None, None),
+        (2, 11, 100_000, None, None, None, None, [], 105_000, "delivered", None, None),
+    ]
+
+
+WAVE, VENOM = 1292403, 1297338
+
+COLUMNS = (
+    "series", "carrier_id", "applied_ms", "pickup_ms", "pickup_x", "pickup_y", "quarter",
+    "also_quarters", "end_ms", "outcome", "cause", "cause_read",
+)
+
+
+def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None:
+    """Each egg's row, field by field, for the states the fixture's own pull does not reach:
+    a pickup on the line keeps the quarter it borders, a lost egg says where its cause was
+    read, and an egg still in hand at the loss keeps its carrier with no outcome read."""
+    api = LabApi(
+        debuffs=[
+            # Emberkin's egg, picked up 1.7 yd from the arm between haut and droite: delivered.
+            debuff(SHELL, 11, 410_000),
+            debuff(SHELL, 11, 420_000, "removedebuff"),
+            # Stonewake's egg, its carrier killed by the venom 0.1 s after it ended.
+            debuff(SHELL, 12, 430_000),
+            debuff(SHELL, 12, 440_000, "removedebuff"),
+            # Emberkin's egg, hatched as the tail's wave struck them, the debuff unread.
+            debuff(SHELL, 11, 450_000),
+            debuff(SHELL, 11, 460_000, "removedebuff"),
+            debuff(HATCH, 11, 460_050),
+            debuff(HATCH, 12, 460_050),
+            # Stonewake's egg, still in hand when the pull is lost at 480 000.
+            debuff(SHELL, 12, 470_000),
+            debuff(SHELL, 12, 490_000, "removedebuff"),
+        ],
+        casts=[
+            {
+                "type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": 900,
+                "timestamp": 410_500, "resourceActor": 1, "hitPoints": 700_000,
+                "maxHitPoints": 1_000_000, "x": 1_276, "y": 156_822,
+            },
+        ],
+        deaths=[
+            {
+                "type": "death", "sourceID": -1, "targetID": 12, "timestamp": 440_100,
+                "killerID": 701, "killerInstance": 2, "killingAbilityGameID": VENOM,
+            },
+        ],
+        hits=[
+            {
+                "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": WAVE,
+                "amount": 300, "unmitigatedAmount": 300, "absorbed": 0, "hitType": 1,
+                "isAoE": False, "timestamp": 460_100,
+            },
+        ],
+    )
+    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+
+    rows = egg_rows(
+        pull, load_egg_rules().rule_for(3492), 480_000, {"report_code": CODE, "fight_id": 30}
+    )
+
+    assert [(row["report_code"], row["fight_id"]) for row in rows] == [(CODE, 30)] * 4
+    assert [tuple(row[column] for column in COLUMNS) for row in rows] == [
+        (1, 11, 10_000, 10_500, 12.76, 1568.22, "haut", ["droite"], 20_000, "delivered",
+         None, None),
+        (1, 12, 30_000, None, None, None, None, [], 40_000, "carrier_died", "venom",
+         "killing_blow"),
+        (1, 11, 50_000, None, None, None, None, [], 60_000, "hatched", "wave", "hit"),
+        (1, 12, 70_000, None, None, None, None, [], 90_000, "after_loss", None, None),
+    ]
+
+
+def test_a_load_judges_the_eggs_again_from_the_raw_store(tmp_path: Path) -> None:
+    store = provisioned(
+        tmp_path / "raw", fight_ids=(30,), api=LabApi(debuffs=EGG_DEBUFFS, casts=EGG_CASTS)
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        load_report(con, store, "ours", CODE)
+        count = con.execute("SELECT count(*) FROM eggs").fetchall()
+    finally:
+        con.close()
+
+    assert count == [(4,)]

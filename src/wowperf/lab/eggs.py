@@ -3,6 +3,7 @@
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from enum import StrEnum
 from typing import Any
 
 from wowperf.domain.base import Frozen
@@ -17,6 +18,34 @@ STAGE_ONE = 1
 `2026-12-22-lab-eggs-design.md` section 6.1). The `stage_one_arrivals` view reads the same."""
 
 REMOVAL = "removedebuff"
+
+
+class EggOutcome(StrEnum):
+    """How an egg ended (design section 4.2)."""
+
+    DELIVERED = "delivered"
+    HATCHED = "hatched"
+    CARRIER_DIED = "carrier_died"
+    AFTER_LOSS = "after_loss"
+    GROUND = "ground"
+
+
+class EggCause(StrEnum):
+    """Why an egg was lost, hatched or with its carrier dead (design section 6.6)."""
+
+    CONTACT = "contact"
+    WAVE = "wave"
+    VENOM = "venom"
+    DEATH = "death"
+    UNKNOWN = "unknown"
+
+
+class CauseRead(StrEnum):
+    """What a cause was read from: a debuff, the carrier's killing blow, or a hit."""
+
+    DEBUFF = "debuff"
+    KILLING_BLOW = "killing_blow"
+    HIT = "hit"
 
 
 class Carry(Frozen):
@@ -37,6 +66,20 @@ class Pickup(Frozen):
     y: float
     quarter: str
     also: tuple[str, ...]
+
+
+class Egg(Frozen):
+    """One carry, or one egg hatched on the ground, judged. A ground egg has no carrier, no
+    application and no pickup, and ends at its hatch."""
+
+    series: int
+    carrier_id: int | None
+    applied_ms: int | None
+    pickup: Pickup | None
+    end_ms: int
+    outcome: EggOutcome
+    cause: EggCause | None
+    cause_read: CauseRead | None
 
 
 def _at(event: Event) -> int:
@@ -153,3 +196,197 @@ def pickup_of(rule: EggRule, carry: Carry, positions: Sequence[Position]) -> Pic
     x, y = found.x / 100, found.y / 100
     quarter, also = quarter_of(rule, x, y)
     return Pickup(ms=found.ts, x=x, y=y, quarter=quarter, also=also)
+
+
+def hatches(rule: EggRule, debuffs: Iterable[Event], stage: PhaseWindow) -> tuple[int, ...]:
+    """Each hatch's moment, in order: the hatch's events but its removal, inside Stage One,
+    grouped while within the rule's window of the group's first; a group opens only at an
+    instant where at least `hatch_min_players` players take it."""
+    takers: dict[int, set[int]] = {}
+    for event in _of(debuffs, rule.hatch):
+        if event.get("type") != REMOVAL and stage.start_ms <= _at(event) < stage.end_ms:
+            takers.setdefault(_at(event), set()).add(int(event["targetID"]))
+    groups: list[int] = []
+    for instant in sorted(takers):
+        if groups and instant - groups[-1] <= rule.hatch_group_ms:
+            continue
+        if len(takers[instant]) >= rule.hatch_min_players:
+            groups.append(instant)
+    return tuple(groups)
+
+
+def _death_near(rule: EggRule, deaths: Iterable[Event], carry: Carry) -> Event | None:
+    """The carrier's death nearest the carry's end, within the rule's window either side."""
+    near = [
+        death
+        for death in deaths
+        if death.get("targetID") == carry.carrier_id
+        and abs(_at(death) - carry.end_ms) <= rule.death_near_ms
+    ]
+    return min(near, key=lambda death: (abs(_at(death) - carry.end_ms), _at(death)), default=None)
+
+
+def _cause_debuffs(rule: EggRule, debuffs: Iterable[Event], carry: Carry) -> set[int]:
+    """The causes' debuffs on the carrier, any event but a removal, in the cause window."""
+    return {
+        int(event["abilityGameID"])
+        for event in debuffs
+        if event.get("abilityGameID") in rule.causes
+        and event.get("targetID") == carry.carrier_id
+        and event.get("type") != REMOVAL
+        and -rule.cause_after_ms <= carry.end_ms - _at(event) <= rule.cause_before_ms
+    }
+
+
+def _causes(rule: EggRule) -> tuple[tuple[int, EggCause], ...]:
+    return (
+        (rule.contact, EggCause.CONTACT),
+        (rule.wave, EggCause.WAVE),
+        (rule.venom, EggCause.VENOM),
+    )
+
+
+def _cause(
+    rule: EggRule,
+    debuffs: Sequence[Event],
+    hits: Sequence[Event],
+    carry: Carry,
+    died: Event | None,
+) -> tuple[EggCause, CauseRead | None]:
+    """Why a lost egg was lost, and what that was read from (design section 6.6)."""
+    named = _cause_debuffs(rule, debuffs, carry)
+    for ability, cause in _causes(rule):
+        if ability in named:
+            return cause, CauseRead.DEBUFF
+    if died is not None:
+        for ability, cause in _causes(rule):
+            if died.get("killingAbilityGameID") == ability:
+                return cause, CauseRead.KILLING_BLOW
+    struck = {
+        int(hit["abilityGameID"])
+        for hit in hits
+        if hit.get("abilityGameID") in rule.causes
+        and hit.get("targetID") == carry.carrier_id
+        and -rule.hit_after_ms <= carry.end_ms - _at(hit) <= rule.hit_before_ms
+    }
+    for ability, cause in _causes(rule):
+        if ability in struck:
+            return cause, CauseRead.HIT
+    if died is not None:
+        return EggCause.DEATH, None
+    return EggCause.UNKNOWN, None
+
+
+def _closest(
+    groups: Sequence[int], taken: Sequence[bool], at: int, within: int, *, free: bool
+) -> int | None:
+    """The hatch nearest `at` within `within` either side, free or already taken as asked;
+    of two as near, the earlier."""
+    found = [
+        index
+        for index, moment in enumerate(groups)
+        if taken[index] != free and abs(moment - at) <= within
+    ]
+    return min(found, key=lambda index: (abs(groups[index] - at), groups[index]), default=None)
+
+
+def _first_after(groups: Sequence[int], taken: Sequence[bool], at: int, within: int) -> int | None:
+    """The first free hatch from `at` to `within` after it."""
+    return next(
+        (
+            index
+            for index, moment in enumerate(groups)
+            if not taken[index] and 0 <= moment - at <= within
+        ),
+        None,
+    )
+
+
+def _series_at(counted: Sequence[Carry], numbers: Sequence[int], moment: int) -> int:
+    """The series of the latest carry applied at or before `moment`, or the first."""
+    return next(
+        (
+            number
+            for carry, number in zip(reversed(counted), reversed(numbers), strict=True)
+            if carry.applied_ms <= moment
+        ),
+        1,
+    )
+
+
+def judge_eggs(
+    rule: EggRule,
+    debuffs: Sequence[Event],
+    hits: Sequence[Event],
+    deaths: Sequence[Event],
+    positions: Sequence[Position],
+    windows: Sequence[PhaseWindow],
+    end_ms: int,
+    cut_ms: int,
+) -> tuple[Egg, ...]:
+    """Every carry of the pull's Stage One, in the order applied, then every egg that hatched
+    on the ground before the loss, in time order. `cut_ms` is the pull's loss, or its end on
+    a kill or a reset, report-relative as the events are; `end_ms` is the pull's end.
+
+    Carries are matched in the order of their ends (design section 6.5): a free hatch within
+    the matching window of the end; failing that, for a carrier dead near the end, a free hatch
+    up to the dead carrier's window after it; failing that, for a carry with a cause's debuff
+    in its window, a hatch another carry already took. A carry ending after the loss is judged
+    no further."""
+    stage = stage_one(windows)
+    if stage is None:
+        return ()
+    counted = carries(rule, debuffs, stage, end_ms, cut_ms)
+    numbers = series_of(counted, rule.series_gap_ms)
+    groups = hatches(rule, debuffs, stage)
+    taken = [False] * len(groups)
+    judged: dict[int, tuple[EggOutcome, EggCause | None, CauseRead | None]] = {}
+    for index in sorted(range(len(counted)), key=lambda at: (counted[at].end_ms, at)):
+        carry = counted[index]
+        if carry.end_ms > cut_ms:
+            judged[index] = (EggOutcome.AFTER_LOSS, None, None)
+            continue
+        died = _death_near(rule, deaths, carry)
+        found = _closest(groups, taken, carry.end_ms, rule.hatch_match_ms, free=True)
+        if found is None and died is not None:
+            found = _first_after(groups, taken, carry.end_ms, rule.dead_carrier_ms)
+        if found is None and _cause_debuffs(rule, debuffs, carry):
+            found = _closest(groups, taken, carry.end_ms, rule.hatch_match_ms, free=False)
+        if found is not None:
+            taken[found] = True
+            outcome = EggOutcome.HATCHED
+        elif died is not None:
+            outcome = EggOutcome.CARRIER_DIED
+        else:
+            judged[index] = (EggOutcome.DELIVERED, None, None)
+            continue
+        cause, read = _cause(rule, debuffs, hits, carry, died)
+        judged[index] = (outcome, cause, read)
+    eggs = [
+        Egg(
+            series=number,
+            carrier_id=carry.carrier_id,
+            applied_ms=carry.applied_ms,
+            pickup=pickup_of(rule, carry, positions),
+            end_ms=carry.end_ms,
+            outcome=judged[index][0],
+            cause=judged[index][1],
+            cause_read=judged[index][2],
+        )
+        for index, (carry, number) in enumerate(zip(counted, numbers, strict=True))
+    ]
+    eggs += [
+        Egg(
+            series=_series_at(counted, numbers, moment),
+            carrier_id=None,
+            applied_ms=None,
+            pickup=None,
+            end_ms=moment,
+            outcome=EggOutcome.GROUND,
+            cause=None,
+            cause_read=None,
+        )
+        for moment, was_taken in zip(groups, taken, strict=True)
+        if not was_taken and moment <= cut_ms
+    ]
+    return tuple(eggs)

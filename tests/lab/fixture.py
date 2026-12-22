@@ -184,7 +184,8 @@ class LabApi:
     `names` renames actors in the reports it names, by report code and actor id, in the fight
     list and in the actor list alike. `realms` gives the players of the reports it names that
     realm, in the fight list, the one list that carries a server.
-    `debuffs` is the players' debuff stream it answers, none when not given.
+    `debuffs` is the players' debuff stream it answers, none when not given; `casts` and `hits`
+    replace the casts and the hits it logs.
     """
 
     def __init__(
@@ -198,6 +199,8 @@ class LabApi:
         names: dict[str, dict[int, str]] | None = None,
         realms: dict[str, str] | None = None,
         debuffs: list[dict[str, Any]] | None = None,
+        casts: list[dict[str, Any]] | None = None,
+        hits: list[dict[str, Any]] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
@@ -209,6 +212,8 @@ class LabApi:
         self.names = dict(names or {})
         self.realms = dict(realms or {})
         self.debuffs = [] if debuffs is None else debuffs
+        self.casts = CAST_ROWS if casts is None else casts
+        self.hits = HIT_ROWS if hits is None else hits
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
@@ -246,7 +251,7 @@ class LabApi:
             )
             return payload
         if name == "Casts":
-            return raid_events(CAST_ROWS)
+            return raid_events(self.casts)
         if name == "PlayerDebuffs":
             return raid_events(self.debuffs)
         if name == "Deaths":
@@ -256,7 +261,7 @@ class LabApi:
         if name == "Resurrects":
             return raid_events(RESURRECT_ROWS)
         if name == "DamageTakenPositions":
-            return raid_events(HIT_ROWS)
+            return raid_events(self.hits)
         if name == "Actors":
             actors = self._renamed(ACTOR_ROWS, variables)
             return {"reportData": {"report": {"masterData": {"actors": actors}}}}
