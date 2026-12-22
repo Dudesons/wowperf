@@ -117,12 +117,13 @@ def test_each_column_is_headed_and_labelled_by_its_own_night() -> None:
     nights = [night.label for night in page.nights]
 
     headers = re.findall(r'<th class="num">.*?<i class="sw"></i>(.*?)</span></th>', drawn)
-    carried = re.search(r'<tr><td data-l="Série">Portés par pull.*?</tr>', drawn)
+    rows = re.findall(r'<tr><td data-l="Série">.*?</tr>', drawn)
 
     assert len(set(nights)) == 2
     assert headers == nights
-    assert carried is not None
-    assert re.findall(r'<td class="num" data-l="([^"]*)"', carried.group(0)) == nights
+    assert len(rows) == 16
+    for row in rows:
+        assert re.findall(r'<td class="num" data-l="([^"]*)"', row) == nights
 
 
 def test_a_night_of_several_pulls_shows_the_median_and_its_range() -> None:
