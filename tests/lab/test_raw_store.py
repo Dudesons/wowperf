@@ -11,6 +11,7 @@ import pytest
 
 from wowperf.adapters.wcl.pagination import fetch_all_events
 from wowperf.lab.raw_store import (
+    BOARDS,
     DamagedRawFile,
     NotInRawStore,
     RawEntry,
@@ -191,6 +192,20 @@ def test_the_pulls_on_disk_are_listed_in_order(tmp_path: Path) -> None:
     store.replace("ours", entry(FIGHTS, {"code": "abc123"}, 3))
 
     assert store.fight_ids("ours", "abc123") == (22, 30)
+
+
+def test_the_reports_on_disk_are_listed_by_side_without_the_draws_or_a_stray_directory(
+    tmp_path: Path,
+) -> None:
+    for path in ("ours/bbb222/22", "ours/aaa111", "others/ccc333/7", f"others/{BOARDS}/3421",
+                 "ours/not a code"):
+        (tmp_path / path).mkdir(parents=True)
+    (tmp_path / "ours" / "note").write_text("kept by hand", encoding="utf-8")
+    store = RawStore(tmp_path)
+
+    assert store.reports("ours") == ("aaa111", "bbb222")
+    assert store.reports("others") == ("ccc333",)
+    assert RawStore(tmp_path / "absent").reports("ours") == ()
 
 
 def test_a_report_never_stored_has_no_pulls(tmp_path: Path) -> None:

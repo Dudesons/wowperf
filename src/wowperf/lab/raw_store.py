@@ -15,6 +15,7 @@ from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
+SIDES: tuple[Side, ...] = ("ours", "others")
 
 
 class NotInRawStore(LookupError):
@@ -283,6 +284,20 @@ class RawStore:
                 for response in document["responses"]
             )
         return entries
+
+    def reports(self, side: Side) -> tuple[str, ...]:
+        """The code of every report kept on this side, in order. The kill boards' draws, kept
+        beside the other guilds' reports, are not one, nor is a directory no code can name."""
+        directory = self._root / side
+        if not directory.is_dir():
+            return ()
+        return tuple(
+            sorted(
+                path.name
+                for path in directory.iterdir()
+                if path.is_dir() and path.name != BOARDS and REPORT_CODE.fullmatch(path.name)
+            )
+        )
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""

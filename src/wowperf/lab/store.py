@@ -367,10 +367,10 @@ WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
 SCHEMA_VERSION = 8
 """Raised whenever a table changes shape. A database of another version is refused,
-not migrated: the raw store keeps every response, so rebuilding it spends nothing, except
-for a pull of ours provisioned before a request it now makes existed, such as version 8's
-players' debuffs; `lab load` names such a pull incomplete, and the next `lab provision`
-fetches that answer alone.
+not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and spends
+nothing, except for a pull of ours provisioned before a request it now makes existed, such as
+version 8's players' debuffs; `lab load` names such a pull incomplete, and the next
+`lab provision` fetches that answer alone.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
@@ -573,16 +573,11 @@ def connect(path: Path) -> Connection:
             raise SchemaOutdated(
                 f"The lab database at {path} holds schema version {found}, and this wowperf "
                 f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "<report>` for each report of ours in the raw store, which rebuilds the "
-                "database offline and fetches nothing. A pull of ours that it leaves out for want "
-                "of an answer needs `wowperf lab provision <report>`, which fetches what is "
-                "missing and spends quota, before any `lab references` for its boss. Then run "
-                "`wowperf lab references <encounter> "
-                "--difficulty <N>` for each boss and difficulty whose kills of other guilds you "
-                "drew. It reads the kill board again and spends quota: each kill it chooses that "
-                "is already on disk is loaded without fetching it, and each kill the board now "
-                "offers nearer our item level is fetched. It is not deleted for you, because it "
-                "may hold tables of your own."
+                "--all`, which rebuilds it offline from the raw store, our reports and the kills "
+                "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
+                "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
+                "missing and spends quota. It is not deleted for you, because it may hold tables "
+                "of your own."
             )
         create_tables(con, declared_tables())
         if found is None:

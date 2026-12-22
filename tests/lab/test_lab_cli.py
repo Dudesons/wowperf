@@ -846,3 +846,94 @@ def test_the_commands_that_spend_refuse_a_boss_file_before_any_request(
     assert str(directory / "broken.toml") in refusal
     assert "has no shell" in refusal
     assert paths == []
+
+
+def reference_kill(tmp_path: Path, code: str = "refkillA") -> None:
+    """The fixture's kill, fight 22, provisioned as another guild's and not loaded."""
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), code, fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+
+
+def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    two_nights_lab(tmp_path)
+    reference_kill(tmp_path)
+    (tmp_path / "lab.duckdb").unlink()
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert lab_api.calls == []
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        loaded = con.execute(
+            "SELECT side, report_code, fight_id FROM fights ORDER BY side DESC, report_code"
+        ).fetchall()
+    finally:
+        con.close()
+    assert loaded == [("ours", CODE, 30), ("ours", SECOND, 30), ("others", "refkillA", 22)]
+    assert f"1 pull of {CODE} loaded into" in result.stdout
+    assert f"1 pull of {SECOND} loaded into" in result.stdout
+    assert "3 pulls loaded into" in result.stdout
+    assert "report 3 of 3 read" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr
+
+
+def test_load_all_leaves_out_what_it_cannot_read_and_loads_the_rest(tmp_path: Path) -> None:
+    """One of ours whose fight list never arrived is named; another guild's is counted, as is
+    a kill of theirs lacking an answer; a damaged file is named on either side, being what to
+    delete."""
+    two_nights_lab(tmp_path)
+    for code in ("refkillA", "refkillB", "refkillC"):
+        reference_kill(tmp_path, code)
+    raw = tmp_path / "raw"
+    (raw / "ours" / SECOND / "Fights.json").unlink()
+    (raw / "others" / "refkillA" / "22" / "Deaths.json").unlink()
+    (raw / "others" / "refkillC" / "Fights.json").unlink()
+    damaged = raw / "others" / "refkillB" / "22" / "Casts.json"
+    damaged.write_text("{", encoding="utf-8")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert f"Report {SECOND} is not in the raw store" in result.stderr
+    assert "2 kills of other guilds left out" in result.stderr
+    assert "wowperf lab references" in result.stderr
+    assert str(damaged) in result.stderr
+    for unnamed in ("refkillA", "refkillC"):
+        assert unnamed not in result.stdout + result.stderr
+
+
+def test_load_all_over_an_empty_store_says_how_to_fill_it(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "holds no report" in result.stderr
+    assert "wowperf lab provision" in result.stderr
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_load_all_refuses_a_boss_file_before_the_first_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    provisioned(tmp_path / "raw")
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert str(directory / "broken.toml") in plain(result.stderr)
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+@pytest.mark.parametrize("arguments", [[], [CODE, "--all"]], ids=["neither", "both"])
+def test_load_takes_one_report_or_all_of_them(tmp_path: Path, arguments: list[str]) -> None:
+    result = runner.invoke(app, ["lab", "load", *arguments, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "--all" in plain(result.stderr)

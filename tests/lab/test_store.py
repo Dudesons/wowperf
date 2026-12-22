@@ -138,142 +138,42 @@ def test_a_database_of_another_version_is_refused(tmp_path: Path) -> None:
         connect(database)
 
 
-def test_a_database_of_schema_version_2_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "version",
+    [2, 3, 4, 5, 6, 7],
+    ids=[
+        "2: no loss reason and no wipe-call rule",
+        "3: no phase window and no reach",
+        "4: no actor, no hit we dealt, no enemy death and no add",
+        "5: no reference kill",
+        "6: no guild's oldest board kill and no partition's name",
+        "7: no debuff and no egg",
+    ],
+)
+def test_a_database_of_an_earlier_version_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path, version: int
 ) -> None:
-    """Version 2 stored no loss reason and no wipe-call rule. It is rebuilt from the raw
-    store, offline, never migrated."""
+    """Rebuilt from the raw store, offline, never migrated: both sides by one command, and
+    what a pull of ours lacks on disk by a provision."""
     database = tmp_path / "lab.duckdb"
     con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 2")
+    con.execute("UPDATE lab_schema SET version = ?", [version])
     con.close()
 
-    with pytest.raises(SchemaOutdated, match="schema version 2") as refused:
-        connect(database)
-
-    assert "wowperf lab load" in str(refused.value)
-
-
-def test_a_database_of_schema_version_3_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
-) -> None:
-    """Version 3 stored no phase window and no reach. It is rebuilt from the raw store,
-    offline, never migrated."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 3")
-    con.close()
-
-    with pytest.raises(SchemaOutdated, match="schema version 3") as refused:
-        connect(database)
-
-    assert "wowperf lab load" in str(refused.value)
-
-
-def test_a_database_of_schema_version_4_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
-) -> None:
-    """Version 4 stored no actor, no hit we dealt, no enemy death and no add. It is rebuilt
-    from the raw store, offline, never migrated."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 4")
-    con.close()
-
-    with pytest.raises(SchemaOutdated, match="schema version 4") as refused:
-        connect(database)
-
-    assert "wowperf lab load" in str(refused.value)
-
-
-def test_a_database_of_schema_version_5_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
-) -> None:
-    """Version 5 kept no reference kill. It is rebuilt from the raw store, offline, never
-    migrated."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 5")
-    con.close()
-
-    with pytest.raises(SchemaOutdated, match="schema version 5") as refused:
-        connect(database)
-
-    assert "wowperf lab load" in str(refused.value)
-    # `lab load` rebuilds our side only: the kills of other guilds come back through the
-    # command that drew them (design section 5.3).
-    assert "wowperf lab references" in str(refused.value)
-
-
-def test_a_database_of_schema_version_6_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
-) -> None:
-    """Version 6 kept no guild's oldest board kill and no partition's name. It is rebuilt
-    from the raw store, never migrated: our reports offline, and each boss's kills by a draw
-    that loads those already on disk without fetching them (design
-    `2026-12-21-lab-references-later-kills-design.md` section 5)."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 6")
-    con.close()
-
-    with pytest.raises(SchemaOutdated, match="schema version 6") as refused:
-        connect(database)
-
-    assert "wowperf lab load" in str(refused.value)
-    assert "wowperf lab references" in str(refused.value)
-
-
-def test_a_database_of_schema_version_7_is_refused_and_says_how_to_rebuild_it(
-    tmp_path: Path,
-) -> None:
-    """Version 7 kept no debuff and no egg. Rebuilt, not migrated: a pull of ours at a boss
-    with an egg entry provisioned before version 8 lacks its debuffs, so the rebuild names it
-    incomplete until `lab provision` fetches that answer (design
-    `2026-12-22-lab-eggs-design.md` section 4)."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 7")
-    con.close()
-
-    with pytest.raises(SchemaOutdated, match="schema version 7") as refused:
+    with pytest.raises(SchemaOutdated, match=f"schema version {version}") as refused:
         connect(database)
 
     refusal = str(refused.value)
-    assert "wowperf lab load" in refusal
+    assert (
+        "then run `wowperf lab load --all`, which rebuilds it offline from the raw store, our "
+        "reports and the kills of other guilds, and fetches nothing."
+    ) in refusal
     assert (
         "A pull of ours that it leaves out for want of an answer needs `wowperf lab provision "
-        "<report>`, which fetches what is missing and spends quota, before any `lab references` "
-        "for its boss."
+        "<report>`, which fetches what is missing and spends quota."
     ) in refusal
+    assert "lab references" not in refusal
     assert database.exists()
-
-
-def test_the_refusal_names_the_draw_per_boss_and_difficulty_and_says_it_spends_quota(
-    tmp_path: Path,
-) -> None:
-    """A rebuild draw reads the board again: it loads each kill already on disk and fetches
-    each kill the board now offers nearer our item level (design
-    `2026-12-21-lab-references-earlier-draws-design.md` section 5)."""
-    database = tmp_path / "lab.duckdb"
-    con = connect(database)
-    con.execute("UPDATE lab_schema SET version = 6")
-    con.close()
-
-    with pytest.raises(SchemaOutdated) as refused:
-        connect(database)
-
-    refusal = str(refused.value)
-    assert "`wowperf lab load <report>` for each report of ours" in refusal
-    assert (
-        "`wowperf lab references <encounter> --difficulty <N>` for each boss and difficulty "
-        "whose kills of other guilds you drew."
-    ) in refusal
-    assert (
-        "It reads the kill board again and spends quota: each kill it chooses that is already "
-        "on disk is loaded without fetching it, and each kill the board now offers nearer our "
-        "item level is fetched."
-    ) in refusal
 
 
 def test_an_outdated_database_is_a_store_error(tmp_path: Path) -> None:

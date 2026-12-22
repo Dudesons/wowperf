@@ -126,7 +126,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import LoadSummary, StoreError, load_into
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
@@ -2881,27 +2881,88 @@ def lab_provision(
         raise typer.Exit(1)
 
 
+def _load_all(database: Path, store: RawStore) -> int:
+    """Load every report the raw store holds, ours first, and how many pulls that was.
+
+    Ours are named and summed up as a single load sums one up. The other guilds' are counted
+    and never named, except by a damaged file's path, which is what there is to delete. A
+    report that cannot be read is left out, and the rest are loaded.
+    """
+    # Read once ahead of every report, so that a data file the lab cannot apply is refused
+    # here rather than after the first of them.
+    load_catalogue()
+    reports: list[tuple[Side, str]] = [
+        (side, code) for side in SIDES for code in store.reports(side)
+    ]
+    if not reports:
+        raise NotInRawStore(
+            f"The raw store at {store.root} holds no report; fetch one with "
+            "`wowperf lab provision <report>` first"
+        )
+    pulls = 0
+    theirs_left_out = 0
+    for number, (side, code) in enumerate(reports, start=1):
+        try:
+            summary = load_into(database, store, side, code)
+        except DamagedRawFile as error:
+            typer.secho(str(error), err=True, fg="yellow")
+        except (NotInRawStore, IngestError) as error:
+            if side == "ours":
+                typer.secho(str(error), err=True, fg="yellow")
+            else:
+                theirs_left_out += 1
+        else:
+            pulls += len(summary.loaded)
+            if side == "ours":
+                _echo_lab_summary(code, summary, database)
+            else:
+                theirs_left_out += len(summary.incomplete)
+        typer.echo(f"report {number} of {len(reports)} read", err=True)
+    if theirs_left_out:
+        typer.secho(
+            f"{theirs_left_out} kill{'' if theirs_left_out == 1 else 's'} of other guilds left "
+            "out: not every answer is on disk; `wowperf lab references <encounter>` fetches "
+            "what is missing, and spends quota",
+            err=True, fg="yellow",
+        )
+    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
+    return pulls
+
+
 @lab_app.command("load")
 def lab_load(
-    report: str = typer.Argument(..., help="Report URL or code"),
+    report: str | None = typer.Argument(None, help="Report URL or code"),
+    every: bool = typer.Option(
+        False, "--all", help="Load every report of the raw store instead, ours and the kills of "
+        "other guilds; it takes minutes"
+    ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
 ) -> None:
-    """Rebuild one report's rows in the database from the raw store. Offline: spends nothing."""
+    """Rebuild one report's rows in the database from the raw store, or every report's with
+    --all. Offline: spends nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
+    if every == (report is not None):
+        raise typer.BadParameter("name one report, or pass --all to load every report on disk")
+
     database = data_dir / LAB_DATABASE
+    store = RawStore(data_dir / LAB_RAW_SUBDIR)
     try:
-        code, _ = parse_report_url(report)
-        summary = load_into(database, RawStore(data_dir / LAB_RAW_SUBDIR), "ours", code)
+        if report is None:
+            pulls = _load_all(database, store)
+        else:
+            code, _ = parse_report_url(report)
+            summary = load_into(database, store, "ours", code)
+            _echo_lab_summary(code, summary, database)
+            pulls = len(summary.loaded)
     except (ValueError, NotInRawStore, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    _echo_lab_summary(code, summary, database)
-    if not summary.loaded:
+    if not pulls:
         raise typer.Exit(1)
 
 
