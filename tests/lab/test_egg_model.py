@@ -5,7 +5,15 @@ from typing import Any
 
 import pytest
 
-from wowperf.lab.egg_model import HABIT_MIN, EggFacts, Habit, HabitState, habits, in_habit
+from wowperf.lab.egg_model import (
+    HABIT_MIN,
+    EggFacts,
+    Habit,
+    HabitState,
+    habits,
+    in_habit,
+    is_carried,
+)
 from wowperf.lab.egg_rules import EggRule, load_egg_rules
 from wowperf.lab.eggs import EggCause, EggOutcome
 
@@ -70,6 +78,32 @@ def test_a_tie_between_quarters_reads_no_habit() -> None:
             enumerate(("haut", "haut", "bas", "bas"), start=1)]
 
     assert habits(eggs)["Emberkin"] == Habit(state=HabitState.TIE, quarter=None, pickups=4)
+
+
+def test_a_tie_among_the_runners_up_still_sets_the_habit() -> None:
+    eggs = [egg(n, 1, "Emberkin", quarter) for n, quarter in
+            enumerate(("haut", "haut", "bas", "droite"), start=1)]
+
+    assert habits(eggs) == {"Emberkin": Habit(state=HabitState.SET, quarter="haut", pickups=4)}
+
+
+def test_a_tie_for_the_most_among_three_quarters_reads_no_habit() -> None:
+    eggs = [egg(n, 1, "Emberkin", quarter) for n, quarter in
+            enumerate(("haut", "haut", "bas", "bas", "droite"), start=1)]
+
+    assert habits(eggs) == {"Emberkin": Habit(state=HabitState.TIE, quarter=None, pickups=5)}
+
+
+def test_more_than_four_located_pickups_still_set_the_habit() -> None:
+    eggs = [egg(n, 1, "Emberkin", quarter) for n, quarter in
+            enumerate(("haut", "haut", "haut", "haut", "bas"), start=1)]
+
+    assert habits(eggs) == {"Emberkin": Habit(state=HabitState.SET, quarter="haut", pickups=5)}
+
+
+def test_an_egg_in_hand_at_the_loss_is_carried_and_a_ground_egg_is_not() -> None:
+    assert is_carried(egg(4, 1, "Emberkin", "haut", EggOutcome.AFTER_LOSS))
+    assert not is_carried(egg(5, 1, None, None, EggOutcome.GROUND))
 
 
 def test_an_egg_still_in_hand_at_the_loss_counts_for_the_habit_and_a_ground_egg_does_not() -> None:
