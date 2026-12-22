@@ -13,6 +13,7 @@ from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.events import DamageTakenEvent, Death, HealthSample
 from wowperf.domain.model import Player
+from wowperf.lab.boss_rules import NO_BOSS_RULES
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -31,7 +32,6 @@ from wowperf.lab.falls import (
     read_lab_deaths,
     room_of,
 )
-from wowperf.lab.mechanics.eggs.rules import load_egg_rules
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import ReplaySource
 from wowperf.lab.store import connect, load_report
@@ -40,7 +40,7 @@ from wowperf.lab.wipe_calls import Suicide, WipeCallRule
 NAMES = ("Emberkin", "Stonewake", "Bríala", "Кириллица")
 LIFE = 1_000_000
 VENOM = 900
-RULE = WipeCallRule(encounter_id=3429, suicide=Suicide.FALL, lead_ms=15_000)
+RULE = WipeCallRule(suicide=Suicide.FALL, lead_ms=15_000)
 STANDER = 20
 """The crowd's player, who never dies."""
 EDGE = 3_000
@@ -189,7 +189,7 @@ def test_the_positions_a_fall_reads_are_the_positions_view_s(tmp_path: Path) -> 
     source = ReplaySource(store, "ours")
     read_back: Counter[tuple[object, ...]] = Counter()
     for fight_id in (22, 30):
-        pull = fetch_pull(source, CODE, fight_id, eggs=load_egg_rules())
+        pull = fetch_pull(source, CODE, fight_id, rules=NO_BOSS_RULES)
         for position in positions_of(
             pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]
         ):

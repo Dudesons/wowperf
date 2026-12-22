@@ -12,9 +12,10 @@ from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.falls import positions_of
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
-from wowperf.lab.mechanics.eggs.rules import load_egg_rules
+from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
@@ -139,7 +140,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
 
     plain = store.entries("ours", REPORT, WIPE, "DamageTaken") or []
     plain_rows = sum(len(e.payload["reportData"]["report"]["events"]["data"]) for e in plain)
-    pull = fetch_pull(ReplaySource(store, "ours"), REPORT, WIPE, eggs=load_egg_rules())
+    pull = fetch_pull(ReplaySource(store, "ours"), REPORT, WIPE, rules=load_boss_rules())
     read_positions = Counter(
         (position.actor_id, position.ts, position.x, position.y)
         for position in positions_of(
@@ -162,7 +163,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # twenty-odd deaths, is lost at exactly one of them.
     assert judged == roster_deaths
     assert losses == [(1,)]
-    # Ula'tek has no entry in data/lab/wipe_calls.toml: no death is a fall, and the
+    # data/lab/bosses/ulatek.toml holds no [wipe_call]: no death is a fall, and the
     # canonical wipe is lost at its fourth death. An entry for it changes these three.
     assert reasons == [("fourth_death",)]
     assert falls == [(0,)]
@@ -207,8 +208,8 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # The canonical wipe is a Heroic pull, which the egg entry does not list, so it is read
     # as a boss with no egg entry (`docs/plans/2026-12-22-lab-eggs-design.md` section 8).
     assert difficulty == [(4,)]
-    assert load_egg_rules().rule_for(3492, 5) is not None
-    assert load_egg_rules().rule_for(3492, 4) is None
+    assert load_boss_rules().readings_for(3492, 5) != ()
+    assert load_boss_rules().readings_for(3492, 4) == ()
     assert debuff_rows == [(0,)]
     assert egg_rows == [(0,)]
     drawn = "Les œufs" in html
@@ -294,9 +295,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
 
     assert summary.loaded == (MYTHIC_PULL,)
     assert fight == [(3492, 5)]
-    # Only the abilities the egg entry names come back: the filter works on the server.
-    egg_rule = load_egg_rules().rule_for(3492, 5)
-    assert egg_rule is not None
+    # Only the abilities the eggs' table names come back: the filter works on the server.
+    [reading] = load_boss_rules().readings_for(3492, 5)
+    egg_rule = reading.rule
+    assert isinstance(egg_rule, EggRule)
     assert debuff_abilities <= {egg_rule.shell, egg_rule.hatch, *egg_rule.causes}
     assert {egg_rule.shell, egg_rule.hatch} <= debuff_abilities
     assert carried[0][0] > 0

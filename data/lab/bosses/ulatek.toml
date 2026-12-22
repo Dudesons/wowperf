@@ -1,25 +1,28 @@
-# ABOUTME: The raid lab's boss knowledge of the eggs a raid carries: ids, windows, room and plan.
-# ABOUTME: Read by src/wowperf/lab/mechanics/eggs/rules.py; a boss with no entry has no eggs on its pages.
+# ABOUTME: The raid lab's knowledge of Ula'tek: the eggs a raid carries, their room and the plan.
+# ABOUTME: Read by src/wowperf/lab/boss_rules.py, one file per boss and one table per thing known.
 #
-# One [[boss]] entry per boss whose eggs the lab reads
-# (docs/plans/2026-12-22-lab-eggs-design.md, sections 5 and 6):
-# - encounter_id: the boss, as Warcraft Logs numbers it;
-# - verified: the day the entry was checked against a real night;
+# encounter_id is the boss, as Warcraft Logs numbers it.
+#
+# [eggs] is what the eggs are read by (docs/plans/2026-12-22-lab-eggs-design.md, sections 5
+# and 6); src/wowperf/lab/mechanics/eggs/ reads it, and a boss without this table has no eggs
+# on its pages:
+# - verified: the day the table was checked against a real night;
 # - difficulties: the difficulties whose logs the ids were checked against; a pull at another
-#   difficulty is read as on a boss with no entry: no debuff request, no eggs, no section;
+#   difficulty is read as on a boss without the table: no debuff request, no eggs, no section;
 # - shell: the debuff a carrier holds; hatch: the debuff the raid takes when an egg hatches;
 # - contact, wave, venom: the causes' debuffs, in the order a cause is read;
 # - viper: the game id of the add a hatched egg releases, for the cross-check;
 # - the *_seconds windows and hatch_min_players: the judgements' thresholds, design section 6;
-# - [boss.room]: the centre in yards in the log's frame, the band either side of an arm of the
+# - [eggs.room]: the centre in yards in the log's frame, the band either side of an arm of the
 #   plan's X, how the room was calibrated, and the four quarters, each facing a direction in
 #   degrees counter-clockwise from the log's +x; haut is the boss's side, and the page's map
 #   draws haut up and droite right;
-# - [boss.plan]: the difficulty the raid plan is for, and its carriers in each quarter. Its
-#   difficulty is one of the entry's difficulties.
+# - [eggs.plan]: the difficulty the raid plan is for, and its carriers in each quarter. Its
+#   difficulty is one of the table's difficulties.
 
-[[boss]]
 encounter_id = 3492             # Ula'tek
+
+[eggs]
 verified = "2026-12-22"
 difficulties = [5]              # Mythic; a Heroic log (cW38jmwdnZfbHVL4 fight 30) holds no Noxious Shell
 shell = 1307612                 # Noxious Shell, on the carrier
@@ -40,7 +43,7 @@ hit_after_seconds = 0.25        # ...to this after it
 pickup_within_seconds = 1.5     # a pickup's position is the carrier's first within this
 series_gap_seconds = 35         # a shell this long after the previous one opens a series
 
-[boss.room]
+[eggs.room]
 centre = [-0.1, 1552.9]
 band_yards = 3
 calibrated = """Centre from the 0.1 to 99.9 percentile extents of our Stage One positions \
@@ -52,26 +55,26 @@ markers to a quarter, each pair centred within one degree of its quarter's direc
 the skull and moon side as the raid's plan names it, and the markers' own centre 0.3 yd from \
 the room's."""
 
-[[boss.room.quarters]]
+[[eggs.room.quarters]]
 name = "haut"
 toward_deg = 90
 
-[[boss.room.quarters]]
+[[eggs.room.quarters]]
 name = "droite"
 toward_deg = 0
 
-[[boss.room.quarters]]
+[[eggs.room.quarters]]
 name = "bas"
 toward_deg = 270
 
-[[boss.room.quarters]]
+[[eggs.room.quarters]]
 name = "gauche"
 toward_deg = 180
 
-[boss.plan]
+[eggs.plan]
 difficulty = 5
 
-[boss.plan.carriers]
+[eggs.plan.carriers]
 haut = 2
 droite = 1
 bas = 4

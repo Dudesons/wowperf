@@ -37,18 +37,18 @@ from wowperf.domain.season import (
     ThroughputCooldowns,
 )
 from wowperf.lab.adds import add_lives
+from wowperf.lab.boss_rules import BossRules, load_boss_rules
 from wowperf.lab.database import Row
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
 from wowperf.lab.mechanics.eggs.judge import judge_eggs
-from wowperf.lab.mechanics.eggs.rules import EggRule, EggRules, load_egg_rules
+from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.provision import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
-from wowperf.lab.wipe_calls import WipeCalls, load_wipe_calls
 
 
 class Catalogue(NamedTuple):
     """The hand-maintained data every judgement reads, loaded once per report: the class
-    data, and the lab's own boss knowledge of the wipe call and of the eggs."""
+    data, and what the lab knows of each boss."""
 
     defensives: Defensives
     externals: Externals
@@ -56,8 +56,7 @@ class Catalogue(NamedTuple):
     roles: Roles
     self_resurrections: SelfResurrections
     throughput: ThroughputCooldowns
-    wipe_calls: WipeCalls
-    eggs: EggRules
+    bosses: BossRules
 
 
 def load_catalogue() -> Catalogue:
@@ -68,8 +67,7 @@ def load_catalogue() -> Catalogue:
         roles=load_roles(),
         self_resurrections=load_self_resurrections(),
         throughput=load_throughput_cooldowns(),
-        wipe_calls=load_wipe_calls(),
-        eggs=load_egg_rules(),
+        bosses=load_boss_rules(),
     )
 
 
@@ -245,8 +243,8 @@ def add_life_rows(pull: PullStreams, cut_ms: int, key: Row) -> list[Row]:
 def egg_rows(pull: PullStreams, rule: EggRule | None, cut_ms: int, key: Row) -> list[Row]:
     """Each egg of the pull's first Stage One, judged up to `cut_ms`, the
     report-relative moment the pull is reached at, its times in ms from the pull's start.
-    No row on a boss with no entry in `data/lab/eggs.toml`, or at a difficulty its entry
-    does not list."""
+    No row on a boss whose file holds no `[eggs]`, or at a difficulty its `[eggs]` does
+    not list."""
     if rule is None:
         return []
     encounter = pull.loaded.encounter
@@ -290,15 +288,15 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     draws none. `wowperf night` passes no self-resurrections.
 
     The death kinds are the lab's (`falls.py`): the core's, with a fall read on a boss
-    whose entry says so, and the loss moved to the wipe call where it comes first.
+    whose file says so, and the loss moved to the wipe call where it comes first.
 
     The phase windows and the reach are the lab's (`reach.py`): the pull is reached at
     the death it is lost at, the one `death_kinds.is_loss` marks.
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
 
-    The eggs are the lab's (`mechanics/eggs/`), on a boss with an entry in `data/lab/eggs.toml`
-    that lists the pull's difficulty, each judged up to that same reach.
+    The eggs are the lab's (`mechanics/eggs/`), on a boss whose file holds an `[eggs]` that
+    lists the pull's difficulty, each judged up to that same reach.
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no
     findings and no defensive states: both read what it did not fetch (design
@@ -320,7 +318,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     deaths = read_lab_deaths(
         loaded,
         positions_of(pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]),
-        catalogue.wipe_calls.rule_for(loaded.encounter.encounter_id),
+        catalogue.bosses.wipe_call_for(loaded.encounter.encounter_id),
     )
     loss_ms = next(
         (lab.reading.death.timestamp_ms for lab in deaths if lab.is_loss), None
@@ -329,7 +327,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
     eggs = egg_rows(
         pull,
-        catalogue.eggs.rule_for(loaded.encounter.encounter_id, loaded.encounter.difficulty),
+        catalogue.bosses.eggs_at(loaded.encounter.encounter_id, loaded.encounter.difficulty),
         cut_ms,
         key,
     )

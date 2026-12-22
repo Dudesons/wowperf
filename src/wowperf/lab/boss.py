@@ -20,9 +20,9 @@ from wowperf.lab.boss_model import (
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
 from wowperf.lab.level import read_level
-from wowperf.lab.mechanics.eggs.rules import NO_EGGS, EggRules, load_egg_rules
 from wowperf.lab.night import read_eggs
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.store import StoreError, connect
@@ -87,9 +87,11 @@ def choose_difficulty(con: Connection, encounter_id: int, difficulty: int | None
     return BossChoice(encounter_id, named, chosen)
 
 
-def read_boss(con: Connection, choice: BossChoice, eggs: EggRules = NO_EGGS) -> BossRows:
+def read_boss(
+    con: Connection, choice: BossChoice, rules: BossRules = NO_BOSS_RULES
+) -> BossRows:
     """Everything the page draws for the boss at the chosen difficulty, over every report.
-    The eggs are read under the boss's entry in `eggs`, the data file as it is now."""
+    The eggs are read under the boss's file in `rules`, as it is now."""
     scope = [choice.encounter_id, choice.difficulty]
     # Each query names its columns after the fields of the facts it fills.
     nights = records(
@@ -166,7 +168,7 @@ def read_boss(con: Connection, choice: BossChoice, eggs: EggRules = NO_EGGS) -> 
         player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
         level=read_level(con, choice.encounter_id, choice.difficulty),
         eggs=read_eggs(
-            con, eggs.rule_for(choice.encounter_id, choice.difficulty), SCOPE, scope
+            con, rules.eggs_at(choice.encounter_id, choice.difficulty), SCOPE, scope
         ),
     )
 
@@ -203,14 +205,14 @@ def write_boss_page(
             f"There is no lab database at {database}; fetch a report with "
             "`wowperf lab provision <report>` first"
         )
-    eggs = load_egg_rules()
+    rules = load_boss_rules()
     try:
         con = connect(database)
     except duckdb.Error as error:
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         choice = choose_difficulty(con, encounter_id, difficulty)
-        rows = read_boss(con, choice, eggs)
+        rows = read_boss(con, choice, rules)
         left_out = left_out_of(con, choice)
     except duckdb.Error as error:
         raise StoreError(

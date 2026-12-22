@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
+from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
@@ -20,7 +21,6 @@ from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.store import connect, load_into
-from wowperf.lab.wipe_calls import load_wipe_calls
 
 runner = CliRunner()
 
@@ -185,26 +185,25 @@ def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path)
     assert "wowperf lab provision" in result.stderr
 
 
-def test_load_refuses_a_wipe_call_entry_it_cannot_apply_and_names_the_file(
+def test_load_refuses_a_wipe_call_it_cannot_apply_and_names_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Refused before anything is written: a night read under a broken entry would be
+    """Refused before anything is written: a night read under a broken table would be
     cut by the wrong rule."""
     provisioned(tmp_path / "raw")
-    broken = tmp_path / "wipe_calls.toml"
-    broken.write_text(
-        '[[boss]]\nencounter_id = 3421\nsuicide = "jump"\nlead_seconds = 15\n'
+    directory = use_boss_files(
+        monkeypatch,
+        tmp_path / "bosses",
+        broken='encounter_id = 3421\n\n[wipe_call]\nsuicide = "jump"\nlead_seconds = 15\n'
         'verified = "2026-12-20"\n',
-        encoding="utf-8",
     )
-    monkeypatch.setattr("wowperf.lab.judge.load_wipe_calls", lambda: load_wipe_calls(broken))
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "suicide 'jump'" in refusal
     assert fights_in(tmp_path / "lab.duckdb") == []
 
@@ -780,38 +779,30 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
         assert code not in html, code
 
 
-BROKEN_EGGS = '[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n'
-"""An egg entry the lab cannot apply: it names none of the ids, windows, room or plan."""
-
-
-def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
+def test_load_refuses_a_mechanic_s_table_it_cannot_apply_and_names_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Refused before anything is written: a night read under a broken entry would hold eggs
+    """Refused before anything is written: a night read under a broken table would hold eggs
     judged by the wrong rule."""
     provisioned(tmp_path / "raw")
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "has no shell" in refusal
     assert fights_in(tmp_path / "lab.duckdb") == []
 
 
 @pytest.mark.parametrize("command", ["night", "boss"])
-def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
+def test_the_pages_refuse_a_boss_file_they_cannot_apply_and_name_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
 ) -> None:
     two_nights_lab(tmp_path)
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
     target = CODE if command == "night" else "3492"
 
     result = runner.invoke(
@@ -819,7 +810,7 @@ def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
     )
 
     assert result.exit_code == 1
-    assert str(broken) in plain(result.stderr)
+    assert str(directory / "broken.toml") in plain(result.stderr)
     assert not (tmp_path / "out").exists()
 
 
@@ -840,20 +831,18 @@ def wire_recording_every_request(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.mark.parametrize("command", [("provision", CODE), ("references", "3421")])
-def test_the_commands_that_spend_refuse_an_egg_entry_before_any_request(
+def test_the_commands_that_spend_refuse_a_boss_file_before_any_request(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: tuple[str, str]
 ) -> None:
     loaded_lab(tmp_path)
     paths = wire_recording_every_request(monkeypatch)
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
 
     result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "has no shell" in refusal
     assert paths == []

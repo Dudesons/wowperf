@@ -40,7 +40,8 @@ from wowperf.adapters.wcl.repository import (
     require_report,
 )
 from wowperf.domain.encounter import LoadedEncounter
-from wowperf.lab.mechanics.eggs.rules import EggRules, egg_filter, load_egg_rules
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.mechanics.eggs.rules import egg_filter
 from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
 
 DEFAULT_RESERVE = 0.2
@@ -83,8 +84,8 @@ class PullProfile(NamedTuple):
     leaves out the lab's own healing rows too, which replay the same requests.
     `auras` asks for one aura table per player. `fresh_report` reads the
     report's fight list, abilities and actors again on every run. `debuffs` asks
-    for the players' debuffs an egg is read from, on a boss whose entry in
-    `data/lab/eggs.toml` names them (design `2026-12-22-lab-eggs-design.md`
+    for the players' debuffs an egg is read from, on a boss whose file
+    in `data/lab/bosses/` names them (design `2026-12-22-lab-eggs-design.md`
     section 4.1).
     """
 
@@ -165,18 +166,18 @@ def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
 
 
 def debuff_request(
-    report_code: str, fight: dict[str, Any], profile: PullProfile, eggs: EggRules
+    report_code: str, fight: dict[str, Any], profile: PullProfile, rules: BossRules
 ) -> dict[str, Any] | None:
     """The variables of the one debuff request a pull makes, or None for a pull that makes
-    none: another guild's, one on a boss `eggs` holds no entry for, or at a difficulty its
-    entry does not list.
+    none: another guild's, one on a boss `rules` holds no eggs for, or at a difficulty they
+    were not checked against.
 
     The one place that decides it, so that the provisioner and the loader, which both
     fetch through `fetch_pull`, ask for the same request and find the same answer.
     """
     if not profile.debuffs:
         return None
-    rule = eggs.rule_for(int(fight["encounterID"]), int(fight["difficulty"]))
+    rule = rules.eggs_at(int(fight["encounterID"]), int(fight["difficulty"]))
     if rule is None:
         return None
     return {**event_variables(report_code, fight), "filter": egg_filter(rule)}
@@ -188,7 +189,7 @@ def fetch_pull(
     fight_id: int,
     profile: PullProfile = OURS,
     *,
-    eggs: EggRules,
+    rules: BossRules,
 ) -> PullStreams:
     """Ask `source` for everything one pull needs: the core's streams, then the lab's own.
 
@@ -198,16 +199,16 @@ def fetch_pull(
     The core's streams are asked for twice, once by the assembly and once for
     the lab's rows; the provisioner's recording answers the second from what the
     first fetched, so the network is asked once. `profile` leaves parts out.
-    `eggs` names the abilities the debuff request filters on; with no entry for the
-    pull's boss, or at a difficulty its entry does not list, or on a profile without
-    debuffs, it is not made, and the pull's debuff stream is empty.
+    `rules` names the abilities the debuff request filters on; with no eggs for the
+    pull's boss at its difficulty, or on a profile without debuffs, it is not made, and
+    the pull's debuff stream is empty.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
-    debuffs = debuff_request(report_code, fight, profile, eggs)
+    debuffs = debuff_request(report_code, fight, profile, rules)
     events[PLAYER_DEBUFFS_QUERY] = (
         [] if debuffs is None else fetch_all_events(source, PLAYER_DEBUFFS_QUERY, debuffs)
     )
@@ -292,10 +293,10 @@ def provision_report(
     names it incomplete, and the next run fetches only what it still lacks.
     """
     profile = PROFILES[side]
-    # Read before anything is fetched, so that a broken entry costs nothing. Another
-    # guild's kill asks for no debuff, so its provision does not read the file; the draw
+    # Read before anything is fetched, so that a broken boss file costs nothing. Another
+    # guild's kill asks for no debuff, so its provision does not read the files; the draw
     # that fetches it reads the whole catalogue before the board (`draw_references`).
-    eggs = load_egg_rules() if profile.debuffs else EggRules()
+    rules = load_boss_rules() if profile.debuffs else NO_BOSS_RULES
     fetch = _fetching(client)
     fetched = 0
     for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
@@ -319,7 +320,7 @@ def provision_report(
         source = RecordingSource(store, side, fetch, now)
         try:
             try:
-                fetch_pull(source, report_code, fight_id, profile, eggs=eggs)
+                fetch_pull(source, report_code, fight_id, profile, rules=rules)
             except RateLimitExceeded:
                 seconds = _seconds_to_reset(client.last_quota)
                 say(
@@ -327,7 +328,7 @@ def provision_report(
                     "reset, then fetching what is still missing."
                 )
                 sleep(seconds)
-                fetch_pull(source, report_code, fight_id, profile, eggs=eggs)
+                fetch_pull(source, report_code, fight_id, profile, rules=rules)
         finally:
             # Committed even when the pull failed: what arrived was paid for. The
             # loader names such a pull incomplete, and the next run fetches only

@@ -222,8 +222,9 @@ query EnemyDebuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime:
 """
 
 # The debuffs the players took, of the abilities `$filter` names: a raid lab stream, asked
-# for on a boss whose `data/lab/eggs.toml` entry says which abilities carry and break an
-# egg. The filter is the API's own `filterExpression`, so a pull pays for the few events it
+# for by the mechanics that name abilities to follow (`src/wowperf/lab/mechanics/`). The
+# text is part of the raw store's key: a change to it is a new request for every pull.
+# The filter is the API's own `filterExpression`, so a pull pays for the few events it
 # names rather than every debuff the raid took (wcl-api skill, "The players' debuffs,
 # filtered by ability"). As a variable, the filter is part of the raw store's key.
 PLAYER_DEBUFFS_QUERY = """

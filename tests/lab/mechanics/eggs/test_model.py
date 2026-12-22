@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.mechanics.eggs.shipped import ulatek_eggs
 from wowperf.lab.figures import Spread
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
 from wowperf.lab.mechanics.eggs.model import (
@@ -26,19 +27,13 @@ from wowperf.lab.mechanics.eggs.model import (
     is_carried,
     map_point,
 )
-from wowperf.lab.mechanics.eggs.rules import EggRule, Quarter, load_egg_rules
+from wowperf.lab.mechanics.eggs.rules import Quarter
 
 CODE = "abc123"
 OTHER = "def456"
 
 
-def shipped() -> EggRule:
-    rule = load_egg_rules().rule_for(3492, 5)
-    assert rule is not None
-    return rule
-
-
-RULE = shipped()
+RULE = ulatek_eggs()
 CENTRE_X, CENTRE_Y = RULE.centre_x, RULE.centre_y
 TOWARD = {"haut": (0.0, 20.0), "droite": (20.0, 0.0), "bas": (0.0, -20.0), "gauche": (-20.0, 0.0)}
 """A pickup 20 yards from the centre in each quarter, under the shipped entry's directions."""

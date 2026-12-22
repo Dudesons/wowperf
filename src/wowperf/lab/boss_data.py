@@ -1,44 +1,73 @@
-# ABOUTME: Reads one of the raid lab's boss data files: its [[boss]] entries, and shared checks.
-# ABOUTME: Shared by wipe_calls.py and mechanics/eggs/rules.py, which each judge their own fields.
+# ABOUTME: Reads the raid lab's boss files, one TOML file per boss, and holds their shared checks.
+# ABOUTME: A table's own reader judges its fields: wipe_calls.py for one, each mechanic for its own.
 
 import math
 import tomllib
-from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple
+
+from wowperf.adapters.config.toml import DATA_DIR
+
+BOSSES_DIR = DATA_DIR / "lab" / "bosses"
 
 
-class BossRule(Protocol):
-    """What one judged entry holds, whatever else it does: the boss it is for."""
-
-    @property
-    def encounter_id(self) -> int: ...
+class BossDataError(ValueError):
+    """A boss file holds what the lab cannot apply. The message names the file and the table."""
 
 
-def boss_entries(path: Path, refusal: type[ValueError]) -> list[dict[str, Any]]:
-    """Every [[boss]] table of the file at `path`, in file order. A file that is missing is a
-    `FileNotFoundError`; one that is not TOML, or whose `boss` is not a list of tables, is
-    refused with `refusal`, naming the file."""
-    if not path.is_file():
-        raise FileNotFoundError(f"No data file at {path}")
+class BossFile(NamedTuple):
+    """One boss's file: where it is, the boss it is for, and its tables by name."""
+
+    path: Path
+    encounter_id: int
+    tables: dict[str, dict[str, Any]]
+
+
+def read_boss_files(directory: Path | None = None) -> tuple[BossFile, ...]:
+    """Every boss file of `directory`, or of `BOSSES_DIR` as it stands at the call, by file
+    name. A directory that is missing is a `FileNotFoundError`: the lab ships its boss files,
+    so their absence is an installation at fault, not a lab that knows no boss. A boss with
+    no file is no error, and the first file that cannot be read refuses them all."""
+    source = BOSSES_DIR if directory is None else directory
+    if not source.is_dir():
+        raise FileNotFoundError(f"No boss files at {source}")
+    files: list[BossFile] = []
+    for path in sorted(source.glob("*.toml")):
+        file = _boss_file(path)
+        twin = next((known for known in files if known.encounter_id == file.encounter_id), None)
+        if twin is not None:
+            raise BossDataError(
+                f"{path} repeats encounter {file.encounter_id}, which {twin.path.name} is "
+                "already for: one file per boss"
+            )
+        files.append(file)
+    return tuple(files)
+
+
+def _boss_file(path: Path) -> BossFile:
     try:
         with path.open("rb") as handle:
             document = tomllib.load(handle)
-    except tomllib.TOMLDecodeError as error:
-        raise refusal(f"{path} is not valid TOML: {error}") from error
-    entries = document.get("boss", [])
-    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
-        raise refusal(f"{path}: `boss` must be a list of [[boss]] tables")
-    return entries
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        raise BossDataError(f"{path} is not valid TOML: {error}") from error
+    if "encounter_id" not in document:
+        raise BossDataError(f"{path} has no encounter_id")
+    encounter = document.pop("encounter_id")
+    if not is_whole(encounter):
+        raise BossDataError(f"{path}: encounter_id must be a whole number, not {encounter!r}")
+    for name, table in document.items():
+        if not isinstance(table, dict):
+            raise BossDataError(
+                f"{path}: {name} must be a table, [{name}]; beside its tables, a boss file "
+                "holds its encounter_id alone"
+            )
+    return BossFile(path, encounter, document)
 
 
-def entry_place(path: Path, number: int, entry: dict[str, Any]) -> str:
-    """How a refusal names an entry: the file, the entry's place in it, and its boss when known."""
-    encounter = entry.get("encounter_id")
-    if isinstance(encounter, int) and not isinstance(encounter, bool):
-        return f"{path}, entry {number} (encounter {encounter})"
-    return f"{path}, entry {number}"
+def table_place(file: BossFile, name: str) -> str:
+    """How a refusal names a table: the file and the table's name."""
+    return f"{file.path}, [{name}]"
 
 
 def is_date(text: str) -> bool:
@@ -50,22 +79,6 @@ def is_date(text: str) -> bool:
     return True
 
 
-def one_per_boss[Rule: BossRule](
-    path: Path, refusal: type[ValueError], judge: Callable[[str, dict[str, Any]], Rule]
-) -> tuple[Rule, ...]:
-    """Every entry of the file at `path` as `judge` reads it, given how to name the entry and
-    the entry itself. The first entry `judge` refuses, or that repeats a boss, refuses the
-    whole file."""
-    rules: list[Rule] = []
-    for number, entry in enumerate(boss_entries(path, refusal), start=1):
-        where = entry_place(path, number, entry)
-        rule = judge(where, entry)
-        if any(known.encounter_id == rule.encounter_id for known in rules):
-            raise refusal(f"{where} repeats encounter {rule.encounter_id}: one entry per boss")
-        rules.append(rule)
-    return tuple(rules)
-
-
 def is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -74,38 +87,27 @@ def is_whole(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def require(
-    where: str,
-    table: dict[str, Any],
-    fields: tuple[str, ...],
-    refusal: type[ValueError],
-    prefix: str = "",
-) -> None:
+def require(where: str, table: dict[str, Any], fields: tuple[str, ...], prefix: str = "") -> None:
     """Refuse a table that lacks any of `fields`, naming each after `prefix`."""
     missing = [f"{prefix}{field}" for field in fields if field not in table]
     if missing:
-        raise refusal(f"{where} has no {', '.join(missing)}")
+        raise BossDataError(f"{where} has no {', '.join(missing)}")
 
 
-def encounter_of(where: str, entry: dict[str, Any], refusal: type[ValueError]) -> int:
-    encounter = entry["encounter_id"]
-    if not is_whole(encounter):
-        raise refusal(f"{where}: encounter_id must be a whole number, not {encounter!r}")
-    return int(encounter)
-
-
-def check_verified(where: str, entry: dict[str, Any], refusal: type[ValueError]) -> None:
-    """Refuse an entry whose `verified` is not the date it was measured on."""
-    verified = entry["verified"]
+def check_verified(where: str, table: dict[str, Any]) -> None:
+    """Refuse a table whose `verified` is not the date it was measured on."""
+    verified = table["verified"]
     if not isinstance(verified, str) or not is_date(verified):
-        raise refusal(f'{where}: verified must be a date written "YYYY-MM-DD", not {verified!r}')
+        raise BossDataError(
+            f'{where}: verified must be a date written "YYYY-MM-DD", not {verified!r}'
+        )
 
 
-def milliseconds(
-    where: str, entry: dict[str, Any], field: str, refusal: type[ValueError]
-) -> int:
+def milliseconds(where: str, table: dict[str, Any], field: str) -> int:
     """`field`'s positive number of seconds, in milliseconds."""
-    seconds = entry[field]
+    seconds = table[field]
     if not is_number(seconds) or round(float(seconds) * 1000) <= 0:
-        raise refusal(f"{where}: {field} must be a positive number of seconds, not {seconds!r}")
+        raise BossDataError(
+            f"{where}: {field} must be a positive number of seconds, not {seconds!r}"
+        )
     return round(float(seconds) * 1000)

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.test_store import loaded_reference, loaded_rows, rewrite
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
@@ -15,7 +16,6 @@ from wowperf.domain.events import Death
 from wowperf.lab.falls import LabKind, LabReading, LossReason
 from wowperf.lab.judge import death_kind_rows
 from wowperf.lab.store import connect, load_report
-from wowperf.lab.wipe_calls import load_wipe_calls
 
 Change = Callable[[dict[str, Any]], None]
 
@@ -40,8 +40,9 @@ def loaded_after(tmp_path: Path, stream: str, change: Change, sql: str) -> list[
 
 
 FALLS = """
-[[boss]]
 encounter_id = {encounter}
+
+[wipe_call]
 suicide = "fall"
 lead_seconds = 15
 verified = "2026-12-20"
@@ -49,10 +50,8 @@ verified = "2026-12-20"
 
 
 def falls_on(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, encounter: int) -> None:
-    """Point the lab's boss knowledge at a data file reading falls on `encounter`."""
-    path = tmp_path / "wipe_calls.toml"
-    path.write_text(FALLS.format(encounter=encounter), encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.judge.load_wipe_calls", lambda: load_wipe_calls(path))
+    """Leave the lab one boss file, reading falls on `encounter`."""
+    use_boss_files(monkeypatch, tmp_path / "bosses", falls=FALLS.format(encounter=encounter))
 
 
 def names_no_killing_ability(document: dict[str, Any]) -> None:

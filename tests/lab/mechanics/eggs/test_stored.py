@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from tests.lab.mechanics.eggs.shipped import ulatek_eggs
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.judge import egg_rows, judge_pull, load_catalogue
-from wowperf.lab.mechanics.eggs.rules import load_egg_rules
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.store import connect, load_into, load_report
 
@@ -178,11 +179,9 @@ def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None
             },
         ],
     )
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+    pull = fetch_pull(api.source([]), CODE, 30, rules=load_boss_rules())
 
-    rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
-    )
+    rows = egg_rows(pull, ulatek_eggs(), 480_000, {"report_code": CODE, "fight_id": 30})
 
     assert [(row["report_code"], row["fight_id"]) for row in rows] == [(CODE, 30)] * 4
     assert [tuple(row[column] for column in COLUMNS) for row in rows] == [
@@ -229,11 +228,9 @@ def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
             },
         ],
     )
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+    pull = fetch_pull(api.source([]), CODE, 30, rules=load_boss_rules())
 
-    rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
-    )
+    rows = egg_rows(pull, ulatek_eggs(), 480_000, {"report_code": CODE, "fight_id": 30})
 
     assert [(row["pickup_ms"], row["quarter"]) for row in rows] == [(10_400, "haut")]
 
@@ -262,11 +259,11 @@ def test_an_egg_hatched_after_stage_one_is_loaded_as_such(tmp_path: Path) -> Non
     ]
 
 
-def test_the_judge_reads_no_egg_at_a_difficulty_the_entry_does_not_list() -> None:
+def test_the_judge_reads_no_egg_at_a_difficulty_the_table_does_not_list() -> None:
     """The same debuffs, held by a pull that says it is Heroic: the judge itself leaves them,
     whatever the provisioner asked for."""
     api = mythic(debuffs=EGG_DEBUFFS)
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+    pull = fetch_pull(api.source([]), CODE, 30, rules=load_boss_rules())
     encounter = pull.loaded.encounter.model_copy(update={"difficulty": 4})
     heroic = pull._replace(loaded=pull.loaded.model_copy(update={"encounter": encounter}))
     key = {"report_code": CODE, "fight_id": 30}
