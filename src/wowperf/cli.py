@@ -123,6 +123,7 @@ from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.comparable import DEFAULT_COUNT
+from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawStore
@@ -2844,6 +2845,9 @@ def lab_provision(
     try:
         code, fight_from_url = parse_report_url(report)
         named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
+        # Every pull is loaded under the lab's data files, so one the lab cannot apply is
+        # refused before any request, the token's included.
+        load_catalogue()
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
         store = RawStore(data_dir / LAB_RAW_SUBDIR)
@@ -3053,8 +3057,10 @@ def lab_references(
 
     database = data_dir / LAB_DATABASE
     try:
-        # Our point is read first, so that a refusal makes no request at all.
+        # Our point and the lab's data files are read first, so that a refusal over either
+        # makes no request at all, the token's included.
         point, ours = our_point_in(database, encounter, difficulty)
+        load_catalogue()
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
         outcome = draw_references(

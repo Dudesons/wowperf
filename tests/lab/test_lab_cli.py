@@ -821,3 +821,39 @@ def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
     assert result.exit_code == 1
     assert str(broken) in plain(result.stderr)
     assert not (tmp_path / "out").exists()
+
+
+def wire_recording_every_request(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Wire the fixture and list the path of every request it gets. `LabApi.calls` holds the
+    queries alone, and the token request comes before the first of them."""
+    api = LabApi()
+    paths: list[str] = []
+    answer = api.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return answer(request)
+
+    monkeypatch.setattr(api, "handler", handler)
+    wire(monkeypatch, api)
+    return paths
+
+
+@pytest.mark.parametrize("command", [("provision", CODE), ("references", "3421")])
+def test_the_commands_that_spend_refuse_an_egg_entry_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: tuple[str, str]
+) -> None:
+    loaded_lab(tmp_path)
+    paths = wire_recording_every_request(monkeypatch)
+    broken = tmp_path / "eggs.toml"
+    broken.write_text(BROKEN_EGGS, encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+
+    result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert str(broken) in refusal
+    assert "has no shell" in refusal
+    assert paths == []
