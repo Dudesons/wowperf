@@ -113,7 +113,13 @@ def test_each_badge_says_whether_its_figure_is_measured_or_derived() -> None:
         *((f"Perdus, {cause}", derived) for cause in causes),
     ]
     assert re.search(r'<p class="legend">.*<span class="badge">dérivé</span></p>', html)
-    assert re.search(r'avant la perte\. <span class="badge">mesuré</span></p>', html)
+    [check] = re.findall(r'<p class="note">Contrôle : (.*?)</p>', html)
+    assert re.fullmatch(
+        r'\d+ éclosions lues <span class="badge">dérivé</span>, en coquille ou au sol, pour '
+        r'\d+ vipères arrivées <span class="badge">mesuré</span> dans la même phase avant '
+        r"la perte\.",
+        check,
+    ), check
 
 
 def test_every_egg_mark_has_its_tooltip_and_a_keyboard_stop() -> None:
