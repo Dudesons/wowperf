@@ -817,8 +817,8 @@ def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> 
     try:
         return load_report(con, store, side, report_code)
     except duckdb.Error as error:
-        raise StoreError(
-            f"Loading report {report_code} into {database} failed: {error}"
-        ) from error
+        # Another guild's report is never named: its code is left out of the message.
+        report = f"report {report_code}" if side == "ours" else "a report of another guild"
+        raise StoreError(f"Loading {report} into {database} failed: {error}") from error
     finally:
         con.close()

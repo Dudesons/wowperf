@@ -1,7 +1,9 @@
 # ABOUTME: Behaviour tests for `wowperf lab provision` and `wowperf lab load`, offline.
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
+import json
 import re
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -856,6 +858,13 @@ def reference_kill(tmp_path: Path, code: str = "refkillA") -> None:
     )
 
 
+THEIRS_LEFT_OUT = (
+    "of other guilds left out: an answer is missing on disk, or the log cannot be read; "
+    "`wowperf lab references <encounter>` fetches a missing answer of a kill it draws, "
+    "and spends quota"
+)
+
+
 def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
     lab_api: LabApi, tmp_path: Path
 ) -> None:
@@ -902,9 +911,13 @@ def test_load_all_leaves_out_what_it_cannot_read_and_loads_the_rest(tmp_path: Pa
     assert result.exit_code == 0, result.stderr
     assert "1 pull loaded into" in result.stdout
     assert f"Report {SECOND} is not in the raw store" in result.stderr
-    assert "2 kills of other guilds left out" in result.stderr
-    assert "wowperf lab references" in result.stderr
-    assert str(damaged) in result.stderr
+    assert f"2 kills {THEIRS_LEFT_OUT}" in result.stderr
+    [remedy] = [line for line in result.stderr.splitlines() if str(damaged) in line]
+    assert remedy.endswith(
+        "Delete it, then run `wowperf lab references <encounter>`: a kill drawn again is "
+        "fetched again, and spends quota."
+    )
+    assert "lab provision" not in remedy
     for unnamed in ("refkillA", "refkillC"):
         assert unnamed not in result.stdout + result.stderr
 
@@ -929,6 +942,76 @@ def test_load_all_refuses_a_boss_file_before_the_first_report(
     assert result.exit_code == 1
     assert str(directory / "broken.toml") in plain(result.stderr)
     assert not (tmp_path / "lab.duckdb").exists()
+
+
+def load_all_of_nothing_loadable(tmp_path: Path) -> str:
+    """`lab load --all` over a store no pull of which loads: what it said on stderr."""
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert f"No pull was loaded into {tmp_path / 'lab.duckdb'}" in result.stderr
+    assert "refkillA" not in result.stderr
+    return result.stderr
+
+
+def test_load_all_that_loads_no_pull_says_so_and_prints_no_count(tmp_path: Path) -> None:
+    provisioned(tmp_path / "raw")
+    (tmp_path / "raw" / "ours" / CODE / "22" / "Deaths.json").unlink()
+
+    said = load_all_of_nothing_loadable(tmp_path)
+
+    assert "fight 22 left out" in said
+    assert "other guilds" not in said
+
+
+def test_load_all_counts_a_kill_the_ingest_refuses_without_blaming_the_disk(
+    tmp_path: Path,
+) -> None:
+    reference_kill(tmp_path)
+    fights = tmp_path / "raw" / "others" / "refkillA" / "Fights.json"
+    document = json.loads(fights.read_text(encoding="utf-8"))
+    for fight in document["responses"][0]["payload"]["reportData"]["report"]["fights"]:
+        fight["difficulty"] = None
+    fights.write_text(json.dumps(document), encoding="utf-8")
+
+    assert f"1 kill {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_counts_a_report_of_theirs_holding_no_pull(tmp_path: Path) -> None:
+    """What an interrupted draw leaves: a report's fight list, and no pull."""
+    reference_kill(tmp_path)
+    shutil.rmtree(tmp_path / "raw" / "others" / "refkillA" / "22")
+
+    assert f"1 kill {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_counts_each_pull_of_a_report_of_theirs_it_cannot_read(tmp_path: Path) -> None:
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), "refkillA", fight_ids=(22, 30),
+        side="others", sleep=lambda _: None,
+    )
+    (tmp_path / "raw" / "others" / "refkillA" / "Fights.json").unlink()
+
+    assert f"2 kills {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_stops_on_a_database_failure_naming_no_other_guild_s_report(
+    tmp_path: Path,
+) -> None:
+    reference_kill(tmp_path)
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    # Broken in a table no view reads: a view binds its columns when connect creates it.
+    con.execute("DROP TABLE interrupts")
+    con.execute("CREATE TABLE interrupts (report_code VARCHAR)")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert f"Loading a report of another guild into {database} failed" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("arguments", [[], [CODE, "--all"]], ids=["neither", "both"])

@@ -18,6 +18,7 @@ from wowperf.lab.raw_store import (
     RawStore,
     RecordingSource,
     ReplaySource,
+    Side,
 )
 
 CASTS = (
@@ -383,6 +384,30 @@ def test_a_damaged_compressed_stream_is_named_with_what_to_do_about_it(
 
     assert str(path) in str(refused.value)
     assert "Delete it" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("side", "remedy"),
+    [
+        ("ours", "Delete it, then run `wowperf lab provision` for its report again: that "
+         "fetches what the file held."),
+        ("others", "Delete it, then run `wowperf lab references <encounter>`: a kill drawn "
+         "again is fetched again, and spends quota."),
+    ],
+)
+def test_a_damaged_stream_is_named_with_the_remedy_of_its_side(
+    tmp_path: Path, side: Side, remedy: str
+) -> None:
+    """`lab provision` files a report as ours, so it is the remedy on our side alone."""
+    store = RawStore(tmp_path)
+    path = store.stream_path(side, "Casts", PULL)
+    path.parent.mkdir(parents=True)
+    path.write_text("{", encoding="utf-8")
+
+    with pytest.raises(DamagedRawFile) as refused:
+        store.lookup(side, CASTS, PULL)
+
+    assert str(refused.value).endswith(remedy)
 
 
 BOARD = "query KillBoard($bracket: Int!, $page: Int!) { worldData { encounter { id } } }"

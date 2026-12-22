@@ -2910,22 +2910,30 @@ def _load_all(database: Path, store: RawStore) -> int:
             if side == "ours":
                 typer.secho(str(error), err=True, fg="yellow")
             else:
-                theirs_left_out += 1
+                theirs_left_out += max(len(store.fight_ids(side, code)), 1)
         else:
             pulls += len(summary.loaded)
             if side == "ours":
                 _echo_lab_summary(code, summary, database)
+            elif not summary.loaded:
+                # A report with no pull directory, as an interrupted draw leaves it, has
+                # nothing incomplete to count and is still a kill left out.
+                theirs_left_out += max(len(summary.incomplete), 1)
             else:
                 theirs_left_out += len(summary.incomplete)
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(
             f"{theirs_left_out} kill{'' if theirs_left_out == 1 else 's'} of other guilds left "
-            "out: not every answer is on disk; `wowperf lab references <encounter>` fetches "
-            "what is missing, and spends quota",
+            "out: an answer is missing on disk, or the log cannot be read; "
+            "`wowperf lab references <encounter>` fetches a missing answer of a kill it draws, "
+            "and spends quota",
             err=True, fg="yellow",
         )
-    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
+    if pulls:
+        typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
+    else:
+        typer.echo(f"No pull was loaded into {database}", err=True)
     return pulls
 
 
