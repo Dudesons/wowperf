@@ -412,3 +412,38 @@ def test_the_boss_page_reads_each_series_night_by_night() -> None:
     assert second.carried == (Spread(median="3", low="3", high="3", count=1), None)
     assert second.delivered == (50, None)
     assert second.lost[3] == ("1,00", None)
+
+
+def test_the_boss_page_s_carries_a_pull_are_a_median_and_its_range_never_a_mean() -> None:
+    """Three pulls carrying one, one and four eggs: their median is one, their mean two."""
+    eggs = tuple(
+        egg(fight, 1, "Emberkin", "haut", applied_ms=1_000 * k)
+        for fight, count in ((1, 1), (2, 1), (3, 4))
+        for k in range(count)
+    )
+
+    section = build_boss_eggs(EggRows(rule=RULE, eggs=eggs), [CODE])
+
+    assert section.series[0].carried == (Spread(median="1", low="1", high="4", count=3),)
+
+
+def test_the_boss_page_reads_a_night_s_habit_over_both_series_together() -> None:
+    """Haut is Emberkin's quarter only once both series are counted: series 1 alone holds
+    three located pickups and series 2 one, too few for a habit."""
+    eggs = (
+        egg(1, 1, "Emberkin", "haut"),
+        egg(1, 1, "Emberkin", "haut", applied_ms=11_000),
+        egg(1, 1, "Emberkin", "bas", applied_ms=12_000),
+        egg(1, 2, "Emberkin", "haut", applied_ms=90_000),
+    )
+
+    first, second = build_boss_eggs(EggRows(rule=RULE, eggs=eggs), [CODE]).series
+
+    assert first.in_habit == (67,)
+    assert second.in_habit == (100,)
+
+
+def test_each_cause_is_counted_in_its_own_row_on_the_boss_page() -> None:
+    section = build_boss_eggs(EggRows(rule=RULE, eggs=ONE_OF_EACH), [CODE])
+
+    assert section.series[0].lost == (("1,00",), ("2,00",), ("3,00",), ("4,00",), ("5,00",))

@@ -7,12 +7,13 @@ from pathlib import Path
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_boss_page import level_rows
-from tests.lab.test_egg_model import NIGHT, RULE
+from tests.lab.test_egg_model import NIGHT, RULE, egg
 from tests.lab.test_eggs_stored import EGG_CASTS, EGG_DEBUFFS
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_model import BossRows, build_boss_page
-from wowperf.lab.egg_model import EggRows
+from wowperf.lab.egg_model import EggFacts, EggRows
+from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.store import load_into
 
@@ -29,6 +30,13 @@ def eggs_rows(eggs: EggRows | None = None) -> BossRows:
 
 def eggs_html(eggs: EggRows | None = None) -> str:
     return render_boss_page(build_boss_page(eggs_rows(eggs)))
+
+
+def one_night(*eggs: EggFacts) -> EggRows:
+    """The eggs filed under one of the boss page fixture's nights, a16."""
+    return EggRows(
+        rule=RULE, eggs=tuple(egg.model_copy(update={"report_code": "a16"}) for egg in eggs)
+    )
 
 
 def section(html: str) -> str:
@@ -100,6 +108,42 @@ def test_each_series_reads_its_carries_deliveries_losses_and_habit_night_by_nigh
     assert cells[("Portés par pull", 8)] == ["—", "3"]
     assert cells[("Livrés", 9)] == ["—", "50 %"]
     assert cells[("Perdus par pull, mort du porteur", 13)] == ["—", "1,00"]
+
+
+def test_each_column_is_headed_and_labelled_by_its_own_night() -> None:
+    """The header names a column on a wide screen, each cell's label on a phone."""
+    page = build_boss_page(eggs_rows())
+    drawn = section(render_boss_page(page))
+    nights = [night.label for night in page.nights]
+
+    headers = re.findall(r'<th class="num">.*?<i class="sw"></i>(.*?)</span></th>', drawn)
+    carried = re.search(r'<tr><td data-l="Série">Portés par pull.*?</tr>', drawn)
+
+    assert len(set(nights)) == 2
+    assert headers == nights
+    assert carried is not None
+    assert re.findall(r'<td class="num" data-l="([^"]*)"', carried.group(0)) == nights
+
+
+def test_a_night_of_several_pulls_shows_the_median_and_its_range() -> None:
+    cells = {key: values for key, (_, values) in table(eggs_html(one_night(*NIGHT))).items()}
+
+    assert cells[("Portés par pull", 0)] == ["médiane 3, de 2 à 4", "—"]
+
+
+def test_a_share_of_zero_reads_zero_and_not_a_dash() -> None:
+    """Four pickups in haut make it Emberkin's quarter; the fifth, in bas, is out of it and
+    hatches: nothing of series 2 is delivered or in the habit, which is not the same as
+    nothing read."""
+    rows = one_night(
+        *(egg(22, 1, "Emberkin", "haut", applied_ms=10_000 + k) for k in range(4)),
+        egg(22, 2, "Emberkin", "bas", EggOutcome.HATCHED, EggCause.VENOM, applied_ms=90_000),
+    )
+
+    cells = {key: values for key, (_, values) in table(eggs_html(rows)).items()}
+
+    assert cells[("Livrés", 9)] == ["0 %", "—"]
+    assert cells[("Dans le quart habituel", 15)] == ["0 %", "—"]
 
 
 def test_the_kills_of_our_level_say_why_they_hold_no_eggs() -> None:
