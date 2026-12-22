@@ -6,8 +6,9 @@ from pathlib import Path
 
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.test_egg_model import NIGHT, RULE, egg
+from tests.lab.test_egg_model import NIGHT, ONE_OF_EACH, RULE, egg
 from tests.lab.test_eggs_stored import EGG_CASTS, EGG_DEBUFFS
+from tests.lab.test_night_model import pull_facts
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, visible_text
 from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.night import write_night_page
@@ -240,6 +241,75 @@ def test_an_egg_still_in_hand_at_the_loss_is_carried_but_in_no_outcome_column() 
     assert sum(int(count) for label, count in cells if label.startswith("Perdus")) == 1
     assert '<td data-l="Porteur">Bríala</td>' in html
     assert "e2 t-after_loss" in html
+
+
+def test_each_cause_cell_renders_under_its_own_header_in_both_tables() -> None:
+    eggs = tuple(egg.model_copy(update={"fight_id": 1}) for egg in ONE_OF_EACH)
+    html = section(render_night_page(build_night_page(eggs_rows(eggs=eggs))))
+    by_pull, _, carriers = html.split("</table>")[:3]
+    cell = r'<td class="num" data-l="Perdus, ([^"]*)">(\d+)</td>'
+    expected = [("contact", "1"), ("vague", "2"), ("venin", "3"), ("mort du porteur", "4"),
+                ("inconnue", "5")]
+
+    assert re.findall(cell, by_pull) == expected
+    assert re.findall(cell, carriers) == expected
+
+
+def test_a_mark_is_drawn_from_the_left_and_the_bottom_where_the_model_puts_it() -> None:
+    styles = re.findall(r'<span class="em [^"]*" style="([^"]*)"', section(eggs_html()))
+
+    assert styles[:2] == ["left:50.0%;bottom:71.74%", "left:71.74%;bottom:50.0%"]
+
+
+def test_a_mark_s_label_names_its_carrier_series_time_quarter_and_fate() -> None:
+    """The third mark is out of its carrier's habit: its label names the quarter it was
+    picked up in, not the habitual one."""
+    labels = re.findall(r'<span class="em [^"]*"[^>]*aria-label="([^"]*)"', section(eggs_html()))
+
+    assert labels[2] == "Emberkin, série 1, pris à 0:10, quart gauche, livré"
+
+
+def test_the_section_numbers_each_pull_as_the_pull_table_does_not_by_its_fight_id() -> None:
+    """A pull ahead of the night's two, with no egg, shifts their attempts off their fight
+    ids."""
+    rows = eggs_rows()
+    rows = rows.model_copy(
+        update={"pulls": (pull_facts(9, start_s=500, length_s=60), *rows.pulls)}
+    )
+    html = section(render_night_page(build_night_page(rows)))
+    table = html.split("</table>")[0]
+
+    assert re.findall(r'<a href="#oeufs-p(\d+)">(\d+)</a>', table) == [
+        ("1", "2"), ("2", "3"), ("2", "3")
+    ]
+    assert re.findall(r'id="oeufs-p(\d+)"><figcaption>Pull (\d+)</figcaption>', html) == [
+        ("1", "2"), ("2", "3")
+    ]
+
+
+def test_a_night_with_no_viper_arrival_reads_zero_on_the_cross_check() -> None:
+    rows = eggs_rows().model_copy(update={"eggs": EggRows(rule=RULE, eggs=EGGS)})
+    html = section(render_night_page(build_night_page(rows)))
+
+    assert "pour 0 vipères arrivées" in html
+
+
+def test_a_carrier_s_pickups_render_each_under_its_series() -> None:
+    carriers = section(eggs_html()).split("</table>")[2]
+
+    # Bríala, Emberkin then Stonewake, each with series 1 then series 2.
+    assert re.findall(r'data-l="Prises, série (\d)">(\d+)</td>', carriers) == [
+        ("1", "0"), ("2", "1"), ("1", "4"), ("2", "1"), ("1", "2"), ("2", "1")
+    ]
+
+
+def test_the_plan_table_states_each_quarter_s_carriers_as_the_entry_has_them() -> None:
+    plan = section(eggs_html()).split("</table>")[1]
+    row = r'<td data-l="Quart">(\w+)</td><td data-l="Porteurs du plan">(\d+)</td>'
+
+    assert re.findall(row, plan)[:4] == [
+        ("haut", "2"), ("droite", "1"), ("bas", "4"), ("gauche", "1")
+    ]
 
 
 def test_the_page_writes_from_the_loaded_eggs(tmp_path: Path) -> None:

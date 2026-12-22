@@ -2,6 +2,7 @@
 # ABOUTME: the night's table, maps, plan and carriers, and the boss page's columns per night.
 
 import math
+import re
 from typing import Any
 
 import pytest
@@ -9,6 +10,8 @@ import pytest
 from wowperf.lab.egg_model import (
     CAUSE_ORDER,
     HABIT_MIN,
+    ROOM_ARMS,
+    ROOM_OUTLINE,
     EggFacts,
     EggRows,
     Habit,
@@ -324,3 +327,59 @@ def test_the_method_s_thresholds_come_from_the_entry() -> None:
 
     assert (page.series_gap, page.pickup_within, page.band_yards, page.hatch_match,
             page.habit_min) == ("35", "1,5", "3", "0,12", 4)
+
+
+ONE_OF_EACH = tuple(
+    egg(30, 1, "Emberkin", "haut", EggOutcome.HATCHED, cause, applied_ms=1_000 * n + k)
+    for n, cause in enumerate(CAUSE_ORDER, start=1)
+    for k in range(n)
+)
+"""One egg lost to contact, two to the wave, three to venom, four to a death and five to an
+unknown cause, so that no two cause columns hold the same count."""
+
+
+def test_each_cause_is_counted_in_its_own_column_by_pull_and_by_carrier() -> None:
+    page = build_night_eggs(EggRows(rule=RULE, eggs=ONE_OF_EACH), {30: 1}, 5)
+
+    assert page.rows[0].lost == (1, 2, 3, 4, 5)
+    assert page.carriers[0].lost == (1, 2, 3, 4, 5)
+
+
+def test_a_mark_sits_where_its_pickup_was_haut_up_and_droite_right() -> None:
+    first, second = night().maps
+
+    assert [(m.left, m.bottom) for m in first.marks] == [
+        (50.0, 71.74), (71.74, 50.0), (28.26, 50.0), (71.74, 50.0)
+    ]
+    assert (second.marks[1].quarter, second.marks[1].left, second.marks[1].bottom) == (
+        "bas", 50.0, 28.26
+    )
+
+
+def corners() -> list[tuple[float, float]]:
+    """The drawn octagon's corners, in the map's SVG frame."""
+    points = iter(float(value) for value in ROOM_OUTLINE.split())
+    return list(zip(points, points, strict=True))
+
+
+def test_the_x_runs_along_the_diagonals_one_arm_between_each_pair_of_quarters() -> None:
+    ends = [(float(x), float(y)) for x, y in re.findall(r"L([\d.]+) ([\d.]+)", ROOM_ARMS)]
+
+    assert sorted((x > 50, y > 50) for x, y in ends) == [
+        (False, False), (False, True), (True, False), (True, True)
+    ]
+    assert all(abs(abs(x - 50) - abs(y - 50)) < 0.01 for x, y in ends)
+
+
+def test_the_octagon_turns_a_wall_to_each_quarter() -> None:
+    top = min(y for _, y in corners())
+    right = max(x for x, _ in corners())
+
+    assert sum(1 for _, y in corners() if y == top) == 2
+    assert sum(1 for x, _ in corners() if x == right) == 2
+
+
+def test_the_walls_facing_the_quarters_sit_43_yards_from_the_centre() -> None:
+    # 43 yards up and right of the centre, on a map reaching 46: 50 + 50 * 43 / 46.
+    assert min(y for _, y in corners()) == 3.26
+    assert max(x for x, _ in corners()) == 96.74
