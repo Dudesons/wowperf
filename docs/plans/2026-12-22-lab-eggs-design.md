@@ -92,10 +92,13 @@ From `out/atelier/ulatek/` (git-ignored), chiefly `hatch_truth.py`, the most rec
   ticks (1307617) land about once a second and carry the carrier's position.
 - **A normal end** is the shell dropping with no hatch and no death: "delivered", inferred from
   the absence of a hatch. Rancid Yolk (1312150) also lands on a delivery and proves nothing.
-- **A hatch** is Putrid Membrane (1301268) on the raid. Applications within 0.03 s form one
-  hatch, on at least two targets. It matches a shell end within 0.12 s, or up to 1.6 s after
-  when the carrier died within 0.3 s of the end. Two eggs breaking together share one mark and
-  count as two.
+- **A hatch** is Putrid Membrane (1301268) on the raid: every event of it but its removal
+  (applied, refreshed, or a stack added), grouped while within 0.03 s of the group's first
+  event, a group opening only where at least two players take it at one instant. A carry
+  takes a hatch still free within 0.12 s of its end; failing that, a carrier who died within
+  0.3 s of the end takes a free one up to 1.6 s after; failing that, a carry with a cause's
+  debuff in its window takes a hatch another carry already took within 0.12 s. Two eggs
+  breaking together share one mark and count as two.
 - **The cause** is the debuff on the carrier from 0.6 s before to 0.06 s after the shell drops,
   in this priority: Noxious Splash (1307635, contact), Caustic Waves (1292403, the tail's wave),
   Deadly Venom (1297338, the room's edge, from about 37 yd); then the carrier's death; then
@@ -132,19 +135,27 @@ events(dataType: Debuffs, hostilityType: Friendlies, fightIDs: [$fightId],
   request it makes has its answer on disk. A pull of ours at Ula'tek provisioned before this part
   lacks one answer; `lab load` names it incomplete, and the next `lab provision` fetches that
   answer alone.
-- **Before any code relies on it**, the first task verifies the request live: that
-  `ability.id in (…)` filters a friendly Debuffs stream (the atelier's scripts used it; the
-  `wcl-api` skill has no row for it), which fields its events carry, and what it costs on one
-  pull. It records a dated row in the skill. The estimate is about one point a pull, so about 60
-  points for both nights with their report lists; the probe replaces it.
+- **Verified offline, 2026-12-22, on the responses the atelier fetched for 14 to 17 December
+  and kept in its scratch caches.** The filter works on the server: 85 pages fetched with the
+  six-id filter of `egg_auras.py` held only those ids (12817 events), and 83 fetched with
+  Membrane alone held only 1301268 (12521 events), where 19 unfiltered pages of the same
+  stream held 49 distinct ids. The events' types are `applydebuff`, `removedebuff`,
+  `refreshdebuff` and `applydebuffstack`. Every event carries `timestamp`, `type`, `sourceID`,
+  `targetID`, `abilityGameID` and `fight`; some carry `stack`, `sourceInstance`,
+  `targetInstance`, `sourceMarker`, `targetMarker`, `pin` or `absorb`. The shell's 1403
+  applications met 1401 removals and no refresh. The provisioning task records this in the
+  `wcl-api` skill with its date.
+- **Not verified: the cost.** About one point a pull is an estimate, so about 60 points for both
+  nights with their report lists. The re-provision prints the real figure by operation.
 
 ### 4.2 The tables
 
 `SCHEMA_VERSION` moves from 7 to 8. The lab refuses a version 7 file and says to delete it and
 run `lab load` again, as before; the owner moves the old file.
 
-- **`debuffs`**, raw: report_code, fight_id, ts, type, ability_id, source_id, target_id. The
-  exact columns are those the probe sees on the events, not assumed ones.
+- **`debuffs`**, raw: report_code, fight_id, ts, type, ability_id, source_id,
+  source_instance, target_id, target_instance, stack: the keys §4.1 saw, less the markers,
+  `pin` and `absorb`, which nothing reads.
 - **`eggs`**, written by the judge at load as `death_kinds` and `add_lives` are
   (`judge.py`). One row per carry, one application of Noxious Shell on one player, and one row
   per egg that hatched on the ground:
@@ -153,9 +164,10 @@ run `lab load` again, as before; the owner moves the old file.
   - pickup instant, x and y, quarter and neighbouring quarter (§6.4), none for a ground egg or a
     pickup without a position;
   - end instant;
-  - outcome: delivered, hatched, after the loss;
-  - cause of a hatch: contact, wave, venom, carrier's death, unknown; and whether the damage
-    fallback found it.
+  - outcome: delivered, hatched, carrier died (the carrier died within 0.3 s of the end and no
+    hatch matched), after the loss, or, for a ground egg, ground;
+  - cause of a lost egg, hatched or with its carrier dead: contact, wave, venom, carrier's
+    death, unknown; and what it was read from: a debuff, the killing blow, or a hit.
 
 ## 5. The eggs file and its calibration
 
@@ -164,13 +176,13 @@ run `lab load` again, as before; the owner moves the old file.
 One entry per boss, naming no one, with the date it was verified:
 - **ids:** the shell (1307612), the hatch (1301268), the causes in priority order (contact
   1307635, wave 1292403, venom 1297338), and the Blightscale Viper's game id for the cross-check,
-  read from the log during the plan;
+  261915 (read 2026-12-22 from the lab's NPC rows of our two nights: 250 lives over 49 pulls);
 - **windows:** hatch grouping 0.03 s and at least 2 targets; matching 0.12 s, or 1.6 s with a
   carrier's death within 0.3 s; cause by debuff from 0.6 s before to 0.06 s after; cause by
   damage from 0.35 s before to 0.25 s after; a pickup's position within 1.5 s of the
   application;
-- **series:** a shell applied more than 20 s after the previous one was removed opens the next
-  series; only the Stage One window counts;
+- **series:** a shell applied more than 35 s after the last moment any shell was held opens the
+  next series; only the Stage One window counts;
 - **the room:** the centre in yards, the angle of the X's arms, the tolerance band (3 yd), and a
   line saying how it was calibrated;
 - **the plan, for one difficulty:** `difficulty = 5`, and for each quarter its name (haut, bas,
@@ -222,8 +234,13 @@ them eggs rather than carries.
 
 ### 6.2 The series
 
-The first shell of Stage One opens series 1. A shell applied more than 20 s after the previous
-removal opens the next.
+The first shell of Stage One opens series 1. A shell applied more than 35 s after the last
+moment any shell was held opens the next.
+
+Measured 2026-12-22 on the atelier's 86 distinct cached pages holding the shell: of the 89
+stretches from the moment no shell is held to the next application, 11 last under 15 s, one 20
+to 25 s, one 30 to 35 s, and 76 at least 40 s. The 20 s first proposed would have cut a series
+in two.
 
 ### 6.3 The pickup
 
@@ -238,20 +255,37 @@ at the centre, all four.
 
 ### 6.5 The hatch and the ground egg
 
-Putrid Membrane applications within 0.03 s of each other, on at least 2 players, form one hatch.
-It matches every carry ending within 0.12 s, or up to 1.6 s after when the carrier died within
-0.3 s of the end: two eggs broken together are two hatches. A hatch that matches no carry is a
-ground egg.
+Every Putrid Membrane event but a removal, in Stage One: grouped while within 0.03 s of the
+group's first event, a group opening only where at least 2 players take it at one instant. The
+atelier also opened a group when 2 players or fewer were alive; before the loss, the fourth
+death, a raid of 20 never is, so that clause is left out.
+
+Carries are matched in the order of their ends, as `hatch_truth.py` does:
+1. a hatch no carry has taken, within 0.12 s of the end;
+2. failing that, when the carrier died within 0.3 s of the end, a free hatch from 0 to 1.6 s
+   after it;
+3. failing that, when a cause's debuff landed in the carry's window (§6.6), a hatch another
+   carry already took, within 0.12 s: two eggs broken together share one mark and are two
+   hatches.
+
+A carry matched is **hatched**. Unmatched, it is **carrier died** when its carrier died within
+0.3 s of the end, and **delivered** otherwise. A hatch no carry took is a ground egg.
 
 ### 6.6 The cause
 
-Tried in this order:
-1. the first debuff on the carrier from 0.6 s before to 0.06 s after the end, in the order
-   contact, wave, venom;
-2. failing one, a hit of the same three abilities on the carrier from 0.35 s before to 0.25 s
-   after (Aspect of the Turtle);
-3. the carrier's death;
-4. otherwise, unknown.
+For a lost egg, hatched or with its carrier dead, tried in this order:
+1. the causes' debuffs on the carrier (any event but a removal) from 0.6 s before to 0.06 s
+   after the end: contact if one is Noxious Splash, else wave, else venom;
+2. failing one, the carrier's killing blow, when they died within 0.3 s of the end and it was
+   one of the three abilities;
+3. failing that, a hit of the three on the carrier from 0.35 s before to 0.25 s after the end,
+   in the order contact, wave, venom (Aspect of the Turtle hides the wave's debuff);
+4. failing that, the carrier's death, when they died within 0.3 s of the end;
+5. otherwise, unknown.
+
+The row records whether the cause came from a debuff, the killing blow or a hit. One departure
+from `hatch_truth.py`: for a carrier dead with no hatch it skipped step 1; here every lost egg
+reads the same chain.
 
 ### 6.7 The habitual quarter
 
@@ -319,10 +353,10 @@ has 11 columns; it is held inside the section's width and checked in the browser
 ## 8. Tests
 
 **Unit, on events built by hand.** Every threshold is tested just below, at and just above:
-the series at 20 s, the pickup at 1.5 s, the band at 3 yd, the grouping at 0.03 s and 2 targets,
-the matching at 0.12 s and 1.6 s, the cause windows. Every state is reached:
-- delivered, hatched, ground egg, after the loss;
-- the five causes, and the damage fallback;
+the series at 35 s, the pickup at 1.5 s, the band at 3 yd, the grouping at 0.03 s and 2 targets,
+the matching at 0.12 s, 0.3 s and 1.6 s, the cause windows. Every state is reached:
+- delivered, hatched, carrier died, ground egg, after the loss;
+- the five causes, read from a debuff, the killing blow and a hit;
 - in the quarter, on the line, out of it, no position;
 - habitual quarter, tie, fewer than 4 pickups.
 
@@ -335,8 +369,8 @@ ones.
 
 **End to end.** `tests/e2e/test_lab_e2e.py` gains the debuff stream on the canonical wipe
 (`cW38jmwdnZfbHVL4` fight 30, Ula'tek, Heroic) and checks that `eggs` fills. The local cache
-holds 464 shell ticks on a fight 30, most likely this one; the first task's probe confirms it. If
-that fight holds no shell, the owner is asked before another report is chosen.
+holds 464 shell ticks on a fight 30, most likely this one; the test's first live run settles it.
+If that fight holds no shell, the owner is asked before another report is chosen.
 
 ## 9. Live run
 
@@ -346,21 +380,19 @@ A state that never occurs is a defect until it is explained.
 
 ## 10. Plan order and spend
 
-1. The live probe: the filter, the events' fields and the cost on one pull, the shells of fight
-   30, and dated rows in `wcl-api`.
-2. `eggs.toml` and its loader.
-3. The provisioner: the request and `PullProfile.debuffs`.
-4. Schema 8: `debuffs` and `eggs`.
-5. `eggs.py`: series, carry, pickup, quarter, hatch, cause, ground egg.
-6. The habitual quarter and the aggregates.
-7. The night page's section, with the map and the validated palette.
-8. The boss page's section.
-9. Left, right and the rotation from the owner's replay screenshot.
-10. The end-to-end test, the live run, `CLAUDE.md`, and this design's outcome section.
+1. `eggs.toml` and its loader.
+2. The provisioner: the request, `PullProfile.debuffs`, and the dated record in `wcl-api` of
+   what §4.1 verified offline.
+3. Schema 8: `debuffs` and `eggs`.
+4. `eggs.py`: series, carry, pickup, quarter, hatch, cause, ground egg.
+5. The habitual quarter and the aggregates.
+6. The night page's section, with the map and the validated palette.
+7. The boss page's section.
+8. Left, right and the rotation from the owner's replay screenshot.
+9. The end-to-end test, the live run, `CLAUDE.md`, and this design's outcome section.
 
-Each live spend waits for the owner's yes: the probe, a few points; the re-provision of two
-nights, about 60 points estimated; the end-to-end test, 126.03 points measured cold on
-2026-12-21, plus the stream. The owner moves the old database before the schema 8 load.
+Each live spend waits for the owner's yes: the re-provision of two nights, about 60 points
+estimated; the end-to-end test, 126.03 points measured cold on 2026-12-21, plus the stream. The owner moves the old database before the schema 8 load.
 
 ## Departures from the raid lab design
 
