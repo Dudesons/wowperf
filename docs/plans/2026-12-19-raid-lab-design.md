@@ -632,6 +632,13 @@ night has exercised it. Each one delivers something usable.
 >   no findings;
 > - `Zone.partitions` names its partitions, `12.1` and `12.1.5` on zone 53, measured 2026-12-21.
 
+> **Amended 2026-12-22.** Slice 5 began with one boss's own mechanic, Ula'tek's eggs
+> (`docs/plans/2026-12-22-lab-eggs-design.md`, part 5a, shipped). Before the placement views common
+> to every boss, the owner put `docs/plans/2026-12-22-lab-any-boss-design.md` first: one data
+> file per boss and one folder per mechanic (part A), then an opening that measures and judges each
+> night (part B). From part A on, a pull that lacks only a mechanic's answer is loaded without that
+> mechanic, where §7.4 leaves the whole pull out.
+
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and
 may swap places with slice 4. The follow loop comes after the next-day use, which already covers how

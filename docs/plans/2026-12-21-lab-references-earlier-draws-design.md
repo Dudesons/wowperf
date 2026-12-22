@@ -161,6 +161,10 @@ becomes:
 This part changes no schema, so no one meets the message until the next version. Part 4c's rebuild
 spent 584 points following it without warning.
 
+> **Amended 2026-12-22** by `docs/plans/2026-12-22-lab-any-boss-design.md` §5.2: from its part
+> A on, the refusal names one rebuild, `wowperf lab load --all`, which reads both sides offline and
+> spends nothing.
+
 ## 6. Documents
 
 This design's own commit carries the notes:

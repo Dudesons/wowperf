@@ -58,6 +58,10 @@ depends on the boss, which is knowledge only the lab may hold
 
 ### 2.1 A boss data file
 
+> **Amended 2026-12-22** by `docs/plans/2026-12-22-lab-any-boss-design.md` §4: from its part A
+> on, this entry is the table `[wipe_call]` of `data/lab/bosses/coiled-altar.toml`, one file per
+> boss, its values unchanged.
+
 `data/lab/wipe_calls.toml` is the lab's first file of boss knowledge. It holds one entry per boss
 whose suicide leaves a signature:
 

@@ -134,7 +134,9 @@ events(dataType: Debuffs, hostilityType: Friendlies, fightIDs: [$fightId],
 - `fetch_pull` makes the request, so the raw store's rule holds: a pull is complete when every
   request it makes has its answer on disk. A pull of ours at Ula'tek provisioned before this part
   lacks one answer; `lab load` names it incomplete, and the next `lab provision` fetches that
-  answer alone.
+  answer alone. *(Amended 2026-12-22 by `docs/plans/2026-12-22-lab-any-boss-design.md`
+  §5.1, from its part A on: such a pull is loaded without its eggs, `lab load` names it, and the
+  page says how many pulls were not read. `PullProfile` holds `mechanics` in place of `debuffs`.)*
 - **Verified offline, 2026-12-22, on the responses the atelier fetched for 14 to 17 December
   and kept in its scratch caches.** The filter works on the server: 85 pages fetched with the
   six-id filter of `egg_auras.py` held only those ids (12817 events), and 83 fetched with
@@ -177,6 +179,11 @@ run `lab load` again, as before; the owner moves the old file.
 ## 5. The eggs file and its calibration
 
 ### 5.1 `data/lab/eggs.toml`
+
+> **Amended 2026-12-22** by `docs/plans/2026-12-22-lab-any-boss-design.md` §4: from its part A
+> on, the entry is the table `[eggs]` of `data/lab/bosses/ulatek.toml`, one file per boss, its
+> values unchanged. The code named here as `egg_rules.py`, `eggs.py` and `egg_model.py` lives in
+> `src/wowperf/lab/mechanics/eggs/`.
 
 One entry per boss, naming no one, with the date it was verified:
 - **ids:** the shell (1307612), the hatch (1301268), the causes in priority order (contact
@@ -767,6 +774,10 @@ Not drawn again. The schema 7 database, moved aside by the owner to
 `lab-data/lab-schema7.duckdb`, held 63 Ula'tek Mythic kills of other guilds; bringing them back
 takes `lab references 3492 --difficulty 5`, which reads the kill board again and waits on the
 owner's own yes. Until then the boss page shows no comparison with other guilds.
+
+> **Amended 2026-12-22** by `docs/plans/2026-12-22-lab-any-boss-design.md` §3.5 and §5.2: they
+> need no draw. Their answers are in the raw store, and loading them offline, tried on a copy,
+> brought back all 63 for no point. `lab load --all` does it from that design's part A on.
 
 ### Waiting on the owner
 

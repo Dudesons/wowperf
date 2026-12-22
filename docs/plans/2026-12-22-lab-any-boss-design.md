@@ -1,6 +1,7 @@
 # The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
 
-**Status:** draft, 2026-12-22, waiting for the repository owner's approval. No code before it.
+**Status:** approved by the repository owner, 2026-12-22. Part A's plan is
+`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`; part B's comes after part A is merged.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
@@ -168,7 +169,9 @@ Three things went wrong when the eggs arrived. Each gets a rule:
   and which command reads them. Unread eggs never show as no eggs.
 
 The eggs keep their three table names, `debuffs` included, so today's database opens as it is. A
-later mechanic's tables start with its name.
+later mechanic's tables start with its name. A database made before `mechanic_pulls` holds eggs and
+no record of who read them, so its pages say those pulls were not read until `lab load` reads them
+again.
 
 ### 5.2 `wowperf lab load --all`
 
@@ -279,8 +282,10 @@ On the first night of Kithix, or of the new raid:
 Test first, at the three levels.
 
 - **The move changes nothing.** Before and after part A, the pages of our two Ula'tek nights, of
-  our Coiled Altar night and of both bosses are byte for byte the same. The eggs' request keeps its
-  exact text and variables, or the raw store would no longer answer it.
+  our Coiled Altar night and of both bosses are byte for byte the same, each written from a database
+  its own code built from the raw store. One exception: the night page's method names the eggs'
+  file, which moves, so the two Ula'tek nights differ by that path and by nothing else. The eggs'
+  request keeps its exact text and variables, or the raw store would no longer answer it.
 - **A second mechanic, in the tests only**, plugs in, is fetched, stored, judged, measured and
   drawn without a change to the base. It is what proves the folder rule.
 - **The late mechanic**: a missing answer, an older version, and a pull never read, each seen on
@@ -296,7 +301,7 @@ Test first, at the three levels.
 
 | Part | Content | Done when |
 | --- | --- | --- |
-| A | One file per boss, one folder per mechanic, `mechanic_pulls`, `lab load --all` | The pages are unchanged byte for byte, and the 63 kills are back |
+| A | One file per boss, one folder per mechanic, `mechanic_pulls`, `lab load --all` | The pages are unchanged byte for byte but for the file's path (§11), and the 63 kills are back |
 | B | Measures, verdicts, the measures file, the opening, the note, the skill | The 17 December page opens on a note the owner validated |
 
 One plan and one pull request each, A first. Neither spends a point, except the end-to-end tests:
