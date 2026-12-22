@@ -1,5 +1,5 @@
-# ABOUTME: The lab's page environment: Jinja over the templates beside this file, escaping on.
-# ABOUTME: One theme, one script that shows and places tooltips, and the kit's French macros.
+# ABOUTME: The lab's page environment: Jinja over the base's and each mechanic's templates.
+# ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
 from pathlib import Path
 

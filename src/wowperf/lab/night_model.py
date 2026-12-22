@@ -95,7 +95,7 @@ class NightRows(Frozen):
     pull's: the page leaves them out, and the command says so.
 
     `suicide` and `lead_ms` are the wipe-call rule the boss's pulls were read under,
-    both None for a boss without an entry.
+    both None for a boss whose file holds no `[wipe_call]`.
     """
 
     report_code: str
@@ -246,7 +246,7 @@ def _pull_row(
 
 def kind_counts(kinds: Iterable[LabKind], reads_falls: bool) -> tuple[KindCount, ...]:
     """Every kind with its count. The unknown only when some death reads as it, and the
-    fall only on a boss whose entry reads falls."""
+    fall only on a boss whose `[wipe_call]` reads falls."""
     found = list(kinds)
     counts = tuple(KindCount(kind=kind, count=found.count(kind)) for kind in KIND_ORDER)
     hidden_at_zero = {LabKind.UNJUDGED} if reads_falls else {LabKind.UNJUDGED, LabKind.FALL}

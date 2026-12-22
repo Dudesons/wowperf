@@ -226,7 +226,7 @@
 <section class="band alt" id="niveau">
 <div class="wrap">
 <h2>Face aux kills de notre niveau</h2>
-{% for section in page.mechanics %}
+{% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/boss_level.html.j2" %}
 {% endfor %}
 {% macro of(column, n) %}{{ n }} {{ "pull" if column.night else "kill" }}{{ "s" if n > 1 else "" }}{% endmacro %}

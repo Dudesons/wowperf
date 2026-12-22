@@ -32,10 +32,20 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
 
     `name` is its table in a boss file, its folder under `mechanics/`, its templates' prefix
     and how `mechanic_pulls` names it. A table's name starts with it, the eggs' `debuffs`
-    alone excepted. `version` is raised when its tables or its judgement change, so that a
-    pull read under the earlier one is named as such on the pages until `lab load` reads it
-    again. `title` and `anchor` head its section, and `pages` is the folder of its templates
-    and style.
+    alone excepted. `version` is raised when its tables or its judgement change: a pull read
+    under another one is not drawn, and the pages say how many there are until `lab load`
+    reads them again. `title` and `anchor` head its section.
+
+    `tables` types its columns as DuckDB names them, `INTEGER` and not `INT`, since a load
+    compares them with the database's.
+
+    `pages` is the folder of six templates and a style, all required: `night_section`,
+    `night_method`, `night_tips`, `boss_section`, `boss_method` and `boss_level`
+    (`.html.j2`), and `style.css`. Each template is given `section`, the mechanic's
+    `MechanicSection` with its own model in `section.view`, the whole `page`, and the base's
+    macros as `kit`. They are drawn only where the mechanic read a pull. The style is given
+    nothing and goes on every page, whatever its boss, so a rule starts with the section's
+    anchor or names a class of the mechanic's own.
     """
 
     name: str
@@ -68,7 +78,8 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
         self, con: Connection, rule: Rule, scope_sql: str, scope: Sequence[object]
     ) -> Facts:
         """What its sections read, for the pulls `scope_sql` keeps: only pulls it read, at
-        this version."""
+        this version. `scope_sql` names `report_code`, `fight_id`, `side`, `encounter_id` and
+        `difficulty` without a prefix, so the view it filters must carry all five."""
 
     @abstractmethod
     def night_view(self, facts: Facts, attempts: Mapping[int, int], difficulty: int) -> Frozen:

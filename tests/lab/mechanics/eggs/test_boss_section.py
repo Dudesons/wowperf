@@ -168,7 +168,7 @@ def test_a_boss_without_an_entry_has_no_eggs_section_and_no_sentence() -> None:
 def test_a_boss_whose_pulls_hold_no_egg_says_so() -> None:
     html = section(eggs_html(EggRows(rule=RULE)))
 
-    assert "Aucun œuf lu sur nos pulls de ce boss à cette difficulté." in html
+    assert "Aucun œuf sur les pulls lus de ce boss à cette difficulté." in html
     assert "<table" not in html
 
 

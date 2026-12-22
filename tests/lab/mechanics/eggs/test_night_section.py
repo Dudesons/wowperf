@@ -71,7 +71,10 @@ def test_a_night_whose_pulls_hold_no_egg_says_so() -> None:
     rows = rich_rows().model_copy(update={"mechanics": every_pull_read(EggRows(rule=RULE))})
     html = section(render_night_page(build_night_page(rows)))
 
-    assert "Aucun œuf lu sur ces pulls" in html
+    assert (
+        "Aucun œuf sur les pulls lus : aucune coquille posée dans leur première phase 1 avant "
+        "la perte."
+    ) in html
     assert "<table" not in html
 
 

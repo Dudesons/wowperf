@@ -60,8 +60,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wcl_partition", "INTEGER"),
         ("partition_source", "VARCHAR"),
         # The wipe-call rule the pull's deaths were read under (`lab/wipe_calls.py`),
-        # NULL for a boss without an entry: the page states the rule applied, not one
-        # edited in the data file since.
+        # NULL for a boss whose file holds no `[wipe_call]`: the page states the rule applied,
+        # not one edited in the data file since.
         ("wipe_call_suicide", "VARCHAR"),
         ("wipe_call_lead_ms", "BIGINT"),
     ),
@@ -187,7 +187,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("player_slug", "VARCHAR"),
     ),
     # Every roster death, with how it happened: the core's kind
-    # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose entry
+    # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose `[wipe_call]`
     # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
     # to; every death is kept. `loss_reason` is set on the death the pull is lost at:
     # `fourth_death`, or `wipe_call` where the call came first, and that death is then

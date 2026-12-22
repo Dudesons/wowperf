@@ -53,7 +53,7 @@ class ViperFacts(Frozen):
 
 
 class EggRows(Frozen):
-    """Everything a page's eggs section reads: the boss's entry, its eggs and its vipers."""
+    """Everything a page's eggs section reads: the boss's `[eggs]`, its eggs and its vipers."""
 
     rule: EggRule
     eggs: tuple[EggFacts, ...] = ()

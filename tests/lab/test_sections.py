@@ -120,3 +120,4 @@ def test_a_section_that_read_no_pull_draws_the_note_and_nothing_else() -> None:
         assert "3 pulls n'ont pas été lus pour elle." in part
         assert "<table" not in part and "<figure" not in part
         assert "<b>Œufs.</b>" not in html
+        assert "Les œufs n'y sont pas comparés" not in html
