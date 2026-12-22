@@ -115,3 +115,45 @@ def test_only_the_lab_and_the_composition_root_import_the_lab() -> None:
 
 def test_duckdb_is_imported_under_the_lab_only() -> None:
     assert violations(SOURCE, ("duckdb",), exempt=(SOURCE / "lab",)) == []
+
+
+def mechanic_folders(mechanics: Path) -> list[Path]:
+    """Each mechanic's package under `mechanics`; none at all is refused, as `violations` does."""
+    folders = sorted(path.parent for path in mechanics.glob("*/__init__.py"))
+    if not folders:
+        raise ValueError(f"{mechanics} holds no mechanic, so a check over it would pass on nothing")
+    return folders
+
+
+def mechanic_crossings(lab: Path, package: str) -> list[str]:
+    """Every import of a mechanic's folder from outside it, but for the list's own."""
+    mechanics = lab / "mechanics"
+    found: list[str] = []
+    for folder in mechanic_folders(mechanics):
+        banned = (f"{package}.mechanics.{folder.name}",)
+        found += violations(lab, banned, exempt=(folder, mechanics / "__init__.py"))
+    return found
+
+
+def test_only_the_list_of_mechanics_imports_a_mechanic_s_folder() -> None:
+    """The base knows no mechanic by name, and no mechanic knows another (design
+    `2026-12-22-lab-any-boss-design.md` section 5)."""
+    assert mechanic_crossings(SOURCE / "lab", "wowperf.lab") == []
+
+
+def test_a_mechanic_imported_by_the_base_or_by_another_is_named(tmp_path: Path) -> None:
+    lab = tmp_path / "lab"
+    write(lab / "mechanics" / "__init__.py", "from x.lab.mechanics.one import ONE\n")
+    write(lab / "mechanics" / "one" / "__init__.py", "from x.lab.mechanics.one import rules\n")
+    write(lab / "mechanics" / "two" / "__init__.py", "import x.lab.mechanics.one.rules\n")
+    write(lab / "judge.py", "from x.lab.mechanics import two\n")
+
+    assert mechanic_crossings(lab, "x.lab") == [
+        "mechanics/two/__init__.py -> x.lab.mechanics.one.rules",
+        "judge.py -> x.lab.mechanics.two",
+    ]
+
+
+def test_a_lab_with_no_mechanic_is_refused_rather_than_found_clean(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no mechanic"):
+        mechanic_folders(tmp_path)

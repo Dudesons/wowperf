@@ -60,9 +60,13 @@ jobs:
           wheel = sorted(glob.glob('dist/*.whl'))[-1]
           names = set(zipfile.ZipFile(wheel).namelist())
           assets = []
+          mechanics = sorted(pathlib.Path('src/wowperf/lab/mechanics').glob('*/pages'))
+          if not mechanics:
+              sys.exit('no mechanic has a pages folder')
           for render in (
               pathlib.Path('src/wowperf/adapters/render'),
               pathlib.Path('src/wowperf/lab/pages'),
+              *mechanics,
           ):
               found = [p for p in sorted(render.iterdir()) if p.is_file() and p.suffix != '.py']
               if not found:
