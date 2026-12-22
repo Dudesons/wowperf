@@ -376,6 +376,11 @@ ones.
 holds 464 shell ticks on a fight 30, most likely this one; the test's first live run settles it.
 If that fight holds no shell, the owner is asked before another report is chosen.
 
+*(Amended 2026-12-22: the first live run found no shell on that fight, a Heroic pull, and the
+egg entry now lists only the difficulties its ids were checked on (section 5). The canonical
+wipe checks that a Heroic pull is not read for eggs, and a third test reads the eggs of one
+Mythic pull of ours, `jMB8vZQWh7N6PyD1` fight 21.)*
+
 ## 9. Live run
 
 After the re-provision of 16 and 17 December, the frequency of every reachable state, night by

@@ -2152,7 +2152,7 @@ different report, or it counted by a different rule. Recorded rather than resolv
 
 Verified offline on 2026-12-22, on responses the raid atelier fetched for the nights of 14 to 17
 December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.md` section
-4.1). The raid lab's own request has not yet been sent live.
+4.1).
 
 - `events(dataType: Debuffs, hostilityType: Friendlies, filterExpression: "ability.id in (...)")`
   filters on the server: 85 pages fetched with a six-id filter held only those ids (12,817
@@ -2168,6 +2168,10 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
   "Optional. An expression in the site's query language that will be applied as a filter to the
   events." `PLAYER_DEBUFFS_QUERY` passes the filter as a variable declared `String!`, which a
   nullable `String` argument accepts.
+- The lab's own request was sent live on 2026-12-22: on the canonical wipe of
+  `cW38jmwdnZfbHVL4` (Heroic, before the egg entry stopped reading Heroic pulls) and on fight 21
+  of `jMB8vZQWh7N6PyD1` (Mythic), every event returned carried one of the five ids the filter
+  named.
 - Not measured: the cost of one filtered request. About one point a pull is an estimate.
 
 ## Ground markers

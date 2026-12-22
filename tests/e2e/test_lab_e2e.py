@@ -1,5 +1,5 @@
-# ABOUTME: End-to-end: the canonical wipe and kill provisioned into the lab, against the live API.
-# ABOUTME: Both spent 126.03 points cold on 2026-12-21; the pages are drawn offline. Marked e2e.
+# ABOUTME: End-to-end: the canonical wipe and kill and one Mythic pull of ours, provisioned live.
+# ABOUTME: All three spent 194.39 points cold on 2026-12-22; pages are drawn offline. Marked e2e.
 
 from collections import Counter
 from pathlib import Path
@@ -13,6 +13,7 @@ from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUE
 from wowperf.cli import build_client
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.egg_rules import load_egg_rules
+from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.falls import positions_of
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import fetch_pull, provision_report
@@ -22,6 +23,8 @@ from wowperf.lab.store import connect, load_report
 REPORT = "cW38jmwdnZfbHVL4"
 WIPE = 30  # the canonical wipe CLAUDE.md names
 KILL = 2  # the canonical kill CLAUDE.md names
+MYTHIC_REPORT = "jMB8vZQWh7N6PyD1"  # one of our own Mythic Ula'tek nights
+MYTHIC_PULL = 21  # a pull of it that reached Stage Two
 
 STATES = {"killed", "alive", "after_loss"}
 
@@ -126,6 +129,9 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
             str(state)
             for (state,) in con.execute("SELECT DISTINCT state_at_loss FROM add_lives").fetchall()
         }
+        difficulty = con.execute("SELECT difficulty FROM fights").fetchall()
+        debuff_rows = con.execute("SELECT count(*) FROM debuffs").fetchall()
+        egg_rows = con.execute("SELECT count(*) FROM eggs").fetchall()
     finally:
         con.close()
     page = write_night_page(tmp_path / "lab.duckdb", REPORT, None, tmp_path / "out")
@@ -198,6 +204,15 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     ((count, from_start, within, in_ms, misdated),) = lives
     assert count > 0 and from_start and within and in_ms and misdated == 0
     assert "killed" in states and states <= STATES
+    # The canonical wipe is a Heroic pull, which the egg entry does not list, so it is read
+    # as a boss with no egg entry (`docs/plans/2026-12-22-lab-eggs-design.md` section 8).
+    assert difficulty == [(4,)]
+    assert load_egg_rules().rule_for(3492, 5) is not None
+    assert load_egg_rules().rule_for(3492, 4) is None
+    assert debuff_rows == [(0,)]
+    assert egg_rows == [(0,)]
+    drawn = "Les œufs" in html
+    assert not drawn
 
 
 @pytest.mark.e2e
@@ -233,3 +248,63 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     html = page.path.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert "Le mur" in html
+
+
+@pytest.mark.e2e
+def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
+    store = RawStore(tmp_path / "raw")
+    outcome = provision_report(
+        build_client(), store, MYTHIC_REPORT, fight_ids=(MYTHIC_PULL,), reserve=0.0
+    )
+    assert outcome.pulls == (MYTHIC_PULL,)
+
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        summary = load_report(con, store, "ours", MYTHIC_REPORT)
+        fight = con.execute("SELECT encounter_id, difficulty FROM fights").fetchall()
+        debuff_abilities = {
+            int(ability)
+            for (ability,) in con.execute("SELECT DISTINCT ability_id FROM debuffs").fetchall()
+        }
+        carried = con.execute("SELECT count(*) FROM eggs WHERE carrier_id IS NOT NULL").fetchall()
+        # A carried egg has an application; its carrier's name is never read into the test.
+        unnamed = con.execute(
+            "SELECT count(*) FROM egg_detail WHERE applied_ms IS NOT NULL AND carrier IS NULL"
+        ).fetchall()
+        series = {
+            int(number)
+            for (number,) in con.execute(
+                "SELECT DISTINCT series FROM eggs WHERE carrier_id IS NOT NULL"
+            ).fetchall()
+        }
+        outcomes = {
+            str(value)
+            for (value,) in con.execute("SELECT DISTINCT outcome FROM eggs").fetchall()
+        }
+        causes = {
+            str(value)
+            for (value,) in con.execute(
+                "SELECT DISTINCT cause FROM eggs WHERE cause IS NOT NULL"
+            ).fetchall()
+        }
+    finally:
+        con.close()
+    page = write_night_page(tmp_path / "lab.duckdb", MYTHIC_REPORT, None, tmp_path / "out")
+    html = page.path.read_text(encoding="utf-8")
+
+    assert summary.loaded == (MYTHIC_PULL,)
+    assert fight == [(3492, 5)]
+    # Only the abilities the egg entry names come back: the filter works on the server.
+    egg_rule = load_egg_rules().rule_for(3492, 5)
+    assert egg_rule is not None
+    assert debuff_abilities <= {egg_rule.shell, egg_rule.hatch, *egg_rule.causes}
+    assert {egg_rule.shell, egg_rule.hatch} <= debuff_abilities
+    assert carried[0][0] > 0
+    assert unnamed == [(0,)]
+    # The pull went through both Stage One series.
+    assert {1, 2} <= series
+    assert outcomes <= {str(value) for value in EggOutcome}
+    assert causes <= {str(value) for value in EggCause}
+    # Read as booleans, so that a failure prints no page, and no name with it.
+    drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
+    assert drawn and planned
