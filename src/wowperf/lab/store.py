@@ -19,6 +19,7 @@ from wowperf.adapters.wcl.queries import (
     ENEMY_DEATHS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
+    PLAYER_DEBUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
@@ -279,6 +280,19 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("killing_ability_id", "BIGINT"),
         ("ability_id", "BIGINT"),
     ),
+    # The debuffs our players took of the abilities `data/lab/eggs.toml` names for the
+    # pull's boss: an egg's shell, its hatching, and what breaks one. Empty on a boss with
+    # no entry, and on another guild's kill, which asks for none.
+    "debuffs": (
+        *EVENT_KEY,
+        ("event_type", "VARCHAR"),
+        ("ability_id", "BIGINT"),
+        ("source_id", "INTEGER"),
+        ("source_instance", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("target_instance", "INTEGER"),
+        ("stack", "INTEGER"),
+    ),
     # Each add's life in its pull (`lab/adds.py`), in ms from the pull's start as `reach_ms`
     # is: first seen, dead (NULL where the log shows no death), its wave among the arrivals
     # of its type, and where it stood at the pull's loss, or its end on a kill or a reset.
@@ -291,6 +305,27 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("death_ms", "BIGINT"),
         ("wave", "INTEGER"),
         ("state_at_loss", "VARCHAR"),
+    ),
+    # Each egg of the pull's first Stage One (`lab/eggs.py`), in ms from the pull's start
+    # as `reach_ms` is: a carried egg from its shell's application, an egg on the ground
+    # from its hatching alone, with no carrier, pickup or cause. The pickup is in yards.
+    # `also_quarters` lists the quarters a pickup on the line also borders, empty when
+    # none does. `cause` and `cause_read` are NULL on an egg delivered, on the ground or
+    # carried past the loss.
+    "eggs": (
+        *PULL_KEY,
+        ("series", "INTEGER"),
+        ("carrier_id", "INTEGER"),
+        ("applied_ms", "BIGINT"),
+        ("pickup_ms", "BIGINT"),
+        ("pickup_x", "DOUBLE"),
+        ("pickup_y", "DOUBLE"),
+        ("quarter", "VARCHAR"),
+        ("also_quarters", "VARCHAR[]"),
+        ("end_ms", "BIGINT"),
+        ("outcome", "VARCHAR"),
+        ("cause", "VARCHAR"),
+        ("cause_read", "VARCHAR"),
     ),
     # Another guild's kill as the board named it (`lab/board.py`), with the facts of the
     # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
@@ -349,15 +384,18 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 """Raised whenever a table changes shape. A database of another version is refused,
-not migrated: the raw store keeps every response, so rebuilding it spends nothing.
+not migrated: the raw store keeps every response, so rebuilding it spends nothing, except
+for a pull of ours provisioned before a request it now makes existed, such as version 8's
+players' debuffs; `lab load` names such a pull incomplete, and the next `lab provision`
+fetches that answer alone.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
 enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
 draw named. Version 7 added each guild's oldest kill on the board and each partition's
-name."""
+name. Version 8 added our players' debuffs and each egg of Stage One."""
 
 
 class StoreError(Exception):
@@ -496,6 +534,18 @@ def _enemy_death_row(event: Row) -> Row:
     }
 
 
+def _debuff_row(event: Row) -> Row:
+    return {
+        "event_type": event.get("type"),
+        "ability_id": event.get("abilityGameID"),
+        "source_id": event.get("sourceID"),
+        "source_instance": event.get("sourceInstance") or 0,
+        "target_id": event.get("targetID"),
+        "target_instance": event.get("targetInstance") or 0,
+        "stack": event.get("stack"),
+    }
+
+
 def _actor_row(actor: Row) -> Row:
     return {
         "actor_id": actor.get("id"),
@@ -519,6 +569,7 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
     ("healing", HEALING_QUERY, _healing_row),
     ("damage_done", DAMAGE_DONE_QUERY, _damage_done_row),
     ("enemy_deaths", ENEMY_DEATHS_QUERY, _enemy_death_row),
+    ("debuffs", PLAYER_DEBUFFS_QUERY, _debuff_row),
 )
 
 

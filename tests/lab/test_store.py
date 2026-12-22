@@ -221,6 +221,45 @@ def test_a_database_of_schema_version_6_is_refused_and_says_how_to_rebuild_it(
     assert "wowperf lab references" in str(refused.value)
 
 
+def test_a_database_of_schema_version_7_is_refused_and_says_how_to_rebuild_it(
+    tmp_path: Path,
+) -> None:
+    """Version 7 kept no debuff and no egg. Rebuilt, not migrated: a pull of ours at a boss
+    with an egg entry provisioned before version 8 lacks its debuffs, so the rebuild names it
+    incomplete until `lab provision` fetches that answer (design
+    `2026-12-22-lab-eggs-design.md` section 4)."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 7")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="schema version 7") as refused:
+        connect(database)
+
+    assert "wowperf lab load" in str(refused.value)
+    assert database.exists()
+
+
+def test_the_egg_tables_hold_the_declared_types(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        types = dict(
+            con.execute(
+                "SELECT table_name || '.' || column_name, data_type "
+                "FROM information_schema.columns WHERE table_name IN ('debuffs', 'eggs')"
+            ).fetchall()
+        )
+    finally:
+        con.close()
+
+    assert SCHEMA_VERSION == 8
+    assert types["debuffs.event_type"] == "VARCHAR"
+    assert types["debuffs.ts"] == "BIGINT"
+    assert types["eggs.also_quarters"] == "VARCHAR[]"
+    assert types["eggs.pickup_x"] == "DOUBLE"
+    assert types["eggs.end_ms"] == "BIGINT"
+
+
 def test_the_refusal_names_the_draw_per_boss_and_difficulty_and_says_it_spends_quota(
     tmp_path: Path,
 ) -> None:
