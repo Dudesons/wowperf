@@ -627,7 +627,7 @@ def _pull_rows(
     catalogue: Catalogue,
     named: dict[tuple[str, int], KillFacts],
 ) -> dict[str, list[Row]]:
-    pull = fetch_pull(source, report_code, fight_id, PROFILES[side])
+    pull = fetch_pull(source, report_code, fight_id, PROFILES[side], eggs=catalogue.eggs)
     loaded = pull.loaded
     encounter = loaded.encounter
     key: Row = {"report_code": report_code, "fight_id": fight_id}

@@ -12,6 +12,7 @@ from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.egg_rules import load_egg_rules
 from wowperf.lab.falls import positions_of
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import fetch_pull, provision_report
@@ -132,7 +133,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
 
     plain = store.entries("ours", REPORT, WIPE, "DamageTaken") or []
     plain_rows = sum(len(e.payload["reportData"]["report"]["events"]["data"]) for e in plain)
-    pull = fetch_pull(ReplaySource(store, "ours"), REPORT, WIPE)
+    pull = fetch_pull(ReplaySource(store, "ours"), REPORT, WIPE, eggs=load_egg_rules())
     read_positions = Counter(
         (position.actor_id, position.ts, position.x, position.y)
         for position in positions_of(

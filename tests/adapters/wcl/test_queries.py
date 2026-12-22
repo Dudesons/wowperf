@@ -9,6 +9,7 @@ from wowperf.adapters.wcl.queries import (
     ENCOUNTER_ZONE_QUERY,
     FIGHTS_QUERY,
     KILL_BOARD_QUERY,
+    PLAYER_DEBUFFS_QUERY,
     PLAYER_DETAILS_QUERY,
     RATE_LIMIT_QUERY,
     ZONE_QUERY,
@@ -107,6 +108,18 @@ def test_the_positions_query_asks_for_friendly_hits_taken_with_the_resource_flag
     assert "dataType: DamageTaken" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "includeResources: true" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "hostilityType: Friendlies" in DAMAGE_TAKEN_POSITIONS_QUERY
+
+
+def test_the_player_debuffs_query_asks_for_our_debuffs_filtered_on_the_server() -> None:
+    # The raid lab's offline fixture answers by operation name, so a query that lost its
+    # filter or its side would still pass every provisioning test. Verified offline on
+    # 2026-12-22; see the wcl-api skill, "The players' debuffs, filtered by ability".
+    assert operation_name(PLAYER_DEBUFFS_QUERY) == "PlayerDebuffs"
+    assert "dataType: Debuffs" in PLAYER_DEBUFFS_QUERY
+    assert "hostilityType: Friendlies" in PLAYER_DEBUFFS_QUERY
+    assert "$filter: String!" in PLAYER_DEBUFFS_QUERY
+    assert "filterExpression: $filter" in PLAYER_DEBUFFS_QUERY
+    assert "limit: 10000" in PLAYER_DEBUFFS_QUERY
 
 
 def test_the_damage_done_query_asks_for_every_hit_we_deal_as_events() -> None:

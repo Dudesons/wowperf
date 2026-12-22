@@ -2148,6 +2148,28 @@ passed mechanic is known to have occurred, so a candidate can be confirmed rathe
 fights read 904 and 953, and every other fight reads 10 or fewer. Either that measurement was of a
 different report, or it counted by a different rule. Recorded rather than resolved.
 
+## The players' debuffs, filtered by ability
+
+Verified offline on 2026-12-22, on responses the raid atelier fetched for the nights of 14 to 17
+December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.md` section
+4.1). The raid lab's own request has not yet been sent live.
+
+- `events(dataType: Debuffs, hostilityType: Friendlies, filterExpression: "ability.id in (...)")`
+  filters on the server: 85 pages fetched with a six-id filter held only those ids (12,817
+  events), and 83 fetched with the hatching debuff's id alone held only that id (12,521 events),
+  where 19 unfiltered pages of the same stream held 49 distinct ids.
+- The events' types are `applydebuff`, `removedebuff`, `refreshdebuff` and `applydebuffstack`.
+  Every event carries `timestamp`, `type`, `sourceID`, `targetID`, `abilityGameID` and `fight`;
+  some carry `stack`, `sourceInstance`, `targetInstance`, `sourceMarker`, `targetMarker`, `pin`
+  or `absorb`.
+- On Ula'tek, the shell's 1,403 applications met 1,401 removals and no refresh.
+- `filterExpression` is declared `String`, nullable, in the introspected schema committed to
+  `math280h/go-wcl` (`schema/schema.graphql`, branch `main`, read 2026-12-22), described as
+  "Optional. An expression in the site's query language that will be applied as a filter to the
+  events." `PLAYER_DEBUFFS_QUERY` passes the filter as a variable declared `String!`, which a
+  nullable `String` argument accepts.
+- Not measured: the cost of one filtered request. About one point a pull is an estimate.
+
 ## Friendly-sourced damage is 90% self-damage, and the rest is one encounter
 
 Measured 2026-09-16 over the same 19 fights, **139,891 rows** of

@@ -184,6 +184,7 @@ class LabApi:
     `names` renames actors in the reports it names, by report code and actor id, in the fight
     list and in the actor list alike. `realms` gives the players of the reports it names that
     realm, in the fight list, the one list that carries a server.
+    `debuffs` is the players' debuff stream it answers, none when not given.
     """
 
     def __init__(
@@ -196,6 +197,7 @@ class LabApi:
         board: dict[int, list[dict[str, Any]]] | None = None,
         names: dict[str, dict[int, str]] | None = None,
         realms: dict[str, str] | None = None,
+        debuffs: list[dict[str, Any]] | None = None,
     ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
@@ -206,6 +208,7 @@ class LabApi:
         self.board = BOARD if board is None else board
         self.names = dict(names or {})
         self.realms = dict(realms or {})
+        self.debuffs = [] if debuffs is None else debuffs
 
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
@@ -244,6 +247,8 @@ class LabApi:
             return payload
         if name == "Casts":
             return raid_events(CAST_ROWS)
+        if name == "PlayerDebuffs":
+            return raid_events(self.debuffs)
         if name == "Deaths":
             return raid_events(self.deaths)
         if name == "Healing":
