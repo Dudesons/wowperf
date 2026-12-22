@@ -346,8 +346,8 @@ table of its own in the boss's file, and a folder under `src/wowperf/lab/mechani
 its rule, its requests, its database tables, its judgement of a pull and its sections of the two
 pages (`mechanics/base.py`). Only `mechanics/__init__.py` imports that folder, and a mechanic
 never imports another; the same boundary tests hold it. A mechanic whose tables or judgement change
-raises its own `version`, not the lab's schema's: the pages then say which pulls the earlier version
-read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
+raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
+version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
 ## Commands
 
