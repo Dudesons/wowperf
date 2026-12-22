@@ -1,4 +1,4 @@
-# ABOUTME: One pull's judgements: the core's findings, death kinds, defensives, adds and eggs.
+# ABOUTME: One pull's judgements: the core's findings, death kinds, defensives, adds, mechanics.
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
@@ -17,10 +17,8 @@ from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
-    DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
-    PLAYER_DEBUFFS_QUERY,
 )
 from wowperf.domain.analysis.death_kinds import DeathReading
 from wowperf.domain.analysis.encounter_service import analyse_encounter
@@ -40,9 +38,7 @@ from wowperf.lab.adds import add_lives
 from wowperf.lab.boss_rules import BossRules, load_boss_rules
 from wowperf.lab.database import Row
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
-from wowperf.lab.mechanics.eggs.judge import judge_eggs
-from wowperf.lab.mechanics.eggs.rules import EggRule
-from wowperf.lab.provision import PullStreams
+from wowperf.lab.pull import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
 
 
@@ -240,46 +236,6 @@ def add_life_rows(pull: PullStreams, cut_ms: int, key: Row) -> list[Row]:
     ]
 
 
-def egg_rows(pull: PullStreams, rule: EggRule | None, cut_ms: int, key: Row) -> list[Row]:
-    """Each egg of the pull's first Stage One, judged up to `cut_ms`, the
-    report-relative moment the pull is reached at, its times in ms from the pull's start.
-    No row on a boss whose file holds no `[eggs]`, or at a difficulty its `[eggs]` does
-    not list."""
-    if rule is None:
-        return []
-    encounter = pull.loaded.encounter
-    start = encounter.start_ms
-    eggs = judge_eggs(
-        rule,
-        pull.events[PLAYER_DEBUFFS_QUERY],
-        pull.events[DAMAGE_TAKEN_POSITIONS_QUERY],
-        pull.events[DEATHS_QUERY],
-        positions_of(pull.events[CASTS_QUERY], pull.events[DAMAGE_TAKEN_POSITIONS_QUERY]),
-        phase_windows(encounter.phases, encounter.phase_transitions, encounter.end_ms),
-        encounter.end_ms,
-        cut_ms,
-    )
-    return [
-        {
-            **key,
-            "series": egg.series,
-            "carrier_id": egg.carrier_id,
-            "applied_ms": None if egg.applied_ms is None else egg.applied_ms - start,
-            "pickup_ms": None if egg.pickup is None else egg.pickup.ms - start,
-            "pickup_x": None if egg.pickup is None else egg.pickup.x,
-            "pickup_y": None if egg.pickup is None else egg.pickup.y,
-            "quarter": None if egg.pickup is None else egg.pickup.quarter,
-            "also_quarters": [] if egg.pickup is None else list(egg.pickup.also),
-            "end_ms": egg.end_ms - start,
-            "outcome": egg.outcome.value,
-            "cause": None if egg.cause is None else egg.cause.value,
-            "cause_read": None if egg.cause_read is None else egg.cause_read.value,
-            "hatched_after_stage_one": egg.hatched_after_stage_one,
-        }
-        for egg in eggs
-    ]
-
-
 def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, list[Row]]:
     """The rows of every judgement the lab stores for one pull.
 
@@ -295,8 +251,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
 
-    The eggs are the lab's (`mechanics/eggs/`), on a boss whose file holds an `[eggs]` that
-    lists the pull's difficulty, each judged up to that same reach.
+    Each mechanic that reads the pull's boss (`mechanics/`) judges it up to that same reach.
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no
     findings and no defensive states: both read what it did not fetch (design
@@ -325,13 +280,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     )
     reach = reach_row(loaded.encounter, loss_ms, key)
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
-    eggs = egg_rows(
-        pull,
-        catalogue.bosses.eggs_at(loaded.encounter.encounter_id, loaded.encounter.difficulty),
-        cut_ms,
-        key,
-    )
-    return {
+    rows: dict[str, list[Row]] = {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, key),
         "death_defensives": (
@@ -342,10 +291,12 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],
         "add_lives": add_life_rows(pull, cut_ms, key),
-        "eggs": eggs,
-        "eggs_hatched_after_stage_one": [
-            {**key, "carrier_id": egg["carrier_id"], "applied_ms": egg["applied_ms"]}
-            for egg in eggs
-            if egg["hatched_after_stage_one"]
-        ],
     }
+    for mechanic, rule in catalogue.bosses.readings_for(
+        loaded.encounter.encounter_id, loaded.encounter.difficulty
+    ):
+        answers = pull.answers.get(mechanic.name)
+        if answers is None:
+            continue
+        rows.update(mechanic.rows(rule, pull, answers, cut_ms, key))
+    return rows

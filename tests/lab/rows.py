@@ -4,7 +4,7 @@
 from typing import Any
 
 from wowperf.lab.database import Connection
-from wowperf.lab.store import TABLES
+from wowperf.lab.store import declared_tables
 
 CODE = "abc123"
 ENCOUNTER = 3492
@@ -17,7 +17,7 @@ Row = dict[str, Any]
 
 def put(con: Connection, table: str, *rows: Row) -> None:
     """Insert each row with every column of the table named; a column left out is NULL."""
-    names = [name for name, _ in TABLES[table]]
+    names = [name for name, _ in declared_tables()[table]]
     for row in rows:
         unknown = sorted(set(row) - set(names))
         assert not unknown, f"{table} has no column {unknown}"

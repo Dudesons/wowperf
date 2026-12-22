@@ -25,6 +25,7 @@ from tests.lab.rows import (
     window,
 )
 from wowperf.lab.database import Connection
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.store import connect
 from wowperf.lab.views import VIEWS
 
@@ -43,7 +44,7 @@ def test_connecting_creates_every_view(con: Connection) -> None:
         "SELECT table_name FROM information_schema.tables WHERE table_type = 'VIEW'"
     ).fetchall()
 
-    assert {name for (name,) in views} == {"positions", *VIEWS}
+    assert {name for (name,) in views} == {"positions", *VIEWS, *EGGS.views}
 
 
 def test_a_lost_wipe_counts_its_deaths_up_to_the_loss_and_says_when_it_was_lost(

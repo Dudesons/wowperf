@@ -6,7 +6,10 @@ import tomllib
 import pytest
 
 from tests.lab.mechanics.eggs.shipped import ulatek_eggs
+from wowperf.adapters.wcl.queries import PLAYER_DEBUFFS_QUERY
+from wowperf.adapters.wcl.repository import event_variables
 from wowperf.lab.boss_data import BossDataError
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.rules import EggRule, Quarter, egg_filter, egg_rule
 
 WHERE = "boss.toml, [eggs]"
@@ -123,6 +126,18 @@ def test_the_filter_reads_the_ids_of_the_table_it_is_given() -> None:
     rule = read(edited(entry(), "shell = 1307612", "shell = 11"))
 
     assert egg_filter(rule) == "ability.id in (11, 1301268, 1307635, 1292403, 1297338)"
+
+
+def test_the_request_asks_over_the_pull_for_the_abilities_of_the_rule_it_is_given() -> None:
+    """The filter is part of the raw store's key: it must follow the rule, and nothing else."""
+    moved = ulatek_eggs().model_copy(update={"shell": 11})
+    fight = {"id": 30, "startTime": 400_000, "endTime": 700_000}
+
+    [request] = EGGS.requests(moved, "abc123", fight)
+
+    assert (request.name, request.query) == ("debuffs", PLAYER_DEBUFFS_QUERY)
+    assert request.variables == {**event_variables("abc123", fight), "filter": egg_filter(moved)}
+    assert request.variables["filter"] != egg_filter(ulatek_eggs())
 
 
 def test_a_window_may_be_a_decimal_and_reads_in_milliseconds() -> None:

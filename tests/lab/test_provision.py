@@ -9,7 +9,6 @@ import pytest
 
 from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi
-from tests.lab.mechanics.eggs.shipped import ulatek_eggs
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.queries import (
@@ -34,14 +33,11 @@ from wowperf.adapters.wcl.queries import (
     talents_query,
 )
 from wowperf.lab.boss_data import BossDataError
-from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, Reading, load_boss_rules
-from wowperf.lab.mechanics.eggs.mechanic import EGGS
-from wowperf.lab.mechanics.eggs.rules import egg_filter
+from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
 from wowperf.lab.provision import (
     OURS,
     PROFILES,
     REFERENCE,
-    debuff_request,
     fetch_pull,
     provision_report,
     report_actors,
@@ -465,56 +461,14 @@ EGG_FILTER = "ability.id in (1307612, 1301268, 1307635, 1292403, 1297338)"
 """The shipped table's filter, spelled out: the shell, the hatching, contact, the wave and
 the venom."""
 
-ULATEK_FIGHT: dict[str, Any] = {
-    "id": ULATEK, "encounterID": 3492, "difficulty": 5, "startTime": 400_000, "endTime": 700_000
-}
-
 SHELL: dict[str, Any] = {
     "timestamp": 410_000, "type": "applydebuff", "sourceID": 701, "targetID": 11,
     "abilityGameID": 1307612, "fight": ULATEK,
 }
 
 
-def test_the_debuff_request_filters_on_the_table_s_abilities_over_the_pull_s_window() -> None:
-    assert debuff_request(CODE, ULATEK_FIGHT, OURS, load_boss_rules()) == {
-        **ULATEK_WINDOW, "filter": EGG_FILTER
-    }
-
-
-def test_the_debuff_request_s_filter_is_the_table_s() -> None:
-    moved = ulatek_eggs().model_copy(update={"shell": 11})
-    rules = BossRules({}, {3492: (Reading(EGGS, moved),)})
-
-    request = debuff_request(CODE, ULATEK_FIGHT, OURS, rules)
-
-    assert request is not None
-    assert request["filter"] == egg_filter(moved)
-    assert request["filter"] != EGG_FILTER
-
-
-def test_no_debuff_is_asked_for_without_a_boss_file_or_for_another_guild() -> None:
-    rules = load_boss_rules()
-
-    assert debuff_request(CODE, {**ULATEK_FIGHT, "encounterID": 3421}, OURS, rules) is None
-    assert debuff_request(CODE, ULATEK_FIGHT, OURS, NO_BOSS_RULES) is None
-    assert debuff_request(CODE, ULATEK_FIGHT, REFERENCE, rules) is None
-
-
-def test_our_pull_at_a_difficulty_the_table_does_not_list_asks_for_no_debuff() -> None:
-    """The fixture's Ula'tek pull as it is, Heroic, on a boss whose eggs are Mythic."""
+def test_our_pull_asks_for_what_its_boss_s_mechanic_wants_once_and_keeps_the_answer() -> None:
     asked: list[tuple[str, dict[str, Any]]] = []
-    rules = load_boss_rules()
-
-    assert debuff_request(CODE, {**ULATEK_FIGHT, "difficulty": 4}, OURS, rules) is None
-    pull = fetch_pull(LabApi(debuffs=[SHELL]).source(asked), CODE, ULATEK, rules=rules)
-
-    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
-    assert pull.events[PLAYER_DEBUFFS_QUERY] == []
-
-
-def test_our_pull_at_a_boss_with_eggs_asks_for_its_debuffs_once_and_keeps_them() -> None:
-    asked: list[tuple[str, dict[str, Any]]] = []
-
     api = LabApi(debuffs=[SHELL], ulatek_difficulty=5)
 
     pull = fetch_pull(api.source(asked), CODE, ULATEK, rules=load_boss_rules())
@@ -522,10 +476,22 @@ def test_our_pull_at_a_boss_with_eggs_asks_for_its_debuffs_once_and_keeps_them()
     assert [variables for query, variables in asked if query == PLAYER_DEBUFFS_QUERY] == [
         {**ULATEK_WINDOW, "filter": EGG_FILTER}
     ]
-    assert pull.events[PLAYER_DEBUFFS_QUERY] == [SHELL]
+    assert pull.answers == {"eggs": {"debuffs": [SHELL]}}
 
 
-def test_a_pull_without_a_boss_file_and_a_kill_of_another_guild_hold_no_debuff() -> None:
+def test_our_pull_at_a_difficulty_the_table_does_not_list_asks_for_no_debuff() -> None:
+    """The fixture's Ula'tek pull as it is, Heroic, on a boss whose eggs are Mythic."""
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    pull = fetch_pull(
+        LabApi(debuffs=[SHELL]).source(asked), CODE, ULATEK, rules=load_boss_rules()
+    )
+
+    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
+    assert pull.answers == {}
+
+
+def test_a_pull_without_a_boss_file_and_a_kill_of_another_guild_ask_no_mechanic() -> None:
     asked: list[tuple[str, dict[str, Any]]] = []
     api = LabApi(debuffs=[SHELL], ulatek_difficulty=5)
 
@@ -533,8 +499,8 @@ def test_a_pull_without_a_boss_file_and_a_kill_of_another_guild_hold_no_debuff()
     other = fetch_pull(api.source(asked), CODE, ULATEK, REFERENCE, rules=load_boss_rules())
 
     assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
-    assert unnamed.events[PLAYER_DEBUFFS_QUERY] == []
-    assert other.events[PLAYER_DEBUFFS_QUERY] == []
+    assert unnamed.answers == {}
+    assert other.answers == {}
 
 
 def test_the_debuffs_are_stored_for_our_pull_and_not_for_another_guild_s(

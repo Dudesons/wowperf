@@ -14,16 +14,16 @@ import pytest
 from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
-from tests.lab.rows import fight, put, stored_egg
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
 from wowperf.lab.store import (
     SCHEMA_VERSION,
-    TABLES,
     SchemaOutdated,
     StoreError,
     connect,
+    declared_tables,
     load_into,
     load_report,
 )
@@ -66,9 +66,11 @@ def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -
         con.close()
 
     assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == {
-        *TABLES, "lab_schema"
+        *declared_tables(), "lab_schema"
     }
-    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {"positions", *VIEWS}
+    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {
+        "positions", *VIEWS, *EGGS.views
+    }
     assert ts_type == [("BIGINT",)]
 
 
@@ -90,7 +92,7 @@ def test_connecting_twice_keeps_the_schema_and_what_was_loaded(tmp_path: Path) -
     finally:
         con.close()
 
-    assert {name for (name,) in tables} == {*TABLES, "lab_schema"}
+    assert {name for (name,) in tables} == {*declared_tables(), "lab_schema"}
     assert fights == [(1,)]
 
 
@@ -245,26 +247,6 @@ def test_a_database_of_schema_version_7_is_refused_and_says_how_to_rebuild_it(
         "for its boss."
     ) in refusal
     assert database.exists()
-
-
-def test_the_egg_tables_hold_the_declared_types(tmp_path: Path) -> None:
-    con = connect(tmp_path / "lab.duckdb")
-    try:
-        types = dict(
-            con.execute(
-                "SELECT table_name || '.' || column_name, data_type "
-                "FROM information_schema.columns WHERE table_name IN ('debuffs', 'eggs')"
-            ).fetchall()
-        )
-    finally:
-        con.close()
-
-    assert SCHEMA_VERSION == 8
-    assert types["debuffs.event_type"] == "VARCHAR"
-    assert types["debuffs.ts"] == "BIGINT"
-    assert types["eggs.also_quarters"] == "VARCHAR[]"
-    assert types["eggs.pickup_x"] == "DOUBLE"
-    assert types["eggs.end_ms"] == "BIGINT"
 
 
 def test_the_refusal_names_the_draw_per_boss_and_difficulty_and_says_it_spends_quota(
@@ -980,28 +962,3 @@ def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(
     assert firsts_after == firsts
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
     assert names_after == names
-
-
-def test_a_database_without_the_late_hatch_table_gains_it_empty_on_opening(
-    tmp_path: Path,
-) -> None:
-    """A file of the current version made before the table existed opens as it is: the table
-    is added empty, and no egg reads as hatched after Stage One."""
-    path = tmp_path / "lab.duckdb"
-    con = connect(path)
-    try:
-        put(con, "fights", fight(1))
-        put(con, "eggs", stored_egg(1, 1, 11, 20_000, "hatched"))
-        con.execute("DROP TABLE eggs_hatched_after_stage_one")
-    finally:
-        con.close()
-
-    con = connect(path)
-    try:
-        rows = con.execute("SELECT end_ms, hatched_after_stage_one FROM egg_detail").fetchall()
-        version = con.execute("SELECT version FROM lab_schema").fetchall()
-    finally:
-        con.close()
-
-    assert rows == [(20_000, False)]
-    assert version == [(SCHEMA_VERSION,)]

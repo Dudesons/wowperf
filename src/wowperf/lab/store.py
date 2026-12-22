@@ -17,10 +17,10 @@ from wowperf.adapters.wcl.queries import (
     ENEMY_DEATHS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
-    PLAYER_DEBUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab import mechanics
 from wowperf.lab.board import KillFacts, first_kills, kill_facts, partition_names
 from wowperf.lab.database import (
     EVENT_KEY,
@@ -280,19 +280,6 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("killing_ability_id", "BIGINT"),
         ("ability_id", "BIGINT"),
     ),
-    # The debuffs our players took of the abilities the boss's `[eggs]` names: an egg's
-    # shell, its hatching, and what breaks one. Empty on a boss whose file holds no `[eggs]`,
-    # at a difficulty it does not list, and on another guild's kill, which asks for none.
-    "debuffs": (
-        *EVENT_KEY,
-        ("event_type", "VARCHAR"),
-        ("ability_id", "BIGINT"),
-        ("source_id", "INTEGER"),
-        ("source_instance", "INTEGER"),
-        ("target_id", "INTEGER"),
-        ("target_instance", "INTEGER"),
-        ("stack", "INTEGER"),
-    ),
     # Each add's life in its pull (`lab/adds.py`), in ms from the pull's start as `reach_ms`
     # is: first seen, dead (NULL where the log shows no death), its wave among the arrivals
     # of its type, and where it stood at the pull's loss, or its end on a kill or a reset.
@@ -305,35 +292,6 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("death_ms", "BIGINT"),
         ("wave", "INTEGER"),
         ("state_at_loss", "VARCHAR"),
-    ),
-    # Each egg of the pull's first Stage One (`lab/mechanics/eggs/judge.py`), in ms from
-    # the pull's start as `reach_ms` is: a carried egg from its shell's application, an egg
-    # on the ground from its hatching alone, with no carrier, pickup or cause. The pickup is
-    # in yards.
-    # `also_quarters` lists the quarters a pickup on the line also borders, empty when
-    # none does. `cause` and `cause_read` are NULL on an egg delivered, on the ground or
-    # carried past the loss.
-    "eggs": (
-        *PULL_KEY,
-        ("series", "INTEGER"),
-        ("carrier_id", "INTEGER"),
-        ("applied_ms", "BIGINT"),
-        ("pickup_ms", "BIGINT"),
-        ("pickup_x", "DOUBLE"),
-        ("pickup_y", "DOUBLE"),
-        ("quarter", "VARCHAR"),
-        ("also_quarters", "VARCHAR[]"),
-        ("end_ms", "BIGINT"),
-        ("outcome", "VARCHAR"),
-        ("cause", "VARCHAR"),
-        ("cause_read", "VARCHAR"),
-    ),
-    # The carried eggs of `eggs` whose hatch was read past Stage One's end, by carrier and
-    # application: the vipers are counted in Stage One, so the cross-check leaves these out.
-    "eggs_hatched_after_stage_one": (
-        *PULL_KEY,
-        ("carrier_id", "INTEGER"),
-        ("applied_ms", "BIGINT"),
     ),
     # Another guild's kill as the board named it (`lab/board.py`), with the facts of the
     # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
@@ -370,11 +328,26 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("name", "VARCHAR"),
     ),
 }
+"""The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
 BOARD_TABLES = ("guild_first_kills", "partitions")
 """The tables a load rebuilds whole from the stored draws, rather than pull by pull."""
 
-PULL_TABLES = tuple(table for table in TABLES if table not in ("abilities", *BOARD_TABLES))
+
+def declared_tables() -> dict[str, tuple[Column, ...]]:
+    """Every table of the lab: the base's, then each mechanic's."""
+    declared = dict(TABLES)
+    for mechanic in mechanics.MECHANICS:
+        declared.update(mechanic.tables)
+    return declared
+
+
+def pull_tables() -> tuple[str, ...]:
+    """The tables whose rows belong to one pull, and are deleted and replaced with it."""
+    return tuple(
+        table for table in declared_tables() if table not in ("abilities", *BOARD_TABLES)
+    )
+
 
 # Where a player stood, in hundredths of a yard: a cast places its caster on rows
 # whose resourceActor is 1, a hit places its victim on rows whose resourceActor
@@ -544,18 +517,6 @@ def _enemy_death_row(event: Row) -> Row:
     }
 
 
-def _debuff_row(event: Row) -> Row:
-    return {
-        "event_type": event.get("type"),
-        "ability_id": event.get("abilityGameID"),
-        "source_id": event.get("sourceID"),
-        "source_instance": event.get("sourceInstance") or 0,
-        "target_id": event.get("targetID"),
-        "target_instance": event.get("targetInstance") or 0,
-        "stack": event.get("stack"),
-    }
-
-
 def _actor_row(actor: Row) -> Row:
     return {
         "actor_id": actor.get("id"),
@@ -579,7 +540,6 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
     ("healing", HEALING_QUERY, _healing_row),
     ("damage_done", DAMAGE_DONE_QUERY, _damage_done_row),
     ("enemy_deaths", ENEMY_DEATHS_QUERY, _enemy_death_row),
-    ("debuffs", PLAYER_DEBUFFS_QUERY, _debuff_row),
 )
 
 
@@ -624,12 +584,14 @@ def connect(path: Path) -> Connection:
                 "offers nearer our item level is fetched. It is not deleted for you, because it "
                 "may hold tables of your own."
             )
-        create_tables(con, TABLES)
+        create_tables(con, declared_tables())
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
             con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
         create_views(con, VIEWS)
+        for mechanic in mechanics.MECHANICS:
+            create_views(con, mechanic.views)
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
@@ -810,6 +772,7 @@ def load_report(
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
+    declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
         if side == "others":
@@ -826,7 +789,7 @@ def load_report(
             ],
         )
         for fight_id in store.fight_ids(side, report_code):
-            for table in PULL_TABLES:
+            for table in pull_tables():
                 con.execute(
                     f"DELETE FROM {table} WHERE report_code = ? AND fight_id = ?",
                     [report_code, fight_id],
@@ -839,7 +802,7 @@ def load_report(
                 incomplete.append((fight_id, str(error)))
                 continue
             for table, table_rows in rows.items():
-                insert(con, table, TABLES[table], table_rows)
+                insert(con, table, declared[table], table_rows)
             loaded.append(fight_id)
         con.execute("COMMIT")
     except BaseException:
