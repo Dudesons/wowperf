@@ -224,10 +224,12 @@ def test_the_carriers_table_names_the_habit_a_tie_or_too_few_pickups() -> None:
 def test_the_method_states_the_egg_thresholds_the_code_applies() -> None:
     text = visible_text(eggs_html())
 
-    assert "plus de 35 secondes après la fin" in text
+    assert "plus de 35 secondes après la précédente." in text
     assert "dans les 1,5 secondes qui suivent" in text
     assert "à moins de 3 yards d'un bras du X" in text
     assert "à 0,12 seconde au plus" in text
+    assert "même après la fin de la phase 1 pour une coquille posée pendant" in text
+    assert "n'est un œuf au sol que dans la phase 1" in text
     assert "à partir de 4 ;" in text
 
 

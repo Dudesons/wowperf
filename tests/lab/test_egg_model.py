@@ -323,6 +323,14 @@ def test_the_cross_check_sets_the_hatches_read_beside_the_vipers_arrived() -> No
     assert (page.hatched, page.vipers) == (3, 2)
 
 
+def test_the_cross_check_counts_no_hatch_after_stage_one() -> None:
+    late = egg(30, 1, "Emberkin", "haut", EggOutcome.HATCHED, EggCause.WAVE,
+               applied_ms=13_000, hatched_after_stage_one=True)
+    page = build_night_eggs(EggRows(rule=RULE, eggs=(*NIGHT, late)), {22: 1, 30: 2}, 5)
+
+    assert page.hatched == night().hatched == 3
+
+
 def test_the_method_s_thresholds_come_from_the_entry() -> None:
     page = night()
 

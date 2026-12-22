@@ -162,10 +162,10 @@ def carry(applied: int, end: int, carrier: int = 11) -> Carry:
 
 @pytest.mark.parametrize(
     ("second", "series"),
-    [(154_999, 1), (155_000, 1), (155_001, 2)],
+    [(144_999, 1), (145_000, 1), (145_001, 2)],
     ids=["gap under 35 s", "gap of exactly 35 s", "gap over 35 s"],
 )
-def test_a_shell_more_than_the_gap_after_the_last_one_held_opens_a_series(
+def test_a_shell_more_than_the_gap_after_the_previous_application_opens_a_series(
     second: int, series: int
 ) -> None:
     assert series_of((carry(110_000, 120_000), carry(second, second + 5_000)), 35_000) == (
@@ -173,19 +173,24 @@ def test_a_shell_more_than_the_gap_after_the_last_one_held_opens_a_series(
     )
 
 
-def test_the_gap_runs_from_the_latest_end_of_any_shell_before() -> None:
-    """The second carry ends after the third, so the fourth's gap is read from the second's
-    end: 36 s after the third's end, but 34 s after the second's."""
-    counted = (
-        carry(110_000, 115_000), carry(112_000, 140_000, 12), carry(113_000, 138_000, 13),
-        carry(174_000, 180_000),
-    )
+def test_a_long_carry_held_across_the_gap_keeps_no_later_shell_in_its_series() -> None:
+    """One shell is held long past the next pickups: those, applied 38 s after the last
+    application, open the second series all the same."""
+    counted = (carry(110_000, 228_000), carry(112_000, 120_000, 12), carry(150_000, 160_000, 13))
 
-    assert series_of(counted, 35_000) == (1, 1, 1, 1)
+    assert series_of(counted, 35_000) == (1, 1, 2)
 
 
-def test_a_shell_applied_while_another_is_held_is_in_its_series() -> None:
-    assert series_of((carry(110_000, 200_000), carry(190_000, 195_000, 12)), 35_000) == (1, 1)
+def test_a_shell_held_by_another_does_not_bind_the_next_to_its_series() -> None:
+    assert series_of((carry(110_000, 200_000), carry(190_000, 195_000, 12)), 35_000) == (1, 2)
+
+
+def test_shells_each_within_the_gap_of_the_last_stay_one_series_however_long_it_runs() -> None:
+    counted = tuple(carry(at, at + 1_000, 11) for at in range(110_000, 158_000, 6_000))
+
+    assert len(counted) == 8
+    assert counted[-1].applied_ms - counted[0].applied_ms == 42_000
+    assert series_of(counted, 35_000) == (1,) * 8
 
 
 def test_a_third_series_opens_after_a_second_gap() -> None:
@@ -794,3 +799,48 @@ def test_a_ground_egg_hatching_while_a_shell_is_held_is_in_that_shell_s_series()
     ]
 
     assert ground_series(judged(events)) == [(2, 172_000)]
+
+
+# --- Carries that outlive Stage One: the hatch is matched past its end, never left there
+
+
+def test_a_carry_ending_after_stage_one_takes_the_hatch_at_its_end() -> None:
+    eggs = judged([*shell(11, 290_000, 310_000), *hatch(310_100, 12, 13)])
+
+    assert ends(eggs) == [(EggOutcome.HATCHED, 310_000)]
+    assert eggs[0].hatched_after_stage_one
+
+
+def test_a_carry_ending_after_stage_one_with_no_hatch_near_its_end_is_delivered() -> None:
+    eggs = judged([*shell(11, 290_000, 310_000), *hatch(310_121, 12, 13)])
+
+    assert ends(eggs) == [(EggOutcome.DELIVERED, 310_000)]
+    assert not eggs[0].hatched_after_stage_one
+
+
+@pytest.mark.parametrize("at", [300_000, 305_000], ids=["at stage one's close", "after it"])
+def test_a_hatch_after_stage_one_that_no_carry_takes_is_no_egg_on_the_ground(at: int) -> None:
+    eggs = judged([*shell(11, 290_000, 310_000), *hatch(at, 12, 13)])
+
+    assert ends(eggs) == [(EggOutcome.DELIVERED, 310_000)]
+
+
+def test_a_dead_carrier_s_hatch_is_read_past_stage_one_s_end() -> None:
+    """The carrier dies 0.1 s before Stage One closes, and the egg hatches 1.6 s after."""
+    eggs = judged([*shell(11, 280_000, 299_900), *hatch(301_500, 12, 13)],
+                  deaths=[death(11, 299_900)])
+
+    assert ends(eggs) == [(EggOutcome.HATCHED, 299_900)]
+    assert eggs[0].hatched_after_stage_one
+
+
+@pytest.mark.parametrize(
+    ("at", "after"), [(299_999, False), (300_000, True)],
+    ids=["just before stage one's close", "at it"],
+)
+def test_an_egg_says_whether_its_hatch_came_after_stage_one(at: int, after: bool) -> None:
+    eggs = judged([*shell(11, 290_000, 299_950), *hatch(at, 12, 13)])
+
+    assert [(egg.outcome, egg.hatched_after_stage_one) for egg in eggs] == [
+        (EggOutcome.HATCHED, after)
+    ]

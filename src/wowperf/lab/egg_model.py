@@ -40,6 +40,7 @@ class EggFacts(Frozen):
     end_ms: int
     outcome: EggOutcome
     cause: EggCause | None
+    hatched_after_stage_one: bool = False
 
 
 class ViperFacts(Frozen):
@@ -420,8 +421,11 @@ def build_night_eggs(
         plan_difficulty=rule.plan_difficulty,
         plan=_plan(rule, {fight_id: by_pull[fight_id] for fight_id in ordered}, series),
         carriers=_carriers(every, series, habit_of),
+        # The vipers are counted in Stage One, so a hatch read past its end is left out.
         hatched=sum(
-            1 for egg in every if egg.outcome in (EggOutcome.HATCHED, EggOutcome.GROUND)
+            1 for egg in every
+            if egg.outcome in (EggOutcome.HATCHED, EggOutcome.GROUND)
+            and not egg.hatched_after_stage_one
         ),
         vipers=sum(viper.arrived for viper in rows.vipers if viper.fight_id in attempts),
         habit_min=HABIT_MIN,

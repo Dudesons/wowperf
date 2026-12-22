@@ -150,6 +150,25 @@ def test_a_pull_s_eggs_are_read_in_the_order_applied_or_hatched_on_the_ground(
     ]
 
 
+def test_an_egg_hatched_after_stage_one_is_read_as_such_on_its_report_alone(
+    con: Connection,
+) -> None:
+    """The other report's egg has the same pull, carrier and application."""
+    put(
+        con, "eggs_hatched_after_stage_one",
+        {"report_code": CODE, "fight_id": 1, "carrier_id": 11, "applied_ms": 10_000},
+    )
+
+    rows = read_boss(con, BossChoice(ENCOUNTER, "Ula'tek", 5), load_egg_rules())
+
+    assert rows.eggs is not None
+    assert [
+        (egg.report_code, egg.fight_id, egg.carrier)
+        for egg in rows.eggs.eggs
+        if egg.hatched_after_stage_one
+    ] == [(CODE, 1, "Emberkin")]
+
+
 def test_the_eggs_of_another_boss_are_not_read(con: Connection) -> None:
     put(con, "fights", fight(6, encounter_id=3000))
     put(con, "players", player(6, 11, "Emberkin"))

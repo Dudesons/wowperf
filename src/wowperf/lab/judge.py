@@ -277,6 +277,7 @@ def egg_rows(pull: PullStreams, rule: EggRule | None, cut_ms: int, key: Row) -> 
             "outcome": egg.outcome.value,
             "cause": None if egg.cause is None else egg.cause.value,
             "cause_read": None if egg.cause_read is None else egg.cause_read.value,
+            "hatched_after_stage_one": egg.hatched_after_stage_one,
         }
         for egg in eggs
     ]
@@ -327,6 +328,12 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     )
     reach = reach_row(loaded.encounter, loss_ms, key)
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
+    eggs = egg_rows(
+        pull,
+        catalogue.eggs.rule_for(loaded.encounter.encounter_id, loaded.encounter.difficulty),
+        cut_ms,
+        key,
+    )
     return {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, key),
@@ -338,12 +345,10 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],
         "add_lives": add_life_rows(pull, cut_ms, key),
-        "eggs": egg_rows(
-            pull,
-            catalogue.eggs.rule_for(
-                loaded.encounter.encounter_id, loaded.encounter.difficulty
-            ),
-            cut_ms,
-            key,
-        ),
+        "eggs": eggs,
+        "eggs_hatched_after_stage_one": [
+            {**key, "carrier_id": egg["carrier_id"], "applied_ms": egg["applied_ms"]}
+            for egg in eggs
+            if egg["hatched_after_stage_one"]
+        ],
     }

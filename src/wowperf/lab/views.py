@@ -258,16 +258,20 @@ LEFT JOIN guild_first_kills g
  AND g.wcl_partition = k.wcl_partition AND g.size = f.size AND g.guild_id = k.guild_id
 WHERE f.side = 'others' AND f.kill AND i.item_level IS NOT NULL
 """,
-    # Each stored egg with its pull's side, boss and difficulty, and its carrier's name,
-    # NULL for an egg on the ground.
+    # Each stored egg with its pull's side, boss and difficulty, its carrier's name, NULL
+    # for an egg on the ground, and whether its hatch was read past Stage One's end.
     "egg_detail": """
 SELECT e.report_code, e.fight_id, f.side, f.encounter_id, f.difficulty, e.series,
        p.name AS carrier, e.applied_ms, e.pickup_ms, e.pickup_x, e.pickup_y, e.quarter,
-       e.also_quarters, e.end_ms, e.outcome, e.cause
+       e.also_quarters, e.end_ms, e.outcome, e.cause,
+       h.applied_ms IS NOT NULL AS hatched_after_stage_one
 FROM eggs e
 JOIN fights f ON f.report_code = e.report_code AND f.fight_id = e.fight_id
 LEFT JOIN players p
   ON p.report_code = e.report_code AND p.fight_id = e.fight_id AND p.actor_id = e.carrier_id
+LEFT JOIN eggs_hatched_after_stage_one h
+  ON h.report_code = e.report_code AND h.fight_id = e.fight_id
+ AND h.carrier_id = e.carrier_id AND h.applied_ms = e.applied_ms
 """,
     # The adds of each type that arrived in each pull's first Stage One, the window the eggs
     # are read in, by its loss: phase 1 opens it, an intermission never does, and the first

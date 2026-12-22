@@ -79,7 +79,8 @@ def read_eggs(
     eggs = records(
         con,
         "SELECT report_code, fight_id, series, carrier, applied_ms, pickup_ms, pickup_x, "
-        "pickup_y, quarter, also_quarters, end_ms, outcome, cause FROM egg_detail "
+        "pickup_y, quarter, also_quarters, end_ms, outcome, cause, hatched_after_stage_one "
+        "FROM egg_detail "
         f"WHERE {scope_sql} ORDER BY report_code, fight_id, coalesce(applied_ms, end_ms), "
         "carrier",
         scope,

@@ -238,6 +238,30 @@ def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
     assert [(row["pickup_ms"], row["quarter"]) for row in rows] == [(10_400, "haut")]
 
 
+def test_an_egg_hatched_after_stage_one_is_loaded_as_such(tmp_path: Path) -> None:
+    """Emberkin's egg, held past Stage One's end at 574 000 and hatched on its delivery."""
+    rows = stored(
+        tmp_path,
+        "SELECT carrier, end_ms, outcome, hatched_after_stage_one FROM egg_detail "
+        "WHERE fight_id = 30 ORDER BY end_ms",
+        mythic(
+            debuffs=[
+                debuff(SHELL, 12, 410_000),
+                debuff(SHELL, 12, 420_000, "removedebuff"),
+                debuff(SHELL, 11, 570_000),
+                debuff(SHELL, 11, 574_500, "removedebuff"),
+                debuff(HATCH, 11, 574_550),
+                debuff(HATCH, 12, 574_550),
+            ],
+        ),
+    )
+
+    assert rows == [
+        ("Stonewake", 20_000, "delivered", False),
+        ("Emberkin", 174_500, "hatched", True),
+    ]
+
+
 def test_the_judge_reads_no_egg_at_a_difficulty_the_entry_does_not_list() -> None:
     """The same debuffs, held by a pull that says it is Heroic: the judge itself leaves them,
     whatever the provisioner asked for."""

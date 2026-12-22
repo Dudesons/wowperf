@@ -38,7 +38,7 @@ cause_after_seconds = 0.06      # ...to this after it
 hit_before_seconds = 0.35       # a cause's hit from this before the end...
 hit_after_seconds = 0.25        # ...to this after it
 pickup_within_seconds = 1.5     # a pickup's position is the carrier's first within this
-series_gap_seconds = 35         # a shell this long after the last one held opens a series
+series_gap_seconds = 35         # a shell this long after the previous one opens a series
 
 [boss.room]
 centre = [-0.1, 1552.9]

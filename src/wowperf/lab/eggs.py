@@ -70,7 +70,8 @@ class Pickup(Frozen):
 
 class Egg(Frozen):
     """One carry, or one egg hatched on the ground, judged. A ground egg has no carrier, no
-    application and no pickup, and ends at its hatch."""
+    application and no pickup, and ends at its hatch. `hatched_after_stage_one` marks a carry
+    matched to a hatch read past Stage One's end."""
 
     series: int
     carrier_id: int | None
@@ -80,6 +81,7 @@ class Egg(Frozen):
     outcome: EggOutcome
     cause: EggCause | None
     cause_read: CauseRead | None
+    hatched_after_stage_one: bool = False
 
 
 def _at(event: Event) -> int:
@@ -137,17 +139,18 @@ def carries(
 
 def series_of(counted: Sequence[Carry], gap_ms: int) -> tuple[int, ...]:
     """Each carry's series, the carries in the order applied: the first opens series 1, and a
-    shell applied more than `gap_ms` after the last moment any shell was held opens the next."""
+    shell applied more than `gap_ms` after the previous carry's application opens the next.
+    How long any shell was held plays no part."""
     numbers: list[int] = []
-    held_until: int | None = None
+    previous_ms: int | None = None
     for carry in counted:
-        if held_until is None:
+        if previous_ms is None:
             numbers.append(1)
-        elif carry.applied_ms - held_until > gap_ms:
+        elif carry.applied_ms - previous_ms > gap_ms:
             numbers.append(numbers[-1] + 1)
         else:
             numbers.append(numbers[-1])
-        held_until = carry.end_ms if held_until is None else max(held_until, carry.end_ms)
+        previous_ms = carry.applied_ms
     return tuple(numbers)
 
 
@@ -193,13 +196,18 @@ def pickup_of(rule: EggRule, carry: Carry, positions: Sequence[Position]) -> Pic
     return Pickup(ms=found.ts, x=x, y=y, quarter=quarter, also=also)
 
 
-def hatches(rule: EggRule, debuffs: Iterable[Event], stage: PhaseWindow) -> tuple[int, ...]:
-    """Each hatch's moment, in order: the hatch's events but its removal, inside Stage One,
-    grouped while within the rule's window of the group's first; a group opens only at an
-    instant where at least `hatch_min_players` players take it."""
+def hatches(
+    rule: EggRule, debuffs: Iterable[Event], stage: PhaseWindow, until_ms: int = 0
+) -> tuple[int, ...]:
+    """Each hatch's moment, in order: the hatch's events but its removal, from Stage One's
+    start, inside it or no later than `until_ms`, grouped while within the rule's window of
+    the group's first; a group opens only at an instant where at least `hatch_min_players`
+    players take it."""
     takers: dict[int, set[int]] = {}
     for event in _of(debuffs, rule.hatch):
-        if event.get("type") != REMOVAL and stage.start_ms <= _at(event) < stage.end_ms:
+        if event.get("type") == REMOVAL or _at(event) < stage.start_ms:
+            continue
+        if _at(event) < stage.end_ms or _at(event) <= until_ms:
             takers.setdefault(_at(event), set()).add(int(event["targetID"]))
     groups: list[int] = []
     for instant in sorted(takers):
@@ -320,22 +328,30 @@ def judge_eggs(
     cut_ms: int,
 ) -> tuple[Egg, ...]:
     """Every carry of the pull's Stage One, in the order applied, then every egg that hatched
-    on the ground before the loss, in time order. `cut_ms` is the pull's loss, or its end on
-    a kill or a reset, report-relative as the events are; `end_ms` is the pull's end.
+    on the ground in Stage One before the loss, in time order. `cut_ms` is the pull's loss,
+    or its end on a kill or a reset, report-relative as the events are; `end_ms` is the
+    pull's end.
 
     Carries are matched in the order of their ends (design section 6.5): a free hatch within
     the matching window of the end; failing that, for a carrier dead near the end, a free hatch
     up to the dead carrier's window after it; failing that, for a carry with a cause's debuff
     in its window, a hatch another carry already took. A carry ending after the loss is judged
-    no further."""
+    no further.
+
+    A carry judged is matched against the hatches up to its end plus the widest of those
+    windows, even past Stage One's end. A hatch no carry takes is an egg on the ground only
+    inside Stage One."""
     stage = stage_one(windows)
     if stage is None:
         return ()
     counted = carries(rule, debuffs, stage, end_ms, cut_ms)
     numbers = series_of(counted, rule.series_gap_ms)
-    groups = hatches(rule, debuffs, stage)
+    last_end_ms = max((carry.end_ms for carry in counted if carry.end_ms <= cut_ms), default=0)
+    reach_ms = max(rule.hatch_match_ms, rule.dead_carrier_ms)
+    groups = hatches(rule, debuffs, stage, last_end_ms + reach_ms)
     taken = [False] * len(groups)
     judged: dict[int, tuple[EggOutcome, EggCause | None, CauseRead | None]] = {}
+    after_stage: set[int] = set()
     for index in sorted(range(len(counted)), key=lambda at: (counted[at].end_ms, at)):
         carry = counted[index]
         if carry.end_ms > cut_ms:
@@ -350,6 +366,8 @@ def judge_eggs(
         if found is not None:
             taken[found] = True
             outcome = EggOutcome.HATCHED
+            if groups[found] >= stage.end_ms:
+                after_stage.add(index)
         elif died is not None:
             outcome = EggOutcome.CARRIER_DIED
         else:
@@ -367,6 +385,7 @@ def judge_eggs(
             outcome=judged[index][0],
             cause=judged[index][1],
             cause_read=judged[index][2],
+            hatched_after_stage_one=index in after_stage,
         )
         for index, (carry, number) in enumerate(zip(counted, numbers, strict=True))
     ]
@@ -382,6 +401,6 @@ def judge_eggs(
             cause_read=None,
         )
         for moment, was_taken in zip(groups, taken, strict=True)
-        if not was_taken and moment <= cut_ms
+        if not was_taken and moment < stage.end_ms and moment <= cut_ms
     ]
     return tuple(eggs)

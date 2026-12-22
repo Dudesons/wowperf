@@ -327,6 +327,13 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("cause", "VARCHAR"),
         ("cause_read", "VARCHAR"),
     ),
+    # The carried eggs of `eggs` whose hatch was read past Stage One's end, by carrier and
+    # application: the vipers are counted in Stage One, so the cross-check leaves these out.
+    "eggs_hatched_after_stage_one": (
+        *PULL_KEY,
+        ("carrier_id", "INTEGER"),
+        ("applied_ms", "BIGINT"),
+    ),
     # Another guild's kill as the board named it (`lab/board.py`), with the facts of the
     # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
     # the draws the raw store keeps; a pull of ours never has one.
@@ -395,7 +402,8 @@ reason and the wipe-call rule each pull was read under. Version 4 added each pul
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
 enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
 draw named. Version 7 added each guild's oldest kill on the board and each partition's
-name. Version 8 added our players' debuffs and each egg of Stage One."""
+name. Version 8 added our players' debuffs, each egg of Stage One and which of them hatched
+after it."""
 
 
 class StoreError(Exception):

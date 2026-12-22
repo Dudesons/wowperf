@@ -168,6 +168,11 @@ run `lab load` again, as before; the owner moves the old file.
     hatch matched), after the loss, or, for a ground egg, ground;
   - cause of a lost egg, hatched or with its carrier dead: contact, wave, venom, carrier's
     death, unknown; and what it was read from: a debuff, the killing blow, or a hit.
+- **`eggs_hatched_after_stage_one`**, written beside `eggs`: report_code, fight_id, carrier and
+  application instant of each carried egg whose hatch was read past Stage One's end (§6.5).
+  *(Amended 2026-12-22, after the live run: the table came with the matching past Stage One's
+  end, so that the cross-check with the vipers can leave those hatches out. It changes no other
+  table, so `SCHEMA_VERSION` stays 8.)*
 
 ## 5. The eggs file and its calibration
 
@@ -181,8 +186,10 @@ One entry per boss, naming no one, with the date it was verified:
   carrier's death within 0.3 s; cause by debuff from 0.6 s before to 0.06 s after; cause by
   damage from 0.35 s before to 0.25 s after; a pickup's position within 1.5 s of the
   application;
-- **series:** a shell applied more than 35 s after the last moment any shell was held opens the
-  next series; only the Stage One window counts;
+- **series:** a shell applied more than 35 s after the previous one opens the next series; only
+  the Stage One window counts; *(Amended 2026-12-22, after the live run: the gap ran from the
+  last moment any shell was held. On 16 December, fights 5 and 23 each read one series of 16
+  carries, a long carry having bridged the gap between the two. The owner approved the change.)*
 - **the room:** the centre in yards, the angle of the X's arms, the tolerance band (3 yd), and a
   line saying how it was calibrated;
 - **the plan, for one difficulty:** `difficulty = 5`, and for each quarter its name (haut, bas,
@@ -238,8 +245,11 @@ them eggs rather than carries.
 
 ### 6.2 The series
 
-The first shell of Stage One opens series 1. A shell applied more than 35 s after the last
-moment any shell was held opens the next.
+The first shell of Stage One opens series 1. A shell applied more than 35 s after the previous
+one opens the next. How long any shell was held plays no part. *(Amended 2026-12-22, after the
+live run: the gap ran from the last moment any shell was held. On 16 December, fights 5 and 23
+each read one series of 16 carries, a long carry having bridged the gap between the two; on
+fight 23 one shell was held from 15.6 s to 134.4 s. The owner approved the change.)*
 
 Measured 2026-12-22 on the atelier's 86 distinct cached pages holding the shell: of the 89
 stretches from the moment no shell is held to the next application, 11 last under 15 s, one 20
@@ -263,6 +273,13 @@ Every Putrid Membrane event but a removal, in Stage One: grouped while within 0.
 group's first event, a group opening only where at least 2 players take it at one instant. The
 atelier also opened a group when 2 players or fewer were alive; before the loss, the fourth
 death, a raid of 20 never is, so that clause is left out.
+
+A carry judged before the loss is matched against the hatches up to its end plus the widest
+matching window (1.6 s), even past Stage One's end. Such a hatch is never a ground egg, and the
+cross-check with the vipers (§6.8), counted in Stage One, leaves it out. *(Amended 2026-12-22,
+after the live run: hatches were read in Stage One only. On 17 December, fight 7 holds a carry
+from 92.8 s to 184.5 s while Stage One ends at 174.0 s, and it was called delivered without the
+hatches after 174.0 s being read. The owner approved the change.)*
 
 Carries are matched in the order of their ends, as `hatch_truth.py` does:
 1. a hatch no carry has taken, within 0.12 s of the end;
