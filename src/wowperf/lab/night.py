@@ -7,6 +7,8 @@ from typing import Any, NamedTuple
 
 import duckdb
 
+from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
+from wowperf.lab.egg_rules import EggRule
 from wowperf.lab.night_model import (
     DeathFacts,
     KillerFacts,
@@ -64,6 +66,34 @@ def choose_boss(report_code: str, bosses: Sequence[BossPulls], boss: int | None)
         if candidate.encounter_id == boss:
             return candidate
     raise ValueError(f"Report {report_code} holds no boss {boss}; it holds: {listing}")
+
+
+def read_eggs(
+    con: Connection, rule: EggRule | None, scope_sql: str, scope: Sequence[object]
+) -> EggRows | None:
+    """The eggs and the vipers of the pulls `scope_sql` keeps, under the boss's entry; None
+    on a boss with no entry, whose page has no eggs section."""
+    if rule is None:
+        return None
+    eggs = records(
+        con,
+        "SELECT report_code, fight_id, series, carrier, applied_ms, pickup_ms, pickup_x, "
+        "pickup_y, quarter, also_quarters, end_ms, outcome, cause FROM egg_detail "
+        f"WHERE {scope_sql} ORDER BY report_code, fight_id, coalesce(applied_ms, end_ms), "
+        "carrier",
+        scope,
+    )
+    vipers = records(
+        con,
+        "SELECT report_code, fight_id, arrived FROM stage_one_arrivals "
+        f"WHERE {scope_sql} AND game_id = ? ORDER BY report_code, fight_id",
+        [*scope, rule.viper],
+    )
+    return EggRows(
+        rule=rule,
+        eggs=tuple(EggFacts(**row) for row in eggs),
+        vipers=tuple(ViperFacts(**row) for row in vipers),
+    )
 
 
 def read_night(con: Connection, report_code: str, boss: BossPulls) -> NightRows:

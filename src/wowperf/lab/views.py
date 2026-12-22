@@ -1,5 +1,5 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
-# ABOUTME: Deaths, killers, defensives, adds and damage cut at the loss; reach, phases, players.
+# ABOUTME: Deaths, killers, defensives, adds, damage and eggs at the loss; reach, phases, players.
 
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
@@ -257,5 +257,37 @@ LEFT JOIN guild_first_kills g
   ON g.encounter_id = k.encounter_id AND g.difficulty = k.difficulty
  AND g.wcl_partition = k.wcl_partition AND g.size = f.size AND g.guild_id = k.guild_id
 WHERE f.side = 'others' AND f.kill AND i.item_level IS NOT NULL
+""",
+    # Each stored egg with its pull's side, boss and difficulty, and its carrier's name,
+    # NULL for an egg on the ground.
+    "egg_detail": """
+SELECT e.report_code, e.fight_id, f.side, f.encounter_id, f.difficulty, e.series,
+       p.name AS carrier, e.applied_ms, e.pickup_ms, e.pickup_x, e.pickup_y, e.quarter,
+       e.also_quarters, e.end_ms, e.outcome, e.cause
+FROM eggs e
+JOIN fights f ON f.report_code = e.report_code AND f.fight_id = e.fight_id
+LEFT JOIN players p
+  ON p.report_code = e.report_code AND p.fight_id = e.fight_id AND p.actor_id = e.carrier_id
+""",
+    # The adds of each type that arrived in each pull's first Stage One, the window the eggs
+    # are read in, by its loss: phase 1 opens it, an intermission never does, and the first
+    # such window of the pull is the one read (`lab/eggs.py`, `stage_one`).
+    "stage_one_arrivals": """
+WITH first_stage AS (
+  SELECT report_code, fight_id, arg_min(start_ms, seq) AS start_ms,
+         arg_min(end_ms, seq) AS end_ms
+  FROM phase_windows
+  WHERE phase_id = 1 AND NOT is_intermission
+  GROUP BY report_code, fight_id
+)
+SELECT l.report_code, l.fight_id, f.side, f.encounter_id, f.difficulty, l.game_id,
+       count(*) AS arrived
+FROM add_lives l
+JOIN fights f ON f.report_code = l.report_code AND f.fight_id = l.fight_id
+JOIN first_stage s ON s.report_code = l.report_code AND s.fight_id = l.fight_id
+JOIN pull_reach r ON r.report_code = l.report_code AND r.fight_id = l.fight_id
+WHERE f.start_ms + l.arrival_ms >= s.start_ms AND f.start_ms + l.arrival_ms < s.end_ms
+  AND l.arrival_ms <= r.reach_ms
+GROUP BY l.report_code, l.fight_id, f.side, f.encounter_id, f.difficulty, l.game_id
 """,
 }
