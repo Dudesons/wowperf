@@ -2170,6 +2170,23 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
   nullable `String` argument accepts.
 - Not measured: the cost of one filtered request. About one point a pull is an estimate.
 
+## Ground markers
+
+Checked 2026-12-22. Warcraft Logs' own scripting documentation for World of Warcraft lists a
+`WorldMarkerPlacedEvent`, `type` `"worldmarkerplaced"`, with `icon`, `mapId`, `x` and `y` (read in
+a browser; the page refuses automated fetches). The game's own advanced combat log carries the
+same thing: `WORLD_MARKER_PLACED,<map>,<index 0-7>,<a>,<b>` and `WORLD_MARKER_REMOVED,<index>`,
+seen in the owner's raw log of the night behind report `znq6apbDhYkWRmJ9`, where `(-b, a)` is
+the marker's position in the frame of the API's `x` and `y`, within a yard of a replay-frame
+calibration.
+
+The GraphQL API did not return one. `events(dataType: All, filterExpression: "type in
+('worldmarkerplaced', 'worldmarkerremoved')")` over the whole of report `zNK6kt9XrGaMLpTc`,
+185.9 minutes from its first event to its last, returned no row and cost 18.36 points: a type
+filter is not cheap over a long raid report. Whether that night's log held any marker is not
+known, so this does not yet show that the API withholds them; a query over the window where the
+`znq6apbDhYkWRmJ9` log placed its markers would.
+
 ## Friendly-sourced damage is 90% self-damage, and the rest is one encounter
 
 Measured 2026-09-16 over the same 19 fights, **139,891 rows** of
