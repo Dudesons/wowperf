@@ -8,8 +8,8 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.lab.database import Connection, records
-from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
-from wowperf.lab.egg_rules import NO_EGGS, EggRule, EggRules, load_egg_rules
+from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows, ViperFacts
+from wowperf.lab.mechanics.eggs.rules import NO_EGGS, EggRule, EggRules, load_egg_rules
 from wowperf.lab.night_model import (
     DeathFacts,
     KillerFacts,

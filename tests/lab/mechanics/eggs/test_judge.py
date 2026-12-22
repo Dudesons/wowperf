@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from wowperf.lab.egg_rules import EggRule, Quarter
-from wowperf.lab.eggs import (
+from wowperf.lab.falls import Position
+from wowperf.lab.mechanics.eggs.judge import (
     Carry,
     CauseRead,
     Egg,
@@ -21,7 +21,7 @@ from wowperf.lab.eggs import (
     series_of,
     stage_one,
 )
-from wowperf.lab.falls import Position
+from wowperf.lab.mechanics.eggs.rules import EggRule, Quarter
 from wowperf.lab.reach import PhaseWindow
 
 SHELL, HATCH, CONTACT, WAVE, VENOM = 1307612, 1301268, 1307635, 1292403, 1297338

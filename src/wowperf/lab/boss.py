@@ -21,8 +21,8 @@ from wowperf.lab.boss_model import (
     build_boss_page,
 )
 from wowperf.lab.database import Connection, records
-from wowperf.lab.egg_rules import NO_EGGS, EggRules, load_egg_rules
 from wowperf.lab.level import read_level
+from wowperf.lab.mechanics.eggs.rules import NO_EGGS, EggRules, load_egg_rules
 from wowperf.lab.night import read_eggs
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.store import StoreError, connect

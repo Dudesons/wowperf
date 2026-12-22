@@ -14,8 +14,8 @@ from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.comparable import OurPoint
-from wowperf.lab.egg_rules import EggRulesError
 from wowperf.lab.level import read_choice
+from wowperf.lab.mechanics.eggs.rules import EggRulesError
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
@@ -218,7 +218,7 @@ def test_an_egg_entry_the_lab_cannot_apply_refuses_the_draw_before_any_request(
     point, ours = our_point_in(database, 3421, None)
     broken = tmp_path / "eggs.toml"
     broken.write_text('[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n', encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
     api = LabApi()
 
     with pytest.raises(EggRulesError, match="has no shell"):

@@ -275,7 +275,7 @@ LEFT JOIN eggs_hatched_after_stage_one h
 """,
     # The adds of each type that arrived in each pull's first Stage One, the window the eggs
     # are read in, by its loss: phase 1 opens it, an intermission never does, and the first
-    # such window of the pull is the one read (`lab/eggs.py`, `stage_one`).
+    # such window of the pull is the one read (`lab/mechanics/eggs/judge.py`, `stage_one`).
     "stage_one_arrivals": """
 WITH first_stage AS (
   SELECT report_code, fight_id, arg_min(start_ms, seq) AS start_ms,

@@ -19,9 +19,9 @@ from tests.lab.rows import (
 )
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.database import Connection
-from wowperf.lab.egg_model import EggFacts, ViperFacts
-from wowperf.lab.egg_rules import NO_EGGS, load_egg_rules
-from wowperf.lab.eggs import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.model import EggFacts, ViperFacts
+from wowperf.lab.mechanics.eggs.rules import NO_EGGS, load_egg_rules
 from wowperf.lab.night import OURS, BossPulls, read_eggs, read_night
 from wowperf.lab.store import connect
 

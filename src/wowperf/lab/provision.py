@@ -40,7 +40,7 @@ from wowperf.adapters.wcl.repository import (
     require_report,
 )
 from wowperf.domain.encounter import LoadedEncounter
-from wowperf.lab.egg_rules import EggRules, egg_filter, load_egg_rules
+from wowperf.lab.mechanics.eggs.rules import EggRules, egg_filter, load_egg_rules
 from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
 
 DEFAULT_RESERVE = 0.2

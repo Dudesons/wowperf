@@ -31,7 +31,7 @@ from wowperf.adapters.wcl.queries import (
     operation_name,
     talents_query,
 )
-from wowperf.lab.egg_rules import EggRules, EggRulesError, egg_filter, load_egg_rules
+from wowperf.lab.mechanics.eggs.rules import EggRules, EggRulesError, egg_filter, load_egg_rules
 from wowperf.lab.provision import (
     OURS,
     PROFILES,
@@ -556,7 +556,7 @@ def test_a_broken_egg_entry_refuses_our_night_before_anything_is_fetched(
 ) -> None:
     broken = tmp_path / "eggs.toml"
     broken.write_text("[[boss]]\nencounter_id = 3492\n", encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
     api = LabApi()
 
     with pytest.raises(EggRulesError, match="has no verified"):

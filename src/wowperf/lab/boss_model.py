@@ -12,7 +12,6 @@ from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
 from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
-from wowperf.lab.egg_model import BossEggs, EggRows, build_boss_eggs
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
@@ -26,6 +25,7 @@ from wowperf.lab.figures import (
     share,
     spread,
 )
+from wowperf.lab.mechanics.eggs.model import BossEggs, EggRows, build_boss_eggs
 from wowperf.lab.night_model import (
     KIND_ORDER,
     REPORT_URL,

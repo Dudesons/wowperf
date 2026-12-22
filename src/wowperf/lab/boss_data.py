@@ -1,5 +1,5 @@
 # ABOUTME: Reads one of the raid lab's boss data files: its [[boss]] entries, and shared checks.
-# ABOUTME: Shared by wipe_calls.py and egg_rules.py, which each judge their own fields.
+# ABOUTME: Shared by wipe_calls.py and mechanics/eggs/rules.py, which each judge their own fields.
 
 import math
 import tomllib

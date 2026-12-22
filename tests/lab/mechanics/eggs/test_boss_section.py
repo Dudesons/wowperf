@@ -4,15 +4,15 @@
 import re
 from pathlib import Path
 
+from tests.lab.mechanics.eggs.test_model import NIGHT, RULE, egg
+from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_boss_page import level_rows
-from tests.lab.test_egg_model import NIGHT, RULE, egg
-from tests.lab.test_eggs_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_model import BossRows, build_boss_page
-from wowperf.lab.egg_model import EggFacts, EggRows
-from wowperf.lab.eggs import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows
 from wowperf.lab.pages.render import render_boss_page
 
 NIGHTS = {22: "a16", 30: "b17"}

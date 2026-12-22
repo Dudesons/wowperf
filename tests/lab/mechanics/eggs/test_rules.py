@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from wowperf.lab.egg_rules import (
+from wowperf.lab.judge import load_catalogue
+from wowperf.lab.mechanics.eggs.rules import (
     EGGS_PATH,
     EggRules,
     EggRulesError,
@@ -13,7 +14,6 @@ from wowperf.lab.egg_rules import (
     egg_filter,
     load_egg_rules,
 )
-from wowperf.lab.judge import load_catalogue
 
 TOP = """[[boss]]
 encounter_id = 3492

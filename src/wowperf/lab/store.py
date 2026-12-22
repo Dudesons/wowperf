@@ -307,9 +307,10 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wave", "INTEGER"),
         ("state_at_loss", "VARCHAR"),
     ),
-    # Each egg of the pull's first Stage One (`lab/eggs.py`), in ms from the pull's start
-    # as `reach_ms` is: a carried egg from its shell's application, an egg on the ground
-    # from its hatching alone, with no carrier, pickup or cause. The pickup is in yards.
+    # Each egg of the pull's first Stage One (`lab/mechanics/eggs/judge.py`), in ms from
+    # the pull's start as `reach_ms` is: a carried egg from its shell's application, an egg
+    # on the ground from its hatching alone, with no carrier, pickup or cause. The pickup is
+    # in yards.
     # `also_quarters` lists the quarters a pickup on the line also borders, empty when
     # none does. `cause` and `cause_read` are NULL on an egg delivered, on the ground or
     # carried past the loss.

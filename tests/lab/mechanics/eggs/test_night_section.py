@@ -5,12 +5,12 @@ import re
 from pathlib import Path
 
 from tests.lab.fixture import CODE
+from tests.lab.mechanics.eggs.test_model import NIGHT, ONE_OF_EACH, RULE, egg
+from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.test_egg_model import NIGHT, ONE_OF_EACH, RULE, egg
-from tests.lab.test_eggs_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.test_night_model import pull_facts
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, visible_text
-from wowperf.lab.egg_model import EggFacts, EggRows, ViperFacts
+from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.night import write_night_page
 from wowperf.lab.night_model import NightRows, build_night_page
 from wowperf.lab.pages.render import PAGES_DIR, render_night_page

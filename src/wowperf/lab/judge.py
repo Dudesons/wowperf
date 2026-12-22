@@ -38,9 +38,9 @@ from wowperf.domain.season import (
 )
 from wowperf.lab.adds import add_lives
 from wowperf.lab.database import Row
-from wowperf.lab.egg_rules import EggRule, EggRules, load_egg_rules
-from wowperf.lab.eggs import judge_eggs
 from wowperf.lab.falls import LabReading, positions_of, read_lab_deaths
+from wowperf.lab.mechanics.eggs.judge import judge_eggs
+from wowperf.lab.mechanics.eggs.rules import EggRule, EggRules, load_egg_rules
 from wowperf.lab.provision import PullStreams
 from wowperf.lab.reach import phase_windows, reach_of
 from wowperf.lab.wipe_calls import WipeCalls, load_wipe_calls
@@ -243,7 +243,7 @@ def add_life_rows(pull: PullStreams, cut_ms: int, key: Row) -> list[Row]:
 
 
 def egg_rows(pull: PullStreams, rule: EggRule | None, cut_ms: int, key: Row) -> list[Row]:
-    """Each egg of the pull's first Stage One (`eggs.py`), judged up to `cut_ms`, the
+    """Each egg of the pull's first Stage One, judged up to `cut_ms`, the
     report-relative moment the pull is reached at, its times in ms from the pull's start.
     No row on a boss with no entry in `data/lab/eggs.toml`, or at a difficulty its entry
     does not list."""
@@ -297,7 +297,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     The add lives are the lab's (`adds.py`), each add's state read at that same reach.
 
-    The eggs are the lab's (`eggs.py`), on a boss with an entry in `data/lab/eggs.toml`
+    The eggs are the lab's (`mechanics/eggs/`), on a boss with an entry in `data/lab/eggs.toml`
     that lists the pull's difficulty, each judged up to that same reach.
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no

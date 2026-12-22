@@ -13,7 +13,6 @@ from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.events import DamageTakenEvent, Death, HealthSample
 from wowperf.domain.model import Player
-from wowperf.lab.egg_rules import load_egg_rules
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -32,6 +31,7 @@ from wowperf.lab.falls import (
     read_lab_deaths,
     room_of,
 )
+from wowperf.lab.mechanics.eggs.rules import load_egg_rules
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.raw_store import ReplaySource
 from wowperf.lab.store import connect, load_report

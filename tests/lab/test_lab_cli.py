@@ -792,7 +792,7 @@ def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
     provisioned(tmp_path / "raw")
     broken = tmp_path / "eggs.toml"
     broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
@@ -811,7 +811,7 @@ def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
     two_nights_lab(tmp_path)
     broken = tmp_path / "eggs.toml"
     broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
     target = CODE if command == "night" else "3492"
 
     result = runner.invoke(
@@ -847,7 +847,7 @@ def test_the_commands_that_spend_refuse_an_egg_entry_before_any_request(
     paths = wire_recording_every_request(monkeypatch)
     broken = tmp_path / "eggs.toml"
     broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    monkeypatch.setattr("wowperf.lab.mechanics.eggs.rules.EGGS_PATH", broken)
 
     result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
 

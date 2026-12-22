@@ -7,8 +7,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.egg_rules import EggRule
-from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.figures import (
     Spread,
     clock,
@@ -18,6 +16,8 @@ from wowperf.lab.figures import (
     share,
     spread,
 )
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.rules import EggRule
 
 HABIT_MIN = 4
 """The located pickups a carrier needs over the night before a quarter is called theirs

@@ -8,7 +8,6 @@ from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
-from wowperf.lab.egg_model import EggRows, NightEggs, build_night_eggs
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -18,6 +17,7 @@ from wowperf.lab.falls import (
     LossReason,
 )
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
+from wowperf.lab.mechanics.eggs.model import EggRows, NightEggs, build_night_eggs
 from wowperf.lab.wipe_calls import Suicide
 
 REPORT_URL = "https://www.warcraftlogs.com/reports/"

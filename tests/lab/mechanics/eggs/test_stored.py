@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
-from wowperf.lab.egg_rules import load_egg_rules
 from wowperf.lab.judge import egg_rows, judge_pull, load_catalogue
+from wowperf.lab.mechanics.eggs.rules import load_egg_rules
 from wowperf.lab.provision import fetch_pull
 from wowperf.lab.store import connect, load_into, load_report
 

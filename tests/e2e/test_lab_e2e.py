@@ -12,9 +12,9 @@ from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
 from wowperf.lab.boss import write_boss_page
-from wowperf.lab.egg_rules import load_egg_rules
-from wowperf.lab.eggs import EggCause, EggOutcome
 from wowperf.lab.falls import positions_of
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.rules import load_egg_rules
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource

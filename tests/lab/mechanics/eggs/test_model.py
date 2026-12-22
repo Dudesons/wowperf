@@ -7,7 +7,9 @@ from typing import Any
 
 import pytest
 
-from wowperf.lab.egg_model import (
+from wowperf.lab.figures import Spread
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.model import (
     CAUSE_ORDER,
     HABIT_MIN,
     ROOM_ARMS,
@@ -24,9 +26,7 @@ from wowperf.lab.egg_model import (
     is_carried,
     map_point,
 )
-from wowperf.lab.egg_rules import EggRule, Quarter, load_egg_rules
-from wowperf.lab.eggs import EggCause, EggOutcome
-from wowperf.lab.figures import Spread
+from wowperf.lab.mechanics.eggs.rules import EggRule, Quarter, load_egg_rules
 
 CODE = "abc123"
 OTHER = "def456"
