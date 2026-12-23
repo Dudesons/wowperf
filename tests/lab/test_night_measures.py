@@ -260,7 +260,7 @@ def test_the_header_and_the_table_read_one_loss_first_death_and_best_wipe(
         for response in document["responses"]:
             for found in response["payload"]["reportData"]["report"]["fights"]:
                 if found["id"] == 30:
-                    found["bossPercentage"] = 16.49
+                    found["bossPercentage"] = 21.3
 
     store = provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi(deaths=FOUR_DEATHS))
     rewrite(tmp_path / "raw" / "ours" / CODE / "Fights.json", with_its_boss_health)
@@ -272,7 +272,7 @@ def test_the_header_and_the_table_read_one_loss_first_death_and_best_wipe(
     assert header.lost_at is not None and header.first_death is not None
     assert (header.lost_at.median, reading(table, "pull.loss").now) == ("3:30", "3:30")
     assert (header.first_death.median, reading(table, "death.first").now) == ("2:40", "2:40")
-    assert (f"{header.best_wipe} %", reading(table, "pull.best").now) == ("16,5 %", "16,5 %")
+    assert (f"{header.best_wipe} %", reading(table, "pull.best").now) == ("21,3 %", "21,3 %")
 
 
 def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> None:

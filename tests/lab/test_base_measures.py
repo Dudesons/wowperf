@@ -167,8 +167,10 @@ def in_p2(night: str, reached: int, past: int) -> tuple[list[PullFacts], list[Ph
         (((20, 20), (4, 0), (4, 0)), True),
         # No pull of the nights compared reached it, so none of them got past it.
         (((4, 4), (0, 0), (0, 0)), True),
+        # The page's own night got past it, but not half the pulls of the two together.
+        (((0, 0), (20, 0), (4, 4)), True),
     ],
-    ids=["compared pass", "older passes", "compared never there"],
+    ids=["compared pass", "older passes", "compared never there", "latest alone passes"],
 )
 def test_getting_past_a_phase_is_counted_over_the_two_nights_compared(
     nights: tuple[tuple[int, int], ...], is_timed: bool

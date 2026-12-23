@@ -158,8 +158,8 @@ def test_a_followed_time_the_raid_now_passes_is_not_said_to_be_missing() -> None
     html = night_html(a_night(), build_opening(night, EARLIER[:1], None, before))
 
     assert rows_of(html, "suivi")[1:] == [
-        "La phase Au moins la moitié des pulls arrivés dans cette phase en sortent : le temps "
-        "tenu ne la mesure plus."
+        "La phase Sur ces deux soirées, au moins la moitié des pulls arrivés dans cette phase en "
+        "sortent : le temps tenu ne la mesure plus."
     ]
 
 
@@ -245,6 +245,7 @@ def test_the_method_states_the_rules_with_the_figures_the_code_applies() -> None
     text = visible_text(drawn()).replace("\u00a0", " ")
 
     assert "au moins 5 fois sur les deux soirées comparées ; les 6 plus fréquentes" in text
+    assert "pulls qui y arrivent en sortent, sur les deux soirées comparées : il ne" in text
     assert "les pulls des deux soirées qui en ont une valeur sont redistribués" in text
     assert "au hasard entre elles, 2 000 fois, chaque soirée en gardant autant." in text
     assert "Pas de verdict quand une des deux soirées n'a pas de valeur." in text.replace(
@@ -364,6 +365,7 @@ def test_on_a_first_night_the_method_speaks_of_one_night_and_no_verdict() -> Non
 
     assert "deux soirées" not in visible_text(html)
     assert "sur la soirée ;" in visible_text(html)
+    assert "pulls qui y arrivent en sortent : il ne" in visible_text(html)
     assert "<b>Verdict.</b>" not in html
     assert "<b>Verdict.</b>" in drawn()
 
