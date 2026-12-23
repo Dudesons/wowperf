@@ -8,6 +8,7 @@ import pytest
 
 from tests.lab.mechanics.eggs.shipped import every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, RULE
+from tests.lab.openings import night_html
 from tests.lab.rows import CODE, ENCOUNTER, fight, mechanic_pull, player, put, stored_egg
 from tests.lab.test_boss_page import level_rows
 from tests.lab.test_night_page import rich_rows
@@ -17,8 +18,7 @@ from wowperf.lab.database import Connection
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.model import EggRows
 from wowperf.lab.night import OURS
-from wowperf.lab.night_model import build_night_page
-from wowperf.lab.pages.render import render_boss_page, render_night_page
+from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.sections import MechanicFacts, read_mechanics
 from wowperf.lab.store import connect
 
@@ -81,9 +81,7 @@ def eggs(other_version: int, never: int) -> tuple[MechanicFacts, ...]:
 
 
 def night(mechanics: tuple[MechanicFacts, ...]) -> str:
-    return render_night_page(
-        build_night_page(rich_rows().model_copy(update={"mechanics": mechanics}))
-    )
+    return night_html(rich_rows().model_copy(update={"mechanics": mechanics}))
 
 
 def boss(mechanics: tuple[MechanicFacts, ...]) -> str:

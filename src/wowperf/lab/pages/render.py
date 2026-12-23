@@ -8,6 +8,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 from wowperf.lab import mechanics
 from wowperf.lab.boss_model import BossPage
 from wowperf.lab.night_model import NightPage
+from wowperf.lab.opening_model import Opening
 
 PAGES_DIR = Path(__file__).parent
 
@@ -37,9 +38,9 @@ def environment() -> Environment:
     return made
 
 
-def render_night_page(page: NightPage) -> str:
+def render_night_page(page: NightPage, opening: Opening) -> str:
     """One self-contained page: one inline script that only shows and places tooltips."""
-    return environment().get_template("night.html.j2").render(page=page)
+    return environment().get_template("night.html.j2").render(page=page, opening=opening)
 
 
 def render_boss_page(page: BossPage) -> str:

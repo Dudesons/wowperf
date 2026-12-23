@@ -8,14 +8,15 @@ from tests.lab.fixture import CODE
 from tests.lab.mechanics.eggs.shipped import every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, ONE_OF_EACH, RULE, egg
 from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
+from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import pull_facts
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, visible_text
 from wowperf.lab.mechanics.eggs.mechanic import EGGS as EGG_MECHANIC
 from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows, ViperFacts
 from wowperf.lab.night import write_night_page
-from wowperf.lab.night_model import NightRows, build_night_page
-from wowperf.lab.pages.render import PAGES_DIR, render_night_page
+from wowperf.lab.night_model import NightRows
+from wowperf.lab.pages.render import PAGES_DIR
 
 PULLS = {22: 1, 30: 2}
 """The model test's night, its pulls renumbered onto the rich night's first two."""
@@ -39,7 +40,7 @@ def eggs_rows(difficulty: int = 5, eggs: tuple[EggFacts, ...] = EGGS) -> NightRo
 
 
 def eggs_html(difficulty: int = 5) -> str:
-    return render_night_page(build_night_page(eggs_rows(difficulty)))
+    return night_html(eggs_rows(difficulty))
 
 
 def section(html: str) -> str:
@@ -57,11 +58,11 @@ def test_the_page_with_eggs_keeps_the_page_rules_and_speaks_french() -> None:
 def test_the_section_sits_after_the_defensives_and_before_the_method() -> None:
     ids = re.findall(r'<section class="band[^"]*" id="([^"]+)"', eggs_html())
 
-    assert ids == ["wipes", "defensifs", "oeufs", "methode"]
+    assert ids == ["ouverture", "wipes", "defensifs", "oeufs", "methode"]
 
 
 def test_a_night_without_an_entry_has_no_eggs_section_and_no_eggs_method() -> None:
-    html = render_night_page(build_night_page(rich_rows()))
+    html = night_html(rich_rows())
 
     assert 'id="oeufs"' not in html
     assert "<b>Œufs.</b>" not in html
@@ -69,7 +70,7 @@ def test_a_night_without_an_entry_has_no_eggs_section_and_no_eggs_method() -> No
 
 def test_a_night_whose_pulls_hold_no_egg_says_so() -> None:
     rows = rich_rows().model_copy(update={"mechanics": every_pull_read(EggRows(rule=RULE))})
-    html = section(render_night_page(build_night_page(rows)))
+    html = section(night_html(rows))
 
     assert (
         "Aucun œuf sur les pulls lus : aucune coquille posée dans leur première phase 1 avant "
@@ -222,7 +223,7 @@ def test_the_plan_is_compared_at_its_difficulty_and_said_not_to_be_elsewhere() -
 
 def test_the_carriers_table_names_the_habit_a_tie_or_too_few_pickups() -> None:
     tied = tuple(egg(1, 1, "Bríala", quarter) for quarter in ("haut", "haut", "bas", "bas"))
-    html = section(render_night_page(build_night_page(eggs_rows(eggs=(*EGGS, *tied)))))
+    html = section(night_html(eggs_rows(eggs=(*EGGS, *tied))))
 
     assert '<td data-l="Quart habituel">haut</td>' in html
     assert '<td data-l="Quart habituel">égalité</td>' in html
@@ -264,7 +265,7 @@ def test_an_egg_still_in_hand_at_the_loss_is_carried_but_in_no_outcome_column() 
 
 def test_each_cause_cell_renders_under_its_own_header_in_both_tables() -> None:
     eggs = tuple(egg.model_copy(update={"fight_id": 1}) for egg in ONE_OF_EACH)
-    html = section(render_night_page(build_night_page(eggs_rows(eggs=eggs))))
+    html = section(night_html(eggs_rows(eggs=eggs)))
     by_pull, _, carriers = html.split("</table>")[:3]
     cell = r'<td class="num" data-l="Perdus, ([^"]*)">(\d+)</td>'
     expected = [("contact", "1"), ("vague", "2"), ("venin", "3"), ("mort du porteur", "4"),
@@ -295,7 +296,7 @@ def test_the_section_numbers_each_pull_as_the_pull_table_does_not_by_its_fight_i
     rows = rows.model_copy(
         update={"pulls": (pull_facts(9, start_s=500, length_s=60), *rows.pulls)}
     )
-    html = section(render_night_page(build_night_page(rows)))
+    html = section(night_html(rows))
     table = html.split("</table>")[0]
 
     assert re.findall(r'<a href="#oeufs-p(\d+)">(\d+)</a>', table) == [
@@ -310,7 +311,7 @@ def test_a_night_with_no_viper_arrival_reads_zero_on_the_cross_check() -> None:
     rows = eggs_rows().model_copy(
         update={"mechanics": every_pull_read(EggRows(rule=RULE, eggs=EGGS))}
     )
-    html = section(render_night_page(build_night_page(rows)))
+    html = section(night_html(rows))
 
     assert "pour 0 vipères arrivées" in html
 

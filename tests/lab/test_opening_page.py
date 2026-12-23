@@ -1,0 +1,230 @@
+# ABOUTME: The night page's opening as drawn, with and without a note, on a first night and later.
+# ABOUTME: Each figure has its badge and its tooltip, and every verdict is said in words.
+
+import re
+
+from tests.lab.openings import measures, night_html, note, reading
+from tests.lab.page_rules import assert_self_contained
+from tests.lab.test_night_model import a_night, night_rows
+from tests.lab.test_night_page import BADGES, ENGLISH, tip_text, visible_text
+from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.measures import Better, NightMeasures, Verdict
+from wowperf.lab.night_model import KeyFigures
+from wowperf.lab.notes import Note, NoteStatus, WorkPoint
+from wowperf.lab.opening_model import build_opening
+
+NIGHT = measures(
+    reading("pull.best", "50,0 %", "40,0 %", "30,0 %", label="Vie du boss au meilleur wipe"),
+    reading("pull.loss", "2:00", "2:10", "2:20", label="Moment de la perte",
+            better=Better.HIGHER, badge=Badge.DERIVED, verdict=Verdict.UNCLEAR, chance=40),
+    reading("death.1.900", "4,0", "5,0", "1,0", label="Morts par Venom Bolt", kills="0,5",
+            badge=Badge.DERIVED, verdict=Verdict.BETTER, chance=0),
+    reading("death.1.901", "1,0", "1,0", "6,0", label="Morts par Ember Lash",
+            badge=Badge.DERIVED, verdict=Verdict.WORSE, chance=1),
+    reading("phase.2.time", None, None, "0:40", label="Temps tenu en P2",
+            better=Better.HIGHER, badge=Badge.DERIVED),
+    kills=12, is_record=True,
+)
+SPREAD = Spread(median="3:01", low="0:01", high="9:59", count=3)
+EARLIER = tuple(
+    KeyFigures(
+        pulls=pulls, kills=0, best_wipe="50,0", duration=SPREAD, first_death=None, lost_at=None
+    )
+    for pulls in (17, 23)
+)
+TONIGHT = note(
+    WorkPoint(title="Le contact", why="Il tue {death.1.901} fois.", measure="death.1.901"),
+    WorkPoint(title="Les vagues", why="Presque réglé.", measure="death.1.900"),
+    WorkPoint(title="Le placement", why="Le raid se resserre."),
+    status=NoteStatus.DRAFT, summary="Le boss est à {pull.best}, contre {pull.best:before}.",
+)
+BEFORE = note(
+    WorkPoint(title="Tenir plus longtemps", why="-", measure="pull.loss"),
+    WorkPoint(title="Les adds", why="-", measure="death.2.7"),
+    WorkPoint(title="Le centre", why="-"),
+)
+
+
+def drawn(
+    tonight: Note | None = TONIGHT, before: Note | None = BEFORE, night: NightMeasures = NIGHT
+) -> str:
+    return night_html(a_night(), build_opening(night, EARLIER, tonight, before))
+
+
+def first_night(tonight: Note | None = None) -> str:
+    first = measures(reading("pull.best", "30,0 %"), reading("pull.loss", "2:20", label="Perte"))
+    return night_html(a_night(), build_opening(first, (), tonight, None))
+
+
+def every_opening() -> list[str]:
+    return [drawn(), drawn(None, None), drawn(before=None), first_night(),
+            first_night(note(summary="On tient {pull.loss}."))]
+
+
+def rows_of(html: str, table: str) -> list[str]:
+    """The text of each row of one of the opening's tables, its header first."""
+    [found] = re.findall(rf'<div class="card scroll" id="{table}">(.*?)</table>', html, re.S)
+    return [
+        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row)).strip()
+        for row in re.findall(r"<tr.*?</tr>", found, re.S)
+    ]
+
+
+def headings(html: str) -> list[str]:
+    return re.findall(r"<h2>(.*?)</h2>", html[: html.index('id="wipes"')])
+
+
+def test_every_opening_keeps_the_page_s_rules_and_is_in_french() -> None:
+    for html in every_opening():
+        assert_self_contained(html)
+        assert ENGLISH.findall(visible_text(html)) == []
+        assert "moyenne" not in visible_text(html).lower()
+        targets = set(re.findall(r'data-tip="([^"]+)"', html))
+        tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
+        assert targets == set(tips) and len(tips) == len(set(tips))
+        assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+
+
+def test_the_sections_come_in_the_order_the_raid_leader_reads_them() -> None:
+    assert headings(drawn()) == [
+        "À travailler, dans l'ordre", "Ce qu'on travaillait", "Ce qui bouge"
+    ]
+    assert headings(drawn(None, None)) == ["Ce qui bouge"]
+    assert headings(first_night()) == ["Les mesures de la soirée"]
+
+
+def test_a_note_gives_the_page_its_headline_and_its_summary() -> None:
+    html = drawn()
+    header = html[: html.index("</header>")]
+
+    assert "<h1>La deuxième série tient</h1>" in header
+    assert "Ula'tek · Mythique" in visible_text(header).replace("&#39;", "'")
+    assert "Le boss est à  30,0 % , contre  40,0 % ." in visible_text(header)
+    assert "Pourquoi les pulls sont perdus" not in header
+
+
+def test_without_a_note_the_page_opens_on_the_boss_s_name() -> None:
+    header = drawn(None, None).split("</header>")[0]
+
+    assert "<h1>Ula&#39;tek</h1>" in header
+    assert "Pourquoi les pulls sont perdus" in header
+
+
+def test_a_draft_is_marked_at_the_top_and_a_validated_note_is_not() -> None:
+    validated = TONIGHT.model_copy(update={"status": NoteStatus.VALIDATED})
+
+    assert "Proposition, à valider" in drawn().split("</header>")[0]
+    assert "Proposition" not in drawn(validated)
+    assert "Proposition" not in drawn(None)
+
+
+def test_each_point_to_work_on_shows_its_measure_tonight_and_the_kills() -> None:
+    [work] = re.findall(r'<ol class="work">(.*?)</ol>', drawn(), re.S)
+    points = [
+        re.sub(r"\s+", " ", visible_text(point)).strip()
+        for point in re.findall(r'<li class="card">(.*?)</li>', work, re.S)
+    ]
+
+    assert points == [
+        "Le contact Il tue 6,0 fois. Morts par Ember Lash dérivé 6,0 cette soirée",
+        "Les vagues Presque réglé. Morts par Venom Bolt dérivé 1,0 cette soirée, "
+        "0,5 sur les kills proches",
+        "Le placement exploratoire Le raid se resserre. "
+        "Aucune mesure ne suit ce point : rien ne dira s'il a bougé.",
+    ]
+
+
+def test_last_night_s_points_show_then_now_and_the_verdict() -> None:
+    assert rows_of(drawn(), "suivi")[1:] == [
+        "Tenir plus longtemps Moment de la perte dérivé 2:10 2:20 pas net",
+        "Les adds Les pulls de ces deux soirées ne donnent plus cette mesure.",
+        "Le centre Aucune mesure ne suivait ce point.",
+    ]
+
+
+def test_the_measures_are_listed_under_their_verdict_with_the_nights_and_the_kills() -> None:
+    header, *rows = rows_of(drawn(), "mesures")
+
+    assert re.findall(r"\d\d/\d\d|Kills proches \(\d+\)|Verdict", header) == [
+        *(night.label for night in NIGHT.nights), "Kills proches (12)", "Verdict"
+    ]
+    assert rows == [
+        "Ce qui marche maintenant",
+        "Morts par Venom Bolt dérivé 4,0 5,0 1,0 0,5 mieux",
+        "Ce qui recule",
+        "Morts par Ember Lash dérivé 1,0 1,0 6,0 — moins bien",
+        "Pas net",
+        "Moment de la perte dérivé 2:00 2:10 2:20 — pas net",
+        "Sans verdict",
+        "Temps tenu en P2 dérivé — — 0:40 — —",
+    ]
+
+
+def test_without_kills_near_ours_no_column_names_them() -> None:
+    html = drawn(None, None, NIGHT.model_copy(update={"kills": 0}))
+
+    assert "Kills proches" not in "".join(rows_of(html, "mesures"))
+
+
+def test_a_first_night_has_its_measures_and_no_verdict_and_says_why() -> None:
+    html = first_night()
+
+    assert rows_of(html, "mesures")[1:] == ["Perte mesuré 2:20"]
+    assert "il n'y a rien à quoi la comparer, donc aucun verdict" in visible_text(html)
+    assert "Verdict" not in "".join(rows_of(html, "mesures"))
+
+
+def test_the_header_shows_the_nights_before_nearest_first_under_each_figure() -> None:
+    header = drawn().split("</header>")[0]
+    figures = [
+        re.sub(r"\s+", " ", visible_text(figure))
+        for figure in re.findall(r'<div class="fig1">(.*?)</div>', header, re.S)
+    ]
+    older, previous, _ = (night.label for night in NIGHT.nights)
+
+    assert len(figures) == 6
+    for figure, values in zip(
+        figures,
+        [("23", "17"), ("0", "0"), ("50,0 %", "50,0 %"), ("3:01", "3:01"), ("—", "—"), ("—", "—")],
+        strict=True,
+    ):
+        assert f"{previous} : {values[0]} {older} : {values[1]}" in figure
+    assert "nouveau record" in figures[2]
+
+
+def test_a_night_that_beats_none_before_it_claims_no_record() -> None:
+    assert "nouveau record" not in drawn(night=NIGHT.model_copy(update={"is_record": False}))
+    assert "nouveau record" not in first_night()
+
+
+def test_a_night_with_nothing_to_measure_still_opens() -> None:
+    empty = measures(reading("pull.best", None))
+
+    html = night_html(night_rows(), build_opening(empty, (), None, None))
+
+    assert_self_contained(html)
+    assert rows_of(html, "mesures")[1:] == []
+
+
+def test_a_measure_s_tooltip_states_its_direction_its_nights_and_the_chance() -> None:
+    html = drawn()
+    waves, loss = tip_text(html, "tip-m-death-1-900"), tip_text(html, "tip-m-pull-loss")
+    older, previous, latest = (night.label for night in NIGHT.nights)
+
+    assert "mieux quand ça baisse" in waves and "mieux quand ça monte" in loss
+    assert f"{older} : 4,0" in waves and f"{previous} : 5,0" in waves and f"{latest} : 1,0" in waves
+    assert "12 kills proches : 0,5" in waves and "kills proches" not in loss
+    assert "Aucun tirage au hasard ne fait un écart aussi grand" in waves
+    assert "Un écart aussi grand sort dans 40 % des tirages au hasard" in loss
+    assert f"{older} : pas de valeur" in tip_text(html, "tip-m-phase-2-time")
+    assert "tirage" not in tip_text(html, "tip-m-phase-2-time")
+
+
+def test_the_method_states_the_rules_with_the_figures_the_code_applies() -> None:
+    text = visible_text(drawn()).replace("\u00a0", " ")
+
+    assert "au moins 5 fois sur les deux soirées comparées ; les 6 plus fréquentes" in text
+    assert "redistribués au hasard entre elles, 2 000 fois" in text
+    assert "ne sort que dans 10 % de ces tirages au plus" in text
+    assert "les pulls d'une soirée se valent" in text
+    assert "environ une mesure sur dix peut sortir par chance seule" in text

@@ -5,6 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
@@ -12,7 +13,6 @@ from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import KillerFacts, NightRows, build_night_page
-from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -83,7 +83,7 @@ def falls_rows() -> NightRows:
 
 
 def falls_html() -> str:
-    return render_night_page(build_night_page(falls_rows()))
+    return night_html(falls_rows())
 
 
 def tip_text(html: str, tip_id: str) -> str:
@@ -93,11 +93,11 @@ def tip_text(html: str, tip_id: str) -> str:
 
 
 def page_html() -> str:
-    return render_night_page(build_night_page(rich_rows()))
+    return night_html(rich_rows())
 
 
 def empty_html() -> str:
-    return render_night_page(build_night_page(night_rows()))
+    return night_html(night_rows())
 
 
 def single_guild_html() -> str:
@@ -115,7 +115,7 @@ def single_guild_html() -> str:
                 state(2, 11, 20_000, "Ice Block", "ready"),
             )
             (boss,) = bosses_in(con, CODE)
-            return render_night_page(build_night_page(read_night(con, CODE, boss)))
+            return night_html(read_night(con, CODE, boss))
         finally:
             con.close()
 
@@ -157,7 +157,9 @@ def test_the_richer_night_reaches_every_branch_the_french_check_reads() -> None:
 def test_every_figure_carries_a_badge() -> None:
     html = page_html()
     figures = re.findall(r'<div class="fig1">(.*?)</div>', html, flags=re.S)
-    headers = re.findall(r'<th class="num">(.*?)</th>', html, flags=re.S)
+    # The opening's tables badge each row, not a column: `test_opening_page.py` holds them.
+    under = html[html.index('id="wipes"'):]
+    headers = re.findall(r'<th class="num">(.*?)</th>', under, flags=re.S)
     charts = re.findall(r'<div class="card chart"[^>]*>\s*<h3>(.*?)</h3>', html, flags=re.S)
 
     assert len(figures) == 6
@@ -312,7 +314,7 @@ def test_the_method_states_the_fall_and_the_call_with_the_lines_the_code_applies
 
 def test_the_method_reads_the_lead_from_the_boss_s_entry() -> None:
     rows = falls_rows().model_copy(update={"lead_ms": 12_500})
-    text = visible_text(render_night_page(build_night_page(rows)))
+    text = visible_text(night_html(rows))
 
     assert "de 12,5 secondes au plus" in text
     assert "de 15 secondes au plus" not in text
@@ -336,5 +338,5 @@ def test_a_boss_without_an_entry_has_no_fall_and_no_call_on_its_page() -> None:
 def test_the_closing_note_sends_the_reader_to_the_boss_page_for_earlier_nights() -> None:
     text = visible_text(page_html())
 
-    assert "La comparaison aux soirées précédentes est sur la page du boss" in text
+    assert "Toutes nos soirées côte à côte" in text and "sont sur la page du boss" in text
     assert "wowperf lab boss" in text
