@@ -51,6 +51,16 @@ MIN_WAIT_SECONDS = 1.0
 MAX_WAITS = 2
 """Waits per request before a 429 is raised: a back-off, then the reset at most."""
 
+TIMEOUT_RETRIES = 2
+"""How many times a request that timed out is asked again, unless the client is told otherwise.
+
+Whether Warcraft Logs charges a request that timed out is not known, so each retry
+may pay for the request once more, and the number stays small.
+"""
+
+TIMEOUT_PAUSE_SECONDS = 30.0
+"""The pause before the first retry of a request that timed out; each one after it doubles."""
+
 
 def _retry_after(response: httpx.Response) -> float | None:
     """The response's own `Retry-After`, in seconds from now, or None if absent or unreadable.
@@ -91,10 +101,15 @@ class WclClient:
         sleep: Callable[[float], None] | None = None,
         clock: Callable[[], float] | None = None,
         on_wait: Callable[[str], None] | None = None,
+        timeout_retries: int = TIMEOUT_RETRIES,
+        timeout_pause: float = TIMEOUT_PAUSE_SECONDS,
     ) -> None:
         """`sleep`, `clock` and `on_wait` default to really waiting, a monotonic
         clock, and saying nothing: the adapter never prints, so the command that
-        builds it passes `on_wait` to tell its reader why it paused."""
+        builds it passes `on_wait` to tell its reader why it paused.
+
+        `timeout_retries` is how many times a request that timed out is asked again,
+        none at 0, and `timeout_pause` the seconds before the first of them."""
         self._tokens = tokens
         self._http = http
         self._endpoint = endpoint
@@ -103,6 +118,8 @@ class WclClient:
         self._sleep = sleep if sleep is not None else time.sleep
         self._clock = clock if clock is not None else time.monotonic
         self._on_wait = on_wait
+        self._timeout_retries = timeout_retries
+        self._timeout_pause = timeout_pause
         # The last usable quota reading and when it was taken, for a 429 to
         # count the reset from. Kept apart from `_reading`, which every
         # response overwrites, because a response carrying no reading says
@@ -161,15 +178,43 @@ class WclClient:
                 why = "the hourly point budget is spent until the next reset"
         return min(max(seconds, MIN_WAIT_SECONDS), CYCLE_SECONDS + RESET_MARGIN_SECONDS), why
 
+    def _pause(self, seconds: float, line: str) -> None:
+        """Tell the reader why the command is about to pause, then pause."""
+        if self._on_wait is not None:
+            self._on_wait(line)
+        self._sleep(seconds)
+
     def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Send one query and return its data, waiting out a 429 and asking again on a timeout.
+
+        The two are counted apart. After the last retry the timeout itself is raised,
+        so a caller catching `httpx.HTTPError` still sees it.
+        """
         instrumented = with_rate_limit(query)
         waited = 0
+        timed_out = 0
         while True:
-            response = self._http.post(
-                self._endpoint,
-                json={"query": instrumented, "variables": variables or {}},
-                headers={"Authorization": f"Bearer {self._tokens.token()}"},
-            )
+            # Outside the `try`: a token request that times out is not this query,
+            # and the message below would name one that was never sent.
+            token = self._tokens.token()
+            try:
+                response = self._http.post(
+                    self._endpoint,
+                    json={"query": instrumented, "variables": variables or {}},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+            except httpx.TimeoutException:
+                if timed_out >= self._timeout_retries:
+                    raise
+                seconds = self._timeout_pause * 2**timed_out
+                timed_out += 1
+                self._pause(
+                    seconds,
+                    f"Warcraft Logs timed out on {_operation_name(query)}; waiting "
+                    f"{_spoken(seconds)} before asking again "
+                    f"(retry {timed_out} of {self._timeout_retries}).",
+                )
+                continue
             if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
                 break
             if waited >= MAX_WAITS:
@@ -179,12 +224,11 @@ class WclClient:
                     "cached."
                 )
             seconds, why = self._wait_for(response, waited)
-            if self._on_wait is not None:
-                self._on_wait(
-                    f"Warcraft Logs refused {_operation_name(query)} with 429 Too Many "
-                    f"Requests ({why}); waiting {_spoken(seconds)} before retrying."
-                )
-            self._sleep(seconds)
+            self._pause(
+                seconds,
+                f"Warcraft Logs refused {_operation_name(query)} with 429 Too Many "
+                f"Requests ({why}); waiting {_spoken(seconds)} before retrying.",
+            )
             waited += 1
         response.raise_for_status()
 

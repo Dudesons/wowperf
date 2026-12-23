@@ -1,6 +1,8 @@
 # ABOUTME: Behaviour tests for the GraphQL transport: auth header, error surfacing, quota reads.
 # ABOUTME: Routes on request path so the real TokenProvider participates rather than a stub.
 
+from collections.abc import Sequence
+
 import httpx
 import pytest
 
@@ -11,9 +13,12 @@ from wowperf.adapters.wcl.client import (
     MAX_WAITS,
     MIN_WAIT_SECONDS,
     RESET_MARGIN_SECONDS,
+    TIMEOUT_PAUSE_SECONDS,
+    TIMEOUT_RETRIES,
     RateLimitExceeded,
     WclClient,
 )
+from wowperf.adapters.wcl.cost import OperationCost, QueryCost
 from wowperf.adapters.wcl.errors import WclError
 
 
@@ -128,20 +133,26 @@ HELLO = httpx.Response(200, json={"data": {"hello": "world"}})
 
 
 def scripted_client(
-    responses: list[httpx.Response],
+    responses: Sequence[httpx.Response | httpx.TimeoutException],
     slept: list[float],
     *,
     clock: FakeClock | None = None,
     said: list[str] | None = None,
+    timeout_retries: int = TIMEOUT_RETRIES,
+    timeout_pause: float = TIMEOUT_PAUSE_SECONDS,
 ) -> tuple[WclClient, FakeClock]:
-    """A client answering each GraphQL request with the next scripted response."""
+    """A client answering each GraphQL request with the next scripted response, or
+    timing out on it when a timeout is scripted in its place."""
     queue = list(responses)
     ticking = clock if clock is not None else FakeClock()
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":
             return httpx.Response(200, json={"access_token": "abc", "expires_in": 86400})
-        return queue.pop(0)
+        scripted = queue.pop(0)
+        if isinstance(scripted, httpx.TimeoutException):
+            raise scripted
+        return scripted
 
     def sleep(seconds: float) -> None:
         slept.append(seconds)
@@ -154,6 +165,8 @@ def scripted_client(
         sleep=sleep,
         clock=ticking,
         on_wait=said.append if said is not None else None,
+        timeout_retries=timeout_retries,
+        timeout_pause=timeout_pause,
     )
     return client, ticking
 
@@ -252,6 +265,135 @@ def test_an_unreadable_retry_after_falls_back_to_the_reading() -> None:
 
     client.execute("query { hello }")
     assert slept == [600.0 + RESET_MARGIN_SECONDS]
+
+
+def timeout() -> httpx.ReadTimeout:
+    return httpx.ReadTimeout("The read operation timed out")
+
+
+@pytest.mark.parametrize(
+    "kind", [httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout]
+)
+def test_a_request_that_timed_out_is_asked_again_after_a_pause(
+    kind: type[httpx.TimeoutException],
+) -> None:
+    slept: list[float] = []
+    client, _ = scripted_client([kind("timed out"), HELLO], slept)
+
+    assert client.execute("query Hello { hello }") == {"hello": "world"}
+    assert slept == [TIMEOUT_PAUSE_SECONDS]
+
+
+def test_each_pause_after_a_timeout_is_twice_the_one_before() -> None:
+    slept: list[float] = []
+    client, _ = scripted_client(
+        [timeout(), timeout(), timeout(), HELLO], slept, timeout_retries=3, timeout_pause=5.0
+    )
+
+    assert client.execute("query Hello { hello }") == {"hello": "world"}
+    assert slept == [5.0, 10.0, 20.0]
+
+
+def test_a_request_that_keeps_timing_out_raises_the_last_timeout_itself() -> None:
+    """Callers catch `httpx.HTTPError`, so the error stays httpx's own rather than one of ours."""
+    slept: list[float] = []
+    last = timeout()
+    client, _ = scripted_client([timeout(), timeout(), last, HELLO], slept)
+
+    with pytest.raises(httpx.HTTPError) as raised:
+        client.execute("query Hello { hello }")
+
+    assert raised.value is last
+    assert slept == [TIMEOUT_PAUSE_SECONDS, 2 * TIMEOUT_PAUSE_SECONDS]
+
+
+def test_no_retry_allowed_raises_the_first_timeout_at_once_and_says_nothing() -> None:
+    slept: list[float] = []
+    said: list[str] = []
+    client, _ = scripted_client([timeout(), HELLO], slept, said=said, timeout_retries=0)
+
+    with pytest.raises(httpx.ReadTimeout):
+        client.execute("query Hello { hello }")
+
+    assert slept == []
+    assert said == []
+
+
+def test_the_reader_is_told_which_query_timed_out_and_how_long_the_pause_is() -> None:
+    slept: list[float] = []
+    said: list[str] = []
+    client, _ = scripted_client([timeout(), timeout(), HELLO], slept, said=said)
+
+    client.execute("query Hello { hello }")
+
+    assert said == [
+        "Warcraft Logs timed out on Hello; waiting 30 s before asking again (retry 1 of 2).",
+        "Warcraft Logs timed out on Hello; waiting 1 min 0 s before asking again (retry 2 of 2).",
+    ]
+
+
+def test_a_timeout_and_a_429_are_counted_apart() -> None:
+    """Neither uses up the other's tries: every retry and every wait allowed is taken here,
+    one kind between the other, and the query still arrives."""
+    slept: list[float] = []
+    refused = httpx.Response(429, headers={"Retry-After": "7"})
+    client, _ = scripted_client([timeout(), refused, timeout(), refused, HELLO], slept)
+
+    assert client.execute("query Hello { hello }") == {"hello": "world"}
+    assert slept == [TIMEOUT_PAUSE_SECONDS, 7.0, 2 * TIMEOUT_PAUSE_SECONDS, 7.0]
+
+
+def test_a_429_that_outlasts_its_waits_still_raises_after_a_timeout() -> None:
+    slept: list[float] = []
+    refused = httpx.Response(429, headers={"Retry-After": "7"})
+    client, _ = scripted_client([timeout(), refused, refused, refused, HELLO], slept)
+
+    with pytest.raises(RateLimitExceeded):
+        client.execute("query Hello { hello }")
+
+    assert slept == [TIMEOUT_PAUSE_SECONDS, 7.0, 7.0]
+
+
+def test_a_token_request_that_times_out_is_not_asked_again() -> None:
+    """The message would name a query that was never sent."""
+    slept: list[float] = []
+    said: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/oauth/token"
+        raise timeout()
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    client = WclClient(
+        TokenProvider("id", "secret", http), http, sleep=slept.append, on_wait=said.append
+    )
+
+    with pytest.raises(httpx.ReadTimeout):
+        client.execute("query Hello { hello }")
+
+    assert slept == []
+    assert said == []
+
+
+def test_what_a_timed_out_try_cost_would_be_charged_to_the_query_before_it() -> None:
+    """A try that timed out carried no reading, so nothing lies between its cost and the
+    earlier query's. Here First cost 2 points, the lost try of Second 3, billed by the time
+    its retry is read, and Second 2: First reads 5, Second's own 2 is right, and so is the
+    total. Whether Warcraft Logs charges such a try is not known; if it does not, First
+    reads its own 2.
+    """
+    client, _ = scripted_client(
+        [quota(10.0, 600), timeout(), quota(15.0, 500), quota(17.0, 400)], []
+    )
+    client.execute("query First { hello }")
+    client.execute("query Second { hello }")
+    client.rate_limit()
+
+    assert client.costs.costs() == [
+        QueryCost(operation="First", points=5.0),
+        QueryCost(operation="Second", points=2.0),
+    ]
+    assert OperationCost(operation="Second", calls=1, points=2.0) in client.costs.by_operation()
 
 
 def test_a_rate_limit_response_missing_ratelimitdata_names_the_missing_field() -> None:

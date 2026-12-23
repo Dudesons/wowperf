@@ -142,6 +142,31 @@ never waits longer than one cycle, waits at most twice per request, and then rai
 `RateLimitExceeded`. None of this has been seen against a real 429. The first one will show
 whether a header arrives; record what it carried here.
 
+**A request can also go unanswered.** The HTTP client gives up after 60 seconds (`build_client` in
+`src/wowperf/cli.py`). Three timeouts were seen, all on one request: `ReportRankings` for fight 2 of
+report `cW38jmwdnZfbHVL4`, the canonical kill, sent by the kill test of `tests/e2e/test_lab_e2e.py`.
+
+| Date | What followed | Recorded in |
+| --- | --- | --- |
+| 2026-12-20 | `httpx.ReadTimeout`; run again alone, the test passed | `docs/plans/2026-12-20-lab-across-nights-design.md` section 12.3 |
+| 2026-12-22 | `httpx.ReadTimeout`; run again alone, the test passed | `docs/plans/2026-12-22-lab-any-boss-design.md`, outcome of part A |
+| 2026-12-23 | not run again when this was written | here |
+
+How long passed before the two runs that succeeded was not noted, and why this request is slow is
+not known.
+
+`WclClient.execute` therefore asks again, twice by default, after a pause of 30 seconds and then
+60, and raises httpx's own timeout after the last try. `WOWPERF_TIMEOUT_RETRIES` (0 to 5) and
+`WOWPERF_TIMEOUT_PAUSE_SECONDS` (0 to 3600, doubled at each retry) change that, from the
+environment or `.env`. Timeouts and 429s are counted apart. The retry has not been seen against a
+real timeout (2026-12-23).
+
+**Whether a request that timed out is charged is unconfirmed**, which is why the retries are few.
+The first real retry can show it: the lost try carries no reading, so if it is charged, its points
+fall on the row of the query answered before it, or on the retry's own when they are billed only
+after the retry's reading. Compare both rows of "Where they went" with the prices below, 2.00 a
+call for `ReportRankings`, and record here what they read.
+
 One approximation and three measurements:
 
 - A full compared analysis costs roughly **28 points of 3600** — an order of magnitude observed

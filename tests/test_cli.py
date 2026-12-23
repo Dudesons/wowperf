@@ -1780,6 +1780,150 @@ def test_fetch_reads_credentials_from_a_dotfile_in_the_working_directory(
     assert credentials == ["Basic ZmlsZS1pZDpmaWxlLXNlY3JldA=="]
 
 
+def fetch_through_timeouts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, timeouts: int
+) -> tuple[Any, list[float], int]:
+    """Run `fetch` in `tmp_path`, its first `timeouts` queries timing out: the result, the
+    pauses it took, and how many queries went out."""
+    inner = build_transport([100.0, 112.5])
+    slept: list[float] = []
+    sent = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        if request.url.path != "/oauth/token":
+            sent += 1
+            if sent <= timeouts:
+                raise httpx.ReadTimeout("The read operation timed out", request=request)
+        return inner.handle_request(request)
+
+    real_client = httpx.Client
+
+    def fake_client(*args: Any, **kwargs: Any) -> httpx.Client:
+        return real_client(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(httpx, "Client", fake_client)
+    monkeypatch.setattr(time, "sleep", slept.append)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WCL_CLIENT_ID", "id")
+    monkeypatch.setenv("WCL_CLIENT_SECRET", "secret")
+    result = runner.invoke(app, ["fetch", "abc123", "--cache-dir", str(tmp_path / "cache")])
+    return result, slept, sent
+
+
+@pytest.fixture
+def no_timeout_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neither setting in the environment, during the test or after it.
+
+    Set before it is deleted: a `.env` file is read into the real environment, and
+    `monkeypatch` only undoes a variable it saw, so deleting one that was never there
+    would leave the file's value behind for every later test.
+    """
+    for name in ("WOWPERF_TIMEOUT_RETRIES", "WOWPERF_TIMEOUT_PAUSE_SECONDS"):
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+
+
+def test_a_command_asks_again_after_a_timeout_and_says_so_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    result, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=2)
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["dungeon_name"] == "Murder Row"
+    assert slept == [30.0, 60.0]
+    assert "timed out on RateLimit; waiting 30 s before asking again (retry 1 of 2)" in (
+        result.stderr
+    )
+
+
+def test_a_command_whose_query_keeps_timing_out_ends_on_a_message_not_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    result, slept, sent = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=99)
+
+    assert result.exit_code == 1
+    assert "The read operation timed out" in result.stderr
+    assert "Traceback" not in result.output
+    assert slept == [30.0, 60.0]
+    assert sent == 3
+
+
+def test_the_retries_and_their_pause_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("WOWPERF_TIMEOUT_RETRIES", "3")
+    monkeypatch.setenv("WOWPERF_TIMEOUT_PAUSE_SECONDS", "5")
+
+    result, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=3)
+
+    assert result.exit_code == 0, result.output
+    assert slept == [5.0, 10.0, 20.0]
+
+
+def test_the_retries_and_their_pause_are_read_from_a_dotenv_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    (tmp_path / ".env").write_text(
+        "WOWPERF_TIMEOUT_RETRIES=1\nWOWPERF_TIMEOUT_PAUSE_SECONDS=4\n", encoding="utf-8"
+    )
+
+    result, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=99)
+
+    assert result.exit_code == 1
+    assert slept == [4.0]
+
+
+def test_a_setting_left_empty_keeps_its_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("WOWPERF_TIMEOUT_RETRIES", "")
+    monkeypatch.setenv("WOWPERF_TIMEOUT_PAUSE_SECONDS", " ")
+
+    _, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=99)
+
+    assert slept == [30.0, 60.0]
+
+
+def test_the_most_retries_a_setting_may_ask_for_are_taken(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    monkeypatch.setenv("WOWPERF_TIMEOUT_RETRIES", "5")
+
+    _, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=99)
+
+    assert slept == [30.0, 60.0, 120.0, 240.0, 480.0]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("WOWPERF_TIMEOUT_RETRIES", "6"),
+        ("WOWPERF_TIMEOUT_RETRIES", "-1"),
+        ("WOWPERF_TIMEOUT_RETRIES", "two"),
+        ("WOWPERF_TIMEOUT_RETRIES", "1.5"),
+        ("WOWPERF_TIMEOUT_PAUSE_SECONDS", "-30"),
+        ("WOWPERF_TIMEOUT_PAUSE_SECONDS", "soon"),
+        ("WOWPERF_TIMEOUT_PAUSE_SECONDS", "3601"),
+    ],
+)
+def test_a_setting_that_cannot_be_used_stops_the_command_before_anything_is_sent(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    no_timeout_settings: None,
+    name: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    result, slept, sent = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=0)
+
+    assert result.exit_code == 2
+    assert name in plain(result.output)
+    assert value in plain(result.output)
+    assert (slept, sent) == ([], 0)
+
+
 def test_an_unreadable_report_is_reported_as_a_message_not_a_traceback(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
