@@ -9,9 +9,11 @@ from typing import Any
 import httpx
 import pytest
 
+from tests.adapters.wcl.test_repository import malformed_once
 from wowperf.adapters.cache.disk import DiskCache
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import RateLimitExceeded, WclClient
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import (
     IngestError,
     RosterEntry,
@@ -35,12 +37,14 @@ from wowperf.domain.comparison.pace import (
     GRIDS_DIFFER,
     NO_BOSS,
     NO_REFERENCE_KILL,
+    PaceSample,
 )
 from wowperf.domain.comparison.pace_boss import NpcActor
 from wowperf.domain.comparison.pace_curve import BossDamage, PlayerSeries
 from wowperf.domain.comparison.sample import SAMPLE_SIZE
 from wowperf.domain.encounter import Encounter
 from wowperf.domain.model import EnemyNpc, Player
+from wowperf.domain.report.model import ReferenceRecord
 
 TOKEN = {"access_token": "t", "expires_in": 86400}
 FIGHT_NAME = "The Test Colossus"
@@ -234,9 +238,10 @@ def _reference_fight_response(
         fight["friendlyPlayers"] = friendly_players
     if friendly_specs is not None:
         fight["friendlySpecs"] = friendly_specs
-    report: dict[str, object] = {"fights": [fight]}
-    if player_actors is not None:
-        report["masterData"] = {"actors": player_actors}
+    # The query always selects the player actors, so an answer always carries the list.
+    report: dict[str, object] = {
+        "fights": [fight], "masterData": {"actors": player_actors or []},
+    }
     return httpx.Response(200, json={"data": {"reportData": {"report": report}}})
 
 
@@ -711,7 +716,14 @@ def test_a_reference_whose_fight_is_missing_from_its_report_is_recorded(tmp_path
             return _graph_response([10.0], point_start=0, interval=1000.0)
         if name == "ReferenceFight":
             return httpx.Response(
-                200, json={"data": {"reportData": {"report": {"fights": []}}}}
+                200,
+                json={
+                    "data": {
+                        "reportData": {
+                            "report": {"fights": [], "masterData": {"actors": []}}
+                        }
+                    }
+                },
             )
         raise AssertionError(f"unexpected operation: {name}")
 
@@ -795,7 +807,8 @@ def test_a_reference_with_a_malformed_fight_is_recorded_while_others_load(
                             "report": {
                                 "fights": [
                                     {"id": 1, "startTime": 1000, "enemyNPCs": []}
-                                ]
+                                ],
+                                "masterData": {"actors": []},
                             }
                         }
                     }
@@ -818,6 +831,7 @@ def test_a_reference_with_a_malformed_fight_is_recorded_while_others_load(
     failed = [one for one in records if not one.loaded]
     assert len(failed) == 1
     assert failed[0].report_code == "refmalformed00A"
+    assert "endTime" in failed[0].reason
 
 
 def test_a_reference_answering_with_an_http_error_is_recorded_not_raised(tmp_path: Path) -> None:
@@ -913,7 +927,7 @@ def _candidates(count: int) -> tuple[ReferenceKillRow, ...]:
 def _answering(
     fights_asked: list[str], *, failing: frozenset[str] = frozenset()
 ) -> Callable[[httpx.Request], httpx.Response]:
-    """Every reference loads but the `failing` ones, which answer a 500."""
+    """Every reference loads but the `failing` ones, which answer a 500. Nobody died in any."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":
@@ -932,9 +946,66 @@ def _answering(
             return _reference_fight_response(1000, 201000, [{"id": 40, "gameID": BOSS_GAME_ID}])
         if name == "BossDamageGraph":
             return _graph_response([5.0], point_start=1000, interval=1000.0)
+        if name == "Deaths":
+            return _deaths_response([])
         raise AssertionError(f"unexpected operation: {name}")
 
     return handle
+
+
+REFERENCE_WINDOW = {"id": 1, "startTime": 1000, "endTime": 201000,
+                    "enemyNPCs": [{"id": 40, "gameID": BOSS_GAME_ID}]}
+
+
+@pytest.mark.parametrize(
+    ("operation", "report", "missing"),
+    [
+        ("Deaths", {"events": None}, "events.data"),
+        ("ReferenceFight", {"fights": None, "masterData": {"actors": []}}, "fights"),
+        ("ReferenceFight", {"fights": [REFERENCE_WINDOW], "masterData": None}, "masterData.actors"),
+    ],
+    ids=["its deaths", "its fight", "its players"],
+)
+def test_a_reference_answered_malformed_is_dropped_once_and_loads_on_the_next_run(
+    tmp_path: Path, operation: str, report: dict[str, Any], missing: str
+) -> None:
+    """Cached, the answer would drop the same reference from every run of the day."""
+    client = _client(malformed_once(_answering([]), operation, report))
+    reference = ReferenceKillRow(
+        report_code="refmalformed00A", fight_id=40, size=20, duration_ms=200000, deaths=1
+    )
+
+    def load() -> tuple[PaceSample, tuple[ReferenceRecord, ...]]:
+        return load_pace_sample(
+            client, DiskCache(tmp_path / "own"), DiskCache(tmp_path / "reference"),
+            _encounter(), (reference,),
+        )
+
+    sample, records = load()
+    assert sample.references == ()
+    assert operation in records[0].reason and f"`{missing}`" in records[0].reason
+
+    sample, records = load()
+    assert len(sample.references) == 1
+    assert records[0].loaded
+
+
+def test_our_enemies_answered_malformed_are_not_read_as_a_fight_without_a_boss(
+    tmp_path: Path,
+) -> None:
+    """Our own cache never expires, so the page would deny the boss for good."""
+    client = _client(malformed_once(_answering([]), "NpcActors", {"masterData": None}))
+
+    def load() -> PaceSample:
+        return load_pace_sample(
+            client, DiskCache(tmp_path / "own"), DiskCache(tmp_path / "reference"),
+            _encounter(), _candidates(1),
+        )[0]
+
+    with pytest.raises(WclError, match="NpcActors .* without its `masterData.actors`"):
+        load()
+
+    assert len(load().references) == 1
 
 
 def test_a_reference_that_fails_is_replaced_by_the_next_candidate(tmp_path: Path) -> None:

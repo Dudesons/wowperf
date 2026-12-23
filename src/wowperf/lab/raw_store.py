@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
 from wowperf.adapters.cache.disk import write_atomically
+from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
-from wowperf.lab.answers import missing_list
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]

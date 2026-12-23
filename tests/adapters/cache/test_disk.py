@@ -48,6 +48,21 @@ def test_a_written_entry_is_complete_and_leaves_no_temporary_behind(tmp_path: Pa
     assert json.loads((tmp_path / "k.json").read_text(encoding="utf-8")) == {"value": 42}
 
 
+def test_an_entry_its_reader_cannot_use_is_a_miss_and_is_replaced(tmp_path: Path) -> None:
+    """Served, it would fail its reader on every run for as long as the entry lives."""
+    cache = DiskCache(tmp_path)
+    cache.get_or_fetch("k", lambda: {"value": None})
+
+    def usable(stored: dict[str, object]) -> bool:
+        return stored["value"] is not None
+
+    def fail() -> dict[str, object]:
+        raise AssertionError("should have been served from disk")
+
+    assert cache.get_or_fetch("k", lambda: {"value": 42}, usable) == ({"value": 42}, False)
+    assert cache.get_or_fetch("k", fail, usable) == ({"value": 42}, True)
+
+
 def test_an_entry_older_than_max_age_is_fetched_again(tmp_path: Path) -> None:
     clock = [1_000.0]
     calls: list[int] = []
