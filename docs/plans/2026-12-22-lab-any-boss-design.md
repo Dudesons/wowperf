@@ -2,7 +2,8 @@
 
 **Status:** approved by the repository owner, 2026-12-22. Part A's plan is
 `docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`, and part A is merged; what it measured is in its
-outcome, at the end. Part B's plan is `docs/plans/2026-12-23-lab-any-boss-part-b-plan.md`.
+outcome, at the end. Part B's plan is `docs/plans/2026-12-23-lab-any-boss-part-b-plan.md`, and part B is
+built; its outcome follows part A's.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
@@ -396,3 +397,92 @@ assertion. Run again alone, it passed. The hourly counter moved by 206.76 points
   twenty of them, all in `tests/`: the next mechanic's plan has to say so.
 - The night page's method names `data/lab/bosses/ulatek.toml` in its template, which is wrong as soon
   as a second boss has eggs.
+
+## Outcome of part B, 2026-12-23
+
+What each figure rests on: the commands' own output on the owner's database, the pages written from it, and
+the plan's throwaway scripts, kept in the session's scratchpad. A state that none of the three nights
+reaches was exercised on a copy, or by the tests alone, and the table says which.
+
+### The pages
+
+Written on the owner's go-ahead. Opening `lab-data/lab.duckdb` added one view, `phase_deaths`; every
+table holds as many rows as before, and nothing was fetched.
+
+| Page | Below the opening |
+| --- | --- |
+| Ula'tek, 16 December | sections identical, every tooltip kept, 16 added |
+| Ula'tek, 17 December, on its note | sections identical, every tooltip kept, 19 added |
+| Coiled Altar, `XYPqZwa1ArTkt76d` | sections identical, every tooltip kept, 13 added |
+| Boss 3492 and boss 3429, Mythic | one line of the theme alone |
+
+**The 17 December page opens on a note the owner validated**, drafted from the measures file with the
+skill `drafting-a-lab-note`: a headline, a summary and three points, each followed by one measure.
+This is what §12 says part B is done by.
+
+### Each state, on the real nights
+
+| | 16 December | 17 December | Coiled Altar |
+| --- | --- | --- | --- |
+| Nights compared | 1 | 2 | 1 |
+| Kills the column reads | 50 | 50 | none |
+| Measures judged, the best wipe aside | 16 | 18 | 13 |
+| `mieux` | 0 | 5 | 0 |
+| `moins bien` | 0 | 2 | 0 |
+| `pas net` | 0 | 11 | 0 |
+| no verdict, for want of a night before | 16 | 0 | 13 |
+| « nouveau record » | no | yes | no |
+| Note | none | a draft, then validated | none |
+
+What no page of the owner's shows today:
+
+| State | Why | Exercised |
+| --- | --- | --- |
+| « Ce qu'on travaillait », its points judged or with no measure | no note for 16 December | on a copy with a sample note, and the tests |
+| Two nights before the page's own | two nights of one boss are in the lab | the tests |
+| « Sans verdict » beside judged measures | every measure has a figure on both nights | the tests |
+| A followed measure the two nights cannot give | as above | the tests |
+| A followed phase that half the pulls now get past | no note follows the time held in a phase | the tests |
+| A kill of ours | none is in the lab | the tests |
+| Pulls a mechanic did not read | the eggs read all 52 of our Ula'tek pulls | on a copy, 7 and 1 counted, and the tests |
+
+### The end-to-end tests
+
+`tests/e2e/test_lab_e2e.py`, 3 tests, all passed, over two runs. In the first, the wipe's and the Mythic
+pull's passed, and the kill's was cut short before any assertion: Warcraft Logs did not answer its
+rankings query within the client's 60 s (`httpx.ReadTimeout`). Run again alone, it passed. The hourly
+counter moved by 160.85 points over the first run and 48.50 over the second. This query of this kill
+had timed out twice before: at part A, and at `2026-12-20-lab-across-nights-design.md` §12.3.
+
+### Where the build left the plan
+
+- **The verdict deals only the pulls that have a value** (§7, amended). The final review found that the
+  rule as designed gave a verdict by luck too often where few pulls had reached a phase the night
+  before. Simulated with nothing changed between two nights, 500 tries a case: 17.6 to 42.6 % as it
+  was, 7.0 to 10.0 % as it is. No verdict of the three nights changed.
+- **`phase.N.time` stops over the two nights compared** (§6, amended), so that a phase passed faster
+  never reads `moins bien`. A point that followed it says so on the next page.
+- **Pulls a mechanic did not read** are counted on the page and in the measures file's `unread`, for the
+  nights compared, with the command that reads them again. The plan's code dropped the counts, which
+  part A's rule forbids (§5.1). The verdict is still given, on the pulls that were read.
+- **Only our pulls and the chosen kills are read**: a kill the page does not use could name an ability
+  or make a measure appear.
+- **A death on the very millisecond a phase opens** stopped the page with an error. It no longer does.
+- **A digit refused in a note names its line**, as §9 asks; the plan's code could name another. The
+  other refusals name the file, and quote the key or the field.
+- **A figure in a note's prose carries its badge in its tooltip**, not beside it: a pill inside a
+  sentence breaks it.
+- **The skill** was corrected against §9 and the code, since the plan's text claimed more than either.
+  A drafting session names nobody; the raid leader may add a player of their own raid.
+- **`lab night` writes its messages in UTF-8**, or a refused note's French was garbled on Windows.
+
+### Left open
+
+- An older night's kills column is chosen among the kills loaded when the page is written, so a later
+  `lab references` can move it. Our own figures cannot move.
+- How many pulls a figure rests on is said in the header alone. On the Coiled Altar night, the time held
+  in the log's fourth phase rests on 6 pulls of 25, and the table does not say so.
+- A report with no date sorts first, and its page would read « Première soirée ». None is known.
+- `PullFacts` and `DeathFacts` name two classes each, in `base_measures.py` and `night_model.py`.
+- Older assertions of `tests/e2e/test_lab_e2e.py` look for a text in a whole page inside an `assert`:
+  a failure would print a real page, names included.
