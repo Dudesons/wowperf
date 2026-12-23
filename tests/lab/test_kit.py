@@ -45,21 +45,6 @@ def test_each_badge_names_its_confidence_in_french(badge: Badge, word: str) -> N
 
 
 @pytest.mark.parametrize(
-    ("kind", "word"),
-    [
-        (LabKind.SCRIPTED, "scripté"),
-        (LabKind.ONE_SHOT, "one-shot"),
-        (LabKind.BURST, "burst"),
-        (LabKind.ATTRITION, "usure"),
-        (LabKind.FALL, "chute"),
-        (LabKind.UNJUDGED, "non jugé"),
-    ],
-)
-def test_each_death_kind_has_its_french_name(kind: LabKind, word: str) -> None:
-    assert rendered("{{ kit.kind_label(k) }}", k=kind) == word
-
-
-@pytest.mark.parametrize(
     ("ability", "kind", "label"),
     [
         ("Venom Bolt", LabKind.BURST, "Venom Bolt"),

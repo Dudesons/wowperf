@@ -38,9 +38,9 @@ from wowperf.lab.boss_model import (
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
-from wowperf.lab.night_model import KindCount
 from wowperf.lab.reach import Outcome
 
 
@@ -438,6 +438,7 @@ def test_a_target_s_rate_reads_our_latest_night_then_the_kills_then_the_fastest(
 BOLT, LASH, BLIGHT = 900, 901, 902
 ABILITIES = {BOLT: "Venom Bolt", LASH: "Tail Lash", BLIGHT: "Blight"}
 KINDS = {BOLT: LabKind.BURST, LASH: LabKind.ONE_SHOT, BLIGHT: LabKind.ATTRITION}
+TOOK = {BOLT: 1_400, LASH: None, BLIGHT: 4_200}
 
 # Each kill's deaths, by killing ability: 17 in all, the fastest 9.
 KILL_DEATHS = {
@@ -454,8 +455,8 @@ def kill_deaths() -> tuple[CountedDeathFacts, ...]:
     return tuple(
         CountedDeathFacts(
             report_code=code, fight_id=1, name=None, server=None, death_order=order,
-            at_ms=order * 10_000, kind=KINDS[ability], killing_ability_id=ability,
-            ability_name=ABILITIES[ability], own_ready=False,
+            at_ms=order * 10_000, kind=KINDS[ability], took_ms=TOOK[ability],
+            killing_ability_id=ability, ability_name=ABILITIES[ability], own_ready=False,
         )
         for code, abilities in KILL_DEATHS.items()
         for order, ability in enumerate(abilities, start=1)
@@ -498,24 +499,42 @@ def test_deaths_per_pull_run_to_the_loss_for_us_and_to_the_kill_for_the_kills() 
     assert [cell.tip_id for cell in deaths.per_pull] == ["tip-vm-n0", "tip-vm-n1", "tip-vm-n2"]
 
 
-def test_each_column_s_deaths_make_one_bar_of_their_kinds() -> None:
+def test_each_column_s_deaths_make_one_bar_of_their_classes() -> None:
     deaths = build_boss_page(death_rows()).level.deaths
 
     assert deaths is not None
     assert [
-        [(part.kind, part.count, part.percent) for part in bar.parts] for bar in deaths.bars
+        [(part.death_class.value, part.count, part.percent) for part in bar.parts]
+        for bar in deaths.bars
     ] == [
-        [(LabKind.BURST, 1, 33), (LabKind.ATTRITION, 2, 67)],
-        [(LabKind.ONE_SHOT, 4, 24), (LabKind.BURST, 11, 65), (LabKind.ATTRITION, 2, 12)],
-        [(LabKind.ONE_SHOT, 2, 22), (LabKind.BURST, 5, 56), (LabKind.ATTRITION, 2, 22)],
+        [("under_one", 1, 33), ("over_three", 2, 67)],
+        [("one_shot", 4, 24), ("one_to_three", 11, 65), ("over_three", 2, 12)],
+        [("one_shot", 2, 22), ("one_to_three", 5, 56), ("over_three", 2, 22)],
     ]
     assert [bar.deaths for bar in deaths.bars] == [3, 17, 9]
-    assert deaths.bars[1].parts[1].tip_id == "tip-vb1-burst"
+    assert deaths.bars[1].parts[1].tip_id == "tip-vb1-one_to_three"
     # The legend counts each death of the section once: the fastest are among the kills.
     assert deaths.legend == (
-        KindCount(kind=LabKind.SCRIPTED, count=0), KindCount(kind=LabKind.ONE_SHOT, count=4),
-        KindCount(kind=LabKind.BURST, count=12), KindCount(kind=LabKind.ATTRITION, count=4),
+        ClassCount(death_class=DeathClass.SCRIPTED, count=0),
+        ClassCount(death_class=DeathClass.ONE_SHOT, count=4),
+        ClassCount(death_class=DeathClass.UNDER_ONE, count=1),
+        ClassCount(death_class=DeathClass.ONE_TO_THREE, count=11),
+        ClassCount(death_class=DeathClass.OVER_THREE, count=4),
     )
+
+
+def test_the_page_explains_each_class_either_legend_shows_once() -> None:
+    """The unknown is in the kills' legend alone, and only where the kills are drawn."""
+    base = death_rows()
+    unread = kill_deaths()[0].model_copy(update={"kind": LabKind.UNJUDGED, "took_ms": None})
+    level = base.level.model_copy(update={"deaths": (unread, *kill_deaths()[1:])})
+    shown = build_boss_page(base.model_copy(update={"level": level})).classes
+
+    assert shown == (
+        DeathClass.SCRIPTED, DeathClass.ONE_SHOT, DeathClass.UNDER_ONE, DeathClass.ONE_TO_THREE,
+        DeathClass.OVER_THREE, DeathClass.UNJUDGED,
+    )
+    assert build_boss_page(two_nights()).classes == shown[:-1]
 
 
 def test_the_killers_run_by_our_night_first_each_a_rate_per_pull_of_its_column() -> None:

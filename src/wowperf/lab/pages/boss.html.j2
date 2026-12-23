@@ -95,11 +95,11 @@
 <div class="wrap">
 <h2>Ce qui tue avant la perte</h2>
 <p class="note">Une mort compte jusqu'à la perte de son pull ; sur un kill et sur un reset, toutes comptent.{% if page.reads_falls %} Une chute est une mort sans coup fatal nommé, au bord de la salle.{% endif %}</p>
-<p class="legend">{% for count in page.killing.legend %}<span><i class="sw k-{{ count.kind }}"></i>{{ kit.kind_label(count.kind) }} {{ count.count }}</span>{% endfor %}{{ kit.badge("derived") }}</p>
+{{ kit.class_legend(page.killing.legend, "derived") }}
 <div class="card chart" id="types">
 <h3>Les morts comptées par type {{ kit.badge("derived") }}</h3>
 {% for bar in page.killing.bars %}
-<div class="wl"><span>{{ kit.night_label(bar.night) }}</span><span class="kb">{% for part in bar.parts %}<span class="kp k-{{ part.kind }}" style="flex-grow:{{ part.count }}" tabindex="0" role="img" aria-label="{{ kit.kind_label(part.kind) }}, {{ part.count }}" data-tip="{{ part.tip_id }}"></span>{% endfor %}</span><span class="r">{{ bar.deaths }} mort{{ "s" if bar.deaths > 1 else "" }}{% if bar.per_pull %} · médiane {{ bar.per_pull.median }} par pull{% endif %}</span></div>
+<div class="wl"><span>{{ kit.night_label(bar.night) }}</span>{{ kit.parts_bar(bar.parts) }}<span class="r">{{ bar.deaths }} mort{{ "s" if bar.deaths > 1 else "" }}{% if bar.per_pull %} · médiane {{ bar.per_pull.median }} par pull{% endif %}</span></div>
 {% endfor %}
 </div>
 <div class="card scroll" id="capacites">
@@ -305,12 +305,12 @@
 <div class="card scroll" id="niveau-morts">
 <h3>Les morts</h3>
 <p class="note">Par pull : avant la perte pour nous, sur tout le combat pour les kills.</p>
-<p class="legend">{% for count in deaths.legend %}<span><i class="sw k-{{ count.kind }}"></i>{{ kit.kind_label(count.kind) }} {{ count.count }}</span>{% endfor %}{{ kit.badge("derived") }}</p>
+{{ kit.class_legend(deaths.legend, "derived") }}
 <table>
 <thead><tr><th>Mesure</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
 <tbody>
 <tr><td>Morts par pull</td>{% for cell in deaths.per_pull %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.spread %}{{ kit.value(cell.spread.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
-<tr><td>Par type</td>{% for bar in deaths.bars %}<td class="kc">{% if bar.deaths %}<span class="kb">{% for part in bar.parts %}<span class="kp k-{{ part.kind }}" style="flex-grow:{{ part.count }}" tabindex="0" role="img" aria-label="{{ kit.kind_label(part.kind) }}, {{ part.count }}" data-tip="{{ part.tip_id }}"></span>{% endfor %}</span><small class="note">{{ bar.deaths }} mort{{ "s" if bar.deaths > 1 else "" }}</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td>Par type</td>{% for bar in deaths.bars %}<td class="kc">{% if bar.deaths %}{{ kit.parts_bar(bar.parts) }}<small class="note">{{ bar.deaths }} mort{{ "s" if bar.deaths > 1 else "" }}</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
 </tbody>
 </table>
 <h3>Ce qui tue</h3>
@@ -344,6 +344,7 @@
 <li><b>Meilleur pull perdu.</b> Le pull perdu dont la perte vient le plus tard, avec sa phase. Sur un boss dont les phases s'ouvrent sur les points de vie du boss, plus tard n'est pas toujours plus loin.</li>
 <li><b>Phase.</b> Celle que nomment les transitions du journal au moment de la perte, pas la dernière atteinte : un pull peut mourir en phase un puis glisser en phase deux. Un trait de phase est à l'ouverture médiane de la phase sur les pulls qui l'ont atteinte ; la première phase n'en a pas. « Sans phase » : le journal n'en nomme aucune à ce moment ; « phase inconnue » : il en nomme une que la liste du boss ignore.</li>
 <li><b>Courbe.</b> À chaque seconde, la part des pulls perdus ou gagnés d'une soirée encore debout ; un pull perdu à 3,5 secondes est encore debout à 3 et tombé à 4. Un kill reste debout jusqu'au bout.</li>
+<li><b>Comment une mort arrive.</b> Mécanique mortelle : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : ce coup, absorbé et excès compris, fait au moins {{ class_rules.one_hit_percent }} % d'une vie. Les autres sont rangées selon le temps qu'ont mis à partir les derniers {{ class_rules.window_percent }} % d'une vie, arrondi au dixième de seconde. Indéterminé : le journal ne donne pas de quoi juger. Ce temps dit à quelle vitesse la mort est venue, pas si elle pouvait être évitée.</li>
 <li><b>Ce qui tue.</b> Les morts comptées de chaque soirée par capacité, une capacité étant reconnue par son identifiant d'un rapport à l'autre. Sa ligne apparaît dès qu'elle fait {{ page.killing.killer_percent }} % des morts comptées d'une soirée.</li>
 <li><b>Joueurs.</b> Morts par pull : les morts comptées sur les pulls joués. Fois mort en premier : les pulls dont sa mort est la première, quand elle compte. Défensif prêt, pas utilisé : un défensif du joueur prêt et non pressé à sa mort, en supposant les temps de recharge de la liste du projet.</li>
 <li><b>Chiffres.</b> Un moment, ou un compte d'un pull : une médiane et sa plage. Pour comparer des soirées de tailles différentes : une part, ou un taux par pull, le total divisé par les pulls joués. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas.</li>
@@ -367,6 +368,7 @@
 </section>
 <footer class="band alt"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab boss</code>, depuis la base locale du lab.</p></div></footer>
 <div class="tips">
+{{ kit.class_tips(page.classes) }}
 {% call kit.tip("tip-h-lost") %}Les pulls arrivés à leur perte : la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, ou l'appel du wipe sur un boss qui le lit.{% endcall %}
 {% call kit.tip("tip-h-reset") %}Un wipe abandonné avant sa perte, compté à part.{% endcall %}
 {% call kit.tip("tip-h-best") %}Le pull perdu dont la perte vient le plus tard dans la soirée.{% endcall %}
@@ -387,18 +389,18 @@
 {% for panel in page.wall.panels %}
 {% for point in panel.points %}
 {% set pull = point.pull %}
-{% call kit.tip(pull.tip_id) %}<b>{{ pull.night.label }} · pull {{ pull.rank }}</b> · combat {{ pull.fight_id }}<br>{{ kit.outcome_label(pull.outcome)|capitalize }} à {{ pull.clock }}, {{ kit.phase_label(pull.phase) }}{% if pull.since_clock %}, {{ pull.since_clock }} après son ouverture{% endif %}{% if pull.loss_kind %}<br>Perte : {{ kit.ability_label(pull.loss_ability, pull.loss_kind) }} ({{ kit.kind_label(pull.loss_kind) }}){% endif %}<br>{{ pull.deaths_before_loss }} mort{{ "s" if pull.deaths_before_loss > 1 else "" }} comptée{{ "s" if pull.deaths_before_loss > 1 else "" }}{% if pull.boss_percent %}<br>Boss à {{ pull.boss_percent }} %{% endif %}{% endcall %}
+{% call kit.tip(pull.tip_id) %}<b>{{ pull.night.label }} · pull {{ pull.rank }}</b> · combat {{ pull.fight_id }}<br>{{ kit.outcome_label(pull.outcome)|capitalize }} à {{ pull.clock }}, {{ kit.phase_label(pull.phase) }}{% if pull.since_clock %}, {{ pull.since_clock }} après son ouverture{% endif %}{% if pull.loss_class %}<br>Perte : {{ kit.ability_label(pull.loss_ability, pull.loss_class) }} ({{ kit.class_label(pull.loss_class) | lower }}){% endif %}<br>{{ pull.deaths_before_loss }} mort{{ "s" if pull.deaths_before_loss > 1 else "" }} comptée{{ "s" if pull.deaths_before_loss > 1 else "" }}{% if pull.boss_percent %}<br>Boss à {{ pull.boss_percent }} %{% endif %}{% endcall %}
 {% endfor %}
 {% endfor %}
 {% for bar in page.killing.bars %}
 {% for part in bar.parts %}
-{% call kit.tip(part.tip_id) %}<b>{{ bar.night.label }}</b><br>{{ kit.kind_label(part.kind) }} : {{ part.count }} mort{{ "s" if part.count > 1 else "" }}, {{ part.percent }} % des morts comptées{% endcall %}
+{% call kit.tip(part.tip_id) %}<b>{{ bar.night.label }}</b><br>{{ kit.class_label(part.death_class) }} : {{ part.count }} mort{{ "s" if part.count > 1 else "" }}, {{ part.percent }} % des morts comptées{% endcall %}
 {% endfor %}
 {% endfor %}
 {% for killer in page.killing.killers %}
 {% for cell in killer.cells %}
 {% if cell.tip_id %}
-{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ page.nights[loop.index0].label }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }} comptée{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la soirée, {{ cell.rate }} par pull<br>{% for count in cell.kinds %}{{ kit.kind_label(count.kind) }} {{ count.count }}{% if not loop.last %} · {% endif %}{% endfor %}<br>Premières morts : {{ cell.first }}<br>Combats : {{ cell.fights|join(", ") }}{% endcall %}
+{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ page.nights[loop.index0].label }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }} comptée{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la soirée, {{ cell.rate }} par pull<br>{{ kit.class_line(cell.classes) }}<br>Premières morts : {{ cell.first }}<br>Combats : {{ cell.fights|join(", ") }}{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}
@@ -406,7 +408,7 @@
 {% for player in group.players %}
 {% for night in player.nights %}
 {% if night.tip_id %}
-{% call kit.tip(night.tip_id) %}<b>{{ player.name }}{% if player.shares_name %} ({{ player.server or "serveur inconnu" }}){% endif %}</b> · {{ page.wide_nights[loop.index0].label }}{% for line in night.lines %}<br>Pull {{ line.rank }} · combat {{ line.fight_id }}, {{ line.clock }} : {{ kit.ability_label(line.ability, line.kind) }} ({{ kit.kind_label(line.kind) }}){% if line.first %}, première mort{% endif %}{% if line.ready %}, défensif prêt{% endif %}{% endfor %}{% endcall %}
+{% call kit.tip(night.tip_id) %}<b>{{ player.name }}{% if player.shares_name %} ({{ player.server or "serveur inconnu" }}){% endif %}</b> · {{ page.wide_nights[loop.index0].label }}{% for line in night.lines %}<br>Pull {{ line.rank }} · combat {{ line.fight_id }}, {{ line.clock }} : {{ kit.ability_label(line.ability, line.death_class) }} ({{ kit.class_label(line.death_class) | lower }}){% if line.first %}, première mort{% endif %}{% if line.ready %}, défensif prêt{% endif %}{% endfor %}{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}
@@ -480,14 +482,14 @@
 {% endfor %}
 {% for bar in level.deaths.bars %}
 {% for part in bar.parts %}
-{% call kit.tip(part.tip_id) %}<b>{{ kit.column_name(bar.column) }}</b><br>{{ kit.kind_label(part.kind) }} : {{ part.count }} mort{{ "s" if part.count > 1 else "" }}, {{ part.percent }} % des morts de la colonne{% endcall %}
+{% call kit.tip(part.tip_id) %}<b>{{ kit.column_name(bar.column) }}</b><br>{{ kit.class_label(part.death_class) }} : {{ part.count }} mort{{ "s" if part.count > 1 else "" }}, {{ part.percent }} % des morts de la colonne{% endcall %}
 {% endfor %}
 {% endfor %}
 {% for killer in level.deaths.killers %}
 {% for cell in killer.cells %}
 {% if cell.tip_id %}
 {% set column = level.columns[loop.index0] %}
-{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ kit.column_name(column) }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la colonne, {{ cell.rate }} par {{ "pull" if column.night else "kill" }}<br>{% for count in cell.kinds %}{{ kit.kind_label(count.kind) }} {{ count.count }}{% if not loop.last %} · {% endif %}{% endfor %}<br>Premières morts : {{ cell.first }}{% if column.night %}<br>Combats : {{ cell.fights|join(", ") }}{% endif %}{% endcall %}
+{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ kit.column_name(column) }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la colonne, {{ cell.rate }} par {{ "pull" if column.night else "kill" }}<br>{{ kit.class_line(cell.classes) }}<br>Premières morts : {{ cell.first }}{% if column.night %}<br>Combats : {{ cell.fights|join(", ") }}{% endif %}{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}

@@ -22,9 +22,9 @@ from wowperf.lab.boss_model import (
     TargetDamageFacts,
     build_boss_page,
 )
+from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
-from wowperf.lab.night_model import KindCount
 from wowperf.lab.nights import NightFacts, Tone
 from wowperf.lab.reach import Outcome
 
@@ -44,7 +44,8 @@ def pull(
     phase_id: int | None = 1,
     **changes: Any,
 ) -> ReachFacts:
-    """A pull of 300 s starting at `fight_id` million ms, lost to a burst unless it says."""
+    """A pull of 300 s starting at `fight_id` million ms, lost to a burst of 0.3 s unless it
+    says."""
     start = fight_id * 1_000_000
     lost = outcome is Outcome.LOST
     values: dict[str, Any] = {
@@ -53,7 +54,7 @@ def pull(
         "reach_ms": reach_ms, "phase_id": phase_id,
         "phase_name": None if phase_id is None else PHASES.get(phase_id),
         "since_phase_ms": None if phase_id is None else reach_ms,
-        "loss_kind": LabKind.BURST if lost else None,
+        "loss_kind": LabKind.BURST if lost else None, "loss_took_ms": 300 if lost else None,
         "loss_ability": "Venom Bolt" if lost else None,
     }
     return ReachFacts(**{**values, **changes})
@@ -75,10 +76,12 @@ def died(
     kind: LabKind = LabKind.BURST,
     **changes: Any,
 ) -> CountedDeathFacts:
+    """A counted death; a burst took 0.3 s and an attrition 4.2 s, unless it says."""
+    usual = {LabKind.BURST: 300, LabKind.ATTRITION: 4_200}
     values: dict[str, Any] = {
         "report_code": code, "fight_id": fight_id, "name": name, "server": "Hyjal",
-        "death_order": order, "at_ms": at_ms, "kind": kind, "killing_ability_id": 900,
-        "ability_name": "Venom Bolt", "own_ready": False,
+        "death_order": order, "at_ms": at_ms, "kind": kind, "took_ms": usual.get(kind),
+        "killing_ability_id": 900, "ability_name": "Venom Bolt", "own_ready": False,
     }
     return CountedDeathFacts(**{**values, **changes})
 
@@ -206,8 +209,8 @@ def test_a_pull_s_mark_names_its_night_its_rank_its_reach_its_phase_and_its_loss
     assert lost.phase == PhaseTag(phase_id=2, name="Stage Two")
     # The first phase opens with the pull: how long it had run is the reach itself.
     assert page.heads[0].best is not None and page.heads[0].best.since_clock is None
-    assert (lost.loss_kind, lost.loss_ability, lost.deaths_before_loss) == (
-        LabKind.BURST, "Venom Bolt", 4,
+    assert (lost.loss_class, lost.loss_ability, lost.deaths_before_loss) == (
+        DeathClass.UNDER_ONE, "Venom Bolt", 4,
     )
     assert lost.boss_percent == "40,0"
 
@@ -219,7 +222,7 @@ def test_a_kill_s_mark_states_no_boss_life() -> None:
     page = build_boss_page(two_nights())
     kill = page.wall.panels[1].points[1].pull
 
-    assert (kill.outcome, kill.boss_percent, kill.loss_kind) == (Outcome.KILL, None, None)
+    assert (kill.outcome, kill.boss_percent, kill.loss_class) == (Outcome.KILL, None, None)
 
 
 def test_the_time_axis_runs_to_the_longest_pull_rounded_up_to_a_whole_second() -> None:
@@ -495,21 +498,23 @@ def test_two_phase_names_exactly_a_quarter_of_the_axis_apart_share_a_line() -> N
 # --- What kills before the loss
 
 
-def test_each_night_has_one_bar_of_its_counted_deaths_by_kind() -> None:
+def test_each_night_has_one_bar_of_its_counted_deaths_by_class() -> None:
     page = build_boss_page(
         two_nights(
             deaths=(
                 died("a16", 1, "Emberkin", 1, 30_000, LabKind.ONE_SHOT),
                 died("a16", 1, "Stonewake", 2, 40_000),
                 died("a16", 3, "Emberkin", 1, 50_000),
-                died("a16", 3, "Bríala", 2, 60_000),
+                died("a16", 3, "Bríala", 2, 60_000, took_ms=1_400),
             ),
         )
     )
     sixteenth, seventeenth = page.killing.bars
 
-    assert [(p.kind, p.count, p.percent, p.tip_id) for p in sixteenth.parts] == [
-        (LabKind.ONE_SHOT, 1, 25, "tip-b0-one_shot"), (LabKind.BURST, 3, 75, "tip-b0-burst"),
+    assert [(p.death_class, p.count, p.percent, p.tip_id) for p in sixteenth.parts] == [
+        (DeathClass.ONE_SHOT, 1, 25, "tip-b0-one_shot"),
+        (DeathClass.UNDER_ONE, 2, 50, "tip-b0-under_one"),
+        (DeathClass.ONE_TO_THREE, 1, 25, "tip-b0-one_to_three"),
     ]
     assert sixteenth.deaths == 4
     # Each pull of the fixture counts four deaths before its loss, kill and reset included.
@@ -528,15 +533,15 @@ def test_the_median_of_counted_deaths_per_pull_reads_with_a_decimal_comma() -> N
     assert page.killing.bars[0].per_pull == Spread(median="2,5", low="2", high="3", count=2)
 
 
-def test_the_fall_is_a_kind_of_the_legend_only_on_a_boss_read_for_falls() -> None:
+def test_the_fall_is_a_class_of_the_legend_only_on_a_boss_read_for_falls() -> None:
     deaths = (died("a", 1, "Emberkin", 1, 30_000),)
     plain = build_boss_page(boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths))
     falls = build_boss_page(
         boss_rows(nights=(night("a"),), pulls=(pull("a", 1),), deaths=deaths, reads_falls=True)
     )
 
-    assert LabKind.FALL not in [count.kind for count in plain.killing.legend]
-    assert KindCount(kind=LabKind.FALL, count=0) in falls.killing.legend
+    assert DeathClass.FALL not in [count.death_class for count in plain.killing.legend]
+    assert ClassCount(death_class=DeathClass.FALL, count=0) in falls.killing.legend
 
 
 def test_an_ability_keeps_its_row_from_five_percent_of_one_night_and_the_rest_fold() -> None:
@@ -633,8 +638,9 @@ def test_a_killer_s_cell_states_its_share_its_rate_and_what_its_tooltip_lists() 
     sixteenth, seventeenth = bolt.cells
     assert (sixteenth.count, sixteenth.percent, sixteenth.rate) == (2, 50, "0,67")
     assert sixteenth.width == 100.0
-    assert sixteenth.kinds == (
-        KindCount(kind=LabKind.ONE_SHOT, count=1), KindCount(kind=LabKind.BURST, count=1),
+    assert sixteenth.classes == (
+        ClassCount(death_class=DeathClass.ONE_SHOT, count=1),
+        ClassCount(death_class=DeathClass.UNDER_ONE, count=1),
     )
     assert (sixteenth.first, sixteenth.fights, sixteenth.tip_id) == (1, (1, 3), "tip-k1-n0")
     # The 17th counted no death: no share, an empty bar, and no tooltip.

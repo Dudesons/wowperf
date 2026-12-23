@@ -1,7 +1,7 @@
 # ABOUTME: The night page's view model, and the pure builder that fills it from the lab's rows.
 # ABOUTME: Python computes and formats every figure; the template writes every sentence, in French.
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
@@ -31,10 +31,6 @@ from wowperf.lab.nights import REPORT_URL
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
 from wowperf.lab.wipe_calls import Suicide
 
-KIND_ORDER = (
-    LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST, LabKind.ATTRITION, LabKind.FALL,
-    LabKind.UNJUDGED,
-)
 TICK_MS = 60_000
 
 
@@ -143,11 +139,6 @@ class PullRow(Frozen):
     marks: tuple[Mark, ...]
 
 
-class KindCount(Frozen):
-    kind: LabKind
-    count: int
-
-
 class KillerRow(Frozen):
     ability: str | None
     is_fall: bool
@@ -253,15 +244,6 @@ def _pull_row(
         loss_reason=pull.loss_reason,
         marks=_marks(pull, deaths, axis_ms),
     )
-
-
-def kind_counts(kinds: Iterable[LabKind], reads_falls: bool) -> tuple[KindCount, ...]:
-    """Every kind with its count. The unknown only when some death reads as it, and the
-    fall only on a boss whose `[wipe_call]` reads falls."""
-    found = list(kinds)
-    counts = tuple(KindCount(kind=kind, count=found.count(kind)) for kind in KIND_ORDER)
-    hidden_at_zero = {LabKind.UNJUDGED} if reads_falls else {LabKind.UNJUDGED, LabKind.FALL}
-    return tuple(c for c in counts if c.count or c.kind not in hidden_at_zero)
 
 
 def _id_key(ability_id: int | None) -> tuple[bool, int]:

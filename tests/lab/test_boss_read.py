@@ -17,6 +17,7 @@ from tests.lab.rows import (
     put,
     reach,
     state,
+    taken,
     window,
 )
 from wowperf.lab.adds import AddState
@@ -110,6 +111,11 @@ def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Conne
         death(3, 11, 1, 30_000, report_code=OTHER), death(4, 11, 1, 20_000),
     )
     put(con, "death_defensives", state(3, 11, 30_000, "Ice Block", "ready", report_code=OTHER))
+    put(
+        con, "damage_taken",
+        taken(3, 1, 28_600, 11, 500_000, report_code=OTHER),
+        taken(3, 2, 30_000, 11, 500_000, report_code=OTHER),
+    )
 
     rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
 
@@ -121,8 +127,8 @@ def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Conne
     ]
     assert rows.pulls[1].phase_name == "Stage Two"
     assert [(o.fight_id, o.phase_id, o.opened_at_ms) for o in rows.openings] == [(3, 1, 0)]
-    assert [(d.name, d.kind, d.own_ready) for d in rows.deaths] == [
-        ("Emberkin", LabKind.BURST, True),
+    assert [(d.name, d.kind, d.took_ms, d.own_ready) for d in rows.deaths] == [
+        ("Emberkin", LabKind.BURST, 1_400, True),
     ]
     assert sorted((p.report_code, p.name, p.pulls) for p in rows.players) == [
         (CODE, "Emberkin", 1), (OTHER, "Emberkin", 1),

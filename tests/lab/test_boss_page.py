@@ -160,8 +160,8 @@ def test_the_richer_boss_reaches_every_branch_the_french_check_reads() -> None:
     text = visible_text(page_html())
     for label in (
         "sans phase", "phase inconnue", "capacité non nommée", "autres", "Tanks", "Soigneurs",
-        "DPS", "Rôle inconnu", "(Dalaran)", "perdu", "reset", "kill", "usure", "burst",
-        "après son ouverture",
+        "DPS", "Rôle inconnu", "(Dalaran)", "perdu", "reset", "kill", "après son ouverture",
+        "En plus de 3 s", "En moins d'1 s",
     ):
         assert label in text, label
 
@@ -231,10 +231,10 @@ def test_a_fifth_night_leaves_the_two_widest_tables_and_no_other() -> None:
 
 def test_every_mark_can_be_reached_from_the_keyboard() -> None:
     html = page_html()
-    marks = re.findall(r'<span class="(?:nd|mp|kp) [^"]*"[^>]*>', html)
+    marks = re.findall(r'<span class="(?:nd|mp|sg) [^"]*"[^>]*>', html)
 
     # Five lost pulls drawn twice, as a dot and in their night's panel; a reset and a kill in
-    # the panels alone; a part for each kind a night's bar holds, two on the 16th and one on
+    # the panels alone; a part for each class a night's bar holds, two on the 16th and one on
     # the 17th.
     assert len(marks) == 5 * 2 + 2 + 3
     for mark in marks:
@@ -252,7 +252,7 @@ def test_a_pull_s_tooltip_names_its_night_its_rank_its_phase_and_its_loss() -> N
     text = visible_text(tip.group(1))
     assert "17/12 · pull 1" in text and "combat 4" in text
     assert "Perdu à 3:30, Stage Two, 0:36 après son ouverture" in text
-    assert "Venom Bolt (burst)" in text and "Boss à 40,0 %" in text
+    assert "Venom Bolt (en moins d'1 s)" in text and "Boss à 40,0 %" in text
 
 
 def test_a_boss_with_nothing_lost_or_killed_still_renders() -> None:
@@ -737,7 +737,7 @@ def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() 
     ) in html
 
 
-def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
+def test_the_deaths_read_per_pull_by_class_and_by_killing_ability() -> None:
     html = level_html()
 
     assert (
@@ -749,30 +749,34 @@ def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
     assert tip_text(html, "tip-vm-n1") == (
         "Morts par pull · Kills proches médiane 3, de 1 à 6, sur 5 kills"
     )
-    assert tip_text(html, "tip-vb1-burst") == (
-        "Kills proches burst : 11 morts, 65 % des morts de la colonne"
+    assert tip_text(html, "tip-vb1-one_to_three") == (
+        "Kills proches En 1 à 3 s : 11 morts, 65 % des morts de la colonne"
     )
     # The 17th's deaths to Venom Bolt: 18 of its 21, over 3 pulls; the kills' 11 of 17.
     assert tip_text(html, "tip-vk0-n0") == (
-        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull burst 18 "
-        "Premières morts : 2 Combats : 4, 7"
+        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull "
+        "En moins d'1 s : 18 Premières morts : 2 Combats : 4, 7"
     )
     assert tip_text(html, "tip-vk0-n1") == (
-        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
-        "Premières morts : 5"
+        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill "
+        "En 1 à 3 s : 11 Premières morts : 5"
     )
-    # The counts the card prints: the legend's total of each kind across the columns, each
-    # column's bar note, and the count each part names to a reader who cannot see its width.
+    # The counts the card prints: the legend's total of each class across the columns, each
+    # column's bar note, and the count written in each part, named to who cannot see its colour.
     card = html[html.index('id="niveau-morts"'):]
     legend = re.search(r'<p class="legend">(.*?)</p>', card, flags=re.S)
     assert legend is not None
-    assert flat(legend.group(1)) == "scripté 0 one-shot 4 burst 32 usure 2 dérivé"
+    assert flat(legend.group(1)) == (
+        "Mécanique mortelle 0 One-shot 4 En moins d'1 s 21 En 1 à 3 s 11 En plus de 3 s 2 dérivé"
+    )
     bars = card.split("<h3>Ce qui tue")[0]
     assert re.findall(r'<small class="note">(\d+ morts?)</small>', bars) == [
         "21 morts", "17 morts", "9 morts",
     ]
-    assert re.findall(r'aria-label="([^"]+)"', card) == [
-        "burst, 21", "one-shot, 4", "burst, 11", "usure, 2", "one-shot, 2", "burst, 5", "usure, 2",
+    assert re.findall(r'aria-label="([^"]+)" data-tip="[^"]+">(\d+)<', card) == [
+        ("En moins d'1 s, 21", "21"),
+        ("One-shot, 4", "4"), ("En 1 à 3 s, 11", "11"), ("En plus de 3 s, 2", "2"),
+        ("One-shot, 2", "2"), ("En 1 à 3 s, 5", "5"), ("En plus de 3 s, 2", "2"),
     ]
     # The cells the reader sees: the rate's unit is pull for us, kill for each column of kills.
     cells = re.findall(
@@ -805,7 +809,7 @@ def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_ea
     first, *others = deaths.killers
     # A killer whose ability the log never named, and no death of the fastest to it.
     deathless = first.cells[-1].model_copy(update={
-        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "kinds": (), "first": 0,
+        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "classes": (), "first": 0,
         "fights": (),
     })
     unnamed = first.model_copy(update={"ability": None, "cells": (*first.cells[:-1], deathless)})
@@ -866,10 +870,10 @@ def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_s
         for rows in header_rows(html) if len(rows) == 1
         for header in re.findall(r'<th class="num">(.*?)</th>', rows[0], flags=re.S)
     ]
-    marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
+    marks = re.findall(r'<span class="sg [^"]*"[^>]*>', html)
 
     assert headers and all('class="badge"' in header for header in headers)
-    # A part for each kind a column's bar holds: one for us, three for each group of kills.
+    # A part for each class a column's bar holds: one for us, three for each group of kills.
     assert len(marks) == 1 + 3 + 3
     for mark in marks:
         assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark

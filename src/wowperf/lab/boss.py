@@ -103,7 +103,8 @@ def read_boss(
     pulls = records(
         con,
         "SELECT report_code, fight_id, start_ms, end_ms, boss_percentage, deaths_before_loss, "
-        "outcome, reach_ms, phase_id, phase_name, since_phase_ms, loss_kind, loss_ability "
+        "outcome, reach_ms, phase_id, phase_name, since_phase_ms, loss_kind, "
+        "loss_took_ms, loss_ability "
         f"FROM boss_pulls WHERE {SCOPE} ORDER BY report_code, start_ms",
         scope,
     )
@@ -115,7 +116,7 @@ def read_boss(
     )
     deaths = records(
         con,
-        "SELECT report_code, fight_id, name, server, death_order, at_ms, kind, "
+        "SELECT report_code, fight_id, name, server, death_order, at_ms, kind, took_ms, "
         f"killing_ability_id, ability_name, own_ready FROM counted_deaths WHERE {SCOPE}",
         scope,
     )

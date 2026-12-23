@@ -46,8 +46,6 @@ p{margin:0 0 12px;max-width:72ch}
 .lost{position:absolute;top:0;margin-left:-5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--ink)}
 .k-scripted{background:var(--k7)}
 .k-one_shot{background:var(--k2)}
-.k-burst{background:var(--k1)}
-.k-attrition{background:var(--k3)}
 .k-under_one{background:var(--k1)}
 .k-one_to_three{background:var(--k5)}
 .k-over_three{background:var(--k3)}
@@ -104,7 +102,7 @@ td.kc{min-width:140px}
 .dtrk{position:relative;display:block}
 .nd{position:absolute;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--bg)}
 .nd::after,.mp::after{content:"";position:absolute;inset:-4px}
-.nd:focus-visible,.mp:focus-visible,.kp:focus-visible,.rl:focus-visible,td[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.nd:focus-visible,.mp:focus-visible,.sg:focus-visible,.rl:focus-visible,td[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .sm{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
 .smp{margin:0}
 .smp figcaption{font-size:14px;margin-bottom:6px}
@@ -118,8 +116,6 @@ td.kc{min-width:140px}
 .shape.o-lost,.shape.o-reset{border-radius:50%}
 .shape.o-reset{background:transparent;box-shadow:inset 0 0 0 2px var(--ink2)}
 .shape.o-kill{border-radius:2px}
-.kb{display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden}
-.kp{min-width:2px}
 .mb{display:block;height:6px;background:var(--line);border-radius:3px;margin-top:3px;min-width:60px}
 .mb span{display:block;height:100%;border-radius:3px;background:var(--bar)}
 tr.rg th{padding-top:14px;color:var(--ink);font-weight:700}

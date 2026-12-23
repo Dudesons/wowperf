@@ -13,6 +13,14 @@ from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
 from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
+from wowperf.lab.death_classes import (
+    CLASS_ORDER,
+    ClassCount,
+    DeathClass,
+    class_counts,
+    classes_found,
+    death_class,
+)
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
@@ -26,14 +34,7 @@ from wowperf.lab.figures import (
     share,
     spread,
 )
-from wowperf.lab.night_model import (
-    KIND_ORDER,
-    KindCount,
-    Tick,
-    at_left,
-    kind_counts,
-    ticks,
-)
+from wowperf.lab.night_model import Tick, at_left, ticks
 from wowperf.lab.nights import Night, NightFacts, name_nights
 from wowperf.lab.reach import Outcome
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
@@ -54,6 +55,7 @@ class ReachFacts(Frozen):
     phase_name: str | None
     since_phase_ms: int | None
     loss_kind: LabKind | None
+    loss_took_ms: int | None
     loss_ability: str | None
 
 
@@ -77,9 +79,14 @@ class CountedDeathFacts(Frozen):
     death_order: int
     at_ms: int
     kind: LabKind
+    took_ms: int | None
     killing_ability_id: int | None
     ability_name: str | None
     own_ready: bool
+
+    @property
+    def death_class(self) -> DeathClass:
+        return death_class(self.kind, self.took_ms)
 
 
 class PlayerPullsFacts(Frozen):
@@ -235,7 +242,7 @@ class PullMark(Frozen):
     clock: str
     phase: PhaseTag
     since_clock: str | None
-    loss_kind: LabKind | None
+    loss_class: DeathClass | None
     loss_ability: str | None
     deaths_before_loss: int
     boss_percent: str | None
@@ -277,7 +284,9 @@ def _mark(night_index: int, night: Night, rank: int, pull: ReachFacts) -> PullMa
             if pull.since_phase_ms is not None and pull.since_phase_ms < pull.reach_ms
             else None
         ),
-        loss_kind=pull.loss_kind,
+        loss_class=(
+            None if pull.loss_kind is None else death_class(pull.loss_kind, pull.loss_took_ms)
+        ),
         loss_ability=pull.loss_ability,
         deaths_before_loss=pull.deaths_before_loss,
         boss_percent=(
@@ -708,18 +717,18 @@ KILLER_PERCENT = 5
 counted deaths; the rest fold into « autres » (design section 4.3)."""
 
 
-class KindPart(Frozen):
-    kind: LabKind
+class ClassPart(Frozen):
+    death_class: DeathClass
     count: int
     percent: int
     tip_id: str
 
 
-class KindBar(Frozen):
-    """One night's counted deaths by kind, and the median of its pulls' counted deaths."""
+class ClassBar(Frozen):
+    """One night's counted deaths by class, and the median of its pulls' counted deaths."""
 
     night: Night
-    parts: tuple[KindPart, ...]
+    parts: tuple[ClassPart, ...]
     deaths: int
     per_pull: Spread | None
 
@@ -733,7 +742,7 @@ class KillerCell(Frozen):
     width: float
     rate: str
     tip_id: str | None
-    kinds: tuple[KindCount, ...]
+    classes: tuple[ClassCount, ...]
     first: int
     fights: tuple[int, ...]
 
@@ -748,34 +757,33 @@ class KillerLine(Frozen):
 class Killing(Frozen):
     """What killed before each loss, night beside night (design section 4.3)."""
 
-    legend: tuple[KindCount, ...]
-    bars: tuple[KindBar, ...]
+    legend: tuple[ClassCount, ...]
+    bars: tuple[ClassBar, ...]
     killers: tuple[KillerLine, ...]
     killer_percent: int
 
 
-def _kind_parts(
-    deaths: Sequence[CountedDeathFacts], reads_falls: bool, tip_prefix: str
-) -> tuple[KindPart, ...]:
-    """Deaths as the parts of one bar of their kinds, each part its share."""
+def _class_parts(
+    deaths: Sequence[CountedDeathFacts], tip_prefix: str
+) -> tuple[ClassPart, ...]:
+    """Deaths as the parts of one bar of their classes, each part its share."""
     return tuple(
-        KindPart(
-            kind=count.kind, count=count.count,
-            percent=round(100 * count.count / len(deaths)),
-            tip_id=f"{tip_prefix}-{count.kind.value}",
+        ClassPart(
+            death_class=found.death_class, count=found.count,
+            percent=round(100 * found.count / len(deaths)),
+            tip_id=f"{tip_prefix}-{found.death_class.value}",
         )
-        for count in kind_counts((death.kind for death in deaths), reads_falls)
-        if count.count
+        for found in classes_found(death.death_class for death in deaths)
     )
 
 
-def _kind_bar(
-    index: int, group: _NightPulls, deaths: Sequence[CountedDeathFacts], reads_falls: bool
-) -> KindBar:
-    """The night's counted deaths as one bar of their kinds, each part its share."""
-    return KindBar(
+def _class_bar(
+    index: int, group: _NightPulls, deaths: Sequence[CountedDeathFacts]
+) -> ClassBar:
+    """The night's counted deaths as one bar of their classes, each part its share."""
+    return ClassBar(
         night=group.night,
-        parts=_kind_parts(deaths, reads_falls, f"tip-b{index}"),
+        parts=_class_parts(deaths, f"tip-b{index}"),
         deaths=len(deaths),
         per_pull=spread([pull.deaths_before_loss for pull in group.pulls], count_text),
     )
@@ -816,11 +824,7 @@ def _killer_cell(
         width=at_left(count / total, largest) if count else 0.0,
         rate=rate_text(count, pulls),
         tip_id=tip_id if count else None,
-        kinds=tuple(
-            KindCount(kind=kind, count=found)
-            for kind in KIND_ORDER
-            if (found := sum(1 for death in part if death.kind is kind))
-        ),
+        classes=classes_found(death.death_class for death in part),
         first=sum(1 for death in part if death.death_order == 1),
         fights=tuple(sorted({death.fight_id for death in part})),
     )
@@ -898,9 +902,9 @@ def _killing(
         for group in groups
     ]
     return Killing(
-        legend=kind_counts((death.kind for death in deaths), reads_falls),
+        legend=class_counts((death.death_class for death in deaths), reads_falls),
         bars=tuple(
-            _kind_bar(index, group, found, reads_falls)
+            _class_bar(index, group, found)
             for index, (group, found) in enumerate(zip(groups, night_deaths, strict=True))
         ),
         killers=_killers([len(group.pulls) for group in groups], night_deaths),
@@ -920,7 +924,7 @@ class DeathLine(Frozen):
     fight_id: int
     clock: str
     ability: str | None
-    kind: LabKind
+    death_class: DeathClass
     first: bool
     ready: bool
 
@@ -969,7 +973,7 @@ def _player_night(
             fight_id=death.fight_id,
             clock=clock(death.at_ms),
             ability=death.ability_name,
-            kind=death.kind,
+            death_class=death.death_class,
             first=death.death_order == 1,
             ready=death.own_ready,
         )
@@ -1599,19 +1603,19 @@ class TempoLine(Frozen):
     kills: tuple[KillTempo, ...]
 
 
-class LevelKindBar(Frozen):
-    """One column's deaths by kind: before the loss for us, over the whole kill for the
+class LevelClassBar(Frozen):
+    """One column's deaths by class: before the loss for us, over the whole kill for the
     kills."""
 
     column: LevelColumn
-    parts: tuple[KindPart, ...]
+    parts: tuple[ClassPart, ...]
     deaths: int
 
 
 class LevelDeaths(Frozen):
     per_pull: tuple[SpreadCell, ...]
-    legend: tuple[KindCount, ...]
-    bars: tuple[LevelKindBar, ...]
+    legend: tuple[ClassCount, ...]
+    bars: tuple[LevelClassBar, ...]
     killers: tuple[KillerLine, ...]
     killer_percent: int
 
@@ -1864,7 +1868,7 @@ def _level_deaths(
     deaths: Sequence[CountedDeathFacts],
     reads_falls: bool,
 ) -> LevelDeaths:
-    """Each column's deaths: per pull, by kind, and by killing ability, our night leading."""
+    """Each column's deaths: per pull, by class, and by killing ability, our night leading."""
     found = [_within(deaths, column.keys) for _, column in columns]
     per_pull = [
         spread([pull.deaths_before_loss for pull in _within(pulls, column.keys)], count_text)
@@ -1875,13 +1879,12 @@ def _level_deaths(
             SpreadCell(spread=cell, tip_id=None if cell is None else f"tip-vm-n{index}")
             for index, cell in enumerate(per_pull)
         ),
-        legend=kind_counts(
-            (death.kind for death in _within(deaths, _union(columns))), reads_falls
+        legend=class_counts(
+            (death.death_class for death in _within(deaths, _union(columns))), reads_falls
         ),
         bars=tuple(
-            LevelKindBar(
-                column=column, parts=_kind_parts(own, reads_falls, f"tip-vb{index}"),
-                deaths=len(own),
+            LevelClassBar(
+                column=column, parts=_class_parts(own, f"tip-vb{index}"), deaths=len(own)
             )
             for index, ((column, _), own) in enumerate(zip(columns, found, strict=True))
         ),
@@ -1936,7 +1939,8 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
 
 class BossPage(Frozen):
     """The page. `wide_nights` are the nights « Les joueurs » and « Les adds » show, the
-    latest, and `left_out` counts the others; everything else shows every one of `nights`."""
+    latest, and `left_out` counts the others; everything else shows every one of `nights`.
+    `classes` are the classes of death a legend of the page shows, each explained once."""
 
     encounter_id: int
     boss: str
@@ -1950,6 +1954,7 @@ class BossPage(Frozen):
     call_deaths: int
     wall: Wall
     killing: Killing
+    classes: tuple[DeathClass, ...]
     roles: tuple[RoleGroup, ...]
     reads_falls: bool
     adds: Adds
@@ -1973,11 +1978,20 @@ def _sections(
     )
 
 
+def _shown_classes(killing: Killing, level: Level) -> tuple[DeathClass, ...]:
+    """The classes our legend or the kills' shows, in the order the pages draw them."""
+    others = () if level.deaths is None else level.deaths.legend
+    shown = {found.death_class for found in (*killing.legend, *others)}
+    return tuple(each for each in CLASS_ORDER if each in shown)
+
+
 def build_boss_page(rows: BossRows) -> BossPage:
     nights = name_nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
     axis_ms = _axis_ms(groups)
     adds = _adds(groups, rows.adds, axis_ms)
+    killing = _killing(groups, rows.deaths, rows.reads_falls)
+    level = _level(rows, nights, adds.types)
     return BossPage(
         encounter_id=rows.encounter_id,
         boss=rows.boss,
@@ -1990,7 +2004,8 @@ def build_boss_page(rows: BossRows) -> BossPage:
         kills=sum(_count(group, Outcome.KILL) for group in groups),
         call_deaths=WIPE_CALL_DEATHS,
         wall=_wall(groups, nights, rows.openings, axis_ms),
-        killing=_killing(groups, rows.deaths, rows.reads_falls),
+        killing=killing,
+        classes=_shown_classes(killing, level),
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
         adds=adds,
@@ -1998,6 +2013,6 @@ def build_boss_page(rows: BossRows) -> BossPage:
             groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
             frozenset(life.game_id for life in rows.adds),
         ),
-        level=_level(rows, nights, adds.types),
+        level=level,
         mechanics=_sections(rows.mechanics, [night.report_code for night in nights]),
     )
