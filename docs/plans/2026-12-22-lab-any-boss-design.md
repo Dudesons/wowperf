@@ -1,8 +1,8 @@
 # The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
 
 **Status:** approved by the repository owner, 2026-12-22. Part A's plan is
-`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`; part B's comes after part A is merged. What part
-A measured is in its outcome, at the end.
+`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`, and part A is merged; what it measured is in its
+outcome, at the end. Part B's plan is `docs/plans/2026-12-23-lab-any-boss-part-b-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
@@ -113,6 +113,9 @@ against ours up to each pull's loss:
 | Blight Vein | P2 | 0.13 | 6.7 |
 | Necrotic Vapors | P2 | 0.00 | 5.2 |
 
+These count all 63 kills. The page's column counts the 50 nearest our item level (§8), so its figures
+differ a little: 0.8, 0.2 and 0.0.
+
 ## 4. One file per boss
 
 `data/lab/eggs.toml` and `data/lab/wipe_calls.toml` become one file per boss:
@@ -194,11 +197,14 @@ The base's measures, on any boss:
 | `death.first` | the first death | median | later | yes |
 | `death.own_ready` | deaths with an own defensive ready and unpressed | rate | lower | no: no auras fetched |
 | `phase.N.reached` | pulls that reached phase N, past the first | rate | higher | no: always all |
-| `phase.N.time` | time in phase N, over the pulls that reached it | median | longer | no: a kill wants it shorter |
+| `phase.N.time` | time in phase N, over the pulls that reached it, while fewer than half got past it | median | longer | no: a kill wants it shorter |
 | `death.N.<ability>` | deaths by an ability in phase N, per 10 minutes of it | rate | lower | yes |
 
 - Abilities: those that killed at least 5 times over the two nights compared, the 6 most frequent.
-  The choice reads the two nights together, so it does not favour a gap between them.
+  The choice reads the two nights together, so it does not favour a gap between them. One tied with
+  the sixth is kept too, and so is one the previous night's note follows, however little it killed.
+- Once half our pulls get past a phase, the median time in it is the phase's own length, and a longer
+  one is no better: `phase.N.time` stops there.
 - A boss that names no phase has one `death.<ability>` measure per 10 minutes of pull.
 - The eggs add five: lost in series 1, lost in series 2, and lost to contact, to a wave and to
   venom per 100 eggs judged.
@@ -220,7 +226,7 @@ never the HTML.
 - The random draw has a fixed seed, so the same database gives the same page.
 - No verdict when fewer than half the deals give both nights a value, or on a first night.
 - The best wipe gets no verdict: it is a record. It reads « nouveau record » when it beats every
-  earlier night in the lab.
+  earlier night in the lab, and none of them killed the boss.
 - The badge is `dérivé`. The page's method section says what the rule is, that it treats a night's
   pulls as interchangeable, and that at this threshold about one measure in ten can come out by
   luck alone.
@@ -236,12 +242,13 @@ In order, above today's sections, which do not change:
 4. **« Ce qu'on travaillait »**: the points of the previous night's validated note, with then, now
    and the verdict. This is what makes it a follow-up and not a list.
 5. **« Ce qui bouge »**: every measure over this night and the two before it, the kills' value, and
-   the verdict, in three groups: « Ce qui marche maintenant », « Ce qui recule », « Pas net ».
+   the verdict, in three groups: « Ce qui marche maintenant », « Ce qui recule », « Pas net ». A
+   fourth, « Sans verdict », appears when a measure has none (§7).
 
 The kills' column reads the kills the boss page already chooses, nearest our item level. It shows
 one pooled value per measure and names no guild, server or player. It is absent under three kills,
-by the same rule. On a first night, the measures show with no verdict and
-the page says so.
+by the same rule. On a first night the section is titled « Les mesures de la soirée »: the measures
+show with no group and no verdict, and the page says so.
 
 ## 9. The note
 
@@ -261,7 +268,10 @@ measure = "death.1.1292403"
 - `{key}` is tonight's value with its unit, `:before` the previous night's, `:kills` the kills'.
 - **A digit outside braces is refused**, naming its line, except in a phase's name (P1, P2). It is
   the rule `analyze --narrative` already applies.
-- An unknown key is refused, and so is `:before` or `:kills` where there is no such value.
+- The headline and a point's title name no figure. The title comes back on the next night's page,
+  where a figure of its own night would pass for that one's.
+- An unknown key is refused, and so is `:before` or `:kills` where there is no such value. An unknown
+  field is refused too.
 - A work point with no `measure` carries the badge `exploratoire`.
 - A draft shows « Proposition, à valider » at the top of the page. Only the owner's agreement turns
   it to `validated`. The lab itself never writes a note.
