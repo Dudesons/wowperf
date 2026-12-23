@@ -22,7 +22,14 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab import mechanics
-from wowperf.lab.board import KillFacts, first_kills, kill_facts, partition_names
+from wowperf.lab.board import (
+    Draws,
+    KillFacts,
+    first_kills,
+    kill_facts,
+    partition_names,
+    read_draws,
+)
 from wowperf.lab.database import (
     EVENT_KEY,
     PULL_KEY,
@@ -37,7 +44,13 @@ from wowperf.lab.database import (
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
-from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore, ReplaySource, Side
+from wowperf.lab.raw_store import (
+    MalformedAnswer,
+    NotInRawStore,
+    RawStore,
+    ReplaySource,
+    Side,
+)
 from wowperf.lab.views import VIEWS
 
 # Declared, never inferred: inference typed some ids HUGEINT in the spike (design
@@ -412,12 +425,14 @@ class Unread(NamedTuple):
 class LoadSummary(NamedTuple):
     """The pulls loaded, those left out with why, those loaded without a mechanic, and the
     mechanics whose tables the load replaced, so that every other report's pulls are to be
-    read again."""
+    read again. `malformed` repeats the reasons, among those of `incomplete`, that name a file
+    to delete, one for each pull it left out."""
 
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
     unread: tuple[Unread, ...] = ()
     replaced: tuple[str, ...] = ()
+    malformed: tuple[str, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -752,9 +767,7 @@ def _replace_outdated(con: Connection) -> tuple[str, ...]:
     return tuple(mechanic.name for mechanic in replaced)
 
 
-def _replace_board(
-    con: Connection, pages: list[RawEntry], zones: list[RawEntry]
-) -> None:
+def _replace_board(con: Connection, draws: Draws) -> None:
     """Rebuild `guild_first_kills` and `partitions` whole from every draw kept, so that a
     draw read since the last load is counted and none is counted twice."""
     for table in BOARD_TABLES:
@@ -767,7 +780,7 @@ def _replace_board(
             {"encounter_id": kill.encounter_id, "difficulty": kill.difficulty,
              "wcl_partition": kill.partition, "size": kill.size, "guild_id": kill.guild_id,
              "kill_start_ms": kill.kill_start_ms}
-            for kill in first_kills(pages)
+            for kill in first_kills(draws.pages)
         ],
     )
     insert(
@@ -776,7 +789,7 @@ def _replace_board(
         TABLES["partitions"],
         [
             {"encounter_id": encounter_id, "wcl_partition": partition, "name": name}
-            for (encounter_id, partition), name in partition_names(zones).items()
+            for (encounter_id, partition), name in partition_names(draws.zones).items()
         ],
     )
 
@@ -793,13 +806,16 @@ def load_report(
     variables, whether a page, a window or one player's aura table, is a
     missing stream. A mechanic's missing answer leaves out that mechanic alone, and
     is named in the summary. A pull with a stored answer the ingest cannot read, a
-    mechanic's included, is left out and named too: only an answer never fetched
-    lets a pull load without its mechanic.
+    mechanic's included, is left out and named too, with the file to delete where the
+    answer is malformed: only an answer never fetched lets a pull load without its
+    mechanic. A malformed fight list or ability list is read for the whole report, and
+    stops its load.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
     the earliest board draw naming it, read once for the report from every draw kept, and
-    each guild's oldest board kill and each partition's name are rebuilt from those draws.
+    each guild's oldest board kill and each partition's name are rebuilt from those draws. A
+    draw file that cannot be read stops the load by its name (`read_draws`).
 
     A load of ours first replaces the tables of a mechanic that another version of it made:
     no mechanic reads another guild's kill, so a load of theirs replaces none.
@@ -815,18 +831,19 @@ def load_report(
     names, icons = read_ability_dictionary(source, report_code)
     icon_of = dict(icons)
     catalogue = load_catalogue()
-    pages = store.board_pages() if side == "others" else []
-    named = kill_facts(pages)
+    draws = read_draws(store) if side == "others" else Draws([], [])
+    named = kill_facts(draws.pages)
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
+    malformed: list[str] = []
     unread: list[Unread] = []
     declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
         replaced = _replace_outdated(con) if PROFILES[side].mechanics else ()
         if side == "others":
-            _replace_board(con, pages, store.board_zones())
+            _replace_board(con, draws)
         con.execute("DELETE FROM abilities WHERE report_code = ?", [report_code])
         insert(
             con,
@@ -848,8 +865,10 @@ def load_report(
                 rows, unanswered = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
-            except (NotInRawStore, IngestError, WclError) as error:
+            except (NotInRawStore, IngestError, WclError, MalformedAnswer) as error:
                 incomplete.append((fight_id, str(error)))
+                if isinstance(error, MalformedAnswer):
+                    malformed.append(str(error))
                 continue
             for table, table_rows in rows.items():
                 insert(con, table, declared[table], table_rows)
@@ -859,7 +878,9 @@ def load_report(
     except BaseException:
         con.execute("ROLLBACK")
         raise
-    return LoadSummary(tuple(loaded), tuple(incomplete), tuple(unread), replaced)
+    return LoadSummary(
+        tuple(loaded), tuple(incomplete), tuple(unread), replaced, tuple(malformed)
+    )
 
 
 def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> LoadSummary:

@@ -17,7 +17,7 @@ from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore
+from wowperf.lab.raw_store import DamagedRawFile, NotInRawStore, RawEntry, RawStore
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     SchemaOutdated,
@@ -828,6 +828,27 @@ def test_a_load_rebuilds_each_guild_s_oldest_board_kill_and_each_partition_s_nam
 
     assert firsts == [(3421, 4, 2, 20, 1, 1_000), (3421, 4, 2, 25, 2, 1_500)]
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
+
+
+def test_a_load_of_another_guild_s_report_stops_on_a_malformed_board_page_by_its_file(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path / "raw")
+    drawn(store, EARLIER, [{**board_row("refkillB", 2, 701.0, 1_000), "startTime": None}])
+    provision_report(
+        LabApi().client(), store, "refkillA", fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        with pytest.raises(DamagedRawFile, match="kill board page") as refused:
+            load_report(con, store, "others", "refkillA")
+    finally:
+        con.close()
+
+    [kept] = (tmp_path / "raw" / "others" / "boards").rglob("bracket-6.json")
+    assert str(kept) in str(refused.value)
+    assert "`startTime`" in str(refused.value)
 
 
 def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(

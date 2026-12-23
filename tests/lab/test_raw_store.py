@@ -10,9 +10,18 @@ from typing import Any
 import pytest
 
 from wowperf.adapters.wcl.pagination import fetch_all_events
+from wowperf.adapters.wcl.queries import (
+    ABILITIES_QUERY,
+    ACTORS_QUERY,
+    CASTS_QUERY,
+    DAMAGE_DONE_QUERY,
+    FIGHTS_QUERY,
+    operation_name,
+)
 from wowperf.lab.raw_store import (
     BOARDS,
     DamagedRawFile,
+    MalformedAnswer,
     NotInRawStore,
     RawEntry,
     RawStore,
@@ -410,6 +419,54 @@ def test_a_damaged_stream_is_named_with_the_remedy_of_its_side(
     assert str(refused.value).endswith(remedy)
 
 
+def malformed(side: Side, query: str, variables: dict[str, Any], tmp_path: Path) -> Path:
+    """A whole file of the store whose one answer holds a null where every list belongs, as a
+    fetch kept it before such answers were refused. The file's path."""
+    store = RawStore(tmp_path)
+    payload = {"reportData": {"report": {"events": None, "fights": None, "masterData": None}}}
+    store.replace(side, RawEntry(query, variables, payload, "2026-12-19T20:00:00+00:00"))
+    return store.stream_path(side, str(operation_name(query)), variables)
+
+
+@pytest.mark.parametrize(
+    ("query", "variables", "missing"),
+    [
+        (CASTS_QUERY, PULL, "events.data"),
+        (DAMAGE_DONE_QUERY, PULL, "events.data"),
+        (FIGHTS_QUERY, {"code": "abc123"}, "fights"),
+        (ABILITIES_QUERY, {"code": "abc123"}, "masterData.abilities"),
+        (ACTORS_QUERY, {"code": "abc123"}, "masterData.actors"),
+    ],
+    ids=["events", "compressed events", "fights", "abilities", "actors"],
+)
+@pytest.mark.parametrize(
+    ("side", "remedy"),
+    [
+        ("ours", "Delete it, then run `wowperf lab provision` for its report again: that "
+         "fetches what the file held."),
+        ("others", "Delete it, then run `wowperf lab references <encounter>`: a kill drawn "
+         "again is fetched again, and spends quota."),
+    ],
+)
+def test_a_malformed_answer_on_disk_is_named_with_its_file_and_the_remedy_of_its_side(
+    tmp_path: Path, side: Side, remedy: str, query: str, variables: dict[str, Any], missing: str
+) -> None:
+    """Whoever reads it, a load replaying it or a provision about to fetch what is missing."""
+    path = malformed(side, query, variables, tmp_path)
+    network = Network()
+    store = RawStore(tmp_path)
+
+    for source in (
+        ReplaySource(store, side), RecordingSource(store, side, network, lambda: WHEN)
+    ):
+        with pytest.raises(MalformedAnswer) as refused:
+            source(query, variables)
+        assert str(refused.value) == (
+            f"The raw store file {path} holds an answer without its `{missing}`. {remedy}"
+        )
+    assert network.asked == []
+
+
 BOARD = "query KillBoard($bracket: Int!, $page: Int!) { worldData { encounter { id } } }"
 ZONE = "query EncounterZone($encounterId: Int!) { worldData { encounter { id } } }"
 LATER = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
@@ -420,6 +477,11 @@ def board_entry(bracket: int, number: int) -> RawEntry:
     return RawEntry(
         BOARD, {"bracket": bracket, "page": number}, page(number), "2026-12-19T20:00:00+00:00"
     )
+
+
+def any_page(payload: dict[str, Any]) -> dict[str, Any]:
+    """A reader that refuses no page: these tests are about which pages are listed."""
+    return payload
 
 
 def test_a_draw_keeps_each_file_under_its_boss_and_the_moment_it_began(tmp_path: Path) -> None:
@@ -474,7 +536,7 @@ def test_the_board_pages_are_every_bracket_of_every_draw_without_the_zone(
     store.save_draw(3492, 5, WHEN, "bracket-21", [board_entry(21, 5)])
     store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 6)])
 
-    pages = store.board_pages()
+    pages = store.board_pages(any_page)
 
     assert [(entry.variables["bracket"], entry.variables["page"]) for entry in pages] == [
         (21, 5),
@@ -485,7 +547,7 @@ def test_the_board_pages_are_every_bracket_of_every_draw_without_the_zone(
 
 
 def test_a_store_that_never_drew_holds_no_board_page(tmp_path: Path) -> None:
-    assert RawStore(tmp_path).board_pages() == []
+    assert RawStore(tmp_path).board_pages(any_page) == []
 
 
 def test_the_board_zones_are_the_zone_of_every_draw_without_its_pages(tmp_path: Path) -> None:

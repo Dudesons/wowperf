@@ -387,7 +387,8 @@ assertion. Run again alone, it passed. The hourly counter moved by 206.76 points
 
 - A malformed events page is still stored when it arrives, then replayed for ever, so that
   `lab provision` cannot heal the pull. This is older than part A, none of the 66 reports holds one,
-  and it gets its own change.
+  and it gets its own change. **Closed on 2026-12-23:** such an answer is refused before it is
+  stored, and one already on disk is named with the file to delete (`src/wowperf/lab/answers.py`).
 - The tests of the eggs assume that no other mechanic reads Ula'tek. A second one there breaks about
   twenty of them, all in `tests/`: the next mechanic's plan has to say so.
 - The night page's method names `data/lab/bosses/ulatek.toml` in its template, which is wrong as soon

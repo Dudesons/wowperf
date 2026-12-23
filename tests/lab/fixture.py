@@ -177,8 +177,10 @@ class LabApi:
     """The fixture's API: answers every operation the lab sends, and records each one.
 
     `refusals` maps an operation and a fight id to how many 429s it answers
-    before it answers properly. `private` makes the report answer as a private
-    one does: a null report. `bossless` logs every fight as trash, encounterID 0,
+    before it answers properly. `malformed` maps them to how many answers come back with
+    every field of the report null, as a query that failed on the API's side can, before a
+    proper one; a report's own answers have fight id 0. `private` makes the report answer as
+    a private one does: a null report. `bossless` logs every fight as trash, encounterID 0,
     so the report holds no boss fight. `deaths` replaces the one death the fixture logs in
     every fight. `board` is the kill board it answers, by bracket, `BOARD` when not given.
     `names` renames actors in the reports it names, by report code and actor id, in the fight
@@ -193,6 +195,7 @@ class LabApi:
         self,
         spent: float = 100.0,
         refusals: dict[tuple[str, int], int] | None = None,
+        malformed: dict[tuple[str, int], int] | None = None,
         private: bool = False,
         bossless: bool = False,
         deaths: list[dict[str, Any]] | None = None,
@@ -208,6 +211,7 @@ class LabApi:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
+        self.malformed = dict(malformed or {})
         self.private = private
         self.bossless = bossless
         self.deaths = DEATH_ROWS if deaths is None else deaths
@@ -299,12 +303,16 @@ class LabApi:
         assert name is not None
         variables: dict[str, Any] = body["variables"]
         self.calls.append((name, variables))
-        refusal = (name, int(variables.get("fightId", 0)))
-        if self.refusals.get(refusal, 0) > 0:
-            self.refusals[refusal] -= 1
+        asked = (name, int(variables.get("fightId", 0)))
+        if self.refusals.get(asked, 0) > 0:
+            self.refusals[asked] -= 1
             return httpx.Response(429)
         quota = {"limitPerHour": 3600, "pointsSpentThisHour": self.spent, "pointsResetIn": 600}
-        data = {**self._answer(name, variables), "rateLimitData": quota}
+        answer = self._answer(name, variables)
+        if self.malformed.get(asked, 0) > 0:
+            self.malformed[asked] -= 1
+            answer = {"reportData": {"report": dict.fromkeys(answer["reportData"]["report"])}}
+        data = {**answer, "rateLimitData": quota}
         return httpx.Response(200, json={"data": data})
 
     def client(

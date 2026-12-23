@@ -9,7 +9,7 @@ import pytest
 
 from tests.lab.page_rules import assert_self_contained
 from wowperf.cli import build_client
-from wowperf.lab.board import MAX_PAGE, read_earlier
+from wowperf.lab.board import MAX_PAGE, read_draws, read_earlier
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
@@ -127,7 +127,7 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     # A second draw right after reads the first one's pages again from disk, chooses the same
     # kill, and finds it there: it spends the zone and its own board pages alone.
     kept = read_earlier(
-        store.board_pages(), point.encounter_id, point.difficulty, draw.zone.partition
+        read_draws(store).pages, point.encounter_id, point.difficulty, draw.zone.partition
     )
 
     again = draw_references(
