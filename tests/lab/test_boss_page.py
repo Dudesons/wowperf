@@ -1040,3 +1040,5 @@ def test_the_boss_s_method_says_where_its_sentences_come_from() -> None:
     assert "relues le 23/12/2026" in flat(page_html())
     assert "Personne n'a encore écrit de phrase pour ce boss." in flat(empty_html())
     assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(page_html())
+    words = "sur les coups qui prennent quelque chose et dont le journal porte la vie"
+    assert words in flat(page_html())

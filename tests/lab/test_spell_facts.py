@@ -119,7 +119,7 @@ def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
         hit(1, 1, 10_000, 600_000, source_id=BOSS),
         hit(1, 2, 11_000, 600_000, source_id=BOSS),
         # Wholly absorbed: it took that much of the shields.
-        hit(1, 3, 12_000, 0, absorbed=600_000, source_id=BOSS),
+        hit(1, 3, 12_000, 0, absorbed=900_000, source_id=BOSS),
         # Nothing taken at all, though the life is there.
         *(hit(1, seq, 13_000 + seq, 0, source_id=BOSS) for seq in (4, 5, 6)),
         hit(1, 7, 14_000, 0, source_id=RAWLING),
@@ -129,7 +129,7 @@ def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
     [bolt] = read_spells(con, OURS, [CODE])
 
     assert bolt.share == pytest.approx(60)
-    assert bolt.high_share == pytest.approx(60)
+    assert bolt.high_share == pytest.approx(84)
     assert bolt.over_time
     assert bolt.casters == ("Blightscale Rawling", "Ula'tek")
 
