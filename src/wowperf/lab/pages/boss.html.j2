@@ -94,7 +94,7 @@
 <section class="band alt" id="tueurs">
 <div class="wrap">
 <h2>Ce qui tue avant la perte</h2>
-<p class="note">Une mort compte jusqu'à la perte de son pull ; sur un kill et sur un reset, toutes comptent.{% if page.reads_falls %} Une chute est une mort sans coup fatal nommé, au bord de la salle.{% endif %}</p>
+<p class="note">Une mort compte jusqu'à la perte de son pull ; sur un kill et sur un reset, toutes comptent.{% if page.reads_falls %} Une chute est une mort sans coup fatal nommé, au bord du terrain.{% endif %}</p>
 {{ kit.class_legend(page.killing.legend, "derived") }}
 <div class="card chart" id="types">
 <h3>Les morts comptées par type {{ kit.badge("derived") }}</h3>
@@ -344,7 +344,7 @@
 <li><b>Meilleur pull perdu.</b> Le pull perdu dont la perte vient le plus tard, avec sa phase. Sur un boss dont les phases s'ouvrent sur les points de vie du boss, plus tard n'est pas toujours plus loin.</li>
 <li><b>Phase.</b> Celle que nomment les transitions du journal au moment de la perte, pas la dernière atteinte : un pull peut mourir en phase un puis glisser en phase deux. Un trait de phase est à l'ouverture médiane de la phase sur les pulls qui l'ont atteinte ; la première phase n'en a pas. « Sans phase » : le journal n'en nomme aucune à ce moment ; « phase inconnue » : il en nomme une que la liste du boss ignore.</li>
 <li><b>Courbe.</b> À chaque seconde, la part des pulls perdus ou gagnés d'une soirée encore debout ; un pull perdu à 3,5 secondes est encore debout à 3 et tombé à 4. Un kill reste debout jusqu'au bout.</li>
-<li><b>Comment une mort arrive.</b> Mécanique mortelle : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : ce coup, absorbé et excès compris, fait au moins {{ class_rules.one_hit_percent }} % d'une vie. Les autres sont rangées selon le temps qu'ont mis à partir les derniers {{ class_rules.window_percent }} % d'une vie, arrondi au dixième de seconde. Indéterminé : le journal ne donne pas de quoi juger. Ce temps dit à quelle vitesse la mort est venue, pas si elle pouvait être évitée.</li>
+{{ kit.death_method() }}
 <li><b>Ce qui tue.</b> Les morts comptées de chaque soirée par capacité, une capacité étant reconnue par son identifiant d'un rapport à l'autre. Sa ligne apparaît dès qu'elle fait {{ page.killing.killer_percent }} % des morts comptées d'une soirée.</li>
 {{ kit.tooltips_method(page.reviewed, true) }}
 <li><b>Joueurs.</b> Morts par pull : les morts comptées sur les pulls joués. Fois mort en premier : les pulls dont sa mort est la première, quand elle compte. Défensif prêt, pas utilisé : un défensif du joueur prêt et non pressé à sa mort, en supposant les temps de recharge de la liste du projet.</li>
@@ -381,7 +381,7 @@
 {% call kit.tip("tip-h-arrived") %}La médiane, sur les pulls ou les kills qui ont vu la vague.{% endcall %}
 {% call kit.tip("tip-h-killed") %}La part des adds arrivés que le raid a tués avant la perte de son pull, ou avant la fin d'un kill.{% endcall %}
 {% call kit.tip("tip-h-arrival") %}La médiane, depuis le début du pull.{% endcall %}
-{% call kit.tip("tip-h-life") %}De l'arrivée à la mort, en médiane. Sur les adds tués avant la perte seulement : un add resté en vie n'y compte pas.{% endcall %}
+{% call kit.tip("tip-h-life") %}De l'arrivée à la mort, en médiane. Sur les adds tués avant la perte, ou avant la fin d'un kill : un add resté en vie n'y compte pas.{% endcall %}
 {% endif %}
 {% for rule in page.wall.rules %}
 {% call kit.tip(rule.tip_id) %}<b>{{ kit.phase_label(rule.phase) }}</b><br>{% if rule.opening.count == 1 %}S'ouvre à {{ rule.opening.median }}, sur un seul pull{% elif rule.opening.low == rule.opening.high %}S'ouvre à {{ rule.opening.median }} sur chacun des {{ rule.opening.count }} pulls{% else %}S'ouvre à {{ rule.opening.median }} en médiane, de {{ rule.opening.low }} à {{ rule.opening.high }}, sur {{ rule.opening.count }} pulls{% endif %}{% endcall %}

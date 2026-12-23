@@ -1,6 +1,5 @@
 # ABOUTME: The lab's views, each on a small database built inside the test.
-# ABOUTME: Covers wipe_summary, death_speed, death_detail, killers, defensives, boss_pulls,
-# ABOUTME: phase_openings, counted_deaths, phase_deaths, player_pulls, and what stops at the loss.
+# ABOUTME: Each view's rows, what it counts up to the loss and what it leaves out past it.
 
 from collections.abc import Iterator
 from pathlib import Path

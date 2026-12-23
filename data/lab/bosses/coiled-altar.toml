@@ -31,7 +31,7 @@ verified = "2026-12-23"
 
 [glossary.spells]
 # Venom Rupture
-1299838 = "Un poison sur tout le raid, qui se cumule à chaque orbe détruite."
+1299838 = "Un poison sur tout le raid, qui se cumule à chaque orbe détruit."
 # Axegrinder
 1285017 = "Les haches qui rôdent dans la salle blessent ceux qu'elles touchent, sans que l'armure y change rien."
 # Execution
@@ -43,6 +43,6 @@ verified = "2026-12-23"
 # Manifestation of Dread
 261218 = "Un fantôme qui poursuit un joueur, et s'arrête tant que ce joueur le regarde."
 # Axegrinder
-260474 = "Une hache de Zul'jan qui rôde dans la salle : on l'évite, elle ne se tue pas."
+260474 = "Une hache de Zul'jan qui rôde dans la salle : on l'évite, on ne peut pas la tuer."
 # Spiteful Soulcoiler
 261521 = "Arrive derrière un bouclier, que Gloombomb brise. Son sort Wail of Terror est à interrompre."

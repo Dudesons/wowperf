@@ -3,6 +3,7 @@
 
 import re
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -259,20 +260,22 @@ def test_each_killing_ability_is_one_bar_cut_by_class_with_its_counts_written() 
     html = page_html()
     killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
     bars = re.findall(
-        r'<div class="kr"><span>(.*?)</span><span>(<span class="sb".*?)</div>', killers, flags=re.S
+        r'<div class="kr"><span>(.*?)</span><span>(<span class="sb" style="width:([\d.]+)%".*?)'
+        r"<b>(\d+)</b></div>", killers, flags=re.S,
     )
     drawn = [
         (
             visible_text(name).strip(),
             re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)<', bar),
+            width, deaths,
         )
-        for name, bar in bars
+        for name, bar, width, deaths in bars
     ]
 
     assert drawn == [
         ("Venom Bolt", [("scripted", "1", "1"), ("one_shot", "1", "1"), ("under_one", "2", "2"),
-                        ("over_three", "1", "1")]),
-        ("Capacité non nommée", [("unjudged", "1", "1")]),
+                        ("over_three", "1", "1")], "100.0", "5"),
+        ("Capacité non nommée", [("unjudged", "1", "1")], "20.0", "1"),
     ]
     assert 'aria-label="En moins d\'1 s, 2"' in killers
 
@@ -392,6 +395,29 @@ def test_one_death_in_several_the_log_says_nothing_of_keeps_the_plural() -> None
 )
 def test_a_column_s_tooltip_says_what_its_rule_does(tip_id: str, said: str) -> None:
     assert said in tip_text(page_html(), tip_id)
+
+
+@pytest.mark.parametrize(
+    ("html", "counted"),
+    [
+        (falls_html, "la 4e comprise, mais pas la chute qui date un appel."),
+        (page_html, "la 4e comprise."),
+    ],
+)
+def test_the_counted_column_says_which_deaths_count_at_the_loss(
+    html: Callable[[], str], counted: str
+) -> None:
+    assert tip_text(html(), "tip-h-counted") == (
+        f"Les morts jusqu'à la perte du pull, {counted} "
+        "Celles d'après, quand le raid saute, ne comptent pas."
+    )
+
+
+def test_a_death_in_under_a_second_is_not_said_to_leave_no_time_to_react() -> None:
+    rule = tip_text(page_html(), "tip-c-under_one")
+
+    assert rule.endswith("70 % d'une vie partis en moins d'1 s.")
+    assert "réagir" not in rule
 
 
 def test_a_defensive_is_left_out_or_untouched_by_the_pulls_where_its_player_dies() -> None:

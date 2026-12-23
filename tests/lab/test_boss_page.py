@@ -39,6 +39,7 @@ from tests.lab.test_level_model import (
     kill_time,
 )
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
+from tests.lab.test_night_page import page_html as night_page_html
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
@@ -242,10 +243,28 @@ def test_a_fifth_night_leaves_the_two_widest_tables_and_no_other() -> None:
     for name in ("joueurs", "adds"):
         assert said in flat(html[html.index(f'id="{name}"'):].split("</section>")[0])
     assert said not in flat(page_html())
+    # Each cell names the night of its own column.
+    assert tip_text(html, "tip-j0-n3").startswith("Emberkin · 18/12 ")
+    assert "vague 1 · 18/12 " in tip_text(html, "tip-w0-1-n3")
     # The Wretch came on the oldest night alone.
     wretch = html[html.index('id="add-1"'):].split("</section>")[0]
     assert "Aucune vague sur ces soirées." in flat(wretch)
     assert "<thead>" not in wretch
+
+
+def how_a_death_comes(html: str) -> list[str]:
+    """The method's items on the death classes a page words from its hits."""
+    return re.findall(
+        r"<li><b>(?:Comment une mort arrive|Indéterminé)\.</b>.*?</li>", html, flags=re.S
+    )
+
+
+def test_both_pages_say_how_a_death_comes_in_the_same_words() -> None:
+    night_said = how_a_death_comes(night_page_html())
+
+    assert len(night_said) == 2
+    assert "absorbé compris, excès non compris" in night_said[0]
+    assert how_a_death_comes(page_html()) == night_said
 
 
 def test_every_mark_can_be_reached_from_the_keyboard() -> None:

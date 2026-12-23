@@ -27,7 +27,7 @@ GROUP BY f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.diffi
     # share and the damage the burst rule reads (`domain/analysis/death_kinds.py`), and how
     # many hits took it. Read back from the death, the hits run to the one that makes the
     # share. A life is read back to the player's previous death at most, of any kind, and a
-    # hit that took nothing is not one. A death judged on its killing blow alone has no row,
+    # hit that took nothing is not counted. A death judged on its killing blow alone has no row,
     # nor one whose last minute of that life does not make the share.
     "death_speed": f"""
 WITH lives AS (

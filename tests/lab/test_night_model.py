@@ -283,9 +283,7 @@ def test_the_date_is_the_report_s_start_read_in_utc() -> None:
 
 def test_the_rules_the_page_states_come_from_the_code_that_applies_them() -> None:
     page = build_night_page(a_night())
-    assert (page.call_deaths, page.one_hit_percent, page.window_percent, page.window_seconds) == (
-        4, 80, 70, 3
-    )
+    assert page.call_deaths == 4
 
 
 def test_a_pull_states_why_it_was_lost() -> None:

@@ -13,6 +13,9 @@ from wowperf.lab.glossary import Glossary
 HIGH_SHARE = 0.9
 """The hits that take at least `Spell.high_share` of a life are one in ten."""
 
+HIGH_SHARE_HITS = 10
+"""Below this many direct hits none is one in ten, and `Spell.high_share` is left out."""
+
 
 class SpellFacts(Frozen):
     """An ability that killed before a loss. `casters` are the monsters that dealt it, none
@@ -118,7 +121,9 @@ SELECT k.ability_id, any_value(i.icon) AS icon,
                 FILTER (WHERE h.caster IS NOT NULL), []) AS casters,
        coalesce(bool_or(h.tick), false) AS over_time,
        median(h.share) FILTER (WHERE NOT h.tick) AS share,
-       quantile_cont(h.share, {HIGH_SHARE}) FILTER (WHERE NOT h.tick) AS high_share
+       CASE WHEN count(h.share) FILTER (WHERE NOT h.tick) >= {HIGH_SHARE_HITS}
+            THEN quantile_cont(h.share, {HIGH_SHARE}) FILTER (WHERE NOT h.tick)
+       END AS high_share
 FROM killing k
 LEFT JOIN icons i ON i.ability_id = k.ability_id
 LEFT JOIN hits h ON h.ability_id = k.ability_id

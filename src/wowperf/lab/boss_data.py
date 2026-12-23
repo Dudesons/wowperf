@@ -1,5 +1,5 @@
 # ABOUTME: Reads the raid lab's boss files, one TOML file per boss, and holds their shared checks.
-# ABOUTME: A table's own reader judges its fields: wipe_calls.py for one, each mechanic for its own.
+# ABOUTME: Each table's reader judges its fields: wipe_calls.py, glossary.py, or its mechanic.
 
 import math
 import tomllib

@@ -4,7 +4,6 @@
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
-from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
@@ -215,9 +214,6 @@ class NightPage(Frozen):
     consumables: ConsumableTable
     ticks: tuple[Tick, ...]
     call_deaths: int
-    one_hit_percent: int
-    window_percent: int
-    window_seconds: int
     run_up_seconds: int
     suicide: Suicide | None
     call_lead: str | None
@@ -426,9 +422,6 @@ def build_night_page(rows: NightRows) -> NightPage:
         consumables=consumable_table(_with_tools(rows, "consumable")),
         ticks=ticks(axis_ms),
         call_deaths=WIPE_CALL_DEATHS,
-        one_hit_percent=round(100 * ONE_HIT_SHARE),
-        window_percent=round(100 * WINDOW_SHARE),
-        window_seconds=WINDOW_MS // 1000,
         run_up_seconds=round(RUN_UP_SECONDS),
         suicide=rows.suicide,
         call_lead=None if rows.lead_ms is None else seconds_text(rows.lead_ms),

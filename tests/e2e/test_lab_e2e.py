@@ -198,9 +198,10 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert "Le mur" in boss_html
     assert "Les adds" in boss_html and "Dégâts par cible et par phase" in boss_html
     # What killed and what came are explained, from the live log and the boss's own file.
-    spells = 'data-tip="tip-spell-' in html and 'data-tip="tip-spell-' in boss_html
-    explained = 'data-tip="tip-mob-' in boss_html and "Lancé par " in boss_html
-    assert spells and explained
+    assert 'data-tip="tip-spell-' in html
+    assert 'data-tip="tip-spell-' in boss_html
+    assert 'data-tip="tip-mob-' in boss_html
+    assert "Lancé par " in boss_html
     # The damage-done stream is kept compressed, and nothing else is.
     pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
     assert "DamageDone.json.gz" in pull_files and "DamageDone.json" not in pull_files

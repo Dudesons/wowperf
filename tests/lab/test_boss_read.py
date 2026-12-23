@@ -110,7 +110,7 @@ def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Conne
     )
     put(
         con, "death_kinds",
-        death(3, 11, 1, 30_000, report_code=OTHER), death(4, 11, 1, 20_000),
+        death(3, 11, 1, 30_000, report_code=OTHER, is_loss=True), death(4, 11, 1, 20_000),
     )
     put(con, "death_defensives", state(3, 11, 30_000, "Ice Block", "ready", report_code=OTHER))
     put(
@@ -128,6 +128,7 @@ def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Conne
         (CODE, 2, Outcome.RESET), (OTHER, 3, Outcome.LOST),
     ]
     assert rows.pulls[1].phase_name == "Stage Two"
+    assert (rows.pulls[1].loss_kind, rows.pulls[1].loss_took_ms) == (LabKind.BURST, 1_400)
     assert [(o.fight_id, o.phase_id, o.opened_at_ms) for o in rows.openings] == [(3, 1, 0)]
     assert [(d.name, d.kind, d.took_ms, d.own_ready) for d in rows.deaths] == [
         ("Emberkin", LabKind.BURST, 1_400, True),

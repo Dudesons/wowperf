@@ -92,6 +92,7 @@ td.kc{min-width:140px}
 .nl .sw{background:var(--c)}
 .wl{display:grid;grid-template-columns:96px minmax(0,1fr) 120px;gap:10px;align-items:center}
 .wl>.r{font-size:13px;color:var(--ink2);white-space:nowrap}
+@media(min-width:601px){ #types .wl{grid-template-columns:96px minmax(0,1fr) 200px}}
 .wl.tx{height:22px;font-size:13px;color:var(--ink2)}
 .rls{position:relative}
 .rl{position:absolute;transform:translateX(-50%);font-size:12px;line-height:16px;color:var(--ink2);white-space:nowrap}

@@ -104,9 +104,26 @@ def test_a_spell_s_share_of_a_life_is_that_of_its_direct_hits_up_to_the_loss(
     [bolt] = read_spells(con, OURS, [CODE])
 
     assert bolt.share == pytest.approx(40)
-    assert bolt.high_share == pytest.approx(56)
+    assert bolt.high_share is None
     assert bolt.over_time
     assert (bolt.ability_id, bolt.icon, bolt.casters) == (BOLT, "spell_x.jpg", ("Ula'tek",))
+
+
+@pytest.mark.parametrize(("hits", "high"), [(9, None), (10, 91)])
+def test_one_hit_in_ten_is_said_from_ten_direct_hits(
+    con: Connection, hits: int, high: float | None
+) -> None:
+    two_pulls(con)
+    deaths(con, killed(1, 1, 90_000, BOLT, BOSS))
+    put(
+        con, "damage_taken",
+        *(hit(1, seq, 10_000 + seq, 100_000 * seq, source_id=BOSS) for seq in range(1, hits + 1)),
+        *(hit(1, seq, 10_000 + seq, 990_000, tick=True, source_id=BOSS) for seq in (20, 21)),
+    )
+
+    [bolt] = read_spells(con, OURS, [CODE])
+
+    assert bolt.high_share == (None if high is None else pytest.approx(high))
 
 
 def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
@@ -116,7 +133,7 @@ def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
     deaths(con, killed(1, 1, 90_000, BOLT, BOSS))
     put(
         con, "damage_taken",
-        hit(1, 1, 10_000, 600_000, source_id=BOSS),
+        hit(1, 1, 10_000, 400_000, source_id=BOSS),
         hit(1, 2, 11_000, 600_000, source_id=BOSS),
         # Wholly absorbed: it took that much of the shields.
         hit(1, 3, 12_000, 0, absorbed=900_000, source_id=BOSS),
@@ -129,7 +146,7 @@ def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
     [bolt] = read_spells(con, OURS, [CODE])
 
     assert bolt.share == pytest.approx(60)
-    assert bolt.high_share == pytest.approx(84)
+    assert bolt.high_share is None
     assert bolt.over_time
     assert bolt.casters == ("Blightscale Rawling", "Ula'tek")
 
