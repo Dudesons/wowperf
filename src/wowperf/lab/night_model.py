@@ -18,6 +18,14 @@ from wowperf.lab.death_classes import (
     death_class,
     death_speed,
 )
+from wowperf.lab.death_tools import (
+    ConsumableTable,
+    DeathTools,
+    DefensiveTable,
+    Tool,
+    consumable_table,
+    defensive_table,
+)
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -56,6 +64,7 @@ class DeathFacts(Frozen):
     is_loss: bool
     kind: LabKind
     player: str
+    server: str | None
     ability: str | None
     ability_id: int | None
     max_hit_points: int | None
@@ -69,10 +78,21 @@ class DeathFacts(Frozen):
         return death_class(self.kind, self.took_ms)
 
 
-class PooledFacts(Frozen):
-    """One player's defensive or consumable, its states pooled over the night's deaths."""
+class ToolFacts(Frozen):
+    """The state, at one counted death, of one of the player's own defensives, `group` "own",
+    or of one of their consumables, `group` "consumable"."""
 
+    fight_id: int
+    order: int
     group: str
+    ability_id: int | None
+    ability: str
+    state: str
+
+
+class PooledFacts(Frozen):
+    """One player's defensive, its states pooled over the night's deaths."""
+
     player: str
     ability: str
     ability_id: int | None = None
@@ -84,6 +104,11 @@ class PooledFacts(Frozen):
     cooldown: int
     unjudged: int
     unseen: int
+
+    @property
+    def unknown(self) -> int:
+        """Pressed, or not judged: either way the log does not say if it covered the blow."""
+        return self.pressed + self.unjudged
 
 
 class NightRows(Frozen):
@@ -102,6 +127,7 @@ class NightRows(Frozen):
     report_start_ms: int | None
     pulls: tuple[PullFacts, ...]
     deaths: tuple[DeathFacts, ...]
+    tools: tuple[ToolFacts, ...]
     pooled: tuple[PooledFacts, ...]
     left_out: tuple[int, ...]
     suicide: Suicide | None
@@ -176,8 +202,9 @@ class NightPage(Frozen):
     figures: KeyFigures
     classes: tuple[ClassCount, ...]
     killers: tuple[KillerRow, ...]
-    defensives: tuple[PooledFacts, ...]
-    consumables: tuple[PooledFacts, ...]
+    defensives: DefensiveTable
+    pooled: tuple[PooledFacts, ...]
+    consumables: ConsumableTable
     ticks: tuple[Tick, ...]
     call_deaths: int
     one_hit_percent: int
@@ -275,13 +302,30 @@ def _killer_rows(deaths: Sequence[DeathFacts]) -> tuple[KillerRow, ...]:
     )
 
 
-def _pooled(pooled: Sequence[PooledFacts], group: str) -> tuple[PooledFacts, ...]:
-    """One group's rows, readiest first. A tool never seen at any of its deaths is left out:
+def _with_tools(rows: NightRows, group: str) -> tuple[DeathTools, ...]:
+    """Each counted death with its player's tools of `group` at it, none where the log says
+    nothing."""
+    tools: dict[tuple[int, int], list[Tool]] = {}
+    for tool in rows.tools:
+        if tool.group == group:
+            tools.setdefault((tool.fight_id, tool.order), []).append(
+                Tool(ability_id=tool.ability_id, ability=tool.ability, state=tool.state)
+            )
+    return tuple(
+        DeathTools(
+            player=death.player, server=death.server,
+            tools=tuple(tools.get((death.fight_id, death.order), ())),
+        )
+        for death in rows.deaths
+    )
+
+
+def _pooled(pooled: Sequence[PooledFacts]) -> tuple[PooledFacts, ...]:
+    """The night's defensives, readiest first. One never seen at any of its deaths is left out:
     a talent not taken looks exactly like a button never pressed."""
-    rows = [row for row in pooled if row.group == group and row.unseen < row.deaths]
     return tuple(
         sorted(
-            rows,
+            (row for row in pooled if row.unseen < row.deaths),
             key=lambda row: (
                 -row.ready, -row.deaths, row.player, row.ability, _id_key(row.ability_id)
             ),
@@ -356,8 +400,9 @@ def build_night_page(rows: NightRows) -> NightPage:
             reads_falls=rows.suicide is Suicide.FALL,
         ),
         killers=_killer_rows(rows.deaths),
-        defensives=_pooled(rows.pooled, "own"),
-        consumables=_pooled(rows.pooled, "consumable"),
+        defensives=defensive_table(_with_tools(rows, "own")),
+        pooled=_pooled(rows.pooled),
+        consumables=consumable_table(_with_tools(rows, "consumable")),
         ticks=ticks(axis_ms),
         call_deaths=WIPE_CALL_DEATHS,
         one_hit_percent=round(100 * ONE_HIT_SHARE),

@@ -72,6 +72,9 @@ h3+.kr{border-top:0}
 .sg{min-width:18px;border-radius:4px;color:#0d1117;font-size:12px;font-weight:700;line-height:22px;text-align:center}
 .sg.k-scripted,.sg.k-unjudged{color:light-dark(#fff,#0d1117)}
 .sg.k-one_to_three{color:light-dark(#0d1117,#fff)}
+.ch{display:inline-block;border:1px solid var(--rule);border-radius:6px;padding:1px 8px;margin:2px 2px 2px 0;font-size:13px;white-space:nowrap}
+.ch.o{border-style:dashed;color:var(--ink2)}
+tfoot{border-top:2px solid var(--ink2);font-weight:700}
 .meth li{margin-bottom:8px}
 .tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;max-width:300px}
 .tipc[hidden]{display:none}

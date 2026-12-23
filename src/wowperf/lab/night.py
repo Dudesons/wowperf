@@ -16,6 +16,7 @@ from wowperf.lab.night_model import (
     NightRows,
     PooledFacts,
     PullFacts,
+    ToolFacts,
     build_night_page,
     key_figures,
 )
@@ -94,7 +95,7 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, 
     rows = records(
         con,
         'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
-        "ability_name AS ability, killing_ability_id AS ability_id, max_hit_points, "
+        "server, ability_name AS ability, killing_ability_id AS ability_id, max_hit_points, "
         "killing_hit, window_damage, took_ms, hits "
         f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
@@ -129,12 +130,20 @@ def read_night(
     difficulty, report_start_ms, suicide, lead_ms = int(first[0]), first[1], first[2], first[3]
     scope = [report_code, boss.encounter_id, difficulty]
 
+    tools = records(
+        con,
+        'SELECT fight_id, death_order AS "order", t.grp AS "group", t.ability_id, '
+        "t.name AS ability, t.state FROM death_detail d "
+        "JOIN death_defensives t USING (report_code, fight_id, actor_id, ts) "
+        f"WHERE {OURS} AND before_loss AND t.grp IN ('own', 'consumable') "
+        "ORDER BY fight_id, death_order, t.grp, t.name, t.ability_id",
+        scope,
+    )
     pooled = records(
         con,
-        'SELECT grp AS "group", name AS player, ability_name AS ability, ability_id, deaths, '
-        "ready, held, "
-        f"faded, pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
-        "AND grp IN ('own', 'consumable')",
+        "SELECT name AS player, ability_name AS ability, ability_id, deaths, ready, held, faded, "
+        f"pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
+        "AND grp = 'own'",
         scope,
     )
     left_out = records(
@@ -148,6 +157,7 @@ def read_night(
         report_start_ms=report_start_ms,
         pulls=_read_pulls(con, scope),
         deaths=_read_deaths(con, scope),
+        tools=tuple(ToolFacts(**row) for row in tools),
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,

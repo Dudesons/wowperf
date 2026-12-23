@@ -77,32 +77,55 @@
 <section class="band" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
-<p class="note">À chaque mort comptée, l'état de chaque défensif du joueur au coup fatal, cumulé sur la soirée, le plus souvent prêt en tête. Un défensif jamais vu à aucune de ses morts est omis : un talent non pris ressemble à un bouton jamais pressé.</p>
+<p class="note">Chaque mort comptée est rangée une seule fois, dans la première colonne qui lui convient en partant de la gauche. En pointillés : les défensifs pas touchés du pull. Un défensif jamais utilisé à aucune des morts du joueur est omis : un talent non pris ressemble à un bouton jamais pressé.</p>
+{% macro tool_counts(row) %}<td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Défensif prêt, pas utilisé">{{ kit.value(row.ready) }}</td><td class="num" data-l="Défensif pas touché du pull">{{ kit.value(row.untouched) }}</td><td data-l="Lesquels">{{ kit.named_tools(row.named) }}</td><td class="num" data-l="Défensif actif">{{ kit.value(row.active) }}</td><td class="num" data-l="Tous déjà utilisés">{{ kit.value(row.used) }}</td><td class="num" data-l="On ne sait pas">{{ kit.value(row.unknown) }}</td>{% endmacro %}
 <div class="card scroll">
 <table class="stack">
-<thead><tr><th>Joueur</th><th>Défensif</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt {{ kit.badge("inferred") }}</th><th class="num">Tenu {{ kit.badge("derived") }}</th><th class="num">Estompé {{ kit.badge("derived") }}</th><th class="num">Pressé {{ kit.badge("measured") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th class="num">Non jugé {{ kit.badge("derived") }}</th><th class="num">Jamais vu {{ kit.badge("measured") }}</th></tr></thead>
+<thead><tr><th>Joueur</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Défensif prêt, pas utilisé", "tip-h-ready") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Défensif pas touché du pull", "tip-h-untouched") }} {{ kit.badge("inferred") }}</th><th>{{ kit.ask("Lesquels", "tip-h-which") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Défensif actif", "tip-h-active") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Tous déjà utilisés", "tip-h-used") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("On ne sait pas", "tip-h-unknown") }} {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
-{% for row in page.defensives %}
-<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Défensif">{{ row.ability }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt">{{ row.ready }}</td><td class="num" data-l="Tenu">{{ row.held }}</td><td class="num" data-l="Estompé">{{ row.faded }}</td><td class="num" data-l="Pressé">{{ row.pressed }}</td><td class="num" data-l="En recharge">{{ row.cooldown }}</td><td class="num" data-l="Non jugé">{{ row.unjudged }}</td><td class="num" data-l="Jamais vu">{{ row.unseen }}</td></tr>
+{% for row in page.defensives.rows %}
+<tr><td data-l="Joueur">{{ row.player }}</td>{{ tool_counts(row) }}</tr>
 {% else %}
-<tr><td colspan="10">Aucun défensif vu à une mort comptée.</td></tr>
+<tr><td colspan="8">Aucune mort comptée.</td></tr>
+{% endfor %}
+</tbody>
+{% if page.defensives.rows %}
+<tfoot><tr><td data-l="Joueur">Tout le raid</td>{{ tool_counts(page.defensives.total) }}</tr></tfoot>
+{% endif %}
+</table>
+<details><summary>Le détail, défensif par défensif</summary>
+<p class="note">À chaque mort comptée, l'état de chaque défensif du joueur, cumulé sur la soirée, le plus souvent prêt en tête.</p>
+<table class="stack">
+<thead><tr><th>Joueur</th><th>Défensif</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt, pas utilisé {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Encore actif", "tip-h-held") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Terminé avant le coup", "tip-h-faded") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("En recharge", "tip-h-cooldown") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("On ne sait pas", "tip-h-unsure") }} {{ kit.badge("derived") }}</th><th class="num">Pas touché du pull {{ kit.badge("measured") }}</th></tr></thead>
+<tbody>
+{% for row in page.pooled %}
+<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Défensif">{{ row.ability }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas utilisé">{{ kit.value(row.ready) }}</td><td class="num" data-l="Encore actif">{{ kit.value(row.held) }}</td><td class="num" data-l="Terminé avant le coup">{{ kit.value(row.faded) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td class="num" data-l="On ne sait pas">{{ kit.value(row.unknown) }}</td><td class="num" data-l="Pas touché du pull">{{ kit.value(row.unseen) }}</td></tr>
+{% else %}
+<tr><td colspan="9">Aucun défensif vu à une mort comptée.</td></tr>
 {% endfor %}
 </tbody>
 </table>
+</details>
 </div>
 <h3>Consommables de survie</h3>
+{% set drinks = page.consumables %}
+{% if drinks.rows %}
 <div class="card scroll">
 <table class="stack">
-<thead><tr><th>Joueur</th><th>Consommable</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt {{ kit.badge("inferred") }}</th><th class="num">Bu {{ kit.badge("measured") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th class="num">Non jugé {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th>Joueur</th><th class="num">{{ kit.ask("Morts jugées", "tip-h-judged") }} {{ kit.badge("derived") }}</th><th class="num">Prêt, pas bu {{ kit.badge("inferred") }}</th><th class="num">Bu juste avant {{ kit.badge("inferred") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th>Lesquels étaient prêts {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
-{% for row in page.consumables %}
-<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Consommable">{{ kit.consumable_label(row.ability) }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt">{{ row.ready }}</td><td class="num" data-l="Bu">{{ row.pressed }}</td><td class="num" data-l="En recharge">{{ row.cooldown }}</td><td class="num" data-l="Non jugé">{{ row.unjudged }}</td></tr>
-{% else %}
-<tr><td colspan="7">Aucun consommable jugé à une mort comptée.</td></tr>
+{% for row in drinks.rows %}
+<tr><td data-l="Joueur">{{ row.player }}</td><td class="num" data-l="Morts jugées">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas bu">{{ kit.value(row.ready) }}</td><td class="num" data-l="Bu juste avant">{{ kit.value(row.drunk) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td data-l="Lesquels étaient prêts">{{ kit.named_tools(row.named) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
+{% endif %}
+{% if not drinks.deaths %}
+<p class="note">Aucune mort comptée.</p>
+{% elif drinks.unsaid %}
+<p class="note">Sur {% if drinks.rows %}{{ drinks.unsaid }} des {{ drinks.deaths }}{% else %}les {{ drinks.deaths }}{% endif %} morts comptées, le journal ne dit rien : il ne montre une potion ou une pierre de soins que quand elle est bue, et un joueur qui n'en a pas bu du pull n'en avait peut-être pas.</p>
+{% endif %}
 </div>
 </section>
 {% set page_template = "/night_section.html.j2" %}
@@ -123,7 +146,7 @@
 {% if page.suicide == "fall" %}
 <li><b>Appel du wipe.</b> Une chute est dans une cascade quand au moins {{ page.cascade_percent }} % du roster du pull, arrondi au-dessus, meurt dans les {{ page.cascade_seconds }} secondes avant ou après elle, elle comprise. L'appel est la première des chutes qui sont dans une cascade, ou qui précèdent de {{ page.call_lead }} secondes au plus la première chute d'une cascade : certains sautent quelques secondes avant les autres. Sur ce boss, un pull est perdu à l'appel quand il vient au plus tard à la {{ kit.ordinal(page.call_deaths) }} mort, et la chute qui le date ne compte pas. Un kill n'a pas d'appel.</li>
 {% endif %}
-<li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est pressé, tenu ou estompé ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Tenu : pressé et encore actif au coup fatal. Estompé : pressé, mais fini avant. Pressé : sans qu'on puisse le dire. Non jugé : la recharge remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que si sa recharge tient entière dans le pull.</li>
+<li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est encore actif au coup fatal, ou terminé avant ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Pas touché du pull : le joueur s'en sert à une autre de ses morts de la soirée, donc il l'avait sans doute, mais un talent peut changer d'un pull à l'autre. On ne sait pas : pressé sans que le journal dise s'il tenait encore, ou une recharge qui remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que s'il a été bu dans le pull, et si sa recharge y tient entière.</li>
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}
@@ -138,6 +161,19 @@
 {% call kit.tip("tip-h-counted") %}Les morts jusqu'à la perte du pull, elle comprise quand c'est une mort. Celles d'après, quand le raid saute, ne comptent pas.{% endcall %}
 {% call kit.tip("tip-h-lost") %}{% if page.suicide == "fall" %}L'appel du wipe ou la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, le premier des deux.{% else %}La {{ kit.ordinal(page.call_deaths) }} mort d'un joueur.{% endif %} Un wipe qui n'y arrive pas n'a pas d'heure.{% endcall %}
 {% call kit.tip("tip-h-how") %}Un coup qui tue seul : ce qu'il prend d'une vie. Sinon, les coups qui ont pris les derniers {{ page.window_percent }} % de la vie, et le temps qu'ils ont mis.{% endcall %}
+{% call kit.tip("tip-h-ready") %}Au moins un défensif était prêt à cette mort, et n'a pas été pressé. Suppose les temps de recharge de base.{% endcall %}
+{% call kit.tip("tip-h-untouched") %}Aucun n'était prêt pour sûr, mais le joueur n'a pas touché un défensif de tout le pull, alors qu'il s'en sert dans un autre pull de la soirée. Il était sans doute disponible, sauf talent changé entre les deux.{% endcall %}
+{% call kit.tip("tip-h-which") %}Les défensifs des deux premières colonnes, et à combien de ces morts. En pointillés : pas touché du pull.{% endcall %}
+{% call kit.tip("tip-h-active") %}Un défensif était pressé et encore actif au coup fatal : ça n'a pas suffi.{% endcall %}
+{% call kit.tip("tip-h-used") %}Tout ce qu'il avait venait de servir : en recharge, ou terminé avant le coup.{% endcall %}
+{% call kit.tip("tip-h-unknown") %}Le journal ne montre aucun de ses défensifs, ou ne permet pas de juger l'un d'eux.{% endcall %}
+{% call kit.tip("tip-h-held") %}Pressé avant la mort, et encore actif au coup fatal.{% endcall %}
+{% call kit.tip("tip-h-faded") %}Pressé dans les {{ page.run_up_seconds }} secondes qui précèdent la mort, mais terminé au coup fatal.{% endcall %}
+{% call kit.tip("tip-h-cooldown") %}Utilisé plus tôt, et pas encore revenu. Suppose les temps de recharge de base.{% endcall %}
+{% call kit.tip("tip-h-unsure") %}Pressé sans que le journal dise s'il tenait encore au coup fatal, ou une recharge qui remonte avant le début du pull.{% endcall %}
+{% if page.consumables.rows %}
+{% call kit.tip("tip-h-judged") %}Ses morts dans un pull où le journal le montre buvant une potion ou une pierre de soins.{% endcall %}
+{% endif %}
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {% for pull in page.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.death_class) }} ({{ kit.class_label(mark.death_class) | lower }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}

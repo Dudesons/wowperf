@@ -14,6 +14,7 @@ from wowperf.lab.night_model import (
     NightRows,
     PooledFacts,
     PullFacts,
+    ToolFacts,
     build_night_page,
 )
 from wowperf.lab.wipe_calls import Suicide
@@ -60,23 +61,33 @@ def death_facts(
     took_ms, hits = speed or (None, None)
     return DeathFacts(
         fight_id=fight_id, order=order, at_ms=at_s * 1000, is_loss=is_loss, kind=kind,
-        player=player, ability=ability, ability_id=None if ability is None else ability_id,
+        player=player, server="Hyjal", ability=ability,
+        ability_id=None if ability is None else ability_id,
         max_hit_points=life, killing_hit=None if life is None else 400_000,
         window_damage=None if life is None else 800_000, took_ms=took_ms, hits=hits,
     )
 
 
-def pooled(
-    player: str, ability: str, *, group: str = "own", deaths: int = 1, **states: int
-) -> PooledFacts:
+def tool(
+    fight_id: int, order: int, ability: str, state: str, *, group: str = "own"
+) -> ToolFacts:
+    """The state of a tool of the player of the pull's death `order`, at that death."""
+    return ToolFacts(
+        fight_id=fight_id, order=order, group=group, ability_id=len(ability), ability=ability,
+        state=state,
+    )
+
+
+def pooled(player: str, ability: str, *, deaths: int = 1, **states: int) -> PooledFacts:
     counts = {"ready": 0, "held": 0, "faded": 0, "pressed": 0, "cooldown": 0,
               "unjudged": 0, "unseen": 0, **states}
-    return PooledFacts(group=group, player=player, ability=ability, deaths=deaths, **counts)
+    return PooledFacts(player=player, ability=ability, deaths=deaths, **counts)
 
 
 def night_rows(
     pulls: Sequence[PullFacts] = (),
     deaths: Sequence[DeathFacts] = (),
+    tools: Sequence[ToolFacts] = (),
     pooled_rows: Sequence[PooledFacts] = (),
     report_start_ms: int | None = NIGHT_MS,
     suicide: Suicide | None = None,
@@ -84,8 +95,8 @@ def night_rows(
 ) -> NightRows:
     return NightRows(
         report_code="abc123", boss="Ula'tek", difficulty=5, report_start_ms=report_start_ms,
-        pulls=tuple(pulls), deaths=tuple(deaths), pooled=tuple(pooled_rows), left_out=(),
-        suicide=suicide, lead_ms=lead_ms,
+        pulls=tuple(pulls), deaths=tuple(deaths), tools=tuple(tools),
+        pooled=tuple(pooled_rows), left_out=(), suicide=suicide, lead_ms=lead_ms,
     )
 
 
@@ -216,7 +227,7 @@ def test_tools_alike_in_every_key_come_in_the_order_of_their_ids(reverse: bool) 
         pooled("Emberkin", "Ice Block", ability_id=ability_id, held=1) for ability_id in (5, 9)
     ]
     page = build_night_page(night_rows(pooled_rows=tools[::-1] if reverse else tools))
-    assert [row.ability_id for row in page.defensives] == [5, 9]
+    assert [row.ability_id for row in page.pooled] == [5, 9]
 
 
 def test_defensives_come_readiest_first_and_one_never_seen_is_left_out() -> None:
@@ -224,15 +235,36 @@ def test_defensives_come_readiest_first_and_one_never_seen_is_left_out() -> None
         pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=2),
         pooled("Stonewake", "Shield Wall", deaths=2, ready=2),
         pooled("Emberkin", "Mirror Image", deaths=3, unseen=3),
-        pooled("Emberkin", "healthstone", group="consumable", deaths=2, pressed=1, ready=1),
     ])
-    page = build_night_page(rows)
-    assert [(row.player, row.ability) for row in page.defensives] == [
+    assert [(row.player, row.ability) for row in build_night_page(rows).pooled] == [
         ("Stonewake", "Shield Wall"), ("Emberkin", "Ice Block")
     ]
-    assert [(row.player, row.ability) for row in page.consumables] == [
-        ("Emberkin", "healthstone")
+
+
+def test_a_press_that_may_not_have_covered_the_blow_and_one_not_judged_read_as_unknown() -> None:
+    assert pooled("Emberkin", "Ice Block", deaths=5, pressed=2, unjudged=1, held=2).unknown == 3
+
+
+def test_each_counted_death_is_read_with_the_tools_of_its_own_player() -> None:
+    rows = night_rows(
+        deaths=[death_facts(1, 1, 10), death_facts(1, 2, 20, player="Stonewake"),
+                death_facts(2, 1, 10)],
+        tools=[
+            tool(1, 1, "Ice Block", "ready"),
+            tool(1, 1, "healthstone", "pressed", group="consumable"),
+            tool(1, 2, "Shield Wall", "cooldown"),
+            tool(2, 1, "Ice Block", "held"),
+        ],
+    )
+    page = build_night_page(rows)
+
+    assert [(row.player, row.ready, row.active, row.used) for row in page.defensives.rows] == [
+        ("Emberkin", 1, 1, 0), ("Stonewake", 0, 0, 1)
     ]
+    assert [(row.player, row.deaths, row.drunk) for row in page.consumables.rows] == [
+        ("Emberkin", 1, 1)
+    ]
+    assert (page.consumables.deaths, page.consumables.unsaid) == (3, 2)
 
 
 def test_the_axis_ticks_every_minute_up_to_the_longest_pull() -> None:

@@ -97,6 +97,10 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     ]
     assert {(d.ability, d.ability_id) for d in rows.deaths} == {("Venom Bolt", 900)}
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
+    assert [t.model_dump() for t in rows.tools] == [
+        {"fight_id": 1, "order": 1, "group": "own", "ability_id": 45438, "ability": "Ice Block",
+         "state": "ready"}
+    ]
 
 
 def test_a_death_is_read_with_the_time_it_took_and_the_hits_that_took_it(
@@ -152,7 +156,27 @@ def test_two_tools_alike_in_every_key_keep_the_order_of_their_ids(
     page = build_night_page(rows)
 
     assert sorted(row.ability_id for row in rows.pooled if row.ability_id) == [45438, 414658]
-    assert [(row.held, row.pressed) for row in page.defensives] == [(1, 0), (0, 1)]
+    assert [(row.held, row.pressed) for row in page.pooled] == [(1, 0), (0, 1)]
+
+
+def test_the_tools_read_are_the_player_s_own_and_their_consumables_up_to_the_loss(
+    con: Connection,
+) -> None:
+    """A teammate's external is no defensive of theirs, and a death after the loss counts
+    nowhere."""
+    a_night(con)
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "healthstone", "pressed", grp="consumable"),
+        state(1, 11, 30_000, "Blessing of Sacrifice", "ready", grp="external", owner_id=12),
+        state(1, 11, 70_000, "Ice Block", "cooldown", ability_id=45438),
+    )
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert [(t.order, t.group, t.ability) for t in rows.tools] == [
+        (1, "consumable", "healthstone"), (1, "own", "Ice Block")
+    ]
+    assert [p.ability for p in rows.pooled] == ["Ice Block"]
 
 
 def test_no_name_from_another_guild_is_read(con: Connection) -> None:

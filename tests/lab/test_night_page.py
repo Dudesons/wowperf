@@ -8,7 +8,14 @@ from pathlib import Path
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
-from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
+from tests.lab.test_night_model import (
+    a_night,
+    death_facts,
+    night_rows,
+    pooled,
+    pull_facts,
+    tool,
+)
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import bosses_in, read_night
@@ -37,10 +44,16 @@ def rich_rows() -> NightRows:
             *base.deaths,
             death_facts(4, 1, 20, LabKind.UNJUDGED, ability=None, life=None),
         ),
+        "tools": (
+            tool(1, 1, "Ice Block", "ready"),
+            tool(1, 2, "Ice Block", "unseen"),
+            tool(1, 3, "Ice Block", "cooldown"),
+            tool(1, 1, "healthstone", "pressed", group="consumable"),
+            tool(1, 2, "healthstone", "ready", group="consumable"),
+            tool(1, 3, "health potion", "ready", group="consumable"),
+        ),
         "pooled": (
-            pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=2),
-            pooled("Emberkin", "healthstone", group="consumable", deaths=2, pressed=1, ready=1),
-            pooled("Emberkin", "health potion", group="consumable", deaths=1, cooldown=1),
+            pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=1, unseen=1),
         ),
     })
 
@@ -263,12 +276,84 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "4e mort" in text
 
 
+def rows_of(table: str) -> list[list[str]]:
+    """A table's body and foot, each row its cells' text."""
+    rows = re.findall(r"<tr>(.*?)</tr>", table[table.index("<tbody>"):], flags=re.S)
+    return [
+        [" ".join(re.sub(r"<[^>]+>", " ", cell).split())
+         for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S)]
+        for row in rows
+    ]
+
+
+def defensives(html: str) -> list[str]:
+    """The tables of « Défensifs à chaque mort »: the players', the detail, the consumables'."""
+    return html[html.index('id="defensifs"'):].split("</section>")[0].split("<table")[1:]
+
+
+def test_the_defensives_have_one_row_per_player_and_the_raid_s_total() -> None:
+    """Six counted deaths: the wipe's four, the short wipe's one and the kill's one. Emberkin's
+    fourth and the fourth pull's show no defensive at all."""
+    players, *_ = defensives(page_html())
+
+    assert re.findall(r'data-tip="tip-h-(\w+)"', players.split("</thead>")[0]) == [
+        "ready", "untouched", "which", "active", "used", "unknown"
+    ]
+    assert rows_of(players) == [
+        ["Emberkin", "5", "1", "1", "1× Ice Block 1× Ice Block", "0", "1", "2"],
+        ["Stonewake", "1", "0", "0", "", "0", "0", "1"],
+        ["Tout le raid", "6", "1", "1", "", "0", "1", "3"],
+    ]
+    assert '<span class="ch"><b>1×</b> Ice Block</span>' in players
+    assert '<span class="ch o"><b>1×</b> Ice Block</span>' in players
+
+
+def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_names() -> None:
+    html = page_html()
+    _, detail, _ = defensives(html)
+    folded = html[html.index("<details"):html.index("</details>")]
+
+    assert detail.split("</table>")[0] in folded
+    names = [
+        re.sub(r"<[^>]+>", "", name).strip()
+        for name in re.findall(r'<th class="num">(.*?)<span class="badge"', detail, flags=re.S)
+    ]
+    assert names == [
+        "Morts", "Prêt, pas utilisé", "Encore actif", "Terminé avant le coup", "En recharge",
+        "On ne sait pas", "Pas touché du pull",
+    ]
+    assert rows_of(detail) == [
+        ["Emberkin", "Ice Block", "3", "1", "0", "0", "1", "0", "1"]
+    ]
+
+
+def test_the_consumables_have_one_row_per_player_over_the_deaths_the_log_speaks_of() -> None:
+    html = page_html()
+    *_, consumables = defensives(html)
+
+    assert rows_of(consumables) == [
+        ["Emberkin", "3", "2", "1", "0", "1× potion de soins 1× pierre de soins"]
+    ]
+    assert "Sur 3 des 6 morts comptées, le journal ne dit rien" in flat(html)
+
+
+def test_a_night_where_the_log_shows_no_consumable_says_so_and_draws_no_table() -> None:
+    html = night_html(a_night())
+
+    assert len(defensives(html)) == 2
+    assert "Sur les 5 morts comptées, le journal ne dit rien" in flat(html)
+
+
+def flat(html: str) -> str:
+    return " ".join(visible_text(html).split())
+
+
 def test_the_method_judges_a_defensive_at_the_death_and_a_press_over_the_run_up() -> None:
     text = visible_text(page_html())
     assert "Chaque défensif est jugé à la mort." in text
     assert (
         f"Utilisé dans les {round(RUN_UP_SECONDS)} secondes qui la précèdent, "
-        "il est pressé, tenu ou estompé" in text
+        "il est encore actif au coup fatal, ou terminé avant" in text
     )
     assert "secondes avant la mort" not in text
     assert build_night_page(a_night()).run_up_seconds == round(RUN_UP_SECONDS)
@@ -298,7 +383,7 @@ def test_the_method_names_each_reason_a_death_is_unknown() -> None:
 def test_a_night_with_nothing_to_count_still_renders() -> None:
     html = empty_html()
     assert_self_contained(html)
-    assert "Aucune mort comptée." in html
+    assert html.count("Aucune mort comptée.") == 3
     assert "Aucun défensif vu à une mort comptée." in html
 
 
