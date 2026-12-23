@@ -109,6 +109,19 @@ SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_
 FROM death_detail d
 WHERE d.before_loss
 """,
+    # Every death counted up to its pull's loss, with the phase it came in, as the hits of
+    # `target_damage` are given theirs, and no player: the measures count deaths, ours and
+    # another guild's, and name no one.
+    "phase_deaths": """
+SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.death_order,
+       d.at_ms, w.phase_id, d.killing_ability_id AS ability_id, d.ability_name AS ability,
+       d.own_ready
+FROM counted_deaths d
+JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
+ASOF LEFT JOIN phase_windows w
+  ON w.report_code = d.report_code AND w.fight_id = d.fight_id
+ AND f.start_ms + d.at_ms >= w.start_ms
+""",
     # The pulls each player played in each report, keyed by name and server, since an
     # actor id holds within one report only, with the role of their latest pull whose spec
     # the log gave: `arg_max` passes over a NULL role (DuckDB 2.0.1, 2026-12-20).
@@ -140,19 +153,20 @@ WITH reached AS (
 ),
 windowed AS (
   SELECT c.report_code, c.fight_id, w.phase_id, min(w.name) AS phase_name,
+         bool_or(w.is_intermission) AS is_intermission,
          sum(greatest(least(w.end_ms, c.cut_ms) - w.start_ms, 0)) AS spent_ms
   FROM phase_windows w
   JOIN reached c ON c.report_code = w.report_code AND c.fight_id = w.fight_id
   GROUP BY c.report_code, c.fight_id, w.phase_id
 )
 SELECT c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, w.phase_id,
-       w.phase_name, w.spent_ms
+       w.phase_name, w.spent_ms, w.is_intermission
 FROM reached c
 JOIN windowed w ON w.report_code = c.report_code AND w.fight_id = c.fight_id
 WHERE w.spent_ms > 0
 UNION ALL
 SELECT c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, NULL, NULL,
-       c.reach_ms - coalesce(sum(w.spent_ms), 0)
+       c.reach_ms - coalesce(sum(w.spent_ms), 0), NULL
 FROM reached c
 LEFT JOIN windowed w ON w.report_code = c.report_code AND w.fight_id = c.fight_id
 GROUP BY c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, c.reach_ms

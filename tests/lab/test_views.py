@@ -1,6 +1,6 @@
 # ABOUTME: The lab's views, each on a small database built inside the test.
 # ABOUTME: Covers wipe_summary, death_detail, killing_abilities, pooled_defensives, boss_pulls,
-# ABOUTME: phase_openings, counted_deaths, player_pulls, and the adds and damage, cut at the loss.
+# ABOUTME: phase_openings, counted_deaths, phase_deaths, player_pulls, and what stops at the loss.
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -404,6 +404,56 @@ def test_the_time_spent_in_each_phase_stops_at_the_loss(con: Connection) -> None
         (3, 1, "Stage One", 220_000),
         (3, None, None, 20_000),
         (4, 1, "Stage One", 60_000),
+    ]
+
+
+def test_the_time_spent_says_which_phase_is_an_intermission(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "pull_reach", reach(1, "lost", 200_000))
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 20_000, 100_000),
+        window(1, 1, 3, 100_000, 240_000, is_intermission=True),
+    )
+
+    rows = con.execute(
+        "SELECT phase_id, is_intermission FROM phase_time ORDER BY phase_id NULLS LAST"
+    ).fetchall()
+
+    assert rows == [(1, False), (3, True), (None, None)]
+
+
+def test_a_counted_death_is_read_in_the_phase_it_came_in_with_no_player(con: Connection) -> None:
+    put(con, "fights", fight(1), fight(2))
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 10_000, 100_000), window(1, 1, 2, 100_000, 150_000),
+        window(1, 2, 1, 150_000, 240_000),
+    )
+    put(con, "abilities", ability(900, "Venom Bolt"))
+    put(con, "players", player(1, 11, "Emberkin"))
+    put(con, "death_defensives", state(1, 11, 100_000, "Barrier", "ready"))
+    put(
+        con, "death_kinds",
+        death(1, 12, 1, 5_000), death(1, 11, 2, 100_000),
+        death(1, 13, 3, 160_000, killing_ability_id=None, is_loss=True),
+        death(1, 14, 4, 170_000, before_loss=False), death(2, 11, 1, 30_000),
+    )
+
+    rows = con.execute("SELECT * FROM phase_deaths ORDER BY fight_id, death_order")
+
+    # Pull 1's first death came before its log opened a phase, its second at the moment Stage
+    # Two opened, its third back in Stage One; its fourth came after the loss. Pull 2 names no
+    # phase.
+    assert [column[0] for column in rows.description or ()] == [
+        "report_code", "fight_id", "side", "encounter_id", "difficulty", "death_order", "at_ms",
+        "phase_id", "ability_id", "ability", "own_ready",
+    ]
+    assert [row[1:2] + row[5:] for row in rows.fetchall()] == [
+        (1, 1, 5_000, None, 900, "Venom Bolt", False),
+        (1, 2, 100_000, 2, 900, "Venom Bolt", True),
+        (1, 3, 160_000, 1, None, None, False),
+        (2, 1, 30_000, None, 900, "Venom Bolt", False),
     ]
 
 
