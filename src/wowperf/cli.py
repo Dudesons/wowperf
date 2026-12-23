@@ -40,7 +40,14 @@ from wowperf.adapters.render.icons import CdnIcons
 from wowperf.adapters.wcl.ability_tables import build_ability_taken_rows
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.character_repository import WclCharacterRepository
-from wowperf.adapters.wcl.client import RateLimit, RateLimitExceeded, WclClient
+from wowperf.adapters.wcl.client import (
+    CYCLE_SECONDS,
+    TIMEOUT_PAUSE_SECONDS,
+    TIMEOUT_RETRIES,
+    RateLimit,
+    RateLimitExceeded,
+    WclClient,
+)
 from wowperf.adapters.wcl.cost import CostLedger
 from wowperf.adapters.wcl.damage_tables import build_target_rows
 from wowperf.adapters.wcl.encounter_rankings import WclEncounterRankingRepository
@@ -217,8 +224,27 @@ def main() -> None:
     """
 
 
+MOST_TIMEOUT_RETRIES = 5
+"""The most `WOWPERF_TIMEOUT_RETRIES` may ask for: each retry may pay for the request once more."""
+
+
+def _whole_number_setting(name: str, default: int, most: int) -> int:
+    """The environment's whole number under `name`, or `default` when it is unset or empty."""
+    written = os.environ.get(name, "").strip()
+    if not written:
+        return default
+    if not written.isdecimal() or int(written) > most:
+        raise typer.BadParameter(
+            f"{name} must be a whole number from 0 to {most}; {written!r} is not"
+        )
+    return int(written)
+
+
 def build_client() -> WclClient:
-    """A Warcraft Logs client over the credentials in the environment or a `.env` file."""
+    """A Warcraft Logs client over the credentials in the environment or a `.env` file.
+
+    What it does about a request that times out is read from the same two places.
+    """
     # Credentials come from a `.env` in the working directory, which is how a
     # fresh clone is told to hold them, or from the environment, which wins.
     apply_dotenv(Path.cwd() / ".env", os.environ)
@@ -233,6 +259,13 @@ def build_client() -> WclClient:
             "https://www.warcraftlogs.com/api/clients/"
         )
 
+    timeout_retries = _whole_number_setting(
+        "WOWPERF_TIMEOUT_RETRIES", TIMEOUT_RETRIES, MOST_TIMEOUT_RETRIES
+    )
+    timeout_pause = _whole_number_setting(
+        "WOWPERF_TIMEOUT_PAUSE_SECONDS", int(TIMEOUT_PAUSE_SECONDS), int(CYCLE_SECONDS)
+    )
+
     http = httpx.Client(timeout=60.0)
     return WclClient(
         TokenProvider(client_id, client_secret, http),
@@ -240,6 +273,8 @@ def build_client() -> WclClient:
         # A wait for the hourly reset can run to an hour, so the reader is
         # told why the command paused and for how long before it sleeps.
         on_wait=lambda line: typer.secho(line, err=True, fg="yellow"),
+        timeout_retries=timeout_retries,
+        timeout_pause=timeout_pause,
     )
 
 

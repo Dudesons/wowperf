@@ -1021,16 +1021,24 @@ def test_deep_buys_a_healing_window_for_the_named_pull_alone(tmp_path: Path) -> 
     assert f"--deep` named: {FIRST_PULL}" in html
 
 
-def test_a_pull_that_will_not_load_shrinks_the_night_and_is_named(tmp_path: Path) -> None:
+def test_a_pull_that_will_not_load_shrinks_the_night_and_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Section 10's last rule, at the command: the night still lands, minus that pull.
 
     The other two pulls are asserted present, so a command that failed the
     whole night -- or that dropped the boss the pull belonged to -- fails here
-    rather than passing on the exit code alone.
+    rather than passing on the exit code alone. The pull is given up only once its
+    request has timed out on every retry too.
     """
+    slept: list[float] = []
+    monkeypatch.setattr(time, "sleep", slept.append)
+    monkeypatch.setenv("WOWPERF_TIMEOUT_RETRIES", "1")
+
     result = run_night(tmp_path, failing=frozenset({SECOND_PULL}))
 
     assert result.exit_code == 0, result.output
+    assert len(slept) == 1
     findings_file, report_file = _written(tmp_path)
     payload = json.loads(findings_file.read_text(encoding="utf-8"))
     assert [
