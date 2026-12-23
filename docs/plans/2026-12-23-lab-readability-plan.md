@@ -7120,8 +7120,8 @@ Modify `src/wowperf/lab/pages/boss.html.j2`:
  <thead><tr><th>Cible</th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
  <tbody>
  {% for target in table.targets %}
--<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
-+<tr><td>{{ kit.mob(target, page.mobs) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
+-<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.rate %}{{ kit.value(cell.rate.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
++<tr><td>{{ kit.mob(target, page.mobs) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.rate %}{{ kit.value(cell.rate.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
  {% endfor %}
  </tbody>
  </table>
@@ -7147,8 +7147,8 @@ Modify `src/wowperf/lab/pages/boss.html.j2`:
  <thead><tr><th>Cible</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
  <tbody>
  {% for target in table.targets %}
--<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
-+<tr><td>{{ kit.mob(target, page.mobs) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.rate.median if cell.rate else "—" }}</td>{% endfor %}</tr>
+-<tr><td>{{ kit.add_label(target) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.rate %}{{ kit.value(cell.rate.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
++<tr><td>{{ kit.mob(target, page.mobs) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.rate %}{{ kit.value(cell.rate.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
  {% endfor %}
  </tbody>
  </table>
