@@ -56,7 +56,7 @@
 <div class="card chart" id="tueurs">
 <h3>Ce qui tue avant la perte {{ kit.badge("derived") }}</h3>
 {% for killer in page.killers %}
-<div class="kr"><span>{% if killer.is_fall %}Chute, aucun coup fatal nommé{% else %}{{ killer.ability or "Capacité non nommée" }}{% endif %}</span><span>{{ kit.class_bar(killer.classes, killer.width) }}</span><b>{{ killer.deaths }}</b></div>
+<div class="kr"><span>{% if killer.is_fall %}Chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "Capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</span><span>{{ kit.class_bar(killer.classes, killer.width) }}</span><b>{{ killer.deaths }}</b></div>
 {% else %}
 <p class="note">Aucune mort comptée.</p>
 {% endfor %}
@@ -67,7 +67,7 @@
 <thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">{{ kit.ask("Morts comptées", "tip-h-counted") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Perdu à", "tip-h-lost") }} {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("measured") }}</th><th>Tué par {{ kit.badge("measured") }}</th><th>{{ kit.ask("Comment", "tip-h-how") }} {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for pull in page.pulls %}
-<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ kit.value(pull.deaths_before_loss) }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td>{% if pull.marks %}{% set first = pull.marks[0] %}<td data-l="Première mort">{{ first.clock }} {{ first.player }}</td><td data-l="Tué par">{{ kit.ability_label(first.ability, first.death_class) }}</td><td data-l="Comment"><i class="sw k-{{ first.death_class }}"></i>{{ kit.how(first) }}</td>{% else %}<td data-l="Première mort">—</td><td data-l="Tué par">—</td><td data-l="Comment">—</td>{% endif %}</tr>
+<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ kit.value(pull.deaths_before_loss) }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td>{% if pull.marks %}{% set first = pull.marks[0] %}<td data-l="Première mort">{{ first.clock }} {{ first.player }}</td><td data-l="Tué par">{{ kit.spell(kit.ability_label(first.ability, first.death_class), first.ability_id, page.spells) }}</td><td data-l="Comment"><i class="sw k-{{ first.death_class }}"></i>{{ kit.how(first) }}</td>{% else %}<td data-l="Première mort">—</td><td data-l="Tué par">—</td><td data-l="Comment">—</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -147,6 +147,7 @@
 <li><b>Appel du wipe.</b> Une chute est dans une cascade quand au moins {{ page.cascade_percent }} % du roster du pull, arrondi au-dessus, meurt dans les {{ page.cascade_seconds }} secondes avant ou après elle, elle comprise. L'appel est la première des chutes qui sont dans une cascade, ou qui précèdent de {{ page.call_lead }} secondes au plus la première chute d'une cascade : certains sautent quelques secondes avant les autres. Sur ce boss, un pull est perdu à l'appel quand il vient au plus tard à la {{ kit.ordinal(page.call_deaths) }} mort, et la chute qui le date ne compte pas. Un kill n'a pas d'appel.</li>
 {% endif %}
 <li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est encore actif au coup fatal, ou terminé avant ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Pas touché du pull : le joueur s'en sert dans un autre pull où il meurt, donc il l'avait sans doute, mais un talent peut changer d'un pull à l'autre. On ne sait pas : pressé sans que le journal dise s'il tenait encore, ou une recharge qui remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que s'il a été bu dans le pull, et si sa recharge y tient entière.</li>
+{{ kit.tooltips_method(page.reviewed) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}
@@ -175,6 +176,7 @@
 {% call kit.tip("tip-h-judged") %}Ses morts dans un pull où le journal le montre buvant une potion ou une pierre de soins, assez loin du début du pull pour savoir si elle était revenue.{% endcall %}
 {% endif %}
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
+{{ kit.spell_tips(page.spells) }}
 {% for pull in page.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.death_class) }} ({{ kit.class_label(mark.death_class) | lower }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
 {% for mark in pull.marks %}

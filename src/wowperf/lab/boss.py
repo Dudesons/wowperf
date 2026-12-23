@@ -25,6 +25,7 @@ from wowperf.lab.level import read_level
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.sections import read_mechanics
+from wowperf.lab.spell_facts import read_mobs, read_spells
 from wowperf.lab.store import StoreError, connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -91,7 +92,8 @@ def read_boss(
     con: Connection, choice: BossChoice, rules: BossRules = NO_BOSS_RULES
 ) -> BossRows:
     """Everything the page draws for the boss at the chosen difficulty, over every report.
-    Each mechanic is read under the boss's file in `rules`, as it is now."""
+    Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
+    sentences on its spells and its monsters."""
     scope = [choice.encounter_id, choice.difficulty]
     # Each query names its columns after the fields of the facts it fills.
     nights = records(
@@ -171,6 +173,9 @@ def read_boss(
         mechanics=read_mechanics(
             con, rules, choice.encounter_id, choice.difficulty, SCOPE, scope
         ),
+        spells=read_spells(con, SCOPE, scope),
+        mobs=read_mobs(con, SCOPE, scope),
+        glossary=rules.glossary_for(choice.encounter_id),
     )
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.lab.boss_files import boss_files
 from tests.lab.rows import (
     CODE,
     actor,
@@ -22,6 +23,7 @@ from tests.lab.rows import (
 )
 from wowperf.lab.adds import AddState
 from wowperf.lab.boss import BossChoice, LeftOut, choose_difficulty, left_out_of, read_boss
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.falls import LabKind
 from wowperf.lab.reach import Outcome
@@ -196,3 +198,27 @@ def test_the_adds_and_the_damage_are_read_over_every_report_of_ours_at_one_diffi
     assert sorted((d.report_code, d.name, d.damage) for d in rows.player_damage) == [
         (CODE, "Emberkin", 1_000), (OTHER, "Emberkin", 1_000),
     ]
+
+
+def test_the_boss_is_read_with_its_spells_its_monsters_and_its_sentences(
+    con: Connection, tmp_path: Path
+) -> None:
+    two_reports(con)
+    put(con, "pull_reach", reach(2, "lost", 100_000), reach(4, "lost", 100_000))
+    put(con, "actors", actor(2, 701, "Blightscale Rawling"), actor(4, 702, "Blightscale Wretch"))
+    put(con, "add_lives", life(2, 701, 0, 40_000, None), life(4, 702, 0, 40_000, None))
+    put(con, "death_kinds", death(2, 11, 1, 30_000), death(4, 11, 1, 30_000))
+    put(con, "damage_taken", taken(2, 1, 30_000, 11, 1), taken(4, 2, 30_000, 11, 1))
+    rules = load_boss_rules(boss_files(
+        tmp_path / "bosses",
+        one='encounter_id = 3492\n\n[glossary]\nverified = "2026-12-23"\n'
+        '\n[glossary.npcs]\n900701 = "Rampe vers le raid."\n',
+    ))
+
+    rows = read_boss(con, BossChoice(3492, "Ula'tek", 5), rules)
+
+    assert [(spell.ability_id, spell.casters) for spell in rows.spells] == [
+        (900, ("Blightscale Rawling",))
+    ]
+    assert [(mob.game_id, mob.arrived) for mob in rows.mobs] == [(900_701, 1)]
+    assert rows.glossary.mob(900_701) == "Rampe vers le raid."

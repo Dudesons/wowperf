@@ -41,6 +41,7 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.reach import Outcome
 
 
@@ -549,3 +550,26 @@ def test_the_killers_run_by_our_night_first_each_a_rate_per_pull_of_its_column()
     assert [cell.tip_id for cell in blight.cells] == ["tip-vk0-n0", "tip-vk0-n1", "tip-vk0-n2"]
     # The 16th's death to Tail Lash is in no column.
     assert (lash.cells[0].count, lash.cells[0].tip_id) == (0, None)
+
+
+def test_an_ability_that_killed_only_other_guilds_is_explained_by_its_sentence_alone() -> None:
+    ours = tuple(death for death in death_rows().deaths if death.killing_ability_id != BOLT)
+    words = Glossary(reviewed="23/12/2026", spells={BOLT: "Un trait de venin."})
+    page = build_boss_page(
+        death_rows().model_copy(update={"deaths": ours, "glossary": words})
+    )
+
+    assert (page.spells[BOLT].sentence, page.spells[BOLT].deaths) == ("Un trait de venin.", 0)
+    # Blight killed us too: its deaths are ours alone, though the kills had some.
+    assert page.spells[BLIGHT].deaths == 2
+
+
+def test_a_monster_only_the_kills_met_or_hit_is_explained_by_its_sentence_alone() -> None:
+    words = Glossary(reviewed="23/12/2026", npcs={VENOM_EGG: "Un œuf.", HEART: "Le cœur."})
+    met = build_boss_page(add_rows().model_copy(update={"glossary": words}))
+    hit = build_boss_page(damage_rows().model_copy(update={"glossary": words}))
+
+    assert [line.game_id for line in met.level.kill_only] == [VENOM_EGG]
+    assert (met.mobs[VENOM_EGG].sentence, met.mobs[VENOM_EGG].arrived) == ("Un œuf.", 0)
+    assert HEART not in {line.game_id for table in hit.damage.raid for line in table.targets}
+    assert hit.mobs[HEART].sentence == "Le cœur."

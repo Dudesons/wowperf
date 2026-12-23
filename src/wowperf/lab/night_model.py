@@ -1,7 +1,7 @@
 # ABOUTME: The night page's view model, and the pure builder that fills it from the lab's rows.
 # ABOUTME: Python computes and formats every figure; the template writes every sentence, in French.
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
@@ -35,8 +35,10 @@ from wowperf.lab.falls import (
     LossReason,
 )
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.nights import REPORT_URL
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
+from wowperf.lab.spell_facts import Spell, SpellFacts, spell_tips
 from wowperf.lab.wipe_calls import Suicide
 
 TICK_MS = 60_000
@@ -133,6 +135,8 @@ class NightRows(Frozen):
     suicide: Suicide | None
     lead_ms: int | None
     mechanics: tuple[MechanicFacts, ...] = ()
+    spells: tuple[SpellFacts, ...] = ()
+    glossary: Glossary = NO_GLOSSARY
 
 
 class Mark(Frozen):
@@ -143,6 +147,7 @@ class Mark(Frozen):
     clock: str
     player: str
     ability: str | None
+    ability_id: int | None
     is_loss: bool
     hit_share: int | None
     window_share: int | None
@@ -167,6 +172,7 @@ class PullRow(Frozen):
 
 class KillerRow(Frozen):
     ability: str | None
+    ability_id: int | None
     is_fall: bool
     deaths: int
     width: float
@@ -191,7 +197,9 @@ class KeyFigures(Frozen):
 
 
 class NightPage(Frozen):
-    """The page, every figure formatted; its stated rules come from the code applying them."""
+    """The page, every figure formatted; its stated rules come from the code applying them.
+    `spells` holds the tooltip of each killing ability by its id, and `reviewed` the day the
+    owner last read the boss's sentences, None where it has none."""
 
     report_code: str
     report_link: str
@@ -217,6 +225,8 @@ class NightPage(Frozen):
     look_back_seconds: int
     cascade_percent: int
     cascade_seconds: str
+    spells: dict[int, Spell]
+    reviewed: str | None
     mechanics: tuple[MechanicSection, ...] = ()
 
 
@@ -235,6 +245,7 @@ def _marks(pull: PullFacts, deaths: Sequence[DeathFacts], axis_ms: int) -> tuple
             clock=clock(death.at_ms),
             player=death.player,
             ability=death.ability,
+            ability_id=death.ability_id,
             is_loss=death.is_loss,
             hit_share=share(death.killing_hit, death.max_hit_points),
             window_share=share(death.window_damage, death.max_hit_points),
@@ -294,11 +305,12 @@ def _killer_rows(deaths: Sequence[DeathFacts]) -> tuple[KillerRow, ...]:
     )
     return tuple(
         KillerRow(
-            ability=killed[0].ability, is_fall=is_fall, deaths=len(killed),
+            ability=killed[0].ability, ability_id=ability_id, is_fall=is_fall,
+            deaths=len(killed),
             width=at_left(len(killed), largest),
             classes=classes_found(death.death_class for death in killed),
         )
-        for (is_fall, _), killed in ordered
+        for (is_fall, ability_id), killed in ordered
     )
 
 
@@ -378,6 +390,15 @@ def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> Key
     )
 
 
+def _killing_spells(deaths: Sequence[DeathFacts]) -> Mapping[int, str]:
+    """Every ability the page names as what killed, by id."""
+    return {
+        death.ability_id: death.ability
+        for death in deaths
+        if death.ability_id is not None and death.ability is not None
+    }
+
+
 def build_night_page(rows: NightRows) -> NightPage:
     pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
     axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
@@ -415,6 +436,11 @@ def build_night_page(rows: NightRows) -> NightPage:
         look_back_seconds=LOOK_BACK_MS // 1000,
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
+        spells=spell_tips(
+            _killing_spells(rows.deaths), rows.spells,
+            ((death.ability_id, death.death_class) for death in rows.deaths), rows.glossary,
+        ),
+        reviewed=rows.glossary.reviewed,
         mechanics=_sections(
             rows, {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)}
         ),

@@ -6,7 +6,20 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state, taken
+from tests.lab.boss_files import boss_files
+from tests.lab.rows import (
+    CODE,
+    ENCOUNTER,
+    ability,
+    death,
+    fight,
+    player,
+    put,
+    reach,
+    state,
+    taken,
+)
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.falls import LabKind, LossReason
@@ -219,3 +232,24 @@ def test_a_boss_without_an_entry_reads_no_rule(con: Connection) -> None:
     rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
 
     assert (rows.suicide, rows.lead_ms) == (None, None)
+
+
+def test_a_night_is_read_with_its_spells_and_its_boss_s_sentences(
+    con: Connection, tmp_path: Path
+) -> None:
+    a_night(con)
+    put(con, "pull_reach", reach(1, "lost", 60_000), reach(5, "lost", 60_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 20_000, 11, 250_000, resource_actor=2, max_hit_points=1_000_000),
+        taken(5, 2, 20_000, 11, 900_000, resource_actor=2, max_hit_points=1_000_000),
+    )
+    rules = load_boss_rules(boss_files(
+        tmp_path / "bosses",
+        one=f'encounter_id = {ENCOUNTER}\n\n[glossary]\nverified = "2026-12-23"\n'
+        '\n[glossary.spells]\n900 = "Un trait de venin."\n',
+    ))
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), rules)
+
+    assert [(spell.ability_id, spell.share) for spell in rows.spells] == [(900, 25.0)]
+    assert rows.glossary.spell(900) == "Un trait de venin."

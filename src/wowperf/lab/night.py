@@ -24,6 +24,7 @@ from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_n
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.sections import read_mechanics
+from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, connect
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
@@ -118,7 +119,8 @@ def read_night(
 
     The wipe-call rule is read from that first pull too: one load reads a whole
     report under one data file, so every pull of the boss carries the same rule.
-    Each mechanic is read under the boss's file in `rules`, as it is now.
+    Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
+    sentences on its spells.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -162,6 +164,8 @@ def read_night(
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
         mechanics=read_mechanics(con, rules, boss.encounter_id, difficulty, OURS, scope),
+        spells=read_spells(con, OURS, scope),
+        glossary=rules.glossary_for(boss.encounter_id),
     )
 
 
@@ -241,7 +245,7 @@ def write_night_page(
     note = read_note(source)
     if note is not None:
         check_figures(source, note, {reading.key: reading for reading in measures.readings})
-    opening = build_opening(measures, earlier, note, previous)
+    opening = build_opening(measures, earlier, note, previous, rows.glossary)
     path = out / f"{name}.html"
     path.write_text(render_night_page(build_night_page(rows), opening), encoding="utf-8")
     return NightPageFile(

@@ -92,6 +92,6 @@
 {% endmacro %}
 {% macro tips(opening) %}
 {% for reading in opening.tips %}
-{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }} · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endif %}{% endcall %}
+{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }} · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% if reading.key in opening.sentences %}<br>{{ opening.sentences[reading.key] }}{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endif %}{% endcall %}
 {% endfor %}
 {% endmacro %}

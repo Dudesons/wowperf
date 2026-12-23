@@ -9,6 +9,7 @@ import pytest
 from wowperf.lab.death_classes import ClassCount, DeathClass, DeathSpeed
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.figures import Spread
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.night_model import (
     DeathFacts,
     NightRows,
@@ -353,3 +354,23 @@ def test_the_fall_and_call_lines_the_page_states_come_from_the_code_that_applies
     assert build_night_page(night_rows(suicide=Suicide.FALL, lead_ms=12_500)).call_lead == "12,5"
     without = build_night_page(a_night())
     assert (without.suicide, without.call_lead) == (None, None)
+
+
+def test_each_ability_the_page_names_has_one_tooltip_over_every_death_it_made() -> None:
+    rows = a_night()
+    page = build_night_page(rows.model_copy(update={
+        "deaths": (
+            *rows.deaths,
+            death_facts(2, 1, 20, LabKind.FALL, ability=None),
+            death_facts(2, 2, 30, ability="Acid", ability_id=901),
+        ),
+        "glossary": Glossary(reviewed="23/12/2026", spells={901: "Une flaque."}),
+    }))
+
+    assert {key: (each.name, each.deaths) for key, each in page.spells.items()} == {
+        900: ("Venom Bolt", 5), 901: ("Acid", 1)
+    }
+    assert page.spells[901].sentence == "Une flaque."
+    assert page.reviewed == "23/12/2026"
+    assert [killer.ability_id for killer in page.killers] == [900, None, 901]
+    assert [mark.ability_id for mark in page.pulls[1].marks] == [None, 901]

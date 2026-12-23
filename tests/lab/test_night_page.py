@@ -20,8 +20,10 @@ from tests.lab.test_night_model import (
 )
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.lab.falls import LabKind, LossReason
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import NightRows, build_night_page
+from wowperf.lab.spell_facts import SpellFacts
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -58,6 +60,13 @@ def rich_rows() -> NightRows:
         "pooled": (
             pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=1, unseen=1),
         ),
+        "spells": (
+            SpellFacts(
+                ability_id=900, icon="spell_x.jpg", casters=("Ula'tek",),
+                over_time=True, share=39.6, high_share=56.2,
+            ),
+        ),
+        "glossary": Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."}),
     })
 
 
@@ -249,9 +258,14 @@ def test_a_first_death_of_several_hits_at_once_or_of_one_has_no_time_to_state() 
 def test_each_killing_ability_is_one_bar_cut_by_class_with_its_counts_written() -> None:
     html = page_html()
     killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
-    bars = re.findall(r'<div class="kr"><span>(.*?)</span>(.*?)</div>', killers, flags=re.S)
+    bars = re.findall(
+        r'<div class="kr"><span>(.*?)</span><span>(<span class="sb".*?)</div>', killers, flags=re.S
+    )
     drawn = [
-        (name, re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)<', bar))
+        (
+            visible_text(name).strip(),
+            re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)<', bar),
+        )
         for name, bar in bars
     ]
 
@@ -524,3 +538,32 @@ def test_the_closing_note_sends_the_reader_to_the_boss_page_for_earlier_nights()
 
     assert "Toutes nos soirées côte à côte" in text and "sont sur la page du boss" in text
     assert "wowperf lab boss" in text
+
+
+def test_a_spell_s_name_opens_what_it_does_wherever_the_page_draws_it() -> None:
+    html = page_html()
+    name = (
+        '<span class="q" tabindex="0" data-tip="tip-spell-900"><i class="ic" '
+        'style="background-image:url(https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg)">'
+        "</i>Venom Bolt</span>"
+    )
+
+    killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
+    pulls = html[html.index('id="pulls"'):html.index('id="defensifs"')]
+    assert killers.count(name) == 1
+    assert pulls.count(name) == 2
+    assert " ".join(visible_text(tip_text(html, "tip-spell-900")).split()) == (
+        "Venom Bolt Un trait de venin. Lancé par Ula&#39;tek "
+        "Un coup direct prend 40 % d'une vie en médiane, et au moins 56 % une fois sur dix "
+        "Blesse aussi sur la durée 5 morts comptées Mécanique mortelle : 1 One-shot : 1 "
+        "En moins d'1 s : 2 En plus de 3 s : 1"
+    )
+
+
+def test_a_night_with_no_sentence_and_no_facts_still_opens_what_its_deaths_say() -> None:
+    html = night_html(a_night())
+    text = " ".join(visible_text(tip_text(html, "tip-spell-900")).split())
+
+    assert text.startswith("Venom Bolt 5 morts comptées Mécanique mortelle : 1")
+    assert "Personne n'a encore écrit de phrase pour les sorts de ce boss." in flat(html)
+    assert "relues le 23/12/2026" in flat(page_html())

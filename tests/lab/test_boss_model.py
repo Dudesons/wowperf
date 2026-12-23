@@ -25,6 +25,7 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.nights import NightFacts, Tone
 from wowperf.lab.reach import Outcome
 
@@ -1232,3 +1233,38 @@ def test_a_target_with_no_add_life_is_a_part_of_the_boss_and_never_an_add_type()
     assert [(line.name, line.cells) for group in rawlings.groups for line in group.players] == [
         ("Stonewake", (None, None)), ("Bríala", (None, None)), ("Emberkin", (40, None)),
     ]
+
+
+# --- The spells and the monsters the page explains
+
+
+def test_the_page_explains_the_abilities_it_has_a_row_for_over_all_our_nights() -> None:
+    """Twenty deaths a night: an ability of one death in forty has no row, so no tooltip."""
+    many = [died("a16", 1, "Emberkin", 1, 1_000 * n) for n in range(20)]
+    more = [died("b17", 4, "Emberkin", 1, 1_000 * n, LabKind.ONE_SHOT) for n in range(30)]
+    acid = died("b17", 4, "Emberkin", 1, 90_000, killing_ability_id=901, ability_name="Acid")
+    page = build_boss_page(two_nights(
+        deaths=(*many, *more, acid),
+        glossary=Glossary(reviewed="23/12/2026", spells={901: "Une flaque."}),
+    ))
+
+    assert [(line.ability, line.ability_id) for line in page.killing.killers] == [
+        ("Venom Bolt", 900), (None, None)
+    ]
+    assert {key: each.deaths for key, each in page.spells.items()} == {900: 50}
+    assert page.spells[900].classes == (
+        ClassCount(death_class=DeathClass.ONE_SHOT, count=30),
+        ClassCount(death_class=DeathClass.UNDER_ONE, count=20),
+    )
+    assert page.reviewed == "23/12/2026"
+
+
+def test_the_page_explains_each_monster_it_names_and_has_something_to_say_of() -> None:
+    page = build_boss_page(two_nights(
+        adds=LIVES,
+        glossary=Glossary(reviewed="23/12/2026", npcs={WRETCHES: "Soigne les autres."}),
+    ))
+
+    assert {key: each.sentence for key, each in page.mobs.items()} == {
+        WRETCHES: "Soigne les autres."
+    }

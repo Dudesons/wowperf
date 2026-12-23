@@ -64,6 +64,7 @@ td.num{white-space:nowrap}
 .z{color:var(--ink2);opacity:.6}
 .q{border-bottom:1px dotted var(--ink2);cursor:help}
 .q:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ic{display:inline-block;width:18px;height:18px;margin-right:6px;border-radius:3px;background-size:cover;vertical-align:-4px}
 tbody tr[data-tip]:hover td{background:var(--line)}
 .kr{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr) 40px;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--rule);font-size:14px}
 h3+.kr{border-top:0}

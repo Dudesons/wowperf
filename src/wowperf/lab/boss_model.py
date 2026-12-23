@@ -34,10 +34,12 @@ from wowperf.lab.figures import (
     share,
     spread,
 )
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.night_model import Tick, at_left, ticks
 from wowperf.lab.nights import Night, NightFacts, name_nights
 from wowperf.lab.reach import Outcome
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
+from wowperf.lab.spell_facts import Mob, MobFacts, Spell, SpellFacts, mob_tips, spell_tips
 
 
 class ReachFacts(Frozen):
@@ -199,7 +201,7 @@ class BossRows(Frozen):
 
     `reads_falls` is whether any of its pulls was read under a rule that reads falls. The
     rows of part 3b default to none, so that a page built without them states no add, and
-    `level` defaults to no kill loaded.
+    `level` defaults to no kill loaded. `spells` and `mobs` are read over our own pulls.
     """
 
     encounter_id: int
@@ -217,6 +219,9 @@ class BossRows(Frozen):
     player_damage: tuple[PlayerDamageFacts, ...] = ()
     level: LevelRows = LevelRows()
     mechanics: tuple[MechanicFacts, ...] = ()
+    spells: tuple[SpellFacts, ...] = ()
+    mobs: tuple[MobFacts, ...] = ()
+    glossary: Glossary = NO_GLOSSARY
 
 
 # --- The nights and their heads
@@ -749,6 +754,7 @@ class KillerCell(Frozen):
 
 class KillerLine(Frozen):
     ability: str | None
+    ability_id: int | None
     is_fall: bool
     is_rest: bool
     cells: tuple[KillerCell, ...]
@@ -862,13 +868,15 @@ def _killers(
             key,
         ),
     )
-    rows = [(_killer_name(keyed[key]), key == FALL_KEY, False, keyed[key]) for key in kept]
+    rows: list[tuple[str | None, _KillerKey | None, list[list[CountedDeathFacts]]]] = [
+        (_killer_name(keyed[key]), key, keyed[key]) for key in kept
+    ]
     rest = [
         [death for key, parts in keyed.items() if key not in kept for death in parts[index]]
         for index in range(len(pulls))
     ]
     if any(rest):
-        rows.append((None, False, True, rest))
+        rows.append((None, None, rest))
     largest = max(
         (
             len(part) / total
@@ -881,8 +889,9 @@ def _killers(
     return tuple(
         KillerLine(
             ability=ability,
-            is_fall=is_fall,
-            is_rest=is_rest,
+            ability_id=None if key in (None, FALL_KEY, UNNAMED_KEY) else key[1],
+            is_fall=key == FALL_KEY,
+            is_rest=key is None,
             cells=tuple(
                 _killer_cell(part, total, count, largest or 1.0, f"tip-{prefix}{line}-n{index}")
                 for index, (count, part, total) in enumerate(
@@ -890,7 +899,7 @@ def _killers(
                 )
             ),
         )
-        for line, (ability, is_fall, is_rest, parts) in enumerate(rows)
+        for line, (ability, key, parts) in enumerate(rows)
     )
 
 
@@ -1940,7 +1949,10 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
 class BossPage(Frozen):
     """The page. `wide_nights` are the nights « Les joueurs » and « Les adds » show, the
     latest, and `left_out` counts the others; everything else shows every one of `nights`.
-    `classes` are the classes of death a legend of the page shows, each explained once."""
+    `classes` are the classes of death a legend of the page shows, each explained once.
+    `spells` and `mobs` hold the tooltip of each ability and monster the page names, by its
+    id, where there is something to say; `reviewed` is the day the owner last read the
+    boss's sentences, None where it has none."""
 
     encounter_id: int
     boss: str
@@ -1960,6 +1972,9 @@ class BossPage(Frozen):
     adds: Adds
     damage: Damage
     level: Level
+    spells: dict[int, Spell]
+    mobs: dict[int, Mob]
+    reviewed: str | None
     mechanics: tuple[MechanicSection, ...] = ()
 
 
@@ -1985,6 +2000,26 @@ def _shown_classes(killing: Killing, level: Level) -> tuple[DeathClass, ...]:
     return tuple(each for each in CLASS_ORDER if each in shown)
 
 
+def _killing_spells(killing: Killing, level: Level) -> dict[int, str]:
+    """The abilities our table of killers names, or the one facing the kills."""
+    others = () if level.deaths is None else level.deaths.killers
+    return {
+        line.ability_id: line.ability
+        for line in (*killing.killers, *others)
+        if line.ability_id is not None and line.ability is not None
+    }
+
+
+def _named_mobs(adds: Adds, damage: Damage, level: Level) -> dict[int, str | None]:
+    """The monsters a heading or a row of the page names: the adds, the targets, and those
+    only the kills met."""
+    named: tuple[AddType | LevelAddType | AddName | TargetLine, ...] = (
+        *adds.types, *level.adds, *level.kill_only,
+        *(target for table in (*damage.raid, *level.damage) for target in table.targets),
+    )
+    return {each.game_id: each.name for each in named}
+
+
 def build_boss_page(rows: BossRows) -> BossPage:
     nights = name_nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
@@ -1992,6 +2027,10 @@ def build_boss_page(rows: BossRows) -> BossPage:
     adds = _adds(groups, rows.adds, axis_ms)
     killing = _killing(groups, rows.deaths, rows.reads_falls)
     level = _level(rows, nights, adds.types)
+    damage = _damage(
+        groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
+        frozenset(life.game_id for life in rows.adds),
+    )
     return BossPage(
         encounter_id=rows.encounter_id,
         boss=rows.boss,
@@ -2009,10 +2048,14 @@ def build_boss_page(rows: BossRows) -> BossPage:
         roles=_roles(groups, rows.players, rows.deaths),
         reads_falls=rows.reads_falls,
         adds=adds,
-        damage=_damage(
-            groups, rows.phase_time, rows.targets, rows.player_damage, rows.players,
-            frozenset(life.game_id for life in rows.adds),
-        ),
+        damage=damage,
         level=level,
+        spells=spell_tips(
+            _killing_spells(killing, level), rows.spells,
+            ((death.killing_ability_id, death.death_class) for death in rows.deaths),
+            rows.glossary,
+        ),
+        mobs=mob_tips(_named_mobs(adds, damage, level), rows.mobs, rows.glossary),
+        reviewed=rows.glossary.reviewed,
         mechanics=_sections(rows.mechanics, [night.report_code for night in nights]),
     )

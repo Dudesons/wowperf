@@ -19,10 +19,12 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.death_classes import DeathClass, classes_found
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.glossary import NO_GLOSSARY
 from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
 from wowperf.lab.pages.render import PAGES_DIR, environment
 from wowperf.lab.reach import Outcome
+from wowperf.lab.spell_facts import MobFacts, SpellFacts, mob_tips, spell_tips
 
 
 def rendered(source: str, **context: object) -> str:
@@ -473,3 +475,51 @@ def test_a_lane_s_bars_sit_on_it_in_their_night_s_colour_and_its_loss_is_a_solid
     assert ".ln{position:relative;display:block;border-bottom:1px solid var(--line)}" in theme
     assert ".ab{position:absolute;height:4px;min-width:2px;background:var(--c)}" in theme
     assert ".lx{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink)}" in theme
+
+
+@pytest.mark.parametrize(
+    ("share", "high_share", "over_time", "said"),
+    [
+        (39.6, 56.2, False, "Un coup direct prend 40 % d'une vie en médiane, et au moins 56 % "
+                            "une fois sur dix"),
+        (39.6, 99.6, False, "Un coup direct prend 40 % d'une vie en médiane, et une vie entière "
+                            "une fois sur dix"),
+        (3_463.0, 3_880.0, False, "Un coup direct prend une vie entière"),
+        (4.0, 6.0, True, "Un coup direct prend 4 % d'une vie en médiane, et au moins 6 % "
+                         "une fois sur dix<br>Blesse aussi sur la durée"),
+        # Only over time, or direct hits whose victim's life the log never carries.
+        (None, None, True, "Blesse sur la durée"),
+    ],
+)
+def test_a_spell_s_tooltip_says_what_a_hit_takes_of_a_life(
+    share: float | None, high_share: float | None, over_time: bool, said: str
+) -> None:
+    facts = SpellFacts(
+        ability_id=900, icon=None, casters=(), over_time=over_time, share=share,
+        high_share=high_share,
+    )
+    tips = spell_tips({900: "Venom Bolt"}, [facts], [], NO_GLOSSARY)
+
+    assert rendered("{{ kit.spell_tips(s) }}", s=tips) == (
+        '<div class="tipc" id="tip-spell-900" role="tooltip" hidden>'
+        f"<b>Venom Bolt</b><br>{said}</div>"
+    )
+
+
+def test_one_death_and_one_add_are_said_in_the_singular() -> None:
+    spells = spell_tips({900: "Venom Bolt"}, [], [(900, DeathClass.ONE_SHOT)], NO_GLOSSARY)
+    mobs = mob_tips(
+        {7: "Blightscale Wretch"},
+        [MobFacts(game_id=7, arrived=1, pulls=1, first_ms=3_000, ability="Fester Burst",
+                  ability_deaths=1)],
+        NO_GLOSSARY,
+    )
+
+    assert rendered("{{ kit.spell_tips(s) }}", s=spells).endswith(
+        "<br>1 mort comptée<br>One-shot : 1</div>"
+    )
+    assert rendered("{{ kit.mob_tips(m) }}", m=mobs) == (
+        '<div class="tipc" id="tip-mob-7" role="tooltip" hidden><b>Blightscale Wretch</b>'
+        "<br>1 arrivé avant la perte, sur 1 pull<br>Première vague à 0:03, en médiane"
+        "<br>Aucun tué avant la perte<br>Tue surtout avec Fester Burst : 1 mort</div>"
+    )

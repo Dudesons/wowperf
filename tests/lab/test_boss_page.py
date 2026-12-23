@@ -13,6 +13,7 @@ from tests.lab.test_boss_model import (
     DEALT,
     KILLED,
     LIVES,
+    RAWLINGS,
     SPENT,
     TARGETS,
     WRETCHES,
@@ -41,8 +42,10 @@ from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.reach import Outcome
+from wowperf.lab.spell_facts import MobFacts, SpellFacts
 from wowperf.lab.store import connect
 
 
@@ -78,6 +81,22 @@ def rich_rows() -> BossRows:
             ),
             # One death in twenty-one: under the line on the only night it killed.
             died("b17", 7, "Bríala", 18, 180_000, killing_ability_id=904, ability_name="Acid"),
+        ),
+        "spells": (
+            SpellFacts(
+                ability_id=900, icon="spell_x.jpg", casters=("Ula'tek", "Venom Heart"),
+                over_time=False, share=39.6, high_share=56.2,
+            ),
+        ),
+        "mobs": (
+            MobFacts(
+                game_id=RAWLINGS, arrived=7, pulls=3, first_ms=40_000, killed=6,
+                ability="Venom Bolt", ability_deaths=2,
+            ),
+        ),
+        "glossary": Glossary(
+            reviewed="23/12/2026", spells={900: "Un trait de venin."},
+            npcs={RAWLINGS: "Rampe vers le raid."},
         ),
     })
 
@@ -672,7 +691,7 @@ def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
     html = level_html()
     text = flat(section(html))
 
-    assert "Blightscale Rawling, vague par vague" in text
+    assert ">Blightscale Rawling</span>, vague par vague</h3>" in html
     assert "Blightscale Wretch, vague par vague" in text
     assert (
         '<td class="num" tabindex="0" data-tip="tip-vw0-1-n1">2</td>'
@@ -796,9 +815,8 @@ def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None
     table = html[html.index("<h3>Ce qui tue</h3>"):]
 
     # Acid, one of the 17th's twenty-one deaths and none of the kills', folds into « autres ».
-    assert re.findall(r'<tr><td>([^<]+)</td><td class="num', table) == [
-        "Venom Bolt", "Tail Lash", "Blight", "autres",
-    ]
+    names = re.findall(r'<tr><td>(.*?)</td><td class="num', table)
+    assert [flat(name) for name in names] == ["Venom Bolt", "Tail Lash", "Blight", "autres"]
 
 
 def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_each_place() -> None:
@@ -812,7 +830,9 @@ def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_ea
         "count": 0, "percent": None, "width": 0.0, "tip_id": None, "classes": (), "first": 0,
         "fights": (),
     })
-    unnamed = first.model_copy(update={"ability": None, "cells": (*first.cells[:-1], deathless)})
+    unnamed = first.model_copy(update={
+        "ability": None, "ability_id": None, "cells": (*first.cells[:-1], deathless),
+    })
     drawn_level = level.model_copy(update={
         "adds": (), "kill_only": (),
         "deaths": deaths.model_copy(update={"bars": bars, "killers": (unnamed, *others)}),
@@ -983,3 +1003,27 @@ def test_the_method_reads_its_draw_numbers_from_the_model_not_the_template() -> 
     assert "En dessous de 4 kills, aucune comparaison n'est tirée." in text
     assert "puis les 50 plus proches" not in text
     assert "En dessous de 3 kills" not in text
+
+
+def test_a_spell_and_a_monster_open_what_they_do_in_every_table_that_names_them() -> None:
+    html = level_html()
+    ours, kills = html.split('id="niveau"')
+
+    assert ours[ours.index('id="capacites"'):].count('data-tip="tip-spell-900"') == 1
+    assert kills.count('data-tip="tip-spell-900"') == 1
+    rawling = f'data-tip="tip-mob-{RAWLINGS}">Blightscale Rawling</span>'
+    # Its own heading and a row of damage in each phase, for us and facing the kills.
+    assert (ours.count(rawling), kills.count(rawling)) == (3, 3)
+    assert tip_text(html, "tip-spell-900").startswith(
+        "Venom Bolt Un trait de venin. Lancé par plusieurs monstres Un coup direct prend 40 %"
+    )
+    assert tip_text(html, f"tip-mob-{RAWLINGS}") == (
+        "Blightscale Rawling Rampe vers le raid. 7 arrivés avant la perte, sur 3 pulls "
+        "Première vague à 0:40, en médiane 6 tués avant la perte "
+        "Tue surtout avec Venom Bolt : 2 morts"
+    )
+
+
+def test_the_boss_s_method_says_where_its_sentences_come_from() -> None:
+    assert "relues le 23/12/2026" in flat(page_html())
+    assert "Personne n'a encore écrit de phrase" in flat(empty_html())
