@@ -24,7 +24,7 @@ from wowperf.lab.measures import (
     read_measure,
 )
 from wowperf.lab.nights import NightFacts, in_order, name_nights
-from wowperf.lab.sections import measures_of, read_mechanics
+from wowperf.lab.sections import measures_of, read_mechanics, unread_pulls
 
 COMPARED = 3
 """The nights a page sets side by side: its own and the two before it (design
@@ -138,32 +138,35 @@ def read_night_measures(
         for night in nights
     ]
     best, is_record = _best_wipe(con, encounter_id, difficulty, codes)
+    named = name_nights(every[-COMPARED:])
+    compared = [encounter_id, difficulty, nights]
     measures = (
         *base_measures(rows, pulls, asked),
         *measures_of(
-            read_mechanics(
-                con, rules, encounter_id, difficulty, OURS_ON, [encounter_id, difficulty, nights]
-            )
+            read_mechanics(con, rules, encounter_id, difficulty, OURS_ON, compared)
         ),
     )
     return NightMeasures(
         encounter_id=encounter_id,
         boss=boss,
         difficulty=difficulty,
-        nights=name_nights(every[-COMPARED:]),
+        nights=named,
         kills=len(kills),
         readings=(
             best,
             *(read_measure(measure, pulls, sorted(kills)) for measure in measures),
         ),
         is_record=is_record,
+        unread=unread_pulls(con, rules, encounter_id, difficulty, OURS_ON, compared, named),
     )
 
 
 def as_json(measures: NightMeasures) -> str:
     """The measures file: what a note may state, each figure as the page writes it.
 
-    Each measure's `nights` follow the file's own `nights`, the page's night last."""
+    Each measure's `nights` follow the file's own `nights`, the page's night last. `unread`
+    holds, by mechanic and night, how many pulls this version of the mechanic did not read and
+    its measures therefore leave out; it is empty where every pull was read."""
     return json.dumps(
         {
             "report": measures.nights[-1].report_code,
@@ -175,6 +178,14 @@ def as_json(measures: NightMeasures) -> str:
             ],
             "kills": measures.kills,
             "best_wipe_is_a_record": measures.is_record,
+            "unread": [
+                {
+                    "mechanic": entry.title,
+                    "report": entry.night.report_code,
+                    "pulls": entry.pulls,
+                }
+                for entry in measures.unread
+            ],
             "measures": [reading.model_dump(mode="json") for reading in measures.readings],
         },
         ensure_ascii=False,

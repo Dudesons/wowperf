@@ -193,12 +193,22 @@ BEST = "pull.best"
 """The best wipe's key: a record, which no verdict judges (design section 7)."""
 
 
+class Unread(Frozen):
+    """Pulls of one night that a mechanic's measures leave out: this version of it did not
+    read them. `title` is the mechanic's, as its section has it."""
+
+    title: str
+    night: Night
+    pulls: int
+
+
 class NightMeasures(Frozen):
     """Every measure of one night, with the two nights before it and the kills near it.
 
     `nights` ends on the page's own night. `kills` is how many kills of other guilds the
     figures of `Reading.kills` are read on. `is_record` says our best wipe tonight went
-    further than any night of ours before it."""
+    further than any night of ours before it. `unread` counts the pulls of `nights` that a
+    mechanic did not read: its measures are read on the others alone."""
 
     encounter_id: int
     boss: str
@@ -207,6 +217,7 @@ class NightMeasures(Frozen):
     kills: int
     readings: tuple[Reading, ...]
     is_record: bool
+    unread: tuple[Unread, ...]
 
 
 def read_measure(

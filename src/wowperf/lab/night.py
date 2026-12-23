@@ -194,6 +194,8 @@ def write_night_page(
 
     The page opens on the night's note, read under `notes/` beside the database. The measures
     are written first: a note refused for naming none of them is mended from that file.
+    The note of the night before is read before the measures, because it asks for its own,
+    so that one it refuses stops the page before anything is written.
 
     Offline. A missing database is refused rather than created: `connect` would
     make an empty one, and the page would then report a report never loaded.

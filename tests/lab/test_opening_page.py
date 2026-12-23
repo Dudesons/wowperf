@@ -8,7 +8,7 @@ from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import a_night, night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, tip_text, visible_text
 from wowperf.lab.figures import Badge, Spread
-from wowperf.lab.measures import Better, NightMeasures, Verdict
+from wowperf.lab.measures import Better, NightMeasures, Unread, Verdict
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.notes import Note, NoteStatus, WorkPoint
 from wowperf.lab.opening_model import build_opening
@@ -56,9 +56,15 @@ def first_night(tonight: Note | None = None) -> str:
     return night_html(a_night(), build_opening(first, (), tonight, None))
 
 
+PARTLY_READ = NIGHT.model_copy(update={"unread": (
+    Unread(title="Œufs", night=NIGHT.nights[1], pulls=1),
+    Unread(title="Œufs", night=NIGHT.nights[2], pulls=3),
+)})
+
+
 def every_opening() -> list[str]:
     return [drawn(), drawn(None, None), drawn(before=None), first_night(),
-            first_night(note(summary="On tient {pull.loss}."))]
+            first_night(note(summary="On tient {pull.loss}.")), drawn(night=PARTLY_READ)]
 
 
 def rows_of(html: str, table: str) -> list[str]:
@@ -137,7 +143,7 @@ def test_each_point_to_work_on_shows_its_measure_tonight_and_the_kills() -> None
 def test_last_night_s_points_show_then_now_and_the_verdict() -> None:
     assert rows_of(drawn(), "suivi")[1:] == [
         "Tenir plus longtemps Moment de la perte dérivé 2:10 2:20 pas net",
-        "Les adds Les pulls de ces deux soirées ne donnent plus cette mesure.",
+        "Les adds Ces deux soirées ne donnent pas cette mesure.",
         "Le centre Aucune mesure ne suivait ce point.",
     ]
 
@@ -228,3 +234,103 @@ def test_the_method_states_the_rules_with_the_figures_the_code_applies() -> None
     assert "ne sort que dans 10 % de ces tirages au plus" in text
     assert "les pulls d'une soirée se valent" in text
     assert "environ une mesure sur dix peut sortir par chance seule" in text
+
+
+def test_pulls_left_unread_are_said_above_both_tables_with_their_command() -> None:
+    html = drawn(night=PARTLY_READ)
+    between = html[html.index("</ol>", html.index('<ol class="work">')):
+                   html.index("<h2>Ce qu'on travaillait</h2>")]
+    [found] = re.findall(r'<p class="note">(.*?)</p>', between, re.S)
+    text = re.sub(r"\s+", " ", visible_text(found))
+    _, previous, latest = NIGHT.nights
+
+    assert f"Œufs, {previous.label} : 1 pull non lu" in text
+    assert f"Œufs, {latest.label} : 3 pulls non lus" in text
+    assert f"<code>wowperf lab load {previous.report_code}</code>" in found
+    assert f"<code>wowperf lab load {latest.report_code}</code>" in found
+    assert "aucune des mesures de la mécanique" in text
+    assert "sans dépenser de point" in text
+
+
+def test_pulls_left_unread_are_said_where_no_point_was_followed() -> None:
+    html = drawn(None, None, PARTLY_READ)
+
+    assert html.index("wowperf lab load") < html.index('id="mesures"')
+
+
+def test_a_night_whose_every_pull_was_read_says_nothing_of_it() -> None:
+    assert "wowperf lab load" not in drawn()
+
+
+def test_a_figure_s_tooltip_says_how_sure_it_is() -> None:
+    night = measures(
+        reading("pull.best", "30,0 %", badge=Badge.MEASURED),
+        reading("pull.loss", "2:20", badge=Badge.DERIVED),
+        reading("death.own_ready", "10,0 %", badge=Badge.INFERRED),
+    )
+    html = night_html(a_night(), build_opening(night, (), None, None))
+
+    for key, word in (("death-own_ready", "déduit"), ("pull-loss", "dérivé")):
+        assert f"</b> · {word} · mieux" in tip_text(html, f"tip-m-{key}")
+    named = night_html(
+        a_night(), build_opening(night, (), note(summary="{pull.best}"), None)
+    )
+    assert "</b> · mesuré · mieux" in tip_text(named, "tip-m-pull-best")
+
+
+def test_the_verdict_keeps_its_badge_where_the_header_row_is_hidden() -> None:
+    html = drawn()
+
+    for table in ("suivi", "mesures"):
+        assert rows_of(html, table)[0].endswith("Verdict dérivé")
+    assert 'data-l="Verdict"' not in html
+    # One followed point has a measure, and four measures are listed.
+    assert html.count('data-l="Verdict, dérivé"') == 5
+
+
+def test_a_missing_figure_is_a_dash() -> None:
+    night = measures(
+        reading("death.1.901", "1,0", "1,0", None, label="Morts par Ember Lash"),
+        reading("phase.2.time", "0:30", None, "0:50", label="Temps tenu en P2"),
+        reading("pull.loss", "2:00", "2:10", None, label="Moment de la perte"),
+    )
+    tonight = note(WorkPoint(title="Le contact", why="-", measure="death.1.901"))
+    before = note(
+        WorkPoint(title="La phase", why="-", measure="phase.2.time"),
+        WorkPoint(title="La perte", why="-", measure="pull.loss"),
+    )
+
+    html = drawn(tonight, before, night)
+
+    [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
+    assert "mesuré — cette soirée" in re.sub(r"\s+", " ", visible_text(work))
+    assert rows_of(html, "suivi")[1:] == [
+        "La phase Temps tenu en P2 mesuré — 0:50 —",
+        "La perte Moment de la perte mesuré 2:10 — —",
+    ]
+
+
+def test_the_method_says_a_followed_ability_is_kept_however_few_it_killed() -> None:
+    assert "qu'un point validé suit est gardée, si peu qu'elle ait tué" in visible_text(
+        drawn()
+    ).replace("&#39;", "'")
+
+
+def test_on_a_first_night_the_method_speaks_of_one_night_and_no_verdict() -> None:
+    html = first_night()
+
+    assert "deux soirées" not in visible_text(html)
+    assert "sur la soirée ;" in visible_text(html)
+    assert "<b>Verdict.</b>" not in html
+    assert "<b>Verdict.</b>" in drawn()
+
+
+def test_the_method_speaks_of_the_near_kills_only_where_there_are_some() -> None:
+    assert "Les kills proches sont ceux" in visible_text(drawn())
+    assert "Les kills proches sont ceux" not in visible_text(
+        drawn(night=NIGHT.model_copy(update={"kills": 0}))
+    )
+
+
+def test_a_night_s_long_label_may_wrap_in_the_header() -> None:
+    assert ".ago .nl{white-space:normal}" in drawn()

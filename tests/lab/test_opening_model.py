@@ -61,6 +61,15 @@ def test_every_earlier_night_needs_its_figures() -> None:
         build_opening(NIGHT, (OLDER,), None, None)
 
 
+def test_a_first_night_has_no_earlier_night_and_no_verdict() -> None:
+    first = measures(reading("pull.best", "30,0 %"), reading("pull.loss", "2:20"))
+
+    opening = build_opening(first, (), None, None)
+
+    assert opening.earlier == ()
+    assert [group.verdict for group in opening.groups] == [None]
+
+
 def test_without_a_note_the_opening_says_nothing_of_one() -> None:
     opening = build_opening(NIGHT, EARLIER, None, None)
 

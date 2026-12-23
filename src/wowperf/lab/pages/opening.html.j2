@@ -37,6 +37,9 @@
 {% endfor %}
 </ol>
 {% endif %}
+{% if opening.unread %}
+<p class="note"><b>Des pulls manquent à ces mesures.</b>{% for entry in opening.unread %} {{ entry.title }}, {{ kit.night_label(entry.night) }} : {{ entry.pulls }} {% if entry.pulls > 1 %}pulls non lus{% else %}pull non lu{% endif %} par cette version du lab, <code>wowperf lab load {{ entry.night.report_code }}</code>.{% endfor %} Ces pulls ne sont dans aucune des mesures de la mécanique. La commande les lit depuis le disque, sans dépenser de point ; si elle en laisse sans cette lecture, elle nomme la commande qui va chercher ce qui manque.</p>
+{% endif %}
 {% if opening.followed %}
 <h2>Ce qu'on travaillait</h2>
 <p class="note">Les points validés après la soirée du {{ before.label }}, et ce que leur mesure est devenue.</p>
@@ -46,9 +49,9 @@
 <tbody>
 {% for point in opening.followed %}
 {% if point.reading %}
-<tr data-tip="{{ tip_id(point.reading.key) }}"><td data-l="Point">{{ point.title }}</td><td data-l="Mesure">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }}</td><td class="num" data-l="{{ before.label }}">{{ point.reading.before or "—" }}</td><td class="num" data-l="{{ own.label }}">{{ point.reading.now or "—" }}</td><td data-l="Verdict">{{ verdict(point.reading.verdict) }}</td></tr>
+<tr data-tip="{{ tip_id(point.reading.key) }}"><td data-l="Point">{{ point.title }}</td><td data-l="Mesure">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }}</td><td class="num" data-l="{{ before.label }}">{{ point.reading.before or "—" }}</td><td class="num" data-l="{{ own.label }}">{{ point.reading.now or "—" }}</td><td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(point.reading.verdict) }}</td></tr>
 {% else %}
-<tr><td data-l="Point">{{ point.title }}</td><td colspan="4" data-l="Mesure">{% if point.is_measured %}Les pulls de ces deux soirées ne donnent plus cette mesure.{% else %}Aucune mesure ne suivait ce point.{% endif %}</td></tr>
+<tr><td data-l="Point">{{ point.title }}</td><td colspan="4" data-l="Mesure">{% if point.is_measured %}Ces deux soirées ne donnent pas cette mesure.{% else %}Aucune mesure ne suivait ce point.{% endif %}</td></tr>
 {% endif %}
 {% endfor %}
 </tbody>
@@ -71,7 +74,7 @@
 <tr class="rg"><th colspan="{{ opening.nights|length + 2 + (1 if opening.kills else 0) }}">{{ group_name(group.verdict) }}</th></tr>
 {% endif %}
 {% for reading in group.readings %}
-<tr data-tip="{{ tip_id(reading.key) }}"><td data-l="Mesure">{{ reading.label }}{{ kit.badge(reading.badge) }}</td>{% for value in reading.nights %}<td class="num{% if loop.last %} now{% endif %}" data-l="{{ opening.nights[loop.index0].label }}">{{ value or "—" }}</td>{% endfor %}{% if opening.kills %}<td class="num" data-l="Kills proches">{{ reading.kills or "—" }}</td>{% endif %}{% if before %}<td data-l="Verdict">{{ verdict(reading.verdict) }}</td>{% endif %}</tr>
+<tr data-tip="{{ tip_id(reading.key) }}"><td data-l="Mesure">{{ reading.label }}{{ kit.badge(reading.badge) }}</td>{% for value in reading.nights %}<td class="num{% if loop.last %} now{% endif %}" data-l="{{ opening.nights[loop.index0].label }}">{{ value or "—" }}</td>{% endfor %}{% if opening.kills %}<td class="num" data-l="Kills proches">{{ reading.kills or "—" }}</td>{% endif %}{% if before %}<td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(reading.verdict) }}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 {% endfor %}
@@ -81,11 +84,14 @@
 </section>
 {% endmacro %}
 {% macro method(opening) %}
-<li><b>Mesures.</b> Chacune est lue pull par pull jusqu'à la perte, puis mise en commun : une médiane pour un moment ou une durée, un taux pour le reste. Une capacité est comptée dans une phase quand elle y a tué au moins {{ opening.ability_deaths }} fois sur les deux soirées comparées ; les {{ opening.ability_rows }} plus fréquentes sont gardées, avec celles à égalité avec la dernière. Le temps tenu dans une phase n'est plus mesuré dès que la moitié des pulls qui y arrivent en sortent : il ne dirait plus que la durée de la phase. Les kills proches sont ceux que la page du boss choisit, au plus près du niveau d'objet de cette soirée, mis en commun de la même façon ; un tiret là où un kill n'a rien à dire.</li>
+{% set before = opening.nights|length > 1 %}
+<li><b>Mesures.</b> Chacune est lue pull par pull jusqu'à la perte, puis mise en commun : une médiane pour un moment ou une durée, un taux pour le reste. Une capacité est comptée dans une phase quand elle y a tué au moins {{ opening.ability_deaths }} fois sur {{ "les deux soirées comparées" if before else "la soirée" }} ; les {{ opening.ability_rows }} plus fréquentes sont gardées, avec celles à égalité avec la dernière. Une capacité qu'un point validé suit est gardée, si peu qu'elle ait tué. Le temps tenu dans une phase n'est plus mesuré dès que la moitié des pulls qui y arrivent en sortent : il ne dirait plus que la durée de la phase.{% if opening.kills %} Les kills proches sont ceux que la page du boss choisit, au plus près du niveau d'objet de cette soirée, mis en commun de la même façon ; un tiret là où un kill n'a rien à dire.{% endif %}</li>
+{% if before %}
 <li><b>Verdict.</b> Les pulls des deux soirées sont redistribués au hasard entre elles, {{ opening.deals }} fois. Un écart qui ne sort que dans {{ opening.chance_percent }} % de ces tirages au plus n'est pas mis sur le compte de la chance : la mesure va mieux, ou moins bien. Sinon elle est « pas net ». La règle suppose que les pulls d'une soirée se valent, du premier au dernier, et à ce seuil environ une mesure sur dix peut sortir par chance seule. Pas de verdict quand une des deux soirées n'a pas de valeur, ou que moins de la moitié des tirages en donnent une à chacune. Le meilleur wipe n'en a pas : c'est un record, battu ou non.</li>
+{% endif %}
 {% endmacro %}
 {% macro tips(opening) %}
 {% for reading in opening.tips %}
-{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endif %}{% endcall %}
+{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }} · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endif %}{% endcall %}
 {% endfor %}
 {% endmacro %}

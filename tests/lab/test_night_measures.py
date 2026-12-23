@@ -12,14 +12,17 @@ from tests.lab.rows import (
     ability,
     death,
     fight,
+    mechanic_pull,
     player,
     put,
     reach,
     reference,
     window,
 )
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Reading
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.nights import Tone
 from wowperf.lab.store import connect
@@ -214,7 +217,7 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
     assert {key: value for key, value in written.items() if key != "measures"} == {
         "report": "n2", "encounter_id": ENCOUNTER, "boss": "Ula'tek", "difficulty": 5,
         "nights": [{"report": "n1", "label": "02/01"}, {"report": "n2", "label": "03/01"}],
-        "kills": 0, "best_wipe_is_a_record": True,
+        "kills": 0, "best_wipe_is_a_record": True, "unread": [],
     }
     [loss] = [found for found in written["measures"] if found["key"] == "pull.loss"]
     assert loss == {
@@ -223,3 +226,48 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
         "verdict": loss["verdict"], "chance": loss["chance"],
     }
     assert loss["verdict"] in ("better", "unclear")
+
+
+def eggs_read(con: Connection, **versions: tuple[int | None, int | None]) -> None:
+    """The version of the eggs that read each of a night's two pulls, None where none did;
+    a night not named has both read by this version."""
+    for code in NIGHTS:
+        for n, version in enumerate(versions.get(code, (EGGS.version, EGGS.version)), start=1):
+            if version is not None:
+                put(con, "mechanic_pulls",
+                    mechanic_pull(n, "eggs", version, report_code=code))
+
+
+def read_with_eggs(con: Connection, night: str) -> NightMeasures:
+    return read_night_measures(
+        con, night, ENCOUNTER, "Ula'tek", 5, rules=load_boss_rules()
+    )
+
+
+def test_nothing_is_unread_where_this_version_read_every_pull(con: Connection) -> None:
+    our_nights(con)
+    eggs_read(con)
+
+    assert read_with_eggs(con, "n4").unread == ()
+
+
+def test_the_pulls_this_version_did_not_read_are_counted_by_night(con: Connection) -> None:
+    """n1 is not one of the three nights n4 is set beside."""
+    our_nights(con)
+    eggs_read(con, n1=(None, None), n2=(None, EGGS.version), n3=(None, EGGS.version + 1))
+
+    found = read_with_eggs(con, "n4")
+
+    assert [(entry.title, entry.night, entry.pulls) for entry in found.unread] == [
+        (EGGS.title, found.nights[0], 1), (EGGS.title, found.nights[1], 2),
+    ]
+    assert json.loads(as_json(found))["unread"] == [
+        {"mechanic": EGGS.title, "report": "n2", "pulls": 1},
+        {"mechanic": EGGS.title, "report": "n3", "pulls": 2},
+    ]
+
+
+def test_a_boss_with_no_mechanic_has_nothing_unread(con: Connection) -> None:
+    our_nights(con)
+
+    assert read(con, "n4").unread == ()

@@ -12,6 +12,7 @@ from wowperf.lab.measures import (
     DEALS,
     NightMeasures,
     Reading,
+    Unread,
     Verdict,
 )
 from wowperf.lab.night_model import KeyFigures
@@ -44,7 +45,8 @@ class Point(Frozen):
 
 class Followed(Frozen):
     """A point of the night before's validated note. `reading` is None where the point named
-    no measure, or one that tonight's pulls do not have; `is_measured` tells the two apart."""
+    no measure, or one that is not among the night's readings; `is_measured` tells the two
+    apart. A reading that is there may still have no figure tonight."""
 
     title: str
     is_measured: bool
@@ -63,6 +65,7 @@ class Opening(Frozen):
 
     `nights` ends on the page's own. `earlier` is the nights before it, the nearest first.
     Without a note, `status` and `headline` are None and the page opens on the boss's name.
+    `unread` counts the pulls of `nights` that a mechanic's measures leave out.
     `tips` is every measure drawn, each with one tooltip however often it is named. The four
     last fields are the rules' own figures, for the method to state."""
 
@@ -77,6 +80,7 @@ class Opening(Frozen):
     followed: tuple[Followed, ...]
     groups: tuple[Group, ...]
     tips: tuple[Reading, ...]
+    unread: tuple[Unread, ...]
     deals: str = f"{DEALS:,}".replace(",", "\u00a0")
     chance_percent: int = CHANCE_PERCENT
     ability_deaths: int = ABILITY_DEATHS
@@ -149,4 +153,5 @@ def build_opening(
             if (found := tuple(r for r in judged if r.verdict is verdict))
         ),
         tips=tuple(r for r in measures.readings if r.key != BEST or r.key in named),
+        unread=measures.unread,
     )
