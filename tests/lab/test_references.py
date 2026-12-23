@@ -10,11 +10,12 @@ import httpx
 import pytest
 
 from tests.lab.boards import board_page, board_row
+from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
+from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.comparable import OurPoint
-from wowperf.lab.egg_rules import EggRulesError
 from wowperf.lab.level import read_choice
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
@@ -208,7 +209,7 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
     assert choice.drawn
 
 
-def test_an_egg_entry_the_lab_cannot_apply_refuses_the_draw_before_any_request(
+def test_a_boss_file_the_lab_cannot_apply_refuses_the_draw_before_any_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every kill a draw fetches is loaded under the lab's data files: a file the lab cannot
@@ -216,12 +217,10 @@ def test_an_egg_entry_the_lab_cannot_apply_refuses_the_draw_before_any_request(
     `2026-12-22-lab-eggs-design.md` section 5)."""
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
-    broken = tmp_path / "eggs.toml"
-    broken.write_text('[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n', encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
     api = LabApi()
 
-    with pytest.raises(EggRulesError, match="has no shell"):
+    with pytest.raises(BossDataError, match="has no shell"):
         draw(api, store, database, point, ours)
 
     assert api.calls == []

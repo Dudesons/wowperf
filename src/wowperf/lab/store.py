@@ -1,14 +1,13 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
-import json
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import duckdb
 
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, build_player_auras
 from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
@@ -19,23 +18,27 @@ from wowperf.adapters.wcl.queries import (
     ENEMY_DEATHS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
-    PLAYER_DEBUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
+from wowperf.lab import mechanics
 from wowperf.lab.board import KillFacts, first_kills, kill_facts, partition_names
+from wowperf.lab.database import (
+    EVENT_KEY,
+    PULL_KEY,
+    Column,
+    Connection,
+    Row,
+    create_tables,
+    create_views,
+    holds,
+    insert,
+)
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
+from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.raw_store import NotInRawStore, RawEntry, RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
-
-Column = tuple[str, str]
-Row = dict[str, Any]
-Connection = duckdb.DuckDBPyConnection
-"""The database connection, named here so that tests need not import DuckDB."""
-
-PULL_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
-EVENT_KEY: tuple[Column, ...] = (*PULL_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
 
 # Declared, never inferred: inference typed some ids HUGEINT in the spike (design
 # section 10). Timestamps are milliseconds, as the log gives them, and stay so.
@@ -57,8 +60,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wcl_partition", "INTEGER"),
         ("partition_source", "VARCHAR"),
         # The wipe-call rule the pull's deaths were read under (`lab/wipe_calls.py`),
-        # NULL for a boss without an entry: the page states the rule applied, not one
-        # edited in the data file since.
+        # NULL for a boss whose file holds no `[wipe_call]`: the page states the rule applied,
+        # not one edited in the data file since.
         ("wipe_call_suicide", "VARCHAR"),
         ("wipe_call_lead_ms", "BIGINT"),
     ),
@@ -184,7 +187,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("player_slug", "VARCHAR"),
     ),
     # Every roster death, with how it happened: the core's kind
-    # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose entry
+    # (`domain/analysis/death_kinds.py`), refined into a fall on a boss whose `[wipe_call]`
     # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
     # to; every death is kept. `loss_reason` is set on the death the pull is lost at:
     # `fourth_death`, or `wipe_call` where the call came first, and that death is then
@@ -280,20 +283,6 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("killing_ability_id", "BIGINT"),
         ("ability_id", "BIGINT"),
     ),
-    # The debuffs our players took of the abilities `data/lab/eggs.toml` names for the
-    # pull's boss: an egg's shell, its hatching, and what breaks one. Empty on a boss with
-    # no entry, at a difficulty the boss's entry does not list, and on another guild's kill,
-    # which asks for none.
-    "debuffs": (
-        *EVENT_KEY,
-        ("event_type", "VARCHAR"),
-        ("ability_id", "BIGINT"),
-        ("source_id", "INTEGER"),
-        ("source_instance", "INTEGER"),
-        ("target_id", "INTEGER"),
-        ("target_instance", "INTEGER"),
-        ("stack", "INTEGER"),
-    ),
     # Each add's life in its pull (`lab/adds.py`), in ms from the pull's start as `reach_ms`
     # is: first seen, dead (NULL where the log shows no death), its wave among the arrivals
     # of its type, and where it stood at the pull's loss, or its end on a kill or a reset.
@@ -306,34 +295,6 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("death_ms", "BIGINT"),
         ("wave", "INTEGER"),
         ("state_at_loss", "VARCHAR"),
-    ),
-    # Each egg of the pull's first Stage One (`lab/eggs.py`), in ms from the pull's start
-    # as `reach_ms` is: a carried egg from its shell's application, an egg on the ground
-    # from its hatching alone, with no carrier, pickup or cause. The pickup is in yards.
-    # `also_quarters` lists the quarters a pickup on the line also borders, empty when
-    # none does. `cause` and `cause_read` are NULL on an egg delivered, on the ground or
-    # carried past the loss.
-    "eggs": (
-        *PULL_KEY,
-        ("series", "INTEGER"),
-        ("carrier_id", "INTEGER"),
-        ("applied_ms", "BIGINT"),
-        ("pickup_ms", "BIGINT"),
-        ("pickup_x", "DOUBLE"),
-        ("pickup_y", "DOUBLE"),
-        ("quarter", "VARCHAR"),
-        ("also_quarters", "VARCHAR[]"),
-        ("end_ms", "BIGINT"),
-        ("outcome", "VARCHAR"),
-        ("cause", "VARCHAR"),
-        ("cause_read", "VARCHAR"),
-    ),
-    # The carried eggs of `eggs` whose hatch was read past Stage One's end, by carrier and
-    # application: the vipers are counted in Stage One, so the cross-check leaves these out.
-    "eggs_hatched_after_stage_one": (
-        *PULL_KEY,
-        ("carrier_id", "INTEGER"),
-        ("applied_ms", "BIGINT"),
     ),
     # Another guild's kill as the board named it (`lab/board.py`), with the facts of the
     # earliest draw naming it: its guild is an id, never a name. Rebuilt by every load from
@@ -369,12 +330,35 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("wcl_partition", "INTEGER"),
         ("name", "VARCHAR"),
     ),
+    # Which mechanic read each pull of ours, and at which version of it (design
+    # `2026-12-22-lab-any-boss-design.md` section 5.1). A pull a mechanic should have read
+    # and has no row for was not read, and its page says so.
+    "mechanic_pulls": (
+        *PULL_KEY,
+        ("mechanic", "VARCHAR"),
+        ("version", "INTEGER"),
+    ),
 }
+"""The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
 BOARD_TABLES = ("guild_first_kills", "partitions")
 """The tables a load rebuilds whole from the stored draws, rather than pull by pull."""
 
-PULL_TABLES = tuple(table for table in TABLES if table not in ("abilities", *BOARD_TABLES))
+
+def declared_tables() -> dict[str, tuple[Column, ...]]:
+    """Every table of the lab: the base's, then each mechanic's."""
+    declared = dict(TABLES)
+    for mechanic in mechanics.MECHANICS:
+        declared.update(mechanic.tables)
+    return declared
+
+
+def pull_tables() -> tuple[str, ...]:
+    """The tables whose rows belong to one pull, and are deleted and replaced with it."""
+    return tuple(
+        table for table in declared_tables() if table not in ("abilities", *BOARD_TABLES)
+    )
+
 
 # Where a player stood, in hundredths of a yard: a cast places its caster on rows
 # whose resourceActor is 1, a hit places its victim on rows whose resourceActor
@@ -393,19 +377,20 @@ FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
 SCHEMA_VERSION = 8
-"""Raised whenever a table changes shape. A database of another version is refused,
-not migrated: the raw store keeps every response, so rebuilding it spends nothing, except
-for a pull of ours provisioned before a request it now makes existed, such as version 8's
-players' debuffs; `lab load` names such a pull incomplete, and the next `lab provision`
-fetches that answer alone.
+"""Raised whenever a table of the base changes shape. A database of another version is
+refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
+spends nothing, except for a pull of ours provisioned before a request the base now makes
+existed; `lab load` names such a pull incomplete, and the next `lab provision` fetches that
+answer alone.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
 enemies' deaths and each add's life. Version 6 added the kills of other guilds a board
 draw named. Version 7 added each guild's oldest kill on the board and each partition's
-name. Version 8 added our players' debuffs, each egg of Stage One and which of them hatched
-after it. A table that is accurate while empty raises no version: `connect()` adds it, so a
-file of the same version may lack it until it is next opened."""
+name. Version 8 added the eggs' tables, before a mechanic had a version of its own
+(`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
+while empty raises no version either: `connect()` adds it, so a file of the same version may
+lack it until it is next opened."""
 
 
 class StoreError(Exception):
@@ -416,9 +401,23 @@ class SchemaOutdated(StoreError):
     """The database was made under another schema version than this code reads."""
 
 
+class Unread(NamedTuple):
+    """A pull loaded without a mechanic that reads its boss, and why."""
+
+    fight_id: int
+    mechanic: str
+    reason: str
+
+
 class LoadSummary(NamedTuple):
+    """The pulls loaded, those left out with why, those loaded without a mechanic, and the
+    mechanics whose tables the load replaced, so that every other report's pulls are to be
+    read again."""
+
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
+    unread: tuple[Unread, ...] = ()
+    replaced: tuple[str, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -544,18 +543,6 @@ def _enemy_death_row(event: Row) -> Row:
     }
 
 
-def _debuff_row(event: Row) -> Row:
-    return {
-        "event_type": event.get("type"),
-        "ability_id": event.get("abilityGameID"),
-        "source_id": event.get("sourceID"),
-        "source_instance": event.get("sourceInstance") or 0,
-        "target_id": event.get("targetID"),
-        "target_instance": event.get("targetInstance") or 0,
-        "stack": event.get("stack"),
-    }
-
-
 def _actor_row(actor: Row) -> Row:
     return {
         "actor_id": actor.get("id"),
@@ -579,7 +566,6 @@ EVENT_STREAMS: tuple[tuple[str, str, Callable[[Row], Row]], ...] = (
     ("healing", HEALING_QUERY, _healing_row),
     ("damage_done", DAMAGE_DONE_QUERY, _damage_done_row),
     ("enemy_deaths", ENEMY_DEATHS_QUERY, _enemy_death_row),
-    ("debuffs", PLAYER_DEBUFFS_QUERY, _debuff_row),
 )
 
 
@@ -603,7 +589,8 @@ def connect(path: Path) -> Connection:
     """Open the lab database, creating its tables and views where they are missing.
 
     A database made under another schema version is refused with how to rebuild
-    it. It is never deleted here: the owner may keep tables of his own in it.
+    it. It is never deleted here: the owner may keep tables of his own in it. Nor is
+    a mechanic's table replaced here: only a load does that (`_replace_outdated`).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
@@ -613,56 +600,30 @@ def connect(path: Path) -> Connection:
             raise SchemaOutdated(
                 f"The lab database at {path} holds schema version {found}, and this wowperf "
                 f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "<report>` for each report of ours in the raw store, which rebuilds the "
-                "database offline and fetches nothing. A pull of ours that it leaves out for want "
-                "of an answer needs `wowperf lab provision <report>`, which fetches what is "
-                "missing and spends quota, before any `lab references` for its boss. Then run "
-                "`wowperf lab references <encounter> "
-                "--difficulty <N>` for each boss and difficulty whose kills of other guilds you "
-                "drew. It reads the kill board again and spends quota: each kill it chooses that "
-                "is already on disk is loaded without fetching it, and each kill the board now "
-                "offers nearer our item level is fetched. It is not deleted for you, because it "
-                "may hold tables of your own."
+                "--all`, which rebuilds it offline from the raw store, our reports and the kills "
+                "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
+                "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
+                "missing and spends quota. It is not deleted for you, because it may hold tables "
+                "of your own."
             )
-        for table, columns in TABLES.items():
-            declared = ", ".join(f"{name} {kind}" for name, kind in columns)
-            con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
+        create_tables(con, declared_tables())
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
             con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
         con.execute(POSITIONS_VIEW)
-        for name, body in VIEWS.items():
-            con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
+        create_views(con, VIEWS)
+        for mechanic in mechanics.MECHANICS:
+            # Tables made by another version of the mechanic are left as they are, for a
+            # load to replace: its views may name columns they lack, and no page reads
+            # them, since no pull is recorded as read at this version.
+            if holds(con, mechanic.tables):
+                create_views(con, mechanic.views)
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.
         con.close()
         raise
     return con
-
-
-def _insert(con: duckdb.DuckDBPyConnection, table: str, rows: list[Row]) -> None:
-    """Bulk-insert through a newline-delimited JSON file read with the declared types."""
-    if not rows:
-        return
-    columns = TABLES[table]
-    names = ", ".join(name for name, _ in columns)
-    struct = ", ".join(f"'{name}': '{kind}'" for name, kind in columns)
-    with tempfile.TemporaryDirectory() as directory:
-        staging = Path(directory) / f"{table}.ndjson"
-        with staging.open("w", encoding="utf-8") as stream:
-            # Every column read by name, so that a mapper which forgets one fails
-            # here rather than storing NULL for it.
-            for row in rows:
-                stream.write(json.dumps({name: row[name] for name, _ in columns}) + "\n")
-        source = staging.as_posix().replace("'", "''")
-        # Named on both sides, so that a table made in another column order, as
-        # one made under an earlier schema may be, still receives each value in
-        # its own column rather than by position.
-        con.execute(
-            f"INSERT INTO {table} ({names}) SELECT {names} FROM read_json('{source}', "
-            f"format = 'newline_delimited', columns = {{{struct}}})"
-        )
 
 
 def _reference_row(facts: KillFacts) -> Row:
@@ -690,12 +651,13 @@ def _pull_rows(
     fight_id: int,
     catalogue: Catalogue,
     named: dict[tuple[str, int], KillFacts],
-) -> dict[str, list[Row]]:
-    pull = fetch_pull(source, report_code, fight_id, PROFILES[side], eggs=catalogue.eggs)
+) -> tuple[dict[str, list[Row]], dict[str, str]]:
+    """The pull's rows by table, and why each mechanic that did not read it could not."""
+    pull = fetch_pull(source, report_code, fight_id, PROFILES[side], rules=catalogue.bosses)
     loaded = pull.loaded
     encounter = loaded.encounter
     key: Row = {"report_code": report_code, "fight_id": fight_id}
-    rule = catalogue.wipe_calls.rule_for(encounter.encounter_id)
+    rule = catalogue.bosses.wipe_call_for(encounter.encounter_id)
     actors = (report.get("masterData") or {}).get("actors") or []
     servers = {int(actor["id"]): actor.get("server") for actor in actors}
 
@@ -772,19 +734,35 @@ def _pull_rows(
     facts = named.get((report_code, fight_id))
     rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
     rows.update(judge_pull(pull, catalogue, key))
-    return rows
+    return rows, pull.unanswered
+
+
+def _replace_outdated(con: Connection) -> tuple[str, ...]:
+    """Make afresh the tables of each mechanic whose tables another version of it made, and
+    forget which pulls it read: their rows went with the tables. The mechanics replaced."""
+    replaced: list[Mechanic[Any, Any]] = [
+        mechanic for mechanic in mechanics.MECHANICS if not holds(con, mechanic.tables)
+    ]
+    for mechanic in replaced:
+        for table in mechanic.tables:
+            con.execute(f"DROP TABLE IF EXISTS {table}")
+        create_tables(con, mechanic.tables)
+        create_views(con, mechanic.views)
+        con.execute("DELETE FROM mechanic_pulls WHERE mechanic = ?", [mechanic.name])
+    return tuple(mechanic.name for mechanic in replaced)
 
 
 def _replace_board(
-    con: duckdb.DuckDBPyConnection, pages: list[RawEntry], zones: list[RawEntry]
+    con: Connection, pages: list[RawEntry], zones: list[RawEntry]
 ) -> None:
     """Rebuild `guild_first_kills` and `partitions` whole from every draw kept, so that a
     draw read since the last load is counted and none is counted twice."""
     for table in BOARD_TABLES:
         con.execute(f"DELETE FROM {table}")
-    _insert(
+    insert(
         con,
         "guild_first_kills",
+        TABLES["guild_first_kills"],
         [
             {"encounter_id": kill.encounter_id, "difficulty": kill.difficulty,
              "wcl_partition": kill.partition, "size": kill.size, "guild_id": kill.guild_id,
@@ -792,9 +770,10 @@ def _replace_board(
             for kill in first_kills(pages)
         ],
     )
-    _insert(
+    insert(
         con,
         "partitions",
+        TABLES["partitions"],
         [
             {"encounter_id": encounter_id, "wcl_partition": partition, "name": name}
             for (encounter_id, partition), name in partition_names(zones).items()
@@ -803,7 +782,7 @@ def _replace_board(
 
 
 def load_report(
-    con: duckdb.DuckDBPyConnection, store: RawStore, side: Side, report_code: str
+    con: Connection, store: RawStore, side: Side, report_code: str
 ) -> LoadSummary:
     """Replace one report's rows with what its raw store holds, in one transaction.
 
@@ -812,12 +791,18 @@ def load_report(
     replayed through `fetch_pull`, the provisioner's own definition of a whole
     pull, so a request with no answer on disk under its exact query text and
     variables, whether a page, a window or one player's aura table, is a
-    missing stream.
+    missing stream. A mechanic's missing answer leaves out that mechanic alone, and
+    is named in the summary. A pull with a stored answer the ingest cannot read, a
+    mechanic's included, is left out and named too: only an answer never fetched
+    lets a pull load without its mechanic.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
     the earliest board draw naming it, read once for the report from every draw kept, and
     each guild's oldest board kill and each partition's name are rebuilt from those draws.
+
+    A load of ours first replaces the tables of a mechanic that another version of it made:
+    no mechanic reads another guild's kill, so a load of theirs replaces none.
     """
     source = ReplaySource(store, side)
     try:
@@ -835,14 +820,18 @@ def load_report(
 
     loaded: list[int] = []
     incomplete: list[tuple[int, str]] = []
+    unread: list[Unread] = []
+    declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
+        replaced = _replace_outdated(con) if PROFILES[side].mechanics else ()
         if side == "others":
             _replace_board(con, pages, store.board_zones())
         con.execute("DELETE FROM abilities WHERE report_code = ?", [report_code])
-        _insert(
+        insert(
             con,
             "abilities",
+            TABLES["abilities"],
             [
                 {"report_code": report_code, "ability_id": ability_id, "name": name,
                  "icon": icon_of.get(ability_id)}
@@ -850,26 +839,27 @@ def load_report(
             ],
         )
         for fight_id in store.fight_ids(side, report_code):
-            for table in PULL_TABLES:
+            for table in pull_tables():
                 con.execute(
                     f"DELETE FROM {table} WHERE report_code = ? AND fight_id = ?",
                     [report_code, fight_id],
                 )
             try:
-                rows = _pull_rows(
+                rows, unanswered = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
-            except (NotInRawStore, IngestError) as error:
+            except (NotInRawStore, IngestError, WclError) as error:
                 incomplete.append((fight_id, str(error)))
                 continue
             for table, table_rows in rows.items():
-                _insert(con, table, table_rows)
+                insert(con, table, declared[table], table_rows)
             loaded.append(fight_id)
+            unread.extend(Unread(fight_id, name, reason) for name, reason in unanswered.items())
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
-    return LoadSummary(tuple(loaded), tuple(incomplete))
+    return LoadSummary(tuple(loaded), tuple(incomplete), tuple(unread), replaced)
 
 
 def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> LoadSummary:
@@ -883,8 +873,8 @@ def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> 
     try:
         return load_report(con, store, side, report_code)
     except duckdb.Error as error:
-        raise StoreError(
-            f"Loading report {report_code} into {database} failed: {error}"
-        ) from error
+        # Another guild's report is never named: its code is left out of the message.
+        report = f"report {report_code}" if side == "ours" else "a report of another guild"
+        raise StoreError(f"Loading {report} into {database} failed: {error}") from error
     finally:
         con.close()

@@ -4,11 +4,18 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
-from wowperf.lab.egg_rules import load_egg_rules
-from wowperf.lab.judge import egg_rows, judge_pull, load_catalogue
-from wowperf.lab.provision import fetch_pull
-from wowperf.lab.store import connect, load_into, load_report
+from tests.lab.mechanics.eggs.shipped import ulatek_eggs
+from tests.lab.rows import fight, put, stored_egg
+from wowperf.lab.boss_rules import load_boss_rules
+from wowperf.lab.judge import judge_pull, load_catalogue
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
+from wowperf.lab.provision import fetch_pull, provision_report
+from wowperf.lab.pull import PullStreams
+from wowperf.lab.raw_store import DamagedRawFile, RawStore, Side
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, load_report
 
 SHELL, HATCH, CONTACT = 1307612, 1301268, 1307635
 # The fixture's Ula'tek pull, fight 30, starts at 400 000; its first Stage One runs to 574 000.
@@ -136,6 +143,17 @@ COLUMNS = (
 )
 
 
+def ulatek_pull(api: LabApi) -> PullStreams:
+    return fetch_pull(api.source([]), CODE, 30, rules=load_boss_rules())
+
+
+def egg_rows(api: LabApi, cut_ms: int) -> list[dict[str, Any]]:
+    """The eggs of the fixture's Ula'tek pull as they would be stored, judged up to `cut_ms`."""
+    pull = ulatek_pull(api)
+    key = {"report_code": CODE, "fight_id": 30}
+    return EGGS.rows(ulatek_eggs(), pull, pull.answers["eggs"], cut_ms, key)["eggs"]
+
+
 def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None:
     """Each egg's row, field by field, for the states the fixture's own pull does not reach:
     a pickup on the line keeps the quarter it borders, a lost egg says where its cause was
@@ -178,11 +196,7 @@ def test_egg_rows_store_the_line_the_killing_blow_the_hit_and_the_loss() -> None
             },
         ],
     )
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
-
-    rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
-    )
+    rows = egg_rows(api, 480_000)
 
     assert [(row["report_code"], row["fight_id"]) for row in rows] == [(CODE, 30)] * 4
     assert [tuple(row[column] for column in COLUMNS) for row in rows] == [
@@ -229,11 +243,7 @@ def test_a_hit_the_carrier_takes_places_their_pickup_as_a_cast_does() -> None:
             },
         ],
     )
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
-
-    rows = egg_rows(
-        pull, load_egg_rules().rule_for(3492, 5), 480_000, {"report_code": CODE, "fight_id": 30}
-    )
+    rows = egg_rows(api, 480_000)
 
     assert [(row["pickup_ms"], row["quarter"]) for row in rows] == [(10_400, "haut")]
 
@@ -262,17 +272,20 @@ def test_an_egg_hatched_after_stage_one_is_loaded_as_such(tmp_path: Path) -> Non
     ]
 
 
-def test_the_judge_reads_no_egg_at_a_difficulty_the_entry_does_not_list() -> None:
+def test_the_judge_reads_no_egg_at_a_difficulty_the_table_does_not_list() -> None:
     """The same debuffs, held by a pull that says it is Heroic: the judge itself leaves them,
     whatever the provisioner asked for."""
-    api = mythic(debuffs=EGG_DEBUFFS)
-    pull = fetch_pull(api.source([]), CODE, 30, eggs=load_egg_rules())
+    pull = ulatek_pull(mythic(debuffs=EGG_DEBUFFS))
     encounter = pull.loaded.encounter.model_copy(update={"difficulty": 4})
     heroic = pull._replace(loaded=pull.loaded.model_copy(update={"encounter": encounter}))
     key = {"report_code": CODE, "fight_id": 30}
 
-    assert len(judge_pull(pull, load_catalogue(), key)["eggs"]) == 4
-    assert judge_pull(heroic, load_catalogue(), key)["eggs"] == []
+    judged = judge_pull(pull, load_catalogue(), key)
+
+    assert len(judged["eggs"]) == 4
+    assert judged["mechanic_pulls"] == [{**key, "mechanic": "eggs", "version": EGGS.version}]
+    assert "eggs" not in judge_pull(heroic, load_catalogue(), key)
+    assert judge_pull(heroic, load_catalogue(), key)["mechanic_pulls"] == []
 
 
 def test_a_load_judges_the_eggs_again_from_the_raw_store(tmp_path: Path) -> None:
@@ -288,3 +301,155 @@ def test_a_load_judges_the_eggs_again_from_the_raw_store(tmp_path: Path) -> None
         con.close()
 
     assert count == [(4,)]
+
+
+def test_the_egg_tables_hold_the_declared_types(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        types = dict(
+            con.execute(
+                "SELECT table_name || '.' || column_name, data_type "
+                "FROM information_schema.columns WHERE table_name IN ('debuffs', 'eggs')"
+            ).fetchall()
+        )
+    finally:
+        con.close()
+
+    assert types["debuffs.event_type"] == "VARCHAR"
+    assert types["debuffs.ts"] == "BIGINT"
+    assert types["eggs.also_quarters"] == "VARCHAR[]"
+    assert types["eggs.pickup_x"] == "DOUBLE"
+    assert types["eggs.end_ms"] == "BIGINT"
+
+
+def test_a_database_without_the_late_hatch_table_gains_it_empty_on_opening(
+    tmp_path: Path,
+) -> None:
+    """A file of the current version made before the table existed opens as it is: the table
+    is added empty, and no egg reads as hatched after Stage One."""
+    path = tmp_path / "lab.duckdb"
+    con = connect(path)
+    try:
+        put(con, "fights", fight(1))
+        put(con, "eggs", stored_egg(1, 1, 11, 20_000, "hatched"))
+        con.execute("DROP TABLE eggs_hatched_after_stage_one")
+    finally:
+        con.close()
+
+    con = connect(path)
+    try:
+        rows = con.execute("SELECT end_ms, hatched_after_stage_one FROM egg_detail").fetchall()
+        version = con.execute("SELECT version FROM lab_schema").fetchall()
+    finally:
+        con.close()
+
+    assert rows == [(20_000, False)]
+    assert version == [(SCHEMA_VERSION,)]
+
+
+SECOND = "def456"
+"""A second report of ours: the fixture answers every report code with the same report."""
+
+
+def mythic_pull(store: RawStore, code: str, side: Side = "ours") -> None:
+    provision_report(
+        mythic(debuffs=EGG_DEBUFFS).client(), store, code, fight_ids=(30,), side=side,
+        sleep=lambda _: None,
+    )
+
+
+def two_nights(tmp_path: Path) -> tuple[RawStore, Path]:
+    """The fixture's Mythic Ula'tek pull, provisioned and loaded under two report codes."""
+    store, database = RawStore(tmp_path / "raw"), tmp_path / "lab.duckdb"
+    for code in (CODE, SECOND):
+        mythic_pull(store, code)
+        load_into(database, store, "ours", code)
+    return store, database
+
+
+def rows_of(database: Path, sql: str) -> list[tuple[Any, ...]]:
+    con = connect(database)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+READ = "SELECT report_code, mechanic, version FROM mechanic_pulls ORDER BY report_code"
+
+
+def another_version_made_the_eggs(database: Path) -> None:
+    """Their table as a version without a column this one's view names would have left it."""
+    con = connect(database)
+    con.execute("ALTER TABLE eggs DROP COLUMN cause")
+    con.close()
+
+
+def test_a_database_made_before_the_eggs_had_a_version_opens_and_keeps_them(
+    tmp_path: Path,
+) -> None:
+    """The lab's schema stays at version 8, so the owner's own file opens as it is: it gains
+    the table saying which pulls were read, empty, until a load fills it."""
+    database = two_nights(tmp_path)[1]
+    con = connect(database)
+    con.execute("DROP TABLE mechanic_pulls")
+    con.close()
+
+    assert SCHEMA_VERSION == 8
+    assert rows_of(database, "SELECT count(*) FROM mechanic_pulls") == [(0,)]
+    assert rows_of(database, "SELECT count(*) FROM eggs") == [(8,)]
+
+
+def test_a_load_records_which_version_of_the_eggs_read_each_pull(tmp_path: Path) -> None:
+    _, database = two_nights(tmp_path)
+
+    assert rows_of(database, READ) == [(CODE, "eggs", 1), (SECOND, "eggs", 1)]
+
+
+def test_opening_leaves_another_version_s_tables_as_they_are(tmp_path: Path) -> None:
+    _, database = two_nights(tmp_path)
+    another_version_made_the_eggs(database)
+
+    assert rows_of(database, "SELECT count(*) FROM eggs") == [(8,)]
+    assert len(rows_of(database, READ)) == 2
+
+
+def test_a_load_of_ours_makes_them_afresh_and_forgets_what_they_held(tmp_path: Path) -> None:
+    """The other report's eggs went with the tables, so its pull is no longer recorded as
+    read; its fight, and everything the base keeps of it, stays."""
+    store, database = two_nights(tmp_path)
+    another_version_made_the_eggs(database)
+
+    summary = load_into(database, store, "ours", CODE)
+
+    assert summary.replaced == ("eggs",)
+    assert rows_of(database, READ) == [(CODE, "eggs", 1)]
+    assert rows_of(database, "SELECT DISTINCT report_code FROM egg_detail") == [(CODE,)]
+    assert rows_of(database, "SELECT count(*) FROM fights") == [(2,)]
+    assert load_into(database, store, "ours", SECOND).replaced == ()
+
+
+def test_a_load_that_fails_keeps_the_tables_it_was_replacing(tmp_path: Path) -> None:
+    store, database = two_nights(tmp_path)
+    another_version_made_the_eggs(database)
+    (tmp_path / "raw" / "ours" / CODE / "30" / "Casts.json").write_text("{", encoding="utf-8")
+
+    with pytest.raises(DamagedRawFile):
+        load_into(database, store, "ours", CODE)
+
+    assert rows_of(database, "SELECT count(*) FROM eggs") == [(8,)]
+    assert len(rows_of(database, READ)) == 2
+
+
+def test_a_load_of_another_guild_s_kill_replaces_no_table_and_records_no_reading(
+    tmp_path: Path,
+) -> None:
+    store, database = two_nights(tmp_path)
+    another_version_made_the_eggs(database)
+    mythic_pull(store, "refkillA", side="others")
+
+    summary = load_into(database, store, "others", "refkillA")
+
+    assert (summary.loaded, summary.unread, summary.replaced) == ((30,), (), ())
+    assert rows_of(database, "SELECT count(*) FROM eggs") == [(8,)]
+    assert len(rows_of(database, READ)) == 2

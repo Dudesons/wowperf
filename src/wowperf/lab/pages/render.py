@@ -1,10 +1,11 @@
-# ABOUTME: The lab's page environment: Jinja over the templates beside this file, escaping on.
-# ABOUTME: One theme, one script that shows and places tooltips, and the kit's French macros.
+# ABOUTME: The lab's page environment: Jinja over the base's and each mechanic's templates.
+# ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, StrictUndefined
 
+from wowperf.lab import mechanics
 from wowperf.lab.boss_model import BossPage
 from wowperf.lab.night_model import NightPage
 
@@ -16,15 +17,24 @@ def environment() -> Environment:
 
     Undefined is strict, so that a template naming a field the view model does not
     have fails the render rather than printing nothing.
+
+    The base's templates are beside this file; each mechanic's are in its own folder and
+    named after it, `eggs/night_section.html.j2`.
     """
-    return Environment(
-        loader=FileSystemLoader(PAGES_DIR),
+    own = {
+        mechanic.name: FileSystemLoader(mechanic.pages) for mechanic in mechanics.MECHANICS
+    }
+    made = Environment(
+        loader=ChoiceLoader([FileSystemLoader(PAGES_DIR), PrefixLoader(own)]),
         autoescape=True,
         trim_blocks=True,
         lstrip_blocks=True,
         keep_trailing_newline=True,
         undefined=StrictUndefined,
     )
+    # Every page carries every mechanic's style: a page's theme does not depend on its boss.
+    made.globals["mechanics"] = mechanics.MECHANICS
+    return made
 
 
 def render_night_page(page: NightPage) -> str:

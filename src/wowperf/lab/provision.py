@@ -28,20 +28,25 @@ from wowperf.adapters.wcl.queries import (
     FIGHTS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
-    PLAYER_DEBUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import (
-    AssemblyPart,
     assemble_encounter,
     event_variables,
     healing_variables,
     read_report,
     require_report,
 )
-from wowperf.domain.encounter import LoadedEncounter
-from wowperf.lab.egg_rules import EggRules, egg_filter, load_egg_rules
-from wowperf.lab.raw_store import RawEntry, RawStore, RecordingSource, ReplaySource, Side
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.pull import Event, PullProfile, PullStreams
+from wowperf.lab.raw_store import (
+    NotInRawStore,
+    RawEntry,
+    RawStore,
+    RecordingSource,
+    ReplaySource,
+    Side,
+)
 
 DEFAULT_RESERVE = 0.2
 """Share of the hourly budget provisioning leaves unspent: 720 of 3600 (design section 7.3).
@@ -75,67 +80,22 @@ def _fetching(client: WclClient) -> Execute:
     return fetch
 
 
-class PullProfile(NamedTuple):
-    """What one pull fetches beyond the streams every pull needs (design
-    `2026-12-21-lab-references-design.md` section 5.2).
-
-    `skip` names the parts of the core's assembly left out; a skipped `healing`
-    leaves out the lab's own healing rows too, which replay the same requests.
-    `auras` asks for one aura table per player. `fresh_report` reads the
-    report's fight list, abilities and actors again on every run. `debuffs` asks
-    for the players' debuffs an egg is read from, on a boss whose entry in
-    `data/lab/eggs.toml` names them (design `2026-12-22-lab-eggs-design.md`
-    section 4.1).
-    """
-
-    skip: frozenset[AssemblyPart]
-    auras: bool
-    fresh_report: bool
-    debuffs: bool
-
-    @property
-    def healing(self) -> bool:
-        return "healing" not in self.skip
-
-    @property
-    def judged(self) -> bool:
-        """Whether the core's findings and the defensive states can be read: both read
-        the healing and the auras."""
-        return self.auras and self.healing
-
-
-OURS = PullProfile(skip=frozenset(), auras=True, fresh_report=True, debuffs=True)
-"""A pull of ours: everything, as before the references existed, and the eggs' debuffs. A
-night of ours can be logged further, so its report is read afresh on every run."""
+OURS = PullProfile(skip=frozenset(), auras=True, fresh_report=True, mechanics=True)
+"""A pull of ours: everything, and what each mechanic asks for. A night of ours can be logged
+further, so its report is read afresh on every run."""
 
 REFERENCE = PullProfile(
     skip=frozenset({"report_rankings", "talents", "damage_graph", "healing"}),
     auras=False,
     fresh_report=False,
-    debuffs=False,
+    mechanics=False,
 )
 """A kill of another guild: no aura table, no healing, no report rankings, no talents, no
-damage graph and no debuffs, which only the findings, the defensive states and the eggs of
-our own players read. A logged kill does not change, so its report is read once."""
+damage graph and no mechanic's request, which only the findings, the defensive states and the
+mechanics of our own pulls read. A logged kill does not change, so its report is read once."""
 
 PROFILES: dict[Side, PullProfile] = {"ours": OURS, "others": REFERENCE}
 """The profile follows the side, so the provisioner and the loader can never disagree."""
-
-
-class PullStreams(NamedTuple):
-    """What one pull's requests answered, in the shape the loader reads it.
-
-    `events` holds, for each query the lab keeps rows of, every event it
-    answered, in the order its pages and windows were asked for. `auras` holds
-    each player's aura table, by actor id. `actors` is the report's actor list,
-    the same for every pull of it. `profile` says what was asked for.
-    """
-
-    loaded: LoadedEncounter
-    events: dict[str, list[dict[str, Any]]]
-    auras: dict[int, dict[str, Any]]
-    actors: list[dict[str, Any]]
-    profile: PullProfile
 
 
 # The streams the lab keeps rows of that are read over the pull's whole window.
@@ -164,22 +124,24 @@ def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
     return actors
 
 
-def debuff_request(
-    report_code: str, fight: dict[str, Any], profile: PullProfile, eggs: EggRules
-) -> dict[str, Any] | None:
-    """The variables of the one debuff request a pull makes, or None for a pull that makes
-    none: another guild's, one on a boss `eggs` holds no entry for, or at a difficulty its
-    entry does not list.
-
-    The one place that decides it, so that the provisioner and the loader, which both
-    fetch through `fetch_pull`, ask for the same request and find the same answer.
-    """
-    if not profile.debuffs:
-        return None
-    rule = eggs.rule_for(int(fight["encounterID"]), int(fight["difficulty"]))
-    if rule is None:
-        return None
-    return {**event_variables(report_code, fight), "filter": egg_filter(rule)}
+def _mechanic_answers(
+    source: Execute, report_code: str, fight: dict[str, Any], rules: BossRules
+) -> tuple[dict[str, dict[str, list[Event]]], dict[str, str]]:
+    """What each mechanic reading the pull asked for, by its name; and, for each one the raw
+    store cannot answer, why. A pull fetched before a mechanic existed holds no answer to it,
+    and is whole without it (design `2026-12-22-lab-any-boss-design.md` section 5.1). The
+    provisioner's source fetches what the store lacks, so it leaves none unanswered."""
+    answers: dict[str, dict[str, list[Event]]] = {}
+    unanswered: dict[str, str] = {}
+    for mechanic, rule in rules.readings_for(int(fight["encounterID"]), int(fight["difficulty"])):
+        try:
+            answers[mechanic.name] = {
+                request.name: fetch_all_events(source, request.query, request.variables)
+                for request in mechanic.requests(rule, report_code, fight)
+            }
+        except NotInRawStore as error:
+            unanswered[mechanic.name] = str(error)
+    return answers, unanswered
 
 
 def fetch_pull(
@@ -188,7 +150,7 @@ def fetch_pull(
     fight_id: int,
     profile: PullProfile = OURS,
     *,
-    eggs: EggRules,
+    rules: BossRules,
 ) -> PullStreams:
     """Ask `source` for everything one pull needs: the core's streams, then the lab's own.
 
@@ -198,18 +160,16 @@ def fetch_pull(
     The core's streams are asked for twice, once by the assembly and once for
     the lab's rows; the provisioner's recording answers the second from what the
     first fetched, so the network is asked once. `profile` leaves parts out.
-    `eggs` names the abilities the debuff request filters on; with no entry for the
-    pull's boss, or at a difficulty its entry does not list, or on a profile without
-    debuffs, it is not made, and the pull's debuff stream is empty.
+    `rules` says which mechanics read the pull's boss at its difficulty, and each asks
+    for its own streams; a profile without mechanics asks for none of them.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
-    debuffs = debuff_request(report_code, fight, profile, eggs)
-    events[PLAYER_DEBUFFS_QUERY] = (
-        [] if debuffs is None else fetch_all_events(source, PLAYER_DEBUFFS_QUERY, debuffs)
+    answers, unanswered = (
+        _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
     )
     events[HEALING_QUERY] = (
         [
@@ -231,7 +191,7 @@ def fetch_pull(
         if profile.auras
         else {}
     )
-    return PullStreams(loaded, events, auras, actors, profile)
+    return PullStreams(loaded, events, auras, actors, profile, answers, unanswered)
 
 
 def _seconds_to_reset(reading: RateLimit | None) -> float:
@@ -292,10 +252,10 @@ def provision_report(
     names it incomplete, and the next run fetches only what it still lacks.
     """
     profile = PROFILES[side]
-    # Read before anything is fetched, so that a broken entry costs nothing. Another
-    # guild's kill asks for no debuff, so its provision does not read the file; the draw
-    # that fetches it reads the whole catalogue before the board (`draw_references`).
-    eggs = load_egg_rules() if profile.debuffs else EggRules()
+    # Read before anything is fetched, so that a broken boss file costs nothing. No
+    # mechanic reads another guild's kill, so its provision does not read the files; the
+    # draw that fetches it reads the whole catalogue before the board (`draw_references`).
+    rules = load_boss_rules() if profile.mechanics else NO_BOSS_RULES
     fetch = _fetching(client)
     fetched = 0
     for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
@@ -319,7 +279,7 @@ def provision_report(
         source = RecordingSource(store, side, fetch, now)
         try:
             try:
-                fetch_pull(source, report_code, fight_id, profile, eggs=eggs)
+                fetch_pull(source, report_code, fight_id, profile, rules=rules)
             except RateLimitExceeded:
                 seconds = _seconds_to_reset(client.last_quota)
                 say(
@@ -327,7 +287,7 @@ def provision_report(
                     "reset, then fetching what is still missing."
                 )
                 sleep(seconds)
-                fetch_pull(source, report_code, fight_id, profile, eggs=eggs)
+                fetch_pull(source, report_code, fight_id, profile, rules=rules)
         finally:
             # Committed even when the pull failed: what arrived was paid for. The
             # loader names such a pull incomplete, and the next run fetches only

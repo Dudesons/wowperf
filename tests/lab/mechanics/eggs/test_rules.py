@@ -1,22 +1,20 @@
-# ABOUTME: The lab's boss knowledge of the eggs: the shipped file, its entries and refusals.
-# ABOUTME: Each refusal names the file and the entry, so that the owner finds what to fix.
+# ABOUTME: The eggs a boss file's [eggs] describes: the shipped table, its values and refusals.
+# ABOUTME: Each refusal says where the table is, so that the owner finds what to fix.
 
-from pathlib import Path
+import tomllib
 
 import pytest
 
-from wowperf.lab.egg_rules import (
-    EGGS_PATH,
-    EggRules,
-    EggRulesError,
-    Quarter,
-    egg_filter,
-    load_egg_rules,
-)
-from wowperf.lab.judge import load_catalogue
+from tests.lab.mechanics.eggs.shipped import ulatek_eggs
+from wowperf.adapters.wcl.queries import PLAYER_DEBUFFS_QUERY
+from wowperf.adapters.wcl.repository import event_variables
+from wowperf.lab.boss_data import BossDataError
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
+from wowperf.lab.mechanics.eggs.rules import EggRule, Quarter, egg_filter, egg_rule
 
-TOP = """[[boss]]
-encounter_id = 3492
+WHERE = "boss.toml, [eggs]"
+
+TOP = """[eggs]
 verified = "2026-12-22"
 difficulties = [5]
 shell = 1307612
@@ -39,7 +37,7 @@ series_gap_seconds = 35
 """
 
 ROOM = """
-[boss.room]
+[eggs.room]
 centre = [-0.1, 1552.9]
 band_yards = 3
 calibrated = "by the percentiles"
@@ -48,7 +46,7 @@ calibrated = "by the percentiles"
 QUARTERS = (("haut", "90"), ("droite", "0"), ("bas", "270"), ("gauche", "180"))
 
 CARRIERS = """
-[boss.plan.carriers]
+[eggs.plan.carriers]
 haut = 2
 droite = 1
 bas = 4
@@ -56,14 +54,14 @@ gauche = 1
 """
 
 PLAN = """
-[boss.plan]
+[eggs.plan]
 difficulty = 5
 """ + CARRIERS
 
 
 def quarters_text(quarters: tuple[tuple[str, str], ...]) -> str:
     return "".join(
-        f'\n[[boss.room.quarters]]\nname = "{name}"\ntoward_deg = {toward}\n'
+        f'\n[[eggs.room.quarters]]\nname = "{name}"\ntoward_deg = {toward}\n'
         for name, toward in quarters
     )
 
@@ -74,7 +72,7 @@ def entry(
     quarters: tuple[tuple[str, str], ...] = QUARTERS,
     plan: str = PLAN,
 ) -> str:
-    """One [[boss]] entry as TOML source, valid unless a part is given otherwise."""
+    """One [eggs] table as TOML source, valid unless a part is given otherwise."""
     return top + room + quarters_text(quarters) + plan
 
 
@@ -84,16 +82,13 @@ def edited(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def written(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "eggs.toml"
-    path.write_text(text, encoding="utf-8")
-    return path
+def read(text: str) -> EggRule:
+    return egg_rule(WHERE, tomllib.loads(text)["eggs"])
 
 
-def test_the_shipped_file_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> None:
-    rule = load_egg_rules().rule_for(3492, 5)
+def test_the_shipped_table_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> None:
+    rule = ulatek_eggs()
 
-    assert rule is not None
     assert rule.difficulties == (5,)
     assert (rule.shell, rule.hatch, rule.causes, rule.viper) == (
         1307612, 1301268, (1307635, 1292403, 1297338), 261915
@@ -115,76 +110,55 @@ def test_the_shipped_file_reads_ula_tek_s_eggs_in_milliseconds_and_yards() -> No
     assert "not yet checked" not in rule.calibrated
 
 
-def test_the_shipped_file_names_no_other_boss() -> None:
-    assert load_egg_rules().rule_for(3429, 5) is None
-    assert EGGS_PATH.name == "eggs.toml"
-
-
-def test_the_shipped_entry_is_not_read_at_a_difficulty_it_does_not_list() -> None:
-    assert load_egg_rules().rule_for(3492, 4) is None
-
-
-def test_an_entry_is_read_at_each_difficulty_it_lists_and_no_other(tmp_path: Path) -> None:
-    text = edited(entry(), "difficulties = [5]", "difficulties = [4, 5]")
-    rules = load_egg_rules(written(tmp_path, text))
-
-    assert rules.rule_for(3492, 4) == rules.rules[0]
-    assert rules.rule_for(3492, 5) == rules.rules[0]
-    assert rules.rule_for(3492, 3) is None
-    assert rules.rules[0].difficulties == (4, 5)
+def test_a_table_may_list_several_difficulties() -> None:
+    assert read(edited(entry(), "difficulties = [5]", "difficulties = [4, 5]")).difficulties == (
+        4, 5
+    )
 
 
 def test_the_filter_names_the_shell_the_hatch_and_the_three_causes_in_order() -> None:
-    rule = load_egg_rules().rule_for(3492, 5)
+    assert egg_filter(ulatek_eggs()) == (
+        "ability.id in (1307612, 1301268, 1307635, 1292403, 1297338)"
+    )
 
-    assert rule is not None
-    assert egg_filter(rule) == "ability.id in (1307612, 1301268, 1307635, 1292403, 1297338)"
 
+def test_the_filter_reads_the_ids_of_the_table_it_is_given() -> None:
+    rule = read(edited(entry(), "shell = 1307612", "shell = 11"))
 
-def test_the_filter_reads_the_ids_of_the_entry_it_is_given(tmp_path: Path) -> None:
-    text = edited(entry(), "shell = 1307612", "shell = 11")
-    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492, 5)
-
-    assert rule is not None
     assert egg_filter(rule) == "ability.id in (11, 1301268, 1307635, 1292403, 1297338)"
 
 
-def test_a_window_may_be_a_decimal_and_reads_in_milliseconds(tmp_path: Path) -> None:
-    text = edited(entry(), "series_gap_seconds = 35", "series_gap_seconds = 20.5")
-    rule = load_egg_rules(written(tmp_path, text)).rule_for(3492, 5)
+def test_the_request_asks_over_the_pull_for_the_abilities_of_the_rule_it_is_given() -> None:
+    """The filter is part of the raw store's key: it must follow the rule, and nothing else."""
+    moved = ulatek_eggs().model_copy(update={"shell": 11})
+    fight = {"id": 30, "startTime": 400_000, "endTime": 700_000}
 
-    assert rule is not None
+    [request] = EGGS.requests(moved, "abc123", fight)
+
+    assert (request.name, request.query) == ("debuffs", PLAYER_DEBUFFS_QUERY)
+    assert request.variables == {**event_variables("abc123", fight), "filter": egg_filter(moved)}
+    assert request.variables["filter"] != egg_filter(ulatek_eggs())
+
+
+def test_a_window_may_be_a_decimal_and_reads_in_milliseconds() -> None:
+    rule = read(edited(entry(), "series_gap_seconds = 35", "series_gap_seconds = 20.5"))
+
     assert rule.series_gap_ms == 20_500
 
 
-def test_the_quarters_may_turn_and_left_and_right_may_swap(tmp_path: Path) -> None:
+def test_the_quarters_may_turn_and_left_and_right_may_swap() -> None:
     """Calibration may turn the room, and may find the plan's droite on the log's -x side."""
     turned = (("haut", "100"), ("droite", "190"), ("bas", "280"), ("gauche", "10"))
-    rule = load_egg_rules(written(tmp_path, entry(quarters=turned))).rule_for(3492, 5)
+    rule = read(entry(quarters=turned))
 
-    assert rule is not None
     assert [(quarter.name, quarter.toward_deg) for quarter in rule.quarters] == [
         ("haut", 100), ("droite", 190), ("bas", 280), ("gauche", 10)
     ]
 
 
-def test_a_file_with_no_entry_holds_no_rule(tmp_path: Path) -> None:
-    assert load_egg_rules(written(tmp_path, "# no boss yet\n")) == EggRules(rules=())
-
-
-def test_a_missing_file_is_named(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="No data file at"):
-        load_egg_rules(tmp_path / "absent.toml")
-
-
-def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
-    assert issubclass(EggRulesError, ValueError)
-
-
 @pytest.mark.parametrize(
     ("text", "said"),
     [
-        (edited(entry(), "encounter_id = 3492\n", ""), "entry 1 has no encounter_id"),
         (edited(entry(), "shell = 1307612\n", ""), "has no shell"),
         (edited(entry(), "viper = 261915\n", ""), "has no viper"),
         (edited(entry(), "hatch_min_players = 2\n", ""), "has no hatch_min_players"),
@@ -205,7 +179,7 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
         (edited(entry(), "difficulties = [5]", "difficulties = [5, 5]"),
          "difficulties must be a list of one or more whole numbers, each once, not [5, 5]"),
         (edited(entry(), "difficulties = [5]", "difficulties = [4]"),
-         "plan.difficulty must be one of the entry's difficulties (4), not 5"),
+         "plan.difficulty must be one of the table's difficulties (4), not 5"),
         (TOP + PLAN, "has no room"),
         (entry(plan=""), "has no plan"),
         (edited(entry(), "centre = [-0.1, 1552.9]\n", ""), "has no room.centre"),
@@ -214,8 +188,6 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
         (TOP + ROOM + PLAN, "has no room.quarters"),
         (edited(entry(), "difficulty = 5\n", ""), "has no plan.difficulty"),
         (edited(entry(), CARRIERS, ""), "has no plan.carriers"),
-        (edited(entry(), "encounter_id = 3492", 'encounter_id = "3492"'),
-         "encounter_id must be a whole number"),
         (edited(entry(), 'verified = "2026-12-22"', 'verified = "yesterday"'),
          'verified must be a date written "YYYY-MM-DD"'),
         (edited(entry(), "shell = 1307612", "shell = 0"),
@@ -271,33 +243,11 @@ def test_a_refusal_is_a_value_error_which_the_commands_report() -> None:
         (edited(entry(), "bas = 4", 'bas = "four"'),
          "plan.carriers.bas must be a whole number of carriers, zero or more, not 'four'"),
         (edited(entry(), CARRIERS, "carriers = 8\n"), "plan.carriers must be a table, not 8"),
-        (entry() + entry(), "entry 2 (encounter 3492) repeats encounter 3492"),
-        ("boss = 3\n", "`boss` must be a list of [[boss]] tables"),
-        ("[[boss]\n", "is not valid TOML"),
     ],
 )
-def test_what_the_lab_cannot_apply_is_refused_naming_the_file(
-    tmp_path: Path, text: str, said: str
-) -> None:
-    path = written(tmp_path, text)
+def test_what_the_lab_cannot_apply_is_refused_naming_the_table(text: str, said: str) -> None:
+    with pytest.raises(BossDataError) as refused:
+        read(text)
 
-    with pytest.raises(EggRulesError) as refused:
-        load_egg_rules(path)
-
-    assert str(path) in str(refused.value)
+    assert str(refused.value).startswith(WHERE)
     assert said in str(refused.value)
-
-
-def test_a_refusal_names_the_entry_and_its_boss(tmp_path: Path) -> None:
-    second = edited(
-        edited(entry(), "encounter_id = 3492", "encounter_id = 3429"),
-        "band_yards = 3",
-        "band_yards = 0",
-    )
-
-    with pytest.raises(EggRulesError, match=r"entry 2 \(encounter 3429\): room.band_yards"):
-        load_egg_rules(written(tmp_path, entry() + second))
-
-
-def test_the_catalogue_carries_the_shipped_egg_rules() -> None:
-    assert load_catalogue().eggs == load_egg_rules()

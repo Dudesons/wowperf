@@ -4,15 +4,16 @@
 import re
 from pathlib import Path
 
+from tests.lab.mechanics.eggs.shipped import every_pull_read
+from tests.lab.mechanics.eggs.test_model import NIGHT, RULE, egg
+from tests.lab.mechanics.eggs.test_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_boss_page import level_rows
-from tests.lab.test_egg_model import NIGHT, RULE, egg
-from tests.lab.test_eggs_stored import file_ulatek_as_heroic, load_mythic_eggs
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_model import BossRows, build_boss_page
-from wowperf.lab.egg_model import EggFacts, EggRows
-from wowperf.lab.eggs import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.model import EggFacts, EggRows
 from wowperf.lab.pages.render import render_boss_page
 
 NIGHTS = {22: "a16", 30: "b17"}
@@ -22,7 +23,9 @@ NIGHTS = {22: "a16", 30: "b17"}
 def eggs_rows(eggs: EggRows | None = None) -> BossRows:
     filed = tuple(egg.model_copy(update={"report_code": NIGHTS[egg.fight_id]}) for egg in NIGHT)
     return level_rows().model_copy(
-        update={"eggs": EggRows(rule=RULE, eggs=filed) if eggs is None else eggs}
+        update={
+            "mechanics": every_pull_read(EggRows(rule=RULE, eggs=filed) if eggs is None else eggs)
+        }
     )
 
 
@@ -165,7 +168,7 @@ def test_a_boss_without_an_entry_has_no_eggs_section_and_no_sentence() -> None:
 def test_a_boss_whose_pulls_hold_no_egg_says_so() -> None:
     html = section(eggs_html(EggRows(rule=RULE)))
 
-    assert "Aucun œuf lu sur nos pulls de ce boss à cette difficulté." in html
+    assert "Aucun œuf sur les pulls lus de ce boss à cette difficulté." in html
     assert "<table" not in html
 
 

@@ -87,8 +87,8 @@ Before implementing new functionality:
 - The twenty players on report `jMB8vZQWh7N6PyD1` are real people. It is one of the repository
   owner's Mythic Ula'tek nights, and the lab's end-to-end test reads **fight 21**, a pull that
   reached Stage Two, for the eggs: the canonical wipe is a Heroic pull, which the egg entry does
-  not read (`data/lab/eggs.toml`, `difficulties`). Refer to the players by class, spec, role or
-  index — in code, in tests, in commit messages and in documents.
+  not read (`data/lab/bosses/ulatek.toml`, `[eggs]`, `difficulties`). Refer to the players by
+  class, spec, role or index — in code, in tests, in commit messages and in documents.
 
 ## Test Coverage Requirements
 
@@ -333,13 +333,21 @@ table says otherwise:
 | --- | --- | --- |
 | No corpus of other players' logs | yes | no: a local store that never leaves the machine, with a purge, by the repository owner's decision of 2026-12-19. RPGLogs §2c still binds both: one API client, never several credentials |
 | Page language | English | French |
-| Boss knowledge | none | in the component's own data files, under `data/lab/` |
+| Boss knowledge | none | in the component's own data files, one per boss, under `data/lab/bosses/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
 | The page's script | shows, hides and highlights; the page hides nothing before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
 outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
 `src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
+
+The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
+table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
+its rule, its requests, its database tables, its judgement of a pull and its sections of the two
+pages (`mechanics/base.py`). Only `mechanics/__init__.py` imports that folder, and a mechanic
+never imports another; the same boundary tests hold it. A mechanic whose tables or judgement change
+raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
+version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
 ## Commands
 
@@ -360,9 +368,10 @@ outside `src/wowperf/lab/` that may, to register its commands. DuckDB is importe
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--narrative FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report |
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it |
-| `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store; offline, spends nothing |
-| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty with an entry in `data/lab/eggs.toml`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss with an entry in `data/lab/wipe_calls.toml`; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
-| `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss, each player's deaths, each add type's waves, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty with an entry in `data/lab/eggs.toml` each series' eggs, night beside night; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
+| `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store, naming each pull loaded without a mechanic its answers on disk do not cover; offline, spends nothing |
+| `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged file; it takes minutes; offline, spends nothing |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
+| `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss, each player's deaths, each add type's waves, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 | `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill, and then the bracket just below the lowest holding a chosen kill, where its guild's older kill would show, sifting those rows with the rows of every earlier draw of the boss at the same partition, each kill once, so that a kill the board no longer shows stays a candidate; fetch each into the raid lab's raw store as another guild's, without auras, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, and no guild, server or player is named |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
@@ -372,8 +381,9 @@ the local cache and spends nothing. The raid lab's `lab provision`, `lab load` a
 also take a report URL or a bare report code; `lab boss` and `lab references` take an encounter
 id instead, and `lab boss` reads every report of ours that holds the boss, and the kills of
 other guilds `lab references` loaded for it. `lab provision` and
-`lab load` file the report as one of ours; `lab references` files each kill it draws as another
-guild's; `lab night` and `lab boss` file nothing and read only the lab's database.
+`lab load` file the report as one of ours, and `lab load --all` each report on the side it was
+fetched for; `lab references` files each kill it draws as another guild's; `lab night` and
+`lab boss` file nothing and read only the lab's database.
 `lab provision` and `lab references` print their spend broken down by operation, `lab load`
 reads only the lab's raw store, and none of `lab load`, `lab night` and `lab boss` spends
 anything.

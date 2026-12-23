@@ -1,38 +1,31 @@
 # ABOUTME: The raid lab's boss knowledge of the eggs a raid carries: ids, windows, room and plan.
-# ABOUTME: Read from data/lab/eggs.toml; an entry the lab cannot apply refuses the load.
+# ABOUTME: Read from a boss file's [eggs]; a table the lab cannot apply refuses the load.
 
 import math
-from pathlib import Path
 from typing import Any
 
-from wowperf.adapters.config.toml import DATA_DIR
 from wowperf.domain.base import Frozen
 from wowperf.lab.boss_data import (
+    BossDataError,
     check_verified,
-    encounter_of,
     is_number,
     is_whole,
     milliseconds,
-    one_per_boss,
     require,
 )
 
-EGGS_PATH = DATA_DIR / "lab" / "eggs.toml"
 IDS = ("shell", "hatch", "contact", "wave", "venom", "viper")
 WINDOWS = (
     "hatch_group_seconds", "hatch_match_seconds", "death_near_seconds", "dead_carrier_seconds",
     "cause_before_seconds", "cause_after_seconds", "hit_before_seconds", "hit_after_seconds",
     "pickup_within_seconds", "series_gap_seconds",
 )
-FIELDS = (
-    "encounter_id", "verified", *IDS, *WINDOWS, "hatch_min_players", "difficulties", "room",
-    "plan",
-)
+FIELDS = ("verified", *IDS, *WINDOWS, "hatch_min_players", "difficulties", "room", "plan")
 ROOM_FIELDS = ("centre", "band_yards", "calibrated", "quarters")
 PLAN_FIELDS = ("difficulty", "carriers")
 QUARTER_NAMES = ("haut", "droite", "bas", "gauche")
 """The plan's quarters, named for where the page's map draws them: haut on the boss's side,
-droite to its right. The map turns the room by these names, so an entry uses all four."""
+droite to its right. The map turns the room by these names, so a table uses all four."""
 
 
 class Quarter(Frozen):
@@ -45,9 +38,8 @@ class Quarter(Frozen):
 
 
 class EggRule(Frozen):
-    """One boss's entry, its windows in milliseconds and its room in yards."""
+    """One boss's table, its windows in milliseconds and its room in yards."""
 
-    encounter_id: int
     difficulties: tuple[int, ...]
     shell: int
     hatch: int
@@ -82,31 +74,6 @@ class EggRule(Frozen):
         return next(quarter for quarter in self.quarters if quarter.name == name)
 
 
-class EggRules(Frozen):
-    """Every boss whose eggs the lab reads. A boss without an entry has no eggs, and neither
-    does a boss at a difficulty its entry does not list."""
-
-    rules: tuple[EggRule, ...] = ()
-
-    def rule_for(self, encounter_id: int, difficulty: int) -> EggRule | None:
-        return next(
-            (
-                rule
-                for rule in self.rules
-                if rule.encounter_id == encounter_id and difficulty in rule.difficulties
-            ),
-            None,
-        )
-
-
-NO_EGGS = EggRules()
-"""No boss's entry: what a page reader is given when it is to draw no eggs section."""
-
-
-class EggRulesError(ValueError):
-    """The data file holds what the lab cannot apply. The message names the file and the entry."""
-
-
 def egg_filter(rule: EggRule) -> str:
     """The server-side filter of the players' debuff stream: the shell, the hatch and the
     three causes, in that order (design `2026-12-22-lab-eggs-design.md` section 4.1)."""
@@ -114,19 +81,11 @@ def egg_filter(rule: EggRule) -> str:
     return f"ability.id in ({', '.join(str(ability) for ability in ids)})"
 
 
-def load_egg_rules(path: Path | None = None) -> EggRules:
-    """Read every boss's entry from `path`, or from `EGGS_PATH` as it stands at the call.
-    The first entry the lab cannot apply refuses the whole file: a load read under a broken
-    entry would store eggs judged by the wrong rule."""
-    source = EGGS_PATH if path is None else path
-    return EggRules(rules=one_per_boss(source, EggRulesError, _rule))
-
-
-def _table(where: str, entry: dict[str, Any], name: str) -> dict[str, Any]:
-    table = entry[name]
-    if not isinstance(table, dict):
-        raise EggRulesError(f"{where}: {name} must be a table, not {table!r}")
-    return table
+def _table(where: str, table: dict[str, Any], name: str) -> dict[str, Any]:
+    inner = table[name]
+    if not isinstance(inner, dict):
+        raise BossDataError(f"{where}: {name} must be a table, not {inner!r}")
+    return inner
 
 
 def turn_between(a: float, b: float) -> float:
@@ -146,12 +105,12 @@ def _quarters(where: str, room: dict[str, Any], plan: dict[str, Any]) -> tuple[Q
             for quarter in listed
         )
     ):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: room.quarters must be four tables, each with a name and a toward_deg"
         )
     names = [quarter["name"] for quarter in listed]
     if sorted(names) != sorted(QUARTER_NAMES):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: room.quarters must be named haut, droite, bas and gauche, each once, "
             f"not {', '.join(names)}"
         )
@@ -162,27 +121,27 @@ def _quarters(where: str, room: dict[str, Any], plan: dict[str, Any]) -> tuple[Q
         for earlier, later in zip(faced, [*faced[1:], faced[0] + 360], strict=True)
     ]
     if not all(math.isclose(gap, 90) for gap in gaps):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: room.quarters must face four directions 90 degrees apart, not "
             f"{', '.join(f'{name} {toward[name]:g}' for name in names)}"
         )
     if not math.isclose(abs(turn_between(toward["bas"], toward["haut"])), 180):
-        raise EggRulesError(f"{where}: room.quarters must put bas opposite haut")
+        raise BossDataError(f"{where}: room.quarters must put bas opposite haut")
     carriers = plan["carriers"]
     if not isinstance(carriers, dict):
-        raise EggRulesError(f"{where}: plan.carriers must be a table, not {carriers!r}")
+        raise BossDataError(f"{where}: plan.carriers must be a table, not {carriers!r}")
     unknown = [name for name in carriers if name not in toward]
     if unknown:
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: plan.carriers names {', '.join(unknown)}, which room.quarters does not"
         )
     missing = [name for name in names if name not in carriers]
     if missing:
-        raise EggRulesError(f"{where} has no plan.carriers.{', plan.carriers.'.join(missing)}")
+        raise BossDataError(f"{where} has no plan.carriers.{', plan.carriers.'.join(missing)}")
     for name in names:
         planned = carriers[name]
         if not is_whole(planned) or planned < 0:
-            raise EggRulesError(
+            raise BossDataError(
                 f"{where}: plan.carriers.{name} must be a whole number of carriers, zero or "
                 f"more, not {planned!r}"
             )
@@ -191,70 +150,70 @@ def _quarters(where: str, room: dict[str, Any], plan: dict[str, Any]) -> tuple[Q
     )
 
 
-def _rule(where: str, entry: dict[str, Any]) -> EggRule:
-    require(where, entry, FIELDS, EggRulesError)
-    encounter = encounter_of(where, entry, EggRulesError)
-    check_verified(where, entry, EggRulesError)
-    difficulties = entry["difficulties"]
+def egg_rule(where: str, table: dict[str, Any]) -> EggRule:
+    """The rule a boss file's [eggs] holds, `where` naming it in a refusal. A load read under
+    a broken one would store eggs judged by the wrong rule."""
+    require(where, table, FIELDS)
+    check_verified(where, table)
+    difficulties = table["difficulties"]
     if (
         not isinstance(difficulties, list)
         or not difficulties
         or not all(map(is_whole, difficulties))
         or len(set(difficulties)) != len(difficulties)
     ):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: difficulties must be a list of one or more whole numbers, each once, "
             f"not {difficulties!r}"
         )
     for field in IDS:
-        if not is_whole(entry[field]) or entry[field] <= 0:
-            raise EggRulesError(
-                f"{where}: {field} must be a positive whole number, not {entry[field]!r}"
+        if not is_whole(table[field]) or table[field] <= 0:
+            raise BossDataError(
+                f"{where}: {field} must be a positive whole number, not {table[field]!r}"
             )
-    windows = {field: milliseconds(where, entry, field, EggRulesError) for field in WINDOWS}
-    minimum = entry["hatch_min_players"]
+    windows = {field: milliseconds(where, table, field) for field in WINDOWS}
+    minimum = table["hatch_min_players"]
     if not is_whole(minimum) or minimum < 1:
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: hatch_min_players must be a whole number of players, one or more, "
             f"not {minimum!r}"
         )
-    room = _table(where, entry, "room")
-    require(where, room, ROOM_FIELDS, EggRulesError, "room.")
+    room = _table(where, table, "room")
+    require(where, room, ROOM_FIELDS, "room.")
     centre = room["centre"]
     if not isinstance(centre, list) or len(centre) != 2 or not all(map(is_number, centre)):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: room.centre must be two numbers of yards, x and y, not {centre!r}"
         )
     band = room["band_yards"]
     if not is_number(band) or band <= 0:
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: room.band_yards must be a positive number of yards, not {band!r}"
         )
     calibrated = room["calibrated"]
     if not isinstance(calibrated, str) or not calibrated.strip():
-        raise EggRulesError(f"{where}: room.calibrated must say how the room was calibrated")
-    plan = _table(where, entry, "plan")
-    require(where, plan, PLAN_FIELDS, EggRulesError, "plan.")
+        raise BossDataError(f"{where}: room.calibrated must say how the room was calibrated")
+    plan = _table(where, table, "plan")
+    require(where, plan, PLAN_FIELDS, "plan.")
     difficulty = plan["difficulty"]
     if not is_whole(difficulty):
-        raise EggRulesError(
+        raise BossDataError(
             f"{where}: plan.difficulty must be a whole number, not {difficulty!r}"
         )
     if difficulty not in difficulties:
         listed = ", ".join(str(level) for level in difficulties)
-        raise EggRulesError(
-            f"{where}: plan.difficulty must be one of the entry's difficulties ({listed}), "
+        raise BossDataError(
+            f"{where}: plan.difficulty must be one of the table's difficulties ({listed}), "
             f"not {difficulty}"
         )
     return EggRule(
-        encounter_id=encounter,
         difficulties=tuple(difficulties),
-        shell=entry["shell"],
-        hatch=entry["hatch"],
-        contact=entry["contact"],
-        wave=entry["wave"],
-        venom=entry["venom"],
-        viper=entry["viper"],
+        shell=table["shell"],
+        hatch=table["hatch"],
+        contact=table["contact"],
+        wave=table["wave"],
+        venom=table["venom"],
+        viper=table["viper"],
         hatch_group_ms=windows["hatch_group_seconds"],
         hatch_min_players=minimum,
         hatch_match_ms=windows["hatch_match_seconds"],

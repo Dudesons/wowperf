@@ -10,9 +10,9 @@ from typing import NamedTuple, Protocol
 
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.lab import mechanics
 from wowperf.lab.adds import WAVE_GAP_MS, AddState
 from wowperf.lab.comparable import DEFAULT_COUNT, MIN_KILLS
-from wowperf.lab.egg_model import BossEggs, EggRows, build_boss_eggs
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import (
     Spread,
@@ -36,6 +36,7 @@ from wowperf.lab.night_model import (
     ticks,
 )
 from wowperf.lab.reach import Outcome
+from wowperf.lab.sections import MechanicFacts, MechanicSection, section
 
 
 class NightFacts(Frozen):
@@ -215,7 +216,7 @@ class BossRows(Frozen):
     targets: tuple[TargetDamageFacts, ...] = ()
     player_damage: tuple[PlayerDamageFacts, ...] = ()
     level: LevelRows = LevelRows()
-    eggs: EggRows | None = None
+    mechanics: tuple[MechanicFacts, ...] = ()
 
 
 # --- The nights and their heads
@@ -1998,7 +1999,22 @@ class BossPage(Frozen):
     adds: Adds
     damage: Damage
     level: Level
-    eggs: BossEggs | None = None
+    mechanics: tuple[MechanicSection, ...] = ()
+
+
+def _sections(
+    read: Sequence[MechanicFacts], nights: Sequence[str]
+) -> tuple[MechanicSection, ...]:
+    """Each mechanic's section, one column per night, in the page's order."""
+    return tuple(
+        section(
+            facts,
+            None
+            if facts.facts is None
+            else mechanics.named(facts.mechanic).boss_view(facts.facts, nights),
+        )
+        for facts in read
+    )
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
@@ -2025,9 +2041,5 @@ def build_boss_page(rows: BossRows) -> BossPage:
             frozenset(life.game_id for life in rows.adds),
         ),
         level=_level(rows, nights, adds.types),
-        eggs=(
-            None
-            if rows.eggs is None
-            else build_boss_eggs(rows.eggs, [night.report_code for night in nights])
-        ),
+        mechanics=_sections(rows.mechanics, [night.report_code for night in nights]),
     )

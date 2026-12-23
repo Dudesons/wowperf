@@ -115,3 +115,81 @@ def test_only_the_lab_and_the_composition_root_import_the_lab() -> None:
 
 def test_duckdb_is_imported_under_the_lab_only() -> None:
     assert violations(SOURCE, ("duckdb",), exempt=(SOURCE / "lab",)) == []
+
+
+def mechanic_folders(mechanics: Path) -> list[Path]:
+    """Each mechanic's package under `mechanics`; none at all is refused, as `violations` does."""
+    folders = sorted(path.parent for path in mechanics.glob("*/__init__.py"))
+    if not folders:
+        raise ValueError(f"{mechanics} holds no mechanic, so a check over it would pass on nothing")
+    return folders
+
+
+def mechanic_crossings(source: Path, package: str) -> list[str]:
+    """`file -> module` for every import, anywhere under `source`, of something under the
+    lab's mechanics that the file may not take.
+
+    Any file may take what names no mechanic: `base`, the list and `named`. The list's own
+    module may also import every mechanic, and a mechanic's folder may import itself.
+    """
+    mechanics = source / "lab" / "mechanics"
+    folders = mechanic_folders(mechanics)
+    prefix = f"{package}.lab.mechanics."
+    shared = tuple(f"{prefix}{name}" for name in ("base", "MECHANICS", "named"))
+    found = []
+    for path in sorted(source.rglob("*.py")):
+        if path == mechanics / "__init__.py":
+            continue
+        own = tuple(f"{prefix}{folder.name}" for folder in folders if folder in path.parents)
+        for name in sorted(imported_modules(path)):
+            if name.startswith(prefix) and not any(
+                name == taken or name.startswith(f"{taken}.") for taken in (*shared, *own)
+            ):
+                found.append(f"{path.relative_to(source).as_posix()} -> {name}")
+    return found
+
+
+def test_only_the_list_of_mechanics_imports_a_mechanic_s_folder() -> None:
+    """The base knows no mechanic by name, and no mechanic knows another (design
+    `2026-12-22-lab-any-boss-design.md` section 5)."""
+    assert mechanic_crossings(SOURCE, "wowperf") == []
+
+
+def test_a_mechanic_imported_by_the_base_or_by_another_is_named(tmp_path: Path) -> None:
+    source = tmp_path / "x"
+    mechanics = source / "lab" / "mechanics"
+    write(mechanics / "__init__.py", "from x.lab.mechanics.one import ONE\n")
+    write(mechanics / "one" / "__init__.py", "from x.lab.mechanics.one import rules\n")
+    write(mechanics / "two" / "__init__.py", "import x.lab.mechanics.one.rules\n")
+    write(source / "lab" / "judge.py", "from x.lab.mechanics import two\n")
+    write(source / "lab" / "night.py", "from x.lab.mechanics import ONE\n")
+    write(source / "cli.py", "from x.lab.mechanics.one import rules\n")
+
+    assert mechanic_crossings(source, "x") == [
+        "cli.py -> x.lab.mechanics.one",
+        "cli.py -> x.lab.mechanics.one.rules",
+        "lab/judge.py -> x.lab.mechanics.two",
+        "lab/mechanics/two/__init__.py -> x.lab.mechanics.one.rules",
+        "lab/night.py -> x.lab.mechanics.ONE",
+    ]
+
+
+def test_the_list_the_lookup_and_the_base_class_are_anyone_s_to_import(tmp_path: Path) -> None:
+    source = tmp_path / "x"
+    mechanics = source / "lab" / "mechanics"
+    taken = (
+        "from x.lab import mechanics\n"
+        "from x.lab.mechanics import MECHANICS, named\n"
+        "from x.lab.mechanics.base import Mechanic\n"
+    )
+    write(mechanics / "__init__.py", "")
+    write(mechanics / "base.py", "")
+    write(mechanics / "one" / "__init__.py", taken)
+    write(source / "cli.py", taken)
+
+    assert mechanic_crossings(source, "x") == []
+
+
+def test_a_lab_with_no_mechanic_is_refused_rather_than_found_clean(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no mechanic"):
+        mechanic_folders(tmp_path)

@@ -1,0 +1,24 @@
+{#- The eggs' section of the boss page, under the title the base draws: series by series. -#}
+{% import "eggs/kit.html.j2" as egg_kit %}
+<p class="note">Les œufs de la première phase 1, soirée par soirée et série par série, jusqu'à la perte de chaque pull. Les cartes, les quarts et les porteurs de chaque pull sont sur la page de la soirée.</p>
+{% if section.view.series %}
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th>Série</th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for series in section.view.series %}
+<tr class="rg"><th colspan="{{ 1 + page.nights|length }}">Série {{ series.series }}</th></tr>
+<tr><td data-l="Série">Portés par pull {{ kit.badge("measured") }}</td>{% for cell in series.carried %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if cell %}{{ kit.spread_text(cell) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Livrés {{ kit.badge("derived") }}</td>{% for value in series.delivered %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% for cause in section.view.causes %}
+{% set values = series.lost[loop.index0] %}
+<tr><td data-l="Série">Perdus par pull, {{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</td>{% for value in values %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+<tr><td data-l="Série">Dans le quart habituel {{ kit.badge("derived") }}</td>{% for value in series.in_habit %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="note">Aucun œuf sur les pulls lus de ce boss à cette difficulté.</p>
+{% endif %}

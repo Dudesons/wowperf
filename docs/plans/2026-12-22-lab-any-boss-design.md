@@ -1,0 +1,384 @@
+# The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
+
+**Status:** approved by the repository owner, 2026-12-22. Part A's plan is
+`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`; part B's comes after part A is merged. What part
+A measured is in its outcome, at the end.
+
+**Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
+in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
+badge `exploratoire`, and no player is named in this repository.
+
+**Amends:** `docs/plans/2026-12-22-lab-eggs-design.md` §4.1 (what a missing answer does to a pull)
+and §5.1 (where the eggs' entry lives).
+
+## 1. The question
+
+Three things, asked by the raid leader on 2026-12-22:
+- **Will the lab scale?** It must read Kithix, perhaps soon, and a new raid in February 2027.
+  Specific code for a peculiar mechanic is acceptable; a lab reorganised for each boss is not.
+- **Does it say what matters?** The lab should work "as a coaching staff": say faster what
+  happens and what improves.
+- **Can its pages open like the hand-made report of 17 December?** That report opens on a
+  headline, key figures beside the previous nights', what to work on in order, and what moved.
+  The lab's pages open on a generic sentence and describe one night.
+
+## 2. Decisions taken with the owner, 2026-12-22
+
+- One file per boss and one folder per mechanic. A mechanic is generalised only when a second boss
+  needs it; there is no all-configurable engine.
+- The night page opens like the 17 December report.
+- Computed and written parts stay apart. Claude drafts the summary and « À travailler, dans
+  l'ordre »; the owner corrects and validates them before the page is shared. Figures in the text
+  come from the lab's measures and are never typed.
+- The order: the files and the shared measures, then the opening, then the placement views common
+  to every boss.
+
+## 3. What was measured, 2026-12-22
+
+### 3.1 What already knows no boss
+
+Of the 13 sections on the lab's two pages, 11 know no boss and run on both Coiled Altar and
+Ula'tek. The other two are « Les œufs ». The eggs took 1,192 lines of their own, and 431 lines
+spread over 14 shared files. They also raised the database's schema, which forced a rebuild and
+left out the 63 reference kills.
+
+So the base is sound. What does not scale is the way a mechanic plugs into it.
+
+### 3.2 The 19 measures of the 17 December report
+
+Its table « Trois soirées côte à côte » is a list of measures. Each has a label, a unit, a value
+per night, sometimes the kills' value, and the direction that is better.
+
+| Kind | Count | In the lab's database |
+| --- | --- | --- |
+| Any boss: best wipe, pulls reaching a phase, time in a phase | 3 | yes |
+| Deaths by one ability per 10 minutes of a phase, on any boss | 3 | yes |
+| Stage One's eggs | 5 | yes |
+| Tail waves, fangs, Blight Vein, Stage Two's eggs | 8 | not judged |
+
+### 3.3 Its verdict rule fires on noise
+
+The report calls a measure better or worse when the two nights differ by more than 10 %. To test
+that rule, each night's pulls were split in two at random, 400 times a night on our three nights.
+Two halves of one night should read as no change. The share that did not:
+
+| Measure | Read as a change |
+| --- | --- |
+| First death, median | 78.2 % |
+| Deaths with an own defensive ready | 77.8 % |
+| Pulls reaching a phase | 69.9 % |
+| Moment of the loss, median | 64.5 % |
+| Time in a phase, median | 62.6 % |
+| Best wipe (more than 1 point) | 44.8 % |
+
+Between two nights of about 25 pulls, a 10 % gap is mostly luck.
+
+### 3.4 A rule that does not
+
+Deal the two nights' pulls to the two nights at random, many times. If the real gap is rarely
+matched, it is not luck. On random halves of the two Ula'tek nights, at a threshold of 10 %, this
+rule called a change on 8.9 % of 1,920 comparisons. (The comparisons repeat the same two nights,
+so they are not independent.)
+
+From 16 December (25 pulls) to 17 December (27 pulls), up to each pull's loss:
+
+| Measure | 16 Dec | 17 Dec | Gap matched by chance | 10 % rule | This rule |
+| --- | --- | --- | --- | --- | --- |
+| Eggs lost, series 2 | 39.4 % | 16.8 % | 3 % | better | better |
+| Eggs lost to a wave, per 100 | 6.4 | 2.7 | 6 % | better | better |
+| Blight Vein deaths, per 10 min of P2 | 21.1 | 6.7 | 1 % | better | better |
+| Time in P2, median | 43.6 s | 59.1 s | 3 % | better | better |
+| First death, median | 119.1 s | 64.3 s | 10 % | worse | at the threshold |
+| Eggs lost, series 1 | 4.5 % | 5.7 % | 83 % | worse | unclear |
+| Caustic Waves deaths, per 10 min of P1 | 4.4 | 4.8 | 74 % | worse | unclear |
+| Pulls reaching P2 | 36.0 % | 48.1 % | 42 % | better | unclear |
+| Moment of the loss, median | 145.5 s | 160.2 s | 41 % | better | unclear |
+
+The four gains that luck does not explain stay. Two alarms and two gains that it could explain
+become « pas net » (§7).
+
+### 3.5 The reference kills come back for nothing
+
+The 63 Ula'tek Mythic kills were replayed from the raw store into a throwaway database: 63 loaded,
+none incomplete, all named by a stored draw, in 609 seconds, without a request. Only a command to
+do it is missing: `lab load` files every report as ours. The eggs design (Outcome, "The reference
+kills") says they need `lab references` and its spend; they do not.
+
+They give the kills' column at once. Deaths per 10 minutes of the phase, all of a kill's deaths
+against ours up to each pull's loss:
+
+| Ability | Phase | Kills | 17 Dec |
+| --- | --- | --- | --- |
+| Caustic Waves | P1 | 0.60 | 4.8 |
+| Blight Vein | P2 | 0.13 | 6.7 |
+| Necrotic Vapors | P2 | 0.00 | 5.2 |
+
+## 4. One file per boss
+
+`data/lab/eggs.toml` and `data/lab/wipe_calls.toml` become one file per boss:
+
+```
+data/lab/bosses/
+  coiled-altar.toml     encounter_id = 3429, and its [wipe_call]
+  ulatek.toml           encounter_id = 3492, and its [eggs]
+```
+
+- The file holds the encounter's id and one table per thing known about the boss. `[wipe_call]`
+  belongs to the base, since it moves every pull's loss. Every other table is named after a
+  mechanic.
+- Each table keeps its own `verified` date and its comments. The values do not change.
+- **A boss with no file is not an error.** It gets every section and measure that knows no boss.
+- Refused, naming the file: a table no mechanic claims, two files for one encounter, and whatever
+  each table's loader already refuses.
+
+## 5. One folder per mechanic
+
+```
+src/wowperf/lab/                 the base: names no mechanic
+  mechanics/__init__.py          the list: MECHANICS = (EGGS,)
+  mechanics/base.py              what a mechanic is
+  mechanics/eggs/                rules, judgement, page model, templates
+```
+
+A mechanic provides, and the base loops over:
+
+| It provides | The base uses it to |
+| --- | --- |
+| its name | find its table in the boss's file |
+| its rule, read from that table | skip a boss or a difficulty it does not cover |
+| its extra requests | fetch and replay them |
+| its tables and views | create them |
+| its judgement of one pull | fill its tables at load |
+| its measures (§6) | build the opening |
+| its sections for the two pages | place them where « Les œufs » sits today |
+
+A boundary test holds the shape: only `mechanics/__init__.py` imports a mechanic's folder, and a
+mechanic imports the base, never another mechanic. The wheel check in `gate.yml` reads the
+mechanics' template folders too.
+
+### 5.1 A mechanic that arrives late
+
+Three things went wrong when the eggs arrived. Each gets a rule:
+
+- **The rebuild.** The base keeps its schema version, 8. Each mechanic has its own version, raised
+  when its tables or its judgement change. Only `lab load` and `lab provision` replace a mechanic's
+  tables, and only that mechanic's. The page commands replace nothing.
+- **The missing answer.** A pull fetched before a mechanic asked for its stream is loaded without
+  that mechanic, and `lab load` names it. Today the whole pull is left out.
+- **The silent zero.** A table, `mechanic_pulls`, records which version of which mechanic read each
+  pull. Where some pulls were not read, or were read by an older version, the page says how many
+  and which command reads them. Unread eggs never show as no eggs.
+
+The eggs keep their three table names, `debuffs` included, so today's database opens as it is. A
+later mechanic's tables start with its name. A database made before `mechanic_pulls` holds eggs and
+no record of who read them, so its pages say those pulls were not read until `lab load` reads them
+again.
+
+### 5.2 `wowperf lab load --all`
+
+Reloads every report of the raw store, ours and the other guilds', offline and for no point. It
+brings the reference kills back, and reloads every night when a mechanic changes. It takes minutes
+(§3.5), so it prints its progress by count, naming no other guild's report.
+
+## 6. Measures
+
+A measure is a key, a French label, a unit, the better direction, a badge, and one part per pull.
+A part is either an amount and what it is out of, pooled as a rate, or one value, pooled as a
+median. Keeping the parts by pull is what lets one function judge every measure (§7).
+
+The base's measures, on any boss:
+
+| Key | Reads | Pooled | Better | Kills' value |
+| --- | --- | --- | --- | --- |
+| `pull.loss` | the moment of the loss | median | later | no |
+| `death.first` | the first death | median | later | yes |
+| `death.own_ready` | deaths with an own defensive ready and unpressed | rate | lower | no: no auras fetched |
+| `phase.N.reached` | pulls that reached phase N, past the first | rate | higher | no: always all |
+| `phase.N.time` | time in phase N, over the pulls that reached it | median | longer | no: a kill wants it shorter |
+| `death.N.<ability>` | deaths by an ability in phase N, per 10 minutes of it | rate | lower | yes |
+
+- Abilities: those that killed at least 5 times over the two nights compared, the 6 most frequent.
+  The choice reads the two nights together, so it does not favour a gap between them.
+- A boss that names no phase has one `death.<ability>` measure per 10 minutes of pull.
+- The eggs add five: lost in series 1, lost in series 2, and lost to contact, to a wave and to
+  venom per 100 eggs judged.
+- Everything stops at the pull's loss, as elsewhere in the lab. The values therefore differ a
+  little from the hand-made report: 16.8 % of series 2 lost on 17 December, against its 18.2 %.
+
+`lab night` writes the measures beside the page, as `<code>-<encounter>.measures.json`: keys,
+labels, values, verdicts and badges, and no player. That file is what the writer of §9 reads,
+never the HTML.
+
+## 7. The verdict
+
+- The night is compared with our previous night on the same boss at the same difficulty.
+- The pulls of both are dealt to the two nights at random 2,000 times. When a gap as large as the
+  real one comes up in at most 10 % of the deals, the measure reads **mieux** or **moins bien**.
+- Otherwise it reads **pas net**, not « stable »: with 25 pulls, a gap that could be luck does not
+  prove that nothing changed. This is the one place where the page departs from the report the
+  owner likes.
+- The random draw has a fixed seed, so the same database gives the same page.
+- No verdict when fewer than half the deals give both nights a value, or on a first night.
+- The best wipe gets no verdict: it is a record. It reads « nouveau record » when it beats every
+  earlier night in the lab.
+- The badge is `dérivé`. The page's method section says what the rule is, that it treats a night's
+  pulls as interchangeable, and that at this threshold about one measure in ten can come out by
+  luck alone.
+
+## 8. The night page's opening
+
+In order, above today's sections, which do not change:
+
+1. **The headline and the summary**, from the note (§9). Without one, the boss's name as today.
+2. **The key figures**: today's, each with the values of the two previous nights beneath.
+3. **« À travailler, dans l'ordre »**, from the note: each point with its measure, tonight's value
+   and the kills'.
+4. **« Ce qu'on travaillait »**: the points of the previous night's validated note, with then, now
+   and the verdict. This is what makes it a follow-up and not a list.
+5. **« Ce qui bouge »**: every measure over this night and the two before it, the kills' value, and
+   the verdict, in three groups: « Ce qui marche maintenant », « Ce qui recule », « Pas net ».
+
+The kills' column reads the kills the boss page already chooses, nearest our item level. It shows
+one pooled value per measure and names no guild, server or player. It is absent under three kills,
+by the same rule. On a first night, the measures show with no verdict and
+the page says so.
+
+## 9. The note
+
+`lab-data/notes/<code>-<encounter>.toml`: outside git, since it may name players.
+
+```toml
+status = "draft"                 # "validated" once the raid leader has agreed to it
+headline = "La deuxième série d'œufs tient, les vagues tuent toujours"
+summary = "On perd {eggs.lost.2} de la deuxième série, contre {eggs.lost.2:before}."
+
+[[work]]
+title = "Les vagues de la queue en P1"
+why = "Elles tuent {death.1.1292403} fois pour dix minutes, contre {death.1.1292403:kills}."
+measure = "death.1.1292403"
+```
+
+- `{key}` is tonight's value with its unit, `:before` the previous night's, `:kills` the kills'.
+- **A digit outside braces is refused**, naming its line, except in a phase's name (P1, P2). It is
+  the rule `analyze --narrative` already applies.
+- An unknown key is refused, and so is `:before` or `:kills` where there is no such value.
+- A work point with no `measure` carries the badge `exploratoire`.
+- A draft shows « Proposition, à valider » at the top of the page. Only the owner's agreement turns
+  it to `validated`. The lab itself never writes a note.
+- A short repository skill tells a session how to draft one: read the measures file, order the
+  points by what stops the pulls, one measure each, and hand it over as a draft.
+
+## 10. A boss seen for the first time
+
+On the first night of Kithix, or of the new raid:
+
+1. `lab provision` and `lab night`, with no file and no code. The page has why the pulls were
+   lost, the defensives at each death, the measures, and the abilities that kill most by phase.
+2. The second night brings the verdicts and « Ce qu'on travaillait ».
+3. If the raid kills itself in a way the log shows, its file gets a `[wipe_call]`.
+4. If one mechanic decides the fight, it gets a folder. The measures say which one to look at.
+
+## 11. Tests
+
+Test first, at the three levels.
+
+- **The move changes nothing.** Before and after part A, the pages of our two Ula'tek nights, of
+  our Coiled Altar night and of both bosses are byte for byte the same, each written from a database
+  its own code built from the raw store. One exception: the night page's method names the eggs'
+  file, which moves, so the two Ula'tek nights differ by that path and by nothing else. The eggs'
+  request keeps its exact text and variables, or the raw store would no longer answer it.
+- **A second mechanic, in the tests only**, plugs in, is fetched, stored, judged, measured and
+  drawn without a change to the base. It is what proves the folder rule.
+- **The late mechanic**: a missing answer, an older version, and a pull never read, each seen on
+  the page.
+- **The verdict**: a real gap, no gap, one value in a night, none, and the same page twice.
+- **The note**: a digit, a phase's name, an unknown key, a missing value, a draft, a validated one,
+  a point with no measure.
+- **End to end**, against the real API, on the sanctioned reports.
+- **Live**: both pages on our three nights, with how often each verdict and each state occurred. A
+  state that never occurs is a defect until it is explained.
+
+## 12. Parts and spend
+
+| Part | Content | Done when |
+| --- | --- | --- |
+| A | One file per boss, one folder per mechanic, `mechanic_pulls`, `lab load --all` | The pages are unchanged byte for byte but for the file's path (§11), and the 63 kills are back |
+| B | Measures, verdicts, the measures file, the opening, the note, the skill | The 17 December page opens on a note the owner validated |
+
+One plan and one pull request each, A first. Neither spends a point, except the end-to-end tests:
+194.39 points at their last run, each time with the owner's yes. Writing to `lab-data/lab.duckdb`
+(`lab load --all`) also waits for his go-ahead.
+
+## 13. Not in scope
+
+- The placement views and the zones, which come next, and the 8 measures not judged today.
+- The boss page's opening. It keeps « Les soirées ».
+- The night of 14 December, which is not in the lab. That of 17 December took about 1,460 points.
+- Measures read player by player.
+- A guess at an unknown boss's mechanics beyond what kills.
+
+## Outcome of part A, 2026-12-22
+
+What each figure rests on: the commands' own output and the plan's throwaway scripts, kept in the
+session's scratchpad. The pages before are those of `2cd2ce47`, from a database that commit built.
+
+### The pages
+
+Written from the owner's database after its reload, and compared byte for byte:
+
+| Page | Bytes before | Bytes after | |
+| --- | --- | --- | --- |
+| Boss 3492, Mythic | 1,437,337 | 1,437,337 | identical |
+| Boss 3429, Mythic | 357,272 | 357,272 | identical |
+| Coiled Altar, `XYPqZwa1ArTkt76d` | 86,778 | 86,778 | identical |
+| Ula'tek, 16 December | 274,084 | 274,093 | the data file's path alone |
+| Ula'tek, 17 December | 271,165 | 271,174 | the data file's path alone |
+
+### The reload
+
+`wowperf lab load --all` on the owner's database: 12 min 33 s, 66 reports, 140 pulls, of which 77 are
+ours and 63 are the kills of other guilds, which came back for no point. No pull and no kill was
+left out. The database opened as it was and gained one table, `mechanic_pulls`.
+
+### Each state of the note, on real data
+
+| Database | Version of the eggs | 16 December | 17 December | Boss 3492 | Coiled Altar's two pages |
+| --- | --- | --- | --- | --- | --- |
+| the owner's, copied before its reload | this one | 25 not read | 27 not read | 52 not read | no section |
+| rebuilt from the raw store | this one | nothing said | nothing said | nothing said | no section |
+| rebuilt from the raw store | the next | 25 read by another | 27 read by another | 52 read by another | no section |
+
+All three states occur. What no real report reaches today: a mechanic's tables being replaced, which
+needs a second version, and a pull loaded without its eggs, which needs a missing answer. The tests
+alone exercise those two.
+
+### The end-to-end tests
+
+`tests/e2e/test_lab_e2e.py`, 3 tests, all passed. On the first run two passed and the kill's was cut
+short: Warcraft Logs did not answer its rankings query in time (`httpx.ReadTimeout`), before any
+assertion. Run again alone, it passed. The hourly counter moved by 206.76 points over both runs.
+
+### Where the build left the plan
+
+- **What `lab load --all` leaves out.** The plan's closing line gave one cause for every kill left
+  out and missed a report with no pull on disk. It now counts both, and says that an answer is
+  missing or that the log cannot be read. A damaged file of another guild no longer points to
+  `lab provision`, which would file their report as ours.
+- **A malformed answer.** An answer on disk that is not what the API promises stopped the whole
+  reload with a traceback. The pull is now left out and named, and the rest are loaded.
+- **The tables replaced.** `lab load --all` says so too, as a single load does.
+- **The folder rule.** The plan's test missed `cli.py`, and a mechanic taken from the list by its
+  name. It now lists what may be imported: `base`, `MECHANICS` and `named`.
+- **« Aucun œuf sur les pulls lus ».** The plan's sentence spoke of "these pulls", unread ones
+  included: the silent zero §5.1 forbids. Both pages now speak of the pulls read.
+- **A section that read no pull** draws nothing in the comparison with the kills either.
+
+### Left open
+
+- A malformed events page is still stored when it arrives, then replayed for ever, so that
+  `lab provision` cannot heal the pull. This is older than part A, none of the 66 reports holds one,
+  and it gets its own change.
+- The tests of the eggs assume that no other mechanic reads Ula'tek. A second one there breaks about
+  twenty of them, all in `tests/`: the next mechanic's plan has to say so.
+- The night page's method names `data/lab/bosses/ulatek.toml` in its template, which is wrong as soon
+  as a second boss has eggs.

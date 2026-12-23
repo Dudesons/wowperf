@@ -15,6 +15,7 @@ from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
+SIDES: tuple[Side, ...] = ("ours", "others")
 
 
 class NotInRawStore(LookupError):
@@ -87,11 +88,16 @@ def _well_formed(document: Any) -> bool:
     )
 
 
-def _damaged(path: Path, problem: str) -> DamagedRawFile:
-    return DamagedRawFile(
-        f"The raw store file {path} {problem}. Delete it, then run `wowperf lab provision` "
-        "for its report again: that fetches what the file held."
+def _damaged(side: Side, path: Path, problem: str) -> DamagedRawFile:
+    # `lab provision` files a report as ours, so it is the remedy on our side alone:
+    # named for another guild's file, it would file that guild's kill as one of ours.
+    remedy = (
+        "run `wowperf lab provision` for its report again: that fetches what the file held."
+        if side == "ours"
+        else "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
+        "and spends quota."
     )
+    return DamagedRawFile(f"The raw store file {path} {problem}. Delete it, then {remedy}")
 
 
 class RawStore:
@@ -133,7 +139,7 @@ class RawStore:
         return directory / file_name(operation)
 
     @staticmethod
-    def _read(path: Path) -> dict[str, Any] | None:
+    def _read(side: Side, path: Path) -> dict[str, Any] | None:
         if not path.exists():
             return None
         raw = path.read_bytes()
@@ -142,14 +148,14 @@ class RawStore:
                 raw = gzip.decompress(raw)
             except (gzip.BadGzipFile, EOFError, zlib.error) as error:
                 # Not gzip at all, cut short, or a corrupt deflate stream.
-                raise _damaged(path, f"is not a whole gzip file ({error})") from error
+                raise _damaged(side, path, f"is not a whole gzip file ({error})") from error
         try:
             document = json.loads(raw.decode("utf-8"))
         except ValueError as error:
             # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
-            raise _damaged(path, f"is not valid JSON ({error})") from error
+            raise _damaged(side, path, f"is not valid JSON ({error})") from error
         if not _well_formed(document):
-            raise _damaged(path, "does not hold a query text and its responses")
+            raise _damaged(side, path, "does not hold a query text and its responses")
         return cast(dict[str, Any], document)
 
     @staticmethod
@@ -171,7 +177,7 @@ class RawStore:
         A file written for another query text answers nothing: a response to an
         older selection may lack a field the current one reads.
         """
-        document = self._read(self.stream_path(side, _operation(query), variables))
+        document = self._read(side, self.stream_path(side, _operation(query), variables))
         if document is None or document["query"] != query:
             return None
         wanted = canonical(variables)
@@ -194,7 +200,7 @@ class RawStore:
             query = group[0].query
             if any(entry.query != query for entry in group):
                 raise ValueError(f"Two query texts were fetched for one stream, {path.name}")
-            document = self._read(path)
+            document = self._read(side, path)
             stored = document["responses"] if document and document["query"] == query else []
             fresh = {canonical(entry.variables): _response(entry) for entry in group}
             kept = [
@@ -212,7 +218,7 @@ class RawStore:
     ) -> list[RawEntry] | None:
         """Every stored response of one stream, in arrival order, or None with no file."""
         path = self._directory(side, report_code, fight_id) / file_name(operation)
-        document = self._read(path)
+        document = self._read(side, path)
         if document is None:
             return None
         return [
@@ -270,7 +276,7 @@ class RawStore:
         """The responses of every draw file matching `name`, in path order."""
         entries: list[RawEntry] = []
         for path in sorted((self._root / "others" / BOARDS).glob(f"*/*/{name}")):
-            document = self._read(path)
+            document = self._read("others", path)
             if document is None:
                 continue
             entries.extend(
@@ -283,6 +289,20 @@ class RawStore:
                 for response in document["responses"]
             )
         return entries
+
+    def reports(self, side: Side) -> tuple[str, ...]:
+        """The code of every report kept on this side, in order. The kill boards' draws, kept
+        beside the other guilds' reports, are not one, nor is a directory no code can name."""
+        directory = self._root / side
+        if not directory.is_dir():
+            return ()
+        return tuple(
+            sorted(
+                path.name
+                for path in directory.iterdir()
+                if path.is_dir() and path.name != BOARDS and REPORT_CODE.fullmatch(path.name)
+            )
+        )
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""

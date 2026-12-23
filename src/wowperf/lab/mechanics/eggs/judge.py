@@ -7,8 +7,8 @@ from enum import StrEnum
 from typing import Any
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.egg_rules import EggRule, turn_between
 from wowperf.lab.falls import Position
+from wowperf.lab.mechanics.eggs.rules import EggRule, turn_between
 from wowperf.lab.reach import PhaseWindow
 
 Event = Mapping[str, Any]

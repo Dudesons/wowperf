@@ -1,7 +1,9 @@
 # ABOUTME: Behaviour tests for `wowperf lab provision` and `wowperf lab load`, offline.
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
+import json
 import re
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,6 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
+from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
@@ -20,7 +23,6 @@ from wowperf.cli import app
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.store import connect, load_into
-from wowperf.lab.wipe_calls import load_wipe_calls
 
 runner = CliRunner()
 
@@ -185,26 +187,25 @@ def test_loading_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path)
     assert "wowperf lab provision" in result.stderr
 
 
-def test_load_refuses_a_wipe_call_entry_it_cannot_apply_and_names_the_file(
+def test_load_refuses_a_wipe_call_it_cannot_apply_and_names_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Refused before anything is written: a night read under a broken entry would be
+    """Refused before anything is written: a night read under a broken table would be
     cut by the wrong rule."""
     provisioned(tmp_path / "raw")
-    broken = tmp_path / "wipe_calls.toml"
-    broken.write_text(
-        '[[boss]]\nencounter_id = 3421\nsuicide = "jump"\nlead_seconds = 15\n'
+    directory = use_boss_files(
+        monkeypatch,
+        tmp_path / "bosses",
+        broken='encounter_id = 3421\n\n[wipe_call]\nsuicide = "jump"\nlead_seconds = 15\n'
         'verified = "2026-12-20"\n',
-        encoding="utf-8",
     )
-    monkeypatch.setattr("wowperf.lab.judge.load_wipe_calls", lambda: load_wipe_calls(broken))
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "suicide 'jump'" in refusal
     assert fights_in(tmp_path / "lab.duckdb") == []
 
@@ -780,38 +781,30 @@ def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
         assert code not in html, code
 
 
-BROKEN_EGGS = '[[boss]]\nencounter_id = 3492\nverified = "2026-12-22"\n'
-"""An egg entry the lab cannot apply: it names none of the ids, windows, room or plan."""
-
-
-def test_load_refuses_an_egg_entry_it_cannot_apply_and_names_the_file(
+def test_load_refuses_a_mechanic_s_table_it_cannot_apply_and_names_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Refused before anything is written: a night read under a broken entry would hold eggs
+    """Refused before anything is written: a night read under a broken table would hold eggs
     judged by the wrong rule."""
     provisioned(tmp_path / "raw")
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "has no shell" in refusal
     assert fights_in(tmp_path / "lab.duckdb") == []
 
 
 @pytest.mark.parametrize("command", ["night", "boss"])
-def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
+def test_the_pages_refuse_a_boss_file_they_cannot_apply_and_name_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
 ) -> None:
     two_nights_lab(tmp_path)
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
     target = CODE if command == "night" else "3492"
 
     result = runner.invoke(
@@ -819,7 +812,7 @@ def test_the_pages_refuse_an_egg_entry_they_cannot_apply_and_name_the_file(
     )
 
     assert result.exit_code == 1
-    assert str(broken) in plain(result.stderr)
+    assert str(directory / "broken.toml") in plain(result.stderr)
     assert not (tmp_path / "out").exists()
 
 
@@ -840,20 +833,337 @@ def wire_recording_every_request(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.mark.parametrize("command", [("provision", CODE), ("references", "3421")])
-def test_the_commands_that_spend_refuse_an_egg_entry_before_any_request(
+def test_the_commands_that_spend_refuse_a_boss_file_before_any_request(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: tuple[str, str]
 ) -> None:
     loaded_lab(tmp_path)
     paths = wire_recording_every_request(monkeypatch)
-    broken = tmp_path / "eggs.toml"
-    broken.write_text(BROKEN_EGGS, encoding="utf-8")
-    monkeypatch.setattr("wowperf.lab.egg_rules.EGGS_PATH", broken)
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
 
     result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     refusal = plain(result.stderr)
-    assert str(broken) in refusal
+    assert str(directory / "broken.toml") in refusal
     assert "has no shell" in refusal
     assert paths == []
+
+
+def reference_kill(tmp_path: Path, code: str = "refkillA") -> None:
+    """The fixture's kill, fight 22, provisioned as another guild's and not loaded."""
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), code, fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+
+
+THEIRS_LEFT_OUT = (
+    "of other guilds left out: an answer is missing on disk, or the log cannot be read; "
+    "`wowperf lab references <encounter>` fetches a missing answer of a kill it draws, "
+    "and spends quota"
+)
+
+
+def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    two_nights_lab(tmp_path)
+    reference_kill(tmp_path)
+    (tmp_path / "lab.duckdb").unlink()
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert lab_api.calls == []
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        loaded = con.execute(
+            "SELECT side, report_code, fight_id FROM fights ORDER BY side DESC, report_code"
+        ).fetchall()
+    finally:
+        con.close()
+    assert loaded == [("ours", CODE, 30), ("ours", SECOND, 30), ("others", "refkillA", 22)]
+    assert f"1 pull of {CODE} loaded into" in result.stdout
+    assert f"1 pull of {SECOND} loaded into" in result.stdout
+    assert "3 pulls loaded into" in result.stdout
+    assert "report 3 of 3 read" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr
+
+
+def test_load_all_leaves_out_what_it_cannot_read_and_loads_the_rest(tmp_path: Path) -> None:
+    """One of ours whose fight list never arrived is named; another guild's is counted, as is
+    a kill of theirs lacking an answer; a damaged file is named on either side, being what to
+    delete."""
+    two_nights_lab(tmp_path)
+    for code in ("refkillA", "refkillB", "refkillC"):
+        reference_kill(tmp_path, code)
+    raw = tmp_path / "raw"
+    (raw / "ours" / SECOND / "Fights.json").unlink()
+    (raw / "others" / "refkillA" / "22" / "Deaths.json").unlink()
+    (raw / "others" / "refkillC" / "Fights.json").unlink()
+    damaged = raw / "others" / "refkillB" / "22" / "Casts.json"
+    damaged.write_text("{", encoding="utf-8")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert f"Report {SECOND} is not in the raw store" in result.stderr
+    assert f"2 kills {THEIRS_LEFT_OUT}" in result.stderr
+    [remedy] = [line for line in result.stderr.splitlines() if str(damaged) in line]
+    assert remedy.endswith(
+        "Delete it, then run `wowperf lab references <encounter>`: a kill drawn again is "
+        "fetched again, and spends quota."
+    )
+    assert "lab provision" not in remedy
+    for unnamed in ("refkillA", "refkillC"):
+        assert unnamed not in result.stdout + result.stderr
+
+
+def test_load_all_over_an_empty_store_says_how_to_fill_it(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "holds no report" in result.stderr
+    assert "wowperf lab provision" in result.stderr
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_load_all_refuses_a_boss_file_before_the_first_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    provisioned(tmp_path / "raw")
+    directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert str(directory / "broken.toml") in plain(result.stderr)
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def load_all_of_nothing_loadable(tmp_path: Path) -> str:
+    """`lab load --all` over a store no pull of which loads: what it said on stderr."""
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert f"No pull was loaded into {tmp_path / 'lab.duckdb'}" in result.stderr
+    assert "refkillA" not in result.stderr
+    return result.stderr
+
+
+def test_load_all_that_loads_no_pull_says_so_and_prints_no_count(tmp_path: Path) -> None:
+    provisioned(tmp_path / "raw")
+    (tmp_path / "raw" / "ours" / CODE / "22" / "Deaths.json").unlink()
+
+    said = load_all_of_nothing_loadable(tmp_path)
+
+    assert "fight 22 left out" in said
+    assert "other guilds" not in said
+
+
+def test_load_all_counts_a_kill_the_ingest_refuses_without_blaming_the_disk(
+    tmp_path: Path,
+) -> None:
+    reference_kill(tmp_path)
+    fights = tmp_path / "raw" / "others" / "refkillA" / "Fights.json"
+    document = json.loads(fights.read_text(encoding="utf-8"))
+    for fight in document["responses"][0]["payload"]["reportData"]["report"]["fights"]:
+        fight["difficulty"] = None
+    fights.write_text(json.dumps(document), encoding="utf-8")
+
+    assert f"1 kill {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_counts_a_report_of_theirs_holding_no_pull(tmp_path: Path) -> None:
+    """What an interrupted draw leaves: a report's fight list, and no pull."""
+    reference_kill(tmp_path)
+    shutil.rmtree(tmp_path / "raw" / "others" / "refkillA" / "22")
+
+    assert f"1 kill {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_counts_each_pull_of_a_report_of_theirs_it_cannot_read(tmp_path: Path) -> None:
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), "refkillA", fight_ids=(22, 30),
+        side="others", sleep=lambda _: None,
+    )
+    (tmp_path / "raw" / "others" / "refkillA" / "Fights.json").unlink()
+
+    assert f"2 kills {THEIRS_LEFT_OUT}" in load_all_of_nothing_loadable(tmp_path)
+
+
+def test_load_all_stops_on_a_database_failure_naming_no_other_guild_s_report(
+    tmp_path: Path,
+) -> None:
+    reference_kill(tmp_path)
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    # Broken in a table no view reads: a view binds its columns when connect creates it.
+    con.execute("DROP TABLE interrupts")
+    con.execute("CREATE TABLE interrupts (report_code VARCHAR)")
+    con.close()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert f"Loading a report of another guild into {database} failed" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("arguments", [[], [CODE, "--all"]], ids=["neither", "both"])
+def test_load_takes_one_report_or_all_of_them(tmp_path: Path, arguments: list[str]) -> None:
+    result = runner.invoke(app, ["lab", "load", *arguments, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert "--all" in plain(result.stderr)
+
+
+def outdate_the_eggs(database: Path) -> None:
+    """A database whose eggs' table another version of the lab made."""
+    con = connect(database)
+    con.execute("ALTER TABLE eggs DROP COLUMN cause_read")
+    con.close()
+
+
+REPLACED = "the eggs tables were made by another version of the lab and were replaced"
+
+
+def test_load_names_the_pull_a_mechanic_did_not_read_and_the_tables_it_replaced(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi(ulatek_difficulty=5))
+    (tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json").unlink()
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 pull of {CODE} loaded into" in result.stdout
+    assert "fight 30 loaded without its eggs: PlayerDebuffs" in result.stderr
+    assert "wowperf lab provision" in result.stderr
+    assert REPLACED in result.stderr
+    assert "wowperf lab load --all" in result.stderr
+
+
+def test_provision_says_which_mechanic_s_tables_it_replaced(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert REPLACED in result.stderr
+    assert "wowperf lab load --all" in result.stderr
+
+
+def test_load_all_says_once_which_mechanic_s_tables_it_replaced(tmp_path: Path) -> None:
+    """Without the advice a single load gives: this is the command it names."""
+    two_nights_lab(tmp_path)
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stderr.count(REPLACED) == 1
+    assert "wowperf lab load --all" not in result.stderr
+
+
+def malform(stored: Path) -> None:
+    """Make a stored answer one the ingest cannot read, as a fetch that failed leaves an events
+    page on disk."""
+    document = json.loads(stored.read_text(encoding="utf-8"))
+    for response in document["responses"]:
+        response["payload"] = {"reportData": {"report": {"events": None}}}
+    stored.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_load_all_leaves_out_a_pull_of_ours_with_a_malformed_answer_and_loads_the_rest(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "fight 22 left out: An events page" in result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(30,)]
+
+
+def test_load_all_counts_a_kill_of_theirs_with_a_malformed_answer_and_names_it_nowhere(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    reference_kill(tmp_path)
+    malform(tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert "refkillA" not in result.stdout + result.stderr
+
+
+def test_a_pull_whose_mechanic_s_answer_is_malformed_is_left_out_whole(tmp_path: Path) -> None:
+    """Fetched and unreadable is not "never fetched", so it is not loaded without its eggs."""
+    provisioned(tmp_path / "raw", fight_ids=(22, 30), api=LabApi(ulatek_difficulty=5))
+    malform(tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "fight 30 left out: An events page" in result.stderr
+    assert "loaded without" not in result.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_a_load_whose_only_pull_has_a_malformed_answer_says_why_and_exits_1(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw")
+    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "fight 22 left out: An events page" in result.stderr
+
+
+def test_a_load_whose_report_has_a_malformed_answer_says_why_and_exits_1(
+    tmp_path: Path,
+) -> None:
+    """The ability names are read once for the report, ahead of its pulls."""
+    provisioned(tmp_path / "raw")
+    malform(tmp_path / "raw" / "ours" / CODE / "Abilities.json")
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "masterData" in result.stderr
+
+
+def test_load_all_names_ours_and_counts_theirs_when_a_report_s_own_answer_is_malformed(
+    tmp_path: Path,
+) -> None:
+    two_nights_lab(tmp_path)
+    reference_kill(tmp_path)
+    malform(tmp_path / "raw" / "ours" / SECOND / "Abilities.json")
+    malform(tmp_path / "raw" / "others" / "refkillA" / "Abilities.json")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert "masterData" in result.stderr
+    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
+    assert "refkillA" not in result.stdout + result.stderr

@@ -126,7 +126,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawStore
+from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import LoadSummary, StoreError, load_into
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
@@ -2800,9 +2800,16 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     The reasons come first, so that a load which loaded nothing has already
     said why before it says so. Each command refuses such a load with exit 1
     once its own closing lines are out: "0 pulls loaded" would read as a success.
+    A pull loaded without a mechanic is named with why, since its page will count it
+    as unread.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
+    for unread in summary.unread:
+        typer.secho(
+            f"fight {unread.fight_id} loaded without its {unread.mechanic}: {unread.reason}",
+            err=True, fg="yellow",
+        )
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
@@ -2875,33 +2882,121 @@ def lab_provision(
         raise typer.Exit(1) from error
 
     _echo_lab_summary(code, summary, database)
+    _echo_replaced(summary)
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     if not summary.loaded:
         raise typer.Exit(1)
 
 
+RELOAD_ADVICE = "; `wowperf lab load --all` reads every other report's pulls into them again"
+
+
+def _echo_replaced(summary: LoadSummary, advice: str = RELOAD_ADVICE) -> None:
+    """Say which mechanics' tables the load made afresh: every other report's rows went with
+    them, and the pages count those pulls as unread until they are loaded again. `advice` says
+    how, for every command but the one that is doing it."""
+    for mechanic in summary.replaced:
+        typer.secho(
+            f"the {mechanic} tables were made by another version of the lab and were replaced"
+            f"{advice}",
+            err=True, fg="yellow",
+        )
+
+
+def _load_all(database: Path, store: RawStore) -> int:
+    """Load every report the raw store holds, ours first, and how many pulls that was.
+
+    Ours are named and summed up as a single load sums one up, and say which mechanics'
+    tables they replaced. The other guilds' are counted and never named, except by a damaged
+    file's path, which is what there is to delete. A report that cannot be read, its answer
+    missing or malformed, is left out, and the rest are loaded.
+    """
+    # Read once ahead of every report, so that a data file the lab cannot apply is refused
+    # here rather than after the first of them.
+    load_catalogue()
+    reports: list[tuple[Side, str]] = [
+        (side, code) for side in SIDES for code in store.reports(side)
+    ]
+    if not reports:
+        raise NotInRawStore(
+            f"The raw store at {store.root} holds no report; fetch one with "
+            "`wowperf lab provision <report>` first"
+        )
+    pulls = 0
+    theirs_left_out = 0
+    for number, (side, code) in enumerate(reports, start=1):
+        try:
+            summary = load_into(database, store, side, code)
+        except DamagedRawFile as error:
+            typer.secho(str(error), err=True, fg="yellow")
+        except (NotInRawStore, IngestError, WclError) as error:
+            if side == "ours":
+                typer.secho(str(error), err=True, fg="yellow")
+            else:
+                theirs_left_out += max(len(store.fight_ids(side, code)), 1)
+        else:
+            pulls += len(summary.loaded)
+            if side == "ours":
+                _echo_lab_summary(code, summary, database)
+                _echo_replaced(summary, advice="")
+            elif not summary.loaded:
+                # A report with no pull directory, as an interrupted draw leaves it, has
+                # nothing incomplete to count and is still a kill left out.
+                theirs_left_out += max(len(summary.incomplete), 1)
+            else:
+                theirs_left_out += len(summary.incomplete)
+        typer.echo(f"report {number} of {len(reports)} read", err=True)
+    if theirs_left_out:
+        typer.secho(
+            f"{theirs_left_out} kill{'' if theirs_left_out == 1 else 's'} of other guilds left "
+            "out: an answer is missing on disk, or the log cannot be read; "
+            "`wowperf lab references <encounter>` fetches a missing answer of a kill it draws, "
+            "and spends quota",
+            err=True, fg="yellow",
+        )
+    if pulls:
+        typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
+    else:
+        typer.echo(f"No pull was loaded into {database}", err=True)
+    return pulls
+
+
 @lab_app.command("load")
 def lab_load(
-    report: str = typer.Argument(..., help="Report URL or code"),
+    report: str | None = typer.Argument(None, help="Report URL or code"),
+    every: bool = typer.Option(
+        False, "--all", help="Load every report of the raw store instead, ours and the kills of "
+        "other guilds; it takes minutes"
+    ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
 ) -> None:
-    """Rebuild one report's rows in the database from the raw store. Offline: spends nothing."""
+    """Rebuild one report's rows in the database from the raw store, or every report's with
+    --all. Offline: spends nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
+    if every == (report is not None):
+        raise typer.BadParameter("name one report, or pass --all to load every report on disk")
+
     database = data_dir / LAB_DATABASE
+    store = RawStore(data_dir / LAB_RAW_SUBDIR)
     try:
-        code, _ = parse_report_url(report)
-        summary = load_into(database, RawStore(data_dir / LAB_RAW_SUBDIR), "ours", code)
-    except (ValueError, NotInRawStore, OSError, StoreError) as error:
+        if report is None:
+            pulls = _load_all(database, store)
+        else:
+            code, _ = parse_report_url(report)
+            summary = load_into(database, store, "ours", code)
+            _echo_lab_summary(code, summary, database)
+            _echo_replaced(summary)
+            pulls = len(summary.loaded)
+    except (ValueError, NotInRawStore, WclError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    _echo_lab_summary(code, summary, database)
-    if not summary.loaded:
+    if not pulls:
         raise typer.Exit(1)
 
 

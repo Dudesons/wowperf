@@ -3,7 +3,8 @@
 
 from typing import Any
 
-from wowperf.lab.store import TABLES, Connection
+from wowperf.lab.database import Connection
+from wowperf.lab.store import declared_tables
 
 CODE = "abc123"
 ENCOUNTER = 3492
@@ -16,7 +17,7 @@ Row = dict[str, Any]
 
 def put(con: Connection, table: str, *rows: Row) -> None:
     """Insert each row with every column of the table named; a column left out is NULL."""
-    names = [name for name, _ in TABLES[table]]
+    names = [name for name, _ in declared_tables()[table]]
     for row in rows:
         unknown = sorted(set(row) - set(names))
         assert not unknown, f"{table} has no column {unknown}"
@@ -43,6 +44,13 @@ def player(fight_id: int, actor_id: int, name: str, **changes: Any) -> Row:
         "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id, "name": name,
         "server": "Hyjal", "class_name": "Mage", "spec": "Frost", "item_level": 700,
         "role": "damage", **changes,
+    }
+
+
+def mechanic_pull(fight_id: int, mechanic: str, version: int, **changes: Any) -> Row:
+    return {
+        "report_code": CODE, "fight_id": fight_id, "mechanic": mechanic, "version": version,
+        **changes,
     }
 
 

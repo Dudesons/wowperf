@@ -1,0 +1,95 @@
+# ABOUTME: What the lab knows of each boss: the shipped files, and which table each part reads.
+# ABOUTME: A table nothing reads is refused, so that a misspelt mechanic never goes quiet.
+
+from pathlib import Path
+
+import pytest
+
+from tests.lab.boss_files import BROKEN_EGGS, boss_files, use_boss_files
+from wowperf.lab.boss_data import BossDataError
+from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
+from wowperf.lab.judge import load_catalogue
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
+from wowperf.lab.mechanics.eggs.rules import EggRule
+from wowperf.lab.wipe_calls import Suicide, WipeCallRule
+
+WIPE_CALL = '[wipe_call]\nsuicide = "fall"\nlead_seconds = 15\nverified = "2026-12-20"\n'
+
+
+def test_the_shipped_files_read_falls_at_the_coiled_altar_and_eggs_at_ula_tek() -> None:
+    rules = load_boss_rules()
+
+    assert rules.wipe_call_for(3429) == WipeCallRule(suicide=Suicide.FALL, lead_ms=15_000)
+    assert rules.wipe_call_for(3492) is None
+    [eggs] = rules.readings_for(3492, 5)
+    assert eggs.mechanic is EGGS
+    assert isinstance(eggs.rule, EggRule)
+    assert rules.readings_for(3429, 5) == ()
+
+
+def test_a_mechanic_reads_no_difficulty_its_table_does_not_list() -> None:
+    assert load_boss_rules().readings_for(3492, 4) == ()
+
+
+def test_a_boss_without_a_file_has_no_wipe_call_and_no_mechanic() -> None:
+    rules = load_boss_rules()
+
+    assert rules.wipe_call_for(3421) is None
+    assert rules.readings_for(3421, 5) == ()
+    assert NO_BOSS_RULES.wipe_call_for(3429) is None
+    assert NO_BOSS_RULES.readings_for(3492, 5) == ()
+
+
+def test_a_file_may_hold_an_encounter_alone(tmp_path: Path) -> None:
+    rules = load_boss_rules(boss_files(tmp_path / "bosses", quiet="encounter_id = 11\n"))
+
+    assert rules.wipe_call_for(11) is None
+    assert rules.readings_for(11, 5) == ()
+
+
+def test_a_table_no_mechanic_reads_is_refused_naming_the_file_and_the_tables_there_are(
+    tmp_path: Path,
+) -> None:
+    directory = boss_files(tmp_path / "bosses", misspelt="encounter_id = 3492\n\n[egs]\n")
+
+    with pytest.raises(BossDataError) as refused:
+        load_boss_rules(directory)
+
+    assert f"{directory / 'misspelt.toml'}, [egs] is read by nothing" in str(refused.value)
+    assert "[wipe_call]" in str(refused.value)
+    assert "eggs" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "place", "said"),
+    [
+        (BROKEN_EGGS, "[eggs]", "has no shell"),
+        (
+            "encounter_id = 3429\n\n" + WIPE_CALL.replace('"fall"', '"jump"'),
+            "[wipe_call]",
+            "suicide 'jump' is not one of: fall",
+        ),
+    ],
+    ids=["eggs", "wipe call"],
+)
+def test_a_table_its_reader_refuses_is_named_by_file_and_table(
+    tmp_path: Path, text: str, place: str, said: str
+) -> None:
+    directory = boss_files(tmp_path / "bosses", broken=text)
+
+    with pytest.raises(BossDataError) as refused:
+        load_boss_rules(directory)
+
+    assert f"{directory / 'broken.toml'}, {place}" in str(refused.value)
+    assert said in str(refused.value)
+
+
+def test_the_catalogue_carries_the_boss_files_as_they_stand_when_it_is_loaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    use_boss_files(monkeypatch, tmp_path / "bosses", one="encounter_id = 11\n\n" + WIPE_CALL)
+
+    bosses = load_catalogue().bosses
+
+    assert bosses.wipe_call_for(11) == WipeCallRule(suicide=Suicide.FALL, lead_ms=15_000)
+    assert bosses.wipe_call_for(3429) is None

@@ -26,9 +26,10 @@ from wowperf.lab.adds import AddState
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import LevelRows, LevelState
 from wowperf.lab.comparable import OurPull
+from wowperf.lab.database import Connection
 from wowperf.lab.level import our_pulls_at, our_reports, read_level
 from wowperf.lab.reach import Outcome
-from wowperf.lab.store import Connection, connect
+from wowperf.lab.store import connect
 
 LATER = "def456"
 """A second report of ours, a day after `CODE`."""
