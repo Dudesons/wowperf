@@ -21,16 +21,16 @@
 <p class="lede">Pourquoi les pulls sont perdus, et ce qu'il restait à chaque mort, jusqu'à la perte de chaque pull.</p>
 </div>
 <div class="figs">
-{{ kit.figure(page.pulls|length, "pulls" if page.pulls|length > 1 else "pull", "measured") }}
-{{ kit.figure(page.kills, "kills" if page.kills > 1 else "kill", "measured") }}
-{% if page.best_wipe %}
-{{ kit.figure(page.best_wipe ~ " %", "vie du boss au meilleur wipe", "measured") }}
+{{ kit.figure(page.figures.pulls, "pulls" if page.figures.pulls > 1 else "pull", "measured") }}
+{{ kit.figure(page.figures.kills, "kills" if page.figures.kills > 1 else "kill", "measured") }}
+{% if page.figures.best_wipe %}
+{{ kit.figure(page.figures.best_wipe ~ " %", "vie du boss au meilleur wipe", "measured") }}
 {% else %}
 {{ kit.figure("—", "vie du boss au meilleur wipe", "measured", "aucun wipe") }}
 {% endif %}
-{{ kit.spread_figure(page.duration, "durée d'un pull", "measured", "aucun pull") }}
-{{ kit.spread_figure(page.first_death, "première mort", "measured", "aucune mort") }}
-{{ kit.spread_figure(page.lost_at, "moment de la perte", "derived", "aucun pull perdu") }}
+{{ kit.spread_figure(page.figures.duration, "durée d'un pull", "measured", "aucun pull") }}
+{{ kit.spread_figure(page.figures.first_death, "première mort", "measured", "aucune mort") }}
+{{ kit.spread_figure(page.figures.lost_at, "moment de la perte", "derived", "aucun pull perdu") }}
 </div>
 </div>
 </header>

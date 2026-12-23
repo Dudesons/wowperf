@@ -141,15 +141,16 @@ def test_a_death_whose_life_was_never_read_has_no_shares() -> None:
 
 def test_the_header_figures_are_medians_and_ranges() -> None:
     page = build_night_page(a_night())
-    assert page.duration == Spread(median="4:00", low="1:00", high="5:00", count=3)
-    assert page.first_death == Spread(median="1:30", low="0:30", high="2:30", count=2)
-    assert page.lost_at == Spread(median="1:03", low="1:03", high="1:03", count=1)
-    assert (page.kills, page.best_wipe) == (1, "12,3")
+    assert page.figures.duration == Spread(median="4:00", low="1:00", high="5:00", count=3)
+    assert page.figures.first_death == Spread(median="1:30", low="0:30", high="2:30", count=2)
+    assert page.figures.lost_at == Spread(median="1:03", low="1:03", high="1:03", count=1)
+    assert (page.figures.kills, page.figures.best_wipe) == (1, "12,3")
 
 
 def test_a_night_with_no_death_and_no_wipe_has_no_such_figures() -> None:
     page = build_night_page(night_rows(pulls=[pull_facts(1, start_s=0, length_s=100, kill=True)]))
-    assert (page.first_death, page.lost_at, page.best_wipe) == (None, None, None)
+    figures = page.figures
+    assert (figures.first_death, figures.lost_at, figures.best_wipe) == (None, None, None)
 
 
 def test_kinds_are_counted_in_a_fixed_order_and_the_unknown_only_when_it_occurs() -> None:

@@ -159,6 +159,18 @@ class Tick(Frozen):
     clock: str
 
 
+class KeyFigures(Frozen):
+    """The header's figures over one night's pulls: this page's, and those of the nights before
+    it beneath them."""
+
+    pulls: int
+    kills: int
+    best_wipe: str | None
+    duration: Spread | None
+    first_death: Spread | None
+    lost_at: Spread | None
+
+
 class NightPage(Frozen):
     """The page, every figure formatted; its stated rules come from the code applying them."""
 
@@ -168,11 +180,7 @@ class NightPage(Frozen):
     difficulty: int
     date: str | None
     pulls: tuple[PullRow, ...]
-    kills: int
-    best_wipe: str | None
-    duration: Spread | None
-    first_death: Spread | None
-    lost_at: Spread | None
+    figures: KeyFigures
     kind_counts: tuple[KindCount, ...]
     killers: tuple[KillerRow, ...]
     defensives: tuple[PooledFacts, ...]
@@ -346,18 +354,29 @@ def _sections(rows: NightRows, attempts: dict[int, int]) -> tuple[MechanicSectio
     )
 
 
-def build_night_page(rows: NightRows) -> NightPage:
-    pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
-    axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
-    by_fight: dict[int, list[DeathFacts]] = {}
-    for death in rows.deaths:
-        by_fight.setdefault(death.fight_id, []).append(death)
+def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> KeyFigures:
     wipes = [
         percent
         for pull in pulls
         if not pull.kill and (percent := pull.boss_percentage) is not None
     ]
     losses = [lost for pull in pulls if (lost := pull.lost_at_ms) is not None]
+    return KeyFigures(
+        pulls=len(pulls),
+        kills=sum(1 for pull in pulls if pull.kill),
+        best_wipe=percent_text(min(wipes)) if wipes else None,
+        duration=spread([pull.end_ms - pull.start_ms for pull in pulls], clock),
+        first_death=spread([death.at_ms for death in deaths if death.order == 1], clock),
+        lost_at=spread(losses, clock),
+    )
+
+
+def build_night_page(rows: NightRows) -> NightPage:
+    pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
+    axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
+    by_fight: dict[int, list[DeathFacts]] = {}
+    for death in rows.deaths:
+        by_fight.setdefault(death.fight_id, []).append(death)
     return NightPage(
         report_code=rows.report_code,
         report_link=f"{REPORT_URL}{rows.report_code}",
@@ -368,11 +387,7 @@ def build_night_page(rows: NightRows) -> NightPage:
             _pull_row(attempt, pull, by_fight.get(pull.fight_id, []), rows.report_code, axis_ms)
             for attempt, pull in enumerate(pulls, start=1)
         ),
-        kills=sum(1 for pull in pulls if pull.kill),
-        best_wipe=percent_text(min(wipes)) if wipes else None,
-        duration=spread([pull.end_ms - pull.start_ms for pull in pulls], clock),
-        first_death=spread([death.at_ms for death in rows.deaths if death.order == 1], clock),
-        lost_at=spread(losses, clock),
+        figures=key_figures(pulls, rows.deaths),
         kind_counts=kind_counts(
             (death.kind for death in rows.deaths), reads_falls=rows.suicide is Suicide.FALL
         ),
