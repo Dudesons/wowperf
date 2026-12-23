@@ -12,6 +12,7 @@ from typing import Any, Literal, NamedTuple, cast
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
+from wowperf.lab.answers import missing_list
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
@@ -24,6 +25,11 @@ class NotInRawStore(LookupError):
 
 class DamagedRawFile(ValueError):
     """A raw store file that cannot be read as the store writes them."""
+
+
+class MalformedAnswer(DamagedRawFile):
+    """A raw store file written whole around an answer the lab cannot read. It spoils the
+    pulls that read it, and no other."""
 
 
 class RawEntry(NamedTuple):
@@ -88,7 +94,8 @@ def _well_formed(document: Any) -> bool:
     )
 
 
-def _damaged(side: Side, path: Path, problem: str) -> DamagedRawFile:
+def _damage(side: Side, path: Path, problem: str) -> str:
+    """What is wrong with a stored file, and what to do about it."""
     # `lab provision` files a report as ours, so it is the remedy on our side alone:
     # named for another guild's file, it would file that guild's kill as one of ours.
     remedy = (
@@ -97,7 +104,7 @@ def _damaged(side: Side, path: Path, problem: str) -> DamagedRawFile:
         else "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
         "and spends quota."
     )
-    return DamagedRawFile(f"The raw store file {path} {problem}. Delete it, then {remedy}")
+    return f"The raw store file {path} {problem}. Delete it, then {remedy}"
 
 
 class RawStore:
@@ -148,14 +155,20 @@ class RawStore:
                 raw = gzip.decompress(raw)
             except (gzip.BadGzipFile, EOFError, zlib.error) as error:
                 # Not gzip at all, cut short, or a corrupt deflate stream.
-                raise _damaged(side, path, f"is not a whole gzip file ({error})") from error
+                raise DamagedRawFile(
+                    _damage(side, path, f"is not a whole gzip file ({error})")
+                ) from error
         try:
             document = json.loads(raw.decode("utf-8"))
         except ValueError as error:
             # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
-            raise _damaged(side, path, f"is not valid JSON ({error})") from error
+            raise DamagedRawFile(
+                _damage(side, path, f"is not valid JSON ({error})")
+            ) from error
         if not _well_formed(document):
-            raise _damaged(side, path, "does not hold a query text and its responses")
+            raise DamagedRawFile(
+                _damage(side, path, "does not hold a query text and its responses")
+            )
         return cast(dict[str, Any], document)
 
     @staticmethod
@@ -175,15 +188,26 @@ class RawStore:
         """The stored answer to exactly this query and these variables, or None.
 
         A file written for another query text answers nothing: a response to an
-        older selection may lack a field the current one reads.
+        older selection may lack a field the current one reads. An answer the lab
+        cannot read is refused by the name of its file, whether a load replays it or
+        a provision is about to fetch what is missing: it is on disk, so it would be
+        served again on every run.
         """
-        document = self._read(side, self.stream_path(side, _operation(query), variables))
+        path = self.stream_path(side, _operation(query), variables)
+        document = self._read(side, path)
         if document is None or document["query"] != query:
             return None
         wanted = canonical(variables)
         for response in document["responses"]:
-            if canonical(response["variables"]) == wanted:
-                return cast(dict[str, Any], response["payload"])
+            if canonical(response["variables"]) != wanted:
+                continue
+            payload = cast(dict[str, Any], response["payload"])
+            missing = missing_list(query, payload)
+            if missing is not None:
+                raise MalformedAnswer(
+                    _damage(side, path, f"holds an answer without its `{missing}`")
+                )
+            return payload
         return None
 
     def save(self, side: Side, entries: Sequence[RawEntry]) -> None:

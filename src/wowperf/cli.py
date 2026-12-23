@@ -2908,9 +2908,10 @@ def _load_all(database: Path, store: RawStore) -> int:
     """Load every report the raw store holds, ours first, and how many pulls that was.
 
     Ours are named and summed up as a single load sums one up, and say which mechanics'
-    tables they replaced. The other guilds' are counted and never named, except by a damaged
-    file's path, which is what there is to delete. A report that cannot be read, its answer
-    missing or malformed, is left out, and the rest are loaded.
+    tables they replaced. The other guilds' are counted and never named, except by the path of
+    a damaged file or of one holding a malformed answer, which is what there is to delete. A
+    report that cannot be read, its answer missing or malformed, is left out, and the rest are
+    loaded.
     """
     # Read once ahead of every report, so that a data file the lab cannot apply is refused
     # here rather than after the first of them.
@@ -2940,12 +2941,14 @@ def _load_all(database: Path, store: RawStore) -> int:
             if side == "ours":
                 _echo_lab_summary(code, summary, database)
                 _echo_replaced(summary, advice="")
-            elif not summary.loaded:
+            else:
+                # Each file once: every pull of a report reads its actors from the same one.
+                for reason in dict.fromkeys(summary.malformed):
+                    typer.secho(reason, err=True, fg="yellow")
                 # A report with no pull directory, as an interrupted draw leaves it, has
                 # nothing incomplete to count and is still a kill left out.
-                theirs_left_out += max(len(summary.incomplete), 1)
-            else:
-                theirs_left_out += len(summary.incomplete)
+                unnamed = len(summary.incomplete) - len(summary.malformed)
+                theirs_left_out += unnamed if summary.loaded or summary.incomplete else 1
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(

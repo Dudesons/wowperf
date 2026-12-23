@@ -1084,22 +1084,60 @@ def malform(stored: Path) -> None:
     stored.write_text(json.dumps(document), encoding="utf-8")
 
 
+def named_ours(malformed: Path, missing: str) -> str:
+    """How a malformed answer in a file of ours is said: the file, and what to do about it."""
+    return (
+        f"The raw store file {malformed} holds an answer without its `{missing}`. Delete it, "
+        "then run `wowperf lab provision` for its report again: that fetches what the file held."
+    )
+
+
+def named_theirs(malformed: Path, missing: str) -> str:
+    """The same for another guild's file, which `lab provision` would file as ours."""
+    return (
+        f"The raw store file {malformed} holds an answer without its `{missing}`. Delete it, "
+        "then run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
+        "and spends quota."
+    )
+
+
 def test_load_all_leaves_out_a_pull_of_ours_with_a_malformed_answer_and_loads_the_rest(
     tmp_path: Path,
 ) -> None:
     provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 0, result.stderr
-    assert "fight 22 left out: An events page" in result.stderr
+    assert f"fight 22 left out: {named_ours(malformed, 'events.data')}" in result.stderr
     assert fights_in(tmp_path / "lab.duckdb") == [(30,)]
 
 
-def test_load_all_counts_a_kill_of_theirs_with_a_malformed_answer_and_names_it_nowhere(
+def test_load_all_names_the_malformed_file_of_a_kill_of_theirs_and_counts_the_others(
     tmp_path: Path,
 ) -> None:
+    """The file is what there is to delete, so it is named, as a damaged one is; the count
+    says that a new draw fetches a missing answer, which is false of one already on disk."""
+    provisioned(tmp_path / "raw")
+    for code in ("refkillA", "refkillB"):
+        reference_kill(tmp_path, code)
+    malformed = tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json"
+    malform(malformed)
+    (tmp_path / "raw" / "others" / "refkillB" / "22" / "Casts.json").unlink()
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert named_theirs(malformed, "events.data") in result.stderr.splitlines()
+    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
+    assert "1 pull loaded into" in result.stdout
+    assert result.stderr.count("refkillA") == 1
+    assert "refkillB" not in result.stdout + result.stderr
+
+
+def test_load_all_counts_no_kill_left_out_when_each_is_named_by_its_file(tmp_path: Path) -> None:
     provisioned(tmp_path / "raw")
     reference_kill(tmp_path)
     malform(tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json")
@@ -1107,20 +1145,19 @@ def test_load_all_counts_a_kill_of_theirs_with_a_malformed_answer_and_names_it_n
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 0, result.stderr
-    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
-    assert "1 pull loaded into" in result.stdout
-    assert "refkillA" not in result.stdout + result.stderr
+    assert "of other guilds left out" not in result.stderr
 
 
 def test_a_pull_whose_mechanic_s_answer_is_malformed_is_left_out_whole(tmp_path: Path) -> None:
     """Fetched and unreadable is not "never fetched", so it is not loaded without its eggs."""
     provisioned(tmp_path / "raw", fight_ids=(22, 30), api=LabApi(ulatek_difficulty=5))
-    malform(tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json")
+    malformed = tmp_path / "raw" / "ours" / CODE / "30" / "PlayerDebuffs.json"
+    malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 0, result.stderr
-    assert "fight 30 left out: An events page" in result.stderr
+    assert f"fight 30 left out: {named_ours(malformed, 'events.data')}" in result.stderr
     assert "loaded without" not in result.stderr
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
 
@@ -1129,13 +1166,35 @@ def test_a_load_whose_only_pull_has_a_malformed_answer_says_why_and_exits_1(
     tmp_path: Path,
 ) -> None:
     provisioned(tmp_path / "raw")
-    malform(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json")
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
-    assert "fight 22 left out: An events page" in result.stderr
+    assert f"fight 22 left out: {named_ours(malformed, 'events.data')}" in result.stderr
+
+
+def test_provision_over_a_malformed_answer_on_disk_names_the_file_and_heals_once_it_is_gone(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    provisioned(tmp_path / "raw")
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malform(malformed)
+    command = ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+
+    refused = runner.invoke(app, command)
+
+    assert refused.exit_code == 1
+    assert isinstance(refused.exception, SystemExit), refused.exception
+    assert named_ours(malformed, "events.data") in refused.stderr.splitlines()
+
+    malformed.unlink()
+    healed = runner.invoke(app, command)
+
+    assert healed.exit_code == 0, healed.stderr
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
 
 
 def test_a_load_whose_report_has_a_malformed_answer_says_why_and_exits_1(
@@ -1143,27 +1202,95 @@ def test_a_load_whose_report_has_a_malformed_answer_says_why_and_exits_1(
 ) -> None:
     """The ability names are read once for the report, ahead of its pulls."""
     provisioned(tmp_path / "raw")
-    malform(tmp_path / "raw" / "ours" / CODE / "Abilities.json")
+    malformed = tmp_path / "raw" / "ours" / CODE / "Abilities.json"
+    malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
-    assert "masterData" in result.stderr
+    assert result.stderr.splitlines() == [named_ours(malformed, "masterData.abilities")]
 
 
-def test_load_all_names_ours_and_counts_theirs_when_a_report_s_own_answer_is_malformed(
+def test_load_all_names_the_file_on_either_side_when_a_report_s_own_answer_is_malformed(
     tmp_path: Path,
 ) -> None:
+    """The path holds the report's code: a night of ours left out is named by it."""
     two_nights_lab(tmp_path)
     reference_kill(tmp_path)
-    malform(tmp_path / "raw" / "ours" / SECOND / "Abilities.json")
-    malform(tmp_path / "raw" / "others" / "refkillA" / "Abilities.json")
+    ours = tmp_path / "raw" / "ours" / SECOND / "Abilities.json"
+    theirs = tmp_path / "raw" / "others" / "refkillA" / "Abilities.json"
+    malform(ours)
+    malform(theirs)
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 0, result.stderr
     assert "1 pull loaded into" in result.stdout
-    assert "masterData" in result.stderr
-    assert f"1 kill {THEIRS_LEFT_OUT}" in result.stderr
-    assert "refkillA" not in result.stdout + result.stderr
+    said = result.stderr.splitlines()
+    assert named_ours(ours, "masterData.abilities") in said
+    assert named_theirs(theirs, "masterData.abilities") in said
+    assert "of other guilds left out" not in result.stderr
+
+
+def test_load_all_names_once_a_malformed_file_every_pull_of_a_report_of_theirs_reads(
+    tmp_path: Path,
+) -> None:
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), "refkillA", fight_ids=(22, 30),
+        side="others", sleep=lambda _: None,
+    )
+    malformed = tmp_path / "raw" / "others" / "refkillA" / "Actors.json"
+    malform(malformed)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    said = result.stderr.splitlines()
+    assert said.count(named_theirs(malformed, "masterData.actors")) == 1
+    assert "of other guilds left out" not in result.stderr
+
+
+def null_in_the_fight_list(stored: Path, field: str) -> None:
+    """A stored fight list whose `field` came back null, the rest of the report sound."""
+    document = json.loads(stored.read_text(encoding="utf-8"))
+    document["responses"][0]["payload"]["reportData"]["report"][field] = None
+    stored.write_text(json.dumps(document), encoding="utf-8")
+
+
+NULL_IN_THE_FIGHT_LIST = [("fights", "fights"), ("masterData", "masterData.actors")]
+
+
+@pytest.mark.parametrize(("field", "missing"), NULL_IN_THE_FIGHT_LIST)
+def test_a_load_whose_fight_list_lost_its_fights_or_players_says_why_and_exits_1(
+    tmp_path: Path, field: str, missing: str
+) -> None:
+    provisioned(tmp_path / "raw")
+    malformed = tmp_path / "raw" / "ours" / CODE / "Fights.json"
+    null_in_the_fight_list(malformed, field)
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert result.stderr.splitlines() == [named_ours(malformed, missing)]
+
+
+@pytest.mark.parametrize(("field", "missing"), NULL_IN_THE_FIGHT_LIST)
+def test_load_all_names_each_fight_list_that_lost_its_fights_or_players_and_loads_the_rest(
+    tmp_path: Path, field: str, missing: str
+) -> None:
+    two_nights_lab(tmp_path)
+    reference_kill(tmp_path)
+    ours = tmp_path / "raw" / "ours" / SECOND / "Fights.json"
+    theirs = tmp_path / "raw" / "others" / "refkillA" / "Fights.json"
+    null_in_the_fight_list(ours, field)
+    null_in_the_fight_list(theirs, field)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 pull loaded into" in result.stdout
+    said = result.stderr.splitlines()
+    assert named_ours(ours, missing) in said
+    assert named_theirs(theirs, missing) in said

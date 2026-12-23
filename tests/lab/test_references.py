@@ -17,6 +17,7 @@ from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.comparable import OurPoint
 from wowperf.lab.level import read_choice
+from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
@@ -390,6 +391,31 @@ def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_
     assert (outcome.fetched, outcome.already) == (2, 0)
     assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
     assert "500" in outcome.refused[0].reason
+    assert loaded_codes(database) == ["refkillA", "refkillE"]
+
+
+def test_a_kill_with_a_malformed_answer_on_disk_is_refused_by_its_file_and_the_draw_goes_on(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    provision_report(
+        LabApi().client(), store, "refkillD", fight_ids=(22,), side="others",
+        sleep=lambda _: None,
+    )
+    malformed = tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json"
+    document = json.loads(malformed.read_text(encoding="utf-8"))
+    document["responses"][0]["payload"] = {"reportData": {"report": {"events": None}}}
+    malformed.write_text(json.dumps(document), encoding="utf-8")
+
+    outcome = draw(LabApi(), store, database, point, ours)
+
+    assert (outcome.fetched, outcome.already) == (2, 0)
+    [refused] = outcome.refused
+    assert (refused.report_code, refused.fight_id) == ("refkillD", 22)
+    assert str(malformed) in refused.reason
+    assert "Delete it, then run `wowperf lab references <encounter>`" in refused.reason
+    assert "lab provision" not in refused.reason
     assert loaded_codes(database) == ["refkillA", "refkillE"]
 
 
