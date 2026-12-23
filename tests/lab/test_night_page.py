@@ -5,6 +5,8 @@ import re
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
@@ -31,6 +33,7 @@ ENGLISH = re.compile(
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}
+DERIVED = '<span class="badge">dérivé</span>'
 
 
 def rich_rows() -> NightRows:
@@ -334,14 +337,51 @@ def test_the_consumables_have_one_row_per_player_over_the_deaths_the_log_speaks_
     assert rows_of(consumables) == [
         ["Emberkin", "3", "2", "1", "0", "1× potion de soins 1× pierre de soins"]
     ]
-    assert "Sur 3 des 6 morts comptées, le journal ne dit rien" in flat(html)
+    assert f"Sur 3 des 6 morts comptées {DERIVED}, le journal ne dit rien" in html
+    assert "Trop tôt dans un pull, il ne dit pas non plus si elle était revenue." in html
 
 
 def test_a_night_where_the_log_shows_no_consumable_says_so_and_draws_no_table() -> None:
     html = night_html(a_night())
 
     assert len(defensives(html)) == 2
-    assert "Sur les 5 morts comptées, le journal ne dit rien" in flat(html)
+    assert f"Sur les 5 morts comptées {DERIVED}, le journal ne dit rien" in html
+
+
+def test_a_single_death_the_log_says_nothing_of_is_worded_as_one() -> None:
+    base = a_night()
+    html = night_html(base.model_copy(update={"deaths": base.deaths[:1]}))
+
+    assert f"Sur la seule mort comptée {DERIVED}, le journal ne dit rien" in html
+
+
+def test_one_death_in_several_the_log_says_nothing_of_keeps_the_plural() -> None:
+    base = a_night()
+    first, second = base.deaths[:2]
+    drunk = tool(first.fight_id, first.order, "healthstone", "pressed", group="consumable")
+    html = night_html(base.model_copy(update={"deaths": (first, second), "tools": (drunk,)}))
+
+    assert f"Sur 1 des 2 morts comptées {DERIVED}, le journal ne dit rien" in html
+
+
+@pytest.mark.parametrize(
+    ("tip_id", "said"),
+    [
+        ("tip-h-used", "Tous ses défensifs visibles dans le journal avaient déjà servi"),
+        ("tip-h-judged", "assez loin du début du pull pour savoir si elle était revenue"),
+        ("tip-h-untouched", "au moins un de ses défensifs n'a pas été pressé de tout le pull"),
+        ("tip-h-which", "Les défensifs prêts et ceux pas touchés du pull"),
+    ],
+)
+def test_a_column_s_tooltip_says_what_its_rule_does(tip_id: str, said: str) -> None:
+    assert said in tip_text(page_html(), tip_id)
+
+
+def test_a_defensive_is_left_out_or_untouched_by_the_pulls_where_its_player_dies() -> None:
+    text = flat(page_html())
+
+    assert "Un défensif que le joueur n'utilise dans aucun des pulls où il meurt est omis" in text
+    assert "le joueur s'en sert dans un autre pull où il meurt" in text
 
 
 def flat(html: str) -> str:
