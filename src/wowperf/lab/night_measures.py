@@ -11,6 +11,7 @@ from wowperf.lab.base_measures import (
     PullFacts,
     base_measures,
 )
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
 from wowperf.lab.database import Connection, records
 from wowperf.lab.figures import Badge, percent_text
 from wowperf.lab.level import kills_near
@@ -23,10 +24,16 @@ from wowperf.lab.measures import (
     read_measure,
 )
 from wowperf.lab.nights import NightFacts, in_order, name_nights
+from wowperf.lab.sections import measures_of, read_mechanics
 
 COMPARED = 3
 """The nights a page sets side by side: its own and the two before it (design
 `2026-12-22-lab-any-boss-design.md` section 8)."""
+
+OURS_ON = (
+    "side = 'ours' AND encounter_id = ? AND difficulty = ? AND report_code IN (SELECT unnest(?))"
+)
+"""Our pulls at one boss and difficulty, on the nights named."""
 
 
 def nights_up_to(
@@ -84,8 +91,7 @@ def _best_wipe(
             con,
             "SELECT report_code, bool_or(kill) AS killed, "
             "min(boss_percentage) FILTER (WHERE NOT kill) AS best FROM fights "
-            "WHERE side = 'ours' AND encounter_id = ? AND difficulty = ? "
-            "AND report_code IN (SELECT unnest(?)) GROUP BY report_code",
+            f"WHERE {OURS_ON} GROUP BY report_code",
             [encounter_id, difficulty, list(nights)],
         )
     }
@@ -116,10 +122,12 @@ def read_night_measures(
     boss: str,
     difficulty: int,
     asked: Collection[str] = (),
+    rules: BossRules = NO_BOSS_RULES,
 ) -> NightMeasures:
-    """Every measure of our night `report_code` at the boss. `asked` names by their keys the
-    measures a note follows, which are read however little there is of them. The caller has
-    checked that the report holds a pull of ours there."""
+    """Every measure of our night `report_code` at the boss: those any boss has, then those of
+    each mechanic `rules` has it read. `asked` names by their keys the measures a note follows,
+    which are read however little there is of them. The caller has checked that the report
+    holds a pull of ours there."""
     every = nights_up_to(con, report_code, encounter_id, difficulty)
     codes = [night.report_code for night in every]
     nights = codes[-COMPARED:]
@@ -130,6 +138,14 @@ def read_night_measures(
         for night in nights
     ]
     best, is_record = _best_wipe(con, encounter_id, difficulty, codes)
+    measures = (
+        *base_measures(rows, pulls, asked),
+        *measures_of(
+            read_mechanics(
+                con, rules, encounter_id, difficulty, OURS_ON, [encounter_id, difficulty, nights]
+            )
+        ),
+    )
     return NightMeasures(
         encounter_id=encounter_id,
         boss=boss,
@@ -138,10 +154,7 @@ def read_night_measures(
         kills=len(kills),
         readings=(
             best,
-            *(
-                read_measure(measure, pulls, sorted(kills))
-                for measure in base_measures(rows, pulls, asked)
-            ),
+            *(read_measure(measure, pulls, sorted(kills)) for measure in measures),
         ),
         is_record=is_record,
     )

@@ -1,6 +1,7 @@
-# ABOUTME: A second mechanic plugged into the lab from the tests: loaded, judged, stored and drawn.
+# ABOUTME: A second mechanic plugged into the lab from the tests: loaded, judged, measured, drawn.
 # ABOUTME: Then the late one: a missing answer, another version's rows, and tables of another shape.
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -23,12 +24,15 @@ from tests.lab.test_night_page import ENGLISH, visible_text
 from wowperf.lab import mechanics
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_data import BOSSES_DIR
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import PULL_KEY, Column, Row
 from wowperf.lab.mechanics.base import Mechanic
-from wowperf.lab.night import write_night_page
+from wowperf.lab.night import OURS, write_night_page
+from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.provision import provision_report
 from wowperf.lab.pull import Event, PullStreams
 from wowperf.lab.raw_store import RawStore
+from wowperf.lab.sections import measures_of, read_mechanics
 from wowperf.lab.store import LoadSummary, connect, load_into
 
 ULATEK, FANGS = 3492, 3421
@@ -115,6 +119,21 @@ def across(tmp_path: Path) -> str:
     return written.path.read_text(encoding="utf-8")
 
 
+def measured(tmp_path: Path) -> dict[str, tuple[str | None, ...]]:
+    """Each mechanic's measures on the fixture's Ula'tek night, a figure per night compared."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        found = read_night_measures(con, CODE, ULATEK, "Ula'tek", 5, rules=load_boss_rules())
+    finally:
+        con.close()
+    names = tuple(f"{mechanic.name}." for mechanic in mechanics.MECHANICS)
+    return {
+        reading.key: reading.nights
+        for reading in found.readings
+        if reading.key.startswith(names)
+    }
+
+
 def part(html: str, anchor: str) -> str:
     return html.split(f'<section class="band alt" id="{anchor}">')[1].split("</section>")[0]
 
@@ -166,6 +185,29 @@ def test_each_mechanic_s_rows_name_its_own_tables_and_no_other(
     assert returned == [(name, declared[name]) for name, _ in returned]
 
 
+def test_each_mechanic_adds_its_measures_to_the_night_s_under_its_own_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    read_marks(monkeypatch, tmp_path)
+    load(tmp_path, provisioned(tmp_path / "raw", fight_ids=(22, 30), api=api()))
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        found = read_mechanics(
+            con, load_boss_rules(), ULATEK, 5, OURS, [CODE, ULATEK, 5]
+        )
+    finally:
+        con.close()
+
+    keys = {facts.mechanic: [m.key for m in measures_of([facts])] for facts in found}
+
+    assert set(keys) == {"eggs", "marks"}
+    for name, own in keys.items():
+        assert own and all(re.fullmatch(rf"{name}(\.[a-z0-9_]+)+", key) for key in own)
+    assert list(measured(tmp_path)) == [*keys["eggs"], *keys["marks"]]
+    # The marks of pull 30 alone: pull 22 is at the other boss.
+    assert measured(tmp_path)["marks.taken"] == (f"{100 * len(DEBUFFS)},0",)
+
+
 def test_each_page_draws_both_mechanics_in_the_list_s_order_and_keeps_its_rules(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -210,6 +252,8 @@ def test_a_pull_provisioned_before_a_mechanic_says_it_was_not_read_and_keeps_the
     assert "Comptées pull par pull" not in html and "Une marque" not in html
     assert "Cette section est incomplète" not in part(html, "oeufs")
     assert '<figure class="smp"' in part(html, "oeufs")
+    # Nor is it measured: no marks read is not no marks taken.
+    assert measured(tmp_path) and "marks.taken" not in measured(tmp_path)
 
 
 def test_a_pull_read_by_another_version_is_said_to_be_until_it_is_loaded_again(

@@ -8,6 +8,7 @@ from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_rules import BossRules
 from wowperf.lab.database import Connection, records
+from wowperf.lab.measures import Measure
 
 
 class MechanicFacts(Frozen):
@@ -68,6 +69,17 @@ def read_mechanics(
         )
         found.append(MechanicFacts(mechanic=mechanic.name, facts=facts, **counted))
     return tuple(found)
+
+
+def measures_of(facts: Sequence[MechanicFacts]) -> tuple[Measure, ...]:
+    """What the mechanics add to the measures every boss has. One that read none of the pulls
+    adds nothing: a measure of what was not read would read as none lost."""
+    return tuple(
+        measure
+        for found in facts
+        if found.facts is not None
+        for measure in mechanics.named(found.mechanic).measures(found.facts)
+    )
 
 
 def section(facts: MechanicFacts, view: Any) -> MechanicSection:
