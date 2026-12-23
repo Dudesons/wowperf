@@ -387,6 +387,7 @@ def build_night_transport(
                             "friendlySpecs": [],
                         }
                     ],
+                    "masterData": {"actors": []},
                 }
             }
         }

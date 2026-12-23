@@ -18,7 +18,14 @@ from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
-from wowperf.adapters.wcl.queries import ACTORS_QUERY, ENEMY_DEBUFFS_QUERY, FIGHTS_QUERY
+from wowperf.adapters.wcl.queries import (
+    ABILITIES_QUERY,
+    ACTORS_QUERY,
+    DEATHS_QUERY,
+    ENEMY_DEBUFFS_QUERY,
+    FIGHTS_QUERY,
+    PLAYER_DETAILS_QUERY,
+)
 from wowperf.adapters.wcl.repository import WclRunRepository
 from wowperf.domain.ports import RunRepository
 
@@ -104,12 +111,33 @@ def operation_name(body: dict[str, Any]) -> str:
     return query.split("query ")[1].split("(")[0].split("{")[0].strip()
 
 
+def malformed_once(
+    answer: Callable[[httpx.Request], httpx.Response], operation: str, report: dict[str, Any]
+) -> Callable[[httpx.Request], httpx.Response]:
+    """The same API, but the first answer to one operation carries `report` instead of its own.
+
+    The query failed on the API's side: HTTP 200, no error, and a null where a list belongs.
+    """
+    pending = [report]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        healthy = answer(request)
+        if request.url.path == "/oauth/token" or not pending:
+            return healthy
+        if operation_name(json.loads(request.content)) != operation:
+            return healthy
+        return httpx.Response(200, json={"data": {"reportData": {"report": pending.pop()}}})
+
+    return handler
+
+
 def recording_repository(
     calls: list[str],
     tmp_path: Path | None = None,
     deaths: list[dict[str, Any]] | None = None,
     affixes_payloads: list[dict[str, Any]] | None = None,
     abilities_rows: list[dict[str, Any]] | None = None,
+    malformed: tuple[str, dict[str, Any]] | None = None,
 ) -> WclRunRepository:
     """Build one repository whose mock transport records every GraphQL operation name.
 
@@ -122,7 +150,8 @@ def recording_repository(
     the one well-formed affix table with a cycle of answers, for a test that
     needs the affix fetch itself to keep failing. `abilities_rows` replaces the
     empty ability dictionary, for the tests that need a real row with a `gameID`,
-    `name` and `icon`.
+    `name` and `icon`. `malformed` names an operation and the report block its first
+    answer carries, as `malformed_once` serves it.
 
     Each of the six event streams gets its own small, distinguishable payload —
     a real field swap in `repository.py` (e.g. assigning `interrupts` the
@@ -289,7 +318,7 @@ def recording_repository(
         return httpx.Response(200, json={"data": event_payloads[name]})
 
     cache_dir = tmp_path if tmp_path is not None else Path(tempfile.mkdtemp())
-    return a_repository(handler, cache_dir)
+    return a_repository(malformed_once(handler, *malformed) if malformed else handler, cache_dir)
 
 
 def test_the_repository_builds_a_run_from_the_api(tmp_path: Path) -> None:
@@ -755,6 +784,111 @@ def test_a_null_report_cached_by_an_older_build_reports_the_problem(tmp_path: Pa
         repository.get("abc123", None)
 
 
+NO_FIGHTS = {**FIGHTS_PAYLOAD["reportData"]["report"], "fights": None}
+NO_PLAYERS = {**FIGHTS_PAYLOAD["reportData"]["report"], "masterData": None}
+
+MALFORMED_ANSWERS = pytest.mark.parametrize(
+    ("operation", "report", "missing"),
+    [
+        ("Casts", {"events": None}, "events.data"),
+        ("Healing", {"events": {"data": None, "nextPageTimestamp": None}}, "events.data"),
+        ("Fights", NO_FIGHTS, "fights"),
+        ("Fights", NO_PLAYERS, "masterData.actors"),
+        ("Abilities", {"masterData": None}, "masterData.abilities"),
+        ("Actors", {"masterData": {"actors": None}}, "masterData.actors"),
+    ],
+    ids=["no events page", "a page without events", "fights", "players", "abilities", "actors"],
+)
+
+
+@MALFORMED_ANSWERS
+def test_a_run_that_met_a_malformed_answer_is_healed_by_the_next_one(
+    tmp_path: Path, operation: str, report: dict[str, Any], missing: str
+) -> None:
+    """Cached, the answer would fail every later run: for a day, or for good."""
+    calls: list[str] = []
+    repository = recording_repository(calls, tmp_path, malformed=(operation, report))
+
+    with pytest.raises(WclError) as refused:
+        repository.load("abc123", None)
+    said = str(refused.value)
+    assert operation in said and "abc123" in said and f"`{missing}`" in said
+    assert "the next run asks for it again" in said
+
+    healed = repository.load("abc123", None)
+
+    assert healed == recording_repository([]).load("abc123", None)
+    assert calls.count(operation) == 2
+
+
+def test_only_the_malformed_answer_is_asked_for_again(tmp_path: Path) -> None:
+    calls: list[str] = []
+    repository = recording_repository(calls, tmp_path, malformed=("Healing", {"events": None}))
+    with pytest.raises(WclError):
+        repository.load("abc123", None)
+    calls.clear()
+
+    repository.load("abc123", None)
+
+    assert calls == ["Healing"]
+
+
+@pytest.mark.parametrize(
+    ("query", "scope", "stored"),
+    [
+        (
+            DEATHS_QUERY,
+            {"fightId": 36, "startTime": 0.0, "endTime": 1920000.0},
+            {"reportData": {"report": {"events": None}}},
+        ),
+        (FIGHTS_QUERY, {}, {"reportData": {"report": NO_FIGHTS}}),
+        (ABILITIES_QUERY, {}, {"reportData": {"report": {"masterData": None}}}),
+        (PLAYER_DETAILS_QUERY, {"fightId": 36}, {"reportData": {"report": None}}),
+        (PLAYER_DETAILS_QUERY, {"fightId": 36}, None),
+    ],
+    ids=["an events page", "fights", "abilities", "a null report", "nothing at all"],
+)
+def test_a_malformed_answer_already_cached_is_asked_for_again_and_replaced(
+    tmp_path: Path, query: str, scope: dict[str, Any], stored: dict[str, Any] | None
+) -> None:
+    """A cache filled by a build that kept such answers heals by itself: the entry's name is
+    a hash, so a reader told to delete it could not tell which report it holds."""
+    entry = tmp_path / f"{cache_key(query, {'code': 'abc123', **scope})}.json"
+    recording_repository([], tmp_path).load("abc123", None)
+    sound = entry.read_bytes()
+    entry.write_text(json.dumps(stored), encoding="utf-8")
+    calls: list[str] = []
+
+    healed = recording_repository(calls, tmp_path).load("abc123", None)
+
+    assert healed == recording_repository([]).load("abc123", None)
+    assert calls == [operation_name({"query": query})]
+    assert entry.read_bytes() == sound
+
+
+def test_a_report_answered_without_its_fights_is_not_read_as_a_night_without_a_boss(
+    tmp_path: Path,
+) -> None:
+    """No fight and no answer look alike once read, and only one of them is a fact."""
+    repository = recording_raid_repository([], tmp_path, malformed=("Fights", NO_FIGHTS))
+
+    with pytest.raises(WclError, match="`fights`"):
+        repository.load_night("raid123", None)
+
+    assert repository.load_night("raid123", None).bosses
+
+
+def test_a_stream_without_an_event_is_cached_like_any_other(tmp_path: Path) -> None:
+    """Empty is an answer: the raid fixture's fight has no resurrection."""
+    calls: list[str] = []
+    repository = recording_raid_repository(calls, tmp_path)
+
+    repository.load_encounter("raid123", 22)
+    repository.load_encounter("raid123", 22)
+
+    assert calls.count("Resurrects") == 1
+
+
 def test_load_fetches_talents_and_get_does_not() -> None:
     calls: list[str] = []
     subject = recording_repository(calls)
@@ -845,8 +979,8 @@ def test_a_null_data_block_raises_a_wcl_error_naming_the_code(tmp_path: Path) ->
     """A GraphQL response can carry a null `data` block itself, not only a null
     nested report: the aura table query hits this for a fight the API cannot
     resolve. `WclClient.execute` now raises `WclError` for a null `data` block
-    itself, before this repository's `_require_report` guard is ever reached —
-    so a null `data` block never reaches `_fetch` as a bare `None` to subscript."""
+    itself, before this repository's `require_report` guard is ever reached —
+    so a null `data` block never reaches `cached_query` as a bare `None` to subscript."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "oauth" in str(request.url):
@@ -1139,7 +1273,11 @@ def raid_payload(name: str, variables: dict[str, Any]) -> dict[str, Any]:
     return copy.deepcopy(answer)
 
 
-def recording_raid_repository(calls: list[str], tmp_path: Path | None = None) -> WclRunRepository:
+def recording_raid_repository(
+    calls: list[str],
+    tmp_path: Path | None = None,
+    malformed: tuple[str, dict[str, Any]] | None = None,
+) -> WclRunRepository:
     """One repository whose mock transport answers a raid report, recording every
     GraphQL operation name -- the boss-fight counterpart of `recording_repository`.
 
@@ -1157,7 +1295,7 @@ def recording_raid_repository(calls: list[str], tmp_path: Path | None = None) ->
         return httpx.Response(200, json={"data": raid_payload(name, body["variables"])})
 
     cache_dir = tmp_path if tmp_path is not None else Path(tempfile.mkdtemp())
-    return a_repository(handler, cache_dir)
+    return a_repository(malformed_once(handler, *malformed) if malformed else handler, cache_dir)
 
 
 def test_loading_a_raid_fight_fetches_the_same_streams_a_run_does() -> None:

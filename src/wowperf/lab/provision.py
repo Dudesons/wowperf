@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
+from wowperf.adapters.wcl.answers import require_lists
 from wowperf.adapters.wcl.client import (
     CYCLE_SECONDS,
     RESET_MARGIN_SECONDS,
@@ -13,7 +14,6 @@ from wowperf.adapters.wcl.client import (
     RateLimitExceeded,
     WclClient,
 )
-from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
@@ -30,7 +30,6 @@ from wowperf.adapters.wcl.queries import (
     HEALING_QUERY,
     INTERRUPTS_QUERY,
     RESURRECTS_QUERY,
-    operation_name,
 )
 from wowperf.adapters.wcl.repository import (
     assemble_encounter,
@@ -39,7 +38,6 @@ from wowperf.adapters.wcl.repository import (
     read_report,
     require_report,
 )
-from wowperf.lab.answers import missing_list
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.pull import Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
@@ -49,7 +47,6 @@ from wowperf.lab.raw_store import (
     RecordingSource,
     ReplaySource,
     Side,
-    canonical,
 )
 
 DEFAULT_RESERVE = 0.2
@@ -80,12 +77,7 @@ def _fetching(client: WclClient) -> Execute:
     def fetch(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         payload = client.execute(query, variables)
         require_report(payload, variables)
-        missing = missing_list(query, payload)
-        if missing is not None:
-            raise WclError(
-                f"Warcraft Logs answered {operation_name(query)} {canonical(variables)} without "
-                f"its `{missing}`; the answer was not stored, so the next run asks for it again"
-            )
+        require_lists(query, variables, payload)
         return payload
 
     return fetch

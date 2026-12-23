@@ -2,11 +2,10 @@
 # ABOUTME: A reference is dropped with its reason recorded; nothing here is fatal to the sample.
 
 from collections.abc import Sequence
-from typing import Any
 
 import httpx
 
-from wowperf.adapters.cache.disk import DiskCache, cache_key
+from wowperf.adapters.cache.disk import DiskCache
 from wowperf.adapters.wcl.client import RateLimitExceeded, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import (
@@ -24,6 +23,7 @@ from wowperf.adapters.wcl.queries import (
     NPC_ACTORS_QUERY,
     REFERENCE_FIGHT_QUERY,
 )
+from wowperf.adapters.wcl.repository import cached_query
 from wowperf.domain.comparison.mechanics import ReferenceKillRow
 from wowperf.domain.comparison.pace import (
     BOSS_IN_NO_REFERENCE,
@@ -50,19 +50,6 @@ BOSS_NOT_AMONG_ENEMIES = "the boss is not among this fight's enemies"
 BOSS_APPEARS_TWICE = "the boss appears as more than one actor"
 NO_BOSS_SERIES = "the damage graph held no series for the boss"
 GRIDS_DIFFER_REASON = "the bosses' damage graphs came back on different time grids"
-
-
-def _fetch(
-    client: WclClient, cache: DiskCache, query: str, variables: dict[str, Any]
-) -> tuple[dict[str, Any], bool]:
-    """Run one query through one cache, as every other repository in this adapter does.
-
-    A plain helper rather than a lambda inlined at each call site: a lambda
-    written inside a `for` loop closes over the loop variable by name, not by
-    value, so it would see whichever `variables` the loop last assigned
-    rather than the one it was built for.
-    """
-    return cache.get_or_fetch(cache_key(query, variables), lambda: client.execute(query, variables))
 
 
 def _record(
@@ -107,7 +94,7 @@ def _boss_graphs(
     players: dict[int, list[BossDamage]] = {}
     all_hit = True
     for target_id in target_ids:
-        payload, hit = _fetch(
+        payload, hit = cached_query(
             client, cache, BOSS_DAMAGE_GRAPH_QUERY,
             {"code": code, "fightId": fight_id, "startTime": float(start_ms),
              "endTime": float(end_ms), "targetId": target_id},
@@ -169,7 +156,7 @@ def load_pace_sample(
     reset are spent, so it is every later request's failure, not one
     reference's.
     """
-    actors_payload, _ = _fetch(
+    actors_payload, _ = cached_query(
         client, own_cache, NPC_ACTORS_QUERY, {"code": encounter.report_code}
     )
     bosses = find_bosses(
@@ -214,7 +201,7 @@ def load_pace_sample(
             break
         try:
             fight_variables = {"code": row.report_code, "fightId": row.fight_id}
-            fight_payload, fight_hit = _fetch(
+            fight_payload, fight_hit = cached_query(
                 client, reference_cache, REFERENCE_FIGHT_QUERY, fight_variables
             )
             fight = build_reference_fight(fight_payload)
@@ -254,7 +241,7 @@ def load_pace_sample(
             deaths: dict[int, float] = {}
             if row.deaths > 0:
                 events = fetch_all_events(
-                    lambda one_query, variables: _fetch(
+                    lambda one_query, variables: cached_query(
                         client, reference_cache, one_query, variables
                     )[0],
                     DEATHS_QUERY,
