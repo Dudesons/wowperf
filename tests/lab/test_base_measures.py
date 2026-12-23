@@ -150,6 +150,47 @@ def test_a_phase_half_the_pulls_get_past_is_no_longer_timed(
     assert "phase.2.reached" in found
 
 
+def in_p2(night: str, reached: int, past: int) -> tuple[list[PullFacts], list[PhaseFacts]]:
+    """A night of `reached` pulls that all reached the second phase, `past` of them leaving it."""
+    return (
+        [pull(n, night) for n in range(1, reached + 1)],
+        [
+            *(phase(n, k, 100, night) for n in range(1, reached + 1) for k in (1, 2)),
+            *(phase(n, 3, 100, night) for n in range(1, past + 1)),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("nights", "is_timed"),
+    [
+        # Both nights compared get past it: an older one that never did keeps nothing.
+        (((25, 0), (18, 14), (15, 12)), False),
+        # The older night alone got past it, on more pulls than the two others hold.
+        (((20, 20), (4, 0), (4, 0)), True),
+        # No pull of the nights compared reached it, so none of them got past it.
+        (((4, 4), (0, 0), (0, 0)), True),
+    ],
+    ids=["compared pass", "older passes", "compared never there"],
+)
+def test_getting_past_a_phase_is_counted_over_the_two_nights_compared(
+    nights: tuple[tuple[int, int], ...], is_timed: bool
+) -> None:
+    pulls: list[PullFacts] = []
+    phases: list[PhaseFacts] = []
+    for night, (reached, past) in zip((OLDER, BEFORE, NOW), nights, strict=True):
+        found = in_p2(night, reached, past) if reached else ([pull(1, night)], [
+            phase(1, 1, 100, night)
+        ])
+        pulls += found[0]
+        phases += found[1]
+
+    measures = measured(BaseRows(pulls=tuple(pulls), phases=tuple(phases)))
+
+    assert ("phase.2.time" in measures) is is_timed
+    assert "phase.2.reached" in measures
+
+
 def test_a_kill_of_ours_got_past_its_last_phase() -> None:
     found = measured(
         BaseRows(
@@ -270,6 +311,21 @@ def test_a_boss_with_no_phase_counts_an_ability_s_deaths_over_the_whole_pull() -
     assert found["death.900"].parts == {(NOW, 1): Part(5, 200_000), (NOW, 2): Part(0, 40_000)}
     assert found["death.900"].label == "Morts par Bolt 900, pour 10 min de pull"
     assert not any(key.startswith("phase.") for key in found)
+
+
+def test_a_death_at_the_instant_a_phase_no_pull_lived_in_opens_is_in_no_measure() -> None:
+    """`phase_deaths` puts it in the new phase, and `phase_time` has no time there."""
+    rows = BaseRows(
+        pulls=(pull(1), pull(2)),
+        phases=(phase(1, 1, 90_000), phase(2, 1, 90_000)),
+        deaths=tuple(
+            death(n, order, phase_id=2, at_ms=90_000) for n in (1, 2) for order in (1, 2, 3, 4)
+        ),
+    )
+
+    assert [key for key in measured(rows) if key.startswith("death.")] == [
+        "death.first", "death.own_ready",
+    ]
 
 
 def test_an_ability_killing_in_an_intermission_says_so() -> None:

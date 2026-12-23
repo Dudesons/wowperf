@@ -3025,6 +3025,9 @@ def lab_night(
     nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    # A note refused is quoted on stderr, in its own French.
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
 
     try:
         code, _ = parse_report_url(report)

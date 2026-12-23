@@ -1,7 +1,8 @@
 # ABOUTME: The night page's opening: what the note says, what it asked for, and what moves.
 # ABOUTME: Pure: it sets the measures, the earlier nights and the two notes in the page's order.
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
@@ -21,6 +22,9 @@ from wowperf.lab.notes import Note, NoteStatus, Piece, pieces
 
 VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
 """The order the measures are grouped in, those with no verdict last."""
+
+PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
+"""The key of the time held in a phase, as `lab/base_measures.py` writes it."""
 
 
 class Earlier(Frozen):
@@ -46,11 +50,14 @@ class Point(Frozen):
 class Followed(Frozen):
     """A point of the night before's validated note. `reading` is None where the point named
     no measure, or one that is not among the night's readings; `is_measured` tells the two
-    apart. A reading that is there may still have no figure tonight."""
+    apart. Of the second, `is_passed` marks a time held in a phase whose pulls are still
+    counted: at least half of those that reach it now get past it, which ends the measure.
+    A reading that is there may still have no figure tonight."""
 
     title: str
     is_measured: bool
     reading: Reading | None
+    is_passed: bool = False
 
 
 class Group(Frozen):
@@ -85,6 +92,15 @@ class Opening(Frozen):
     chance_percent: int = CHANCE_PERCENT
     ability_deaths: int = ABILITY_DEATHS
     ability_rows: int = ABILITY_ROWS
+
+
+def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
+    """Whether `measure` is a phase's time that is gone while the pulls that reach the phase
+    are still counted."""
+    if measure is None or measure in readings:
+        return False
+    found = PHASE_TIME.fullmatch(measure)
+    return found is not None and f"phase.{found[1]}.reached" in readings
 
 
 def _middle(figure: Spread | None) -> str:
@@ -128,6 +144,7 @@ def build_opening(
             title=point.title,
             is_measured=point.measure is not None,
             reading=None if point.measure is None else readings.get(point.measure),
+            is_passed=_is_passed(point.measure, readings),
         )
         for point in previous.work
     )

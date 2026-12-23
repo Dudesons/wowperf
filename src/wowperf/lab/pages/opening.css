@@ -3,7 +3,7 @@
 .fg:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #ouverture{padding-top:0}
 #ouverture .wrap>*+h2{margin-top:36px}
-.work{list-style:none;counter-reset:point;margin:0;padding:0}
+.work{list-style:none;counter-reset:point;margin:12px 0 0;padding:0}
 .work li{position:relative;counter-increment:point;margin:0 0 12px;padding-left:64px}
 .work li::before{content:counter(point);position:absolute;left:20px;top:10px;font-size:28px;font-weight:800;line-height:1.2}
 .work p{margin:0 0 6px}

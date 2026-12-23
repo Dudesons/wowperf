@@ -2,8 +2,11 @@
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -346,6 +349,28 @@ def test_night_refuses_a_note_that_states_a_figure_of_its_own(tmp_path: Path) ->
     assert result.exit_code == 1
     assert f"{path}, line 3: " in plain(result.stderr).replace("\n", "")
     assert not (tmp_path / "o" / f"{CODE}-3421.html").exists()
+
+
+def test_night_writes_its_refusal_in_utf_8_where_the_console_would_not(tmp_path: Path) -> None:
+    """A refusal quotes the note's French. Run as its own process, so that the stream read is
+    the command's own, under an encoding that is not UTF-8."""
+    loaded_lab(tmp_path)
+    path = write_note(tmp_path, "draft", "La suite.")
+    with path.open("a", encoding="utf-8") as note:
+        note.write('[[work]]\ntitle = "La première mort"\nwhy = "-"\nmeasure = "death.9"\n')
+
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from wowperf.cli import app; app()",
+            "lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o"),
+        ],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "« La première mort »".encode() in result.stderr
 
 
 def test_night_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:

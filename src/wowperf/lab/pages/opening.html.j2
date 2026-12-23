@@ -38,7 +38,7 @@
 </ol>
 {% endif %}
 {% if opening.unread %}
-<p class="note"><b>Des pulls manquent à ces mesures.</b>{% for entry in opening.unread %} {{ entry.title }}, {{ kit.night_label(entry.night) }} : {{ entry.pulls }} {% if entry.pulls > 1 %}pulls non lus{% else %}pull non lu{% endif %} par cette version du lab, <code>wowperf lab load {{ entry.night.report_code }}</code>.{% endfor %} Ces pulls ne sont dans aucune des mesures de la mécanique. La commande les lit depuis le disque, sans dépenser de point ; si elle en laisse sans cette lecture, elle nomme la commande qui va chercher ce qui manque.</p>
+<p class="note"><b>Des pulls manquent à ces mesures.</b>{% for entry in opening.unread %} {{ entry.title }}, {{ kit.night_label(entry.night) }} : {{ entry.pulls }} {% if entry.pulls > 1 %}pulls non lus{% else %}pull non lu{% endif %} par cette version du lab (à relire : <code>wowperf lab load {{ entry.night.report_code }}</code>).{% endfor %} Aucun pull non lu ne compte dans les mesures de sa mécanique. <code>lab load</code> lit depuis le disque, sans dépenser de point ; s'il en laisse sans cette lecture, il nomme la commande qui va chercher ce qui manque.</p>
 {% endif %}
 {% if opening.followed %}
 <h2>Ce qu'on travaillait</h2>
@@ -51,7 +51,7 @@
 {% if point.reading %}
 <tr data-tip="{{ tip_id(point.reading.key) }}"><td data-l="Point">{{ point.title }}</td><td data-l="Mesure">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }}</td><td class="num" data-l="{{ before.label }}">{{ point.reading.before or "—" }}</td><td class="num" data-l="{{ own.label }}">{{ point.reading.now or "—" }}</td><td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(point.reading.verdict) }}</td></tr>
 {% else %}
-<tr><td data-l="Point">{{ point.title }}</td><td colspan="4" data-l="Mesure">{% if point.is_measured %}Ces deux soirées ne donnent pas cette mesure.{% else %}Aucune mesure ne suivait ce point.{% endif %}</td></tr>
+<tr><td data-l="Point">{{ point.title }}</td><td colspan="4" data-l="Mesure">{% if point.is_passed %}Au moins la moitié des pulls arrivés dans cette phase en sortent : le temps tenu ne la mesure plus.{% elif point.is_measured %}Ces deux soirées ne donnent pas cette mesure.{% else %}Aucune mesure ne suivait ce point.{% endif %}</td></tr>
 {% endif %}
 {% endfor %}
 </tbody>
@@ -87,7 +87,7 @@
 {% set before = opening.nights|length > 1 %}
 <li><b>Mesures.</b> Chacune est lue pull par pull jusqu'à la perte, puis mise en commun : une médiane pour un moment ou une durée, un taux pour le reste. Une capacité est comptée dans une phase quand elle y a tué au moins {{ opening.ability_deaths }} fois sur {{ "les deux soirées comparées" if before else "la soirée" }} ; les {{ opening.ability_rows }} plus fréquentes sont gardées, avec celles à égalité avec la dernière. Une capacité qu'un point validé suit est gardée, si peu qu'elle ait tué. Le temps tenu dans une phase n'est plus mesuré dès que la moitié des pulls qui y arrivent en sortent : il ne dirait plus que la durée de la phase.{% if opening.kills %} Les kills proches sont ceux que la page du boss choisit, au plus près du niveau d'objet de cette soirée, mis en commun de la même façon ; un tiret là où un kill n'a rien à dire.{% endif %}</li>
 {% if before %}
-<li><b>Verdict.</b> Pour chaque mesure, les pulls des deux soirées qui en ont une valeur sont redistribués au hasard entre elles, {{ opening.deals }} fois, chaque soirée en gardant autant. Un écart qui ne sort que dans {{ opening.chance_percent }} % de ces tirages au plus n'est pas mis sur le compte de la chance : la mesure va mieux, ou moins bien. Sinon elle est « pas net ». La règle suppose que les pulls d'une soirée se valent, du premier au dernier, et à ce seuil environ une mesure sur dix peut sortir par chance seule. Pas de verdict quand une des deux soirées n'a pas de valeur. Le meilleur wipe n'en a pas : c'est un record, battu ou non.</li>
+<li><b>Verdict.</b> Pour chaque mesure, les pulls des deux soirées qui en ont une valeur sont redistribués au hasard entre elles, {{ opening.deals }} fois, chaque soirée en gardant autant. Un écart qui ne sort que dans {{ opening.chance_percent }} % de ces tirages au plus n'est pas mis sur le compte de la chance : la mesure va mieux, ou moins bien. Sinon elle est « pas net ». La règle suppose que les pulls d'une soirée se valent, du premier au dernier, et à ce seuil environ une mesure sur dix peut sortir par chance seule. Pas de verdict quand une des deux soirées n'a pas de valeur. Le meilleur wipe n'en a pas : c'est un record, battu ou non.{% if opening.followed %} Un point est souvent choisi parce que son chiffre était mauvais, et un mauvais chiffre s'améliore souvent tout seul : dans « Ce qu'on travaillait », « mieux » sort par chance plus d'une fois sur dix.{% endif %}</li>
 {% endif %}
 {% endmacro %}
 {% macro tips(opening) %}

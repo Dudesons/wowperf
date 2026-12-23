@@ -115,12 +115,15 @@ def _pull_measures(rows: BaseRows) -> list[Measure]:
     ]
 
 
-def _phase_measures(rows: BaseRows, ours: Collection[PullKey]) -> list[Measure]:
+def _phase_measures(
+    rows: BaseRows, ours: Collection[PullKey], compared: Collection[PullKey]
+) -> list[Measure]:
     """Each phase past the first that a pull of ours reached: how many did, and how long we
     lived in it.
 
-    The time is measured while fewer than half of our pulls that reached the phase got past
-    it. Beyond that its median is the phase's own length, and a longer one is no better."""
+    The time is no longer measured once half of the pulls of the nights compared that reached
+    the phase got past it: its median is then the phase's own length, and a longer one is no
+    better."""
     names = phase_names(rows.phases)
     spent = {(_key(phase), phase.phase_id): phase.spent_ms for phase in rows.phases}
     pulls = [pull for pull in rows.pulls if _key(pull) in ours]
@@ -134,6 +137,7 @@ def _phase_measures(rows: BaseRows, ours: Collection[PullKey]) -> list[Measure]:
         if not reached[phase_id]:
             continue
         past = killed.union(*(reached[later] for later in names if later > phase_id))
+        judged = reached[phase_id] & set(compared)
         name = names[phase_id]
         measures.append(
             Measure(
@@ -144,7 +148,7 @@ def _phase_measures(rows: BaseRows, ours: Collection[PullKey]) -> list[Measure]:
                 },
             )
         )
-        if 2 * len(reached[phase_id] & past) < len(reached[phase_id]):
+        if not judged or 2 * len(judged & past) < len(judged):
             measures.append(
                 Measure(
                     key=f"phase.{phase_id}.time", label=f"Temps tenu en {name}",
@@ -188,7 +192,12 @@ def _death_measures(
     """What killed, per ten minutes of the phase it killed in, or of pull on a boss that names
     no phase."""
     names = phase_names(rows.phases)
-    deaths = [death for death in rows.deaths if (death.phase_id is None) == (not names)]
+    # A death at the very instant a phase opens is in that phase, where its pull spent no
+    # time: a phase that no pull lived in has no name and nothing to count over.
+    deaths = [
+        death for death in rows.deaths
+        if (death.phase_id in names if names else death.phase_id is None)
+    ]
     lived: dict[int | None, dict[PullKey, int]] = {}
     if names:
         for phase in rows.phases:
@@ -228,6 +237,6 @@ def base_measures(
     compared = {pull for night in nights[-2:] for pull in night}
     return (
         *_pull_measures(rows),
-        *_phase_measures(rows, ours),
+        *_phase_measures(rows, ours, compared),
         *_death_measures(rows, compared, asked),
     )

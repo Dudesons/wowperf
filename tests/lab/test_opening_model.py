@@ -109,10 +109,35 @@ def test_last_night_s_points_carry_what_their_measure_has_become() -> None:
 
     assert [(point.title, point.is_measured, point.reading) for point in opening.followed] == [
         ("Les vagues", True, WAVES),
-        # Its measure is gone: most pulls now get past the phase.
+        # Its measure is not one of the night's readings.
         ("La phase", True, None),
         ("Le placement", False, None),
     ]
+
+
+@pytest.mark.parametrize(
+    ("measure", "is_passed"),
+    [
+        # The phase is still reached and its time no longer measured: the pulls get past it.
+        ("phase.2.time", True),
+        # No pull reached the third, the second's time is there, and the last is no phase's.
+        ("phase.3.time", False),
+        ("phase.4.time", False),
+        ("death.2.7", False),
+    ],
+)
+def test_a_followed_time_the_raid_now_passes_is_told_from_a_missing_one(
+    measure: str, is_passed: bool
+) -> None:
+    night = measures(
+        BEST, reading("phase.2.reached", "20,0 %", "80,0 %"),
+        reading("phase.4.reached", "0,0 %", "20,0 %"), reading("phase.4.time", None, "0:10"),
+    )
+    before = note(WorkPoint(title="La phase", why="-", measure=measure))
+
+    [point] = build_opening(night, EARLIER, None, before).followed
+
+    assert point.is_passed is is_passed
 
 
 def test_the_best_wipe_has_a_tooltip_only_where_a_note_names_it() -> None:

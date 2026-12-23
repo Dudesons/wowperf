@@ -148,6 +148,21 @@ def test_last_night_s_points_show_then_now_and_the_verdict() -> None:
     ]
 
 
+def test_a_followed_time_the_raid_now_passes_is_not_said_to_be_missing() -> None:
+    night = measures(
+        reading("pull.best", "30,0 %", "20,0 %"),
+        reading("phase.2.reached", "20,0 %", "80,0 %", label="Pulls arrivés en P2"),
+    )
+    before = note(WorkPoint(title="La phase", why="-", measure="phase.2.time"))
+
+    html = night_html(a_night(), build_opening(night, EARLIER[:1], None, before))
+
+    assert rows_of(html, "suivi")[1:] == [
+        "La phase Au moins la moitié des pulls arrivés dans cette phase en sortent : le temps "
+        "tenu ne la mesure plus."
+    ]
+
+
 def test_the_measures_are_listed_under_their_verdict_with_the_nights_and_the_kills() -> None:
     header, *rows = rows_of(drawn(), "mesures")
 
@@ -241,6 +256,24 @@ def test_the_method_states_the_rules_with_the_figures_the_code_applies() -> None
     assert "environ une mesure sur dix peut sortir par chance seule" in text
 
 
+def test_the_method_warns_of_luck_only_where_a_point_was_followed() -> None:
+    sentence = (
+        "Un point est souvent choisi parce que son chiffre était mauvais, et un mauvais chiffre "
+        "s'améliore souvent tout seul : dans « Ce qu'on travaillait », « mieux » sort par chance "
+        "plus d'une fois sur dix."
+    )
+
+    followed = visible_text(drawn()).replace("&#39;", "'")
+    alone = visible_text(drawn(before=None)).replace("&#39;", "'")
+
+    assert f"c'est un record, battu ou non. {sentence}" in re.sub(r"\s+", " ", followed)
+    assert sentence not in alone
+
+
+def test_the_first_point_to_work_on_stands_off_its_heading() -> None:
+    assert ".work{list-style:none;counter-reset:point;margin:12px 0 0;padding:0}" in drawn()
+
+
 def test_pulls_left_unread_are_said_above_both_tables_with_their_command() -> None:
     html = drawn(night=PARTLY_READ)
     between = html[html.index("</ol>", html.index('<ol class="work">')):
@@ -253,8 +286,13 @@ def test_pulls_left_unread_are_said_above_both_tables_with_their_command() -> No
     assert f"Œufs, {latest.label} : 3 pulls non lus" in text
     assert f"<code>wowperf lab load {previous.report_code}</code>" in found
     assert f"<code>wowperf lab load {latest.report_code}</code>" in found
-    assert "aucune des mesures de la mécanique" in text
-    assert "sans dépenser de point" in text
+    assert (
+        f"Œufs, {previous.label} : 1 pull non lu par cette version du lab (à relire : "
+        f"wowperf lab load {previous.report_code} )."
+    ) in text
+    assert "Aucun pull non lu ne compte dans les mesures de sa mécanique." in text
+    assert "lab load lit depuis le disque, sans dépenser de point ;" in text
+    assert "il nomme la commande qui va chercher ce qui manque." in text
 
 
 def test_pulls_left_unread_are_said_where_no_point_was_followed() -> None:

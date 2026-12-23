@@ -203,8 +203,8 @@ The base's measures, on any boss:
 - Abilities: those that killed at least 5 times over the two nights compared, the 6 most frequent.
   The choice reads the two nights together, so it does not favour a gap between them. One tied with
   the sixth is kept too, and so is one the previous night's note follows, however little it killed.
-- Once half our pulls get past a phase, the median time in it is the phase's own length, and a longer
-  one is no better: `phase.N.time` stops there.
+- Once half our pulls get past a phase, over the two nights compared, the median time in it is the
+  phase's own length, and a longer one is no better: `phase.N.time` stops there.
 - A boss that names no phase has one `death.<ability>` measure per 10 minutes of pull.
 - The eggs add five: lost in series 1, lost in series 2, and lost to contact, to a wave and to
   venom per 100 eggs judged.
