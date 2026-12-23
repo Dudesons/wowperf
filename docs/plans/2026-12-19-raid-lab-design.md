@@ -639,6 +639,11 @@ night has exercised it. Each one delivers something usable.
 > night (part B). From part A on, a pull that lacks only a mechanic's answer is loaded without that
 > mechanic, where §7.4 leaves the whole pull out.
 
+> **Amended 2026-12-23.** The placement views common to every boss start with
+> `docs/plans/2026-12-23-lab-contacts-design.md`: how often each ability that kills hits us, beside the
+> kills at the same moments of the fight, and a map only where the places differ. Zones and the
+> distance between players (§6.5) are left for later.
+
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and
 may swap places with slice 4. The follow loop comes after the next-day use, which already covers how

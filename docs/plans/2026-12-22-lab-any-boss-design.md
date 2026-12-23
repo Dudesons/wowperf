@@ -435,7 +435,14 @@ This is what §12 says part B is done by.
 | « nouveau record » | no | yes | no |
 | Note | none | a draft, then validated | none |
 
-What no page of the owner's shows today:
+> **Amended 2026-12-23.** A fourth night of ours, 30 Mythic Ula'tek pulls of 21 December, was loaded
+> the same day, and its page shows the first two states of the table below: « Ce qu'on travaillait »,
+> its three points judged, two `pas net` and one `moins bien`, and two nights before the page's own.
+> Of its 17 measures judged, 5 are `moins bien`, 12 `pas net` and none `mieux`. The 17 December note
+> it follows was validated after that night was played, so the page says how the measures moved, not
+> whether working on the points paid.
+
+What no page of the owner's showed on 2026-12-23, before that night:
 
 | State | Why | Exercised |
 | --- | --- | --- |
