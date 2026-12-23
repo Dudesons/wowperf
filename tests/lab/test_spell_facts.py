@@ -119,6 +119,8 @@ def test_one_hit_in_ten_is_said_from_ten_direct_hits(
         con, "damage_taken",
         *(hit(1, seq, 10_000 + seq, 100_000 * seq, source_id=BOSS) for seq in range(1, hits + 1)),
         *(hit(1, seq, 10_000 + seq, 990_000, tick=True, source_id=BOSS) for seq in (20, 21)),
+        # A direct hit with no life in the log has no share, so it is not one of the ten.
+        hit(1, 22, 10_022, 990_000, max_hit_points=None, source_id=BOSS),
     )
 
     [bolt] = read_spells(con, OURS, [CODE])

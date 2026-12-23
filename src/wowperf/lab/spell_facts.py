@@ -21,7 +21,7 @@ class SpellFacts(Frozen):
     """An ability that killed before a loss. `casters` are the monsters that dealt it, none
     where the room did. `share` and `high_share` are what one direct hit takes of a life, in
     percent, the median and the ninth decile, None where no hit that took something carries
-    its victim's life."""
+    its victim's life; `high_share` is also None below `HIGH_SHARE_HITS` direct hits."""
 
     ability_id: int
     icon: str | None

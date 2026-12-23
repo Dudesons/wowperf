@@ -267,6 +267,18 @@ def test_both_pages_say_how_a_death_comes_in_the_same_words() -> None:
     assert how_a_death_comes(page_html()) == night_said
 
 
+def test_the_method_states_the_fall_on_a_boss_that_reads_falls_and_on_no_other() -> None:
+    falls = render_boss_page(build_boss_page(rich_rows().model_copy(update={"reads_falls": True})))
+
+    assert (
+        "<li><b>Chute.</b> Une mort qui ne nomme aucun coup fatal est une chute, et non une mort "
+        "indéterminée, quand la dernière position du joueur, dans les secondes qui la précèdent, "
+        "est au bord du terrain. Le journal ne nomme pas la chute : c'est une règle écrite, qui "
+        "peut se tromper.</li>"
+    ) in falls
+    assert "<b>Chute.</b>" not in page_html()
+
+
 def test_every_mark_can_be_reached_from_the_keyboard() -> None:
     html = page_html()
     marks = re.findall(r'<span class="(?:nd|mp|sg) [^"]*"[^>]*>', html)
