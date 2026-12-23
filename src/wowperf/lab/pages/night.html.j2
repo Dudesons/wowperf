@@ -124,7 +124,7 @@
 {% if not drinks.deaths %}
 <p class="note">Aucune mort comptée.</p>
 {% elif drinks.unsaid %}
-<p class="note">{% if drinks.rows %}Sur {{ drinks.unsaid }} des {{ drinks.deaths }} morts comptées{% elif drinks.deaths == 1 %}Sur la seule mort comptée{% else %}Sur les {{ drinks.deaths }} morts comptées{% endif %} {{ kit.badge("derived") }}, le journal ne dit rien : il ne montre une potion ou une pierre de soins que quand elle est bue, et un joueur qui n'en a pas bu du pull n'en avait peut-être pas. Trop tôt dans un pull, il ne dit pas non plus si elle était revenue.</p>
+<p class="note">{% if drinks.rows %}Sur {{ drinks.unsaid }} des {{ drinks.deaths }} morts comptées{% elif drinks.deaths == 1 %}Sur la seule mort comptée{% else %}Sur les {{ drinks.deaths }} morts comptées{% endif %} {{ kit.badge("derived") }}, le journal ne dit rien : il ne montre une potion ou une pierre de soins que quand elle est bue, et un joueur qui n'en a pas bu du pull n'en avait peut-être pas. Trop tôt dans un pull, le journal ne dit pas non plus si elle était revenue.</p>
 {% endif %}
 </div>
 </section>
@@ -165,7 +165,7 @@
 {% call kit.tip("tip-h-untouched") %}Aucun n'était prêt pour sûr, mais au moins un de ses défensifs n'a pas été pressé de tout le pull, alors qu'il s'en sert dans un autre pull où il meurt. Il était sans doute disponible, sauf talent changé entre les deux.{% endcall %}
 {% call kit.tip("tip-h-which") %}Les défensifs prêts et ceux pas touchés du pull, et à combien de ces morts. En pointillés : pas touché du pull.{% endcall %}
 {% call kit.tip("tip-h-active") %}Un défensif était pressé et encore actif au coup fatal : ça n'a pas suffi.{% endcall %}
-{% call kit.tip("tip-h-used") %}Tous ses défensifs visibles dans le journal avaient déjà servi : ils rechargeaient encore, ou s'étaient terminés avant le coup.{% endcall %}
+{% call kit.tip("tip-h-used") %}Tous les défensifs qu'il utilise dans les pulls où il meurt avaient déjà servi : ils rechargeaient encore, ou s'étaient terminés avant le coup.{% endcall %}
 {% call kit.tip("tip-h-unknown") %}Le journal ne montre aucun de ses défensifs, ou ne permet pas de juger l'un d'eux.{% endcall %}
 {% call kit.tip("tip-h-held") %}Pressé avant la mort, et encore actif au coup fatal.{% endcall %}
 {% call kit.tip("tip-h-faded") %}Pressé dans les {{ page.run_up_seconds }} secondes qui précèdent la mort, mais terminé au coup fatal.{% endcall %}

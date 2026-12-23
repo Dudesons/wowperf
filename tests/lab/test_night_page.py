@@ -338,7 +338,7 @@ def test_the_consumables_have_one_row_per_player_over_the_deaths_the_log_speaks_
         ["Emberkin", "3", "2", "1", "0", "1× potion de soins 1× pierre de soins"]
     ]
     assert f"Sur 3 des 6 morts comptées {DERIVED}, le journal ne dit rien" in html
-    assert "Trop tôt dans un pull, il ne dit pas non plus si elle était revenue." in html
+    assert "Trop tôt dans un pull, le journal ne dit pas non plus si elle était revenue." in html
 
 
 def test_a_night_where_the_log_shows_no_consumable_says_so_and_draws_no_table() -> None:
@@ -367,7 +367,10 @@ def test_one_death_in_several_the_log_says_nothing_of_keeps_the_plural() -> None
 @pytest.mark.parametrize(
     ("tip_id", "said"),
     [
-        ("tip-h-used", "Tous ses défensifs visibles dans le journal avaient déjà servi"),
+        (
+            "tip-h-used",
+            "Tous les défensifs qu'il utilise dans les pulls où il meurt avaient déjà servi",
+        ),
         ("tip-h-judged", "assez loin du début du pull pour savoir si elle était revenue"),
         ("tip-h-untouched", "au moins un de ses défensifs n'a pas été pressé de tout le pull"),
         ("tip-h-which", "Les défensifs prêts et ceux pas touchés du pull"),
