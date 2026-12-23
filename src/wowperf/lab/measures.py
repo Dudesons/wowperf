@@ -1,0 +1,212 @@
+# ABOUTME: What a measure of our pulls is: how its parts pool, how it reads, and its verdict.
+# ABOUTME: Pure: every measure of the lab, a mechanic's included, is judged by this one rule.
+
+import math
+import random
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
+from functools import lru_cache
+from statistics import median
+from typing import NamedTuple
+
+from wowperf.domain.base import Frozen
+from wowperf.lab.figures import Badge, clock, percent_text
+
+PullKey = tuple[str, int]
+"""A pull, by its report's code and its fight id."""
+
+DEALS = 2_000
+"""How many times the two nights' pulls are dealt to them at random (design
+`2026-12-22-lab-any-boss-design.md` section 7)."""
+
+CHANCE_PERCENT = 10
+"""A gap is luck when more than this share of the deals make one as large."""
+
+SEED = 20_261_222
+"""The deals' seed, fixed so that the same database gives the same page."""
+
+
+class Unit(StrEnum):
+    """What a measure's figure is, which says how its parts pool.
+
+    CLOCK is a moment or a length in ms, one per pull, pooled as a median. The three others
+    are an amount and what it is out of, pooled as a rate: a PERCENT, a count PER_HUNDRED, or
+    a count PER_TEN_MINUTES of so many ms.
+    """
+
+    CLOCK = "clock"
+    PERCENT = "percent"
+    PER_HUNDRED = "per_hundred"
+    PER_TEN_MINUTES = "per_ten_minutes"
+
+
+SCALE = {Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_TEN_MINUTES: 600_000}
+"""What a rate is multiplied by to be read in its unit."""
+
+
+class Better(StrEnum):
+    HIGHER = "higher"
+    LOWER = "lower"
+
+
+class Part(NamedTuple):
+    """What one pull gives a measure: an amount, and what it is out of where it is a rate."""
+
+    amount: float
+    out_of: float = 1
+
+
+class Measure(Frozen):
+    """One figure read on every pull that has it (design section 6).
+
+    `key` names it in the measures file and in a note, and `label` on the page, in French.
+    `parts` holds one part per pull; a pull it says nothing of has none. `against_kills` says
+    the kills of other guilds are measured too.
+    """
+
+    key: str
+    label: str
+    unit: Unit
+    better: Better
+    badge: Badge
+    parts: Mapping[PullKey, Part]
+    against_kills: bool = False
+
+
+def pooled(unit: Unit, parts: Sequence[Part]) -> float | None:
+    """The figure `parts` make together, or None where they say nothing."""
+    if unit is Unit.CLOCK:
+        return median(part.amount for part in parts) if parts else None
+    out_of = sum(part.out_of for part in parts)
+    return SCALE[unit] * sum(part.amount for part in parts) / out_of if out_of else None
+
+
+def value_text(unit: Unit, value: float) -> str:
+    """A figure as the page and a note state it: "2:41", "16,8 %", or "4,8" for a count whose
+    label says what it is out of."""
+    if unit is Unit.CLOCK:
+        return clock(value)
+    return f"{percent_text(value)} %" if unit is Unit.PERCENT else percent_text(value)
+
+
+class Verdict(StrEnum):
+    """How a night compares with the one before it. UNCLEAR is a gap that luck could make,
+    which does not say that nothing changed."""
+
+    BETTER = "better"
+    WORSE = "worse"
+    UNCLEAR = "unclear"
+
+
+class Judgement(NamedTuple):
+    """A verdict, and the percentage of the deals that made a gap as large, rounded up so that
+    the figure shown is on the same side of `CHANCE_PERCENT` as the verdict."""
+
+    verdict: Verdict
+    chance: int
+
+
+@lru_cache(maxsize=8)
+def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]:
+    """`DEALS` ways to deal `before + now` pulls, by index, to a night of `before` pulls and
+    one of `now`. Every measure of a page is judged on the same deals."""
+    source = random.Random(SEED)
+    pulls = range(before + now)
+    dealt = []
+    for _ in range(DEALS):
+        order = source.sample(pulls, len(pulls))
+        dealt.append((tuple(order[:before]), tuple(order[before:])))
+    return tuple(dealt)
+
+
+def _part_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part | None]:
+    return [measure.parts.get(pull) for pull in pulls]
+
+
+def judge(
+    measure: Measure, before: Sequence[PullKey], now: Sequence[PullKey]
+) -> Judgement | None:
+    """The measure tonight against the night before (design section 7).
+
+    The pulls of both nights are dealt to them at random, those the measure says nothing of
+    included. The gap between the nights stands where at most `CHANCE_PERCENT` of the deals
+    make one as large. None where a night has no figure, or where fewer than half the deals
+    give both one.
+    """
+
+    def gap(first: Sequence[Part | None], second: Sequence[Part | None]) -> float | None:
+        earlier = pooled(measure.unit, [part for part in first if part is not None])
+        later = pooled(measure.unit, [part for part in second if part is not None])
+        return None if earlier is None or later is None else later - earlier
+
+    earlier, later = _part_of(measure, before), _part_of(measure, now)
+    real = gap(earlier, later)
+    if real is None:
+        return None
+    parts = [*earlier, *later]
+    made = [
+        found
+        for first, second in deals(len(before), len(now))
+        if (found := gap([parts[i] for i in first], [parts[i] for i in second])) is not None
+    ]
+    if 2 * len(made) < DEALS:
+        return None
+    as_large = sum(
+        1 for found in made
+        if abs(found) > abs(real) or math.isclose(abs(found), abs(real), abs_tol=1e-9)
+    )
+    chance = math.ceil(100 * as_large / len(made))
+    if chance > CHANCE_PERCENT:
+        return Judgement(Verdict.UNCLEAR, chance)
+    improved = real > 0 if measure.better is Better.HIGHER else real < 0
+    return Judgement(Verdict.BETTER if improved else Verdict.WORSE, chance)
+
+
+class Reading(Frozen):
+    """One measure over the nights compared, every figure written out.
+
+    `nights` holds one figure per night, the night the page is for last, None where that night
+    has none. `chance` is the percentage of the deals that made as large a gap as the two last
+    nights'.
+    """
+
+    key: str
+    label: str
+    better: Better
+    badge: Badge
+    nights: tuple[str | None, ...]
+    kills: str | None = None
+    verdict: Verdict | None = None
+    chance: int | None = None
+
+    @property
+    def now(self) -> str | None:
+        return self.nights[-1]
+
+    @property
+    def before(self) -> str | None:
+        return self.nights[-2] if len(self.nights) > 1 else None
+
+
+def read_measure(
+    measure: Measure, nights: Sequence[Sequence[PullKey]], kills: Sequence[PullKey] = ()
+) -> Reading:
+    """The measure over the pulls of each night, the latest last, and over the kills it reads."""
+
+    def figure(pulls: Sequence[PullKey]) -> str | None:
+        value = pooled(
+            measure.unit, [part for part in _part_of(measure, pulls) if part is not None]
+        )
+        return None if value is None else value_text(measure.unit, value)
+
+    judgement = judge(measure, nights[-2], nights[-1]) if len(nights) > 1 else None
+    return Reading(
+        key=measure.key,
+        label=measure.label,
+        better=measure.better,
+        badge=measure.badge,
+        nights=tuple(figure(pulls) for pulls in nights),
+        kills=figure(kills) if measure.against_kills else None,
+        verdict=None if judgement is None else judgement.verdict,
+        chance=None if judgement is None else judgement.chance,
+    )
