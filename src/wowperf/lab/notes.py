@@ -58,9 +58,6 @@ PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)(?::(before|kills))?\}")
 PHASE_NAME = re.compile(r"\bP[1-9]\b")
 """A phase as the raid calls it: the one digit a note may write."""
 
-FIELD_START = re.compile(r"\s*(\[\[work\]\]|[a-z_]+ =)")
-"""The start of the next field or the next point, where the lines of a field end."""
-
 FIELDS = {"status", "headline", "summary", "work"}
 POINT_FIELDS = {"title", "why", "measure"}
 
@@ -123,13 +120,14 @@ def _refusals(path: Path, text: str, note: Note) -> Iterator[str]:
     A point's title comes back on the next night's page, where a figure of its own night
     would pass for that one's, and the headline is the page's title: neither names one."""
     lines = text.splitlines()
-    titles = [("headline", 1, note.headline, True)]
-    titles += [("title", number, point.title, True) for number, point in enumerate(note.work, 1)]
-    prose = [("summary", 1, note.summary, False)]
-    prose += [("why", number, point.why, False) for number, point in enumerate(note.work, 1)]
-    for key, number, value, is_title in titles + prose:
+    points = list(enumerate(note.work, start=1))
+    fields = [("headline", 1, 1, note.headline, True)]
+    fields += [("title", len(points), number, point.title, True) for number, point in points]
+    fields += [("summary", 1, 1, note.summary, False)]
+    fields += [("why", len(points), number, point.why, False) for number, point in points]
+    for key, total, number, value, is_title in fields:
         for rank, line, why in _line_refusals(value, is_title):
-            place = _place(lines, key, number, value, rank)
+            place = _place(lines, key, total, number, value, rank)
             where = str(path) if place is None else f"{path}, line {place}"
             yield f"{where}: {why}: {line.strip()}"
 
@@ -153,19 +151,29 @@ def _line_refusals(value: str, is_title: bool) -> Iterator[tuple[int, str, str]]
         yield rank, line, why
 
 
-def _place(lines: list[str], key: str, number: int, value: str, rank: int) -> int | None:
-    """The line of the file, counting from 1, where line `rank` of the field's value is
-    written. The field's assignment line where that line is not written as it is, and None
-    where the field is not assigned on a line of its own."""
-    starts = [index for index, line in enumerate(lines) if line.lstrip().startswith(f"{key} =")]
-    if len(starts) < number:
+def _place(
+    lines: list[str], key: str, total: int, number: int, value: str, rank: int
+) -> int | None:
+    """The line of the file, counting from 1, where line `rank` of a field's value is written.
+
+    The field's assignments are the lines that assign it, whatever the spaces around its equals
+    sign. Where there are not `total` of them, no assignment can be told apart, and None is
+    returned: the file alone is named. A single-line value is written on its assignment line.
+    A value in triple quotes is looked for between its opening quotes and the line that closes
+    them, and a line not written as it is there names the assignment line."""
+    assigned = [index for index, line in enumerate(lines) if re.match(rf"\s*{key}\s*=", line)]
+    if len(assigned) != total:
         return None
-    start = starts[number - 1]
-    end = next(
-        (index for index in range(start + 1, len(lines)) if FIELD_START.match(lines[index])),
-        len(lines),
-    )
-    found = _written_places(lines, value.splitlines(), start, end)[rank]
+    start = assigned[number - 1]
+    opening = lines[start].split("=", 1)[1].lstrip()
+    quote = opening[:3]
+    if quote not in ('"""', "'''"):
+        return start + 1
+    if quote in opening[3:]:
+        close = start
+    else:
+        close = next((i for i in range(start + 1, len(lines)) if quote in lines[i]), len(lines) - 1)
+    found = _written_places(lines, value.splitlines(), start, close + 1)[rank]
     return (start if found is None else found) + 1
 
 

@@ -336,3 +336,80 @@ def test_a_figure_the_night_lacks_is_refused_when_prose_is_cut() -> None:
 
     with pytest.raises(NoteError, match=missing):
         pieces("On perd {eggs.lost.2:kills}.", READINGS)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        ('title = "Les vagues en P1"', 'title="Les 3 vagues"', 6),
+        (
+            'why = "Elles tuent {death.1.900} fois, contre {death.1.900:kills}."',
+            'why   = "Le raid 3 fois."',
+            7,
+        ),
+        (
+            'why = "Elles tuent {death.1.900} fois, contre {death.1.900:kills}."',
+            '"why" = "Le raid 3 fois."',
+            None,
+        ),
+        ('headline = "La deuxième série tient en P1"', 'headline  = "On perd 3"', 2),
+    ],
+)
+def test_a_refusal_names_its_line_however_its_field_is_spelled(
+    tmp_path: Path, old: str, new: str, line: int | None
+) -> None:
+    path = written(tmp_path, WHOLE.replace(old, new))
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    where = f"{path}: " if line is None else f"{path}, line {line}: "
+    assert where in str(refusal.value)
+
+
+def test_every_title_in_single_quotes_names_its_own_line(tmp_path: Path) -> None:
+    text = WHOLE.replace('title = "Les vagues en P1"', "title='Les 3 vagues'").replace(
+        'title = "Le placement en P2"', "title='Le 4 fois'"
+    )
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(written(tmp_path, text))
+
+    assert re.findall(r"line (\d+)", str(refusal.value)) == ["6", "11"]
+
+
+def test_a_summary_with_an_escape_names_its_line_not_a_comment_after_it(tmp_path: Path) -> None:
+    text = '# avant: Le "mur" 3\n' + WHOLE.replace(
+        'summary = "On perd {eggs.lost.2} de la série, contre {eggs.lost.2:before}."',
+        'summary = "Le \\"mur\\" 3"',
+    )
+    path = written(tmp_path, text)
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert f"{path}, line 4: " in str(refusal.value)
+
+
+def test_a_headline_with_an_escape_names_its_line_not_a_comment_after_it(tmp_path: Path) -> None:
+    text = 'status = "draft"\nsummary = "Le \\"mur\\" 3"\nheadline="x"\n# Le "mur" 3\n'
+    path = written(tmp_path, text)
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert f"{path}, line 2: " in str(refusal.value)
+
+
+def test_a_long_summary_with_an_escaped_line_names_no_comment_that_repeats_it(
+    tmp_path: Path,
+) -> None:
+    text = WHOLE.replace(
+        'summary = "On perd {eggs.lost.2} de la série, contre {eggs.lost.2:before}."',
+        'summary = """\nOn a \\"mur\\" 3.\nPuis 4 pulls."""\n# On a "mur" 3.',
+    )
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(written(tmp_path, text))
+
+    assert re.findall(r"line (\d+)", str(refusal.value)) == ["3", "5"]
