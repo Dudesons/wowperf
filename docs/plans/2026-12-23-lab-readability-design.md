@@ -1,0 +1,298 @@
+# The raid lab's readability: pages that need no manual
+
+**Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
+approved. This document waits for their review. No plan yet.
+
+**Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
+
+**Amends:** its §8.2, which gains the hovers of §6 below, and
+`docs/plans/2026-12-22-lab-any-boss-design.md` §4, whose boss file gains a table (§6.3).
+
+**Comes before:** `docs/plans/2026-12-23-lab-contacts-design.md`, which is then built with these
+tables, tooltips and column names.
+
+## 1. The question
+
+The owner reads these pages the day after a raid, and shares them. Their feedback:
+- a tooltip on spells and on mobs' names, to understand the report better;
+- tables that are easier to read: centred values, clearer lines between rows;
+- deaths that say whether they were a one-shot, took less than a second, and so on;
+- a defensives table whose column names are clear, and that does not scroll sideways.
+
+No figure, verdict or measure that a page gives today changes. The pages say the same things in a
+form that needs no explanation.
+
+## 2. Decisions taken with the owner, 2026-12-23
+
+- « Burst » is cut in two by how long the death took. The kinds stored in the database stay as they
+  are, and so does `domain/analysis/death_kinds.py`, which the core reads too.
+- The defensives table has one row per player, and counts each death once.
+- A spell's explanation is a sentence in the boss's file. Claude drafts it from public guides and the
+  owner corrects it. A spell with no sentence keeps the rest of its tooltip.
+- Spells and mobs keep the log's English names, which are the ones the raid's own logs show.
+- On the boss page, the two kinds of table with four columns a night show the latest four nights.
+- Whether `death.own_ready` should count a defensive the player never touched in the pull is a
+  separate decision (§5.3). This pass leaves the measure alone.
+
+## 3. Tables
+
+**Why they scroll.** A column's badge sits beside its name, on a line that cannot wrap. Measured at
+1,440 px, on the pages of 21 December: the defensives table is 24 px too wide, and 12 tables of the
+boss page, « Les joueurs » and the 11 of « Les adds », are 682 or 683 px too wide. With the badge
+under the name, in small text, none is: those 12 need 682 to 777 px of the 1,202 available.
+
+**Every table of both pages, the eggs' included:**
+- the badge goes under the column's name, and the name may wrap;
+- figures are centred, and text is left-aligned;
+- a thicker line under the header, a visible line between rows, and every other row shaded;
+- a zero is dimmed, so that what happened stands out. It is still written;
+- a column whose name does not say everything has a tooltip (§6).
+
+**Four nights.** « Les joueurs » and « Les adds » give four columns to each night. Three nights need
+777 px, so four need about 1,010 and five about 1,240, which no longer fits. Both show the latest
+four nights and say how many they leave out. A player or a wave seen in none of the four has no row.
+Every other table and chart of the page keeps every night.
+
+**Names that change:**
+
+| Page | Today | Becomes |
+| --- | --- | --- |
+| Night | Prêt | Prêt, pas utilisé |
+| Night | Tenu | Encore actif |
+| Night | Estompé | Terminé avant le coup |
+| Night | Jamais vu | Pas touché du pull |
+| Night | Pressé, Non jugé | On ne sait pas |
+| Night, eggs | Hors quart | Pris hors du quart habituel |
+| Boss | 1res morts | Fois mort en premier |
+| Boss | Défensif prêt | Défensif prêt, pas utilisé |
+| Boss, adds | Par pull | Arrivés par pull |
+| Boss, adds | Arrivée | Moment d'arrivée |
+| Boss, adds | Vie des tués | Temps pour les tuer |
+
+**On a phone**, the tables that turn into cards still do, with the new names. The boss page's wide
+tables still scroll there.
+
+## 4. How a death happened
+
+### 4.1 The classes
+
+« Burst » covers 99 of the 120 counted deaths of 21 December. A label that nearly every death carries
+teaches nothing. What tells them apart is **how long the death took**: the time over which the last
+70 % of a life went, health damage and absorbs, overkill left out. That is the share and the damage
+the burst rule already reads (`WINDOW_SHARE`), so the two agree.
+
+| Stored kind | The page says | When |
+| --- | --- | --- |
+| scripted | Mécanique mortelle | the blow's overkill alone exceeds a whole life |
+| one_shot | One-shot | the blow alone was at least 80 % of a life |
+| burst | En moins d'1 s | under 1.0 s |
+| burst | En 1 à 3 s | from 1.0 s |
+| attrition | En plus de 3 s | |
+| fall | Chute | on a boss whose file reads falls |
+| unjudged | Indéterminé | |
+
+The time is rounded to a tenth of a second first, as the page writes it, and the line is drawn on
+that figure. So « 1,0 s » is never filed under « moins d'1 s ».
+
+**What the data says of that line**, over the 474 bursts of the database, ours and the kills':
+- 247 are under it and 227 above.
+- Damage that lands once a second gathers deaths at one second: 7 between 0.95 and 1 s, 32 between 1
+  and 1.05 s. A line at exactly 1,000 ms would cut that group in two. Rounding puts it at 950 ms,
+  and no burst lies between 930 and 970 ms.
+- The kinds and the times agree on every one: each of the 474 bursts took 3 s or less, and each of
+  the 40 attritions more.
+
+How often each class occurs before the loss:
+
+| Night | Mécanique mortelle | One-shot | < 1 s | 1 à 3 s | > 3 s | Chute | Indéterminé |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 December | 0 | 8 | 36 | 49 | 7 | 0 | 0 |
+| 17 December | 0 | 9 | 43 | 44 | 12 | 0 | 0 |
+| 21 December | 2 | 8 | 51 | 48 | 8 | 0 | 3 |
+| Coiled Altar, 7 December | 9 | 20 | 9 | 18 | 4 | 3 | 7 |
+
+### 4.2 On the page
+
+- **« Ce qui tue avant la perte »** draws one bar per ability, cut by class, with each segment's
+  count written in it. The line of text under each bar goes.
+- **« Les pulls »** says how the first death happened: « One-shot, 140 % d'une vie », or « 4 coups en
+  0,3 s ». The hits are those that took the last 70 % of the life. Hits less than 0.05 s before the
+  death read « au même instant ».
+- **A mark's tooltip** on the timeline says the same.
+- **The boss page** cuts « Les morts comptées par type » and its abilities' tooltips by the same
+  classes, for our nights and for the kills alike.
+
+### 4.3 Colours
+
+Six hues, in both themes, checked with the palette validator: lightness, chroma, separation for
+colour-blind and normal vision. Some are pale against the light background, so a count is always
+written beside or inside its colour. « Indéterminé » is grey.
+
+| Class | Light | Dark |
+| --- | --- | --- |
+| Mécanique mortelle | `#6a4ce2` | `#9887ef` |
+| One-shot | `#f47230` | `#e76624` |
+| En moins d'1 s | `#257de0` | `#4f97e8` |
+| En 1 à 3 s | `#84b9f3` | `#1c63c0` |
+| En plus de 3 s | `#00b894` | `#00a888` |
+| Chute | `#f2a600` | `#d28e05` |
+
+## 5. Defensives at each death
+
+### 5.1 The table
+
+Today it has 41 rows on 21 December, one per player and defensive, mostly zeros, and its fullest
+column is « Jamais vu ». It becomes one row per player who died before a loss. Each death is counted
+once, in the first column that fits from the left:
+
+| Column | A death is here when |
+| --- | --- |
+| Morts | it is counted, before the loss |
+| Défensif prêt, pas utilisé | at least one defensive was ready |
+| Défensif pas touché du pull | at least one was never used in that pull, and the player used it in another pull they died in that night |
+| Défensif actif | one was still active at the killing blow |
+| Tous déjà utilisés | each one was used, and over or recharging |
+| On ne sait pas | none of the above can be said |
+
+A column « Lesquels » names the defensives of the first two columns, with how many of those deaths
+each one concerns; those not touched are outlined with dashes.
+
+Rows go from the most deaths with a defensive ready to the fewest, as today. Every column but
+« Morts » is `déduit`: « prêt » supposes base cooldowns, and a death reaches a column only once those
+on its left are ruled out.
+
+**The detail per defensive stays**, folded under the table, with the names of §3. « On ne sait pas »
+there adds « Pressé » and « Non jugé »: in both, the log does not say whether it covered the blow.
+
+### 5.2 What it gives
+
+| Night | Deaths | Prêt | Pas touché | Actif | Déjà utilisés | On ne sait pas |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16 December | 100 | 22 | 55 | 3 | 17 | 3 |
+| 17 December | 108 | 26 | 40 | 3 | 21 | 18 |
+| 21 December | 120 | 38 | 54 | 4 | 20 | 4 |
+| Coiled Altar, 7 December | 70 | 24 | 19 | 2 | 12 | 13 |
+
+### 5.3 What « pas touché du pull » does not prove
+
+A talent not taken looks exactly like a button never pressed. That is why a defensive never used at
+any of the player's deaths of the night is left out, as today. One they used in another pull was
+probably available, but talents can change between pulls. The column's tooltip says so.
+
+`death.own_ready` counts the deaths of the column « Prêt » alone, 31.7 % on 21 December, and keeps
+doing so. Adding the second column would change a verdict's meaning and needs a decision of its own.
+
+### 5.4 Consumables
+
+One row per player here too, but **only over the deaths where the log says something**: 8, 19, 10 and
+12 of the four nights' 100, 108, 120 and 70. A potion or a healthstone reaches the log only when it is
+drunk. A player who drank none in the pull may have had none, and the core settled that silence is no
+missed chance (`consumable_state` in `domain/analysis/recap.py`). So there is no « pas touché »
+column.
+
+The columns are « Morts jugées », « Prêt, pas bu », « Bu juste avant », « En recharge » and
+« Lesquels », and a sentence says on how many deaths nothing can be said.
+
+## 6. Tooltips
+
+### 6.1 Where
+
+What has a tooltip is underlined with dots, and answers the pointer and the keyboard, as today's do.
+The script does not change: it already opens the innermost element that carries one.
+
+| On | It says |
+| --- | --- |
+| A spell | its icon and name; its sentence; who casts it; what one direct hit takes of a life, the median and the ninth decile; whether it also hurts over time; the deaths it caused, by class |
+| A mob | its sentence; how many came, in how many pulls; when the first wave arrives; how many were killed; its ability that killed most |
+| A class of death | its rule, in one sentence |
+| A column's name | what it counts, when its name does not say everything |
+
+Everything is read up to the loss. The night page reads its night, the boss page our nights together.
+
+A row of « Ce qui bouge » keeps its own tooltip, which gains the sentence of the ability it measures.
+
+### 6.2 When something is missing
+
+- **No sentence**: the other lines stand. A boss with no file has tooltips on its first night.
+- **No share of a life**: the line is left out. Only the rows that carry the victim's own health can
+  give it: 34 of the 39 abilities that killed us before a loss have some.
+- **Several casters**: « plusieurs monstres ». One ability in 39 is in this case, melee.
+- **No icon**: the name alone.
+
+### 6.3 The sentence
+
+Neither the API nor Wowhead's French pages give one. Those name the spell in French and explain
+nothing, so the page links to no outside site. The sentence lives in the boss's file, in a table that
+the lab itself reads, as it reads `[wipe_call]`:
+
+```toml
+[glossary]
+verified = "2026-12-23"     # the day the owner last reviewed the sentences
+
+[glossary.spells]
+1292403 = "Vagues de poison qui traversent la salle. Elles laissent un poison qui se cumule, et font éclore les œufs qu'elles touchent."
+```
+
+`[glossary.npcs]` does the same by game id. The rules, each refused with the file and the entry named:
+- the key is a whole number, and the sentence is not empty;
+- **no digit**, except in P1, P2 and on, as in a note: a figure comes from tested code;
+- `verified` is a date, and nothing else is in the table.
+
+Each sentence is written in our own words, and reviewed by the owner in the pull request that adds it.
+The page's method says when they were last reviewed, since a patch can change a spell.
+
+**The first set:** the abilities that killed at least 5 times over our nights, 12 on Ula'tek and 4 on
+Coiled Altar, and each add type, 12 and 3. Melee is the same on every boss, so its sentence is the
+page's own.
+
+## 7. Where the code goes
+
+| Piece | Holds |
+| --- | --- |
+| `lab/views.py` | a view `death_speed`: for each death, the time and the hits of §4.1 |
+| `lab/death_classes.py` | the classes, from a stored kind and a time. Pure. |
+| `lab/death_tools.py` | the column of §5.1 and §5.4 a death falls in. Pure. |
+| `lab/glossary.py` | reads and refuses `[glossary]` |
+| `lab/spell_facts.py` | what §6.1 says of a spell and of a mob, for a set of pulls |
+| `lab/pages/kit.html.j2`, `theme.css` | a column's header, a spell, a mob, a class: one macro each, used by both pages and by the mechanics' |
+
+**No table changes.** Views are made again each time the database is opened, so there is no schema
+version, no `lab load` and no point to spend. Over the whole database, the times of §4.1 take 0.06 s
+and the spells' facts 0.04 s.
+
+The measures file, the notes and the skill that drafts them do not change.
+
+## 8. Tests
+
+Test first, at the three levels.
+
+- **The classes**: each kind; 0.94, 0.95 and 1.0 s; hits at the same instant; absorbs in and overkill
+  out; and, on the fixture, that a burst never takes more than 3 s nor an attrition less.
+- **The defensives**: each column alone, then each pair that competes for one death; a defensive used
+  in another pull and one never used all night; the columns add up to the deaths on every row.
+- **The consumables**: a death with none drunk is in the sentence, not in the table.
+- **The glossary**: each refusal of §6.3, and a boss with no file, no table and no sentence.
+- **The spells**: no share, several casters, no icon, an ability only over time.
+- **The pages**: no header cell carries its badge beside its name; a fifth night leaves the two kinds
+  of table and stays in the others; every `data-tip` has its tooltip, once; the lab's page rules; no
+  other guild's name.
+- **End to end**, against the real API, on the pulls the lab's tests already fetch. This adds no
+  request. They wait for the owner's yes.
+- **Live**: the four nights' pages and both boss pages. The counts of §4.1 and §5.2 must come out
+  again, or the outcome says why not. In a browser at 1,440 px, no table scrolls sideways; then both
+  themes, and a phone's width. A state that never occurs is a defect until it is explained.
+
+## 9. What it does not say
+
+- **That a longer death was survivable.** The time says how fast it went, not whether help was there.
+- **That a spell can be dodged**, unless its sentence says so.
+- **What is outside the log.** The sentences come from public guides: they can be wrong, or outdated by
+  a patch. That is why the owner reviews them.
+
+## 10. Not in scope
+
+- The core's own reports, which have their own style and are in English.
+- `death.own_ready` (§5.3).
+- Wide tables of the boss page as cards on a phone.
+- A tooltip on a player's own defensive: they know their buttons.
+- New sections. The contacts come next, in their own pull request.

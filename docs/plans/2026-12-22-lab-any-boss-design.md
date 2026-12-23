@@ -135,6 +135,9 @@ data/lab/bosses/
 - Refused, naming the file: a table no mechanic claims, two files for one encounter, and whatever
   each table's loader already refuses.
 
+> **Amended 2026-12-23.** The base reads a second table, `[glossary]`: a sentence per spell and per mob
+> for the pages' tooltips (`docs/plans/2026-12-23-lab-readability-design.md` §6.3).
+
 ## 5. One folder per mechanic
 
 ```

@@ -1,7 +1,7 @@
 # The raid lab's contacts: are we hit too often, or do we not survive the hit?
 
-**Status:** its three parts were approved by the repository owner on 2026-12-23, one by one; this
-document waits for their review. No plan yet.
+**Status:** approved by the repository owner on 2026-12-23, its three parts one by one. No plan yet: it
+comes after `docs/plans/2026-12-23-lab-readability-design.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its
 §6.5, the placement views common to every boss.

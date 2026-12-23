@@ -420,6 +420,10 @@ with pre-rendered tooltips that the script shows and positions:
 Every chart component ships its hover layer by default. A page grows by its tooltips' text, and in
 exchange no tooltip can contradict the data.
 
+> **Amended 2026-12-23.** Spells, mobs, classes of death and columns' names get tooltips too, and the
+> tables and the names of the kinds of death change:
+> `docs/plans/2026-12-23-lab-readability-design.md`.
+
 ### 8.3 Components
 
 Table, bars, timeline, position map with zones, death card, comparison panel: each is a Jinja macro
