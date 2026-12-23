@@ -234,3 +234,105 @@ def test_prose_is_cut_at_its_figures_and_each_keeps_its_measure() -> None:
         Piece(text="0,8", key="death.1.900"), Piece(text="."),
     )
     assert pieces("Le raid se resserre.", READINGS) == (Piece(text="Le raid se resserre."),)
+
+
+def test_a_title_that_repeats_a_legal_summary_names_its_own_line(tmp_path: Path) -> None:
+    text = WHOLE.replace('"Les vagues en P1"', '"{eggs.lost.2}"')
+    path = written(tmp_path, text)
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert f"{path}, line 6: a headline or a title names no figure" in str(refusal.value)
+
+
+def test_a_comment_repeating_a_refused_sentence_is_not_the_line_named(tmp_path: Path) -> None:
+    text = "# On perd 9 pulls\n" + WHOLE.replace(
+        'headline = "La deuxième série tient en P1"', 'headline = "On perd 9 pulls"'
+    )
+    path = written(tmp_path, text)
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert f"{path}, line 3: " in str(refusal.value)
+
+
+def test_a_refused_why_written_with_an_escape_names_its_field_line(tmp_path: Path) -> None:
+    text = WHOLE.replace(
+        'why = "Elles tuent {death.1.900} fois, contre {death.1.900:kills}."',
+        'why = "Le \\"mur\\" tue 3 fois"',
+    )
+    path = written(tmp_path, text)
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert f"{path}, line 7: a note states no figure" in str(refusal.value)
+
+
+def test_two_refused_lines_of_one_summary_each_name_their_own_line(tmp_path: Path) -> None:
+    text = WHOLE.replace(
+        'summary = "On perd {eggs.lost.2} de la série, contre {eggs.lost.2:before}."',
+        'summary = """\nOn a 9 pulls.\n9 pulls."""',
+    )
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(written(tmp_path, text))
+
+    assert re.findall(r"line (\d+)", str(refusal.value)) == ["4", "5"]
+
+
+def test_two_points_with_the_same_refused_why_each_name_their_own_line(tmp_path: Path) -> None:
+    text = WHOLE.replace(
+        'why = "Elles tuent {death.1.900} fois, contre {death.1.900:kills}."',
+        'why = "Le raid 3 fois."',
+    ).replace('why = "Le raid se resserre."', 'why = "Le raid 3 fois."')
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(written(tmp_path, text))
+
+    assert re.findall(r"line (\d+)", str(refusal.value)) == ["7", "12"]
+
+
+def test_a_refused_point_written_inline_names_the_file_alone(tmp_path: Path) -> None:
+    path = written(
+        tmp_path,
+        'status = "draft"\nheadline = "La deuxième série"\n'
+        'summary = "On perd {eggs.lost.2}."\n'
+        'work = [{title = "Il y a 3 vagues", why = "Le raid se resserre."}]\n',
+    )
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    assert str(refusal.value).startswith(f"{path}: a note states no figure")
+
+
+def test_a_note_saved_with_a_byte_order_mark_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "abc123-3492.toml"
+    path.write_text("\ufeff" + WHOLE, encoding="utf-8")
+
+    note = read_note(path)
+
+    assert note is not None
+    assert note.headline == "La deuxième série tient en P1"
+    assert note.work[1] == WorkPoint(title="Le placement en P2", why="Le raid se resserre.")
+
+
+def test_a_misspelt_placeholder_is_refused_once_for_its_braces(tmp_path: Path) -> None:
+    path = written(tmp_path, WHOLE.replace("{eggs.lost.2}", "{eggs.lost.2:after}"))
+
+    with pytest.raises(NoteError) as refusal:
+        read_note(path)
+
+    lines = str(refusal.value).splitlines()
+    assert len(lines) == 1
+    assert f"{path}, line 3: braces hold a measure's key" in lines[0]
+
+
+def test_a_figure_the_night_lacks_is_refused_when_prose_is_cut() -> None:
+    missing = re.escape("{eggs.lost.2:kills} has no figure from the kills")
+
+    with pytest.raises(NoteError, match=missing):
+        pieces("On perd {eggs.lost.2:kills}.", READINGS)

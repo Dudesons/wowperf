@@ -58,6 +58,9 @@ PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)(?::(before|kills))?\}")
 PHASE_NAME = re.compile(r"\bP[1-9]\b")
 """A phase as the raid calls it: the one digit a note may write."""
 
+FIELD_START = re.compile(r"\s*(\[\[work\]\]|[a-z_]+ =)")
+"""The start of the next field or the next point, where the lines of a field end."""
+
 FIELDS = {"status", "headline", "summary", "work"}
 POINT_FIELDS = {"title", "why", "measure"}
 
@@ -71,7 +74,7 @@ def read_note(path: Path) -> Note | None:
     if not path.exists():
         return None
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
         document = tomllib.loads(text)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise NoteError(f"{path} is not valid TOML: {error}") from error
@@ -103,9 +106,7 @@ def _note(path: Path, text: str, document: dict[str, Any]) -> Note:
         summary=_text(path, "the note", document, "summary"),
         work=tuple(points),
     )
-    refused = [
-        f"{_place(path, text, line)}: {why}: {line.strip()}" for line, why in _refusals(note)
-    ]
+    refused = list(_refusals(path, text, note))
     if refused:
         raise NoteError("\n".join(refused))
     return note
@@ -116,36 +117,72 @@ def _prose(note: Note) -> tuple[str, ...]:
     return (note.summary, *(point.why for point in note.work))
 
 
-def _refusals(note: Note) -> Iterator[tuple[str, str]]:
-    """Each line of the note's prose that says what it may not, and why.
+def _refusals(path: Path, text: str, note: Note) -> Iterator[str]:
+    """Each line of the note that says what it may not, named with its file and line.
 
     A point's title comes back on the next night's page, where a figure of its own night
     would pass for that one's, and the headline is the page's title: neither names one."""
-    titles = (note.headline, *(point.title for point in note.work))
-    for text, is_title in (
-        *((title, True) for title in titles), *((prose, False) for prose in _prose(note))
-    ):
-        lines = text.splitlines()
-        unnamed = PLACEHOLDER.sub("", text)
-        for number, line in enumerate((text if is_title else unnamed).splitlines()):
-            if "{" in line or "}" in line:
-                yield lines[number], (
-                    "a headline or a title names no figure" if is_title
-                    else "braces hold a measure's key, as {pull.loss} or {pull.loss:before}"
-                )
-        for number, _ in lines_with_digits(PHASE_NAME.sub("", unnamed)):
-            yield lines[number - 1], (
-                "a note states no figure of its own, it names a measure in braces"
+    lines = text.splitlines()
+    titles = [("headline", 1, note.headline, True)]
+    titles += [("title", number, point.title, True) for number, point in enumerate(note.work, 1)]
+    prose = [("summary", 1, note.summary, False)]
+    prose += [("why", number, point.why, False) for number, point in enumerate(note.work, 1)]
+    for key, number, value, is_title in titles + prose:
+        for rank, line, why in _line_refusals(value, is_title):
+            place = _place(lines, key, number, value, rank)
+            where = str(path) if place is None else f"{path}, line {place}"
+            yield f"{where}: {why}: {line.strip()}"
+
+
+def _line_refusals(value: str, is_title: bool) -> Iterator[tuple[int, str, str]]:
+    """Each line of one field's value that says what it may not, as its rank among the
+    value's lines, the line itself and why. A line that holds braces is refused for them
+    alone."""
+    for rank, line in enumerate(value.splitlines()):
+        checked = line if is_title else PLACEHOLDER.sub("", line)
+        if "{" in checked or "}" in checked:
+            why = (
+                "a headline or a title names no figure"
+                if is_title
+                else "braces hold a measure's key, as {pull.loss} or {pull.loss:before}"
             )
+        elif lines_with_digits(PHASE_NAME.sub("", PLACEHOLDER.sub("", line))):
+            why = "a note states no figure of its own, it names a measure in braces"
+        else:
+            continue
+        yield rank, line, why
 
 
-def _place(path: Path, text: str, line: str) -> str:
-    """The file and the line of `text` that holds `line`, or the file alone where the line is
-    written another way there, with an escape."""
-    for number, raw in enumerate(text.splitlines(), start=1):
-        if line in raw:
-            return f"{path}, line {number}"
-    return str(path)
+def _place(lines: list[str], key: str, number: int, value: str, rank: int) -> int | None:
+    """The line of the file, counting from 1, where line `rank` of the field's value is
+    written. The field's assignment line where that line is not written as it is, and None
+    where the field is not assigned on a line of its own."""
+    starts = [index for index, line in enumerate(lines) if line.lstrip().startswith(f"{key} =")]
+    if len(starts) < number:
+        return None
+    start = starts[number - 1]
+    end = next(
+        (index for index in range(start + 1, len(lines)) if FIELD_START.match(lines[index])),
+        len(lines),
+    )
+    found = _written_places(lines, value.splitlines(), start, end)[rank]
+    return (start if found is None else found) + 1
+
+
+def _written_places(lines: list[str], written: list[str], start: int, end: int) -> list[int | None]:
+    """The index of each of a field's lines within `lines[start:end]`, in order. Each line is
+    looked for after the line before it, so two lines that are alike, or one inside the other,
+    keep their own places. A line not written as it is in the file has none."""
+    places: list[int | None] = []
+    cursor = start
+    for line in written:
+        found = None
+        if line.strip():
+            found = next((index for index in range(cursor, end) if line in lines[index]), None)
+        places.append(found)
+        if found is not None:
+            cursor = found + 1
+    return places
 
 
 def _refuse_unknown(path: Path, where: str, table: dict[str, Any], known: set[str]) -> None:
@@ -190,12 +227,16 @@ def check_figures(path: Path, note: Note, readings: Mapping[str, Reading]) -> No
 
 def pieces(text: str, readings: Mapping[str, Reading]) -> tuple[Piece, ...]:
     """A note's prose cut at the figures it names, each written out. `check_figures` has let
-    the note through."""
+    the note through; a figure the night does not give is still refused here, never written
+    as a gap."""
     found: list[Piece] = []
     end = 0
     for named in PLACEHOLDER.finditer(text):
+        figure = _figure(readings, named[1], named[2])
+        if figure is None:
+            raise NoteError(f"{named[0]} has no figure {WHEN[named[2]]}")
         found.append(Piece(text=text[end : named.start()]))
-        found.append(Piece(text=_figure(readings, named[1], named[2]) or "", key=named[1]))
+        found.append(Piece(text=figure, key=named[1]))
         end = named.end()
     found.append(Piece(text=text[end:]))
     return tuple(piece for piece in found if piece.text)
