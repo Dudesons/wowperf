@@ -12,14 +12,13 @@ from tests.lab.test_boss_model import LIVES, two_nights
 from wowperf.lab.boss_model import (
     ColumnTone,
     LevelColumn,
-    Night,
     PhaseTag,
     TargetLine,
-    Tone,
     build_boss_page,
 )
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.nights import Night, Tone
 from wowperf.lab.pages.render import PAGES_DIR, environment
 from wowperf.lab.reach import Outcome
 

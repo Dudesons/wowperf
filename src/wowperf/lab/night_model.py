@@ -18,10 +18,10 @@ from wowperf.lab.falls import (
     LossReason,
 )
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
+from wowperf.lab.nights import REPORT_URL
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
 from wowperf.lab.wipe_calls import Suicide
 
-REPORT_URL = "https://www.warcraftlogs.com/reports/"
 KIND_ORDER = (
     LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST, LabKind.ATTRITION, LabKind.FALL,
     LabKind.UNJUDGED,

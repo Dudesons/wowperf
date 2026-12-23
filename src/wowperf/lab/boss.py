@@ -11,7 +11,6 @@ from wowperf.lab.boss_model import (
     AddLifeFacts,
     BossRows,
     CountedDeathFacts,
-    NightFacts,
     OpeningFacts,
     PhaseTimeFacts,
     PlayerDamageFacts,
@@ -23,6 +22,7 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
 from wowperf.lab.level import read_level
+from wowperf.lab.nights import NightFacts
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.store import StoreError, connect
