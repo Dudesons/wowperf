@@ -553,7 +553,7 @@ def test_a_spell_s_name_opens_what_it_does_wherever_the_page_draws_it() -> None:
     assert killers.count(name) == 1
     assert pulls.count(name) == 2
     assert " ".join(visible_text(tip_text(html, "tip-spell-900")).split()) == (
-        "Venom Bolt Un trait de venin. Lancé par Ula&#39;tek "
+        "Venom Bolt · dérivé, sur cette soirée Un trait de venin. Lancé par Ula&#39;tek "
         "Un coup direct prend 40 % d'une vie en médiane, et au moins 56 % une fois sur dix "
         "Blesse aussi sur la durée 5 morts comptées Mécanique mortelle : 1 One-shot : 1 "
         "En moins d'1 s : 2 En plus de 3 s : 1"
@@ -564,6 +564,9 @@ def test_a_night_with_no_sentence_and_no_facts_still_opens_what_its_deaths_say()
     html = night_html(a_night())
     text = " ".join(visible_text(tip_text(html, "tip-spell-900")).split())
 
-    assert text.startswith("Venom Bolt 5 morts comptées Mécanique mortelle : 1")
-    assert "Personne n'a encore écrit de phrase pour les sorts de ce boss." in flat(html)
+    assert text.startswith(
+        "Venom Bolt · dérivé, sur cette soirée 5 morts comptées Mécanique mortelle : 1"
+    )
+    assert "Personne n'a encore écrit de phrase pour ce boss." in flat(html)
+    assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(html)
     assert "relues le 23/12/2026" in flat(page_html())

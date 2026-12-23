@@ -109,6 +109,31 @@ def test_a_spell_s_share_of_a_life_is_that_of_its_direct_hits_up_to_the_loss(
     assert (bolt.ability_id, bolt.icon, bolt.casters) == (BOLT, "spell_x.jpg", ("Ula'tek",))
 
 
+def test_a_hit_that_took_nothing_has_no_share_and_still_says_who_casts_and_how(
+    con: Connection,
+) -> None:
+    two_pulls(con)
+    deaths(con, killed(1, 1, 90_000, BOLT, BOSS))
+    put(
+        con, "damage_taken",
+        hit(1, 1, 10_000, 600_000, source_id=BOSS),
+        hit(1, 2, 11_000, 600_000, source_id=BOSS),
+        # Wholly absorbed: it took that much of the shields.
+        hit(1, 3, 12_000, 0, absorbed=600_000, source_id=BOSS),
+        # Nothing taken at all, though the life is there.
+        *(hit(1, seq, 13_000 + seq, 0, source_id=BOSS) for seq in (4, 5, 6)),
+        hit(1, 7, 14_000, 0, source_id=RAWLING),
+        hit(1, 8, 15_000, 0, tick=True, source_id=BOSS),
+    )
+
+    [bolt] = read_spells(con, OURS, [CODE])
+
+    assert bolt.share == pytest.approx(60)
+    assert bolt.high_share == pytest.approx(60)
+    assert bolt.over_time
+    assert bolt.casters == ("Blightscale Rawling", "Ula'tek")
+
+
 def test_a_spell_names_each_monster_that_casts_it_and_not_the_room(con: Connection) -> None:
     two_pulls(con)
     deaths(con, killed(1, 1, 90_000, BOLT, BOSS), killed(1, 2, 95_000, POOL, ROOM))
@@ -195,7 +220,7 @@ KILLED_BY = [(BOLT, DeathClass.ONE_TO_THREE), (None, DeathClass.FALL), (BOLT, De
 def test_a_spell_s_tooltip_holds_its_sentence_its_facts_and_its_deaths_by_class() -> None:
     assert spell_tips({BOLT: "Venom Bolt"}, [FACTS], KILLED_BY, WORDS) == {
         BOLT: Spell(
-            tip_id="tip-spell-900", name="Venom Bolt",
+            tip_id="tip-spell-900", name="Venom Bolt", read=True,
             icon="https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg",
             sentence="Un trait de venin.", caster="Ula'tek", many_casters=False, share=40,
             high_share=56, over_time=False, deaths=2,
@@ -229,6 +254,10 @@ def test_a_spell_our_pulls_never_met_has_its_sentence_or_no_tooltip() -> None:
     assert spell_tips({BOLT: "Venom Bolt"}, [], [], NO_GLOSSARY) == {}
     told = spell_tips({BOLT: "Venom Bolt"}, [], [], WORDS)[BOLT]
     assert (told.sentence, told.deaths, told.classes) == ("Un trait de venin.", 0, ())
+    assert not told.read
+    # A counted death alone, or the facts alone, are something the page's pulls say.
+    assert spell_tips({BOLT: "Venom Bolt"}, [], KILLED_BY, NO_GLOSSARY)[BOLT].read
+    assert spell_tips({BOLT: "Venom Bolt"}, [FACTS], [], NO_GLOSSARY)[BOLT].read
 
 
 def test_a_monster_s_tooltip_and_the_ones_with_nothing_to_say() -> None:
@@ -241,7 +270,9 @@ def test_a_monster_s_tooltip_and_the_ones_with_nothing_to_say() -> None:
     assert tips == {
         7: Mob(
             tip_id="tip-mob-7", name="Blightscale Rawling", sentence="Rampe vers le raid.",
+            read=True,
             arrived=3, pulls=2, first="0:42", killed=2, ability="Acid", ability_deaths=2,
         )
     }
-    assert mob_tips({7: None}, [], WORDS)[7].arrived == 0
+    told = mob_tips({7: None}, [], WORDS)[7]
+    assert (told.arrived, told.read) == (0, False)

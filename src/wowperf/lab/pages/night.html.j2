@@ -176,7 +176,7 @@
 {% call kit.tip("tip-h-judged") %}Ses morts dans un pull où le journal le montre buvant une potion ou une pierre de soins, assez loin du début du pull pour savoir si elle était revenue.{% endcall %}
 {% endif %}
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
-{{ kit.spell_tips(page.spells) }}
+{{ kit.spell_tips(page.spells, "cette soirée") }}
 {% for pull in page.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.death_class) }} ({{ kit.class_label(mark.death_class) | lower }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
 {% for mark in pull.marks %}

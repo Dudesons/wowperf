@@ -17,7 +17,8 @@ HIGH_SHARE = 0.9
 class SpellFacts(Frozen):
     """An ability that killed before a loss. `casters` are the monsters that dealt it, none
     where the room did. `share` and `high_share` are what one direct hit takes of a life, in
-    percent, the median and the ninth decile, None where no hit carries its victim's life."""
+    percent, the median and the ninth decile, None where no hit that took something carries
+    its victim's life."""
 
     ability_id: int
     icon: str | None
@@ -41,10 +42,12 @@ class MobFacts(Frozen):
 
 
 class Spell(Frozen):
-    """A spell's tooltip. `deaths` counts the page's own, by class in `classes`."""
+    """A spell's tooltip. `deaths` counts the page's own, by class in `classes`. `read` is
+    whether the page's own pulls say something of it."""
 
     tip_id: str
     name: str | None
+    read: bool
     icon: str | None
     sentence: str | None
     caster: str | None
@@ -57,10 +60,11 @@ class Spell(Frozen):
 
 
 class Mob(Frozen):
-    """A monster's tooltip."""
+    """A monster's tooltip. `read` is whether the page's own pulls say something of it."""
 
     tip_id: str
     name: str | None
+    read: bool
     sentence: str | None
     arrived: int
     pulls: int
@@ -74,7 +78,8 @@ def read_spells(
     con: Connection, scope_sql: str, scope: Sequence[object]
 ) -> tuple[SpellFacts, ...]:
     """Every ability that killed before a loss of the pulls `scope_sql` keeps, by id. A hit
-    counts what its victim's shields took and what it did past their death."""
+    counts what its victim's shields took and what it did past their death. One that took
+    nothing has no share of a life, though it still says who casts and whether over time."""
     rows = records(
         con,
         f"""
@@ -98,6 +103,7 @@ icons AS (
 hits AS (
   SELECT t.ability_id, coalesce(t.tick, false) AS tick, a.name AS caster,
          CASE WHEN t.resource_actor = 2 AND t.max_hit_points > 0
+                   AND t.amount + coalesce(t.absorbed, 0) + coalesce(t.overkill, 0) > 0
               THEN 100.0 * (t.amount + coalesce(t.absorbed, 0) + coalesce(t.overkill, 0))
                    / t.max_hit_points END AS share
   FROM damage_taken t
@@ -200,6 +206,7 @@ def spell_tips(
         tips[ability_id] = Spell(
             tip_id=f"tip-spell-{ability_id}",
             name=name,
+            read=known is not None or bool(killed),
             icon=icons.url(ability_id),
             sentence=sentence,
             caster=casters[0] if len(casters) == 1 else None,
@@ -232,6 +239,7 @@ def mob_tips(
         tips[game_id] = Mob(
             tip_id=f"tip-mob-{game_id}",
             name=name,
+            read=game_id in read,
             sentence=sentence,
             arrived=known.arrived,
             pulls=known.pulls,

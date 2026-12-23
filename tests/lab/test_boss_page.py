@@ -1015,15 +1015,28 @@ def test_a_spell_and_a_monster_open_what_they_do_in_every_table_that_names_them(
     # Its own heading and a row of damage in each phase, for us and facing the kills.
     assert (ours.count(rawling), kills.count(rawling)) == (3, 3)
     assert tip_text(html, "tip-spell-900").startswith(
-        "Venom Bolt Un trait de venin. Lancé par plusieurs monstres Un coup direct prend 40 %"
+        "Venom Bolt · dérivé, sur nos soirées Un trait de venin. "
+        "Lancé par plusieurs monstres Un coup direct prend 40 %"
     )
     assert tip_text(html, f"tip-mob-{RAWLINGS}") == (
-        "Blightscale Rawling Rampe vers le raid. 7 arrivés avant la perte, sur 3 pulls "
+        "Blightscale Rawling · dérivé, sur nos soirées Rampe vers le raid. "
+        "7 arrivés avant la perte, sur 3 pulls "
         "Première vague à 0:40, en médiane 6 tués avant la perte "
         "Tue surtout avec Venom Bolt : 2 morts"
     )
 
 
+def test_a_name_opened_facing_the_kills_still_says_it_counts_our_nights() -> None:
+    html = level_html()
+    kills = html[html.index('id="niveau"'):]
+
+    for tip_id, name in (("tip-spell-900", "Venom Bolt"),
+                         (f"tip-mob-{RAWLINGS}", "Blightscale Rawling")):
+        assert f'data-tip="{tip_id}"' in kills
+        assert tip_text(html, tip_id).startswith(f"{name} · dérivé, sur nos soirées ")
+
+
 def test_the_boss_s_method_says_where_its_sentences_come_from() -> None:
     assert "relues le 23/12/2026" in flat(page_html())
-    assert "Personne n'a encore écrit de phrase" in flat(empty_html())
+    assert "Personne n'a encore écrit de phrase pour ce boss." in flat(empty_html())
+    assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(page_html())

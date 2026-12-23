@@ -370,8 +370,8 @@
 <footer class="band alt"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab boss</code>, depuis la base locale du lab.</p></div></footer>
 <div class="tips">
 {{ kit.class_tips(page.classes) }}
-{{ kit.spell_tips(page.spells) }}
-{{ kit.mob_tips(page.mobs) }}
+{{ kit.spell_tips(page.spells, "nos soirées") }}
+{{ kit.mob_tips(page.mobs, "nos soirées") }}
 {% call kit.tip("tip-h-lost") %}Les pulls arrivés à leur perte : la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, ou l'appel du wipe sur un boss qui le lit.{% endcall %}
 {% call kit.tip("tip-h-reset") %}Un wipe abandonné avant sa perte, compté à part.{% endcall %}
 {% call kit.tip("tip-h-best") %}Le pull perdu dont la perte vient le plus tard dans la soirée.{% endcall %}

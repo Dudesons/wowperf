@@ -19,7 +19,7 @@ from wowperf.lab.boss_model import (
 from wowperf.lab.death_classes import DeathClass, classes_found
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
-from wowperf.lab.glossary import NO_GLOSSARY
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
 from wowperf.lab.pages.render import PAGES_DIR, environment
@@ -484,7 +484,7 @@ def test_a_lane_s_bars_sit_on_it_in_their_night_s_colour_and_its_loss_is_a_solid
                             "une fois sur dix"),
         (39.6, 99.6, False, "Un coup direct prend 40 % d'une vie en médiane, et une vie entière "
                             "une fois sur dix"),
-        (3_463.0, 3_880.0, False, "Un coup direct prend une vie entière"),
+        (3_463.0, 3_880.0, False, "Un coup direct prend une vie entière en médiane"),
         (4.0, 6.0, True, "Un coup direct prend 4 % d'une vie en médiane, et au moins 6 % "
                          "une fois sur dix<br>Blesse aussi sur la durée"),
         # Only over time, or direct hits whose victim's life the log never carries.
@@ -500,9 +500,9 @@ def test_a_spell_s_tooltip_says_what_a_hit_takes_of_a_life(
     )
     tips = spell_tips({900: "Venom Bolt"}, [facts], [], NO_GLOSSARY)
 
-    assert rendered("{{ kit.spell_tips(s) }}", s=tips) == (
+    assert rendered("{{ kit.spell_tips(s, 'cette soirée') }}", s=tips) == (
         '<div class="tipc" id="tip-spell-900" role="tooltip" hidden>'
-        f"<b>Venom Bolt</b><br>{said}</div>"
+        f"<b>Venom Bolt</b> · dérivé, sur cette soirée<br>{said}</div>"
     )
 
 
@@ -515,11 +515,27 @@ def test_one_death_and_one_add_are_said_in_the_singular() -> None:
         NO_GLOSSARY,
     )
 
-    assert rendered("{{ kit.spell_tips(s) }}", s=spells).endswith(
+    assert rendered("{{ kit.spell_tips(s, 'cette soirée') }}", s=spells).endswith(
         "<br>1 mort comptée<br>One-shot : 1</div>"
     )
-    assert rendered("{{ kit.mob_tips(m) }}", m=mobs) == (
+    assert rendered("{{ kit.mob_tips(m, 'nos soirées') }}", m=mobs) == (
         '<div class="tipc" id="tip-mob-7" role="tooltip" hidden><b>Blightscale Wretch</b>'
+        " · dérivé, sur nos soirées"
         "<br>1 arrivé avant la perte, sur 1 pull<br>Première vague à 0:03, en médiane"
         "<br>Aucun tué avant la perte<br>Tue surtout avec Fester Burst : 1 mort</div>"
+    )
+
+
+def test_a_spell_and_a_monster_with_their_sentence_alone_have_no_badge_and_no_scope() -> None:
+    words = Glossary(reviewed="23/12/2026", spells={900: "Un trait."}, npcs={7: "Un œuf."})
+    spells = spell_tips({900: "Venom Bolt"}, [], [], words)
+    mobs = mob_tips({7: "Blightscale Wretch"}, [], words)
+
+    assert rendered("{{ kit.spell_tips(s, 'nos soirées') }}", s=spells) == (
+        '<div class="tipc" id="tip-spell-900" role="tooltip" hidden>'
+        "<b>Venom Bolt</b><br>Un trait.</div>"
+    )
+    assert rendered("{{ kit.mob_tips(m, 'nos soirées') }}", m=mobs) == (
+        '<div class="tipc" id="tip-mob-7" role="tooltip" hidden>'
+        "<b>Blightscale Wretch</b><br>Un œuf.</div>"
     )
