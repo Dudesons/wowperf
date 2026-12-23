@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
+from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.client import (
     CYCLE_SECONDS,
     RESET_MARGIN_SECONDS,
@@ -39,7 +40,6 @@ from wowperf.adapters.wcl.repository import (
     read_report,
     require_report,
 )
-from wowperf.lab.answers import missing_list
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.pull import Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (

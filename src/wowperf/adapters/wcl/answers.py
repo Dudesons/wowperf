@@ -1,4 +1,4 @@
-# ABOUTME: What an answer from Warcraft Logs must carry for the raid lab to read a pull.
+# ABOUTME: What an answer from Warcraft Logs must carry for its reader to walk it.
 # ABOUTME: One check for both ends: before an answer is stored, and when it is read from disk.
 
 import re
