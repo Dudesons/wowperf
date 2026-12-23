@@ -1,7 +1,7 @@
 # The raid lab's readability: pages that need no manual
 
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
-approved. This document waits for their review. No plan yet.
+approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -151,7 +151,7 @@ once, in the first column that fits from the left:
 | Défensif prêt, pas utilisé | at least one defensive was ready |
 | Défensif pas touché du pull | at least one was never used in that pull, and the player used it in another pull they died in that night |
 | Défensif actif | one was still active at the killing blow |
-| Tous déjà utilisés | each one was used, and over or recharging |
+| Tous déjà utilisés | each one was used, and over or recharging: one only seen pressed, or not judged, is not known to be |
 | On ne sait pas | none of the above can be said |
 
 A column « Lesquels » names the defensives of the first two columns, with how many of those deaths
@@ -168,10 +168,13 @@ there adds « Pressé » and « Non jugé »: in both, the log does not say whet
 
 | Night | Deaths | Prêt | Pas touché | Actif | Déjà utilisés | On ne sait pas |
 | --- | --- | --- | --- | --- | --- | --- |
-| 16 December | 100 | 22 | 55 | 3 | 17 | 3 |
-| 17 December | 108 | 26 | 40 | 3 | 21 | 18 |
-| 21 December | 120 | 38 | 54 | 4 | 20 | 4 |
-| Coiled Altar, 7 December | 70 | 24 | 19 | 2 | 12 | 13 |
+| 16 December | 100 | 22 | 55 | 3 | 16 | 4 |
+| 17 December | 108 | 26 | 40 | 3 | 16 | 23 |
+| 21 December | 120 | 38 | 54 | 4 | 18 | 6 |
+| Coiled Altar, 7 December | 70 | 24 | 19 | 2 | 11 | 14 |
+
+> **Amended 2026-12-23, with the plan.** The last two columns first counted as used a death where one
+> defensive was only seen pressed, or was not judged. The rule of §5.1 says otherwise, and it stands.
 
 ### 5.3 What « pas touché du pull » does not prove
 
@@ -216,6 +219,8 @@ A row of « Ce qui bouge » keeps its own tooltip, which gains the sentence of t
 - **No sentence**: the other lines stand. A boss with no file has tooltips on its first night.
 - **No share of a life**: the line is left out. Only the rows that carry the victim's own health can
   give it: 34 of the 39 abilities that killed us before a loss have some.
+- **A share at or above a whole life** (amended 2026-12-23, with the plan): « une vie entière ». One of
+  Coiled Altar's abilities takes more than thirty of them in a hit.
 - **Several casters**: « plusieurs monstres ». One ability in 39 is in this case, melee.
 - **No icon**: the name alone.
 
