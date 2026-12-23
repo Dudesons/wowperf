@@ -76,10 +76,17 @@ class Measure(Frozen):
 
 def pooled(unit: Unit, parts: Sequence[Part]) -> float | None:
     """The figure `parts` make together, or None where they say nothing."""
+    if not parts or (unit is not Unit.CLOCK and not sum(part.out_of for part in parts)):
+        return None
+    return _figure(unit, parts)
+
+
+def _figure(unit: Unit, parts: Sequence[Part]) -> float:
+    """The figure of parts that say something: at least one, and for a rate not all out of
+    nothing."""
     if unit is Unit.CLOCK:
-        return median(part.amount for part in parts) if parts else None
-    out_of = sum(part.out_of for part in parts)
-    return SCALE[unit] * sum(part.amount for part in parts) / out_of if out_of else None
+        return median(part.amount for part in parts)
+    return SCALE[unit] * sum(part.amount for part in parts) / sum(part.out_of for part in parts)
 
 
 def value_text(unit: Unit, value: float) -> str:
@@ -107,10 +114,11 @@ class Judgement(NamedTuple):
     chance: int
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=64)
 def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]:
     """`DEALS` ways to deal `before + now` pulls, by index, to a night of `before` pulls and
-    one of `now`. Every measure of a page is judged on the same deals."""
+    one of `now`. Measures that have as many values on each night are judged on the same
+    deals."""
     source = random.Random(SEED)
     pulls = range(before + now)
     dealt = []
@@ -120,8 +128,12 @@ def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]
     return tuple(dealt)
 
 
-def _part_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part | None]:
-    return [measure.parts.get(pull) for pull in pulls]
+def _parts_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part]:
+    """What `pulls` give the measure: a pull with no part, or with one out of nothing, has no
+    value and is left out."""
+    return [
+        part for pull in pulls if (part := measure.parts.get(pull)) is not None and part.out_of
+    ]
 
 
 def judge(
@@ -129,34 +141,24 @@ def judge(
 ) -> Judgement | None:
     """The measure tonight against the night before (design section 7).
 
-    The pulls of both nights are dealt to them at random, those the measure says nothing of
-    included. The gap between the nights stands where at most `CHANCE_PERCENT` of the deals
-    make one as large. None where a night has no figure, or where fewer than half the deals
-    give both one.
+    The pulls of both nights that have a value are dealt to the two at random, each night
+    keeping as many as it had. The gap between the nights stands where at most
+    `CHANCE_PERCENT` of the deals make one as large. None where a night has no value.
     """
+    earlier, later = _parts_of(measure, before), _parts_of(measure, now)
+    if not earlier or not later:
+        return None
 
-    def gap(first: Sequence[Part | None], second: Sequence[Part | None]) -> float | None:
-        earlier = pooled(measure.unit, [part for part in first if part is not None])
-        later = pooled(measure.unit, [part for part in second if part is not None])
-        return None if earlier is None or later is None else later - earlier
+    def gap(first: Sequence[Part], second: Sequence[Part]) -> float:
+        return _figure(measure.unit, second) - _figure(measure.unit, first)
 
-    earlier, later = _part_of(measure, before), _part_of(measure, now)
     real = gap(earlier, later)
-    if real is None:
-        return None
     parts = [*earlier, *later]
-    made = [
-        found
-        for first, second in deals(len(before), len(now))
-        if (found := gap([parts[i] for i in first], [parts[i] for i in second])) is not None
-    ]
-    if 2 * len(made) < DEALS:
-        return None
-    as_large = sum(
-        1 for found in made
-        if abs(found) > abs(real) or math.isclose(abs(found), abs(real), abs_tol=1e-9)
-    )
-    chance = math.ceil(100 * as_large / len(made))
+    as_large = 0
+    for first, second in deals(len(earlier), len(later)):
+        found = abs(gap([parts[i] for i in first], [parts[i] for i in second]))
+        as_large += found > abs(real) or math.isclose(found, abs(real), abs_tol=1e-9)
+    chance = math.ceil(100 * as_large / DEALS)
     if chance > CHANCE_PERCENT:
         return Judgement(Verdict.UNCLEAR, chance)
     improved = real > 0 if measure.better is Better.HIGHER else real < 0
@@ -226,9 +228,7 @@ def read_measure(
     """The measure over the pulls of each night, the latest last, and over the kills it reads."""
 
     def figure(pulls: Sequence[PullKey]) -> str | None:
-        value = pooled(
-            measure.unit, [part for part in _part_of(measure, pulls) if part is not None]
-        )
+        value = pooled(measure.unit, _parts_of(measure, pulls))
         return None if value is None else value_text(measure.unit, value)
 
     judgement = judge(measure, nights[-2], nights[-1]) if len(nights) > 1 else None

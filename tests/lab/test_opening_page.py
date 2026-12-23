@@ -230,7 +230,12 @@ def test_the_method_states_the_rules_with_the_figures_the_code_applies() -> None
     text = visible_text(drawn()).replace("\u00a0", " ")
 
     assert "au moins 5 fois sur les deux soirées comparées ; les 6 plus fréquentes" in text
-    assert "redistribués au hasard entre elles, 2 000 fois" in text
+    assert "les pulls des deux soirées qui en ont une valeur sont redistribués" in text
+    assert "au hasard entre elles, 2 000 fois, chaque soirée en gardant autant." in text
+    assert "Pas de verdict quand une des deux soirées n'a pas de valeur." in text.replace(
+        "&#39;", "'"
+    )
+    assert "moins de la moitié des tirages" not in text
     assert "ne sort que dans 10 % de ces tirages au plus" in text
     assert "les pulls d'une soirée se valent" in text
     assert "environ une mesure sur dix peut sortir par chance seule" in text

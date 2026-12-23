@@ -1,6 +1,8 @@
 # ABOUTME: Unit tests of what a measure is: how its parts pool, how it reads, and its verdict.
 # ABOUTME: The verdict is held on gaps that are real, on gaps luck makes, and where none can be.
 
+import random
+
 import pytest
 
 from wowperf.lab.figures import Badge
@@ -136,12 +138,58 @@ def test_a_night_with_no_figure_leaves_no_verdict(before: list[int], now: list[i
     assert judge(measure(clocks(before, now)), BEFORE, NOW) is None
 
 
-def test_no_verdict_when_fewer_than_half_the_deals_give_both_nights_a_figure() -> None:
-    """One value each night, and the night before had two pulls: few deals split the two."""
+def test_the_pulls_without_a_value_are_not_dealt() -> None:
+    """One value each night: the only two deals swap them, however many pulls have none."""
     parts = {("a", 1): Part(60_000), ("b", 1): Part(90_000)}
 
-    assert judge(measure(parts), pulls("a", 2), pulls("b", 20)) is None
-    assert judge(measure(parts), pulls("a", 20), pulls("b", 20)) is not None
+    for before in (2, 20):
+        assert judge(measure(parts), pulls("a", before), pulls("b", 20)) == Judgement(
+            Verdict.UNCLEAR, 100
+        )
+
+
+@pytest.mark.parametrize("unit", [Unit.PERCENT, Unit.PER_HUNDRED, Unit.PER_TEN_MINUTES])
+def test_a_part_out_of_nothing_is_not_dealt(unit: Unit) -> None:
+    """A pull out of nothing says no more of a rate than a pull with no part."""
+    held_by_one = {("a", 1): Part(1, 10), ("b", 1): Part(3, 10)}
+    nothing = {("b", n): Part(0, 0) for n in range(2, 21)}
+
+    assert judge(
+        measure({**held_by_one, **nothing}, unit), pulls("a", 2), pulls("b", 20)
+    ) == Judgement(Verdict.UNCLEAR, 100)
+
+
+def test_the_pulls_without_a_value_make_no_verdict_of_their_own() -> None:
+    """A phase 2 pulls of 25 reached, then 20 of 27. Dealt with the pulls that never reached
+    it, two nights would rarely hold 2 values and 20, and this gap would pass for a real
+    one."""
+    before, now = pulls("a", 25), pulls("b", 27)
+    values = [
+        *zip(before, [55, 60], strict=False),
+        *zip(now, range(50, 130, 4), strict=False),
+    ]
+
+    found = judge(measure({pull: Part(1_000 * s) for pull, s in values}), before, now)
+
+    assert found is not None
+    assert found.verdict is Verdict.UNCLEAR
+
+
+def test_with_nothing_changed_a_phase_few_pulls_reached_is_rarely_given_a_verdict() -> None:
+    """The page says about one measure in ten. Both nights draw their values from the same
+    spread, and differ only in how many pulls have one: 2 of 25, then 20 of 27."""
+    before, now = pulls("a", 25), pulls("b", 27)
+    source = random.Random(1)
+    verdicts = 0
+    for _ in range(100):
+        parts = {
+            pull: Part(1_000 * source.lognormvariate(3.8, 0.7))
+            for pull in (*before[:2], *now[:20])
+        }
+        found = judge(measure(parts), before, now)
+        verdicts += found is not None and found.verdict is not Verdict.UNCLEAR
+
+    assert verdicts <= 20
 
 
 def test_the_pulls_are_dealt_the_same_way_on_every_run_of_the_lab() -> None:

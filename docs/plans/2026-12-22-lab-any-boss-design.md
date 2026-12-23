@@ -218,13 +218,16 @@ never the HTML.
 ## 7. The verdict
 
 - The night is compared with our previous night on the same boss at the same difficulty.
-- The pulls of both are dealt to the two nights at random 2,000 times. When a gap as large as the
-  real one comes up in at most 10 % of the deals, the measure reads **mieux** or **moins bien**.
+- For each measure, the pulls of both nights that have a value are dealt to the two nights at random
+  2,000 times, each night keeping as many as it had. When a gap as large as the real one comes up in
+  at most 10 % of the deals, the measure reads **mieux** or **moins bien**. (Amended 2026-12-23: every
+  pull was dealt, those without a value included. Where few pulls had reached a phase the night
+  before, that gave a verdict by luck alone two to four times as often as the one in ten below.)
 - Otherwise it reads **pas net**, not « stable »: with 25 pulls, a gap that could be luck does not
   prove that nothing changed. This is the one place where the page departs from the report the
   owner likes.
 - The random draw has a fixed seed, so the same database gives the same page.
-- No verdict when fewer than half the deals give both nights a value, or on a first night.
+- No verdict when one of the two nights has no value, or on a first night.
 - The best wipe gets no verdict: it is a record. It reads « nouveau record » when it beats every
   earlier night in the lab, and none of them killed the boss.
 - The badge is `dérivé`. The page's method section says what the rule is, that it treats a night's
