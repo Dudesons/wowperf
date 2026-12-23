@@ -13,6 +13,7 @@ from wowperf.adapters.wcl.client import (
     RateLimitExceeded,
     WclClient,
 )
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
@@ -29,6 +30,7 @@ from wowperf.adapters.wcl.queries import (
     HEALING_QUERY,
     INTERRUPTS_QUERY,
     RESURRECTS_QUERY,
+    operation_name,
 )
 from wowperf.adapters.wcl.repository import (
     assemble_encounter,
@@ -37,6 +39,7 @@ from wowperf.adapters.wcl.repository import (
     read_report,
     require_report,
 )
+from wowperf.lab.answers import missing_list
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.pull import Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
@@ -46,6 +49,7 @@ from wowperf.lab.raw_store import (
     RecordingSource,
     ReplaySource,
     Side,
+    canonical,
 )
 
 DEFAULT_RESERVE = 0.2
@@ -70,11 +74,18 @@ def _silent(_: str) -> None:
 
 
 def _fetching(client: WclClient) -> Execute:
-    """The network as a payload source, refusing a null report before it is stored."""
+    """The network as a payload source, refusing a null report or a malformed answer before it
+    is stored: every later run reads the raw store first, so one kept would be read for ever."""
 
     def fetch(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         payload = client.execute(query, variables)
         require_report(payload, variables)
+        missing = missing_list(query, payload)
+        if missing is not None:
+            raise WclError(
+                f"Warcraft Logs answered {operation_name(query)} {canonical(variables)} without "
+                f"its `{missing}`; the answer was not stored, so the next run asks for it again"
+            )
         return payload
 
     return fetch
@@ -249,7 +260,9 @@ def provision_report(
     refused again, the run stops, and every pull committed before it stays on
     disk. A pull that stops partway, refused or failing any other way, has what
     it fetched committed before the error goes on: it is not done, so the loader
-    names it incomplete, and the next run fetches only what it still lacks.
+    names it incomplete, and the next run fetches only what it still lacks. A
+    malformed answer is not part of what it fetched, so that the next run asks for
+    it again.
     """
     profile = PROFILES[side]
     # Read before anything is fetched, so that a broken boss file costs nothing. No

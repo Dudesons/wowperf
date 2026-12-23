@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 
 from tests.lab.boss_files import use_boss_files
-from tests.lab.fixture import CODE, LabApi
+from tests.lab.fixture import CODE, LabApi, provisioned
 from wowperf.adapters.wcl.client import RateLimitExceeded
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
@@ -59,6 +60,10 @@ REFERENCE_STREAMS = {
 """Every stream of a reference kill kept as plain JSON: no aura table, no healing, no report
 rankings, no talents and no damage graph (design `2026-12-21-lab-references-design.md`
 section 5.2). The damage-done stream is kept under gzip."""
+
+ULATEK = 30
+"""The fixture's Ula'tek pull, the boss whose file holds `[eggs]`; fight 22 is The Twin Fangs,
+which has no file."""
 
 WINDOW: dict[str, Any] = {
     "code": CODE, "fightId": 22, "startTime": 1_000.0, "endTime": 375_000.0
@@ -335,6 +340,78 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
     assert load(tmp_path, store).loaded == (22,)
 
 
+@pytest.mark.parametrize(
+    ("operation", "fight_id", "file"),
+    [
+        ("Casts", 22, "Casts.json"),
+        ("DamageDone", 22, "DamageDone.json.gz"),
+        ("Healing", 22, "Healing.json"),
+        ("PlayerDebuffs", ULATEK, "PlayerDebuffs.json"),
+    ],
+    ids=["a core stream", "a compressed stream", "the healing before a death", "a mechanic's"],
+)
+def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
+    tmp_path: Path, operation: str, fight_id: int, file: str
+) -> None:
+    """Stored, the page would be read from disk before the network by every later run: the
+    pull would fail for ever, and the pulls after it would never be fetched."""
+    api = LabApi(malformed={(operation, fight_id): 1}, ulatek_difficulty=5)
+    store = RawStore(tmp_path / "raw")
+
+    with pytest.raises(WclError) as refused:
+        provision_report(api.client(), store, CODE, sleep=nothing)
+
+    pull = tmp_path / "raw" / "ours" / CODE / str(fight_id)
+    assert not (pull / file).exists()
+    assert (pull / "Talents.json").exists()
+    assert operation in str(refused.value)
+    assert "events.data" in str(refused.value)
+    assert "was not stored" in str(refused.value)
+
+    outcome = provision_report(api.client(), store, CODE, sleep=nothing)
+
+    assert outcome.pulls == (22, ULATEK)
+    assert load(tmp_path, store).loaded == (22, ULATEK)
+
+
+@pytest.mark.parametrize("operation", ["Fights", "Abilities", "Actors"])
+def test_a_malformed_answer_for_our_report_leaves_the_sound_one_on_disk(
+    tmp_path: Path, operation: str
+) -> None:
+    """Our report's own answers are read afresh on every run, and each replaces the last."""
+    store = provisioned(tmp_path / "raw")
+    file = tmp_path / "raw" / "ours" / CODE / f"{operation}.json"
+    sound = file.read_bytes()
+    api = LabApi(malformed={(operation, 0): 1})
+
+    with pytest.raises(WclError, match=f"{operation} .* was not stored"):
+        provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+
+    assert file.read_bytes() == sound
+    assert load(tmp_path, store).loaded == (22,)
+
+
+@pytest.mark.parametrize("operation", ["Fights", "Abilities", "Actors"])
+def test_a_malformed_answer_for_another_guild_s_report_is_asked_for_again(
+    tmp_path: Path, operation: str
+) -> None:
+    """A reference kill's report is read once: a malformed answer stored would stay."""
+    api = LabApi(malformed={(operation, 0): 1})
+    store = RawStore(tmp_path / "raw")
+
+    with pytest.raises(WclError, match=f"{operation} .* was not stored"):
+        provision_report(
+            api.client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+        )
+    assert not (tmp_path / "raw" / "others" / CODE / f"{operation}.json").exists()
+
+    outcome = provision_report(
+        api.client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+    )
+
+    assert outcome.pulls == (22,)
+
+
 def test_a_private_report_is_refused_before_anything_is_stored(tmp_path: Path) -> None:
     with pytest.raises(IngestError, match="not accessible"):
         provision_report(LabApi(private=True).client(), RawStore(tmp_path), CODE, sleep=nothing)
@@ -448,10 +525,6 @@ def test_a_reference_kill_already_on_disk_costs_no_request_at_all(tmp_path: Path
     assert outcome.pulls == (22,)
     assert outcome.fetched == 0
 
-
-ULATEK = 30
-"""The fixture's Ula'tek pull, the boss whose file holds `[eggs]`; fight 22 is The Twin Fangs,
-which has no file."""
 
 ULATEK_WINDOW: dict[str, Any] = {
     "code": CODE, "fightId": ULATEK, "startTime": 400_000.0, "endTime": 700_000.0

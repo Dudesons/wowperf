@@ -135,6 +135,21 @@ def read_page(payload: dict[str, Any]) -> Page:
     return Page(tuple(rows), unusable, bool(block.get("hasMorePages")))
 
 
+class Draws(NamedTuple):
+    """What every draw kept: its board pages and its zones, as `RawStore` lists each."""
+
+    pages: list[RawEntry]
+    zones: list[RawEntry]
+
+
+def read_draws(store: RawStore) -> Draws:
+    """Every draw kept, whichever boss it was made for. One file the lab cannot read, a page
+    `read_page` refuses included, raises `DamagedRawFile` by its name: every load of another
+    guild's report reads them all, so leaving out what that file spoils would leave out every
+    reference kill."""
+    return Draws(store.board_pages(read_page), store.board_zones())
+
+
 class BracketRead(NamedTuple):
     """One bracket of the board as read: its pages as raw entries, and their kills."""
 
@@ -354,7 +369,7 @@ def draw_board(
     zone = zone_of(payload)
     # Read before this draw keeps any bracket, so that none of its own pages is among them.
     earlier = read_earlier(
-        store.board_pages(), point.encounter_id, point.difficulty, zone.partition
+        read_draws(store).pages, point.encounter_id, point.difficulty, zone.partition
     )
     start = zone.bracket_of(point.item_level)
     order = bracket_order(start, zone.last)

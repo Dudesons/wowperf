@@ -121,6 +121,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.judge import load_catalogue
@@ -2908,9 +2909,10 @@ def _load_all(database: Path, store: RawStore) -> int:
     """Load every report the raw store holds, ours first, and how many pulls that was.
 
     Ours are named and summed up as a single load sums one up, and say which mechanics'
-    tables they replaced. The other guilds' are counted and never named, except by a damaged
-    file's path, which is what there is to delete. A report that cannot be read, its answer
-    missing or malformed, is left out, and the rest are loaded.
+    tables they replaced. The other guilds' are counted and never named, except by the path of
+    a damaged file or of one holding a malformed answer, which is what there is to delete. A
+    report that cannot be read, its answer missing or malformed, is left out, and the rest are
+    loaded.
     """
     # Read once ahead of every report, so that a data file the lab cannot apply is refused
     # here rather than after the first of them.
@@ -2923,6 +2925,10 @@ def _load_all(database: Path, store: RawStore) -> int:
             f"The raw store at {store.root} holds no report; fetch one with "
             "`wowperf lab provision <report>` first"
         )
+    if store.reports("others"):
+        # Read ahead for the same reason: each load of theirs reads every draw kept, so one
+        # draw file it cannot read would leave out every kill of theirs, one after another.
+        read_draws(store)
     pulls = 0
     theirs_left_out = 0
     for number, (side, code) in enumerate(reports, start=1):
@@ -2940,12 +2946,14 @@ def _load_all(database: Path, store: RawStore) -> int:
             if side == "ours":
                 _echo_lab_summary(code, summary, database)
                 _echo_replaced(summary, advice="")
-            elif not summary.loaded:
+            else:
+                # Each file once: every pull of a report reads its actors from the same one.
+                for reason in dict.fromkeys(summary.malformed):
+                    typer.secho(reason, err=True, fg="yellow")
                 # A report with no pull directory, as an interrupted draw leaves it, has
                 # nothing incomplete to count and is still a kill left out.
-                theirs_left_out += max(len(summary.incomplete), 1)
-            else:
-                theirs_left_out += len(summary.incomplete)
+                unnamed = len(summary.incomplete) - len(summary.malformed)
+                theirs_left_out += unnamed if summary.loaded or summary.incomplete else 1
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(

@@ -17,7 +17,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT, OurPoint, our_point
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_pulls_at, our_reports
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
-from wowperf.lab.raw_store import RawStore
+from wowperf.lab.raw_store import MalformedAnswer, RawStore
 from wowperf.lab.store import connect, load_into
 
 
@@ -86,10 +86,10 @@ def draw_references(
     A kill already on disk costs nothing. The reserve is read before each kill, and a kill
     refused for quota waits for the reset once, as `lab provision` does; refused again, the
     draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
-    private one, one the API answers with an error, or one whose request fails over HTTP, is
-    refused and counted, never replaced by the next candidate; only a spent quota stops the
-    draw. A kill the loader names incomplete is said, with its reason, and left out of the
-    choice.
+    private one, one the API answers with an error, one with a malformed answer, just fetched
+    or already on disk, or one whose request fails over HTTP, is refused and counted, never
+    replaced by the next candidate; only a spent quota stops the draw. A kill the loader names
+    incomplete is said, with its reason, and left out of the choice.
 
     The lab's data files are read before the board is drawn: every kill is loaded under
     them, so a file the lab cannot apply refuses the draw before it spends anything.
@@ -114,7 +114,7 @@ def draw_references(
             )
         except RateLimitExceeded:
             raise
-        except (IngestError, WclError, httpx.HTTPError) as error:
+        except (IngestError, WclError, httpx.HTTPError, MalformedAnswer) as error:
             refused.append(Refused(kill.report_code, kill.fight_id, str(error)))
             continue
         summary = load_into(database, store, "others", kill.report_code)

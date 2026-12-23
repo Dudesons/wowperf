@@ -43,9 +43,10 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
     `night_method`, `night_tips`, `boss_section`, `boss_method` and `boss_level`
     (`.html.j2`), and `style.css`. Each template is given `section`, the mechanic's
     `MechanicSection` with its own model in `section.view`, the whole `page`, and the base's
-    macros as `kit`. They are drawn only where the mechanic read a pull. The style is given
-    nothing and goes on every page, whatever its boss, so a rule starts with the section's
-    anchor or names a class of the mechanic's own.
+    macros as `kit`. They are drawn only where the mechanic read a pull. The style goes on
+    every page, whatever its boss, so a rule starts with the section's anchor or names a class
+    of the mechanic's own. It is a Jinja include as the templates are, so it holds no `{{`,
+    `{%` or `{#`, not even the `{#` of a rule by id written right after its block's brace.
     """
 
     name: str
