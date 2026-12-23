@@ -2,8 +2,8 @@
 
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
 approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
-Built the same day; what the real nights say is in its outcome, §11. The owner has not yet reviewed the
-sentences of §6.3.
+Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
+§6.3 that day too, and kept them all.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -407,10 +407,9 @@ monster and a caster on the boss page.
 
 ### Left open
 
-- **The owner has not reviewed the 31 sentences.** `verified` says 2026-12-23 in both files, and the pages
-  repeat it. It becomes the day they agree to them, and the branch is not merged before. Four are
-  uncertain: Toxin Cloud Stalker, which no guide names; Deadly Venom and Mother's Wrath, inferred from our
-  logs; Weakened Doomscale, of which the guides say little.
+- **Four of the 31 sentences rest on little**, as the owner was told before keeping them: Toxin Cloud
+  Stalker, which no guide names; Deadly Venom and Mother's Wrath, inferred from our logs; Weakened
+  Doomscale, of which the guides say little.
 - A dimmed zero has a contrast of about 2.6 to 1 in the light theme.
 - An attrition of 3.00 to 3.05 s reads « 3,0 s » under « En plus de 3 s ». The class is right.
 - Two players of one name on two servers have two rows of the same name.
