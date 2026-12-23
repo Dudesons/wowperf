@@ -224,6 +224,18 @@ def test_the_chance_shown_is_on_the_same_side_of_the_line_as_the_verdict(
     assert judge(measure(parts, Unit.PERCENT, Better.LOWER), before, now) == verdict
 
 
+def test_two_gaps_that_differ_in_the_last_bit_are_one_gap() -> None:
+    """3 of 6, then 2 of 9. Of the three deals, two make a gap of five eighteenths: the real
+    one, and 1 of 6 against 4 of 9, which floating point writes a last bit short of it."""
+    assert 100 * 4 / 9 - 100 * 1 / 6 < 100 * 3 / 6 - 100 * 2 / 9
+    before, now = pulls("a", 1), pulls("b", 2)
+    parts = {before[0]: Part(3, 6), now[0]: Part(1, 6), now[1]: Part(1, 3)}
+
+    found = judge(measure(parts, Unit.PERCENT), before, now)
+
+    assert found == Judgement(Verdict.UNCLEAR, 67)
+
+
 def test_a_measure_is_read_on_each_night_and_its_verdict_on_the_two_last() -> None:
     older = pulls("z", 3)
     parts = {**clocks(EARLY, LATE), **{pull: Part(100_000) for pull in older}}

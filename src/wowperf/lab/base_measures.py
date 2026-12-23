@@ -25,9 +25,6 @@ class PullFacts(Frozen):
 
     report_code: str
     fight_id: int
-    start_ms: int
-    end_ms: int
-    boss_percentage: float | None
     outcome: Outcome
     reach_ms: int
 

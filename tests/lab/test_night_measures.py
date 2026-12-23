@@ -4,9 +4,11 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import (
     ENCOUNTER,
     ability,
@@ -19,13 +21,16 @@ from tests.lab.rows import (
     reference,
     window,
 )
+from tests.lab.test_judge import FOUR_DEATHS
+from tests.lab.test_store import rewrite
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
-from wowperf.lab.measures import NightMeasures, Reading
+from wowperf.lab.measures import NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
+from wowperf.lab.night import read_key_figures
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.nights import Tone
-from wowperf.lab.store import connect
+from wowperf.lab.store import connect, load_report
 
 DAY = 86_400_000
 NIGHTS = ("n1", "n2", "n3", "n4")
@@ -181,6 +186,41 @@ def test_the_kills_are_those_near_the_page_s_own_night(con: Connection) -> None:
     assert (read(con, "n1").kills, read(con, "n2").kills) == (3, 0)
 
 
+def test_a_kill_the_choice_leaves_out_names_no_ability_of_ours(con: Connection) -> None:
+    """Our ability has no name, nor have the chosen kills'. A later kill by the first guild,
+    set aside, names it, and its death came in the same phase as ours."""
+    our_nights(con, ("n1", "n2"))
+    their_kills(con)
+    their_kills(con, ("k9",))
+    con.execute("UPDATE reference_kills SET kill_start_ms = kill_start_ms + 1 "
+                "WHERE report_code = 'k9'")
+    con.execute("UPDATE phase_windows SET phase_id = 2 WHERE report_code = 'k9'")
+    con.execute("DELETE FROM abilities WHERE report_code <> 'k9'")
+
+    found = read(con, "n2", "death.2.900")
+
+    assert found.kills == 3
+    assert reading(found, "death.2.900").label == (
+        "Morts par une capacité non nommée, pour 10 min de P2"
+    )
+
+
+def test_the_verdict_is_on_the_night_before_and_not_on_the_oldest(con: Connection) -> None:
+    """Eight pulls a night, lost after 100 s and on, then after 200 s and on, then a second
+    later each: far from the first night, and no further from the second than luck goes."""
+    for index, first in enumerate((100, 200, 201)):
+        for n in range(1, 9):
+            code = f"n{index + 1}"
+            put(con, "fights", fight(n, report_code=code, report_start_ms=DAY * (index + 1)))
+            put(con, "pull_reach",
+                reach(n, "lost", 1_000 * (first + n - 1), report_code=code))
+
+    loss = reading(read(con, "n3"), "pull.loss")
+
+    assert loss.nights == ("1:44", "3:24", "3:24")
+    assert (loss.verdict, loss.chance) == (Verdict.UNCLEAR, 81)
+
+
 def test_the_best_wipe_is_a_record_only_below_every_night_before_it(con: Connection) -> None:
     our_nights(con)
 
@@ -209,6 +249,32 @@ def test_a_night_of_kills_alone_has_no_best_wipe(con: Connection) -> None:
     assert not found.is_record
 
 
+def test_the_header_and_the_table_read_one_loss_first_death_and_best_wipe(
+    tmp_path: Path, con: Connection
+) -> None:
+    """The header reads them from one view and the table from others, so both are read here
+    from a report loaded from its raw answers: fight 30, lost at its fourth death."""
+
+    def with_its_boss_health(document: dict[str, Any]) -> None:
+        """The fixture's fight list gives the wipe none."""
+        for response in document["responses"]:
+            for found in response["payload"]["reportData"]["report"]["fights"]:
+                if found["id"] == 30:
+                    found["bossPercentage"] = 16.49
+
+    store = provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi(deaths=FOUR_DEATHS))
+    rewrite(tmp_path / "raw" / "ours" / CODE / "Fights.json", with_its_boss_health)
+    load_report(con, store, "ours", CODE)
+
+    header = read_key_figures(con, CODE, 3492, 4)
+    table = read_night_measures(con, CODE, 3492, "Ula'tek", 4)
+
+    assert header.lost_at is not None and header.first_death is not None
+    assert (header.lost_at.median, reading(table, "pull.loss").now) == ("3:30", "3:30")
+    assert (header.first_death.median, reading(table, "death.first").now) == ("2:40", "2:40")
+    assert (f"{header.best_wipe} %", reading(table, "pull.best").now) == ("16,5 %", "16,5 %")
+
+
 def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> None:
     our_nights(con, ("n1", "n2"))
 
@@ -223,9 +289,9 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
     assert loss == {
         "key": "pull.loss", "label": "Moment de la perte", "better": "higher",
         "badge": "derived", "nights": ["2:30", "2:40"], "kills": None,
-        "verdict": loss["verdict"], "chance": loss["chance"],
+        # Two pulls a night: one deal in three makes a gap as large.
+        "verdict": "unclear", "chance": 34,
     }
-    assert loss["verdict"] in ("better", "unclear")
 
 
 def eggs_read(con: Connection, **versions: tuple[int | None, int | None]) -> None:

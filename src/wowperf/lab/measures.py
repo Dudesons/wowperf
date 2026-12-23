@@ -170,7 +170,7 @@ class Reading(Frozen):
 
     `nights` holds one figure per night, the night the page is for last, None where that night
     has none. `chance` is the percentage of the deals that made as large a gap as the two last
-    nights'.
+    nights', None where they have no verdict.
     """
 
     key: str

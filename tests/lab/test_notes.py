@@ -379,16 +379,16 @@ def test_every_title_in_single_quotes_names_its_own_line(tmp_path: Path) -> None
 
 
 def test_a_summary_with_an_escape_names_its_line_not_a_comment_after_it(tmp_path: Path) -> None:
-    text = '# avant: Le "mur" 3\n' + WHOLE.replace(
+    text = WHOLE.replace(
         'summary = "On perd {eggs.lost.2} de la série, contre {eggs.lost.2:before}."',
-        'summary = "Le \\"mur\\" 3"',
+        'summary = "Le \\"mur\\" 3"\n# après: Le "mur" 3',
     )
     path = written(tmp_path, text)
 
     with pytest.raises(NoteError) as refusal:
         read_note(path)
 
-    assert f"{path}, line 4: " in str(refusal.value)
+    assert f"{path}, line 3: " in str(refusal.value)
 
 
 def test_a_headline_with_an_escape_names_its_line_not_a_comment_after_it(tmp_path: Path) -> None:

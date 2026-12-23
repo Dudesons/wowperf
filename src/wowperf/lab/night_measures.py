@@ -53,18 +53,26 @@ def nights_up_to(
 
 
 def _read_rows(
-    con: Connection, encounter_id: int, difficulty: int, nights: Sequence[str]
+    con: Connection,
+    encounter_id: int,
+    difficulty: int,
+    nights: Sequence[str],
+    kills: Collection[PullKey],
 ) -> BaseRows:
-    """The rows of our pulls on `nights` and of every kill of other guilds: which of those are
-    near us is for the caller to say. Each query names its columns after the fields of the
-    facts it fills, and none names a player."""
-    scope = [encounter_id, difficulty, list(nights)]
+    """The rows of our pulls on `nights` and of the `kills` of other guilds chosen beside
+    them, and of no other kill: none that the page leaves out may name an ability on it. Each
+    query names its columns after the fields of the facts it fills, and none names a
+    player."""
+    chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
+    scope = [encounter_id, difficulty, list(nights), chosen]
 
     def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
         return records(
             con,
             f"SELECT {columns} FROM {view} WHERE encounter_id = ? AND difficulty = ? "
-            f"AND (side = 'others' OR report_code IN (SELECT unnest(?))) AND {kept} "
+            "AND ((side = 'ours' AND report_code IN (SELECT unnest(?))) "
+            "OR (side = 'others' AND report_code || '#' || fight_id IN (SELECT unnest(?)))) "
+            f"AND {kept} "
             "ORDER BY report_code, fight_id",
             scope,
         )
@@ -132,7 +140,7 @@ def read_night_measures(
     codes = [night.report_code for night in every]
     nights = codes[-COMPARED:]
     kills = kills_near(con, report_code, encounter_id, difficulty)
-    rows = _read_rows(con, encounter_id, difficulty, nights)
+    rows = _read_rows(con, encounter_id, difficulty, nights, kills)
     pulls: list[list[PullKey]] = [
         [(p.report_code, p.fight_id) for p in rows.pulls if p.report_code == night]
         for night in nights

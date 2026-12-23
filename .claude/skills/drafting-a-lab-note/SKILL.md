@@ -79,7 +79,10 @@ named after it, such as `eggs.lost.2`, and their `label` says what they count.
 **What a verdict licenses.** `better` and `worse`: chance alone rarely makes a gap this wide.
 `unclear`: chance is enough to make it. Call it neither a gain nor a loss, and do not call it stable
 either: give both figures, or leave it out. About one measure in ten comes out by luck, so one
-`better` alone among many is weak. No verdict: there was nothing to compare.
+`better` alone among many is weak.
+
+No verdict: one of the two nights has no figure, or there is no night before; `pull.best` never has
+one.
 
 ## Ordering the points
 
@@ -95,16 +98,23 @@ Three points are usually enough, and five are too many to work on in one night. 
 **one** `measure`: the one that would show next week whether it worked. A point that no measure
 follows is allowed, leaves `measure` out, and is marked `exploratoire`.
 
+For a phase the raid is close to passing, follow the next phase's `phase.N.reached`: `phase.N.time`
+is no longer measured once half the pulls get past.
+
+A figure chosen because it was the worst tends to improve by itself: say so when a point is followed
+by a `better` alone.
+
 ## The rules a note is held to
 
 The lab checks the first three. The last one, and any figure spelled out in words, are yours to
 check: nothing will refuse them.
 
-- **No figure of your own.** Name the measure in braces and the lab writes it, with its unit:
-  `{pull.loss}` for this night, `{pull.loss:before}` for the night before, `{death.first:kills}` for
-  the kills. A share comes out as a percentage: « {death.own_ready} des morts ». Any digit elsewhere
-  is refused, except in P1, P2 and on; a numbered intermission is written in words, « la première
-  intermission ».
+- **No figure of your own.** Name the measure in braces and the lab writes it: `{pull.loss}` for this
+  night, `{pull.loss:before}` for the night before, `{death.first:kills}` for the kills. A moment
+  comes out as minutes and seconds and a share with its `%`: « {death.own_ready} des morts ». A count
+  comes out bare, so the sentence says of what, and for how much: « {death.2.1317955} morts pour dix
+  minutes de P2 ». Any digit elsewhere is refused, except in P1, P2 and on; a numbered intermission is
+  written in words, « la première intermission ».
 - **Braces go in `summary` and `why` only.** A title comes back on the next night's page, where a
   figure of this night would mislead.
 - **Only what the file holds.** A key the night does not have is refused, and so is a value that is

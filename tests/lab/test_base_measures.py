@@ -25,10 +25,7 @@ OLDER, BEFORE, NOW, KILLS = "o", "p", "q", "k"
 def pull(
     n: int, night: str = NOW, outcome: Outcome = Outcome.LOST, reach_ms: int = 200_000
 ) -> PullFacts:
-    return PullFacts(
-        report_code=night, fight_id=n, start_ms=n * 1_000_000, end_ms=n * 1_000_000 + 300_000,
-        boss_percentage=60.0, outcome=outcome, reach_ms=reach_ms,
-    )
+    return PullFacts(report_code=night, fight_id=n, outcome=outcome, reach_ms=reach_ms)
 
 
 def phase(
@@ -299,6 +296,30 @@ def test_a_death_that_names_no_ability_is_in_no_ability_s_measure() -> None:
     assert [key for key in measured(rows) if key.startswith("death.")] == [
         "death.first", "death.own_ready",
     ]
+
+
+def test_a_death_with_no_phase_on_a_boss_that_has_phases_is_in_no_ability_s_measure() -> None:
+    """It is still a death of the pull: the first, here."""
+    rows = BaseRows(
+        pulls=(pull(1),), phases=(phase(1, 1, 100),),
+        deaths=tuple(killed(900, ABILITY_DEATHS, phase_id=None)),
+    )
+
+    assert [key for key in measured(rows) if key.startswith("death.")] == [
+        "death.first", "death.own_ready",
+    ]
+
+
+def test_a_reset_pull_counts_in_the_phases_it_reached() -> None:
+    found = measured(
+        BaseRows(
+            pulls=(pull(1), pull(2, outcome=Outcome.RESET)),
+            phases=(phase(1, 1, 100), phase(2, 1, 100), phase(2, 2, 30_000)),
+        )
+    )
+
+    assert found["phase.2.reached"].parts == {(NOW, 1): Part(0), (NOW, 2): Part(1)}
+    assert found["phase.2.time"].parts == {(NOW, 2): Part(30_000)}
 
 
 def test_a_boss_with_no_phase_counts_an_ability_s_deaths_over_the_whole_pull() -> None:

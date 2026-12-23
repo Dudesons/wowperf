@@ -2,7 +2,8 @@
 # ABOUTME: Which eggs count, by series and by cause, and what each pull's are out of.
 
 from tests.lab.mechanics.eggs.test_model import CODE, OTHER, egg
-from wowperf.lab.measures import Better, Measure, Part
+from wowperf.lab.figures import Badge
+from wowperf.lab.measures import Better, Measure, Part, Unit
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
 from wowperf.lab.mechanics.eggs.measures import egg_measures
 from wowperf.lab.mechanics.eggs.model import EggFacts
@@ -60,6 +61,12 @@ def test_the_measures_are_the_five_the_raid_works_on() -> None:
 
     assert list(both) == [
         "eggs.lost.1", "eggs.lost.2", "eggs.lost.contact", "eggs.lost.wave", "eggs.lost.venom",
+    ]
+    # A series' eggs are a share of its own, a cause's a count for a hundred of both.
+    share = (Unit.PERCENT, Better.LOWER, Badge.DERIVED)
+    count = (Unit.PER_HUNDRED, Better.LOWER, Badge.DERIVED)
+    assert [(m.unit, m.better, m.badge) for m in both.values()] == [
+        share, share, count, count, count,
     ]
 
 
