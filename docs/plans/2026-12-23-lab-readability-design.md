@@ -2,6 +2,8 @@
 
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
 approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
+Built the same day; what the real nights say is in its outcome, §11. The owner has not yet reviewed the
+sentences of §6.3.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -311,3 +313,105 @@ Test first, at the three levels.
 - Wide tables of the boss page as cards on a phone.
 - A tooltip on a player's own defensive: they know their buttons.
 - New sections. The contacts come next, in their own pull request.
+
+## 11. Outcome, 2026-12-23
+
+The nine tasks are built. The pages of our four nights and of both bosses were written from the lab's
+database, with no report reloaded and no point spent. The four measures files are byte for byte those of
+before.
+
+### Each state, on the real nights
+
+The counted deaths of each night, by class (§4.1):
+
+| Class | Ula'tek, 16 December | 17 December | 21 December | Coiled Altar, 7 December |
+| --- | ---: | ---: | ---: | ---: |
+| Mécanique mortelle | 0 | 0 | 2 | 9 |
+| One-shot | 8 | 9 | 8 | 20 |
+| En moins d'1 s | 36 | 43 | 51 | 9 |
+| En 1 à 3 s | 49 | 44 | 48 | 18 |
+| En plus de 3 s | 7 | 12 | 8 | 4 |
+| Chute | 0 | 0 | 0 | 3 |
+| Indéterminé | 0 | 0 | 3 | 7 |
+| **Counted deaths** | **100** | **108** | **120** | **70** |
+
+Only the Coiled Altar's file reads falls. What each player still had at those deaths (§5.1), and the
+consumables, which have a row only where one was ready, drunk or on cooldown (§5.4):
+
+| Column | Ula'tek, 16 December | 17 December | 21 December | Coiled Altar, 7 December |
+| --- | ---: | ---: | ---: | ---: |
+| Défensif prêt, pas utilisé | 22 | 26 | 38 | 24 |
+| Défensif pas touché du pull | 55 | 40 | 54 | 19 |
+| Défensif actif | 3 | 3 | 4 | 2 |
+| Tous déjà utilisés | 16 | 16 | 18 | 11 |
+| On ne sait pas | 4 | 23 | 6 | 14 |
+| Consumable ready | 4 | 6 | 4 | 6 |
+| Consumable drunk | 0 | 5 | 3 | 0 |
+| Consumable on cooldown | 4 | 8 | 3 | 6 |
+
+The spells and the monsters (§6):
+
+| Page | Spells | with a sentence | with one caster | with a share of a life | Monsters | with a sentence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ula'tek, 16 December | 18 | 13 | 15 | 16 | | |
+| Ula'tek, 17 December | 19 | 12 | 15 | 17 | | |
+| Ula'tek, 21 December | 17 | 13 | 13 | 15 | | |
+| Coiled Altar, 7 December | 16 | 4 | 16 | 13 | | |
+| Ula'tek, our nights | 12 | 12 | 9 | 11 | 14 | 12 |
+| Coiled Altar, our nights | 4 | 4 | 4 | 2 | 5 | 3 |
+
+On the six pages, every name that opens a tooltip has one, no tooltip is without a name, and none is
+written twice.
+
+What no real page reaches, and why. The tests alone exercise these:
+
+| State | Why it does not occur |
+| --- | --- |
+| A fifth night, left out of the two widest tables | The lab holds three of our nights on Ula'tek and one on the Coiled Altar |
+| A burst with no time | Every burst's last hits since the player's previous death make up 70 % of a life |
+| A spell with no icon | The log names one for every ability that killed |
+| A boss with no file | Both our bosses have one |
+
+Over the database, 514 deaths before a loss are a burst or an attrition. No burst took more than 3 s and
+no attrition 3 s or less. One attrition has no time, on a kill of another guild.
+
+### In a browser
+
+At 1,440 and 1,024 pixels, no table of the six pages is wider than its frame. At 375 pixels none is on
+the night pages, and the wide tables of the boss pages still scroll in their frame, as §10 accepts: 39 of
+42 on Ula'tek's, 3 of 12 on the Coiled Altar's. The page itself never scrolls sideways. Both themes were
+read, and a tooltip was opened with the keyboard alone.
+
+### The end-to-end tests
+
+The three tests of `tests/e2e/test_lab_e2e.py` pass against the real API, for 194.63 points on the hourly
+counter, whose hour began with them. The new checks add no request: a spell explained on both pages, a
+monster and a caster on the boss page.
+
+### Where the build left the plan
+
+- **The time a death took** stops at the player's previous death and counts only the hits that took
+  something (§4.1's note). Three deaths of 514 read otherwise; no class changes.
+- **A zero** is dimmed in the damage tables and in the eggs' spreads too, as §3 says of every table.
+- **The sentences on defensives and consumables** were reworded: the plan's claimed more than the log
+  shows. The consumables' note gained its badge.
+- **A hit that took nothing** gives no share of a life, so that a hit means the same thing everywhere.
+- **« Une fois sur dix »** is said from ten direct hits only: below that, none is one in ten.
+- **A tooltip says what it is read on** and carries its badge (§6.2's note).
+- **« Comment une mort arrive »** is one macro. The two pages had drifted apart, and the boss page now says
+  what a fall is.
+- **« Pas le temps de réagir »** is gone from the rule of « En moins d'1 s »: the log does not show it (§9).
+- **Six sentences** were reworded, five of them from what our own logs show: a Rawling comes out of an
+  egg once delivered, two carriers who touch nearly always lose both, and a big egg taken to the cauldron
+  gives a weakened Doomscale.
+
+### Left open
+
+- **The owner has not reviewed the 31 sentences.** `verified` says 2026-12-23 in both files, and the pages
+  repeat it. It becomes the day they agree to them, and the branch is not merged before. Four are
+  uncertain: Toxin Cloud Stalker, which no guide names; Deadly Venom and Mother's Wrath, inferred from our
+  logs; Weakened Doomscale, of which the guides say little.
+- A dimmed zero has a contrast of about 2.6 to 1 in the light theme.
+- An attrition of 3.00 to 3.05 s reads « 3,0 s » under « En plus de 3 s ». The class is right.
+- Two players of one name on two servers have two rows of the same name.
+- Older assertions of `tests/e2e/test_lab_e2e.py` still look for a text in a whole page inside an `assert`.
