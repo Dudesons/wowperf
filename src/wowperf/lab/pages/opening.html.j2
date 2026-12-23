@@ -49,7 +49,7 @@
 <tbody>
 {% for point in opening.followed %}
 {% if point.reading %}
-<tr data-tip="{{ tip_id(point.reading.key) }}"><td data-l="Point">{{ point.title }}</td><td data-l="Mesure">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }}</td><td class="num" data-l="{{ before.label }}">{{ point.reading.before or "—" }}</td><td class="num" data-l="{{ own.label }}">{{ point.reading.now or "—" }}</td><td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(point.reading.verdict) }}</td></tr>
+<tr data-tip="{{ tip_id(point.reading.key) }}"><td data-l="Point">{{ point.title }}</td><td data-l="Mesure">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }}</td><td class="num" data-l="{{ before.label }}">{{ kit.value(point.reading.before or "—") }}</td><td class="num" data-l="{{ own.label }}">{{ kit.value(point.reading.now or "—") }}</td><td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(point.reading.verdict) }}</td></tr>
 {% else %}
 <tr><td data-l="Point">{{ point.title }}</td><td colspan="4" data-l="Mesure">{% if point.is_passed %}Sur ces deux soirées, au moins la moitié des pulls arrivés dans cette phase en sortent : le temps tenu ne la mesure plus.{% elif point.is_measured %}Ces deux soirées ne donnent pas cette mesure.{% else %}Aucune mesure ne suivait ce point.{% endif %}</td></tr>
 {% endif %}
@@ -74,7 +74,7 @@
 <tr class="rg"><th colspan="{{ opening.nights|length + 2 + (1 if opening.kills else 0) }}">{{ group_name(group.verdict) }}</th></tr>
 {% endif %}
 {% for reading in group.readings %}
-<tr data-tip="{{ tip_id(reading.key) }}"><td data-l="Mesure">{{ reading.label }}{{ kit.badge(reading.badge) }}</td>{% for value in reading.nights %}<td class="num{% if loop.last %} now{% endif %}" data-l="{{ opening.nights[loop.index0].label }}">{{ value or "—" }}</td>{% endfor %}{% if opening.kills %}<td class="num" data-l="Kills proches">{{ reading.kills or "—" }}</td>{% endif %}{% if before %}<td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(reading.verdict) }}</td>{% endif %}</tr>
+<tr data-tip="{{ tip_id(reading.key) }}"><td data-l="Mesure">{{ reading.label }}{{ kit.badge(reading.badge) }}</td>{% for value in reading.nights %}<td class="num{% if loop.last %} now{% endif %}" data-l="{{ opening.nights[loop.index0].label }}">{{ kit.value(value or "—") }}</td>{% endfor %}{% if opening.kills %}<td class="num" data-l="Kills proches">{{ kit.value(reading.kills or "—") }}</td>{% endif %}{% if before %}<td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ verdict(reading.verdict) }}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 {% endfor %}

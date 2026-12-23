@@ -1,6 +1,8 @@
 {#- The lab's page kit, in French: badges, labels, figures, tooltips, marks and bars. -#}
 {% macro badge_word(confidence) %}{% if confidence == "measured" %}mesuré{% elif confidence == "derived" %}dérivé{% elif confidence == "inferred" %}déduit{% elif confidence == "exploratory" %}exploratoire{% endif %}{% endmacro %}
 {% macro badge(confidence) %}<span class="badge">{{ badge_word(confidence) }}</span>{% endmacro %}
+{% macro ask(name, tip_id, stop=true) %}<span class="q"{% if stop %} tabindex="0"{% endif %} data-tip="{{ tip_id }}">{{ name }}</span>{% endmacro %}
+{% macro value(figure, unit="") %}{% if figure is zero %}<span class="z">{{ figure }}{{ unit }}</span>{% else %}{{ figure }}{{ unit }}{% endif %}{% endmacro %}
 {% macro kind_label(kind) %}{% if kind == "scripted" %}scripté{% elif kind == "one_shot" %}one-shot{% elif kind == "burst" %}burst{% elif kind == "attrition" %}usure{% elif kind == "fall" %}chute{% elif kind == "unjudged" %}non jugé{% endif %}{% endmacro %}
 {% macro ability_label(ability, kind) %}{% if ability %}{{ ability }}{% elif kind == "fall" %}aucun coup fatal nommé{% else %}capacité non nommée{% endif %}{% endmacro %}
 {% macro ordinal(n) %}{{ "1re" if n == 1 else n ~ "e" }}{% endmacro %}

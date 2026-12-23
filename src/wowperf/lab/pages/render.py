@@ -7,6 +7,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 
 from wowperf.lab import mechanics
 from wowperf.lab.boss_model import BossPage
+from wowperf.lab.figures import is_zero
 from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
 
@@ -35,6 +36,7 @@ def environment() -> Environment:
     )
     # Every page carries every mechanic's style: a page's theme does not depend on its boss.
     made.globals["mechanics"] = mechanics.MECHANICS
+    made.tests["zero"] = is_zero
     return made
 
 

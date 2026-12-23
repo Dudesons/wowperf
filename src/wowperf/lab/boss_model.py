@@ -332,6 +332,11 @@ def _head(group: _NightPulls) -> NightHead:
     )
 
 
+WIDE_NIGHTS = 4
+"""The nights the two tables of four columns a night show, the latest. A fifth would no longer
+fit on a 1,440 px screen (design `2026-12-23-lab-readability-design.md` section 3)."""
+
+
 class _Keyed(Protocol):
     """A row of one pull: the report and the fight it belongs to."""
 
@@ -1021,9 +1026,11 @@ def _roles(
     players: Sequence[PlayerPullsFacts],
     deaths: Sequence[CountedDeathFacts],
 ) -> tuple[RoleGroup, ...]:
-    """Every player by role, then by name. A player is a name and a server: one renamed or
-    moved is another player. The role is their latest night's known one."""
+    """Every player of the `WIDE_NIGHTS` latest nights by role, then by name, with a night's
+    figures for each of those nights. A player is a name and a server: one renamed or moved is
+    another player. The role is their latest known one, of every night."""
     codes = [group.night.report_code for group in groups]
+    shown = codes[-WIDE_NIGHTS:]
     ranks = {
         (pull.report_code, pull.fight_id): mark.rank
         for group in groups
@@ -1033,6 +1040,8 @@ def _roles(
     for member in _roster(codes, players):
         key = (member.name, member.server)
         own = [p for p in players if (p.name, p.server) == key]
+        if not any(p.report_code in shown for p in own):
+            continue
         nights = tuple(
             _player_night(
                 next((p for p in own if p.report_code == code), None),
@@ -1043,7 +1052,7 @@ def _roles(
                 ranks,
                 f"tip-j{member.place}-n{night_index}",
             )
-            for night_index, code in enumerate(codes)
+            for night_index, code in enumerate(shown)
         )
         line = PlayerLine(
             name=member.name,
@@ -1235,7 +1244,8 @@ def _lane(
 
 def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms: int) -> Adds:
     """Every NPC type of which some add arrived before its pull's loss, the most arrivals
-    first, named as the latest night that names it does."""
+    first, named as the latest night that names it does. Its waves are those of the
+    `WIDE_NIGHTS` latest nights, and its lanes every pull's."""
     names = _latest_names(
         ((life.report_code, life.game_id, life.name) for life in lives),
         [group.night for group in groups],
@@ -1251,7 +1261,8 @@ def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms:
         key=lambda game_id: (-arrived[game_id], names.get(game_id) or "", game_id),
     )
     shared = _shared([names.get(game_id) for game_id in shown])
-    columns = [_column(group.pulls) for group in groups]
+    columns = [_column(group.pulls) for group in groups[-WIDE_NIGHTS:]]
+    recent = frozenset(key for column in columns for key in column.keys)
     return Adds(
         types=tuple(
             AddType(
@@ -1260,7 +1271,7 @@ def _adds(groups: Sequence[_NightPulls], lives: Sequence[AddLifeFacts], axis_ms:
                 shares_name=shared[type_index],
                 arrived=arrived[game_id],
                 after_loss=len(by_type[game_id]) - arrived[game_id],
-                waves=_waves(columns, by_type[game_id], type_index),
+                waves=_waves(columns, _within(by_type[game_id], recent), type_index),
                 lanes=tuple(
                     _lane(night_index, pull, mark, by_type[game_id], type_index, axis_ms)
                     for night_index, group in enumerate(groups)
@@ -1924,10 +1935,15 @@ def _level(rows: BossRows, nights: Sequence[Night], types: Sequence[AddType]) ->
 
 
 class BossPage(Frozen):
+    """The page. `wide_nights` are the nights « Les joueurs » and « Les adds » show, the
+    latest, and `left_out` counts the others; everything else shows every one of `nights`."""
+
     encounter_id: int
     boss: str
     difficulty: int
     nights: tuple[Night, ...]
+    wide_nights: tuple[Night, ...]
+    left_out: int
     heads: tuple[NightHead, ...]
     pulls: int
     kills: int
@@ -1967,6 +1983,8 @@ def build_boss_page(rows: BossRows) -> BossPage:
         boss=rows.boss,
         difficulty=rows.difficulty,
         nights=nights,
+        wide_nights=nights[-WIDE_NIGHTS:],
+        left_out=len(nights[:-WIDE_NIGHTS]),
         heads=tuple(_head(group) for group in groups),
         pulls=sum(len(group.pulls) for group in groups),
         kills=sum(_count(group, Outcome.KILL) for group in groups),

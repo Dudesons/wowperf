@@ -9,14 +9,20 @@ from pathlib import Path
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import actor, dealt, death, fight, life, player, put, reach
 from tests.lab.test_boss_model import (
+    ALIVE,
     DEALT,
+    KILLED,
     LIVES,
     SPENT,
     TARGETS,
+    WRETCHES,
     boss_rows,
     died,
+    five_nights,
+    lived,
     night,
     opening,
+    played,
     players_rows,
     pull,
     spent,
@@ -193,6 +199,36 @@ def test_every_hover_target_has_its_tooltip_and_every_tooltip_starts_hidden() ->
         assert html.count('class="tipc"') == len(tips)
 
 
+def test_a_fifth_night_leaves_the_two_widest_tables_and_no_other() -> None:
+    html = render_boss_page(build_boss_page(five_nights(
+        players=tuple(played(f"n{day}", "Emberkin", 1) for day in range(1, 6)),
+        deaths=tuple(died(f"n{day}", day, "Emberkin", 1, 30_000) for day in range(1, 6)),
+        adds=(
+            lived("n1", 1, 0, 40_000, 52_000, 1, KILLED),
+            lived("n5", 5, 0, 41_000, 60_000, 1, KILLED),
+            lived("n1", 1, 0, 70_000, None, 1, ALIVE, actor_id=702, game_id=WRETCHES,
+                  name="Blightscale Wretch"),
+        ),
+    )))
+    head = {
+        name: re.findall(r"<thead>(.*?)</thead>", html[html.index(f'id="{name}"'):], re.S)[0]
+        for name in ("joueurs", "add-0", "soirees", "capacites")
+    }
+    said = "les 4 dernières soirées ; 1 plus ancienne n'y est pas"
+
+    assert "14/12" not in head["joueurs"] and "14/12" not in head["add-0"]
+    assert "15/12" in head["joueurs"] and "15/12" in head["add-0"]
+    assert "14/12" in html[html.index('id="soirees"'):html.index('id="mur"')]
+    assert "14/12" in head["capacites"]
+    for name in ("joueurs", "adds"):
+        assert said in flat(html[html.index(f'id="{name}"'):].split("</section>")[0])
+    assert said not in flat(page_html())
+    # The Wretch came on the oldest night alone.
+    wretch = html[html.index('id="add-1"'):].split("</section>")[0]
+    assert "Aucune vague sur ces soirées." in flat(wretch)
+    assert "<thead>" not in wretch
+
+
 def test_every_mark_can_be_reached_from_the_keyboard() -> None:
     html = page_html()
     marks = re.findall(r'<span class="(?:nd|mp|kp) [^"]*"[^>]*>', html)
@@ -340,6 +376,31 @@ def tip_text(html: str, tip_id: str) -> str:
     return flat(tip.group(1))
 
 
+def column_names(html: str, section_id: str) -> list[str]:
+    """The name of each column of figures of a section, in order, its badge left out."""
+    part = html[html.index(f'id="{section_id}"'):].split("</section>")[0]
+    headers = re.findall(r'<th class="num">(.*?)</th>', part, flags=re.S)
+    return [flat(re.sub(r'<span class="badge">.*?</span>', "", header)) for header in headers]
+
+
+def test_a_player_s_columns_say_what_they_count_without_the_method() -> None:
+    html = page_html()
+
+    assert column_names(html, "joueurs")[:4] == [
+        "Pulls", "Morts par pull", "Fois mort en premier", "Défensif prêt, pas utilisé",
+    ]
+    assert "la première mort du pull" in tip_text(html, "tip-h-first")
+    assert "Suppose les temps de recharge" in tip_text(html, "tip-h-ready")
+
+
+def test_a_night_s_columns_that_need_a_rule_carry_it_in_a_tooltip() -> None:
+    html = page_html()
+
+    assert "la 4e mort d'un joueur" in tip_text(html, "tip-h-lost")
+    assert "abandonné avant sa perte" in tip_text(html, "tip-h-reset")
+    assert "dont la perte vient le plus tard" in tip_text(html, "tip-h-best")
+
+
 def test_each_add_type_states_its_waves_night_beside_night() -> None:
     html = page_html()
     text = flat(html)
@@ -350,8 +411,11 @@ def test_each_add_type_states_its_waves_night_beside_night() -> None:
         "et 1 après elle"
     ) in text
     assert "Blightscale Wretch · 1 arrivé avant la perte sur toutes les soirées dérivé" in text
-    # The life is that of the killed alone, and the header says so.
-    assert '<th class="num">Vie des tués <span class="badge">dérivé</span></th>' in html
+    # The time is that of the killed alone, and the header's tooltip says so.
+    assert column_names(html, "adds")[-4:] == [
+        "Arrivés par pull", "Tués avant la perte", "Moment d'arrivée", "Temps pour les tuer",
+    ]
+    assert "Sur les adds tués avant la perte" in tip_text(html, "tip-h-life")
     # The 16th's first wave: per pull, killed before the loss, arrival, life.
     assert (
         '<td class="num" tabindex="0" data-tip="tip-w0-1-n0">2,5</td>'
@@ -363,7 +427,7 @@ def test_each_add_type_states_its_waves_night_beside_night() -> None:
     assert tip_text(html, "tip-w0-1-n0") == (
         "Blightscale Rawling · vague 1 · 16/12 Arrivée sur 2 pulls sur 4 ; par pull : "
         "médiane 2,5, de 2 à 3 5 arrivés avant la perte, dont 80 % tués avant elle "
-        "Arrivée : médiane 0:41, de 0:40 à 0:43 Vie des tués : médiane 0:15, de 0:07 à 0:27"
+        "Arrivée : médiane 0:41, de 0:40 à 0:43 Temps pour les tuer : médiane 0:15, de 0:07 à 0:27"
     )
 
 
@@ -371,7 +435,7 @@ def test_the_second_night_s_wave_tooltip_names_that_night_and_that_wave() -> Non
     assert tip_text(page_html(), "tip-w0-2-n1") == (
         "Blightscale Rawling · vague 2 · 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
         "1 arrivé avant la perte, dont 100 % tué avant elle "
-        "Arrivée : 2:14 Vie des tués : 0:16"
+        "Arrivée : 2:14 Temps pour les tuer : 0:16"
     )
 
 
@@ -436,7 +500,7 @@ def test_each_player_s_share_of_an_add_type_reads_phase_by_phase_and_night_by_ni
         ["75 %", "—", "—", "—"],
         ["—", "—", "—", "—"],
         ["—", "—", "—", "—"],
-        ["40 %", "10 %", "0 %", "—"],
+        ["40 %", "10 %", '<span class="z">0 %</span>', "—"],
         ["—", "—", "—", "—"],
     ]
 
@@ -609,11 +673,12 @@ def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
     assert tip_text(html, "tip-vw0-1-n1") == (
         "Blightscale Rawling · vague 1 · Kills proches Arrivée sur 5 kills sur 5 ; par kill : "
         "médiane 2, de 2 à 3 11 arrivés avant la fin, dont 100 % tués avant elle "
-        "Arrivée : médiane 0:41, de 0:40 à 0:42 Vie des tués : médiane 0:14, de 0:10 à 0:18"
+        "Arrivée : médiane 0:41, de 0:40 à 0:42 Temps pour les tuer : médiane 0:14, de 0:10 à 0:18"
     )
     assert tip_text(html, "tip-vw0-1-n0") == (
         "Blightscale Rawling · vague 1 · Nous, 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
-        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 Vie des tués : 0:11"
+        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 "
+        "Temps pour les tuer : 0:11"
     )
 
 
@@ -624,7 +689,7 @@ def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
         "<tr><td>3</td>"
         '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
         '<td class="num" tabindex="0" data-tip="tip-vw0-3-n1">1</td>'
-        '<td class="num" data-tip="tip-vw0-3-n1">0 %</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1"><span class="z">0 %</span></td>'
         '<td class="num" data-tip="tip-vw0-3-n1">5:00</td>'
         '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
     ) in html

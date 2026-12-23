@@ -65,10 +65,10 @@
 <div class="card scroll" id="pulls">
 <h3>Les pulls</h3>
 <table class="stack">
-<thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">Morts comptées {{ kit.badge("derived") }}</th><th class="num">Perdu à {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">{{ kit.ask("Morts comptées", "tip-h-counted") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Perdu à", "tip-h-lost") }} {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for pull in page.pulls %}
-<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ pull.deaths_before_loss }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td><td data-l="Première mort">{% if pull.marks %}{{ pull.marks[0].clock }} {{ pull.marks[0].player }}, {{ kit.ability_label(pull.marks[0].ability, pull.marks[0].kind) }} ({{ kit.kind_label(pull.marks[0].kind) }}){% else %}—{% endif %}</td></tr>
+<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ kit.value(pull.deaths_before_loss) }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td><td data-l="Première mort">{% if pull.marks %}{{ pull.marks[0].clock }} {{ pull.marks[0].player }}, {{ kit.ability_label(pull.marks[0].ability, pull.marks[0].kind) }} ({{ kit.kind_label(pull.marks[0].kind) }}){% else %}—{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -136,6 +136,8 @@
 <footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.</p></div></footer>
 <div class="tips">
 {{ start.tips(opening) }}
+{% call kit.tip("tip-h-counted") %}Les morts jusqu'à la perte du pull, elle comprise quand c'est une mort. Celles d'après, quand le raid saute, ne comptent pas.{% endcall %}
+{% call kit.tip("tip-h-lost") %}{% if page.suicide == "fall" %}L'appel du wipe ou la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, le premier des deux.{% else %}La {{ kit.ordinal(page.call_deaths) }} mort d'un joueur.{% endif %} Un wipe qui n'y arrive pas n'a pas d'heure.{% endcall %}
 {% for pull in page.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.kind) }} ({{ kit.kind_label(mark.kind) }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
 {% for mark in pull.marks %}

@@ -6,6 +6,7 @@ from wowperf.lab.figures import (
     Spread,
     clock,
     count_text,
+    is_zero,
     item_level_text,
     per_second_text,
     percent_text,
@@ -82,3 +83,8 @@ def test_the_unit_of_a_rate_is_chosen_from_the_figure_as_it_is_shown() -> None:
     assert [per_second_text(value) for value in (999, 999.6, 1_000, 999_999, 1_000_000)] == [
         "999", "1,0 k", "1,0 k", "1,00 M", "1,00 M",
     ]
+
+
+def test_a_figure_is_zero_when_it_reads_as_nothing_at_all() -> None:
+    assert all(is_zero(figure) for figure in (0, "0", "0,0", "0,00", "0,0 %"))
+    assert not any(is_zero(figure) for figure in (1, 10, "10", "0,41", "100 %", "0:00", "—"))

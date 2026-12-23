@@ -557,11 +557,11 @@ def test_boss_states_the_adds_and_our_damage_from_the_streams_it_loaded(
     assert "Aucun coup porté à un PNJ dans cette phase." in html
     assert "<tbody>\n</tbody>" not in html
     shares = (
-        '<td class="num">{0} %</td><td class="num">{0} %</td>'
+        '<td class="num">{0}</td><td class="num">{0}</td>'
         '<td class="num">—</td><td class="num">—</td></tr>'
     )
-    assert "<td>Emberkin</td>" + shares.format(58) in html
-    assert "<td>Stonewake</td>" + shares.format(0) in html
+    assert "<td>Emberkin</td>" + shares.format("58 %") in html
+    assert "<td>Stonewake</td>" + shares.format('<span class="z">0 %</span>') in html
     assert lab_api.calls == []
 
 

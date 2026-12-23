@@ -83,6 +83,12 @@ def per_second_text(value: float) -> str:
     return f"{value:.0f}"
 
 
+def is_zero(figure: object) -> bool:
+    """Whether a figure reads as nothing at all, with its `%` or without: "0", "0,00", "0 %".
+    The pages dim it and still write it."""
+    return not str(figure).strip("0, %")
+
+
 def share(part: int | None, whole: int | None) -> int | None:
     """`part` as a whole percentage of `whole`, or None when either is missing."""
     if part is None or not whole:

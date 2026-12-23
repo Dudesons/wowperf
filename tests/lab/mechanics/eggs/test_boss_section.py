@@ -102,7 +102,7 @@ def test_each_series_reads_its_carries_deliveries_losses_and_habit_night_by_nigh
     ] * 2
     assert cells[("Portés par pull", 0)] == ["4", "2"]
     assert cells[("Livrés", 1)] == ["75 %", "50 %"]
-    assert cells[("Perdus par pull, contact", 2)] == ["1,00", "0,00"]
+    assert cells[("Perdus par pull, contact", 2)] == ["1,00", '<span class="z">0,00</span>']
     assert cells[("Dans le quart habituel", 7)] == ["—", "—"]
     # The second night's series 2: three carries, one still in hand at the loss, so one
     # delivered of the two whose outcome was read.
@@ -144,8 +144,8 @@ def test_a_share_of_zero_reads_zero_and_not_a_dash() -> None:
 
     cells = {key: values for key, (_, values) in table(eggs_html(rows)).items()}
 
-    assert cells[("Livrés", 9)] == ["0 %", "—"]
-    assert cells[("Dans le quart habituel", 15)] == ["0 %", "—"]
+    assert cells[("Livrés", 9)] == ['<span class="z">0 %</span>', "—"]
+    assert cells[("Dans le quart habituel", 15)] == ['<span class="z">0 %</span>', "—"]
 
 
 def test_the_kills_of_our_level_say_why_they_hold_no_eggs() -> None:

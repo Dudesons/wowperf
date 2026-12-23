@@ -18,6 +18,7 @@ from wowperf.lab.boss_model import (
 )
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
 from wowperf.lab.pages.render import PAGES_DIR, environment
 from wowperf.lab.reach import Outcome
@@ -123,6 +124,59 @@ def test_a_bar_is_as_wide_as_its_share_of_the_largest() -> None:
     html = rendered('{{ kit.bar("Venom Bolt", 50.0, 3) }}')
     assert '<span class="b" style="width:50.0%"></span>' in html
     assert '<span class="v">3</span>' in html
+
+
+@pytest.mark.parametrize(
+    ("figure", "unit", "html"),
+    [
+        (0, "", '<span class="z">0</span>'),
+        ("0,00", "", '<span class="z">0,00</span>'),
+        (0, " %", '<span class="z">0 %</span>'),
+        (10, "", "10"),
+        ("0,41", "", "0,41"),
+        (100, " %", "100 %"),
+    ],
+)
+def test_a_figure_of_zero_is_dimmed_and_still_written(
+    figure: object, unit: str, html: str
+) -> None:
+    assert rendered("{{ kit.value(f, u) }}", f=figure, u=unit) == html
+
+
+def test_a_name_with_a_tooltip_is_marked_and_reached_from_the_keyboard() -> None:
+    assert rendered('{{ kit.ask("<Perdus>", "tip-h-lost") }}') == (
+        '<span class="q" tabindex="0" data-tip="tip-h-lost">&lt;Perdus&gt;</span>'
+    )
+
+
+def styles() -> list[tuple[str, str]]:
+    """Every rule of the theme and of each mechanic's style, as its selector and its body."""
+    sheets = [PAGES_DIR / "theme.css", *(m.pages / "style.css" for m in MECHANICS)]
+    text = "".join(sheet.read_text(encoding="utf-8") for sheet in sheets)
+    return re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+
+
+def test_a_header_puts_its_badge_under_its_name_which_may_wrap() -> None:
+    """What made the pages' widest tables scroll sideways was a name and its badge on one line
+    that could not wrap (design `2026-12-23-lab-readability-design.md` section 3)."""
+    header = re.compile(r"\bth\b")
+    found = [(selector.strip(), body) for selector, body in styles()]
+
+    assert ("th .badge", "display:block;margin:2px 0 0;padding:0;border:0;font-size:12px;"
+            "font-weight:400") in found
+    assert not [s for s, body in found if header.search(s) and "white-space" in body]
+
+
+def test_figures_are_centred_text_is_not_and_every_row_is_told_from_the_next() -> None:
+    # A phone's rules come after a wide screen's, so the first body a selector has is the latter's.
+    found = {selector.strip(): body for selector, body in reversed(styles())}
+
+    assert found["td.num,th.num"] == "text-align:center;font-variant-numeric:tabular-nums"
+    assert "text-align:left" in found["th,td"]
+    assert "border-top:1px solid var(--rule)" in found["th,td"]
+    assert found["thead"] == "border-bottom:2px solid var(--ink2)"
+    assert found["tbody tr:nth-child(even)"] == "background:var(--zebra)"
+    assert found["tbody tr[data-tip]:hover td"] == "background:var(--line)"
 
 
 def test_the_theme_loads_no_font_and_colours_every_kind() -> None:

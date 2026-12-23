@@ -736,6 +736,48 @@ def test_a_night_a_player_did_not_play_states_nothing_for_them() -> None:
     assert (other.nights[1].per_pull, other.nights[1].deaths) == (None, 0)
 
 
+def five_nights(**changes: Any) -> BossRows:
+    """One lost pull a night over five nights, oldest first: `n1` to `n5`."""
+    values: dict[str, Any] = {
+        "nights": tuple(
+            night(f"n{day}", NIGHT_14 + (day - 1) * 86_400_000) for day in range(1, 6)
+        ),
+        "pulls": tuple(pull(f"n{day}", day, reach_ms=200_000) for day in range(1, 6)),
+    }
+    return boss_rows(**{**values, **changes})
+
+
+def test_the_widest_tables_show_the_four_latest_nights_and_count_the_others() -> None:
+    """Design `2026-12-23-lab-readability-design.md` section 3: at four columns a night, a
+    fifth night no longer fits."""
+    five, two = build_boss_page(five_nights()), build_boss_page(two_nights())
+
+    assert [night.report_code for night in five.wide_nights] == ["n2", "n3", "n4", "n5"]
+    assert five.left_out == 1
+    # Every other table and chart keeps them all.
+    assert len(five.nights) == len(five.heads) == len(five.wall.dots) == 5
+    assert (two.wide_nights, two.left_out) == (two.nights, 0)
+
+
+def test_a_player_of_none_of_the_four_latest_nights_has_no_row() -> None:
+    page = build_boss_page(five_nights(
+        players=(
+            played("n1", "Emberkin", 1), played("n1", "Stonewake", 1, role="tank"),
+            played("n5", "Stonewake", 1, role=None),
+        ),
+        deaths=(died("n1", 1, "Stonewake", 1, 30_000), died("n5", 5, "Stonewake", 1, 40_000)),
+    ))
+
+    [tanks] = page.roles
+    [stonewake] = tanks.players
+    # The role is still that of the latest night to give one, shown or not.
+    assert (tanks.role, stonewake.name) == ("tank", "Stonewake")
+    assert [(night.pulls, night.deaths) for night in stonewake.nights] == [
+        (None, 0), (None, 0), (None, 0), (1, 1),
+    ]
+    assert [night.tip_id for night in stonewake.nights] == [None, None, None, "tip-j1-n3"]
+
+
 # --- The adds
 
 RAWLINGS, WRETCHES = 900_001, 900_002
@@ -820,6 +862,25 @@ def test_a_wave_a_night_saw_none_of_before_its_losses_is_empty_and_has_no_toolti
     # Alive at the kill: none killed, so no life to state.
     assert (wretch.killed, wretch.life) == (0, None)
     assert wretch.arrival == Spread(median="1:10", low="1:10", high="1:10", count=1)
+
+
+def test_a_wave_of_none_of_the_four_latest_nights_has_no_row_and_keeps_its_lanes() -> None:
+    page = build_boss_page(five_nights(adds=(
+        lived("n1", 1, 0, 40_000, 52_000, 1, KILLED),
+        lived("n1", 1, 1, 90_000, 95_000, 2, KILLED),
+        lived("n5", 5, 0, 41_000, 60_000, 1, KILLED),
+        lived("n1", 1, 0, 70_000, None, 1, ALIVE, actor_id=702, game_id=WRETCHES,
+              name="Blightscale Wretch"),
+    )))
+    rawlings, wretches = page.adds.types
+
+    assert [(line.wave, [cell.arrived for cell in line.cells]) for line in rawlings.waves] == [
+        (1, [0, 0, 0, 1]),
+    ]
+    assert rawlings.arrived == 3
+    assert len(rawlings.lanes) == len(wretches.lanes) == 5
+    # Seen on the oldest night alone: no wave to show, and its lane still says where it was.
+    assert (wretches.arrived, wretches.waves) == (1, ())
 
 
 def test_every_pull_has_a_lane_overlaps_take_tracks_and_a_loss_is_marked() -> None:
