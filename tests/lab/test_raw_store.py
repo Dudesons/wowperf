@@ -479,6 +479,11 @@ def board_entry(bracket: int, number: int) -> RawEntry:
     )
 
 
+def any_page(payload: dict[str, Any]) -> dict[str, Any]:
+    """A reader that refuses no page: these tests are about which pages are listed."""
+    return payload
+
+
 def test_a_draw_keeps_each_file_under_its_boss_and_the_moment_it_began(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
 
@@ -531,7 +536,7 @@ def test_the_board_pages_are_every_bracket_of_every_draw_without_the_zone(
     store.save_draw(3492, 5, WHEN, "bracket-21", [board_entry(21, 5)])
     store.save_draw(3492, 5, WHEN, "bracket-22", [board_entry(22, 6)])
 
-    pages = store.board_pages()
+    pages = store.board_pages(any_page)
 
     assert [(entry.variables["bracket"], entry.variables["page"]) for entry in pages] == [
         (21, 5),
@@ -542,7 +547,7 @@ def test_the_board_pages_are_every_bracket_of_every_draw_without_the_zone(
 
 
 def test_a_store_that_never_drew_holds_no_board_page(tmp_path: Path) -> None:
-    assert RawStore(tmp_path).board_pages() == []
+    assert RawStore(tmp_path).board_pages(any_page) == []
 
 
 def test_the_board_zones_are_the_zone_of_every_draw_without_its_pages(tmp_path: Path) -> None:

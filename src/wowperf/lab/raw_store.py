@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
 from wowperf.adapters.cache.disk import write_atomically
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 from wowperf.lab.answers import missing_list
@@ -17,6 +18,12 @@ from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
 SIDES: tuple[Side, ...] = ("ours", "others")
+
+BOARDS: Literal["boards"] = "boards"
+"""The directory, under `others/`, of every draw of a kill board. No report code is a word."""
+
+Kept = Side | Literal["boards"]
+"""What a file was kept for: a report of ours, another guild's, or a draw of a kill board."""
 
 
 class NotInRawStore(LookupError):
@@ -63,10 +70,6 @@ the owner's decision of 2026-12-20). Every other stream stays plain JSON, so no 
 on disk changes format."""
 
 
-BOARDS = "boards"
-"""The directory, under `others/`, of every draw of a kill board. No report code is a word."""
-
-
 def file_name(operation: str) -> str:
     """The file one stream is kept in: `<operation>.json`, or `.json.gz` when compressed."""
     return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
@@ -94,17 +97,20 @@ def _well_formed(document: Any) -> bool:
     )
 
 
-def _damage(side: Side, path: Path, problem: str) -> str:
+# `lab provision` files a report as ours, so it is the remedy on our side alone: named for
+# another guild's file, it would file that guild's kill as one of ours.
+REMEDIES: dict[Kept, str] = {
+    "ours": "run `wowperf lab provision` for its report again: that fetches what the file held.",
+    "others": "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
+    "and spends quota.",
+    BOARDS: "run `wowperf lab references <encounter>`: a new draw reads the board again, and "
+    "spends quota.",
+}
+
+
+def _damage(kept: Kept, path: Path, problem: str) -> str:
     """What is wrong with a stored file, and what to do about it."""
-    # `lab provision` files a report as ours, so it is the remedy on our side alone:
-    # named for another guild's file, it would file that guild's kill as one of ours.
-    remedy = (
-        "run `wowperf lab provision` for its report again: that fetches what the file held."
-        if side == "ours"
-        else "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
-        "and spends quota."
-    )
-    return f"The raw store file {path} {problem}. Delete it, then {remedy}"
+    return f"The raw store file {path} {problem}. Delete it, then {REMEDIES[kept]}"
 
 
 class RawStore:
@@ -146,7 +152,7 @@ class RawStore:
         return directory / file_name(operation)
 
     @staticmethod
-    def _read(side: Side, path: Path) -> dict[str, Any] | None:
+    def _read(kept: Kept, path: Path) -> dict[str, Any] | None:
         if not path.exists():
             return None
         raw = path.read_bytes()
@@ -156,18 +162,18 @@ class RawStore:
             except (gzip.BadGzipFile, EOFError, zlib.error) as error:
                 # Not gzip at all, cut short, or a corrupt deflate stream.
                 raise DamagedRawFile(
-                    _damage(side, path, f"is not a whole gzip file ({error})")
+                    _damage(kept, path, f"is not a whole gzip file ({error})")
                 ) from error
         try:
             document = json.loads(raw.decode("utf-8"))
         except ValueError as error:
             # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
             raise DamagedRawFile(
-                _damage(side, path, f"is not valid JSON ({error})")
+                _damage(kept, path, f"is not valid JSON ({error})")
             ) from error
         if not _well_formed(document):
             raise DamagedRawFile(
-                _damage(side, path, "does not hold a query text and its responses")
+                _damage(kept, path, "does not hold a query text and its responses")
             )
         return cast(dict[str, Any], document)
 
@@ -286,29 +292,44 @@ class RawStore:
         self._write(path, query, [_response(entry) for entry in entries])
         return path
 
-    def board_pages(self) -> list[RawEntry]:
+    def board_pages(self, read: Callable[[dict[str, Any]], object]) -> list[RawEntry]:
         """Every kill board page of every draw, boss by boss, each boss's draws in the order
-        they were made. The zone each draw read is not a page."""
-        return self._draw_entries("bracket-*.json")
+        they were made. The zone each draw read is not a page.
+
+        `read` is how the lab reads a page. One it refuses with a `WclError` is named by its
+        file here, where the file is known, rather than wherever its rows are next read.
+        """
+        pages = self._draw_entries("bracket-*.json")
+        for path, page in pages:
+            try:
+                read(page.payload)
+            except WclError as error:
+                problem = f"holds a kill board page the lab cannot read ({error})"
+                raise DamagedRawFile(_damage(BOARDS, path, problem)) from error
+        return [page for _, page in pages]
 
     def board_zones(self) -> list[RawEntry]:
         """The zone every draw read, boss by boss, each boss's draws in the order they were
         made."""
-        return self._draw_entries("EncounterZone.json")
+        return [zone for _, zone in self._draw_entries("EncounterZone.json")]
 
-    def _draw_entries(self, name: str) -> list[RawEntry]:
-        """The responses of every draw file matching `name`, in path order."""
-        entries: list[RawEntry] = []
+    def _draw_entries(self, name: str) -> list[tuple[Path, RawEntry]]:
+        """The responses of every draw file matching `name`, in path order, each with the
+        file it is in."""
+        entries: list[tuple[Path, RawEntry]] = []
         for path in sorted((self._root / "others" / BOARDS).glob(f"*/*/{name}")):
-            document = self._read("others", path)
+            document = self._read(BOARDS, path)
             if document is None:
                 continue
             entries.extend(
-                RawEntry(
-                    document["query"],
-                    response["variables"],
-                    response["payload"],
-                    response["fetched_at"],
+                (
+                    path,
+                    RawEntry(
+                        document["query"],
+                        response["variables"],
+                        response["payload"],
+                        response["fetched_at"],
+                    ),
                 )
                 for response in document["responses"]
             )

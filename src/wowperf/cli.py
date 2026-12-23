@@ -121,6 +121,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.judge import load_catalogue
@@ -2924,6 +2925,10 @@ def _load_all(database: Path, store: RawStore) -> int:
             f"The raw store at {store.root} holds no report; fetch one with "
             "`wowperf lab provision <report>` first"
         )
+    if store.reports("others"):
+        # Read ahead for the same reason: each load of theirs reads every draw kept, so one
+        # draw file it cannot read would leave out every kill of theirs, one after another.
+        read_draws(store)
     pulls = 0
     theirs_left_out = 0
     for number, (side, code) in enumerate(reports, start=1):

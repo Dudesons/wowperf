@@ -1251,6 +1251,121 @@ def test_load_all_names_once_a_malformed_file_every_pull_of_a_report_of_theirs_r
     assert "of other guilds left out" not in result.stderr
 
 
+def kept_bracket(tmp_path: Path, page: dict[str, Any]) -> Path:
+    """The file of a draw whose one page of the kill board is `page`."""
+    drawn_at = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    variables = {"encounterId": 3421, "difficulty": 4, "partition": 2, "bracket": 6, "page": 1}
+    entry = RawEntry(KILL_BOARD_QUERY, variables, page, drawn_at.isoformat(timespec="seconds"))
+    return RawStore(tmp_path / "raw").save_draw(3421, 4, drawn_at, "bracket-6", [entry])
+
+
+NO_ITEM_LEVEL = {**board_row("refkillB", 2, 701.0, 1_000), "bracketData": None}
+"""A board row that cannot be read: the kill's item level, which every row carries, is null."""
+
+BOARD_REMEDY = (
+    "Delete it, then run `wowperf lab references <encounter>`: a new draw reads the board "
+    "again, and spends quota."
+)
+
+UNREADABLE_BOARDS: list[tuple[dict[str, Any], str]] = [
+    ({"worldData": {"encounter": None}}, "The rankings response carried no encounter"),
+    (
+        board_page([board_row("refkillA", 1, 701.0, 1_000), NO_ITEM_LEVEL], more=False),
+        "A kill board row carried no `bracketData`",
+    ),
+]
+
+
+@pytest.mark.parametrize(("page", "reason"), UNREADABLE_BOARDS, ids=["no encounter", "a row"])
+def test_load_all_stops_on_a_malformed_board_page_before_the_first_report(
+    tmp_path: Path, page: dict[str, Any], reason: str
+) -> None:
+    """Every load of another guild's report reads every page kept, so one malformed page would
+    leave out every reference kill, counted, and the command would still exit 0."""
+    provisioned(tmp_path / "raw")
+    reference_kill(tmp_path)
+    kept = kept_bracket(tmp_path, page)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [
+        f"The raw store file {kept} holds a kill board page the lab cannot read ({reason}). "
+        f"{BOARD_REMEDY}"
+    ]
+    assert not (tmp_path / "lab.duckdb").exists()
+
+    kept.unlink()
+    healed = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert healed.exit_code == 0, healed.stderr
+    assert "2 pulls loaded into" in healed.stdout
+
+
+@pytest.mark.parametrize("name", ["bracket-6", "EncounterZone"])
+def test_load_all_stops_on_a_damaged_draw_file_before_the_first_report(
+    tmp_path: Path, name: str
+) -> None:
+    provisioned(tmp_path / "raw")
+    reference_kill(tmp_path)
+    kept = kept_bracket(tmp_path, board_page([], more=False))
+    damaged = kept.with_name(f"{name}.json")
+    damaged.write_text("{", encoding="utf-8")
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    [said] = result.stderr.splitlines()
+    assert str(damaged) in said
+    assert said.endswith(BOARD_REMEDY)
+
+
+def test_a_malformed_board_page_does_not_stop_a_load_of_ours_alone(tmp_path: Path) -> None:
+    """A load of ours reads no draw, with or without --all."""
+    provisioned(tmp_path / "raw")
+    kept_bracket(tmp_path, {"worldData": None})
+
+    for arguments in ([CODE], ["--all"]):
+        result = runner.invoke(app, ["lab", "load", *arguments, "--data-dir", str(tmp_path)])
+        assert result.exit_code == 0, result.stderr
+
+
+def test_a_draw_over_a_malformed_board_page_stops_on_its_file_before_any_kill_is_fetched(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    kept = kept_bracket(tmp_path, {"worldData": None})
+
+    said = refused_draw(lab_api, tmp_path)
+
+    assert f"The raw store file {kept} holds a kill board page the lab cannot read" in said
+
+
+def test_a_draw_over_a_damaged_zone_file_stops_on_it_before_any_kill_is_fetched(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """Its own load of the first kill reads every zone kept, once that kill has been paid for."""
+    loaded_lab(tmp_path)
+    damaged = kept_bracket(tmp_path, board_page([], more=False)).with_name("EncounterZone.json")
+    damaged.write_text("{", encoding="utf-8")
+
+    assert str(damaged) in refused_draw(lab_api, tmp_path)
+
+
+def refused_draw(api: LabApi, tmp_path: Path) -> str:
+    """What `lab references` said on refusing to draw, no report having been asked for."""
+    api.calls.clear()
+    result = runner.invoke(app, ["lab", "references", "3421", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "Fights" not in api.operations()
+    return result.stderr
+
+
 def null_in_the_fight_list(stored: Path, field: str) -> None:
     """A stored fight list whose `field` came back null, the rest of the report sound."""
     document = json.loads(stored.read_text(encoding="utf-8"))

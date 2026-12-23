@@ -88,8 +88,8 @@ def draw_references(
     draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
     private one, one the API answers with an error, one with a malformed answer, just fetched
     or already on disk, or one whose request fails over HTTP, is refused and counted, never
-    replaced by the next candidate; only a spent quota stops the draw. A kill the loader names incomplete is said, with its reason, and left out of the
-    choice.
+    replaced by the next candidate; only a spent quota stops the draw. A kill the loader names
+    incomplete is said, with its reason, and left out of the choice.
 
     The lab's data files are read before the board is drawn: every kill is loaded under
     them, so a file the lab cannot apply refuses the draw before it spends anything.

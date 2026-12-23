@@ -1,4 +1,4 @@
-# ABOUTME: Behaviour tests for the check the raid lab makes of an answer before it keeps or reads it.
+# ABOUTME: Behaviour tests for the check the lab makes of an answer before it keeps or reads it.
 # ABOUTME: A whole answer passes, and a malformed one is named by the list its reader lacks.
 
 from typing import Any
@@ -55,6 +55,8 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (ABILITIES_QUERY, {"masterData": None}, "masterData.abilities"),
         (ACTORS_QUERY, {"masterData": {"actors": None}}, "masterData.actors"),
     ],
+    ids=["no page", "a page without events", "a mechanic's page", "fights", "players",
+         "abilities", "actors"],
 )
 def test_a_malformed_answer_is_named_by_the_list_its_reader_lacks(
     query: str, report: dict[str, Any], missing: str
