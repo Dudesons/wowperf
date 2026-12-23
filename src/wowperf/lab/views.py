@@ -26,17 +26,24 @@ GROUP BY f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.diffi
     # How long a counted death took: the time over which the last of its life went, by the
     # share and the damage the burst rule reads (`domain/analysis/death_kinds.py`), and how
     # many hits took it. Read back from the death, the hits run to the one that makes the
-    # share. A death judged on its killing blow alone has no row, nor one whose last minute
-    # does not make the share.
+    # share. A life is read back to the player's previous death at most, of any kind, and a
+    # hit that took nothing is not one. A death judged on its killing blow alone has no row,
+    # nor one whose last minute of that life does not make the share.
     "death_speed": f"""
-WITH taken AS (
+WITH lives AS (
+  SELECT *, lag(ts) OVER (PARTITION BY report_code, fight_id, actor_id ORDER BY ts) AS previous_ts
+  FROM death_kinds
+),
+taken AS (
   SELECT d.report_code, d.fight_id, d.actor_id, d.ts, d.max_hit_points, d.ts - t.ts AS ago_ms,
          row_number() OVER latest AS hits,
          sum(coalesce(t.amount, 0) + coalesce(t.absorbed, 0)) OVER latest AS lost
-  FROM death_kinds d
+  FROM lives d
   JOIN damage_taken t
     ON t.report_code = d.report_code AND t.fight_id = d.fight_id AND t.target_id = d.actor_id
    AND t.ts BETWEEN d.ts - {SPEED_LOOK_BACK_MS} AND d.ts
+   AND (d.previous_ts IS NULL OR t.ts > d.previous_ts)
+   AND coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0
   WHERE d.before_loss AND d.kind IN ('burst', 'attrition')
   WINDOW latest AS (
     PARTITION BY d.report_code, d.fight_id, d.actor_id, d.ts ORDER BY t.ts DESC, t.seq DESC

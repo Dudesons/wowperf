@@ -271,6 +271,52 @@ def test_only_a_death_counted_before_the_loss_and_judged_by_its_window_has_a_tim
     assert speeds(con) == [(15, 0, 1)]
 
 
+@pytest.mark.parametrize("first", ["burst", "one_shot"])
+def test_a_second_death_has_no_time_when_its_own_life_does_not_make_the_share(
+    con: Connection, first: str
+) -> None:
+    """The first death ends the life before it, whether or not the view times its kind."""
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 10_000, first), death(1, 11, 2, 40_000))
+    put(con, "damage_taken", taken(1, 1, 10_000, 11, 900_000), taken(1, 2, 40_000, 11, 500_000))
+
+    assert con.execute(
+        "SELECT ts FROM death_speed WHERE ts = ?", [PULL_MS + 40_000]
+    ).fetchall() == []
+
+
+def test_a_second_death_reads_only_the_hits_of_its_own_life(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 10_000, "one_shot"), death(1, 11, 2, 40_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 10_000, 11, 900_000),
+        taken(1, 2, 39_000, 11, 400_000),
+        taken(1, 3, 40_000, 11, 400_000),
+    )
+
+    assert speeds(con) == [(11, 1_000, 2)]
+
+
+def test_a_hit_that_took_nothing_is_not_one_of_those_that_took_the_life(
+    con: Connection,
+) -> None:
+    """A hit wholly absorbed took life from the shield, and is one."""
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000), death(1, 12, 2, 40_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 29_000, 11, 400_000),
+        taken(1, 2, 29_500, 11, 0),
+        taken(1, 3, 30_000, 11, 400_000),
+        taken(1, 4, 39_000, 12, 400_000),
+        taken(1, 5, 39_500, 12, 0, absorbed=100_000),
+        taken(1, 6, 40_000, 12, 400_000),
+    )
+
+    assert speeds(con) == [(11, 1_000, 2), (12, 1_000, 3)]
+
+
 def test_a_death_s_detail_and_a_pull_s_loss_carry_the_time_it_took(con: Connection) -> None:
     put(con, "fights", fight(1))
     put(con, "death_kinds", death(1, 11, 1, 30_000), death(1, 12, 2, 40_000, is_loss=True))
