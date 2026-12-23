@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
+from wowperf.domain.season import Defensives
 from wowperf.lab import mechanics
 from wowperf.lab.death_classes import (
     ClassCount,
@@ -19,12 +20,12 @@ from wowperf.lab.death_classes import (
 )
 from wowperf.lab.death_tools import (
     ConsumableTable,
-    DeathTools,
     DefensiveTable,
     Tool,
     consumable_table,
     defensive_table,
 )
+from wowperf.lab.defensive_tips import DeathPlace, DefensiveTip, OwnDeath, OwnTool, defensive_tips
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -66,6 +67,8 @@ class DeathFacts(Frozen):
     kind: LabKind
     player: str
     server: str | None
+    class_name: str | None
+    spec: str | None
     ability: str | None
     ability_id: int | None
     max_hit_points: int | None
@@ -95,6 +98,7 @@ class PooledFacts(Frozen):
     """One player's defensive, its states pooled over the night's deaths."""
 
     player: str
+    server: str | None
     ability: str
     ability_id: int | None = None
     deaths: int
@@ -120,6 +124,9 @@ class NightRows(Frozen):
 
     `suicide` and `lead_ms` are the wipe-call rule the boss's pulls were read under,
     both None for a boss whose file holds no `[wipe_call]`.
+
+    `base_defensives` is the project's list, for the cooldowns the tooltips state, and
+    `defensive_sentences` what the lab says of each defensive.
     """
 
     report_code: str
@@ -136,6 +143,8 @@ class NightRows(Frozen):
     mechanics: tuple[MechanicFacts, ...] = ()
     spells: tuple[SpellFacts, ...] = ()
     glossary: Glossary = NO_GLOSSARY
+    base_defensives: Defensives = Defensives()
+    defensive_sentences: Glossary = NO_GLOSSARY
 
 
 class Mark(Frozen):
@@ -198,7 +207,8 @@ class KeyFigures(Frozen):
 class NightPage(Frozen):
     """The page, every figure formatted; its stated rules come from the code applying them.
     `spells` holds the tooltip of each killing ability by its id, and `reviewed` the day the
-    owner last read the boss's sentences, None where it has none."""
+    owner last read the boss's sentences, None where it has none. `defensive_tips` and
+    `defensives_reviewed` are the same for the players' own defensives."""
 
     report_code: str
     report_link: str
@@ -211,6 +221,8 @@ class NightPage(Frozen):
     killers: tuple[KillerRow, ...]
     defensives: DefensiveTable
     pooled: tuple[PooledFacts, ...]
+    defensive_tips: dict[OwnTool, DefensiveTip]
+    defensives_reviewed: str | None
     consumables: ConsumableTable
     ticks: tuple[Tick, ...]
     call_deaths: int
@@ -310,9 +322,11 @@ def _killer_rows(deaths: Sequence[DeathFacts]) -> tuple[KillerRow, ...]:
     )
 
 
-def _with_tools(rows: NightRows, group: str) -> tuple[DeathTools, ...]:
+def _with_tools(
+    rows: NightRows, group: str, attempts: Mapping[int, int]
+) -> tuple[OwnDeath, ...]:
     """Each counted death with its player's tools of `group` at it, none where the log says
-    nothing."""
+    nothing. `attempts` numbers the pulls as the page does."""
     tools: dict[tuple[int, int], list[Tool]] = {}
     for tool in rows.tools:
         if tool.group == group:
@@ -320,9 +334,13 @@ def _with_tools(rows: NightRows, group: str) -> tuple[DeathTools, ...]:
                 Tool(ability_id=tool.ability_id, ability=tool.ability, state=tool.state)
             )
     return tuple(
-        DeathTools(
-            player=death.player, server=death.server,
-            tools=tuple(tools.get((death.fight_id, death.order), ())),
+        OwnDeath(
+            player=death.player, server=death.server, class_name=death.class_name,
+            spec=death.spec, tools=tuple(tools.get((death.fight_id, death.order), ())),
+            place=DeathPlace(
+                attempt=attempts[death.fight_id], clock=clock(death.at_ms),
+                ability=death.ability, death_class=death.death_class,
+            ),
         )
         for death in rows.deaths
     )
@@ -398,9 +416,11 @@ def _killing_spells(deaths: Sequence[DeathFacts]) -> Mapping[int, str]:
 def build_night_page(rows: NightRows) -> NightPage:
     pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
     axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
+    attempts = {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)}
     by_fight: dict[int, list[DeathFacts]] = {}
     for death in rows.deaths:
         by_fight.setdefault(death.fight_id, []).append(death)
+    own = _with_tools(rows, "own", attempts)
     return NightPage(
         report_code=rows.report_code,
         report_link=f"{REPORT_URL}{rows.report_code}",
@@ -408,8 +428,11 @@ def build_night_page(rows: NightRows) -> NightPage:
         difficulty=rows.difficulty,
         date=_date(rows.report_start_ms),
         pulls=tuple(
-            _pull_row(attempt, pull, by_fight.get(pull.fight_id, []), rows.report_code, axis_ms)
-            for attempt, pull in enumerate(pulls, start=1)
+            _pull_row(
+                attempts[pull.fight_id], pull, by_fight.get(pull.fight_id, []),
+                rows.report_code, axis_ms,
+            )
+            for pull in pulls
         ),
         figures=key_figures(pulls, rows.deaths),
         classes=class_counts(
@@ -417,9 +440,11 @@ def build_night_page(rows: NightRows) -> NightPage:
             reads_falls=rows.suicide is Suicide.FALL,
         ),
         killers=_killer_rows(rows.deaths),
-        defensives=defensive_table(_with_tools(rows, "own")),
+        defensives=defensive_table(own),
         pooled=_pooled(rows.pooled),
-        consumables=consumable_table(_with_tools(rows, "consumable")),
+        defensive_tips=defensive_tips(own, rows.base_defensives, rows.defensive_sentences),
+        defensives_reviewed=rows.defensive_sentences.reviewed,
+        consumables=consumable_table(_with_tools(rows, "consumable", attempts)),
         ticks=ticks(axis_ms),
         call_deaths=WIPE_CALL_DEATHS,
         run_up_seconds=round(RUN_UP_SECONDS),
@@ -434,7 +459,5 @@ def build_night_page(rows: NightRows) -> NightPage:
             ((death.ability_id, death.death_class) for death in rows.deaths), rows.glossary,
         ),
         reviewed=rows.glossary.reviewed,
-        mechanics=_sections(
-            rows, {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)}
-        ),
+        mechanics=_sections(rows, attempts),
     )

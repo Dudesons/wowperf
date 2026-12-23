@@ -58,8 +58,9 @@ GROUP BY report_code, fight_id, actor_id, ts
     # long it took.
     "death_detail": """
 SELECT d.report_code, d.fight_id, f.side, f.encounter_id, f.difficulty, d.actor_id,
-       p.name, p.server, p.class_name, p.role, d.death_order, d.ts, d.ts - f.start_ms AS at_ms,
-       d.before_loss, d.is_loss, d.kind, d.killing_ability_id, a.name AS ability_name,
+       p.name, p.server, p.class_name, p.spec, p.role, d.death_order, d.ts,
+       d.ts - f.start_ms AS at_ms, d.before_loss, d.is_loss, d.kind, d.killing_ability_id,
+       a.name AS ability_name,
        d.max_hit_points, d.killing_hit, d.window_damage, s.took_ms, s.hits
 FROM death_kinds d
 JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id

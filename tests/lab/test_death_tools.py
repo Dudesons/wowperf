@@ -104,11 +104,12 @@ def test_a_row_counts_each_death_once_and_names_what_was_left_with_how_many_deat
 
     (row,) = table.rows
     assert row == DefensiveRow(
-        player="Emberkin", deaths=6, ready=2, untouched=1, active=1, used=1, unknown=1,
+        player="Emberkin", server="Hyjal",
+        deaths=6, ready=2, untouched=1, active=1, used=1, unknown=1,
         named=(
-            NamedTool(ability=BLOCK, deaths=2, untouched=False),
-            NamedTool(ability=IMAGE, deaths=1, untouched=False),
-            NamedTool(ability=IMAGE, deaths=1, untouched=True),
+            NamedTool(ability_id=5, ability=BLOCK, deaths=2, untouched=False),
+            NamedTool(ability_id=5, ability=IMAGE, deaths=1, untouched=False),
+            NamedTool(ability_id=5, ability=IMAGE, deaths=1, untouched=True),
         ),
     )
 
@@ -130,7 +131,7 @@ def test_players_come_by_deaths_with_a_defensive_ready_and_the_raid_s_total_last
     for row in (*table.rows, table.total):
         assert row.deaths == row.ready + row.untouched + row.active + row.used + row.unknown
     assert (table.total.deaths, table.total.ready, table.total.untouched) == (9, 3, 1)
-    assert table.total.named == ()
+    assert (table.total.named, table.total.server) == ((), None)
 
 
 def test_a_night_with_no_counted_death_has_no_row() -> None:
@@ -152,7 +153,7 @@ def test_consumables_are_judged_only_where_the_log_shows_one_drunk() -> None:
     assert table.rows == (
         ConsumableRow(
             player="Emberkin", deaths=3, ready=1, drunk=1, cooldown=1,
-            named=(NamedTool(ability=BLOCK, deaths=1, untouched=False),),
+            named=(NamedTool(ability_id=5, ability=BLOCK, deaths=1, untouched=False),),
         ),
     )
     assert (table.deaths, table.unsaid) == (5, 2)

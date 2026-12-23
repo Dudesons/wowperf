@@ -2,11 +2,19 @@
 # ABOUTME: Each refusal says where the entry is, so that the owner finds what to fix.
 
 import tomllib
+from pathlib import Path
 
 import pytest
 
+from wowperf.adapters.config.toml import load_defensives
 from wowperf.lab.boss_data import BossDataError
-from wowperf.lab.glossary import MELEE, NO_GLOSSARY, Glossary, glossary
+from wowperf.lab.glossary import (
+    MELEE,
+    NO_GLOSSARY,
+    Glossary,
+    glossary,
+    load_defensive_sentences,
+)
 
 WHERE = "boss.toml, [glossary]"
 WAVES = "Vagues de poison qui traversent la salle."
@@ -79,3 +87,60 @@ def test_what_the_lab_cannot_apply_is_refused_naming_the_entry(text: str, said: 
 
     assert str(refused.value).startswith(WHERE)
     assert said in str(refused.value)
+
+
+def test_the_defensives_file_gives_each_sentence_and_the_day_they_were_reviewed(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "defensives.toml"
+    path.write_text(
+        'verified = "2026-12-23"\n\n[spells]\n1966 = "Moins de dégâts de zone, un instant."\n',
+        encoding="utf-8",
+    )
+    found = load_defensive_sentences(path)
+
+    assert found.reviewed == "23/12/2026"
+    assert found.spell(1966) == "Moins de dégâts de zone, un instant."
+    assert found.spell(5277) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("verified = ", "is not valid TOML"),
+        ('[spells]\n1966 = "Un instant."', "has no verified"),
+        (
+            'verified = "2026-12-23"\n[npcs]\n7 = "Un œuf."',
+            "npcs is read by nothing; the table holds verified, spells",
+        ),
+        ('verified = "2026-12-23"\n[spells]\n1966 = "Dure 6 s."', "spells.1966 states a figure"),
+    ],
+    ids=["broken", "no verified", "monsters", "a figure"],
+)
+def test_a_defensives_file_the_lab_cannot_apply_is_refused_naming_it(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    path = tmp_path / "defensives.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(BossDataError) as refused:
+        load_defensive_sentences(path)
+
+    assert str(refused.value).startswith(str(path))
+    assert said in str(refused.value)
+
+
+def test_a_missing_defensives_file_is_an_installation_at_fault(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="absent.toml"):
+        load_defensive_sentences(tmp_path / "absent.toml")
+
+
+def test_the_shipped_sentences_are_on_the_project_s_own_defensives() -> None:
+    """An id that no entry of the project's list holds would word a tooltip no page draws."""
+    listed = {
+        ability.ability_id for _, abilities in load_defensives().entries for ability in abilities
+    }
+    found = load_defensive_sentences()
+
+    assert found.reviewed is not None
+    assert found.spells and set(found.spells) <= listed
+    assert all(sentence.endswith(".") for sentence in found.spells.values())

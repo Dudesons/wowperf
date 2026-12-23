@@ -10,6 +10,7 @@ from wowperf.lab.figures import (
     count_text,
     is_zero,
     item_level_text,
+    length_text,
     per_second_text,
     percent_text,
     rate_text,
@@ -47,6 +48,12 @@ def test_seconds_are_whole_or_take_the_french_decimal_comma() -> None:
     assert seconds_text(15_000) == "15"
     assert seconds_text(7_500) == "7,5"
     assert seconds_text(12_500) == "12,5"
+
+
+def test_a_length_of_time_is_said_as_the_raid_says_a_cooldown() -> None:
+    assert [length_text(seconds) for seconds in (15, 59.6, 60, 90, 125, 360)] == [
+        "15 s", "1 min", "1 min", "1 min 30", "2 min 05", "6 min"
+    ]
 
 
 def test_a_share_is_a_whole_percentage_or_nothing() -> None:

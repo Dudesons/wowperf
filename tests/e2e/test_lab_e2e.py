@@ -197,13 +197,17 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert_self_contained(boss_html)
     assert "Le mur" in boss_html
     assert "Les adds" in boss_html and "Dégâts par cible et par phase" in boss_html
-    # What killed and what came are explained, from the live log and the boss's own file.
+    # What killed, what came and what each player had left are explained, from the live log and
+    # the lab's own files.
     # Booleans by name: a failed search of a whole page would print the page, real names too.
     found = {
         "a spell on the night page": 'data-tip="tip-spell-' in html,
         "a spell on the boss page": 'data-tip="tip-spell-' in boss_html,
         "a monster on the boss page": 'data-tip="tip-mob-' in boss_html,
         "a caster on the boss page": "Lancé par " in boss_html,
+        "a defensive on the night page": 'data-tip="tip-own-' in html,
+        "a defensive's base cooldown": "Recharge de base : " in html,
+        "the sentences on the defensives": "Les phrases sur les défensifs" in html,
     }
     assert all(found.values()), found
     # The damage-done stream is kept compressed, and nothing else is.

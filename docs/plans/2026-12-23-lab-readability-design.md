@@ -3,7 +3,8 @@
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
 approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
 Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
-§6.3 that day too, and kept them all.
+§6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
+§10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -262,6 +263,37 @@ The page's method says when they were last reviewed, since a patch can change a 
 Coiled Altar, and each add type, 12 and 3. Melee is the same on every boss, so its sentence is the
 page's own.
 
+### 6.4 The players' own defensives
+
+> **Added 2026-12-23, after the build.** §10 had left them out, for a reader who knows their own
+> buttons. The raid leader reads those of twenty players.
+
+On the night page alone, each defensive's name in « Lesquels » and in the detail per defensive has a
+tooltip, one per player and defensive:
+
+> **Feint** · déduit, sur cette soirée
+> Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts.
+> Recharge de base : 15 s, sans les talents
+> Prêt à 5 morts :
+> pull 3 à 1:48, Mephitic Thrash
+> …
+
+- **The deaths** are those the row counts, each with its pull, its clock and what killed. This is what
+  the raid leader opens it for: a defensive against magic does not answer a melee blow. The deaths where
+  the defensive was « pas touché du pull » follow, and the line says at how many of them another was
+  ready, since the row counts those under « Prêt ».
+- **« Prêt » does not mean that it would have saved them.** The method says so, and a sentence says
+  where a button of the project's list reduces no damage at all.
+- **The cooldown** is that of `data/defensives.toml`, for the specialisation played at each death,
+  before talents. It is read when the page is written; the states come from the load.
+- **The sentence** is in a file of the lab's own, `data/lab/defensives.toml`: `verified` and
+  `[spells]`, under the rules of §6.3. It is not in a boss's file, since a defensive is the same on
+  every boss. One without a sentence keeps the other lines. The first set is the 36 that our four
+  nights name.
+- **Consumables** have none: a potion's name says what it does.
+
+The night page now states a player's name nowhere new: a tooltip names the defensive only.
+
 ## 7. Where the code goes
 
 | Piece | Holds |
@@ -269,7 +301,8 @@ page's own.
 | `lab/views.py` | a view `death_speed`: for each death, the time and the hits of §4.1 |
 | `lab/death_classes.py` | the classes, from a stored kind and a time. Pure. |
 | `lab/death_tools.py` | the column of §5.1 and §5.4 a death falls in. Pure. |
-| `lab/glossary.py` | reads and refuses `[glossary]` |
+| `lab/glossary.py` | reads and refuses `[glossary]`, and the defensives' sentences (§6.4) |
+| `lab/defensive_tips.py` | what §6.4 says of each player's defensive, for a night's deaths. Pure. |
 | `lab/spell_facts.py` | what §6.1 says of a spell and of a mob, for a set of pulls |
 | `lab/pages/kit.html.j2`, `theme.css` | a column's header, a spell, a mob, a class: one macro each, used by both pages and by the mechanics' |
 
@@ -311,7 +344,7 @@ Test first, at the three levels.
 - The core's own reports, which have their own style and are in English.
 - `death.own_ready` (§5.3).
 - Wide tables of the boss page as cards on a phone.
-- A tooltip on a player's own defensive: they know their buttons.
+- ~~A tooltip on a player's own defensive: they know their buttons.~~ Asked for on 2026-12-23: §6.4.
 - New sections. The contacts come next, in their own pull request.
 
 ## 11. Outcome, 2026-12-23
@@ -404,6 +437,27 @@ monster and a caster on the boss page.
 - **Six sentences** were reworded, five of them from what our own logs show: a Rawling comes out of an
   egg once delivered, two carriers who touch nearly always lose both, and a big egg taken to the cauldron
   gives a weakened Doomscale.
+
+### The defensives' tooltips (§6.4)
+
+Built the same day, and read on the same four nights, with no report reloaded and no point spent. The
+four measures files are byte for byte what they were.
+
+| Night | Tooltips | With a death where it was ready | With one where it was not touched | With neither |
+| --- | --- | --- | --- | --- |
+| Coiled Altar, 7 December | 38 | 20 | 19 | 9 |
+| 16 December | 40 | 14 | 24 | 9 |
+| 17 December | 37 | 22 | 27 | 4 |
+| 21 December | 41 | 21 | 32 | 4 |
+
+All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of
+« Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
+inside the window. No player played two specialisations in one night, so « 45 s ou 1 min 30 » is held
+by the tests alone.
+
+Since patch 12.0, **Mirror Image and Greater Invisibility reduce no damage**, and `data/defensives.toml`
+still lists them. Three of the 110 deaths « avec un défensif prêt » rest on these two alone. The list
+serves every report of the project, so taking them out is a decision of its own.
 
 ### Left open
 

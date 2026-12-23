@@ -19,11 +19,16 @@ from tests.lab.rows import (
     state,
     taken,
 )
+from tests.lab.test_night_page import flat, tip_text
+from wowperf.adapters.config.toml import load_defensives
+from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.falls import LabKind, LossReason
-from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
+from wowperf.lab.figures import length_text
+from wowperf.lab.glossary import Glossary
+from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night, write_night_page
 from wowperf.lab.night_model import build_night_page
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
@@ -253,3 +258,57 @@ def test_a_night_is_read_with_its_spells_and_its_boss_s_sentences(
 
     assert [(spell.ability_id, spell.share) for spell in rows.spells] == [(900, 25.0)]
     assert rows.glossary.spell(900) == "Un trait de venin."
+
+
+def test_a_night_is_read_with_what_each_player_played_and_what_is_known_of_their_defensives(
+    con: Connection,
+) -> None:
+    a_night(con)
+    base = Defensives(entries=(("Mage/Frost", (
+        DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240),
+    )),))
+    rows = read_night(
+        con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), base_defensives=base,
+        defensive_sentences=Glossary(spells={45438: "Une prison de glace."}),
+    )
+    page = build_night_page(rows)
+
+    assert {(death.class_name, death.spec) for death in rows.deaths} == {("Mage", "Frost")}
+    assert [(row.player, row.server) for row in rows.pooled] == [("Emberkin", "Hyjal")]
+    [tip] = page.defensive_tips.values()
+    assert (tip.name, tip.cooldowns, tip.sentence) == (
+        "Ice Block", ("4 min",), "Une prison de glace."
+    )
+    assert [(spot.attempt, spot.clock) for spot in tip.ready] == [(1, "0:30")]
+
+
+def test_the_page_written_states_the_project_s_cooldown_and_the_lab_s_sentence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sentences = tmp_path / "defensives.toml"
+    sentences.write_text(
+        'verified = "2026-12-24"\n\n[spells]\n11426 = "Un bouclier de glace."\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("wowperf.lab.glossary.DEFENSIVES_PATH", sentences)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        a_night(con)
+        put(
+            con, "death_defensives",
+            state(1, 11, 30_000, "Ice Barrier", "ready", ability_id=11426),
+        )
+    finally:
+        con.close()
+    [listed] = [
+        each for each in load_defensives().for_spec("Mage", "Frost") if each.ability_id == 11426
+    ]
+    written = write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
+    html = written.path.read_text(encoding="utf-8")
+
+    assert flat(tip_text(html, "tip-own-1-1")) == (
+        "Ice Barrier · déduit, sur cette soirée Un bouclier de glace. "
+        f"Recharge de base : {length_text(listed.cooldown_seconds)}, sans les talents "
+        "Prêt à 1 mort : pull 1 à 0:30, Venom Bolt"
+    )
+    assert "relues le 24/12/2026" in flat(html)

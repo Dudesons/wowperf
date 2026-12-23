@@ -356,6 +356,8 @@ sentence per spell and per monster for the pages' tooltips. A sentence is in our
 states no figure (`glossary.py` refuses one that does). Its `verified` is the day the owner last
 reviewed the sentences, never the day an agent wrote them. The rest of a tooltip is read from the
 log, so a boss with no file has tooltips too (`docs/plans/2026-12-23-lab-readability-design.md` §6).
+The players' defensives are the same on every boss: their sentences are in `data/lab/defensives.toml`,
+under the same rules, and their cooldowns stay the core's, in `data/defensives.toml`.
 
 A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
 a pull adds a part to: `base_measures.py` holds those any boss has, and a mechanic adds its own.
