@@ -102,6 +102,11 @@ that figure. So « 1,0 s » is never filed under « moins d'1 s ».
 - The kinds and the times agree on every one: each of the 474 bursts took 3 s or less, and each of
   the 40 attritions more.
 
+> **Amended 2026-12-23, as built.** The time is never read past the player's previous death: a player
+> brought back and killed again died the second time of what hit them since. One of the 514 deaths
+> above, on a kill of another guild, loses its time by it, and no class changes. Only a hit that took
+> health or an absorb counts among the hits.
+
 How often each class occurs before the loss:
 
 | Night | Mécanique mortelle | One-shot | < 1 s | 1 à 3 s | > 3 s | Chute | Indéterminé |
@@ -223,6 +228,11 @@ A row of « Ce qui bouge » keeps its own tooltip, which gains the sentence of t
   Coiled Altar's abilities takes more than thirty of them in a hit.
 - **Several casters**: « plusieurs monstres ». One ability in 39 is in this case, melee.
 - **No icon**: the name alone.
+
+> **Amended 2026-12-23, as built.** A tooltip's title says what it is read on and carries its badge:
+> « dérivé, sur cette soirée » on the night page, « dérivé, sur nos soirées » on the boss page, where
+> the same tooltip also opens beside the kills' figures. One with a sentence alone has neither. A hit
+> that took nothing gives no share of a life.
 
 ### 6.3 The sentence
 
