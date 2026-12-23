@@ -13,7 +13,8 @@ from wowperf.lab.figures import states_a_figure
 
 DEFENSIVES_PATH = DATA_DIR / "lab" / "defensives.toml"
 
-VERIFIED, SPELLS, NPCS, REDUCTIONS = "verified", "spells", "npcs", "reductions"
+VERIFIED, SPELLS, NPCS = "verified", "spells", "npcs"
+REDUCTIONS, OTHERS = "reductions", "others"
 
 MELEE = 1
 """The id Warcraft Logs gives a monster's plain blows, on every boss."""
@@ -22,9 +23,12 @@ MELEE_SENTENCE = "Les coups de base d'un monstre, au corps à corps."
 
 
 class Covers(StrEnum):
-    """The damage a defensive reduces. AREA is area hits, and the others only with a talent."""
+    """The damage a defensive reduces. PART is every hit too, though the defensive also makes the
+    player avoid some or gives them health. AREA is area hits, and the others only with a
+    talent."""
 
     ALL = "all"
+    PART = "part"
     AREA = "area"
     MAGIC = "magic"
 
@@ -33,12 +37,14 @@ class Glossary(Frozen):
     """The sentences of one boss, or those on the players' defensives, by game id, and the day
     the owner last reviewed them, None where there are none. A spell or a monster without a
     sentence keeps what the log says. `reductions` are the defensives that reduce damage, with
-    what each covers: a boss has none."""
+    what each covers, and `others` the names of the effects that reduce it too and are on no list
+    of the project's: a boss has neither."""
 
     reviewed: str | None = None
     spells: dict[int, str] = {}
     npcs: dict[int, str] = {}
     reductions: dict[int, Covers] = {}
+    others: dict[int, str] = {}
 
     def spell(self, ability_id: int) -> str | None:
         return self.spells.get(ability_id, MELEE_SENTENCE if ability_id == MELEE else None)
@@ -68,6 +74,7 @@ def glossary(
         spells=_sentences(where, table, SPELLS),
         npcs=_sentences(where, table, NPCS),
         reductions=_reductions(where, table),
+        others=_others(where, table),
     )
 
 
@@ -78,7 +85,7 @@ def load_defensive_sentences(path: Path | None = None) -> Glossary:
     source = DEFENSIVES_PATH if path is None else path
     if not source.is_file():
         raise FileNotFoundError(f"No sentences on the defensives at {source}")
-    return glossary(str(source), read_document(source), (SPELLS, REDUCTIONS))
+    return glossary(str(source), read_document(source), (SPELLS, REDUCTIONS, OTHERS))
 
 
 def _by_game_id(where: str, table: dict[str, Any], name: str) -> dict[int, Any]:
@@ -104,6 +111,16 @@ def _sentences(where: str, table: dict[str, Any], name: str) -> dict[int, str]:
         if states_a_figure(sentence):
             raise BossDataError(
                 f"{entry} states a figure; a sentence holds no digit, except in P1, P2 and on"
+            )
+    return found
+
+
+def _others(where: str, table: dict[str, Any]) -> dict[int, str]:
+    found = _by_game_id(where, table, OTHERS)
+    for effect_id, name in found.items():
+        if not isinstance(name, str) or not name.strip():
+            raise BossDataError(
+                f"{where}: {OTHERS}.{effect_id} must be the name of an effect, not {name!r}"
             )
     return found
 

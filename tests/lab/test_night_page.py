@@ -432,11 +432,11 @@ def reducing(share: float, pairs: int = PAIRS) -> str:
 def test_a_defensive_s_tooltip_says_what_it_takes_off_and_where_that_was_enough() -> None:
     assert flat(tip_text(reducing(0.25), "tip-own-1-1")) == (
         "Blur · déduit, sur cette soirée "
-        "Réduction, d'après ses coups reçus : 25 %, talents compris "
+        "Réduction, d'après ses coups reçus ces semaines-là : 25 %, talents compris "
         "Prêt à 2 morts : pull 1 à 0:30, Venom Bolt : aurait suffi "
         "pull 3 à 0:50, Venom Bolt "
         "Pas touché du pull à 1 mort : pull 2 à 0:40, Venom Bolt : trop peu "
-        "« Aurait suffi » et « trop peu » : contre le coup fatal seul."
+        "« Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant."
     )
 
 
@@ -449,16 +449,41 @@ def test_a_defensive_that_reduces_and_was_not_measured_says_so() -> None:
     )
 
 
+def test_a_defensive_that_two_specialisations_change_gives_both_figures() -> None:
+    fire = {"spec": "Fire"}
+    blur = Removed(
+        player="Emberkin", server="Hyjal", spec="Frost", defensive="Blur", area=False, share=0.2
+    )
+    html = night_html(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40).model_copy(update=fire)],
+        tools=[tool(1, 1, "Blur", "ready"), tool(2, 1, "Blur", "ready")],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len("Blur"): Covers.ALL}),
+        "removed": (blur,) * PAIRS + (blur.model_copy(update={**fire, "share": 0.35}),) * PAIRS,
+    }))
+
+    assert "ces semaines-là : 20 % ou 35 %, talents compris" in flat(tip_text(html, "tip-own-1-1"))
+
+
 def test_the_method_says_how_a_reduction_is_read_and_what_enough_does_not_mean() -> None:
     text = flat(page_html())
 
     assert (
         f"dans nos pulls, à tous les boss, jusqu'à {NEAR_DAYS} jours avant ou après cette soirée"
     ) in text
+    assert "Par capacité, par soirée et par spécialisation, coups de zone à part" in text
     assert f"il faut {COVERED_HITS} coups avec et {BARE_HITS} sans" in text
+    assert (
+        "sans chiffre, sans overkill dans le journal, ou pour un défensif contre la seule magie, "
+        "car la base ne garde pas l'école d'un coup"
+    ) in text
     assert f"la médiane d'au moins {PAIRS} de ces écarts" in text
     assert f"s'étale sur plus de {round(100 * MIDDLE_HALF)} points" in text
     assert "C'est ce coup-là seulement : le suivant pouvait tuer" in text
+    assert (
+        "Le chiffre ne compte ni les coups esquivés, parés ou déviés, ni la vie qu'un défensif "
+        "ajoute : la page ne dit donc pas « trop peu » d'un défensif qui fait aussi cela."
+    ) in text
 
 
 def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:

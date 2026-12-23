@@ -27,7 +27,7 @@ from wowperf.lab.night_model import (
 from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
-from wowperf.lab.reductions import NO_EXTERNALS, read_fatal_blows, read_removed
+from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, connect
@@ -36,6 +36,8 @@ OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = 
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
 passes it, which is how no name of theirs reaches the page."""
 
+NO_EXTERNALS = Externals()
+"""What a caller gives that has no list of the project's: no external is then left out."""
 
 NOTES = "notes"
 """The directory of the nights' notes, beside the database: they are the raid's, never the
@@ -133,7 +135,7 @@ def read_night(
     Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
     sentences on its spells. The states of the defensives are those of the load; only their
     tooltips read `base_defensives` and `defensive_sentences`, and what a defensive takes off is
-    read apart from any other of that list and of `externals`.
+    read apart from any other of that list, of `externals` and of the sentences' file.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -165,7 +167,7 @@ def read_night(
         ability.name
         for _, abilities in (*base_defensives.entries, *externals.entries)
         for ability in abilities
-    }
+    } | set(defensive_sentences.others.values())
     left_out = records(
         con,
         "SELECT fight_id FROM fights WHERE report_code = ? AND side = 'ours' "

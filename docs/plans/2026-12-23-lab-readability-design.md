@@ -319,7 +319,8 @@ absorbed and the overkill, over the unmitigated amount.
   night, at any boss. A patch can change a reduction, and the log names no patch on a wipe.
 - **A pair** is one ability on one night, area hits apart from the others: the median `kept` with the
   defensive up, on 5 hits or more, against the median with none up, on 20 or more. Hits with a second
-  defensive or a teammate's external up are left out, by the project's two lists.
+  defensive or a teammate's external up are left out, by the project's two lists, and so are those
+  under an effect of the file's own list `[others]`, which reduces damage and is on neither.
 - **An aura is matched by name**, since its id is not always the spell's: Blur, Divine Protection and
   Fortifying Brew each put up an aura of another id.
 - **The figure** is the median over a player's pairs in one specialisation, from 3 pairs. None is given
@@ -332,23 +333,29 @@ it reduced: Lichborne reads 13 % on our Blood death knights, whose Dancing Rune 
 | Value | Meaning | Figures |
 | --- | --- | --- |
 | `all` | every hit | one |
+| `part` | every hit, from a defensive that also parries, dodges or gives health | one, and never « trop peu » |
 | `area` | area hits, and the others only with a talent | one for each |
-| `magic` | magic alone | one, and no verdict on a blow: the lab keeps no hit's school |
+| `magic` | magic alone | one, « tous coups confondus », and no verdict on a blow: the lab keeps no hit's school |
+
+Aspect of the Turtle is not in the table: of 797 hits other than plain blows, 767 missed under it, and
+the figure cannot see a hit that never landed. Its sentence says what it does.
 
 **Against the fatal blow.** For each death the tooltip lists, the page sets what the defensive would have
 taken off the blow against its overkill: « aurait suffi » where it is more, « trop peu » otherwise. It says
-nothing without a figure, or where the log gives the blow no overkill. The last line says that it is about
-that one blow. The next may have killed, and a defensive pressed earlier would also have reduced the hits
-before it: the method says both.
+nothing without a figure, where the log gives the blow no overkill, or at a death the lab does not judge.
+Nor does it say « trop peu » of a `part` defensive: Fortifying Brew also raises health by a fifth, which
+may have covered what its figure does not. The last line says that it is about that one blow. The next may
+have killed, and a defensive pressed earlier would also have reduced the hits before it: the method says
+both.
 
 > **Feint** · déduit, sur cette soirée
 > Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts.
-> Réduction, d'après ses coups reçus : 43 % des dégâts de zone, 20 % des autres, talents compris
+> Réduction, d'après ses coups reçus ces semaines-là : 43 % des dégâts de zone, 20 % des autres, talents compris
 > Recharge de base : 15 s, sans les talents
 > Prêt à 5 morts :
 > pull 3 à 1:48, Mephitic Thrash : aurait suffi
 > …
-> « Aurait suffi » et « trop peu » : contre le coup fatal seul.
+> « Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant.
 
 ## 7. Where the code goes
 
@@ -510,8 +517,9 @@ four measures files are byte for byte what they were.
 
 All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of
 « Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
-inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. No player played two
-specialisations in one night, so « 45 s ou 1 min 30 » is held by the tests alone.
+inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. Two players played two
+specialisations in one night, but no defensive has another base cooldown in their second one: « 45 s ou
+1 min 30 » is held by the tests alone.
 
 Since patch 12.0, **Mirror Image and Greater Invisibility reduce no damage**, and `data/defensives.toml`
 still lists them. Three of the 110 deaths « avec un défensif prêt » rest on these two alone. The list
@@ -523,11 +531,12 @@ found the cut tooltip above, and tests that several mutations passed.
 
 ### What a defensive takes off (§6.5)
 
-Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another: 1,586
-pairs, for 0.3 to 0.4 s a page. The four measures files are byte for byte what they were.
+Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another. The
+four measures files are byte for byte what they were, and a page takes under a second.
 
-Of the 156 tooltips, 88 are of a defensive that reduces nothing, 62 give a figure and 6 say that too few
-comparable hits were found.
+Of the 156 tooltips, 65 give a figure and 91 are of a defensive that is not measured, since it reduces
+nothing. None says « pas assez de coups comparables » : four nights are enough. A single pull is not, and
+its tooltips do say it (the end-to-end test's pull, 4 of 11).
 
 | Night | Deaths with a defensive ready | One would have covered the blow | None would have | Not said |
 | --- | --- | --- | --- | --- |
@@ -538,12 +547,34 @@ comparable hits were found.
 
 « Not said » is most of them: a defensive that reduces nothing, one against magic alone, no figure, or a
 blow with no overkill in the log. With the defensives not touched of the pull, 69 deaths had one that
-would have covered the blow, 75 had only ones that would not, and 134 are not said.
+would have covered the blow, 50 had only ones that would not, and 159 are not said.
 
-The figures agree between players where no talent changes the defensive: Barkskin 30 %, Obsidian Scales
-30 %, Astral Shift 40 %, Survival of the Fittest 40 and 41 %. They differ where one does: Unending Resolve
-24 or 39 %, Die by the Sword 30 or 39 %. No defensive read 0 %, and none against area damage lacked one of
-its two figures: the tests alone hold those.
+The figures agree between players: Barkskin 30 %, Obsidian Scales 30 %, Astral Shift 40 %, Survival of the
+Fittest 40 and 41 %, Die by the Sword 29 and 30 %. Unending Resolve reads 24 % on one warlock and 38 or
+39 % on the others. No defensive read 0 %, and none against area damage lacked one of its two figures: the
+tests alone hold those.
+
+A review computed all of it again from §6.5's words, before reading the code: every pair and all 152
+verdicts were the same. It then tested the method on the data:
+
+- **What it found wrong is corrected above.** Fortifying Brew was said to fall short though it adds
+  health, and Die by the Sword though it parries. Defensive Stance made one warrior's Die by the Sword
+  read 39 %. A demon hunter's second specialisation gave a figure to a defensive it is not listed with.
+- **The thresholds hardly matter.** No figure moves by more than 2.8 points with 3 to 20 covered hits, 10 to
+  100 bare ones, or 2 to 8 pairs. One boss or one night alone moves one by 3.9 at most.
+- **Few verdicts are close.** Once corrected there are 121, and 3 points more or less in the figure change 9.
+- **« Aurait suffi » often buys little time.** The health left would have been 6 % of a life at the median.
+  In 51 of the 71 cases that is less than a living player of that moment took in the next 2 s, reduced
+  alike and healing aside. This was computed once, by a script outside the lab, so no page states it; the
+  pages say « pas contre le suivant ».
+- **Not explained:** Icebound Fortitude reads 31, 36 and 42 % on three Blood death knights.
+- **A defensive against magic** is measured on every hit, whatever its school, since the lab keeps none: 7 of
+  its 71 pairs read under 5 %, so its figure is a little low. The tooltip says « tous coups confondus ».
+
+A second review read the code and changed it in 109 ways: 37 passed the tests. None of the queries was
+wrong on our nights, but a hit's number starts again in each pull, and no test held two pulls. The tests
+that were missing are there: of the 32 changes made again, the ones that mattered and a few more, all are
+caught. One night loaded from two loggers would count its pairs twice; none is.
 
 The first wording, « n'aurait pas suffi contre ce coup » on each death, took two lines a death and made
 the longest tooltip 507 pixels high. One line a death makes it 380, inside both windows of §6.4.

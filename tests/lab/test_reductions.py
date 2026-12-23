@@ -24,8 +24,10 @@ from wowperf.lab.reductions import (
     BARE_HITS,
     COVERED_HITS,
     NEAR_DAYS,
+    REDUCTION_RULES,
     FatalBlow,
     Reduction,
+    ReductionRules,
     Removed,
     enough,
     read_fatal_blows,
@@ -121,6 +123,13 @@ def dumped(found: tuple[Removed, ...]) -> list[dict[str, Any]]:
     return [each.model_dump() for each in found]
 
 
+def test_the_rules_are_those_the_design_measured() -> None:
+    """Every other test takes them from the code: this one alone would see one change."""
+    assert REDUCTION_RULES == ReductionRules(
+        near_days=28, covered_hits=5, bare_hits=20, pairs=3, spread_points=10
+    )
+
+
 def test_a_defensive_takes_off_what_the_same_ability_leaves_less_of_with_it_up(
     con: Connection, hits: Barrage
 ) -> None:
@@ -161,6 +170,49 @@ def test_an_ability_that_landed_too_few_times_makes_no_pair(
     hits(covered, 600, BLUR)
 
     assert read(con) == ()
+
+
+def test_the_hits_of_a_night_s_pulls_add_up_and_each_player_s_stay_theirs(
+    con: Connection,
+) -> None:
+    """The log numbers its hits from one again in each pull: the same number is a bare hit in
+    one and a covered hit in the other, on two players of one specialisation."""
+    names(con)
+    bare = [(EMBERKIN, 800, None)] * (BARE_HITS // 2)
+    covered = [(EMBERKIN, 600, f"{BLUR}.")] * (COVERED_HITS // 2 + 1)
+    theirs = [(12, 400, None)] * (BARE_HITS // 2)
+    for fight_id, rows in ((1, bare + covered + theirs), (2, covered + bare + theirs)):
+        a_pull(con, fight_id)
+        put(con, "players", player(fight_id, 12, "Stonewake"))
+        put(con, "damage_taken", *(
+            taken(fight_id, seq, seq, target, kept, unmitigated_amount=1_000, buffs=buffs)
+            for seq, (target, kept, buffs) in enumerate(rows, 1)
+        ))
+
+    assert dumped(read(con)) == [close(0.25)]
+
+
+def test_a_hit_counts_once_whatever_else_holds_the_same_players_and_monsters(
+    con: Connection, hits: Barrage
+) -> None:
+    """Half the bare hits a pair needs: a second pull or another guild's does not double them."""
+    a_pull(con, 2)
+    a_pull(con, code=OTHER, side="others")
+    hits(BARE_HITS // 2, 800)
+    hits(COVERED_HITS, 600, BLUR)
+
+    assert read(con) == ()
+
+
+def test_damage_over_time_counts_and_an_ability_that_leaves_nothing_makes_no_pair(
+    con: Connection, hits: Barrage
+) -> None:
+    hits(BARE_HITS, 800, tick=True)
+    hits(COVERED_HITS, 600, BLUR, tick=True)
+    hits(BARE_HITS, 0, ability_id=POOL)
+    hits(COVERED_HITS, 0, BLUR, ability_id=POOL)
+
+    assert dumped(read(con)) == [close(0.25)]
 
 
 def test_a_hit_with_a_second_defensive_or_an_external_up_counts_on_neither_side(
@@ -264,6 +316,52 @@ def test_the_fatal_blow_is_the_hit_the_death_was_read_on(con: Connection) -> Non
     )
 
 
+def test_each_death_has_its_own_blow_in_each_pull_and_only_the_scope_s(con: Connection) -> None:
+    """A blow at the very moment of the death counts. Another guild's pull holds the same ones."""
+    for fight_id, code, side in ((1, CODE, "ours"), (2, CODE, "ours"), (1, OTHER, "others")):
+        a_pull(con, fight_id, code=code, side=side)
+        for order, at in ((1, 50_000), (2, 90_000)):
+            past = 100 * fight_id + order if code == CODE else 300
+            own = {"report_code": code}
+            put(
+                con, "death_kinds",
+                death(fight_id, EMBERKIN, order, at, killing_hit=700, **own),
+            )
+            put(
+                con, "damage_taken",
+                taken(fight_id, order, at, EMBERKIN, 700 - past, overkill=past, **own),
+            )
+
+    assert [
+        (blow.fight_id, blow.order, blow.overkill)
+        for blow in read_fatal_blows(con, "report_code = ?", [CODE])
+    ] == [(1, 1, 101), (1, 2, 102), (2, 1, 201), (2, 2, 202)]
+
+
+def test_a_death_whose_hit_has_no_overkill_does_not_take_the_blow_of_another(
+    con: Connection,
+) -> None:
+    """Neither the one before it, nor that of the pull before, nor another guild's."""
+    a_pull(con)
+    a_pull(con, 2)
+    a_pull(con, 2, code=OTHER, side="others")
+    put(con, "death_kinds", death(2, EMBERKIN, 1, 50_000, killing_hit=700))
+    put(con, "damage_taken", taken(2, 1, 50_000, EMBERKIN, 500, overkill=200, report_code=OTHER))
+    put(
+        con, "death_kinds",
+        death(1, EMBERKIN, 1, 50_000, killing_hit=700),
+        death(1, EMBERKIN, 2, 90_000, killing_hit=700),
+    )
+    put(
+        con, "damage_taken",
+        taken(1, 1, 50_000, EMBERKIN, 500, overkill=200), taken(1, 2, 90_000, EMBERKIN, 700),
+        taken(1, 3, 95_000, EMBERKIN, 500, overkill=200),
+    )
+
+    [blow] = read_fatal_blows(con, "report_code = ?", [CODE])
+    assert (blow.fight_id, blow.order, blow.overkill) == (1, 1, 200)
+
+
 def test_a_death_with_no_overkill_in_the_log_or_after_the_loss_has_no_fatal_blow(
     con: Connection,
 ) -> None:
@@ -337,6 +435,15 @@ def test_it_was_enough_where_it_takes_off_more_than_the_overkill() -> None:
     assert enough(feint, blow(1_000, 500, area=True)) is False
     assert enough(feint, blow(1_000, 249)) is True
     assert enough(feint, blow(1_000, 250)) is False
+
+
+def test_a_blow_it_does_not_cover_is_left_unsaid_where_it_does_more_than_reduce() -> None:
+    """The figure alone covers the first. It misses the second, that a parry or more health may
+    have covered."""
+    brew = Reduction(covers=Covers.PART, area=0.2, others=0.2)
+
+    assert enough(brew, blow(1_000, 199)) is True
+    assert enough(brew, blow(1_000, 200)) is None
 
 
 def test_nothing_is_said_of_a_blow_without_its_figure_or_its_school() -> None:

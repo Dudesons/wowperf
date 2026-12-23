@@ -234,6 +234,7 @@ def test_a_defensive_against_area_damage_says_what_it_takes_off_each_kind_of_hit
     assert feint(*others).reductions == ("20 % des dégâts hors zone",)
     assert feint(*area, *others).ready == (place(1, True), place(2, False))
     assert feint(*area).ready == (place(1, True), place(2))
+    assert feint(*area).judged
 
 
 def test_a_reduction_is_the_player_s_own_in_the_specialisation_they_died_in() -> None:
@@ -254,6 +255,33 @@ def test_a_reduction_is_the_player_s_own_in_the_specialisation_they_died_in() ->
 
     assert tip.reductions == ("20 %", "30 %")
     assert tip.ready == (place(1, True), place(2, False), place(3))
+
+
+def test_two_specialisations_that_read_alike_give_one_figure() -> None:
+    tip = defensive_tips(
+        [
+            died(1, {BARKSKIN: "ready"}),
+            died(2, {BARKSKIN: "ready"}, plays=("Druid", "Guardian")),
+        ],
+        BASE, reducing(Barkskin=Covers.ALL),
+        (*took_off("Barkskin", 0.301), *took_off("Barkskin", 0.299, spec="Guardian")),
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("30 %",)
+
+
+def test_a_specialisation_that_does_not_have_the_defensive_gives_it_no_figure() -> None:
+    """The project lists it for the first alone: at the second's deaths it is not even named."""
+    tip = defensive_tips(
+        [
+            died(1, {BARKSKIN: "ready"}),
+            died(2, {REGROWTH: "ready"}, plays=("Druid", "Guardian")),
+        ],
+        BASE, reducing(Barkskin=Covers.ALL),
+        (*took_off("Barkskin", 0.3), *took_off("Barkskin", 0.2, spec="Guardian")),
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("30 %",)
 
 
 def test_a_reduction_not_measured_is_told_from_a_defensive_that_reduces_nothing() -> None:
@@ -285,5 +313,6 @@ def test_a_defensive_against_magic_has_a_figure_and_says_nothing_of_a_blow() -> 
         took_off("Barkskin", 0.2),
     )[key(BARKSKIN)]
 
-    assert tip.reductions == ("20 %",)
+    # The lab keeps no hit's school: the figure is made of physical hits too, and says so.
+    assert tip.reductions == ("20 % tous coups confondus",)
     assert tip.ready == (place(1),)

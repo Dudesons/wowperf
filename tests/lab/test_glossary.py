@@ -1,12 +1,13 @@
 # ABOUTME: The sentences a boss file's [glossary] holds, by game id, and each refusal of them.
 # ABOUTME: Each refusal says where the entry is, so that the owner finds what to fix.
 
+import re
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from wowperf.adapters.config.toml import load_defensives
+from wowperf.adapters.config.toml import load_defensives, load_externals
 from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.glossary import (
     MELEE,
@@ -53,6 +54,11 @@ def test_melee_is_the_same_on_every_boss() -> None:
         ('[spells]\n1 = "Un coup."', "has no verified"),
         ('verified = "yesterday"', 'verified must be a date written "YYYY-MM-DD"'),
         ('verified = "2026-12-23"\nmobs = 3', "mobs is read by nothing"),
+        # A player's defensive is the same on every boss: a boss's file says nothing of one.
+        (
+            'verified = "2026-12-23"\n[spells]\n1 = "Un."\n[reductions]\n1 = "all"',
+            "reductions is read by nothing; the table holds verified, spells, npcs",
+        ),
         ('verified = "2026-12-23"\nspells = "x"', "spells must be a table, not 'x'"),
         (
             'verified = "2026-12-23"\n[spells]\nwaves = "Des vagues."',
@@ -77,9 +83,9 @@ def test_melee_is_the_same_on_every_boss() -> None:
         ),
     ],
     ids=[
-        "no verified", "verified not a date", "unknown entry", "list as text", "key as a name",
-        "negative key", "key with leading zeros", "blank sentence", "sentence as a number",
-        "a figure",
+        "no verified", "verified not a date", "unknown entry", "a defensive", "list as text",
+        "key as a name", "negative key", "key with leading zeros", "blank sentence",
+        "sentence as a number", "a figure",
     ],
 )
 def test_what_the_lab_cannot_apply_is_refused_naming_the_entry(text: str, said: str) -> None:
@@ -112,14 +118,25 @@ def test_the_defensives_file_says_which_ones_reduce_damage_and_what_each_covers(
     path = tmp_path / "defensives.toml"
     path.write_text(
         'verified = "2026-12-23"\n\n[spells]\n'
-        '1966 = "Un."\n22812 = "Deux."\n23920 = "Trois."\n49039 = "Quatre."\n\n'
-        '[reductions]\n1966 = "area"\n22812 = "all"\n23920 = "magic"\n',
+        '1966 = "Un."\n22812 = "Deux."\n23920 = "Trois."\n49039 = "Quatre."\n'
+        '115203 = "Cinq."\n\n'
+        '[reductions]\n1966 = "area"\n22812 = "all"\n23920 = "magic"\n115203 = "part"\n',
         encoding="utf-8",
     )
 
     assert load_defensive_sentences(path).reductions == {
-        1966: Covers.AREA, 22812: Covers.ALL, 23920: Covers.MAGIC
+        1966: Covers.AREA, 22812: Covers.ALL, 23920: Covers.MAGIC, 115203: Covers.PART
     }
+
+
+def test_the_defensives_file_names_what_else_reduces_damage(tmp_path: Path) -> None:
+    path = tmp_path / "defensives.toml"
+    path.write_text(
+        'verified = "2026-12-23"\n[spells]\n[others]\n386208 = "Defensive Stance"\n',
+        encoding="utf-8",
+    )
+
+    assert load_defensive_sentences(path).others == {386208: "Defensive Stance"}
 
 
 @pytest.mark.parametrize(
@@ -129,16 +146,17 @@ def test_the_defensives_file_says_which_ones_reduce_damage_and_what_each_covers(
         ('[spells]\n1966 = "Un instant."', "has no verified"),
         (
             'verified = "2026-12-23"\n[npcs]\n7 = "Un œuf."',
-            "npcs is read by nothing; the table holds verified, spells, reductions",
+            "npcs is read by nothing; the table holds verified, spells, reductions, "
+            "others",
         ),
         ('verified = "2026-12-23"\n[spells]\n1966 = "Dure 6 s."', "spells.1966 states a figure"),
         (
             'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n1966 = "zone"',
-            "reductions.1966 must be one of all, area, magic, not 'zone'",
+            "reductions.1966 must be one of all, part, area, magic, not 'zone'",
         ),
         (
             'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n1966 = 0.4',
-            "reductions.1966 must be one of all, area, magic, not 0.4",
+            "reductions.1966 must be one of all, part, area, magic, not 0.4",
         ),
         (
             'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n5277 = "all"',
@@ -152,10 +170,18 @@ def test_the_defensives_file_says_which_ones_reduce_damage_and_what_each_covers(
             'verified = "2026-12-23"\nreductions = [1966]\n[spells]\n1966 = "Un."',
             "reductions must be a table",
         ),
+        (
+            'verified = "2026-12-23"\n[spells]\n[others]\n386208 = " "',
+            "others.386208 must be the name of an effect, not ' '",
+        ),
+        (
+            'verified = "2026-12-23"\n[spells]\n[others]\n386208 = 10',
+            "others.386208 must be the name of an effect, not 10",
+        ),
     ],
     ids=[
         "broken", "no verified", "monsters", "a figure", "covers what", "a figure for a cover",
-        "no sentence", "a name", "no table",
+        "no sentence", "a name", "no table", "a blank effect", "an effect with no name",
     ],
 )
 def test_a_defensives_file_the_lab_cannot_apply_is_refused_naming_it(
@@ -202,3 +228,25 @@ def test_the_shipped_reductions_agree_with_what_their_sentences_say() -> None:
         "dégâts magiques" in found.spells[ability_id]
         for ability_id, covers in found.reductions.items() if covers is Covers.MAGIC
     )
+    # What it does besides is what the page's method names: a parry, a dodge, or health.
+    assert all(
+        re.search("Pare|Esquive|Augmente la vie", found.spells[ability_id])
+        for ability_id, covers in found.reductions.items() if covers is Covers.PART
+    )
+    assert not {
+        ability_id for ability_id, covers in found.reductions.items()
+        if covers is not Covers.PART
+        and re.search("Pare|Esquive|Dévie|Augmente la vie", found.spells[ability_id])
+    }
+
+
+def test_the_effects_the_measure_leaves_out_are_on_neither_list_of_the_project() -> None:
+    """One the project lists is left out already."""
+    listed = {
+        ability.name
+        for _, abilities in (*load_defensives().entries, *load_externals().entries)
+        for ability in abilities
+    }
+    found = load_defensive_sentences().others
+
+    assert found and not listed & set(found.values())

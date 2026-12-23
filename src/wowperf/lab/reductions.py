@@ -5,12 +5,8 @@ from collections.abc import Collection, Iterable, Sequence
 from statistics import median, quantiles
 
 from wowperf.domain.base import Frozen
-from wowperf.domain.season import Externals
 from wowperf.lab.database import Connection, records
 from wowperf.lab.glossary import Covers
-
-NO_EXTERNALS = Externals()
-"""What a caller gives that has no list of the project's: no external is then left out."""
 
 NEAR_DAYS = 28
 """Our nights this near the page's are measured with it. A patch can change a reduction, and
@@ -159,8 +155,7 @@ JOIN damage_taken t
   ON t.report_code = d.report_code AND t.fight_id = d.fight_id AND t.target_id = d.actor_id
  AND t.ability_id = d.killing_ability_id AND t.ts <= d.ts
  AND coalesce(t.amount, 0) + coalesce(t.absorbed, 0) + coalesce(t.overkill, 0) = d.killing_hit
-WHERE t.overkill > 0
-QUALIFY row_number() OVER (
+QUALIFY t.overkill > 0 AND row_number() OVER (
   PARTITION BY d.report_code, d.fight_id, d.death_order ORDER BY t.ts DESC, t.seq DESC
 ) = 1
 ORDER BY d.fight_id, d.death_order
@@ -193,8 +188,13 @@ def _figure(shares: Sequence[float]) -> float | None:
 def enough(reduction: Reduction, blow: FatalBlow | None) -> bool | None:
     """Whether it takes more off that blow than its overkill, so that the player lives through
     it. None where that is unknown: no blow, no figure for its kind, or a defensive against magic
-    alone, since the lab keeps no hit's school."""
+    alone, since the lab keeps no hit's school. One that does more than reduce is never said to
+    fall short: a parry or more health may have covered what the figure does not."""
     if blow is None or reduction.covers is Covers.MAGIC:
         return None
     share = reduction.area if blow.area else reduction.others
-    return None if share is None else share * blow.size > blow.overkill
+    if share is None:
+        return None
+    if share * blow.size > blow.overkill:
+        return True
+    return None if reduction.covers is Covers.PART else False

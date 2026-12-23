@@ -288,10 +288,12 @@ def test_a_night_is_read_with_what_each_player_played_and_what_is_known_of_their
 def test_a_night_is_read_with_what_its_defensives_take_off_and_the_blows_that_killed(
     con: Connection,
 ) -> None:
-    """Hits with a teammate's external up are left out, by the project's list."""
+    """Hits with a teammate's external up are left out, by the project's list, and those with an
+    effect that the lab's own file names."""
     a_night(con)
     put(con, "actors", actor(1, 701, "Ula'tek"))
     put(con, "abilities", ability(45438, "Ice Block"), ability(102342, "Ironbark"))
+    put(con, "abilities", ability(386208, "Defensive Stance"))
     before = {"unmitigated_amount": 1_000}
     seqs = count(1)
     put(
@@ -302,11 +304,27 @@ def test_a_night_is_read_with_what_its_defensives_take_off_and_the_blows_that_ki
             for _ in range(COVERED_HITS)
         ),
         *(
-            taken(1, next(seqs), 7_000, 11, 100, buffs="45438.102342.", **before)
-            for _ in range(BARE_HITS)
+            taken(1, next(seqs), 7_000, 11, 100, buffs=f"45438.{beside}.", **before)
+            for beside in (102342, 386208) for _ in range(BARE_HITS)
         ),
         taken(1, next(seqs), 29_990, 11, 300_000, overkill=100_000),
         taken(1, next(seqs), 40_000, 12, 400_000),
+    )
+    # The night before measures too, at its own rate; its deaths are not this night's.
+    other = {"report_code": "def456"}
+    put(con, "fights", fight(1, report_start_ms=1_000 - 24 * 3600 * 1000, **other))
+    put(con, "players", player(1, 11, "Emberkin", **other))
+    put(con, "actors", actor(1, 701, "Ula'tek", **other))
+    put(con, "abilities", ability(45438, "Ice Block") | other)
+    put(con, "death_kinds", death(1, 11, 1, 90_000, **other))
+    put(
+        con, "damage_taken",
+        *(taken(1, seq, 5_000, 11, 800, **before, **other) for seq in range(1, BARE_HITS + 1)),
+        *(
+            taken(1, 100 + seq, 6_000, 11, 400, buffs="45438.", **before, **other)
+            for seq in range(COVERED_HITS)
+        ),
+        taken(1, 200, 90_000, 11, 300_000, overkill=100_000, **other),
     )
     base = Defensives(entries=(("Mage/Frost", (
         DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240),
@@ -315,14 +333,14 @@ def test_a_night_is_read_with_what_its_defensives_take_off_and_the_blows_that_ki
         ExternalAbility(ability_id=102342, name="Ironbark", cooldown_seconds=90),
     )),))
     rows = read_night(
-        con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), base_defensives=base, externals=externals
+        con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), base_defensives=base, externals=externals,
+        defensive_sentences=Glossary(others={386208: "Defensive Stance"}),
     )
 
-    [pair] = rows.removed
-    assert (pair.player, pair.server, pair.spec, pair.defensive) == (
-        "Emberkin", "Hyjal", "Frost", "Ice Block"
-    )
-    assert pair.share == pytest.approx(0.25)
+    assert {(pair.player, pair.server, pair.spec, pair.defensive) for pair in rows.removed} == {
+        ("Emberkin", "Hyjal", "Frost", "Ice Block")
+    }
+    assert sorted(pair.share for pair in rows.removed) == pytest.approx([0.25, 0.5])
     assert rows.blows == (
         FatalBlow(fight_id=1, order=1, size=400_000, overkill=100_000, area=False),
     )
@@ -360,7 +378,7 @@ def test_the_page_written_measures_with_the_project_s_own_lists(tmp_path: Path) 
     written = write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
     html = written.path.read_text(encoding="utf-8")
 
-    assert "Réduction, d'après ses coups reçus : 25 %, talents compris" in flat(
+    assert "Réduction, d'après ses coups reçus ces semaines-là : 25 %, talents compris" in flat(
         tip_text(html, "tip-own-1-1")
     )
 

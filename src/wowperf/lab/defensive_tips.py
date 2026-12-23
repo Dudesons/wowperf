@@ -47,8 +47,8 @@ class OwnDeath(DeathTools):
 class DefensiveTip(Frozen):
     """A player's defensive. `cooldowns` are the project list's, without talents, one for each
     it has in the specialisations they died in, none where the list has no such ability.
-    `reductions` are what our hits say it takes off, one for each too: None where it reduces no
-    damage, and none where too few hits, or too uneven, were found.
+    `reductions` are what our hits say it takes off, one for each too: None where the lab does not
+    measure it, and none where too few hits, or too uneven, were found.
     `beside_ready` counts the `untouched` deaths where another defensive was ready, which the
     players' table counts among its ready ones."""
 
@@ -86,7 +86,10 @@ def defensive_tips(
             return None
         return {
             spec: reduction_of(pairs.get((*player, name, spec), ()), covers)
-            for spec in sorted({death.spec for death in own if death.spec is not None})
+            for spec in sorted({
+                death.spec for death in own
+                if death.spec is not None and death.state_of(key) is not None
+            })
         }
 
     return {
@@ -106,11 +109,14 @@ def _cooldown_text(seconds: float, charges: int) -> str:
 
 
 def _reduction_text(reduction: Reduction) -> str | None:
-    """Below nothing is what a measure of nothing may read: it is written as nothing."""
+    """Below nothing is what a measure of nothing may read: it is written as nothing. One against
+    magic alone is measured on every hit, since the lab keeps no hit's school, and says so."""
     area, others = (
         None if share is None else f"{max(0, round(100 * share))} %"
         for share in (reduction.area, reduction.others)
     )
+    if area is not None and reduction.covers is Covers.MAGIC:
+        return f"{area} tous coups confondus"
     if reduction.covers is not Covers.AREA:
         return area
     if area is None:

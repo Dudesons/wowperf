@@ -7,8 +7,12 @@
 #   where it reduces no damage at all: a reader sets it against what killed;
 # - [reductions], by the same ids: the defensives that reduce damage, and which. The lab measures
 #   how much on our own hits (src/wowperf/lab/reductions.py) for these alone: a button pressed
-#   beside another would look as if it reduced too. "all" is every hit; "area" is area hits, and
-#   the others only with a talent; "magic" is magic alone.
+#   beside another would look as if it reduced too. "all" is every hit; "part" is every hit too,
+#   from a defensive that also parries, dodges or gives health, so that a blow its figure does not
+#   cover is left unsaid; "area" is area hits, and the others only with a talent; "magic" is magic
+#   alone. Aspect of the Turtle is not there: almost no hit lands under it, so none is measured;
+# - [others], by the id of the effect: what else reduces damage and is on no list of the project's.
+#   The measure leaves out the hits that landed under one. Both were found on our own hits.
 #
 # A defensive without a sentence keeps the rest of its tooltip. The sentences cover the 36 seen
 # on our nights up to 2026-12-21, and were written on 2026-12-23 from Wowhead's spell tooltips,
@@ -88,24 +92,29 @@ verified = "2026-12-23"
 22812 = "all"
 # Evoker: Obsidian Scales
 363916 = "all"
-# Hunter: Aspect of the Turtle, Survival of the Fittest
-186265 = "all"
+# Hunter: Survival of the Fittest
 264735 = "all"
 # Mage: Prismatic Barrier
 235450 = "magic"
 # Monk: Fortifying Brew
-115203 = "all"
+115203 = "part"
 # Paladin: Divine Protection
 498 = "all"
 # Priest: Fade, with a talent
 586 = "all"
 # Rogue: Evasion, with a talent, and Feint
-5277 = "all"
+5277 = "part"
 1966 = "area"
 # Shaman: Astral Shift
 108271 = "all"
 # Warlock: Unending Resolve
 104773 = "all"
 # Warrior: Die by the Sword, Spell Reflection
-118038 = "all"
+118038 = "part"
 23920 = "magic"
+
+[others]
+# Mage
+449336 = "Merely a Setback"
+# Warrior
+386208 = "Defensive Stance"
