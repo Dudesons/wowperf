@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, uv, pydantic (`Frozen`), DuckDB 2.0.1 (lab only), Jinja2, pytest, ruff, mypy strict. No new dependency: the deals use `random.Random` with a fixed seed.
 
-**Spec:** `docs/plans/2026-12-22-lab-any-boss-design.md`, part B (§6 to §9, §11, §12). Part A is merged.
+**Spec:** `docs/plans/2026-12-22-lab-any-boss-design.md`, part B (§6 to §9, §11, §12). Part A is merged, and so is the change that refuses a malformed answer (`src/wowperf/lab/answers.py`): the patches below apply to `main` with both.
 
 **How this plan was checked:** every task was built first in a throwaway clone, one commit per task, and the code below is extracted from those commits. Each task's test files were seen to fail on the code before it, and lint, types and the lab's tests to pass on the code after it. On the last commit, 43 one-line defects were made in turn: 42 are noticed by a test. The 43rd removes `side = 'ours'` from a query whose reports are ours already; it stays, because that scope is how every page keeps other guilds out. The pages of the owner's three nights and two bosses were written from a copy of the lab's database, compared with today's, and two of them looked at on a wide screen and at 390 pixels. The plan was then applied to a fresh Windows checkout with the script it carries: after each task the tree equals that task's commit.
 
@@ -496,7 +496,7 @@ def name_nights(facts: Sequence[NightFacts]) -> tuple[Night, ...]:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,080 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,129 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -996,7 +996,7 @@ def read_measure(
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,107 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,156 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -1714,7 +1714,7 @@ Modify `src/wowperf/lab/views.py`:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,126 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,175 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -2285,7 +2285,7 @@ def as_json(measures: NightMeasures) -> str:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,137 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,186 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -2564,7 +2564,7 @@ Modify `src/wowperf/lab/mechanics/base.py`:
  from wowperf.lab.pull import Event, PullStreams
  
  
-@@ -81,6 +82,13 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
+@@ -82,6 +83,13 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
          this version. `scope_sql` names `report_code`, `fight_id`, `side`, `encounter_id` and
          `difficulty` without a prefix, so the view it filters must carry all five."""
  
@@ -2790,7 +2790,7 @@ Modify `src/wowperf/lab/sections.py`:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,143 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,192 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -3307,7 +3307,7 @@ def pieces(text: str, readings: Mapping[str, Reading]) -> tuple[Piece, ...]:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,177 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,226 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -3852,7 +3852,7 @@ Modify `src/wowperf/lab/pages/night.html.j2`:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,185 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,234 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -4665,7 +4665,7 @@ uv run pytest -q --continue-on-collection-errors \
 Expected, as observed file by file:
 
 - `tests/lab/mechanics/eggs/test_night_section.py`: 24 failed, 3 passed, first with `TypeError: render_night_page() takes 1 positional argument but 2 were given`
-- `tests/lab/test_lab_cli.py`: 3 failed, 70 passed, first with `AssertionError`. Failing: `test_night_names_the_measures_file_and_the_note_it_did_not_find`, `test_night_opens_on_the_note_and_says_whether_it_is_validated`, `test_night_refuses_a_note_that_states_a_figure_of_its_own`
+- `tests/lab/test_lab_cli.py`: 3 failed, 84 passed, first with `AssertionError`. Failing: `test_night_names_the_measures_file_and_the_note_it_did_not_find`, `test_night_opens_on_the_note_and_says_whether_it_is_validated`, `test_night_refuses_a_note_that_states_a_figure_of_its_own`
 - `tests/lab/test_night_opening.py`: does not import, `ImportError: cannot import name 'read_key_figures' from 'wowperf.lab.night'`
 - `tests/lab/test_night_page.py`: 26 failed, first with `TypeError: render_night_page() takes 1 positional argument but 2 were given`
 - `tests/lab/test_opening_page.py`: 15 failed, first with `TypeError: render_night_page() takes 1 positional argument but 2 were given`
@@ -4678,7 +4678,7 @@ Modify `src/wowperf/cli.py`:
 ````diff
 --- a/src/wowperf/cli.py
 +++ b/src/wowperf/cli.py
-@@ -3012,7 +3012,9 @@ def lab_night(
+@@ -3020,7 +3020,9 @@ def lab_night(
      ),
      out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
  ) -> None:
@@ -4689,7 +4689,7 @@ Modify `src/wowperf/cli.py`:
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
  
-@@ -3029,6 +3031,11 @@ def lab_night(
+@@ -3037,6 +3039,11 @@ def lab_night(
              f"fights {fights} left out: at another difficulty than the boss's first pull",
              err=True, fg="yellow",
          )
@@ -5165,7 +5165,7 @@ Modify `src/wowperf/lab/pages/theme.css`:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,216 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,265 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -5553,7 +5553,7 @@ Modify `CLAUDE.md`:
 @@ -370,7 +379,7 @@ version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-
  | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it |
  | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store, naming each pull loaded without a mechanic its answers on disk do not cover; offline, spends nothing |
- | `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged file; it takes minutes; offline, spends nothing |
+ | `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged or malformed file; it takes minutes; offline, spends nothing |
 -| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 +| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; opens on the night's note when `notes/` under `--data-dir` holds one, then on each measure of the night beside the two nights before it and the kills `lab boss` would choose, with a verdict against the night before; writes `<code>-<encounter>.html` and `<code>-<encounter>.measures.json` under `--out` (default `out/lab/`); offline, spends nothing |
  | `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss, each player's deaths, each add type's waves, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
@@ -5600,7 +5600,7 @@ Modify `CLAUDE.md`:
 
 - [ ] **Step 4: Run the check**
 
-The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,220 passed over the five pytest commands together, none failed.
+The seven commands of "The check every task runs". Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 1,269 passed over the five pytest commands together, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -5656,7 +5656,7 @@ done; wait
 grep -hE "^(FAILED|ERROR)|passed|failed" $out/o-*.txt
 ```
 
-Expected, in about a minute: no failure, and 4,720 passed over the twelve lines together if no
+Expected, in a minute or two: no failure, and 4,769 passed over the twelve lines together if no
 review added a test. `uv run ruff check .` and `uv run mypy` are clean.
 
 - [ ] **Step 2: Write the pages from a copy of the owner's database, and compare them**
