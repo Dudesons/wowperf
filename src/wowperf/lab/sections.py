@@ -8,6 +8,8 @@ from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_rules import BossRules
 from wowperf.lab.database import Connection, records
+from wowperf.lab.measures import Measure, Unread
+from wowperf.lab.nights import Night
 
 
 class MechanicFacts(Frozen):
@@ -68,6 +70,53 @@ def read_mechanics(
         )
         found.append(MechanicFacts(mechanic=mechanic.name, facts=facts, **counted))
     return tuple(found)
+
+
+def unread_pulls(
+    con: Connection,
+    rules: BossRules,
+    encounter_id: int,
+    difficulty: int,
+    scope_sql: str,
+    scope: Sequence[object],
+    nights: Sequence[Night],
+) -> tuple[Unread, ...]:
+    """The pulls `scope_sql` keeps that the current version of a mechanic did not read, never
+    read or read by another, counted for each mechanic reading this boss at this difficulty on
+    each of `nights`. By mechanic, then in the nights' order; a night wholly read has no
+    count."""
+    found: list[Unread] = []
+    for mechanic, _ in rules.readings_for(encounter_id, difficulty):
+        counted = {
+            row["report_code"]: row["pulls"]
+            for row in records(
+                con,
+                "SELECT f.report_code, count(*) AS pulls "
+                f"FROM (SELECT report_code, fight_id FROM fights WHERE {scope_sql}) f "
+                "WHERE NOT EXISTS (SELECT 1 FROM mechanic_pulls m "
+                "WHERE m.report_code = f.report_code AND m.fight_id = f.fight_id "
+                "AND m.mechanic = ? AND m.version = ?) "
+                "GROUP BY f.report_code",
+                [*scope, mechanic.name, mechanic.version],
+            )
+        }
+        found.extend(
+            Unread(title=mechanic.title, night=night, pulls=counted[night.report_code])
+            for night in nights
+            if night.report_code in counted
+        )
+    return tuple(found)
+
+
+def measures_of(facts: Sequence[MechanicFacts]) -> tuple[Measure, ...]:
+    """What the mechanics add to the measures every boss has. One that read none of the pulls
+    adds nothing: a measure of what was not read would read as none lost."""
+    return tuple(
+        measure
+        for found in facts
+        if found.facts is not None
+        for measure in mechanics.named(found.mechanic).measures(found.facts)
+    )
 
 
 def section(facts: MechanicFacts, view: Any) -> MechanicSection:

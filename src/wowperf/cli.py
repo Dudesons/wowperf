@@ -3020,9 +3020,14 @@ def lab_night(
     ),
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
-    """Write one boss's night page, in French, from the lab's database. Offline: spends nothing."""
+    """Write one boss's night page, in French, from the lab's database, and its measures as
+    JSON beside it. The page opens on the night's note when there is one. Offline: spends
+    nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    # A note refused is quoted on stderr, in its own French.
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
 
     try:
         code, _ = parse_report_url(report)
@@ -3037,6 +3042,11 @@ def lab_night(
             f"fights {fights} left out: at another difficulty than the boss's first pull",
             err=True, fg="yellow",
         )
+    typer.echo(f"measures written to {written.measures}")
+    if written.note_status is None:
+        typer.echo(f"no note at {written.note}: the page opens without one")
+    else:
+        typer.echo(f"the page opens on the {written.note_status} note at {written.note}")
     typer.echo(f"page written to {written.path}")
 
 

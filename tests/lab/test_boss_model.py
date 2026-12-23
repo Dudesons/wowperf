@@ -12,7 +12,6 @@ from wowperf.lab.boss_model import (
     AddLifeFacts,
     BossRows,
     CountedDeathFacts,
-    NightFacts,
     OpeningFacts,
     PhaseTag,
     PhaseTimeFacts,
@@ -21,12 +20,12 @@ from wowperf.lab.boss_model import (
     ReachFacts,
     TargetCell,
     TargetDamageFacts,
-    Tone,
     build_boss_page,
 )
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
 from wowperf.lab.night_model import KindCount
+from wowperf.lab.nights import NightFacts, Tone
 from wowperf.lab.reach import Outcome
 
 NIGHT_14, NIGHT_16, NIGHT_17 = 1_797_276_600_000, 1_797_449_400_000, 1_797_535_800_000

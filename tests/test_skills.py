@@ -1,22 +1,33 @@
 # ABOUTME: The skills make mechanical claims about the code; these keep the two in step.
 # ABOUTME: A reference that has quietly drifted from the code is worse than no reference.
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from tests.lab.rows import ENCOUNTER
+from tests.lab.test_night_measures import our_nights, their_kills
 from tests.test_cli import plain
-from wowperf.cli import app
+from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
 from wowperf.domain.report.model import ReferenceRecord
+from wowperf.lab.base_measures import death_key
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.measures import NightMeasures
+from wowperf.lab.night import NOTES
+from wowperf.lab.night_measures import as_json, read_night_measures
+from wowperf.lab.notes import NoteStatus, check_figures, note_path, read_note
+from wowperf.lab.store import connect
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WCL_API_SKILL = REPO_ROOT / ".claude" / "skills" / "wcl-api" / "SKILL.md"
 QUERIES = REPO_ROOT / "src" / "wowperf" / "adapters" / "wcl" / "queries.py"
 ANALYZING_SKILL = REPO_ROOT / ".claude" / "skills" / "analyzing-a-run" / "SKILL.md"
 MPLUS_SKILL = REPO_ROOT / ".claude" / "skills" / "mplus-analysis" / "SKILL.md"
+NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-lab-note" / "SKILL.md"
 
 FIELD_ROW = re.compile(
     r"^\|\s*`(?P<field>[^`]+)`\s*\|[^|]*\|\s*(?P<verified>\d{4}-\d{2}-\d{2})\s*\|"
@@ -87,7 +98,7 @@ def _offered_flags(command: str) -> set[str]:
     Scanning the whole rendered help would count that mention as an offer;
     the Options block never does, so it is the only part read here.
     """
-    help_text = plain(CliRunner().invoke(app, [command, "--help"]).output)
+    help_text = plain(CliRunner().invoke(app, [*command.split(), "--help"]).output)
     _, _, options_block = help_text.partition("Options")
     assert options_block, f"{command} --help printed no Options block"
     return set(FLAG.findall(options_block)) - {"--help"}
@@ -194,3 +205,65 @@ def test_every_field_a_reference_carries_is_enumerated_by_the_interpretation_ski
     enumeration = paragraph_naming("`comparison.references` lists")
     missing = [name for name in ReferenceRecord.model_fields if f"`{name}`" not in enumeration]
     assert missing == [], f"carried by every reference but never enumerated: {missing}"
+
+
+def night_measures(
+    tmp_path: Path, asked: tuple[str, ...] = (), rules: BossRules = NO_BOSS_RULES
+) -> NightMeasures:
+    """A lab night's measures, with two nights before it and kills near it."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        our_nights(con)
+        their_kills(con)
+        return read_night_measures(con, "n4", ENCOUNTER, "Ula'tek", 5, asked, rules)
+    finally:
+        con.close()
+
+
+def test_the_note_the_skill_gives_as_an_example_is_one_the_lab_takes(tmp_path: Path) -> None:
+    [example] = re.findall(r"```toml\n(.*?)```", NOTE_SKILL.read_text(encoding="utf-8"), re.S)
+    path = tmp_path / "example.toml"
+    path.write_text(example, encoding="utf-8")
+
+    note = read_note(path)
+
+    assert note is not None and note.status is NoteStatus.DRAFT
+    assert [point.measure is None for point in note.work] == [False, True]
+    readings = {reading.key: reading for reading in night_measures(tmp_path).readings}
+    check_figures(path, note, readings)
+
+
+def test_the_note_skill_names_every_field_of_the_measures_file(tmp_path: Path) -> None:
+    text = NOTE_SKILL.read_text(encoding="utf-8")
+    # The shipped rules have a mechanic read these pulls, and none of them was loaded by it.
+    written = json.loads(as_json(night_measures(tmp_path, rules=load_boss_rules())))
+
+    assert written["unread"]
+    fields = {
+        *written,
+        *(field for measure in written["measures"] for field in measure),
+        *(field for entry in written["unread"] for field in entry),
+    }
+    assert sorted(field for field in fields if f"`{field}`" not in text) == []
+
+
+def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None:
+    text = NOTE_SKILL.read_text(encoding="utf-8")
+    # No death is frequent enough here to be measured on its own, so one is asked for.
+    measures = night_measures(tmp_path, asked=("death.2.900",))
+    keys = {reading.key for reading in measures.readings}
+    # A boss that names no phase keys a death by its ability alone.
+    keys.add(death_key(None, 900))
+    keys = {re.sub(r"\.2\.", ".N.", key).replace("900", "<ability id>") for key in keys}
+
+    assert len(keys) == 8
+    assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
+
+
+def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
+    text = NOTE_SKILL.read_text(encoding="utf-8")
+
+    assert "uv run wowperf lab night <url>" in text
+    assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
+    note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
+    assert f"`{note.replace('-0.', '-<encounter>.')}`" in text

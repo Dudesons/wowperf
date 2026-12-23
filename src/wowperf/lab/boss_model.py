@@ -28,22 +28,15 @@ from wowperf.lab.figures import (
 )
 from wowperf.lab.night_model import (
     KIND_ORDER,
-    REPORT_URL,
     KindCount,
     Tick,
     at_left,
     kind_counts,
     ticks,
 )
+from wowperf.lab.nights import Night, NightFacts, name_nights
 from wowperf.lab.reach import Outcome
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
-
-
-class NightFacts(Frozen):
-    """One report of ours holding pulls of the boss at the page's difficulty."""
-
-    report_code: str
-    report_start_ms: int | None
 
 
 class ReachFacts(Frozen):
@@ -222,21 +215,6 @@ class BossRows(Frozen):
 # --- The nights and their heads
 
 
-class Tone(StrEnum):
-    """A night's colour: the latest, the one before it, and every older one."""
-
-    LATEST = "latest"
-    PREVIOUS = "previous"
-    OLDER = "older"
-
-
-class Night(Frozen):
-    report_code: str
-    label: str
-    tone: Tone
-    link: str
-
-
 class PhaseTag(Frozen):
     """A phase as the page names it. No id: the log named no phase at that moment. An id
     with no name: the encounter's phase list lacks it."""
@@ -281,44 +259,6 @@ class _NightPulls(NamedTuple):
     night: Night
     pulls: tuple[ReachFacts, ...]
     marks: tuple[PullMark, ...]
-
-
-def _date(report_start_ms: int | None) -> str | None:
-    """The night's day and month, read in UTC as the night page reads its date."""
-    if report_start_ms is None:
-        return None
-    return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).strftime("%d/%m")
-
-
-def _nights(facts: Sequence[NightFacts]) -> tuple[Night, ...]:
-    """Every night by date, the latest last. A night is named by its date, with its report
-    code where another night shares the date, and by its code alone where the report gave no
-    start; such a night sorts first."""
-    ordered = sorted(
-        facts,
-        key=lambda n: (n.report_start_ms is not None, n.report_start_ms or 0, n.report_code),
-    )
-    dates = [_date(night.report_start_ms) for night in ordered]
-    shared = {date for date in dates if date is not None and dates.count(date) > 1}
-    last = len(ordered) - 1
-    nights = []
-    for index, (night, date) in enumerate(zip(ordered, dates, strict=True)):
-        if date is None:
-            label = night.report_code
-        elif date in shared:
-            label = f"{date} · {night.report_code}"
-        else:
-            label = date
-        tone = (
-            Tone.LATEST if index == last else Tone.PREVIOUS if index == last - 1 else Tone.OLDER
-        )
-        nights.append(
-            Night(
-                report_code=night.report_code, label=label, tone=tone,
-                link=f"{REPORT_URL}{night.report_code}",
-            )
-        )
-    return tuple(nights)
 
 
 def _mark(night_index: int, night: Night, rank: int, pull: ReachFacts) -> PullMark:
@@ -2018,7 +1958,7 @@ def _sections(
 
 
 def build_boss_page(rows: BossRows) -> BossPage:
-    nights = _nights(rows.nights)
+    nights = name_nights(rows.nights)
     groups = _by_night(nights, rows.pulls)
     axis_ms = _axis_ms(groups)
     adds = _adds(groups, rows.adds, axis_ms)
