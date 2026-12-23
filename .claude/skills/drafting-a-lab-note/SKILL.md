@@ -20,19 +20,23 @@ never writes a note itself.
    Offline, it spends nothing. Add `--boss ID` when the report holds several bosses. It prints the
    path of `<code>-<encounter>.measures.json` and the path where it looks for the note,
    `lab-data/notes/<code>-<encounter>.toml`. If the report is not in the database, the command
-   says which command loads it.
+   says which command loads it. It also says whether a note is there already.
 
 2. **Read the measures file, never the HTML.** The file holds everything a note may state.
 
 3. **Read the note of the night before**, if there is one, at the same path under that night's
-   report code, which `nights` gives. Its points are what the raid was working on. A point that is
-   still not settled usually stays.
+   report code, which `nights` gives. Where its `status` is `validated`, its points are what the
+   raid was working on, and one that is still not settled usually stays. A draft asked nothing of
+   anyone: take nothing from it.
 
 4. **Write the draft** at the path the command printed, with `status = "draft"`. The page and the
-   note are in French.
+   note are in French. If a note is there already, read it first, and never write over one that is
+   `validated`, or that you did not write yourself in this session, without the raid leader's word:
+   it is not in git, and nothing keeps a copy of it.
 
-5. **Run the command again.** It refuses a note that breaks a rule below, naming the file, the
-   line and the reason. Otherwise the page opens on the draft, marked « Proposition, à valider ».
+5. **Run the command again.** It refuses a note that breaks a rule it can check, with the reason,
+   the file, and the line where it can tell it; the last page is then left as it was. Otherwise the
+   page opens on the draft, marked « Proposition, à valider ».
 
 6. **Hand it over**: the page's path, the points in order, and why that order. Say what you are
    unsure of. They know what the raid tried that night, and the measures do not.
@@ -49,7 +53,9 @@ never writes a note itself.
 - `best_wipe_is_a_record`: this night's best wipe went further than any night of ours before it.
 - `unread`: the pulls of these nights that a mechanic did not read, one entry per `mechanic` and
   `report` with how many `pulls`. The mechanic's measures leave them out. Where there are any, run
-  `uv run wowperf lab load <report>` for each of those nights, offline, then step 1 again.
+  `uv run wowperf lab load <report>` for each of those nights, offline, then step 1 again. What is
+  still listed was never fetched. `lab provision` would fetch it, and it spends points: ask the
+  raid leader, or draft without those pulls and say so in step 6.
 - `measures`: each with its `key`, its French `label`, whether it is `better` `higher` or `lower`,
   its `badge`, its value on each of the `nights` in their order, the `kills`' value, and the
   `verdict` against the night before with the `chance` behind it. A value of `null` means that the
@@ -60,16 +66,19 @@ never writes a note itself.
 | `pull.best` | the boss's health at the best wipe; a record, never judged |
 | `pull.loss` | when a pull is lost, the median |
 | `death.first` | the first death of a pull, the median |
-| `death.own_ready` | deaths with a defensive ready and not pressed |
-| `phase.N.reached` | the pulls that reached phase N |
-| `phase.N.time` | the time held in phase N, while most pulls end there |
-| `death.N.<ability id>` | deaths to one ability, for ten minutes of phase N |
+| `death.own_ready` | the share of deaths with a defensive ready and not pressed |
+| `phase.N.reached` | the share of pulls that reached the phase |
+| `phase.N.time` | the time held in the phase, the median, while most pulls end there |
+| `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase |
+| `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
 
-A mechanic adds its own, named after it: `eggs.lost.2`.
+`N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,
+P2 or an intermission, and the note says what the label says. A mechanic adds its own measures,
+named after it, such as `eggs.lost.2`, and their `label` says what they count.
 
 **What a verdict licenses.** `better` and `worse`: chance alone rarely makes a gap this wide.
-`unclear`: chance is enough to make it. It does not mean that nothing changed, so never write that
-something is stable because it is `unclear`. About one measure in ten comes out by luck, so one
+`unclear`: chance is enough to make it. Call it neither a gain nor a loss, and do not call it stable
+either: give both figures, or leave it out. About one measure in ten comes out by luck, so one
 `better` alone among many is weak. No verdict: there was nothing to compare.
 
 ## Ordering the points
@@ -80,25 +89,32 @@ Order them by what stops the pulls, not by what moved most.
 2. What kills there? The `death.N.` measures of that phase, highest first, against the kills'.
 3. What will stop them next? A phase few pulls reach is worth one point, after the one in the way.
 
+On a boss that names no phase, `pull.loss` and the `death.` measures answer the first two.
+
 Three points are usually enough, and five are too many to work on in one night. Give each point
 **one** `measure`: the one that would show next week whether it worked. A point that no measure
 follows is allowed, leaves `measure` out, and is marked `exploratoire`.
 
-## The rules the lab holds a note to
+## The rules a note is held to
 
-- **No figure of your own.** Name the measure in braces and the lab writes it: `{pull.loss}` for
-  this night, `{pull.loss:before}` for the night before, `{death.first:kills}` for the kills. Any
-  digit elsewhere is refused, except in a phase's name, P1 or P2. The check only sees digits: a
-  figure spelled out in words breaks the rule too.
+The lab checks the first three. The last one, and any figure spelled out in words, are yours to
+check: nothing will refuse them.
+
+- **No figure of your own.** Name the measure in braces and the lab writes it, with its unit:
+  `{pull.loss}` for this night, `{pull.loss:before}` for the night before, `{death.first:kills}` for
+  the kills. A share comes out as a percentage: « {death.own_ready} des morts ». Any digit elsewhere
+  is refused, except in P1, P2 and on; a numbered intermission is written in words, « la première
+  intermission ».
 - **Braces go in `summary` and `why` only.** A title comes back on the next night's page, where a
   figure of this night would mislead.
-- **Only what the file holds.** A key the night does not have is refused, and so is `:before` or
-  `:kills` where that measure has no such value.
-- **No name.** The measures name no player and no other guild, and neither does a note.
+- **Only what the file holds.** A key the night does not have is refused, and so is a value that is
+  `null`: this night's, the night before's or the kills'.
+- **No name.** The measures name no player and no other guild, and neither do you. The raid leader
+  may add one of their own raid; no note ever names another guild.
 
 ```toml
 status = "draft"
-headline = "On arrive plus souvent en P2, mais on y meurt vite"
+headline = "On arrive en P2, mais on meurt trop tôt"
 summary = "{phase.2.reached} des pulls arrivent en P2, contre {phase.2.reached:before} la soirée d'avant. La première mort tombe à {death.first}, et ouvre souvent le wipe."
 
 [[work]]

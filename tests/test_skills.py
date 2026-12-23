@@ -11,10 +11,13 @@ from typer.testing import CliRunner
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import our_nights, their_kills
 from tests.test_cli import plain
-from wowperf.cli import app
+from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
 from wowperf.domain.report.model import ReferenceRecord
+from wowperf.lab.base_measures import death_key
+from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.measures import NightMeasures
+from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.notes import NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.store import connect
@@ -204,13 +207,15 @@ def test_every_field_a_reference_carries_is_enumerated_by_the_interpretation_ski
     assert missing == [], f"carried by every reference but never enumerated: {missing}"
 
 
-def night_measures(tmp_path: Path) -> NightMeasures:
+def night_measures(
+    tmp_path: Path, asked: tuple[str, ...] = (), rules: BossRules = NO_BOSS_RULES
+) -> NightMeasures:
     """A lab night's measures, with two nights before it and kills near it."""
     con = connect(tmp_path / "lab.duckdb")
     try:
         our_nights(con)
         their_kills(con)
-        return read_night_measures(con, "n4", ENCOUNTER, "Ula'tek", 5)
+        return read_night_measures(con, "n4", ENCOUNTER, "Ula'tek", 5, asked, rules)
     finally:
         con.close()
 
@@ -230,19 +235,28 @@ def test_the_note_the_skill_gives_as_an_example_is_one_the_lab_takes(tmp_path: P
 
 def test_the_note_skill_names_every_field_of_the_measures_file(tmp_path: Path) -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
-    written = json.loads(as_json(night_measures(tmp_path)))
+    # The shipped rules have a mechanic read these pulls, and none of them was loaded by it.
+    written = json.loads(as_json(night_measures(tmp_path, rules=load_boss_rules())))
 
-    fields = {*written, *(field for measure in written["measures"] for field in measure)}
+    assert written["unread"]
+    fields = {
+        *written,
+        *(field for measure in written["measures"] for field in measure),
+        *(field for entry in written["unread"] for field in entry),
+    }
     assert sorted(field for field in fields if f"`{field}`" not in text) == []
 
 
 def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
-    keys = {
-        re.sub(r"\.2\.", ".N.", reading.key) for reading in night_measures(tmp_path).readings
-    }
+    # No death is frequent enough here to be measured on its own, so one is asked for.
+    measures = night_measures(tmp_path, asked=("death.2.900",))
+    keys = {reading.key for reading in measures.readings}
+    # A boss that names no phase keys a death by its ability alone.
+    keys.add(death_key(None, 900))
+    keys = {re.sub(r"\.2\.", ".N.", key).replace("900", "<ability id>") for key in keys}
 
-    assert len(keys) == 6
+    assert len(keys) == 8
     assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
 
 
@@ -251,6 +265,5 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
 
     assert "uv run wowperf lab night <url>" in text
     assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
-    assert f"`{note_path(Path('lab-data/notes'), '<code>', 0).as_posix()}`".replace(
-        "-0.", "-<encounter>."
-    ) in text
+    note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
+    assert f"`{note.replace('-0.', '-<encounter>.')}`" in text

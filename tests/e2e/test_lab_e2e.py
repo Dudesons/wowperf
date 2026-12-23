@@ -338,4 +338,5 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]
     opened, marked = "<h1>On tient en P1</h1>" in html, "Proposition, à valider" in html
-    assert opened and marked and f">{lost}</span> de la première série perdus" in html
+    written = f">{lost}</span> de la première série perdus" in html
+    assert opened and marked and written
