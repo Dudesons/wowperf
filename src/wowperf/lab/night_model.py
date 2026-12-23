@@ -9,6 +9,15 @@ from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
+from wowperf.lab.death_classes import (
+    ClassCount,
+    DeathClass,
+    DeathSpeed,
+    class_counts,
+    classes_found,
+    death_class,
+    death_speed,
+)
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -52,23 +61,16 @@ class DeathFacts(Frozen):
     kind: LabKind
     player: str
     ability: str | None
+    ability_id: int | None
     max_hit_points: int | None
     killing_hit: int | None
     window_damage: int | None
+    took_ms: int | None
+    hits: int | None
 
-
-class KillerFacts(Frozen):
-    """One killing ability's deaths before the loss, by kind, from `killing_abilities`.
-    A fall names no ability, so falls sit in the row whose ability is None."""
-
-    ability: str | None
-    ability_id: int | None = None
-    scripted: int
-    one_shot: int
-    burst: int
-    attrition: int
-    fall: int
-    unjudged: int
+    @property
+    def death_class(self) -> DeathClass:
+        return death_class(self.kind, self.took_ms)
 
 
 class PooledFacts(Frozen):
@@ -104,7 +106,6 @@ class NightRows(Frozen):
     report_start_ms: int | None
     pulls: tuple[PullFacts, ...]
     deaths: tuple[DeathFacts, ...]
-    killers: tuple[KillerFacts, ...]
     pooled: tuple[PooledFacts, ...]
     left_out: tuple[int, ...]
     suicide: Suicide | None
@@ -115,7 +116,7 @@ class NightRows(Frozen):
 class Mark(Frozen):
     tip_id: str
     left: float
-    kind: LabKind
+    death_class: DeathClass
     order: int
     clock: str
     player: str
@@ -123,6 +124,7 @@ class Mark(Frozen):
     is_loss: bool
     hit_share: int | None
     window_share: int | None
+    speed: DeathSpeed | None
 
 
 class PullRow(Frozen):
@@ -151,7 +153,7 @@ class KillerRow(Frozen):
     is_fall: bool
     deaths: int
     width: float
-    kinds: tuple[KindCount, ...]
+    classes: tuple[ClassCount, ...]
 
 
 class Tick(Frozen):
@@ -181,7 +183,7 @@ class NightPage(Frozen):
     date: str | None
     pulls: tuple[PullRow, ...]
     figures: KeyFigures
-    kind_counts: tuple[KindCount, ...]
+    classes: tuple[ClassCount, ...]
     killers: tuple[KillerRow, ...]
     defensives: tuple[PooledFacts, ...]
     consumables: tuple[PooledFacts, ...]
@@ -210,7 +212,7 @@ def _marks(pull: PullFacts, deaths: Sequence[DeathFacts], axis_ms: int) -> tuple
         Mark(
             tip_id=f"tip-d{pull.fight_id}-{death.order}",
             left=at_left(death.at_ms, axis_ms),
-            kind=death.kind,
+            death_class=death.death_class,
             order=death.order,
             clock=clock(death.at_ms),
             player=death.player,
@@ -218,6 +220,7 @@ def _marks(pull: PullFacts, deaths: Sequence[DeathFacts], axis_ms: int) -> tuple
             is_loss=death.is_loss,
             hit_share=share(death.killing_hit, death.max_hit_points),
             window_share=share(death.window_damage, death.max_hit_points),
+            speed=death_speed(death.took_ms, death.hits),
         )
         for death in sorted(deaths, key=lambda death: death.order)
     )
@@ -261,54 +264,32 @@ def kind_counts(kinds: Iterable[LabKind], reads_falls: bool) -> tuple[KindCount,
     return tuple(c for c in counts if c.count or c.kind not in hidden_at_zero)
 
 
-def _kinds_of(killer: KillerFacts) -> tuple[KindCount, ...]:
-    found = {
-        LabKind.SCRIPTED: killer.scripted,
-        LabKind.ONE_SHOT: killer.one_shot,
-        LabKind.BURST: killer.burst,
-        LabKind.ATTRITION: killer.attrition,
-        LabKind.FALL: killer.fall,
-        LabKind.UNJUDGED: killer.unjudged,
-    }
-    return tuple(KindCount(kind=kind, count=found[kind]) for kind in KIND_ORDER if found[kind])
-
-
 def _id_key(ability_id: int | None) -> tuple[bool, int]:
     """An ability id as a sort key that makes no id a tie: a missing one sorts first."""
     return (ability_id is not None, ability_id or 0)
 
 
-def _split_falls(killer: KillerFacts) -> tuple[KillerFacts, ...]:
-    """A killer's falls as a row of their own: a fall names no ability, and is not an
-    unnamed one. The rest stays, unless nothing is left of it."""
-    if not killer.fall:
-        return (killer,)
-    falls = KillerFacts(
-        ability=None, ability_id=None, scripted=0, one_shot=0, burst=0, attrition=0,
-        fall=killer.fall, unjudged=0,
-    )
-    rest = killer.model_copy(update={"fall": 0})
-    return (falls, rest) if _kinds_of(rest) else (falls,)
-
-
-def _killer_rows(killers: Sequence[KillerFacts]) -> tuple[KillerRow, ...]:
-    """Largest first, each bar as wide as its share of the largest; falls on a bar of their
+def _killer_rows(deaths: Sequence[DeathFacts]) -> tuple[KillerRow, ...]:
+    """One bar for each killing ability, the largest first, each as wide as its share of the
+    largest. A fall names no ability, and is not an unnamed one: falls have a bar of their
     own, before an unnamed bar of the same count."""
-    split = [part for killer in killers for part in _split_falls(killer)]
-    totals = [(sum(count.count for count in _kinds_of(k)), k) for k in split]
-    largest = max((total for total, _ in totals), default=0)
+    killers: dict[tuple[bool, int | None], list[DeathFacts]] = {}
+    for death in deaths:
+        killers.setdefault((death.kind is LabKind.FALL, death.ability_id), []).append(death)
+    largest = max((len(killed) for killed in killers.values()), default=0)
     ordered = sorted(
-        totals,
+        killers.items(),
         key=lambda pair: (
-            -pair[0], pair[1].ability or "", _id_key(pair[1].ability_id), not pair[1].fall
+            -len(pair[1]), pair[1][0].ability or "", _id_key(pair[0][1]), not pair[0][0]
         ),
     )
     return tuple(
         KillerRow(
-            ability=killer.ability, is_fall=bool(killer.fall), deaths=total,
-            width=at_left(total, largest), kinds=_kinds_of(killer),
+            ability=killed[0].ability, is_fall=is_fall, deaths=len(killed),
+            width=at_left(len(killed), largest),
+            classes=classes_found(death.death_class for death in killed),
         )
-        for total, killer in ordered
+        for (is_fall, _), killed in ordered
     )
 
 
@@ -388,10 +369,11 @@ def build_night_page(rows: NightRows) -> NightPage:
             for attempt, pull in enumerate(pulls, start=1)
         ),
         figures=key_figures(pulls, rows.deaths),
-        kind_counts=kind_counts(
-            (death.kind for death in rows.deaths), reads_falls=rows.suicide is Suicide.FALL
+        classes=class_counts(
+            (death.death_class for death in rows.deaths),
+            reads_falls=rows.suicide is Suicide.FALL,
         ),
-        killers=_killer_rows(rows.killers),
+        killers=_killer_rows(rows.deaths),
         defensives=_pooled(rows.pooled, "own"),
         consumables=_pooled(rows.pooled, "consumable"),
         ticks=ticks(axis_ms),

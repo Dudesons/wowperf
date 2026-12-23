@@ -43,21 +43,20 @@
 {% else %}
 <p class="note">Une mort compte jusqu'à la perte du pull, à la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur ; sur un kill, et sur un wipe qui n'y arrive pas, toutes les morts comptent. Celles d'après, quand le raid saute, ne comptent pas.</p>
 {% endif %}
-<p class="legend">{% for count in page.kind_counts %}<span><i class="sw k-{{ count.kind }}"></i>{{ kit.kind_label(count.kind) }} {{ count.count }}</span>{% endfor %}{{ kit.badge("derived") }}</p>
+{{ kit.class_legend(page.classes, "derived") }}
 <div class="card chart" id="chronologie">
 <h3>Chaque pull et ses morts comptées {{ kit.badge("derived") }}</h3>
 <div class="axis"><span></span><div class="ticks">{% for tick in page.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span></span></div>
 <div class="rows">
 {% for pull in page.pulls %}
-<div class="row" data-tip="{{ pull.tip_id }}"><span class="n">{{ pull.attempt }}</span><span class="trk"><span class="seg {{ 'kill' if pull.kill else 'wipe' }}" style="left:0;width:{{ pull.width }}%"></span>{% if pull.lost_left is not none %}<span class="lost" style="left:{{ pull.lost_left }}%"></span>{% endif %}{% for mark in pull.marks %}{{ kit.mark(mark.tip_id, mark.left, mark.kind, mark.player ~ ", " ~ kit.kind_label(mark.kind) ~ ", " ~ mark.clock, mark.is_loss) }}{% endfor %}</span><span class="r">{{ pull.duration }} <b>{% if pull.kill %}kill{% else %}wipe{% endif %}</b></span></div>
+<div class="row" data-tip="{{ pull.tip_id }}"><span class="n">{{ pull.attempt }}</span><span class="trk"><span class="seg {{ 'kill' if pull.kill else 'wipe' }}" style="left:0;width:{{ pull.width }}%"></span>{% if pull.lost_left is not none %}<span class="lost" style="left:{{ pull.lost_left }}%"></span>{% endif %}{% for mark in pull.marks %}{{ kit.mark(mark.tip_id, mark.left, mark.death_class, mark.player ~ ", " ~ (kit.class_label(mark.death_class) | lower) ~ ", " ~ mark.clock, mark.is_loss) }}{% endfor %}</span><span class="r">{{ pull.duration }} <b>{% if pull.kill %}kill{% else %}wipe{% endif %}</b></span></div>
 {% endfor %}
 </div>
 </div>
 <div class="card chart" id="tueurs">
 <h3>Ce qui tue avant la perte {{ kit.badge("derived") }}</h3>
 {% for killer in page.killers %}
-{{ kit.bar("chute, aucun coup fatal nommé" if killer.is_fall else (killer.ability or "capacité non nommée"), killer.width, killer.deaths) }}
-<p class="kinds note">{% for count in killer.kinds %}{{ kit.kind_label(count.kind) }} {{ count.count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<div class="kr"><span>{% if killer.is_fall %}Chute, aucun coup fatal nommé{% else %}{{ killer.ability or "Capacité non nommée" }}{% endif %}</span><span>{{ kit.class_bar(killer.classes, killer.width) }}</span><b>{{ killer.deaths }}</b></div>
 {% else %}
 <p class="note">Aucune mort comptée.</p>
 {% endfor %}
@@ -65,10 +64,10 @@
 <div class="card scroll" id="pulls">
 <h3>Les pulls</h3>
 <table class="stack">
-<thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">{{ kit.ask("Morts comptées", "tip-h-counted") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Perdu à", "tip-h-lost") }} {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th>Pull</th><th class="num">Durée {{ kit.badge("measured") }}</th><th>Issue {{ kit.badge("measured") }}</th><th class="num">{{ kit.ask("Morts comptées", "tip-h-counted") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Perdu à", "tip-h-lost") }} {{ kit.badge("derived") }}</th><th>Première mort {{ kit.badge("measured") }}</th><th>Tué par {{ kit.badge("measured") }}</th><th>{{ kit.ask("Comment", "tip-h-how") }} {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for pull in page.pulls %}
-<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ kit.value(pull.deaths_before_loss) }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td><td data-l="Première mort">{% if pull.marks %}{{ pull.marks[0].clock }} {{ pull.marks[0].player }}, {{ kit.ability_label(pull.marks[0].ability, pull.marks[0].kind) }} ({{ kit.kind_label(pull.marks[0].kind) }}){% else %}—{% endif %}</td></tr>
+<tr data-tip="{{ pull.tip_id }}"><td data-l="Pull"><a href="{{ pull.link }}">{{ pull.attempt }}</a></td><td class="num" data-l="Durée">{{ pull.duration }}</td><td data-l="Issue">{% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</td><td class="num" data-l="Morts comptées">{{ kit.value(pull.deaths_before_loss) }}</td><td class="num" data-l="Perdu à">{% if pull.lost_clock %}{{ pull.lost_clock }}{% if pull.loss_reason == "wipe_call" %} (appel){% elif pull.loss_reason == "fourth_death" %} ({{ kit.ordinal(page.call_deaths) }} mort){% endif %}{% else %}—{% endif %}</td>{% if pull.marks %}{% set first = pull.marks[0] %}<td data-l="Première mort">{{ first.clock }} {{ first.player }}</td><td data-l="Tué par">{{ kit.ability_label(first.ability, first.death_class) }}</td><td data-l="Comment"><i class="sw k-{{ first.death_class }}"></i>{{ kit.how(first) }}</td>{% else %}<td data-l="Première mort">—</td><td data-l="Tué par">—</td><td data-l="Comment">—</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -114,10 +113,10 @@
 <h2>Méthode et limites</h2>
 <ul class="meth">
 {{ start.method(opening) }}
-<li><b>Type de mort.</b> Lu sur les coups reçus par le joueur, rapportés à sa vie maximale. Scripté : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : le coup fatal à lui seul, absorbé et excès compris, fait au moins {{ page.one_hit_percent }} % d'une vie. Burst : au moins {{ page.window_percent }} % d'une vie encaissés dans les {{ page.window_seconds }} dernières secondes, absorbé compris, excès non compris. Usure : tout le reste. Sur la soirée du 17 décembre, le burst était le cas courant et l'usure sa traîne : la plupart des morts encaissaient une vie entière dans leurs dernières secondes.</li>
-<li><b>Non jugé.</b> La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui qu'elle nomme, ou il n'a jamais lu la vie du joueur : la page le dit plutôt que de deviner.</li>
+<li><b>Comment une mort arrive.</b> Lu sur les coups reçus par le joueur, rapportés à sa vie maximale. Mécanique mortelle : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : le coup fatal à lui seul, absorbé et excès compris, fait au moins {{ page.one_hit_percent }} % d'une vie. Les autres morts sont rangées selon le temps qu'ont mis à partir les derniers {{ page.window_percent }} % d'une vie, absorbé compris, excès non compris, arrondi au dixième de seconde ; les coups comptés sont ceux qui les ont pris. Ce temps dit à quelle vitesse la mort est venue, pas si elle pouvait être évitée.</li>
+<li><b>Indéterminé.</b> La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui qu'elle nomme, ou il n'a jamais lu la vie du joueur : la page le dit plutôt que de deviner.</li>
 {% if page.suicide == "fall" %}
-<li><b>Chute.</b> Une mort qui ne nomme aucun coup fatal est une chute quand la dernière position du joueur, dans les {{ page.look_back_seconds }} secondes qui la précèdent, est au {{ page.edge_percentile }}e centile des distances du pull à son centre ou au-delà ; le centre est la médiane des positions du pull. Le journal ne nomme pas la chute : c'est une règle écrite, qui peut se tromper. Une mort sans coup fatal nommé qui échoue à ce test, ou sans position, reste non jugée.</li>
+<li><b>Chute.</b> Une mort qui ne nomme aucun coup fatal est une chute quand la dernière position du joueur, dans les {{ page.look_back_seconds }} secondes qui la précèdent, est au {{ page.edge_percentile }}e centile des distances du pull à son centre ou au-delà ; le centre est la médiane des positions du pull. Le journal ne nomme pas la chute : c'est une règle écrite, qui peut se tromper. Une mort sans coup fatal nommé qui échoue à ce test, ou sans position, reste indéterminée.</li>
 {% endif %}
 <li><b>Vie maximale.</b> La dernière lecture portée par un sort du joueur avant sa mort, sinon la plus haute de son pull.</li>
 <li><b>Perte d'un pull.</b> À la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, comptée dans l'ordre du temps ; un joueur relevé qui meurt de nouveau compte deux fois. C'est une règle fixe, mesurée sur des pulls à vingt, et elle peut se tromper : un raid peut s'en relever.</li>
@@ -138,10 +137,12 @@
 {{ start.tips(opening) }}
 {% call kit.tip("tip-h-counted") %}Les morts jusqu'à la perte du pull, elle comprise quand c'est une mort. Celles d'après, quand le raid saute, ne comptent pas.{% endcall %}
 {% call kit.tip("tip-h-lost") %}{% if page.suicide == "fall" %}L'appel du wipe ou la {{ kit.ordinal(page.call_deaths) }} mort d'un joueur, le premier des deux.{% else %}La {{ kit.ordinal(page.call_deaths) }} mort d'un joueur.{% endif %} Un wipe qui n'y arrive pas n'a pas d'heure.{% endcall %}
+{% call kit.tip("tip-h-how") %}Un coup qui tue seul : ce qu'il prend d'une vie. Sinon, les coups qui ont pris les derniers {{ page.window_percent }} % de la vie, et le temps qu'ils ont mis.{% endcall %}
+{{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {% for pull in page.pulls %}
-{% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.kind) }} ({{ kit.kind_label(mark.kind) }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
+{% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.death_class) }} ({{ kit.class_label(mark.death_class) | lower }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
 {% for mark in pull.marks %}
-{% call kit.tip(mark.tip_id) %}<b>{{ mark.player }}</b> · {{ kit.ordinal(mark.order) }} mort à {{ mark.clock }}<br>{{ kit.ability_label(mark.ability, mark.kind) }} · {{ kit.kind_label(mark.kind) }}{% if mark.hit_share is not none %}<br>Coup fatal : {{ mark.hit_share }} % d'une vie{% endif %}{% if mark.window_share is not none %}<br>{{ page.window_seconds }} dernières secondes : {{ mark.window_share }} % d'une vie{% endif %}{% endcall %}
+{% call kit.tip(mark.tip_id) %}<b>{{ mark.player }}</b> · {{ kit.ordinal(mark.order) }} mort à {{ mark.clock }}<br>{{ kit.ability_label(mark.ability, mark.death_class) }} · {{ kit.class_label(mark.death_class) | lower }}{% if mark.speed %}<br>{{ kit.hits(mark.speed) }}{% endif %}{% if mark.hit_share is not none %}<br>Coup fatal : {{ mark.hit_share }} % d'une vie{% endif %}{% if mark.window_share is not none %}<br>{{ page.window_seconds }} dernières secondes : {{ mark.window_share }} % d'une vie{% endif %}{% endcall %}
 {% endfor %}
 {% endfor %}
 {% for section in page.mechanics if section.view is not none %}

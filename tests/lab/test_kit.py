@@ -16,6 +16,7 @@ from wowperf.lab.boss_model import (
     TargetLine,
     build_boss_page,
 )
+from wowperf.lab.death_classes import DeathClass, classes_found
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.mechanics import MECHANICS
@@ -112,7 +113,7 @@ def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
 
 def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     html = rendered(
-        '{{ kit.mark("tip-d1-1", 12.5, k, "<Emberkin>, 0:30", true) }}', k=LabKind.ONE_SHOT
+        '{{ kit.mark("tip-d1-1", 12.5, c, "<Emberkin>, 0:30", true) }}', c=DeathClass.ONE_SHOT
     )
     assert html == (
         '<span class="dt k-one_shot loss" style="left:12.5%" tabindex="0" role="img" '
@@ -120,10 +121,35 @@ def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     )
 
 
-def test_a_bar_is_as_wide_as_its_share_of_the_largest() -> None:
-    html = rendered('{{ kit.bar("Venom Bolt", 50.0, 3) }}')
-    assert '<span class="b" style="width:50.0%"></span>' in html
-    assert '<span class="v">3</span>' in html
+@pytest.mark.parametrize(
+    ("death_class", "name"),
+    [
+        (DeathClass.SCRIPTED, "Mécanique mortelle"),
+        (DeathClass.ONE_SHOT, "One-shot"),
+        (DeathClass.UNDER_ONE, "En moins d'1 s"),
+        (DeathClass.ONE_TO_THREE, "En 1 à 3 s"),
+        (DeathClass.OVER_THREE, "En plus de 3 s"),
+        (DeathClass.FALL, "Chute"),
+        (DeathClass.UNJUDGED, "Indéterminé"),
+    ],
+)
+def test_each_class_of_death_has_its_name_and_its_rule(
+    death_class: DeathClass, name: str
+) -> None:
+    assert rendered("{{ kit.class_label(c) }}", c=death_class) == name
+    assert rendered("{{ kit.class_rule(c) }}", c=death_class).endswith(".")
+
+
+def test_a_bar_of_classes_is_cut_by_their_counts_each_written_and_named() -> None:
+    counts = classes_found([DeathClass.FALL, DeathClass.UNDER_ONE, DeathClass.UNDER_ONE])
+
+    assert rendered("{{ kit.class_bar(c, 50.0) }}", c=counts) == (
+        '<span class="sb" style="width:50.0%">'
+        '<span class="sg k-under_one" style="flex:2" role="img" '
+        'aria-label="En moins d\'1 s, 2" data-tip="tip-c-under_one">2</span>'
+        '<span class="sg k-fall" style="flex:1" role="img" aria-label="Chute, 1" '
+        'data-tip="tip-c-fall">1</span></span>'
+    )
 
 
 @pytest.mark.parametrize(
@@ -179,21 +205,64 @@ def test_figures_are_centred_text_is_not_and_every_row_is_told_from_the_next() -
     assert found["tbody tr[data-tip]:hover td"] == "background:var(--line)"
 
 
-def test_the_theme_loads_no_font_and_colours_every_kind() -> None:
+def test_the_theme_loads_no_font() -> None:
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
     assert "Figtree" not in theme
     assert "url(" not in theme
-    for kind in LabKind:
-        assert f".k-{kind.value}{{" in theme
 
 
-def test_the_fall_is_coloured_as_the_palette_validator_passed_it() -> None:
-    """Slot 4 of the reference palette, validated light and dark against the four coloured
-    kinds on 2026-12-20. Another colour is validated again before it replaces this one."""
+CLASS_COLOURS = {
+    DeathClass.SCRIPTED: ("--k7", "#6a4ce2", "#9887ef"),
+    DeathClass.ONE_SHOT: ("--k2", "#f47230", "#e76624"),
+    DeathClass.UNDER_ONE: ("--k1", "#257de0", "#4f97e8"),
+    DeathClass.ONE_TO_THREE: ("--k5", "#84b9f3", "#1c63c0"),
+    DeathClass.OVER_THREE: ("--k3", "#00b894", "#00a888"),
+    DeathClass.FALL: ("--k4", "#f2a600", "#d28e05"),
+    DeathClass.UNJUDGED: ("--ink2", "#5b6370", "#a0a7b2"),
+}
+"""Each class's colour, light and dark, the unknown's being the secondary ink. The six hues were
+validated against one another in both themes on 2026-12-23; another is validated again before it
+replaces one of these."""
+
+
+def test_the_classes_are_coloured_as_the_palette_validator_passed_them() -> None:
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
-    assert "--k4:light-dark(#f2a600,#d28e05)" in theme
-    assert ".k-fall{background:var(--k4)}" in theme
+    assert set(CLASS_COLOURS) == set(DeathClass)
+    for death_class, (name, light, dark) in CLASS_COLOURS.items():
+        assert f"{name}:light-dark({light},{dark})" in theme
+        assert f".k-{death_class.value}{{background:var({name})}}" in theme
+
+
+def luminance(colour: str) -> float:
+    """The relative luminance of a colour, as WCAG 2 defines it."""
+    parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = (
+        part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@pytest.mark.parametrize("death_class", list(DeathClass))
+@pytest.mark.parametrize("theme_index", [0, 1])
+def test_a_count_reads_on_the_colour_of_its_class(
+    death_class: DeathClass, theme_index: int
+) -> None:
+    """At least 4.5 to 1, what small text needs: the ink a segment sets for its class, or the
+    one every segment shares."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    own = re.search(
+        rf"\.sg\.k-{death_class.value}\b[^{{]*{{color:light-dark\((#\w+),(#\w+)\)}}", theme
+    )
+    shared = re.search(r"\.sg{[^}]*color:(#\w+)", theme)
+    assert shared is not None
+    ink = own.group(theme_index + 1) if own else shared.group(1)
+    ink = "#ffffff" if ink == "#fff" else ink
+    levels = sorted(
+        (luminance(ink), luminance(CLASS_COLOURS[death_class][theme_index + 1])), reverse=True
+    )
+
+    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
 
 
 def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
@@ -211,7 +280,7 @@ def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
 def test_the_kills_are_coloured_as_the_palette_validator_passed_them() -> None:
     """Blue for the kills nearest our level, a paler blue for the fastest of them, validated
     light and dark against the nights' magenta and green and against each other on
-    2026-12-21. The blue is the burst's: no other hue of the palette passed."""
+    2026-12-21. No other hue of the palette passed."""
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
     assert "--kr:light-dark(#257de0,#338ced)" in theme

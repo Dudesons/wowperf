@@ -13,7 +13,6 @@ from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measure
 from wowperf.lab.night_model import (
     DeathFacts,
     KeyFigures,
-    KillerFacts,
     NightRows,
     PooledFacts,
     PullFacts,
@@ -95,7 +94,8 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, 
     rows = records(
         con,
         'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
-        "ability_name AS ability, max_hit_points, killing_hit, window_damage "
+        "ability_name AS ability, killing_ability_id AS ability_id, max_hit_points, "
+        "killing_hit, window_damage, took_ms, hits "
         f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
     )
@@ -129,13 +129,6 @@ def read_night(
     difficulty, report_start_ms, suicide, lead_ms = int(first[0]), first[1], first[2], first[3]
     scope = [report_code, boss.encounter_id, difficulty]
 
-    killers = records(
-        con,
-        "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
-        "burst, attrition, fall, unjudged "
-        f"FROM killing_abilities WHERE {OURS}",
-        scope,
-    )
     pooled = records(
         con,
         'SELECT grp AS "group", name AS player, ability_name AS ability, ability_id, deaths, '
@@ -155,7 +148,6 @@ def read_night(
         report_start_ms=report_start_ms,
         pulls=_read_pulls(con, scope),
         deaths=_read_deaths(con, scope),
-        killers=tuple(KillerFacts(**row) for row in killers),
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
