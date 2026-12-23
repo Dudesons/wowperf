@@ -8,6 +8,7 @@ import httpx
 
 from wowperf.adapters.cache.disk import DiskCache, cache_key
 from wowperf.adapters.config.toml import load_raid_partition
+from wowperf.adapters.wcl.answers import missing_list, require_lists
 from wowperf.adapters.wcl.client import RateLimit, RateLimitExceeded, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import (
@@ -185,29 +186,63 @@ def _pick_boss(
     return encounter_id, difficulty
 
 
-def require_report(payload: dict[str, Any] | None, variables: dict[str, Any]) -> None:
-    """Reject a null report.
+def holds_report(payload: dict[str, Any] | None) -> bool:
+    """Whether an answer carries the report it was asked about.
 
     An unlisted or unknown report usually answers HTTP 200 with
-    `reportData.report` null and no GraphQL errors. Since
-    `WclClient.execute` now raises on a null `data` block, only a stale
-    cache entry from an older build can deliver None here. Raising before
-    the payload is cached matters: an entry lives for a day or forever, so
-    caching one would poison the key for that whole span.
+    `reportData.report` null and no GraphQL errors. `WclClient.execute` raises
+    on a null `data` block, so only a cache entry from an older build can be
+    None altogether.
     """
     if payload is None:
-        raise IngestError(
-            f"Report {variables.get('code')} was not found, or is not accessible "
-            "with these credentials. Private reports need a personal login, which "
-            "this tool does not support."
-        )
+        return False
     report_data = payload.get("reportData")
-    if isinstance(report_data, dict) and report_data.get("report") is None:
+    return not (isinstance(report_data, dict) and report_data.get("report") is None)
+
+
+def require_report(payload: dict[str, Any], variables: dict[str, Any]) -> None:
+    """Reject a null report.
+
+    Raising before the payload is cached matters: an entry lives for a day or
+    forever, so caching one would poison the key for that whole span.
+    """
+    if not holds_report(payload):
         raise IngestError(
             f"Report {variables.get('code')} was not found, or is not accessible "
             "with these credentials. Private reports need a personal login, which "
             "this tool does not support."
         )
+
+
+def cached_query(
+    client: WclClient, cache: DiskCache, query: str, variables: dict[str, Any]
+) -> tuple[dict[str, Any], bool]:
+    """The answer to one query about a report, and whether it came from the cache.
+
+    An answer without its report, or without a list its reader walks, is
+    refused before it is cached, so that the next run asks for it again. One
+    already in the cache, written by a build that kept such answers, is a miss:
+    it is asked for again and replaced. The raid lab's raw store names the file
+    to delete instead, because a load reads it with no API to ask. Here a client
+    is always at hand, and an entry's name is a hash of its query and variables,
+    which tells a reader nothing about what they would be deleting.
+
+    A function rather than a lambda inlined at each call site: a lambda
+    written inside a `for` loop closes over the loop variable by name, not by
+    value, so it would see whichever `variables` the loop last assigned
+    rather than the one it was built for.
+    """
+
+    def fetch() -> dict[str, Any]:
+        payload = client.execute(query, variables)
+        require_report(payload, variables)
+        require_lists(query, variables, payload)
+        return payload
+
+    def usable(stored: dict[str, Any]) -> bool:
+        return holds_report(stored) and missing_list(query, stored) is None
+
+    return cache.get_or_fetch(cache_key(query, variables), fetch, usable)
 
 
 def read_report(query: Execute, report_code: str) -> dict[str, Any]:
@@ -416,21 +451,9 @@ class WclRunRepository:
         concurrent loads must not race a shared "was that a hit" flag, so the
         aggregate is threaded through explicitly instead of stored on `self`.
         """
-        payload, hit = self._cache.get_or_fetch(
-            cache_key(query, variables),
-            lambda: self._fetch(query, variables),
-        )
+        payload, hit = cached_query(self._client, self._cache, query, variables)
         if hits is not None:
             hits.append(hit)
-        # Also checked on the way out of the cache, so an entry written by an
-        # older build still reports the problem instead of subscripting None.
-        self._require_report(payload, variables)
-        return payload
-
-    def _fetch(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        """Fetch and validate a payload, so that only a usable one reaches the cache."""
-        payload = self._client.execute(query, variables)
-        self._require_report(payload, variables)
         return payload
 
     def _execute_with(self, hits: list[bool] | None) -> Execute:
@@ -440,11 +463,6 @@ class WclRunRepository:
             return self._query(one_query, variables, hits)
 
         return query
-
-    @staticmethod
-    def _require_report(payload: dict[str, Any] | None, variables: dict[str, Any]) -> None:
-        """Reject a null report; `require_report` says why."""
-        require_report(payload, variables)
 
     def rate_limit(self) -> RateLimit:
         """Read the quota straight from the API; a cached reading would be worthless."""

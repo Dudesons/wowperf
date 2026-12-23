@@ -82,13 +82,22 @@ class DiskCache:
                 continue
 
     def get_or_fetch(
-        self, key: str, fetch: Callable[[], dict[str, Any]]
+        self,
+        key: str,
+        fetch: Callable[[], dict[str, Any]],
+        usable: Callable[[dict[str, Any]], bool] | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        """The payload for `key`, and whether it came from disk rather than a fresh fetch."""
+        """The payload for `key`, and whether it came from disk rather than a fresh fetch.
+
+        A stored entry that `usable` refuses is a miss: it is fetched again and replaced.
+        What `fetch` returns is stored as it is, so `fetch` raises on what must not be.
+        """
         path = self._directory / f"{key}.json"
         try:
             if path.exists() and not self._expired(path):
-                return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8"))), True
+                stored = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+                if usable is None or usable(stored):
+                    return stored, True
         except OSError:
             # Another process sharing the directory may have removed the entry
             # between the check and the stat or read that follows it. A vanished

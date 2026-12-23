@@ -76,7 +76,10 @@ class _UncachedDiskCache(DiskCache):
     """
 
     def get_or_fetch(
-        self, key: str, fetch: Callable[[], dict[str, Any]]
+        self,
+        key: str,
+        fetch: Callable[[], dict[str, Any]],
+        usable: Callable[[dict[str, Any]], bool] | None = None,
     ) -> tuple[dict[str, Any], bool]:
         return fetch(), False
 

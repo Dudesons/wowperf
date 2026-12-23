@@ -222,9 +222,11 @@ across them (`2026-10-14-character-command-design.md`).
 Everything that touches the network lives in `src/wowperf/adapters/wcl/`: OAuth client
 credentials, the GraphQL client, event pagination, and the ingest that turns a response into
 the domain model. Responses are cached to disk in two tiers — the analysed run is kept for
-good, leaderboard rows and reference runs expire after a day — and every query records what
-it cost from the API's own quota reading, so every command that touches the network closes
-by printing where the run's points went, dearest operation first.
+good, leaderboard rows and reference runs expire after a day. An events page, or a report's
+list of fights, actors or abilities, that comes back null is never cached, and one found in the
+cache is asked for again (`answers.py`). Every query records what it cost from the API's own
+quota reading, so every command that touches the network closes by printing where the run's
+points went, dearest operation first.
 
 The analysers under `src/wowperf/domain/analysis/` produce the findings: time decomposition,
 deaths and what each one cost, missed interrupts, trash efficiency, per-player facts, defensives
