@@ -1,6 +1,12 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
 # ABOUTME: Deaths, killers, defensives, adds and damage at the loss; reach, phases, players.
 
+from wowperf.domain.analysis.death_kinds import WINDOW_SHARE
+
+SPEED_LOOK_BACK_MS = 60_000
+"""How long before a death the hits that took its life are looked for. Ten seconds misses a few
+slow deaths of the base (read 2026-12-23, over every counted death of it)."""
+
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
     # loss, the loss's moment into the pull where it was lost, and why it was lost
@@ -17,14 +23,42 @@ LEFT JOIN death_kinds d ON d.report_code = f.report_code AND d.fight_id = f.figh
 GROUP BY f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty,
          f.kill, f.boss_percentage, f.start_ms, f.end_ms
 """,
-    # Every roster death with its player, its killing ability's name and its moment.
+    # How long a counted death took: the time over which the last of its life went, by the
+    # share and the damage the burst rule reads (`domain/analysis/death_kinds.py`), and how
+    # many hits took it. Read back from the death, the hits run to the one that makes the
+    # share. A death judged on its killing blow alone has no row, nor one whose last minute
+    # does not make the share.
+    "death_speed": f"""
+WITH taken AS (
+  SELECT d.report_code, d.fight_id, d.actor_id, d.ts, d.max_hit_points, d.ts - t.ts AS ago_ms,
+         row_number() OVER latest AS hits,
+         sum(coalesce(t.amount, 0) + coalesce(t.absorbed, 0)) OVER latest AS lost
+  FROM death_kinds d
+  JOIN damage_taken t
+    ON t.report_code = d.report_code AND t.fight_id = d.fight_id AND t.target_id = d.actor_id
+   AND t.ts BETWEEN d.ts - {SPEED_LOOK_BACK_MS} AND d.ts
+  WHERE d.before_loss AND d.kind IN ('burst', 'attrition')
+  WINDOW latest AS (
+    PARTITION BY d.report_code, d.fight_id, d.actor_id, d.ts ORDER BY t.ts DESC, t.seq DESC
+  )
+)
+SELECT report_code, fight_id, actor_id, ts, min(ago_ms) AS took_ms, min(hits) AS hits
+FROM taken
+WHERE lost >= {WINDOW_SHARE}::DOUBLE * max_hit_points
+GROUP BY report_code, fight_id, actor_id, ts
+""",
+    # Every roster death with its player, its killing ability's name and its moment, and how
+    # long it took.
     "death_detail": """
 SELECT d.report_code, d.fight_id, f.side, f.encounter_id, f.difficulty, d.actor_id,
        p.name, p.server, p.class_name, p.role, d.death_order, d.ts, d.ts - f.start_ms AS at_ms,
        d.before_loss, d.is_loss, d.kind, d.killing_ability_id, a.name AS ability_name,
-       d.max_hit_points, d.killing_hit, d.window_damage
+       d.max_hit_points, d.killing_hit, d.window_damage, s.took_ms, s.hits
 FROM death_kinds d
 JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
+LEFT JOIN death_speed s
+  ON s.report_code = d.report_code AND s.fight_id = d.fight_id
+ AND s.actor_id = d.actor_id AND s.ts = d.ts
 LEFT JOIN players p
   ON p.report_code = d.report_code AND p.fight_id = d.fight_id AND p.actor_id = d.actor_id
 LEFT JOIN abilities a
@@ -77,7 +111,8 @@ GROUP BY x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, 
 SELECT w.report_code, w.fight_id, w.side, w.encounter_id, w.boss_name, w.difficulty, w.kill,
        w.boss_percentage, w.start_ms, w.end_ms, w.deaths_before_loss, w.loss_reason,
        f.report_start_ms, f.last_phase, r.outcome, r.reach_ms, r.phase_id, r.phase_name,
-       r.since_phase_ms, l.kind AS loss_kind, l.ability_name AS loss_ability
+       r.since_phase_ms, l.kind AS loss_kind, l.took_ms AS loss_took_ms,
+       l.ability_name AS loss_ability
 FROM wipe_summary w
 JOIN fights f ON f.report_code = w.report_code AND f.fight_id = w.fight_id
 JOIN pull_reach r ON r.report_code = w.report_code AND r.fight_id = w.fight_id
@@ -99,7 +134,8 @@ GROUP BY w.report_code, w.fight_id, f.side, f.encounter_id, f.difficulty, w.phas
     # unpressed at it: the death card's state, judged at load and only read here.
     "counted_deaths": """
 SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_id, d.name,
-       d.server, d.role, d.death_order, d.at_ms, d.kind, d.killing_ability_id, d.ability_name,
+       d.server, d.role, d.death_order, d.at_ms, d.kind, d.took_ms, d.hits,
+       d.killing_ability_id, d.ability_name,
        EXISTS (
          SELECT 1 FROM death_defensives x
          WHERE x.report_code = d.report_code AND x.fight_id = d.fight_id

@@ -1,5 +1,5 @@
 # ABOUTME: The lab's views, each on a small database built inside the test.
-# ABOUTME: Covers wipe_summary, death_detail, killing_abilities, pooled_defensives, boss_pulls,
+# ABOUTME: Covers wipe_summary, death_speed, death_detail, killers, defensives, boss_pulls,
 # ABOUTME: phase_openings, counted_deaths, phase_deaths, player_pulls, and what stops at the loss.
 
 from collections.abc import Iterator
@@ -22,6 +22,7 @@ from tests.lab.rows import (
     reach,
     reference,
     state,
+    taken,
     window,
 )
 from wowperf.lab import mechanics
@@ -180,6 +181,107 @@ def test_falls_before_the_loss_are_counted_apart_in_the_row_that_names_no_abilit
     ).fetchall()
 
     assert rows == [(None, 2, 1, 1, 0), ("Venom Bolt", 1, 0, 0, 1)]
+
+
+def speeds(con: Connection) -> list[tuple[object, ...]]:
+    return con.execute(
+        "SELECT actor_id, took_ms, hits FROM death_speed ORDER BY actor_id"
+    ).fetchall()
+
+
+def test_a_death_took_as_long_as_the_last_seventy_percent_of_its_life_did(
+    con: Connection,
+) -> None:
+    """Design `2026-12-23-lab-readability-design.md` section 4.1, on a life of a million: read
+    back from the death, the hits are those it takes to reach 700 000, the first left out."""
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 20_000, 11, 900_000),
+        taken(1, 2, 28_800, 11, 300_000),
+        taken(1, 3, 29_500, 11, 200_000),
+        taken(1, 4, 30_000, 11, 200_000),
+        # After the death, on another player, and in another pull: none of them counts.
+        taken(1, 5, 30_001, 11, 900_000),
+        taken(1, 6, 29_900, 12, 900_000),
+        taken(2, 1, 29_900 - PULL_MS, 11, 900_000),
+    )
+
+    assert speeds(con) == [(11, 1_200, 3)]
+
+
+def test_an_absorb_counts_in_the_life_taken_and_overkill_does_not(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000), death(1, 12, 2, 40_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 29_000, 11, 0, absorbed=500_000), taken(1, 2, 30_000, 11, 200_000),
+        taken(1, 3, 37_000, 12, 600_000),
+        taken(1, 4, 40_000, 12, 100_000, overkill=900_000),
+    )
+
+    assert speeds(con) == [(11, 1_000, 2), (12, 3_000, 2)]
+
+
+def test_of_two_hits_at_one_instant_the_later_of_the_stream_is_the_nearer_the_death(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000))
+    put(con, "damage_taken", taken(1, 1, 30_000, 11, 100_000), taken(1, 2, 30_000, 11, 800_000))
+
+    assert speeds(con) == [(11, 0, 1)]
+
+
+def test_a_death_has_no_time_when_too_little_was_taken_in_the_minute_before_it(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(
+        con, "death_kinds",
+        death(1, 11, 1, 90_000, "attrition"), death(1, 12, 2, 91_000, "attrition"),
+    )
+    put(
+        con, "damage_taken",
+        taken(1, 1, 29_999, 11, 600_000), taken(1, 2, 90_000, 11, 100_000),
+        taken(1, 3, 31_000, 12, 600_000), taken(1, 4, 91_000, 12, 100_000),
+    )
+
+    assert speeds(con) == [(12, 60_000, 2)]
+
+
+def test_only_a_death_counted_before_the_loss_and_judged_by_its_window_has_a_time(
+    con: Connection,
+) -> None:
+    """A single blow says how it killed by itself, and a fall or an unjudged death has no
+    blow to read."""
+    kinds = ("scripted", "one_shot", "fall", "unjudged", "burst")
+    put(con, "fights", fight(1))
+    put(
+        con, "death_kinds",
+        *(death(1, 11 + place, place + 1, 30_000, kind) for place, kind in enumerate(kinds)),
+        death(1, 16, 6, 30_000, before_loss=False),
+    )
+    put(
+        con, "damage_taken",
+        *(taken(1, place, 30_000, 11 + place, 900_000) for place in range(6)),
+    )
+
+    assert speeds(con) == [(15, 0, 1)]
+
+
+def test_a_death_s_detail_and_a_pull_s_loss_carry_the_time_it_took(con: Connection) -> None:
+    put(con, "fights", fight(1))
+    put(con, "death_kinds", death(1, 11, 1, 30_000), death(1, 12, 2, 40_000, is_loss=True))
+    put(con, "pull_reach", reach(1, "lost", 40_000))
+    put(con, "damage_taken", taken(1, 1, 39_600, 12, 800_000), taken(1, 2, 40_000, 12, 1))
+
+    for view in ("death_detail", "counted_deaths"):
+        assert con.execute(
+            f"SELECT death_order, took_ms, hits FROM {view} ORDER BY death_order"
+        ).fetchall() == [(1, None, None), (2, 400, 2)]
+    assert con.execute("SELECT loss_took_ms FROM boss_pulls").fetchall() == [(400,)]
 
 
 def test_defensive_states_are_pooled_per_player_and_ability_up_to_each_loss(
