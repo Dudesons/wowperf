@@ -44,6 +44,7 @@ from wowperf.lab.falls import (
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.nights import REPORT_URL
+from wowperf.lab.reductions import FatalBlow, Removed
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
 from wowperf.lab.spell_facts import Spell, SpellFacts, spell_tips
 from wowperf.lab.wipe_calls import Suicide
@@ -133,7 +134,8 @@ class NightRows(Frozen):
     both None for a boss whose file holds no `[wipe_call]`.
 
     `base_defensives` is the project's list, for the cooldowns the tooltips state, and
-    `defensive_sentences` what the lab says of each defensive.
+    `defensive_sentences` what the lab says of each defensive. `removed` is what our hits say
+    each takes off, and `blows` the hits that killed.
     """
 
     report_code: str
@@ -152,6 +154,8 @@ class NightRows(Frozen):
     glossary: Glossary = NO_GLOSSARY
     base_defensives: Defensives = NO_DEFENSIVES
     defensive_sentences: Glossary = NO_GLOSSARY
+    removed: tuple[Removed, ...] = ()
+    blows: tuple[FatalBlow, ...] = ()
 
 
 class Mark(Frozen):
@@ -340,6 +344,7 @@ def _with_tools(
             tools.setdefault((tool.fight_id, tool.order), []).append(
                 Tool(ability_id=tool.ability_id, ability=tool.ability, state=tool.state)
             )
+    blows = {(blow.fight_id, blow.order): blow for blow in rows.blows}
     return tuple(
         OwnDeath(
             player=death.player, server=death.server, class_name=death.class_name,
@@ -348,6 +353,7 @@ def _with_tools(
                 attempt=attempts[death.fight_id], clock=clock(death.at_ms),
                 ability=death.ability, death_class=death.death_class,
             ),
+            blow=blows.get((death.fight_id, death.order)),
         )
         for death in rows.deaths
     )
@@ -449,7 +455,9 @@ def build_night_page(rows: NightRows) -> NightPage:
         killers=_killer_rows(rows.deaths),
         defensives=defensive_table(own),
         pooled=_pooled(rows.pooled),
-        defensive_tips=defensive_tips(own, rows.base_defensives, rows.defensive_sentences),
+        defensive_tips=defensive_tips(
+            own, rows.base_defensives, rows.defensive_sentences, rows.removed
+        ),
         defensives_reviewed=rows.defensive_sentences.reviewed,
         consumables=consumable_table(_with_tools(rows, "consumable", attempts)),
         ticks=ticks(axis_ms),

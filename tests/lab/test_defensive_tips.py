@@ -5,7 +5,8 @@ from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.death_tools import Tool, defensive_table
 from wowperf.lab.defensive_tips import DeathPlace, DefensiveTip, OwnDeath, OwnTool, defensive_tips
-from wowperf.lab.glossary import NO_GLOSSARY, Glossary
+from wowperf.lab.glossary import NO_GLOSSARY, Covers, Glossary
+from wowperf.lab.reductions import FatalBlow, Removed
 
 BARKSKIN, REGROWTH, FEINT = 22812, 22842, 1966
 NAMES = {BARKSKIN: "Barkskin", REGROWTH: "Frenzied Regeneration", FEINT: "Feint"}
@@ -31,6 +32,7 @@ def died(
     player: str = "Emberkin",
     server: str = "Hyjal",
     plays: tuple[str | None, str | None] = ("Druid", "Balance"),
+    blow: FatalBlow | None = None,
 ) -> OwnDeath:
     """A death in the pull numbered `attempt`, with the state of each defensive by its id."""
     return OwnDeath(
@@ -39,14 +41,14 @@ def died(
             Tool(ability_id=ability_id, ability=NAMES[ability_id], state=state)
             for ability_id, state in states.items()
         ),
-        place=place(attempt),
+        place=place(attempt), blow=blow,
     )
 
 
-def place(attempt: int) -> DeathPlace:
+def place(attempt: int, enough: bool | None = None) -> DeathPlace:
     return DeathPlace(
         attempt=attempt, clock=f"{attempt}:00", ability="Venom Bolt",
-        death_class=DeathClass.UNDER_ONE,
+        death_class=DeathClass.UNDER_ONE, enough=enough,
     )
 
 
@@ -163,3 +165,125 @@ def test_each_player_and_each_of_their_defensives_has_a_tooltip_of_its_own() -> 
 
 def test_a_night_with_no_counted_death_has_no_tooltip() -> None:
     assert read() == {}
+
+
+def blow(overkill: int, *, area: bool = False) -> FatalBlow:
+    """A fatal blow of a thousand."""
+    return FatalBlow(fight_id=1, order=1, size=1_000, overkill=overkill, area=area)
+
+
+def took_off(
+    name: str, share: float, *, area: bool = False, spec: str = "Balance",
+    player: str = "Emberkin", server: str = "Hyjal",
+) -> tuple[Removed, ...]:
+    """Three pairs that agree: enough for a figure."""
+    return (Removed(
+        player=player, server=server, spec=spec, defensive=name, area=area, share=share
+    ),) * 3
+
+
+def reducing(**covers: Covers) -> Glossary:
+    ids = {name: ability_id for ability_id, name in NAMES.items()}
+    return Glossary(reductions={ids[name]: each for name, each in covers.items()})
+
+
+def test_a_tooltip_gives_what_the_defensive_takes_off_and_where_that_was_enough() -> None:
+    tip = defensive_tips(
+        [
+            died(1, {BARKSKIN: "ready"}, blow=blow(299)),
+            died(2, {BARKSKIN: "ready"}, blow=blow(300)),
+            died(3, {BARKSKIN: "ready"}),
+            died(4, {BARKSKIN: "unseen"}, blow=blow(100)),
+            died(5, {BARKSKIN: "held"}, blow=blow(100)),
+        ],
+        BASE, reducing(Barkskin=Covers.ALL), took_off("Barkskin", 0.3),
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("30 %",)
+    assert tip.ready == (place(1, True), place(2, False), place(3))
+    assert tip.untouched == (place(4, True),)
+    assert tip.judged
+
+
+def test_a_defensive_judged_only_where_it_was_left_all_the_pull_is_judged() -> None:
+    tip = defensive_tips(
+        [died(1, {BARKSKIN: "ready"}), died(2, {BARKSKIN: "unseen"}, blow=blow(900))],
+        BASE, reducing(Barkskin=Covers.ALL), took_off("Barkskin", 0.3),
+    )[key(BARKSKIN)]
+
+    assert (tip.ready, tip.untouched) == ((place(1),), (place(2, False),))
+    assert tip.judged
+
+
+def test_a_defensive_against_area_damage_says_what_it_takes_off_each_kind_of_hit() -> None:
+    plays = ("Rogue", "Subtlety")
+    area = took_off("Feint", 0.428, area=True, spec="Subtlety")
+    others = took_off("Feint", 0.2, spec="Subtlety")
+
+    def feint(*removed: Removed) -> DefensiveTip:
+        return defensive_tips(
+            [
+                died(1, {FEINT: "ready"}, plays=plays, blow=blow(300, area=True)),
+                died(2, {FEINT: "ready"}, plays=plays, blow=blow(300)),
+            ],
+            BASE, reducing(Feint=Covers.AREA), removed,
+        )[key(FEINT)]
+
+    assert feint(*area, *others).reductions == ("43 % des dégâts de zone, 20 % des autres",)
+    assert feint(*area).reductions == ("43 % des dégâts de zone",)
+    assert feint(*others).reductions == ("20 % des dégâts hors zone",)
+    assert feint(*area, *others).ready == (place(1, True), place(2, False))
+    assert feint(*area).ready == (place(1, True), place(2))
+
+
+def test_a_reduction_is_the_player_s_own_in_the_specialisation_they_died_in() -> None:
+    """Another player's talents are not theirs, and neither is another defensive's figure."""
+    removed = (
+        *took_off("Barkskin", 0.3), *took_off("Barkskin", 0.2, spec="Guardian"),
+        *took_off("Barkskin", 0.6, spec="Feral"), *took_off("Barkskin", 0.7, server="Dalaran"),
+        *took_off("Barkskin", 0.8, player="Stonewake"), *took_off("Feint", 0.9),
+    )
+    tip = defensive_tips(
+        [
+            died(1, {BARKSKIN: "ready"}, blow=blow(250)),
+            died(2, {BARKSKIN: "ready"}, blow=blow(250), plays=("Druid", "Guardian")),
+            died(3, {BARKSKIN: "ready"}, blow=blow(250), plays=("Druid", None)),
+        ],
+        BASE, reducing(Barkskin=Covers.ALL), removed,
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("20 %", "30 %")
+    assert tip.ready == (place(1, True), place(2, False), place(3))
+
+
+def test_a_reduction_not_measured_is_told_from_a_defensive_that_reduces_nothing() -> None:
+    """One pressed beside another may look as if it reduced: only the file's have a figure."""
+    deaths = [died(1, {BARKSKIN: "ready", REGROWTH: "ready"}, blow=blow(1))]
+    removed = (*took_off("Barkskin", 0.3)[:2], *took_off("Frenzied Regeneration", 0.4))
+    tips = defensive_tips(deaths, BASE, reducing(Barkskin=Covers.ALL), removed)
+
+    assert tips[key(BARKSKIN)].reductions == ()
+    assert tips[key(REGROWTH)].reductions is None
+    assert tips[key(BARKSKIN)].ready == tips[key(REGROWTH)].ready == (place(1),)
+    assert not tips[key(BARKSKIN)].judged
+
+
+def test_a_measure_a_little_below_nothing_reads_as_nothing() -> None:
+    """A defensive that only a talent makes reduce, on a player without the talent."""
+    tip = defensive_tips(
+        [died(1, {BARKSKIN: "ready"}, blow=blow(1))], BASE, reducing(Barkskin=Covers.ALL),
+        took_off("Barkskin", -0.02),
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("0 %",)
+    assert tip.ready == (place(1, False),)
+
+
+def test_a_defensive_against_magic_has_a_figure_and_says_nothing_of_a_blow() -> None:
+    tip = defensive_tips(
+        [died(1, {BARKSKIN: "ready"}, blow=blow(1))], BASE, reducing(Barkskin=Covers.MAGIC),
+        took_off("Barkskin", 0.2),
+    )[key(BARKSKIN)]
+
+    assert tip.reductions == ("20 %",)
+    assert tip.ready == (place(1),)

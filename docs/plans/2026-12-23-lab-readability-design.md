@@ -5,6 +5,7 @@ approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which cor
 Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
 §6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
 §10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
+On 2026-12-24 they asked for the damage reduction in percent, in that same pull request: §6.5.
 **The 36 sentences of §6.4 have not been reviewed yet** (§11, "Left open").
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
@@ -302,6 +303,53 @@ tooltip, one per player and defensive:
 
 The night page now states a player's name nowhere new: a tooltip names the defensive only.
 
+### 6.5 What a defensive takes off, measured on our own hits
+
+> **Added 2026-12-24.** The raid leader asked for the damage reduction in percent, in the sentences or
+> fetched from Wowhead. They chose this instead, in the same pull request as §6.4.
+
+**Why our log and not a site.** Wowhead's `robots.txt` refuses AI agents, and no data API of theirs was
+found. Its figure is also the base one: our druids' Barkskin takes off 30 %, and its tooltip says 20 %. The
+log holds each hit before and after reduction, so it gives the figure with the player's own talents.
+
+**The measure.** `kept` is what is left of a hit once reduced: what reached the player, what a shield
+absorbed and the overkill, over the unmitigated amount.
+
+- **The hits** are those a monster dealt to our side, on every pull of ours logged within 28 days of the
+  night, at any boss. A patch can change a reduction, and the log names no patch on a wipe.
+- **A pair** is one ability on one night, area hits apart from the others: the median `kept` with the
+  defensive up, on 5 hits or more, against the median with none up, on 20 or more. Hits with a second
+  defensive or a teammate's external up are left out, by the project's two lists.
+- **An aura is matched by name**, since its id is not always the spell's: Blur, Divine Protection and
+  Fortifying Brew each put up an aura of another id.
+- **The figure** is the median over a player's pairs in one specialisation, from 3 pairs. None is given
+  where the middle half of the pairs spans more than 10 points.
+
+**Only a defensive that the file says reduces damage has one.** A button pressed beside another looks as if
+it reduced: Lichborne reads 13 % on our Blood death knights, whose Dancing Rune Weapon is up with it, and
+0 % on Unholy. So `data/lab/defensives.toml` gains a table `[reductions]`, each id with what it covers:
+
+| Value | Meaning | Figures |
+| --- | --- | --- |
+| `all` | every hit | one |
+| `area` | area hits, and the others only with a talent | one for each |
+| `magic` | magic alone | one, and no verdict on a blow: the lab keeps no hit's school |
+
+**Against the fatal blow.** For each death the tooltip lists, the page sets what the defensive would have
+taken off the blow against its overkill: « aurait suffi » where it is more, « trop peu » otherwise. It says
+nothing without a figure, or where the log gives the blow no overkill. The last line says that it is about
+that one blow. The next may have killed, and a defensive pressed earlier would also have reduced the hits
+before it: the method says both.
+
+> **Feint** · déduit, sur cette soirée
+> Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts.
+> Réduction, d'après ses coups reçus : 43 % des dégâts de zone, 20 % des autres, talents compris
+> Recharge de base : 15 s, sans les talents
+> Prêt à 5 morts :
+> pull 3 à 1:48, Mephitic Thrash : aurait suffi
+> …
+> « Aurait suffi » et « trop peu » : contre le coup fatal seul.
+
 ## 7. Where the code goes
 
 | Piece | Holds |
@@ -311,6 +359,7 @@ The night page now states a player's name nowhere new: a tooltip names the defen
 | `lab/death_tools.py` | the column of §5.1 and §5.4 a death falls in. Pure. |
 | `lab/glossary.py` | reads and refuses `[glossary]`, and the defensives' sentences (§6.4) |
 | `lab/defensive_tips.py` | what §6.4 says of each player's defensive, for a night's deaths. Pure. |
+| `lab/reductions.py` | §6.5: reads the pairs and the fatal blows, and judges both |
 | `lab/spell_facts.py` | what §6.1 says of a spell and of a mob, for a set of pulls |
 | `lab/pages/kit.html.j2`, `theme.css` | a column's header, a spell, a mob, a class: one macro each, used by both pages and by the mechanics' |
 
@@ -344,6 +393,7 @@ Test first, at the three levels.
 
 - **That a longer death was survivable.** The time says how fast it went, not whether help was there.
 - **That a spell can be dodged**, unless its sentence says so.
+- **That a defensive would have saved the player.** §6.5 speaks of one blow, not of the next.
 - **What is outside the log.** The sentences come from public guides: they can be wrong, or outdated by
   a patch. That is why the owner reviews them.
 
@@ -458,8 +508,8 @@ four measures files are byte for byte what they were.
 | 17 December | 37 | 22 | 27 | 4 |
 | 21 December | 41 | 21 | 32 | 4 |
 
-All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of «
-Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
+All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of
+« Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
 inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. No player played two
 specialisations in one night, so « 45 s ou 1 min 30 » is held by the tests alone.
 
@@ -470,6 +520,33 @@ serves every report of the project, so taking them out is a decision of its own.
 Two reviews read them before the owner. The sentences' found eight to correct, among them Lichborne,
 whose talent no longer reduces damage, and Vanish, to which talents add a shield or a heal. The code's
 found the cut tooltip above, and tests that several mutations passed.
+
+### What a defensive takes off (§6.5)
+
+Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another: 1,586
+pairs, for 0.3 to 0.4 s a page. The four measures files are byte for byte what they were.
+
+Of the 156 tooltips, 88 are of a defensive that reduces nothing, 62 give a figure and 6 say that too few
+comparable hits were found.
+
+| Night | Deaths with a defensive ready | One would have covered the blow | None would have | Not said |
+| --- | --- | --- | --- | --- |
+| Coiled Altar, 7 December | 24 | 2 | 2 | 20 |
+| 16 December | 22 | 3 | 3 | 16 |
+| 17 December | 26 | 7 | 4 | 15 |
+| 21 December | 38 | 9 | 9 | 20 |
+
+« Not said » is most of them: a defensive that reduces nothing, one against magic alone, no figure, or a
+blow with no overkill in the log. With the defensives not touched of the pull, 69 deaths had one that
+would have covered the blow, 75 had only ones that would not, and 134 are not said.
+
+The figures agree between players where no talent changes the defensive: Barkskin 30 %, Obsidian Scales
+30 %, Astral Shift 40 %, Survival of the Fittest 40 and 41 %. They differ where one does: Unending Resolve
+24 or 39 %, Die by the Sword 30 or 39 %. No defensive read 0 %, and none against area damage lacked one of
+its two figures: the tests alone hold those.
+
+The first wording, « n'aurait pas suffi contre ce coup » on each death, took two lines a death and made
+the longest tooltip 507 pixels high. One line a death makes it 380, inside both windows of §6.4.
 
 ### Left open
 

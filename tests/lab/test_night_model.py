@@ -11,7 +11,7 @@ from wowperf.lab.death_classes import ClassCount, DeathClass, DeathSpeed
 from wowperf.lab.defensive_tips import DeathPlace
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.figures import Spread
-from wowperf.lab.glossary import Glossary
+from wowperf.lab.glossary import Covers, Glossary
 from wowperf.lab.night_model import (
     DeathFacts,
     NightRows,
@@ -20,6 +20,7 @@ from wowperf.lab.night_model import (
     ToolFacts,
     build_night_page,
 )
+from wowperf.lab.reductions import FatalBlow, Removed
 from wowperf.lab.wipe_calls import Suicide
 
 NIGHT_MS = int(datetime(2026, 12, 17, 19, 30, tzinfo=UTC).timestamp() * 1000)
@@ -316,6 +317,31 @@ def test_a_defensive_s_tooltip_places_its_deaths_by_the_page_s_own_pull_numbers(
     )
     assert (image.sentence, image.cooldowns) == (None, ())
     assert page.defensives_reviewed == "24/12/2026"
+
+
+def test_a_defensive_is_set_against_the_blow_of_its_own_death() -> None:
+    """Two deaths of one pull, and the first of another: a blow is that of its pull and order."""
+    name = "Ice Block"
+    page = build_night_page(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(1, 2, 60), death_facts(2, 1, 40)],
+        tools=[tool(1, 1, name, "ready"), tool(1, 2, name, "ready"), tool(2, 1, name, "ready")],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len(name): Covers.ALL}),
+        "removed": (Removed(
+            player="Emberkin", server="Hyjal", spec="Frost", defensive=name, area=False,
+            share=0.3,
+        ),) * 3,
+        "blows": (
+            FatalBlow(fight_id=1, order=2, size=1_000, overkill=100, area=False),
+            FatalBlow(fight_id=2, order=1, size=1_000, overkill=900, area=False),
+        ),
+    }))
+    [tip] = page.defensive_tips.values()
+
+    assert tip.reductions == ("30 %",)
+    assert [(spot.attempt, spot.clock, spot.enough) for spot in tip.ready] == [
+        (1, "0:30", None), (1, "1:00", True), (2, "0:40", False)
+    ]
 
 
 def test_the_axis_ticks_every_minute_up_to_the_longest_pull() -> None:

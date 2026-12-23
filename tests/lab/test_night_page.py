@@ -22,9 +22,18 @@ from tests.lab.test_night_model import (
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.falls import LabKind, LossReason
-from wowperf.lab.glossary import Glossary
+from wowperf.lab.glossary import Covers, Glossary
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import NightRows, build_night_page
+from wowperf.lab.reductions import (
+    BARE_HITS,
+    COVERED_HITS,
+    MIDDLE_HALF,
+    NEAR_DAYS,
+    PAIRS,
+    FatalBlow,
+    Removed,
+)
 from wowperf.lab.spell_facts import SpellFacts
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
@@ -397,6 +406,59 @@ def test_a_defensive_s_tooltip_names_what_killed_as_the_rest_of_the_page_does() 
         "pull 2 à 0:40, aucun coup fatal nommé pull 3 à 0:50, capacité non nommée"
     )
     assert flat(tip_text(html, "tip-own-1-2")) == "Feint · déduit"
+
+
+def reducing(share: float, pairs: int = PAIRS) -> str:
+    """A night of three deaths with Blur ready, taking `share` off each hit: a blow it would
+    have covered, one it would not, and one the log gives no overkill."""
+    return night_html(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40), death_facts(3, 1, 50)],
+        tools=[
+            tool(1, 1, "Blur", "ready"), tool(2, 1, "Blur", "unseen"), tool(3, 1, "Blur", "ready")
+        ],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len("Blur"): Covers.ALL}),
+        "removed": (Removed(
+            player="Emberkin", server="Hyjal", spec="Frost", defensive="Blur", area=False,
+            share=share,
+        ),) * pairs,
+        "blows": tuple(
+            FatalBlow(fight_id=fight_id, order=1, size=1_000, overkill=overkill, area=False)
+            for fight_id, overkill in ((1, 100), (2, 900))
+        ),
+    }))
+
+
+def test_a_defensive_s_tooltip_says_what_it_takes_off_and_where_that_was_enough() -> None:
+    assert flat(tip_text(reducing(0.25), "tip-own-1-1")) == (
+        "Blur · déduit, sur cette soirée "
+        "Réduction, d'après ses coups reçus : 25 %, talents compris "
+        "Prêt à 2 morts : pull 1 à 0:30, Venom Bolt : aurait suffi "
+        "pull 3 à 0:50, Venom Bolt "
+        "Pas touché du pull à 1 mort : pull 2 à 0:40, Venom Bolt : trop peu "
+        "« Aurait suffi » et « trop peu » : contre le coup fatal seul."
+    )
+
+
+def test_a_defensive_that_reduces_and_was_not_measured_says_so() -> None:
+    assert flat(tip_text(reducing(0.25, pairs=PAIRS - 1), "tip-own-1-1")) == (
+        "Blur · déduit, sur cette soirée "
+        "Réduction : pas assez de coups comparables pour la calculer "
+        "Prêt à 2 morts : pull 1 à 0:30, Venom Bolt pull 3 à 0:50, Venom Bolt "
+        "Pas touché du pull à 1 mort : pull 2 à 0:40, Venom Bolt"
+    )
+
+
+def test_the_method_says_how_a_reduction_is_read_and_what_enough_does_not_mean() -> None:
+    text = flat(page_html())
+
+    assert (
+        f"dans nos pulls, à tous les boss, jusqu'à {NEAR_DAYS} jours avant ou après cette soirée"
+    ) in text
+    assert f"il faut {COVERED_HITS} coups avec et {BARE_HITS} sans" in text
+    assert f"la médiane d'au moins {PAIRS} de ces écarts" in text
+    assert f"s'étale sur plus de {round(100 * MIDDLE_HALF)} points" in text
+    assert "C'est ce coup-là seulement : le suivant pouvait tuer" in text
 
 
 def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:

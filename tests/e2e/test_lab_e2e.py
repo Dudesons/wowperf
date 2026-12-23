@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
+from wowperf.adapters.config.toml import load_defensives
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
@@ -21,6 +22,7 @@ from wowperf.lab.night import write_night_page
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
+from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.store import connect, load_report
 
 REPORT = "cW38jmwdnZfbHVL4"
@@ -208,6 +210,8 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         "a defensive on the night page": 'data-tip="tip-own-' in html,
         "a defensive's base cooldown": "Recharge de base : " in html,
         "the sentences on the defensives": "Les phrases sur les défensifs" in html,
+        # One pull may hold too few hits for a figure: the tooltip then says that it has none.
+        "a defensive's reduction, or why it has none": "<br>Réduction" in html,
     }
     assert all(found.values()), found
     # The damage-done stream is kept compressed, and nothing else is.
@@ -326,6 +330,12 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
                 "SELECT DISTINCT cause FROM eggs WHERE cause IS NOT NULL"
             ).fetchall()
         }
+        [(start_ms,)] = con.execute("SELECT report_start_ms FROM fights").fetchall()
+        listed = {
+            ability.name for _, abilities in load_defensives().entries for ability in abilities
+        }
+        shares = [pair.share for pair in read_removed(con, MYTHIC_REPORT, start_ms, listed)]
+        blows = read_fatal_blows(con, "side = 'ours'", ())
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -355,6 +365,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # Read as booleans, so that a failure prints no page, and no name with it.
     drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
     assert drawn and planned
+    # One pull is too short for a figure, but the live log gives what one is made of: hits with
+    # a defensive up beside hits with none, and the overkill of the blows that killed.
+    assert shares and all(share < 1 for share in shares)
+    assert blows and all(0 < blow.overkill <= blow.size for blow in blows)
     # The page opens on the note, its figures the eggs' own as the measures file writes them.
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]

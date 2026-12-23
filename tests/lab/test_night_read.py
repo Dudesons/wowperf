@@ -2,6 +2,7 @@
 # ABOUTME: Choosing the boss: alone it is taken, among several it must be named.
 
 from collections.abc import Iterator
+from itertools import count
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from tests.lab.rows import (
     CODE,
     ENCOUNTER,
     ability,
+    actor,
     death,
     fight,
     player,
@@ -21,7 +23,7 @@ from tests.lab.rows import (
 )
 from tests.lab.test_night_page import flat, tip_text
 from wowperf.adapters.config.toml import load_defensives
-from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.domain.season import DefensiveAbility, Defensives, ExternalAbility, Externals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import DeathClass
@@ -30,6 +32,7 @@ from wowperf.lab.figures import length_text
 from wowperf.lab.glossary import Glossary
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night, write_night_page
 from wowperf.lab.night_model import build_night_page
+from wowperf.lab.reductions import BARE_HITS, COVERED_HITS, PAIRS, FatalBlow
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -280,6 +283,86 @@ def test_a_night_is_read_with_what_each_player_played_and_what_is_known_of_their
         "Ice Block", ("4 min",), "Une prison de glace."
     )
     assert [(spot.attempt, spot.clock) for spot in tip.ready] == [(1, "0:30")]
+
+
+def test_a_night_is_read_with_what_its_defensives_take_off_and_the_blows_that_killed(
+    con: Connection,
+) -> None:
+    """Hits with a teammate's external up are left out, by the project's list."""
+    a_night(con)
+    put(con, "actors", actor(1, 701, "Ula'tek"))
+    put(con, "abilities", ability(45438, "Ice Block"), ability(102342, "Ironbark"))
+    before = {"unmitigated_amount": 1_000}
+    seqs = count(1)
+    put(
+        con, "damage_taken",
+        *(taken(1, next(seqs), 5_000, 11, 800, **before) for _ in range(BARE_HITS)),
+        *(
+            taken(1, next(seqs), 6_000, 11, 600, buffs="45438.", **before)
+            for _ in range(COVERED_HITS)
+        ),
+        *(
+            taken(1, next(seqs), 7_000, 11, 100, buffs="45438.102342.", **before)
+            for _ in range(BARE_HITS)
+        ),
+        taken(1, next(seqs), 29_990, 11, 300_000, overkill=100_000),
+        taken(1, next(seqs), 40_000, 12, 400_000),
+    )
+    base = Defensives(entries=(("Mage/Frost", (
+        DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240),
+    )),))
+    externals = Externals(entries=(("Druid/Restoration", (
+        ExternalAbility(ability_id=102342, name="Ironbark", cooldown_seconds=90),
+    )),))
+    rows = read_night(
+        con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), base_defensives=base, externals=externals
+    )
+
+    [pair] = rows.removed
+    assert (pair.player, pair.server, pair.spec, pair.defensive) == (
+        "Emberkin", "Hyjal", "Frost", "Ice Block"
+    )
+    assert pair.share == pytest.approx(0.25)
+    assert rows.blows == (
+        FatalBlow(fight_id=1, order=1, size=400_000, overkill=100_000, area=False),
+    )
+
+
+def test_the_page_written_measures_with_the_project_s_own_lists(tmp_path: Path) -> None:
+    """Barkskin is measured, and the hits with Ironbark up are left out: neither list is given
+    by hand here."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        put(con, "fights", fight(1))
+        put(con, "players", player(1, 11, "Emberkin", class_name="Druid", spec="Balance"))
+        put(con, "actors", actor(1, 701, "Ula'tek"))
+        put(con, "abilities", ability(22812, "Barkskin"), ability(102342, "Ironbark"))
+        put(con, "death_kinds", death(1, 11, 1, 30_000))
+        put(
+            con, "death_defensives",
+            state(1, 11, 30_000, "Barkskin", "ready", ability_id=22812),
+        )
+        seqs = count(1)
+        for ability_id in range(900, 900 + PAIRS):
+            for hits, kept, buffs in (
+                (BARE_HITS, 800, None), (COVERED_HITS, 600, "22812."),
+                (BARE_HITS, 100, "22812.102342."),
+            ):
+                put(con, "damage_taken", *(
+                    taken(
+                        1, next(seqs), 5_000, 11, kept, buffs=buffs, ability_id=ability_id,
+                        unmitigated_amount=1_000,
+                    )
+                    for _ in range(hits)
+                ))
+    finally:
+        con.close()
+    written = write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
+    html = written.path.read_text(encoding="utf-8")
+
+    assert "Réduction, d'après ses coups reçus : 25 %, talents compris" in flat(
+        tip_text(html, "tip-own-1-1")
+    )
 
 
 def test_the_page_written_states_the_project_s_cooldown_and_the_lab_s_sentence(

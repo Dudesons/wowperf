@@ -4,7 +4,11 @@
 # - verified: the day the raid leader last reviewed the sentences, which the pages state;
 # - [spells], by the ability ids of data/defensives.toml: a sentence in our own words, with no
 #   digit, since a figure comes from tested code. It says what the defensive covers, and says so
-#   where it reduces no damage at all: a reader sets it against what killed.
+#   where it reduces no damage at all: a reader sets it against what killed;
+# - [reductions], by the same ids: the defensives that reduce damage, and which. The lab measures
+#   how much on our own hits (src/wowperf/lab/reductions.py) for these alone: a button pressed
+#   beside another would look as if it reduced too. "all" is every hit; "area" is area hits, and
+#   the others only with a talent; "magic" is magic alone.
 #
 # A defensive without a sentence keeps the rest of its tooltip. The sentences cover the 36 seen
 # on our nights up to 2026-12-21, and were written on 2026-12-23 from Wowhead's spell tooltips,
@@ -74,3 +78,34 @@ verified = "2026-12-23"
 118038 = "Pare les attaques de mêlée et réduit tous les dégâts pendant quelques secondes."
 202168 = "Un soin : une attaque de mêlée qui rend de la vie. Ne réduit pas les dégâts."
 23920 = "Réduit les dégâts magiques pendant quelques secondes. Peut renvoyer un sort qui vise le guerrier, mais rarement ceux d'un boss. N'aide pas contre les dégâts physiques."
+
+[reductions]
+# Death Knight: Icebound Fortitude
+48792 = "all"
+# Demon Hunter: Blur
+198589 = "all"
+# Druid: Barkskin
+22812 = "all"
+# Evoker: Obsidian Scales
+363916 = "all"
+# Hunter: Aspect of the Turtle, Survival of the Fittest
+186265 = "all"
+264735 = "all"
+# Mage: Prismatic Barrier
+235450 = "magic"
+# Monk: Fortifying Brew
+115203 = "all"
+# Paladin: Divine Protection
+498 = "all"
+# Priest: Fade, with a talent
+586 = "all"
+# Rogue: Evasion, with a talent, and Feint
+5277 = "all"
+1966 = "area"
+# Shaman: Astral Shift
+108271 = "all"
+# Warlock: Unending Resolve
+104773 = "all"
+# Warrior: Die by the Sword, Spell Reflection
+118038 = "all"
+23920 = "magic"

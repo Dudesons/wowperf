@@ -11,6 +11,7 @@ from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.glossary import (
     MELEE,
     NO_GLOSSARY,
+    Covers,
     Glossary,
     glossary,
     load_defensive_sentences,
@@ -102,6 +103,23 @@ def test_the_defensives_file_gives_each_sentence_and_the_day_they_were_reviewed(
     assert found.reviewed == "23/12/2026"
     assert found.spell(1966) == "Moins de dégâts de zone, un instant."
     assert found.spell(5277) is None
+    assert found.reductions == {}
+
+
+def test_the_defensives_file_says_which_ones_reduce_damage_and_what_each_covers(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "defensives.toml"
+    path.write_text(
+        'verified = "2026-12-23"\n\n[spells]\n'
+        '1966 = "Un."\n22812 = "Deux."\n23920 = "Trois."\n49039 = "Quatre."\n\n'
+        '[reductions]\n1966 = "area"\n22812 = "all"\n23920 = "magic"\n',
+        encoding="utf-8",
+    )
+
+    assert load_defensive_sentences(path).reductions == {
+        1966: Covers.AREA, 22812: Covers.ALL, 23920: Covers.MAGIC
+    }
 
 
 @pytest.mark.parametrize(
@@ -111,11 +129,34 @@ def test_the_defensives_file_gives_each_sentence_and_the_day_they_were_reviewed(
         ('[spells]\n1966 = "Un instant."', "has no verified"),
         (
             'verified = "2026-12-23"\n[npcs]\n7 = "Un œuf."',
-            "npcs is read by nothing; the table holds verified, spells",
+            "npcs is read by nothing; the table holds verified, spells, reductions",
         ),
         ('verified = "2026-12-23"\n[spells]\n1966 = "Dure 6 s."', "spells.1966 states a figure"),
+        (
+            'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n1966 = "zone"',
+            "reductions.1966 must be one of all, area, magic, not 'zone'",
+        ),
+        (
+            'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n1966 = 0.4',
+            "reductions.1966 must be one of all, area, magic, not 0.4",
+        ),
+        (
+            'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\n5277 = "all"',
+            "reductions.5277 has no sentence in spells",
+        ),
+        (
+            'verified = "2026-12-23"\n[spells]\n1966 = "Un."\n[reductions]\nFeint = "area"',
+            "reductions.Feint must be keyed by a game id",
+        ),
+        (
+            'verified = "2026-12-23"\nreductions = [1966]\n[spells]\n1966 = "Un."',
+            "reductions must be a table",
+        ),
     ],
-    ids=["broken", "no verified", "monsters", "a figure"],
+    ids=[
+        "broken", "no verified", "monsters", "a figure", "covers what", "a figure for a cover",
+        "no sentence", "a name", "no table",
+    ],
 )
 def test_a_defensives_file_the_lab_cannot_apply_is_refused_naming_it(
     tmp_path: Path, text: str, said: str
@@ -144,3 +185,20 @@ def test_the_shipped_sentences_are_on_the_project_s_own_defensives() -> None:
     assert found.reviewed is not None
     assert found.spells and set(found.spells) <= listed
     assert all(sentence.endswith(".") for sentence in found.spells.values())
+
+
+def test_the_shipped_reductions_agree_with_what_their_sentences_say() -> None:
+    """The measure reads them alone: one that reduces nothing would show another's figure."""
+    found = load_defensive_sentences()
+    without = {
+        ability_id for ability_id, sentence in found.spells.items()
+        if "Ne réduit pas les dégâts" in sentence
+    }
+
+    assert found.reductions and without
+    assert not without & set(found.reductions)
+    assert set(found.reductions.values()) == set(Covers)
+    assert all(
+        "dégâts magiques" in found.spells[ability_id]
+        for ability_id, covers in found.reductions.items() if covers is Covers.MAGIC
+    )
