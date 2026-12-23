@@ -1,6 +1,8 @@
 # ABOUTME: How the lab states a figure: a median and its range, French numbers, shares of a life.
 # ABOUTME: Pure formatting, checked on its edges: one value, an even count, none at all.
 
+import pytest
+
 from wowperf.lab.figures import (
     Badge,
     Spread,
@@ -14,6 +16,7 @@ from wowperf.lab.figures import (
     seconds_text,
     share,
     spread,
+    states_a_figure,
 )
 
 
@@ -88,3 +91,18 @@ def test_the_unit_of_a_rate_is_chosen_from_the_figure_as_it_is_shown() -> None:
 def test_a_figure_is_zero_when_it_reads_as_nothing_at_all() -> None:
     assert all(is_zero(figure) for figure in (0, "0", "0,0", "0,00", "0,0 %"))
     assert not any(is_zero(figure) for figure in (1, 10, "10", "0,41", "100 %", "0:00", "—"))
+
+
+@pytest.mark.parametrize(
+    ("prose", "expected"),
+    [
+        ("Le boss frappe en P1, puis en P2.", False),
+        ("Le boss frappe deux fois.", False),
+        ("Le boss frappe 2 fois.", True),
+        ("Le boss frappe en P10.", True),
+        ("Première ligne,\npuis 3.", True),
+        ("", False),
+    ],
+)
+def test_prose_may_name_a_phase_and_no_other_figure(prose: str, expected: bool) -> None:
+    assert states_a_figure(prose) is expected

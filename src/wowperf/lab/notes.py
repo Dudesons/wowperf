@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from wowperf.domain.base import Frozen
-from wowperf.domain.report.narrative import lines_with_digits
+from wowperf.lab.figures import states_a_figure
 from wowperf.lab.measures import Reading
 
 
@@ -54,9 +54,6 @@ class Piece(Frozen):
 PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)(?::(before|kills))?\}")
 """A figure's name in a note: `{key}` for tonight's, `{key:before}` for the night before's,
 `{key:kills}` for the kills'."""
-
-PHASE_NAME = re.compile(r"\bP[1-9]\b")
-"""A phase as the raid calls it: the one digit a note may write."""
 
 FIELDS = {"status", "headline", "summary", "work"}
 POINT_FIELDS = {"title", "why", "measure"}
@@ -144,7 +141,7 @@ def _line_refusals(value: str, is_title: bool) -> Iterator[tuple[int, str, str]]
                 if is_title
                 else "braces hold a measure's key, as {pull.loss} or {pull.loss:before}"
             )
-        elif lines_with_digits(PHASE_NAME.sub("", PLACEHOLDER.sub("", line))):
+        elif states_a_figure(PLACEHOLDER.sub("", line)):
             why = "a note states no figure of its own, it names a measure in braces"
         else:
             continue

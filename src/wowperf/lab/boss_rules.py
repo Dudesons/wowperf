@@ -1,4 +1,4 @@
-# ABOUTME: What the lab knows of each boss, from data/lab/bosses/: its wipe call and its mechanics.
+# ABOUTME: What the lab knows of each boss, from data/lab/bosses/: wipe call, sentences, mechanics.
 # ABOUTME: One place claims each table of each file, so a table nothing reads is refused by name.
 
 from pathlib import Path
@@ -6,12 +6,15 @@ from typing import Any, NamedTuple
 
 from wowperf.lab import mechanics
 from wowperf.lab.boss_data import BossDataError, BossFile, read_boss_files, table_place
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary, glossary
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.wipe_calls import WipeCallRule, wipe_call_rule
 
 WIPE_CALL = "wipe_call"
-"""The one table of a boss file the base reads: it moves every pull's loss. Every other table
-is named after the mechanic that reads it."""
+GLOSSARY = "glossary"
+OWN_TABLES = (WIPE_CALL, GLOSSARY)
+"""The tables of a boss file the base reads: the first moves every pull's loss, the second
+only words the pages' tooltips. Every other table is named after the mechanic that reads it."""
 
 
 class Reading(NamedTuple):
@@ -22,14 +25,18 @@ class Reading(NamedTuple):
 
 
 class BossRules(NamedTuple):
-    """Every boss file, read, by encounter. A boss without a file has no wipe-call rule and
-    no mechanic, and every section that knows no boss still draws it."""
+    """Every boss file, read, by encounter. A boss without a file has no wipe-call rule, no
+    mechanic and no sentence, and every section that knows no boss still draws it."""
 
     wipe_calls: dict[int, WipeCallRule]
+    glossaries: dict[int, Glossary]
     readings: dict[int, tuple[Reading, ...]]
 
     def wipe_call_for(self, encounter_id: int) -> WipeCallRule | None:
         return self.wipe_calls.get(encounter_id)
+
+    def glossary_for(self, encounter_id: int) -> Glossary:
+        return self.glossaries.get(encounter_id, NO_GLOSSARY)
 
     def readings_for(self, encounter_id: int, difficulty: int) -> tuple[Reading, ...]:
         """The mechanics that read a pull of this boss at this difficulty, in the order of
@@ -42,8 +49,8 @@ class BossRules(NamedTuple):
         )
 
 
-NO_BOSS_RULES = BossRules({}, {})
-"""No boss's file: what a caller is given that is to read no wipe call and no mechanic."""
+NO_BOSS_RULES = BossRules({}, {}, {})
+"""No boss's file: what a caller is given that is to read no table of any."""
 
 
 def load_boss_rules(directory: Path | None = None) -> BossRules:
@@ -57,6 +64,11 @@ def load_boss_rules(directory: Path | None = None) -> BossRules:
             for file in files
             if WIPE_CALL in file.tables
         },
+        glossaries={
+            file.encounter_id: glossary(table_place(file, GLOSSARY), file.tables[GLOSSARY])
+            for file in files
+            if GLOSSARY in file.tables
+        },
         readings={file.encounter_id: _readings(file) for file in files},
     )
 
@@ -64,10 +76,11 @@ def load_boss_rules(directory: Path | None = None) -> BossRules:
 def _readings(file: BossFile) -> tuple[Reading, ...]:
     known = {mechanic.name for mechanic in mechanics.MECHANICS}
     for name in file.tables:
-        if name != WIPE_CALL and name not in known:
+        if name not in OWN_TABLES and name not in known:
             raise BossDataError(
                 f"{table_place(file, name)} is read by nothing: a boss file's tables are "
-                f"[{WIPE_CALL}] and one per mechanic: {', '.join(sorted(known))}"
+                f"{', '.join(f'[{own}]' for own in OWN_TABLES)} and one per mechanic: "
+                f"{', '.join(sorted(known))}"
             )
     return tuple(
         Reading(mechanic, mechanic.rule_of(table_place(file, mechanic.name), table))
