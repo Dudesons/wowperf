@@ -109,6 +109,33 @@ def test_a_cooldown_is_that_of_each_specialisation_the_player_died_in() -> None:
     assert tips[key(REGROWTH)].cooldowns == ("36 s",)
 
 
+def test_a_cooldown_of_several_charges_says_how_many() -> None:
+    """With one charge left, it can be ready just after a press."""
+    base = Defensives(entries=(("Druid/Balance", (
+        DefensiveAbility(
+            ability_id=BARKSKIN, name=NAMES[BARKSKIN], cooldown_seconds=180, charges=2
+        ),
+    )),))
+    tips = defensive_tips([died(1, {BARKSKIN: "ready"})], base, NO_GLOSSARY)
+
+    assert tips[key(BARKSKIN)].cooldowns == ("3 min pour chacune de ses 2 charges",)
+
+
+def test_two_defensives_that_share_a_name_or_an_id_keep_their_own_deaths() -> None:
+    """As in the players' table, which tells them apart by both."""
+    def one(attempt: int, ability_id: int, name: str) -> OwnDeath:
+        return died(attempt, {}).model_copy(update={
+            "tools": (Tool(ability_id=ability_id, ability=name, state="ready"),)
+        })
+
+    tips = read(one(1, 7, "Block"), one(2, 8, "Block"), one(3, 8, "Veil"))
+
+    assert {
+        (ability_id, name): [spot.attempt for spot in tip.ready]
+        for (_, _, ability_id, name), tip in tips.items()
+    } == {(7, "Block"): [1], (8, "Block"): [2], (8, "Veil"): [3]}
+
+
 def test_a_defensive_the_list_does_not_hold_for_the_player_has_no_cooldown() -> None:
     for plays in (("Rogue", "Subtlety"), ("Druid", None), (None, None)):
         tip = read(died(1, {BARKSKIN: "ready"}, plays=plays))[key(BARKSKIN)]

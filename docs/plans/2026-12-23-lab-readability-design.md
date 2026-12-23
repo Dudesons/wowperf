@@ -5,6 +5,7 @@ approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which cor
 Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
 §6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
 §10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
+**The 36 sentences of §6.4 have not been reviewed yet** (§11, "Left open").
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -211,6 +212,12 @@ The columns are « Morts jugées », « Prêt, pas bu », « Bu juste avant », 
 What has a tooltip is underlined with dots, and answers the pointer and the keyboard, as today's do.
 The script does not change: it already opens the innermost element that carries one.
 
+> **Amended 2026-12-23, with §6.4.** Two faults of every tooltip showed on those of §6.4, which have a
+> line per death. One taller than its side of the pointer was cut, and one near the right edge shrank to
+> a column a word wide, up to 1,344 pixels high. A tooltip now keeps its width, and the script lets it
+> slide back into the window. It still measures nothing: the browser works it out from the tooltip's own
+> size.
+
 | On | It says |
 | --- | --- |
 | A spell | its icon and name; its sentence; who casts it; what one direct hit takes of a life, the median and the ninth decile; whether it also hurts over time; the deaths it caused, by class |
@@ -285,7 +292,8 @@ tooltip, one per player and defensive:
 - **« Prêt » does not mean that it would have saved them.** The method says so, and a sentence says
   where a button of the project's list reduces no damage at all.
 - **The cooldown** is that of `data/defensives.toml`, for the specialisation played at each death,
-  before talents. It is read when the page is written; the states come from the load.
+  before talents, and says so where it has several charges. It is read when the page is written,
+  which the method says; the states come from the load.
 - **The sentence** is in a file of the lab's own, `data/lab/defensives.toml`: `verified` and
   `[spells]`, under the rules of §6.3. It is not in a boss's file, since a defensive is the same on
   every boss. One without a sentence keeps the other lines. The first set is the 36 that our four
@@ -450,17 +458,24 @@ four measures files are byte for byte what they were.
 | 17 December | 37 | 22 | 27 | 4 |
 | 21 December | 41 | 21 | 32 | 4 |
 
-All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of
-« Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
-inside the window. No player played two specialisations in one night, so « 45 s ou 1 min 30 » is held
-by the tests alone.
+All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of «
+Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
+inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. No player played two
+specialisations in one night, so « 45 s ou 1 min 30 » is held by the tests alone.
 
 Since patch 12.0, **Mirror Image and Greater Invisibility reduce no damage**, and `data/defensives.toml`
 still lists them. Three of the 110 deaths « avec un défensif prêt » rest on these two alone. The list
 serves every report of the project, so taking them out is a decision of its own.
 
+Two reviews read them before the owner. The sentences' found eight to correct, among them Lichborne,
+whose talent no longer reduces damage, and Vanish, to which talents add a shield or a heal. The code's
+found the cut tooltip above, and tests that several mutations passed.
+
 ### Left open
 
+- **The 36 sentences of `data/lab/defensives.toml` wait for the owner's review.** Until then its
+  `verified` is the day they were written, and the branch is not pushed: the page would say that they
+  were reviewed. The day the owner agrees to them becomes `verified`.
 - **Four of the 31 sentences rest on little**, as the owner was told before keeping them: Toxin Cloud
   Stalker, which no guide names; Deadly Venom and Mother's Wrath, inferred from our logs; Weakened
   Doomscale, of which the guides say little.

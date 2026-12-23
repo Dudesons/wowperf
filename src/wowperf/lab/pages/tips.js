@@ -20,6 +20,13 @@
   function hostOf(target) {
     return target && target.closest ? target.closest("[data-tip]") : null;
   }
+  // In translate(), 100% is the tooltip's own size: one too big for its side of the pointer
+  // slides back into the window, and nothing is measured.
+  function slide(at, before, side) {
+    return before
+      ? "max(-100%," + -at + "px)"
+      : "min(0px,100" + side + " - " + at + "px - 100%)";
+  }
   document.addEventListener("pointermove", function (event) {
     var tip = show(hostOf(event.target));
     if (!tip) {
@@ -28,10 +35,12 @@
     var leftward = event.clientX > window.innerWidth / 2;
     var upward = event.clientY > window.innerHeight / 2;
     tip.classList.remove("foot");
-    tip.style.left = event.clientX + (leftward ? -14 : 14) + "px";
-    tip.style.top = event.clientY + (upward ? -14 : 14) + "px";
+    var x = event.clientX + (leftward ? -14 : 14);
+    var y = event.clientY + (upward ? -14 : 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
     tip.style.transform =
-      "translate(" + (leftward ? "-100%" : "0") + "," + (upward ? "-100%" : "0") + ")";
+      "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
   });
   document.addEventListener("focusin", function (event) {
     var tip = show(hostOf(event.target));

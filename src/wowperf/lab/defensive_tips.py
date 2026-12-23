@@ -11,6 +11,9 @@ from wowperf.lab.death_tools import DeathTools, ToolKey, by_player, used_tools
 from wowperf.lab.figures import length_text
 from wowperf.lab.glossary import Glossary
 
+NO_DEFENSIVES = Defensives()
+"""What a caller gives that has no list of the project's: no tooltip then states a cooldown."""
+
 OwnTool = tuple[str, str | None, int | None, str]
 """A player's defensive: their name and server, then the ability's id and name."""
 
@@ -34,7 +37,7 @@ class OwnDeath(DeathTools):
 
 class DefensiveTip(Frozen):
     """A player's defensive. `cooldowns` are the project list's, without talents, one for each
-    length it has in the specialisations they died in, none where the list has no such ability.
+    it has in the specialisations they died in, none where the list has no such ability.
     `beside_ready` counts the `untouched` deaths where another defensive was ready, which the
     players' table counts among its ready ones."""
 
@@ -61,14 +64,19 @@ def defensive_tips(
     }
 
 
+def _cooldown_text(seconds: float, charges: int) -> str:
+    text = length_text(seconds)
+    return text if charges == 1 else f"{text} pour chacune de ses {charges} charges"
+
+
 def _tip(
     tip_id: str, key: ToolKey, deaths: Sequence[OwnDeath], base: Defensives, sentences: Glossary
 ) -> DefensiveTip:
     ability_id, name = key
     ready = [death for death in deaths if death.state_of(key) == READY]
     untouched = [death for death in deaths if death.state_of(key) == UNSEEN]
-    seconds = {
-        ability.cooldown_seconds
+    cooldowns = {
+        (ability.cooldown_seconds, ability.charges)
         for death in deaths
         if death.class_name is not None and death.spec is not None
         for ability in base.for_spec(death.class_name, death.spec)
@@ -78,7 +86,7 @@ def _tip(
         tip_id=tip_id,
         name=name,
         sentence=None if ability_id is None else sentences.spell(ability_id),
-        cooldowns=tuple(length_text(each) for each in sorted(seconds)),
+        cooldowns=tuple(_cooldown_text(*each) for each in sorted(cooldowns)),
         ready=tuple(death.place for death in ready),
         untouched=tuple(death.place for death in untouched),
         beside_ready=sum(

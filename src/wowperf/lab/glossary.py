@@ -42,8 +42,8 @@ NO_GLOSSARY = Glossary()
 def glossary(
     where: str, table: dict[str, Any], lists: tuple[str, ...] = (SPELLS, NPCS)
 ) -> Glossary:
-    """The sentences a boss file's [glossary] holds, `where` naming it in a refusal. `lists`
-    are the lists of sentences it may hold."""
+    """The sentences `table` holds: a boss file's [glossary], or the defensives' own file.
+    `where` names it in a refusal, and `lists` are the lists of sentences it may hold."""
     require(where, table, (VERIFIED,))
     fields = (VERIFIED, *lists)
     for name in table:

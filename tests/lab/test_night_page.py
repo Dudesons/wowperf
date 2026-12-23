@@ -423,11 +423,25 @@ def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:
     assert '<span class="ch o"><b>1×</b>' in players
 
 
+def test_the_dashes_that_mark_an_untouched_defensive_are_those_of_its_frame() -> None:
+    """Every name with a tooltip is underlined with dots, so « en pointillés » alone would
+    point at all of them."""
+    html = page_html()
+
+    assert "Cadre en pointillés : pas touché du pull." in flat(tip_text(html, "tip-h-which"))
+    assert "Cadre en pointillés : les défensifs pas touchés du pull." in flat(html)
+    assert "En pointillés" not in flat(html)
+
+
 def test_the_method_says_what_a_ready_defensive_does_not_say() -> None:
     said, unsaid = flat(page_html()), flat(empty_html())
 
     for text in (said, unsaid):
-        assert "prêt ne veut pas dire qu'il aurait sauvé" in text
+        assert (
+            "L'infobulle d'un défensif liste les morts où il était prêt, ou pas touché du pull, "
+            "avec ce qui a tué : prêt ne veut pas dire qu'il aurait sauvé. Sa recharge est celle "
+            "de la liste du projet le jour où la page est écrite."
+        ) in text
     assert "Les phrases sur les défensifs sont écrites à la main, et relues le 24/12/2026." in said
     assert "Les phrases sur les défensifs" not in unsaid
 

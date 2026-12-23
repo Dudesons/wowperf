@@ -165,3 +165,11 @@ def test_consumables_come_by_deaths_with_one_ready() -> None:
     ])
 
     assert [row.player for row in table.rows] == ["Emberkin", "Bríala"]
+
+
+def test_players_with_the_same_figures_and_the_same_name_come_in_the_order_of_their_servers(
+) -> None:
+    found = [death(server=server, block="ready") for server in ("Hyjal", "Dalaran")]
+
+    for deaths in (found, found[::-1]):
+        assert [row.server for row in defensive_table(deaths).rows] == ["Dalaran", "Hyjal"]

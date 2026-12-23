@@ -25,7 +25,14 @@ from wowperf.lab.death_tools import (
     consumable_table,
     defensive_table,
 )
-from wowperf.lab.defensive_tips import DeathPlace, DefensiveTip, OwnDeath, OwnTool, defensive_tips
+from wowperf.lab.defensive_tips import (
+    NO_DEFENSIVES,
+    DeathPlace,
+    DefensiveTip,
+    OwnDeath,
+    OwnTool,
+    defensive_tips,
+)
 from wowperf.lab.falls import (
     CASCADE_HALF_WINDOW_MS,
     CASCADE_ROSTER_SHARE,
@@ -143,7 +150,7 @@ class NightRows(Frozen):
     mechanics: tuple[MechanicFacts, ...] = ()
     spells: tuple[SpellFacts, ...] = ()
     glossary: Glossary = NO_GLOSSARY
-    base_defensives: Defensives = Defensives()
+    base_defensives: Defensives = NO_DEFENSIVES
     defensive_sentences: Glossary = NO_GLOSSARY
 
 

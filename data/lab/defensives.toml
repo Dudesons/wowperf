@@ -14,9 +14,9 @@ verified = "2026-12-23"
 
 [spells]
 # Death Knight: Anti-Magic Shell, Icebound Fortitude, Lichborne, Vampiric Blood
-48707 = "Un bouclier qui absorbe les dégâts magiques, et eux seuls, et empêche les effets magiques néfastes de se poser."
+48707 = "Un bouclier qui absorbe les dégâts magiques, et eux seuls, à hauteur d'une part de la vie du chevalier de la mort. Empêche aussi les effets magiques néfastes de se poser."
 48792 = "Réduit tous les dégâts pendant quelques secondes, et rend insensible aux étourdissements."
-49039 = "Rend insensible à la peur, au charme et au sommeil, avec un peu de vol de vie. Ne réduit les dégâts qu'avec un talent."
+49039 = "Rend insensible à la peur, au charme et au sommeil, avec un peu de vol de vie. Ne réduit pas les dégâts."
 55233 = "Augmente la vie maximale et les soins reçus. Ne réduit pas les dégâts."
 
 # Demon Hunter: Blur
@@ -36,7 +36,7 @@ verified = "2026-12-23"
 264735 = "Réduit tous les dégâts pendant quelques secondes."
 
 # Mage: Alter Time, Greater Invisibility, Ice Barrier, Mirror Image, Prismatic Barrier
-342245 = "Retient la vie et la position du mage, et l'y ramène quelques secondes plus tard. Ne réduit pas les dégâts : il faut survivre au coup."
+342245 = "Mémorise la vie et la position du mage, et l'y ramène quelques secondes plus tard. Ne réduit pas les dégâts : il faut survivre au coup."
 110959 = "Rend le mage invisible et vide sa menace. Ne réduit pas les dégâts."
 11426 = "Un bouclier qui absorbe tous les dégâts, à hauteur d'une part de la vie du mage."
 55342 = "Des copies du mage se battent à ses côtés et baissent sa menace. Ne réduit pas les dégâts."
@@ -48,18 +48,18 @@ verified = "2026-12-23"
 
 # Paladin: Divine Protection, Divine Shield
 498 = "Réduit tous les dégâts pendant quelques secondes. S'utilise même étourdi."
-642 = "Immunise contre tous les dégâts et les effets néfastes pendant quelques secondes. Impossible sous l'effet de Forbearance."
+642 = "Immunise contre tous les dégâts et les effets néfastes pendant quelques secondes. Impossible un moment après certaines autres protections du paladin (Forbearance)."
 
 # Priest: Desperate Prayer, Fade
 19236 = "Augmente la vie maximale, et rend aussitôt autant de vie. Ne réduit pas les dégâts."
 586 = "Baisse la menace du prêtre un moment. Ne réduit les dégâts qu'avec un talent."
 
 # Rogue: Cloak of Shadows, Crimson Vial, Evasion, Feint, Vanish
-31224 = "Retire les effets magiques néfastes et protège un instant de la magie. N'aide pas contre les dégâts physiques."
+31224 = "Retire les effets magiques néfastes et protège quelques secondes de la magie. N'aide contre les dégâts physiques qu'avec un talent."
 185311 = "Un soin : rend de la vie sur quelques secondes. Ne réduit pas les dégâts."
-5277 = "Esquive les attaques physiques pendant quelques secondes. N'aide contre les sorts qu'avec un talent."
+5277 = "Esquive les attaques de mêlée pendant quelques secondes. N'aide contre les sorts qu'avec un talent."
 1966 = "Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts."
-1856 = "Fait passer le voleur en camouflage et vide sa menace. Ne réduit pas les dégâts."
+1856 = "Fait passer le voleur en camouflage et vide sa menace. Ne réduit pas les dégâts, mais des talents y ajoutent un bouclier ou un soin."
 
 # Shaman: Astral Shift, Earth Elemental
 108271 = "Réduit tous les dégâts pendant quelques secondes."
@@ -73,4 +73,4 @@ verified = "2026-12-23"
 # Warrior: Die by the Sword, Impending Victory, Spell Reflection
 118038 = "Pare les attaques de mêlée et réduit tous les dégâts pendant quelques secondes."
 202168 = "Un soin : une attaque de mêlée qui rend de la vie. Ne réduit pas les dégâts."
-23920 = "Réduit les dégâts magiques pendant quelques secondes, et renvoie le premier sort qui vise le guerrier. N'aide pas contre les dégâts physiques."
+23920 = "Réduit les dégâts magiques pendant quelques secondes. Peut renvoyer un sort qui vise le guerrier, mais rarement ceux d'un boss. N'aide pas contre les dégâts physiques."

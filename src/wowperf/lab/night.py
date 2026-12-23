@@ -11,6 +11,7 @@ from wowperf.adapters.config.toml import load_defensives
 from wowperf.domain.season import Defensives
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
+from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
 from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
 from wowperf.lab.night_model import (
@@ -33,10 +34,6 @@ from wowperf.lab.store import StoreError, connect
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
 passes it, which is how no name of theirs reaches the page."""
-
-
-NO_DEFENSIVES = Defensives()
-"""No list of the project's: what a caller is given that is to state no cooldown."""
 
 
 NOTES = "notes"
