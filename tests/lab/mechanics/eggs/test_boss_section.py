@@ -133,6 +133,21 @@ def test_a_night_of_several_pulls_shows_the_median_and_its_range() -> None:
     assert cells[("Portés par pull", 0)] == ["médiane 3, de 2 à 4", "—"]
 
 
+def test_no_carry_in_any_pull_is_dimmed_and_a_spread_from_zero_is_not() -> None:
+    """Series 1's one egg was found on the ground: no pull carried one. Series 2 had one carry
+    in one of its two pulls."""
+    rows = one_night(
+        egg(22, 1, None, None, EggOutcome.GROUND),
+        egg(22, 2, None, None, EggOutcome.GROUND),
+        egg(30, 2, "Emberkin", "haut"),
+    )
+
+    cells = {key: values for key, (_, values) in table(eggs_html(rows)).items()}
+
+    assert cells[("Portés par pull", 0)] == ['<span class="z">0</span>', "—"]
+    assert cells[("Portés par pull", 8)] == ["médiane 0,5, de 0 à 1", "—"]
+
+
 def test_a_share_of_zero_reads_zero_and_not_a_dash() -> None:
     """Four pickups in haut make it Emberkin's quarter; the fifth, in bas, is out of it and
     hatches: nothing of series 2 is delivered or in the habit, which is not the same as

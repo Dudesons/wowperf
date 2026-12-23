@@ -488,6 +488,16 @@ def test_the_raid_s_damage_is_a_rate_per_phase_with_the_bosses_first() -> None:
     )
 
 
+def test_a_rate_of_zero_on_a_target_is_dimmed_and_still_written() -> None:
+    """A night whose pulls mostly did not touch a target reads a median of zero."""
+    html = page_html()
+
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-d1-1-n0"><span class="z">0</span></td>'
+        '<td class="num" tabindex="0" data-tip="tip-d1-1-n1">5,0 k</td>'
+    ) in html
+
+
 def test_each_player_s_share_of_an_add_type_reads_phase_by_phase_and_night_by_night() -> None:
     html = page_html()
     card = re.search(r'<div class="card scroll" id="parts">(.*?)</section>', html, flags=re.S)
@@ -694,6 +704,14 @@ def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
         '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
     ) in html
     assert "Seuls les kills rencontrent aussi : Venom Egg." in flat(section(html))
+
+
+def test_a_rate_of_zero_beside_the_kills_is_dimmed_and_still_written() -> None:
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vd1-2-n0">5,0 k</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd1-2-n1"><span class="z">0</span></td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vd1-2-n2"><span class="z">0</span></td>'
+    ) in level_html()
 
 
 def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() -> None:

@@ -30,7 +30,7 @@
 <thead><tr><th>Série</th><th>Quart</th><th>Porteurs du plan</th><th class="num">Prises par pull {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for row in eggs.plan %}
-<tr><td data-l="Série">{{ row.series }}</td><td data-l="Quart">{{ row.quarter }}</td><td data-l="Porteurs du plan">{{ row.planned }}</td><td class="num" data-l="Prises par pull">{% if row.pickups %}{{ kit.spread_text(row.pickups) }}{% else %}—{% endif %}</td></tr>
+<tr><td data-l="Série">{{ row.series }}</td><td data-l="Quart">{{ row.quarter }}</td><td data-l="Porteurs du plan">{{ row.planned }}</td><td class="num" data-l="Prises par pull">{% if row.pickups %}{{ kit.value(kit.spread_text(row.pickups)) }}{% else %}—{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table>

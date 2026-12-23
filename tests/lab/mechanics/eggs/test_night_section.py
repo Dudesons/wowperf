@@ -239,6 +239,16 @@ def test_the_plan_is_compared_at_its_difficulty_and_said_not_to_be_elsewhere() -
     assert "écrit pour le mode Mythique ; cette soirée est en Héroïque" in heroic
 
 
+def test_a_quarter_no_pull_picked_up_in_is_dimmed_and_a_spread_from_zero_is_not() -> None:
+    """Series 2's one pull picked nothing up in haut; one of series 1's two pulls picked
+    nothing up in bas."""
+    cells = re.findall(r'data-l="Prises par pull">(.*?)</td>', section(eggs_html()))
+
+    assert '<span class="z">0</span>' in cells
+    assert "médiane 0,5, de 0 à 1" in cells
+    assert "0" not in cells
+
+
 def test_the_carriers_table_names_the_habit_a_tie_or_too_few_pickups() -> None:
     tied = tuple(egg(1, 1, "Bríala", quarter) for quarter in ("haut", "haut", "bas", "bas"))
     html = section(night_html(eggs_rows(eggs=(*EGGS, *tied))))
