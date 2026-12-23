@@ -13,6 +13,8 @@ from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_data import check_verified, require
 from wowperf.lab.database import PULL_KEY, Column, Connection, Row, records
+from wowperf.lab.figures import Badge
+from wowperf.lab.measures import Better, Measure, Part, Unit
 from wowperf.lab.mechanics.base import Mechanic, Request
 from wowperf.lab.pull import Event, PullStreams
 
@@ -82,6 +84,15 @@ class Marks(Mechanic[MarkRule, tuple[PullMarks, ...]]):
             scope,
         )
         return tuple(PullMarks(**row) for row in rows)
+
+    def measures(self, facts: tuple[PullMarks, ...]) -> tuple[Measure, ...]:
+        return (
+            Measure(
+                key="marks.taken", label="Marques prises, pour 100 pulls",
+                unit=Unit.PER_HUNDRED, better=Better.LOWER, badge=Badge.MEASURED,
+                parts={(pull.report_code, pull.fight_id): Part(pull.taken) for pull in facts},
+            ),
+        )
 
     def night_view(
         self, facts: tuple[PullMarks, ...], attempts: Mapping[int, int], difficulty: int

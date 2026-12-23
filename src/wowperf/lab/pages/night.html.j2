@@ -1,4 +1,5 @@
 {% import "kit.html.j2" as kit %}
+{% import "opening.html.j2" as start %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -7,6 +8,7 @@
 <title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }}{% if page.date %} · {{ page.date }}{% endif %}</title>
 <style>
 {% include "theme.css" %}
+{% include "opening.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
@@ -16,24 +18,23 @@
 <header class="band" id="haut">
 <div class="wrap top">
 <div>
-<p class="sub">{{ kit.difficulty(page.difficulty) }}{% if page.date %} · soirée du {{ page.date }}{% endif %} · <a href="{{ page.report_link }}">rapport Warcraft Logs</a></p>
+<p class="sub">{% if opening.headline %}{{ page.boss }} · {% endif %}{{ kit.difficulty(page.difficulty) }}{% if page.date %} · soirée du {{ page.date }}{% endif %} · <a href="{{ page.report_link }}">rapport Warcraft Logs</a></p>
+{% if opening.headline %}
+{% if opening.status == "draft" %}
+<p class="draft">Proposition, à valider</p>
+{% endif %}
+<h1>{{ opening.headline }}</h1>
+<p class="lede">{{ start.prose(opening.summary) }}</p>
+{% else %}
 <h1>{{ page.boss }}</h1>
 <p class="lede">Pourquoi les pulls sont perdus, et ce qu'il restait à chaque mort, jusqu'à la perte de chaque pull.</p>
+{% endif %}
 </div>
 <div class="figs">
-{{ kit.figure(page.pulls|length, "pulls" if page.pulls|length > 1 else "pull", "measured") }}
-{{ kit.figure(page.kills, "kills" if page.kills > 1 else "kill", "measured") }}
-{% if page.best_wipe %}
-{{ kit.figure(page.best_wipe ~ " %", "vie du boss au meilleur wipe", "measured") }}
-{% else %}
-{{ kit.figure("—", "vie du boss au meilleur wipe", "measured", "aucun wipe") }}
-{% endif %}
-{{ kit.spread_figure(page.duration, "durée d'un pull", "measured", "aucun pull") }}
-{{ kit.spread_figure(page.first_death, "première mort", "measured", "aucune mort") }}
-{{ kit.spread_figure(page.lost_at, "moment de la perte", "derived", "aucun pull perdu") }}
-</div>
+{{ start.figures(page.figures, opening) }}</div>
 </div>
 </header>
+{{ start.body(opening) }}
 <section class="band alt" id="wipes">
 <div class="wrap">
 <h2>Pourquoi on wipe</h2>
@@ -112,6 +113,7 @@
 <div class="wrap">
 <h2>Méthode et limites</h2>
 <ul class="meth">
+{{ start.method(opening) }}
 <li><b>Type de mort.</b> Lu sur les coups reçus par le joueur, rapportés à sa vie maximale. Scripté : l'excès de dégâts du coup fatal dépasse à lui seul une vie entière. One-shot : le coup fatal à lui seul, absorbé et excès compris, fait au moins {{ page.one_hit_percent }} % d'une vie. Burst : au moins {{ page.window_percent }} % d'une vie encaissés dans les {{ page.window_seconds }} dernières secondes, absorbé compris, excès non compris. Usure : tout le reste. Sur la soirée du 17 décembre, le burst était le cas courant et l'usure sa traîne : la plupart des morts encaissaient une vie entière dans leurs dernières secondes.</li>
 <li><b>Non jugé.</b> La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui qu'elle nomme, ou il n'a jamais lu la vie du joueur : la page le dit plutôt que de deviner.</li>
 {% if page.suicide == "fall" %}
@@ -127,12 +129,13 @@
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}
 {% endfor %}
-<li><b>Ce qui n'est pas ici.</b> La comparaison aux soirées précédentes est sur la page du boss, que <code>wowperf lab boss</code> écrit. Les recharges de groupe aux moments les plus lourds, et la comparaison aux autres guildes, viendront avec les prochaines étapes du lab.</li>
+<li><b>Ce qui n'est pas ici.</b> Toutes nos soirées côte à côte, et leur détail face aux kills d'autres guildes, sont sur la page du boss, que <code>wowperf lab boss</code> écrit. Les recharges de groupe aux moments les plus lourds viendront avec les prochaines étapes du lab.</li>
 </ul>
 </div>
 </section>
 <footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.</p></div></footer>
 <div class="tips">
+{{ start.tips(opening) }}
 {% for pull in page.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ pull.duration }} · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %}{% if pull.lost_clock %}<br>{% if pull.loss_reason == "wipe_call" %}Wipe appelé à{% else %}Perdu à{% endif %} {{ pull.lost_clock }}{% endif %}{% for mark in pull.marks %}<br>{{ mark.clock }} {{ mark.player }} : {{ kit.ability_label(mark.ability, mark.kind) }} ({{ kit.kind_label(mark.kind) }}){% else %}<br>Aucune mort comptée{% endfor %}{% endcall %}
 {% for mark in pull.marks %}

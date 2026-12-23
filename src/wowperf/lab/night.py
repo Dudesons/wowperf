@@ -1,5 +1,5 @@
 # ABOUTME: Reads one boss's night from the lab's views, for our side only, and picks the boss.
-# ABOUTME: The page's facts come from tested views; nothing here judges or computes a figure.
+# ABOUTME: Writes its page and its measures file; nothing here judges or computes a figure.
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -9,14 +9,19 @@ import duckdb
 
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
+from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
 from wowperf.lab.night_model import (
     DeathFacts,
+    KeyFigures,
     KillerFacts,
     NightRows,
     PooledFacts,
     PullFacts,
     build_night_page,
+    key_figures,
 )
+from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_note
+from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.store import StoreError, connect
@@ -24,6 +29,11 @@ from wowperf.lab.store import StoreError, connect
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
 passes it, which is how no name of theirs reaches the page."""
+
+
+NOTES = "notes"
+"""The directory of the nights' notes, beside the database: they are the raid's, never the
+repository's."""
 
 
 class BossPulls(NamedTuple):
@@ -69,6 +79,37 @@ def choose_boss(report_code: str, bosses: Sequence[BossPulls], boss: int | None)
     raise ValueError(f"Report {report_code} holds no boss {boss}; it holds: {listing}")
 
 
+def _read_pulls(con: Connection, scope: Sequence[object]) -> tuple[PullFacts, ...]:
+    """The pulls of `scope`, which fills `OURS`. As below, a query names its columns after the
+    fields of the facts it fills."""
+    rows = records(
+        con,
+        "SELECT fight_id, kill, boss_percentage, start_ms, end_ms, deaths_before_loss, "
+        f"lost_at_ms, loss_reason FROM wipe_summary WHERE {OURS} ORDER BY start_ms",
+        scope,
+    )
+    return tuple(PullFacts(**row) for row in rows)
+
+
+def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, ...]:
+    rows = records(
+        con,
+        'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
+        "ability_name AS ability, max_hit_points, killing_hit, window_damage "
+        f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
+        scope,
+    )
+    return tuple(DeathFacts(**row) for row in rows)
+
+
+def read_key_figures(
+    con: Connection, report_code: str, encounter_id: int, difficulty: int
+) -> KeyFigures:
+    """The header's figures of one of our nights, read as that night's own page reads them."""
+    scope = [report_code, encounter_id, difficulty]
+    return key_figures(_read_pulls(con, scope), _read_deaths(con, scope))
+
+
 def read_night(
     con: Connection, report_code: str, boss: BossPulls, rules: BossRules = NO_BOSS_RULES
 ) -> NightRows:
@@ -88,20 +129,6 @@ def read_night(
     difficulty, report_start_ms, suicide, lead_ms = int(first[0]), first[1], first[2], first[3]
     scope = [report_code, boss.encounter_id, difficulty]
 
-    # Each query names its columns after the fields of the facts it fills.
-    pulls = records(
-        con,
-        "SELECT fight_id, kill, boss_percentage, start_ms, end_ms, deaths_before_loss, "
-        f"lost_at_ms, loss_reason FROM wipe_summary WHERE {OURS} ORDER BY start_ms",
-        scope,
-    )
-    deaths = records(
-        con,
-        'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
-        "ability_name AS ability, max_hit_points, killing_hit, window_damage "
-        f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
-        scope,
-    )
     killers = records(
         con,
         "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
@@ -126,8 +153,8 @@ def read_night(
     return NightRows(
         report_code=report_code, boss=boss.boss_name, difficulty=difficulty,
         report_start_ms=report_start_ms,
-        pulls=tuple(PullFacts(**row) for row in pulls),
-        deaths=tuple(DeathFacts(**row) for row in deaths),
+        pulls=_read_pulls(con, scope),
+        deaths=_read_deaths(con, scope),
         killers=tuple(KillerFacts(**row) for row in killers),
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
@@ -136,15 +163,39 @@ def read_night(
     )
 
 
+def _followed_note(
+    con: Connection, notes: Path, report_code: str, encounter_id: int, difficulty: int
+) -> Note | None:
+    """The note of our night just before at the boss, once its owner validated it: what we were
+    working on. A draft asked nothing of anyone yet."""
+    before = nights_up_to(con, report_code, encounter_id, difficulty)[:-1]
+    if not before:
+        return None
+    note = read_note(note_path(notes, before[-1].report_code, encounter_id))
+    return note if note is not None and note.status is NoteStatus.VALIDATED else None
+
+
 class NightPageFile(NamedTuple):
+    """What was written, the pulls left out, and the note the page opens on: where it is read
+    from, and its status, None where there is no such file."""
+
     path: Path
+    measures: Path
+    note: Path
+    note_status: NoteStatus | None
     left_out: tuple[int, ...]
 
 
 def write_night_page(
     database: Path, report_code: str, boss: int | None, out: Path
 ) -> NightPageFile:
-    """Read one boss's night from the database and write its page as `<code>-<encounter>.html`.
+    """Read one boss's night from the database and write its page as `<code>-<encounter>.html`,
+    and its measures beside it as `<code>-<encounter>.measures.json`.
+
+    The page opens on the night's note, read under `notes/` beside the database. The measures
+    are written first: a note refused for naming none of them is mended from that file.
+    The note of the night before is read before the measures, because it asks for its own,
+    so that one it refuses stops the page before anything is written.
 
     Offline. A missing database is refused rather than created: `connect` would
     make an empty one, and the page would then report a report never loaded.
@@ -155,6 +206,7 @@ def write_night_page(
             f"`wowperf lab provision {report_code}` first"
         )
     rules = load_boss_rules()
+    notes = database.parent / NOTES
     try:
         con = connect(database)
     except duckdb.Error as error:
@@ -162,11 +214,35 @@ def write_night_page(
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         rows = read_night(con, report_code, chosen, rules)
+        previous = _followed_note(
+            con, notes, report_code, chosen.encounter_id, rows.difficulty
+        )
+        asked = () if previous is None else tuple(
+            point.measure for point in previous.work if point.measure is not None
+        )
+        measures = read_night_measures(
+            con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty, asked, rules
+        )
+        earlier = [
+            read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
+            for night in measures.nights[:-1]
+        ]
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:
         con.close()
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"{report_code}-{chosen.encounter_id}.html"
-    path.write_text(render_night_page(build_night_page(rows)), encoding="utf-8")
-    return NightPageFile(path, rows.left_out)
+    name = f"{report_code}-{chosen.encounter_id}"
+    figures = out / f"{name}.measures.json"
+    figures.write_text(as_json(measures), encoding="utf-8")
+    source = note_path(notes, report_code, chosen.encounter_id)
+    note = read_note(source)
+    if note is not None:
+        check_figures(source, note, {reading.key: reading for reading in measures.readings})
+    opening = build_opening(measures, earlier, note, previous)
+    path = out / f"{name}.html"
+    path.write_text(render_night_page(build_night_page(rows), opening), encoding="utf-8")
+    return NightPageFile(
+        path=path, measures=figures, note=source,
+        note_status=None if note is None else note.status, left_out=rows.left_out,
+    )

@@ -2,8 +2,11 @@
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -298,6 +301,76 @@ def test_night_writes_the_boss_page_without_touching_the_network(
     assert "The Twin Fangs" in html
     assert "Emberkin" in html
     assert lab_api.calls == []
+
+
+def write_note(tmp_path: Path, status: str, summary: str) -> Path:
+    path = tmp_path / "notes" / f"{CODE}-3421.toml"
+    path.parent.mkdir()
+    path.write_text(
+        f'status = "{status}"\nheadline = "On tient"\nsummary = "{summary}"\n', encoding="utf-8"
+    )
+    return path
+
+
+def test_night_names_the_measures_file_and_the_note_it_did_not_find(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout).replace("\n", "")
+    assert f"measures written to {tmp_path / 'o' / f'{CODE}-3421.measures.json'}" in said
+    assert f"no note at {tmp_path / 'notes' / f'{CODE}-3421.toml'}" in said
+
+
+def test_night_opens_on_the_note_and_says_whether_it_is_validated(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    path = write_note(tmp_path, "draft", "Un mort à {death.first}.")
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout).replace("\n", "")
+    assert f"the page opens on the draft note at {path}" in said
+
+
+def test_night_refuses_a_note_that_states_a_figure_of_its_own(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    path = write_note(tmp_path, "validated", "Perdu à 2:40.")
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 1
+    assert f"{path}, line 3: " in plain(result.stderr).replace("\n", "")
+    assert not (tmp_path / "o" / f"{CODE}-3421.html").exists()
+
+
+def test_night_writes_its_refusal_in_utf_8_where_the_console_would_not(tmp_path: Path) -> None:
+    """A refusal quotes the note's French. Run as its own process, so that the stream read is
+    the command's own, under an encoding that is not UTF-8."""
+    loaded_lab(tmp_path)
+    path = write_note(tmp_path, "draft", "La suite.")
+    with path.open("a", encoding="utf-8") as note:
+        note.write('[[work]]\ntitle = "La première mort"\nwhy = "-"\nmeasure = "death.9"\n')
+
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from wowperf.cli import app; app()",
+            "lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o"),
+        ],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "« La première mort »".encode() in result.stderr
 
 
 def test_night_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:

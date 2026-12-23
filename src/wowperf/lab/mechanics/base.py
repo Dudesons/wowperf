@@ -8,6 +8,7 @@ from typing import Any, NamedTuple, Protocol
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.database import Connection, Row, Tables
+from wowperf.lab.measures import Measure
 from wowperf.lab.pull import Event, PullStreams
 
 
@@ -81,6 +82,13 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
         """What its sections read, for the pulls `scope_sql` keeps: only pulls it read, at
         this version. `scope_sql` names `report_code`, `fight_id`, `side`, `encounter_id` and
         `difficulty` without a prefix, so the view it filters must carry all five."""
+
+    @abstractmethod
+    def measures(self, facts: Facts) -> tuple[Measure, ...]:
+        """What it adds to the measures every boss has, over the pulls `facts` was read from,
+        ours on the nights compared. Empty where it has none. A key starts with the mechanic's
+        name and a point, so that no two mechanics share one, and holds lower-case letters,
+        digits, points and underscores alone, since a note names a measure by it."""
 
     @abstractmethod
     def night_view(self, facts: Facts, attempts: Mapping[int, int], difficulty: int) -> Frozen:

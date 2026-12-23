@@ -1,0 +1,174 @@
+# ABOUTME: The night page's opening: what the note says, what it asked for, and what moves.
+# ABOUTME: Pure: it sets the measures, the earlier nights and the two notes in the page's order.
+
+import re
+from collections.abc import Mapping, Sequence
+
+from wowperf.domain.base import Frozen
+from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
+from wowperf.lab.figures import Spread
+from wowperf.lab.measures import (
+    BEST,
+    CHANCE_PERCENT,
+    DEALS,
+    NightMeasures,
+    Reading,
+    Unread,
+    Verdict,
+)
+from wowperf.lab.night_model import KeyFigures
+from wowperf.lab.nights import Night
+from wowperf.lab.notes import Note, NoteStatus, Piece, pieces
+
+VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
+"""The order the measures are grouped in, those with no verdict last."""
+
+PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
+"""The key of the time held in a phase, as `lab/base_measures.py` writes it."""
+
+
+class Earlier(Frozen):
+    """A night before the page's, and its value of each of the header's figures."""
+
+    night: Night
+    pulls: str
+    kills: str
+    best_wipe: str
+    duration: str
+    first_death: str
+    lost_at: str
+
+
+class Point(Frozen):
+    """A point to work on tonight, with the measure that follows it, None where none does."""
+
+    title: str
+    why: tuple[Piece, ...]
+    reading: Reading | None
+
+
+class Followed(Frozen):
+    """A point of the night before's validated note. `reading` is None where the point named
+    no measure, or one that is not among the night's readings; `is_measured` tells the two
+    apart. Of the second, `is_passed` marks a time held in a phase whose pulls are still
+    counted: at least half of those that reach it now get past it, which ends the measure.
+    A reading that is there may still have no figure tonight."""
+
+    title: str
+    is_measured: bool
+    reading: Reading | None
+    is_passed: bool = False
+
+
+class Group(Frozen):
+    """The measures that share a verdict, or that have none."""
+
+    verdict: Verdict | None
+    readings: tuple[Reading, ...]
+
+
+class Opening(Frozen):
+    """What the night page opens on (design `2026-12-22-lab-any-boss-design.md` section 8).
+
+    `nights` ends on the page's own. `earlier` is the nights before it, the nearest first.
+    Without a note, `status` and `headline` are None and the page opens on the boss's name.
+    `unread` counts the pulls of `nights` that a mechanic's measures leave out.
+    `tips` is every measure drawn, each with one tooltip however often it is named. The four
+    last fields are the rules' own figures, for the method to state."""
+
+    nights: tuple[Night, ...]
+    kills: int
+    is_record: bool
+    earlier: tuple[Earlier, ...]
+    status: NoteStatus | None
+    headline: str | None
+    summary: tuple[Piece, ...]
+    work: tuple[Point, ...]
+    followed: tuple[Followed, ...]
+    groups: tuple[Group, ...]
+    tips: tuple[Reading, ...]
+    unread: tuple[Unread, ...]
+    deals: str = f"{DEALS:,}".replace(",", "\u00a0")
+    chance_percent: int = CHANCE_PERCENT
+    ability_deaths: int = ABILITY_DEATHS
+    ability_rows: int = ABILITY_ROWS
+
+
+def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
+    """Whether `measure` is a phase's time that is gone while the pulls that reach the phase
+    are still counted."""
+    if measure is None or measure in readings:
+        return False
+    found = PHASE_TIME.fullmatch(measure)
+    return found is not None and f"phase.{found[1]}.reached" in readings
+
+
+def _middle(figure: Spread | None) -> str:
+    return "—" if figure is None else figure.median
+
+
+def _earlier(night: Night, figures: KeyFigures) -> Earlier:
+    return Earlier(
+        night=night,
+        pulls=str(figures.pulls),
+        kills=str(figures.kills),
+        best_wipe="—" if figures.best_wipe is None else f"{figures.best_wipe} %",
+        duration=_middle(figures.duration),
+        first_death=_middle(figures.first_death),
+        lost_at=_middle(figures.lost_at),
+    )
+
+
+def build_opening(
+    measures: NightMeasures,
+    earlier: Sequence[KeyFigures],
+    note: Note | None,
+    previous: Note | None,
+) -> Opening:
+    """The opening of a night's page. `earlier` holds the header's figures of each night of
+    `measures` before the last, in their order. `note` is tonight's, its figures checked
+    against `measures`, and `previous` the validated note of the night before."""
+    readings = {reading.key: reading for reading in measures.readings}
+    judged = [reading for reading in measures.readings if reading.key != BEST]
+    summary = () if note is None else pieces(note.summary, readings)
+    work = () if note is None else tuple(
+        Point(
+            title=point.title,
+            why=pieces(point.why, readings),
+            reading=None if point.measure is None else readings[point.measure],
+        )
+        for point in note.work
+    )
+    followed = () if previous is None else tuple(
+        Followed(
+            title=point.title,
+            is_measured=point.measure is not None,
+            reading=None if point.measure is None else readings.get(point.measure),
+            is_passed=_is_passed(point.measure, readings),
+        )
+        for point in previous.work
+    )
+    named = {piece.key for text in (summary, *(point.why for point in work)) for piece in text}
+    named |= {point.reading.key for point in work if point.reading is not None}
+    named |= {point.reading.key for point in followed if point.reading is not None}
+    return Opening(
+        nights=measures.nights,
+        kills=measures.kills,
+        is_record=measures.is_record,
+        earlier=tuple(
+            _earlier(night, figures)
+            for night, figures in zip(measures.nights[:-1], earlier, strict=True)
+        )[::-1],
+        status=None if note is None else note.status,
+        headline=None if note is None else note.headline,
+        summary=summary,
+        work=work,
+        followed=followed,
+        groups=tuple(
+            Group(verdict=verdict, readings=found)
+            for verdict in VERDICTS
+            if (found := tuple(r for r in judged if r.verdict is verdict))
+        ),
+        tips=tuple(r for r in measures.readings if r.key != BEST or r.key in named),
+        unread=measures.unread,
+    )

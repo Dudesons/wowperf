@@ -14,8 +14,10 @@ from wowperf.adapters.wcl.queries import (
 from wowperf.adapters.wcl.repository import event_variables
 from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.falls import positions_of
+from wowperf.lab.measures import Measure
 from wowperf.lab.mechanics.base import Mechanic, Request
 from wowperf.lab.mechanics.eggs.judge import judge_eggs
+from wowperf.lab.mechanics.eggs.measures import egg_measures
 from wowperf.lab.mechanics.eggs.model import (
     BossEggs,
     EggFacts,
@@ -113,6 +115,9 @@ class Eggs(Mechanic[EggRule, EggRows]):
             eggs=tuple(EggFacts(**row) for row in eggs),
             vipers=tuple(ViperFacts(**row) for row in vipers),
         )
+
+    def measures(self, facts: EggRows) -> tuple[Measure, ...]:
+        return egg_measures(facts.eggs)
 
     def night_view(
         self, facts: EggRows, attempts: Mapping[int, int], difficulty: int

@@ -1,0 +1,185 @@
+# ABOUTME: Writing a night page with its opening: the measures file, tonight's note, last night's.
+# ABOUTME: From a lab database and a notes directory, as the command finds them.
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.lab.page_rules import assert_self_contained
+from tests.lab.rows import ENCOUNTER
+from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
+from tests.lab.test_night_page import visible_text
+from tests.lab.test_opening_page import headings, rows_of
+from wowperf.lab.night import NightPageFile, read_key_figures, write_night_page
+from wowperf.lab.notes import NoteError, NoteStatus
+from wowperf.lab.store import connect
+
+LOSS = '''
+[[work]]
+title = "Tenir plus longtemps"
+why = "On perd à {pull.loss}."
+measure = "pull.loss"
+'''
+BOLT = '''
+[[work]]
+title = "Le venin en P2"
+why = "Il tue."
+measure = "death.2.900"
+'''
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Path:
+    """A data directory whose database holds our four nights and three kills near them."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        our_nights(con)
+        their_kills(con)
+    finally:
+        con.close()
+    return tmp_path
+
+
+def write_note(lab: Path, night: str, status: str = "validated", work: str = LOSS) -> Path:
+    path = lab / "notes" / f"{night}-{ENCOUNTER}.toml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(
+        f'status = "{status}"\nheadline = "La soirée {night[0]}"\nsummary = "On tient."\n{work}',
+        encoding="utf-8",
+    )
+    return path
+
+
+def write(lab: Path, night: str = "n4") -> NightPageFile:
+    return write_night_page(lab / "lab.duckdb", night, None, lab / "out")
+
+
+def html_of(written: NightPageFile) -> str:
+    return written.path.read_text(encoding="utf-8")
+
+
+def test_the_measures_are_written_beside_the_page_and_name_no_one(lab: Path) -> None:
+    written = write(lab)
+
+    assert written.measures == lab / "out" / f"n4-{ENCOUNTER}.measures.json"
+    text = written.measures.read_text(encoding="utf-8")
+    found = json.loads(text)
+    assert [night["report"] for night in found["nights"]] == ["n2", "n3", "n4"]
+    assert found["kills"] == 3
+    assert "Emberkin" not in text and "Кириллица" not in text and "k1" not in text
+
+
+def test_a_night_with_no_note_opens_without_one_and_says_where_it_looked(lab: Path) -> None:
+    written = write(lab)
+
+    assert (written.note, written.note_status) == (
+        lab / "notes" / f"n4-{ENCOUNTER}.toml", None
+    )
+    assert "<h1>Ula&#39;tek</h1>" in html_of(written)
+    assert not (lab / "notes").exists()
+
+
+def test_the_page_opens_on_the_night_s_own_note(lab: Path) -> None:
+    write_note(lab, "n4", "draft")
+
+    written = write(lab)
+
+    html = html_of(written)
+    assert_self_contained(html)
+    assert written.note_status is NoteStatus.DRAFT
+    assert "<h1>La soirée n</h1>" in html and "Proposition, à valider" in html
+    assert "On perd à  3:00 ." in visible_text(html)
+    # No other guild's report nor player, only how many kills there were.
+    assert "Kills proches (3)" in html
+    assert "Кириллица" not in html and '"k1' not in html and "/k1" not in html
+
+
+def test_the_nights_before_are_under_the_header_s_figures(lab: Path) -> None:
+    header = visible_text(html_of(write(lab)).split("</header>")[0])
+
+    # n3 then n2, the boss at 48 and 49 %.
+    assert "nouveau record" in header
+    assert header.index("47,0 %") < header.index("48,0 %") < header.index("49,0 %")
+
+
+def test_a_night_s_header_is_what_the_next_night_s_page_says_of_it(lab: Path) -> None:
+    con = connect(lab / "lab.duckdb")
+    try:
+        con.execute("UPDATE death_kinds SET is_loss = TRUE WHERE report_code = 'n3'")
+        figures = read_key_figures(con, "n3", ENCOUNTER, 5)
+    finally:
+        con.close()
+
+    assert (figures.pulls, figures.kills, figures.best_wipe) == (2, 0, "48,0")
+    assert figures.lost_at is not None and figures.first_death is not None
+    assert (figures.lost_at.median, figures.first_death.median) == ("2:00", "2:00")
+    page = html_of(write(lab, "n3")).split("</header>")[0]
+    assert page.count("<b>2:00</b>") == 2 and "<b>48,0 %</b>" in page
+
+
+def test_the_points_validated_last_night_are_followed(lab: Path) -> None:
+    write_note(lab, "n3")
+
+    html = html_of(write(lab))
+
+    assert "Ce qu'on travaillait" in headings(html)
+    assert rows_of(html, "suivi")[1] == (
+        "Tenir plus longtemps Moment de la perte dérivé 2:50 3:00 pas net"
+    )
+
+
+def test_a_followed_measure_is_read_even_where_there_is_too_little_of_it(lab: Path) -> None:
+    """Two deaths over the two nights: too few to be measured, unless a point follows them."""
+    alone = html_of(write(lab))
+    write_note(lab, "n3", work=BOLT)
+
+    html = html_of(write(lab))
+
+    assert "Morts par Venom Bolt" not in alone
+    assert rows_of(html, "suivi")[1].startswith(
+        "Le venin en P2 Morts par Venom Bolt, pour 10 min de P2 dérivé"
+    )
+
+
+@pytest.mark.parametrize(
+    ("night", "status"),
+    [("n3", "draft"), ("n2", "validated"), ("n4", "validated")],
+    ids=["a draft", "an older night", "tonight's own"],
+)
+def test_only_last_night_s_validated_note_is_followed(
+    lab: Path, night: str, status: str
+) -> None:
+    write_note(lab, night, status)
+
+    assert "Ce qu'on travaillait" not in headings(html_of(write(lab)))
+
+
+def test_a_refused_note_leaves_the_measures_to_mend_it_from_and_the_last_page(lab: Path) -> None:
+    page = html_of(write(lab))
+    (lab / "out" / f"n4-{ENCOUNTER}.measures.json").write_text("", encoding="utf-8")
+    source = write_note(lab, "n4", work=LOSS.replace("{pull.loss}", "{pull.lost}"))
+
+    with pytest.raises(NoteError) as refusal:
+        write(lab)
+
+    assert str(refusal.value) == f"{source}: {{pull.lost}} names no measure of this night"
+    assert '"pull.loss"' in (lab / "out" / f"n4-{ENCOUNTER}.measures.json").read_text("utf-8")
+    assert (lab / "out" / f"n4-{ENCOUNTER}.html").read_text("utf-8") == page
+
+
+def test_a_broken_note_of_last_night_is_refused_by_its_own_name(lab: Path) -> None:
+    source = write_note(lab, "n3", "agreed")
+
+    with pytest.raises(NoteError, match="status must be") as refusal:
+        write(lab)
+
+    assert str(source) in str(refusal.value)
+
+
+def test_a_first_night_has_no_night_to_follow(lab: Path) -> None:
+    write_note(lab, NIGHTS[0])
+
+    html = html_of(write(lab, NIGHTS[0]))
+
+    assert headings(html) == ["À travailler, dans l'ordre", "Les mesures de la soirée"]
