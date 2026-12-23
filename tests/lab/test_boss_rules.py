@@ -107,3 +107,19 @@ def test_the_catalogue_carries_the_boss_files_as_they_stand_when_it_is_loaded(
 
     assert bosses.wipe_call_for(11) == WipeCallRule(suicide=Suicide.FALL, lead_ms=15_000)
     assert bosses.wipe_call_for(3429) is None
+
+
+def test_the_two_bosses_we_fight_say_what_their_killers_and_their_adds_do() -> None:
+    """The first set (design `2026-12-23-lab-readability-design.md` section 6.3): what killed
+    at least five times over our nights, and every type of add."""
+    rules = load_boss_rules()
+    ulatek, altar = rules.glossary_for(3492), rules.glossary_for(3429)
+
+    assert (len(ulatek.spells), len(ulatek.npcs)) == (12, 12)
+    assert (len(altar.spells), len(altar.npcs)) == (4, 3)
+    assert "vagues" in (ulatek.spell(1292403) or "").lower()
+    assert "haches" in (altar.spell(1285017) or "")
+    for found in (ulatek, altar):
+        assert found.reviewed is not None
+        for sentence in (*found.spells.values(), *found.npcs.values()):
+            assert sentence.endswith(".") and len(sentence) <= 160, sentence

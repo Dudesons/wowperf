@@ -1,4 +1,4 @@
-# ABOUTME: The raid lab's knowledge of Ula'tek: the eggs a raid carries, their room and the plan.
+# ABOUTME: The raid lab's knowledge of Ula'tek: its eggs, their room and plan, and its glossary.
 # ABOUTME: Read by src/wowperf/lab/boss_rules.py, one file per boss and one table per thing known.
 #
 # encounter_id is the boss, as Warcraft Logs numbers it.
@@ -19,6 +19,13 @@
 #   draws haut up and droite right;
 # - [eggs.plan]: the difficulty the raid plan is for, and its carriers in each quarter. Its
 #   difficulty is one of the table's difficulties.
+#
+# [glossary] says in French what an ability or an add does, for the tooltips of the lab's pages
+# (docs/plans/2026-12-23-lab-readability-design.md, section 6.3); a boss without this table keeps
+# its tooltips' other lines, read from the log:
+# - verified: the day the raid leader last reviewed the sentences, which the pages state;
+# - [glossary.spells] by ability id and [glossary.npcs] by game id: a sentence or two, in our
+#   own words, with no digit but in P1, P2 and on, since a figure comes from tested code.
 
 encounter_id = 3492             # Ula'tek
 
@@ -79,3 +86,58 @@ haut = 2
 droite = 1
 bas = 4
 gauche = 1
+
+[glossary]
+verified = "2026-12-23"
+
+[glossary.spells]
+# Caustic Waves
+1292403 = "Vagues de poison qui traversent la salle. Elles laissent un poison qui se cumule, et font éclore les œufs qu'elles touchent."
+# Blight Vein
+1317955 = "Frappe tout le raid quand on casse les crocs d'un Doomscale Warden, qui attachent des joueurs : à casser peu à la fois."
+# Spectral Coils
+1287265 = "Des anneaux de la queue s'abattent sur la salle et frappent tout le raid. Plus on est nombreux dessous, moins le coup fait mal."
+# Necrotic Vapors
+1286835 = "Des dégâts constants sur tout le raid, qui montent au fil du combat."
+# Putrid Membrane
+1308275 = "Asperge tout le raid quand un œuf éclot et libère un Viper. Se cumule à chaque éclosion."
+# Mephitic Thrash
+1296301 = "La queue balaie autour d'elle : un gros coup et un recul pour ceux qui sont près, un poison pour les autres."
+# Noxious Shell
+1307617 = "Blesse en continu celui qui porte un œuf, tant qu'il le porte."
+# Rage of the Shackled
+1307367 = "Ula'tek frappe tout le raid en rafale pendant que des débris tombent. Son cœur est alors à découvert."
+# Deadly Venom
+1297338 = "Le venin qui entoure la salle : il blesse tant qu'on reste dedans."
+# Mother's Wrath
+1301122 = "Quand le tank est trop loin pour être mordu, Ula'tek frappe tout le raid à sa place."
+# Noxious Splash
+1307635 = "Deux porteurs d'œufs trop proches : l'œuf éclot, et le porteur prend un gros coup puis un poison."
+# Fester Burst
+1310763 = "Une bulle du Blightscale Wretch, qui finit par éclater sur ceux qui sont loin de lui : on se serre contre lui."
+
+[glossary.npcs]
+# Blightscale Spawn
+265644 = "Un œuf de la P1. On casse sa coque, puis on le porte ; une vague, le venin ou un autre porteur le font éclore."
+# Blightscale Rawling
+261874 = "Sort d'un œuf bien éclos. S'il vit trop longtemps, il s'enrage et crache un poison sur tout le raid."
+# Blightscale Spawn
+268121 = "Un œuf de la P2. Le Doomscale Warden le fait grossir en Blightscale Clutch."
+# Blightscale Viper
+261915 = "Sort d'un œuf mal éclos, et asperge tout le raid. Il crache du poison, et pétrifie ceux qu'il pique."
+# Spectral Coil
+267679 = "Un anneau de la queue qui s'abat sur la salle : on se met à plusieurs dessous."
+# Blightscale Clutch
+263535 = "Un œuf de la P2 que le Doomscale Warden a fait grossir : plus il vit, plus il est fort."
+# Blightscale Wretch
+263942 = "Tombe du plafond, puis se réveille. Sa bulle, Fester Burst, frappe ceux qui sont loin de lui."
+# Doomscale Egg
+268164 = "Un gros œuf de la P2, à porter au chaudron avant qu'un Doomscale n'en sorte."
+# Doomscale Warden
+264045 = "Fait grossir les œufs de la P2, canalise Malice, à interrompre, et attache des joueurs avec ses crocs."
+# Ravenous Doomscale
+263900 = "Sort d'un Doomscale Egg laissé éclore. Son cri, Dread Roar, frappe et étourdit tout le raid."
+# Toxin Cloud Stalker
+265946 = "Un nuage de toxine au sol : il blesse ceux qui restent dedans."
+# Weakened Doomscale
+269200 = "Un Doomscale affaibli par le chaudron. Son sort Anguished Cry est à interrompre."

@@ -103,6 +103,13 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
             con.execute("SELECT actor_id, ts, x, y FROM positions").fetchall()
         )
         findings = con.execute("SELECT count(*) FROM findings").fetchall()
+        # How long the last of a life took, against the kind the same hits gave the death.
+        speeds = con.execute(
+            "SELECT count(*) FILTER (WHERE kind = 'burst' AND took_ms > 3000), "
+            "count(*) FILTER (WHERE kind = 'attrition' AND took_ms <= 3000), "
+            "count(*) FILTER (WHERE kind IN ('burst', 'attrition') AND took_ms IS NULL) "
+            "FROM death_detail WHERE before_loss"
+        ).fetchall()
         # The windows tile the pull: the first opens at its start, each closes where the
         # next opens, and the last closes at its end.
         tiling = con.execute(
@@ -179,6 +186,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # A fall reads positions by the view's rule; the live stream mixes every kind of row.
     assert read_positions == view_positions
     assert findings[0][0] > 0
+    assert speeds == [(0, 0, 0)]
     html = page.path.read_text(encoding="utf-8")
     assert_self_contained(html)
     assert "Pourquoi on wipe" in html
@@ -189,6 +197,10 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert_self_contained(boss_html)
     assert "Le mur" in boss_html
     assert "Les adds" in boss_html and "Dégâts par cible et par phase" in boss_html
+    # What killed and what came are explained, from the live log and the boss's own file.
+    spells = 'data-tip="tip-spell-' in html and 'data-tip="tip-spell-' in boss_html
+    explained = 'data-tip="tip-mob-' in boss_html and "Lancé par " in boss_html
+    assert spells and explained
     # The damage-done stream is kept compressed, and nothing else is.
     pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
     assert "DamageDone.json.gz" in pull_files and "DamageDone.json" not in pull_files
