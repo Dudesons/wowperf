@@ -1,0 +1,225 @@
+# ABOUTME: Reading a night's measures from a lab database: the nights compared and the kills.
+# ABOUTME: Rows are written straight in; the file they are written out to names no player.
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.lab.rows import (
+    ENCOUNTER,
+    ability,
+    death,
+    fight,
+    player,
+    put,
+    reach,
+    reference,
+    window,
+)
+from wowperf.lab.database import Connection
+from wowperf.lab.measures import NightMeasures, Reading
+from wowperf.lab.night_measures import as_json, read_night_measures
+from wowperf.lab.nights import Tone
+from wowperf.lab.store import connect
+
+DAY = 86_400_000
+NIGHTS = ("n1", "n2", "n3", "n4")
+"""Our reports, a day apart, each with two pulls, the boss at 50 % on n1 and lower each day."""
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def our_nights(con: Connection, nights: tuple[str, ...] = NIGHTS) -> None:
+    """Both pulls of each night are lost in Stage Two, at 150 s on n1 and 10 s later each day;
+    the first loses a player there, to one ability."""
+    for index, code in enumerate(nights):
+        for n in (1, 2):
+            put(
+                con, "fights",
+                fight(n, report_code=code, report_start_ms=DAY * (index + 1),
+                      boss_percentage=50.0 - index),
+            )
+            put(con, "pull_reach",
+                reach(n, "lost", 150_000 + 10_000 * index, 2, report_code=code))
+            put(
+                con, "phase_windows",
+                window(n, 0, 1, 0, 100_000, report_code=code),
+                window(n, 1, 2, 100_000, 240_000, report_code=code),
+            )
+            put(con, "players", player(n, 11, "Emberkin", report_code=code))
+        put(con, "abilities", {**ability(900, "Venom Bolt"), "report_code": code})
+        put(con, "death_kinds", death(1, 11, 1, 120_000, report_code=code))
+
+
+def their_kills(con: Connection, codes: tuple[str, ...] = ("k1", "k2", "k3")) -> None:
+    """Each a kill by its own guild at our item level, one player lost 200 s in."""
+    for index, code in enumerate(codes):
+        put(
+            con, "fights",
+            fight(1, report_code=code, side="others", kill=True, boss_percentage=None),
+        )
+        put(con, "reference_kills", reference(1, report_code=code, guild_id=index + 1))
+        put(con, "players", player(1, 21, "Кириллица", report_code=code))
+        put(con, "pull_reach", reach(1, "kill", 240_000, 2, report_code=code))
+        put(con, "phase_windows", window(1, 0, 1, 0, 240_000, report_code=code))
+        put(con, "abilities", {**ability(900, "Venom Bolt"), "report_code": code})
+        put(con, "death_kinds", death(1, 21, 1, 200_000, report_code=code))
+
+
+def read(con: Connection, night: str, *asked: str) -> NightMeasures:
+    return read_night_measures(con, night, ENCOUNTER, "Ula'tek", 5, asked)
+
+
+def reading(measures: NightMeasures, key: str) -> Reading:
+    [found] = [reading for reading in measures.readings if reading.key == key]
+    return found
+
+
+def test_a_night_is_read_with_the_two_before_it_and_none_after(con: Connection) -> None:
+    our_nights(con)
+
+    last, second = read(con, "n4"), read(con, "n2")
+
+    assert [night.report_code for night in last.nights] == ["n2", "n3", "n4"]
+    assert [night.tone for night in last.nights] == [Tone.OLDER, Tone.PREVIOUS, Tone.LATEST]
+    assert reading(last, "pull.loss").nights == ("2:40", "2:50", "3:00")
+    # n3 and n4 were pulled later: they are no part of the page of n2.
+    assert [night.report_code for night in second.nights] == ["n1", "n2"]
+    assert reading(second, "pull.loss").nights == ("2:30", "2:40")
+
+
+def test_a_night_at_another_difficulty_or_boss_is_not_one_of_them(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+    put(
+        con, "fights",
+        fight(1, report_code="heroic", difficulty=4, report_start_ms=DAY + 1),
+        fight(1, report_code="other", encounter_id=3429, report_start_ms=DAY + 1),
+    )
+
+    assert [night.report_code for night in read(con, "n2").nights] == ["n1", "n2"]
+
+
+def test_every_kind_of_base_measure_is_read(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+
+    found = read(con, "n2", "death.2.900")
+
+    assert [reading.key for reading in found.readings] == [
+        "pull.best", "pull.loss", "death.first", "death.own_ready", "phase.2.reached",
+        "phase.2.time", "death.2.900",
+    ]
+    assert reading(found, "phase.2.reached").nights == ("100,0 %", "100,0 %")
+    # 50 s of Stage Two a pull on n1, 60 s on n2, one death a night: 6 then 5 in ten minutes.
+    assert reading(found, "death.2.900").nights == ("6,0", "5,0")
+
+
+def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+    their_kills(con)
+
+    found = read(con, "n2", "death.1.900")
+
+    assert found.kills == 3
+    assert reading(found, "death.first").kills == "3:20"
+    # One death each in four minutes of Stage One; the loss is no measure of a kill.
+    assert reading(found, "death.1.900").kills == "2,5"
+    assert reading(found, "pull.loss").kills is None
+    text = as_json(found)
+    assert "Кириллица" not in text and "Emberkin" not in text
+    assert not any(code in text for code in ("k1", "k2", "k3"))
+
+
+def test_a_kill_the_choice_leaves_out_is_in_no_figure(con: Connection) -> None:
+    """A later kill by the first guild, which the boss page sets aside, and whose first death
+    came far sooner."""
+    our_nights(con, ("n1", "n2"))
+    their_kills(con)
+    chosen = reading(read(con, "n2"), "death.first").kills
+    their_kills(con, ("k9",))
+    con.execute("UPDATE reference_kills SET kill_start_ms = kill_start_ms + 1 "
+                "WHERE report_code = 'k9'")
+    con.execute("UPDATE death_kinds SET ts = ts - 190_000 WHERE report_code = 'k9'")
+
+    found = read(con, "n2")
+
+    assert found.kills == 3
+    assert reading(found, "death.first").kills == chosen == "3:20"
+
+
+@pytest.mark.parametrize("item_level", [700, None])
+def test_under_three_kills_or_with_no_item_level_no_kill_is_read(
+    con: Connection, item_level: int | None
+) -> None:
+    our_nights(con, ("n1", "n2"))
+    their_kills(con, ("k1", "k2") if item_level else ("k1", "k2", "k3"))
+    con.execute("UPDATE players SET item_level = ? WHERE report_code = 'n2'", [item_level])
+
+    found = read(con, "n2")
+
+    assert found.kills == 0
+    assert reading(found, "death.first").kills is None
+
+
+def test_the_kills_are_those_near_the_page_s_own_night(con: Connection) -> None:
+    """Our latest night has no item level, and the page of the one before it still has kills."""
+    our_nights(con, ("n1", "n2"))
+    their_kills(con)
+    con.execute("UPDATE players SET item_level = NULL WHERE report_code = 'n2'")
+
+    assert (read(con, "n1").kills, read(con, "n2").kills) == (3, 0)
+
+
+def test_the_best_wipe_is_a_record_only_below_every_night_before_it(con: Connection) -> None:
+    our_nights(con)
+
+    best = reading(read(con, "n4"), "pull.best")
+
+    assert (best.nights, best.verdict) == (("49,0 %", "48,0 %", "47,0 %"), None)
+    # A first night has nothing to beat.
+    assert [read(con, night).is_record for night in NIGHTS] == [False, True, True, True]
+    # n1 is not one of the nights n4 is set beside, and its best wipe still counts.
+    con.execute("UPDATE fights SET boss_percentage = 47.0 WHERE report_code = 'n1'")
+    assert not read(con, "n4").is_record
+    con.execute("UPDATE fights SET boss_percentage = 60.0 WHERE report_code = 'n1'")
+    assert read(con, "n4").is_record
+    # Nor is a wipe a record once a night has killed the boss.
+    con.execute("UPDATE fights SET kill = TRUE WHERE report_code = 'n1' AND fight_id = 1")
+    assert not read(con, "n4").is_record
+
+
+def test_a_night_of_kills_alone_has_no_best_wipe(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+    con.execute("UPDATE fights SET kill = TRUE, boss_percentage = 0 WHERE report_code = 'n2'")
+
+    found = read(con, "n2")
+
+    assert reading(found, "pull.best").nights == ("50,0 %", None)
+    assert not found.is_record
+
+
+def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+
+    written = json.loads(as_json(read(con, "n2")))
+
+    assert {key: value for key, value in written.items() if key != "measures"} == {
+        "report": "n2", "encounter_id": ENCOUNTER, "boss": "Ula'tek", "difficulty": 5,
+        "nights": [{"report": "n1", "label": "02/01"}, {"report": "n2", "label": "03/01"}],
+        "kills": 0, "best_wipe_is_a_record": True,
+    }
+    [loss] = [found for found in written["measures"] if found["key"] == "pull.loss"]
+    assert loss == {
+        "key": "pull.loss", "label": "Moment de la perte", "better": "higher",
+        "badge": "derived", "nights": ["2:30", "2:40"], "kills": None,
+        "verdict": loss["verdict"], "chance": loss["chance"],
+    }
+    assert loss["verdict"] in ("better", "unclear")

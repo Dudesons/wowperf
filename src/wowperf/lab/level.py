@@ -1,4 +1,4 @@
-# ABOUTME: Reads our latest night's point at a boss, and the kills of other guilds chosen near it.
+# ABOUTME: Reads a night of ours as a point at a boss, and other guilds' kills chosen near it.
 # ABOUTME: `lab references` and the boss page read the point one way; no other name is selected.
 
 from typing import Any
@@ -43,6 +43,13 @@ def our_pulls_at(
         "ORDER BY max(coalesce(report_start_ms, 0)) DESC, report_code DESC LIMIT 1",
         [encounter_id, difficulty],
     ).fetchall()
+    return str(report_code), _pulls_of(con, str(report_code), encounter_id, difficulty)
+
+
+def _pulls_of(
+    con: Connection, report_code: str, encounter_id: int, difficulty: int
+) -> list[OurPull]:
+    """Each pull's size and item level on one night of ours."""
     pulls = con.execute(
         "SELECT f.size, i.item_level FROM fights f "
         "LEFT JOIN pull_item_levels i "
@@ -51,7 +58,7 @@ def our_pulls_at(
         "AND f.difficulty = ? ORDER BY f.fight_id",
         [report_code, encounter_id, difficulty],
     ).fetchall()
-    return str(report_code), [OurPull(int(size), level) for size, level in pulls]
+    return [OurPull(int(size), level) for size, level in pulls]
 
 
 def our_reports(con: Connection) -> frozenset[str]:
@@ -77,6 +84,20 @@ def read_choice(con: Connection, point: OurPoint, count: int = DEFAULT_COUNT) ->
         )
     ]
     return choose(kills, point, count)
+
+
+def kills_near(
+    con: Connection, report_code: str, encounter_id: int, difficulty: int
+) -> frozenset[tuple[str, int]]:
+    """The kills one night of ours is read against, by report and fight id, chosen as the boss
+    page chooses them for our latest night; none where it would draw none."""
+    pulls = _pulls_of(con, report_code, encounter_id, difficulty)
+    if all(pull.item_level is None for pull in pulls):
+        return frozenset()
+    choice = read_choice(con, our_point(encounter_id, difficulty, report_code, pulls))
+    if not choice.drawn:
+        return frozenset()
+    return frozenset((kill.report_code, kill.fight_id) for kill in choice.nearest)
 
 
 def _chosen(

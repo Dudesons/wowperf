@@ -1,0 +1,169 @@
+# ABOUTME: Reads one night's measures: the nights compared, their rows, the kills beside them.
+# ABOUTME: Writes them out for a note's writer to read, with no player and no other guild named.
+
+import json
+from collections.abc import Collection, Sequence
+
+from wowperf.lab.base_measures import (
+    BaseRows,
+    DeathFacts,
+    PhaseFacts,
+    PullFacts,
+    base_measures,
+)
+from wowperf.lab.database import Connection, records
+from wowperf.lab.figures import Badge, percent_text
+from wowperf.lab.level import kills_near
+from wowperf.lab.measures import (
+    BEST,
+    Better,
+    NightMeasures,
+    PullKey,
+    Reading,
+    read_measure,
+)
+from wowperf.lab.nights import NightFacts, in_order, name_nights
+
+COMPARED = 3
+"""The nights a page sets side by side: its own and the two before it (design
+`2026-12-22-lab-any-boss-design.md` section 8)."""
+
+
+def nights_up_to(
+    con: Connection, report_code: str, encounter_id: int, difficulty: int
+) -> tuple[NightFacts, ...]:
+    """Our nights at the boss and difficulty, in order, up to `report_code`'s own: a night
+    pulled later is no part of its page."""
+    found = records(
+        con,
+        "SELECT report_code, max(report_start_ms) AS report_start_ms FROM fights "
+        "WHERE side = 'ours' AND encounter_id = ? AND difficulty = ? GROUP BY report_code",
+        [encounter_id, difficulty],
+    )
+    nights = in_order([NightFacts(**row) for row in found])
+    own = next(index for index, night in enumerate(nights) if night.report_code == report_code)
+    return tuple(nights[: own + 1])
+
+
+def _read_rows(
+    con: Connection, encounter_id: int, difficulty: int, nights: Sequence[str]
+) -> BaseRows:
+    """The rows of our pulls on `nights` and of every kill of other guilds: which of those are
+    near us is for the caller to say. Each query names its columns after the fields of the
+    facts it fills, and none names a player."""
+    scope = [encounter_id, difficulty, list(nights)]
+
+    def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
+        return records(
+            con,
+            f"SELECT {columns} FROM {view} WHERE encounter_id = ? AND difficulty = ? "
+            f"AND (side = 'others' OR report_code IN (SELECT unnest(?))) AND {kept} "
+            "ORDER BY report_code, fight_id",
+            scope,
+        )
+
+    return BaseRows.model_validate(
+        {
+            "pulls": read(", ".join(PullFacts.model_fields), "boss_pulls"),
+            "phases": read(
+                ", ".join(PhaseFacts.model_fields), "phase_time", "phase_id IS NOT NULL"
+            ),
+            "deaths": read(", ".join(DeathFacts.model_fields), "phase_deaths"),
+        }
+    )
+
+
+def _best_wipe(
+    con: Connection, encounter_id: int, difficulty: int, nights: Sequence[str]
+) -> tuple[Reading, bool]:
+    """The lowest the boss was brought on a wipe, on the nights compared, and whether tonight's
+    is a record: lower than on every night of ours before it, none of which killed the boss."""
+    found = {
+        row["report_code"]: row
+        for row in records(
+            con,
+            "SELECT report_code, bool_or(kill) AS killed, "
+            "min(boss_percentage) FILTER (WHERE NOT kill) AS best FROM fights "
+            "WHERE side = 'ours' AND encounter_id = ? AND difficulty = ? "
+            "AND report_code IN (SELECT unnest(?)) GROUP BY report_code",
+            [encounter_id, difficulty, list(nights)],
+        )
+    }
+    bests = [found[code]["best"] for code in nights]
+    earlier = [best for best in bests[:-1] if best is not None]
+    is_record = (
+        bests[-1] is not None
+        and bool(earlier)
+        and bests[-1] < min(earlier)
+        and not any(found[code]["killed"] for code in nights[:-1])
+    )
+    reading = Reading(
+        key=BEST,
+        label="Vie du boss au meilleur wipe",
+        better=Better.LOWER,
+        badge=Badge.MEASURED,
+        nights=tuple(
+            None if best is None else f"{percent_text(best)} %" for best in bests[-COMPARED:]
+        ),
+    )
+    return reading, is_record
+
+
+def read_night_measures(
+    con: Connection,
+    report_code: str,
+    encounter_id: int,
+    boss: str,
+    difficulty: int,
+    asked: Collection[str] = (),
+) -> NightMeasures:
+    """Every measure of our night `report_code` at the boss. `asked` names by their keys the
+    measures a note follows, which are read however little there is of them. The caller has
+    checked that the report holds a pull of ours there."""
+    every = nights_up_to(con, report_code, encounter_id, difficulty)
+    codes = [night.report_code for night in every]
+    nights = codes[-COMPARED:]
+    kills = kills_near(con, report_code, encounter_id, difficulty)
+    rows = _read_rows(con, encounter_id, difficulty, nights)
+    pulls: list[list[PullKey]] = [
+        [(p.report_code, p.fight_id) for p in rows.pulls if p.report_code == night]
+        for night in nights
+    ]
+    best, is_record = _best_wipe(con, encounter_id, difficulty, codes)
+    return NightMeasures(
+        encounter_id=encounter_id,
+        boss=boss,
+        difficulty=difficulty,
+        nights=name_nights(every[-COMPARED:]),
+        kills=len(kills),
+        readings=(
+            best,
+            *(
+                read_measure(measure, pulls, sorted(kills))
+                for measure in base_measures(rows, pulls, asked)
+            ),
+        ),
+        is_record=is_record,
+    )
+
+
+def as_json(measures: NightMeasures) -> str:
+    """The measures file: what a note may state, each figure as the page writes it.
+
+    Each measure's `nights` follow the file's own `nights`, the page's night last."""
+    return json.dumps(
+        {
+            "report": measures.nights[-1].report_code,
+            "encounter_id": measures.encounter_id,
+            "boss": measures.boss,
+            "difficulty": measures.difficulty,
+            "nights": [
+                {"report": night.report_code, "label": night.label} for night in measures.nights
+            ],
+            "kills": measures.kills,
+            "best_wipe_is_a_record": measures.is_record,
+            "measures": [reading.model_dump(mode="json") for reading in measures.readings],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )

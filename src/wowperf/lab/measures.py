@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.figures import Badge, clock, percent_text
+from wowperf.lab.nights import Night
 
 PullKey = tuple[str, int]
 """A pull, by its report's code and its fight id."""
@@ -186,6 +187,26 @@ class Reading(Frozen):
     @property
     def before(self) -> str | None:
         return self.nights[-2] if len(self.nights) > 1 else None
+
+
+BEST = "pull.best"
+"""The best wipe's key: a record, which no verdict judges (design section 7)."""
+
+
+class NightMeasures(Frozen):
+    """Every measure of one night, with the two nights before it and the kills near it.
+
+    `nights` ends on the page's own night. `kills` is how many kills of other guilds the
+    figures of `Reading.kills` are read on. `is_record` says our best wipe tonight went
+    further than any night of ours before it."""
+
+    encounter_id: int
+    boss: str
+    difficulty: int
+    nights: tuple[Night, ...]
+    kills: int
+    readings: tuple[Reading, ...]
+    is_record: bool
 
 
 def read_measure(
