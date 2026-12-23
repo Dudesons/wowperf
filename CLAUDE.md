@@ -349,6 +349,15 @@ never imports another; the same boundary tests hold it. A mechanic whose tables 
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
+A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
+a pull adds a part to: `base_measures.py` holds those any boss has, and a mechanic adds its own.
+Its verdict against the night before comes from dealing both nights' pulls at random, and is `mieux`,
+`moins bien` or `pas net`, never a bare difference. The headline and the points come from a
+**note**, `notes/<code>-<encounter>.toml` beside the database: a session drafts it by the
+`drafting-a-lab-note` skill, the raid leader alone validates it, and the lab never writes one. A
+note names a measure in braces and states no figure itself, as the narrative of a run does not;
+`notes.py` refuses one that does.
+
 ## Commands
 
 `uv` is the only Python toolchain used here — no pip, no poetry, no hand-managed virtualenv.
@@ -370,7 +379,7 @@ version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store, naming each pull loaded without a mechanic its answers on disk do not cover; offline, spends nothing |
 | `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged or malformed file; it takes minutes; offline, spends nothing |
-| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; writes `<code>-<encounter>.html` under `--out` (default `out/lab/`); offline, spends nothing |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by kind, what killed, and each player's defensives at each death; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; opens on the night's note when `notes/` under `--data-dir` holds one, then on each measure of the night beside the two nights before it and the kills `lab boss` would choose, with a verdict against the night before; writes `<code>-<encounter>.html` and `<code>-<encounter>.measures.json` under `--out` (default `out/lab/`); offline, spends nothing |
 | `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss, each player's deaths, each add type's waves, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 | `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill, and then the bracket just below the lowest holding a chosen kill, where its guild's older kill would show, sifting those rows with the rows of every earlier draw of the boss at the same partition, each kill once, so that a kill the board no longer shows stays a candidate; fetch each into the raid lab's raw store as another guild's, without auras, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, and no guild, server or player is named |
 
@@ -383,7 +392,7 @@ id instead, and `lab boss` reads every report of ours that holds the boss, and t
 other guilds `lab references` loaded for it. `lab provision` and
 `lab load` file the report as one of ours, and `lab load --all` each report on the side it was
 fetched for; `lab references` files each kill it draws as another guild's; `lab night` and
-`lab boss` file nothing and read only the lab's database.
+`lab boss` file nothing and read only the lab's database, and for `lab night` the notes beside it.
 `lab provision` and `lab references` print their spend broken down by operation, `lab load`
 reads only the lab's raw store, and none of `lab load`, `lab night` and `lab boss` spends
 anything.
@@ -403,12 +412,13 @@ them is a `.py` file, so no test running from the source tree would notice one m
 
 # Skills Reference
 
-`.claude/skills/` holds four skills, each a `SKILL.md` carrying frontmatter. `wcl-api`,
-`mplus-analysis` and `analyzing-a-run` sit at the top level, so the harness surfaces them and
-triggers them from their `description` — invoke one with the Skill tool, or read it directly when
-you want it in hand before it would fire. `testing/test-driven-development` is nested a level
-deeper and is not surfaced; read that one with the Read tool. Either way, have the relevant skill
-in front of you before touching the area it covers:
+`.claude/skills/` holds five skills, each a `SKILL.md` carrying frontmatter. `wcl-api`,
+`mplus-analysis`, `analyzing-a-run` and `drafting-a-lab-note` sit at the top level, so the
+harness surfaces them and triggers them from their `description` — invoke one with the Skill
+tool, or read it directly when you want it in hand before it would fire.
+`testing/test-driven-development` is nested a level deeper and is not surfaced; read that one
+with the Read tool. Either way, have the relevant skill in front of you before touching the area
+it covers:
 
 | Skill | Read before… |
 | --- | --- |
@@ -416,6 +426,7 @@ in front of you before touching the area it covers:
 | `wcl-api` | Writing or changing any code that queries the Warcraft Logs API |
 | `mplus-analysis` | Interpreting a findings file, or answering a question about what the analysis can honestly say |
 | `analyzing-a-run` | Handling a Warcraft Logs URL end to end |
+| `drafting-a-lab-note` | Writing the note a night page of the raid lab opens on |
 
 Everything else — TDD, plans, code review, brainstorming — comes from plugins; see
 `superpowers:*` and `mattpocock-skills`. Only add a repo skill when an area is both specific

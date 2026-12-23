@@ -1,6 +1,7 @@
 # ABOUTME: End-to-end: the canonical wipe and kill and one Mythic pull of ours, provisioned live.
 # ABOUTME: All three spent 194.39 points cold on 2026-12-22; pages are drawn offline. Marked e2e.
 
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from wowperf.lab.falls import positions_of
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
 from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.night import write_night_page
+from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.store import connect, load_report
@@ -50,6 +52,12 @@ query DamageDoneTargetTable(
   }
 }
 """
+
+
+def measures_in(path: Path) -> dict[str, dict[str, Any]]:
+    """Each measure of a measures file, by its key."""
+    written = json.loads(path.read_text(encoding="utf-8"))
+    return {measure["key"]: measure for measure in written["measures"]}
 
 
 def table_total(client: WclClient, window: dict[str, Any], target_id: int) -> int:
@@ -214,6 +222,15 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert egg_rows == [(0,)]
     drawn = "Les œufs" in html
     assert not drawn
+    # The lab's first night at the boss: what any boss has is measured, and nothing is judged.
+    assert page.note_status is None
+    measures = measures_in(page.measures)
+    assert {"pull.best", "pull.loss", "death.first", "death.own_ready"} <= measures.keys()
+    assert [key for key in measures if key.startswith("eggs.")] == []
+    assert None not in measures["pull.loss"]["nights"] + measures["death.first"]["nights"]
+    assert {measure["verdict"] for measure in measures.values()} == {None}
+    first = "Les mesures de la soirée" in html
+    assert first
 
 
 @pytest.mark.e2e
@@ -290,6 +307,13 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         }
     finally:
         con.close()
+    source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
+    source.parent.mkdir()
+    source.write_text(
+        'status = "draft"\nheadline = "On tient en P1"\n'
+        'summary = "Perdu à {pull.loss}, {eggs.lost.1} de la première série perdus."\n',
+        encoding="utf-8",
+    )
     page = write_night_page(tmp_path / "lab.duckdb", MYTHIC_REPORT, None, tmp_path / "out")
     html = page.path.read_text(encoding="utf-8")
 
@@ -310,3 +334,8 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # Read as booleans, so that a failure prints no page, and no name with it.
     drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
     assert drawn and planned
+    # The page opens on the note, its figures the eggs' own as the measures file writes them.
+    assert page.note_status is NoteStatus.DRAFT
+    [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]
+    opened, marked = "<h1>On tient en P1</h1>" in html, "Proposition, à valider" in html
+    assert opened and marked and f">{lost}</span> de la première série perdus" in html
