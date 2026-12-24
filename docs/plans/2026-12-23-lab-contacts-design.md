@@ -1,8 +1,8 @@
 # The raid lab's contacts: are we hit too often, or do we not survive the hit?
 
 **Status:** approved by the repository owner on 2026-12-23, its three parts one by one. Built on
-2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`; §14 is the outcome, and says what still
-waits for the owner's word.
+2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`, and accepted by the owner the same day;
+§14 is the outcome, and says what still waits for them.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its
 §6.5, the placement views common to every boss.
@@ -109,7 +109,7 @@ One row per ability and phase:
   gap passes it. Melee did on 21 December, 14 % above the kills, and Blight Vein on 17 December, 17 %
   above. A quarter is a choice, not a measurement.
 
-*Amended 2026-12-24, awaiting the owner's word:* a third condition. Both must still hold when the last
+*Amended 2026-12-24, accepted by the owner:* a third condition. Both must still hold when the last
 5 s of each of our stays in the phase are left out, and when what hits us, too, counts only for the
 share of the kills still in the phase at that moment. A pull is lost on the hits that end it: ours
 always count, and a kill takes the same ones a moment too late. That alone marked Blight Vein on
@@ -282,8 +282,8 @@ Test first, at the three levels.
 ## 14. Outcome, 2026-12-24
 
 The section is built, and was run on a copy of the lab's database for our four nights: no report
-reloaded, no point spent. The owner's own pages were not rewritten: they are, once the owner has seen
-the trial ones.
+reloaded, no point spent. The owner accepted the section on the trial pages, §5's third condition
+included. Their own pages are not rewritten yet.
 
 ### What it says of the real nights
 
@@ -337,9 +337,6 @@ A page takes 4 to 8 s to write for an Ula'tek night, over two runs, and 1.4 s fo
 
 ### What waits for the owner
 
-- A look at the trial pages, and a word on §5's third condition. It is a commit of its own, « Mark an
-  ability only where our last seconds do not make the gap ». Reverting it leaves one paragraph of the
-  page's method to settle by hand, and marks Blight Vein again on 16 December.
 - A yes for the end-to-end tests, which spend points. They were rehearsed on the answers of an earlier run,
   offline.
 - A note already validated that quotes the kills' deaths in a phase its night never reached would now be
