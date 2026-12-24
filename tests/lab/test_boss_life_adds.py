@@ -123,6 +123,17 @@ def test_an_add_s_life_is_read_at_its_own_raid_size() -> None:
     assert wave([add(1, size=30, dealt=50)], kills).left is None
 
 
+def test_an_add_s_full_life_is_read_on_three_killed_copies_of_it() -> None:
+    two = [theirs(kill, size=25, dealt=200) for kill in range(1, 3)]
+    ours = [add(1, size=25, dealt=50)]
+
+    short = wave(ours, [*KILLS, *two])
+    enough = wave(ours, [*KILLS, *two, theirs(3, size=25, dealt=200)])
+
+    assert (short.standing, short.left) == (1, None)
+    assert (enough.standing, enough.left) == (1, 75)
+
+
 def test_one_that_died_having_taken_nothing_says_nothing_of_its_life() -> None:
     """The copies killed took 100 each but for these: a median over all of them would be none."""
     healed = [theirs(kill, dealt=0) for kill in range(1, 21)]

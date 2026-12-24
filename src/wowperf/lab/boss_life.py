@@ -21,7 +21,8 @@ STATED_AT_MOST = 90
 the health stated weighs too much on it."""
 
 LEAST_PULLS = 3
-"""How many pulls a full life is read on at least, and a median over the pulls of a night."""
+"""How many pulls a full life is read on at least, and a median over the pulls of a night; as many
+killed copies for an add's."""
 
 STILL_MS = 30_000
 STILL_POINTS = 0.5
@@ -61,7 +62,8 @@ class PullLife(Frozen):
 
 class LifeState(StrEnum):
     """Whether a night's lives are drawn: TOO_FEW is a boss with too few pulls to read its full
-    life on, and NOT_ONE_LIFE one whose stated health the damage does not rebuild."""
+    life on, and NOT_ONE_LIFE one whose stated health the damage does not rebuild, a pull that
+    states none included."""
 
     READ = "read"
     TOO_FEW = "too_few"
@@ -70,7 +72,8 @@ class LifeState(StrEnum):
 
 class NightLives(Frozen):
     """A night's pulls whose life is read, and how many are left out: `unproven` do not end where
-    the log says, and `unsized` are at a raid size with too few pulls to read a full life on."""
+    the log says or state no health, and `unsized` are at a raid size with too few pulls to read a
+    full life on."""
 
     state: LifeState
     pulls: Mapping[PullKey, PullLife] = {}
@@ -102,10 +105,11 @@ def life_left(dealt: int, full: float) -> float:
 
 
 def agrees(total: PullTotal, full: float) -> bool:
-    """Whether the pull ends where the log says it does."""
+    """Whether the pull ends where the log says it does. A pull that dealt more than the full life
+    is as far off as one that dealt less, though its life is drawn at none."""
     return (
         total.stated is not None
-        and abs(life_left(total.dealt, full) - total.stated) <= OFF_POINTS
+        and abs(100 * (1 - total.dealt / full) - total.stated) <= OFF_POINTS
     )
 
 
@@ -149,22 +153,28 @@ class Still(NamedTuple):
     end_ms: int
 
 
+def _still(line: Sequence[float], first: int, last: int) -> list[tuple[int, int]]:
+    """The longest stretch between two steps over which `line` stands still, and those left on each
+    side of it, in order. A loss slow enough makes several, end to end."""
+    found = [
+        (start, end)
+        for start in range(first, last + 1)
+        for end in range(start, last + 1)
+        if (end - start) * STEP_MS >= STILL_MS and line[start] - line[end] < STILL_POINTS
+    ]
+    if not found:
+        return []
+    start, end = max(found, key=lambda each: each[1] - each[0])
+    return [*_still(line, first, start), (start, end), *_still(line, end, last)]
+
+
 def still_stretches(kills: Collection[PullLife]) -> list[Still]:
     """Where the median life of the kills loses less than `STILL_POINTS` over `STILL_MS` or more.
     It is read while every kill is going, so that a kill's end moves no median."""
-    line = [left for left, _ in median_line(kills, least=max(len(kills), 1))]
-    found: list[Still] = []
-    start = 0
-    while start < len(line):
-        end = start
-        while end + 1 < len(line) and line[start] - line[end + 1] < STILL_POINTS:
-            end += 1
-        if (end - start) * STEP_MS >= STILL_MS:
-            found.append(Still(start * STEP_MS, end * STEP_MS))
-            start = end
-        else:
-            start += 1
-    return found
+    line = [left for left, _ in median_line(kills, least=len(kills))]
+    return [
+        Still(start * STEP_MS, end * STEP_MS) for start, end in _still(line, 0, len(line) - 1)
+    ]
 
 
 class AddCopy(NamedTuple):
@@ -238,12 +248,13 @@ def _side(copies: Sequence[AddCopy], limit_ms: int | None) -> AddSide:
 
 
 def _add_lives(copies: Iterable[AddCopy]) -> dict[tuple[int, int], float]:
-    """The full life of each type by raid size: the median damage the copies killed had taken."""
+    """The full life of each type by raid size: the median damage the copies killed had taken,
+    over at least `LEAST_PULLS` of them."""
     dealt: dict[tuple[int, int], list[int]] = {}
     for copy in copies:
         if copy.killed_ms is not None and copy.dealt:
             dealt.setdefault((copy.game_id, copy.size), []).append(copy.dealt)
-    return {key: median(found) for key, found in dealt.items()}
+    return {key: median(found) for key, found in dealt.items() if len(found) >= LEAST_PULLS}
 
 
 def adds_that_matter(
