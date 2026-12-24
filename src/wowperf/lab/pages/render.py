@@ -7,6 +7,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 
 from wowperf.lab import mechanics
 from wowperf.lab.boss_model import BossPage
+from wowperf.lab.cards import CARD_RULES, DeathsView
 from wowperf.lab.contacts_model import CONTACT_RULES
 from wowperf.lab.death_classes import CLASS_RULES
 from wowperf.lab.figures import is_zero
@@ -42,13 +43,17 @@ def environment() -> Environment:
     made.globals["class_rules"] = CLASS_RULES
     made.globals["contact_rules"] = CONTACT_RULES
     made.globals["reduction_rules"] = REDUCTION_RULES
+    made.globals["card_rules"] = CARD_RULES
     made.tests["zero"] = is_zero
     return made
 
 
-def render_night_page(page: NightPage, opening: Opening) -> str:
-    """One self-contained page: one inline script that only shows and places tooltips."""
-    return environment().get_template("night.html.j2").render(page=page, opening=opening)
+def render_night_page(page: NightPage, opening: Opening, deaths: DeathsView | None) -> str:
+    """One self-contained page: one inline script that only shows, hides and places what is on
+    it. `deaths` is its second view, None on a night with no death to show."""
+    return environment().get_template("night.html.j2").render(
+        page=page, opening=opening, deaths=deaths
+    )
 
 
 def render_boss_page(page: BossPage) -> str:

@@ -12,6 +12,7 @@ from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.base_measures import PhaseFacts, phase_names
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.card_rows import read_card_rows
+from wowperf.lab.cards import build_deaths
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection, records
@@ -295,7 +296,9 @@ def write_night_page(
     opening = build_opening(measures, earlier, note, previous, rows.glossary)
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)
-    path.write_text(render_night_page(page, opening), encoding="utf-8")
+    path.write_text(
+        render_night_page(page, opening, build_deaths(rows, page)), encoding="utf-8"
+    )
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,

@@ -215,6 +215,11 @@ class KillerRow(Frozen):
     width: float
     classes: tuple[ClassCount, ...]
 
+    @property
+    def key(self) -> str:
+        return killer_key(self.is_fall, self.ability_id)
+
+
 class Tick(Frozen):
     left: float
     clock: str
@@ -436,9 +441,13 @@ def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> Key
     )
 
 
-def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mapping[int, str]:
+def _named_spells(
+    deaths: Sequence[DeathFacts], contacts: ContactsView, cards: CardRows
+) -> Mapping[int, str]:
     """Every ability the page names, by id: what killed tonight, what the contacts measure, which
-    may have killed on another night alone, and what came just before them."""
+    may have killed on another night alone, what came just before them, and what hit a player in
+    the last seconds before a death."""
+    hit = {each.ability_id: each.ability for each in cards.hits if each.ability is not None}
     before = {
         each.ability_id: each.ability
         for row in contacts.rows if row.before is not None
@@ -447,7 +456,7 @@ def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mappi
     measured = {
         row.ability_id: row.ability for row in contacts.rows if row.ability is not None
     }
-    return before | measured | {
+    return hit | before | measured | {
         death.ability_id: death.ability
         for death in deaths
         if death.ability_id is not None and death.ability is not None
@@ -498,7 +507,7 @@ def build_night_page(rows: NightRows, contacts: ContactsView = NO_CONTACTS) -> N
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
         spells=spell_tips(
-            _named_spells(rows.deaths, contacts), rows.spells,
+            _named_spells(rows.deaths, contacts, rows.cards), rows.spells,
             ((death.ability_id, death.death_class) for death in rows.deaths), rows.glossary,
         ),
         reviewed=rows.glossary.reviewed,

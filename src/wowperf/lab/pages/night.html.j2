@@ -1,6 +1,7 @@
 {% import "kit.html.j2" as kit %}
 {% import "opening.html.j2" as start %}
 {% import "contacts.html.j2" as contact %}
+{% import "deaths.html.j2" as death with context %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -11,12 +12,17 @@
 {% include "theme.css" %}
 {% include "opening.css" %}
 {% include "contacts.css" %}
+{% include "deaths.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
 </style>
 </head>
 <body>
+{% if deaths %}
+{{ death.bar(deaths) }}
+{% endif %}
+<div id="la-soiree">
 <header class="band" id="haut">
 <div class="wrap top">
 <div>
@@ -51,14 +57,14 @@
 <div class="axis"><span></span><div class="ticks">{% for tick in page.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span></span></div>
 <div class="rows">
 {% for pull in page.pulls %}
-<div class="row" data-tip="{{ pull.tip_id }}"><span class="n">{{ pull.attempt }}</span><span class="trk"><span class="seg {{ 'kill' if pull.kill else 'wipe' }}" style="left:0;width:{{ pull.width }}%"></span>{% if pull.lost_left is not none %}<span class="lost" style="left:{{ pull.lost_left }}%"></span>{% endif %}{% for mark in pull.marks %}{{ kit.mark(mark.tip_id, mark.left, mark.death_class, mark.player ~ ", " ~ (kit.class_label(mark.death_class) | lower) ~ ", " ~ mark.clock, mark.is_loss) }}{% endfor %}</span><span class="r">{{ pull.duration }} <b>{% if pull.kill %}kill{% else %}wipe{% endif %}</b></span></div>
+<div class="row" data-tip="{{ pull.tip_id }}"><span class="n">{{ pull.attempt }}</span><span class="trk"><span class="seg {{ 'kill' if pull.kill else 'wipe' }}" style="left:0;width:{{ pull.width }}%"></span>{% if pull.lost_left is not none %}<span class="lost" style="left:{{ pull.lost_left }}%"></span>{% endif %}{% for mark in pull.marks %}{{ kit.mark(mark.tip_id, mark.left, mark.death_class, mark.player ~ ", " ~ (kit.class_label(mark.death_class) | lower) ~ ", " ~ mark.clock, "#mort-" ~ pull.attempt ~ "-" ~ mark.order, mark.is_loss) }}{% endfor %}</span><span class="r">{{ pull.duration }} <b>{% if pull.kill %}kill{% else %}wipe{% endif %}</b></span></div>
 {% endfor %}
 </div>
 </div>
 <div class="card chart" id="tueurs">
 <h3>Ce qui tue avant la perte {{ kit.badge("derived") }}</h3>
 {% for killer in page.killers %}
-<div class="kr"><span>{% if killer.is_fall %}Chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "Capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</span><span>{{ kit.class_bar(killer.classes, killer.width) }}</span><b>{{ killer.deaths }}</b></div>
+<div class="kr"><span>{% if killer.is_fall %}Chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "Capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</span><span>{{ kit.class_bar(killer.classes, killer.width, killer.key) }}</span><b><a {{ kit.only(killer=killer.key) }}>{{ killer.deaths }}</a></b></div>
 {% else %}
 <p class="note">Aucune mort comptée.</p>
 {% endfor %}
@@ -76,7 +82,7 @@
 </div>
 </div>
 </section>
-{{ contact.section(page.contacts, page.spells, opening) }}
+{{ contact.section(page.contacts, page.spells, opening, deaths) }}
 <section class="band alt" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
@@ -88,7 +94,7 @@
 <thead><tr><th>Joueur</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Défensif prêt, pas utilisé", "tip-h-ready") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Défensif pas touché du pull", "tip-h-untouched") }} {{ kit.badge("inferred") }}</th><th>{{ kit.ask("Lesquels", "tip-h-which") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Défensif actif", "tip-h-active") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Tous déjà utilisés", "tip-h-used") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("On ne sait pas", "tip-h-unknown") }} {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
 {% for row in page.defensives.rows %}
-<tr><td data-l="Joueur">{{ row.player }}</td>{{ tool_counts(row) }}</tr>
+<tr><td data-l="Joueur">{{ death.player_link(deaths, row.player, row.server) }}</td>{{ tool_counts(row) }}</tr>
 {% else %}
 <tr><td colspan="8">Aucune mort comptée.</td></tr>
 {% endfor %}
@@ -103,7 +109,7 @@
 <thead><tr><th>Joueur</th><th>Défensif</th><th class="num">Morts {{ kit.badge("derived") }}</th><th class="num">Prêt, pas utilisé {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("Encore actif", "tip-h-held") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Terminé avant le coup", "tip-h-faded") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("En recharge", "tip-h-cooldown") }} {{ kit.badge("inferred") }}</th><th class="num">{{ kit.ask("On ne sait pas", "tip-h-unsure") }} {{ kit.badge("derived") }}</th><th class="num">Pas touché du pull {{ kit.badge("measured") }}</th></tr></thead>
 <tbody>
 {% for row in page.pooled %}
-<tr><td data-l="Joueur">{{ row.player }}</td><td data-l="Défensif">{{ own_tool(row, row) }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas utilisé">{{ kit.value(row.ready) }}</td><td class="num" data-l="Encore actif">{{ kit.value(row.held) }}</td><td class="num" data-l="Terminé avant le coup">{{ kit.value(row.faded) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td class="num" data-l="On ne sait pas">{{ kit.value(row.unknown) }}</td><td class="num" data-l="Pas touché du pull">{{ kit.value(row.unseen) }}</td></tr>
+<tr><td data-l="Joueur">{{ death.player_link(deaths, row.player, row.server) }}</td><td data-l="Défensif">{{ own_tool(row, row) }}</td><td class="num" data-l="Morts">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas utilisé">{{ kit.value(row.ready) }}</td><td class="num" data-l="Encore actif">{{ kit.value(row.held) }}</td><td class="num" data-l="Terminé avant le coup">{{ kit.value(row.faded) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td class="num" data-l="On ne sait pas">{{ kit.value(row.unknown) }}</td><td class="num" data-l="Pas touché du pull">{{ kit.value(row.unseen) }}</td></tr>
 {% else %}
 <tr><td colspan="9">Aucun défensif vu à une mort comptée.</td></tr>
 {% endfor %}
@@ -119,7 +125,7 @@
 <thead><tr><th>Joueur</th><th class="num">{{ kit.ask("Morts jugées", "tip-h-judged") }} {{ kit.badge("derived") }}</th><th class="num">Prêt, pas bu {{ kit.badge("inferred") }}</th><th class="num">Bu juste avant {{ kit.badge("inferred") }}</th><th class="num">En recharge {{ kit.badge("inferred") }}</th><th>Lesquels étaient prêts {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
 {% for row in drinks.rows %}
-<tr><td data-l="Joueur">{{ row.player }}</td><td class="num" data-l="Morts jugées">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas bu">{{ kit.value(row.ready) }}</td><td class="num" data-l="Bu juste avant">{{ kit.value(row.drunk) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td data-l="Lesquels étaient prêts">{% for tool in row.named %}{{ kit.chip(tool, kit.consumable_label(tool.ability)) }}{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
+<tr><td data-l="Joueur">{{ death.player_link(deaths, row.player, row.server) }}</td><td class="num" data-l="Morts jugées">{{ row.deaths }}</td><td class="num" data-l="Prêt, pas bu">{{ kit.value(row.ready) }}</td><td class="num" data-l="Bu juste avant">{{ kit.value(row.drunk) }}</td><td class="num" data-l="En recharge">{{ kit.value(row.cooldown) }}</td><td data-l="Lesquels étaient prêts">{% for tool in row.named %}{{ kit.chip(tool, kit.consumable_label(tool.ability)) }}{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -151,6 +157,9 @@
 {% endif %}
 <li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est encore actif au coup fatal, ou terminé avant ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Pas touché du pull : le joueur s'en sert dans un autre pull où il meurt, donc il l'avait sans doute, mais un talent peut changer d'un pull à l'autre. On ne sait pas : pressé sans que le journal dise s'il tenait encore, ou une recharge qui remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que s'il a été bu dans le pull, et si sa recharge y tient entière. L'infobulle d'un défensif liste les morts où il était prêt, ou pas touché du pull, avec ce qui a tué : prêt ne veut pas dire qu'il aurait sauvé. Sa recharge est celle de la liste du projet le jour où la page est écrite.{% if page.defensives_reviewed %} Les phrases sur les défensifs sont écrites à la main, et relues le {{ page.defensives_reviewed }}.{% endif %}</li>
 <li><b>Réduction d'un défensif.</b> Calculée sur les coups de monstres que le joueur a reçus dans nos pulls, à tous les boss, jusqu'à {{ reduction_rules.near_days }} jours avant ou après cette soirée : ce qui reste d'un coup une fois réduit, bouclier et overkill compris, avec ce défensif seul, contre sans aucun. Par capacité, par soirée et par spécialisation, coups de zone à part, il faut {{ reduction_rules.covered_hits }} coups avec et {{ reduction_rules.bare_hits }} sans ; puis la médiane d'au moins {{ reduction_rules.pairs }} de ces écarts, et rien si leur moitié centrale s'étale sur plus de {{ reduction_rules.spread_points }} points. Un effet hors des listes du projet, lancé en même temps, peut fausser le chiffre. Le chiffre ne compte ni les coups esquivés, parés ou déviés, ni la vie qu'un défensif ajoute : la page ne dit donc pas « trop peu » d'un défensif qui fait aussi cela. « Aurait suffi » : le défensif aurait enlevé au coup fatal plus que son overkill ; sinon, « trop peu ». C'est ce coup-là seulement : le suivant pouvait tuer, et pressé plus tôt, le défensif aurait aussi réduit ceux d'avant. L'infobulle n'en dit rien sans chiffre, sans overkill dans le journal, ou pour un défensif contre la seule magie, car la base ne garde pas l'école d'un coup.</li>
+{% if deaths %}
+{{ death.method() }}
+{% endif %}
 {% if page.contacts.rows %}
 {{ contact.method(page.contacts, opening) }}
 {% endif %}
@@ -164,6 +173,10 @@
 </div>
 </section>
 <footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.</p></div></footer>
+</div>
+{% if deaths %}
+{{ death.view(deaths, page) }}
+{% endif %}
 <div class="tips">
 {{ start.tips(opening) }}
 {% call kit.tip("tip-h-counted") %}Les morts jusqu'à la perte du pull, la {{ kit.ordinal(page.call_deaths) }} comprise{% if page.suicide == "fall" %}, mais pas la chute qui date un appel{% endif %}. Celles d'après, quand le raid saute, ne comptent pas.{% endcall %}
@@ -185,6 +198,9 @@
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {{ kit.spell_tips(page.spells, "cette soirée") }}
 {{ contact.tips(page.contacts) }}
+{% if deaths %}
+{{ death.tips(deaths) }}
+{% endif %}
 {% macro places(deaths) %}{% for each in deaths %}<br>pull {{ each.attempt }} à {{ each.clock }}, {{ kit.ability_label(each.ability, each.death_class) }}{% if each.enough is not none %} : {% if each.enough %}aurait suffi{% else %}trop peu{% endif %}{% endif %}{% endfor %}{% endmacro %}
 {% for each in page.defensive_tips.values() %}
 {% call kit.tip(each.tip_id) %}<b>{{ each.name }}</b> · {{ kit.badge_word("inferred") }}{% if each.ready or each.untouched %}, sur cette soirée{% endif %}{% if each.sentence %}<br>{{ each.sentence }}{% endif %}{% if each.reductions %}<br>Réduction, d'après ses coups reçus ces semaines-là : {{ each.reductions | join(" ou ") }}, talents compris{% elif each.reductions is not none %}<br>Réduction : pas assez de coups comparables pour la calculer{% endif %}{% if each.cooldowns %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endif %}{% if each.ready %}<br>Prêt à {{ each.ready | length }} mort{{ "s" if each.ready | length > 1 }} :{{ places(each.ready) }}{% endif %}{% if each.untouched %}<br>Pas touché du pull à {{ each.untouched | length }} mort{{ "s" if each.untouched | length > 1 }} :{{ places(each.untouched) }}{% endif %}{% if each.judged %}<br>« Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant.{% endif %}{% endcall %}

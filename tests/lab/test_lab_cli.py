@@ -302,6 +302,15 @@ def test_night_writes_the_boss_page_without_touching_the_network(
     assert "The Twin Fangs" in html
     assert "Emberkin" in html
     assert lab_api.calls == []
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        [(counted,)] = con.execute(
+            "SELECT count(*) FROM death_kinds WHERE before_loss"
+        ).fetchall()
+    finally:
+        con.close()
+    assert counted > 0
+    assert html.count('<article class="mort card"') == counted
 
 
 def write_note(tmp_path: Path, status: str, summary: str) -> Path:
