@@ -1,7 +1,7 @@
 # ABOUTME: Behaviour tests for the GraphQL transport: auth header, error surfacing, quota reads.
 # ABOUTME: Routes on request path so the real TokenProvider participates rather than a stub.
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import httpx
 import pytest
@@ -319,6 +319,88 @@ def test_no_retry_allowed_raises_the_first_timeout_at_once_and_says_nothing() ->
     assert said == []
 
 
+def server_error(status: int = 520) -> httpx.Response:
+    return httpx.Response(status, text="error page")
+
+
+@pytest.mark.parametrize("status", [502, 503, 504, 520, 521, 522, 523, 524])
+def test_a_request_the_server_could_not_be_reached_for_is_asked_again_after_a_pause(
+    status: int,
+) -> None:
+    slept: list[float] = []
+    client, _ = scripted_client([server_error(status), HELLO], slept)
+
+    assert client.execute("query Hello { hello }") == {"hello": "world"}
+    assert slept == [TIMEOUT_PAUSE_SECONDS]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 500, 501, 525, 526, 530])
+def test_any_other_error_status_is_raised_at_once(status: int) -> None:
+    slept: list[float] = []
+    said: list[str] = []
+    client, _ = scripted_client([server_error(status), HELLO], slept, said=said)
+
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        client.execute("query Hello { hello }")
+
+    assert raised.value.response.status_code == status
+    assert slept == []
+    assert said == []
+
+
+def test_a_server_error_that_lasts_is_raised_as_httpx_s_own_after_the_last_retry() -> None:
+    """Callers catch `httpx.HTTPError`, and the last answer is the one they are shown."""
+    slept: list[float] = []
+    client, _ = scripted_client(
+        [server_error(520), server_error(522), server_error(503), HELLO], slept
+    )
+
+    with pytest.raises(httpx.HTTPError) as raised:
+        client.execute("query Hello { hello }")
+
+    assert isinstance(raised.value, httpx.HTTPStatusError)
+    assert raised.value.response.status_code == 503
+    assert slept == [TIMEOUT_PAUSE_SECONDS, 2 * TIMEOUT_PAUSE_SECONDS]
+
+
+def test_no_retry_allowed_raises_the_first_server_error_at_once_and_says_nothing() -> None:
+    slept: list[float] = []
+    said: list[str] = []
+    client, _ = scripted_client([server_error(), HELLO], slept, said=said, timeout_retries=0)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        client.execute("query Hello { hello }")
+
+    assert slept == []
+    assert said == []
+
+
+def test_a_timeout_and_a_server_error_share_the_same_retries() -> None:
+    """Two signs of one trouble: a request may be asked three times in all, not five."""
+    slept: list[float] = []
+    client, _ = scripted_client([timeout(), server_error(), server_error(), HELLO], slept)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        client.execute("query Hello { hello }")
+
+    assert slept == [TIMEOUT_PAUSE_SECONDS, 2 * TIMEOUT_PAUSE_SECONDS]
+
+
+def test_the_reader_is_told_which_query_met_a_server_error_and_which_one() -> None:
+    slept: list[float] = []
+    said: list[str] = []
+    client, _ = scripted_client([server_error(520), server_error(503), HELLO], slept, said=said)
+
+    client.execute("query Hello { hello }")
+
+    assert said == [
+        "Warcraft Logs answered with a 520 error on Hello; waiting 30 s before asking again "
+        "(retry 1 of 2).",
+        "Warcraft Logs answered with a 503 error on Hello; waiting 1 min 0 s before asking again "
+        "(retry 2 of 2).",
+    ]
+
+
 def test_the_reader_is_told_which_query_timed_out_and_how_long_the_pause_is() -> None:
     slept: list[float] = []
     said: list[str] = []
@@ -332,21 +414,27 @@ def test_the_reader_is_told_which_query_timed_out_and_how_long_the_pause_is() ->
     ]
 
 
-def test_a_timeout_and_a_429_are_counted_apart() -> None:
+@pytest.mark.parametrize("lost", [timeout, server_error])
+def test_a_lost_try_and_a_429_are_counted_apart(
+    lost: Callable[[], httpx.Response | httpx.TimeoutException],
+) -> None:
     """Neither uses up the other's tries: every retry and every wait allowed is taken here,
     one kind between the other, and the query still arrives."""
     slept: list[float] = []
     refused = httpx.Response(429, headers={"Retry-After": "7"})
-    client, _ = scripted_client([timeout(), refused, timeout(), refused, HELLO], slept)
+    client, _ = scripted_client([lost(), refused, lost(), refused, HELLO], slept)
 
     assert client.execute("query Hello { hello }") == {"hello": "world"}
     assert slept == [TIMEOUT_PAUSE_SECONDS, 7.0, 2 * TIMEOUT_PAUSE_SECONDS, 7.0]
 
 
-def test_a_429_that_outlasts_its_waits_still_raises_after_a_timeout() -> None:
+@pytest.mark.parametrize("lost", [timeout, server_error])
+def test_a_429_that_outlasts_its_waits_still_raises_after_a_lost_try(
+    lost: Callable[[], httpx.Response | httpx.TimeoutException],
+) -> None:
     slept: list[float] = []
     refused = httpx.Response(429, headers={"Retry-After": "7"})
-    client, _ = scripted_client([timeout(), refused, refused, refused, HELLO], slept)
+    client, _ = scripted_client([lost(), refused, refused, refused, HELLO], slept)
 
     with pytest.raises(RateLimitExceeded):
         client.execute("query Hello { hello }")
@@ -375,16 +463,17 @@ def test_a_token_request_that_times_out_is_not_asked_again() -> None:
     assert said == []
 
 
-def test_what_a_timed_out_try_cost_would_be_charged_to_the_query_before_it() -> None:
-    """A try that timed out carried no reading, so nothing lies between its cost and the
-    earlier query's. Here First cost 2 points, the lost try of Second 3, billed by the time
-    its retry is read, and Second 2: First reads 5, Second's own 2 is right, and so is the
-    total. Whether Warcraft Logs charges such a try is not known; if it does not, First
-    reads its own 2.
+@pytest.mark.parametrize("lost", [timeout, server_error])
+def test_what_a_lost_try_cost_would_be_charged_to_the_query_before_it(
+    lost: Callable[[], httpx.Response | httpx.TimeoutException],
+) -> None:
+    """A try that timed out or met a server error carried no reading, so nothing lies between
+    its cost and the earlier query's. Here First cost 2 points, the lost try of Second 3,
+    billed by the time its retry is read, and Second 2: First reads 5, Second's own 2 is
+    right, and so is the total. Whether Warcraft Logs charges such a try is not known; if it
+    does not, First reads its own 2.
     """
-    client, _ = scripted_client(
-        [quota(10.0, 600), timeout(), quota(15.0, 500), quota(17.0, 400)], []
-    )
+    client, _ = scripted_client([quota(10.0, 600), lost(), quota(15.0, 500), quota(17.0, 400)], [])
     client.execute("query First { hello }")
     client.execute("query Second { hello }")
     client.rate_limit()

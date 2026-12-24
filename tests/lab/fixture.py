@@ -177,12 +177,13 @@ class LabApi:
     """The fixture's API: answers every operation the lab sends, and records each one.
 
     `refusals` maps an operation and a fight id to how many 429s it answers
-    before it answers properly. `malformed` maps them to how many answers come back with
-    every field of the report null, as a query that failed on the API's side can, before a
-    proper one; a report's own answers have fight id 0. `private` makes the report answer as
-    a private one does: a null report. `bossless` logs every fight as trash, encounterID 0,
-    so the report holds no boss fight. `deaths` replaces the one death the fixture logs in
-    every fight. `board` is the kill board it answers, by bracket, `BOARD` when not given.
+    before it answers properly, and `outages` maps them to how many 520s. `malformed` maps
+    them to how many answers come back with every field of the report null, as a query that
+    failed on the API's side can, before a proper one; a report's own answers have fight id
+    0. `private` makes the report answer as a private one does: a null report. `bossless`
+    logs every fight as trash, encounterID 0, so the report holds no boss fight. `deaths`
+    replaces the one death the fixture logs in every fight. `board` is the kill board it
+    answers, by bracket, `BOARD` when not given.
     `names` renames actors in the reports it names, by report code and actor id, in the fight
     list and in the actor list alike. `realms` gives the players of the reports it names that
     realm, in the fight list, the one list that carries a server.
@@ -195,6 +196,7 @@ class LabApi:
         self,
         spent: float = 100.0,
         refusals: dict[tuple[str, int], int] | None = None,
+        outages: dict[tuple[str, int], int] | None = None,
         malformed: dict[tuple[str, int], int] | None = None,
         private: bool = False,
         bossless: bool = False,
@@ -211,6 +213,7 @@ class LabApi:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
+        self.outages = dict(outages or {})
         self.malformed = dict(malformed or {})
         self.private = private
         self.bossless = bossless
@@ -307,6 +310,9 @@ class LabApi:
         if self.refusals.get(asked, 0) > 0:
             self.refusals[asked] -= 1
             return httpx.Response(429)
+        if self.outages.get(asked, 0) > 0:
+            self.outages[asked] -= 1
+            return httpx.Response(520)
         quota = {"limitPerHour": 3600, "pointsSpentThisHour": self.spent, "pointsResetIn": 600}
         answer = self._answer(name, variables)
         if self.malformed.get(asked, 0) > 0:

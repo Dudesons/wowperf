@@ -381,7 +381,7 @@ def test_a_kill_whose_report_answers_a_graphql_error_is_refused_and_the_draw_goe
 def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_on(
     tmp_path: Path,
 ) -> None:
-    """The client raises an HTTP 5xx as `httpx.HTTPStatusError`, neither retried nor wrapped."""
+    """The client raises an HTTP 500 as `httpx.HTTPStatusError`, neither retried nor wrapped."""
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
     api = FailingReport("refkillD", httpx.Response(500))

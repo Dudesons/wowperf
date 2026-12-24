@@ -155,17 +155,32 @@ report `cW38jmwdnZfbHVL4`, the canonical kill, sent by the kill test of `tests/e
 How long passed before the two runs that succeeded was not noted, and why this request is slow is
 not known.
 
-`WclClient.execute` therefore asks again, twice by default, after a pause of 30 seconds and then
-60, and raises httpx's own timeout after the last try. `WOWPERF_TIMEOUT_RETRIES` (0 to 5) and
-`WOWPERF_TIMEOUT_PAUSE_SECONDS` (0 to 3600, doubled at each retry) change that, from the
-environment or `.env`. Timeouts and 429s are counted apart. The retry has not been seen against a
-real timeout (2026-12-23).
+**Or it can be answered with a passing server error.** On 2026-12-24 `wowperf lab provision` of a
+30-pull night stopped at pull 17 on `Server error '520'` from the client endpoint; run again by hand
+right after, the same command fetched the rest. A 520 is Cloudflare's own status, not HTTP's: the
+site's server gave it an empty or unreadable answer. The operation it struck was not noted.
 
-**Whether a request that timed out is charged is unconfirmed**, which is why the retries are few.
-The first real retry can show it: the lost try carries no reading, so if it is charged, its points
-fall on the row of the query answered before it, or on the retry's own when they are billed only
-after the retry's reading. Compare both rows of "Where they went" with the prices below, 2.00 a
-call for `ReportRankings`, and record here what they read.
+| Status | Asked again | Why |
+| --- | --- | --- |
+| 502, 503, 504 | yes | a gateway without a proper answer from the server, or a server unavailable for now |
+| 520 to 524 | yes | Cloudflare could not read the server's answer, reach it, or wait for it |
+| 500 | no | the server's own answer to this query, which asking again may only repeat |
+| 525, 526, 530 | no | a certificate or a host name to put right, which a pause does not |
+
+The 520 to 530 are as Cloudflare's 5xx documentation describes them, read 2026-12-24. Of the whole
+table, only the 520 has been seen here.
+
+`WclClient.execute` therefore asks again after a timeout or a passing server error, twice by default
+for the two together, after a pause of 30 seconds and then 60, and raises httpx's own error after the
+last try. `WOWPERF_TIMEOUT_RETRIES` (0 to 5) and `WOWPERF_TIMEOUT_PAUSE_SECONDS` (0 to 3600, doubled
+at each retry) change that, from the environment or `.env`. 429s are counted apart. The retry has not
+been seen against a real timeout (2026-12-23) nor a real server error (2026-12-24).
+
+**Whether a request that timed out or met a server error is charged is unconfirmed**, which is why
+the retries are few. The first real retry can show it: the lost try carries no reading, so if it is
+charged, its points fall on the row of the query answered before it, or on the retry's own when they
+are billed only after the retry's reading. Compare both rows of "Where they went" with the prices
+below, 2.00 a call for `ReportRankings`, and record here what they read.
 
 One approximation and three measurements:
 

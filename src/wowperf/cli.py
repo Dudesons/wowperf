@@ -243,7 +243,8 @@ def _whole_number_setting(name: str, default: int, most: int) -> int:
 def build_client() -> WclClient:
     """A Warcraft Logs client over the credentials in the environment or a `.env` file.
 
-    What it does about a request that times out is read from the same two places.
+    What it does about a request that times out, or meets a passing server error, is
+    read from the same two places.
     """
     # Credentials come from a `.env` in the working directory, which is how a
     # fresh clone is told to hold them, or from the environment, which wins.
