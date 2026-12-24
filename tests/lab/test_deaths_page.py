@@ -410,9 +410,19 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     assert {each for each in ids if f'id="{each}"' not in PAGE} == set()
     for field in ("joueur", "sort", "phase"):
         assert f'id="f-{field}"' in PAGE
-    for each in re.findall(r'all\("([^"]+)"\)', SCRIPT):
-        name = each.strip("[].").removeprefix("tbs ").removesuffix(" button")
-        assert name in PAGE
+    # The page holds the script and the style, which name the same things: only its markup counts.
+    markup = re.sub(r"<(script|style)\b.*?</\1>", "", PAGE, flags=re.S)
+    classes = {name for value in re.findall(r' class="([^"]*)"', markup) for name in value.split()}
+    attributes = set(re.findall(r" (data-[a-z-]+)=", markup))
+    selectors = re.findall(r'all\("([^"]+)"\)', SCRIPT)
+
+    assert selectors
+    for selector in selectors:
+        assert set(re.findall(r"\.([a-z-]+)", selector)) <= classes
+        assert set(re.findall(r"\[(data-[a-z-]+)\]", selector)) <= attributes
+    read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', SCRIPT))
+    read |= {f"data-{field}" for field in FIELDS} | {f"data-only-{field}" for field in FIELDS}
+    assert read <= attributes
 
 
 def test_a_night_nobody_died_on_has_no_second_view() -> None:

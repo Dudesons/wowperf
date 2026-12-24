@@ -67,9 +67,16 @@
     deaths.classList.toggle("filtre", any);
     pick(open && !open.hidden ? open : shown()[0]);
   }
+  // A choice may close the card the address names, so the address is written after it. Not in
+  // apply(): go() calls apply() while the address already names the card it is about to open.
+  // replaceState fires no hashchange, so the page does not move under whoever is choosing.
+  function settle() {
+    apply();
+    if (open) { history.replaceState(null, "", "#mort-" + open.getAttribute("data-mort")); }
+  }
   function choose(field, value) {
     only[field] = value;
-    apply();
+    settle();
   }
   function view(which) {
     night.hidden = which !== night;
@@ -129,7 +136,7 @@
   });
   byId("f-tout").addEventListener("click", function () {
     only = {};
-    apply();
+    settle();
   });
   byId("f-avant").addEventListener("click", function () { step(-1); });
   byId("f-apres").addEventListener("click", function () { step(1); });
