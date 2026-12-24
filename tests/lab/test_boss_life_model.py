@@ -12,6 +12,7 @@ from tests.lab.life_views import (
     PHASES,
     WARDEN,
     add,
+    close_phases,
     life_rows,
     lived,
     lone_life,
@@ -94,6 +95,32 @@ def test_the_time_ends_with_our_longest_pull_and_the_life_with_a_mark_below_the_
     assert [tick.clock for tick in found.ticks] == ["0:00", "1:00", "2:00", "3:00", "4:00"]
     assert [level.percent for level in found.levels] == [100, 90, 80, 70, 60, 50, 40]
     assert (found.levels[0].top, found.levels[-1].top) == (0, 100)
+
+
+def test_each_median_is_drawn_through_the_middle_of_its_own_side() -> None:
+    """Ten seconds in, the median pull has 96.4 % left tonight and 96.7 % the night before, and
+    the median kill 95.8 %. The scale holds sixty points, from 100 down to 40 %."""
+    drawn = curve_of(rich_life())
+
+    assert points(drawn.ours)[2] == (4.17, 6)
+    assert points(drawn.before)[2] == (4.17, 5.5)
+    assert points(drawn.kills)[2] == (4.17, 7)
+
+
+def test_each_part_of_the_curve_stands_where_its_moment_and_its_life_put_it() -> None:
+    """The axis is 240 s long: a step is 2.08 % of it, and P2 opens at 100 s."""
+    drawn = curve_of(rich_life())
+
+    assert [points(pull.points)[2] for pull in drawn.pulls] == [(4.17, 6), (4.17, 6), (4.17, 6.33)]
+    # Lost at 150 s with 62 % left, over at 60 s with 78.4 %, and killed at 240 s with 60 %.
+    assert [(pull.left, pull.top) for pull in drawn.pulls] == [
+        (62.5, 63.33), (25, 36), (100, 66.67)
+    ]
+    assert [(rule.name, rule.left) for rule in drawn.rules] == [
+        ("P2", 41.67), ("intermission", 83.33)
+    ]
+    assert (drawn.strips[2].left, drawn.strips[2].width) == (4.17, 2.08)
+    assert (drawn.levels[3].percent, drawn.levels[3].top) == (70, 50)
 
 
 def test_what_a_kill_does_past_our_longest_pull_does_not_stretch_the_scale() -> None:
@@ -190,6 +217,24 @@ def test_a_line_is_drawn_where_our_pulls_opened_a_phase_past_the_start() -> None
     rules = curve_of(view(life_rows(late))).rules
     assert [rule.name for rule in rules] == ["P2", "intermission"]
     assert [rule.left for rule in rules] == pytest.approx([45.83, 83.33])
+
+
+def test_phases_are_named_in_the_order_they_open_and_the_close_ones_on_two_lines() -> None:
+    """The intermission opens at 100 s and P2 at 130 s: an eighth of the axis apart."""
+    drawn = curve_of(close_phases())
+
+    assert [(rule.name, rule.left, rule.top) for rule in drawn.rules] == [
+        ("intermission", 41.67, 0), ("P2", 54.17, 16)
+    ]
+    assert drawn.rule_height == 32
+
+
+def test_phases_that_open_a_quarter_of_the_axis_apart_are_named_on_one_line() -> None:
+    ours = night({1: lived(1.8, 240, opened_s={1: 0, 2: 100, 3: 160})})
+    drawn = curve_of(view(life_rows(ours, kills=())))
+
+    assert [(rule.name, rule.top) for rule in drawn.rules] == [("P2", 0), ("intermission", 0)]
+    assert drawn.rule_height == 16
 
 
 def test_a_stretch_is_said_where_a_pull_of_ours_entered_it() -> None:

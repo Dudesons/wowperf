@@ -53,6 +53,12 @@ from wowperf.lab.wipe_calls import Suicide
 
 TICK_MS = 60_000
 
+RULE_GAP_PERMILLE = 250
+"""Two phase names closer than this, in thousandths of the time axis, sit on separate lines
+above the chart, so that no name runs over another."""
+RULE_PX = 16
+"""The height of one line of phase names, in pixels."""
+
 
 class PullFacts(Frozen):
     """One pull, as the `wipe_summary` view reads it."""
@@ -400,6 +406,27 @@ def ticks(axis_ms: int) -> tuple[Tick, ...]:
     return tuple(
         Tick(left=at_left(ms, axis_ms), clock=clock(ms)) for ms in range(0, axis_ms + 1, TICK_MS)
     )
+
+
+def lanes(moments: Sequence[float], gap_permille: int, axis_ms: int) -> list[int]:
+    """The lane of each moment, taken in ascending order: the first lane whose last moment
+    lies at least `gap_permille` thousandths of the axis before it, or a new lane below."""
+    lasts: list[float] = []
+    found = []
+    for moment in moments:
+        lane = next(
+            (
+                index for index, last in enumerate(lasts)
+                if 1000 * (moment - last) >= gap_permille * axis_ms
+            ),
+            len(lasts),
+        )
+        if lane == len(lasts):
+            lasts.append(moment)
+        else:
+            lasts[lane] = moment
+        found.append(lane)
+    return found
 
 
 def _date(report_start_ms: int | None) -> str | None:

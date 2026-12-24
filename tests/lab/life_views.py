@@ -132,6 +132,12 @@ def rich_life() -> BossLifeView:
     )
 
 
+def close_phases() -> BossLifeView:
+    """A pull of 240 s whose intermission opens thirty seconds before P2 does."""
+    ours = night({1: lived(1.8, 240, opened_s={1: 0, 2: 130, 3: 100})})
+    return view(life_rows(ours, kills=()))
+
+
 def lone_life() -> BossLifeView:
     """A first night, with no kill beside it."""
     return view(life_rows(night(OURS, unproven=2, unsized=1), kills=()))

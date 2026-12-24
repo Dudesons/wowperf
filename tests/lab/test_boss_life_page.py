@@ -15,6 +15,7 @@ from tests.lab.life_views import (
     BEFORE,
     EARLIER,
     OURS,
+    close_phases,
     life_rows,
     lived,
     lone_life,
@@ -212,6 +213,52 @@ def test_the_curve_draws_the_kills_the_pulls_and_both_medians() -> None:
     ) in said(drawn)
     assert "du kill le plus bas au plus haut" in said(drawn)
     assert "de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas." in said(drawn)
+
+
+@pytest.mark.parametrize("drawn", [rich_life(), close_phases()], ids=["rich", "close phases"])
+def test_every_line_mark_and_label_is_drawn_where_the_view_puts_it(drawn: BossLifeView) -> None:
+    """Each on its own line: whose curve it is, which pull's mark, which phase's name."""
+    html, curve = section(page(drawn)), drawn.curve
+    assert curve is not None
+
+    lines = re.findall(r'<poly(?:gon|line) class="([^"]*)" points="([^"]*)"', html)
+    expected = [
+        ("bd nt-kills", curve.band),
+        *(("cv thin nt-latest", pull.points) for pull in curve.pulls),
+        ("cv nt-kills", curve.kills),
+        ("cv dash nt-previous", curve.before),
+        ("cv nt-latest", curve.ours),
+    ]
+    assert lines == [(kind, points) for kind, points in expected if points]
+
+    marks = re.findall(
+        r'<a class="pe [^"]*" href="([^"]*)" style="left:([\d.]+)%;top:([\d.]+)%" '
+        r'data-tip="([^"]*)" aria-label="Pull (\d+),', html
+    )
+    assert marks == [
+        (pull.link, str(pull.left), str(pull.top), pull.tip_id, str(pull.attempt))
+        for pull in curve.pulls
+    ]
+    names = re.findall(r'<span class="rl" style="left:([\d.]+)%;top:(\d+)px">(.*?)</span>', html)
+    assert names == [(str(rule.left), str(rule.top), rule.name) for rule in curve.rules]
+    assert re.findall(r'<div class="rls" style="height:(\d+)px">', html) == [
+        str(curve.rule_height)
+    ]
+    rules = re.findall(r'<span class="rule" style="left:([\d.]+)%">', html)
+    assert rules == [str(rule.left) for rule in curve.rules]
+    strips = re.findall(
+        r'<span class="xh" style="left:([\d.]+)%;width:([\d.]+)%" data-tip="([^"]*)">', html
+    )
+    assert strips == [(str(s.left), str(s.width), s.tip_id) for s in curve.strips]
+    levels = re.findall(r'<span style="top:([\d.]+)%">(\d+) %</span>', html)
+    assert levels == [(str(level.top), str(level.percent)) for level in curve.levels]
+    ticks = re.findall(r'<span style="left:([\d.]+)%">([\d:]+)</span>', html)
+    assert ticks == [(str(tick.left), tick.clock) for tick in curve.ticks]
+
+    # Nothing else of the section has a place of its own.
+    assert html.count("points=") == len(lines)
+    assert html.count("left:") == sum(map(len, (marks, names, rules, strips, ticks)))
+    assert html.count("top:") == sum(map(len, (marks, names, levels)))
 
 
 def test_without_kills_nor_a_night_before_the_curve_is_ours_alone() -> None:

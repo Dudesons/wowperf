@@ -30,7 +30,16 @@ from wowperf.lab.boss_life import (
 )
 from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share, spread
 from wowperf.lab.glossary import Glossary
-from wowperf.lab.night_model import NightPage, PullRow, Tick, at_left, ticks
+from wowperf.lab.night_model import (
+    RULE_GAP_PERMILLE,
+    RULE_PX,
+    NightPage,
+    PullRow,
+    Tick,
+    at_left,
+    lanes,
+    ticks,
+)
 from wowperf.lab.nights import Night
 from wowperf.lab.reach import Outcome
 from wowperf.lab.spell_facts import Mob, mob_tips
@@ -112,17 +121,23 @@ class LifeStrip(Frozen):
 
 
 class PhaseRule(Frozen):
+    """Where a phase opens, at the median of our pulls that opened it. `top` is where its name
+    stands above the curve, in pixels."""
+
     name: str
     left: float
+    top: int
 
 
 class Curve(Frozen):
     """The curve, every coordinate in a 100 by 100 box. `band` runs along the highest kills and
-    back along the lowest; it and `kills` are empty without kills, `before` without a night."""
+    back along the lowest; it and `kills` are empty without kills, `before` without a night.
+    `rule_height` is that of the names of the phases above it, in pixels."""
 
     ticks: tuple[Tick, ...]
     levels: tuple[Level, ...]
     rules: tuple[PhaseRule, ...]
+    rule_height: int
     band: str
     kills: str
     before: str
@@ -248,6 +263,23 @@ def _pull_curve(box: _Box, row: PullRow, life: PullLife) -> PullCurve:
     )
 
 
+def _rules(
+    pulls: Sequence[PullLife], phases: Mapping[int, str], axis_ms: int
+) -> tuple[PhaseRule, ...]:
+    """A rule for each phase a pull of ours opened past its start, the earliest first."""
+    openings: dict[int, list[int]] = {}
+    for pull in pulls:
+        for phase_id, opened in pull.openings.items():
+            if opened.at_ms > 0 and phase_id in phases:
+                openings.setdefault(phase_id, []).append(opened.at_ms)
+    in_order = sorted((median(found), phase_id) for phase_id, found in openings.items())
+    lines = lanes([opened_ms for opened_ms, _ in in_order], RULE_GAP_PERMILLE, axis_ms)
+    return tuple(
+        PhaseRule(name=phases[phase_id], left=at_left(opened_ms, axis_ms), top=line * RULE_PX)
+        for (opened_ms, phase_id), line in zip(in_order, lines, strict=True)
+    )
+
+
 def _curve(
     ours: Mapping[int, PullLife], before: Sequence[PullLife], kills: Sequence[PullLife],
     rows: Sequence[PullRow], phases: Mapping[int, str],
@@ -272,18 +304,12 @@ def _curve(
     )
     highest = box.line([max(step) for step in theirs])
     lowest = box.line([min(step) for step in theirs])
-    openings: dict[int, list[int]] = {}
-    for pull in pulls:
-        for phase_id, opened in pull.openings.items():
-            if opened.at_ms > 0 and phase_id in phases:
-                openings.setdefault(phase_id, []).append(opened.at_ms)
+    rules = _rules(pulls, phases, axis_ms)
     return Curve(
         ticks=ticks(axis_ms),
         levels=box.levels(),
-        rules=tuple(
-            PhaseRule(name=phases[phase_id], left=at_left(median(found), axis_ms))
-            for phase_id, found in sorted(openings.items())
-        ),
+        rules=rules,
+        rule_height=max((rule.top for rule in rules), default=0) + RULE_PX,
         band=_points([*highest, *reversed(lowest)]),
         kills=_points(box.line([median(step) for step in theirs])),
         before=_points(box.line([left for left, _ in earlier])),

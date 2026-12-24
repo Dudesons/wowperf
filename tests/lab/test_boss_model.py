@@ -7,7 +7,6 @@ from tests.lab.rows import PHASES
 from wowperf.lab.adds import AddState
 from wowperf.lab.boss_model import (
     LANE_PX,
-    RULE_PX,
     TRACK_PX,
     AddLifeFacts,
     BossRows,
@@ -26,6 +25,7 @@ from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Spread
 from wowperf.lab.glossary import Glossary
+from wowperf.lab.night_model import RULE_PX
 from wowperf.lab.nights import NightFacts, Tone
 from wowperf.lab.reach import Outcome
 
