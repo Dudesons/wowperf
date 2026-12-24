@@ -283,7 +283,7 @@ Test first, at the three levels.
 
 The section is built, and was run on a copy of the lab's database for our four nights: no report
 reloaded, no point spent. The owner accepted the section on the trial pages, §5's third condition
-included. Their own pages are not rewritten yet.
+included. Their own four pages were then rewritten from the lab's database, byte for byte the trial ones.
 
 ### What it says of the real nights
 
