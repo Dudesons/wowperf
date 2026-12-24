@@ -9,9 +9,11 @@ from wowperf.lab.contacts import (
     FOLLOWED_MS,
     AbilityDeath,
     AbilityRows,
+    Blows,
     Contact,
     Hit,
     NightContacts,
+    blows_of,
     contacts_of,
     is_read_on_ticks,
     read_ability,
@@ -96,6 +98,44 @@ ORDER BY h.report_code, h.fight_id, h.target_id, h.ts, h.seq
     return found
 
 
+def _read_blows(
+    con: Connection, scope: Sequence[object]
+) -> dict[tuple[PullKey, int], list[Blows]]:
+    """Every hit on each player up to each pull's loss, by the ability that made it: what it took
+    from their health and their shields. A hit they dealt themselves is left out: a defensive
+    that spreads a hit over time deals it again, once the log has counted it whole. A name is
+    that of any report, since one may not name an ability that another does."""
+    rows = con.execute(
+        f"""
+WITH hits AS (
+  SELECT t.report_code, t.fight_id, t.target_id, t.ability_id,
+         list(t.ts - f.start_ms ORDER BY t.ts, t.seq) AS at_ms,
+         list(coalesce(t.amount, 0) + coalesce(t.absorbed, 0) ORDER BY t.ts, t.seq) AS sizes
+  FROM damage_taken t
+  JOIN (SELECT * FROM fights WHERE {COMPARED_PULLS}) f
+    ON f.report_code = t.report_code AND f.fight_id = t.fight_id
+  JOIN pull_reach r
+    ON r.report_code = f.report_code AND r.fight_id = f.fight_id
+   AND t.ts <= f.start_ms + r.reach_ms
+  JOIN players l
+    ON l.report_code = t.report_code AND l.fight_id = t.fight_id AND l.actor_id = t.target_id
+  WHERE {TOOK_SOMETHING} AND t.source_id IS DISTINCT FROM t.target_id
+  GROUP BY t.report_code, t.fight_id, t.target_id, t.ability_id
+)
+SELECT h.report_code, h.fight_id, h.target_id, h.ability_id, a.name, h.at_ms, h.sizes
+FROM hits h
+LEFT JOIN (SELECT ability_id, min(name) AS name FROM abilities GROUP BY ability_id) a
+  ON a.ability_id = h.ability_id
+ORDER BY h.report_code, h.fight_id, h.target_id, h.ability_id
+""",
+        scope,
+    ).fetchall()
+    found: dict[tuple[PullKey, int], list[Blows]] = defaultdict(list)
+    for code, fight_id, player, *hits in rows:
+        found[(code, fight_id), player].append(blows_of(*hits))
+    return found
+
+
 def _read_deaths(con: Connection, scope: Sequence[object]) -> dict[Killer, list[AbilityDeath]]:
     rows = con.execute(
         "SELECT d.phase_id, d.ability_id, d.report_code, d.fight_id, k.actor_id, d.in_phase_ms "
@@ -161,6 +201,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
     scope = compared_scope(encounter_id, difficulty, nights[-1:], kills)
     contacts = _read_contacts(con, scope, ids, on_ticks)
     lived, deaths = _read_lived(con, scope), _read_deaths(con, scope)
+    blows = _read_blows(con, scope)
     rosters, names = _read_players(con, scope)
     return NightContacts(
         kills=len(kills),
@@ -172,6 +213,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
                     lived=lived[ability.phase_id],
                     contacts=contacts[ability.phase_id, ability.ability_id],
                     deaths=deaths[ability.phase_id, ability.ability_id],
+                    blows=blows,
                 ),
                 kills, rosters,
             )

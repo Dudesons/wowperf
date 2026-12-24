@@ -12,7 +12,9 @@ from tests.lab.rows import ENCOUNTER, ability, death, fight, player, put, reach,
 from tests.lab.test_night_measures import DAY, their_kills
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts import (
+    AbilityBefore,
     AbilityContacts,
+    Before,
     Cell,
     HitPlayer,
     Kind,
@@ -315,6 +317,67 @@ def test_several_hits_at_once_are_read_apart_beside_the_kills(con: Connection) -
     assert several.ours == Toll(share=500 / 14, taken=20, hurt=0, deaths=0)
     assert single.kills == Toll(share=100, taken=10, hurt=0, deaths=0)
     assert several.kills == Toll(share=0, taken=None, hurt=None, deaths=None)
+
+
+def test_what_came_before_is_every_hit_on_the_player_whatever_its_ability(
+    con: Connection,
+) -> None:
+    """A contact 5 s into Stage Two, on a player of a thousand health."""
+    our_pulls(con, count=2)
+    put(con, "abilities", {**ability(901, "Caustic Pool"), "report_code": "n1"})
+    dies(con, "n1", 1, 1, 105_000)
+    own = {"resource_actor": 2, "hit_points": 400, "max_hit_points": 1_000}
+    hits(con, "n1", 1, 11, 105_000, amount=600, **own)
+    # In Stage One: a tick, what a shield took whole, and what a dead player could not lose.
+    hits(con, "n1", 1, 11, 95_000, ability_id=901, amount=100, tick=True)
+    hits(con, "n1", 1, 11, 96_000, ability_id=901, amount=0, absorbed=150)
+    hits(con, "n1", 1, 11, 97_000, ability_id=901, amount=50, overkill=700)
+    # Of an ability the log does not name; and one hit too early, one that took nothing, one they
+    # dealt themselves, one on another player and one in another pull.
+    hits(con, "n1", 1, 11, 104_999, ability_id=902, amount=20)
+    hits(con, "n1", 1, 11, 94_999, ability_id=901, amount=9_000)
+    hits(con, "n1", 1, 11, 100_000, ability_id=901, amount=0)
+    hits(con, "n1", 1, 11, 100_000, ability_id=903, amount=9_000, source_id=11)
+    hits(con, "n1", 1, 12, 100_000, ability_id=901, amount=9_000)
+    hits(con, "n1", 2, 11, 100_000, ability_id=901, amount=9_000)
+
+    assert only(read(con, "n1", "death.2.900")).before == Before(
+        ours=32, kills=None,
+        abilities=(
+            AbilityBefore(ability_id=901, name="Caustic Pool", ours=30, kills=None),
+            AbilityBefore(ability_id=902, name=None, ours=2, kills=None),
+        ),
+    )
+
+
+def test_what_came_before_stands_beside_the_kills(con: Connection) -> None:
+    """Each of our contacts comes a second after a pool that takes a tenth of a life, and each of
+    the kills' after one that takes a fifth, and of an ability no report of ours names."""
+    our_pulls(con)
+    their_kills(con)
+    for code in ("n1", *KILL_CODES):
+        put(con, "abilities", {**ability(901, "Caustic Pool"), "report_code": code})
+        if code != "n1":
+            put(con, "abilities", {**ability(902, "Tail Sweep"), "report_code": code})
+    dies(con, "n1", 1, 1, 60_000)
+    own = {"resource_actor": 2, "hit_points": 400, "max_hit_points": 1_000}
+    for n in range(1, 5):
+        hits(con, "n1", n, 11, 20_000, 40_000, 60_000, amount=600, **own)
+        hits(con, "n1", n, 11, 19_000, 39_000, 59_000, ability_id=901, amount=100)
+    for code in KILL_CODES:
+        hits(con, code, 1, 21, *range(12_000, 96_000, 12_000), amount=600, **own)
+        hits(con, code, 1, 21, *range(11_000, 95_000, 12_000), ability_id=901, amount=200)
+        hits(con, code, 1, 21, *range(11_000, 95_000, 12_000), ability_id=902, amount=300)
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    assert found.before == Before(
+        ours=10, kills=50,
+        abilities=(
+            AbilityBefore(ability_id=902, name="Tail Sweep", ours=0, kills=30),
+            AbilityBefore(ability_id=901, name="Caustic Pool", ours=10, kills=20),
+        ),
+    )
 
 
 def test_the_players_named_are_ours_alone(con: Connection) -> None:

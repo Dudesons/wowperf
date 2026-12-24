@@ -162,6 +162,28 @@ table, ours beside the kills', tells the two apart:
   came before. The page says so.
 - 70 % and 20 are choices, not measures.
 
+**What came just before, always.** *Added on 2026-12-24, asked for by the owner once the table above had
+said that a wave finds twice as many of us already hurt.* What a player took in the 10 seconds before a
+contact, ability by ability, ours beside the kills':
+
+- **Every contact counts**, not only those that found a player hurt: kept to the hurt ones, both sides
+  would read high by construction. A kill's contact weighs its share (§4).
+- **What counts** is every hit on that player, of any ability and in any phase, direct or over time: its
+  health and its shield, in % of the player's maximum. The hits of the contact's own instant are out. The
+  ability itself is in: a wave that came just before, or what it goes on taking, is what hurt them too.
+- **What a player deals themselves is out**: Stagger and Time Dilation spread a hit the log has already
+  counted whole, so they would count it twice. No ability of either boss is dealt that way (read on
+  2026-12-24 over both). Damage a teammate moves onto them, by Blessing of Sacrifice, is theirs and counts.
+- **The figure is a mean**, so that the abilities add up to the total above them. Players are healed in
+  between, so the total can pass 100 %.
+- **Which abilities**: the five whose gap with the kills is the widest, in either direction, the widest
+  first, and none that took under 1 % of a life on both sides. Without reference kills, or where they took
+  under 20 contacts at our moments, the five that took the most from us.
+- **No verdict.** It says what came before, not what caused it, and the page says so. The kills are stored
+  without their healing, so the healing cannot be compared. What a hit takes is read after every
+  reduction, so fewer defensives read as more damage.
+- 10 seconds, five abilities and 1 % are choices, not measures.
+
 **When, always.** Contacts per minute of pull still in the phase, by 10 seconds, ours beside the
 kills'. No weight is needed: within a bar, both are read at the same moment. A bar needs at least
 three pulls that reached it, *and, since 2026-12-24, 15 s spent in it by those pulls together*: read over
@@ -237,7 +259,10 @@ becomes 0.40.
 
 `<code>-<encounter>.measures.json` gains `contacts`: one entry per row of §5, with the ability, the
 phase, the pulls, the four figures as the page writes them, and whether the contacts are marked, the
-players uneven and the places different. It names no player.
+players uneven and the places different. It names no player. *Since 2026-12-24* each entry also carries the
+figures of « What came just before » (§6), so that a note's writer can read what the players had taken
+before a hit, whether it kills or not. The tooltips cover them too: they say what the log knows of any
+ability that hit us, and no longer only of those that killed.
 
 A note cannot quote these figures: braces take a measure's key, and a contact is not a measure. It may
 say what they mean, « on en prend trop » or « on n'y survit pas ». The `drafting-a-lab-note` skill
@@ -273,6 +298,9 @@ Test first, at the three levels.
   kills', on every row of the fixture.
 - **Why**: one hit and several, on both sides of 20; a contact without a health reading; a death with
   no contact before it; a kill's contact at its weight; an ability read on its ticks.
+- **Just before**: a hit at both ends of the 10 seconds, on another player and in another pull; a contact
+  with nothing before it, and one with no maximum to divide by; a gap in either direction, the sixth
+  ability, one under 1 %; the kills on both sides of 20, and none at all.
 - **The mark, who and where**: each on both sides of its chance and of its size, one condition at a
   time; the same page twice from the same database.
 - **The page**: no reference kill, no position, one phase, no ability to show, and the lab's page rules.
@@ -285,9 +313,9 @@ Test first, at the three levels.
 
 ## 12. What it does not say
 
-- **Why a contact kills**, past its size and the player's health before it (§6, since 2026-12-24). What
-  hurt them, their defensives, what the ability goes on taking over time, and other abilities' damage at
-  the same moment are for later.
+- **Why a contact kills**, past its size, the player's health before it and what they had just taken (§6,
+  since 2026-12-24). Their healing, their defensives, what the ability goes on taking over time, and
+  other abilities' damage at the same moment are for later.
 - **That a marked ability can be dodged.** Putrid Membrane is marked because we lose eggs, and nobody
   dodges it. The mark says that we take more, not what to do.
 - **A cause.** The kills are other raids, chosen for their level, not for how they play.
@@ -387,6 +415,36 @@ already hurt, on every night. The kills' 0.6 rests on three deaths in all.
 health reading at all, and a death with no contact before it, of which there is none in 332 of ours and
 58 of the kills'. Between 3 and 7 contacts in 100 of ours a night have no reading of the health before
 them, and between 4 and 11 of the kills': the hits that shields took whole.
+
+### What came just before, added the same day
+
+Read on the same five nights, offline. Each measures file is the same as before but for the new `before`.
+What the players had taken in the 10 seconds before a Caustic Wave in P1, ours beside the kills', in % of
+a life:
+
+| Night | From everything | Putrid Membrane | Noxious Shell |
+| --- | --- | --- | --- |
+| 16 December | 133.7 / 113.4 | 10.4 / 0.2 | 16.3 / 5.5 |
+| 17 December | 125.7 / 115.7 | 6.0 / 0.2 | 12.0 / 5.6 |
+| 21 December | 127.7 / 111.3 | 6.0 / 0.3 | 10.6 / 5.9 |
+| 23 December | 138.8 / 114.3 | 9.8 / 0.3 | 11.5 / 5.4 |
+
+These two open the list on every night: an egg that hatches, and an egg being carried. A second reading,
+written apart from the module, gives the same totals and the same five abilities in the same order.
+
+| State | Rows, of 32 |
+| --- | --- |
+| Beside the kills | 27: ours the higher total in 24, the kills' in 3, all three before Putrid Membrane |
+| Beside the kills, the widest gap being something they take more of | 4 |
+| No reference kill, ours alone | 5, all on Coiled Altar |
+| Five abilities listed / fewer | 31 / 1, which lists two |
+| The measured ability among them | 14 |
+
+What players deal themselves, left out, is 0.9 % of what our players take on Ula'tek and 2.0 % of what
+the kills' do. The reading adds about a second to a page.
+
+**What no real night reaches**, and tests alone hold: the kills' side left out for too few contacts, an
+ability the log does not name, no player's life in the log, and nothing at all worth a line.
 
 ### Where the build departs from this document
 

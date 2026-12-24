@@ -7,12 +7,16 @@ import pytest
 
 from wowperf.lab.contacts import (
     BAR_LEAST_MS,
+    BEFORE_MS,
     CONTACT_GAP_MS,
     EDGE_MS,
     LEAST_CONTACTS,
+    MOST_BEFORE,
     AbilityContacts,
     AbilityDeath,
     AbilityRows,
+    Before,
+    Blows,
     Cell,
     Contact,
     Hit,
@@ -21,6 +25,7 @@ from wowperf.lab.contacts import (
     Rates,
     Spot,
     Toll,
+    blows_of,
     contacts_of,
     is_read_on_ticks,
     read_ability,
@@ -87,11 +92,13 @@ def measure(
     players: Mapping[PullKey, Sequence[int]] | None = None,
     *,
     on_ticks: bool = False,
+    blows: Mapping[tuple[PullKey, int], Sequence[Blows]] | None = None,
 ) -> AbilityContacts:
     kills = {pull for pull in lived if pull[0] == KILLS}
     return read_ability(
         AbilityRows(
-            ability=BOLT, on_ticks=on_ticks, lived=lived, contacts=contacts, deaths=deaths
+            ability=BOLT, on_ticks=on_ticks, lived=lived, contacts=contacts, deaths=deaths,
+            blows=blows or {},
         ),
         kills,
         players or {pull: [11] for pull in lived if pull not in kills},
@@ -808,3 +815,176 @@ def test_the_life_a_contact_takes_is_a_plain_median_on_our_side(
     [(ours, _)] = tolls([one(at, size) for at, size in enumerate(sizes)]).values()
 
     assert ours.taken == pytest.approx(middle)
+
+
+def took(ability_id: int, *hits: tuple[int, int]) -> Blows:
+    """What an ability took from one player: the moment of each hit, and its size."""
+    return blows_of(
+        ability_id, f"Bolt {ability_id}", [at for at, _ in hits], [size for _, size in hits]
+    )
+
+
+def before(
+    contacts: Iterable[list[Hit]],
+    blows: Mapping[tuple[PullKey, int], Sequence[Blows]],
+    lived: Mapping[PullKey, int] | None = None,
+) -> Before | None:
+    """What the players had taken before `contacts`, over one pull of ours unless told."""
+    found = contacts_of([hit for given in contacts for hit in given], False)
+    return measure(lived or pulls(NOW, 10 * MINUTE), found, blows=blows).before
+
+
+def listed(found: Before | None) -> list[tuple[int, float, float | None]]:
+    assert found is not None
+    return [(each.ability_id, each.ours, each.kills) for each in found.abilities]
+
+
+def test_what_came_before_is_every_hit_of_the_ten_seconds_up_to_the_contact() -> None:
+    """One at each end of the window and one past each. The last lands with the contact itself."""
+    at = 60_000
+    ours = {
+        ((NOW, 1), 11): [
+            took(901, (at - BEFORE_MS - 1, 100), (at - BEFORE_MS, 200), (at - 1, 50), (at, 400)),
+        ],
+        # Another player's, and the same player's in another pull.
+        ((NOW, 1), 12): [took(902, (at - 1, 900))],
+        ((NOW, 2), 11): [took(903, (at - 1, 900))],
+    }
+
+    found = before([one(60)], ours)
+
+    assert found is not None
+    assert (found.ours, found.kills) == (25, None)
+    assert listed(found) == [(901, 25, None)]
+    assert found.abilities[0].name == "Bolt 901"
+
+
+def test_what_came_before_is_a_mean_over_the_contacts_that_have_a_maximum() -> None:
+    """Three contacts, half a life before the first, nothing before the second, and no reading
+    of the player's maximum on the third."""
+    ours = {((NOW, 1), 11): [took(901, (59_000, 500), (299_000, 900))]}
+
+    found = before([one(60), one(180), one(300, health=None)], ours)
+
+    assert listed(found) == [(901, 25, None)]
+
+
+def test_the_ability_s_own_hits_came_before_too() -> None:
+    ours = {((NOW, 1), 11): [took(BOLT.ability_id, (60_000, 400), (65_000, 400))]}
+
+    assert listed(before([one(60), one(65)], ours)) == [(BOLT.ability_id, 20, None)]
+
+
+def test_a_contact_of_several_hits_is_read_from_its_first() -> None:
+    ours = {((NOW, 1), 11): [took(BOLT.ability_id, (60_000, 400), (60_200, 400))]}
+
+    found = before([two(60)], ours)
+
+    assert found is not None
+    assert (found.ours, found.abilities) == (0, ())
+
+
+def beside(ours: Sequence[int], kills: Sequence[int]) -> Before | None:
+    """Twenty contacts a side, a minute apart, each two seconds after one hit of each ability
+    901, 902 and on, of the sizes given."""
+    moments = [60 * n for n in range(1, 21)]
+    return before(
+        [one(at, night=night) for night in (NOW, KILLS) for at in moments],
+        {
+            ((night, 1), 11): [
+                took(901 + n, *((1_000 * at - 2_000, size) for at in moments))
+                for n, size in enumerate(sizes) if size
+            ]
+            for night, sizes in ((NOW, ours), (KILLS, kills))
+        },
+        {**pulls(NOW, 30 * MINUTE), **pulls(KILLS, 30 * MINUTE)},
+    )
+
+
+def test_the_widest_gap_with_the_kills_comes_first_whichever_way_it_goes() -> None:
+    """The largest of all is nearly the same on both sides, and one is the kills' alone."""
+    found = beside([500, 100, 60, 0], [498, 40, 70, 200])
+
+    assert found is not None
+    assert (found.ours, found.kills) == pytest.approx((66, 80.8))
+    assert [each.ability_id for each in found.abilities] == [904, 902, 903, 901]
+    assert [each.ours for each in found.abilities] == pytest.approx([0, 10, 6, 50])
+    assert [each.kills for each in found.abilities] == pytest.approx([20, 4, 7, 49.8])
+
+
+def test_only_the_widest_gaps_are_listed_and_none_that_took_next_to_nothing() -> None:
+    """The total still counts those the list leaves out."""
+    sizes = [20 + n for n in range(MOST_BEFORE + 1)]
+
+    found = beside(sizes, [0] * len(sizes))
+
+    assert [ability for ability, *_ in listed(found)] == [906, 905, 904, 903, 902]
+    assert found is not None and found.ours == pytest.approx(sum(sizes) / 10)
+    assert [ability for ability, *_ in listed(beside([10, 9, 0, 0], [0, 0, 10, 9]))] == [901, 903]
+
+
+def test_the_kills_count_for_what_came_before_by_the_share_of_ours_still_there() -> None:
+    """Half of our pulls end at 100 s. The kill took a fifth of a life before each of its twenty
+    contacts that came sooner, and half of one before each of the twenty after, which count
+    for half."""
+    lived = {**pulls(NOW, 100_000, 10 * MINUTE), **pulls(KILLS, 10 * MINUTE)}
+    soon, late = range(1, 61, 3), range(110, 170, 3)
+    theirs = [took(901, *((1_000 * at - 1, 200) for at in soon))]
+    theirs.append(took(902, *((1_000 * at - 1, 500) for at in late)))
+    # Each contact also finds those of the nine seconds before it, three seconds apart.
+    alone = [one(at, night=KILLS) for at in (*soon, *late)]
+
+    found = before([one(1), *alone], {((KILLS, 1), 11): theirs}, lived)
+
+    whole = 20 + 20 / 2
+    first = sum(min(n, 4) for n in range(1, 21)) * 20
+    last = sum(min(n, 4) for n in range(1, 21)) * 50 / 2
+    assert found is not None
+    assert [(each.ability_id, each.ours) for each in found.abilities] == [(902, 0), (901, 0)]
+    assert [each.kills for each in found.abilities] == pytest.approx([last / whole, first / whole])
+
+
+def test_too_few_of_the_kills_contacts_leave_ours_alone_the_most_taken_first() -> None:
+    lived = {**pulls(NOW, 30 * MINUTE), **pulls(KILLS, 30 * MINUTE)}
+    contacts = [one(60), *(one(60 * n, night=KILLS) for n in range(1, LEAST_CONTACTS))]
+    blows = {
+        ((NOW, 1), 11): [took(901, (59_000, 100)), took(902, (59_000, 300))],
+        ((KILLS, 1), 11): [took(902, (59_000, 900)), took(903, (59_000, 900))],
+    }
+
+    found = before(contacts, blows, lived)
+
+    assert found is not None and found.kills is None
+    assert listed(found) == [(902, 30, None), (901, 10, None)]
+
+
+def test_the_kills_contacts_are_enough_whether_or_not_the_log_gives_a_life() -> None:
+    """Twenty of them, as the table above counts, of which one says nothing of what came before."""
+    lived = {**pulls(NOW, 30 * MINUTE), **pulls(KILLS, 30 * MINUTE)}
+    contacts = [
+        one(60), one(60, health=None, night=KILLS),
+        *(one(60 * n, night=KILLS) for n in range(2, LEAST_CONTACTS + 1)),
+    ]
+
+    found = before(contacts, {((KILLS, 1), 11): [took(901, (119_000, 190))]}, lived)
+
+    assert found is not None and found.kills == pytest.approx(1)
+
+
+@pytest.mark.parametrize(("ours_ms", "health"), [(MINUTE, 1_000), (30 * MINUTE, None)])
+def test_kills_touched_after_our_pulls_ended_or_with_no_life_say_nothing_of_what_came_before(
+    ours_ms: int, health: int | None
+) -> None:
+    lived = {**pulls(NOW, ours_ms), **pulls(KILLS, 30 * MINUTE)}
+    contacts = [
+        one(1), *(one(60 * n, health=health, night=KILLS) for n in range(2, 2 + LEAST_CONTACTS)),
+    ]
+
+    found = before(contacts, {((KILLS, 1), 11): [took(901, (119_000, 500))]}, lived)
+
+    assert found == Before(ours=0, kills=None, abilities=())
+
+
+def test_an_ability_that_touched_no_one_has_nothing_before_it() -> None:
+    assert before([], {((NOW, 1), 11): [took(901, (0, 100))]}) is None
+    assert before([one(1, health=None)], {((NOW, 1), 11): [took(901, (0, 100))]}) is None

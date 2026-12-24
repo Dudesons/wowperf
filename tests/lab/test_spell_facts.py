@@ -101,8 +101,11 @@ def test_a_spell_s_share_of_a_life_is_that_of_its_direct_hits_up_to_the_loss(
         hit(3, 9, 25_000, 990_000, source_id=RAWLING),
     )
 
-    [bolt] = read_spells(con, OURS, [CODE])
+    bolt, pool = read_spells(con, OURS, [CODE])
 
+    # The other one killed no one, and is read as well.
+    assert (pool.ability_id, pool.casters) == (POOL, ("Blightscale Rawling",))
+    assert pool.share == pytest.approx(99)
     assert bolt.share == pytest.approx(40)
     assert bolt.high_share is None
     assert bolt.over_time
@@ -168,12 +171,13 @@ def test_a_spell_names_each_monster_that_casts_it_and_not_the_room(con: Connecti
     assert (pool.casters, pool.over_time, pool.share) == ((), True, None)
 
 
-def test_only_what_killed_before_a_loss_is_read_and_a_spell_with_no_hit_still_is(
+def test_only_what_came_before_a_loss_is_read_and_a_death_with_no_hit_still_is(
     con: Connection,
 ) -> None:
     two_pulls(con)
     late, stored = killed(1, 2, 150_000, POOL, BOSS)
     deaths(con, killed(1, 1, 90_000, BOLT, BOSS), ({**late, "before_loss": False}, stored))
+    put(con, "damage_taken", hit(1, 1, 150_000, 990_000, ability_id=POOL, source_id=BOSS))
 
     [bolt] = read_spells(con, OURS, [CODE])
 

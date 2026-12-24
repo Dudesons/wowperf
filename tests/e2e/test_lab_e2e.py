@@ -403,6 +403,13 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         if pair.ours.taken is None or pair.ours.hurt is None
     ]
     assert all(each.tolls for each in contacts.abilities) and unread == []
+    # A boss hurts the raid before it kills: each one says what came before it, by its name.
+    silent = [
+        each.ability.key for each in contacts.abilities
+        if each.before is None or not each.before.ours or not each.before.abilities
+        or not all(earlier.name for earlier in each.before.abilities)
+    ]
+    assert silent == []
     assert placed > 0
     assert contacts.kills == 0 and not any(each.is_marked for each in contacts.abilities)
     touched = "Trop touchés, ou pas assez solides ?" in html

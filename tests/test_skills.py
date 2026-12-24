@@ -250,7 +250,12 @@ def test_the_note_skill_names_every_field_of_the_measures_file(tmp_path: Path) -
     assert sorted(field for field in fields if f"`{field}`" not in text) == []
     # A contact's fields share names with others: its own section must explain each.
     section = text.split("\n## Hit too often, or not surviving the hit\n")[1].split("\n## ")[0]
-    contact_fields = {field for entry in written["contacts"] for field in entry}
+    befores = [entry["before"] for entry in written["contacts"] if entry["before"]]
+    contact_fields = {
+        *(field for entry in written["contacts"] for field in entry),
+        *(field for before in befores for field in before),
+        *(field for before in befores for each in before["abilities"] for field in each),
+    }
     assert sorted(field for field in contact_fields if f"`{field}`" not in section) == []
 
 

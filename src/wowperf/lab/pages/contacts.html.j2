@@ -47,6 +47,28 @@
 </table>
 {% endif %}
 {% endmacro %}
+{% macro before_row(name, each, with_kills) %}
+<tr><td data-l="Sort">{{ name }}</td><td class="num" data-l="Nous">{{ kit.value(each.ours, " %") }}</td>{% if with_kills %}<td class="num" data-l="Kills proches">{% if each.kills is none %}—{% else %}{{ kit.value(each.kills, " %") }}{% endif %}</td>{% endif %}</tr>
+{% endmacro %}
+{% macro before(row, spells, with_kills) %}
+<h3>Juste avant {{ kit.badge("derived") }}</h3>
+{% if not row.before %}
+<p class="note">Le journal ne donne la vie d'aucun joueur touché : rien à lire ici.</p>
+{% else %}
+<p class="note">Ce qu'un joueur avait pris dans les {{ contact_rules.before_seconds }} s avant d'être touché, en moyenne et en % de sa vie ; il est soigné entre-temps, et le total peut dépasser 100 %. {% if row.before.abilities %}{% if row.before.kills is not none %}Les sorts listés sont ceux dont l'écart avec les kills est le plus large, dans un sens ou dans l'autre, pas ceux qui prennent le plus. {% else %}{% if with_kills %}Les kills proches ont été touchés trop peu de fois pour servir de repère. {% endif %}Les sorts listés sont ceux qui prennent le plus. {% endif %}{% endif %}C'est ce qui précède, pas forcément la cause.</p>
+<table class="stack half">
+<thead><tr><th>Sort</th><th class="num">{{ ours() }} {{ kit.badge("derived") }}</th>{% if with_kills %}<th class="num">{{ kills() }} {{ kit.badge("derived") }}</th>{% endif %}</tr></thead>
+<tbody>
+{% set total %}<b>Tous les sorts, listés ou non</b>{% endset %}
+{{ before_row(total, row.before, with_kills) }}
+{% for each in row.before.abilities %}
+{% set name %}{{ kit.spell(ability(each), each.ability_id, spells) }}{% if each.ability_id == row.ability_id %} <small>(ce sort, plus tôt)</small>{% endif %}{% endset %}
+{{ before_row(name, each, with_kills) }}
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endmacro %}
 {% macro bars(block, with_kills) %}
 <h3>Quand {{ kit.badge("derived") }}</h3>
 {% if not block.bars %}
@@ -101,6 +123,9 @@
 {% for block in contacts.blocks %}
 <details class="card ct" id="contact-{{ block.row.measure }}"{% if block.is_open %} open{% endif %}><summary>{{ ability(block.row) }}, {{ phase(block.row) }}</summary>
 {{ why(block, contacts.kills) }}
+{% if block.causes %}
+{{ before(block.row, spells, contacts.kills) }}
+{% endif %}
 {{ bars(block, contacts.kills) }}
 {{ players(block) }}
 {% if block.row.places_differ is not none %}
@@ -123,6 +148,7 @@
 <li><b>Où.</b> Les cartes sont dessinées quand la part des fois touchés qui tombe ailleurs que sur les kills, par cases de {{ contact_rules.judged_yards }} yards, passe le même tirage et dépasse d'au moins {{ contact_rules.apart_percent }} points ce que le hasard donne en moyenne. Elles ont des cases de {{ contact_rules.drawn_yards }} yards ; une case qui prend moins de {{ contact_rules.drawn_percent }} % reste vide.</li>
 {% endif %}
 <li><b>Pourquoi on en meurt.</b> « Plusieurs à la fois » : au moins deux coups du sort sur le même joueur, chacun {{ contact_rules.gap_seconds }} s au plus après le précédent. Ces fois-là ont leur colonne quand la soirée compte au moins {{ contact_rules.least_contacts }} de chaque sorte ; sinon tout est lu ensemble, comme pour un sort compté tic par tic. Vie enlevée : ce que prennent ensemble les coups d'une même fois, boucliers et dégâts en trop compris, en % de la vie maximale ; c'est une médiane, et elle peut dépasser 100 %. Les dégâts sur la durée d'un sort compté sur ses coups directs n'y sont pas, alors qu'une mort par eux compte. Déjà blessé : le joueur avait moins de {{ contact_rules.hurt_percent }} % de sa vie juste avant le premier coup. Un coup que les boucliers prennent en entier n'a pas de lecture de vie dans le journal, et peut donc manquer à ces deux lignes. Une mort compte pour la dernière fois où ce joueur a été touché avant elle.{% if contacts.kills %} Sous {{ contact_rules.least_contacts }} fois touchés côté kills, comptées à nos moments, une colonne ne donne que leur part, ou que leurs morts quand tout est lu ensemble.{% endif %} Les {{ contact_rules.hurt_percent }} % et les {{ contact_rules.least_contacts }} fois sont des choix, pas des mesures.</li>
+<li><b>Juste avant.</b> Tout ce que le joueur a pris dans les {{ contact_rules.before_seconds }} s avant d'être touché par le sort, tics et boucliers compris, de n'importe quel sort, celui-ci compris ; en moyenne, blessé ou non, sur toutes les fois où le journal donne sa vie maximale. Ce qu'un joueur s'inflige lui-même n'y est pas : un défensif qui étale un coup dans le temps le ferait compter deux fois. Au plus {{ contact_rules.most_before }} sorts, {% if contacts.kills %}ceux dont l'écart est le plus large, s'ils prennent au moins {{ contact_rules.least_before_percent }} % d'une vie d'un côté ou de l'autre.{% else %}ceux qui prennent le plus, s'ils prennent au moins {{ contact_rules.least_before_percent }} % d'une vie.{% endif %}{% if contacts.kills %} Sous {{ contact_rules.least_contacts }} fois touchés côté kills, les kills ne sont pas lus. Ils sont enregistrés sans leurs soins : la page ne dit pas si nous sommes moins bien soignés qu'eux.{% endif %} Les dégâts sont lus après réduction : moins de défensifs se lit comme plus de dégâts. Les {{ contact_rules.before_seconds }} s, les {{ contact_rules.most_before }} sorts et le {{ contact_rules.least_before_percent }} % sont des choix, pas des mesures.</li>
 <li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés et {{ contact_rules.bar_least_seconds }} s passées dedans à eux tous. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
 {% endmacro %}
 {% macro tips(contacts) %}

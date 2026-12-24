@@ -105,6 +105,12 @@ are one contact, and a hit that took nothing is none.
 - `players_uneven`: a few players, six at most, take clearly more than the others. The page names
   them; the file does not.
 - `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
+- `before` is what a player had taken in the ten seconds before a contact, on average and in percent
+  of a life: `ours` beside the `kills`, from everything, then the same for each of `abilities`, five at
+  most. The widest gap comes first, or the most taken where `kills` is `null`. Players are healed in
+  between, so the total can pass a hundred. The entry's own ability can be among them: it is what it
+  took a moment earlier. `kills` is also `null` where they took under twenty contacts at our moments,
+  and `before` where nobody was hit or the log gives no player's life.
 
 A figure of `null` had nothing to count over: none of our pulls reached the phase, which leaves the
 kills' figures `null` too, none of the kills did, nobody was hit there, or fewer than three kills are
@@ -115,6 +121,13 @@ often: set `deaths` beside `kills_deaths`. Nothing tests that gap against chance
 where few die, so ours is usually the higher: only a wide gap, on an ability that kills often, says that
 the point is about surviving the hit, by health, defensives and healing. Where the gap is small or the
 kills have no figure, the file does not say which it is, and neither does the note.
+
+`before` says what the players hit had just taken, hurt or not. The file does not say how many were
+already hurt when the hit landed; the page does, and that makes a hit deadlier. An ability that takes
+far more from us than from the kills just before is the place to look first, and may deserve the point
+more than the hit that kills. It came before the hit and is not shown to cause the death: nothing tests
+that gap against chance either, fewer defensives read as more damage, and the kills are stored without
+their healing, so never say that ours is lacking.
 
 A note cannot quote these figures: braces take a measure's key only. Say what they mean, « on en prend
 trop » or « on n'y survit pas ». `marked` does not say that the hit can be dodged: some are marked

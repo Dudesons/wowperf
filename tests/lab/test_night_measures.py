@@ -321,6 +321,14 @@ def test_the_file_holds_each_line_of_the_contacts_table_and_no_player(con: Conne
         "phase": "P1", "pulls": 4, "contacts": "80,0", "kills_contacts": "48,0",
         "deaths": "2,0", "kills_deaths": "0", "marked": True, "chance": 3,
         "players_uneven": True, "places_differ": False,
+        "before": {
+            "ours": "140,7", "kills": "117,5",
+            "abilities": [
+                {"ability": "Bolt 904", "ability_id": 904, "ours": "9,8", "kills": "moins de 0,1"},
+                {"ability": "Bolt 900", "ability_id": 900, "ours": "10,2", "kills": "7,7"},
+                {"ability": None, "ability_id": 905, "ours": "0", "kills": "1,4"},
+            ],
+        },
     }
     assert [each["places_differ"] for each in others] == [True, None, False]
     assert "Emberkin" not in text and "Stonewake" not in text

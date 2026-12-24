@@ -4,8 +4,10 @@
 from typing import Any
 
 from wowperf.lab.contacts import (
+    AbilityBefore,
     AbilityContacts,
     Bar,
+    Before,
     Cell,
     HitPlayer,
     Kind,
@@ -69,6 +71,27 @@ UNMET = tuple(pair.model_copy(update={"kills": NOTHING}) for pair in TOGETHER)
 """Read together beside kills that never had the phase."""
 
 
+JUST_BEFORE = Before(
+    ours=140.66,
+    kills=117.5,
+    abilities=(
+        AbilityBefore(ability_id=904, name="Bolt 904", ours=9.8, kills=0.04),
+        AbilityBefore(ability_id=900, name="Bolt 900", ours=10.2, kills=7.7),
+        AbilityBefore(ability_id=905, name=None, ours=0, kills=1.4),
+    ),
+)
+"""What came before a contact: another ability, the first of the sample's own, and one the log
+does not name that only the kills took."""
+
+OURS_BEFORE = Before(
+    ours=140.66, kills=None,
+    abilities=tuple(
+        each.model_copy(update={"kills": None}) for each in JUST_BEFORE.abilities[:2]
+    ),
+)
+"""The same where the kills took too few contacts, or where none is near us."""
+
+
 def without_kills(tolls: tuple[TollPair, ...]) -> tuple[TollPair, ...]:
     return tuple(pair.model_copy(update={"kills": None}) for pair in tolls)
 
@@ -83,7 +106,7 @@ def contacts(ability_id: int = 900, phase_id: int | None = 1, **changes: Any) ->
         ),
         "on_ticks": False, "pulls": 4, "ours": Rates(contacts=50, deaths=2),
         "kills": Rates(contacts=48, deaths=0), "chance": None, "touches": 1_255,
-        "tolls": TOGETHER, "bars": BARS, "most_hit": (),
+        "tolls": TOGETHER, "before": JUST_BEFORE, "bars": BARS, "most_hit": (),
         "compared": True, "places": None, **changes,
     }
     return AbilityContacts(**values)
@@ -95,20 +118,21 @@ def night(*abilities: AbilityContacts, kills: int = 50) -> NightContacts:
 
 def rich_contacts() -> NightContacts:
     """A marked ability with its players and its two kinds of contact, one with a map, one read
-    on its ticks that the kills' phase never had, and one whose phase two pulls reached."""
+    on its ticks that the kills' phase never had, and one whose phase two pulls reached, where
+    the log gave no player's life."""
     return night(
         contacts(900, chance=3, ours=Rates(contacts=80, deaths=2), most_hit=MOST_HIT,
                  tolls=APART),
         contacts(901, places=PLACES),
         contacts(902, phase_id=2, on_ticks=True, compared=False, bars=OWN_BARS,
-                 kills=Rates(contacts=None, deaths=None), tolls=UNMET),
-        contacts(903, phase_id=3, pulls=2, bars=()),
+                 kills=Rates(contacts=None, deaths=None), tolls=UNMET, before=OURS_BEFORE),
+        contacts(903, phase_id=3, pulls=2, bars=(), before=None),
     )
 
 
 def lone_contacts() -> NightContacts:
     """The same without a kill beside us, on a boss that names no phase: nothing is marked."""
-    alone: dict[str, Any] = {"kills": None, "compared": False}
+    alone: dict[str, Any] = {"kills": None, "compared": False, "before": OURS_BEFORE}
     return night(
         contacts(900, None, bars=OWN_BARS, most_hit=MOST_HIT, tolls=without_kills(APART), **alone),
         contacts(903, None, bars=(), pulls=2, tolls=without_kills(TOGETHER), **alone),

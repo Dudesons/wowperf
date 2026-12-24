@@ -3,7 +3,14 @@
 
 import re
 
-from tests.lab.contact_nights import MOST_HIT, contacts, lone_contacts, night, rich_contacts
+from tests.lab.contact_nights import (
+    JUST_BEFORE,
+    MOST_HIT,
+    contacts,
+    lone_contacts,
+    night,
+    rich_contacts,
+)
 from tests.lab.openings import FIRST, measures, night_html, reading
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import night_rows
@@ -13,12 +20,15 @@ from wowperf.lab.contacts import (
     BAR_LEAST_MS,
     BAR_MS,
     BAR_PULLS,
+    BEFORE_MS,
     EDGE_MS,
     FOLLOWED_MS,
     HURT_PERCENT,
     JUDGED_YARDS,
+    LEAST_BEFORE_PERCENT,
     LEAST_CONTACTS,
     MORE_PERCENT,
+    MOST_BEFORE,
     NightContacts,
     Rates,
 )
@@ -26,6 +36,7 @@ from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.measures import CHANCE_PERCENT, DEALS
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.opening_model import Opening, build_opening
+from wowperf.lab.spell_facts import SpellFacts
 
 SECOND = build_opening(
     measures(reading("pull.loss", "2:40", "3:00", label="Moment de la perte")),
@@ -82,8 +93,9 @@ def test_every_figure_of_the_section_carries_a_badge() -> None:
     html = section(page(rich_contacts()))
 
     headers = re.findall(r'<th[^>]*class="num"[^>]*>(.*?)</th>', html, re.S)
-    # The table, one kind of contact beside another then three alone, and the players.
-    assert len(headers) == 5 + 4 + 3 * 2 + 3
+    # The table, one kind of contact beside another then three alone, what came before three of
+    # them, and the players.
+    assert len(headers) == 5 + 4 + 3 * 2 + 3 * 2 + 3
     assert all('<span class="badge">' in header for header in headers)
     for title in re.findall(r"<h3>(.*?)</h3>", html, re.S):
         assert title == "Sur qui" or '<span class="badge">' in title
@@ -231,6 +243,88 @@ def test_read_together_there_is_one_column_a_side_and_no_share() -> None:
     assert "Morts pour 100 fois touchés 2,0 moins de 0,1" in shown
 
 
+def before(block: str) -> str:
+    """What a block says of what came just before, up to its next title."""
+    return said(block.split("<h3>Juste avant ")[1].split("</h3>")[1].split("<h3>")[0])
+
+
+def test_what_came_before_follows_why_and_stands_beside_the_kills() -> None:
+    found = blocks(page(rich_contacts()))
+    for block in found.values():
+        assert re.findall(r"<h3>([^<]*)", block)[1:3] == ["Juste avant ", "Quand "]
+
+    shown = before(found["Bolt 900, P1"])
+
+    assert shown.startswith(
+        "Ce qu'un joueur avait pris dans les 10 s avant d'être touché, en moyenne et en % de sa "
+        "vie ; il est soigné entre-temps, et le total peut dépasser 100 %. Les sorts listés sont "
+        "ceux dont l'écart avec les kills est le plus large, dans un sens ou dans l'autre, pas "
+        "ceux qui prennent le plus. C'est ce qui précède, pas forcément la cause."
+    )
+    assert shown.endswith(
+        "Tous les sorts, listés ou non 140,7 % 117,5 % Bolt 904 9,8 % moins de 0,1 % "
+        "Bolt 900 (ce sort, plus tôt) 10,2 % 7,7 % Capacité non nommée 0 % 1,4 %"
+    )
+    assert "Bolt 900 10,2 % 7,7 %" in before(found["Bolt 901, P1"])
+
+
+def test_kills_touched_too_few_times_leave_what_came_before_to_us() -> None:
+    shown = before(blocks(page(rich_contacts()))["Bolt 902, P2"])
+
+    assert (
+        "Les kills proches ont été touchés trop peu de fois pour servir de repère. Les sorts "
+        "listés sont ceux qui prennent le plus."
+    ) in shown
+    assert shown.endswith(
+        "Tous les sorts, listés ou non 140,7 % — Bolt 904 9,8 % — Bolt 900 10,2 % —"
+    )
+
+
+def test_without_a_kill_near_us_what_came_before_is_ours_alone() -> None:
+    shown = before(blocks(page(lone_contacts()))["Bolt 900, tout le pull"])
+
+    assert "kills" not in shown.lower()
+    assert "Les sorts listés sont ceux qui prennent le plus." in shown
+    assert shown.endswith(
+        "Tous les sorts, listés ou non 140,7 % Bolt 904 9,8 % "
+        "Bolt 900 (ce sort, plus tôt) 10,2 %"
+    )
+
+
+def test_with_no_life_in_the_log_nothing_came_before() -> None:
+    shown = before(blocks(page(rich_contacts()))["Bolt 903, P3"])
+
+    assert shown == "Le journal ne donne la vie d'aucun joueur touché : rien à lire ici."
+
+
+def test_nothing_much_before_a_contact_is_its_total_alone() -> None:
+    found = JUST_BEFORE.model_copy(update={"ours": 0.0, "kills": 0.4, "abilities": ()})
+
+    shown = before(blocks(page(night(contacts(before=found))))["Bolt 900, P1"])
+
+    assert "Les sorts listés" not in shown
+    assert shown.endswith("Tous les sorts, listés ou non 0 % 0,4 %")
+
+
+def test_an_ability_that_came_before_has_its_tooltip_if_it_has_a_name() -> None:
+    facts = (
+        SpellFacts(
+            ability_id=ability_id, icon="spell_x.jpg", casters=("Ula'tek",), over_time=False,
+            share=12.0, high_share=None,
+        )
+        for ability_id in (904, 905)
+    )
+    rows = rich_rows()
+    html = night_html(
+        rows.model_copy(update={"spells": (*rows.spells, *facts)}), FIRST,
+        contacts=build_contacts(rich_contacts()),
+    )
+
+    assert 'data-tip="tip-spell-904"' in blocks(html)["Bolt 901, P1"]
+    assert "Lancé par Ula&#39;tek" in tip_text(html, "tip-spell-904")
+    assert "tip-spell-905" not in html
+
+
 def test_why_we_die_is_said_to_be_no_verdict() -> None:
     shown = causes(blocks(page(lone_contacts()))["Bolt 900, tout le pull"])
 
@@ -278,8 +372,11 @@ def test_a_phone_says_of_each_figure_whose_it_is_and_of_which_kind() -> None:
         "Plusieurs à la fois, nous", "Plusieurs à la fois, kills proches",
     ):
         assert found["Bolt 900, P1"].count(f'data-l="{label}"') == 4
+    # Read together: three figures a side of why, then the total and three abilities before it.
+    why, earlier = found["Bolt 901, P1"].split("<h3>Juste avant ")
     for label in ("Nous", "Kills proches"):
-        assert found["Bolt 901, P1"].count(f'data-l="{label}"') == 3
+        assert why.count(f'data-l="{label}"') == 3
+        assert earlier.split("<h3>")[0].count(f'data-l="{label}"') == 1 + 3
 
 
 def test_the_kinds_are_explained_only_where_they_are_read_apart() -> None:
@@ -387,6 +484,25 @@ def test_an_ability_with_no_name_is_said_to_have_none() -> None:
 
     assert table_rows(html)[0].startswith("Capacité non nommée P1")
     assert list(blocks(html)) == ["Capacité non nommée, P1"]
+
+
+def test_the_method_states_how_what_came_before_is_read() -> None:
+    method = said(page(rich_contacts()).split('id="methode"')[1])
+    alone = said(page(lone_contacts()).split('id="methode"')[1])
+
+    for text in (method, alone):
+        assert f"dans les {BEFORE_MS // 1000} s avant d'être touché par le sort" in text
+        assert "Ce qu'un joueur s'inflige lui-même n'y est pas" in text
+    for beside in ("sans leurs soins", f"Sous {LEAST_CONTACTS} fois touchés côté kills, le"):
+        assert beside in method and beside not in alone
+    life = f"au moins {LEAST_BEFORE_PERCENT} % d'une vie"
+    assert (
+        f"Au plus {MOST_BEFORE} sorts, ceux dont l'écart est le plus large, s'ils prennent {life} "
+        "d'un côté ou de l'autre."
+    ) in method
+    assert (
+        f"Au plus {MOST_BEFORE} sorts, ceux qui prennent le plus, s'ils prennent {life}."
+    ) in alone
 
 
 def test_the_method_states_the_rules_the_section_is_built_by() -> None:
