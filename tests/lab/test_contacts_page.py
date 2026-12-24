@@ -4,7 +4,7 @@
 import re
 
 from tests.lab.contact_nights import MOST_HIT, contacts, lone_contacts, night, rich_contacts
-from tests.lab.openings import night_html
+from tests.lab.openings import FIRST, measures, night_html, reading
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
@@ -19,10 +19,23 @@ from wowperf.lab.contacts import (
 )
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.measures import CHANCE_PERCENT, DEALS
+from wowperf.lab.night_model import KeyFigures
+from wowperf.lab.opening_model import Opening, build_opening
+
+SECOND = build_opening(
+    measures(reading("pull.loss", "2:40", "3:00", label="Moment de la perte")),
+    earlier=(
+        KeyFigures(
+            pulls=1, kills=0, best_wipe=None, duration=None, first_death=None, lost_at=None
+        ),
+    ),
+    note=None, previous=None,
+)
+"""The opening of a night that has one before it."""
 
 
-def page(found: NightContacts) -> str:
-    return night_html(rich_rows(), contacts=build_contacts(found))
+def page(found: NightContacts, opening: Opening = FIRST) -> str:
+    return night_html(rich_rows(), opening, contacts=build_contacts(found))
 
 
 def section(html: str) -> str:
@@ -88,7 +101,7 @@ def test_a_mark_says_the_gap_and_how_often_chance_makes_it() -> None:
     assert section(html).count('class="hot"') == 1
     tip = said(tip_text(html, "tip-hot-death.1.900"))
     assert tip == (
-        "Bolt 900, P1 · dérivé Nous : 80,0 · kills proches : 48,0 "
+        "Bolt 900, P1 · dérivé Nous : 80,0 · kills proches : 48,0, pour 10 min "
         "Un écart aussi grand sort dans 3 % des tirages au hasard"
     )
     never = page(night(contacts(900, chance=0)))
@@ -103,8 +116,47 @@ def test_the_page_says_what_a_mark_asks_for() -> None:
     assert "Les 50 kills d'autres guildes" in text
     assert (
         "Un point : on est nettement plus touché qu'eux, et la première chose à travailler est "
-        "de l'être moins. Sans point, c'est de survivre au coup."
+        "de l'être moins. Sans point, rien de net ne dit qu'on l'est trop : regarder plutôt "
+        "combien de ces fois finissent en mort."
     ) in text
+
+
+def test_the_section_names_the_table_of_measures_as_the_page_titles_it() -> None:
+    """« Ce qui bouge » is a title only where a night comes before."""
+    empty = "Aucun sort n'a tué assez souvent, sur cette soirée"
+    for opening, title, other, over in (
+        (FIRST, "Les mesures de la soirée", "Ce qui bouge", empty + ", pour"),
+        (SECOND, "Ce qui bouge", "Les mesures de la soirée", empty + " et celle d'avant, pour"),
+    ):
+        text = said(page(rich_contacts(), opening))
+        assert f"les deux multipliés font ses morts dans « {title} »" in text
+        assert f"Les sorts sont ceux que « {title} » mesure" in text
+        assert f"Les morts par capacité de « {title} »" in text
+        assert other not in text
+        assert over in said(page(night(), opening))
+
+
+def test_the_headers_say_what_they_count_with_a_phase_and_without() -> None:
+    phased, whole = page(rich_contacts()), page(lone_contacts())
+
+    assert said(tip_text(phased, "tip-h-contact-pulls")) == (
+        "Les pulls de la soirée qui sont arrivés dans la phase avant d'être perdus ou gagnés."
+    )
+    assert said(tip_text(whole, "tip-h-contact-pulls")) == "Les pulls de la soirée."
+    assert "pour dix minutes passées dans la phase. Deux" in tip_text(phased, "tip-h-contacts")
+    assert "pour dix minutes de pull. Deux" in tip_text(whole, "tip-h-contacts")
+    # A narrow screen drops the headers: each figure then says its unit itself.
+    for label in ("Fois touchés pour 10 min", "Morts pour 100 fois touchés"):
+        assert f'data-l="{label}, nous"' in phased
+        assert f'data-l="{label}, kills proches"' in phased
+
+
+def test_a_phase_none_of_our_pulls_reached_has_a_line_of_dashes() -> None:
+    nothing = Rates(contacts=None, deaths=None)
+    html = page(night(contacts(900, 2, pulls=0, ours=nothing, bars=(), compared=False)))
+
+    assert table_rows(html) == ["Bolt 900 P2 0 — 48,0 — 0"]
+    assert blocks(html) == {}
 
 
 def test_without_a_kill_near_us_the_page_says_why_and_marks_nothing() -> None:
@@ -182,9 +234,12 @@ def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> No
     assert (theirs.count("<rect"), theirs.count("<circle")) == (1, 0)
     assert 'viewBox="0 0 3 3"' in ours and 'viewBox="0 0 3 3"' in theirs
     text = said(drawn)
-    assert "On n'est pas touché aux mêmes endroits" in text and "Un cercle marque" in text
+    assert "On n'est pas touché aux mêmes endroits" in text and (
+        "Un cercle marque, chez nous, où un joueur a pris ce sort pour la dernière fois avant "
+        "d'en mourir, quand le journal le donne."
+    ) in text
     # Only the side that has some says how many it could not place.
-    assert "prend 75,0 % · 4 sans position" in text and "prend 100,0 %" in text
+    assert "prend 75,0 % · 4 fois sans position" in text and "prend 100,0 %" in text
     assert text.count("sans position") == 1
     assert "Pas d'écart net avec les endroits" in said(found["Bolt 900, P1"])
     # Nothing could be compared: the block says nothing of places.
@@ -192,7 +247,12 @@ def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> No
 
 
 def test_the_ticks_are_explained_where_an_ability_is_read_on_them() -> None:
-    assert 'data-tip="tip-h-ticks"' in page(rich_contacts())
+    html = page(rich_contacts())
+    assert 'data-tip="tip-h-ticks"' in html
+    assert said(tip_text(html, "tip-h-ticks")) == (
+        "Moins de la moitié de ses morts suivent un coup direct : ses tics comptent donc comme "
+        "ses coups, avec la même règle des 0,5 s."
+    )
     assert "tip-h-ticks" not in page(lone_contacts())
 
 
@@ -215,5 +275,6 @@ def test_the_method_states_the_rules_the_section_is_built_by() -> None:
     assert f"que dans {CHANCE_PERCENT} % des tirages au plus" in method
     assert f"au moins {MORE_PERCENT} % plus souvent qu'eux" in method
     assert f"par cases de {JUDGED_YARDS} yards" in method
-    assert f"dépasse d'au moins {APART_PERCENT} %" in method
+    assert f"dépasse d'au moins {APART_PERCENT} points ce que le hasard donne" in method
     assert f"redistribuer {DEALS} fois" in method
+    assert "Les barres ne sont pas corrigées ainsi" in method

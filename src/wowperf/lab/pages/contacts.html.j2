@@ -1,5 +1,6 @@
 {#- The contacts' section of a night page, its part of the method and its tooltips, in French. -#}
 {% import "kit.html.j2" as kit %}
+{% import "opening.html.j2" as start %}
 {% macro ability(row) %}{{ row.ability or "Capacité non nommée" }}{% endmacro %}
 {% macro phase(row) %}{{ row.phase or "tout le pull" }}{% endmacro %}
 {% macro side(name, tone) %}<span class="nl nt-{{ tone }}"><i class="sw"></i>{{ name }}</span>{% endmacro %}
@@ -13,7 +14,7 @@
 <tr>{% for _ in range(2) %}<th class="num">{{ ours() }} {{ kit.badge("derived") }}</th>{% if contacts.kills %}<th class="num">{{ kills() }} {{ kit.badge("derived") }}</th>{% endif %}{% endfor %}</tr></thead>
 <tbody>
 {% for row in contacts.rows %}
-<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
+<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois touchés, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100 fois touchés, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -50,21 +51,21 @@
 <h3>Où {{ kit.badge("derived") }}</h3>
 {% if block.maps %}
 {% set maps = block.maps %}
-<p class="note">On n'est pas touché aux mêmes endroits que les kills proches. Même cadre et même échelle des deux côtés, dans les axes du journal ; plus une case est vive, plus elle prend une grande part des fois où son côté est touché.{% if maps.deaths %} Un cercle marque, chez nous, la dernière fois où chaque mort a été touchée.{% endif %} La salle n'est pas dessinée : la base n'en connaît aucune.</p>
+<p class="note">On n'est pas touché aux mêmes endroits que les kills proches. Même cadre et même échelle des deux côtés, dans les axes du journal ; plus une case est vive, plus elle prend une grande part des fois où son côté est touché.{% if maps.deaths %} Un cercle marque, chez nous, où un joueur a pris ce sort pour la dernière fois avant d'en mourir, quand le journal le donne.{% endif %} La salle n'est pas dessinée : la base n'en connaît aucune.</p>
 <div class="cm">
-<figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ ours() }}</figcaption>{{ map(maps, maps.ours, "latest", maps.deaths, "Où nous sommes touchés") }}<p class="note">La case la plus touchée en prend {{ maps.ours_most }} %{% if maps.unplaced %} · {{ maps.unplaced }} sans position{% endif %}</p></figure>
-<figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ kills() }}</figcaption>{{ map(maps, maps.kills, "kills", (), "Où les kills proches sont touchés") }}<p class="note">La case la plus touchée en prend {{ maps.kills_most }} %{% if maps.kills_unplaced %} · {{ maps.kills_unplaced }} sans position{% endif %}</p></figure>
+<figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ ours() }}</figcaption>{{ map(maps, maps.ours, "latest", maps.deaths, "Où nous sommes touchés") }}<p class="note">La case la plus touchée en prend {{ maps.ours_most }} %{% if maps.unplaced %} · {{ maps.unplaced }} fois sans position{% endif %}</p></figure>
+<figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ kills() }}</figcaption>{{ map(maps, maps.kills, "kills", (), "Où les kills proches sont touchés") }}<p class="note">La case la plus touchée en prend {{ maps.kills_most }} %{% if maps.kills_unplaced %} · {{ maps.kills_unplaced }} fois sans position{% endif %}</p></figure>
 </div>
 {% else %}
 <p class="note">Pas d'écart net avec les endroits où les kills proches sont touchés.</p>
 {% endif %}
 {% endmacro %}
-{% macro section(contacts, spells) %}
+{% macro section(contacts, spells, opening) %}
 <section class="band" id="contacts">
 <div class="wrap">
 <h2>Trop touchés, ou pas assez solides ?</h2>
 {% if contacts.rows %}
-<p class="note">Pour chaque sort qui tue, combien de fois il touche un joueur, et combien de ces fois finissent en mort : les deux multipliés font les morts de « Ce qui bouge ».{% if contacts.kills %} Les {{ contacts.kills }} kills d'autres guildes les plus proches de notre niveau sont lus aux moments où nos pulls étaient encore là. <b>Un point : on est nettement plus touché qu'eux, et la première chose à travailler est de l'être moins. Sans point, c'est de survivre au coup.</b>{% endif %}</p>
+<p class="note">Pour chaque sort qui tue, combien de fois il touche un joueur, et combien de ces fois finissent en mort : les deux multipliés font ses morts dans « {{ start.measures_title(opening) }} ».{% if contacts.kills %} Les {{ contacts.kills }} kills d'autres guildes les plus proches de notre niveau sont lus aux moments où nos pulls étaient encore là. <b>Un point : on est nettement plus touché qu'eux, et la première chose à travailler est de l'être moins. Sans point, rien de net ne dit qu'on l'est trop : regarder plutôt combien de ces fois finissent en mort.</b>{% endif %}</p>
 {% if not contacts.kills %}
 <p class="note"><b>Trop peu de kills d'autres guildes sont assez proches de cette soirée pour servir de repère</b> : rien n'est marqué, et aucune carte n'est dessinée. <code>wowperf lab references</code> en tire du classement de Warcraft Logs.</p>
 {% endif %}
@@ -79,30 +80,31 @@
 </details>
 {% endfor %}
 {% else %}
-<p class="note">Aucun sort n'a tué assez souvent, sur cette soirée et celle d'avant, pour être lu ici.</p>
+<p class="note">Aucun sort n'a tué assez souvent, sur cette soirée{% if opening.nights|length > 1 %} et celle d'avant{% endif %}, pour être lu ici.</p>
 {% endif %}
 </div>
 </section>
 {% endmacro %}
-{% macro method(contacts) %}
-<li><b>Fois touchés.</b> Un coup direct du sort sur un joueur, jusqu'à la perte du pull ; un coup qui suit le précédent de {{ contact_rules.gap_seconds }} s au plus, sur le même joueur, est la même fois. Un sort est compté tic par tic quand moins de la moitié de ses morts suivent, dans les {{ contact_rules.followed_seconds }} s, un coup direct sur ce joueur. Une mort compte pour le sort que le journal nomme comme coup fatal. Les sorts sont ceux que « Ce qui bouge » mesure.</li>
+{% macro method(contacts, opening) %}
+<li><b>Fois touchés.</b> Un coup direct du sort sur un joueur, jusqu'à la perte du pull ; un coup qui suit le précédent de {{ contact_rules.gap_seconds }} s au plus, sur le même joueur, est la même fois. Un sort est compté tic par tic quand moins de la moitié de ses morts suivent, dans les {{ contact_rules.followed_seconds }} s, un coup direct sur ce joueur. Une mort compte pour le sort que le journal nomme comme coup fatal. Les sorts sont ceux que « {{ start.measures_title(opening) }} » mesure.</li>
 {% if contacts.kills %}
-<li><b>Les kills à nos moments.</b> Nos pulls s'arrêtent plus tôt qu'un kill. Dans une phase, ce qu'on lit d'un kill, une fois touché, une mort ou une seconde vécue, compte pour la part de nos pulls de cette soirée qui y étaient encore à ce moment-là. Les morts par capacité de « Ce qui bouge » sont lues de la même façon sur les kills.</li>
+<li><b>Les kills à nos moments.</b> Nos pulls s'arrêtent plus tôt qu'un kill. Dans une phase, ce qu'on lit d'un kill, une fois touché, une mort ou une seconde vécue, compte pour la part de nos pulls de cette soirée qui y étaient encore à ce moment-là. Les barres ne sont pas corrigées ainsi : elles comparent déjà les deux côtés au même moment. Les morts par capacité de « {{ start.measures_title(opening) }} » sont lues de la même façon que le tableau sur les kills.</li>
 <li><b>Le point.</b> Il faut deux choses : que les pulls redistribués au hasard entre nous et les kills, {{ contact_rules.deals }} fois, ne fassent un écart aussi grand que dans {{ contact_rules.chance_percent }} % des tirages au plus ; et qu'on soit touché au moins {{ contact_rules.more_percent }} % plus souvent qu'eux. Il dit qu'on prend plus, pas quoi faire ni que le coup s'esquive. Les morts pour 100 fois touchés n'ont pas de point : un kill est par définition un pull où peu de monde meurt.</li>
-<li><b>Où.</b> Les cartes sont dessinées quand la part des fois touchés qui tombe ailleurs que sur les kills, par cases de {{ contact_rules.judged_yards }} yards, passe le même tirage et dépasse d'au moins {{ contact_rules.apart_percent }} % ce que le hasard donne en moyenne. Elles ont des cases de {{ contact_rules.drawn_yards }} yards ; une case qui prend moins de {{ contact_rules.drawn_percent }} % reste vide.</li>
+<li><b>Où.</b> Les cartes sont dessinées quand la part des fois touchés qui tombe ailleurs que sur les kills, par cases de {{ contact_rules.judged_yards }} yards, passe le même tirage et dépasse d'au moins {{ contact_rules.apart_percent }} points ce que le hasard donne en moyenne. Elles ont des cases de {{ contact_rules.drawn_yards }} yards ; une case qui prend moins de {{ contact_rules.drawn_percent }} % reste vide.</li>
 {% endif %}
 <li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
 {% endmacro %}
 {% macro tips(contacts) %}
 {% if contacts.rows %}
-{% call kit.tip("tip-h-contact-pulls") %}Les pulls de la soirée qui sont arrivés dans la phase avant d'être perdus.{% endcall %}
-{% call kit.tip("tip-h-contacts") %}Combien de fois le sort touche un joueur du raid, pour dix minutes passées dans la phase. Deux coups à {{ contact_rules.gap_seconds }} s ou moins sur le même joueur comptent une fois.{% endcall %}
+{% set phased = contacts.rows | selectattr("phase") | list %}
+{% call kit.tip("tip-h-contact-pulls") %}Les pulls de la soirée{% if phased %} qui sont arrivés dans la phase avant d'être perdus ou gagnés{% endif %}.{% endcall %}
+{% call kit.tip("tip-h-contacts") %}Combien de fois le sort touche un joueur du raid, pour dix minutes {% if phased %}passées dans la phase{% else %}de pull{% endif %}. Deux coups à {{ contact_rules.gap_seconds }} s ou moins sur le même joueur comptent une fois.{% endcall %}
 {% call kit.tip("tip-h-contact-deaths") %}Sur cent fois où le sort touche un joueur, combien finissent en mort par ce sort.{% endcall %}
 {% if contacts.rows | selectattr("on_ticks") | list %}
-{% call kit.tip("tip-h-ticks") %}Ce sort tue par des dégâts sur la durée, sans coup direct avant : chaque tic compte pour une fois.{% endcall %}
+{% call kit.tip("tip-h-ticks") %}Moins de la moitié de ses morts suivent un coup direct : ses tics comptent donc comme ses coups, avec la même règle des {{ contact_rules.gap_seconds }} s.{% endcall %}
 {% endif %}
 {% for row in contacts.rows if row.marked %}
-{% call kit.tip("tip-hot-" ~ row.measure) %}<b>{{ ability(row) }}, {{ phase(row) }}</b> · {{ kit.badge_word("derived") }}<br>Nous : {{ row.contacts }} · kills proches : {{ row.kills_contacts }}<br>{% if row.chance %}Un écart aussi grand sort dans {{ row.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endcall %}
+{% call kit.tip("tip-hot-" ~ row.measure) %}<b>{{ ability(row) }}, {{ phase(row) }}</b> · {{ kit.badge_word("derived") }}<br>Nous : {{ row.contacts }} · kills proches : {{ row.kills_contacts }}, pour 10 min<br>{% if row.chance %}Un écart aussi grand sort dans {{ row.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endcall %}
 {% endfor %}
 {% for block in contacts.blocks %}
 {% for bar in block.bars %}

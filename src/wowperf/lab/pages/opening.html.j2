@@ -17,6 +17,7 @@
 {{ kit.spread_figure(figures.first_death, "première mort", "measured", "aucune mort", past("first_death")) }}
 {{ kit.spread_figure(figures.lost_at, "moment de la perte", "derived", "aucun pull perdu", past("lost_at")) }}
 {% endmacro %}
+{% macro measures_title(opening) %}{% if opening.nights|length > 1 %}Ce qui bouge{% else %}Les mesures de la soirée{% endif %}{% endmacro %}
 {% macro body(opening) %}
 {% set own = opening.nights[-1] %}
 {% set before = opening.nights[-2] if opening.nights|length > 1 else none %}
@@ -58,11 +59,10 @@
 </table>
 </div>
 {% endif %}
+<h2>{{ measures_title(opening) }}</h2>
 {% if before %}
-<h2>Ce qui bouge</h2>
 <p class="note">Chaque mesure, jusqu'à la perte de chaque pull, sur cette soirée et {{ "les deux" if opening.nights|length > 2 else "celle" }} d'avant. Le verdict la compare à celle du {{ before.label }}. « Pas net » veut dire que la chance suffit à faire cet écart, pas que rien n'a changé.</p>
 {% else %}
-<h2>Les mesures de la soirée</h2>
 <p class="note">Première soirée du lab sur ce boss à cette difficulté : il n'y a rien à quoi la comparer, donc aucun verdict.</p>
 {% endif %}
 <div class="card scroll" id="mesures">
