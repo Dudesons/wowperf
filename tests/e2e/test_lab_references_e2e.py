@@ -1,5 +1,5 @@
 # ABOUTME: End-to-end: one kill of another guild drawn against a Mythic wipe, live. Marked e2e.
-# ABOUTME: The board read stops, the kill loads as another guild's, the choice and page hold it.
+# ABOUTME: The board read stops, the kill loads as another guild's, the page holds it, it is purged.
 
 import time
 from datetime import UTC, datetime
@@ -13,6 +13,7 @@ from wowperf.lab.board import MAX_PAGE, read_draws, read_earlier
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
+from wowperf.lab.purge import purge, read_holdings
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
@@ -141,3 +142,18 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
         (kill.report_code, kill.fight_id)
     ]
     assert (again.fetched, again.already, again.refused) == (0, 1, ())
+    # A purge finds that kill and both draws, and leaves our wipe alone, on disk and loaded.
+    [held] = read_holdings(store, database).bosses
+    assert (held.encounter_id, held.kills, held.draws) == (point.encounter_id, 1, 2)
+
+    purge(store, database, point.encounter_id)
+
+    assert read_holdings(store, database) == ((), 0, 0)
+    assert store.fight_ids("ours", REPORT) == (WIPE,)
+    con = connect(database)
+    try:
+        left = con.execute("SELECT side, report_code, fight_id FROM fights").fetchall()
+        names = con.execute("SELECT DISTINCT report_code FROM abilities").fetchall()
+    finally:
+        con.close()
+    assert (left, names) == ([("ours", REPORT, WIPE)], [(REPORT,)])

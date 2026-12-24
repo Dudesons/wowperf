@@ -57,7 +57,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_load_night_and_boss() -> None:
+def test_the_lab_offers_provision_load_night_boss_and_purge() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -69,6 +69,7 @@ def test_the_lab_offers_provision_load_night_and_boss() -> None:
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*purge\s{2,}", offered, re.MULTILINE), offered
 
 
 def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) -> None:
@@ -964,6 +965,127 @@ def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
     assert "3 pulls loaded into" in result.stdout
     assert "report 3 of 3 read" in result.stderr
     assert "refkillA" not in result.stdout + result.stderr
+
+
+def two_bosses_of_theirs(tmp_path: Path) -> None:
+    """Our kill, and two kills of other guilds, one of each boss, all loaded."""
+    loaded_lab(tmp_path)
+    store = RawStore(tmp_path / "raw")
+    for code, fight_id in (("refkillA", 22), ("refkillB", 30)):
+        provision_report(
+            LabApi().client(), store, code, fight_ids=(fight_id,), side="others",
+            sleep=lambda _: None,
+        )
+        load_into(tmp_path / "lab.duckdb", store, "others", code)
+
+
+def raw_files(tmp_path: Path) -> list[str]:
+    return sorted(
+        path.relative_to(tmp_path / "raw").as_posix() for path in (tmp_path / "raw").rglob("*")
+    )
+
+
+def test_purge_says_what_would_go_and_removes_nothing_without_yes(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    before = raw_files(tmp_path)
+    lab_api.calls.clear()
+
+    result = runner.invoke(app, ["lab", "purge", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert lab_api.calls == []
+    lines = result.stdout.splitlines()
+    assert re.fullmatch(
+        r"boss 3421 \(The Twin Fangs\): 1 kill and 0 board draws, \d+\.\d MB", lines[0]
+    )
+    assert re.fullmatch(r"boss 3492 \(Ula'tek\): 1 kill and 0 board draws, \d+\.\d MB", lines[1])
+    assert re.fullmatch(r"In all, \d+\.\d MB of raw files", lines[2])
+    assert lines[3].startswith("Nothing was removed. Add --yes to remove this for good:")
+    assert raw_files(tmp_path) == before
+    assert len(fights_in(tmp_path / "lab.duckdb")) == 3
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def test_purge_with_yes_removes_one_boss_then_everything_then_finds_nothing(
+    tmp_path: Path,
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    purge = ["lab", "purge", "--yes", "--data-dir", str(tmp_path)]
+
+    one = runner.invoke(app, [*purge, "--boss", "3492"])
+
+    assert one.exit_code == 0, one.stderr
+    assert "boss 3492 (Ula'tek): 1 kill and 0 board draws" in one.stdout
+    assert "3421" not in one.stdout
+    assert re.search(r"Removed, -?\d+\.\d MB given back", one.stdout)
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,), (22,)]
+
+    rest = runner.invoke(app, purge)
+
+    assert rest.exit_code == 0, rest.stderr
+    assert "boss 3421 (The Twin Fangs): 1 kill" in rest.stdout
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+    assert not list((tmp_path / "raw" / "others").iterdir())
+
+    again = runner.invoke(app, purge)
+
+    assert again.exit_code == 0, again.stderr
+    assert again.stdout.strip() == "The lab holds nothing of other guilds."
+    assert "refkill" not in one.stdout + rest.stdout
+
+
+def test_purge_refuses_a_boss_no_kill_of_theirs_is_held_for(tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    before = raw_files(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "purge", "--boss", "9999", "--yes", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "holds nothing of other guilds at boss 9999" in result.stderr
+    assert "3421 (The Twin Fangs), 3492 (Ula'tek)" in result.stderr
+    assert raw_files(tmp_path) == before
+
+
+def test_purge_by_boss_says_that_a_kill_of_no_known_boss_stays(tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    (tmp_path / "raw" / "others" / "refkillB" / "Fights.json").unlink()
+    (tmp_path / "lab.duckdb").unlink()
+
+    refused = runner.invoke(app, ["lab", "purge", "--boss", "3492", "--data-dir", str(tmp_path)])
+    named = runner.invoke(app, ["lab", "purge", "--boss", "3421", "--data-dir", str(tmp_path)])
+    whole = runner.invoke(app, ["lab", "purge", "--data-dir", str(tmp_path)])
+
+    unplaced = "1 kill whose files do not say of which boss"
+    assert f"it holds: 3421 (The Twin Fangs), {unplaced}" in refused.stderr
+    assert f"{unplaced} stays: only a purge without --boss removes it" in named.stdout
+    assert f"{unplaced}" in whole.stdout and "stays" not in whole.stdout
+
+
+def test_purge_finishes_one_that_was_killed_while_it_removed_files(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    left = tmp_path / "raw" / "others" / ".removed" / "0"
+    left.mkdir(parents=True)
+    (left / "Fights.json").write_bytes(bytes(200_000))
+    asked = ["lab", "purge", "--data-dir", str(tmp_path)]
+
+    whole = runner.invoke(app, asked)
+    finished = runner.invoke(app, [*asked, "--yes", "--boss", "3492"])
+
+    assert "In all, 0.2 MB of raw files" in whole.stdout
+    assert "holds nothing of other guilds at boss 3492" in finished.stderr
+    assert not left.parent.exists()
+
+
+def test_purge_over_no_lab_at_all_makes_nothing(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lab", "purge", "--yes", "--data-dir", str(tmp_path / "none")])
+
+    assert result.exit_code == 0, result.stderr
+    assert "The lab holds nothing of other guilds." in result.stdout
+    assert not (tmp_path / "none").exists()
 
 
 def test_load_all_leaves_out_what_it_cannot_read_and_loads_the_rest(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@
 
 import gzip
 import json
+import shutil
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
@@ -21,6 +22,9 @@ SIDES: tuple[Side, ...] = ("ours", "others")
 
 BOARDS: Literal["boards"] = "boards"
 """The directory, under `others/`, of every draw of a kill board. No report code is a word."""
+
+REMOVED = ".removed"
+"""The directory, under `others/`, of what is being removed from it. No report code holds a dot."""
 
 Kept = Side | Literal["boards"]
 """What a file was kept for: a report of ours, another guild's, or a draw of a kill board."""
@@ -134,7 +138,8 @@ class RawStore:
     def root(self) -> Path:
         return self._root
 
-    def _directory(self, side: Side, report_code: str, fight_id: int | None) -> Path:
+    def directory(self, side: Side, report_code: str, fight_id: int | None = None) -> Path:
+        """Where one report is kept, or one of its pulls."""
         # A code read from a kill board is the API's to choose: refused unless it is one
         # path segment of a report code's own alphabet, so no path leaves `<root>/<side>/`.
         if not REPORT_CODE.fullmatch(report_code):
@@ -146,7 +151,7 @@ class RawStore:
 
     def stream_path(self, side: Side, operation: str, variables: Mapping[str, Any]) -> Path:
         fight_id = variables.get("fightId")
-        directory = self._directory(
+        directory = self.directory(
             side, str(variables["code"]), None if fight_id is None else int(fight_id)
         )
         return directory / file_name(operation)
@@ -247,7 +252,7 @@ class RawStore:
         self, side: Side, report_code: str, fight_id: int | None, operation: str
     ) -> list[RawEntry] | None:
         """Every stored response of one stream, in arrival order, or None with no file."""
-        path = self._directory(side, report_code, fight_id) / file_name(operation)
+        path = self.directory(side, report_code, fight_id) / file_name(operation)
         document = self._read(side, path)
         if document is None:
             return None
@@ -267,6 +272,42 @@ class RawStore:
         of a boss sort in the order they were made."""
         stamp = drawn_at.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         return self._root / "others" / BOARDS / f"{encounter_id}-{difficulty}" / stamp
+
+    def draw_directories(self) -> tuple[tuple[int, Path], ...]:
+        """Each directory `draw_directory` files a boss's draws in, with the boss's id."""
+        found = []
+        for directory in sorted((self._root / "others" / BOARDS).glob("*-*")):
+            boss, _, _ = directory.name.partition("-")
+            if directory.is_dir() and boss.isdigit():
+                found.append((int(boss), directory))
+        return tuple(found)
+
+    def everything_of_theirs(self) -> tuple[Path, ...]:
+        """All that is kept of other guilds, whatever its name: their reports, the board draws,
+        and anything put there by hand."""
+        others = self._root / "others"
+        if not others.is_dir():
+            return ()
+        return tuple(sorted(path for path in others.iterdir() if path.name != REMOVED))
+
+    def remove_of_theirs(self, paths: Sequence[Path]) -> None:
+        """Remove these files and directories of `others/`, each of them whole or not at all.
+
+        Each is moved aside before anything in it is deleted: one that cannot be moved, since
+        another program has a file of it open, stays complete, so a second call still reads
+        what it is. Whatever a call that was killed had moved aside goes first.
+        """
+        aside = self._root / "others" / REMOVED
+        if aside.exists():
+            shutil.rmtree(aside)
+        if not paths:
+            return
+        aside.mkdir()
+        try:
+            for number, path in enumerate(paths):
+                path.rename(aside / str(number))
+        finally:
+            shutil.rmtree(aside)
 
     def save_draw(
         self,
@@ -351,7 +392,7 @@ class RawStore:
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""
-        report = self._directory(side, report_code, None)
+        report = self.directory(side, report_code, None)
         if not report.is_dir():
             return ()
         pulls = (path for path in report.iterdir() if path.is_dir() and path.name.isdigit())

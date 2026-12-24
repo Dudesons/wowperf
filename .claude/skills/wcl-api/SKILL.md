@@ -2026,8 +2026,8 @@ cached only as long as it stays useful locally.
 
 **Scoped 2026-12-19.** The consequence above binds the core commands. `wowperf lab` keeps our own
 raid nights and a sample of other guilds' kills in a local store that never leaves the machine,
-by the repository owner's decision of 2026-12-19, with a purge planned
-(`docs/plans/2026-12-19-raid-lab-design.md` §3 item 7). §2c binds both: one API client, never
+by the repository owner's decision of 2026-12-19. `wowperf lab purge` removes what is other guilds'
+(`docs/plans/2026-12-19-raid-lab-design.md` §7.6). §2c binds both: one API client, never
 several credentials.
 
 ## Corrections to widespread errors
