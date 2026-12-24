@@ -8,6 +8,7 @@ from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import a_night, night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, tip_text, visible_text
 from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.measures import Better, NightMeasures, Unread, Verdict
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.notes import Note, NoteStatus, WorkPoint
@@ -379,3 +380,28 @@ def test_the_method_speaks_of_the_near_kills_only_where_there_are_some() -> None
 
 def test_a_night_s_long_label_may_wrap_in_the_header() -> None:
     assert ".ago .nl{white-space:normal}" in drawn()
+
+
+def test_a_measure_of_one_ability_s_deaths_opens_with_what_that_ability_does() -> None:
+    words = Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."})
+    opening = build_opening(NIGHT, EARLIER, None, None, words)
+    html = night_html(a_night(), opening)
+    [bolt, lash] = [
+        " ".join(visible_text(tip_text(html, f"tip-m-death-1-{ability}")).split())
+        for ability in (900, 901)
+    ]
+
+    assert "mieux quand ça baisse Un trait de venin." in bolt
+    assert "venin" not in lash
+
+
+def test_only_a_measure_of_an_ability_s_deaths_has_its_sentence() -> None:
+    night = measures(*(
+        reading(key, "1")
+        for key in ("death.first", "death.own_ready", "phase.900.time", "death.900", "death.2.900")
+    ))
+    words = Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."})
+
+    assert build_opening(night, (), None, None, words).sentences == {
+        "death.900": "Un trait de venin.", "death.2.900": "Un trait de venin.",
+    }

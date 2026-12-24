@@ -123,6 +123,33 @@ def test_each_roster_death_is_stored_with_its_kind_and_what_it_was_judged_from(
     assert rows == [(22, 11, 5_000, 1, True, False, "attrition", 1_000_000, 500, 500, 900)]
 
 
+@pytest.mark.parametrize(
+    ("hit_at_ms", "expected"), [(2_000, ("burst", 3_000)), (1_999, ("attrition", 3_001))]
+)
+def test_the_time_a_death_took_agrees_with_its_stored_kind_at_the_window_s_edge(
+    tmp_path: Path, hit_at_ms: int, expected: tuple[str, int]
+) -> None:
+    """The load judges a burst over its own window and the view times the same damage after
+    it: a burst timed past that window, or an attrition within it, would be two rules."""
+
+    def most_of_a_life(document: dict[str, Any]) -> None:
+        rows = events_of(document)
+        rows.insert(0, {**rows[0], "timestamp": hit_at_ms, "amount": 700_000, "absorbed": 0})
+
+    store = provisioned(tmp_path / "raw")
+    # The judgement reads one copy of the stream, and the table is filled from the other.
+    for stream in ("DamageTaken", "DamageTakenPositions"):
+        rewrite(tmp_path / "raw" / "ours" / CODE / "22" / f"{stream}.json", most_of_a_life)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        rows = con.execute("SELECT kind, took_ms FROM death_detail").fetchall()
+    finally:
+        con.close()
+
+    assert rows == [expected]
+
+
 def test_a_killing_blow_of_most_of_a_life_is_stored_as_a_one_shot(tmp_path: Path) -> None:
     def hit_harder(document: dict[str, Any]) -> None:
         events_of(document)[0]["amount"] = 900_000

@@ -20,6 +20,7 @@ from tests.lab.rows import (
     put,
     reach,
     reference,
+    taken,
     window,
 )
 from wowperf.lab.adds import AddState
@@ -123,6 +124,7 @@ def their_kills(con: Connection, codes: tuple[str, ...] = KILL_CODES) -> None:
             window(1, 1, 2, 100_000, length, report_code=code),
         )
         put(con, "death_kinds", death(1, 11, 1, 50_000, report_code=code))
+        put(con, "damage_taken", taken(1, 0, 49_500, 11, 800_000, report_code=code))
         put(
             con, "actors",
             actor(1, 701, "Blightscale Rawling", report_code=code),
@@ -216,6 +218,7 @@ def test_the_chosen_kills_are_read_with_their_rows_and_no_player_s_name(con: Con
     ]
     assert sorted(d.report_code for d in level.deaths) == chosen
     assert {(d.name, d.server) for d in level.deaths} == {(None, None)}
+    assert {(d.kind, d.took_ms) for d in level.deaths} == {("burst", 500)}
     assert sorted((a.report_code, a.state_at_loss) for a in level.adds) == [
         (code, AddState.KILLED) for code in chosen
     ]

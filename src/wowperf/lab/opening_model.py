@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
 from wowperf.lab.figures import Spread
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.measures import (
     BEST,
     CHANCE_PERCENT,
@@ -25,6 +26,9 @@ VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
 
 PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
 """The key of the time held in a phase, as `lab/base_measures.py` writes it."""
+
+KILLING_ABILITY = re.compile(r"death\.(?:\d+\.)?(\d+)")
+"""The key of one ability's deaths, in a phase or none, as `lab/base_measures.py` writes it."""
 
 
 class Earlier(Frozen):
@@ -73,8 +77,9 @@ class Opening(Frozen):
     `nights` ends on the page's own. `earlier` is the nights before it, the nearest first.
     Without a note, `status` and `headline` are None and the page opens on the boss's name.
     `unread` counts the pulls of `nights` that a mechanic's measures leave out.
-    `tips` is every measure drawn, each with one tooltip however often it is named. The four
-    last fields are the rules' own figures, for the method to state."""
+    `tips` is every measure drawn, each with one tooltip however often it is named, and
+    `sentences` says what the ability does whose deaths a measure counts, by the measure's
+    key. The four last fields are the rules' own figures, for the method to state."""
 
     nights: tuple[Night, ...]
     kills: int
@@ -87,6 +92,7 @@ class Opening(Frozen):
     followed: tuple[Followed, ...]
     groups: tuple[Group, ...]
     tips: tuple[Reading, ...]
+    sentences: dict[str, str]
     unread: tuple[Unread, ...]
     deals: str = f"{DEALS:,}".replace(",", "\u00a0")
     chance_percent: int = CHANCE_PERCENT
@@ -101,6 +107,17 @@ def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
         return False
     found = PHASE_TIME.fullmatch(measure)
     return found is not None and f"phase.{found[1]}.reached" in readings
+
+
+def _sentences(readings: Sequence[Reading], glossary: Glossary) -> dict[str, str]:
+    """What the ability does whose deaths a measure counts, where the glossary says it."""
+    found = {}
+    for reading in readings:
+        killing = KILLING_ABILITY.fullmatch(reading.key)
+        sentence = None if killing is None else glossary.spell(int(killing[1]))
+        if sentence is not None:
+            found[reading.key] = sentence
+    return found
 
 
 def _middle(figure: Spread | None) -> str:
@@ -124,10 +141,12 @@ def build_opening(
     earlier: Sequence[KeyFigures],
     note: Note | None,
     previous: Note | None,
+    glossary: Glossary = NO_GLOSSARY,
 ) -> Opening:
     """The opening of a night's page. `earlier` holds the header's figures of each night of
     `measures` before the last, in their order. `note` is tonight's, its figures checked
-    against `measures`, and `previous` the validated note of the night before."""
+    against `measures`, and `previous` the validated note of the night before. `glossary` is
+    what the boss's file says of its spells."""
     readings = {reading.key: reading for reading in measures.readings}
     judged = [reading for reading in measures.readings if reading.key != BEST]
     summary = () if note is None else pieces(note.summary, readings)
@@ -151,6 +170,7 @@ def build_opening(
     named = {piece.key for text in (summary, *(point.why for point in work)) for piece in text}
     named |= {point.reading.key for point in work if point.reading is not None}
     named |= {point.reading.key for point in followed if point.reading is not None}
+    tips = tuple(r for r in measures.readings if r.key != BEST or r.key in named)
     return Opening(
         nights=measures.nights,
         kills=measures.kills,
@@ -169,6 +189,7 @@ def build_opening(
             for verdict in VERDICTS
             if (found := tuple(r for r in judged if r.verdict is verdict))
         ),
-        tips=tuple(r for r in measures.readings if r.key != BEST or r.key in named),
+        tips=tips,
+        sentences=_sentences(tips, glossary),
         unread=measures.unread,
     )

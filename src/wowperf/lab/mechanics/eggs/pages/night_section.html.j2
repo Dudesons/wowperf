@@ -1,15 +1,15 @@
 {#- The eggs' section of the night page, under the title the base draws. -#}
 {% import "eggs/kit.html.j2" as egg_kit %}
 {% set eggs = section.view %}
-<p class="note">Chaque œuf de la première phase 1, pull par pull et série par série, jusqu'à la perte du pull. Porté : une coquille posée sur un joueur, finie avant la perte ou encore en main à la perte. Livré : la coquille retirée sans éclosion ni mort du porteur lue à sa fin. Perdu : une éclosion lue à la fin de la coquille, ou le porteur mort avec elle, par cause. Un œuf encore en main à la perte n'est ni livré ni perdu. Au sol : une éclosion qu'aucune coquille n'explique. Hors quart : une prise hors du quart habituel de son porteur.</p>
+<p class="note">Chaque œuf de la première phase 1, pull par pull et série par série, jusqu'à la perte du pull. Porté : une coquille posée sur un joueur, finie avant la perte ou encore en main à la perte. Livré : la coquille retirée sans éclosion ni mort du porteur lue à sa fin. Perdu : une éclosion lue à la fin de la coquille, ou le porteur mort avec elle, par cause. Un œuf encore en main à la perte n'est ni livré ni perdu. Au sol : une éclosion qu'aucune coquille n'explique.</p>
 {% if eggs.rows %}
 <div class="card scroll">
 <table class="stack">
-<thead><tr><th rowspan="2">Pull</th><th rowspan="2">Série</th><th rowspan="2" class="num">Portés {{ kit.badge("measured") }}</th><th rowspan="2" class="num">Livrés {{ kit.badge("derived") }}</th><th colspan="{{ eggs.causes|length }}">Perdus, par cause</th><th rowspan="2" class="num">Au sol {{ kit.badge("derived") }}</th><th rowspan="2" class="num">Hors quart {{ kit.badge("derived") }}</th></tr>
+<thead><tr><th rowspan="2">Pull</th><th rowspan="2">Série</th><th rowspan="2" class="num">{{ kit.ask("Portés", "tip-oh-carried") }} {{ kit.badge("measured") }}</th><th rowspan="2" class="num">{{ kit.ask("Livrés", "tip-oh-delivered") }} {{ kit.badge("derived") }}</th><th colspan="{{ eggs.causes|length }}">Perdus, par cause</th><th rowspan="2" class="num">{{ kit.ask("Au sol", "tip-oh-ground") }} {{ kit.badge("derived") }}</th><th rowspan="2" class="num">{{ kit.ask("Pris hors du quart habituel", "tip-oh-out") }} {{ kit.badge("derived") }}</th></tr>
 <tr>{% for cause in eggs.causes %}<th class="num">{{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for row in eggs.rows %}
-<tr><td data-l="Pull"><a href="#{{ row.anchor }}">{{ row.attempt }}</a></td><td data-l="Série">{{ row.series }}</td><td class="num" data-l="Portés">{{ row.carried }}</td><td class="num" data-l="Livrés">{{ row.delivered }}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ egg_kit.cause(eggs.causes[loop.index0]) }}">{{ count }}</td>{% endfor %}<td class="num" data-l="Au sol">{{ row.ground }}</td><td class="num" data-l="Hors quart">{{ row.out_of_habit }}</td></tr>
+<tr><td data-l="Pull"><a href="#{{ row.anchor }}">{{ row.attempt }}</a></td><td data-l="Série">{{ row.series }}</td><td class="num" data-l="Portés">{{ kit.value(row.carried) }}</td><td class="num" data-l="Livrés">{{ kit.value(row.delivered) }}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ egg_kit.cause(eggs.causes[loop.index0]) }}">{{ kit.value(count) }}</td>{% endfor %}<td class="num" data-l="Au sol">{{ kit.value(row.ground) }}</td><td class="num" data-l="Pris hors du quart habituel">{{ kit.value(row.out_of_habit) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -30,7 +30,7 @@
 <thead><tr><th>Série</th><th>Quart</th><th>Porteurs du plan</th><th class="num">Prises par pull {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for row in eggs.plan %}
-<tr><td data-l="Série">{{ row.series }}</td><td data-l="Quart">{{ row.quarter }}</td><td data-l="Porteurs du plan">{{ row.planned }}</td><td class="num" data-l="Prises par pull">{% if row.pickups %}{{ kit.spread_text(row.pickups) }}{% else %}—{% endif %}</td></tr>
+<tr><td data-l="Série">{{ row.series }}</td><td data-l="Quart">{{ row.quarter }}</td><td data-l="Porteurs du plan">{{ row.planned }}</td><td class="num" data-l="Prises par pull">{% if row.pickups %}{{ kit.value(kit.spread_text(row.pickups)) }}{% else %}—{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -41,10 +41,10 @@
 <h3>Les porteurs sur la soirée</h3>
 <div class="card scroll">
 <table class="stack">
-<thead><tr><th>Porteur</th>{% for number in eggs.series %}<th class="num">Prises, série {{ number }} {{ kit.badge("measured") }}</th>{% endfor %}<th>Quart habituel {{ kit.badge("derived") }}</th><th class="num">Dans ce quart {{ kit.badge("derived") }}</th>{% for cause in eggs.causes %}<th class="num">Perdus, {{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<thead><tr><th>Porteur</th>{% for number in eggs.series %}<th class="num">Prises, série {{ number }} {{ kit.badge("measured") }}</th>{% endfor %}<th>{{ kit.ask("Quart habituel", "tip-oh-habit") }} {{ kit.badge("derived") }}</th><th class="num">Dans ce quart {{ kit.badge("derived") }}</th>{% for cause in eggs.causes %}<th class="num">Perdus, {{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for row in eggs.carriers %}
-<tr><td data-l="Porteur">{{ row.carrier }}</td>{% for count in row.pickups %}<td class="num" data-l="Prises, série {{ eggs.series[loop.index0] }}">{{ count }}</td>{% endfor %}<td data-l="Quart habituel">{% if row.habit.state == "set" %}{{ row.habit.quarter }}{% elif row.habit.state == "tie" %}égalité{% else %}moins de {{ eggs.habit_min }} prises situées{% endif %}</td><td class="num" data-l="Dans ce quart">{% if row.in_habit is not none %}{{ row.in_habit }} %{% else %}—{% endif %}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ egg_kit.cause(eggs.causes[loop.index0]) }}">{{ count }}</td>{% endfor %}</tr>
+<tr><td data-l="Porteur">{{ row.carrier }}</td>{% for count in row.pickups %}<td class="num" data-l="Prises, série {{ eggs.series[loop.index0] }}">{{ kit.value(count) }}</td>{% endfor %}<td data-l="Quart habituel">{% if row.habit.state == "set" %}{{ row.habit.quarter }}{% elif row.habit.state == "tie" %}égalité{% else %}moins de {{ eggs.habit_min }} prises situées{% endif %}</td><td class="num" data-l="Dans ce quart">{% if row.in_habit is not none %}{{ kit.value(row.in_habit, " %") }}{% else %}—{% endif %}</td>{% for count in row.lost %}<td class="num" data-l="Perdus, {{ egg_kit.cause(eggs.causes[loop.index0]) }}">{{ kit.value(count) }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody>
 </table>

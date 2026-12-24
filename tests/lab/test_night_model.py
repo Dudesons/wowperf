@@ -6,15 +6,16 @@ from datetime import UTC, datetime
 
 import pytest
 
+from wowperf.lab.death_classes import ClassCount, DeathClass, DeathSpeed
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.figures import Spread
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.night_model import (
     DeathFacts,
-    KillerFacts,
-    KindCount,
     NightRows,
     PooledFacts,
     PullFacts,
+    ToolFacts,
     build_night_page,
 )
 from wowperf.lab.wipe_calls import Suicide
@@ -49,29 +50,45 @@ def death_facts(
     *,
     player: str = "Emberkin",
     ability: str | None = "Venom Bolt",
+    ability_id: int | None = 900,
     is_loss: bool = False,
     life: int | None = 1_000_000,
+    speed: tuple[int, int] | None = None,
 ) -> DeathFacts:
+    """A death of `kind`; a burst or an attrition took `speed`, its milliseconds and its hits,
+    by default one that its kind allows."""
+    if speed is None and kind in (LabKind.BURST, LabKind.ATTRITION):
+        speed = (300, 4) if kind is LabKind.BURST else (4_200, 6)
+    took_ms, hits = speed or (None, None)
     return DeathFacts(
         fight_id=fight_id, order=order, at_ms=at_s * 1000, is_loss=is_loss, kind=kind,
-        player=player, ability=ability, max_hit_points=life,
-        killing_hit=None if life is None else 400_000,
-        window_damage=None if life is None else 800_000,
+        player=player, server="Hyjal", ability=ability,
+        ability_id=None if ability is None else ability_id,
+        max_hit_points=life, killing_hit=None if life is None else 400_000,
+        window_damage=None if life is None else 800_000, took_ms=took_ms, hits=hits,
     )
 
 
-def pooled(
-    player: str, ability: str, *, group: str = "own", deaths: int = 1, **states: int
-) -> PooledFacts:
+def tool(
+    fight_id: int, order: int, ability: str, state: str, *, group: str = "own"
+) -> ToolFacts:
+    """The state of a tool of the player of the pull's death `order`, at that death."""
+    return ToolFacts(
+        fight_id=fight_id, order=order, group=group, ability_id=len(ability), ability=ability,
+        state=state,
+    )
+
+
+def pooled(player: str, ability: str, *, deaths: int = 1, **states: int) -> PooledFacts:
     counts = {"ready": 0, "held": 0, "faded": 0, "pressed": 0, "cooldown": 0,
               "unjudged": 0, "unseen": 0, **states}
-    return PooledFacts(group=group, player=player, ability=ability, deaths=deaths, **counts)
+    return PooledFacts(player=player, ability=ability, deaths=deaths, **counts)
 
 
 def night_rows(
     pulls: Sequence[PullFacts] = (),
     deaths: Sequence[DeathFacts] = (),
-    killers: Sequence[KillerFacts] = (),
+    tools: Sequence[ToolFacts] = (),
     pooled_rows: Sequence[PooledFacts] = (),
     report_start_ms: int | None = NIGHT_MS,
     suicide: Suicide | None = None,
@@ -79,7 +96,7 @@ def night_rows(
 ) -> NightRows:
     return NightRows(
         report_code="abc123", boss="Ula'tek", difficulty=5, report_start_ms=report_start_ms,
-        pulls=tuple(pulls), deaths=tuple(deaths), killers=tuple(killers),
+        pulls=tuple(pulls), deaths=tuple(deaths), tools=tuple(tools),
         pooled=tuple(pooled_rows), left_out=(), suicide=suicide, lead_ms=lead_ms,
     )
 
@@ -130,6 +147,17 @@ def test_each_counted_death_is_a_mark_at_its_moment_with_its_shares_of_a_life() 
     ]
 
 
+def test_a_mark_says_how_its_death_came() -> None:
+    marks = build_night_page(a_night()).pulls[0].marks
+
+    assert [(mark.death_class, mark.speed) for mark in marks] == [
+        (DeathClass.UNDER_ONE, DeathSpeed(hits=4, took="0,3")),
+        (DeathClass.OVER_THREE, DeathSpeed(hits=6, took="4,2")),
+        (DeathClass.UNDER_ONE, DeathSpeed(hits=4, took="0,3")),
+        (DeathClass.ONE_SHOT, None),
+    ]
+
+
 def test_a_death_whose_life_was_never_read_has_no_shares() -> None:
     rows = night_rows(
         pulls=[pull_facts(1, start_s=0, length_s=100)],
@@ -153,52 +181,44 @@ def test_a_night_with_no_death_and_no_wipe_has_no_such_figures() -> None:
     assert (figures.first_death, figures.lost_at, figures.best_wipe) == (None, None, None)
 
 
-def test_kinds_are_counted_in_a_fixed_order_and_the_unknown_only_when_it_occurs() -> None:
-    page = build_night_page(a_night())
-    assert page.kind_counts == (
-        KindCount(kind=LabKind.SCRIPTED, count=1),
-        KindCount(kind=LabKind.ONE_SHOT, count=1),
-        KindCount(kind=LabKind.BURST, count=2),
-        KindCount(kind=LabKind.ATTRITION, count=1),
-    )
-    with_unknown = night_rows(deaths=[death_facts(1, 1, 10, LabKind.UNJUDGED, life=None)])
-    assert build_night_page(with_unknown).kind_counts[-1] == KindCount(
-        kind=LabKind.UNJUDGED, count=1
+def test_the_night_s_deaths_are_counted_by_class() -> None:
+    assert build_night_page(a_night()).classes == (
+        ClassCount(death_class=DeathClass.SCRIPTED, count=1),
+        ClassCount(death_class=DeathClass.ONE_SHOT, count=1),
+        ClassCount(death_class=DeathClass.UNDER_ONE, count=2),
+        ClassCount(death_class=DeathClass.ONE_TO_THREE, count=0),
+        ClassCount(death_class=DeathClass.OVER_THREE, count=1),
     )
 
 
-def test_killing_abilities_come_largest_first_with_their_kinds() -> None:
-    killers = [
-        KillerFacts(ability="Acidic Expulsion", scripted=0, one_shot=1, burst=0, attrition=0,
-                    fall=0, unjudged=0),
-        KillerFacts(ability="Venom Bolt", scripted=0, one_shot=0, burst=3, attrition=1,
-                    fall=0, unjudged=0),
+def test_killing_abilities_come_largest_first_with_their_classes() -> None:
+    deaths = [
+        death_facts(1, 1, 10, LabKind.ONE_SHOT, ability="Acidic Expulsion", ability_id=901),
+        *(death_facts(2, order, 10 * order) for order in (1, 2, 3)),
+        death_facts(2, 4, 40, LabKind.BURST, speed=(1_800, 5)),
     ]
-    rows = build_night_page(night_rows(killers=killers)).killers
+    rows = build_night_page(night_rows(deaths=deaths)).killers
+
     assert [(row.ability, row.deaths, row.width) for row in rows] == [
         ("Venom Bolt", 4, 100.0), ("Acidic Expulsion", 1, 25.0)
     ]
-    assert rows[0].kinds == (
-        KindCount(kind=LabKind.BURST, count=3), KindCount(kind=LabKind.ATTRITION, count=1)
+    assert rows[0].classes == (
+        ClassCount(death_class=DeathClass.UNDER_ONE, count=3),
+        ClassCount(death_class=DeathClass.ONE_TO_THREE, count=1),
     )
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_killers_alike_in_count_and_label_come_in_the_order_of_their_ids_null_first(
-    reverse: bool,
-) -> None:
-    # Each killer has one death of its own kind, so the page shows which row is which.
-    killers = [
-        KillerFacts(ability="capacité non nommée", ability_id=None, scripted=1, one_shot=0,
-                    burst=0, attrition=0, fall=0, unjudged=0),
-        KillerFacts(ability="capacité non nommée", ability_id=5, scripted=0, one_shot=1,
-                    burst=0, attrition=0, fall=0, unjudged=0),
-        KillerFacts(ability="capacité non nommée", ability_id=9, scripted=0, one_shot=0,
-                    burst=1, attrition=0, fall=0, unjudged=0),
+def test_killers_alike_in_count_and_label_come_in_the_order_of_their_ids(reverse: bool) -> None:
+    # Each ability has one death of its own class, so the page shows which row is which.
+    deaths = [
+        death_facts(1, 1, 10, LabKind.SCRIPTED, ability_id=5),
+        death_facts(1, 2, 20, LabKind.ONE_SHOT, ability_id=9),
     ]
-    rows = build_night_page(night_rows(killers=killers[::-1] if reverse else killers)).killers
-    assert [row.kinds[0].kind for row in rows] == [
-        LabKind.SCRIPTED, LabKind.ONE_SHOT, LabKind.BURST
+    rows = build_night_page(night_rows(deaths=deaths[::-1] if reverse else deaths)).killers
+
+    assert [row.classes[0].death_class for row in rows] == [
+        DeathClass.SCRIPTED, DeathClass.ONE_SHOT
     ]
 
 
@@ -208,7 +228,7 @@ def test_tools_alike_in_every_key_come_in_the_order_of_their_ids(reverse: bool) 
         pooled("Emberkin", "Ice Block", ability_id=ability_id, held=1) for ability_id in (5, 9)
     ]
     page = build_night_page(night_rows(pooled_rows=tools[::-1] if reverse else tools))
-    assert [row.ability_id for row in page.defensives] == [5, 9]
+    assert [row.ability_id for row in page.pooled] == [5, 9]
 
 
 def test_defensives_come_readiest_first_and_one_never_seen_is_left_out() -> None:
@@ -216,15 +236,36 @@ def test_defensives_come_readiest_first_and_one_never_seen_is_left_out() -> None
         pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=2),
         pooled("Stonewake", "Shield Wall", deaths=2, ready=2),
         pooled("Emberkin", "Mirror Image", deaths=3, unseen=3),
-        pooled("Emberkin", "healthstone", group="consumable", deaths=2, pressed=1, ready=1),
     ])
-    page = build_night_page(rows)
-    assert [(row.player, row.ability) for row in page.defensives] == [
+    assert [(row.player, row.ability) for row in build_night_page(rows).pooled] == [
         ("Stonewake", "Shield Wall"), ("Emberkin", "Ice Block")
     ]
-    assert [(row.player, row.ability) for row in page.consumables] == [
-        ("Emberkin", "healthstone")
+
+
+def test_a_press_that_may_not_have_covered_the_blow_and_one_not_judged_read_as_unknown() -> None:
+    assert pooled("Emberkin", "Ice Block", deaths=5, pressed=2, unjudged=1, held=2).unknown == 3
+
+
+def test_each_counted_death_is_read_with_the_tools_of_its_own_player() -> None:
+    rows = night_rows(
+        deaths=[death_facts(1, 1, 10), death_facts(1, 2, 20, player="Stonewake"),
+                death_facts(2, 1, 10)],
+        tools=[
+            tool(1, 1, "Ice Block", "ready"),
+            tool(1, 1, "healthstone", "pressed", group="consumable"),
+            tool(1, 2, "Shield Wall", "cooldown"),
+            tool(2, 1, "Ice Block", "held"),
+        ],
+    )
+    page = build_night_page(rows)
+
+    assert [(row.player, row.ready, row.active, row.used) for row in page.defensives.rows] == [
+        ("Emberkin", 1, 1, 0), ("Stonewake", 0, 0, 1)
     ]
+    assert [(row.player, row.deaths, row.drunk) for row in page.consumables.rows] == [
+        ("Emberkin", 1, 1)
+    ]
+    assert (page.consumables.deaths, page.consumables.unsaid) == (3, 2)
 
 
 def test_the_axis_ticks_every_minute_up_to_the_longest_pull() -> None:
@@ -242,9 +283,7 @@ def test_the_date_is_the_report_s_start_read_in_utc() -> None:
 
 def test_the_rules_the_page_states_come_from_the_code_that_applies_them() -> None:
     page = build_night_page(a_night())
-    assert (page.call_deaths, page.one_hit_percent, page.window_percent, page.window_seconds) == (
-        4, 80, 70, 3
-    )
+    assert page.call_deaths == 4
 
 
 def test_a_pull_states_why_it_was_lost() -> None:
@@ -261,67 +300,46 @@ def test_a_pull_states_why_it_was_lost() -> None:
     ]
 
 
-def test_falls_are_counted_after_attrition_on_a_boss_whose_entry_reads_them() -> None:
-    rows = night_rows(
-        deaths=[death_facts(1, 1, 10), death_facts(1, 2, 20, LabKind.FALL, ability=None)],
-        suicide=Suicide.FALL, lead_ms=15_000,
-    )
-
-    assert build_night_page(rows).kind_counts == (
-        KindCount(kind=LabKind.SCRIPTED, count=0),
-        KindCount(kind=LabKind.ONE_SHOT, count=0),
-        KindCount(kind=LabKind.BURST, count=1),
-        KindCount(kind=LabKind.ATTRITION, count=0),
-        KindCount(kind=LabKind.FALL, count=1),
-    )
-
-
 def test_a_boss_whose_entry_reads_falls_shows_the_fall_even_at_zero() -> None:
-    rows = night_rows(deaths=[death_facts(1, 1, 10)], suicide=Suicide.FALL, lead_ms=15_000)
+    fell = death_facts(1, 2, 20, LabKind.FALL, ability=None)
+    for deaths, count in (([death_facts(1, 1, 10)], 0), ([death_facts(1, 1, 10), fell], 1)):
+        rows = night_rows(deaths=deaths, suicide=Suicide.FALL, lead_ms=15_000)
 
-    assert KindCount(kind=LabKind.FALL, count=0) in build_night_page(rows).kind_counts
+        assert build_night_page(rows).classes[-1] == ClassCount(
+            death_class=DeathClass.FALL, count=count
+        )
 
 
 def test_a_boss_without_an_entry_shows_no_fall() -> None:
-    kinds = [count.kind for count in build_night_page(a_night()).kind_counts]
+    classes = [count.death_class for count in build_night_page(a_night()).classes]
 
-    assert LabKind.FALL not in kinds
+    assert DeathClass.FALL not in classes
 
 
 def test_falls_get_a_bar_of_their_own_apart_from_the_unnamed_abilities() -> None:
-    killers = [
-        KillerFacts(ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=3,
-                    unjudged=1),
-        KillerFacts(ability="Venom Bolt", scripted=0, one_shot=0, burst=2, attrition=0,
-                    fall=0, unjudged=0),
+    fell = [death_facts(1, order, order, LabKind.FALL, ability=None) for order in (1, 2, 3)]
+    deaths = [
+        *fell,
+        death_facts(2, 1, 10), death_facts(2, 2, 20),
+        death_facts(3, 1, 10, LabKind.UNJUDGED, ability=None, life=None),
     ]
-    rows = build_night_page(night_rows(killers=killers)).killers
+    rows = build_night_page(night_rows(deaths=deaths)).killers
 
     assert [(row.ability, row.is_fall, row.deaths, row.width) for row in rows] == [
         (None, True, 3, 100.0), ("Venom Bolt", False, 2, 66.67), (None, False, 1, 33.33)
     ]
-    assert rows[0].kinds == (KindCount(kind=LabKind.FALL, count=3),)
-    assert rows[2].kinds == (KindCount(kind=LabKind.UNJUDGED, count=1),)
-
-
-def test_a_killer_row_holding_only_falls_gives_the_falls_bar_and_no_empty_unnamed_one() -> None:
-    killers = [
-        KillerFacts(ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=3,
-                    unjudged=0),
-    ]
-    rows = build_night_page(night_rows(killers=killers)).killers
-
-    assert [(row.ability, row.is_fall, row.deaths) for row in rows] == [(None, True, 3)]
+    assert rows[0].classes == (ClassCount(death_class=DeathClass.FALL, count=3),)
+    assert rows[2].classes == (ClassCount(death_class=DeathClass.UNJUDGED, count=1),)
 
 
 def test_a_falls_bar_comes_before_an_unnamed_bar_of_the_same_count() -> None:
-    killers = [
-        KillerFacts(ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=2,
-                    unjudged=2),
+    deaths = [
+        death_facts(1, 1, 10, LabKind.UNJUDGED, ability=None, life=None),
+        death_facts(1, 2, 20, LabKind.FALL, ability=None),
     ]
-    rows = build_night_page(night_rows(killers=killers)).killers
+    rows = build_night_page(night_rows(deaths=deaths)).killers
 
-    assert [(row.is_fall, row.deaths) for row in rows] == [(True, 2), (False, 2)]
+    assert [(row.is_fall, row.deaths) for row in rows] == [(True, 1), (False, 1)]
 
 
 def test_the_fall_and_call_lines_the_page_states_come_from_the_code_that_applies_them() -> None:
@@ -334,3 +352,23 @@ def test_the_fall_and_call_lines_the_page_states_come_from_the_code_that_applies
     assert build_night_page(night_rows(suicide=Suicide.FALL, lead_ms=12_500)).call_lead == "12,5"
     without = build_night_page(a_night())
     assert (without.suicide, without.call_lead) == (None, None)
+
+
+def test_each_ability_the_page_names_has_one_tooltip_over_every_death_it_made() -> None:
+    rows = a_night()
+    page = build_night_page(rows.model_copy(update={
+        "deaths": (
+            *rows.deaths,
+            death_facts(2, 1, 20, LabKind.FALL, ability=None),
+            death_facts(2, 2, 30, ability="Acid", ability_id=901),
+        ),
+        "glossary": Glossary(reviewed="23/12/2026", spells={901: "Une flaque."}),
+    }))
+
+    assert {key: (each.name, each.deaths) for key, each in page.spells.items()} == {
+        900: ("Venom Bolt", 5), 901: ("Acid", 1)
+    }
+    assert page.spells[901].sentence == "Une flaque."
+    assert page.reviewed == "23/12/2026"
+    assert [killer.ability_id for killer in page.killers] == [900, None, 901]
+    assert [mark.ability_id for mark in page.pulls[1].marks] == [None, 901]

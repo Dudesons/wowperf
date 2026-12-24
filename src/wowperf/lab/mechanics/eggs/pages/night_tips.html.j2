@@ -1,5 +1,12 @@
 {#- One tooltip per egg drawn on the night page's maps. -#}
 {% import "eggs/kit.html.j2" as egg_kit %}
+{% if section.view.rows %}
+{% call kit.tip("tip-oh-carried") %}Les coquilles posées sur un joueur, celles encore en main à la perte comprises.{% endcall %}
+{% call kit.tip("tip-oh-delivered") %}Les coquilles retirées avant la perte sans éclosion ni mort du porteur.{% endcall %}
+{% call kit.tip("tip-oh-ground") %}Les éclosions qu'aucune coquille n'explique : des œufs que personne ne portait.{% endcall %}
+{% call kit.tip("tip-oh-out") %}Les œufs pris hors du quart habituel de son porteur.{% endcall %}
+{% call kit.tip("tip-oh-habit") %}Le quart où le porteur a fait la plupart de ses prises de la soirée.{% endcall %}
+{% endif %}
 {% for map in section.view.maps %}
 {% for mark in map.marks %}
 {% call kit.tip(mark.tip_id) %}<b>{{ mark.carrier }}</b> · série {{ mark.series }}, pris à {{ mark.clock }}<br>Quart {{ mark.quarter }}{% if mark.also %}, sur la ligne avec {{ mark.also|join(", ") }}{% endif %}<br>{{ egg_kit.fate(mark) }}{% if mark.habit %}<br>Hors de son quart habituel, {{ mark.habit }}{% endif %}{% endcall %}

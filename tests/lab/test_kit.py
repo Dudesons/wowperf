@@ -16,11 +16,15 @@ from wowperf.lab.boss_model import (
     TargetLine,
     build_boss_page,
 )
+from wowperf.lab.death_classes import DeathClass, classes_found
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import Badge, Spread
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
+from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
 from wowperf.lab.pages.render import PAGES_DIR, environment
 from wowperf.lab.reach import Outcome
+from wowperf.lab.spell_facts import MobFacts, SpellFacts, mob_tips, spell_tips
 
 
 def rendered(source: str, **context: object) -> str:
@@ -40,21 +44,6 @@ def rendered(source: str, **context: object) -> str:
 )
 def test_each_badge_names_its_confidence_in_french(badge: Badge, word: str) -> None:
     assert rendered("{{ kit.badge(b) }}", b=badge) == f'<span class="badge">{word}</span>'
-
-
-@pytest.mark.parametrize(
-    ("kind", "word"),
-    [
-        (LabKind.SCRIPTED, "scripté"),
-        (LabKind.ONE_SHOT, "one-shot"),
-        (LabKind.BURST, "burst"),
-        (LabKind.ATTRITION, "usure"),
-        (LabKind.FALL, "chute"),
-        (LabKind.UNJUDGED, "non jugé"),
-    ],
-)
-def test_each_death_kind_has_its_french_name(kind: LabKind, word: str) -> None:
-    assert rendered("{{ kit.kind_label(k) }}", k=kind) == word
 
 
 @pytest.mark.parametrize(
@@ -111,7 +100,7 @@ def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
 
 def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     html = rendered(
-        '{{ kit.mark("tip-d1-1", 12.5, k, "<Emberkin>, 0:30", true) }}', k=LabKind.ONE_SHOT
+        '{{ kit.mark("tip-d1-1", 12.5, c, "<Emberkin>, 0:30", true) }}', c=DeathClass.ONE_SHOT
     )
     assert html == (
         '<span class="dt k-one_shot loss" style="left:12.5%" tabindex="0" role="img" '
@@ -119,27 +108,148 @@ def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     )
 
 
-def test_a_bar_is_as_wide_as_its_share_of_the_largest() -> None:
-    html = rendered('{{ kit.bar("Venom Bolt", 50.0, 3) }}')
-    assert '<span class="b" style="width:50.0%"></span>' in html
-    assert '<span class="v">3</span>' in html
+@pytest.mark.parametrize(
+    ("death_class", "name"),
+    [
+        (DeathClass.SCRIPTED, "Mécanique mortelle"),
+        (DeathClass.ONE_SHOT, "One-shot"),
+        (DeathClass.UNDER_ONE, "En moins d'1 s"),
+        (DeathClass.ONE_TO_THREE, "En 1 à 3 s"),
+        (DeathClass.OVER_THREE, "En plus de 3 s"),
+        (DeathClass.FALL, "Chute"),
+        (DeathClass.UNJUDGED, "Indéterminé"),
+    ],
+)
+def test_each_class_of_death_has_its_name_and_its_rule(
+    death_class: DeathClass, name: str
+) -> None:
+    assert rendered("{{ kit.class_label(c) }}", c=death_class) == name
+    assert rendered("{{ kit.class_rule(c) }}", c=death_class).endswith(".")
 
 
-def test_the_theme_loads_no_font_and_colours_every_kind() -> None:
+def test_a_bar_of_classes_is_cut_by_their_counts_each_written_and_named() -> None:
+    counts = classes_found([DeathClass.FALL, DeathClass.UNDER_ONE, DeathClass.UNDER_ONE])
+
+    assert rendered("{{ kit.class_bar(c, 50.0) }}", c=counts) == (
+        '<span class="sb" style="width:50.0%">'
+        '<span class="sg k-under_one" style="flex:2" role="img" '
+        'aria-label="En moins d\'1 s, 2" data-tip="tip-c-under_one">2</span>'
+        '<span class="sg k-fall" style="flex:1" role="img" aria-label="Chute, 1" '
+        'data-tip="tip-c-fall">1</span></span>'
+    )
+
+
+@pytest.mark.parametrize(
+    ("figure", "unit", "html"),
+    [
+        (0, "", '<span class="z">0</span>'),
+        ("0,00", "", '<span class="z">0,00</span>'),
+        (0, " %", '<span class="z">0 %</span>'),
+        (10, "", "10"),
+        ("0,41", "", "0,41"),
+        (100, " %", "100 %"),
+    ],
+)
+def test_a_figure_of_zero_is_dimmed_and_still_written(
+    figure: object, unit: str, html: str
+) -> None:
+    assert rendered("{{ kit.value(f, u) }}", f=figure, u=unit) == html
+
+
+def test_a_name_with_a_tooltip_is_marked_and_reached_from_the_keyboard() -> None:
+    assert rendered('{{ kit.ask("<Perdus>", "tip-h-lost") }}') == (
+        '<span class="q" tabindex="0" data-tip="tip-h-lost">&lt;Perdus&gt;</span>'
+    )
+
+
+def styles() -> list[tuple[str, str]]:
+    """Every rule of the theme and of each mechanic's style, as its selector and its body."""
+    sheets = [PAGES_DIR / "theme.css", *(m.pages / "style.css" for m in MECHANICS)]
+    text = "".join(sheet.read_text(encoding="utf-8") for sheet in sheets)
+    return re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+
+
+def test_a_header_puts_its_badge_under_its_name_which_may_wrap() -> None:
+    """What made the pages' widest tables scroll sideways was a name and its badge on one line
+    that could not wrap (design `2026-12-23-lab-readability-design.md` section 3)."""
+    header = re.compile(r"\bth\b")
+    found = [(selector.strip(), body) for selector, body in styles()]
+
+    assert ("th .badge", "display:block;margin:2px 0 0;padding:0;border:0;font-size:12px;"
+            "font-weight:400") in found
+    assert not [s for s, body in found if header.search(s) and "white-space" in body]
+
+
+def test_figures_are_centred_text_is_not_and_every_row_is_told_from_the_next() -> None:
+    # A phone's rules come after a wide screen's, so the first body a selector has is the latter's.
+    found = {selector.strip(): body for selector, body in reversed(styles())}
+
+    assert found["td.num,th.num"] == "text-align:center;font-variant-numeric:tabular-nums"
+    assert "text-align:left" in found["th,td"]
+    assert "border-top:1px solid var(--rule)" in found["th,td"]
+    assert found["thead"] == "border-bottom:2px solid var(--ink2)"
+    assert found["tbody tr:nth-child(even)"] == "background:var(--zebra)"
+    assert found["tbody tr[data-tip]:hover td"] == "background:var(--line)"
+
+
+def test_the_theme_loads_no_font() -> None:
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
     assert "Figtree" not in theme
     assert "url(" not in theme
-    for kind in LabKind:
-        assert f".k-{kind.value}{{" in theme
 
 
-def test_the_fall_is_coloured_as_the_palette_validator_passed_it() -> None:
-    """Slot 4 of the reference palette, validated light and dark against the four coloured
-    kinds on 2026-12-20. Another colour is validated again before it replaces this one."""
+CLASS_COLOURS = {
+    DeathClass.SCRIPTED: ("--k7", "#6a4ce2", "#9887ef"),
+    DeathClass.ONE_SHOT: ("--k2", "#f47230", "#e76624"),
+    DeathClass.UNDER_ONE: ("--k1", "#257de0", "#4f97e8"),
+    DeathClass.ONE_TO_THREE: ("--k5", "#84b9f3", "#1c63c0"),
+    DeathClass.OVER_THREE: ("--k3", "#00b894", "#00a888"),
+    DeathClass.FALL: ("--k4", "#f2a600", "#d28e05"),
+    DeathClass.UNJUDGED: ("--ink2", "#5b6370", "#a0a7b2"),
+}
+"""Each class's colour, light and dark, the unknown's being the secondary ink. The six hues were
+validated against one another in both themes on 2026-12-23; another is validated again before it
+replaces one of these."""
+
+
+def test_the_classes_are_coloured_as_the_palette_validator_passed_them() -> None:
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
-    assert "--k4:light-dark(#f2a600,#d28e05)" in theme
-    assert ".k-fall{background:var(--k4)}" in theme
+    assert set(CLASS_COLOURS) == set(DeathClass)
+    for death_class, (name, light, dark) in CLASS_COLOURS.items():
+        assert f"{name}:light-dark({light},{dark})" in theme
+        assert f".k-{death_class.value}{{background:var({name})}}" in theme
+
+
+def luminance(colour: str) -> float:
+    """The relative luminance of a colour, as WCAG 2 defines it."""
+    parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = (
+        part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@pytest.mark.parametrize("death_class", list(DeathClass))
+@pytest.mark.parametrize("theme_index", [0, 1])
+def test_a_count_reads_on_the_colour_of_its_class(
+    death_class: DeathClass, theme_index: int
+) -> None:
+    """At least 4.5 to 1, what small text needs: the ink a segment sets for its class, or the
+    one every segment shares."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    own = re.search(
+        rf"\.sg\.k-{death_class.value}\b[^{{]*{{color:light-dark\((#\w+),(#\w+)\)}}", theme
+    )
+    shared = re.search(r"\.sg{[^}]*color:(#\w+)", theme)
+    assert shared is not None
+    ink = own.group(theme_index + 1) if own else shared.group(1)
+    ink = "#ffffff" if ink == "#fff" else ink
+    levels = sorted(
+        (luminance(ink), luminance(CLASS_COLOURS[death_class][theme_index + 1])), reverse=True
+    )
+
+    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
 
 
 def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
@@ -157,7 +267,7 @@ def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
 def test_the_kills_are_coloured_as_the_palette_validator_passed_them() -> None:
     """Blue for the kills nearest our level, a paler blue for the fastest of them, validated
     light and dark against the nights' magenta and green and against each other on
-    2026-12-21. The blue is the burst's: no other hue of the palette passed."""
+    2026-12-21. No other hue of the palette passed."""
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
     assert "--kr:light-dark(#257de0,#338ced)" in theme
@@ -365,3 +475,67 @@ def test_a_lane_s_bars_sit_on_it_in_their_night_s_colour_and_its_loss_is_a_solid
     assert ".ln{position:relative;display:block;border-bottom:1px solid var(--line)}" in theme
     assert ".ab{position:absolute;height:4px;min-width:2px;background:var(--c)}" in theme
     assert ".lx{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink)}" in theme
+
+
+@pytest.mark.parametrize(
+    ("share", "high_share", "over_time", "said"),
+    [
+        (39.6, 56.2, False, "Un coup direct prend 40 % d'une vie en médiane, et au moins 56 % "
+                            "une fois sur dix"),
+        (39.6, 99.6, False, "Un coup direct prend 40 % d'une vie en médiane, et une vie entière "
+                            "une fois sur dix"),
+        (3_463.0, 3_880.0, False, "Un coup direct prend une vie entière en médiane"),
+        (4.0, 6.0, True, "Un coup direct prend 4 % d'une vie en médiane, et au moins 6 % "
+                         "une fois sur dix<br>Blesse aussi sur la durée"),
+        # Only over time, or direct hits whose victim's life the log never carries.
+        (None, None, True, "Blesse sur la durée"),
+    ],
+)
+def test_a_spell_s_tooltip_says_what_a_hit_takes_of_a_life(
+    share: float | None, high_share: float | None, over_time: bool, said: str
+) -> None:
+    facts = SpellFacts(
+        ability_id=900, icon=None, casters=(), over_time=over_time, share=share,
+        high_share=high_share,
+    )
+    tips = spell_tips({900: "Venom Bolt"}, [facts], [], NO_GLOSSARY)
+
+    assert rendered("{{ kit.spell_tips(s, 'cette soirée') }}", s=tips) == (
+        '<div class="tipc" id="tip-spell-900" role="tooltip" hidden>'
+        f"<b>Venom Bolt</b> · dérivé, sur cette soirée<br>{said}</div>"
+    )
+
+
+def test_one_death_and_one_add_are_said_in_the_singular() -> None:
+    spells = spell_tips({900: "Venom Bolt"}, [], [(900, DeathClass.ONE_SHOT)], NO_GLOSSARY)
+    mobs = mob_tips(
+        {7: "Blightscale Wretch"},
+        [MobFacts(game_id=7, arrived=1, pulls=1, first_ms=3_000, ability="Fester Burst",
+                  ability_deaths=1)],
+        NO_GLOSSARY,
+    )
+
+    assert rendered("{{ kit.spell_tips(s, 'cette soirée') }}", s=spells).endswith(
+        "<br>1 mort comptée<br>One-shot : 1</div>"
+    )
+    assert rendered("{{ kit.mob_tips(m, 'nos soirées') }}", m=mobs) == (
+        '<div class="tipc" id="tip-mob-7" role="tooltip" hidden><b>Blightscale Wretch</b>'
+        " · dérivé, sur nos soirées"
+        "<br>1 arrivé avant la perte, sur 1 pull<br>Première vague à 0:03, en médiane"
+        "<br>Aucun tué avant la perte<br>Tue surtout avec Fester Burst : 1 mort</div>"
+    )
+
+
+def test_a_spell_and_a_monster_with_their_sentence_alone_have_no_badge_and_no_scope() -> None:
+    words = Glossary(reviewed="23/12/2026", spells={900: "Un trait."}, npcs={7: "Un œuf."})
+    spells = spell_tips({900: "Venom Bolt"}, [], [], words)
+    mobs = mob_tips({7: "Blightscale Wretch"}, [], words)
+
+    assert rendered("{{ kit.spell_tips(s, 'nos soirées') }}", s=spells) == (
+        '<div class="tipc" id="tip-spell-900" role="tooltip" hidden>'
+        "<b>Venom Bolt</b><br>Un trait.</div>"
+    )
+    assert rendered("{{ kit.mob_tips(m, 'nos soirées') }}", m=mobs) == (
+        '<div class="tipc" id="tip-mob-7" role="tooltip" hidden>'
+        "<b>Blightscale Wretch</b><br>Un œuf.</div>"
+    )

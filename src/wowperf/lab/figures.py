@@ -1,12 +1,17 @@
 # ABOUTME: How the lab's pages state a figure: a badge for its confidence, a median and a range.
 # ABOUTME: Pure formatting, in French: a decimal comma, and clocks as minutes and seconds.
 
+import re
 from collections.abc import Callable, Sequence
 from enum import StrEnum
 from statistics import median
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.comparison.pace import clock_text
+from wowperf.domain.report.narrative import lines_with_digits
+
+PHASE_NAME = re.compile(r"\bP[1-9]\b")
+"""A phase as the raid calls it: the one digit the owner's prose may write."""
 
 
 class Badge(StrEnum):
@@ -81,6 +86,18 @@ def per_second_text(value: float) -> str:
     if round(value) >= 1_000:
         return f"{value / 1_000:.1f} k".replace(".", ",")
     return f"{value:.0f}"
+
+
+def is_zero(figure: object) -> bool:
+    """Whether a figure reads as nothing at all, with its `%` or without: "0", "0,00", "0 %".
+    The pages dim it and still write it."""
+    return not str(figure).strip("0, %")
+
+
+def states_a_figure(prose: str) -> bool:
+    """Whether the owner's prose holds a digit, a phase's name apart: a figure comes from
+    tested code, and is never written by hand."""
+    return bool(lines_with_digits(PHASE_NAME.sub("", prose)))
 
 
 def share(part: int | None, whole: int | None) -> int | None:

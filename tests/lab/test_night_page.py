@@ -3,16 +3,28 @@
 
 import re
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
-from tests.lab.test_night_model import a_night, death_facts, night_rows, pooled, pull_facts
+from tests.lab.test_night_model import (
+    a_night,
+    death_facts,
+    night_rows,
+    pooled,
+    pull_facts,
+    tool,
+)
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.lab.falls import LabKind, LossReason
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.night import bosses_in, read_night
-from wowperf.lab.night_model import KillerFacts, NightRows, build_night_page
+from wowperf.lab.night_model import NightRows, build_night_page
+from wowperf.lab.spell_facts import SpellFacts
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
@@ -24,6 +36,7 @@ ENGLISH = re.compile(
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}
+DERIVED = '<span class="badge">dérivé</span>'
 
 
 def rich_rows() -> NightRows:
@@ -37,27 +50,31 @@ def rich_rows() -> NightRows:
             *base.deaths,
             death_facts(4, 1, 20, LabKind.UNJUDGED, ability=None, life=None),
         ),
-        "killers": (
-            KillerFacts(
-                ability="Venom Bolt", scripted=1, one_shot=1, burst=2, attrition=1, fall=0,
-                unjudged=0
-            ),
-            KillerFacts(
-                ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=0, unjudged=1
-            ),
+        "tools": (
+            tool(1, 1, "Ice Block", "ready"),
+            tool(1, 2, "Ice Block", "unseen"),
+            tool(1, 3, "Ice Block", "cooldown"),
+            tool(1, 1, "healthstone", "pressed", group="consumable"),
+            tool(1, 2, "healthstone", "ready", group="consumable"),
+            tool(1, 3, "health potion", "ready", group="consumable"),
         ),
         "pooled": (
-            pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=2),
-            pooled("Emberkin", "healthstone", group="consumable", deaths=2, pressed=1, ready=1),
-            pooled("Emberkin", "health potion", group="consumable", deaths=1, cooldown=1),
+            pooled("Emberkin", "Ice Block", deaths=3, ready=1, cooldown=1, unseen=1),
         ),
+        "spells": (
+            SpellFacts(
+                ability_id=900, icon="spell_x.jpg", casters=("Ula'tek",),
+                over_time=True, share=39.6, high_share=56.2,
+            ),
+        ),
+        "glossary": Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."}),
     })
 
 
 def falls_rows() -> NightRows:
     """The richer night on a boss whose entry reads falls: a fifth pull lost at the call
-    after a fall counted as a cause, and the night's unnamed deaths in one killer row,
-    one fall and one unjudged, as the view gives them."""
+    after a fall counted as a cause, and two deaths that name no ability, that fall and one
+    the log cannot judge."""
     base = rich_rows()
     return base.model_copy(update={
         "suicide": Suicide.FALL,
@@ -72,12 +89,6 @@ def falls_rows() -> NightRows:
         "deaths": (
             *base.deaths,
             death_facts(5, 1, 150, LabKind.FALL, player="Stonewake", ability=None, life=None),
-        ),
-        "killers": (
-            base.killers[0],
-            KillerFacts(
-                ability=None, scripted=0, one_shot=0, burst=0, attrition=0, fall=1, unjudged=1
-            ),
         ),
     })
 
@@ -143,8 +154,11 @@ def test_the_page_is_in_french() -> None:
 def test_the_richer_night_reaches_every_branch_the_french_check_reads() -> None:
     html = page_html()
     text = visible_text(html)
-    assert "capacité non nommée" in text
-    for label in ("scripté", "one-shot", "burst", "usure", "non jugé"):
+    assert "capacité non nommée" in text and "Capacité non nommée" in text
+    for label in (
+        "Mécanique mortelle", "One-shot", "En moins d'1 s", "En 1 à 3 s", "En plus de 3 s",
+        "Indéterminé",
+    ):
         assert label in text
     assert "potion de soins" in text and "pierre de soins" in text
     assert "wipe</b>" in html and "boss à" in text
@@ -203,13 +217,218 @@ def test_a_pull_s_tooltip_lists_its_counted_deaths_and_its_loss() -> None:
     assert tip is not None
     assert "Perdu à 1:03" in tip.group(1)
     assert "1:03 Emberkin : Venom Bolt (one-shot)" in tip.group(1)
+    assert "0:30 Emberkin : Venom Bolt (en moins d'1 s)" in tip.group(1)
+
+
+def test_a_mark_s_tooltip_says_how_the_death_came() -> None:
+    html = page_html()
+
+    assert "Venom Bolt · en moins d'1 s<br>4 coups en 0,3 s<br>Coup fatal : 40 % d'une vie" in (
+        tip_text(html, "tip-d1-1")
+    )
+    # A one-shot is told by its blow alone: no count of hits, no time.
+    assert "Venom Bolt · one-shot<br>Coup fatal : 40 % d'une vie" in tip_text(html, "tip-d1-4")
+
+
+def first_deaths(html: str) -> list[str]:
+    """What « Les pulls » writes under « Comment », row by row."""
+    cells = re.findall(r'<td data-l="Comment">(.*?)</td>', html, flags=re.S)
+    return [re.sub(r"<[^>]+>", "", cell) for cell in cells]
+
+
+def test_the_pulls_say_how_their_first_death_came() -> None:
+    """The first pull's took time, the second has none, the third is a deadly mechanic, the
+    fourth cannot be judged."""
+    assert first_deaths(page_html()) == [
+        "4 coups en 0,3 s", "—", "Mécanique mortelle, 40 % d'une vie", "Indéterminé"
+    ]
+    assert first_deaths(falls_html())[-1] == "Chute"
+
+
+def test_a_first_death_of_several_hits_at_once_or_of_one_has_no_time_to_state() -> None:
+    pulls = [pull_facts(number, start_s=number * 500, length_s=100) for number in (1, 2)]
+    deaths = [
+        death_facts(1, 1, 10, speed=(0, 3)), death_facts(2, 1, 10, speed=(120, 1)),
+    ]
+
+    assert first_deaths(night_html(night_rows(pulls=pulls, deaths=deaths))) == [
+        "3 coups au même instant", "1 coup"
+    ]
+
+
+def test_each_killing_ability_is_one_bar_cut_by_class_with_its_counts_written() -> None:
+    html = page_html()
+    killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
+    bars = re.findall(
+        r'<div class="kr"><span>(.*?)</span><span>(<span class="sb" style="width:([\d.]+)%".*?)'
+        r"<b>(\d+)</b></div>", killers, flags=re.S,
+    )
+    drawn = [
+        (
+            visible_text(name).strip(),
+            re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)<', bar),
+            width, deaths,
+        )
+        for name, bar, width, deaths in bars
+    ]
+
+    assert drawn == [
+        ("Venom Bolt", [("scripted", "1", "1"), ("one_shot", "1", "1"), ("under_one", "2", "2"),
+                        ("over_three", "1", "1")], "100.0", "5"),
+        ("Capacité non nommée", [("unjudged", "1", "1")], "20.0", "1"),
+    ]
+    assert 'aria-label="En moins d\'1 s, 2"' in killers
+
+
+def test_each_class_of_the_legend_states_its_rule() -> None:
+    html = page_html()
+
+    assert "Un seul coup d'au moins 80 % d'une vie." in tip_text(html, "tip-c-one_shot")
+    assert "70 % d'une vie partis en 1 à 3 s." in tip_text(html, "tip-c-one_to_three")
+    # A longer death is not said to have been survivable (design section 9).
+    assert "Le temps seul ne dit pas" in tip_text(html, "tip-c-one_to_three")
 
 
 def test_the_method_states_the_lines_the_code_applies() -> None:
     text = visible_text(page_html())
     assert "80 % d'une vie" in text
-    assert "70 % d'une vie encaissés dans les 3 dernières secondes" in text
+    assert "les derniers 70 % d'une vie, absorbé compris, excès non compris" in text
     assert "4e mort" in text
+
+
+def rows_of(table: str) -> list[list[str]]:
+    """A table's body and foot, each row its cells' text."""
+    rows = re.findall(r"<tr>(.*?)</tr>", table[table.index("<tbody>"):], flags=re.S)
+    return [
+        [" ".join(re.sub(r"<[^>]+>", " ", cell).split())
+         for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S)]
+        for row in rows
+    ]
+
+
+def defensives(html: str) -> list[str]:
+    """The tables of « Défensifs à chaque mort »: the players', the detail, the consumables'."""
+    return html[html.index('id="defensifs"'):].split("</section>")[0].split("<table")[1:]
+
+
+def test_the_defensives_have_one_row_per_player_and_the_raid_s_total() -> None:
+    """Six counted deaths: the wipe's four, the short wipe's one and the kill's one. Emberkin's
+    fourth and the fourth pull's show no defensive at all."""
+    players, *_ = defensives(page_html())
+
+    assert re.findall(r'data-tip="tip-h-(\w+)"', players.split("</thead>")[0]) == [
+        "ready", "untouched", "which", "active", "used", "unknown"
+    ]
+    assert rows_of(players) == [
+        ["Emberkin", "5", "1", "1", "1× Ice Block 1× Ice Block", "0", "1", "2"],
+        ["Stonewake", "1", "0", "0", "", "0", "0", "1"],
+        ["Tout le raid", "6", "1", "1", "", "0", "1", "3"],
+    ]
+    assert '<span class="ch"><b>1×</b> Ice Block</span>' in players
+    assert '<span class="ch o"><b>1×</b> Ice Block</span>' in players
+
+
+def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_names() -> None:
+    html = page_html()
+    _, detail, _ = defensives(html)
+    folded = html[html.index("<details"):html.index("</details>")]
+
+    assert detail.split("</table>")[0] in folded
+    names = [
+        re.sub(r"<[^>]+>", "", name).strip()
+        for name in re.findall(r'<th class="num">(.*?)<span class="badge"', detail, flags=re.S)
+    ]
+    assert names == [
+        "Morts", "Prêt, pas utilisé", "Encore actif", "Terminé avant le coup", "En recharge",
+        "On ne sait pas", "Pas touché du pull",
+    ]
+    assert rows_of(detail) == [
+        ["Emberkin", "Ice Block", "3", "1", "0", "0", "1", "0", "1"]
+    ]
+
+
+def test_the_consumables_have_one_row_per_player_over_the_deaths_the_log_speaks_of() -> None:
+    html = page_html()
+    *_, consumables = defensives(html)
+
+    assert rows_of(consumables) == [
+        ["Emberkin", "3", "2", "1", "0", "1× potion de soins 1× pierre de soins"]
+    ]
+    assert f"Sur 3 des 6 morts comptées {DERIVED}, le journal ne dit rien" in html
+    assert "Trop tôt dans un pull, le journal ne dit pas non plus si elle était revenue." in html
+
+
+def test_a_night_where_the_log_shows_no_consumable_says_so_and_draws_no_table() -> None:
+    html = night_html(a_night())
+
+    assert len(defensives(html)) == 2
+    assert f"Sur les 5 morts comptées {DERIVED}, le journal ne dit rien" in html
+
+
+def test_a_single_death_the_log_says_nothing_of_is_worded_as_one() -> None:
+    base = a_night()
+    html = night_html(base.model_copy(update={"deaths": base.deaths[:1]}))
+
+    assert f"Sur la seule mort comptée {DERIVED}, le journal ne dit rien" in html
+
+
+def test_one_death_in_several_the_log_says_nothing_of_keeps_the_plural() -> None:
+    base = a_night()
+    first, second = base.deaths[:2]
+    drunk = tool(first.fight_id, first.order, "healthstone", "pressed", group="consumable")
+    html = night_html(base.model_copy(update={"deaths": (first, second), "tools": (drunk,)}))
+
+    assert f"Sur 1 des 2 morts comptées {DERIVED}, le journal ne dit rien" in html
+
+
+@pytest.mark.parametrize(
+    ("tip_id", "said"),
+    [
+        (
+            "tip-h-used",
+            "Tous les défensifs qu'il utilise dans les pulls où il meurt avaient déjà servi",
+        ),
+        ("tip-h-judged", "assez loin du début du pull pour savoir si elle était revenue"),
+        ("tip-h-untouched", "au moins un de ses défensifs n'a pas été pressé de tout le pull"),
+        ("tip-h-which", "Les défensifs prêts et ceux pas touchés du pull"),
+    ],
+)
+def test_a_column_s_tooltip_says_what_its_rule_does(tip_id: str, said: str) -> None:
+    assert said in tip_text(page_html(), tip_id)
+
+
+@pytest.mark.parametrize(
+    ("html", "counted"),
+    [
+        (falls_html, "la 4e comprise, mais pas la chute qui date un appel."),
+        (page_html, "la 4e comprise."),
+    ],
+)
+def test_the_counted_column_says_which_deaths_count_at_the_loss(
+    html: Callable[[], str], counted: str
+) -> None:
+    assert tip_text(html(), "tip-h-counted") == (
+        f"Les morts jusqu'à la perte du pull, {counted} "
+        "Celles d'après, quand le raid saute, ne comptent pas."
+    )
+
+
+def test_a_death_in_under_a_second_is_not_said_to_leave_no_time_to_react() -> None:
+    rule = tip_text(page_html(), "tip-c-under_one")
+
+    assert rule.endswith("70 % d'une vie partis en moins d'1 s.")
+    assert "réagir" not in rule
+
+
+def test_a_defensive_is_left_out_or_untouched_by_the_pulls_where_its_player_dies() -> None:
+    text = flat(page_html())
+
+    assert "Un défensif que le joueur n'utilise dans aucun des pulls où il meurt est omis" in text
+    assert "le joueur s'en sert dans un autre pull où il meurt" in text
+
+
+def flat(html: str) -> str:
+    return " ".join(visible_text(html).split())
 
 
 def test_the_method_judges_a_defensive_at_the_death_and_a_press_over_the_run_up() -> None:
@@ -217,7 +436,7 @@ def test_the_method_judges_a_defensive_at_the_death_and_a_press_over_the_run_up(
     assert "Chaque défensif est jugé à la mort." in text
     assert (
         f"Utilisé dans les {round(RUN_UP_SECONDS)} secondes qui la précèdent, "
-        "il est pressé, tenu ou estompé" in text
+        "il est encore actif au coup fatal, ou terminé avant" in text
     )
     assert "secondes avant la mort" not in text
     assert build_night_page(a_night()).run_up_seconds == round(RUN_UP_SECONDS)
@@ -229,7 +448,14 @@ def test_the_method_says_the_killing_blow_alone_makes_a_one_shot() -> None:
     assert "un seul coup" not in text
 
 
-def test_the_method_names_each_reason_a_death_is_unjudged() -> None:
+def test_the_method_does_not_say_a_slower_death_could_be_avoided() -> None:
+    text = visible_text(page_html())
+    assert (
+        "Ce temps dit à quelle vitesse la mort est venue, pas si elle pouvait être évitée." in text
+    )
+
+
+def test_the_method_names_each_reason_a_death_is_unknown() -> None:
     text = visible_text(page_html())
     assert (
         "La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui "
@@ -237,15 +463,10 @@ def test_the_method_names_each_reason_a_death_is_unjudged() -> None:
     )
 
 
-def test_the_method_dates_the_burst_observation_to_the_night_it_was_measured_on() -> None:
-    text = visible_text(page_html())
-    assert "Sur la soirée du 17 décembre, le burst était le cas courant" in text
-
-
 def test_a_night_with_nothing_to_count_still_renders() -> None:
     html = empty_html()
     assert_self_contained(html)
-    assert "Aucune mort comptée." in html
+    assert html.count("Aucune mort comptée.") == 3
     assert "Aucun défensif vu à une mort comptée." in html
 
 
@@ -273,15 +494,16 @@ def test_the_legend_names_the_fall_on_a_boss_whose_entry_reads_falls() -> None:
     legend = re.search(r'<p class="legend">(.*?)</p>', falls_html(), flags=re.S)
 
     assert legend is not None
-    assert '<i class="sw k-fall"></i>chute 1' in legend.group(1)
+    assert '<i class="sw k-fall"></i>' in legend.group(1)
+    assert 'data-tip="tip-c-fall">Chute</span> <b>1</b>' in legend.group(1)
 
 
 def test_falls_have_a_bar_of_their_own_naming_no_killing_blow() -> None:
     html = falls_html()
     killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
 
-    assert "chute, aucun coup fatal nommé" in killers
-    assert "capacité non nommée" in killers
+    assert "Chute, aucun coup fatal nommé" in killers
+    assert "Capacité non nommée" in killers
 
 
 def test_a_fall_names_no_killing_blow_wherever_its_death_is_listed() -> None:
@@ -289,7 +511,9 @@ def test_a_fall_names_no_killing_blow_wherever_its_death_is_listed() -> None:
 
     assert "aucun coup fatal nommé · chute" in tip_text(html, "tip-d5-1")
     assert "2:30 Stonewake : aucun coup fatal nommé (chute)" in tip_text(html, "tip-p5")
-    assert "2:30 Stonewake, aucun coup fatal nommé (chute)" in visible_text(html)
+    row = html[html.index('<tr data-tip="tip-p5">'):]
+    assert '<td data-l="Première mort">2:30 Stonewake</td>' in row
+    assert '<td data-l="Tué par">aucun coup fatal nommé</td>' in row
 
 
 def test_the_note_states_the_call_on_a_boss_whose_entry_reads_falls() -> None:
@@ -320,7 +544,7 @@ def test_the_method_reads_the_lead_from_the_boss_s_entry() -> None:
     assert "de 15 secondes au plus" not in text
 
 
-def test_the_unjudged_item_keeps_its_wording_on_a_boss_whose_entry_reads_falls() -> None:
+def test_the_unknown_item_keeps_its_wording_on_a_boss_whose_entry_reads_falls() -> None:
     assert (
         "La mort ne nomme aucun coup fatal, ou le journal ne porte pas celui "
         "qu'elle nomme, ou il n'a jamais lu la vie du joueur" in visible_text(falls_html())
@@ -330,7 +554,7 @@ def test_the_unjudged_item_keeps_its_wording_on_a_boss_whose_entry_reads_falls()
 def test_a_boss_without_an_entry_has_no_fall_and_no_call_on_its_page() -> None:
     text = visible_text(page_html())
 
-    assert "chute" not in text
+    assert "chute" not in text.lower()
     assert "Appel du wipe" not in text
     assert "appel" not in text
 
@@ -340,3 +564,36 @@ def test_the_closing_note_sends_the_reader_to_the_boss_page_for_earlier_nights()
 
     assert "Toutes nos soirées côte à côte" in text and "sont sur la page du boss" in text
     assert "wowperf lab boss" in text
+
+
+def test_a_spell_s_name_opens_what_it_does_wherever_the_page_draws_it() -> None:
+    html = page_html()
+    name = (
+        '<span class="q" tabindex="0" data-tip="tip-spell-900"><i class="ic" '
+        'style="background-image:url(https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg)">'
+        "</i>Venom Bolt</span>"
+    )
+
+    killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
+    pulls = html[html.index('id="pulls"'):html.index('id="defensifs"')]
+    assert killers.count(name) == 1
+    assert pulls.count(name) == 2
+    assert " ".join(visible_text(tip_text(html, "tip-spell-900")).split()) == (
+        "Venom Bolt · dérivé, sur cette soirée Un trait de venin. Lancé par Ula&#39;tek "
+        "Un coup direct prend 40 % d'une vie en médiane, et au moins 56 % une fois sur dix "
+        "Blesse aussi sur la durée 5 morts comptées Mécanique mortelle : 1 One-shot : 1 "
+        "En moins d'1 s : 2 En plus de 3 s : 1"
+    )
+
+
+def test_a_night_with_no_sentence_and_no_facts_still_opens_what_its_deaths_say() -> None:
+    html = night_html(a_night())
+    text = " ".join(visible_text(tip_text(html, "tip-spell-900")).split())
+
+    assert text.startswith(
+        "Venom Bolt · dérivé, sur cette soirée 5 morts comptées Mécanique mortelle : 1"
+    )
+    assert "Personne n'a encore écrit de phrase pour ce boss." in flat(html)
+    assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(html)
+    assert "sur les coups qui prennent quelque chose et dont le journal porte la vie" in flat(html)
+    assert "relues le 23/12/2026" in flat(page_html())

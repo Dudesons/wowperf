@@ -6,8 +6,22 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import CODE, ENCOUNTER, ability, death, fight, player, put, state
+from tests.lab.boss_files import boss_files
+from tests.lab.rows import (
+    CODE,
+    ENCOUNTER,
+    ability,
+    death,
+    fight,
+    player,
+    put,
+    reach,
+    state,
+    taken,
+)
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
+from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night
 from wowperf.lab.night_model import build_night_page
@@ -94,28 +108,50 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     assert [(d.fight_id, d.order, d.player, d.kind) for d in rows.deaths] == [
         (1, 1, "Emberkin", LabKind.BURST), (1, 2, "Stonewake", LabKind.ONE_SHOT)
     ]
-    assert [(k.ability, k.burst, k.one_shot) for k in rows.killers] == [("Venom Bolt", 1, 1)]
+    assert {(d.ability, d.ability_id) for d in rows.deaths} == {("Venom Bolt", 900)}
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
+    assert [t.model_dump() for t in rows.tools] == [
+        {"fight_id": 1, "order": 1, "group": "own", "ability_id": 45438, "ability": "Ice Block",
+         "state": "ready"}
+    ]
+
+
+def test_a_death_is_read_with_the_time_it_took_and_the_hits_that_took_it(
+    con: Connection,
+) -> None:
+    a_night(con)
+    put(
+        con, "damage_taken",
+        taken(1, 1, 28_800, 11, 400_000), taken(1, 2, 30_000, 11, 400_000),
+        taken(1, 3, 41_000, 12, 900_000),
+    )
+    burst, one_shot = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3)).deaths
+
+    assert (burst.took_ms, burst.hits, burst.death_class) == (1_200, 2, DeathClass.ONE_TO_THREE)
+    assert (one_shot.took_ms, one_shot.hits, one_shot.death_class) == (
+        None, None, DeathClass.ONE_SHOT
+    )
 
 
 @pytest.mark.parametrize("burst_first", [True, False])
 def test_two_killers_alike_in_count_and_name_keep_the_order_of_their_ids(
     con: Connection, burst_first: bool
 ) -> None:
-    # Two abilities named alike, each with one death: id 901 by burst, id 902 by attrition.
+    # Two abilities named alike, each with one death: id 901 at once, id 902 by one blow.
     put(con, "fights", fight(1))
     put(con, "players", player(1, 11, "Emberkin"), player(1, 12, "Stonewake"))
     put(con, "abilities", ability(901, "Venom Bolt"), ability(902, "Venom Bolt"))
     by_burst = death(1, 11, 1, 30_000, "burst", killing_ability_id=901)
-    by_attrition = death(1, 12, 2, 41_000, "attrition", killing_ability_id=902)
-    deaths = (by_burst, by_attrition) if burst_first else (by_attrition, by_burst)
+    by_one_shot = death(1, 12, 2, 41_000, "one_shot", killing_ability_id=902)
+    deaths = (by_burst, by_one_shot) if burst_first else (by_one_shot, by_burst)
     put(con, "death_kinds", *deaths)
+    put(con, "damage_taken", taken(1, 1, 30_000, 11, 900_000))
     rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 1))
     page = build_night_page(rows)
 
-    assert sorted(killer.ability_id for killer in rows.killers if killer.ability_id) == [901, 902]
-    assert [[count.kind for count in row.kinds] for row in page.killers] == [
-        [LabKind.BURST], [LabKind.ATTRITION]
+    assert sorted(death.ability_id for death in rows.deaths if death.ability_id) == [901, 902]
+    assert [[count.death_class for count in row.classes] for row in page.killers] == [
+        [DeathClass.UNDER_ONE], [DeathClass.ONE_SHOT]
     ]
 
 
@@ -133,7 +169,27 @@ def test_two_tools_alike_in_every_key_keep_the_order_of_their_ids(
     page = build_night_page(rows)
 
     assert sorted(row.ability_id for row in rows.pooled if row.ability_id) == [45438, 414658]
-    assert [(row.held, row.pressed) for row in page.defensives] == [(1, 0), (0, 1)]
+    assert [(row.held, row.pressed) for row in page.pooled] == [(1, 0), (0, 1)]
+
+
+def test_the_tools_read_are_the_player_s_own_and_their_consumables_up_to_the_loss(
+    con: Connection,
+) -> None:
+    """A teammate's external is no defensive of theirs, and a death after the loss counts
+    nowhere."""
+    a_night(con)
+    put(
+        con, "death_defensives",
+        state(1, 11, 30_000, "healthstone", "pressed", grp="consumable"),
+        state(1, 11, 30_000, "Blessing of Sacrifice", "ready", grp="external", owner_id=12),
+        state(1, 11, 70_000, "Ice Block", "cooldown", ability_id=45438),
+    )
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert [(t.order, t.group, t.ability) for t in rows.tools] == [
+        (1, "consumable", "healthstone"), (1, "own", "Ice Block")
+    ]
+    assert [p.ability for p in rows.pooled] == ["Ice Block"]
 
 
 def test_no_name_from_another_guild_is_read(con: Connection) -> None:
@@ -168,9 +224,6 @@ def test_the_night_reads_each_loss_s_reason_the_falls_and_the_rule_applied(
     assert [(d.fight_id, d.kind, d.ability) for d in rows.deaths] == [
         (1, LabKind.FALL, None), (2, LabKind.BURST, "Venom Bolt")
     ]
-    assert sorted((k.ability or "", k.fall, k.burst) for k in rows.killers) == [
-        ("", 1, 0), ("Venom Bolt", 0, 1)
-    ]
     assert (rows.suicide, rows.lead_ms) == (Suicide.FALL, 15_000)
 
 
@@ -179,3 +232,24 @@ def test_a_boss_without_an_entry_reads_no_rule(con: Connection) -> None:
     rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
 
     assert (rows.suicide, rows.lead_ms) == (None, None)
+
+
+def test_a_night_is_read_with_its_spells_and_its_boss_s_sentences(
+    con: Connection, tmp_path: Path
+) -> None:
+    a_night(con)
+    put(con, "pull_reach", reach(1, "lost", 60_000), reach(5, "lost", 60_000))
+    put(
+        con, "damage_taken",
+        taken(1, 1, 20_000, 11, 250_000, resource_actor=2, max_hit_points=1_000_000),
+        taken(5, 2, 20_000, 11, 900_000, resource_actor=2, max_hit_points=1_000_000),
+    )
+    rules = load_boss_rules(boss_files(
+        tmp_path / "bosses",
+        one=f'encounter_id = {ENCOUNTER}\n\n[glossary]\nverified = "2026-12-23"\n'
+        '\n[glossary.spells]\n900 = "Un trait de venin."\n',
+    ))
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3), rules)
+
+    assert [(spell.ability_id, spell.share) for spell in rows.spells] == [(900, 25.0)]
+    assert rows.glossary.spell(900) == "Un trait de venin."

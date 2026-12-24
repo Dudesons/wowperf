@@ -1,4 +1,4 @@
-# ABOUTME: The raid lab's knowledge of The Coiled Altar: how the raid kills itself at the call.
+# ABOUTME: The raid lab's knowledge of The Coiled Altar: the raid's suicide at the call, its glossary.
 # ABOUTME: Read by src/wowperf/lab/boss_rules.py, one file per boss and one table per thing known.
 #
 # encounter_id is the boss, as Warcraft Logs numbers it.
@@ -11,6 +11,13 @@
 # - lead_seconds: how long before the first fall of the final cascade an earlier
 #   fall still belongs to the call, because some players jump a few seconds early;
 # - verified: the day the table was checked against a real night.
+#
+# [glossary] says in French what an ability or an add does, for the tooltips of the lab's pages
+# (docs/plans/2026-12-23-lab-readability-design.md, section 6.3); a boss without this table keeps
+# its tooltips' other lines, read from the log:
+# - verified: the day the raid leader last reviewed the sentences, which the pages state;
+# - [glossary.spells] by ability id and [glossary.npcs] by game id: a sentence or two, in our
+#   own words, with no digit but in P1, P2 and on, since a figure comes from tested code.
 
 encounter_id = 3429     # The Coiled Altar
 
@@ -18,3 +25,24 @@ encounter_id = 3429     # The Coiled Altar
 suicide = "fall"        # at the call, the raid jumps into the void
 lead_seconds = 15       # a fall this long before the cascade belongs to the call
 verified = "2026-12-20"
+
+[glossary]
+verified = "2026-12-23"
+
+[glossary.spells]
+# Venom Rupture
+1299838 = "Un poison sur tout le raid, qui se cumule à chaque orbe détruit."
+# Axegrinder
+1285017 = "Les haches qui rôdent dans la salle blessent ceux qu'elles touchent, sans que l'armure y change rien."
+# Execution
+1283606 = "Tue quand trop peu de joueurs se partagent Guillotine."
+# Gravebound
+1297906 = "L'âme du joueur se brise en fragments au sol : il meurt s'il ne les ramasse pas à temps."
+
+[glossary.npcs]
+# Manifestation of Dread
+261218 = "Un fantôme qui poursuit un joueur, et s'arrête tant que ce joueur le regarde."
+# Axegrinder
+260474 = "Une hache de Zul'jan qui rôde dans la salle : on l'évite, on ne peut pas la tuer."
+# Spiteful Soulcoiler
+261521 = "Arrive derrière un bouclier, que Gloombomb brise. Son sort Wail of Terror est à interrompre."

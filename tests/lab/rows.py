@@ -69,6 +69,20 @@ def death(
     }
 
 
+def taken(
+    fight_id: int, seq: int, at_ms: int, target: int, amount: int, **changes: Any
+) -> Row:
+    """A hit a player took, `at_ms` into the pull, dealt by actor 701."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "seq": seq,
+        "ts": fight_id * PULL_MS + at_ms, "source_id": 701, "source_instance": 0,
+        "target_id": target, "ability_id": 900, "amount": amount,
+        "unmitigated_amount": None, "absorbed": None, "mitigated": None, "overkill": None,
+        "hit_type": 1, "tick": False, "is_aoe": False, "buffs": None, "resource_actor": None,
+        "hit_points": None, "max_hit_points": None, "x": None, "y": None, **changes,
+    }
+
+
 def state(
     fight_id: int, actor_id: int, at_ms: int, name: str, value: str, **changes: Any
 ) -> Row:
