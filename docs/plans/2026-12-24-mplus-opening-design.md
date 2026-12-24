@@ -56,6 +56,12 @@ Taken by the owner on 2026-12-24:
 
 - The Mythic+ pages get the lab's opening. The widgets are in scope with it.
 - Analysis and design only, for now.
+- **The opening's shape**, chosen the same day on a throwaway preview of three variants drawn from
+  one real key and one real character page. Taken: the shape of §4, in the core's present look.
+  The tiles sit beside the headline, each with its range written under the median; the points are
+  numbered cards, each closing on the figure that follows it and on the strip of §4.2. Not taken:
+  the same content in the lab's look, and a page with no tiles where one table holds every figure.
+  The preview had no tooltips and no Deaths tab, so it settles neither.
 
 Taken while writing, for the owner to confirm by reading (each is also in §12):
 
@@ -97,13 +103,14 @@ Biggest losses             (as today)
 Aligned timeline           (as today)
 ```
 
-- **The tiles** are the four figures `TempoMeasures` holds, each with the fast runs' median under it,
-  its range in the tooltip and its badge. They are on the page with or without a note.
+- **The tiles** are the four figures `TempoMeasures` holds, each with its badge, the fast runs'
+  median under it and their range under that. They are on the page with or without a note.
 - **The headline, the summary and the points** come from the note. Without one the page opens on the
   dungeon's name and the tiles, as a lab page without a note opens on its boss. A page invents no
   priority.
 - **A point** shows its title, why, and the figure that follows it: ours, the sample's median, the
-  sample's range, the comparison's own verdict word where it made one. Where the figure belongs to a
+  sample's range, the comparison's own verdict word where it made one, and the strip of §4.2 beside
+  them. A figure with no reference, a cost, shows alone and says so. Where the figure belongs to a
   finding, the point links to that finding's place on the page, as a « Biggest losses » line does.
 - A draft note is marked as a draft, as `lab/pages/night.html.j2:31` marks one.
 
@@ -226,7 +233,8 @@ its own templates and against its own tokens, shaped after the lab's. What is sh
 rule: the note's grammar, the figure's type, and, in slice 4, the death classes.
 
 Two things would change this, and both are the owner's to decide (§12): one look for both stacks,
-and one tooltip engine. With those, a shared kit costs little. That is slice 5.
+and one tooltip engine. With those, a shared kit costs little. The first he answered on a preview:
+the core keeps its look for now (§3). The second is slice 5.
 
 ## 8. The lab's widgets, one by one
 
@@ -278,8 +286,9 @@ Each is one plan and one pull request, in this order.
 4. **The Deaths tab**, §4.4. To design first, shortly: whether the core's recap gives the per-ability
    rows the lab builds in SQL (`lab/card_rows.py`), and where the class's words live so that both
    stacks read one rule. `death_kinds` is in the core and has been exercised live by the lab.
-5. **One look and one tooltip engine**, only with the owner's yes to both questions of §12. A
-   preview first, as for every page of the lab.
+5. **One tooltip engine**, only with the owner's yes to that question of §12, and a preview first,
+   as for every page of the lab. One look for both stacks was to be this slice too: slices 1 to 4
+   are built in the core's present look (§3), and the question waits for the owner to raise it.
 
 ## 11. Rules this amends
 
@@ -297,8 +306,9 @@ Each is one plan and one pull request, in this order.
    run means would be two things to keep true.
 2. **`draft` and `validated` on a run's note.** Recommended: kept, the same file as the lab's, so that
    a later follow-up reads only what its reader agreed to.
-3. **One look for both stacks** (slice 5): the lab's palette and type on the core's pages, seen on a
-   preview before anything is decided.
+3. **One look for both stacks**: answered for now. On the preview of 2026-12-24 the owner took the
+   core's present look over the lab's palette and type (§3). Nothing waits on it; it is his to raise
+   again.
 4. **One tooltip engine** (slice 5): the lab's, which means the core's page may hide its tooltips
    before its script runs, and `test_the_page_hides_nothing_before_the_script_runs` changes.
 5. **The words for a death's class in English** (slice 4).
