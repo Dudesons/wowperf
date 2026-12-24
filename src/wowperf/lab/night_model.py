@@ -9,6 +9,7 @@ from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import Defensives
 from wowperf.lab import mechanics
+from wowperf.lab.card_rows import NO_CARD_ROWS, CardRows
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.death_classes import (
     ClassCount,
@@ -67,7 +68,8 @@ class PullFacts(Frozen):
 
 
 class DeathFacts(Frozen):
-    """One death counted before its pull's loss, as the `death_detail` view reads it."""
+    """One death counted before its pull's loss, as the `death_detail` view reads it, and the
+    phase it came in, None where the log had none open."""
 
     fight_id: int
     order: int
@@ -85,6 +87,7 @@ class DeathFacts(Frozen):
     window_damage: int | None
     took_ms: int | None
     hits: int | None
+    phase_id: int | None = None
 
     @property
     def death_class(self) -> DeathClass:
@@ -93,7 +96,8 @@ class DeathFacts(Frozen):
 
 class ToolFacts(Frozen):
     """The state, at one counted death, of one of the player's own defensives, `group` "own",
-    or of one of their consumables, `group` "consumable"."""
+    or of one of their consumables, `group` "consumable". `seconds` goes with the state: since
+    when it was ready or pressed, or until it is back."""
 
     fight_id: int
     order: int
@@ -101,6 +105,7 @@ class ToolFacts(Frozen):
     ability_id: int | None
     ability: str
     state: str
+    seconds: float | None = None
 
 
 class PooledFacts(Frozen):
@@ -137,6 +142,9 @@ class NightRows(Frozen):
     `base_defensives` is the project's list, for the cooldowns the tooltips state, and
     `defensive_sentences` what the lab says of each defensive. `removed` is what our hits say
     each takes off, and `blows` the hits that killed.
+
+    `cards` is what the death cards read beside the rest, and `phases` the name of each phase the
+    boss's pulls went through, by its id.
     """
 
     report_code: str
@@ -157,6 +165,8 @@ class NightRows(Frozen):
     defensive_sentences: Glossary = NO_GLOSSARY
     removed: tuple[Removed, ...] = ()
     blows: tuple[FatalBlow, ...] = ()
+    cards: CardRows = NO_CARD_ROWS
+    phases: dict[int, str] = {}
 
 
 class Mark(Frozen):
@@ -190,6 +200,13 @@ class PullRow(Frozen):
     marks: tuple[Mark, ...]
 
 
+def killer_key(is_fall: bool, ability_id: int | None) -> str:
+    """What the deaths of one bar of « Ce qui tue » share, as the page's links name it."""
+    if is_fall:
+        return "chute"
+    return "sans-nom" if ability_id is None else str(ability_id)
+
+
 class KillerRow(Frozen):
     ability: str | None
     ability_id: int | None
@@ -197,6 +214,10 @@ class KillerRow(Frozen):
     deaths: int
     width: float
     classes: tuple[ClassCount, ...]
+
+    @property
+    def key(self) -> str:
+        return killer_key(self.is_fall, self.ability_id)
 
 
 class Tick(Frozen):
@@ -420,9 +441,13 @@ def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> Key
     )
 
 
-def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mapping[int, str]:
+def _named_spells(
+    deaths: Sequence[DeathFacts], contacts: ContactsView, cards: CardRows
+) -> Mapping[int, str]:
     """Every ability the page names, by id: what killed tonight, what the contacts measure, which
-    may have killed on another night alone, and what came just before them."""
+    may have killed on another night alone, what came just before them, and what hit a player in
+    the last seconds before a death."""
+    hit = {each.ability_id: each.ability for each in cards.hits if each.ability is not None}
     before = {
         each.ability_id: each.ability
         for row in contacts.rows if row.before is not None
@@ -431,7 +456,7 @@ def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mappi
     measured = {
         row.ability_id: row.ability for row in contacts.rows if row.ability is not None
     }
-    return before | measured | {
+    return hit | before | measured | {
         death.ability_id: death.ability
         for death in deaths
         if death.ability_id is not None and death.ability is not None
@@ -482,7 +507,7 @@ def build_night_page(rows: NightRows, contacts: ContactsView = NO_CONTACTS) -> N
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
         spells=spell_tips(
-            _named_spells(rows.deaths, contacts), rows.spells,
+            _named_spells(rows.deaths, contacts, rows.cards), rows.spells,
             ((death.ability_id, death.death_class) for death in rows.deaths), rows.glossary,
         ),
         reviewed=rows.glossary.reviewed,

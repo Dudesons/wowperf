@@ -1,6 +1,7 @@
 {#- The contacts' section of a night page, its part of the method and its tooltips, in French. -#}
 {% import "kit.html.j2" as kit %}
 {% import "opening.html.j2" as start %}
+{% import "deaths.html.j2" as death %}
 {% macro ability(row) %}{{ row.ability or "Capacité non nommée" }}{% endmacro %}
 {% macro phase(row) %}{{ row.phase or "tout le pull" }}{% endmacro %}
 {% macro side(name, tone) %}<span class="nl nt-{{ tone }}"><i class="sw"></i>{{ name }}</span>{% endmacro %}
@@ -110,7 +111,7 @@
 <p class="note">Pas d'écart net avec les endroits où les kills proches sont touchés.</p>
 {% endif %}
 {% endmacro %}
-{% macro section(contacts, spells, opening) %}
+{% macro section(contacts, spells, opening, deaths) %}
 <section class="band" id="contacts">
 <div class="wrap">
 <h2>Trop touchés, ou pas assez solides ?</h2>
@@ -122,6 +123,7 @@
 {{ table(contacts, spells) }}
 {% for block in contacts.blocks %}
 <details class="card ct" id="contact-{{ block.row.measure }}"{% if block.is_open %} open{% endif %}><summary>{{ kit.spell(ability(block.row), block.row.ability_id, spells) }}, {{ phase(block.row) }}</summary>
+{{ death.block_link(deaths, block.row) }}
 {{ why(block, contacts.kills) }}
 {% if block.causes %}
 {{ before(block.row, spells, contacts.kills) }}

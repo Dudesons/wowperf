@@ -100,11 +100,12 @@ def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
 
 def test_a_mark_is_placed_coloured_focusable_and_names_its_tooltip() -> None:
     html = rendered(
-        '{{ kit.mark("tip-d1-1", 12.5, c, "<Emberkin>, 0:30", true) }}', c=DeathClass.ONE_SHOT
+        '{{ kit.mark("tip-d1-1", 12.5, c, "<Emberkin>, 0:30", "#mort-1-1", true) }}',
+        c=DeathClass.ONE_SHOT,
     )
     assert html == (
-        '<span class="dt k-one_shot loss" style="left:12.5%" tabindex="0" role="img" '
-        'aria-label="&lt;Emberkin&gt;, 0:30" data-tip="tip-d1-1"></span>'
+        '<a href="#mort-1-1" class="dt k-one_shot loss" style="left:12.5%" '
+        'aria-label="&lt;Emberkin&gt;, 0:30" data-tip="tip-d1-1"></a>'
     )
 
 
@@ -130,12 +131,14 @@ def test_each_class_of_death_has_its_name_and_its_rule(
 def test_a_bar_of_classes_is_cut_by_their_counts_each_written_and_named() -> None:
     counts = classes_found([DeathClass.FALL, DeathClass.UNDER_ONE, DeathClass.UNDER_ONE])
 
-    assert rendered("{{ kit.class_bar(c, 50.0) }}", c=counts) == (
+    assert rendered('{{ kit.class_bar(c, 50.0, "900") }}', c=counts) == (
         '<span class="sb" style="width:50.0%">'
-        '<span class="sg k-under_one" style="flex:2" role="img" '
-        'aria-label="En moins d\'1 s, 2" data-tip="tip-c-under_one">2</span>'
-        '<span class="sg k-fall" style="flex:1" role="img" aria-label="Chute, 1" '
-        'data-tip="tip-c-fall">1</span></span>'
+        '<a href="#les-morts" data-only-type="under_one" data-only-joueur="" data-only-sort="900" '
+        'data-only-phase="" class="sg k-under_one" style="flex:2" '
+        'aria-label="En moins d\'1 s, 2" data-tip="tip-c-under_one">2</a>'
+        '<a href="#les-morts" data-only-type="fall" data-only-joueur="" data-only-sort="900" '
+        'data-only-phase="" class="sg k-fall" style="flex:1" aria-label="Chute, 1" '
+        'data-tip="tip-c-fall">1</a></span>'
     )
 
 

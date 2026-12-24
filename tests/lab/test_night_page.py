@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.lab.card_nights import RICH_CARDS
 from tests.lab.contact_nights import lone_contacts, rich_contacts
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
@@ -53,15 +54,17 @@ DERIVED = '<span class="badge">dérivé</span>'
 
 def rich_rows() -> NightRows:
     """A night reaching every branch the page words: both bars of the killers card, a wipe
-    with no boss health, a death read without a life (so no share in its tooltip), and both
-    consumables the kit names."""
+    with no boss health, a death read without a life (so no share in its tooltip), both
+    consumables the kit names, and every line of a death card."""
     base = a_night()
     return base.model_copy(update={
         "pulls": (*base.pulls, pull_facts(4, start_s=3_000, length_s=120, boss=None, counted=1)),
         "deaths": (
-            *base.deaths,
+            *(death.model_copy(update={"phase_id": 1}) for death in base.deaths),
             death_facts(4, 1, 20, LabKind.UNJUDGED, ability=None, life=None),
         ),
+        "cards": RICH_CARDS,
+        "phases": {1: "P1", 2: "P2"},
         "tools": (
             tool(1, 1, "Ice Block", "ready"),
             tool(1, 2, "Ice Block", "unseen"),
@@ -108,7 +111,7 @@ def falls_rows() -> NightRows:
         ),
         "deaths": (
             *base.deaths,
-            death_facts(5, 1, 150, LabKind.FALL, player="Stonewake", ability=None, life=None),
+            death_facts(5, 1, 150, LabKind.FALL, player="Stonewake", ability=None),
         ),
     })
 
@@ -195,8 +198,9 @@ def test_the_richer_night_reaches_every_branch_the_french_check_reads() -> None:
 def test_every_figure_carries_a_badge() -> None:
     html = page_html()
     figures = re.findall(r'<div class="fig1">(.*?)</div>', html, flags=re.S)
-    # The opening's tables badge each row, not a column: `test_opening_page.py` holds them.
-    under = html[html.index('id="wipes"'):]
+    # The opening's tables badge each row, not a column, and a card's its own title:
+    # `test_opening_page.py` and `test_deaths_page.py` hold them.
+    under = html[html.index('id="wipes"'):html.index('id="les-morts"')]
     headers = re.findall(r'<th class="num">(.*?)</th>', under, flags=re.S)
     charts = re.findall(r'<div class="card chart"[^>]*>\s*<h3>(.*?)</h3>', html, flags=re.S)
 
@@ -229,10 +233,9 @@ def test_every_hover_target_has_its_tooltip_and_every_tooltip_starts_hidden() ->
 
 
 def test_each_death_mark_can_be_reached_from_the_keyboard() -> None:
-    marks = re.findall(r'<span class="dt [^"]*"[^>]*>', page_html())
+    marks = re.findall(r'<a href="#mort-[^"]+" class="dt [^>]*>', page_html())
     assert len(marks) == 6
-    for mark in marks:
-        assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark
+    assert all('aria-label="' in mark for mark in marks)
 
 
 def test_a_pull_s_tooltip_lists_its_counted_deaths_and_its_loss() -> None:
@@ -285,12 +288,12 @@ def test_each_killing_ability_is_one_bar_cut_by_class_with_its_counts_written() 
     killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]
     bars = re.findall(
         r'<div class="kr"><span>(.*?)</span><span>(<span class="sb" style="width:([\d.]+)%".*?)'
-        r"<b>(\d+)</b></div>", killers, flags=re.S,
+        r"<b><a [^>]*>(\d+)</a></b></div>", killers, flags=re.S,
     )
     drawn = [
         (
             visible_text(name).strip(),
-            re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)<', bar),
+            re.findall(r'class="sg k-(\w+)" style="flex:(\d+)"[^>]*>(\d+)</a>', bar),
             width, deaths,
         )
         for name, bar, width, deaths in bars

@@ -1,0 +1,141 @@
+{#- The night's second view, its deaths one card at a time: the bar, the list, the cards, the method. -#}
+{% import "kit.html.j2" as kit %}
+{% macro player_link(deaths, name, server) %}{% set key = deaths.player_keys.get((name, server)) if deaths %}{% if key %}<a {{ kit.only(player=key) }}>{{ name }}</a>{% else %}{{ name }}{% endif %}{% endmacro %}
+{% macro block_link(deaths, row) %}{% set found = deaths.measured.get(row.measure) if deaths %}{% if found %}<p class="see"><a {{ kit.only(killer=row.ability_id, phase=found.phase) }}>{% if found.deaths == 1 %}Voir cette mort{% else %}Voir ces {{ found.deaths }} morts une par une{% endif %}</a></p>{% endif %}{% endmacro %}
+{% macro bar(deaths) %}
+<nav class="nav" aria-label="Les deux vues de la page"><div><a href="#la-soiree" id="v-soiree">La soirée</a><a href="#les-morts" id="v-morts">Les morts <span class="cnt">{{ deaths.deaths }}</span></a></div></nav>
+{% endmacro %}
+{% macro state_label(line, own) %}{% if line.state == "ready" %}Prêt, pas pressé{% elif line.state == "unseen" %}Pas touché du pull{% elif line.state == "held" %}Encore actif{% elif line.state == "faded" %}Terminé avant le coup{% elif line.state == "pressed" %}{{ "Pressé juste avant" if own else "Donné juste avant" }}{% elif line.state == "cooldown" %}En recharge{% else %}On ne sait pas{% endif %}{% endmacro %}
+{% macro since(state, seconds) %}{% if seconds %}{% if state == "ready" %} · depuis {{ seconds }}{% elif state == "cooldown" %} · encore {{ seconds }}{% else %} · il y a {{ seconds }}{% endif %}{% endif %}{% endmacro %}
+{% macro tool_line(line, own) %}
+<div class="st"><span>{{ state_label(line, own) }}</span><span>{% for tool in line.tools %}{% set name = kit.consumable_label(tool.ability) %}<span class="ch">{{ kit.icon(tool.icon) }}{% if tool.tip_id %}{{ kit.ask(name, tool.tip_id) }}{% else %}{{ name }}{% endif %}{% if tool.owner %} · {{ tool.owner }}{% endif %}{{ since(line.state, tool.seconds) }}</span> {% endfor %}</span></div>
+{% endmacro %}
+{% macro curve(card, page) %}
+<h4>Sa vie {{ kit.badge("measured") }}</h4>
+{% if card.curve %}
+<div class="lf">{% if card.curve.fall_left is not none %}<span class="fz" style="left:{{ card.curve.fall_left }}%"></span>{% endif %}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="{{ card.curve.area }}"/><polyline points="{{ card.curve.line }}"/></svg><span class="gl" style="top:0"><i>100 %</i></span><span class="gl" style="top:50%"><i>50 %</i></span><span class="gl" style="top:100%"><i>0 %</i></span>{% for mark in card.curve.marks %}<span class="hm" style="left:{{ mark.left }}%;top:calc({{ mark.top }}% - {{ 22 + mark.lift }}px);background-image:url({{ mark.icon }})" data-tip="{{ page.spells[mark.ability_id].tip_id }}"></span>{% endfor %}</div>
+<div class="ax"><span style="left:0">−{{ page.run_up_seconds }} s</span><span style="left:50%">−{{ page.run_up_seconds // 2 }} s</span><span style="left:100%">mort</span></div>
+{% if card.speed and card.curve.fall_left is not none %}
+<p class="note"><i class="sw fz"></i>La fin : {{ kit.hits(card.speed) }}</p>
+{% endif %}
+{% else %}
+<p class="note">Le journal ne donne pas assez souvent sa vie pour la tracer.</p>
+{% endif %}
+{% endmacro %}
+{% macro struck(card, page) %}
+<h4>Ce qui a touché {{ kit.badge("derived") }}</h4>
+{% if card.rows %}
+<table class="stack">
+<thead><tr><th>Sort</th><th class="num">Coups</th><th class="num">Le plus gros</th><th>{{ kit.ask("Vie prise en " ~ page.run_up_seconds ~ " s", "tip-m-taken") }}</th>{% if card.has_last %}<th class="num">{{ kit.ask("Dont à la fin", "tip-m-last") }}</th>{% endif %}</tr></thead>
+<tbody>
+{% for row in card.rows %}
+<tr><td data-l="Sort">{{ kit.spell(row.ability or "Capacité non nommée", row.ability_id, page.spells) }}</td><td class="num" data-l="Coups">{{ row.hits }}</td><td class="num" data-l="Le plus gros">{{ row.biggest }} %</td><td class="vp" data-l="Vie prise en {{ page.run_up_seconds }} s"><span><i style="width:{{ row.width }}%"></i></span>{{ row.taken }} %</td>{% if card.has_last %}<td class="num" data-l="Dont à la fin">{% if row.last %}<b>{{ row.last }} %</b>{% else %}—{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% if card.small %}
+<p class="note">Et {{ card.small }} autre{{ "s" if card.small > 1 }} sort{{ "s" if card.small > 1 }} à moins de {{ card_rules.listed_percent }} % d'une vie.</p>
+{% endif %}
+{% else %}
+<p class="note">Le journal n'en dit pas assez : aucun coup sur ces {{ page.run_up_seconds }} secondes, ou pas la vie du joueur.</p>
+{% endif %}
+{% endmacro %}
+{% macro sentence(card, page) %}
+{% if card.first_life %}La vie était à {{ card.first_life }} % à {{ card.first_at }} s de la mort. {% endif %}{% if card.fatal %}Le coup fatal a pris ce qui restait : {{ card.fatal }} %. {% endif %}{% if card.taken %}En {{ page.run_up_seconds }} secondes : {{ card.taken }} % d'une vie prise, boucliers compris. Soins reçus : {{ card.healed }} %, boucliers reçus : {{ card.shielded }} %.{% endif %}
+{% endmacro %}
+{% macro draw(card, pull, page) %}
+<article class="mort card" id="mort-{{ card.key }}">
+<p class="note"><i class="sw k-{{ card.death_class }}"></i>Pull {{ pull.attempt }} · {{ kit.ordinal(card.order) }} mort · {{ card.clock }}{% if card.phase %} · {{ card.phase }}{% endif %} · {{ kit.class_label(card.death_class) }}{% if card.speed %}, {{ kit.hits(card.speed) }}{% endif %}</p>
+<h3>{{ card.player }}{% if card.spec %} <small>{{ card.spec }}</small>{% endif %}, {% if card.death_class == "fall" %}chute, aucun coup fatal nommé{% else %}mort sur {{ kit.spell(kit.ability_label(card.ability, card.death_class), card.ability_id, page.spells) }}{% endif %}</h3>
+{% set said = sentence(card, page) | trim %}
+{% if said %}
+<p>{{ said }} {{ kit.badge("derived") }}</p>
+{% endif %}
+<div class="two">
+<div>{{ curve(card, page) }}</div>
+<div>{{ struck(card, page) }}</div>
+</div>
+<div class="two">
+<div>
+<h4>Ses défensifs {{ kit.badge("inferred") }}</h4>
+{% for line in card.own %}
+{{ tool_line(line, true) }}
+{% else %}
+<p class="note">Le journal ne montre aucun défensif utilisé dans les pulls de ses morts comptées.</p>
+{% endfor %}
+</div>
+<div>
+<h4>Ce que les autres pouvaient donner {{ kit.badge("inferred") }}</h4>
+{% for line in card.given %}
+{{ tool_line(line, false) }}
+{% endfor %}
+{% set left = card.rest %}
+{% if left.cooldown or left.dead or left.unjudged %}
+<div class="st"><span>Le reste</span><span>{% if left.cooldown %}{{ left.cooldown }} en recharge{% endif %}{% if left.dead %}{{ ", " if left.cooldown }}{{ left.dead }} dont le porteur était mort{% endif %}{% if left.unjudged %}{{ ", " if left.cooldown or left.dead }}{{ left.unjudged }} dont on ne sait rien{% endif %}</span></div>
+{% elif not card.given %}
+<p class="note">Le journal n'en montre aucun.</p>
+{% endif %}
+</div>
+</div>
+{% if card.each %}
+<details><summary>Coup par coup, {{ card.each | length }} coup{{ "s" if card.each | length > 1 }} {{ kit.badge("derived") }}</summary>
+<table>
+<thead><tr><th class="num">Avant la mort</th><th>Sort</th><th class="num">Vie prise</th><th class="num">Vie après</th></tr></thead>
+<tbody>
+{% for hit in card.each %}
+<tr><td class="num">{{ hit.before }} s</td><td>{{ kit.spell(hit.ability or "Capacité non nommée", hit.ability_id, page.spells) }}</td><td class="num">{{ hit.taken }} %</td><td class="num">{% if hit.life %}{{ hit.life }} %{% else %}—{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% endif %}
+</article>
+{% endmacro %}
+{% macro picker(label, id, every, choices) %}<label>{{ label }} <select id="{{ id }}" autocomplete="off"><option value="">{{ every }}</option>{% for choice in choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro view(deaths, page) %}
+<div id="les-morts">
+<section class="band">
+<div class="wrap">
+<h2>Les morts de la soirée</h2>
+<div class="fb">
+<div class="tbs" role="group" aria-label="Le type de mort">{% for each in page.classes if each.count %}<button type="button" class="tb" data-type="{{ each.death_class }}" aria-pressed="false" data-tip="tip-c-{{ each.death_class }}"><i class="sw k-{{ each.death_class }}"></i>{{ kit.class_label(each.death_class) }} <span class="cnt">{{ each.count }}</span></button>{% endfor %}</div>
+<div class="fs">{{ picker("Joueur", "f-joueur", "Tous", deaths.players) }}<label>Mort sur <select id="f-sort" autocomplete="off"><option value="">Tout</option>{% for killer in page.killers %}<option value="{{ killer.key }}">{% if killer.is_fall %}Chute{% else %}{{ killer.ability or "Capacité non nommée" }}{% endif %}</option>{% endfor %}</select></label>{% if deaths.phases %}{{ picker("Phase", "f-phase", "Toutes", deaths.phases) }}{% endif %}<button type="button" class="tb" id="f-tout" hidden>Tout réafficher</button></div>
+</div>
+<div class="md">
+<nav class="side" aria-label="La liste des morts">
+<ol class="li">
+{% for pull in deaths.pulls %}
+<li class="pl" data-pull="{{ pull.attempt }}">Pull {{ pull.attempt }} <span>{{ pull.duration }}, {% if pull.kill %}kill{% elif pull.boss_percent %}wipe à {{ pull.boss_percent }} %{% else %}wipe{% endif %}</span></li>
+{% for card in pull.cards %}
+<li data-mort="{{ card.key }}" data-pull="{{ pull.attempt }}" data-type="{{ card.death_class }}" data-joueur="{{ card.player_key }}" data-sort="{{ card.killer_key }}" data-phase="{{ card.phase_key }}"><a href="#mort-{{ card.key }}"><i class="sw k-{{ card.death_class }}"></i><span class="c">{{ card.clock }}</span><b>{{ card.player }}</b><span class="s">{% if card.death_class == "fall" %}Chute{% else %}{{ kit.icon(page.spells[card.ability_id].icon if card.ability_id in page.spells else none) }}{{ card.ability or "Capacité non nommée" }}{% endif %}</span></a></li>
+{% endfor %}
+{% endfor %}
+</ol>
+<p class="tot"></p>
+</nav>
+<div>
+<p class="pn"><button type="button" class="tb" id="f-avant">← Précédente</button><button type="button" class="tb" id="f-apres">Suivante →</button><a href="#la-soiree">Revenir à la soirée</a></p>
+{% for pull in deaths.pulls %}
+{% for card in pull.cards %}
+{{ draw(card, pull, page) }}
+{% endfor %}
+{% endfor %}
+</div>
+</div>
+</div>
+</section>
+</div>
+{% endmacro %}
+{% macro method(page) %}
+<li><b>Les fiches des morts.</b> Une fiche lit les {{ page.run_up_seconds }} secondes d'avant la mort, ou depuis la mort précédente du joueur si elle est plus proche. Sa vie est celle que le journal écrit sur les coups reçus : chaque coup donne la vie qu'il trouve et celle qu'il laisse, et rien n'est calculé entre deux. Un coup dont le journal ne dit pas la vie est dans les tableaux, pas sur la courbe. La vie du début, plus les soins, moins les coups, ne tombe pas toujours à zéro : des soins arrivent avant la première vie lue, et la vie maximale change en cours de route. Une part d'une vie compte ce que les boucliers ont pris, et pas l'excès du coup fatal. Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand il tombe, puis encore à mesure qu'il se paie, comme dans le compte de « La fin ». La fin, ce sont les coups qui ont pris les derniers {{ class_rules.window_percent }} % de la vie, ceux qui rangent la mort par sa vitesse ; pour une mécanique mortelle ou un one-shot, c'est le coup fatal seul. La première ligne du tableau est donc ce qui a le plus compté à la fin, et pas toujours le sort que la mort nomme.</li>
+<li><b>Ce que les autres pouvaient donner.</b> Un défensif d'un autre joueur est « prêt » sans dire s'il était à portée : le journal ne donne pas la distance. « Pas touché du pull » n'est écrit que si le journal montre ce défensif utilisé par son porteur dans un autre pull de la soirée où une mort est comptée. Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et aucun sort lancé depuis. Une fiche dit ce qui était là, jamais ce qui aurait sauvé.</li>
+{% endmacro %}
+{% macro tips(deaths, page) %}
+{% set cards = deaths.pulls | map(attribute="cards") | sum(start=()) | selectattr("rows") | list %}
+{% if cards %}
+{% call kit.tip("tip-m-taken") %}Tous ses coups sur ces {{ page.run_up_seconds }} secondes, boucliers compris, en part d'une vie. Des soins ont pu en rendre entre deux coups : le total peut dépasser 100 %.{% endcall %}
+{% endif %}
+{% if cards | selectattr("has_last") | list %}
+{% call kit.tip("tip-m-last") %}La part de ces coups dans la fin de la vie : les derniers {{ class_rules.window_percent }} %, ou le coup fatal seul pour une mort en un coup.{% endcall %}
+{% endif %}
+{% endmacro %}

@@ -20,6 +20,7 @@ from tests.lab.rows import (
     reach,
     state,
     taken,
+    window,
 )
 from tests.lab.test_night_page import flat, tip_text
 from wowperf.adapters.config.toml import load_defensives
@@ -70,7 +71,7 @@ def a_night(con: Connection) -> None:
     )
     put(
         con, "death_defensives",
-        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438),
+        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438, seconds=3.5),
         state(5, 11, 20_000, "Ice Block", "ready", ability_id=45438),
     )
 
@@ -120,8 +121,21 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
     assert [t.model_dump() for t in rows.tools] == [
         {"fight_id": 1, "order": 1, "group": "own", "ability_id": 45438, "ability": "Ice Block",
-         "state": "ready"}
+         "state": "ready", "seconds": 3.5}
     ]
+
+
+def test_each_death_is_read_with_its_phase_and_each_phase_with_its_name(con: Connection) -> None:
+    a_night(con)
+    put(con, "pull_reach", reach(1, "lost", 41_000), reach(2, "kill", 240_000))
+    put(
+        con, "phase_windows",
+        window(1, 1, 1, 35_000, 240_000), window(2, 1, 2, 0, 240_000),
+    )
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert [(d.fight_id, d.order, d.phase_id) for d in rows.deaths] == [(1, 1, None), (1, 2, 1)]
+    assert rows.phases == {1: "P1", 2: "P2"}
 
 
 def test_a_death_is_read_with_the_time_it_took_and_the_hits_that_took_it(
@@ -344,6 +358,43 @@ def test_a_night_is_read_with_what_its_defensives_take_off_and_the_blows_that_ki
     assert rows.blows == (
         FatalBlow(fight_id=1, order=1, size=400_000, overkill=100_000, area=False),
     )
+
+
+def test_the_page_written_holds_a_card_for_each_counted_death_as_the_log_tells_it(
+    tmp_path: Path,
+) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        a_night(con)
+        put(con, "pull_reach", reach(1, "lost", 41_000), reach(2, "kill", 240_000))
+        put(
+            con, "phase_windows",
+            window(1, 1, 1, 0, 35_000), window(1, 2, 2, 35_000, 240_000),
+            window(2, 1, 1, 0, 240_000),
+        )
+        put(
+            con, "damage_taken",
+            taken(1, 1, 28_800, 11, 300_000, resource_actor=2, hit_points=400_000,
+                  max_hit_points=1_000_000),
+            taken(1, 2, 30_000, 11, 400_000, resource_actor=2, hit_points=0,
+                  max_hit_points=1_000_000),
+        )
+        put(
+            con, "death_defensives",
+            state(1, 11, 30_000, "Ironbark", "ready", grp="external", owner_id=12,
+                  ability_id=102342),
+        )
+    finally:
+        con.close()
+    written = write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
+    html = written.path.read_text(encoding="utf-8")
+    cards = html.split('<article class="mort card" ')[1:]
+
+    assert [card[:13] for card in cards] == ['id="mort-1-1"', 'id="mort-1-2"']
+    assert "· 0:30 · P1 ·" in cards[0] and "· 0:41 · P2 ·" in cards[1]
+    assert "La vie était à 70 % à 1,2 s de la mort. " in cards[0]
+    assert "Le coup fatal a pris ce qui restait : 40 %. " in cards[0]
+    assert "Ironbark · Stonewake" in cards[0] and "Ironbark" not in cards[1]
 
 
 def test_the_page_written_measures_with_the_project_s_own_lists(tmp_path: Path) -> None:
