@@ -82,8 +82,9 @@ def test_contacts_are_read_up_to_the_loss_in_the_phase_and_on_our_players(
 ) -> None:
     our_pulls(con, count=1)
     dies(con, "n1", 1, 1, 120_000)
-    # In Stage Two, at the loss, then a millisecond after it.
-    hits(con, "n1", 1, 11, 120_000, 160_000, 160_501)
+    # In Stage Two and at the loss, then, on the other player, a millisecond after it.
+    hits(con, "n1", 1, 11, 120_000, 160_000)
+    hits(con, "n1", 1, 12, 160_001)
     # In Stage One, of another ability, and on an actor that is no player of the pull.
     hits(con, "n1", 1, 11, 50_000)
     hits(con, "n1", 1, 11, 130_000, ability_id=901)
@@ -281,8 +282,8 @@ def test_an_ability_whose_deaths_follow_no_direct_hit_is_read_on_its_ticks(
 
 
 def test_how_an_ability_kills_is_read_on_every_death_beside_the_page(con: Connection) -> None:
-    """Tonight's one death follows a direct hit; both of the night before follow none, and
-    neither does a kill's. Read on tonight alone, it would be a direct ability."""
+    """Tonight's one death follows a direct hit; both of the night before follow none. Read on
+    tonight alone, it would be a direct ability."""
     our_pulls(con, "n1", 2, day=1)
     our_pulls(con, "n2", 1, day=2)
     for n in (1, 2):
@@ -292,6 +293,22 @@ def test_how_an_ability_kills_is_read_on_every_death_beside_the_page(con: Connec
     hits(con, "n2", 1, 11, 59_000)
 
     assert only(read(con, "n2", "death.1.900")).on_ticks
+
+
+def test_how_an_ability_kills_is_read_on_the_kills_deaths_too(con: Connection) -> None:
+    """Our one death follows no direct hit, and each of the three kills' does. Read on ours alone,
+    it would be read on its ticks."""
+    our_pulls(con, count=1)
+    their_kills(con)
+    dies(con, "n1", 1, 1, 60_000)
+    hits(con, "n1", 1, 11, 59_000, tick=True)
+    for code in KILL_CODES:
+        hits(con, code, 1, 21, 195_000)
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    assert found.kills is not None
+    assert not found.on_ticks
 
 
 def test_a_night_with_no_measured_ability_has_no_contact(con: Connection) -> None:

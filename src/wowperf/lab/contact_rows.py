@@ -4,6 +4,7 @@
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 
+from wowperf.lab.base_measures import Killer
 from wowperf.lab.contacts import (
     FOLLOWED_MS,
     AbilityDeath,
@@ -18,9 +19,6 @@ from wowperf.lab.database import Connection, records
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope
-
-Killer = tuple[int | None, int]
-"""An ability in the phase it is measured in, None on a boss that names no phase."""
 
 
 def _killing_over_time(
