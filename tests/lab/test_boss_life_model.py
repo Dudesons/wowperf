@@ -128,6 +128,14 @@ def test_our_medians_stop_where_fewer_than_three_pulls_are_going() -> None:
     assert points(found.before)[-1][0] == pytest.approx(100 * 135 / 240, abs=0.01)
 
 
+def test_the_night_before_stays_in_the_box_where_it_outlasts_our_longest_pull() -> None:
+    """At 60 s, where the axis ends, the night before falls from 71.4 % to 68.8 %."""
+    before = night({n: lived(2.6, 160) for n in (1, 2, 3)}, EARLIER)
+    drawn = curve_of(view(life_rows(night({2: lived(1.0, 60)}), before=before, kills=())))
+
+    assert all(0 <= top <= 100 for _, top in points(drawn.before))
+
+
 def test_a_moment_says_each_side_and_what_it_stands_on() -> None:
     strips = curve_of(rich_life()).strips
 

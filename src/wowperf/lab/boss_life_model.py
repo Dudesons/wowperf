@@ -218,15 +218,11 @@ class _Box:
         )
 
 
-def _percent(left: float) -> str:
-    return percent_text(left)
-
-
 def _night_at(line: Sequence[tuple[float, int]], step: int) -> NightAt | None:
     if step >= len(line):
         return None
     left, pulls = line[step]
-    return NightAt(percent=_percent(left), pulls=pulls)
+    return NightAt(percent=percent_text(left), pulls=pulls)
 
 
 def _pull_curve(box: _Box, row: PullRow, life: PullLife) -> PullCurve:
@@ -234,7 +230,7 @@ def _pull_curve(box: _Box, row: PullRow, life: PullLife) -> PullCurve:
     return PullCurve(
         attempt=row.attempt, kill=row.kill, link=row.link,
         points=_points([*box.line(life.steps), (left, top)]),
-        left=left, top=top, clock=clock(life.end.at_ms), percent=_percent(life.end.left),
+        left=left, top=top, clock=clock(life.end.at_ms), percent=percent_text(life.end.left),
         tip_id=f"tip-life-pull-{row.attempt}",
     )
 
@@ -246,7 +242,10 @@ def _curve(
     pulls = list(ours.values())
     axis_ms = max(pull.end.at_ms for pull in pulls) or 1
     steps = math.ceil(axis_ms / STEP_MS)
-    now, earlier = median_line(pulls), median_line(before)
+    now = median_line(pulls)
+    # The axis ends on our longest pull: the night before is cut there, so that the foot is read
+    # on every point of it that is drawn.
+    earlier = median_line(before)[: axis_ms // STEP_MS + 1]
     # Every kill is read for as long as all of them are going: past the end of the shortest, the
     # band would change hands.
     going = min((len(kill.steps) for kill in kills), default=0)
@@ -254,7 +253,7 @@ def _curve(
     box = _Box(
         axis_ms,
         min(
-            *(pull.end.left for pull in pulls), *(left for left, _ in earlier[:steps]),
+            *(pull.end.left for pull in pulls), *(left for left, _ in earlier),
             *(min(step) for step in theirs), 100.0,
         ),
     )
@@ -289,7 +288,7 @@ def _curve(
                 clock=clock(step * STEP_MS),
                 ours=_night_at(now, step),
                 before=_night_at(earlier, step),
-                kills=spread(theirs[step], _percent) if step < len(theirs) else None,
+                kills=spread(theirs[step], percent_text) if step < len(theirs) else None,
             )
             for step in range(steps)
         ),
@@ -304,7 +303,7 @@ def _over(moments: Sequence[Moment]) -> NightAt | None:
     if not moments:
         return None
     return NightAt(
-        percent=_percent(median(moment.left for moment in moments)), pulls=len(moments)
+        percent=percent_text(median(moment.left for moment in moments)), pulls=len(moments)
     )
 
 
@@ -328,7 +327,7 @@ def _moments(
                 phase=phases[phase_id],
                 ours_opening=_when(mine), kills_opening=_when(theirs),
                 ours=_over(mine), before=_over(_opened(before, phase_id)),
-                kills=spread([moment.left for moment in theirs], _percent),
+                kills=spread([moment.left for moment in theirs], percent_text),
                 within=(
                     None if highest is None or not mine
                     else sum(moment.left <= highest for moment in mine)
