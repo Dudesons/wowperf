@@ -184,8 +184,8 @@ def test_a_night_before_whose_life_is_not_read_is_said() -> None:
         (
             LifeState.NOT_ONE_LIFE,
             "Sur cette soirée, la somme de nos coups ne retrouve pas la vie que Warcraft Logs "
-            "affiche à la fin des pulls : ce boss n'a pas une seule barre de vie, ou sa vie a "
-            "changé depuis nos autres pulls. La section reste donc vide.",
+            "affiche à la fin des pulls : ce boss n'a pas une seule barre de vie, ou sa vie "
+            "n'était pas la même sur les autres pulls et kills lus. La section reste donc vide.",
         ),
     ],
 )
@@ -386,8 +386,13 @@ def test_an_add_with_a_sentence_opens_it() -> None:
 
 
 @pytest.mark.parametrize(
-    ("drawn", "opens"), [(rich_life(), "Un sort ou un monstre"), (lone_life(), "Un sort")],
-    ids=["adds", "no adds"],
+    ("drawn", "opens"),
+    [
+        (rich_life(), "Un sort ou un monstre"),
+        (rich_life().model_copy(update={"mobs": {}}), "Un sort"),
+        (lone_life(), "Un sort"),
+    ],
+    ids=["adds", "adds with no sentence", "no adds"],
 )
 def test_the_method_says_what_opens_a_tooltip_on_this_page(
     drawn: BossLifeView, opens: str
@@ -454,8 +459,8 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     assert "ce ne sont pas n'importe lesquels" in lone and "kills perd" not in lone
     for method in (rich, lone):
         assert (
-            "La pastille d'un pull donne la vie du boss à sa perte ; la liste des pulls donne "
-            "celle du journal, à la fin du combat."
+            "La pastille d'un pull donne la vie du boss à sa perte, ou à sa fin s'il n'en a "
+            "pas ; la liste des pulls donne celle du journal, à la fin du combat."
         ) in method
 
 
