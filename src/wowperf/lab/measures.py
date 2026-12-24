@@ -229,8 +229,8 @@ class NightMeasures(Frozen):
     """Every measure of one night, with the two nights before it and the kills near it.
 
     `nights` ends on the page's own night. `kills` is how many kills of other guilds the
-    figures of `Reading.kills` are read on. `is_record` says our best wipe tonight went
-    further than any night of ours before it. `unread` counts the pulls of `nights` that a
+    figures of `Reading.kills` are read on. `is_record` says our best wipe tonight left the
+    boss lower than any night of ours before it. `unread` counts the pulls of `nights` that a
     mechanic did not read: its measures are read on the others alone. `abilities` are those
     whose deaths `readings` measures, in the same order."""
 

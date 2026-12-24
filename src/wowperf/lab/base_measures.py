@@ -1,4 +1,4 @@
-# ABOUTME: The measures every boss has: the loss, its phases, its life then, and what kills.
+# ABOUTME: The measures every boss has: the loss, the first death, the phases, its life, what kills.
 # ABOUTME: Pure, over rows cut at each pull's loss, ours and the kills' alike; no boss is known.
 
 from collections import Counter, defaultdict
@@ -172,7 +172,8 @@ def _phase_measures(
 
 
 def _life_measures(rows: BaseRows, ours: Collection[PullKey]) -> list[Measure]:
-    """The boss's life when each phase past the first opened, where a pull of ours opened it."""
+    """The boss's life when each phase past the first opened, where a pull of ours opened it.
+    A pull whose life could not be read has none."""
     names = phase_names(rows.phases)
     lives: dict[int, dict[PullKey, float]] = {}
     for life in rows.lives:

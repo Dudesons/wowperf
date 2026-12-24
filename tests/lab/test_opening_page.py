@@ -406,6 +406,12 @@ def test_the_method_says_a_followed_ability_is_kept_however_few_it_killed() -> N
     ).replace("&#39;", "'")
 
 
+def test_the_method_says_the_boss_s_life_is_a_median() -> None:
+    assert "une médiane pour un moment, une durée ou la vie du boss, un taux pour le reste" in (
+        visible_text(drawn())
+    )
+
+
 def test_on_a_first_night_the_method_speaks_of_one_night_and_no_verdict() -> None:
     html = first_night()
 

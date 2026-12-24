@@ -400,10 +400,10 @@ def test_the_boss_s_life_is_measured_on_our_nights_and_on_the_kills_near_us(
 
 
 def test_a_pull_lost_before_the_phase_opens_has_no_life_there(con: Connection) -> None:
-    steady_night(con, "n1", 40, 40, 40)
+    steady_night(con, "n1", 40, 42, 44)
     boss_pull(con, 4, steady(10, by_s=20), lost_s=50, code="n1")
 
-    assert reading(read(con, "n1"), "life.2").nights == ("60,0 %",)
+    assert reading(read(con, "n1"), "life.2").nights == ("58,0 %",)
 
 
 def test_a_boss_whose_life_is_not_read_has_no_measure_of_it(con: Connection) -> None:
