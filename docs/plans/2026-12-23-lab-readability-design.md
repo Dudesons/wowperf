@@ -6,7 +6,7 @@ Built the same day; what the real nights say is in its outcome, §11. The owner 
 §6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
 §10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
 On 2026-12-24 they asked for the damage reduction in percent, in that same pull request: §6.5.
-**The 34 sentences of §6.4 have not been reviewed yet** (§11, "Left open").
+The same day they reviewed the 34 sentences of §6.4, and kept them all.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -585,9 +585,6 @@ the longest tooltip 507 pixels high. One line a death makes it 380, inside both 
 
 ### Left open
 
-- **The 34 sentences of `data/lab/defensives.toml` wait for the owner's review.** Until then its
-  `verified` is the day they were written, and the branch is not pushed: the page would say that they
-  were reviewed. The day the owner agrees to them becomes `verified`.
 - **Four of the 31 sentences rest on little**, as the owner was told before keeping them: Toxin Cloud
   Stalker, which no guide names; Deadly Venom and Mother's Wrath, inferred from our logs; Weakened
   Doomscale, of which the guides say little.
