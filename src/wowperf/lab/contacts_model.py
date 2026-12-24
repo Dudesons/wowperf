@@ -10,17 +10,21 @@ from wowperf.lab.contacts import (
     BAR_LEAST_MS,
     BAR_MS,
     BAR_PULLS,
+    BEFORE_MS,
     CONTACT_GAP_MS,
     DRAWN_YARDS,
     EDGE_MS,
     FOLLOWED_MS,
     HURT_PERCENT,
     JUDGED_YARDS,
+    LEAST_BEFORE_PERCENT,
     LEAST_CONTACTS,
     MORE_PERCENT,
+    MOST_BEFORE,
     MOST_HIT,
     AbilityContacts,
     Bar,
+    Before,
     Cell,
     HitPlayer,
     Kind,
@@ -59,6 +63,9 @@ class ContactRules(Frozen):
     gap_seconds: str
     hurt_percent: int
     least_contacts: int
+    before_seconds: int
+    most_before: int
+    least_before_percent: int
     followed_seconds: int
     more_percent: int
     edge_seconds: int
@@ -78,6 +85,9 @@ CONTACT_RULES = ContactRules(
     gap_seconds=seconds_text(CONTACT_GAP_MS),
     hurt_percent=HURT_PERCENT,
     least_contacts=LEAST_CONTACTS,
+    before_seconds=BEFORE_MS // 1000,
+    most_before=MOST_BEFORE,
+    least_before_percent=LEAST_BEFORE_PERCENT,
     followed_seconds=FOLLOWED_MS // 1000,
     more_percent=MORE_PERCENT,
     edge_seconds=EDGE_MS // 1000,
@@ -94,11 +104,30 @@ CONTACT_RULES = ContactRules(
 )
 
 
+class BeforeRow(Frozen):
+    """What one ability took just before a contact, in percent of a life. `kills` is None where
+    theirs are not read."""
+
+    ability: str | None
+    ability_id: int
+    ours: str
+    kills: str | None
+
+
+class JustBefore(Frozen):
+    """What the players had taken just before a contact, in percent of a life: from everything,
+    then ability by ability, in the page's order."""
+
+    ours: str
+    kills: str | None
+    abilities: tuple[BeforeRow, ...]
+
+
 class ContactRow(Frozen):
     """One line of the table. `measure` is the key of the ability's deaths in « Ce qui bouge ».
     `phase` is None on a boss that names none. A figure is None where there is nothing to count
     over. `chance` goes with a mark. `places_differ` is None where the two sides could not be
-    compared."""
+    compared. `before` is None where no contact can tell what came before it."""
 
     measure: str
     ability: str | None
@@ -114,6 +143,7 @@ class ContactRow(Frozen):
     chance: int | None
     players_uneven: bool
     places_differ: bool | None
+    before: JustBefore | None
 
 
 class Cause(Frozen):
@@ -182,10 +212,10 @@ class MapPair(Frozen):
 
 
 class ContactBlock(Frozen):
-    """What one line of the table opens on: why we die of it, when we are hit, on whom and where.
-    `touches` is how many times it touched us, and `causes` is empty where that is none.
-    `is_split` where one hit and several have columns of their own. `bars` is empty where too few
-    pulls reached the phase to draw one."""
+    """What one line of the table opens on: why we die of it, what came just before, when we are
+    hit, on whom and where. `touches` is how many times it touched us, and `causes` is empty
+    where that is none. `is_split` where one hit and several have columns of their own. `bars` is
+    empty where too few pulls reached the phase to draw one."""
 
     row: ContactRow
     is_open: bool
@@ -215,6 +245,20 @@ def _figure(value: float | None) -> str | None:
     return None if value is None else tenths_text(value)
 
 
+def _just_before(before: Before) -> JustBefore:
+    return JustBefore(
+        ours=tenths_text(before.ours),
+        kills=_figure(before.kills),
+        abilities=tuple(
+            BeforeRow(
+                ability=each.name, ability_id=each.ability_id, ours=tenths_text(each.ours),
+                kills=_figure(each.kills),
+            )
+            for each in before.abilities
+        ),
+    )
+
+
 def _row(found: AbilityContacts) -> ContactRow:
     kills = found.kills
     return ContactRow(
@@ -232,6 +276,7 @@ def _row(found: AbilityContacts) -> ContactRow:
         chance=found.chance,
         players_uneven=bool(found.most_hit),
         places_differ=found.places is not None if found.compared else None,
+        before=None if found.before is None else _just_before(found.before),
     )
 
 

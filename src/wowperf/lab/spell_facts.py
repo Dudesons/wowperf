@@ -18,10 +18,10 @@ HIGH_SHARE_HITS = 10
 
 
 class SpellFacts(Frozen):
-    """An ability that killed before a loss. `casters` are the monsters that dealt it, none
-    where the room did. `share` and `high_share` are what one direct hit takes of a life, in
-    percent, the median and the ninth decile, None where no hit that took something carries
-    its victim's life; `high_share` is also None below `HIGH_SHARE_HITS` direct hits."""
+    """An ability that hit a player before a loss, or killed one. `casters` are the monsters that
+    dealt it, none where the room did. `share` and `high_share` are what one direct hit takes of
+    a life, in percent, the median and the ninth decile, None where no hit that took something
+    carries its victim's life; `high_share` is also None below `HIGH_SHARE_HITS` direct hits."""
 
     ability_id: int
     icon: str | None
@@ -80,9 +80,10 @@ class Mob(Frozen):
 def read_spells(
     con: Connection, scope_sql: str, scope: Sequence[object]
 ) -> tuple[SpellFacts, ...]:
-    """Every ability that killed before a loss of the pulls `scope_sql` keeps, by id. A hit
-    counts what its victim's shields took and what it did past their death. One that took
-    nothing has no share of a life, though it still says who casts and whether over time."""
+    """Every ability that hit a player before a loss of the pulls `scope_sql` keeps, or that the
+    log names for a death, by id. A hit counts what its victim's shields took and what it did
+    past their death. One that took nothing has no share of a life, though it still says who
+    casts and whether over time."""
     rows = records(
         con,
         f"""
@@ -90,12 +91,6 @@ WITH pulls AS (
   SELECT f.report_code, f.fight_id, f.start_ms + r.reach_ms AS cut_ms
   FROM (SELECT * FROM fights WHERE {scope_sql}) f
   JOIN pull_reach r ON r.report_code = f.report_code AND r.fight_id = f.fight_id
-),
-killing AS (
-  SELECT DISTINCT d.killing_ability_id AS ability_id
-  FROM death_kinds d
-  JOIN pulls p ON p.report_code = d.report_code AND p.fight_id = d.fight_id
-  WHERE d.before_loss AND d.killing_ability_id IS NOT NULL
 ),
 icons AS (
   SELECT b.ability_id, min(b.icon) AS icon
@@ -115,8 +110,16 @@ hits AS (
   LEFT JOIN actors a
     ON a.report_code = t.report_code AND a.fight_id = t.fight_id AND a.actor_id = t.source_id
    AND a.actor_type = 'NPC' AND a.game_id > 0
+),
+met AS (
+  SELECT ability_id FROM hits
+  UNION
+  SELECT d.killing_ability_id
+  FROM death_kinds d
+  JOIN pulls p ON p.report_code = d.report_code AND p.fight_id = d.fight_id
+  WHERE d.before_loss AND d.killing_ability_id IS NOT NULL
 )
-SELECT k.ability_id, any_value(i.icon) AS icon,
+SELECT m.ability_id, any_value(i.icon) AS icon,
        coalesce(list(DISTINCT h.caster ORDER BY h.caster)
                 FILTER (WHERE h.caster IS NOT NULL), []) AS casters,
        coalesce(bool_or(h.tick), false) AS over_time,
@@ -124,11 +127,11 @@ SELECT k.ability_id, any_value(i.icon) AS icon,
        CASE WHEN count(h.share) FILTER (WHERE NOT h.tick) >= {HIGH_SHARE_HITS}
             THEN quantile_cont(h.share, {HIGH_SHARE}) FILTER (WHERE NOT h.tick)
        END AS high_share
-FROM killing k
-LEFT JOIN icons i ON i.ability_id = k.ability_id
-LEFT JOIN hits h ON h.ability_id = k.ability_id
-GROUP BY k.ability_id
-ORDER BY k.ability_id
+FROM met m
+LEFT JOIN icons i ON i.ability_id = m.ability_id
+LEFT JOIN hits h ON h.ability_id = m.ability_id
+GROUP BY m.ability_id
+ORDER BY m.ability_id
 """,
         scope,
     )

@@ -3,9 +3,11 @@
 
 import math
 import random
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from enum import StrEnum
+from itertools import accumulate
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
@@ -69,6 +71,14 @@ LEAST_CONTACTS = 20
 """Contacts of one hit and of several are read apart where we took this many of each, and the
 kills' are read where they took this many: a median of a few says nothing of an ability."""
 
+BEFORE_MS = 10_000
+"""What a player took over this long before a contact is what came just before it."""
+
+MOST_BEFORE = 5
+LEAST_BEFORE_PERCENT = 1
+"""How many of the abilities that came just before the page lists, and how much of a life one took
+on at least one side to be among them."""
+
 
 class Hit(NamedTuple):
     """One hit of an ability on a player, `at_ms` into the pull and `in_phase_ms` into the phase
@@ -93,9 +103,9 @@ class Hit(NamedTuple):
 
 class Contact(NamedTuple):
     """One time an ability touched a player: when, where and in what phase its first hit landed,
-    and how many `hits` it made. `taken` is what they took together, and `before` the health the
-    first one found, both in percent of the player's maximum and None where the log gives no
-    reading to tell."""
+    and how many `hits` it made. `whole` is the player's maximum health. `taken` is what they
+    took together, and `before` the health the first one found, both in percent of that maximum.
+    All three are None where the log gives no reading to tell."""
 
     pull: PullKey
     player: int
@@ -105,8 +115,19 @@ class Contact(NamedTuple):
     x: float | None
     y: float | None
     hits: int
+    whole: int | None
     taken: float | None
     before: float | None
+
+
+class Blows(NamedTuple):
+    """What one ability took from one player over a pull: the moment of each of its hits, in
+    order, and how much it had taken before each of them, then in all."""
+
+    ability_id: int
+    name: str | None
+    at_ms: Sequence[int]
+    taken: Sequence[int]
 
 
 class AbilityDeath(NamedTuple):
@@ -120,13 +141,15 @@ class AbilityDeath(NamedTuple):
 class AbilityRows(NamedTuple):
     """One measured ability in its phase, over the pulls of our night and the kills near it.
     `lived` is how long each pull that reached the phase spent in it. `contacts` are
-    `contacts_of` its hits, read on its ticks where `on_ticks`, and landed in the phase."""
+    `contacts_of` its hits, read on its ticks where `on_ticks`, and landed in the phase. `blows`
+    are those of every ability of the fight, by the pull and the player they landed on."""
 
     ability: MeasuredAbility
     on_ticks: bool
     lived: Mapping[PullKey, int]
     contacts: Sequence[Contact]
     deaths: Sequence[AbilityDeath]
+    blows: Mapping[tuple[PullKey, int], Sequence[Blows]]
 
 
 class Rates(Frozen):
@@ -163,6 +186,27 @@ class TollPair(Frozen):
     kind: Kind
     ours: Toll
     kills: Toll | None
+
+
+class AbilityBefore(Frozen):
+    """What one ability took just before a contact, on average and in percent of a life. `kills`
+    is None where theirs are not read."""
+
+    ability_id: int
+    name: str | None
+    ours: float
+    kills: float | None
+
+
+class Before(Frozen):
+    """What the players had taken in the `BEFORE_MS` before a contact, on average and in percent
+    of a life: from everything, and from the `abilities` whose gap with the kills is the widest,
+    or that took most from us where `kills` is None: no kill is near us, or they took too few
+    contacts."""
+
+    ours: float
+    kills: float | None
+    abilities: tuple[AbilityBefore, ...]
 
 
 class Bar(Frozen):
@@ -219,9 +263,10 @@ class AbilityContacts(Frozen):
     `kills` is None where no kill is near us. `chance` is the percentage of the deals that make
     a gap as large as the one our contacts are marked for, None where they are not marked.
     `touches` counts our contacts, and `tolls` says what they did: all of them together, or
-    those of one hit and of several apart; it is empty where nobody was touched. `most_hit` is
-    empty where the contacts are spread evenly enough. `places` is None where the two sides are
-    hit at the same places, and where they could not be compared, which `compared` tells apart.
+    those of one hit and of several apart; it is empty where nobody was touched. `before` says
+    what came just before them all, None where no contact can tell. `most_hit` is empty where the
+    contacts are spread evenly enough. `places` is None where the two sides are hit at the same
+    places, and where they could not be compared, which `compared` tells apart.
     """
 
     ability: MeasuredAbility
@@ -232,6 +277,7 @@ class AbilityContacts(Frozen):
     chance: int | None
     touches: int
     tolls: tuple[TollPair, ...]
+    before: Before | None
     bars: tuple[Bar, ...]
     most_hit: tuple[HitPlayer, ...]
     compared: bool
@@ -262,7 +308,7 @@ def _contact(hits: Sequence[Hit]) -> Contact:
     whole = next((hit.max_health for hit in hits if hit.max_health), None)
     return Contact(
         pull=first.pull, player=first.player, phase_id=first.phase_id, at_ms=first.at_ms,
-        in_phase_ms=first.in_phase_ms, x=first.x, y=first.y, hits=len(hits),
+        in_phase_ms=first.in_phase_ms, x=first.x, y=first.y, hits=len(hits), whole=whole,
         taken=100 * sum(hit.size for hit in hits) / whole if whole else None,
         before=(
             100 * first.health / first.max_health
@@ -286,6 +332,13 @@ def contacts_of(hits: Iterable[Hit], on_ticks: bool) -> list[Contact]:
             found.append(latest[who])
         latest[who].append(hit)
     return [_contact(together) for together in found]
+
+
+def blows_of(
+    ability_id: int, name: str | None, at_ms: Sequence[int], sizes: Iterable[int]
+) -> Blows:
+    """The hits of one ability on one player of a pull, in order, each taking its size."""
+    return Blows(ability_id, name, at_ms, list(accumulate(sizes, initial=0)))
 
 
 def _is_more(ours: float, other: float) -> bool:
@@ -470,6 +523,11 @@ def _kinds(contacts: Sequence[Contact], on_ticks: bool) -> tuple[Kind, ...]:
     return Kind.ONE, Kind.SEVERAL
 
 
+def _is_enough(count: float, least: int) -> bool:
+    """Whether a sum of shares reaches `least`: it misses a round number by a rounding."""
+    return count >= least or math.isclose(count, least)
+
+
 def _toll(kind: Kind, contacts: Sequence[Weighed], ended: Sequence[_Ended], least: int) -> Toll:
     """One side's contacts of a kind. Where they count for under `least`, only their share is
     said, and the deaths of all of them together, which the section's table gives however few.
@@ -483,8 +541,7 @@ def _toll(kind: Kind, contacts: Sequence[Weighed], ended: Sequence[_Ended], leas
         if kind is Kind.EVERY or (contact is not None and _is_of(contact, kind))
     )
     deaths = 100 * died / count if count else None
-    # A sum of shares misses a round number by a rounding.
-    if not count or (count < least and not math.isclose(count, least)):
+    if not count or not _is_enough(count, least):
         return Toll(
             share=share, taken=None, hurt=None, deaths=deaths if kind is Kind.EVERY else None
         )
@@ -495,6 +552,56 @@ def _toll(kind: Kind, contacts: Sequence[Weighed], ended: Sequence[_Ended], leas
         taken=_median((c.taken, weight) for c, weight in kept if c.taken is not None),
         hurt=100 * hurt / sum(weight for _, weight in found) if found else None,
         deaths=deaths,
+    )
+
+
+def _taken_before(
+    contacts: Iterable[Weighed], blows: Mapping[tuple[PullKey, int], Sequence[Blows]]
+) -> tuple[float, dict[int, float]]:
+    """What the contacts whose player's maximum is known count for, and what each ability took
+    from those players in the `BEFORE_MS` before, in percent of a life for one contact."""
+    count = 0.0
+    taken: dict[int, float] = defaultdict(float)
+    for contact, weight in contacts:
+        if not weight or not contact.whole:
+            continue
+        count += weight
+        for blow in blows.get((contact.pull, contact.player), ()):
+            end = bisect_left(blow.at_ms, contact.at_ms)
+            start = bisect_left(blow.at_ms, contact.at_ms - BEFORE_MS, 0, end)
+            if start < end:
+                size = blow.taken[end] - blow.taken[start]
+                taken[blow.ability_id] += weight * 100 * size / contact.whole
+    return count, {ability: size / count for ability, size in taken.items()}
+
+
+def _before(
+    ours: Iterable[Weighed],
+    kills: Collection[Weighed],
+    blows: Mapping[tuple[PullKey, int], Sequence[Blows]],
+) -> Before | None:
+    """What came just before our contacts beside the kills': the abilities whose gap is widest,
+    whichever way it goes, or those that took most from us where theirs are not read."""
+    count, we = _taken_before(ours, blows)
+    if not count:
+        return None
+    their_count, they = _taken_before(kills, blows)
+    is_beside = their_count > 0 and _is_enough(sum(w for _, w in kills), LEAST_CONTACTS)
+    if not is_beside:
+        they = {}
+    names = {blow.ability_id: blow.name for found in blows.values() for blow in found}
+    listed = [
+        AbilityBefore(
+            ability_id=ability, name=names[ability], ours=we.get(ability, 0),
+            kills=they.get(ability, 0) if is_beside else None,
+        )
+        for ability in sorted({*we, *they})
+        if _is_enough(max(we.get(ability, 0), they.get(ability, 0)), LEAST_BEFORE_PERCENT)
+    ]
+    listed.sort(key=lambda each: -abs(each.ours - (each.kills or 0)))
+    return Before(
+        ours=sum(we.values()), kills=sum(they.values()) if is_beside else None,
+        abilities=tuple(listed[:MOST_BEFORE]),
     )
 
 
@@ -624,6 +731,7 @@ def read_ability(
             )
             for kind in _kinds(own, rows.on_ticks)
         ),
+        before=_before(whole, their, rows.blows),
         bars=_bars(
             _bar_rates(own, [rows.lived[pull] for pull in ours]),
             _bar_rates((contact for contact, _ in their), [rows.lived[pull] for pull in near]),

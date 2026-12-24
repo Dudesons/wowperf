@@ -7,6 +7,7 @@ from tests.lab.contact_nights import (
     APART,
     BARS,
     MOST_HIT,
+    OURS_BEFORE,
     PLACES,
     contacts,
     lone_contacts,
@@ -18,8 +19,10 @@ from wowperf.lab.contacts_model import (
     FAINTEST,
     LONG_PHASE_BARS,
     NO_CONTACTS,
+    BeforeRow,
     Cause,
     Circle,
+    JustBefore,
     MapPair,
     PlayerRow,
     Square,
@@ -159,8 +162,26 @@ def test_without_a_kill_each_kind_is_our_column_alone() -> None:
     ]
 
 
+def test_what_came_before_is_written_out_in_the_order_given() -> None:
+    beside, alone, unread = build_contacts(
+        night(contacts(), contacts(901, before=OURS_BEFORE), contacts(902, before=None))
+    ).rows
+
+    assert beside.before == JustBefore(
+        ours="140,7", kills="117,5",
+        abilities=(
+            BeforeRow(ability="Bolt 904", ability_id=904, ours="9,8", kills="moins de 0,1"),
+            BeforeRow(ability="Bolt 900", ability_id=900, ours="10,2", kills="7,7"),
+            BeforeRow(ability=None, ability_id=905, ours="0", kills="1,4"),
+        ),
+    )
+    assert alone.before is not None and alone.before.kills is None
+    assert [each.kills for each in alone.before.abilities] == [None, None]
+    assert unread.before is None
+
+
 def test_an_ability_that_touched_no_one_has_no_column() -> None:
-    [block] = build_contacts(night(contacts(touches=0, tolls=()))).blocks
+    [block] = build_contacts(night(contacts(touches=0, tolls=(), before=None))).blocks
 
     assert (block.causes, block.is_split) == ((), False)
 

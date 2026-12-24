@@ -218,7 +218,7 @@ class KeyFigures(Frozen):
 
 class NightPage(Frozen):
     """The page, every figure formatted; its stated rules come from the code applying them.
-    `spells` holds the tooltip of each killing ability by its id, and `reviewed` the day the
+    `spells` holds the tooltip of each ability it names by its id, and `reviewed` the day the
     owner last read the boss's sentences, None where it has none. `defensive_tips` and
     `defensives_reviewed` are the same for the players' own defensives. `contacts` is the
     section on how often each measured ability hits us."""
@@ -421,12 +421,17 @@ def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> Key
 
 
 def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mapping[int, str]:
-    """Every ability the page names, by id: what killed tonight, and what the contacts measure,
-    which may have killed on another night alone."""
+    """Every ability the page names, by id: what killed tonight, what the contacts measure, which
+    may have killed on another night alone, and what came just before them."""
+    before = {
+        each.ability_id: each.ability
+        for row in contacts.rows if row.before is not None
+        for each in row.before.abilities if each.ability is not None
+    }
     measured = {
         row.ability_id: row.ability for row in contacts.rows if row.ability is not None
     }
-    return measured | {
+    return before | measured | {
         death.ability_id: death.ability
         for death in deaths
         if death.ability_id is not None and death.ability is not None
