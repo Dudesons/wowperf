@@ -9,6 +9,7 @@ from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import Defensives
 from wowperf.lab import mechanics
+from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.death_classes import (
     ClassCount,
     DeathClass,
@@ -219,7 +220,8 @@ class NightPage(Frozen):
     """The page, every figure formatted; its stated rules come from the code applying them.
     `spells` holds the tooltip of each killing ability by its id, and `reviewed` the day the
     owner last read the boss's sentences, None where it has none. `defensive_tips` and
-    `defensives_reviewed` are the same for the players' own defensives."""
+    `defensives_reviewed` are the same for the players' own defensives. `contacts` is the
+    section on how often each measured ability hits us."""
 
     report_code: str
     report_link: str
@@ -246,6 +248,7 @@ class NightPage(Frozen):
     cascade_seconds: str
     spells: dict[int, Spell]
     reviewed: str | None
+    contacts: ContactsView = NO_CONTACTS
     mechanics: tuple[MechanicSection, ...] = ()
 
 
@@ -417,16 +420,20 @@ def key_figures(pulls: Sequence[PullFacts], deaths: Sequence[DeathFacts]) -> Key
     )
 
 
-def _killing_spells(deaths: Sequence[DeathFacts]) -> Mapping[int, str]:
-    """Every ability the page names as what killed, by id."""
-    return {
+def _named_spells(deaths: Sequence[DeathFacts], contacts: ContactsView) -> Mapping[int, str]:
+    """Every ability the page names, by id: what killed tonight, and what the contacts measure,
+    which may have killed on another night alone."""
+    measured = {
+        row.ability_id: row.ability for row in contacts.rows if row.ability is not None
+    }
+    return measured | {
         death.ability_id: death.ability
         for death in deaths
         if death.ability_id is not None and death.ability is not None
     }
 
 
-def build_night_page(rows: NightRows) -> NightPage:
+def build_night_page(rows: NightRows, contacts: ContactsView = NO_CONTACTS) -> NightPage:
     pulls = sorted(rows.pulls, key=lambda pull: pull.start_ms)
     axis_ms = max((pull.end_ms - pull.start_ms for pull in pulls), default=0) or 1
     attempts = {pull.fight_id: attempt for attempt, pull in enumerate(pulls, start=1)}
@@ -470,9 +477,10 @@ def build_night_page(rows: NightRows) -> NightPage:
         cascade_percent=round(100 * CASCADE_ROSTER_SHARE),
         cascade_seconds=seconds_text(CASCADE_HALF_WINDOW_MS),
         spells=spell_tips(
-            _killing_spells(rows.deaths), rows.spells,
+            _named_spells(rows.deaths, contacts), rows.spells,
             ((death.ability_id, death.death_class) for death in rows.deaths), rows.glossary,
         ),
         reviewed=rows.glossary.reviewed,
+        contacts=contacts,
         mechanics=_sections(rows, attempts),
     )

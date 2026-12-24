@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from tests.lab.contact_nights import contacts, night
 from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.death_classes import ClassCount, DeathClass, DeathSpeed
 from wowperf.lab.defensive_tips import DeathPlace
 from wowperf.lab.falls import LabKind, LossReason
@@ -428,6 +430,22 @@ def test_the_fall_and_call_lines_the_page_states_come_from_the_code_that_applies
     assert build_night_page(night_rows(suicide=Suicide.FALL, lead_ms=12_500)).call_lead == "12,5"
     without = build_night_page(a_night())
     assert (without.suicide, without.call_lead) == (None, None)
+
+
+def test_an_ability_measured_that_killed_no_one_tonight_has_its_tooltip_too() -> None:
+    measured = build_contacts(night(contacts(901), contacts(900)))
+    rows = a_night().model_copy(update={
+        "glossary": Glossary(reviewed="23/12/2026", spells={901: "Une flaque."}),
+    })
+
+    page = build_night_page(rows, measured)
+
+    assert page.contacts == measured
+    assert {key: (each.name, each.deaths) for key, each in page.spells.items()} == {
+        # What killed tonight keeps the name its deaths give it.
+        900: ("Venom Bolt", 5), 901: ("Bolt 901", 0),
+    }
+    assert page.spells[901].sentence == "Une flaque."
 
 
 def test_each_ability_the_page_names_has_one_tooltip_over_every_death_it_made() -> None:

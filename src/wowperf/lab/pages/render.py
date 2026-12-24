@@ -7,6 +7,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, St
 
 from wowperf.lab import mechanics
 from wowperf.lab.boss_model import BossPage
+from wowperf.lab.contacts_model import CONTACT_RULES
 from wowperf.lab.death_classes import CLASS_RULES
 from wowperf.lab.figures import is_zero
 from wowperf.lab.night_model import NightPage
@@ -39,6 +40,7 @@ def environment() -> Environment:
     # Every page carries every mechanic's style: a page's theme does not depend on its boss.
     made.globals["mechanics"] = mechanics.MECHANICS
     made.globals["class_rules"] = CLASS_RULES
+    made.globals["contact_rules"] = CONTACT_RULES
     made.globals["reduction_rules"] = REDUCTION_RULES
     made.tests["zero"] = is_zero
     return made

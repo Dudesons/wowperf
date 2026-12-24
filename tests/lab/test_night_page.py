@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.lab.contact_nights import lone_contacts, rich_contacts
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
@@ -21,6 +22,7 @@ from tests.lab.test_night_model import (
 )
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.glossary import Covers, Glossary
 from wowperf.lab.night import bosses_in, read_night
@@ -150,7 +152,11 @@ def single_guild_html() -> str:
 
 
 def every_page() -> list[str]:
-    return [page_html(), empty_html(), single_guild_html(), falls_html()]
+    touched = [
+        night_html(rich_rows(), contacts=build_contacts(contacts))
+        for contacts in (rich_contacts(), lone_contacts())
+    ]
+    return [page_html(), empty_html(), single_guild_html(), falls_html(), *touched]
 
 
 def visible_text(html: str) -> str:
