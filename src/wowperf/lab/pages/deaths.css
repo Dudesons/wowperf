@@ -60,4 +60,4 @@ a.dt,a.sg{text-decoration:none}
 .st .ch{white-space:normal}
 @media(max-width:1180px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.md{grid-template-columns:minmax(0,1fr)}.side{position:static}.li{max-height:34vh}}
-@media(max-width:600px){.st{grid-template-columns:minmax(0,1fr);gap:4px}.fs select{max-width:none}.vp>span{width:30%}}
+@media(max-width:600px){.mort{scroll-margin-top:85px}.st{grid-template-columns:minmax(0,1fr);gap:4px}.fs select{max-width:none}.vp>span{width:30%}}

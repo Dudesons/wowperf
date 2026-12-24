@@ -102,7 +102,6 @@
       view(deaths);
       if (row && row.hidden) { only = {}; apply(); }
       pick(row || open);
-      if (!row) { address(open); }
       // On a narrow screen the card is under the list, not beside it.
       if (row && window.matchMedia("(max-width:860px)").matches) {
         byId("f-avant").scrollIntoView();
@@ -177,7 +176,13 @@
     if (event.key === "ArrowLeft") { step(-1); }
     if (event.key === "ArrowRight") { step(1); }
   });
-  window.addEventListener("hashchange", go);
+  // Where the address names no card, write the open one's. Not in go(), which also runs while the
+  // page loads: the browser then scrolls to the address it finds, and to a card it would leave
+  // the title and the choices off screen.
+  window.addEventListener("hashchange", function () {
+    go();
+    if (!deaths.hidden) { address(open); }
+  });
   all(".mort").forEach(function (each) { each.hidden = true; });
   view(night);
   apply();
