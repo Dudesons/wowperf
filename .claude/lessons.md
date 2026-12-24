@@ -142,3 +142,16 @@ and pin that case with a test.
 
 **Scope:** any analyser or builder that turns timestamps into clocks, cooldown windows or
 visibility cut-offs.
+
+## 2026-12-24 — One thing is named once in a row, and a state is said in words
+
+**What happened:** The night page listed each player's unused defensives with a plain frame
+where they were ready and a dashed one where they had not been touched all pull. A defensive in
+both states stood twice in the same row. The note under the title and the column's tooltip both
+explained the dashes, and the raid leader still did not know what they meant.
+
+**The rule:** Do not tell two states apart by a frame, a shade or a style alone, and do not name
+one thing twice in a row because it is in two states. Give it one name and one number, and let
+its tooltip say in words what the number is made of. Needing a legend for a frame is the sign.
+
+**Scope:** any list, chip or cell of a page where an item can be in more than one state.
