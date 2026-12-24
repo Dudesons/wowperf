@@ -2,7 +2,7 @@
 
 **Status:** approved by the repository owner on 2026-12-24: the page and its card on a throwaway
 preview of two real deaths, then how to move between the night and its deaths (§3) on a second one.
-Its plan is `2026-12-24-lab-death-cards-plan.md`. Nothing is built.
+Built the same day by its plan, `2026-12-24-lab-death-cards-plan.md`; §11 says what came out.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-23-lab-readability-design.md`, whose words, tooltips and tables it reuses.
@@ -93,8 +93,10 @@ A fall, or a death that names no ability, says so in the night page's words.
 
 One sentence follows:
 
-> La vie était à 100 % à 9,4 s de la mort. Le coup fatal a pris les 15 % qui restaient. En dix
-> secondes : 196 % d'une vie prise, boucliers compris, 95 % rendus en soins et 2 % en boucliers.
+> La vie était à 100 % à 9,4 s de la mort. Le coup fatal a pris ce qui restait : 15 %. En 10
+> secondes : 199 % d'une vie prise, boucliers compris. Soins reçus : 97 %, boucliers reçus : 2 %.
+
+Badge: `dérivé`.
 
 - The first figure is that of the first reading, at its own moment, never « dix secondes avant ».
 - The fatal blow's part is written only where the last hit is the ability the death names, carries the
@@ -110,7 +112,8 @@ A curve over the ten seconds, from 0 to 100 % of the life the player had at each
   computed between two readings, and a life above the maximum is drawn at the maximum.
 - Only a hit whose life is the **player's own** counts (`resourceActor` 2). One hit in five states
   nobody's life or that of its source: it is in the tables, and not on the curve.
-- A hit that took at least 8 % of a life carries its ability's icon.
+- A hit that cost at least 8 % of a life in health carries its ability's icon. What a shield took is
+  in the tables: the curve draws the health alone.
 - The end is shaded, « La fin : 10 coups en 2,4 s ».
 - With fewer than two readings there is no line, and the card says that the log does not give enough.
 
@@ -150,12 +153,13 @@ The same states, each with its owner's name. Badge: `déduit`.
 - Listed: prêt, pas touché du pull, pressé sur le joueur. Those on cooldown or not judged are counted
   on one line, without names.
 - **An owner who was dead is not listed as able.** Dead means: they died earlier in the pull, and the
-  log shows no cast of theirs since. The line « Porteur mort » counts these.
+  log shows no cast of theirs since. The line « Le reste » counts these.
 - Distance is not known, and the method says so: ready does not mean within reach.
 
 ### 4.6 Hit by hit
 
 Folded: every hit, with its moment before the death, its ability, what it took and the life after it.
+Badge: `dérivé`.
 
 ## 5. What is not there
 
@@ -184,8 +188,9 @@ The ten seconds are the core's `RUN_UP_SECONDS`, which is also how far healing i
 ## 7. What it changes in the project's rules
 
 - **The script** also shows one of two views, one card, and the deaths that fit what is chosen. It
-  writes nothing, reads no storage and measures nothing: the count above the list is the style
-  sheet's. `CLAUDE.md`'s table of the lab's exceptions says so.
+  outlines the link one comes back to, scrolls to it or to the card, and rewrites the page's own
+  address so that it names the card on screen. It writes no text, reads no storage and measures
+  nothing: the count above the list is the style sheet's.
 - **Nothing else.** One file links to itself alone, so `tests/lab/page_rules.py` holds as it is. The
   second preview passes it.
 
@@ -233,3 +238,92 @@ Measured on 2026-12-24 by throwaway scripts, on the 518 counted deaths of our fi
   deaths, so one file reveals little more; if it matters one day, a flag can leave the cards out.
 - **A card can accuse.** It puts a name beside a defensive left unused. The owner decides who sees it.
   The page says « prêt », never « aurait dû ».
+
+## 11. Outcome, 2026-12-24
+
+The view is built, and was run on a copy of the lab's database for our five nights: no report reloaded,
+no point spent. The owner has not read the trial pages yet, and their own pages are as they were.
+
+### What it says of the real nights
+
+| Night | Deaths, cards and marks | Links that open deaths | Page |
+| --- | --- | --- | --- |
+| 23 December | 120 | 124 | 2.51 MB |
+| 21 December | 120 | 120 | 2.53 MB |
+| 17 December | 108 | 127 | 2.40 MB |
+| 16 December | 100 | 116 | 2.18 MB |
+| 7 December, Coiled Altar | 70 | 110 | 1.49 MB |
+
+Each of the 597 links opens as many deaths as it says. No address leads nowhere, no tooltip is missing
+or unused. Each page took 3 to 13 s to write, with the test suite running beside it.
+
+How often each state has a line, over the 518 cards:
+
+| State | Lines |
+| --- | --- |
+| Pas touché du pull | 803 |
+| Le reste | 500 |
+| Prêt, pas pressé | 409 |
+| En recharge | 239 |
+| Donné juste avant | 76 |
+| Terminé avant le coup | 41 |
+| Encore actif | 34 |
+| Pressé juste avant | 27 |
+| On ne sait pas | 26 |
+
+A card has one such line for the player's own defensives and one for the others', so a state can pass 518.
+
+| Part of a card | Cards |
+| --- | --- |
+| The fatal blow's part of the sentence | 499 |
+| No end known: a fall, or an unjudged death | 13 |
+| No defensive of the player's own | 16 |
+| No curve, under two readings | 3 |
+
+**What no real death reaches**, and tests alone hold: a card with no hit, or no life to set one against;
+nothing the others could have given; a phase the log names and no pull spent time in; two players of one
+name.
+
+**The balance of §9**, counted again: the life at the first reading, plus the healing since, less the
+damage since, is 0.01 % of a life in the median, and within 5 % for 416 of the 518, not 418. Of the other
+102, 70 have a maximum life that changes within the ten seconds, 10 are falls or unjudged deaths, which do
+not end at nought, and 22 are not explained. The method says that the sum does not always come to nought.
+
+### In a browser
+
+By hand, on the real page of 23 December: the 124 links and the 120 marks, there and back, each to the
+deaths it counts and home to the link it left, outlined; 110 of the 655 combinations of choices that leave
+a death, each with its right count, one card and its own address; « Suivante » twice from the keyboard,
+then the arrows; an address with `#mort-22-1`; one with `#les-morts`. On Coiled Altar's, its 70 cards one
+after the other. At 1,380 and 375 pixels, light and dark: no sideways scroll and no error.
+
+No test runs the script. A name it asks for that the page lacks fails a test; a mistake in its logic would
+not. `node --check` in `gate.yml` would at least catch one of syntax.
+
+### What changed on the way
+
+- **« La fin »** and not « la chute finale » (§4.3), against the preview: « Chute » is a type of death.
+- **The empty « Ses défensifs »** says « dans les pulls de ses morts comptées ». The plan said « cette
+  soirée », which a player who used one in another pull would have read as false.
+- **The sentence** (§4.1) is worded so that it reads well with 0, 1 and « moins de 1 ».
+- **The address always names the card on screen.** The plan's script left it behind after a choice, so
+  that « Suivante » or the browser's back could do nothing.
+- **The tab « Les morts » clears the choices**: a link opens as many deaths as it says.
+- **The choices are not kept by the browser** when one leaves the page and comes back: a list could show a
+  player while every death was listed.
+
+### Known limits
+
+- Two abilities of one name read the same in « Mort sur », as in « Ce qui tue »: the Coiled Altar night
+  has a pair.
+- A page opened on `#les-morts` itself: the first press of the browser's back, after a click in the list,
+  does nothing visible.
+- A boss with two intermissions can have a phase named two ways on one page, once a later night reaches
+  the second: the card reads the names over every pull of the database, the contacts over their own.
+
+### What waits for the owner
+
+- Their reading of the trial pages, then their own pages written again.
+- The live end-to-end run, which spends points: two assertions were added to it and have run offline alone.
+- `CLAUDE.md`'s two rows on the script and on `lab night`: they omit that the script outlines, scrolls and
+  rewrites the address, and that the contact blocks open cards too.
