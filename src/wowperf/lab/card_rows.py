@@ -55,8 +55,8 @@ class ExternalFacts(Frozen):
 
 
 class CardRows(Frozen):
-    """What the cards read beside the night's own rows. `icons` holds the art of each defensive
-    the deaths name, by ability id."""
+    """What the cards read beside the night's own rows. `icons` holds the art of the defensives,
+    by ability id: of every one judged at a death of any report, so of more than the cards name."""
 
     hits: tuple[HitFacts, ...] = ()
     healed: tuple[HealedFacts, ...] = ()
@@ -186,6 +186,7 @@ ORDER BY g.fight_id, g.death_order, g.name, g.ability_id, p.name, p.server, g.ow
 def read_card_rows(con: Connection, scope_sql: str, scope: Sequence[object]) -> CardRows:
     """The rows of the counted deaths of the pulls `scope_sql` keeps, in the order of the deaths
     and, for the hits, of time."""
+    # The ids are those of every report's deaths: more art than these pulls' cards name.
     icons = con.execute(
         f"""
 SELECT DISTINCT a.ability_id, a.icon

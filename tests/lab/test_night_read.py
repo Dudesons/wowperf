@@ -392,7 +392,8 @@ def test_the_page_written_holds_a_card_for_each_counted_death_as_the_log_tells_i
 
     assert [card[:13] for card in cards] == ['id="mort-1-1"', 'id="mort-1-2"']
     assert "· 0:30 · P1 ·" in cards[0] and "· 0:41 · P2 ·" in cards[1]
-    assert "La vie était à 70 % à 1,2 s de la mort. Le coup fatal a pris les 40 %" in cards[0]
+    assert "La vie était à 70 % à 1,2 s de la mort. " in cards[0]
+    assert "Le coup fatal a pris ce qui restait : 40 %. " in cards[0]
     assert "Ironbark · Stonewake" in cards[0] and "Ironbark" not in cards[1]
 
 

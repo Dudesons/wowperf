@@ -233,6 +233,20 @@ def test_an_owner_is_dead_who_fell_earlier_and_has_cast_nothing_since(
     assert [each.owner_dead for each in read(con).externals] == [is_dead]
 
 
+def test_an_owner_who_died_in_the_pull_before_is_not_dead_in_this_one(con: Connection) -> None:
+    """They have cast nothing since that death, this pull's start included."""
+    put(con, "fights", fight(2))
+    put(con, "players", player(2, 11, "Emberkin"), player(2, 12, "Stonewake"))
+    put(con, "death_kinds", death(2, 11, 1, DIES))
+    put(
+        con, "death_defensives",
+        state(2, 11, DIES, "Pain Suppression", "ready", grp="external", owner_id=12),
+    )
+    put(con, "deaths", died(1, DIES, 12))
+
+    assert [(each.fight_id, each.owner_dead) for each in read(con).externals] == [(2, False)]
+
+
 def test_the_defensives_the_deaths_name_come_with_their_art(con: Connection) -> None:
     put(con, "abilities", {**ability(45438, "Ice Block"), "icon": None})
     put(

@@ -138,6 +138,16 @@ def test_a_heavy_hit_carries_its_icon_and_close_ones_are_lifted() -> None:
     )
 
 
+def test_a_hit_a_shield_took_whole_has_no_icon() -> None:
+    """The curve draws the health, and this one cost none, though it took half a life."""
+    curve = card_of(
+        hit(5_000, 0, 60).model_copy(update={"took": LIFE // 2}), hit(0, 60, 0)
+    ).curve
+
+    assert curve is not None
+    assert [mark.left for mark in curve.marks] == [100]
+
+
 @pytest.mark.parametrize(
     ("death", "left"),
     [
@@ -242,6 +252,15 @@ def test_with_no_life_at_all_nothing_is_set_against_one() -> None:
     assert (card.rows, card.each, card.first_life, card.curve) == ((), (), None, None)
 
 
+def test_with_no_hit_at_all_there_is_no_figure_though_the_life_is_known() -> None:
+    card = card_of(healed=(HealedFacts(fight_id=1, order=1, healed=52_000, shielded=310_000),))
+
+    assert (card.taken, card.healed, card.shielded) == (None, None, None)
+    assert (card.first_life, card.first_at, card.fatal) == (None, None, None)
+    assert (card.rows, card.small, card.each, card.curve) == ((), 0, (), None)
+    assert not card.has_last
+
+
 def test_the_sentence_gives_the_first_life_at_its_own_moment_and_the_balance() -> None:
     card = card_of(
         hit(9_800, 5, None), hit(9_400, 20, 60), hit(0, 65, 0),
@@ -266,6 +285,8 @@ def test_a_death_nothing_healed_says_none() -> None:
         (hit(0, 12, 0, 901), None),
         (hit(0, 12, 3), None),
         (hit(0, 12, None), None),
+        # A shield took it whole: it cost no health, and took nothing of what was left.
+        (hit(0, 12, 0, lost=0), None),
     ],
 )
 def test_the_fatal_blow_is_said_only_where_the_log_shows_it_take_the_rest(
@@ -387,6 +408,26 @@ def test_the_choices_are_the_players_and_phases_of_the_deaths() -> None:
         "death.1.900": SameDeaths(deaths=2, phase="1"),
         "death.2.900": SameDeaths(deaths=1, phase="2"),
     }
+
+
+def test_a_namesake_whose_server_is_not_known_says_so() -> None:
+    known = death_facts(1, 1, 30)
+    view = built(night_rows(deaths=[
+        known, known.model_copy(update={"order": 2, "server": None}),
+    ]))
+
+    assert [player.label for player in view.players] == [
+        "Emberkin (serveur inconnu)", "Emberkin (Hyjal)"
+    ]
+
+
+def test_a_phase_the_night_has_no_name_for_is_said_to_be_unknown() -> None:
+    """A pull lost at the instant a phase opens, where no pull spent time in it."""
+    rows = night_rows(deaths=[death_facts(1, 1, 30).model_copy(update={"phase_id": 4})])
+    view = built(rows.model_copy(update={"phases": {1: "P1"}}))
+
+    assert view.pulls[0].cards[0].phase == "phase inconnue"
+    assert view.phases == (Choice(key="4", label="phase inconnue"),)
 
 
 def test_on_a_boss_that_names_no_phase_there_is_none_to_choose() -> None:

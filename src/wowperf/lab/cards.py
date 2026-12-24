@@ -29,7 +29,8 @@ LISTED_PERCENT = 1
 """An ability that took less of a life than this over a card's seconds is counted, not listed."""
 
 MARKED_PERCENT = 8
-"""A hit that took at least this much of a life carries its ability's icon on the curve."""
+"""A hit that cost at least this much of a life in health, shields aside, carries its ability's
+icon on the curve, which draws the health alone."""
 
 ICON_WIDTH = 2.6
 """Two icons nearer than this, in percent of the curve's width, would cover each other."""
@@ -43,6 +44,9 @@ OWN_STATES = (READY, UNSEEN, HELD, FADED, PRESSED, COOLDOWN, UNJUDGED)
 
 GIVEN_STATES = (READY, UNSEEN, PRESSED)
 """Those of what the others could give. The other states are counted, and name no one."""
+
+UNKNOWN_PHASE = "phase inconnue"
+"""What `kit.phase_label` says of a phase the log names by its id alone."""
 
 
 class CardRules(Frozen):
@@ -130,10 +134,10 @@ class Card(Frozen):
 
     `first_life` and `first_at` are the first reading of the life and how long before the death
     it was, both None where the log states none. `fatal` is what the last blow took, None unless
-    it is the ability the death names and leaves the player's stated life at none. `rows` and `each`
-    are empty where the log gives no hit, or no life to set one against. `has_last` is whether the
-    hits that took the last of the life are known, and `small` counts the abilities left out of
-    `rows`."""
+    it is the ability the death names, cost some health and leaves the player's stated life at
+    none. `taken`, `healed` and `shielded` are None, and `rows` and `each` empty, where the log
+    gives no hit, or no life to set one against. `has_last` is whether the hits that took the last
+    of the life are known, and `small` counts the abilities left out of `rows`."""
 
     key: str
     order: int
@@ -207,10 +211,10 @@ def percent(value: float) -> str:
 
 def _last_hits(death: DeathFacts, hits: Sequence[HitFacts]) -> frozenset[int] | None:
     """Which of `hits` took the last of the life, by position: those the death's class counts,
-    or the killing blow of a death judged on it alone. None where neither is known. `hits` are
-    the ones `death_speed` counts back from, in its order."""
+    or the killing blow of a death judged on it alone. None where neither is known, or where
+    `hits` holds none. They are the ones `death_speed` counts back from, in its order."""
     if death.hits is not None:
-        return frozenset(range(max(0, len(hits) - death.hits), len(hits)))
+        return frozenset(range(max(0, len(hits) - death.hits), len(hits))) or None
     if death.kind in (LabKind.ONE_SHOT, LabKind.SCRIPTED):
         blows = [at for at, hit in enumerate(hits) if hit.ability_id == death.ability_id]
         return frozenset(blows[-1:]) or None
@@ -221,21 +225,30 @@ def _left(ago_ms: int) -> float:
     return round(100 * (RUN_UP_MS - min(ago_ms, RUN_UP_MS)) / RUN_UP_MS, 2)
 
 
+def _life(hit: HitFacts) -> tuple[float, float] | None:
+    """The life a hit found and the life it left, in percent, one above its maximum read at the
+    maximum. None where the log states none."""
+    if hit.life is None or hit.max_life is None:
+        return None
+    found, after = hit.life + hit.lost, hit.life
+    return min(100.0, 100 * found / hit.max_life), min(100.0, 100 * after / hit.max_life)
+
+
 def _curve(
     death: DeathFacts, hits: Sequence[HitFacts], spells: Mapping[int, Spell]
 ) -> LifeCurve | None:
-    """Two points for each hit that states the player's life: what it found and what it left. A
-    life above its maximum is drawn at the maximum. None with fewer than two readings."""
+    """Two points for each hit that states the player's life: what it found and what it left.
+    None with fewer than two readings."""
     points: list[tuple[float, float]] = []
     marks: list[CurveMark] = []
     readings = 0
     for hit in hits:
-        if hit.life is None or hit.max_life is None:
+        life = _life(hit)
+        if life is None:
             continue
         readings += 1
         left = _left(hit.ago_ms)
-        found = min(100.0, 100 * (hit.life + hit.lost) / hit.max_life)
-        after = min(100.0, 100 * hit.life / hit.max_life)
+        found, after = life
         points += [(left, round(100 - found, 2)), (left, round(100 - after, 2))]
         spell = spells.get(hit.ability_id)
         if found - after < MARKED_PERCENT or spell is None or spell.icon is None:
@@ -369,9 +382,15 @@ def _phase_key(phase_id: int | None) -> str:
     return "" if phase_id is None else str(phase_id)
 
 
+def _phase_name(phases: Mapping[int, str], phase_id: int) -> str:
+    """A phase no pull spent time in before its loss has no name: a pull may be lost at the very
+    instant one opens."""
+    return phases.get(phase_id, UNKNOWN_PHASE)
+
+
 def _player_choices(deaths: Sequence[DeathFacts]) -> tuple[tuple[Choice, ...], dict[Player, str]]:
     """Each player who died, by name, with a key of their own. Two who share a name are told
-    apart by their servers."""
+    apart by their servers, in the words of the boss page where one is not known."""
     players = sorted(
         {(death.player, death.server) for death in deaths},
         key=lambda player: (player[0].casefold(), player[0], player[1] or ""),
@@ -379,7 +398,10 @@ def _player_choices(deaths: Sequence[DeathFacts]) -> tuple[tuple[Choice, ...], d
     shared = Counter(name for name, _ in players)
     keys = {player: str(rank) for rank, player in enumerate(players, start=1)}
     return tuple(
-        Choice(key=keys[name, server], label=f"{name} ({server})" if shared[name] > 1 else name)
+        Choice(
+            key=keys[name, server],
+            label=f"{name} ({server or 'serveur inconnu'})" if shared[name] > 1 else name,
+        )
         for name, server in players
     ), keys
 
@@ -412,11 +434,12 @@ class _Night(NamedTuple):
 
 
 def _life_left(hit: HitFacts, *, before: bool = False) -> str | None:
-    """The life a hit left, or found when `before`, in percent; None where the log states none."""
-    if hit.life is None or hit.max_life is None:
+    """The life a hit left, or found when `before`, as written; None where the log states none."""
+    life = _life(hit)
+    if life is None:
         return None
-    left = hit.life + (hit.lost if before else 0)
-    return percent(min(100.0, 100 * left / hit.max_life))
+    found, after = life
+    return percent(found if before else after)
 
 
 def _each(hits: Sequence[HitFacts], life: int | None) -> tuple[EachHit, ...]:
@@ -435,9 +458,12 @@ def _each(hits: Sequence[HitFacts], life: int | None) -> tuple[EachHit, ...]:
 
 
 def _fatal(death: DeathFacts, hits: Sequence[HitFacts]) -> str | None:
-    if not hits or hits[-1].ability_id != death.ability_id or hits[-1].life != 0:
+    if not hits:
         return None
-    return _life_left(hits[-1], before=True)
+    last = hits[-1]
+    if last.ability_id != death.ability_id or last.life != 0 or not last.lost:
+        return None
+    return _life_left(last, before=True)
 
 
 def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
@@ -453,14 +479,14 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
     given, rest = _given_lines(night.externals.get(at, []), night.pressed, night.icons)
 
     def share(part: int) -> str | None:
-        return None if life is None else percent(100 * part / life)
+        return None if life is None or not hits else percent(100 * part / life)
 
     return Card(
         key=f"{attempt}-{death.order}",
         order=death.order,
         clock=clock(death.at_ms),
         phase_key=_phase_key(death.phase_id),
-        phase=None if death.phase_id is None else night.phases[death.phase_id],
+        phase=None if death.phase_id is None else _phase_name(night.phases, death.phase_id),
         death_class=death.death_class,
         speed=death_speed(death.took_ms, death.hits),
         player=death.player,
@@ -526,7 +552,7 @@ def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
         ),
         players=players,
         phases=tuple(
-            Choice(key=_phase_key(phase_id), label=rows.phases[phase_id])
+            Choice(key=_phase_key(phase_id), label=_phase_name(rows.phases, phase_id))
             for phase_id in sorted(phases)
         ),
         player_keys=player_keys,

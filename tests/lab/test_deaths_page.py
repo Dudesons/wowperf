@@ -11,8 +11,15 @@ from tests.lab.contact_nights import contacts, night
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pull_facts, tool
-from tests.lab.test_night_page import BADGES, falls_rows, rich_rows, tip_text, visible_text
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HitFacts
+from tests.lab.test_night_page import (
+    BADGES,
+    DERIVED,
+    falls_rows,
+    rich_rows,
+    tip_text,
+    visible_text,
+)
+from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
 from wowperf.lab.cards import LISTED_PERCENT
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.night_model import NightRows, ToolFacts
@@ -63,10 +70,14 @@ def lines(html: str) -> list[str]:
     return [said(line) for line in re.findall(r'<div class="st">(.*?)</div>', html, re.S)]
 
 
-def one_death(*hits: HitFacts, externals: tuple[ExternalFacts, ...] = ()) -> str:
+def one_death(
+    *hits: HitFacts,
+    externals: tuple[ExternalFacts, ...] = (),
+    healed: tuple[HealedFacts, ...] = (),
+) -> str:
     """The card of a night of one death."""
     rows = night_rows(deaths=[death_facts(1, 1, 30)])
-    cards = CardRows(hits=hits, externals=externals)
+    cards = CardRows(hits=hits, externals=externals, healed=healed)
     return card(night_html(rows.model_copy(update={"cards": cards})), "1-1")
 
 
@@ -135,6 +146,9 @@ def test_each_bar_of_what_kills_opens_as_many_deaths_as_it_counts() -> None:
 
     assert [int(count) for _, count in links] == [opened(FALLS, link) for link, _ in links]
     assert [int(count) for _, count in links] == [1, 1, 2, 1, 5, 1, 1, 1, 1]
+    assert re.findall(r'<b><a [^>]*aria-label="([^"]+)">(\d+)</a></b>', killers) == [
+        ("Voir ces 5 morts", "5"), ("Voir cette mort", "1"), ("Voir cette mort", "1")
+    ]
 
 
 def test_each_player_of_the_three_tables_opens_their_own_deaths() -> None:
@@ -147,17 +161,28 @@ def test_each_player_of_the_three_tables_opens_their_own_deaths() -> None:
 
 
 @pytest.mark.parametrize(
-    ("ability_id", "phase_id", "words"),
-    [(900, 1, "Voir ces 5 morts une par une"), (900, 2, None), (901, 1, None)],
+    ("ability_id", "phase_id", "words", "deaths"),
+    [
+        (900, 1, ["Voir ces 5 morts une par une"], [5]), (900, 2, ["Voir cette mort"], [1]),
+        (901, 1, ["Voir cette mort"], [1]), (901, 2, [], []),
+    ],
 )
 def test_a_contact_block_opens_the_deaths_of_its_ability_in_its_phase(
-    ability_id: int, phase_id: int, words: str | None
+    ability_id: int, phase_id: int, words: list[str], deaths: list[int]
 ) -> None:
-    html = night_html(rich_rows(), contacts=build_contacts(night(contacts(ability_id, phase_id))))
+    """The ability also killed in another phase, and another ability in this one: a link that
+    named one of the two alone would open too many."""
+    rows = rich_rows()
+    second, other = death_facts(2, 1, 20), death_facts(2, 2, 25, ability_id=901)
+    rows = rows.model_copy(update={"deaths": (
+        *rows.deaths, second.model_copy(update={"phase_id": 2}),
+        other.model_copy(update={"phase_id": 1}),
+    )})
+    html = night_html(rows, contacts=build_contacts(night(contacts(ability_id, phase_id))))
     found = re.findall(r'<p class="see"><a ([^>]*)>([^<]+)</a></p>', html)
 
-    assert [text for _, text in found] == ([] if words is None else [words])
-    assert [opened(html, link) for link, _ in found] == ([] if words is None else [5])
+    assert [text for _, text in found] == words
+    assert [opened(html, link) for link, _ in found] == deaths
 
 
 def test_a_contact_block_of_one_death_says_it_in_the_singular() -> None:
@@ -181,18 +206,56 @@ def test_a_card_with_no_phase_no_named_ability_or_a_fall_says_so() -> None:
     assert "Stonewake Frost, chute, aucun coup fatal nommé" in said(card(FALLS, "5-1"))
 
 
+def test_a_phase_the_night_has_no_name_for_is_said_so_on_the_card_and_in_the_list() -> None:
+    html = night_html(night_rows(
+        deaths=[death_facts(1, 1, 30).model_copy(update={"phase_id": 4})]
+    ))
+
+    assert "0:30 · phase inconnue · En moins" in said(card(html, "1-1"))
+    assert '<option value="4">phase inconnue</option>' in deaths_of(html)
+
+
 def test_the_sentence_balances_the_last_seconds() -> None:
     assert (
-        "La vie était à 100 % à 9,4 s de la mort. Le coup fatal a pris les 30 % qui restaient. "
-        "En 10 secondes : 86 % d'une vie prise, boucliers compris, 5 % rendus en soins et 31 % "
-        "en boucliers."
+        "La vie était à 100 % à 9,4 s de la mort. Le coup fatal a pris ce qui restait : 30 %. "
+        "En 10 secondes : 86 % d'une vie prise, boucliers compris. Soins reçus : 5 %, boucliers "
+        "reçus : 31 %."
     ) in said(card(PAGE, "1-1"))
+
+
+@pytest.mark.parametrize(
+    ("took", "healed", "shielded", "words"),
+    [
+        (
+            2_000, 0, 10_000,
+            "Le coup fatal a pris ce qui restait : moins de 1 %. En 10 secondes : moins de 1 % "
+            "d'une vie prise, boucliers compris. Soins reçus : 0 %, boucliers reçus : 1 %.",
+        ),
+        (
+            10_000, 10_000, 2_000,
+            "Le coup fatal a pris ce qui restait : 1 %. En 10 secondes : 1 % d'une vie prise, "
+            "boucliers compris. Soins reçus : 1 %, boucliers reçus : moins de 1 %.",
+        ),
+    ],
+    ids=["less than one", "one"],
+)
+def test_the_sentence_reads_the_same_with_none_one_or_less_than_one(
+    took: int, healed: int, shielded: int, words: str
+) -> None:
+    drawn = one_death(
+        hit(0, 0, 0).model_copy(update={"took": took, "lost": took}),
+        healed=(HealedFacts(fight_id=1, order=1, healed=healed, shielded=shielded),),
+    )
+
+    assert words in said(drawn)
 
 
 def test_the_sentence_leaves_out_what_the_log_does_not_say() -> None:
     assert "La vie était" not in card(PAGE, "3-1") and "coup fatal a pris" not in card(PAGE, "3-1")
     assert "En 10 secondes : 100 % d'une vie prise" in said(card(PAGE, "3-1"))
-    assert "En 10 secondes" not in card(PAGE, "4-1")
+    # One death has no life to set its hit against, the other has a life and no hit.
+    for key in ("4-1", "1-3"):
+        assert "En 10 secondes" not in card(PAGE, key) and "<p>" not in card(PAGE, key)
 
 
 def test_the_curve_is_drawn_with_its_marks_and_its_end_shaded() -> None:
@@ -229,7 +292,8 @@ def test_what_hit_is_a_row_an_ability_with_its_part_of_the_end() -> None:
         for row in table.split("<tbody>")[1].split("</tr>") if row.strip()
     ]
 
-    assert re.findall(r'data-tip="tip-m-(\w+)"', table) == ["taken", "last"]
+    # The keyboard opens the tooltips of the two headers, as it does every other.
+    assert re.findall(r' tabindex="0" data-tip="tip-m-(\w+)"', table) == ["taken", "last"]
     assert [row for row in rows if row] == [
         ["Bolt 900", "4", "30 %", "65 %", "65 %"], ["Capacité non nommée", "1", "20 %", "20 %", "—"]
     ]
@@ -307,7 +371,9 @@ def test_a_defensive_not_touched_in_the_only_pull_died_in_is_not_said_unused_all
     drawn = one_death_with(tool(1, 1, "Ice Block", "unseen"))
     own = said(drawn).split("Ses défensifs")[1].split("Ce que les autres")[0]
 
-    assert "Le journal n'en montre aucun d'utilisé dans les pulls de ses morts comptées." in own
+    assert (
+        "Le journal ne montre aucun défensif utilisé dans les pulls de ses morts comptées." in own
+    )
     assert "cette soirée" not in own
 
 
@@ -334,7 +400,9 @@ def test_what_the_others_could_give_names_each_owner_and_counts_the_rest() -> No
 def test_a_death_with_nothing_to_press_and_nothing_to_give_says_so() -> None:
     drawn = said(card(PAGE, "4-1"))
 
-    assert "Le journal n'en montre aucun d'utilisé dans les pulls de ses morts comptées." in drawn
+    assert (
+        "Le journal ne montre aucun défensif utilisé dans les pulls de ses morts comptées."
+    ) in drawn
     assert drawn.endswith("Ce que les autres pouvaient donner déduit Le journal n'en montre aucun.")
 
 
@@ -356,16 +424,21 @@ def test_each_hit_is_folded_with_the_life_it_left() -> None:
         ["9,4 s", "Capacité non nommée", "20,0 %", "80 %"], ["5,0 s", "Bolt 902", "0,5 %", "—"]
     ]
     assert rows[-1] == ["0,0 s", "Venom Bolt", "30,0 %", "0 %"]
-    assert "Coup par coup, 1 coup</summary>" in card(PAGE, "3-1")
+    assert "Coup par coup, 1 coup dérivé" in said(card(PAGE, "3-1"))
     assert "<details>" not in card(PAGE, "4-1")
 
 
 def test_every_figure_of_a_card_stands_under_a_badge() -> None:
+    """Under its title's, or, for the sentence and the hits one by one, under its own."""
     for key in ("1-1", "4-1"):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
         badges = [re.findall(r'class="badge">([^<]+)<', title) for title in titles]
         assert badges == [["mesuré"], ["dérivé"], ["déduit"], ["déduit"]]
         assert {badge for each in badges for badge in each} <= BADGES
+    for key in ("1-1", "3-1"):
+        [sentence] = re.findall(r"<p>(.*?)</p>", card(PAGE, key), re.S)
+        [fold] = re.findall(r"<summary>(.*?)</summary>", card(PAGE, key))
+        assert sentence.endswith(DERIVED) and fold.endswith(DERIVED)
 
 
 def test_the_choices_are_what_the_night_s_deaths_hold() -> None:
@@ -464,13 +537,19 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
 
 
 def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> None:
-    method = " ".join(visible_text(PAGE).split())
+    method = " ".join(visible_text(PAGE).split()).split("Les fiches des morts.")[1]
 
     for words in (
         "Une fiche lit les 10 secondes d'avant la mort",
         "les coups qui ont pris les derniers 70 % de la vie",
+        "celle que le journal écrit sur les coups reçus",
+        "Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand "
+        "il tombe, puis encore à mesure qu'il se paie",
         "le journal ne donne pas la distance",
-        "Un porteur est mort quand il l'est déjà dans le pull et n'a rien lancé depuis",
+        "« Pas touché du pull » n'est écrit que si le journal montre ce défensif utilisé par son "
+        "porteur dans un autre pull de la soirée où une mort est comptée",
+        "Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et "
+        "aucun sort lancé depuis",
         "jamais ce qui aurait sauvé",
     ):
         assert words in method
