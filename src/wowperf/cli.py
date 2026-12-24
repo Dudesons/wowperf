@@ -134,6 +134,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
+from wowperf.lab.purge import Held, purge, read_holdings
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.store import LoadSummary, StoreError, load_into
@@ -3235,6 +3236,94 @@ def lab_references(
     # "0 kills" would read as a success, as "0 pulls loaded" would for `lab provision`.
     if not outcome.fetched + outcome.already:
         raise typer.Exit(1)
+
+
+def _their_holding(held: Held) -> str:
+    boss = f"boss {held.encounter_id}" + (f" ({held.boss})" if held.boss else "")
+    return (
+        f"{boss}: {held.kills} kill{'' if held.kills == 1 else 's'} and "
+        f"{held.draws} board draw{'' if held.draws == 1 else 's'}, {held.size / 1e6:.1f} MB"
+    )
+
+
+@lab_app.command("purge")
+def lab_purge(
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the only boss to purge; every boss by default"
+    ),
+    yes: bool = typer.Option(
+        False, "--yes", help="Remove it, for good; without it, the command only says what would go"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Remove what the lab holds of other guilds: their kills, the draws of the kill boards and
+    every row made from them. Our nights, the notes and the pages already written stay.
+
+    Offline. No guild, report or player is named.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    store = RawStore(data_dir / LAB_RAW_SUBDIR)
+    database = data_dir / LAB_DATABASE
+    try:
+        # What a purge that was stopped had already moved aside belongs to no boss any more.
+        finished = yes and store.finish_removal()
+        if finished:
+            typer.echo("Finished an earlier purge that was stopped.")
+        holdings = read_holdings(store, database)
+        going = [held for held in holdings.bosses if boss in (None, held.encounter_id)]
+        one = holdings.unplaced == 1
+        unplaced = (
+            f"{holdings.unplaced} kill{'' if one else 's'} whose files do not say of which boss"
+        )
+        if not going and finished:
+            return
+        if not going and boss is not None:
+            listing = [
+                f"{held.encounter_id} ({held.boss})" if held.boss else str(held.encounter_id)
+                for held in holdings.bosses
+            ]
+            if holdings.unplaced:
+                listing.append(unplaced)
+            raise ValueError(
+                f"The lab holds nothing of other guilds at boss {boss}; it holds: "
+                f"{', '.join(listing) or 'nothing of theirs at any boss'}"
+            )
+        if not (going or holdings.unplaced or holdings.size):
+            typer.echo("The lab holds nothing of other guilds.")
+            return
+        for held in going:
+            typer.echo(_their_holding(held))
+        if boss is None:
+            if holdings.unplaced:
+                typer.echo(unplaced)
+            typer.echo(f"In all, {holdings.size / 1e6:.1f} MB of raw files")
+        elif holdings.unplaced:
+            typer.echo(
+                f"{unplaced} stay{'s' if one else ''}: only a purge without --boss removes "
+                f"{'it' if one else 'them'}"
+            )
+        if not yes:
+            typer.echo(
+                "Nothing was removed. Add --yes to remove this for good: a kill fetched again "
+                "spends quota, and a night page written again has no kills beside our nights, so "
+                "a note that quotes one of their figures is refused."
+            )
+            return
+        freed, unloaded = purge(store, database, boss)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    typer.echo(f"Removed, {freed / 1e6:.1f} MB given back")
+    for code in unloaded:
+        typer.echo(
+            f"Report {code} is one of ours, and not every pull of it is loaded now: run "
+            f"`wowperf lab load {code}`"
+        )
 
 
 if __name__ == "__main__":

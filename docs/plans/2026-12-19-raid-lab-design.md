@@ -391,6 +391,47 @@ Not yet measured, and measured in slice 1:
 `wowperf lab purge --others` removes other guilds' raw directories and their rows, optionally by
 boss or by date. Its exact options are settled in its own slice.
 
+> **Settled 2026-12-24 by slice 7**, agreed with the owner in conversation: `wowperf lab purge
+> [--boss ID] [--yes]`.
+>
+> - **It removes only what is other guilds'**, so `--others` is not an option: their raw reports,
+>   the draws of the kill boards, which carry guild names, and every row the database made from
+>   either. Our reports, the notes and the pages already written are never touched.
+> - **It says before it does.** Without `--yes` it lists, boss by boss, the kills, the draws and the
+>   space they take, and removes nothing.
+> - **`--boss ID` keeps the other bosses.** A report that holds kills of two bosses keeps the pull of
+>   the one that stays. A pull whose report's fight list cannot be read belongs to no boss: only a
+>   purge of everything removes it, and one by boss says that it stays. No option by date: a boss is
+>   what a season ends on.
+> - **The database is written afresh, whole or not at all.** Deleting rows gives no space back: on a
+>   copy of ours, 497 MB stayed 497 MB after a checkpoint, and copying it into a new file left
+>   199 MB. So the rows are deleted in a copy, that copy is copied again, and the second one takes
+>   the database's place in one move. Until then the database is not touched. The copies take every
+>   table along, the owner's own included.
+> - **The database first, the raw files after.** A database held by another process, or one that
+>   cannot be written afresh, stops the purge before a file is removed. Each report is then moved
+>   aside whole before anything in it is deleted, so one with a file open elsewhere stays complete.
+>   The same command, run again, finishes a purge that was stopped or killed. One kill escapes a
+>   purge by boss stopped in between: the one whose boss only the database said, which then belongs
+>   to no boss.
+> - **A purge of everything takes all of `others/`**, a copy made there by hand included.
+> - **No row of ours is written.** A kill of ours drawn from the board before `lab provision` fetched
+>   its night was loaded as theirs, and those rows go with theirs. The purge then names our report
+>   and the `lab load` that files it as ours: a load it ran itself could leave a pull out, or replace
+>   a mechanic's rows of another night, without a word.
+> - **What it costs.** A kill fetched again spends quota, about 47 points on the draw of fifty, and
+>   one that has left its board is lost. A night page written again has no kills beside our nights,
+>   and a note that quotes one of their figures is refused. So a boss is purged once the raid is done
+>   with it.
+> - It names no guild, report or player, in what it prints or in an error.
+>
+> **Run on 2026-12-24 on a copy of the owner's lab**, the 63 kills and 3 draws of Ula'tek:
+> under ten seconds, and 1885.1 MB given back, 1586.0 of them raw files. Nothing of theirs was left on
+> disk or in the database, and our files and the notes were the same bytes. A night without a note and
+> the boss page were then written; the 23 December night was refused, since its note quotes the kills.
+> Not run on the lab itself: the raid is still on that boss. What that copy could not show, tests
+> alone hold: two bosses, one report holding both, and a kill whose boss no file says.
+
 ## 8. Pages
 
 ### 8.1 What changes
@@ -591,7 +632,7 @@ night has exercised it. Each one delivers something usable.
 | 4 | **Other guilds.** `lab references`. The comparable-kills view. The page's external section. | Our pulls read against comparable kills, with no outside name on the page. |
 | 5 | **Placement.** Position views. The zones data file and its calibration procedure. The map component with hover. | A placement question from Coiled Altar or Ula'tek answered by the views. |
 | 6 | **Follow loop.** `--follow` during a night. | One live night followed to the end. |
-| 7 | **Purge.** `lab purge`. | Other guilds' data removed by boss or date. |
+| 7 | **Purge.** `lab purge`. | Other guilds' data removed, by boss or whole (§7.6). |
 
 > **Amended 2026-12-20.** Slice 2 shipped as `wowperf lab night`. What it changed from row 2 is listed
 > under "Decisions and deviations" in `docs/plans/2026-12-20-raid-lab-first-page-plan.md`:
