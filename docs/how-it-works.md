@@ -635,8 +635,8 @@ Ten TOML files, read only by `adapters/config/toml.py`. Every one carries a
 | File | Holds |
 | --- | --- |
 | `season.toml` | death penalty seconds, the high-key threshold, the raid rankings partition |
-| `defensives.toml` | per class/spec survival cooldowns (320 lines) |
-| `throughput_cooldowns.toml` | per class/spec burst cooldowns, 45s and above (302 lines) |
+| `defensives.toml` | per class/spec survival cooldowns (342 lines) |
+| `throughput_cooldowns.toml` | per class/spec burst cooldowns, 45s and above (324 lines) |
 | `externals.toml` | cooldowns cast on *someone else* to keep them alive |
 | `consumables.toml` | healing consumables by shared cooldown group |
 | `consumable_buffs.toml` | flask, food, and the rest |

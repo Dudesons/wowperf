@@ -175,8 +175,6 @@ def test_at_each_death_every_own_defensive_and_every_teammate_s_external_is_stor
     assert rows == [
         (11, 5_000, "external", 12, 97462, "Rallying Cry", "unseen", None),
         (11, 5_000, "own", None, 45438, "Ice Block", "unseen", None),
-        (11, 5_000, "own", None, 55342, "Mirror Image", "unseen", None),
-        (11, 5_000, "own", None, 110959, "Greater Invisibility", "unseen", None),
         (11, 5_000, "own", None, 235450, "Prismatic Barrier", "unseen", None),
         (11, 5_000, "own", None, 342245, "Alter Time", "unseen", None),
     ]
@@ -218,7 +216,7 @@ def test_loading_a_report_again_replaces_its_judgements(tmp_path: Path) -> None:
     finally:
         con.close()
 
-    assert counts == [[(4,)], [(1,)], [(6,)]]
+    assert counts == [[(4,)], [(1,)], [(4,)]]
 
 
 def test_on_a_wipe_of_a_falls_boss_an_unnamed_death_at_the_edge_is_the_call(

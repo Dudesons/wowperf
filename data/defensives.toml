@@ -30,6 +30,14 @@
 # Measured 2026-09-30 with the reference tier (cache/references/) read too, 86659 is
 # itself cast there, so Guardian of Ancient Kings is a weaker suspect and the audit
 # no longer lists it; 187827 is still never cast.
+#
+# Amended 2026-12-24: Demon Hunter Devourer entered. Blur's id is the one its players
+# cast on 42 raid pulls; its cooldown and its single charge before talents were read
+# that day on warcraft.wiki.gg (Blur) and method.gg (Devourer talents).
+# Mirror Image (55342) and Greater Invisibility (110959) left the three Mage
+# specialisations: patch 12.0.0 took the damage reduction off both, as their pages on
+# warcraft.wiki.gg quote it, and a mage's hits under either were no smaller at the median.
+# No other entry was read again: `verified` stays the date of theirs.
 verified = "2026-09-05"
 
 
@@ -61,6 +69,11 @@ abilities = [
 ["DemonHunter/Havoc"]
 abilities = [
   { ability_id = 198589, name = "Blur", cooldown_seconds = 60.0 },
+]
+
+["DemonHunter/Devourer"]
+abilities = [
+  { ability_id = 198589, name = "Blur", cooldown_seconds = 60.0 },  # log id 2026-12-24
 ]
 
 ["DemonHunter/Vengeance"]
@@ -153,27 +166,21 @@ abilities = [
 abilities = [
   { ability_id = 235450, name = "Prismatic Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
-  { ability_id = 55342, name = "Mirror Image", cooldown_seconds = 120.0 },
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
-  { ability_id = 110959, name = "Greater Invisibility", cooldown_seconds = 120.0 },
 ]
 
 ["Mage/Fire"]
 abilities = [
   { ability_id = 235313, name = "Blazing Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
-  { ability_id = 55342, name = "Mirror Image", cooldown_seconds = 120.0 },
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
-  { ability_id = 110959, name = "Greater Invisibility", cooldown_seconds = 120.0 },
 ]
 
 ["Mage/Frost"]
 abilities = [
   { ability_id = 11426, name = "Ice Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
-  { ability_id = 55342, name = "Mirror Image", cooldown_seconds = 120.0 },
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
-  { ability_id = 110959, name = "Greater Invisibility", cooldown_seconds = 120.0 },
 ]
 
 ["Monk/Brewmaster"]
