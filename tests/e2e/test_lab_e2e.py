@@ -4,6 +4,7 @@
 import json
 from collections import Counter
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 import pytest
@@ -56,6 +57,36 @@ query DamageDoneTargetTable(
     }
   }
 }
+"""
+
+# What is left of a life at each counted death, as a share of it: the life at the player's first
+# reading of the last ten seconds, plus the healing since, less the damage since. The product never
+# sums it: it is the check that a death card reads the hits and the healing whole.
+BALANCE_QUERY = """
+WITH own AS (
+  SELECT d.fight_id, d.death_order, d.actor_id, d.ts AS died_ts, t.ts, t.seq,
+         coalesce(t.amount, 0) AS lost, t.max_hit_points AS most,
+         CASE WHEN t.resource_actor = 2 THEN t.hit_points END AS life
+  FROM death_kinds d
+  JOIN damage_taken t
+    ON t.report_code = d.report_code AND t.fight_id = d.fight_id AND t.target_id = d.actor_id
+   AND t.ts BETWEEN d.ts - 10000 AND d.ts
+  WHERE d.before_loss
+),
+opening AS (
+  SELECT fight_id, death_order, actor_id, died_ts, min(ts) AS since,
+         arg_min(life + lost, (ts, seq)) AS life, max(most) AS most
+  FROM own WHERE life IS NOT NULL
+  GROUP BY fight_id, death_order, actor_id, died_ts
+)
+SELECT (o.life
+        + coalesce((SELECT sum(h.amount) FROM healing h
+                    WHERE h.event_type = 'heal' AND h.fight_id = o.fight_id
+                      AND h.target_id = o.actor_id AND h.ts > o.since AND h.ts <= o.died_ts), 0)
+        - (SELECT sum(w.lost) FROM own w
+           WHERE w.fight_id = o.fight_id AND w.death_order = o.death_order AND w.ts >= o.since)
+       ) / o.most
+FROM opening o
 """
 
 
@@ -356,6 +387,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             "AND p.actor_id = t.target_id "
             "WHERE t.resource_actor = 2 AND t.x IS NOT NULL AND t.y IS NOT NULL"
         ).fetchall()
+        [(counted,)] = con.execute(
+            "SELECT count(*) FROM death_kinds WHERE before_loss"
+        ).fetchall()
+        left = [float(share) for (share,) in con.execute(BALANCE_QUERY).fetchall()]
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -414,6 +449,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert contacts.kills == 0 and not any(each.is_marked for each in contacts.abilities)
     touched = "Trop touchés, ou pas assez solides ?" in html
     assert touched
+    # Each counted death has its card, and the log's life, healing and hits come back to nought at
+    # the death. Not at every one: a maximum life that changes on the way moves the sum.
+    assert html.count('<article class="mort card"') == counted > 0
+    assert left and abs(median(left)) <= 0.05
     # The page opens on the note, its figures the eggs' own as the measures file writes them.
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]

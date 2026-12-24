@@ -2,6 +2,7 @@
 # ABOUTME: Each link of the night names as many deaths as it opens, and a card says what it knows.
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -15,8 +16,10 @@ from wowperf.lab.card_rows import CardRows, ExternalFacts, HitFacts
 from wowperf.lab.cards import LISTED_PERCENT
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.night_model import NightRows, ToolFacts
+from wowperf.lab.pages import render
 
 FIELDS = ("type", "joueur", "sort", "phase")
+SCRIPT = Path(render.__file__).with_name("deaths.js").read_text(encoding="utf-8")
 
 
 def said(html: str) -> str:
@@ -399,11 +402,25 @@ def test_a_boss_that_names_no_phase_has_no_list_of_them() -> None:
     assert "f-joueur" in html
 
 
+def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
+    """A name changed on one side alone would leave the page dead with no test to say so."""
+    ids = set(re.findall(r'byId\("([a-z-]+)"\)', SCRIPT))
+
+    assert {"la-soiree", "les-morts", "f-tout", "f-avant", "f-apres"} <= ids
+    assert {each for each in ids if f'id="{each}"' not in PAGE} == set()
+    for field in ("joueur", "sort", "phase"):
+        assert f'id="f-{field}"' in PAGE
+    for each in re.findall(r'all\("([^"]+)"\)', SCRIPT):
+        name = each.strip("[].").removeprefix("tbs ").removesuffix(" button")
+        assert name in PAGE
+
+
 def test_a_night_nobody_died_on_has_no_second_view() -> None:
     html = night_html(night_rows(pulls=[pull_facts(1, start_s=1_000, length_s=300)]))
 
     assert_self_contained(html)
-    for left_out in ('id="les-morts"', '"#les-morts"', 'class="nav"', "Les fiches des morts"):
+    for left_out in ('id="les-morts"', '"#les-morts"', 'class="nav"', "Les fiches des morts",
+                     "hashchange"):
         assert left_out not in html
 
 

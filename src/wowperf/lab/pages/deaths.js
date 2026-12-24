@@ -1,0 +1,147 @@
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+  var all = function (what) { return [].slice.call(document.querySelectorAll(what)); };
+  var night = byId("la-soiree");
+  var deaths = byId("les-morts");
+  var rows = all("[data-mort]");
+  var heads = all(".pl");
+  var buttons = all(".tbs button");
+  var fields = ["type", "joueur", "sort", "phase"];
+  // A boss that names no phase has no list of them.
+  var lists = ["joueur", "sort", "phase"].filter(function (field) { return byId("f-" + field); });
+  var only = {};
+  var open = null;
+  var from = null;
+
+  function link(row) { return row.querySelector("a"); }
+  function card(row) { return byId("mort-" + row.getAttribute("data-mort")); }
+  function shown() { return rows.filter(function (row) { return !row.hidden; }); }
+  function fits(row, but) {
+    return fields.every(function (field) {
+      return field === but || !only[field] || row.getAttribute("data-" + field) === only[field];
+    });
+  }
+  // Whether choosing `value` for `field` would leave a death, the other choices kept.
+  function leaves(field, value) {
+    return rows.some(function (row) {
+      return row.getAttribute("data-" + field) === value && fits(row, field);
+    });
+  }
+  function pick(row) {
+    if (open) {
+      card(open).hidden = true;
+      link(open).removeAttribute("aria-current");
+    }
+    open = row;
+    if (open) {
+      card(open).hidden = false;
+      link(open).setAttribute("aria-current", "true");
+      if (!deaths.hidden) { open.scrollIntoView({ block: "nearest" }); }
+    }
+    var list = shown();
+    var at = list.indexOf(open);
+    byId("f-avant").disabled = at < 1;
+    byId("f-apres").disabled = at < 0 || at === list.length - 1;
+  }
+  // Show the deaths that fit what is chosen, and keep the open card where it is one of them.
+  function apply() {
+    rows.forEach(function (row) { row.hidden = !fits(row); });
+    heads.forEach(function (head) {
+      head.hidden = !shown().some(function (row) {
+        return row.getAttribute("data-pull") === head.getAttribute("data-pull");
+      });
+    });
+    buttons.forEach(function (button) {
+      var type = button.getAttribute("data-type");
+      button.setAttribute("aria-pressed", only.type === type ? "true" : "false");
+      button.disabled = !leaves("type", type);
+    });
+    lists.forEach(function (field) {
+      byId("f-" + field).value = only[field] || "";
+      [].slice.call(byId("f-" + field).options).forEach(function (option) {
+        option.disabled = !!option.value && !leaves(field, option.value);
+      });
+    });
+    var any = fields.some(function (field) { return only[field]; });
+    byId("f-tout").hidden = !any;
+    deaths.classList.toggle("filtre", any);
+    pick(open && !open.hidden ? open : shown()[0]);
+  }
+  function choose(field, value) {
+    only[field] = value;
+    apply();
+  }
+  function view(which) {
+    night.hidden = which !== night;
+    deaths.hidden = which !== deaths;
+    byId(which === night ? "v-soiree" : "v-morts").setAttribute("aria-current", "page");
+    byId(which === night ? "v-morts" : "v-soiree").removeAttribute("aria-current");
+  }
+  // The address says what is on screen: a card, the deaths, or the night.
+  function go() {
+    var id = location.hash.slice(1);
+    var row = rows.filter(function (each) { return card(each).id === id; })[0];
+    if (row || id === "les-morts") {
+      view(deaths);
+      if (row && row.hidden) { only = {}; apply(); }
+      pick(row || open);
+      // On a narrow screen the card is under the list, not beside it.
+      if (row && window.matchMedia("(max-width:860px)").matches) {
+        byId("f-avant").scrollIntoView();
+      } else {
+        window.scrollTo(0, 0);
+      }
+    } else if (night.hidden) {
+      view(night);
+      if (from) {
+        from.scrollIntoView({ block: "center" });
+        from.classList.add("vu");
+      }
+    }
+  }
+  function step(by) {
+    var next = shown()[shown().indexOf(open) + by];
+    if (next) { location.replace("#mort-" + next.getAttribute("data-mort")); }
+  }
+  night.addEventListener("click", function (event) {
+    var clicked = event.target.closest("a[href='#les-morts'],a[href^='#mort-']");
+    if (!clicked) { return; }
+    if (from) { from.classList.remove("vu"); }
+    from = clicked;
+    if (clicked.getAttribute("href") === "#les-morts") {
+      fields.forEach(function (field) {
+        only[field] = clicked.getAttribute("data-only-" + field);
+      });
+      pick(null);
+      apply();
+    }
+  });
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var type = button.getAttribute("data-type");
+      choose("type", only.type === type ? "" : type);
+    });
+  });
+  lists.forEach(function (field) {
+    byId("f-" + field).addEventListener("change", function (event) {
+      choose(field, event.target.value);
+    });
+  });
+  byId("f-tout").addEventListener("click", function () {
+    only = {};
+    apply();
+  });
+  byId("f-avant").addEventListener("click", function () { step(-1); });
+  byId("f-apres").addEventListener("click", function () { step(1); });
+  document.addEventListener("keydown", function (event) {
+    if (deaths.hidden || event.altKey || event.ctrlKey || event.metaKey) { return; }
+    if (event.target.tagName === "SELECT") { return; }
+    if (event.key === "ArrowLeft") { step(-1); }
+    if (event.key === "ArrowRight") { step(1); }
+  });
+  window.addEventListener("hashchange", go);
+  all(".mort").forEach(function (each) { each.hidden = true; });
+  view(night);
+  apply();
+  go();
+})();
