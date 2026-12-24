@@ -29,6 +29,9 @@ BARS = (
     Bar(from_ms=20_000, ours=2.0, kills=None),
 )
 
+OWN_BARS = tuple(bar.model_copy(update={"kills": None}) for bar in BARS)
+"""The same where no kill beside us ever had the phase."""
+
 PLAYERS = {11: "Emberkin", 12: "Stonewake"}
 
 MOST_HIT = (
@@ -60,9 +63,9 @@ def rich_contacts() -> NightContacts:
     """A marked ability with its players, one with a map, one read on its ticks that the kills'
     phase never had, and one whose phase two pulls reached."""
     return night(
-        contacts(900, chance=3, most_hit=MOST_HIT),
+        contacts(900, chance=3, ours=Rates(contacts=80, deaths=2), most_hit=MOST_HIT),
         contacts(901, places=PLACES),
-        contacts(902, phase_id=2, on_ticks=True, compared=False,
+        contacts(902, phase_id=2, on_ticks=True, compared=False, bars=OWN_BARS,
                  kills=Rates(contacts=None, deaths=None)),
         contacts(903, phase_id=3, pulls=2, bars=()),
     )
@@ -71,9 +74,8 @@ def rich_contacts() -> NightContacts:
 def lone_contacts() -> NightContacts:
     """The same without a kill beside us, on a boss that names no phase: nothing is marked."""
     alone: dict[str, Any] = {"kills": None, "compared": False}
-    own_bars = tuple(bar.model_copy(update={"kills": None}) for bar in BARS)
     return night(
-        contacts(900, None, bars=own_bars, most_hit=MOST_HIT, **alone),
+        contacts(900, None, bars=OWN_BARS, most_hit=MOST_HIT, **alone),
         contacts(903, None, bars=(), pulls=2, **alone),
         kills=0,
     )

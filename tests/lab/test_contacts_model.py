@@ -64,8 +64,12 @@ def test_a_block_is_open_where_a_line_is_marked_or_a_map_drawn() -> None:
 
 def test_an_ability_none_of_our_pulls_met_has_a_line_and_no_block() -> None:
     """Two pulls that met it are too few for a bar, and still have players to name."""
+    nothing = Rates(contacts=None, deaths=None)
     view = build_contacts(
-        night(contacts(pulls=0, bars=()), contacts(901, pulls=2, bars=(), most_hit=MOST_HIT))
+        night(
+            contacts(pulls=0, ours=nothing, bars=()),
+            contacts(901, pulls=2, bars=(), most_hit=MOST_HIT),
+        )
     )
 
     assert len(view.rows) == 2
