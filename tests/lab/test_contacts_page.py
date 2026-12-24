@@ -148,7 +148,7 @@ def test_the_headers_say_what_they_count_with_a_phase_and_without() -> None:
     assert "pour dix minutes passées dans la phase. Deux" in tip_text(phased, "tip-h-contacts")
     assert "pour dix minutes de pull. Deux" in tip_text(whole, "tip-h-contacts")
     # A narrow screen drops the headers: each figure then says its unit itself.
-    for label in ("Fois touchés pour 10 min", "Morts pour 100 fois touchés"):
+    for label in ("Fois touchés pour 10 min", "Morts pour 100 fois"):
         assert f'data-l="{label}, nous"' in phased
         assert f'data-l="{label}, kills proches"' in phased
 

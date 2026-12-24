@@ -14,7 +14,7 @@
 <tr>{% for _ in range(2) %}<th class="num">{{ ours() }} {{ kit.badge("derived") }}</th>{% if contacts.kills %}<th class="num">{{ kills() }} {{ kit.badge("derived") }}</th>{% endif %}{% endfor %}</tr></thead>
 <tbody>
 {% for row in contacts.rows %}
-<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois touchés, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100 fois touchés, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
+<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100 fois, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>
