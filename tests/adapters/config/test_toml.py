@@ -1,6 +1,7 @@
 # ABOUTME: Behaviour tests for reading season constants off disk.
 # ABOUTME: Also asserts the committed data file parses, so a typo in it fails here.
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -119,6 +120,36 @@ def test_every_spec_key_names_a_class_the_log_api_reports() -> None:
         if class_name not in WCL_CLASS_NAMES or not spec:
             unknown.append(key)
     assert unknown == [], f"spec keys that can never match a player: {unknown}"
+
+
+def test_the_defensive_list_covers_every_specialisation_of_every_class() -> None:
+    """A specialisation left out reads as one whose players had nothing to press, and no
+    page says that the list is what lacks it. The game gives each class three, druids four."""
+    from wowperf.adapters.config.toml import load_defensives
+
+    listed = Counter(key.partition("/")[0] for key, _ in load_defensives().entries)
+
+    assert listed == {name: 4 if name == "Druid" else 3 for name in WCL_CLASS_NAMES}
+
+
+def test_a_devourer_is_listed_with_the_blur_their_logs_cast() -> None:
+    from wowperf.adapters.config.toml import load_defensives
+
+    [blur] = load_defensives().for_spec("DemonHunter", "Devourer")
+
+    assert (blur.ability_id, blur.name, blur.charges) == (198589, "Blur", 1)
+
+
+@pytest.mark.parametrize("spec", ["Arcane", "Fire", "Frost"])
+def test_no_mage_is_listed_with_a_spell_that_no_longer_prevents_damage(spec: str) -> None:
+    """Patch 12.0.0 took the damage reduction off Mirror Image and Greater Invisibility: a
+    death card calling one of them ready would name an answer that was none."""
+    from wowperf.adapters.config.toml import load_defensives
+
+    names = {ability.name for ability in load_defensives().for_spec("Mage", spec)}
+
+    assert "Ice Block" in names
+    assert not names & {"Mirror Image", "Greater Invisibility"}
 
 
 def test_no_spec_lists_the_same_ability_twice() -> None:

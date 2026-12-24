@@ -72,6 +72,9 @@ abilities = [
   { ability_id = 370965, name = "The Hunt", cooldown_seconds = 90.0 },  # log id 2026-09-30, was 323639; 370966 logs with it
 ]
 
+# Devourer has no entry. The one long burst cooldown its players log, The Hunt (1246167),
+# is refreshed by Collapsing Star, and no source found on 2026-12-24 gave its base length.
+
 ["DemonHunter/Vengeance"]
 abilities = [
   { ability_id = 207407, name = "Soul Carver", cooldown_seconds = 60.0 },
