@@ -1,7 +1,8 @@
 # The raid lab's contacts: are we hit too often, or do we not survive the hit?
 
-**Status:** approved by the repository owner on 2026-12-23, its three parts one by one. No plan yet: it
-comes after `docs/plans/2026-12-23-lab-readability-design.md`.
+**Status:** approved by the repository owner on 2026-12-23, its three parts one by one. Built on
+2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`; §14 is the outcome, and says what still
+waits for the owner's word.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its
 §6.5, the placement views common to every boss.
@@ -43,6 +44,10 @@ in the night still has its row: contacts without a death are worth reading.
 
 **What counts.** A direct hit of the ability on a player, up to the pull's loss. A hit at most 0.5 s
 after the player's previous one from that ability belongs to the same contact.
+
+*Amended 2026-12-24:* a hit that took nothing, neither health nor shield, is no hit: a swing dodged or
+parried, a player immune. The speed of a death reads hits the same way (`death_speed`, in the
+readability design). It is a third of Melee's rows on both sides, and 6 % or less of any other ability's.
 
 **Abilities read on their ticks.** Some kill only through damage over time, with no direct hit to
 count. An ability is read on its ticks when fewer than half of its deaths, ours and the kills'
@@ -104,8 +109,18 @@ One row per ability and phase:
   gap passes it. Melee did on 21 December, 14 % above the kills, and Blight Vein on 17 December, 17 %
   above. A quarter is a choice, not a measurement.
 
-**Marked**, the first thing to work on is being hit less. **Not marked**, it is surviving the hit.
-The page says so in one sentence above the table.
+*Amended 2026-12-24, awaiting the owner's word:* a third condition. Both must still hold when the last
+5 s of each of our stays in the phase are left out, and when what hits us, too, counts only for the
+share of the kills still in the phase at that moment. A pull is lost on the hits that end it: ours
+always count, and a kill takes the same ones a moment too late. That alone marked Blight Vein on
+16 December, 1.37 times the kills as the table reads it, 1.21 without those 5 s. The table's figures do
+not change; only the mark is held to this second reading. The rule is §4's: what hits everyone at set
+moments must come out even.
+
+**Marked**, the first thing to work on is being hit less. **Not marked**, ~~it is surviving the hit~~
+nothing says that we are hit too often (*amended 2026-12-24*): a gap that chance could make, or too small,
+is no proof of the opposite. The page then sends the reader to the deaths per 100 contacts, and says
+both in one sentence above the table.
 
 **Deaths per contact carry no mark.** They were beyond the kills' on 18 of 21 rows: a kill is by
 definition a pull where few people die, so the mark would always be lit. There is no mark either
@@ -121,10 +136,11 @@ qui bouge »: one page does not give two verdicts on the same deaths.
 
 **When, always.** Contacts per minute of pull still in the phase, by 10 seconds, ours beside the
 kills'. No weight is needed: within a bar, both are read at the same moment. A bar needs at least
-three pulls that reached it.
+three pulls that reached it, *and, since 2026-12-24, 15 s spent in it by those pulls together*: read over
+a fraction of a second, one hit could stand fifty times taller than every other bar.
 
-**Who, when it is uneven.** The six players hit most, with their contacts, the night's pulls they
-played and their deaths to the ability. Shown when both hold:
+**Who, when it is uneven.** The six players hit most, fewer when fewer were hit, with their contacts,
+the night's pulls they played and their deaths to the ability. Shown when both hold:
 - chance does not explain it: each pull's own counts are dealt to that pull's players 2,000 times,
   and the totals are as uneven in at most 10 % of the deals. Dealing a pull's counts, not its
   contacts one by one, keeps the pull where one player took five hits in a row;
@@ -150,6 +166,8 @@ Under the table, one block per ability: open where the contacts are marked or a 
 in a `<details>` otherwise.
 
 ## 7. What it gives on real nights
+
+*This is the throwaway script's reading, which the design was approved on. §14 has the built page's.*
 
 Measured on 2026-12-23 by a throwaway script, with the lab's own `kills_near`, `judge` and `pooled`,
 and 2,000 deals throughout. The built section must find these figures again, or say why not.
@@ -244,6 +262,15 @@ Test first, at the three levels.
 - **Certainty.** At 10 %, about one row in ten passes the chance test by luck. The minimum size removes
   the small ones only. The minimum sizes and the 10 s of the tick rule were chosen on these four
   nights of two bosses, and a third boss may move them.
+- **That a map always teaches something.** With few contacts or few pulls, one can be drawn by luck
+  more often than one time in ten. In nights made up with no real difference, about one in five under
+  some fifty contacts; and at four pulls, one in four at a contact a minute and one in seven at
+  four a minute, against 7 % and none at fifteen pulls. The leanest map of our nights stands on 473
+  contacts over 6 pulls.
+- **That enough kills reached the phase.** Three kills near the night are asked for, not three in each
+  phase. On our three nights all 50 reached every phase measured.
+- **That a gap made only at the end of pulls is an artefact.** The third condition of §5 drops it either
+  way.
 
 ## 13. Not in scope
 
@@ -251,3 +278,69 @@ Test first, at the three levels.
 - Zones and distances between players (§6.5 of the lab's design). Zones need drawing boss by boss.
 - A change in contacts from one night to the next.
 - A raid of varying size: contacts are the raid's, not a player's, as the `death.` measures are.
+
+## 14. Outcome, 2026-12-24
+
+The section is built, and was run on a copy of the lab's database for our four nights: no report
+reloaded, no point spent. The owner's own pages were not rewritten: they are, once the owner has seen
+the trial ones.
+
+### What it says of the real nights
+
+The section's own files, beside 50 kills on each Ula'tek night:
+
+| Night | Ability, phase | Contacts, ours / kills | Deaths per 100, ours / kills | Marked | Who | Map |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16 December | Caustic Waves, P1 | 54.2 / 29.2 | 8.1 / 2.3 | yes | yes | no |
+| | Blight Vein, P2 | 1,402.1 / 1,025.7 | 1.5 / under 0.1 | no | no | no |
+| 17 December | Caustic Waves, P1 | 44.9 / 30.2 | 10.7 / 2.2 | yes | yes | no |
+| | Putrid Membrane, P1 | 585.0 / 41.2 | 0.1 / 0 | yes | no | no |
+| | Blight Vein, P2 | 1,142.3 / 941.1 | 0.6 / under 0.1 | no | no | yes |
+| 21 December | Caustic Waves, P1 | 48.1 / 27.4 | 11.5 / 2.0 | yes | yes | no |
+| | Putrid Membrane, P1 | 980.8 / 61.9 | 0.1 / 0 | yes | no | no |
+| | Blight Vein, P2 | 1,058.8 / 1,001.2 | 1.7 / under 0.1 | no | no | yes |
+
+Every figure is a little under §7's: a hit that took nothing is out. One mark went, Blight Vein's on
+16 December, by §5's third condition. Caustic Waves hits us 1.5 to 1.9 times as often as the
+kills on the three nights, and one of its hits kills 3.5 to 5.8 times as often.
+
+| State | Rows |
+| --- | --- |
+| Marked | 5 |
+| Not marked: falls at the third condition | 1 |
+| Not marked: beyond chance, but under a quarter more, or fewer than the kills | 5 (2 and 3) |
+| Not marked: chance | 10 |
+| Who shown / not | 8 / 18 |
+| Map drawn / not | 6 / 15 |
+| Read on ticks | 4, all on Coiled Altar |
+| No reference kill | 5, all on Coiled Altar |
+
+On every row, contacts times deaths per contact give back the deaths « Ce qui bouge » writes. The kills'
+deaths moved there by §8, by 0.3 at most; nothing else of the measures file did.
+
+**What no real page reaches**, and tests alone hold: a map without a circle, fewer than six players hit
+most, a chart with no bar or with a bar the kills have nothing for, a boss that names no phase, a night
+with no ability to show, a phase no pull reached. Each asks for a shorter night or a leaner boss than
+ours. The second half of §5's third condition finds nothing to cut on our nights either: none of our
+stays in a phase outlasts the kills' median one.
+
+A page takes 4 to 8 s to write for an Ula'tek night, over two runs, and 1.4 s for Coiled Altar's.
+
+### Where the build departs from this document
+
+- The amendments above, in §3, §5 and §6.
+- A contact is told apart on the pull's clock and belongs to the phase it opens in; the figures of §7 were
+  counted phase by phase.
+- The bars answer the pointer alone, as the waves' bars of the boss page do.
+- `measures.json` also carries each row's measure key and ability id, whether it was read on ticks, and the
+  chance behind a mark, so that a note's writer finds the row of a measure.
+
+### What waits for the owner
+
+- A look at the trial pages, and a word on §5's third condition. It is a commit of its own, « Mark an
+  ability only where our last seconds do not make the gap ». Reverting it leaves one paragraph of the
+  page's method to settle by hand, and marks Blight Vein again on 16 December.
+- A yes for the end-to-end tests, which spend points. They were rehearsed on the answers of an earlier run,
+  offline.
+- A note already validated that quotes the kills' deaths in a phase its night never reached would now be
+  refused, that figure being absent (§8). Neither of the two notes there today does.
