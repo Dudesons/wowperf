@@ -139,6 +139,11 @@ def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]
     return tuple(dealt)
 
 
+def is_luck(as_large: int) -> bool:
+    """Whether luck explains a gap, `as_large` of the deals making one as large."""
+    return 100 * as_large > CHANCE_PERCENT * DEALS
+
+
 def _parts_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part]:
     """What `pulls` give the measure: a pull with no part, or with one out of nothing, has no
     value and is left out."""
@@ -170,7 +175,7 @@ def judge(
         found = abs(gap([parts[i] for i in first], [parts[i] for i in second]))
         as_large += found > abs(real) or math.isclose(found, abs(real), abs_tol=1e-9)
     chance = math.ceil(100 * as_large / DEALS)
-    if chance > CHANCE_PERCENT:
+    if is_luck(as_large):
         return Judgement(Verdict.UNCLEAR, chance)
     improved = real > 0 if measure.better is Better.HIGHER else real < 0
     return Judgement(Verdict.BETTER if improved else Verdict.WORSE, chance)
