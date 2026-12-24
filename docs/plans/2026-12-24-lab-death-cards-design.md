@@ -289,6 +289,11 @@ damage since, is 0.01 % of a life in the median, and within 5 % for 416 of the 5
 102, 70 have a maximum life that changes within the ten seconds, 10 are falls or unjudged deaths, which do
 not end at nought, and 22 are not explained. The method says that the sum does not always come to nought.
 
+### Against the live API
+
+The lab's end-to-end tests, with two assertions added on the cards, passed the same day: 3 passed in 96 s,
+for 196.85 points.
+
 ### In a browser
 
 By hand, on the real page of 23 December: the 124 links and the 120 marks, there and back, each to the
@@ -324,6 +329,3 @@ not. `node --check` in `gate.yml` would at least catch one of syntax.
 ### What waits for the owner
 
 - Their reading of the trial pages, then their own pages written again.
-- The live end-to-end run, which spends points: two assertions were added to it and have run offline alone.
-- `CLAUDE.md`'s two rows on the script and on `lab night`: they omit that the script outlines, scrolls and
-  rewrites the address, and that the contact blocks open cards too.
