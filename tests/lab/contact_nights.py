@@ -1,0 +1,81 @@
+# ABOUTME: Contacts of a night built by hand, for the tests of the view and of the page.
+# ABOUTME: `rich_contacts` reaches every branch the section words, with a kill beside us or none.
+
+from typing import Any
+
+from wowperf.lab.contacts import (
+    AbilityContacts,
+    Bar,
+    Cell,
+    HitPlayer,
+    NightContacts,
+    Places,
+    Rates,
+    Spot,
+)
+from wowperf.lab.measures import MeasuredAbility
+
+PLACES = Places(
+    ours=(Cell(column=-1, row=2, share=0.25), Cell(column=1, row=0, share=0.75)),
+    kills=(Cell(column=0, row=1, share=1.0),),
+    deaths=(Spot(x=9.0, y=3.0),),
+    unplaced=4,
+    kills_unplaced=0,
+)
+
+BARS = (
+    Bar(from_ms=0, ours=0, kills=1.0),
+    Bar(from_ms=10_000, ours=8.0, kills=0.02),
+    Bar(from_ms=20_000, ours=2.0, kills=None),
+)
+
+OWN_BARS = tuple(bar.model_copy(update={"kills": None}) for bar in BARS)
+"""The same where no kill beside us ever had the phase."""
+
+PLAYERS = {11: "Emberkin", 12: "Stonewake"}
+
+MOST_HIT = (
+    HitPlayer(player=12, contacts=30, pulls=4, deaths=2),
+    HitPlayer(player=11, contacts=9, pulls=3, deaths=0),
+)
+
+
+def contacts(ability_id: int = 900, phase_id: int | None = 1, **changes: Any) -> AbilityContacts:
+    """An ability of four pulls beside the kills, with nothing to say beyond its figures."""
+    key = f"death.{ability_id}" if phase_id is None else f"death.{phase_id}.{ability_id}"
+    values: dict[str, Any] = {
+        "ability": MeasuredAbility(
+            key=key, ability_id=ability_id, name=f"Bolt {ability_id}", phase_id=phase_id,
+            phase=None if phase_id is None else f"P{phase_id}",
+        ),
+        "on_ticks": False, "pulls": 4, "ours": Rates(contacts=50, deaths=2),
+        "kills": Rates(contacts=48, deaths=0), "chance": None, "bars": BARS, "most_hit": (),
+        "compared": True, "places": None, **changes,
+    }
+    return AbilityContacts(**values)
+
+
+def night(*abilities: AbilityContacts, kills: int = 50) -> NightContacts:
+    return NightContacts(kills=kills, abilities=abilities, players=PLAYERS)
+
+
+def rich_contacts() -> NightContacts:
+    """A marked ability with its players, one with a map, one read on its ticks that the kills'
+    phase never had, and one whose phase two pulls reached."""
+    return night(
+        contacts(900, chance=3, ours=Rates(contacts=80, deaths=2), most_hit=MOST_HIT),
+        contacts(901, places=PLACES),
+        contacts(902, phase_id=2, on_ticks=True, compared=False, bars=OWN_BARS,
+                 kills=Rates(contacts=None, deaths=None)),
+        contacts(903, phase_id=3, pulls=2, bars=()),
+    )
+
+
+def lone_contacts() -> NightContacts:
+    """The same without a kill beside us, on a boss that names no phase: nothing is marked."""
+    alone: dict[str, Any] = {"kills": None, "compared": False}
+    return night(
+        contacts(900, None, bars=OWN_BARS, most_hit=MOST_HIT, **alone),
+        contacts(903, None, bars=(), pulls=2, **alone),
+        kills=0,
+    )

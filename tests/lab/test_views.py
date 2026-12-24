@@ -573,6 +573,23 @@ def test_the_time_spent_says_which_phase_is_an_intermission(con: Connection) -> 
     assert rows == [(1, False), (3, True), (None, None)]
 
 
+def test_a_phase_come_back_to_is_lived_on_from_where_it_was_left(con: Connection) -> None:
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 10_000, 100_000), window(1, 1, 2, 100_000, 150_000),
+        window(1, 2, 1, 150_000, 170_000), window(1, 3, 1, 180_000, 240_000),
+        window(2, 0, 1, 0, 50_000),
+    )
+
+    rows = con.execute(
+        "SELECT fight_id, seq, phase_id, lived_ms FROM phase_visits ORDER BY fight_id, seq"
+    ).fetchall()
+
+    assert rows == [
+        (1, 0, 1, 0), (1, 1, 2, 0), (1, 2, 1, 90_000), (1, 3, 1, 110_000), (2, 0, 1, 0)
+    ]
+
+
 def test_a_counted_death_is_read_in_the_phase_it_came_in_with_no_player(con: Connection) -> None:
     put(con, "fights", fight(1), fight(2))
     put(
@@ -597,13 +614,14 @@ def test_a_counted_death_is_read_in_the_phase_it_came_in_with_no_player(con: Con
     # phase.
     assert [column[0] for column in rows.description or ()] == [
         "report_code", "fight_id", "side", "encounter_id", "difficulty", "death_order", "at_ms",
-        "phase_id", "ability_id", "ability", "own_ready",
+        "phase_id", "in_phase_ms", "ability_id", "ability", "own_ready",
     ]
+    # Pull 1 had lived 90 s of Stage One when it came back to it.
     assert [row[1:2] + row[5:] for row in rows.fetchall()] == [
-        (1, 1, 5_000, None, 900, "Venom Bolt", False),
-        (1, 2, 100_000, 2, 900, "Venom Bolt", True),
-        (1, 3, 160_000, 1, None, None, False),
-        (2, 1, 30_000, None, 900, "Venom Bolt", False),
+        (1, 1, 5_000, None, 5_000, 900, "Venom Bolt", False),
+        (1, 2, 100_000, 2, 0, 900, "Venom Bolt", True),
+        (1, 3, 160_000, 1, 100_000, None, None, False),
+        (2, 1, 30_000, None, 30_000, 900, "Venom Bolt", False),
     ]
 
 

@@ -60,6 +60,8 @@ never writes a note itself.
   its `badge`, its value on each of the `nights` in their order, the `kills`' value, and the
   `verdict` against the night before with the `chance` behind it. A value of `null` means that the
   night has none.
+- `contacts`: for each ability whose deaths are measured, whether the raid is hit too often or does
+  not survive the hit. See « Hit too often, or not surviving the hit » below.
 
 | Key | What it is |
 | --- | --- |
@@ -69,7 +71,7 @@ never writes a note itself.
 | `death.own_ready` | the share of deaths with a defensive ready and not pressed |
 | `phase.N.reached` | the share of pulls that reached the phase |
 | `phase.N.time` | the time held in the phase, the median, while most pulls end there |
-| `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase |
+| `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase; the kills' are read at the moments our pulls were still there |
 | `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
 
 `N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,
@@ -84,12 +86,48 @@ either: give both figures, or leave it out. About one measure in ten comes out b
 No verdict: one of the two nights has no figure, or there is no night before; `pull.best` never has
 one.
 
+## Hit too often, or not surviving the hit
+
+A death to an ability is a hit times what the hit does. `contacts` splits the two, one entry for each
+ability's `death.` measure, in the same order. Hits on one player half a second apart or less
+are one contact, and a hit that took nothing is none.
+
+- `measure` is that measure's key, `ability` and `ability_id` what killed, `phase` where, `null` on a
+  boss that names none, and `pulls` how many of the night's pulls got there.
+- `contacts` is how often the raid is hit, for ten minutes of the phase, and `deaths` how many of a
+  hundred hits kill. `kills_contacts` and `kills_deaths` are the same for the kills near us, read at the
+  moments our pulls were still there. `on_ticks` says that fewer than half its deaths follow a
+  direct hit, so that its ticks count as its hits do.
+- `marked` says that we are hit at least a quarter more often than the kills, beyond what chance does,
+  and still are without the last seconds of each of our stays in the phase and the time few kills
+  lived; its `chance` is the share of the draws that do as much. A wide gap with no mark may come
+  from those moments alone.
+- `players_uneven`: a few players, six at most, take clearly more than the others. The page names
+  them; the file does not.
+- `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
+
+A figure of `null` had nothing to count over: none of our pulls reached the phase, which leaves the
+kills' figures `null` too, none of the kills did, nobody was hit there, or fewer than three kills are
+near us.
+
+**A marked ability** is first about being hit less. **One that is not** is not shown to hit us too
+often: set `deaths` beside `kills_deaths`. Nothing tests that gap against chance, and a kill is a pull
+where few die, so ours is usually the higher: only a wide gap, on an ability that kills often, says that
+the point is about surviving the hit, by health, defensives and healing. Where the gap is small or the
+kills have no figure, the file does not say which it is, and neither does the note.
+
+A note cannot quote these figures: braces take a measure's key only. Say what they mean, « on en prend
+trop » or « on n'y survit pas ». `marked` does not say that the hit can be dodged: some are marked
+because something else went wrong before. Where `players_uneven` holds, a player whose job is to
+stand there is hit more: never call it a fault.
+
 ## Ordering the points
 
 Order them by what stops the pulls, not by what moved most.
 
 1. Where are pulls lost? `phase.N.reached` and `pull.loss` say how far they go.
-2. What kills there? The `death.N.` measures of that phase, highest first, against the kills'.
+2. What kills there? The `death.N.` measures of that phase, highest first, against the kills', and
+   for each of them what its entry in `contacts` says to work on.
 3. What will stop them next? A phase few pulls reach is worth one point, after the one in the way.
 
 On a boss that names no phase, `pull.loss` and the `death.` measures answer the first two.

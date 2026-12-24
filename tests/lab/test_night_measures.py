@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.contact_nights import rich_contacts
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import (
     ENCOUNTER,
@@ -24,6 +25,7 @@ from tests.lab.rows import (
 from tests.lab.test_judge import FOUR_DEATHS
 from tests.lab.test_store import rewrite
 from wowperf.lab.boss_rules import load_boss_rules
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
@@ -130,6 +132,15 @@ def test_every_kind_of_base_measure_is_read(con: Connection) -> None:
     assert reading(found, "death.2.900").nights == ("6,0", "5,0")
 
 
+def test_the_abilities_measured_are_those_of_the_deaths_read(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+
+    [found] = read(con, "n2", "death.2.900").abilities
+
+    assert (found.key, found.name, found.phase) == ("death.2.900", "Venom Bolt", "P2")
+    assert read(con, "n2").abilities == ()
+
+
 def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> None:
     our_nights(con, ("n1", "n2"))
     their_kills(con)
@@ -138,9 +149,13 @@ def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> Non
 
     assert found.kills == 3
     assert reading(found, "death.first").kills == "3:20"
-    # One death each in four minutes of Stage One; the loss is no measure of a kill.
-    assert reading(found, "death.1.900").kills == "2,5"
+    # One death each in Stage One, but 200 s in, and both our pulls had left it at 100 s; the
+    # loss is no measure of a kill.
+    assert reading(found, "death.1.900").kills == "0,0"
     assert reading(found, "pull.loss").kills is None
+    # At 90 s, both pulls were there: one death each in the 100 s that count.
+    con.execute("UPDATE death_kinds SET ts = ts - 110_000 WHERE report_code LIKE 'k%'")
+    assert reading(read(con, "n2", "death.1.900"), "death.1.900").kills == "6,0"
     text = as_json(found)
     assert "Кириллица" not in text and "Emberkin" not in text
     assert not any(code in text for code in ("k1", "k2", "k3"))
@@ -283,7 +298,7 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
     assert {key: value for key, value in written.items() if key != "measures"} == {
         "report": "n2", "encounter_id": ENCOUNTER, "boss": "Ula'tek", "difficulty": 5,
         "nights": [{"report": "n1", "label": "02/01"}, {"report": "n2", "label": "03/01"}],
-        "kills": 0, "best_wipe_is_a_record": True, "unread": [],
+        "kills": 0, "best_wipe_is_a_record": True, "unread": [], "contacts": [],
     }
     [loss] = [found for found in written["measures"] if found["key"] == "pull.loss"]
     assert loss == {
@@ -292,6 +307,23 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
         # Two pulls a night: one deal in three makes a gap as large.
         "verdict": "unclear", "chance": 34,
     }
+
+
+def test_the_file_holds_each_line_of_the_contacts_table_and_no_player(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+    lines = build_contacts(rich_contacts()).rows
+
+    text = as_json(read(con, "n2"), lines)
+
+    first, *others = json.loads(text)["contacts"]
+    assert first == {
+        "measure": "death.1.900", "ability": "Bolt 900", "ability_id": 900, "on_ticks": False,
+        "phase": "P1", "pulls": 4, "contacts": "80,0", "kills_contacts": "48,0",
+        "deaths": "2,0", "kills_deaths": "0", "marked": True, "chance": 3,
+        "players_uneven": True, "places_differ": False,
+    }
+    assert [each["places_differ"] for each in others] == [True, None, False]
+    assert "Emberkin" not in text and "Stonewake" not in text
 
 
 def eggs_read(con: Connection, **versions: tuple[int | None, int | None]) -> None:

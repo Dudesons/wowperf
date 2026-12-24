@@ -1,12 +1,13 @@
 # ABOUTME: The measures every boss has: the loss, the first death, its phases and what kills.
 # ABOUTME: Pure, over rows cut at each pull's loss, ours and the kills' alike; no boss is known.
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.figures import Badge
-from wowperf.lab.measures import Better, Measure, Part, PullKey, Unit
+from wowperf.lab.kill_cut import cut_at
+from wowperf.lab.measures import Better, Measure, MeasuredAbility, Part, PullKey, Unit
 from wowperf.lab.reach import Outcome
 
 ABILITY_DEATHS = 5
@@ -40,13 +41,15 @@ class PhaseFacts(Frozen):
 
 
 class DeathFacts(Frozen):
-    """One death counted by its pull's loss and the phase it came in, from `phase_deaths`."""
+    """One death counted by its pull's loss and the phase it came in, from `phase_deaths`.
+    `in_phase_ms` is how far into that phase it came, or into the pull where it has none."""
 
     report_code: str
     fight_id: int
     death_order: int
     at_ms: int
     phase_id: int | None
+    in_phase_ms: int
     ability_id: int | None
     ability: str | None
     own_ready: bool
@@ -158,6 +161,17 @@ def _phase_measures(
     return measures
 
 
+def _placed(rows: BaseRows) -> list[DeathFacts]:
+    """The deaths that came in a phase some pull lived in, or, on a boss that names no phase,
+    every death. One at the very instant a phase opens is in that phase, where its pull spent no
+    time: a phase that no pull lived in has no name and nothing to count over."""
+    phases = {phase.phase_id for phase in rows.phases}
+    return [
+        death for death in rows.deaths
+        if (death.phase_id in phases if phases else death.phase_id is None)
+    ]
+
+
 def _measured_deaths(
     deaths: Sequence[DeathFacts], compared: Collection[PullKey], asked: Collection[str]
 ) -> list[Killer]:
@@ -183,40 +197,75 @@ def _measured_deaths(
     return [*kept, *sorted(wanted, key=by_place)]
 
 
+def measured_abilities(
+    rows: BaseRows, nights: Sequence[Collection[PullKey]], asked: Collection[str] = ()
+) -> tuple[MeasuredAbility, ...]:
+    """The abilities whose deaths `base_measures` measures, over the same rows, nights and
+    `asked`: the one place that chooses them."""
+    names = phase_names(rows.phases)
+    compared = {pull for night in nights[-2:] for pull in night}
+    deaths = _placed(rows)
+    said = {
+        (death.phase_id, death.ability_id): death.ability
+        for death in deaths
+        if death.ability is not None
+    }
+    return tuple(
+        MeasuredAbility(
+            key=death_key(phase_id, ability_id),
+            ability_id=ability_id,
+            name=said.get((phase_id, ability_id)),
+            phase_id=phase_id,
+            phase=None if phase_id is None else names[phase_id],
+        )
+        for phase_id, ability_id in _measured_deaths(deaths, compared, asked)
+    )
+
+
+def _place(phase: str | None) -> str:
+    """The phase as a label counts ten minutes of it."""
+    if phase is None:
+        return "de pull"
+    return f"de {phase}" if phase.startswith("P") else f"d'{phase}"
+
+
 def _death_measures(
-    rows: BaseRows, compared: Collection[PullKey], asked: Collection[str]
+    rows: BaseRows, nights: Sequence[Collection[PullKey]], asked: Collection[str]
 ) -> list[Measure]:
     """What killed, per ten minutes of the phase it killed in, or of pull on a boss that names
-    no phase."""
-    names = phase_names(rows.phases)
-    # A death at the very instant a phase opens is in that phase, where its pull spent no
-    # time: a phase that no pull lived in has no name and nothing to count over.
-    deaths = [
-        death for death in rows.deaths
-        if (death.phase_id in names if names else death.phase_id is None)
-    ]
+    no phase. A kill of another guild is read at the moments our pulls of the last night were
+    still there (`kill_cut.py`)."""
+    ours = {pull for night in nights for pull in night}
     lived: dict[int | None, dict[PullKey, int]] = {}
-    if names:
+    if rows.phases:
         for phase in rows.phases:
             lived.setdefault(phase.phase_id, {})[_key(phase)] = phase.spent_ms
     else:
         lived[None] = {_key(pull): pull.reach_ms for pull in rows.pulls}
+    cuts = {
+        phase_id: cut_at(spent[pull] for pull in nights[-1] if pull in spent)
+        for phase_id, spent in lived.items()
+    }
+    deaths = _placed(rows)
     measures = []
-    for phase_id, ability_id in _measured_deaths(deaths, compared, asked):
-        own = [d for d in deaths if (d.phase_id, d.ability_id) == (phase_id, ability_id)]
-        counts = Counter(_key(death) for death in own)
-        name = next((d.ability for d in reversed(own) if d.ability is not None), None)
-        place = "de pull" if phase_id is None else (
-            f"de {names[phase_id]}" if names[phase_id].startswith("P")
-            else f"d'{names[phase_id]}"
-        )
+    for ability in measured_abilities(rows, nights, asked):
+        cut = cuts[ability.phase_id]
+        counts: dict[PullKey, float] = defaultdict(float)
+        for death in deaths:
+            if (death.phase_id, death.ability_id) == (ability.phase_id, ability.ability_id):
+                pull = _key(death)
+                counts[pull] += 1 if pull in ours else cut.share(death.in_phase_ms)
         measures.append(
             Measure(
-                key=death_key(phase_id, ability_id),
-                label=f"Morts par {name or 'une capacité non nommée'}, pour 10 min {place}",
+                key=ability.key,
+                label=(
+                    f"Morts par {ability.name or 'une capacité non nommée'}, "
+                    f"pour 10 min {_place(ability.phase)}"
+                ),
                 unit=Unit.PER_TEN_MINUTES, better=Better.LOWER, badge=Badge.DERIVED,
                 parts={
-                    pull: Part(counts[pull], ms) for pull, ms in lived[phase_id].items()
+                    pull: Part(counts[pull], ms if pull in ours else cut.lived(ms))
+                    for pull, ms in lived[ability.phase_id].items()
                 },
                 against_kills=True,
             )
@@ -235,5 +284,5 @@ def base_measures(
     return (
         *_pull_measures(rows),
         *_phase_measures(rows, ours, compared),
-        *_death_measures(rows, compared, asked),
+        *_death_measures(rows, nights, asked),
     )

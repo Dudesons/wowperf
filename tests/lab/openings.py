@@ -1,6 +1,7 @@
 # ABOUTME: Openings and notes the night page's tests are drawn from, built from readings alone.
 # ABOUTME: `night_html` draws a night on its first night, for the tests that ask no more of it.
 
+from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.figures import Badge
 from wowperf.lab.measures import Better, NightMeasures, Reading, Unread, Verdict
 from wowperf.lab.night_model import NightRows, build_night_page
@@ -62,5 +63,7 @@ FIRST = build_opening(
 )
 
 
-def night_html(rows: NightRows, opening: Opening = FIRST) -> str:
-    return render_night_page(build_night_page(rows), opening)
+def night_html(
+    rows: NightRows, opening: Opening = FIRST, contacts: ContactsView = NO_CONTACTS
+) -> str:
+    return render_night_page(build_night_page(rows, contacts), opening)

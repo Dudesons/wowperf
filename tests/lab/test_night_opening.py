@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.rows import ENCOUNTER
+from tests.lab.rows import ENCOUNTER, put, taken
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
@@ -68,6 +68,36 @@ def test_the_measures_are_written_beside_the_page_and_name_no_one(lab: Path) -> 
     assert [night["report"] for night in found["nights"]] == ["n2", "n3", "n4"]
     assert found["kills"] == 3
     assert "Emberkin" not in text and "Кириллица" not in text and "k1" not in text
+
+
+def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) -> None:
+    """Asked by last night's note, one ability is measured: we were hit twice by it in Stage
+    Two, over two pulls of 80 s, for one death, and the kills never were there."""
+    write_note(lab, "n3", work=BOLT)
+    con = connect(lab / "lab.duckdb")
+    try:
+        put(
+            con, "damage_taken",
+            taken(1, 1, 119_000, 11, 5_000, report_code="n4"),
+            taken(2, 1, 130_000, 11, 5_000, report_code="n4"),
+        )
+    finally:
+        con.close()
+
+    written = write(lab)
+
+    [line] = json.loads(written.measures.read_text(encoding="utf-8"))["contacts"]
+    assert (line["measure"], line["ability"], line["phase"], line["pulls"]) == (
+        "death.2.900", "Venom Bolt", "P2", 2
+    )
+    assert (line["contacts"], line["deaths"]) == ("7,5", "50,0")
+    assert (line["kills_contacts"], line["kills_deaths"], line["marked"]) == (None, None, False)
+    html = html_of(written)
+    assert_self_contained(html)
+    assert "<summary>Venom Bolt, P2</summary>" in html
+    # The glossary's tooltip follows the ability onto its line.
+    assert 'data-tip="tip-spell-900"' in html.split('id="contacts"')[1].split("</section>")[0]
+    assert "Кириллица" not in html
 
 
 def test_a_night_with_no_note_opens_without_one_and_says_where_it_looked(lab: Path) -> None:

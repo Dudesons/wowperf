@@ -1,0 +1,308 @@
+# ABOUTME: The contacts' section of the night page as drawn: its table, bars, players and maps.
+# ABOUTME: What it says with kills near us, without one, and with no ability to say it of.
+
+import re
+
+from tests.lab.contact_nights import MOST_HIT, contacts, lone_contacts, night, rich_contacts
+from tests.lab.openings import FIRST, measures, night_html, reading
+from tests.lab.page_rules import assert_self_contained
+from tests.lab.test_night_model import night_rows
+from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
+from wowperf.lab.contacts import (
+    APART_PERCENT,
+    BAR_LEAST_MS,
+    BAR_MS,
+    BAR_PULLS,
+    EDGE_MS,
+    FOLLOWED_MS,
+    JUDGED_YARDS,
+    MORE_PERCENT,
+    NightContacts,
+    Rates,
+)
+from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.measures import CHANCE_PERCENT, DEALS
+from wowperf.lab.night_model import KeyFigures
+from wowperf.lab.opening_model import Opening, build_opening
+
+SECOND = build_opening(
+    measures(reading("pull.loss", "2:40", "3:00", label="Moment de la perte")),
+    earlier=(
+        KeyFigures(
+            pulls=1, kills=0, best_wipe=None, duration=None, first_death=None, lost_at=None
+        ),
+    ),
+    note=None, previous=None,
+)
+"""The opening of a night that has one before it."""
+
+
+def page(found: NightContacts, opening: Opening = FIRST) -> str:
+    return night_html(rich_rows(), opening, contacts=build_contacts(found))
+
+
+def section(html: str) -> str:
+    found = re.search(r'<section class="band" id="contacts">(.*?)</section>', html, re.S)
+    assert found is not None
+    return found.group(1)
+
+
+def said(html: str) -> str:
+    return " ".join(visible_text(html).split())
+
+
+def table_rows(html: str) -> list[str]:
+    body = section(html).split("<tbody>")[1].split("</tbody>")[0]
+    return [said(row) for row in body.split("</tr>") if row.strip()]
+
+
+def blocks(html: str) -> dict[str, str]:
+    """Each block of the section by its title."""
+    found = re.findall(r'<details class="card ct"[^>]*>(.*?)</details>', section(html), re.S)
+    return {said(block.split("</summary>")[0]): block for block in found}
+
+
+def test_the_section_keeps_the_page_rules_and_speaks_french() -> None:
+    for html in (page(rich_contacts()), page(lone_contacts()), page(night())):
+        assert_self_contained(html)
+        assert ENGLISH.findall(visible_text(html)) == []
+        targets = set(re.findall(r'data-tip="([^"]+)"', html))
+        assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+
+
+def test_the_section_sits_between_the_wipes_and_the_defensives() -> None:
+    ids = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page(rich_contacts()))
+
+    assert ids == ["ouverture", "wipes", "contacts", "defensifs", "methode"]
+
+
+def test_every_figure_of_the_section_carries_a_badge() -> None:
+    html = section(page(rich_contacts()))
+
+    headers = re.findall(r'<th[^>]*class="num"[^>]*>(.*?)</th>', html, re.S)
+    assert len(headers) == 5 + 3
+    assert all('<span class="badge">' in header for header in headers)
+    for title in re.findall(r"<h3>(.*?)</h3>", html, re.S):
+        assert title == "Sur qui" or '<span class="badge">' in title
+    assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) == {"dérivé"} <= BADGES
+
+
+def test_a_line_sets_our_two_figures_beside_the_kills() -> None:
+    rows = table_rows(page(rich_contacts()))
+
+    assert rows == [
+        "Bolt 900 P1 4 80,0 48,0 2,0 0",
+        "Bolt 901 P1 4 50,0 48,0 2,0 0",
+        "Bolt 902 ( tic par tic ) P2 4 50,0 — 2,0 —",
+        "Bolt 903 P3 2 50,0 48,0 2,0 0",
+    ]
+
+
+def test_a_mark_says_the_gap_and_how_often_chance_makes_it() -> None:
+    html = page(rich_contacts())
+
+    assert section(html).count('class="hot"') == 1
+    tip = said(tip_text(html, "tip-hot-death.1.900"))
+    assert tip == (
+        "Bolt 900, P1 · dérivé Nous : 80,0 · kills proches : 48,0, pour 10 min "
+        "Un écart aussi grand sort dans 3 % des tirages au hasard"
+    )
+    never = page(night(contacts(900, chance=0)))
+    assert "Aucun tirage au hasard ne fait un écart aussi grand" in tip_text(
+        never, "tip-hot-death.1.900"
+    )
+
+
+def test_the_page_says_what_a_mark_asks_for() -> None:
+    text = said(section(page(rich_contacts())))
+
+    assert "Les 50 kills d'autres guildes" in text
+    assert (
+        "Un point : on est nettement plus touché qu'eux, et la première chose à travailler est "
+        "de l'être moins. Sans point, rien de net ne dit qu'on l'est trop : regarder plutôt "
+        "combien de ces fois finissent en mort."
+    ) in text
+
+
+def test_the_section_names_the_table_of_measures_as_the_page_titles_it() -> None:
+    """« Ce qui bouge » is a title only where a night comes before."""
+    empty = "Aucun sort n'a tué assez souvent, sur cette soirée"
+    for opening, title, other, over in (
+        (FIRST, "Les mesures de la soirée", "Ce qui bouge", empty + ", pour"),
+        (SECOND, "Ce qui bouge", "Les mesures de la soirée", empty + " et celle d'avant, pour"),
+    ):
+        text = said(page(rich_contacts(), opening))
+        assert f"les deux multipliés font ses morts dans « {title} »" in text
+        assert f"Les sorts sont ceux que « {title} » mesure" in text
+        assert f"Dans « {title} », les morts des kills à chaque capacité" in text
+        assert other not in text
+        assert over in said(page(night(), opening))
+
+
+def test_the_headers_say_what_they_count_with_a_phase_and_without() -> None:
+    phased, whole = page(rich_contacts()), page(lone_contacts())
+
+    assert said(tip_text(phased, "tip-h-contact-pulls")) == (
+        "Les pulls de la soirée qui sont arrivés dans la phase avant d'être perdus ou gagnés."
+    )
+    assert said(tip_text(whole, "tip-h-contact-pulls")) == "Les pulls de la soirée."
+    assert "pour dix minutes passées dans la phase. Deux" in tip_text(phased, "tip-h-contacts")
+    assert "pour dix minutes de pull. Deux" in tip_text(whole, "tip-h-contacts")
+    # A narrow screen drops the headers: each figure then says its unit itself.
+    for label in ("Fois touchés pour 10 min", "Morts pour 100 fois"):
+        assert f'data-l="{label}, nous"' in phased
+        assert f'data-l="{label}, kills proches"' in phased
+
+
+def test_a_phase_none_of_our_pulls_reached_has_a_line_of_dashes() -> None:
+    nothing = Rates(contacts=None, deaths=None)
+    html = page(
+        night(contacts(900, 2, pulls=0, ours=nothing, kills=nothing, bars=(), compared=False))
+    )
+
+    assert table_rows(html) == ["Bolt 900 P2 0 — — — —"]
+    assert blocks(html) == {}
+
+
+def test_without_a_kill_near_us_the_page_says_why_and_marks_nothing() -> None:
+    html = page(lone_contacts())
+    text = said(section(html))
+
+    assert "Trop peu de kills d'autres guildes sont assez proches de cette soirée" in text
+    assert "Kills proches" not in text and "Un point :" not in text
+    assert 'class="hot"' not in section(html) and "nt-kills" not in section(html)
+    assert table_rows(html)[0] == "Bolt 900 tout le pull 4 50,0 2,0"
+    assert "selon le temps passé dans le pull" in text
+    for title in ("Les kills à nos moments.", "Le point.", "Où."):
+        assert f"<b>{title}</b>" not in html
+        assert f"<b>{title}</b>" in page(rich_contacts())
+
+
+def test_with_no_measured_ability_the_section_says_so_alone() -> None:
+    html = night_html(night_rows())
+
+    assert "Aucun sort n'a tué assez souvent" in section(html)
+    assert "<table" not in section(html) and "<details" not in section(html)
+    assert "<b>Fois touchés.</b>" not in html
+
+
+def test_an_ability_opens_where_it_is_marked_or_has_a_map() -> None:
+    html = section(page(rich_contacts()))
+
+    assert list(blocks(page(rich_contacts()))) == [
+        "Bolt 900, P1", "Bolt 901, P1", "Bolt 902, P2", "Bolt 903, P3"
+    ]
+    assert re.findall(r'<details class="card ct" id="contact-([^"]+)"( open)?>', html) == [
+        ("death.1.900", " open"), ("death.1.901", " open"), ("death.2.902", ""),
+        ("death.3.903", ""),
+    ]
+
+
+def test_the_bars_are_as_tall_as_the_figures_their_tooltips_give() -> None:
+    html = page(rich_contacts())
+    block = blocks(html)["Bolt 900, P1"]
+
+    assert re.findall(r'nt-latest" style="height:([\d.]+)%', block) == ["0.0", "100.0", "25.0"]
+    assert re.findall(r'nt-kills" style="height:([\d.]+)%', block) == ["12.5", "0.2", "0.0"]
+    assert "la plus haute barre est à 8,0" in said(block)
+    assert said(tip_text(html, "tip-bar-death.1.900-1")) == (
+        "De 0:10 à 0:20 · dérivé Nous : 8,0 par minute Kills proches : moins de 0,1 par minute"
+    )
+    assert "trop peu de pulls, ou de temps" in tip_text(html, "tip-bar-death.1.900-2")
+
+
+def test_a_chart_with_no_bar_says_all_that_a_bar_asks_for() -> None:
+    html = page(night(contacts(900, 1, pulls=BAR_PULLS, bars=())))
+
+    assert (
+        f"une barre de {BAR_MS // 1000} s demande au moins {BAR_PULLS} pulls, et "
+        f"{BAR_LEAST_MS // 1000} s passées dedans à eux tous"
+    ) in said(section(html))
+
+
+def test_the_players_hit_most_are_described_and_not_judged() -> None:
+    found = blocks(page(rich_contacts()))
+
+    shown = said(found["Bolt 900, P1"])
+    assert "Les 2 joueurs les plus touchés" in shown and "il ne juge pas" in shown
+    assert "Stonewake 30 4 2 Emberkin 9 3 0" in shown
+    assert "Aucun groupe de joueurs n'est nettement plus touché" in said(found["Bolt 901, P1"])
+
+
+def test_a_player_hit_alone_is_named_in_the_singular() -> None:
+    alone = night(contacts(900, most_hit=MOST_HIT[:1]))
+
+    shown = said(blocks(page(alone))["Bolt 900, P1"])
+
+    assert "Le joueur le plus touché. Un joueur dont c'est le rôle" in shown
+    assert "Les 1 joueurs" not in shown
+
+
+def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> None:
+    found = blocks(page(rich_contacts()))
+    drawn = found["Bolt 901, P1"]
+
+    ours, theirs = re.findall(r"<svg.*?</svg>", drawn, re.S)
+    assert (ours.count("<rect"), ours.count("<circle")) == (2, 1)
+    assert (theirs.count("<rect"), theirs.count("<circle")) == (1, 0)
+    assert 'viewBox="0 0 3 3"' in ours and 'viewBox="0 0 3 3"' in theirs
+    text = said(drawn)
+    assert "On n'est pas touché aux mêmes endroits" in text and (
+        "Un cercle marque, chez nous, où a commencé la dernière fois qu'un joueur a été touché "
+        "avant d'en mourir, quand le journal le donne."
+    ) in text
+    # Only the side that has some says how many it could not place.
+    assert "prend 75,0 % · 4 fois sans position" in text and "prend 100,0 %" in text
+    assert text.count("sans position") == 1
+    assert "Pas d'écart net avec les endroits" in said(found["Bolt 900, P1"])
+    # Nothing could be compared: the block says nothing of places.
+    assert "<h3>Où" not in found["Bolt 902, P2"]
+
+
+def test_the_ticks_are_explained_where_an_ability_is_read_on_them() -> None:
+    html = page(rich_contacts())
+    assert 'data-tip="tip-h-ticks"' in html
+    assert said(tip_text(html, "tip-h-ticks")) == (
+        "Moins de la moitié de ses morts suivent un coup direct : ses tics comptent donc comme "
+        "ses coups, avec la même règle des 0,5 s."
+    )
+    assert "tip-h-ticks" not in page(lone_contacts())
+
+
+def test_an_ability_with_no_name_is_said_to_have_none() -> None:
+    found = contacts(900, kills=Rates(contacts=1, deaths=1), chance=1, most_hit=MOST_HIT)
+    nameless = found.model_copy(
+        update={"ability": found.ability.model_copy(update={"name": None})}
+    )
+
+    html = page(night(nameless))
+
+    assert table_rows(html)[0].startswith("Capacité non nommée P1")
+    assert list(blocks(html)) == ["Capacité non nommée, P1"]
+
+
+def test_the_method_states_the_rules_the_section_is_built_by() -> None:
+    method = said(page(rich_contacts()).split('id="methode"')[1])
+
+    assert f"dans les {FOLLOWED_MS // 1000} s, un coup direct" in method
+    assert f"que dans {CHANCE_PERCENT} % des tirages au plus" in method
+    assert f"au moins {MORE_PERCENT} % plus souvent qu'eux" in method
+    assert f"sans les {EDGE_MS // 1000} dernières secondes de chacun de nos passages" in method
+    assert "chaque moment de nos pulls compte alors pour la part des kills encore là" in method
+    assert f"par cases de {JUDGED_YARDS} yards" in method
+    assert f"dépasse d'au moins {APART_PERCENT} points ce que le hasard donne" in method
+    assert f"redistribuer {DEALS} fois" in method
+    assert "Les barres ne sont pas corrigées ainsi" in method
+    assert f"{BAR_LEAST_MS // 1000} s passées dedans à eux tous" in method
+    assert "Un coup qui n'enlève rien, ni vie ni bouclier, ne compte pas." in method
+    assert "Dans une phase, ce qu'on lit d'un kill" in method
+
+
+def test_on_a_boss_that_names_no_phase_the_section_speaks_of_none() -> None:
+    html = page(night(contacts(900, None, most_hit=MOST_HIT)))
+    method = said(html.split('id="methode"')[1])
+
+    assert "Ce qu'on lit d'un kill, une fois touché" in method
+    assert "dernières secondes de chacun de nos pulls, parce" in method
+    assert "Pulls joués dans la phase" not in html
+    assert "Pulls joués dans la phase" in page(night(contacts(900, 1, most_hit=MOST_HIT)))

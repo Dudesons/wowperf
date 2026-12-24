@@ -10,8 +10,10 @@ from wowperf.lab.base_measures import (
     PhaseFacts,
     PullFacts,
     base_measures,
+    measured_abilities,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
+from wowperf.lab.contacts_model import ContactRow
 from wowperf.lab.database import Connection, records
 from wowperf.lab.figures import Badge, percent_text
 from wowperf.lab.level import kills_near
@@ -34,6 +36,22 @@ OURS_ON = (
     "side = 'ours' AND encounter_id = ? AND difficulty = ? AND report_code IN (SELECT unnest(?))"
 )
 """Our pulls at one boss and difficulty, on the nights named."""
+
+COMPARED_PULLS = (
+    "encounter_id = ? AND difficulty = ? "
+    "AND ((side = 'ours' AND report_code IN (SELECT unnest(?))) "
+    "OR (side = 'others' AND report_code || '#' || fight_id IN (SELECT unnest(?))))"
+)
+"""Our pulls at one boss and difficulty on the nights named, and the kills of other guilds
+chosen beside them; `compared_scope` fills it. No other kill passes: none that a page leaves out
+may name an ability on it."""
+
+
+def compared_scope(
+    encounter_id: int, difficulty: int, nights: Sequence[str], kills: Collection[PullKey]
+) -> list[object]:
+    chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
+    return [encounter_id, difficulty, list(nights), chosen]
 
 
 def nights_up_to(
@@ -60,20 +78,16 @@ def _read_rows(
     kills: Collection[PullKey],
 ) -> BaseRows:
     """The rows of our pulls on `nights` and of the `kills` of other guilds chosen beside
-    them, and of no other kill: none that the page leaves out may name an ability on it. Each
-    query names its columns after the fields of the facts it fills, and none names a
-    player."""
-    chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
-    scope = [encounter_id, difficulty, list(nights), chosen]
+    them. Each query names its columns after the fields of the facts it fills, and none names a
+    player. Every column orders the rows: shares of a kill are summed in that order, and the same
+    database must give the same page."""
+    scope = compared_scope(encounter_id, difficulty, nights, kills)
 
     def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
         return records(
             con,
-            f"SELECT {columns} FROM {view} WHERE encounter_id = ? AND difficulty = ? "
-            "AND ((side = 'ours' AND report_code IN (SELECT unnest(?))) "
-            "OR (side = 'others' AND report_code || '#' || fight_id IN (SELECT unnest(?)))) "
-            f"AND {kept} "
-            "ORDER BY report_code, fight_id",
+            f"SELECT {columns} FROM {view} WHERE {COMPARED_PULLS} AND {kept} "
+            "ORDER BY ALL",
             scope,
         )
 
@@ -166,15 +180,17 @@ def read_night_measures(
         ),
         is_record=is_record,
         unread=unread_pulls(con, rules, encounter_id, difficulty, OURS_ON, compared, named),
+        abilities=measured_abilities(rows, pulls, asked),
     )
 
 
-def as_json(measures: NightMeasures) -> str:
+def as_json(measures: NightMeasures, contacts: Sequence[ContactRow] = ()) -> str:
     """The measures file: what a note may state, each figure as the page writes it.
 
     Each measure's `nights` follow the file's own `nights`, the page's night last. `unread`
     holds, by mechanic and night, how many pulls this version of the mechanic did not read and
-    its measures therefore leave out; it is empty where every pull was read."""
+    its measures therefore leave out; it is empty where every pull was read. `contacts` holds
+    one entry for each line of the page's table on them, by the key of its deaths' measure."""
     return json.dumps(
         {
             "report": measures.nights[-1].report_code,
@@ -195,6 +211,7 @@ def as_json(measures: NightMeasures) -> str:
                 for entry in measures.unread
             ],
             "measures": [reading.model_dump(mode="json") for reading in measures.readings],
+            "contacts": [row.model_dump(mode="json") for row in contacts],
         },
         ensure_ascii=False,
         indent=2,

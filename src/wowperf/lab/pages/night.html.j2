@@ -1,5 +1,6 @@
 {% import "kit.html.j2" as kit %}
 {% import "opening.html.j2" as start %}
+{% import "contacts.html.j2" as contact %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -9,6 +10,7 @@
 <style>
 {% include "theme.css" %}
 {% include "opening.css" %}
+{% include "contacts.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
@@ -74,7 +76,8 @@
 </div>
 </div>
 </section>
-<section class="band" id="defensifs">
+{{ contact.section(page.contacts, page.spells, opening) }}
+<section class="band alt" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
 <p class="note">Chaque mort comptée est rangée une seule fois, dans la première colonne qui lui convient en partant de la gauche. Cadre en pointillés : les défensifs pas touchés du pull. Un défensif que le joueur n'utilise dans aucun des pulls où il meurt est omis : un talent non pris ressemble à un bouton jamais pressé.</p>
@@ -148,6 +151,9 @@
 {% endif %}
 <li><b>Défensifs.</b> Chaque défensif est jugé à la mort. Utilisé dans les {{ page.run_up_seconds }} secondes qui la précèdent, il est encore actif au coup fatal, ou terminé avant ; sinon il est prêt, ou en recharge s'il avait servi trop récemment pour être revenu. Prêt et en recharge supposent les temps de recharge de la liste du projet, sans réduction de talent. Pas touché du pull : le joueur s'en sert dans un autre pull où il meurt, donc il l'avait sans doute, mais un talent peut changer d'un pull à l'autre. On ne sait pas : pressé sans que le journal dise s'il tenait encore, ou une recharge qui remonte avant le début du pull, où un usage aurait pu la vider. Un consommable n'est jugé que s'il a été bu dans le pull, et si sa recharge y tient entière. L'infobulle d'un défensif liste les morts où il était prêt, ou pas touché du pull, avec ce qui a tué : prêt ne veut pas dire qu'il aurait sauvé. Sa recharge est celle de la liste du projet le jour où la page est écrite.{% if page.defensives_reviewed %} Les phrases sur les défensifs sont écrites à la main, et relues le {{ page.defensives_reviewed }}.{% endif %}</li>
 <li><b>Réduction d'un défensif.</b> Calculée sur les coups de monstres que le joueur a reçus dans nos pulls, à tous les boss, jusqu'à {{ reduction_rules.near_days }} jours avant ou après cette soirée : ce qui reste d'un coup une fois réduit, bouclier et overkill compris, avec ce défensif seul, contre sans aucun. Par capacité, par soirée et par spécialisation, coups de zone à part, il faut {{ reduction_rules.covered_hits }} coups avec et {{ reduction_rules.bare_hits }} sans ; puis la médiane d'au moins {{ reduction_rules.pairs }} de ces écarts, et rien si leur moitié centrale s'étale sur plus de {{ reduction_rules.spread_points }} points. Un effet hors des listes du projet, lancé en même temps, peut fausser le chiffre. Le chiffre ne compte ni les coups esquivés, parés ou déviés, ni la vie qu'un défensif ajoute : la page ne dit donc pas « trop peu » d'un défensif qui fait aussi cela. « Aurait suffi » : le défensif aurait enlevé au coup fatal plus que son overkill ; sinon, « trop peu ». C'est ce coup-là seulement : le suivant pouvait tuer, et pressé plus tôt, le défensif aurait aussi réduit ceux d'avant. L'infobulle n'en dit rien sans chiffre, sans overkill dans le journal, ou pour un défensif contre la seule magie, car la base ne garde pas l'école d'un coup.</li>
+{% if page.contacts.rows %}
+{{ contact.method(page.contacts, opening) }}
+{% endif %}
 {{ kit.tooltips_method(page.reviewed) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
@@ -178,6 +184,7 @@
 {% endif %}
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {{ kit.spell_tips(page.spells, "cette soirée") }}
+{{ contact.tips(page.contacts) }}
 {% macro places(deaths) %}{% for each in deaths %}<br>pull {{ each.attempt }} à {{ each.clock }}, {{ kit.ability_label(each.ability, each.death_class) }}{% if each.enough is not none %} : {% if each.enough %}aurait suffi{% else %}trop peu{% endif %}{% endif %}{% endfor %}{% endmacro %}
 {% for each in page.defensive_tips.values() %}
 {% call kit.tip(each.tip_id) %}<b>{{ each.name }}</b> · {{ kit.badge_word("inferred") }}{% if each.ready or each.untouched %}, sur cette soirée{% endif %}{% if each.sentence %}<br>{{ each.sentence }}{% endif %}{% if each.reductions %}<br>Réduction, d'après ses coups reçus ces semaines-là : {{ each.reductions | join(" ou ") }}, talents compris{% elif each.reductions is not none %}<br>Réduction : pas assez de coups comparables pour la calculer{% endif %}{% if each.cooldowns %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endif %}{% if each.ready %}<br>Prêt à {{ each.ready | length }} mort{{ "s" if each.ready | length > 1 }} :{{ places(each.ready) }}{% endif %}{% if each.untouched %}<br>Pas touché du pull à {{ each.untouched | length }} mort{{ "s" if each.untouched | length > 1 }}{% if each.beside_ready %}, dont {{ each.beside_ready }} où un autre était prêt{% endif %} :{{ places(each.untouched) }}{% endif %}{% if each.judged %}<br>« Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant.{% endif %}{% endcall %}

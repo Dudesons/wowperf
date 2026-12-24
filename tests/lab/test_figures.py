@@ -18,6 +18,7 @@ from wowperf.lab.figures import (
     share,
     spread,
     states_a_figure,
+    tenths_text,
 )
 
 
@@ -42,6 +43,12 @@ def test_a_spread_of_one_value_says_so_and_of_none_is_none() -> None:
 def test_a_percentage_takes_the_french_decimal_comma() -> None:
     assert percent_text(12.34) == "12,3"
     assert percent_text(0.0) == "0,0"
+
+
+def test_a_rate_to_a_tenth_tells_nothing_from_next_to_nothing() -> None:
+    assert [tenths_text(value) for value in (0, 0.0, 0.04, 0.05001, 2, 1087.94, 11641.25)] == [
+        "0", "0", "moins de 0,1", "0,1", "2,0", "1\u202f087,9", "11\u202f641,2",
+    ]
 
 
 def test_seconds_are_whole_or_take_the_french_decimal_comma() -> None:

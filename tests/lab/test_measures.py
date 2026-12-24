@@ -17,6 +17,7 @@ from wowperf.lab.measures import (
     Unit,
     Verdict,
     deals,
+    is_luck,
     judge,
     pooled,
     read_measure,
@@ -108,6 +109,13 @@ def test_a_gap_luck_makes_is_unclear() -> None:
     assert found is not None
     assert found.verdict is Verdict.UNCLEAR
     assert found.chance > CHANCE_PERCENT
+
+
+def test_a_gap_that_exactly_the_last_deal_allowed_makes_is_not_luck() -> None:
+    allowed = DEALS * CHANCE_PERCENT // 100
+
+    assert not is_luck(allowed)
+    assert is_luck(allowed + 1)
 
 
 def test_two_nights_with_one_figure_are_unclear_and_every_deal_makes_as_large_a_gap() -> None:

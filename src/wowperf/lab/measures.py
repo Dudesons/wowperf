@@ -74,6 +74,17 @@ class Measure(Frozen):
     against_kills: bool = False
 
 
+class MeasuredAbility(Frozen):
+    """An ability whose deaths are measured, in the phase it killed in. `key` is that measure's.
+    `phase` is what the raid calls the phase, None with `phase_id` on a boss that names none."""
+
+    key: str
+    ability_id: int
+    name: str | None
+    phase_id: int | None
+    phase: str | None
+
+
 def pooled(unit: Unit, parts: Sequence[Part]) -> float | None:
     """The figure `parts` make together, or None where they say nothing."""
     if not parts or (unit is not Unit.CLOCK and not sum(part.out_of for part in parts)):
@@ -128,6 +139,11 @@ def deals(before: int, now: int) -> tuple[tuple[tuple[int, ...], tuple[int, ...]
     return tuple(dealt)
 
 
+def is_luck(as_large: int) -> bool:
+    """Whether luck explains a gap, `as_large` of the deals making one as large."""
+    return 100 * as_large > CHANCE_PERCENT * DEALS
+
+
 def _parts_of(measure: Measure, pulls: Sequence[PullKey]) -> list[Part]:
     """What `pulls` give the measure: a pull with no part, or with one out of nothing, has no
     value and is left out."""
@@ -159,7 +175,7 @@ def judge(
         found = abs(gap([parts[i] for i in first], [parts[i] for i in second]))
         as_large += found > abs(real) or math.isclose(found, abs(real), abs_tol=1e-9)
     chance = math.ceil(100 * as_large / DEALS)
-    if chance > CHANCE_PERCENT:
+    if is_luck(as_large):
         return Judgement(Verdict.UNCLEAR, chance)
     improved = real > 0 if measure.better is Better.HIGHER else real < 0
     return Judgement(Verdict.BETTER if improved else Verdict.WORSE, chance)
@@ -210,7 +226,8 @@ class NightMeasures(Frozen):
     `nights` ends on the page's own night. `kills` is how many kills of other guilds the
     figures of `Reading.kills` are read on. `is_record` says our best wipe tonight went
     further than any night of ours before it. `unread` counts the pulls of `nights` that a
-    mechanic did not read: its measures are read on the others alone."""
+    mechanic did not read: its measures are read on the others alone. `abilities` are those
+    whose deaths `readings` measures, in the same order."""
 
     encounter_id: int
     boss: str
@@ -220,6 +237,7 @@ class NightMeasures(Frozen):
     readings: tuple[Reading, ...]
     is_record: bool
     unread: tuple[Unread, ...]
+    abilities: tuple[MeasuredAbility, ...] = ()
 
 
 def read_measure(

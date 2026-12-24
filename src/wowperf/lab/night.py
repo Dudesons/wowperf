@@ -10,6 +10,8 @@ import duckdb
 from wowperf.adapters.config.toml import load_defensives, load_externals
 from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.contact_rows import read_contacts
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
@@ -256,6 +258,7 @@ def write_night_page(
         measures = read_night_measures(
             con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty, asked, rules
         )
+        contacts = build_contacts(read_contacts(con, measures))
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
             for night in measures.nights[:-1]
@@ -267,14 +270,15 @@ def write_night_page(
     out.mkdir(parents=True, exist_ok=True)
     name = f"{report_code}-{chosen.encounter_id}"
     figures = out / f"{name}.measures.json"
-    figures.write_text(as_json(measures), encoding="utf-8")
+    figures.write_text(as_json(measures, contacts.rows), encoding="utf-8")
     source = note_path(notes, report_code, chosen.encounter_id)
     note = read_note(source)
     if note is not None:
         check_figures(source, note, {reading.key: reading for reading in measures.readings})
     opening = build_opening(measures, earlier, note, previous, rows.glossary)
     path = out / f"{name}.html"
-    path.write_text(render_night_page(build_night_page(rows), opening), encoding="utf-8")
+    page = build_night_page(rows, contacts)
+    path.write_text(render_night_page(page, opening), encoding="utf-8")
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,
