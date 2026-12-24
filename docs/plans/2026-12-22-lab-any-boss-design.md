@@ -204,6 +204,10 @@ The base's measures, on any boss:
 | `phase.N.time` | time in phase N, over the pulls that reached it, while fewer than half got past it | median | longer | no: a kill wants it shorter |
 | `death.N.<ability>` | deaths by an ability in phase N, per 10 minutes of it | rate | lower | yes |
 
+- The kills' value of a `death.` measure of a phase counts what a kill does for the share of our
+  pulls still there at that moment. (Amended 2026-12-24 by
+  `docs/plans/2026-12-23-lab-contacts-design.md` §8: it was read over the whole kill, which lasts
+  longer than our pulls and compared other moments of the fight.)
 - Abilities: those that killed at least 5 times over the two nights compared, the 6 most frequent.
   The choice reads the two nights together, so it does not favour a gap between them. One tied with
   the sixth is kept too, and so is one the previous night's note follows, however little it killed.

@@ -1,6 +1,7 @@
 # ABOUTME: Unit tests of the measures any boss has, over small nights written in the test.
 # ABOUTME: Which pulls each one reads, which phases and abilities are measured, and their names.
 
+import re
 from collections.abc import Sequence
 
 import pytest
@@ -13,9 +14,10 @@ from wowperf.lab.base_measures import (
     PhaseFacts,
     PullFacts,
     base_measures,
+    measured_abilities,
     phase_names,
 )
-from wowperf.lab.measures import Measure, Part, PullKey
+from wowperf.lab.measures import Measure, MeasuredAbility, Part, PullKey, read_measure
 from wowperf.lab.reach import Outcome
 
 OLDER, BEFORE, NOW, KILLS = "o", "p", "q", "k"
@@ -40,10 +42,13 @@ def phase(
 def death(
     n: int, order: int, ability_id: int | None = 900, phase_id: int | None = 1,
     night: str = NOW, at_ms: int = 60_000, own_ready: bool = False,
+    in_phase_ms: int | None = None,
 ) -> DeathFacts:
+    """A death `at_ms` into its pull, and as far into its phase unless told."""
     return DeathFacts(
         report_code=night, fight_id=n, death_order=order, at_ms=at_ms, phase_id=phase_id,
-        ability_id=ability_id, ability=None if ability_id is None else f"Bolt {ability_id}",
+        in_phase_ms=at_ms if in_phase_ms is None else in_phase_ms, ability_id=ability_id,
+        ability=None if ability_id is None else f"Bolt {ability_id}",
         own_ready=own_ready,
     )
 
@@ -208,6 +213,8 @@ def killed(ability_id: int, count: int, phase_id: int | None = 1, night: str = N
 
 
 def test_an_ability_is_measured_by_phase_over_the_time_spent_in_it_ours_and_the_kills() -> None:
+    """Our two pulls lived 50 and 90 s of the phase: a kill's 80 s count for 65, and its death
+    at 60 s for a half."""
     found = measured(
         BaseRows(
             pulls=(pull(1), pull(2), pull(1, KILLS, Outcome.KILL)),
@@ -222,10 +229,95 @@ def test_an_ability_is_measured_by_phase_over_the_time_spent_in_it_ours_and_the_
     bolt = found["death.1.900"]
     assert bolt.parts == {
         (NOW, 1): Part(ABILITY_DEATHS, 90_000), (NOW, 2): Part(0, 50_000),
-        (KILLS, 1): Part(1, 80_000),
+        (KILLS, 1): Part(0.5, 65_000),
     }
     assert bolt.label == "Morts par Bolt 900, pour 10 min de P1"
     assert bolt.against_kills
+
+
+def test_the_kills_are_read_at_the_moments_of_the_page_s_own_night() -> None:
+    """The night before held twice as long: its pulls are no moment of tonight's."""
+    rows = BaseRows(
+        pulls=(pull(1, BEFORE), pull(1), pull(1, KILLS, Outcome.KILL)),
+        phases=(
+            phase(1, 1, 100_000, BEFORE), phase(1, 1, 50_000), phase(1, 1, 120_000, KILLS),
+        ),
+        deaths=(
+            *killed(900, ABILITY_DEATHS), death(1, 1, night=KILLS, at_ms=40_000),
+            death(1, 2, night=KILLS, at_ms=70_000),
+        ),
+    )
+
+    assert measured(rows)["death.1.900"].parts[KILLS, 1] == Part(1, 50_000)
+
+
+def test_a_kill_s_death_is_placed_by_its_time_in_the_phase_and_not_in_the_pull() -> None:
+    """Its second phase came later than ours: 70 s into the pull, 10 s into the phase."""
+    rows = BaseRows(
+        pulls=(pull(1), pull(1, KILLS, Outcome.KILL)),
+        phases=(
+            phase(1, 1, 30_000), phase(1, 2, 20_000), phase(1, 1, 60_000, KILLS),
+            phase(1, 2, 60_000, KILLS),
+        ),
+        deaths=(
+            *killed(900, ABILITY_DEATHS, phase_id=2),
+            death(1, 1, phase_id=2, night=KILLS, at_ms=70_000, in_phase_ms=10_000),
+        ),
+    )
+
+    assert measured(rows)["death.2.900"].parts[KILLS, 1] == Part(1, 20_000)
+
+
+def test_a_phase_no_pull_of_the_night_reached_gives_the_kills_no_value() -> None:
+    rows = BaseRows(
+        pulls=(pull(1, BEFORE), pull(1), pull(1, KILLS, Outcome.KILL)),
+        phases=(
+            *(phase(1, 1, 50_000, night) for night in (BEFORE, NOW, KILLS)),
+            phase(1, 2, 50_000, BEFORE), phase(1, 2, 50_000, KILLS),
+        ),
+        deaths=(
+            *killed(900, ABILITY_DEATHS, phase_id=2, night=BEFORE),
+            *killed(900, 1, phase_id=2, night=KILLS),
+        ),
+    )
+
+    bolt = measured(rows)["death.2.900"]
+
+    assert read_measure(bolt, [[(BEFORE, 1)], [(NOW, 1)]], [(KILLS, 1)]).kills is None
+
+
+def test_the_abilities_measured_are_named_with_their_phase_in_the_measures_order() -> None:
+    rows = BaseRows(
+        pulls=(pull(1),),
+        phases=(phase(1, 1, 100), phase(1, 2, 100, is_intermission=True), phase(1, 3, 100)),
+        deaths=(*killed(901, 5, phase_id=3), *killed(902, 7, phase_id=2), *killed(903, 1)),
+    )
+    nights = [{(NOW, 1)}]
+
+    found = measured_abilities(rows, nights, asked=("death.1.903",))
+
+    assert found == (
+        MeasuredAbility(
+            key="death.2.902", ability_id=902, name="Bolt 902", phase_id=2, phase="intermission"
+        ),
+        MeasuredAbility(
+            key="death.3.901", ability_id=901, name="Bolt 901", phase_id=3, phase="P2"
+        ),
+        MeasuredAbility(
+            key="death.1.903", ability_id=903, name="Bolt 903", phase_id=1, phase="P1"
+        ),
+    )
+    assert [ability.key for ability in found] == [
+        key for key in measured(rows, asked=("death.1.903",)) if re.match(r"death\.\d", key)
+    ]
+
+
+def test_an_ability_measured_over_the_whole_pull_is_in_no_phase() -> None:
+    rows = BaseRows(pulls=(pull(1),), deaths=tuple(killed(900, 5, phase_id=None)))
+
+    [found] = measured_abilities(rows, [{(NOW, 1)}])
+
+    assert (found.key, found.phase_id, found.phase) == ("death.900", None, None)
 
 
 def test_an_ability_is_measured_where_both_nights_count_enough_of_its_deaths() -> None:

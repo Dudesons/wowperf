@@ -10,6 +10,7 @@ from wowperf.lab.base_measures import (
     PhaseFacts,
     PullFacts,
     base_measures,
+    measured_abilities,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
 from wowperf.lab.database import Connection, records
@@ -34,7 +35,6 @@ OURS_ON = (
     "side = 'ours' AND encounter_id = ? AND difficulty = ? AND report_code IN (SELECT unnest(?))"
 )
 """Our pulls at one boss and difficulty, on the nights named."""
-
 
 def nights_up_to(
     con: Connection, report_code: str, encounter_id: int, difficulty: int
@@ -166,6 +166,7 @@ def read_night_measures(
         ),
         is_record=is_record,
         unread=unread_pulls(con, rules, encounter_id, difficulty, OURS_ON, compared, named),
+        abilities=measured_abilities(rows, pulls, asked),
     )
 
 

@@ -153,18 +153,30 @@ SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_
 FROM death_detail d
 WHERE d.before_loss
 """,
+    # Each window of a pull, with how long the pull had already lived in its phase when it
+    # opened: a pull may come back to a phase, and a moment in a phase is the time lived in it.
+    "phase_visits": """
+SELECT w.report_code, w.fight_id, w.seq, w.phase_id, w.start_ms,
+       coalesce(sum(w.end_ms - w.start_ms) OVER (
+         PARTITION BY w.report_code, w.fight_id, w.phase_id ORDER BY w.seq
+         ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+       ), 0)::BIGINT AS lived_ms
+FROM phase_windows w
+""",
     # Every death counted up to its pull's loss, with the phase it came in, as the hits of
-    # `target_damage` are given theirs, and no player: the measures count deaths, ours and
-    # another guild's, and name no one.
+    # `target_damage` are given theirs, and how far into that phase, or into the pull where no
+    # phase was open. No player: the measures count deaths, ours and another guild's, and name
+    # no one.
     "phase_deaths": """
 SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.death_order,
-       d.at_ms, w.phase_id, d.killing_ability_id AS ability_id, d.ability_name AS ability,
-       d.own_ready
+       d.at_ms, v.phase_id,
+       coalesce(f.start_ms + d.at_ms - v.start_ms + v.lived_ms, d.at_ms) AS in_phase_ms,
+       d.killing_ability_id AS ability_id, d.ability_name AS ability, d.own_ready
 FROM counted_deaths d
 JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
-ASOF LEFT JOIN phase_windows w
-  ON w.report_code = d.report_code AND w.fight_id = d.fight_id
- AND f.start_ms + d.at_ms >= w.start_ms
+ASOF LEFT JOIN phase_visits v
+  ON v.report_code = d.report_code AND v.fight_id = d.fight_id
+ AND f.start_ms + d.at_ms >= v.start_ms
 """,
     # The pulls each player played in each report, keyed by name and server, since an
     # actor id holds within one report only, with the role of their latest pull whose spec

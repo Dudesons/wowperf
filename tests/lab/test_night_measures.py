@@ -130,6 +130,15 @@ def test_every_kind_of_base_measure_is_read(con: Connection) -> None:
     assert reading(found, "death.2.900").nights == ("6,0", "5,0")
 
 
+def test_the_abilities_measured_are_those_of_the_deaths_read(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+
+    [found] = read(con, "n2", "death.2.900").abilities
+
+    assert (found.key, found.name, found.phase) == ("death.2.900", "Venom Bolt", "P2")
+    assert read(con, "n2").abilities == ()
+
+
 def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> None:
     our_nights(con, ("n1", "n2"))
     their_kills(con)
@@ -138,9 +147,13 @@ def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> Non
 
     assert found.kills == 3
     assert reading(found, "death.first").kills == "3:20"
-    # One death each in four minutes of Stage One; the loss is no measure of a kill.
-    assert reading(found, "death.1.900").kills == "2,5"
+    # One death each in Stage One, but 200 s in, and both our pulls had left it at 100 s; the
+    # loss is no measure of a kill.
+    assert reading(found, "death.1.900").kills == "0,0"
     assert reading(found, "pull.loss").kills is None
+    # At 90 s, both pulls were there: one death each in the 100 s that count.
+    con.execute("UPDATE death_kinds SET ts = ts - 110_000 WHERE report_code LIKE 'k%'")
+    assert reading(read(con, "n2", "death.1.900"), "death.1.900").kills == "6,0"
     text = as_json(found)
     assert "Кириллица" not in text and "Emberkin" not in text
     assert not any(code in text for code in ("k1", "k2", "k3"))
