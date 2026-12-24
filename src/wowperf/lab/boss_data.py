@@ -13,7 +13,8 @@ BOSSES_DIR = DATA_DIR / "lab" / "bosses"
 
 
 class BossDataError(ValueError):
-    """A boss file holds what the lab cannot apply. The message names the file and the table."""
+    """A boss file, or the file of the defensives' sentences, holds what the lab cannot apply.
+    The message names the file and, in a boss file, the table."""
 
 
 class BossFile(NamedTuple):
@@ -45,12 +46,17 @@ def read_boss_files(directory: Path | None = None) -> tuple[BossFile, ...]:
     return tuple(files)
 
 
-def _boss_file(path: Path) -> BossFile:
+def read_document(path: Path) -> dict[str, Any]:
+    """The whole of a data file of the lab's own."""
     try:
         with path.open("rb") as handle:
-            document = tomllib.load(handle)
+            return tomllib.load(handle)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise BossDataError(f"{path} is not valid TOML: {error}") from error
+
+
+def _boss_file(path: Path) -> BossFile:
+    document = read_document(path)
     if "encounter_id" not in document:
         raise BossDataError(f"{path} has no encounter_id")
     encounter = document.pop("encounter_id")

@@ -77,7 +77,7 @@ h3+.kr{border-top:0}
 .ch.o{border-style:dashed;color:var(--ink2)}
 tfoot{border-top:2px solid var(--ink2);font-weight:700}
 .meth li{margin-bottom:8px}
-.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;max-width:300px}
+.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
 .tipc[hidden]{display:none}
 .tipc.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
 .nt-latest{--c:var(--n1)}

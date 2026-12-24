@@ -115,10 +115,13 @@ def test_a_death_reads_with_its_player_its_ability_and_its_moment_into_the_pull(
     put(con, "death_kinds", death(1, 11, 1, 30_000, "one_shot"))
 
     rows = con.execute(
-        "SELECT name, server, at_ms, kind, ability_name, encounter_id, side FROM death_detail"
+        "SELECT name, server, class_name, spec, at_ms, kind, ability_name, encounter_id, side "
+        "FROM death_detail"
     ).fetchall()
 
-    assert rows == [("Emberkin", "Hyjal", 30_000, "one_shot", "Venom Bolt", 3492, "ours")]
+    assert rows == [
+        ("Emberkin", "Hyjal", "Mage", "Frost", 30_000, "one_shot", "Venom Bolt", 3492, "ours")
+    ]
 
 
 def test_a_killing_ability_the_report_does_not_name_reads_as_null(con: Connection) -> None:

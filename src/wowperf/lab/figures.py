@@ -61,6 +61,14 @@ def seconds_text(ms: int) -> str:
     return f"{ms / 1000:g}".replace(".", ",")
 
 
+def length_text(seconds: float) -> str:
+    """A length of time to the second, as the raid says a cooldown: "45 s", "2 min", "1 min 30"."""
+    minutes, rest = divmod(round(seconds), 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min {rest:02d}" if rest else f"{minutes} min"
+
+
 def count_text(value: float) -> str:
     """A count, or the median of counts, whole where it is, with the French decimal comma: "2,5"."""
     return f"{value:g}".replace(".", ",")

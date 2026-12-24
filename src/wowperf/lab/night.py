@@ -7,8 +7,12 @@ from typing import NamedTuple
 
 import duckdb
 
+from wowperf.adapters.config.toml import load_defensives, load_externals
+from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
+from wowperf.lab.defensive_tips import NO_DEFENSIVES
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
 from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
 from wowperf.lab.night_model import (
     DeathFacts,
@@ -23,6 +27,7 @@ from wowperf.lab.night_model import (
 from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
+from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, connect
@@ -31,6 +36,8 @@ OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = 
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
 passes it, which is how no name of theirs reaches the page."""
 
+NO_EXTERNALS = Externals()
+"""What a caller gives that has no list of the project's: no external is then left out."""
 
 NOTES = "notes"
 """The directory of the nights' notes, beside the database: they are the raid's, never the
@@ -96,8 +103,8 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, 
     rows = records(
         con,
         'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
-        "server, ability_name AS ability, killing_ability_id AS ability_id, max_hit_points, "
-        "killing_hit, window_damage, took_ms, hits "
+        "server, class_name, spec, ability_name AS ability, killing_ability_id AS ability_id, "
+        "max_hit_points, killing_hit, window_damage, took_ms, hits "
         f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
     )
@@ -113,14 +120,22 @@ def read_key_figures(
 
 
 def read_night(
-    con: Connection, report_code: str, boss: BossPulls, rules: BossRules = NO_BOSS_RULES
+    con: Connection,
+    report_code: str,
+    boss: BossPulls,
+    rules: BossRules = NO_BOSS_RULES,
+    base_defensives: Defensives = NO_DEFENSIVES,
+    defensive_sentences: Glossary = NO_GLOSSARY,
+    externals: Externals = NO_EXTERNALS,
 ) -> NightRows:
     """Everything the page draws for `boss`, at the difficulty of its first pull.
 
     The wipe-call rule is read from that first pull too: one load reads a whole
     report under one data file, so every pull of the boss carries the same rule.
     Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
-    sentences on its spells.
+    sentences on its spells. The states of the defensives are those of the load; only their
+    tooltips read `base_defensives` and `defensive_sentences`, and what a defensive takes off is
+    read apart from any other of that list, of `externals` and of the sentences' file.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -143,11 +158,16 @@ def read_night(
     )
     pooled = records(
         con,
-        "SELECT name AS player, ability_name AS ability, ability_id, deaths, ready, held, faded, "
-        f"pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
+        "SELECT name AS player, server, ability_name AS ability, ability_id, deaths, ready, "
+        f"held, faded, pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
         "AND grp = 'own'",
         scope,
     )
+    listed = {
+        ability.name
+        for _, abilities in (*base_defensives.entries, *externals.entries)
+        for ability in abilities
+    } | set(defensive_sentences.others.values())
     left_out = records(
         con,
         "SELECT fight_id FROM fights WHERE report_code = ? AND side = 'ours' "
@@ -166,6 +186,9 @@ def read_night(
         mechanics=read_mechanics(con, rules, boss.encounter_id, difficulty, OURS, scope),
         spells=read_spells(con, OURS, scope),
         glossary=rules.glossary_for(boss.encounter_id),
+        base_defensives=base_defensives, defensive_sentences=defensive_sentences,
+        removed=read_removed(con, report_code, report_start_ms, listed),
+        blows=read_fatal_blows(con, OURS, scope),
     )
 
 
@@ -212,6 +235,8 @@ def write_night_page(
             f"`wowperf lab provision {report_code}` first"
         )
     rules = load_boss_rules()
+    base_defensives, externals = load_defensives(), load_externals()
+    defensive_sentences = load_defensive_sentences()
     notes = database.parent / NOTES
     try:
         con = connect(database)
@@ -219,7 +244,9 @@ def write_night_page(
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
-        rows = read_night(con, report_code, chosen, rules)
+        rows = read_night(
+            con, report_code, chosen, rules, base_defensives, defensive_sentences, externals
+        )
         previous = _followed_note(
             con, notes, report_code, chosen.encounter_id, rows.difficulty
         )

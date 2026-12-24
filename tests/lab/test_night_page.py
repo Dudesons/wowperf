@@ -20,10 +20,20 @@ from tests.lab.test_night_model import (
     tool,
 )
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
+from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.falls import LabKind, LossReason
-from wowperf.lab.glossary import Glossary
+from wowperf.lab.glossary import Covers, Glossary
 from wowperf.lab.night import bosses_in, read_night
 from wowperf.lab.night_model import NightRows, build_night_page
+from wowperf.lab.reductions import (
+    BARE_HITS,
+    COVERED_HITS,
+    MIDDLE_HALF,
+    NEAR_DAYS,
+    PAIRS,
+    FatalBlow,
+    Removed,
+)
 from wowperf.lab.spell_facts import SpellFacts
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
@@ -68,6 +78,14 @@ def rich_rows() -> NightRows:
             ),
         ),
         "glossary": Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."}),
+        "base_defensives": Defensives(entries=(("Mage/Frost", (
+            DefensiveAbility(
+                ability_id=len("Ice Block"), name="Ice Block", cooldown_seconds=240
+            ),
+        )),)),
+        "defensive_sentences": Glossary(
+            reviewed="24/12/2026", spells={len("Ice Block"): "Une prison de glace."}
+        ),
     })
 
 
@@ -311,6 +329,10 @@ def defensives(html: str) -> list[str]:
     return html[html.index('id="defensifs"'):].split("</section>")[0].split("<table")[1:]
 
 
+ICE_BLOCK = '<span class="q" tabindex="0" data-tip="tip-own-1-1">Ice Block</span>'
+"""The first player's only defensive, as the page names it."""
+
+
 def test_the_defensives_have_one_row_per_player_and_the_raid_s_total() -> None:
     """Six counted deaths: the wipe's four, the short wipe's one and the kill's one. Emberkin's
     fourth and the fourth pull's show no defensive at all."""
@@ -324,8 +346,8 @@ def test_the_defensives_have_one_row_per_player_and_the_raid_s_total() -> None:
         ["Stonewake", "1", "0", "0", "", "0", "0", "1"],
         ["Tout le raid", "6", "1", "1", "", "0", "1", "3"],
     ]
-    assert '<span class="ch"><b>1×</b> Ice Block</span>' in players
-    assert '<span class="ch o"><b>1×</b> Ice Block</span>' in players
+    assert f'<span class="ch"><b>1×</b> {ICE_BLOCK}</span>' in players
+    assert f'<span class="ch o"><b>1×</b> {ICE_BLOCK}</span>' in players
 
 
 def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_names() -> None:
@@ -345,6 +367,170 @@ def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_nam
     assert rows_of(detail) == [
         ["Emberkin", "Ice Block", "3", "1", "0", "0", "1", "0", "1"]
     ]
+
+
+def test_a_defensive_s_name_opens_what_it_does_and_the_deaths_it_was_left_at() -> None:
+    html = page_html()
+    _, detail, drinks = defensives(html)
+
+    assert f'<td data-l="Défensif">{ICE_BLOCK}</td>' in detail
+    assert "data-tip" not in drinks.split("<tbody>")[1]
+    assert flat(tip_text(html, "tip-own-1-1")) == (
+        "Ice Block · déduit, sur cette soirée Une prison de glace. "
+        "Recharge de base : 4 min, sans les talents "
+        "Prêt à 1 mort : pull 1 à 0:30, Venom Bolt "
+        "Pas touché du pull à 1 mort : pull 1 à 0:41, Venom Bolt"
+    )
+
+
+def test_a_defensive_s_tooltip_names_what_killed_as_the_rest_of_the_page_does() -> None:
+    """Ready at three deaths: to an ability, to a fall, and to a blow the log does not name. The
+    other was used, and left at none of them: its tooltip lists no death."""
+    html = night_html(night_rows(
+        deaths=[
+            death_facts(1, 1, 30), death_facts(2, 1, 40, LabKind.FALL, ability=None),
+            death_facts(3, 1, 50, LabKind.UNJUDGED, ability=None),
+        ],
+        tools=[
+            tool(1, 1, "Blur", "ready"), tool(2, 1, "Blur", "ready"), tool(3, 1, "Blur", "ready"),
+            tool(1, 1, "Feint", "faded"), tool(2, 1, "Feint", "cooldown"),
+        ],
+        pooled_rows=[
+            pooled("Emberkin", "Blur", deaths=3, ready=3),
+            pooled("Emberkin", "Feint", deaths=2, faded=1, cooldown=1),
+        ],
+    ))
+
+    assert flat(tip_text(html, "tip-own-1-1")) == (
+        "Blur · déduit, sur cette soirée Prêt à 3 morts : pull 1 à 0:30, Venom Bolt "
+        "pull 2 à 0:40, aucun coup fatal nommé pull 3 à 0:50, capacité non nommée"
+    )
+    assert flat(tip_text(html, "tip-own-1-2")) == "Feint · déduit"
+
+
+def reducing(share: float, pairs: int = PAIRS) -> str:
+    """A night of three deaths with Blur ready, taking `share` off each hit: a blow it would
+    have covered, one it would not, and one the log gives no overkill."""
+    return night_html(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40), death_facts(3, 1, 50)],
+        tools=[
+            tool(1, 1, "Blur", "ready"), tool(2, 1, "Blur", "unseen"), tool(3, 1, "Blur", "ready")
+        ],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len("Blur"): Covers.ALL}),
+        "removed": (Removed(
+            player="Emberkin", server="Hyjal", spec="Frost", defensive="Blur", area=False,
+            share=share,
+        ),) * pairs,
+        "blows": tuple(
+            FatalBlow(fight_id=fight_id, order=1, size=1_000, overkill=overkill, area=False)
+            for fight_id, overkill in ((1, 100), (2, 900))
+        ),
+    }))
+
+
+def test_a_defensive_s_tooltip_says_what_it_takes_off_and_where_that_was_enough() -> None:
+    assert flat(tip_text(reducing(0.25), "tip-own-1-1")) == (
+        "Blur · déduit, sur cette soirée "
+        "Réduction, d'après ses coups reçus ces semaines-là : 25 %, talents compris "
+        "Prêt à 2 morts : pull 1 à 0:30, Venom Bolt : aurait suffi "
+        "pull 3 à 0:50, Venom Bolt "
+        "Pas touché du pull à 1 mort : pull 2 à 0:40, Venom Bolt : trop peu "
+        "« Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant."
+    )
+
+
+def test_a_defensive_that_reduces_and_was_not_measured_says_so() -> None:
+    assert flat(tip_text(reducing(0.25, pairs=PAIRS - 1), "tip-own-1-1")) == (
+        "Blur · déduit, sur cette soirée "
+        "Réduction : pas assez de coups comparables pour la calculer "
+        "Prêt à 2 morts : pull 1 à 0:30, Venom Bolt pull 3 à 0:50, Venom Bolt "
+        "Pas touché du pull à 1 mort : pull 2 à 0:40, Venom Bolt"
+    )
+
+
+def test_a_defensive_that_two_specialisations_change_gives_both_figures() -> None:
+    fire = {"spec": "Fire"}
+    blur = Removed(
+        player="Emberkin", server="Hyjal", spec="Frost", defensive="Blur", area=False, share=0.2
+    )
+    html = night_html(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40).model_copy(update=fire)],
+        tools=[tool(1, 1, "Blur", "ready"), tool(2, 1, "Blur", "ready")],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len("Blur"): Covers.ALL}),
+        "removed": (blur,) * PAIRS + (blur.model_copy(update={**fire, "share": 0.35}),) * PAIRS,
+    }))
+
+    assert "ces semaines-là : 20 % ou 35 %, talents compris" in flat(tip_text(html, "tip-own-1-1"))
+
+
+def test_the_method_says_how_a_reduction_is_read_and_what_enough_does_not_mean() -> None:
+    text = flat(page_html())
+
+    assert (
+        f"dans nos pulls, à tous les boss, jusqu'à {NEAR_DAYS} jours avant ou après cette soirée"
+    ) in text
+    assert "Par capacité, par soirée et par spécialisation, coups de zone à part" in text
+    assert f"il faut {COVERED_HITS} coups avec et {BARE_HITS} sans" in text
+    assert (
+        "sans chiffre, sans overkill dans le journal, ou pour un défensif contre la seule magie, "
+        "car la base ne garde pas l'école d'un coup"
+    ) in text
+    assert f"la médiane d'au moins {PAIRS} de ces écarts" in text
+    assert f"s'étale sur plus de {round(100 * MIDDLE_HALF)} points" in text
+    assert "C'est ce coup-là seulement : le suivant pouvait tuer" in text
+    assert (
+        "Le chiffre ne compte ni les coups esquivés, parés ou déviés, ni la vie qu'un défensif "
+        "ajoute : la page ne dit donc pas « trop peu » d'un défensif qui fait aussi cela."
+    ) in text
+
+
+def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:
+    html = night_html(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40), death_facts(3, 1, 50)],
+        tools=[
+            tool(1, 1, "Blur", "ready"), tool(1, 1, "Vanish", "unseen"),
+            tool(2, 1, "Blur", "cooldown"), tool(2, 1, "Vanish", "unseen"),
+            tool(3, 1, "Blur", "cooldown"), tool(3, 1, "Vanish", "cooldown"),
+        ],
+    ).model_copy(update={
+        "base_defensives": Defensives(entries=(("Mage/Frost", tuple(
+            DefensiveAbility(ability_id=len("Vanish"), name="Vanish", cooldown_seconds=seconds)
+            for seconds in (90, 45)
+        )),)),
+    }))
+    players, *_ = defensives(html)
+
+    assert flat(tip_text(html, "tip-own-1-2")) == (
+        "Vanish · déduit, sur cette soirée Recharge de base : 45 s ou 1 min 30, sans les talents "
+        "Pas touché du pull à 2 morts, dont 1 où un autre était prêt : "
+        "pull 1 à 0:30, Venom Bolt pull 2 à 0:40, Venom Bolt"
+    )
+    assert '<span class="ch o"><b>1×</b>' in players
+
+
+def test_the_dashes_that_mark_an_untouched_defensive_are_those_of_its_frame() -> None:
+    """Every name with a tooltip is underlined with dots, so « en pointillés » alone would
+    point at all of them."""
+    html = page_html()
+
+    assert "Cadre en pointillés : pas touché du pull." in flat(tip_text(html, "tip-h-which"))
+    assert "Cadre en pointillés : les défensifs pas touchés du pull." in flat(html)
+    assert "En pointillés" not in flat(html)
+
+
+def test_the_method_says_what_a_ready_defensive_does_not_say() -> None:
+    said, unsaid = flat(page_html()), flat(empty_html())
+
+    for text in (said, unsaid):
+        assert (
+            "L'infobulle d'un défensif liste les morts où il était prêt, ou pas touché du pull, "
+            "avec ce qui a tué : prêt ne veut pas dire qu'il aurait sauvé. Sa recharge est celle "
+            "de la liste du projet le jour où la page est écrite."
+        ) in text
+    assert "Les phrases sur les défensifs sont écrites à la main, et relues le 24/12/2026." in said
+    assert "Les phrases sur les défensifs" not in unsaid
 
 
 def test_the_consumables_have_one_row_per_player_over_the_deaths_the_log_speaks_of() -> None:

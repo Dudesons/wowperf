@@ -378,6 +378,25 @@ def test_the_script_only_shows_hides_and_places() -> None:
     assert "style.left" in script and "style.top" in script
 
 
+def test_a_tooltip_too_big_for_its_side_of_the_pointer_slides_back_into_the_window() -> None:
+    """A percentage in translate() is the tooltip's own size, so the browser holds its four
+    edges inside the window and the script measures nothing."""
+    script = (PAGES_DIR / "tips.js").read_text(encoding="utf-8")
+
+    assert '"max(-100%," + -at + "px)"' in script
+    assert '"min(0px,100" + side + " - " + at + "px - 100%)"' in script
+    assert 'slide(x, leftward, "vw") + "," + slide(y, upward, "vh")' in script
+
+
+def test_a_tooltip_keeps_its_width_beside_the_window_s_edge() -> None:
+    """A fixed box left to itself shrinks to the room on its right: at the right edge, a column
+    one word wide and taller than the window."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    [tip] = re.findall(r"^\.tipc\{(.*?)\}", theme, flags=re.M)
+
+    assert {"width:max-content", "max-width:300px"} <= set(tip.split(";"))
+
+
 def test_a_page_built_from_the_kit_keeps_every_rule() -> None:
     page = environment().from_string(
         '<!DOCTYPE html><html lang="fr"><head><style>{% include "theme.css" %}</style></head>'

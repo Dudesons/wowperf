@@ -6,10 +6,12 @@ from datetime import UTC, datetime
 
 import pytest
 
+from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.death_classes import ClassCount, DeathClass, DeathSpeed
+from wowperf.lab.defensive_tips import DeathPlace
 from wowperf.lab.falls import LabKind, LossReason
 from wowperf.lab.figures import Spread
-from wowperf.lab.glossary import Glossary
+from wowperf.lab.glossary import Covers, Glossary
 from wowperf.lab.night_model import (
     DeathFacts,
     NightRows,
@@ -18,6 +20,7 @@ from wowperf.lab.night_model import (
     ToolFacts,
     build_night_page,
 )
+from wowperf.lab.reductions import FatalBlow, Removed
 from wowperf.lab.wipe_calls import Suicide
 
 NIGHT_MS = int(datetime(2026, 12, 17, 19, 30, tzinfo=UTC).timestamp() * 1000)
@@ -62,7 +65,7 @@ def death_facts(
     took_ms, hits = speed or (None, None)
     return DeathFacts(
         fight_id=fight_id, order=order, at_ms=at_s * 1000, is_loss=is_loss, kind=kind,
-        player=player, server="Hyjal", ability=ability,
+        player=player, server="Hyjal", class_name="Mage", spec="Frost", ability=ability,
         ability_id=None if ability is None else ability_id,
         max_hit_points=life, killing_hit=None if life is None else 400_000,
         window_damage=None if life is None else 800_000, took_ms=took_ms, hits=hits,
@@ -80,9 +83,10 @@ def tool(
 
 
 def pooled(player: str, ability: str, *, deaths: int = 1, **states: int) -> PooledFacts:
-    counts = {"ready": 0, "held": 0, "faded": 0, "pressed": 0, "cooldown": 0,
-              "unjudged": 0, "unseen": 0, **states}
-    return PooledFacts(player=player, ability=ability, deaths=deaths, **counts)
+    """A player's defensive over their deaths, with the id `tool` gives one of its name."""
+    counts = {"ability_id": len(ability), "ready": 0, "held": 0, "faded": 0, "pressed": 0,
+              "cooldown": 0, "unjudged": 0, "unseen": 0, **states}
+    return PooledFacts(player=player, server="Hyjal", ability=ability, deaths=deaths, **counts)
 
 
 def night_rows(
@@ -94,9 +98,16 @@ def night_rows(
     suicide: Suicide | None = None,
     lead_ms: int | None = None,
 ) -> NightRows:
+    """A night. A death's pull that `pulls` does not give is one like any other: every death
+    the lab reads is in a pull it reads too."""
+    unsaid = {death.fight_id for death in deaths} - {pull.fight_id for pull in pulls}
     return NightRows(
         report_code="abc123", boss="Ula'tek", difficulty=5, report_start_ms=report_start_ms,
-        pulls=tuple(pulls), deaths=tuple(deaths), tools=tuple(tools),
+        pulls=(
+            *pulls,
+            *(pull_facts(each, start_s=1_000 * each, length_s=300) for each in sorted(unsaid)),
+        ),
+        deaths=tuple(deaths), tools=tuple(tools),
         pooled=tuple(pooled_rows), left_out=(), suicide=suicide, lead_ms=lead_ms,
     )
 
@@ -266,6 +277,71 @@ def test_each_counted_death_is_read_with_the_tools_of_its_own_player() -> None:
         ("Emberkin", 1, 1)
     ]
     assert (page.consumables.deaths, page.consumables.unsaid) == (3, 2)
+
+
+def test_a_defensive_s_tooltip_places_its_deaths_by_the_page_s_own_pull_numbers() -> None:
+    """The report's second fight is the boss's first pull. A consumable has no tooltip."""
+    page = build_night_page(night_rows(
+        pulls=[
+            pull_facts(5, start_s=2_000, length_s=100), pull_facts(2, start_s=1_000, length_s=100)
+        ],
+        deaths=[
+            death_facts(2, 1, 63), death_facts(5, 1, 75, LabKind.FALL, ability=None),
+            death_facts(5, 2, 80, player="Stonewake"),
+        ],
+        tools=[
+            tool(2, 1, "Ice Block", "ready"), tool(5, 1, "Ice Block", "cooldown"),
+            tool(2, 1, "Mirror Image", "faded"), tool(5, 1, "Mirror Image", "unseen"),
+            tool(5, 1, "healthstone", "ready", group="consumable"),
+        ],
+    ).model_copy(update={
+        "base_defensives": Defensives(entries=(("Mage/Frost", (
+            DefensiveAbility(ability_id=9, name="Ice Block", cooldown_seconds=240),
+        )),)),
+        "defensive_sentences": Glossary(reviewed="24/12/2026", spells={9: "Une prison de glace."}),
+    }))
+
+    block, image = (
+        page.defensive_tips[("Emberkin", "Hyjal", len(name), name)]
+        for name in ("Ice Block", "Mirror Image")
+    )
+    assert len(page.defensive_tips) == 2
+    assert (block.sentence, block.cooldowns) == ("Une prison de glace.", ("4 min",))
+    assert block.ready == (
+        DeathPlace(
+            attempt=1, clock="1:03", ability="Venom Bolt", death_class=DeathClass.UNDER_ONE
+        ),
+    )
+    assert image.untouched == (
+        DeathPlace(attempt=2, clock="1:15", ability=None, death_class=DeathClass.FALL),
+    )
+    assert (image.sentence, image.cooldowns) == (None, ())
+    assert page.defensives_reviewed == "24/12/2026"
+
+
+def test_a_defensive_is_set_against_the_blow_of_its_own_death() -> None:
+    """Two deaths of one pull, and the first of another: a blow is that of its pull and order."""
+    name = "Ice Block"
+    page = build_night_page(night_rows(
+        deaths=[death_facts(1, 1, 30), death_facts(1, 2, 60), death_facts(2, 1, 40)],
+        tools=[tool(1, 1, name, "ready"), tool(1, 2, name, "ready"), tool(2, 1, name, "ready")],
+    ).model_copy(update={
+        "defensive_sentences": Glossary(reductions={len(name): Covers.ALL}),
+        "removed": (Removed(
+            player="Emberkin", server="Hyjal", spec="Frost", defensive=name, area=False,
+            share=0.3,
+        ),) * 3,
+        "blows": (
+            FatalBlow(fight_id=1, order=2, size=1_000, overkill=100, area=False),
+            FatalBlow(fight_id=2, order=1, size=1_000, overkill=900, area=False),
+        ),
+    }))
+    [tip] = page.defensive_tips.values()
+
+    assert tip.reductions == ("30 %",)
+    assert [(spot.attempt, spot.clock, spot.enough) for spot in tip.ready] == [
+        (1, "0:30", None), (1, "1:00", True), (2, "0:40", False)
+    ]
 
 
 def test_the_axis_ticks_every_minute_up_to_the_longest_pull() -> None:

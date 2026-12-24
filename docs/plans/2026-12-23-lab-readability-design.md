@@ -3,7 +3,10 @@
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
 approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
 Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
-§6.3 that day too, and kept them all.
+§6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
+§10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
+On 2026-12-24 they asked for the damage reduction in percent, in that same pull request: §6.5.
+The same day they reviewed the 34 sentences of §6.4, and kept them all.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -210,6 +213,12 @@ The columns are « Morts jugées », « Prêt, pas bu », « Bu juste avant », 
 What has a tooltip is underlined with dots, and answers the pointer and the keyboard, as today's do.
 The script does not change: it already opens the innermost element that carries one.
 
+> **Amended 2026-12-23, with §6.4.** Two faults of every tooltip showed on those of §6.4, which have a
+> line per death. One taller than its side of the pointer was cut, and one near the right edge shrank to
+> a column a word wide, up to 1,344 pixels high. A tooltip now keeps its width, and the script lets it
+> slide back into the window. It still measures nothing: the browser works it out from the tooltip's own
+> size.
+
 | On | It says |
 | --- | --- |
 | A spell | its icon and name; its sentence; who casts it; what one direct hit takes of a life, the median and the ninth decile; whether it also hurts over time; the deaths it caused, by class |
@@ -262,6 +271,92 @@ The page's method says when they were last reviewed, since a patch can change a 
 Coiled Altar, and each add type, 12 and 3. Melee is the same on every boss, so its sentence is the
 page's own.
 
+### 6.4 The players' own defensives
+
+> **Added 2026-12-23, after the build.** §10 had left them out, for a reader who knows their own
+> buttons. The raid leader reads those of twenty players.
+
+On the night page alone, each defensive's name in « Lesquels » and in the detail per defensive has a
+tooltip, one per player and defensive:
+
+> **Feint** · déduit, sur cette soirée
+> Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts.
+> Recharge de base : 15 s, sans les talents
+> Prêt à 5 morts :
+> pull 3 à 1:48, Mephitic Thrash
+> …
+
+- **The deaths** are those the row counts, each with its pull, its clock and what killed. This is what
+  the raid leader opens it for: a defensive against magic does not answer a melee blow. The deaths where
+  the defensive was « pas touché du pull » follow, and the line says at how many of them another was
+  ready, since the row counts those under « Prêt ».
+- **« Prêt » does not mean that it would have saved them.** The method says so, and a sentence says
+  where a button of the project's list reduces no damage at all.
+- **The cooldown** is that of `data/defensives.toml`, for the specialisation played at each death,
+  before talents, and says so where it has several charges. It is read when the page is written,
+  which the method says; the states come from the load.
+- **The sentence** is in a file of the lab's own, `data/lab/defensives.toml`: `verified` and
+  `[spells]`, under the rules of §6.3. It is not in a boss's file, since a defensive is the same on
+  every boss. One without a sentence keeps the other lines. The first set is the 34 that our four
+  nights name.
+- **Consumables** have none: a potion's name says what it does.
+
+The night page now states a player's name nowhere new: a tooltip names the defensive only.
+
+### 6.5 What a defensive takes off, measured on our own hits
+
+> **Added 2026-12-24.** The raid leader asked for the damage reduction in percent, in the sentences or
+> fetched from Wowhead. They chose this instead, in the same pull request as §6.4.
+
+**Why our log and not a site.** Wowhead's `robots.txt` refuses AI agents, and no data API of theirs was
+found. Its figure is also the base one: our druids' Barkskin takes off 30 %, and its tooltip says 20 %. The
+log holds each hit before and after reduction, so it gives the figure with the player's own talents.
+
+**The measure.** `kept` is what is left of a hit once reduced: what reached the player, what a shield
+absorbed and the overkill, over the unmitigated amount.
+
+- **The hits** are those a monster dealt to our side, on every pull of ours logged within 28 days of the
+  night, at any boss. A patch can change a reduction, and the log names no patch on a wipe.
+- **A pair** is one ability on one night, area hits apart from the others: the median `kept` with the
+  defensive up, on 5 hits or more, against the median with none up, on 20 or more. Hits with a second
+  defensive or a teammate's external up are left out, by the project's two lists, and so are those
+  under an effect of the file's own list `[others]`, which reduces damage and is on neither.
+- **An aura is matched by name**, since its id is not always the spell's: Blur, Divine Protection and
+  Fortifying Brew each put up an aura of another id.
+- **The figure** is the median over a player's pairs in one specialisation, from 3 pairs. None is given
+  where the middle half of the pairs spans more than 10 points.
+
+**Only a defensive that the file says reduces damage has one.** A button pressed beside another looks as if
+it reduced: Lichborne reads 13 % on our Blood death knights, whose Dancing Rune Weapon is up with it, and
+0 % on Unholy. So `data/lab/defensives.toml` gains a table `[reductions]`, each id with what it covers:
+
+| Value | Meaning | Figures |
+| --- | --- | --- |
+| `all` | every hit | one |
+| `part` | every hit, from a defensive that also parries, dodges or gives health | one, and never « trop peu » |
+| `area` | area hits, and the others only with a talent | one for each |
+| `magic` | magic alone | one, « tous coups confondus », and no verdict on a blow: the lab keeps no hit's school |
+
+Aspect of the Turtle is not in the table: of 797 hits other than plain blows, 767 missed under it, and
+the figure cannot see a hit that never landed. Its sentence says what it does.
+
+**Against the fatal blow.** For each death the tooltip lists, the page sets what the defensive would have
+taken off the blow against its overkill: « aurait suffi » where it is more, « trop peu » otherwise. It says
+nothing without a figure, where the log gives the blow no overkill, or at a death the lab does not judge.
+Nor does it say « trop peu » of a `part` defensive: Fortifying Brew also raises health by a fifth, which
+may have covered what its figure does not. The last line says that it is about that one blow. The next may
+have killed, and a defensive pressed earlier would also have reduced the hits before it: the method says
+both.
+
+> **Feint** · déduit, sur cette soirée
+> Réduit les dégâts de zone pendant quelques secondes. Un talent l'étend aux autres dégâts.
+> Réduction, d'après ses coups reçus ces semaines-là : 43 % des dégâts de zone, 20 % des autres, talents compris
+> Recharge de base : 15 s, sans les talents
+> Prêt à 5 morts :
+> pull 3 à 1:48, Mephitic Thrash : aurait suffi
+> …
+> « Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant.
+
 ## 7. Where the code goes
 
 | Piece | Holds |
@@ -269,7 +364,9 @@ page's own.
 | `lab/views.py` | a view `death_speed`: for each death, the time and the hits of §4.1 |
 | `lab/death_classes.py` | the classes, from a stored kind and a time. Pure. |
 | `lab/death_tools.py` | the column of §5.1 and §5.4 a death falls in. Pure. |
-| `lab/glossary.py` | reads and refuses `[glossary]` |
+| `lab/glossary.py` | reads and refuses `[glossary]`, and the defensives' sentences (§6.4) |
+| `lab/defensive_tips.py` | what §6.4 says of each player's defensive, for a night's deaths. Pure. |
+| `lab/reductions.py` | §6.5: reads the pairs and the fatal blows, and judges both |
 | `lab/spell_facts.py` | what §6.1 says of a spell and of a mob, for a set of pulls |
 | `lab/pages/kit.html.j2`, `theme.css` | a column's header, a spell, a mob, a class: one macro each, used by both pages and by the mechanics' |
 
@@ -303,6 +400,7 @@ Test first, at the three levels.
 
 - **That a longer death was survivable.** The time says how fast it went, not whether help was there.
 - **That a spell can be dodged**, unless its sentence says so.
+- **That a defensive would have saved the player.** §6.5 speaks of one blow, not of the next.
 - **What is outside the log.** The sentences come from public guides: they can be wrong, or outdated by
   a patch. That is why the owner reviews them.
 
@@ -311,7 +409,7 @@ Test first, at the three levels.
 - The core's own reports, which have their own style and are in English.
 - `death.own_ready` (§5.3).
 - Wide tables of the boss page as cards on a phone.
-- A tooltip on a player's own defensive: they know their buttons.
+- ~~A tooltip on a player's own defensive: they know their buttons.~~ Asked for on 2026-12-23: §6.4.
 - New sections. The contacts come next, in their own pull request.
 
 ## 11. Outcome, 2026-12-23
@@ -404,6 +502,95 @@ monster and a caster on the boss page.
 - **Six sentences** were reworded, five of them from what our own logs show: a Rawling comes out of an
   egg once delivered, two carriers who touch nearly always lose both, and a big egg taken to the cauldron
   gives a weakened Doomscale.
+
+### The defensives' tooltips (§6.4)
+
+Built the same day, and read on the same four nights, with no point spent. The four measures files were
+then byte for byte what they had been.
+
+On 24 December `data/defensives.toml` changed: Devourer's Blur entered it, and **Mirror Image and Greater
+Invisibility left it**, which reduce no damage since patch 12.0.0. The four nights were loaded again with
+that list, in a trial database, and every count below and in the next section was read there. The share of
+deaths with a defensive ready moves on two nights, from 34.3 to 37.1 % on 7 December and from 31.7 to
+30.8 % on the 21st. The kills of other guilds were not loaded again, so what they had ready is still the
+earlier list's.
+
+| Night | Tooltips | With a death where it was ready | With one where it was not touched | With neither |
+| --- | --- | --- | --- | --- |
+| Coiled Altar, 7 December | 34 | 18 | 17 | 8 |
+| 16 December | 37 | 14 | 21 | 9 |
+| 17 December | 37 | 22 | 28 | 3 |
+| 21 December | 38 | 19 | 29 | 4 |
+
+All 146 have a sentence and a base cooldown. Each count agrees with its row, on the 166 names of
+« Lesquels » and the 146 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
+inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. Two players played two
+specialisations in one night, but no defensive has another base cooldown in their second one: « 45 s ou
+1 min 30 » is held by the tests alone.
+
+Two reviews read them before the owner. The sentences' found eight to correct, among them Lichborne,
+whose talent no longer reduces damage, and Vanish, to which talents add a shield or a heal. The code's
+found the cut tooltip above, and tests that several mutations passed.
+
+### What a defensive takes off (§6.5)
+
+Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another. A page
+takes under a second.
+
+Of the 146 tooltips, 66 give a figure and 80 are of a defensive that is not measured, since it reduces
+nothing. None says « pas assez de coups comparables » : four nights are enough. A single pull is not, and
+its tooltips do say it (the end-to-end test's pull, 4 of 11).
+
+| Night | Deaths with a defensive ready | One would have covered the blow | None would have | Not said |
+| --- | --- | --- | --- | --- |
+| Coiled Altar, 7 December | 26 | 5 | 3 | 18 |
+| 16 December | 22 | 3 | 3 | 16 |
+| 17 December | 26 | 7 | 4 | 15 |
+| 21 December | 37 | 9 | 9 | 19 |
+
+« Not said » is most of them: a defensive that reduces nothing, one against magic alone, no figure, or a
+blow with no overkill in the log. With the defensives not touched of the pull, 75 deaths had one that
+would have covered the blow, 56 had only ones that would not, and 149 are not said.
+
+The figures agree between players: Barkskin 30 %, Obsidian Scales 30 %, Astral Shift 40 %, Survival of the
+Fittest 40 and 41 %, Die by the Sword 29 and 30 %. Blur reads 25 % on Devourer and 35 % on Havoc, and a
+player of both on one night has the two. Unending Resolve reads 24 % on one warlock and 38 or
+39 % on the others. No defensive read 0 %, and none against area damage lacked one of its two figures: the
+tests alone hold those.
+
+A review computed all of it again from §6.5's words, before reading the code: every pair and all 152
+verdicts were the same. That was before the list changed. It then tested the method on the data:
+
+- **What it found wrong is corrected above.** Fortifying Brew was said to fall short though it adds
+  health, and Die by the Sword though it parries. Defensive Stance made one warrior's Die by the Sword
+  read 39 %. A demon hunter's second specialisation gave a figure to a defensive it is not listed with.
+- **The thresholds hardly matter.** No figure moves by more than 2.8 points with 3 to 20 covered hits, 10 to
+  100 bare ones, or 2 to 8 pairs. One boss or one night alone moves one by 3.9 at most.
+- **Few verdicts are close.** There are now 133, and 3 points more or less in the figure change 11.
+- **« Aurait suffi » often buys little time.** The health left would have been 7 % of a life at the median.
+  In 54 of the 77 cases that is less than a living player of that moment took in the next 2 s, reduced
+  alike and healing aside. This was computed by a script outside the lab, so no page states it; the
+  pages say « pas contre le suivant ».
+- **Not explained:** Icebound Fortitude reads 31, 36 and 42 % on three Blood death knights.
+- **A defensive against magic** is measured on every hit, whatever its school, since the lab keeps none: 7 of
+  its 71 pairs read under 5 %, so its figure is a little low. The tooltip says « tous coups confondus ».
+
+A second review read the code and changed it in 109 ways: 37 passed the tests. None of the queries was
+wrong on our nights, but a hit's number starts again in each pull, and no test held two pulls. The tests
+that were missing are there: of the 32 changes made again, the ones that mattered and a few more, all are
+caught. One night loaded from two loggers would count its pairs twice; none is.
+
+The first wording, « n'aurait pas suffi contre ce coup » on each death, took two lines a death and made
+the longest tooltip 507 pixels high. One line a death makes it 380, inside both windows of §6.4.
+
+### The delivery of both
+
+On 24 December the lab's own database was loaded again whole, the kills of other guilds with it, and the
+pages of the four nights and the two bosses written from it. The two shares of ready defensives named
+above are the only figures of the measures files that moved. The three tests of
+`tests/e2e/test_lab_e2e.py`, which now look for the defensives' tooltips and for what a reduction is read
+from, and the one of `tests/e2e/test_lab_references_e2e.py` pass against the real API. What they cost was
+not read.
 
 ### Left open
 
