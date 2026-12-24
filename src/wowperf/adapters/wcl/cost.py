@@ -37,10 +37,10 @@ class CostLedger:
     concurrent fetches would interleave the readings and misattribute every cost
     after the first.
 
-    A request that timed out carries no reading, and whether it is charged is not
-    known. If it is, its points fall on the query answered before it, or on its own
-    retry when they are billed only after the retry's reading: no reading lies
-    between them to tell them apart. Once a first reading is in, the total counts
+    A request that timed out or met a server error carries no reading, and whether it
+    is charged is not known. If it is, its points fall on the query answered before it,
+    or on its own retry when they are billed only after the retry's reading: no reading
+    lies between them to tell them apart. Once a first reading is in, the total counts
     them either way.
     """
 

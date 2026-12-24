@@ -52,14 +52,29 @@ MAX_WAITS = 2
 """Waits per request before a 429 is raised: a back-off, then the reset at most."""
 
 TIMEOUT_RETRIES = 2
-"""How many times a request that timed out is asked again, unless the client is told otherwise.
+"""How many times a request that timed out, or met a passing server error, is asked again,
+unless the client is told otherwise.
 
-Whether Warcraft Logs charges a request that timed out is not known, so each retry
-may pay for the request once more, and the number stays small.
+Whether Warcraft Logs charges such a request is not known, so each retry may pay for
+the request once more, and the number stays small.
 """
 
 TIMEOUT_PAUSE_SECONDS = 30.0
-"""The pause before the first retry of a request that timed out; each one after it doubles."""
+"""The pause before the first of those retries; each one after it doubles."""
+
+PASSING_SERVER_ERRORS = frozenset({502, 503, 504, 520, 521, 522, 523, 524})
+"""The statuses that say the server could not be reached or did not answer properly.
+
+502, 503 and 504 are HTTP's own: a bad gateway, a service unavailable, a gateway that
+timed out. 520 to 524 are Cloudflare's, which stands in front of Warcraft Logs, for an
+origin whose answer it could not read, that refused it, or that it could not reach or
+wait for. None of them is an answer to the query, so the same query may well be answered
+a moment later: a 520 seen on 2026-12-24 was.
+
+The other 5xx are left out. A 500 is the server's own answer to this query, which asking
+again may only repeat, and 525, 526 and 530 are a certificate or a host name to be put
+right, which a pause of a minute does not do.
+"""
 
 
 def _retry_after(response: httpx.Response) -> float | None:
@@ -108,8 +123,9 @@ class WclClient:
         clock, and saying nothing: the adapter never prints, so the command that
         builds it passes `on_wait` to tell its reader why it paused.
 
-        `timeout_retries` is how many times a request that timed out is asked again,
-        none at 0, and `timeout_pause` the seconds before the first of them."""
+        `timeout_retries` is how many times a request that timed out, or met a passing
+        server error, is asked again, none at 0, and `timeout_pause` the seconds before
+        the first of them."""
         self._tokens = tokens
         self._http = http
         self._endpoint = endpoint
@@ -184,15 +200,27 @@ class WclClient:
             self._on_wait(line)
         self._sleep(seconds)
 
-    def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Send one query and return its data, waiting out a 429 and asking again on a timeout.
+    def _pause_before_retry(self, query: str, what: str, retried: int) -> None:
+        """Pause before asking `query` again after `what`, `retried` retries already spent."""
+        seconds = self._timeout_pause * 2**retried
+        self._pause(
+            seconds,
+            f"Warcraft Logs {what} on {_operation_name(query)}; waiting "
+            f"{_spoken(seconds)} before asking again "
+            f"(retry {retried + 1} of {self._timeout_retries}).",
+        )
 
-        The two are counted apart. After the last retry the timeout itself is raised,
-        so a caller catching `httpx.HTTPError` still sees it.
+    def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Send one query and return its data, waiting out a 429 and asking again on a
+        timeout or a passing server error.
+
+        A timeout and a server error share their retries, and a 429 is counted apart.
+        After the last retry the timeout or the status itself is raised, so a caller
+        catching `httpx.HTTPError` still sees it.
         """
         instrumented = with_rate_limit(query)
         waited = 0
-        timed_out = 0
+        retried = 0
         while True:
             # Outside the `try`: a token request that times out is not this query,
             # and the message below would name one that was never sent.
@@ -204,18 +232,17 @@ class WclClient:
                     headers={"Authorization": f"Bearer {token}"},
                 )
             except httpx.TimeoutException:
-                if timed_out >= self._timeout_retries:
+                if retried >= self._timeout_retries:
                     raise
-                seconds = self._timeout_pause * 2**timed_out
-                timed_out += 1
-                self._pause(
-                    seconds,
-                    f"Warcraft Logs timed out on {_operation_name(query)}; waiting "
-                    f"{_spoken(seconds)} before asking again "
-                    f"(retry {timed_out} of {self._timeout_retries}).",
-                )
+                self._pause_before_retry(query, "timed out", retried)
+                retried += 1
                 continue
-            if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+            status = response.status_code
+            if status in PASSING_SERVER_ERRORS and retried < self._timeout_retries:
+                self._pause_before_retry(query, f"answered with a {status} error", retried)
+                retried += 1
+                continue
+            if status != httpx.codes.TOO_MANY_REQUESTS:
                 break
             if waited >= MAX_WAITS:
                 raise RateLimitExceeded(

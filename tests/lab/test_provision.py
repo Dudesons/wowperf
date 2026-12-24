@@ -272,6 +272,19 @@ def test_a_refused_pull_waits_for_the_reset_and_is_fetched_again(tmp_path: Path)
     assert {request: times for request, times in sent.items() if times > 1} == {refused: 4}
 
 
+def test_a_passing_server_error_does_not_stop_the_night(tmp_path: Path) -> None:
+    """The client asks again by itself: the pull it struck is whole, and so is the one after."""
+    api = LabApi(outages={("Casts", 22): 1, ("AuraTable", 22): 2})
+    store = RawStore(tmp_path / "raw")
+    client_waits: list[float] = []
+
+    outcome = provision_report(api.client(client_waits), store, CODE, sleep=nothing)
+
+    assert outcome.pulls == (22, 30)
+    assert client_waits == [30.0, 30.0, 60.0]
+    assert load(tmp_path, store).loaded == (22, 30)
+
+
 def test_a_refusal_that_outlasts_the_client_s_own_waits_waits_a_whole_cycle(
     tmp_path: Path,
 ) -> None:
