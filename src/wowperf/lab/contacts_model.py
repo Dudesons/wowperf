@@ -11,6 +11,7 @@ from wowperf.lab.contacts import (
     BAR_PULLS,
     CONTACT_GAP_MS,
     DRAWN_YARDS,
+    EDGE_MS,
     FOLLOWED_MS,
     JUDGED_YARDS,
     MORE_PERCENT,
@@ -47,6 +48,7 @@ class ContactRules(Frozen):
     gap_seconds: str
     followed_seconds: int
     more_percent: int
+    edge_seconds: int
     most_hit: int
     bar_seconds: int
     bar_pulls: int
@@ -62,6 +64,7 @@ CONTACT_RULES = ContactRules(
     gap_seconds=seconds_text(CONTACT_GAP_MS),
     followed_seconds=FOLLOWED_MS // 1000,
     more_percent=MORE_PERCENT,
+    edge_seconds=EDGE_MS // 1000,
     most_hit=MOST_HIT,
     bar_seconds=BAR_MS // 1000,
     bar_pulls=BAR_PULLS,

@@ -7,6 +7,7 @@ import pytest
 
 from wowperf.lab.contacts import (
     CONTACT_GAP_MS,
+    EDGE_MS,
     AbilityContacts,
     AbilityDeath,
     AbilityRows,
@@ -201,6 +202,52 @@ def as_often(night: str, count: int, each: int) -> tuple[dict[PullKey, int], lis
         pulls(night, *[10 * MINUTE] * count),
         [hit(n, 1_000 * k, night=night) for n in range(1, count + 1) for k in range(each)],
     )
+
+
+def one_a_hit(night: str, *moments: Sequence[int]) -> list[Hit]:
+    """One contact at each of the `moments` given for pulls 1, 2 and on."""
+    return [hit(n, at, night=night) for n, given in enumerate(moments, start=1) for at in given]
+
+
+@pytest.mark.parametrize(
+    ("after", "is_marked"), [(EDGE_MS - 1, False), (EDGE_MS, True)],
+    ids=["on that hit", "later"],
+)
+def test_a_pull_lost_on_a_hit_is_not_hit_more_often_for_it(after: int, is_marked: bool) -> None:
+    """Ours take the hit at 30 s and are lost on it, or a while after. Five of the
+    kills take it a second before ours do, and the others a second after ours are gone."""
+    lost = 30_000 + after
+    lived = {**pulls(NOW, *[lost] * 10), **pulls(KILLS, *[10 * MINUTE] * 10)}
+    contacts = [
+        *one_a_hit(NOW, *[[30_000]] * 10),
+        *one_a_hit(KILLS, *[[29_000], [lost + 1_000]] * 5),
+    ]
+
+    found = read(lived, contacts)
+
+    assert found.kills is not None and found.kills.contacts and found.ours.contacts
+    assert found.ours.contacts == pytest.approx(2 * found.kills.contacts)
+    assert found.is_marked is is_marked
+
+
+@pytest.mark.parametrize(
+    ("kill_ms", "is_marked"), [(60_000, False), (120_000, True)],
+    ids=["once the kills have left", "while the kills are there"],
+)
+def test_what_hits_us_once_the_kills_left_the_phase_marks_nothing(
+    kill_ms: int, is_marked: bool
+) -> None:
+    """We stay two minutes in the phase, hit at 20 s as the kills are, then at 80 and 90 s."""
+    lived = {**pulls(NOW, *[120_000] * 10), **pulls(KILLS, *[kill_ms] * 10)}
+    contacts = [
+        *one_a_hit(NOW, *[[20_000, 80_000, 90_000]] * 10), *one_a_hit(KILLS, *[[20_000]] * 10)
+    ]
+
+    found = read(lived, contacts)
+
+    assert found.kills is not None and found.kills.contacts and found.ours.contacts
+    assert found.ours.contacts >= 1.25 * found.kills.contacts
+    assert found.is_marked is is_marked
 
 
 @pytest.mark.parametrize(

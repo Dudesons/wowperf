@@ -11,6 +11,7 @@ from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visi
 from wowperf.lab.contacts import (
     APART_PERCENT,
     BAR_PULLS,
+    EDGE_MS,
     FOLLOWED_MS,
     JUDGED_YARDS,
     MORE_PERCENT,
@@ -274,6 +275,7 @@ def test_the_method_states_the_rules_the_section_is_built_by() -> None:
     assert f"dans les {FOLLOWED_MS // 1000} s, un coup direct" in method
     assert f"que dans {CHANCE_PERCENT} % des tirages au plus" in method
     assert f"au moins {MORE_PERCENT} % plus souvent qu'eux" in method
+    assert f"sans les {EDGE_MS // 1000} dernières secondes de chacun de nos passages" in method
     assert f"par cases de {JUDGED_YARDS} yards" in method
     assert f"dépasse d'au moins {APART_PERCENT} points ce que le hasard donne" in method
     assert f"redistribuer {DEALS} fois" in method

@@ -14,6 +14,7 @@ from wowperf.lab.measures import (
     DEALS,
     SEED,
     Better,
+    Judgement,
     Measure,
     MeasuredAbility,
     Part,
@@ -36,6 +37,11 @@ FOLLOWED_MS = 10_000
 MORE_PERCENT = 25
 """We take more than the kills, and the players hit most take more than an equal share, from this
 much more on: with many pulls, chance alone would let small gaps through."""
+
+EDGE_MS = 5_000
+"""A mark must hold without the end of each of our stays in the phase. A pull is lost on the hits
+that end it, so they always fall inside it, when a kill takes the same ones a moment too late to
+count as often as not."""
 
 MOST_HIT = 6
 """How many players the page names as hit most."""
@@ -203,6 +209,52 @@ def contacts_of(hits: Iterable[Hit], on_ticks: bool) -> list[Hit]:
 
 def _is_more(ours: float, other: float) -> bool:
     return 100 * ours >= (100 + MORE_PERCENT) * other
+
+
+def _where_we_take_more(
+    parts: Mapping[PullKey, Part], near: Sequence[PullKey], ours: Sequence[PullKey]
+) -> Judgement | None:
+    """The judgement on contacts where ours are more frequent than the kills', beyond chance and
+    by enough. None where they are not."""
+    judgement = judge(
+        Measure(
+            key="contacts", label="", unit=Unit.PER_TEN_MINUTES, better=Better.LOWER,
+            badge=Badge.DERIVED, parts=parts,
+        ),
+        near, ours,
+    )
+    if judgement is None or judgement.verdict is not Verdict.WORSE:
+        return None
+    we, they = (
+        pooled(Unit.PER_TEN_MINUTES, [parts[pull] for pull in side if pull in parts])
+        for side in (ours, near)
+    )
+    return judgement if _is_more(we or 0, they or 0) else None
+
+
+def _at_shared_moments(
+    rows: AbilityRows, kills: Collection[PullKey]
+) -> dict[PullKey, Part]:
+    """Each pull's contacts over its time in the phase, the last `EDGE_MS` of each of ours left
+    out, and each moment counted on both sides for the share of the other still there.
+
+    The table cuts the kills to our pulls alone. That leaves two gaps nobody made by being hit
+    too often: the hits our pulls end on, and what hits us once the kills have left the phase."""
+    stays = {
+        pull: ms if pull in kills else ms - EDGE_MS
+        for pull, ms in rows.lived.items() if pull in kills or ms > EDGE_MS
+    }
+    our_cut = cut_at(ms for pull, ms in stays.items() if pull not in kills)
+    their_cut = cut_at(ms for pull, ms in stays.items() if pull in kills)
+    taken: dict[PullKey, float] = defaultdict(float)
+    for hit in rows.contacts:
+        if hit.in_phase_ms <= stays.get(hit.pull, -1):
+            other = our_cut if hit.pull in kills else their_cut
+            taken[hit.pull] += other.share(hit.in_phase_ms)
+    return {
+        pull: Part(taken[pull], (our_cut if pull in kills else their_cut).lived(ms))
+        for pull, ms in stays.items()
+    }
 
 
 def _bar_rates(contacts: Iterable[Hit], lived: Sequence[int]) -> list[float]:
@@ -379,18 +431,9 @@ def read_ability(
         )
 
     we, they = rates(ours), rates(near)
-    judgement = judge(
-        Measure(
-            key=rows.ability.key, label="", unit=Unit.PER_TEN_MINUTES, better=Better.LOWER,
-            badge=Badge.DERIVED, parts=often,
-        ),
-        near, ours,
-    )
-    is_marked = (
-        judgement is not None
-        and judgement.verdict is Verdict.WORSE
-        and _is_more(we.contacts or 0, they.contacts or 0)
-    )
+    mark = _where_we_take_more(often, near, ours)
+    if mark is not None and not _where_we_take_more(_at_shared_moments(rows, kills), near, ours):
+        mark = None
     whole = [(hit, 1.0) for hit in own]
     our_cells, their_cells = _judged_pulls(whole), _judged_pulls(their)
     compared = bool(our_cells and their_cells)
@@ -400,7 +443,7 @@ def read_ability(
         pulls=len(ours),
         ours=we,
         kills=they if kills else None,
-        chance=judgement.chance if judgement is not None and is_marked else None,
+        chance=None if mark is None else mark.chance,
         bars=_bars(
             _bar_rates(own, [rows.lived[pull] for pull in ours]),
             _bar_rates((hit for hit, _ in their), [rows.lived[pull] for pull in near]),

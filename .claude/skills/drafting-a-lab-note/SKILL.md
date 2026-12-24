@@ -98,8 +98,9 @@ are one contact.
   hundred hits kill. `kills_contacts` and `kills_deaths` are the same for the kills near us, read at the
   moments our pulls were still there. `on_ticks` says that fewer than half its deaths follow a
   direct hit, so that its ticks count as its hits do.
-- `marked` says that we are hit at least a quarter more often than the kills, beyond what chance does;
-  its `chance` is the share of the draws that do as much.
+- `marked` says that we are hit at least a quarter more often than the kills, beyond what chance does,
+  and still are without the last seconds of our pulls and the time few kills lived; its `chance` is
+  the share of the draws that do as much. A wide gap with no mark may come from those moments alone.
 - `players_uneven`: a few players, six at most, take clearly more than the others. The page names
   them; the file does not.
 - `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
