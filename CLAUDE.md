@@ -379,7 +379,7 @@ boss.
 
 The log states the boss's life only where a pull ends. `boss_life.py` rebuilds it from our hits, and
 that statement is its check: a pull that ends more than a point away is left out, and a night most of whose
-pulls do, such as one that states its life afresh in each phase, has no curve and the page says why.
+pulls do, such as on a boss that states its life afresh in each phase, has no curve and the page says why.
 
 A **death card** (`cards.py`) shows the ten seconds before one counted death: the life the log states,
 what each ability took, what the player still had, and what the others could have given. It describes

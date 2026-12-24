@@ -16,6 +16,7 @@ from tests.lab.life_views import (
     EARLIER,
     OURS,
     life_rows,
+    lived,
     lone_life,
     night,
     rich_life,
@@ -177,7 +178,8 @@ def test_the_curve_draws_the_kills_the_pulls_and_both_medians() -> None:
         assert drawn.count(f'class="{line}"') == 1
     assert (
         "Les traits épais sont des médianes, tracées tant qu'au moins 3 pulls sont en cours ; "
-        "la soirée d'avant est en tirets."
+        "celle des kills s'arrête avec le plus court d'entre eux ; la soirée d'avant est en "
+        "tirets."
     ) in said(drawn)
     assert "du kill le plus bas au plus haut" in said(drawn)
     assert "de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas." in said(drawn)
@@ -264,13 +266,26 @@ def test_a_boss_with_no_second_phase_says_so_in_place_of_the_table() -> None:
     bare = rich_life().model_copy(update={"moments": ()})
 
     assert (
-        "Aucun des pulls lus ici, ni aucun kill proche, n'a ouvert une deuxième phase, ou le "
+        "Aucun des pulls lus de cette soirée, ni aucun kill proche, n'a ouvert une deuxième "
+        "phase, ou le "
         "journal n'en nomme pas."
     ) in said(card(page(bare), "vie-moments"))
     alone = lone_life().model_copy(update={"moments": ()})
     assert (
-        "Aucun des pulls lus ici n'a ouvert une deuxième phase, ou le journal n'en nomme pas."
+        "Aucun des pulls lus de cette soirée n'a ouvert une deuxième phase, ou le journal n'en "
+        "nomme pas."
     ) in said(card(page(alone), "vie-moments"))
+
+
+def test_a_second_phase_the_night_before_alone_opened_is_not_denied() -> None:
+    short = {1: lived(1.8, 60), 2: lived(1.8, 80), 3: lived(1.8, 90)}
+    earlier = night(dict(enumerate(BEFORE, start=1)), EARLIER)
+    drawn = view(life_rows(night(short), before=earlier, kills=()))
+
+    assert (
+        "Aucun des pulls lus de cette soirée n'a ouvert une deuxième phase, ou le journal n'en "
+        "nomme pas."
+    ) in said(card(page(drawn), "vie-moments"))
 
 
 def test_an_add_is_named_once_above_its_waves() -> None:
@@ -301,8 +316,9 @@ def test_the_time_to_kill_says_what_it_is_a_median_of() -> None:
 
     assert 'data-tip="tip-h-took"' in card(html, "vie-adds")
     assert said(tip_text(html, "tip-h-took")) == (
-        "La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte. À côté, "
-        "« en … s » est le temps dans lequel 90 % de ceux que les kills tuent sont morts."
+        "La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte, ou avant "
+        "la fin d'un kill. Dans la colonne « Tués à temps » des kills, « en … s » est le temps "
+        "dans lequel 90 % de ceux qu'ils tuent sont morts."
     )
 
 

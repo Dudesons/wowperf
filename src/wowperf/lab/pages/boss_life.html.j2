@@ -7,7 +7,7 @@
 <div class="card chart" id="vie-courbe">
 <h3>La vie au fil du pull {{ kit.badge("derived") }}</h3>
 <p class="legend">{{ kit.night_label(life.night) }}{% if drawn.before %}{{ kit.night_label(life.before) }}{% endif %}{% if life.kills %}{{ kills() }}<span><i class="bz"></i>du kill le plus bas au plus haut</span>{% endif %}</p>
-<p class="note">Un trait fin par pull de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas. Les traits épais sont des médianes, tracées tant qu'au moins {{ life_rules.least_pulls }} pulls sont en cours{% if drawn.before %} ; la soirée d'avant est en tirets{% endif %}.</p>
+<p class="note">Un trait fin par pull de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas. Les traits épais sont des médianes, tracées tant qu'au moins {{ life_rules.least_pulls }} pulls sont en cours{% if life.kills %} ; celle des kills s'arrête avec le plus court d'entre eux{% endif %}{% if drawn.before %} ; la soirée d'avant est en tirets{% endif %}.</p>
 <div class="wl"><span></span><div class="rls" style="height:18px">{% for rule in drawn.rules %}<span class="rl" style="left:{{ rule.left }}%;top:0">{{ rule.name }}</span>{% endfor %}</div><span class="r"></span></div>
 <div class="wl"><div class="ly">{% for level in drawn.levels %}<span style="top:{{ level.top }}%">{{ level.percent }} %</span>{% endfor %}</div><div class="lc"><svg class="lcs" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{% if life.kills %}<polygon class="bd nt-kills" points="{{ drawn.band }}"/>{% endif %}{% for pull in drawn.pulls %}<polyline class="cv thin nt-latest" points="{{ pull.points }}"/>{% endfor %}{% if life.kills %}<polyline class="cv nt-kills" points="{{ drawn.kills }}"/>{% endif %}{% if drawn.before %}<polyline class="cv dash nt-previous" points="{{ drawn.before }}"/>{% endif %}{% if drawn.ours %}<polyline class="cv nt-latest" points="{{ drawn.ours }}"/>{% endif %}</svg>{% for rule in drawn.rules %}<span class="rule" style="left:{{ rule.left }}%"></span>{% endfor %}{% for strip in drawn.strips %}<span class="xh" style="left:{{ strip.left }}%;width:{{ strip.width }}%" data-tip="{{ strip.tip_id }}"></span>{% endfor %}{% for pull in drawn.pulls %}<a class="pe nt-latest{% if pull.outcome == "kill" %} kill{% endif %}" href="{{ pull.link }}" style="left:{{ pull.left }}%;top:{{ pull.top }}%" data-tip="{{ pull.tip_id }}" aria-label="Pull {{ pull.attempt }}, {{ kit.outcome_label(pull.outcome) }} à {{ pull.clock }}"></a>{% endfor %}</div><span class="r"></span></div>
 <div class="wl tx"><span></span><div class="ticks">{% for tick in drawn.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span class="r"></span></div>
@@ -20,7 +20,7 @@
 <div class="card scroll" id="vie-moments">
 <h3>Aux moments clés {{ kit.badge("derived") }}</h3>
 {% if not life.moments %}
-<p class="note">Aucun des pulls lus ici{% if life.kills %}, ni aucun kill proche,{% endif %} n'a ouvert une deuxième phase, ou le journal n'en nomme pas.</p>
+<p class="note">Aucun des pulls lus de cette soirée{% if life.kills %}, ni aucun kill proche,{% endif %} n'a ouvert une deuxième phase, ou le journal n'en nomme pas.</p>
 {% else %}
 <p class="note">La vie qui reste au boss quand la phase s'ouvre, sur les pulls pas encore perdus ; moments et vies sont des médianes.{% if life.kills %} « Dans la tranche » compte nos pulls qui n'étaient pas au-dessus du kill le plus haut : aucun kill proche n'est passé plus haut, mais y être ne garantit rien.{% endif %}</p>
 <table class="stack">
@@ -99,7 +99,7 @@
 {% call kit.tip("tip-h-range") %}Nos pulls où la vie du boss était au plus celle du kill le plus haut à ce moment.{% endcall %}
 {% endif %}
 {% if life.adds %}
-{% call kit.tip("tip-h-took") %}La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte. À côté, « en … s » est le temps dans lequel {{ life_rules.in_time_percent }} % de ceux que les kills tuent sont morts.{% endcall %}
+{% call kit.tip("tip-h-took") %}La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte, ou avant la fin d'un kill. Dans la colonne « Tués à temps » des kills, « en … s » est le temps dans lequel {{ life_rules.in_time_percent }} % de ceux qu'ils tuent sont morts.{% endcall %}
 {% call kit.tip("tip-h-in-time") %}Tués dans le temps où {{ life_rules.in_time_percent }} % de ceux que les kills tuent sont morts, sur ceux dont le pull a duré au moins ce temps après leur arrivée.{% endcall %}
 {% call kit.tip("tip-h-standing") %}Arrivés avant la perte et pas morts à ce moment-là, avec la médiane de la vie qui leur restait. C'est le chiffre le moins sûr du tableau : un add peut mourir en ayant pris moins de dégâts que les autres.{% endcall %}
 {{ kit.mob_tips(life.mobs, "cette soirée") }}
