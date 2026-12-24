@@ -583,6 +583,15 @@ caught. One night loaded from two loggers would count its pairs twice; none is.
 The first wording, « n'aurait pas suffi contre ce coup » on each death, took two lines a death and made
 the longest tooltip 507 pixels high. One line a death makes it 380, inside both windows of §6.4.
 
+### The delivery of both
+
+On 24 December the lab's own database was loaded again whole, the kills of other guilds with it, and the
+pages of the four nights and the two bosses written from it. The two shares of ready defensives named
+above are the only figures of the measures files that moved. The three tests of
+`tests/e2e/test_lab_e2e.py`, which now look for the defensives' tooltips and for what a reduction is read
+from, and the one of `tests/e2e/test_lab_references_e2e.py` pass against the real API. What they cost was
+not read.
+
 ### Left open
 
 - **Four of the 31 sentences rest on little**, as the owner was told before keeping them: Toxin Cloud
