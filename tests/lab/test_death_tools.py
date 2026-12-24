@@ -153,10 +153,11 @@ def test_consumables_are_judged_only_where_the_log_shows_one_drunk() -> None:
 
     assert table.rows == (
         ConsumableRow(
-            player="Emberkin", deaths=3, ready=1, drunk=1, cooldown=1,
+            player="Emberkin", server="Hyjal", deaths=3, ready=1, drunk=1, cooldown=1,
             named=(NamedTool(ability_id=5, ability=BLOCK, deaths=1),),
         ),
     )
+    assert [row.server for row in table.rows] == ["Hyjal"]
     assert (table.deaths, table.unsaid) == (5, 2)
 
 

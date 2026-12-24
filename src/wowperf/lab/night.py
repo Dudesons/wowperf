@@ -9,7 +9,9 @@ import duckdb
 
 from wowperf.adapters.config.toml import load_defensives, load_externals
 from wowperf.domain.season import Defensives, Externals
+from wowperf.lab.base_measures import PhaseFacts, phase_names
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.card_rows import read_card_rows
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection, records
@@ -104,13 +106,26 @@ def _read_pulls(con: Connection, scope: Sequence[object]) -> tuple[PullFacts, ..
 def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, ...]:
     rows = records(
         con,
-        'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
+        'SELECT fight_id, death_order AS "order", d.at_ms, is_loss, kind, name AS player, '
         "server, class_name, spec, ability_name AS ability, killing_ability_id AS ability_id, "
-        "max_hit_points, killing_hit, window_damage, took_ms, hits "
-        f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
+        "max_hit_points, killing_hit, window_damage, took_ms, hits, p.phase_id "
+        "FROM death_detail d LEFT JOIN phase_deaths p "
+        "USING (report_code, fight_id, side, encounter_id, difficulty, death_order) "
+        f"WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
     )
     return tuple(DeathFacts(**row) for row in rows)
+
+
+def _read_phases(con: Connection, encounter_id: int, difficulty: int) -> dict[int, str]:
+    """Each phase of the boss as the raid calls it, over every pull of it the database holds."""
+    rows = records(
+        con,
+        f"SELECT {', '.join(PhaseFacts.model_fields)} FROM phase_time "
+        "WHERE encounter_id = ? AND difficulty = ? AND phase_id IS NOT NULL",
+        [encounter_id, difficulty],
+    )
+    return phase_names(PhaseFacts(**row) for row in rows)
 
 
 def read_key_figures(
@@ -152,7 +167,7 @@ def read_night(
     tools = records(
         con,
         'SELECT fight_id, death_order AS "order", t.grp AS "group", t.ability_id, '
-        "t.name AS ability, t.state FROM death_detail d "
+        "t.name AS ability, t.state, t.seconds FROM death_detail d "
         "JOIN death_defensives t USING (report_code, fight_id, actor_id, ts) "
         f"WHERE {OURS} AND before_loss AND t.grp IN ('own', 'consumable') "
         "ORDER BY fight_id, death_order, t.grp, t.name, t.ability_id",
@@ -191,6 +206,8 @@ def read_night(
         base_defensives=base_defensives, defensive_sentences=defensive_sentences,
         removed=read_removed(con, report_code, report_start_ms, listed),
         blows=read_fatal_blows(con, OURS, scope),
+        cards=read_card_rows(con, OURS, scope),
+        phases=_read_phases(con, boss.encounter_id, difficulty),
     )
 
 

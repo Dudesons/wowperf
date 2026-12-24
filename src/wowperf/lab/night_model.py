@@ -9,6 +9,7 @@ from wowperf.domain.analysis.wipe_call import WIPE_CALL_DEATHS
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import Defensives
 from wowperf.lab import mechanics
+from wowperf.lab.card_rows import NO_CARD_ROWS, CardRows
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.death_classes import (
     ClassCount,
@@ -67,7 +68,8 @@ class PullFacts(Frozen):
 
 
 class DeathFacts(Frozen):
-    """One death counted before its pull's loss, as the `death_detail` view reads it."""
+    """One death counted before its pull's loss, as the `death_detail` view reads it, and the
+    phase it came in, None where the log had none open."""
 
     fight_id: int
     order: int
@@ -85,6 +87,7 @@ class DeathFacts(Frozen):
     window_damage: int | None
     took_ms: int | None
     hits: int | None
+    phase_id: int | None = None
 
     @property
     def death_class(self) -> DeathClass:
@@ -93,7 +96,8 @@ class DeathFacts(Frozen):
 
 class ToolFacts(Frozen):
     """The state, at one counted death, of one of the player's own defensives, `group` "own",
-    or of one of their consumables, `group` "consumable"."""
+    or of one of their consumables, `group` "consumable". `seconds` goes with the state: since
+    when it was ready or pressed, or until it is back."""
 
     fight_id: int
     order: int
@@ -101,6 +105,7 @@ class ToolFacts(Frozen):
     ability_id: int | None
     ability: str
     state: str
+    seconds: float | None = None
 
 
 class PooledFacts(Frozen):
@@ -137,6 +142,9 @@ class NightRows(Frozen):
     `base_defensives` is the project's list, for the cooldowns the tooltips state, and
     `defensive_sentences` what the lab says of each defensive. `removed` is what our hits say
     each takes off, and `blows` the hits that killed.
+
+    `cards` is what the death cards read beside the rest, and `phases` the name of each phase the
+    boss's pulls went through, by its id.
     """
 
     report_code: str
@@ -157,6 +165,8 @@ class NightRows(Frozen):
     defensive_sentences: Glossary = NO_GLOSSARY
     removed: tuple[Removed, ...] = ()
     blows: tuple[FatalBlow, ...] = ()
+    cards: CardRows = NO_CARD_ROWS
+    phases: dict[int, str] = {}
 
 
 class Mark(Frozen):
@@ -197,7 +207,6 @@ class KillerRow(Frozen):
     deaths: int
     width: float
     classes: tuple[ClassCount, ...]
-
 
 class Tick(Frozen):
     left: float

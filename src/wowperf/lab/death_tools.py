@@ -73,6 +73,7 @@ class ConsumableRow(Frozen):
     column. `named` are those that were ready."""
 
     player: str
+    server: str | None
     deaths: int
     ready: int
     drunk: int
@@ -172,7 +173,7 @@ def defensive_table(deaths: Sequence[DeathTools]) -> DefensiveTable:
     )
 
 
-def _consumable_row(player: str, deaths: Sequence[DeathTools]) -> ConsumableRow:
+def _consumable_row(player: Player, deaths: Sequence[DeathTools]) -> ConsumableRow:
     columns = Counter(
         next(
             state for state in (READY, PRESSED, COOLDOWN)
@@ -180,9 +181,10 @@ def _consumable_row(player: str, deaths: Sequence[DeathTools]) -> ConsumableRow:
         )
         for death in deaths
     )
+    name, server = player
     return ConsumableRow(
-        player=player, deaths=len(deaths), ready=columns[READY], drunk=columns[PRESSED],
-        cooldown=columns[COOLDOWN],
+        player=name, server=server, deaths=len(deaths), ready=columns[READY],
+        drunk=columns[PRESSED], cooldown=columns[COOLDOWN],
         named=_named(
             tool for death in deaths for tool in death.tools if tool.state == READY
         ),
@@ -198,12 +200,9 @@ def consumable_table(deaths: Sequence[DeathTools]) -> ConsumableTable:
         if any(tool.state in (READY, PRESSED, COOLDOWN) for tool in death.tools)
     ]
     rows = sorted(
-        (
-            (_consumable_row(name, found), server or "")
-            for (name, server), found in by_player(said).items()
-        ),
-        key=lambda pair: (-pair[0].ready, -pair[0].deaths, pair[0].player, pair[1]),
+        (_consumable_row(player, found) for player, found in by_player(said).items()),
+        key=lambda row: (-row.ready, -row.deaths, row.player, row.server or ""),
     )
     return ConsumableTable(
-        rows=tuple(row for row, _ in rows), deaths=len(deaths), unsaid=len(deaths) - len(said)
+        rows=tuple(rows), deaths=len(deaths), unsaid=len(deaths) - len(said)
     )

@@ -20,6 +20,7 @@ from tests.lab.rows import (
     reach,
     state,
     taken,
+    window,
 )
 from tests.lab.test_night_page import flat, tip_text
 from wowperf.adapters.config.toml import load_defensives
@@ -70,7 +71,7 @@ def a_night(con: Connection) -> None:
     )
     put(
         con, "death_defensives",
-        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438),
+        state(1, 11, 30_000, "Ice Block", "ready", ability_id=45438, seconds=3.5),
         state(5, 11, 20_000, "Ice Block", "ready", ability_id=45438),
     )
 
@@ -120,8 +121,21 @@ def test_the_night_reads_our_pulls_of_the_boss_at_its_first_difficulty(con: Conn
     assert [(p.player, p.ability, p.ready) for p in rows.pooled] == [("Emberkin", "Ice Block", 1)]
     assert [t.model_dump() for t in rows.tools] == [
         {"fight_id": 1, "order": 1, "group": "own", "ability_id": 45438, "ability": "Ice Block",
-         "state": "ready"}
+         "state": "ready", "seconds": 3.5}
     ]
+
+
+def test_each_death_is_read_with_its_phase_and_each_phase_with_its_name(con: Connection) -> None:
+    a_night(con)
+    put(con, "pull_reach", reach(1, "lost", 41_000), reach(2, "kill", 240_000))
+    put(
+        con, "phase_windows",
+        window(1, 1, 1, 35_000, 240_000), window(2, 1, 2, 0, 240_000),
+    )
+    rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3))
+
+    assert [(d.fight_id, d.order, d.phase_id) for d in rows.deaths] == [(1, 1, None), (1, 2, 1)]
+    assert rows.phases == {1: "P1", 2: "P2"}
 
 
 def test_a_death_is_read_with_the_time_it_took_and_the_hits_that_took_it(
