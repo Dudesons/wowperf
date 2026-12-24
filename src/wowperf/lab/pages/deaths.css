@@ -36,6 +36,7 @@ a.dt,a.sg{text-decoration:none}
 .li a[aria-current]{background:var(--line)}
 .pn{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;max-width:none}
 .pn a{margin-left:auto;font-size:14px}
+.mort{scroll-margin-top:56px}
 .mort h3{font-size:22px;margin-bottom:8px}
 .mort h3 small{font-size:15px;font-weight:400;color:var(--ink2)}
 .mort h4{margin:0 0 10px;font-size:15px}

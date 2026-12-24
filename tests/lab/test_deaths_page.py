@@ -20,6 +20,7 @@ from wowperf.lab.pages import render
 
 FIELDS = ("type", "joueur", "sort", "phase")
 SCRIPT = Path(render.__file__).with_name("deaths.js").read_text(encoding="utf-8")
+STYLE = Path(render.__file__).with_name("deaths.css").read_text(encoding="utf-8")
 
 
 def said(html: str) -> str:
@@ -375,7 +376,7 @@ def test_the_choices_are_what_the_night_s_deaths_hold() -> None:
     )
     offered = {
         field: re.findall(r'<option value="([^"]*)">([^<]+)</option>', options)
-        for field, options in re.findall(r'<select id="f-(\w+)">(.*?)</select>', html, re.S)
+        for field, options in re.findall(r'<select id="f-(\w+)"[^>]*>(.*?)</select>', html, re.S)
     }
 
     assert buttons == [
@@ -405,13 +406,16 @@ def test_a_boss_that_names_no_phase_has_no_list_of_them() -> None:
 def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     """A name changed on one side alone would leave the page dead with no test to say so."""
     ids = set(re.findall(r'byId\("([a-z-]+)"\)', SCRIPT))
-
-    assert {"la-soiree", "les-morts", "f-tout", "f-avant", "f-apres"} <= ids
-    assert {each for each in ids if f'id="{each}"' not in PAGE} == set()
-    for field in ("joueur", "sort", "phase"):
-        assert f'id="f-{field}"' in PAGE
+    # The two tabs are asked for through a condition, which the pattern above does not read.
+    tabs = {"v-soiree", "v-morts"}
     # The page holds the script and the style, which name the same things: only its markup counts.
     markup = re.sub(r"<(script|style)\b.*?</\1>", "", PAGE, flags=re.S)
+
+    assert {"la-soiree", "les-morts", "f-tout", "f-avant", "f-apres"} <= ids
+    assert all(f'"{each}"' in SCRIPT for each in tabs)
+    assert {each for each in ids | tabs if f'id="{each}"' not in markup} == set()
+    for field in ("joueur", "sort", "phase"):
+        assert f'id="f-{field}"' in markup
     classes = {name for value in re.findall(r' class="([^"]*)"', markup) for name in value.split()}
     attributes = set(re.findall(r" (data-[a-z-]+)=", markup))
     selectors = re.findall(r'all\("([^"]+)"\)', SCRIPT)
@@ -423,6 +427,20 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', SCRIPT))
     read |= {f"data-{field}" for field in FIELDS} | {f"data-only-{field}" for field in FIELDS}
     assert read <= attributes
+
+
+def test_the_browser_fills_back_no_list() -> None:
+    """A list it restored on the way back would name a choice that nothing applies."""
+    lists = re.findall(r"<select ([^>]*)>", deaths_of(PAGE))
+
+    assert len(lists) == 3
+    assert all('autocomplete="off"' in each for each in lists)
+
+
+def test_the_script_and_the_style_turn_narrow_at_the_same_width() -> None:
+    [width] = re.findall(r"max-width:(\d+)px", SCRIPT)
+
+    assert f"@media(max-width:{width}px){{.md{{" in STYLE
 
 
 def test_a_night_nobody_died_on_has_no_second_view() -> None:

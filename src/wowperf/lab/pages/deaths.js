@@ -67,12 +67,16 @@
     deaths.classList.toggle("filtre", any);
     pick(open && !open.hidden ? open : shown()[0]);
   }
+  // Put a card's address in place of the one there. replaceState fires no hashchange, so the page
+  // does not move, and the focus stays where it was.
+  function address(row) {
+    if (row) { history.replaceState(null, "", "#mort-" + row.getAttribute("data-mort")); }
+  }
   // A choice may close the card the address names, so the address is written after it. Not in
   // apply(): go() calls apply() while the address already names the card it is about to open.
-  // replaceState fires no hashchange, so the page does not move under whoever is choosing.
   function settle() {
     apply();
-    if (open) { history.replaceState(null, "", "#mort-" + open.getAttribute("data-mort")); }
+    address(open);
   }
   function choose(field, value) {
     only[field] = value;
@@ -84,6 +88,12 @@
     byId(which === night ? "v-soiree" : "v-morts").setAttribute("aria-current", "page");
     byId(which === night ? "v-morts" : "v-soiree").removeAttribute("aria-current");
   }
+  function forget() {
+    if (from) { from.classList.remove("vu"); }
+    from = null;
+  }
+  // A click with one of these keys opens another tab, and changes nothing in this one.
+  function elsewhere(event) { return event.ctrlKey || event.metaKey || event.shiftKey; }
   // The address says what is on screen: a card, the deaths, or the night.
   function go() {
     var id = location.hash.slice(1);
@@ -92,6 +102,7 @@
       view(deaths);
       if (row && row.hidden) { only = {}; apply(); }
       pick(row || open);
+      if (!row) { address(open); }
       // On a narrow screen the card is under the list, not beside it.
       if (row && window.matchMedia("(max-width:860px)").matches) {
         byId("f-avant").scrollIntoView();
@@ -103,17 +114,30 @@
       if (from) {
         from.scrollIntoView({ block: "center" });
         from.classList.add("vu");
+      } else {
+        // The address may name a part of the night, which could not be scrolled to while hidden.
+        var named = byId(id);
+        if (named && named !== night && night.contains(named)) {
+          named.scrollIntoView();
+        } else {
+          window.scrollTo(0, 0);
+        }
       }
     }
   }
   function step(by) {
     var next = shown()[shown().indexOf(open) + by];
-    if (next) { location.replace("#mort-" + next.getAttribute("data-mort")); }
+    // Not location.replace: a fragment navigation drops the focus, and a step button pressed
+    // from the keyboard would work once.
+    if (next) {
+      address(next);
+      go();
+    }
   }
   night.addEventListener("click", function (event) {
     var clicked = event.target.closest("a[href='#les-morts'],a[href^='#mort-']");
-    if (!clicked) { return; }
-    if (from) { from.classList.remove("vu"); }
+    if (!clicked || elsewhere(event)) { return; }
+    forget();
     from = clicked;
     if (clicked.getAttribute("href") === "#les-morts") {
       fields.forEach(function (field) {
@@ -122,6 +146,13 @@
       pick(null);
       apply();
     }
+  });
+  // The tab says every death, so it opens them all, and no link of the night is left from.
+  byId("v-morts").addEventListener("click", function (event) {
+    if (elsewhere(event)) { return; }
+    forget();
+    only = {};
+    apply();
   });
   buttons.forEach(function (button) {
     button.addEventListener("click", function () {

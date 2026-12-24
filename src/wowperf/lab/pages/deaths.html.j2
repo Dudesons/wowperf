@@ -88,7 +88,7 @@
 {% endif %}
 </article>
 {% endmacro %}
-{% macro picker(label, id, every, choices) %}<label>{{ label }} <select id="{{ id }}"><option value="">{{ every }}</option>{% for choice in choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro picker(label, id, every, choices) %}<label>{{ label }} <select id="{{ id }}" autocomplete="off"><option value="">{{ every }}</option>{% for choice in choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}</select></label>{% endmacro %}
 {% macro view(deaths, page) %}
 <div id="les-morts">
 <section class="band">
@@ -96,7 +96,7 @@
 <h2>Les morts de la soirée</h2>
 <div class="fb">
 <div class="tbs" role="group" aria-label="Le type de mort">{% for each in page.classes if each.count %}<button type="button" class="tb" data-type="{{ each.death_class }}" aria-pressed="false" data-tip="tip-c-{{ each.death_class }}"><i class="sw k-{{ each.death_class }}"></i>{{ kit.class_label(each.death_class) }} <span class="cnt">{{ each.count }}</span></button>{% endfor %}</div>
-<div class="fs">{{ picker("Joueur", "f-joueur", "Tous", deaths.players) }}<label>Mort sur <select id="f-sort"><option value="">Tout</option>{% for killer in page.killers %}<option value="{{ killer.key }}">{% if killer.is_fall %}Chute{% else %}{{ killer.ability or "Capacité non nommée" }}{% endif %}</option>{% endfor %}</select></label>{% if deaths.phases %}{{ picker("Phase", "f-phase", "Toutes", deaths.phases) }}{% endif %}<button type="button" class="tb" id="f-tout" hidden>Tout réafficher</button></div>
+<div class="fs">{{ picker("Joueur", "f-joueur", "Tous", deaths.players) }}<label>Mort sur <select id="f-sort" autocomplete="off"><option value="">Tout</option>{% for killer in page.killers %}<option value="{{ killer.key }}">{% if killer.is_fall %}Chute{% else %}{{ killer.ability or "Capacité non nommée" }}{% endif %}</option>{% endfor %}</select></label>{% if deaths.phases %}{{ picker("Phase", "f-phase", "Toutes", deaths.phases) }}{% endif %}<button type="button" class="tb" id="f-tout" hidden>Tout réafficher</button></div>
 </div>
 <div class="md">
 <nav class="side" aria-label="La liste des morts">
