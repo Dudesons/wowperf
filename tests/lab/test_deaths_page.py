@@ -14,7 +14,7 @@ from tests.lab.test_night_page import BADGES, falls_rows, rich_rows, tip_text, v
 from wowperf.lab.card_rows import CardRows, ExternalFacts, HitFacts
 from wowperf.lab.cards import LISTED_PERCENT
 from wowperf.lab.contacts_model import build_contacts
-from wowperf.lab.night_model import NightRows
+from wowperf.lab.night_model import NightRows, ToolFacts
 
 FIELDS = ("type", "joueur", "sort", "phase")
 
@@ -64,6 +64,12 @@ def one_death(*hits: HitFacts, externals: tuple[ExternalFacts, ...] = ()) -> str
     rows = night_rows(deaths=[death_facts(1, 1, 30)])
     cards = CardRows(hits=hits, externals=externals)
     return card(night_html(rows.model_copy(update={"cards": cards})), "1-1")
+
+
+def one_death_with(*tools: ToolFacts) -> str:
+    """The card of a night of one death, with what the player had at it."""
+    rows = night_rows(deaths=[death_facts(1, 1, 30)], tools=list(tools))
+    return card(night_html(rows), "1-1")
 
 
 PAGE = night_html(rich_rows())
@@ -293,6 +299,22 @@ def test_a_defensive_not_touched_all_pull_is_said_so() -> None:
     ]
 
 
+def test_a_defensive_not_touched_in_the_only_pull_died_in_is_not_said_unused_all_night() -> None:
+    drawn = one_death_with(tool(1, 1, "Ice Block", "unseen"))
+    own = said(drawn).split("Ses défensifs")[1].split("Ce que les autres")[0]
+
+    assert "Le journal n'en montre aucun d'utilisé dans les pulls de ses morts comptées." in own
+    assert "cette soirée" not in own
+
+
+@pytest.mark.parametrize("html", [PAGE, FALLS], ids=["rich", "falls"])
+def test_no_card_gives_a_player_a_gender(html: str) -> None:
+    """« il y a 2,0 s » is about time, and is put aside."""
+    for row in listed(html):
+        text = re.sub(r"\bil y a\b", "", said(card(html, row["mort"])), flags=re.I)
+        assert not re.findall(r"\b(?:il|elle)\b", text, flags=re.I), row["mort"]
+
+
 def test_what_the_others_could_give_names_each_owner_and_counts_the_rest() -> None:
     assert lines(card(PAGE, "1-1"))[2:] == [
         "Prêt, pas pressé Ironbark · Stonewake Ironbark · Bríala",
@@ -308,7 +330,7 @@ def test_what_the_others_could_give_names_each_owner_and_counts_the_rest() -> No
 def test_a_death_with_nothing_to_press_and_nothing_to_give_says_so() -> None:
     drawn = said(card(PAGE, "4-1"))
 
-    assert "Le journal n'en montre aucun qu'il utilise cette soirée." in drawn
+    assert "Le journal n'en montre aucun d'utilisé dans les pulls de ses morts comptées." in drawn
     assert drawn.endswith("Ce que les autres pouvaient donner déduit Le journal n'en montre aucun.")
 
 
