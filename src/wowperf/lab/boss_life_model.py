@@ -11,6 +11,7 @@ from wowperf.lab.boss_life import (
     LEAST_PULLS,
     MOST_KILLS,
     OFF_POINTS,
+    STATED_AT_MOST,
     STEP_MS,
     STILL_MS,
     STILL_POINTS,
@@ -44,6 +45,7 @@ class LifeRules(Frozen):
     step_seconds: int
     off_points: int
     least_pulls: int
+    taken_percent: int
     still_seconds: int
     still_points: str
     in_time_percent: int
@@ -54,6 +56,7 @@ LIFE_RULES = LifeRules(
     step_seconds=STEP_MS // 1000,
     off_points=OFF_POINTS,
     least_pulls=LEAST_PULLS,
+    taken_percent=100 - STATED_AT_MOST,
     still_seconds=STILL_MS // 1000,
     still_points=percent_text(STILL_POINTS),
     in_time_percent=round(100 * IN_TIME),

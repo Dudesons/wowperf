@@ -7,7 +7,7 @@
 <div class="card chart" id="vie-courbe">
 <h3>La vie au fil du pull {{ kit.badge("derived") }}</h3>
 <p class="legend">{{ kit.night_label(life.night) }}{% if drawn.before %}{{ kit.night_label(life.before) }}{% endif %}{% if life.kills %}{{ kills() }}<span><i class="bz"></i>du kill le plus bas au plus haut</span>{% endif %}</p>
-<p class="note">Un trait fin par pull de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas. Les traits épais sont des médianes, sur les pulls encore en cours à ce moment{% if drawn.before %} ; la soirée d'avant est en tirets{% endif %}.</p>
+<p class="note">Un trait fin par pull de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas. Les traits épais sont des médianes, tracées tant qu'au moins {{ life_rules.least_pulls }} pulls sont en cours{% if drawn.before %} ; la soirée d'avant est en tirets{% endif %}.</p>
 <div class="wl"><span></span><div class="rls" style="height:18px">{% for rule in drawn.rules %}<span class="rl" style="left:{{ rule.left }}%;top:0">{{ rule.name }}</span>{% endfor %}</div><span class="r"></span></div>
 <div class="wl"><div class="ly">{% for level in drawn.levels %}<span style="top:{{ level.top }}%">{{ level.percent }} %</span>{% endfor %}</div><div class="lc"><svg class="lcs" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{% if life.kills %}<polygon class="bd nt-kills" points="{{ drawn.band }}"/>{% endif %}{% for pull in drawn.pulls %}<polyline class="cv thin nt-latest" points="{{ pull.points }}"/>{% endfor %}{% if life.kills %}<polyline class="cv nt-kills" points="{{ drawn.kills }}"/>{% endif %}{% if drawn.before %}<polyline class="cv dash nt-previous" points="{{ drawn.before }}"/>{% endif %}{% if drawn.ours %}<polyline class="cv nt-latest" points="{{ drawn.ours }}"/>{% endif %}</svg>{% for rule in drawn.rules %}<span class="rule" style="left:{{ rule.left }}%"></span>{% endfor %}{% for strip in drawn.strips %}<span class="xh" style="left:{{ strip.left }}%;width:{{ strip.width }}%" data-tip="{{ strip.tip_id }}"></span>{% endfor %}{% for pull in drawn.pulls %}<a class="pe nt-latest{% if pull.outcome == "kill" %} kill{% endif %}" href="{{ pull.link }}" style="left:{{ pull.left }}%;top:{{ pull.top }}%" data-tip="{{ pull.tip_id }}" aria-label="Pull {{ pull.attempt }}, {{ kit.outcome_label(pull.outcome) }} à {{ pull.clock }}"></a>{% endfor %}</div><span class="r"></span></div>
 <div class="wl tx"><span></span><div class="ticks">{% for tick in drawn.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div><span class="r"></span></div>
@@ -20,11 +20,11 @@
 <div class="card scroll" id="vie-moments">
 <h3>Aux moments clés {{ kit.badge("derived") }}</h3>
 {% if not life.moments %}
-<p class="note">Aucun pull de la soirée{{ " ni aucun kill proche" if life.kills }} n'a ouvert une deuxième phase, ou ce boss n'en nomme pas.</p>
+<p class="note">Aucun des pulls lus ici{% if life.kills %}, ni aucun kill proche,{% endif %} n'a ouvert une deuxième phase, ou le journal n'en nomme pas.</p>
 {% else %}
-<p class="note">La vie qui restait au boss quand la phase s'ouvre, sur les pulls pas encore perdus.{% if life.kills %} « Dans la tranche » compte nos pulls qui n'étaient pas au-dessus du kill le plus haut : aucun kill proche n'est passé plus haut, mais y être ne garantit rien.{% endif %}</p>
+<p class="note">La vie qui reste au boss quand la phase s'ouvre, sur les pulls pas encore perdus ; moments et vies sont des médianes.{% if life.kills %} « Dans la tranche » compte nos pulls qui n'étaient pas au-dessus du kill le plus haut : aucun kill proche n'est passé plus haut, mais y être ne garantit rien.{% endif %}</p>
 <table class="stack">
-<thead><tr><th rowspan="2">Moment</th><th{% if life.kills %} colspan="2"{% endif %}>S'ouvre à</th><th colspan="{{ 1 + (1 if life.before else 0) + (1 if life.kills else 0) }}">Vie du boss, médiane</th>{% if life.kills %}<th rowspan="2" class="num">{{ kit.ask("Dans la tranche", "tip-h-range") }}</th>{% endif %}</tr>
+<thead><tr><th rowspan="2">Moment</th><th colspan="{{ 2 if life.kills else 1 }}">S'ouvre à</th><th colspan="{{ 1 + (1 if life.before else 0) + (1 if life.kills else 0) }}">Vie du boss, médiane</th>{% if life.kills %}<th rowspan="2" class="num">{{ kit.ask("Dans la tranche", "tip-h-range") }}</th>{% endif %}</tr>
 <tr><th class="num">{{ kit.night_label(life.night) }}</th>{% if life.kills %}<th class="num">{{ kills() }}</th>{% endif %}<th class="num">{{ kit.night_label(life.night) }}</th>{% if life.before %}<th class="num">{{ kit.night_label(life.before) }}</th>{% endif %}{% if life.kills %}<th class="num">{{ kills() }}</th>{% endif %}</tr></thead>
 <tbody>
 {% for row in life.moments %}
@@ -42,11 +42,11 @@
 {% if not life.kills %}
 <p class="note">Il faut des kills d'autres guildes proches de notre niveau pour savoir quels adds comptent, et en combien de temps ils meurent.</p>
 {% elif not life.adds %}
-<p class="note">Aucun add que les kills tuent n'est arrivé avant la perte d'un de nos pulls.</p>
+<p class="note">Aucun add qu'au moins {{ life_rules.kills_percent }} % des kills proches tuent n'est arrivé avant la perte d'un de nos pulls.</p>
 {% else %}
-<p class="note">Ceux qu'au moins la moitié des kills proches tuent. « Tués à temps » ne compte que ceux dont le pull a duré assez longtemps après leur arrivée : un add arrivé juste avant la perte n'est pas compté contre nous.</p>
+<p class="note">Ceux qu'au moins {{ life_rules.kills_percent }} % des kills proches tuent. « Tués à temps » ne compte que ceux dont le pull a duré assez longtemps après leur arrivée : un add arrivé juste avant la perte n'est pas compté contre nous.</p>
 <table class="stack">
-<thead><tr><th rowspan="2">Vague</th><th rowspan="2" class="num">Arrivés</th><th colspan="2">Temps pour les tuer, en secondes</th><th colspan="2">{{ kit.ask("Tués à temps", "tip-h-in-time") }}</th><th rowspan="2" class="num">{{ kit.ask("Encore debout à la perte", "tip-h-standing") }}</th></tr>
+<thead><tr><th rowspan="2">Vague</th><th rowspan="2" class="num">Arrivés</th><th colspan="2">{{ kit.ask("Temps pour les tuer, en secondes", "tip-h-took") }}</th><th colspan="2">{{ kit.ask("Tués à temps", "tip-h-in-time") }}</th><th rowspan="2" class="num">{{ kit.ask("Encore debout à la perte", "tip-h-standing") }}</th></tr>
 <tr>{% for _ in range(2) %}<th class="num">{{ kit.night_label(life.night) }}</th><th class="num">{{ kills() }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for kind in life.adds %}
@@ -66,11 +66,11 @@
 <div class="wrap">
 <h2>La vie du boss</h2>
 {% if life.state == "too_few" %}
-<p class="note">Trop peu de pulls pour lire la vie du boss : il en faut au moins {{ life_rules.least_pulls }} à cette difficulté et à cette taille de raid, perdus assez loin dans le combat.</p>
+<p class="note">Trop peu de pulls pour lire la vie du boss : il en faut au moins {{ life_rules.least_pulls }} à cette difficulté et à cette taille de raid où le boss a perdu au moins {{ life_rules.taken_percent }} % de sa vie.</p>
 {% elif life.state == "not_one_life" %}
 <p class="note">La vie de ce boss ne se lit pas comme une seule barre : la somme de nos coups ne retrouve pas la vie que Warcraft Logs affiche à la fin des pulls. La section reste donc vide.</p>
 {% else %}
-<p class="note">Warcraft Logs ne donne la vie du boss qu'à la fin d'un pull. Elle est ici retrouvée sur {% if life.pulls == 1 %}un pull, en additionnant les coups, et vérifiée à sa fin.{% else %}{{ life.pulls }} pulls, en additionnant les coups, et vérifiée à la fin de chacun.{% endif %}{% if life.unproven %} {{ left_out(life.unproven) }} : la vie retrouvée n'y finit pas là où le journal le dit.{% endif %}{% if life.unsized %} {{ left_out(life.unsized) }} : trop peu de pulls à la même taille de raid pour connaître la vie du boss.{% endif %}{% if life.unread_before %} La soirée du {{ life.unread_before.label }} n'est pas dessinée : la vie du boss ne s'y lit pas.{% endif %}{% if life.kills %} Les kills sont les {{ life.kills }} kills d'autres guildes les plus proches de notre niveau.{% else %} Trop peu de kills proches dont la vie se lise pour servir de repère : la section ne montre que nos soirées.{% endif %}</p>
+<p class="note">Warcraft Logs ne donne la vie du boss qu'à la fin d'un pull. Elle est ici retrouvée sur {% if life.pulls == 1 %}un pull, en additionnant les coups, et vérifiée à sa fin.{% else %}{{ life.pulls }} pulls, en additionnant les coups, et vérifiée à la fin de chacun.{% endif %}{% if life.unproven %} {{ left_out(life.unproven) }} : la vie retrouvée n'y finit pas là où le journal le dit.{% endif %}{% if life.unsized %} {{ left_out(life.unsized) }} : trop peu de pulls à la même taille de raid pour connaître la vie du boss.{% endif %}{% if life.unread_before %} La soirée du {{ life.unread_before.label }} n'est pas dessinée : la vie du boss ne s'y lit pas.{% endif %}{% if life.kills %} Les kills proches sont {{ life.kills }} kills d'autres guildes, parmi les plus proches de notre niveau.{% else %} Trop peu de kills proches dont la vie se lise pour servir de repère : la section ne montre que nos pulls.{% endif %}</p>
 {{ curve(life) }}
 {{ moments(life) }}
 {{ adds(life) }}
@@ -80,7 +80,7 @@
 {% endmacro %}
 {% macro method(life) %}
 {% if life.state == "read" %}
-<li><b>Vie du boss.</b> Tout ce que le journal marque comme boss est lu comme une seule vie. La vie entière est la médiane de ce que chaque pull en dit : un wipe à 40 % en a pris 60. Un pull dont la vie retrouvée finit à plus de {{ life_rules.off_points }} point de celle du journal est laissé de côté, et la section reste vide si c'est le cas de plus de la moitié. La courbe est lue toutes les {{ life_rules.step_seconds }} secondes ; une médiane demande au moins {{ life_rules.least_pulls }} pulls encore en cours. Les pulls perdus tôt en sortent, et ce ne sont pas n'importe lesquels : la fin de la courbe est celle des pulls qui tiennent.{% if life.kills %} La tranche des kills s'arrête avec le plus court d'entre eux. La vie ne bouge pas quand la médiane des kills perd moins de {{ life_rules.still_points }} point en au moins {{ life_rules.still_seconds }} secondes.{% endif %}</li>
+<li><b>Vie du boss.</b> Tout ce que le journal marque comme boss est lu comme une seule vie. La vie entière est la médiane de ce que chaque pull en dit : un wipe à 40 % en a pris 60. Un pull dont la vie retrouvée finit à plus de {{ life_rules.off_points }} point de celle du journal est laissé de côté, et la section reste vide si c'est le cas de plus de la moitié. La courbe est lue toutes les {{ life_rules.step_seconds }} secondes ; sur la courbe, une médiane demande au moins {{ life_rules.least_pulls }} pulls encore en cours. Les pulls perdus tôt en sortent, et ce ne sont pas n'importe lesquels : la fin de la courbe est celle des pulls qui tiennent.{% if life.kills %} La tranche des kills s'arrête avec le plus court d'entre eux. La vie ne bouge pas quand la médiane des kills perd moins de {{ life_rules.still_points }} point en au moins {{ life_rules.still_seconds }} secondes.{% endif %}</li>
 {% if life.adds %}
 <li><b>Adds qui comptent.</b> Un type est listé quand au moins {{ life_rules.kills_percent }} % des kills proches en tuent un, et qu'il est arrivé dans un de nos pulls avant sa perte. Le temps qui sert à juger une vague est celui dans lequel {{ life_rules.in_time_percent }} % de ceux que les kills ont tués sont morts. La vie d'un add est la médiane des dégâts pris par ceux qui sont morts : un add peut mourir en en ayant pris moins, et sa vie restante est alors un peu trop haute.</li>
 {% endif %}
@@ -90,7 +90,7 @@
 {% macro tips(life) %}
 {% if life.curve %}
 {% for strip in life.curve.strips %}
-{% call kit.tip(strip.tip_id) %}<b>{{ strip.clock }}</b>{{ line(life.night.label, strip.ours) }}{% if life.before %}{{ line(life.before.label, strip.before) }}{% endif %}{% if strip.kills %}<br>Kills proches : {{ strip.kills.median }} %, de {{ strip.kills.low }} à {{ strip.kills.high }}, sur {{ strip.kills.count }} kills{% endif %}{% if not strip.ours and not strip.kills %}<br>Moins de {{ life_rules.least_pulls }} pulls encore en cours{% endif %}{% endcall %}
+{% call kit.tip(strip.tip_id) %}<b>{{ strip.clock }}</b>{% if strip.ours %}{{ line(life.night.label, strip.ours) }}{% else %}<br>{{ life.night.label }} : moins de {{ life_rules.least_pulls }} pulls encore en cours{% endif %}{% if life.before %}{{ line(life.before.label, strip.before) }}{% endif %}{% if strip.kills %}<br>Kills proches : {{ strip.kills.median }} %, de {{ strip.kills.low }} à {{ strip.kills.high }}, sur {{ strip.kills.count }} kills{% endif %}{% endcall %}
 {% endfor %}
 {% for pull in life.curve.pulls %}
 {% call kit.tip(pull.tip_id) %}<b>Pull {{ pull.attempt }}</b> · {{ kit.outcome_label(pull.outcome) }} à {{ pull.clock }}<br>Vie du boss à ce moment : {{ pull.percent }} %{% endcall %}
@@ -99,6 +99,7 @@
 {% call kit.tip("tip-h-range") %}Nos pulls où la vie du boss était au plus celle du kill le plus haut à ce moment.{% endcall %}
 {% endif %}
 {% if life.adds %}
+{% call kit.tip("tip-h-took") %}La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte. À côté, « en … s » est le temps dans lequel {{ life_rules.in_time_percent }} % de ceux que les kills tuent sont morts.{% endcall %}
 {% call kit.tip("tip-h-in-time") %}Tués dans le temps où {{ life_rules.in_time_percent }} % de ceux que les kills tuent sont morts, sur ceux dont le pull a duré au moins ce temps après leur arrivée.{% endcall %}
 {% call kit.tip("tip-h-standing") %}Arrivés avant la perte et pas morts à ce moment-là, avec la médiane de la vie qui leur restait. C'est le chiffre le moins sûr du tableau : un add peut mourir en ayant pris moins de dégâts que les autres.{% endcall %}
 {{ kit.mob_tips(life.mobs, "cette soirée") }}
