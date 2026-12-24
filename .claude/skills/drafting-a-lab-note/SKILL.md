@@ -99,14 +99,16 @@ are one contact, and a hit that took nothing is none.
   moments our pulls were still there. `on_ticks` says that fewer than half its deaths follow a
   direct hit, so that its ticks count as its hits do.
 - `marked` says that we are hit at least a quarter more often than the kills, beyond what chance does,
-  and still are without the last seconds of our pulls and the time few kills lived; its `chance` is
-  the share of the draws that do as much. A wide gap with no mark may come from those moments alone.
+  and still are without the last seconds of each of our stays in the phase and the time few kills
+  lived; its `chance` is the share of the draws that do as much. A wide gap with no mark may come
+  from those moments alone.
 - `players_uneven`: a few players, six at most, take clearly more than the others. The page names
   them; the file does not.
 - `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
 
 A figure of `null` had nothing to count over: none of our pulls reached the phase, which leaves the
-kills' figures `null` too, nobody was hit there, or fewer than three kills are near us.
+kills' figures `null` too, none of the kills did, nobody was hit there, or fewer than three kills are
+near us.
 
 **A marked ability** is first about being hit less. **One that is not** is not shown to hit us too
 often: set `deaths` beside `kills_deaths`. Nothing tests that gap against chance, and a kill is a pull

@@ -11,6 +11,7 @@ from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visi
 from wowperf.lab.contacts import (
     APART_PERCENT,
     BAR_LEAST_MS,
+    BAR_MS,
     BAR_PULLS,
     EDGE_MS,
     FOLLOWED_MS,
@@ -207,8 +208,16 @@ def test_the_bars_are_as_tall_as_the_figures_their_tooltips_give() -> None:
     assert said(tip_text(html, "tip-bar-death.1.900-1")) == (
         "De 0:10 à 0:20 · dérivé Nous : 8,0 par minute Kills proches : moins de 0,1 par minute"
     )
-    assert "trop peu y étaient encore" in tip_text(html, "tip-bar-death.1.900-2")
-    assert f"au moins {BAR_PULLS} pulls arrivés dans la phase" in blocks(html)["Bolt 903, P3"]
+    assert "trop peu de pulls, ou de temps" in tip_text(html, "tip-bar-death.1.900-2")
+
+
+def test_a_chart_with_no_bar_says_all_that_a_bar_asks_for() -> None:
+    html = page(night(contacts(900, 1, pulls=BAR_PULLS, bars=())))
+
+    assert (
+        f"une barre de {BAR_MS // 1000} s demande au moins {BAR_PULLS} pulls, et "
+        f"{BAR_LEAST_MS // 1000} s passées dedans à eux tous"
+    ) in said(section(html))
 
 
 def test_the_players_hit_most_are_described_and_not_judged() -> None:
@@ -279,6 +288,7 @@ def test_the_method_states_the_rules_the_section_is_built_by() -> None:
     assert f"que dans {CHANCE_PERCENT} % des tirages au plus" in method
     assert f"au moins {MORE_PERCENT} % plus souvent qu'eux" in method
     assert f"sans les {EDGE_MS // 1000} dernières secondes de chacun de nos passages" in method
+    assert "chaque moment de nos pulls compte alors pour la part des kills encore là" in method
     assert f"par cases de {JUDGED_YARDS} yards" in method
     assert f"dépasse d'au moins {APART_PERCENT} points ce que le hasard donne" in method
     assert f"redistribuer {DEALS} fois" in method
