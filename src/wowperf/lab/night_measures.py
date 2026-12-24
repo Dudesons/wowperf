@@ -36,6 +36,23 @@ OURS_ON = (
 )
 """Our pulls at one boss and difficulty, on the nights named."""
 
+COMPARED_PULLS = (
+    "encounter_id = ? AND difficulty = ? "
+    "AND ((side = 'ours' AND report_code IN (SELECT unnest(?))) "
+    "OR (side = 'others' AND report_code || '#' || fight_id IN (SELECT unnest(?))))"
+)
+"""Our pulls at one boss and difficulty on the nights named, and the kills of other guilds
+chosen beside them; `compared_scope` fills it. No other kill passes: none that a page leaves out
+may name an ability on it."""
+
+
+def compared_scope(
+    encounter_id: int, difficulty: int, nights: Sequence[str], kills: Collection[PullKey]
+) -> list[object]:
+    chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
+    return [encounter_id, difficulty, list(nights), chosen]
+
+
 def nights_up_to(
     con: Connection, report_code: str, encounter_id: int, difficulty: int
 ) -> tuple[NightFacts, ...]:
@@ -60,19 +77,14 @@ def _read_rows(
     kills: Collection[PullKey],
 ) -> BaseRows:
     """The rows of our pulls on `nights` and of the `kills` of other guilds chosen beside
-    them, and of no other kill: none that the page leaves out may name an ability on it. Each
-    query names its columns after the fields of the facts it fills, and none names a
+    them. Each query names its columns after the fields of the facts it fills, and none names a
     player."""
-    chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
-    scope = [encounter_id, difficulty, list(nights), chosen]
+    scope = compared_scope(encounter_id, difficulty, nights, kills)
 
     def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
         return records(
             con,
-            f"SELECT {columns} FROM {view} WHERE encounter_id = ? AND difficulty = ? "
-            "AND ((side = 'ours' AND report_code IN (SELECT unnest(?))) "
-            "OR (side = 'others' AND report_code || '#' || fight_id IN (SELECT unnest(?)))) "
-            f"AND {kept} "
+            f"SELECT {columns} FROM {view} WHERE {COMPARED_PULLS} AND {kept} "
             "ORDER BY report_code, fight_id",
             scope,
         )
