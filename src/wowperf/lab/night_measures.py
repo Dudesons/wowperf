@@ -7,11 +7,13 @@ from collections.abc import Collection, Sequence
 from wowperf.lab.base_measures import (
     BaseRows,
     DeathFacts,
+    LifeFacts,
     PhaseFacts,
     PullFacts,
     base_measures,
     measured_abilities,
 )
+from wowperf.lab.boss_life_rows import read_boss_lives
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
 from wowperf.lab.contacts_model import ContactRow
 from wowperf.lab.database import Connection, records
@@ -91,6 +93,8 @@ def _read_rows(
             scope,
         )
 
+    lives = read_boss_lives(con, encounter_id, difficulty, nights, kills)
+    read_on = [*(night.pulls for night in lives.nights.values()), lives.kills]
     return BaseRows.model_validate(
         {
             "pulls": read(", ".join(PullFacts.model_fields), "boss_pulls"),
@@ -98,6 +102,14 @@ def _read_rows(
                 ", ".join(PhaseFacts.model_fields), "phase_time", "phase_id IS NOT NULL"
             ),
             "deaths": read(", ".join(DeathFacts.model_fields), "phase_deaths"),
+            "lives": [
+                LifeFacts(
+                    report_code=code, fight_id=fight_id, phase_id=phase_id, left=opened.left
+                )
+                for pulls in read_on
+                for (code, fight_id), life in pulls.items()
+                for phase_id, opened in life.openings.items()
+            ],
         }
     )
 

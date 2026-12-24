@@ -9,8 +9,9 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.lab.contact_nights import rich_contacts
+from tests.lab.life_nights import hurt, steady
 from tests.lab.rows import ENCOUNTER
-from tests.lab.test_night_measures import our_nights, their_kills
+from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.test_cli import plain
 from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
@@ -212,10 +213,14 @@ def test_every_field_a_reference_carries_is_enumerated_by_the_interpretation_ski
 def night_measures(
     tmp_path: Path, asked: tuple[str, ...] = (), rules: BossRules = NO_BOSS_RULES
 ) -> NightMeasures:
-    """A lab night's measures, with two nights before it and kills near it."""
+    """A lab night's measures, with two nights before it and kills near it, on a boss hurt as
+    much as its health says: it is at 50 % on the first night, and one lower on each."""
     con = connect(tmp_path / "lab.duckdb")
     try:
         our_nights(con)
+        for index, code in enumerate(NIGHTS):
+            for fight_id in (1, 2):
+                hurt(con, fight_id, steady(50 + index), code)
         their_kills(con)
         return read_night_measures(con, "n4", ENCOUNTER, "Ula'tek", 5, asked, rules)
     finally:
@@ -266,9 +271,9 @@ def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None
     keys = {reading.key for reading in measures.readings}
     # A boss that names no phase keys a death by its ability alone.
     keys.add(death_key(None, 900))
-    keys = {re.sub(r"\.2\.", ".N.", key).replace("900", "<ability id>") for key in keys}
+    keys = {re.sub(r"\.2\b", ".N", key).replace("900", "<ability id>") for key in keys}
 
-    assert len(keys) == 8
+    assert len(keys) == 9
     assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
 
 

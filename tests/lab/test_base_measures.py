@@ -11,13 +11,23 @@ from wowperf.lab.base_measures import (
     ABILITY_ROWS,
     BaseRows,
     DeathFacts,
+    LifeFacts,
     PhaseFacts,
     PullFacts,
     base_measures,
     measured_abilities,
     phase_names,
 )
-from wowperf.lab.measures import Measure, MeasuredAbility, Part, PullKey, read_measure
+from wowperf.lab.figures import Badge
+from wowperf.lab.measures import (
+    Better,
+    Measure,
+    MeasuredAbility,
+    Part,
+    PullKey,
+    Verdict,
+    read_measure,
+)
 from wowperf.lab.reach import Outcome
 
 OLDER, BEFORE, NOW, KILLS = "o", "p", "q", "k"
@@ -51,6 +61,10 @@ def death(
         ability=None if ability_id is None else f"Bolt {ability_id}",
         own_ready=own_ready,
     )
+
+
+def life(n: int, phase_id: int, left: float, night: str = NOW) -> LifeFacts:
+    return LifeFacts(report_code=night, fight_id=n, phase_id=phase_id, left=left)
 
 
 def measured(rows: BaseRows, asked: Sequence[str] = ()) -> dict[str, Measure]:
@@ -471,3 +485,52 @@ def test_an_ability_killing_in_an_intermission_says_so() -> None:
     assert measured(rows)["death.2.900"].label == (
         "Morts par Bolt 900, pour 10 min d'intermission"
     )
+
+
+def test_the_boss_s_life_is_measured_where_a_phase_past_the_first_opens() -> None:
+    rows = BaseRows(
+        pulls=(pull(1), pull(2), pull(1, KILLS, Outcome.KILL)),
+        phases=(
+            phase(1, 1, 100), phase(1, 2, 100), phase(2, 1, 100),
+            phase(1, 1, 100, KILLS), phase(1, 2, 100, KILLS), phase(1, 3, 100, KILLS, True),
+        ),
+        lives=(
+            life(1, 1, 100.0), life(2, 1, 100.0), life(1, 2, 64.3), life(1, 2, 62.1, KILLS),
+            life(1, 3, 37.0, KILLS),
+        ),
+    )
+    found = {key: each for key, each in measured(rows).items() if key.startswith("life.")}
+
+    # The intermission is one only the kill reached: nothing of ours to measure there.
+    assert set(found) == {"life.2"}
+    assert found["life.2"].label == "Vie du boss à l'ouverture de P2"
+    assert found["life.2"].parts == {(NOW, 1): Part(64.3), (KILLS, 1): Part(62.1)}
+    assert (found["life.2"].better, found["life.2"].badge) == (Better.LOWER, Badge.DERIVED)
+    assert found["life.2"].against_kills
+
+
+def test_the_boss_s_life_at_an_intermission_says_so() -> None:
+    rows = BaseRows(
+        pulls=(pull(1),),
+        phases=(phase(1, 1, 100), phase(1, 2, 100, is_intermission=True)),
+        lives=(life(1, 2, 64.3),),
+    )
+
+    assert measured(rows)["life.2"].label == "Vie du boss à l'ouverture de l'intermission"
+
+
+def test_a_boss_left_higher_than_the_night_before_is_worse() -> None:
+    before = [life(n, 2, 60 + n / 10, BEFORE) for n in range(1, 12)]
+    now = [life(n, 2, 65 + n / 10) for n in range(1, 12)]
+    pulls = [pull(n, night) for night in (BEFORE, NOW) for n in range(1, 12)]
+    rows = BaseRows(
+        pulls=tuple(pulls),
+        phases=tuple(phase(p.fight_id, n, 100, p.report_code) for p in pulls for n in (1, 2)),
+        lives=(*before, *now),
+    )
+    nights = [[(night, n) for n in range(1, 12)] for night in (BEFORE, NOW)]
+
+    read = read_measure(measured(rows)["life.2"], nights, ())
+
+    assert read.nights == ("60,6 %", "65,6 %")
+    assert read.verdict is Verdict.WORSE

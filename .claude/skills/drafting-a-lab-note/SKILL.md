@@ -65,12 +65,13 @@ never writes a note itself.
 
 | Key | What it is |
 | --- | --- |
-| `pull.best` | the boss's health at the best wipe; a record, never judged |
+| `pull.best` | the boss's health at the best wipe; a record, never judged, and no progress by itself: where the boss cannot be hurt, pulls lost minutes apart leave it the same |
 | `pull.loss` | when a pull is lost, the median |
 | `death.first` | the first death of a pull, the median |
 | `death.own_ready` | the share of deaths with a defensive ready and not pressed |
 | `phase.N.reached` | the share of pulls that reached the phase |
 | `phase.N.time` | the time held in the phase, the median, while most pulls end there |
+| `life.N` | the boss's life when the phase opens, the median of the pulls not lost by then |
 | `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase; the kills' are read at the moments our pulls were still there |
 | `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
 

@@ -1,4 +1,4 @@
-# ABOUTME: The measures every boss has: the loss, the first death, its phases and what kills.
+# ABOUTME: The measures every boss has: the loss, its phases, its life then, and what kills.
 # ABOUTME: Pure, over rows cut at each pull's loss, ours and the kills' alike; no boss is known.
 
 from collections import Counter, defaultdict
@@ -55,15 +55,25 @@ class DeathFacts(Frozen):
     own_ready: bool
 
 
+class LifeFacts(Frozen):
+    """The boss's life left when one pull opened one phase, in percent (`boss_life.py`)."""
+
+    report_code: str
+    fight_id: int
+    phase_id: int
+    left: float
+
+
 class BaseRows(Frozen):
     """What the base measures read: the pulls of our nights and of the kills beside them."""
 
     pulls: tuple[PullFacts, ...] = ()
     phases: tuple[PhaseFacts, ...] = ()
     deaths: tuple[DeathFacts, ...] = ()
+    lives: tuple[LifeFacts, ...] = ()
 
 
-def _key(row: PullFacts | PhaseFacts | DeathFacts) -> PullKey:
+def _key(row: PullFacts | PhaseFacts | DeathFacts | LifeFacts) -> PullKey:
     return row.report_code, row.fight_id
 
 
@@ -161,6 +171,25 @@ def _phase_measures(
     return measures
 
 
+def _life_measures(rows: BaseRows, ours: Collection[PullKey]) -> list[Measure]:
+    """The boss's life when each phase past the first opened, where a pull of ours opened it."""
+    names = phase_names(rows.phases)
+    lives: dict[int, dict[PullKey, float]] = {}
+    for life in rows.lives:
+        lives.setdefault(life.phase_id, {})[_key(life)] = life.left
+    return [
+        Measure(
+            key=f"life.{phase_id}",
+            label=f"Vie du boss à l'ouverture {_opening(names[phase_id])}",
+            unit=Unit.LEVEL, better=Better.LOWER, badge=Badge.DERIVED,
+            parts={pull: Part(left) for pull, left in lives[phase_id].items()},
+            against_kills=True,
+        )
+        for phase_id in sorted(names)[1:]
+        if any(pull in ours for pull in lives.get(phase_id, ()))
+    ]
+
+
 def _placed(rows: BaseRows) -> list[DeathFacts]:
     """The deaths that came in a phase some pull lived in, or, on a boss that names no phase,
     every death. One at the very instant a phase opens is in that phase, where its pull spent no
@@ -220,6 +249,10 @@ def measured_abilities(
         )
         for phase_id, ability_id in _measured_deaths(deaths, compared, asked)
     )
+
+
+def _opening(phase: str) -> str:
+    return f"de {phase}" if phase.startswith("P") else f"de l'{phase}"
 
 
 def _place(phase: str | None) -> str:
@@ -284,5 +317,6 @@ def base_measures(
     return (
         *_pull_measures(rows),
         *_phase_measures(rows, ours, compared),
+        *_life_measures(rows, ours),
         *_death_measures(rows, nights, asked),
     )

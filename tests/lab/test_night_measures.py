@@ -10,6 +10,7 @@ import pytest
 
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.life_nights import boss_pull, steady, steady_night
 from tests.lab.rows import (
     ENCOUNTER,
     ability,
@@ -377,3 +378,36 @@ def test_a_boss_with_no_mechanic_has_nothing_unread(con: Connection) -> None:
     our_nights(con)
 
     assert read(con, "n4").unread == ()
+
+
+def test_the_boss_s_life_is_measured_on_our_nights_and_on_the_kills_near_us(
+    con: Connection,
+) -> None:
+    steady_night(con, "n1", 30, 32, 34, report_start_ms=DAY)
+    steady_night(con, "n2", 38, 40, 44, report_start_ms=2 * DAY)
+    for index, code in enumerate(("k1", "k2", "k3")):
+        boss_pull(con, 1, [(90, 41 + index), (150, 59 - index)], code=code, side="others",
+                  kill=True)
+        put(con, "reference_kills", reference(1, report_code=code, guild_id=index + 1))
+    for code, pulls in (("n1", 3), ("n2", 3), ("k1", 1), ("k2", 1), ("k3", 1)):
+        put(con, "players", *(
+            player(n, 11, "Emberkin", report_code=code) for n in range(1, pulls + 1)
+        ))
+
+    found = reading(read(con, "n2"), "life.2")
+
+    assert (found.nights, found.kills) == (("68,0 %", "60,0 %"), "58,0 %")
+
+
+def test_a_pull_lost_before_the_phase_opens_has_no_life_there(con: Connection) -> None:
+    steady_night(con, "n1", 40, 40, 40)
+    boss_pull(con, 4, steady(10, by_s=20), lost_s=50, code="n1")
+
+    assert reading(read(con, "n1"), "life.2").nights == ("60,0 %",)
+
+
+def test_a_boss_whose_life_is_not_read_has_no_measure_of_it(con: Connection) -> None:
+    """Nothing hurt the boss of these nights."""
+    our_nights(con, ("n1", "n2"))
+
+    assert not any(each.key.startswith("life.") for each in read(con, "n2").readings)

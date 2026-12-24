@@ -30,16 +30,20 @@ SEED = 20_261_222
 class Unit(StrEnum):
     """What a measure's figure is, which says how its parts pool.
 
-    CLOCK is a moment or a length in ms, one per pull, pooled as a median. The three others
-    are an amount and what it is out of, pooled as a rate: a PERCENT, a count PER_HUNDRED, or
-    a count PER_TEN_MINUTES of so many ms.
+    CLOCK is a moment or a length in ms and LEVEL a share in percent, one per pull, pooled as a
+    median. The three others are an amount and what it is out of, pooled as a rate: a PERCENT,
+    a count PER_HUNDRED, or a count PER_TEN_MINUTES of so many ms.
     """
 
     CLOCK = "clock"
+    LEVEL = "level"
     PERCENT = "percent"
     PER_HUNDRED = "per_hundred"
     PER_TEN_MINUTES = "per_ten_minutes"
 
+
+MEDIANS = frozenset({Unit.CLOCK, Unit.LEVEL})
+"""The units whose figure is the median of the pulls', and not a rate."""
 
 SCALE = {Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_TEN_MINUTES: 600_000}
 """What a rate is multiplied by to be read in its unit."""
@@ -87,7 +91,7 @@ class MeasuredAbility(Frozen):
 
 def pooled(unit: Unit, parts: Sequence[Part]) -> float | None:
     """The figure `parts` make together, or None where they say nothing."""
-    if not parts or (unit is not Unit.CLOCK and not sum(part.out_of for part in parts)):
+    if not parts or (unit not in MEDIANS and not sum(part.out_of for part in parts)):
         return None
     return _figure(unit, parts)
 
@@ -95,7 +99,7 @@ def pooled(unit: Unit, parts: Sequence[Part]) -> float | None:
 def _figure(unit: Unit, parts: Sequence[Part]) -> float:
     """The figure of parts that say something: at least one, and for a rate not all out of
     nothing."""
-    if unit is Unit.CLOCK:
+    if unit in MEDIANS:
         return median(part.amount for part in parts)
     return SCALE[unit] * sum(part.amount for part in parts) / sum(part.out_of for part in parts)
 
@@ -105,7 +109,8 @@ def value_text(unit: Unit, value: float) -> str:
     label says what it is out of."""
     if unit is Unit.CLOCK:
         return clock(value)
-    return f"{percent_text(value)} %" if unit is Unit.PERCENT else percent_text(value)
+    shown = percent_text(value)
+    return f"{shown} %" if unit in (Unit.PERCENT, Unit.LEVEL) else shown
 
 
 class Verdict(StrEnum):
