@@ -1,4 +1,4 @@
-# ABOUTME: The contacts' section as the night page draws it: its table, bars, players and maps.
+# ABOUTME: The contacts' section as the night page draws it: its tables, bars, players and maps.
 # ABOUTME: Pure: every figure written out and every coordinate computed; the template words them.
 
 import math
@@ -14,17 +14,27 @@ from wowperf.lab.contacts import (
     DRAWN_YARDS,
     EDGE_MS,
     FOLLOWED_MS,
+    HURT_PERCENT,
     JUDGED_YARDS,
+    LEAST_CONTACTS,
     MORE_PERCENT,
     MOST_HIT,
     AbilityContacts,
     Bar,
     Cell,
     HitPlayer,
+    Kind,
     NightContacts,
     Places,
+    TollPair,
 )
-from wowperf.lab.figures import clock, percent_text, seconds_text, tenths_text
+from wowperf.lab.figures import (
+    clock,
+    percent_text,
+    seconds_text,
+    tenths_text,
+    thousands_text,
+)
 from wowperf.lab.measures import CHANCE_PERCENT, DEALS
 
 LABELLED_BARS = (3, 6)
@@ -47,6 +57,8 @@ class ContactRules(Frozen):
     """The section's rules, as the page states them."""
 
     gap_seconds: str
+    hurt_percent: int
+    least_contacts: int
     followed_seconds: int
     more_percent: int
     edge_seconds: int
@@ -64,6 +76,8 @@ class ContactRules(Frozen):
 
 CONTACT_RULES = ContactRules(
     gap_seconds=seconds_text(CONTACT_GAP_MS),
+    hurt_percent=HURT_PERCENT,
+    least_contacts=LEAST_CONTACTS,
     followed_seconds=FOLLOWED_MS // 1000,
     more_percent=MORE_PERCENT,
     edge_seconds=EDGE_MS // 1000,
@@ -100,6 +114,18 @@ class ContactRow(Frozen):
     chance: int | None
     players_uneven: bool
     places_differ: bool | None
+
+
+class Cause(Frozen):
+    """One column of why an ability kills: a kind of contact, ours or the kills'. A figure is None
+    where it could not be read."""
+
+    kind: Kind
+    is_ours: bool
+    share: str | None
+    taken: str | None
+    hurt: str | None
+    deaths: str | None
 
 
 class BarPair(Frozen):
@@ -156,11 +182,16 @@ class MapPair(Frozen):
 
 
 class ContactBlock(Frozen):
-    """What one line of the table opens on: when we are hit, on whom and where. `bars` is empty
-    where too few pulls reached the phase to draw one."""
+    """What one line of the table opens on: why we die of it, when we are hit, on whom and where.
+    `touches` is how many times it touched us, and `causes` is empty where that is none.
+    `is_split` where one hit and several have columns of their own. `bars` is empty where too few
+    pulls reached the phase to draw one."""
 
     row: ContactRow
     is_open: bool
+    touches: str
+    is_split: bool
+    causes: tuple[Cause, ...]
     peak: str
     bars: tuple[BarPair, ...]
     players: tuple[PlayerRow, ...]
@@ -201,6 +232,18 @@ def _row(found: AbilityContacts) -> ContactRow:
         chance=found.chance,
         players_uneven=bool(found.most_hit),
         places_differ=found.places is not None if found.compared else None,
+    )
+
+
+def _causes(tolls: Sequence[TollPair]) -> tuple[Cause, ...]:
+    return tuple(
+        Cause(
+            kind=pair.kind, is_ours=is_ours, share=_figure(toll.share), taken=_figure(toll.taken),
+            hurt=_figure(toll.hurt), deaths=_figure(toll.deaths),
+        )
+        for pair in tolls
+        for is_ours, toll in ((True, pair.ours), (False, pair.kills))
+        if toll is not None
     )
 
 
@@ -292,6 +335,9 @@ def build_contacts(night: NightContacts) -> ContactsView:
             ContactBlock(
                 row=row,
                 is_open=row.marked or bool(row.places_differ),
+                touches=thousands_text(found.touches),
+                is_split=len(found.tolls) > 1,
+                causes=_causes(found.tolls),
                 peak=tenths_text(peak),
                 bars=_bar_pairs(found.bars, peak, row.measure),
                 players=_players(found.most_hit, night.players),

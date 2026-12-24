@@ -67,6 +67,11 @@ def tenths_text(value: float) -> str:
     return written.replace(",", "\u202f").replace(".", ",")
 
 
+def thousands_text(count: int) -> str:
+    """A whole number, the thousands apart: "13 094"."""
+    return f"{count:,}".replace(",", "\u202f")
+
+
 def seconds_text(ms: int) -> str:
     """Milliseconds as seconds, whole where they are, with the French decimal comma: "7,5"."""
     return f"{ms / 1000:g}".replace(".", ",")

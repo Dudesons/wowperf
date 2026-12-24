@@ -1,10 +1,11 @@
 # ABOUTME: Are we hit more often than the kills near us, or do we not survive the hit?
-# ABOUTME: Pure: what a contact is, how often, how deadly, and when, on whom and where it lands.
+# ABOUTME: Pure: what a contact is, how often, how deadly and why, when, on whom and where it lands.
 
 import math
 import random
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from enum import StrEnum
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
@@ -61,11 +62,21 @@ APART_PERCENT = 10
 """How many more contacts in a hundred than by luck land at other places than the kills',
 before a map teaches something."""
 
+HURT_PERCENT = 70
+"""A player with less of their health than this, just before a contact, was already hurt."""
+
+LEAST_CONTACTS = 20
+"""Contacts of one hit and of several are read apart where we took this many of each, and the
+kills' are read where they took this many: a median of a few says nothing of an ability."""
+
 
 class Hit(NamedTuple):
     """One hit of an ability on a player, `at_ms` into the pull and `in_phase_ms` into the phase
     it landed in, or into the pull where it has none. `x` and `y` are in yards, None where the
-    log does not place the player."""
+    log does not place the player.
+
+    `size` is what it took: health, shield and overkill. `health` is what the player had left
+    just before it, out of `max_health`, both None where the log does not say."""
 
     pull: PullKey
     player: int
@@ -75,6 +86,27 @@ class Hit(NamedTuple):
     tick: bool
     x: float | None
     y: float | None
+    size: int
+    health: int | None
+    max_health: int | None
+
+
+class Contact(NamedTuple):
+    """One time an ability touched a player: when, where and in what phase its first hit landed,
+    and how many `hits` it made. `taken` is what they took together, and `before` the health the
+    first one found, both in percent of the player's maximum and None where the log gives no
+    reading to tell."""
+
+    pull: PullKey
+    player: int
+    phase_id: int | None
+    at_ms: int
+    in_phase_ms: int
+    x: float | None
+    y: float | None
+    hits: int
+    taken: float | None
+    before: float | None
 
 
 class AbilityDeath(NamedTuple):
@@ -93,7 +125,7 @@ class AbilityRows(NamedTuple):
     ability: MeasuredAbility
     on_ticks: bool
     lived: Mapping[PullKey, int]
-    contacts: Sequence[Hit]
+    contacts: Sequence[Contact]
     deaths: Sequence[AbilityDeath]
 
 
@@ -103,6 +135,34 @@ class Rates(Frozen):
 
     contacts: float | None
     deaths: float | None
+
+
+class Kind(StrEnum):
+    """The contacts read together: all of them, those of one hit, or those of several."""
+
+    EVERY = "every"
+    ONE = "one"
+    SEVERAL = "several"
+
+
+class Toll(Frozen):
+    """What one side's contacts of one kind did, each figure in percent: their `share` of all of
+    the side's contacts, what one `taken` at the median, how many found the player `hurt`, and
+    their `deaths`. None where there is nothing to read it on."""
+
+    share: float | None
+    taken: float | None
+    hurt: float | None
+    deaths: float | None
+
+
+class TollPair(Frozen):
+    """One kind of contact, ours beside the kills'. `kills` is None where no kill is near us, and
+    says less where the kills took too few to say more."""
+
+    kind: Kind
+    ours: Toll
+    kills: Toll | None
 
 
 class Bar(Frozen):
@@ -158,9 +218,10 @@ class AbilityContacts(Frozen):
 
     `kills` is None where no kill is near us. `chance` is the percentage of the deals that make
     a gap as large as the one our contacts are marked for, None where they are not marked.
-    `most_hit` is empty where the contacts are spread evenly enough. `places` is None where the
-    two sides are hit at the same places, and where they could not be compared, which
-    `compared` tells apart.
+    `touches` counts our contacts, and `tolls` says what they did: all of them together, or
+    those of one hit and of several apart; it is empty where nobody was touched. `most_hit` is
+    empty where the contacts are spread evenly enough. `places` is None where the two sides are
+    hit at the same places, and where they could not be compared, which `compared` tells apart.
     """
 
     ability: MeasuredAbility
@@ -169,6 +230,8 @@ class AbilityContacts(Frozen):
     ours: Rates
     kills: Rates | None
     chance: int | None
+    touches: int
+    tolls: tuple[TollPair, ...]
     bars: tuple[Bar, ...]
     most_hit: tuple[HitPlayer, ...]
     compared: bool
@@ -194,20 +257,35 @@ def is_read_on_ticks(deaths: int, followed: int) -> bool:
     return 2 * followed < deaths
 
 
-def contacts_of(hits: Iterable[Hit], on_ticks: bool) -> list[Hit]:
-    """The hits of one ability that open a contact, `hits` being in the order of the log for each
+def _contact(hits: Sequence[Hit]) -> Contact:
+    first = hits[0]
+    whole = next((hit.max_health for hit in hits if hit.max_health), None)
+    return Contact(
+        pull=first.pull, player=first.player, phase_id=first.phase_id, at_ms=first.at_ms,
+        in_phase_ms=first.in_phase_ms, x=first.x, y=first.y, hits=len(hits),
+        taken=100 * sum(hit.size for hit in hits) / whole if whole else None,
+        before=(
+            100 * first.health / first.max_health
+            if first.health is not None and first.max_health else None
+        ),
+    )
+
+
+def contacts_of(hits: Iterable[Hit], on_ticks: bool) -> list[Contact]:
+    """The contacts the hits of one ability make, `hits` being in the order of the log for each
     player of a pull. Direct hits alone count, unless the ability is read on its ticks: then
     every hit does. A contact is of the phase it opens in."""
-    found = []
-    last: dict[tuple[PullKey, int], int] = {}
+    found: list[list[Hit]] = []
+    latest: dict[tuple[PullKey, int], list[Hit]] = {}
     for hit in hits:
         if hit.tick and not on_ticks:
             continue
         who = hit.pull, hit.player
-        if who not in last or hit.at_ms - last[who] > CONTACT_GAP_MS:
-            found.append(hit)
-        last[who] = hit.at_ms
-    return found
+        if who not in latest or hit.at_ms - latest[who][-1].at_ms > CONTACT_GAP_MS:
+            latest[who] = []
+            found.append(latest[who])
+        latest[who].append(hit)
+    return [_contact(together) for together in found]
 
 
 def _is_more(ours: float, other: float) -> bool:
@@ -250,20 +328,20 @@ def _at_shared_moments(
     our_cut = cut_at(ms for pull, ms in stays.items() if pull not in kills)
     their_cut = cut_at(ms for pull, ms in stays.items() if pull in kills)
     taken: dict[PullKey, float] = defaultdict(float)
-    for hit in rows.contacts:
-        if hit.in_phase_ms <= stays.get(hit.pull, -1):
-            other = our_cut if hit.pull in kills else their_cut
-            taken[hit.pull] += other.share(hit.in_phase_ms)
+    for contact in rows.contacts:
+        if contact.in_phase_ms <= stays.get(contact.pull, -1):
+            other = our_cut if contact.pull in kills else their_cut
+            taken[contact.pull] += other.share(contact.in_phase_ms)
     return {
         pull: Part(taken[pull], (our_cut if pull in kills else their_cut).lived(ms))
         for pull, ms in stays.items()
     }
 
 
-def _bar_rates(contacts: Iterable[Hit], lived: Sequence[int]) -> list[float]:
+def _bar_rates(contacts: Iterable[Contact], lived: Sequence[int]) -> list[float]:
     """Contacts for a minute lived in each bar, up to the first that too few pulls reached, or
     for too short a time."""
-    counts = Counter(hit.in_phase_ms // BAR_MS for hit in contacts)
+    counts = Counter(contact.in_phase_ms // BAR_MS for contact in contacts)
     rates: list[float] = []
     while True:
         start = len(rates) * BAR_MS
@@ -284,7 +362,7 @@ def _bars(ours: Sequence[float], kills: Sequence[float]) -> tuple[Bar, ...]:
 
 
 def _most_hit(
-    contacts: Sequence[Hit],
+    contacts: Sequence[Contact],
     deaths: Sequence[AbilityDeath],
     rosters: Mapping[PullKey, Sequence[int]],
 ) -> tuple[HitPlayer, ...]:
@@ -294,7 +372,7 @@ def _most_hit(
     contacts keeps the pull where one player took five in a row. The size of the gap is checked
     first: it takes no deal, and most abilities stop there. A player never hit is not named,
     however few the others."""
-    counts = Counter((hit.pull, hit.player) for hit in contacts)
+    counts = Counter((contact.pull, contact.player) for contact in contacts)
     hands = [
         (players, [counts[pull, player] for player in players])
         for pull, players in sorted(rosters.items())
@@ -330,23 +408,109 @@ def _most_hit(
     )
 
 
-Weighed = tuple[Hit, float]
+Weighed = tuple[Contact, float]
 """A contact, and what it counts for: one of ours counts whole, a kill's by its cut."""
+
+
+class _Ended(NamedTuple):
+    """A death, the player's last contact at or before it, and what the death counts for."""
+
+    contact: Contact | None
+    weight: float
+
+
+def _last_contacts(
+    contacts: Iterable[Contact], deaths: Iterable[AbilityDeath]
+) -> list[Contact | None]:
+    """The contact each death followed, None where the ability had not touched that player."""
+    by_player: dict[tuple[PullKey, int], list[Contact]] = defaultdict(list)
+    for contact in contacts:
+        by_player[contact.pull, contact.player].append(contact)
+    return [
+        next(
+            (
+                contact for contact in reversed(by_player[death.pull, death.player])
+                if contact.in_phase_ms <= death.in_phase_ms
+            ),
+            None,
+        )
+        for death in deaths
+    ]
+
+
+def _median(values: Iterable[tuple[float, float]]) -> float | None:
+    """The value that half the weight stands on each side of: the usual median where every
+    weight is the same."""
+    ordered = sorted(values)
+    half = sum(weight for _, weight in ordered) / 2
+    under = 0.0
+    for (value, weight), (following, _) in zip(
+        ordered, [*ordered[1:], *ordered[-1:]], strict=True
+    ):
+        under += weight
+        if math.isclose(under, half):
+            return (value + following) / 2
+        if under > half:
+            return value
+    return None
+
+
+def _is_of(contact: Contact, kind: Kind) -> bool:
+    return kind is Kind.EVERY or (contact.hits > 1) is (kind is Kind.SEVERAL)
+
+
+def _kinds(contacts: Sequence[Contact], on_ticks: bool) -> tuple[Kind, ...]:
+    """How our contacts are read. The ticks of one follow each other by nature, so several say
+    nothing where the ability is read on them."""
+    if not contacts:
+        return ()
+    several = sum(contact.hits > 1 for contact in contacts)
+    if on_ticks or min(several, len(contacts) - several) < LEAST_CONTACTS:
+        return (Kind.EVERY,)
+    return Kind.ONE, Kind.SEVERAL
+
+
+def _toll(kind: Kind, contacts: Sequence[Weighed], ended: Sequence[_Ended], least: int) -> Toll:
+    """One side's contacts of a kind. Where they count for under `least`, only their share is
+    said, and the deaths of all of them together, which the section's table gives however few.
+    A death that no contact came before is of no kind but all of them together."""
+    whole = sum(weight for _, weight in contacts)
+    kept = [(contact, weight) for contact, weight in contacts if weight and _is_of(contact, kind)]
+    count = sum(weight for _, weight in kept)
+    share = 100 * count / whole if whole else None
+    died = sum(
+        weight for contact, weight in ended
+        if kind is Kind.EVERY or (contact is not None and _is_of(contact, kind))
+    )
+    deaths = 100 * died / count if count else None
+    # A sum of shares misses a round number by a rounding.
+    if not count or (count < least and not math.isclose(count, least)):
+        return Toll(
+            share=share, taken=None, hurt=None, deaths=deaths if kind is Kind.EVERY else None
+        )
+    found = [(contact.before, weight) for contact, weight in kept if contact.before is not None]
+    hurt = sum(weight for before, weight in found if before < HURT_PERCENT)
+    return Toll(
+        share=share,
+        taken=_median((c.taken, weight) for c, weight in kept if c.taken is not None),
+        hurt=100 * hurt / sum(weight for _, weight in found) if found else None,
+        deaths=deaths,
+    )
 
 
 def _by_cell(contacts: Iterable[Weighed], yards: int) -> dict[tuple[int, int], float]:
     cells: dict[tuple[int, int], float] = defaultdict(float)
-    for hit, weight in contacts:
-        if weight and hit.x is not None and hit.y is not None:
-            cells[math.floor(hit.x / yards), math.floor(hit.y / yards)] += weight
+    for contact, weight in contacts:
+        if weight and contact.x is not None and contact.y is not None:
+            cells[math.floor(contact.x / yards), math.floor(contact.y / yards)] += weight
     return cells
 
 
 def _judged_pulls(contacts: Iterable[Weighed]) -> list[dict[tuple[int, int], float]]:
     """What each pull puts in each judged cell, for the pulls that put something there."""
     by_pull: dict[PullKey, list[Weighed]] = defaultdict(list)
-    for hit, weight in contacts:
-        by_pull[hit.pull].append((hit, weight))
+    for contact, weight in contacts:
+        by_pull[contact.pull].append((contact, weight))
     cells = (_by_cell(found, JUDGED_YARDS) for _, found in sorted(by_pull.items()))
     return [found for found in cells if found]
 
@@ -385,20 +549,12 @@ def _cells(contacts: Iterable[Weighed]) -> tuple[Cell, ...]:
     )
 
 
-def _last_contacts(contacts: Iterable[Hit], deaths: Sequence[AbilityDeath]) -> tuple[Spot, ...]:
+def _spots(ended: Iterable[_Ended]) -> tuple[Spot, ...]:
     """Where each death took its last contact, for those the log places."""
-    by_player: dict[tuple[PullKey, int], list[Hit]] = defaultdict(list)
-    for hit in contacts:
-        by_player[hit.pull, hit.player].append(hit)
-    spots = []
-    for death in deaths:
-        before = [
-            hit for hit in by_player[death.pull, death.player]
-            if hit.in_phase_ms <= death.in_phase_ms
-        ]
-        if before and before[-1].x is not None and before[-1].y is not None:
-            spots.append(Spot(x=before[-1].x, y=before[-1].y))
-    return tuple(spots)
+    return tuple(
+        Spot(x=contact.x, y=contact.y) for contact, _ in ended
+        if contact is not None and contact.x is not None and contact.y is not None
+    )
 
 
 def read_ability(
@@ -412,17 +568,28 @@ def read_ability(
     ours = sorted(pull for pull in rows.lived if pull not in kills)
     near = sorted(pull for pull in rows.lived if pull in kills)
     cut = cut_at(rows.lived[pull] for pull in ours)
-    own = [hit for hit in rows.contacts if hit.pull not in kills]
-    their = [(hit, cut.share(hit.in_phase_ms)) for hit in rows.contacts if hit.pull in kills]
+    own = [contact for contact in rows.contacts if contact.pull not in kills]
+    their = [
+        (contact, cut.share(contact.in_phase_ms))
+        for contact in rows.contacts if contact.pull in kills
+    ]
     died = [death for death in rows.deaths if death.pull not in kills]
+    ends = [
+        (death, _Ended(last, cut.share(death.in_phase_ms) if death.pull in kills else 1))
+        for death, last in zip(
+            rows.deaths, _last_contacts(rows.contacts, rows.deaths), strict=True
+        )
+    ]
+    our_ends = [end for death, end in ends if death.pull not in kills]
+    their_ends = [end for death, end in ends if death.pull in kills]
 
     taken: dict[PullKey, float] = defaultdict(float)
-    taken.update(Counter(hit.pull for hit in own))
-    for hit, weight in their:
-        taken[hit.pull] += weight
+    taken.update(Counter(contact.pull for contact in own))
+    for contact, weight in their:
+        taken[contact.pull] += weight
     lost: dict[PullKey, float] = defaultdict(float)
-    for death in rows.deaths:
-        lost[death.pull] += cut.share(death.in_phase_ms) if death.pull in kills else 1
+    for death, end in ends:
+        lost[death.pull] += end.weight
     often = {
         pull: Part(taken[pull], cut.lived(ms) if pull in kills else ms)
         for pull, ms in rows.lived.items()
@@ -438,7 +605,7 @@ def read_ability(
     mark = _where_we_take_more(often, near, ours)
     if mark is not None and not _where_we_take_more(_at_shared_moments(rows, kills), near, ours):
         mark = None
-    whole = [(hit, 1.0) for hit in own]
+    whole = [(contact, 1.0) for contact in own]
     our_cells, their_cells = _judged_pulls(whole), _judged_pulls(their)
     compared = bool(our_cells and their_cells)
     return AbilityContacts(
@@ -448,9 +615,18 @@ def read_ability(
         ours=we,
         kills=they if kills else None,
         chance=None if mark is None else mark.chance,
+        touches=len(own),
+        tolls=tuple(
+            TollPair(
+                kind=kind,
+                ours=_toll(kind, whole, our_ends, 0),
+                kills=_toll(kind, their, their_ends, LEAST_CONTACTS) if kills else None,
+            )
+            for kind in _kinds(own, rows.on_ticks)
+        ),
         bars=_bars(
             _bar_rates(own, [rows.lived[pull] for pull in ours]),
-            _bar_rates((hit for hit, _ in their), [rows.lived[pull] for pull in near]),
+            _bar_rates((contact for contact, _ in their), [rows.lived[pull] for pull in near]),
         ),
         most_hit=_most_hit(own, died, {pull: rosters[pull] for pull in ours}),
         compared=compared,
@@ -458,9 +634,9 @@ def read_ability(
             Places(
                 ours=_cells(whole),
                 kills=_cells(their),
-                deaths=_last_contacts(own, died),
-                unplaced=sum(hit.x is None for hit in own),
-                kills_unplaced=sum(hit.x is None for hit, weight in their if weight),
+                deaths=_spots(our_ends),
+                unplaced=sum(contact.x is None for contact in own),
+                kills_unplaced=sum(contact.x is None for contact, weight in their if weight),
             )
             if compared and _are_apart(our_cells, their_cells)
             else None

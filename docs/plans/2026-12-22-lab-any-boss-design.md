@@ -235,6 +235,11 @@ never the HTML.
   prove that nothing changed. This is the one place where the page departs from the report the
   owner likes.
 - The random draw has a fixed seed, so the same database gives the same page.
+- The three verdicts are green, orange and red, in that order, and a legend above the first table
+  that gives one says what each means. Green and red are one colour to some eyes, so each has a shape
+  of its own too: a disc, a ring, a diamond. (Added 2026-12-24, at the owner's request. Orange was
+  « moins bien » until then, and also the mark of an ability that hits us too often in
+  `2026-12-23-lab-contacts-design.md` section 5; that mark is red now, so that orange says one thing.)
 - No verdict when one of the two nights has no value, or on a first night.
 - The best wipe gets no verdict: it is a record. It reads « nouveau record » when it beats every
   earlier night in the lab, and none of them killed the boss.

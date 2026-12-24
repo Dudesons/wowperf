@@ -3,12 +3,22 @@
 
 import pytest
 
-from tests.lab.contact_nights import BARS, MOST_HIT, PLACES, contacts, lone_contacts, night
-from wowperf.lab.contacts import Bar, Cell, Places, Rates, Spot
+from tests.lab.contact_nights import (
+    APART,
+    BARS,
+    MOST_HIT,
+    PLACES,
+    contacts,
+    lone_contacts,
+    night,
+    without_kills,
+)
+from wowperf.lab.contacts import Bar, Cell, Kind, Places, Rates, Spot
 from wowperf.lab.contacts_model import (
     FAINTEST,
     LONG_PHASE_BARS,
     NO_CONTACTS,
+    Cause,
     Circle,
     MapPair,
     PlayerRow,
@@ -118,6 +128,41 @@ def test_the_clocks_under_the_bars_are_spaced_by_how_many_there_are(
 
     assert [n for n, bar in enumerate(block.bars) if bar.label is not None] == labelled
     assert block.bars[labelled[1]].label == f"{labelled[1] // 6}:{labelled[1] % 6}0"
+
+
+def test_each_kind_of_contact_is_a_column_for_us_and_one_for_the_kills() -> None:
+    [together] = build_contacts(night(contacts())).blocks
+    [apart] = build_contacts(night(contacts(tolls=APART))).blocks
+
+    assert (together.touches, together.is_split) == ("1\u202f255", False)
+    assert together.causes == (
+        Cause(
+            kind=Kind.EVERY, is_ours=True, share="100,0", taken="46,5", hurt="19,2", deaths="2,0"
+        ),
+        Cause(
+            kind=Kind.EVERY, is_ours=False, share="100,0", taken="43,8", hurt="0",
+            deaths="moins de 0,1",
+        ),
+    )
+    assert apart.is_split
+    assert [(each.kind, each.is_ours, each.share, each.taken) for each in apart.causes] == [
+        (Kind.ONE, True, "85,9", "46,5"), (Kind.ONE, False, "91,2", "43,8"),
+        (Kind.SEVERAL, True, "14,1", "99,3"), (Kind.SEVERAL, False, "8,8", None),
+    ]
+
+
+def test_without_a_kill_each_kind_is_our_column_alone() -> None:
+    [block] = build_contacts(night(contacts(tolls=without_kills(APART)))).blocks
+
+    assert [(each.kind, each.is_ours) for each in block.causes] == [
+        (Kind.ONE, True), (Kind.SEVERAL, True)
+    ]
+
+
+def test_an_ability_that_touched_no_one_has_no_column() -> None:
+    [block] = build_contacts(night(contacts(touches=0, tolls=()))).blocks
+
+    assert (block.causes, block.is_split) == ((), False)
 
 
 def test_the_players_are_named_in_the_order_given() -> None:

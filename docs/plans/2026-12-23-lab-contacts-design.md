@@ -132,7 +132,35 @@ A figure that rounds to zero without being zero reads « moins de 0,1 ». The ba
 nothing is marked, and the page says why. How a night compares with the one before stays in « Ce
 qui bouge »: one page does not give two verdicts on the same deaths.
 
-## 6. When, who, where
+## 6. Why, when, who, where
+
+**Why we die of it, always.** *Added on 2026-12-24, asked for by the owner after the night of 23
+December: we had read its Caustic Waves deaths as a matter of taking two waves at once, and the log
+said otherwise.* A contact kills because it is large, or because it finds a player already hurt. A small
+table, ours beside the kills', tells the two apart:
+
+| Row | What it reads |
+| --- | --- |
+| Share of the contacts | how many of the side's contacts are of the column's kind |
+| Life taken | the median of a contact: its hits' health, shield and overkill, in % of the player's maximum |
+| Players already hurt | the contacts whose first hit found the player under 70 % of their health |
+| Deaths for 100 contacts | the deaths whose player's last contact in the phase is of the column's kind |
+
+- **Two kinds of contact**, « un seul coup » and « plusieurs à la fois », are read apart where our night
+  holds at least 20 of each. Otherwise one column reads them all, and the first row goes. An ability read
+  on its ticks always has one column: its ticks follow each other by nature.
+- **The kills** are read at our moments, as everywhere here (§4): a contact weighs its share in the
+  counts and in the median. Under 20 of them so counted, a column keeps its share and nothing else, or
+  its deaths where all are read together: the table of §5 gives those however few.
+- **The health** is the log's own reading on the hit. It is what is left after the hit, so what the hit
+  took from it is added back. A direct hit that shields took whole has none, and no other lacks it. A
+  contact without it is left out of the two rows that need it, and of no other.
+- **What the ability does over time** is out of the life taken, where the ability is read on its direct
+  hits, while a death by it counts. It is 36 to 38 % of what Caustic Waves takes from us, and 60 % of
+  Mephitic Thrash's. The block says that it is out, not how much it is.
+- **No verdict.** A pull being lost hurts everyone, so a player already hurt may be a symptom of what
+  came before. The page says so.
+- 70 % and 20 are choices, not measures.
 
 **When, always.** Contacts per minute of pull still in the phase, by 10 seconds, ours beside the
 kills'. No weight is needed: within a bar, both are read at the same moment. A bar needs at least
@@ -243,6 +271,8 @@ Test first, at the three levels.
   none of our pulls reached, and a boss that names no phase.
 - **The identity**: contacts per 10 minutes × deaths per contact = deaths per 10 minutes, ours and the
   kills', on every row of the fixture.
+- **Why**: one hit and several, on both sides of 20; a contact without a health reading; a death with
+  no contact before it; a kill's contact at its weight; an ability read on its ticks.
 - **The mark, who and where**: each on both sides of its chance and of its size, one condition at a
   time; the same page twice from the same database.
 - **The page**: no reference kill, no position, one phase, no ability to show, and the lab's page rules.
@@ -255,7 +285,9 @@ Test first, at the three levels.
 
 ## 12. What it does not say
 
-- **Why a contact kills.** Health before the hit, defensives and stacked damage are for later.
+- **Why a contact kills**, past its size and the player's health before it (§6, since 2026-12-24). What
+  hurt them, their defensives, what the ability goes on taking over time, and other abilities' damage at
+  the same moment are for later.
 - **That a marked ability can be dodged.** Putrid Membrane is marked because we lose eggs, and nobody
   dodges it. The mark says that we take more, not what to do.
 - **A cause.** The kills are other raids, chosen for their level, not for how they play.
@@ -325,6 +357,36 @@ ours. The second half of §5's third condition finds nothing to cut on our night
 stays in a phase outlasts the kills' median one.
 
 A page takes 4 to 8 s to write for an Ula'tek night, over two runs, and 1.4 s for Coiled Altar's.
+
+### Why we die of it, added the same day
+
+Read on our five nights, the 23 December one included, from the lab's own database; no point spent, and no
+measures file changed by a byte. Caustic Waves in P1, ours beside the 50 kills':
+
+| Night | Kind | Share | Life taken | Already hurt | Deaths per 100 |
+| --- | --- | --- | --- | --- | --- |
+| 16 December | one hit | 86.6 / 91.4 | 46.1 / 43.6 | 20.9 / 10.0 | 3.9 / 0.6 |
+| | several | 13.4 / 8.6 | 97.0 / 83.3 | 9.8 / 11.1 | 34.9 / 20.5 |
+| 17 December | one hit | 86.7 / 91.5 | 45.3 / 43.2 | 22.9 / 11.2 | 5.6 / 0.6 |
+| | several | 13.3 / 8.5 | 95.6 / 83.3 | 20.6 / 10.9 | 44.4 / 19.6 |
+| 21 December | one hit | 88.2 / 91.4 | 46.9 / 43.8 | 19.6 / 8.6 | 5.0 / 0.6 |
+| | several | 11.8 / 8.6 | 103.4 / 79.1 | 5.7 / 10.7 | 60.0 / 16.6 |
+| 23 December | one hit | 85.9 / 91.2 | 46.5 / 43.8 | 19.4 / 9.9 | 5.0 / 0.6 |
+| | several | 14.1 / 8.8 | 100.0 / 79.1 | 25.0 / 10.9 | 55.6 / 17.1 |
+
+The hit of one wave takes from us about what it takes from the kills, and finds twice as many of us
+already hurt, on every night. The kills' 0.6 rests on three deaths in all.
+
+| State | Rows, of 32 |
+| --- | --- |
+| Read apart / together | 13 / 19, of which 4 on ticks |
+| The kills' figures left out, too few contacts | 2 |
+| No reference kill | 5, all on Coiled Altar |
+
+**What no real night reaches**, and tests alone hold: an ability that touched nobody that night, one with no
+health reading at all, and a death with no contact before it, of which there is none in 332 of ours and
+58 of the kills'. Between 3 and 7 contacts in 100 of ours a night have no reading of the health before
+them, and between 4 and 11 of the kills': the hits that shields took whole.
 
 ### Where the build departs from this document
 

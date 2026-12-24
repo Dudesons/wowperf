@@ -15,7 +15,9 @@ from wowperf.lab.contacts import (
     BAR_PULLS,
     EDGE_MS,
     FOLLOWED_MS,
+    HURT_PERCENT,
     JUDGED_YARDS,
+    LEAST_CONTACTS,
     MORE_PERCENT,
     NightContacts,
     Rates,
@@ -80,7 +82,8 @@ def test_every_figure_of_the_section_carries_a_badge() -> None:
     html = section(page(rich_contacts()))
 
     headers = re.findall(r'<th[^>]*class="num"[^>]*>(.*?)</th>', html, re.S)
-    assert len(headers) == 5 + 3
+    # The table, one kind of contact beside another then three alone, and the players.
+    assert len(headers) == 5 + 4 + 3 * 2 + 3
     assert all('<span class="badge">' in header for header in headers)
     for title in re.findall(r"<h3>(.*?)</h3>", html, re.S):
         assert title == "Sur qui" or '<span class="badge">' in title
@@ -196,6 +199,111 @@ def test_an_ability_opens_where_it_is_marked_or_has_a_map() -> None:
         ("death.1.900", " open"), ("death.1.901", " open"), ("death.2.902", ""),
         ("death.3.903", ""),
     ]
+
+
+def causes(block: str) -> str:
+    """What a block says of why we die of its ability, up to its next title."""
+    return said(block.split("<h3>Pourquoi on en meurt ")[1].split("</h3>")[1].split("<h3>")[0])
+
+
+def test_a_block_opens_on_why_we_die_of_it() -> None:
+    for block in blocks(page(rich_contacts())).values():
+        assert re.findall(r"<h3>([^<]*)", block)[0] == "Pourquoi on en meurt "
+
+
+def test_one_hit_and_several_stand_side_by_side_each_beside_the_kills() -> None:
+    shown = causes(blocks(page(rich_contacts()))["Bolt 900, P1"])
+
+    assert shown.startswith("On a été touché 1 255 fois dans cette phase, cette soirée.")
+    assert "Un seul coup Plusieurs à la fois Nous dérivé Kills proches dérivé Nous" in shown
+    assert "Part des fois touchés 85,9 % 91,2 % 14,1 % 8,8 %" in shown
+    assert "Vie enlevée par ces coups (médiane) 46,5 % 43,8 % 99,3 % —" in shown
+    assert "Joueurs déjà sous 70 % de vie 19,2 % 9,1 % 25,0 % —" in shown
+    assert "Morts pour 100 fois touchés 5,0 0,6 55,6 —" in shown
+
+
+def test_read_together_there_is_one_column_a_side_and_no_share() -> None:
+    shown = causes(blocks(page(rich_contacts()))["Bolt 901, P1"])
+
+    assert "Un seul coup" not in shown and "Part des fois touchés" not in shown
+    assert "Vie enlevée par ces coups (médiane) 46,5 % 43,8 %" in shown
+    assert "Joueurs déjà sous 70 % de vie 19,2 % 0 %" in shown
+    assert "Morts pour 100 fois touchés 2,0 moins de 0,1" in shown
+
+
+def test_why_we_die_is_said_to_be_no_verdict() -> None:
+    shown = causes(blocks(page(lone_contacts()))["Bolt 900, tout le pull"])
+
+    assert "Un pull qui se perd blesse tout le monde" in shown and "pas un verdict" in shown
+    # On a boss that names no phase, the count is over the whole of the night's pulls.
+    assert shown.startswith("On a été touché 1 255 fois cette soirée.")
+    assert "Kills proches" not in shown
+    assert "Part des fois touchés 85,9 % 14,1 %" in shown
+
+
+def test_kills_that_never_met_it_leave_dashes() -> None:
+    shown = causes(blocks(page(rich_contacts()))["Bolt 902, P2"])
+
+    assert "Vie enlevée par ces coups (médiane) 46,5 % —" in shown
+
+
+def test_what_an_ability_does_over_time_is_said_to_be_out_unless_it_is_what_is_read() -> None:
+    found = blocks(page(rich_contacts()))
+
+    apart = (
+        "S'il laisse des dégâts sur la durée, la vie enlevée ne les compte pas, "
+        "mais une mort par eux compte."
+    )
+    assert apart in causes(found["Bolt 900, P1"])
+    assert "sur la durée" not in causes(found["Bolt 902, P2"])
+
+
+def test_an_ability_that_touched_nobody_tonight_has_a_sentence_and_no_table() -> None:
+    phased, whole = (
+        blocks(page(night(contacts(900, phase_id, touches=0, tolls=())))).values()
+        for phase_id in (1, None)
+    )
+
+    assert [causes(block) for block in phased] == [
+        "Personne n'a été touché dans cette phase, cette soirée."
+    ]
+    assert [causes(block) for block in whole] == ["Personne n'a été touché cette soirée."]
+
+
+def test_a_phone_says_of_each_figure_whose_it_is_and_of_which_kind() -> None:
+    found = blocks(page(rich_contacts()))
+
+    for label in (
+        "Un seul coup, nous", "Un seul coup, kills proches",
+        "Plusieurs à la fois, nous", "Plusieurs à la fois, kills proches",
+    ):
+        assert found["Bolt 900, P1"].count(f'data-l="{label}"') == 4
+    for label in ("Nous", "Kills proches"):
+        assert found["Bolt 901, P1"].count(f'data-l="{label}"') == 3
+
+
+def test_the_kinds_are_explained_only_where_they_are_read_apart() -> None:
+    apart, together = page(rich_contacts()), page(night(contacts()))
+
+    assert "au moins deux coups" in tip_text(apart, "tip-h-several")
+    for html in (apart, together):
+        assert "Un seul coup à 100 % ou plus tue" in tip_text(html, "tip-h-taken")
+        assert "juste avant" in tip_text(html, "tip-h-hurt")
+    assert "tip-h-several" not in together
+
+
+def test_the_method_states_how_a_contact_kills() -> None:
+    method = said(page(rich_contacts()).split('id="methode"')[1])
+    alone = said(page(lone_contacts()).split('id="methode"')[1])
+
+    for text in (method, alone):
+        assert "Pourquoi on en meurt." in text
+        assert f"au moins {LEAST_CONTACTS} de chaque" in text
+        assert f"moins de {HURT_PERCENT} % de sa vie" in text
+        assert "Un coup que les boucliers prennent en entier" in text
+        assert "Les dégâts sur la durée d'un sort compté sur ses coups directs" in text
+    dashes = f"Sous {LEAST_CONTACTS} fois touchés"
+    assert dashes in method and dashes not in alone
 
 
 def test_the_bars_are_as_tall_as_the_figures_their_tooltips_give() -> None:

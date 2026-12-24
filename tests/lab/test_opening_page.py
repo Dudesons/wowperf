@@ -3,6 +3,8 @@
 
 import re
 
+import pytest
+
 from tests.lab.openings import measures, night_html, note, reading
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import a_night, night_rows
@@ -13,6 +15,7 @@ from wowperf.lab.measures import Better, NightMeasures, Unread, Verdict
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.notes import Note, NoteStatus, WorkPoint
 from wowperf.lab.opening_model import build_opening
+from wowperf.lab.pages.render import PAGES_DIR
 
 NIGHT = measures(
     reading("pull.best", "50,0 %", "40,0 %", "30,0 %", label="Vie du boss au meilleur wipe"),
@@ -180,6 +183,48 @@ def test_the_measures_are_listed_under_their_verdict_with_the_nights_and_the_kil
         "Sans verdict",
         "Temps tenu en P2 dérivé — — 0:40 — —",
     ]
+
+
+LEGEND = (
+    "mieux : un écart dans le bon sens, que le hasard fait rarement. "
+    "pas net : le hasard suffit à faire cet écart, ce qui ne dit pas que rien n'a changé. "
+    "moins bien : un écart dans le mauvais sens, que le hasard fait rarement. "
+    "— : une des deux soirées n'a pas de valeur."
+)
+
+
+@pytest.mark.parametrize(("before", "table"), [(BEFORE, "suivi"), (None, "mesures")])
+def test_the_verdicts_are_explained_once_above_the_first_table_that_gives_one(
+    before: Note | None, table: str
+) -> None:
+    html = drawn(before=before)
+
+    [legend] = re.findall(r'<ul class="legend" id="verdicts">(.*?)</ul>', html, re.S)
+    assert re.sub(r"\s+", " ", visible_text(legend)).replace(" :", ":").strip() == LEGEND.replace(
+        " :", ":"
+    )
+    tables = re.findall(r'id="(verdicts|suivi|mesures)"', html)
+    assert tables[:2] == ["verdicts", table]
+
+
+def test_a_first_night_explains_no_verdict() -> None:
+    assert 'id="verdicts"' not in first_night()
+
+
+def test_each_verdict_has_a_colour_and_a_shape_of_its_own() -> None:
+    """Green, orange and red, as traffic lights. Green and red are one colour to some eyes, by the
+    palette validator on 2026-12-24, so the shape tells them apart too: a disc, a ring, a diamond.
+    Red is what is bad wherever a mark judges, so that orange never says two things."""
+    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    opening = (PAGES_DIR / "opening.css").read_text(encoding="utf-8")
+    contacts = (PAGES_DIR / "contacts.css").read_text(encoding="utf-8")
+
+    assert "--good:#0aac23" in theme and "--bad:#dc3c3d" in theme
+    assert ".vd.better .sw{background:var(--good)}" in opening
+    assert ".vd.unclear .sw{box-shadow:inset 0 0 0 3px var(--k4)}" in opening
+    diamond = "border-radius:1px;transform:rotate(45deg)"
+    assert f".vd.worse .sw{{background:var(--bad);{diamond}}}" in opening
+    assert re.search(r"\.hot::before{[^}]*background:var\(--bad\)", contacts)
 
 
 def test_without_kills_near_ours_no_column_names_them() -> None:

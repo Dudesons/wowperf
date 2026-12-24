@@ -3,6 +3,12 @@
 {% macro tip_id(key) %}tip-m-{{ key|replace(".", "-") }}{% endmacro %}
 {% macro prose(pieces) %}{% for piece in pieces %}{% if piece.key %}<span class="fg" tabindex="0" data-tip="{{ tip_id(piece.key) }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}{% endmacro %}
 {% macro verdict(name) %}{% if name %}<span class="vd {{ name }}"><i class="sw"></i>{% if name == "better" %}mieux{% elif name == "worse" %}moins bien{% elif name == "unclear" %}pas net{% endif %}</span>{% else %}—{% endif %}{% endmacro %}
+{% macro verdict_legend() %}<ul class="legend" id="verdicts">
+<li>{{ verdict("better") }} : un écart dans le bon sens, que le hasard fait rarement.</li>
+<li>{{ verdict("unclear") }} : le hasard suffit à faire cet écart, ce qui ne dit pas que rien n'a changé.</li>
+<li>{{ verdict("worse") }} : un écart dans le mauvais sens, que le hasard fait rarement.</li>
+<li>— : une des deux soirées n'a pas de valeur.</li>
+</ul>{% endmacro %}
 {% macro group_name(name) %}{% if name == "better" %}Ce qui marche maintenant{% elif name == "worse" %}Ce qui recule{% elif name == "unclear" %}Pas net{% else %}Sans verdict{% endif %}{% endmacro %}
 {% macro figures(figures, opening) %}
 {% macro past(field) %}{% for night in opening.earlier %}<small class="ago">{{ kit.night_label(night.night) }} : {{ night[field] }}</small>{% endfor %}{% endmacro %}
@@ -44,6 +50,7 @@
 {% if opening.followed %}
 <h2>Ce qu'on travaillait</h2>
 <p class="note">Les points validés après la soirée du {{ before.label }}, et ce que leur mesure est devenue.</p>
+{{ verdict_legend() }}
 <div class="card scroll" id="suivi">
 <table class="stack">
 <thead><tr><th>Point</th><th>Mesure</th><th class="num">{{ kit.night_label(before) }}</th><th class="num">{{ kit.night_label(own) }}</th><th>Verdict {{ kit.badge("derived") }}</th></tr></thead>
@@ -61,7 +68,10 @@
 {% endif %}
 <h2>{{ measures_title(opening) }}</h2>
 {% if before %}
-<p class="note">Chaque mesure, jusqu'à la perte de chaque pull, sur cette soirée et {{ "les deux" if opening.nights|length > 2 else "celle" }} d'avant. Le verdict la compare à celle du {{ before.label }}. « Pas net » veut dire que la chance suffit à faire cet écart, pas que rien n'a changé.</p>
+<p class="note">Chaque mesure, jusqu'à la perte de chaque pull, sur cette soirée et {{ "les deux" if opening.nights|length > 2 else "celle" }} d'avant. Le verdict la compare à celle du {{ before.label }}.</p>
+{% if not opening.followed %}
+{{ verdict_legend() }}
+{% endif %}
 {% else %}
 <p class="note">Première soirée du lab sur ce boss à cette difficulté : il n'y a rien à quoi la comparer, donc aucun verdict.</p>
 {% endif %}
