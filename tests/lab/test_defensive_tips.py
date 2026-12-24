@@ -73,24 +73,23 @@ def test_a_tooltip_lists_the_deaths_where_it_was_ready_and_those_where_it_was_ne
     )
     assert tip.ready == (place(1), place(7))
     assert tip.untouched == (place(4),)
-    assert tip.beside_ready == 0
 
 
-def test_the_untouched_deaths_where_another_was_ready_are_counted_as_the_table_places_them(
-) -> None:
-    """The players' table puts a death in its first column that fits, so the untouched deaths of
-    a tooltip are the table's, plus those where another defensive was ready."""
+def test_a_tooltip_lists_as_many_deaths_as_the_table_counts_for_the_defensive() -> None:
     deaths = (
         died(1, {BARKSKIN: "unseen", REGROWTH: "ready"}),
         died(2, {BARKSKIN: "unseen", REGROWTH: "cooldown"}),
         died(3, {BARKSKIN: "cooldown", REGROWTH: "cooldown"}),
+        died(4, {BARKSKIN: "ready", REGROWTH: "ready"}),
     )
-    tip = read(*deaths)[key(BARKSKIN)]
+    tips = read(*deaths)
     (row,) = defensive_table(deaths).rows
-    [named] = [each for each in row.named if each.untouched]
 
-    assert (len(tip.untouched), tip.beside_ready) == (2, 1)
-    assert (named.ability_id, named.deaths) == (BARKSKIN, 1)
+    assert {named.ability_id: named.deaths for named in row.named} == {BARKSKIN: 3, REGROWTH: 2}
+    for named in row.named:
+        assert named.ability_id is not None
+        tip = tips[key(named.ability_id)]
+        assert named.deaths == len(tip.ready) + len(tip.untouched)
 
 
 def test_a_defensive_never_used_that_night_has_no_tooltip() -> None:

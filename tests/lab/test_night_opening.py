@@ -2,6 +2,7 @@
 # ABOUTME: From a lab database and a notes directory, as the command finds them.
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -94,9 +95,10 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
     assert (line["kills_contacts"], line["kills_deaths"], line["marked"]) == (None, None, False)
     html = html_of(written)
     assert_self_contained(html)
-    assert "<summary>Venom Bolt, P2</summary>" in html
-    # The glossary's tooltip follows the ability onto its line.
-    assert 'data-tip="tip-spell-900"' in html.split('id="contacts"')[1].split("</section>")[0]
+    # The glossary's tooltip follows the ability onto its line, and onto its block's title.
+    table, block = html.split('id="contacts"')[1].split("</section>")[0].split("<details", 1)
+    assert 'data-tip="tip-spell-900"' in table
+    assert re.search(r'data-tip="tip-spell-900">.*Venom Bolt</span>, P2</summary>', block)
     assert "Кириллица" not in html
 
 

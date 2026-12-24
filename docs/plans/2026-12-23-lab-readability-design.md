@@ -167,6 +167,13 @@ once, in the first column that fits from the left:
 A column « Lesquels » names the defensives of the first two columns, with how many of those deaths
 each one concerns; those not touched are outlined with dashes.
 
+> **Amended 2026-12-24, after the raid leader read the pages.** The dashes were not understood: a
+> defensive ready at some deaths and not touched of the pull at others stood twice in one row. Each
+> is now named once, with every death it was left at, ready or not touched, and no dash. That number
+> is the length of the two lists of its tooltip, which say which deaths they are, so the tooltip no
+> longer counts those where another defensive was ready. A death counts for each defensive left at
+> it, and the column's tooltip says that their sum can go past that of the two columns before.
+
 Rows go from the most deaths with a defensive ready to the fewest, as today. Every column but
 « Morts » is `déduit`: « prêt » supposes base cooldowns, and a death reaches a column only once those
 on its left are ruled out.

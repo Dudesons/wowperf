@@ -212,8 +212,9 @@ A contact with no position is left out of the map and counted under it. The map 
 base knows none.
 
 **On the page.** The section stands between « Pourquoi on wipe » and « Défensifs à chaque mort ».
-Under the table, one block per ability: open where the contacts are marked or a map is drawn, folded
-in a `<details>` otherwise.
+Under the table, one block per ability, titled by its icon, its name with the tooltip it has in the
+table, and its phase: open where the contacts are marked or a map is drawn, folded in a `<details>`
+otherwise.
 
 ## 7. What it gives on real nights
 

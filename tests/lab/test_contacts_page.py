@@ -70,9 +70,10 @@ def table_rows(html: str) -> list[str]:
 
 
 def blocks(html: str) -> dict[str, str]:
-    """Each block of the section by its title."""
+    """Each block of the section by its title. `said` parts what two tags hold with a space, which
+    the page does not put before a comma."""
     found = re.findall(r'<details class="card ct"[^>]*>(.*?)</details>', section(html), re.S)
-    return {said(block.split("</summary>")[0]): block for block in found}
+    return {said(block.split("</summary>")[0]).replace(" ,", ","): block for block in found}
 
 
 def test_the_section_keeps_the_page_rules_and_speaks_french() -> None:
@@ -211,6 +212,17 @@ def test_an_ability_opens_where_it_is_marked_or_has_a_map() -> None:
         ("death.1.900", " open"), ("death.1.901", " open"), ("death.2.902", ""),
         ("death.3.903", ""),
     ]
+
+
+def test_a_block_s_title_recalls_the_ability_as_the_table_names_it() -> None:
+    """Its icon and its tooltip, for a reader who has left the table behind."""
+    html = page(rich_contacts())
+    shown = blocks(html)["Bolt 900, P1"].split("</summary>")[0].removeprefix("<summary>")
+    table = section(html).split("<details")[0]
+
+    assert 'data-tip="tip-spell-900"' in shown
+    assert "/spell_x.jpg)" in shown
+    assert shown.removesuffix(", P1") in table
 
 
 def causes(block: str) -> str:

@@ -121,7 +121,7 @@
 {% endif %}
 {{ table(contacts, spells) }}
 {% for block in contacts.blocks %}
-<details class="card ct" id="contact-{{ block.row.measure }}"{% if block.is_open %} open{% endif %}><summary>{{ ability(block.row) }}, {{ phase(block.row) }}</summary>
+<details class="card ct" id="contact-{{ block.row.measure }}"{% if block.is_open %} open{% endif %}><summary>{{ kit.spell(ability(block.row), block.row.ability_id, spells) }}, {{ phase(block.row) }}</summary>
 {{ why(block, contacts.kills) }}
 {% if block.causes %}
 {{ before(block.row, spells, contacts.kills) }}
