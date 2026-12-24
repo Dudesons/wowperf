@@ -200,6 +200,13 @@ class PullRow(Frozen):
     marks: tuple[Mark, ...]
 
 
+def killer_key(is_fall: bool, ability_id: int | None) -> str:
+    """What the deaths of one bar of « Ce qui tue » share, as the page's links name it."""
+    if is_fall:
+        return "chute"
+    return "sans-nom" if ability_id is None else str(ability_id)
+
+
 class KillerRow(Frozen):
     ability: str | None
     ability_id: int | None

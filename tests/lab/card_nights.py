@@ -1,0 +1,69 @@
+# ABOUTME: Hits, healing and externals built by hand, for the tests of the death cards.
+# ABOUTME: `RICH_CARDS` reaches every branch a card words, on the deaths of `rich_rows`.
+
+from typing import Any
+
+from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
+
+LIFE = 1_000_000
+"""The life `death_facts` gives a player: ten thousand is a hundredth of it."""
+
+IRONBARK = 102342
+
+
+def hit(
+    ago_ms: int, took: int, left: int | None, ability_id: int = 900, **changes: Any
+) -> HitFacts:
+    """A hit before the first death of pull 1. `took`, all of it health, and the life `left` are
+    in hundredths of a life; `changes` are the fields' own units."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": ability_id,
+        "ability": f"Bolt {ability_id}", "took": took * LIFE // 100, "lost": took * LIFE // 100,
+        "life": None if left is None else left * LIFE // 100,
+        "max_life": None if left is None else LIFE, **changes,
+    }
+    return HitFacts(**values)
+
+
+def external(
+    state: str, owner: str = "Stonewake", *, dead: bool = False, seconds: float | None = None,
+    **changes: Any,
+) -> ExternalFacts:
+    """An Ironbark `owner` could give at the first death of pull 1."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "ability_id": IRONBARK, "ability": "Ironbark", "state": state,
+        "seconds": seconds, "owner": owner, "owner_server": "Hyjal", "owner_dead": dead,
+        **changes,
+    }
+    return ExternalFacts(**values)
+
+
+SMALL = hit(5_000, 0, None, 902).model_copy(update={"took": LIFE // 200})
+"""A shield took it all, and half a hundredth of a life."""
+
+RICH_CARDS = CardRows(
+    hits=(
+        # A burst: a curve with an icon, its end shaded, an unnamed ability and a small one.
+        hit(9_400, 20, 80, 901, ability=None), SMALL,
+        hit(300, 5, 60), hit(200, 10, 50), hit(100, 20, 30), hit(0, 30, 0, ability="Venom Bolt"),
+        # An attrition read once: no curve. The third death of the pull has no hit at all.
+        hit(4_000, 40, None, order=2), hit(0, 60, 0, order=2),
+        # A one-shot, then a lethal mechanic whose life the log never states.
+        hit(1_000, 5, 95, 901, order=4), hit(0, 95, 0, order=4),
+        hit(0, 100, None, fight_id=3),
+        # A death that has no life to set its one hit against, and a fall that has.
+        hit(0, 10, None, 901, fight_id=4), hit(2_000, 30, 70, 901, fight_id=5),
+        hit(1_000, 30, 40, 901, fight_id=5),
+    ),
+    healed=(HealedFacts(fight_id=1, order=1, healed=50_000, shielded=310_000),),
+    externals=(
+        external("ready"), external("ready", "Bríala"), external("pressed", "Emberkin", seconds=2),
+        external("unseen", ability="Life Cocoon", ability_id=116849),
+        external("cooldown", "Bríala", seconds=20), external("ready", dead=True),
+        external("unjudged"),
+        external("cooldown", order=2, ability="Life Cocoon", ability_id=116849, seconds=61),
+        external("ready", order=4, dead=True), external("unjudged", fight_id=3),
+    ),
+    icons={IRONBARK: "spell_druid_ironbark.jpg"},
+)
+"""Each death takes one of the three shapes of the line that counts the rest, or has none."""
