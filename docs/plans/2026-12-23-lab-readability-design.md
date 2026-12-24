@@ -6,7 +6,7 @@ Built the same day; what the real nights say is in its outcome, §11. The owner 
 §6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
 §10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.
 On 2026-12-24 they asked for the damage reduction in percent, in that same pull request: §6.5.
-**The 36 sentences of §6.4 have not been reviewed yet** (§11, "Left open").
+**The 34 sentences of §6.4 have not been reviewed yet** (§11, "Left open").
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout.
 
@@ -297,7 +297,7 @@ tooltip, one per player and defensive:
   which the method says; the states come from the load.
 - **The sentence** is in a file of the lab's own, `data/lab/defensives.toml`: `verified` and
   `[spells]`, under the rules of §6.3. It is not in a boss's file, since a defensive is the same on
-  every boss. One without a sentence keeps the other lines. The first set is the 36 that our four
+  every boss. One without a sentence keeps the other lines. The first set is the 34 that our four
   nights name.
 - **Consumables** have none: a potion's name says what it does.
 
@@ -505,25 +505,28 @@ monster and a caster on the boss page.
 
 ### The defensives' tooltips (§6.4)
 
-Built the same day, and read on the same four nights, with no report reloaded and no point spent. The
-four measures files are byte for byte what they were.
+Built the same day, and read on the same four nights, with no point spent. The four measures files were
+then byte for byte what they had been.
+
+On 24 December `data/defensives.toml` changed: Devourer's Blur entered it, and **Mirror Image and Greater
+Invisibility left it**, which reduce no damage since patch 12.0.0. The four nights were loaded again with
+that list, in a trial database, and every count below and in the next section was read there. The share of
+deaths with a defensive ready moves on two nights, from 34.3 to 37.1 % on 7 December and from 31.7 to
+30.8 % on the 21st. The kills of other guilds were not loaded again, so what they had ready is still the
+earlier list's.
 
 | Night | Tooltips | With a death where it was ready | With one where it was not touched | With neither |
 | --- | --- | --- | --- | --- |
-| Coiled Altar, 7 December | 38 | 20 | 19 | 9 |
-| 16 December | 40 | 14 | 24 | 9 |
-| 17 December | 37 | 22 | 27 | 4 |
-| 21 December | 41 | 21 | 32 | 4 |
+| Coiled Altar, 7 December | 34 | 18 | 17 | 8 |
+| 16 December | 37 | 14 | 21 | 9 |
+| 17 December | 37 | 22 | 28 | 3 |
+| 21 December | 38 | 19 | 29 | 4 |
 
-All 156 have a sentence and a base cooldown. Each count agrees with its row, on the 177 names of
-« Lesquels » and the 156 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
+All 146 have a sentence and a base cooldown. Each count agrees with its row, on the 166 names of
+« Lesquels » and the 146 rows of the detail. The longest has 15 lines and is 343 pixels high, and stays
 inside a window of 1,366 by 650 pixels, and a phone's, wherever the pointer is. Two players played two
 specialisations in one night, but no defensive has another base cooldown in their second one: « 45 s ou
 1 min 30 » is held by the tests alone.
-
-Since patch 12.0, **Mirror Image and Greater Invisibility reduce no damage**, and `data/defensives.toml`
-still lists them. Three of the 110 deaths « avec un défensif prêt » rest on these two alone. The list
-serves every report of the project, so taking them out is a decision of its own.
 
 Two reviews read them before the owner. The sentences' found eight to correct, among them Lichborne,
 whose talent no longer reduces damage, and Vanish, to which talents add a shield or a heal. The code's
@@ -531,41 +534,42 @@ found the cut tooltip above, and tests that several mutations passed.
 
 ### What a defensive takes off (§6.5)
 
-Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another. The
-four measures files are byte for byte what they were, and a page takes under a second.
+Built on 2026-12-24 and read on the same four nights, which are all within 28 days of one another. A page
+takes under a second.
 
-Of the 156 tooltips, 65 give a figure and 91 are of a defensive that is not measured, since it reduces
+Of the 146 tooltips, 66 give a figure and 80 are of a defensive that is not measured, since it reduces
 nothing. None says « pas assez de coups comparables » : four nights are enough. A single pull is not, and
 its tooltips do say it (the end-to-end test's pull, 4 of 11).
 
 | Night | Deaths with a defensive ready | One would have covered the blow | None would have | Not said |
 | --- | --- | --- | --- | --- |
-| Coiled Altar, 7 December | 24 | 2 | 2 | 20 |
+| Coiled Altar, 7 December | 26 | 5 | 3 | 18 |
 | 16 December | 22 | 3 | 3 | 16 |
 | 17 December | 26 | 7 | 4 | 15 |
-| 21 December | 38 | 9 | 9 | 20 |
+| 21 December | 37 | 9 | 9 | 19 |
 
 « Not said » is most of them: a defensive that reduces nothing, one against magic alone, no figure, or a
-blow with no overkill in the log. With the defensives not touched of the pull, 69 deaths had one that
-would have covered the blow, 50 had only ones that would not, and 159 are not said.
+blow with no overkill in the log. With the defensives not touched of the pull, 75 deaths had one that
+would have covered the blow, 56 had only ones that would not, and 149 are not said.
 
 The figures agree between players: Barkskin 30 %, Obsidian Scales 30 %, Astral Shift 40 %, Survival of the
-Fittest 40 and 41 %, Die by the Sword 29 and 30 %. Unending Resolve reads 24 % on one warlock and 38 or
+Fittest 40 and 41 %, Die by the Sword 29 and 30 %. Blur reads 25 % on Devourer and 35 % on Havoc, and a
+player of both on one night has the two. Unending Resolve reads 24 % on one warlock and 38 or
 39 % on the others. No defensive read 0 %, and none against area damage lacked one of its two figures: the
 tests alone hold those.
 
 A review computed all of it again from §6.5's words, before reading the code: every pair and all 152
-verdicts were the same. It then tested the method on the data:
+verdicts were the same. That was before the list changed. It then tested the method on the data:
 
 - **What it found wrong is corrected above.** Fortifying Brew was said to fall short though it adds
   health, and Die by the Sword though it parries. Defensive Stance made one warrior's Die by the Sword
   read 39 %. A demon hunter's second specialisation gave a figure to a defensive it is not listed with.
 - **The thresholds hardly matter.** No figure moves by more than 2.8 points with 3 to 20 covered hits, 10 to
   100 bare ones, or 2 to 8 pairs. One boss or one night alone moves one by 3.9 at most.
-- **Few verdicts are close.** Once corrected there are 121, and 3 points more or less in the figure change 9.
-- **« Aurait suffi » often buys little time.** The health left would have been 6 % of a life at the median.
-  In 51 of the 71 cases that is less than a living player of that moment took in the next 2 s, reduced
-  alike and healing aside. This was computed once, by a script outside the lab, so no page states it; the
+- **Few verdicts are close.** There are now 133, and 3 points more or less in the figure change 11.
+- **« Aurait suffi » often buys little time.** The health left would have been 7 % of a life at the median.
+  In 54 of the 77 cases that is less than a living player of that moment took in the next 2 s, reduced
+  alike and healing aside. This was computed by a script outside the lab, so no page states it; the
   pages say « pas contre le suivant ».
 - **Not explained:** Icebound Fortitude reads 31, 36 and 42 % on three Blood death knights.
 - **A defensive against magic** is measured on every hit, whatever its school, since the lab keeps none: 7 of
@@ -581,7 +585,7 @@ the longest tooltip 507 pixels high. One line a death makes it 380, inside both 
 
 ### Left open
 
-- **The 36 sentences of `data/lab/defensives.toml` wait for the owner's review.** Until then its
+- **The 34 sentences of `data/lab/defensives.toml` wait for the owner's review.** Until then its
   `verified` is the day they were written, and the branch is not pushed: the page would say that they
   were reviewed. The day the owner agrees to them becomes `verified`.
 - **Four of the 31 sentences rest on little**, as the owner was told before keeping them: Toxin Cloud

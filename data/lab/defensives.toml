@@ -14,7 +14,7 @@
 # - [others], by the id of the effect: what else reduces damage and is on no list of the project's.
 #   The measure leaves out the hits that landed under one. Both were found on our own hits.
 #
-# A defensive without a sentence keeps the rest of its tooltip. The sentences cover the 36 seen
+# A defensive without a sentence keeps the rest of its tooltip. The sentences cover the 34 seen
 # on our nights up to 2026-12-21, and were written on 2026-12-23 from Wowhead's spell tooltips,
 # the Warcraft Wiki and Method's guides, for patch 12.1.
 
@@ -43,11 +43,9 @@ verified = "2026-12-23"
 109304 = "Un soin : rend aussitôt une bonne part de la vie. Ne réduit pas les dégâts."
 264735 = "Réduit tous les dégâts pendant quelques secondes."
 
-# Mage: Alter Time, Greater Invisibility, Ice Barrier, Mirror Image, Prismatic Barrier
+# Mage: Alter Time, Ice Barrier, Prismatic Barrier
 342245 = "Mémorise la vie et la position du mage, et l'y ramène quelques secondes plus tard. Ne réduit pas les dégâts : il faut survivre au coup."
-110959 = "Rend le mage invisible et vide sa menace. Ne réduit pas les dégâts."
 11426 = "Un bouclier qui absorbe tous les dégâts, à hauteur d'une part de la vie du mage."
-55342 = "Des copies du mage se battent à ses côtés et baissent sa menace. Ne réduit pas les dégâts."
 235450 = "Un bouclier qui absorbe tous les dégâts, à hauteur d'une part de la vie du mage, et réduit en plus les dégâts magiques."
 
 # Monk: Fortifying Brew, Touch of Karma
