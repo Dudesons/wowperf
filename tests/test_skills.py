@@ -246,9 +246,12 @@ def test_the_note_skill_names_every_field_of_the_measures_file(tmp_path: Path) -
         *written,
         *(field for measure in written["measures"] for field in measure),
         *(field for entry in written["unread"] for field in entry),
-        *(field for entry in written["contacts"] for field in entry),
     }
     assert sorted(field for field in fields if f"`{field}`" not in text) == []
+    # A contact's fields share names with others: its own section must explain each.
+    section = text.split("\n## Hit too often, or not surviving the hit\n")[1].split("\n## ")[0]
+    contact_fields = {field for entry in written["contacts"] for field in entry}
+    assert sorted(field for field in contact_fields if f"`{field}`" not in section) == []
 
 
 def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None:

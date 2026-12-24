@@ -89,7 +89,8 @@ one.
 ## Hit too often, or not surviving the hit
 
 A death to an ability is a hit times what the hit does. `contacts` splits the two, one entry for each
-`death.` measure, in the same order:
+ability's `death.` measure, in the same order. Hits on one player half a second apart or less
+are one contact.
 
 - `measure` is that measure's key, `ability` and `ability_id` what killed, `phase` where, `null` on a
   boss that names none, and `pulls` how many of the night's pulls got there.
@@ -103,10 +104,14 @@ A death to an ability is a hit times what the hit does. `contacts` splits the tw
   them; the file does not.
 - `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
 
+A figure of `null` had nothing to count over: none of that side's pulls reached the phase, none was
+hit there, or fewer than three kills are near us.
+
 **A marked ability** is first about being hit less. **One that is not** is not shown to hit us too
-often: set `deaths` beside `kills_deaths`. Where more of our hits kill, the point is about surviving
-them: health, defensives, healing. Where the kills have no figure, the file does not say which it is.
-Word the point's title and its `why` accordingly.
+often: set `deaths` beside `kills_deaths`. Nothing tests that gap against chance, and a kill is a pull
+where few die, so ours is usually the higher: only a wide gap, on an ability that kills often, says that
+the point is about surviving the hit, by health, defensives and healing. Where the gap is small or the
+kills have no figure, the file does not say which it is, and neither does the note.
 
 A note cannot quote these figures: braces take a measure's key only. Say what they mean, « on en prend
 trop » or « on n'y survit pas ». `marked` does not say that the hit can be dodged: some are marked

@@ -350,6 +350,12 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         contacts = read_contacts(
             con, read_night_measures(con, MYTHIC_REPORT, 3492, "Ula'tek", 5, asked)
         )
+        [(placed,)] = con.execute(
+            "SELECT count(*) FROM damage_taken t JOIN players p "
+            "ON p.report_code = t.report_code AND p.fight_id = t.fight_id "
+            "AND p.actor_id = t.target_id "
+            "WHERE t.resource_actor = 2 AND t.x IS NOT NULL AND t.y IS NOT NULL"
+        ).fetchall()
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -383,10 +389,14 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)
     assert blows and all(0 < blow.overkill <= blow.size for blow in blows)
-    # Each ability that killed has hit before, in its phase, and hits have a place. No kill of
-    # another guild is loaded here, so nothing is marked.
-    rates = [ability.ours for ability in contacts.abilities]
-    assert rates and all(rate.contacts and rate.deaths for rate in rates)
+    # Each ability that killed has hit before, in its phase, and hits on players carry the place
+    # the maps are drawn from. No kill of another guild is loaded here, so nothing is marked.
+    unhit = [
+        each.ability.key for each in contacts.abilities
+        if not (each.ours.contacts and each.ours.deaths)
+    ]
+    assert contacts.abilities and unhit == []
+    assert placed > 0
     assert contacts.kills == 0 and not any(each.is_marked for each in contacts.abilities)
     touched = "Trop touchés, ou pas assez solides ?" in html
     assert touched
