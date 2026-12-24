@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.lab.contact_nights import rich_contacts
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import our_nights, their_kills
 from tests.test_cli import plain
@@ -16,6 +17,7 @@ from wowperf.domain.findings import Finding
 from wowperf.domain.report.model import ReferenceRecord
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
@@ -236,13 +238,15 @@ def test_the_note_the_skill_gives_as_an_example_is_one_the_lab_takes(tmp_path: P
 def test_the_note_skill_names_every_field_of_the_measures_file(tmp_path: Path) -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
     # The shipped rules have a mechanic read these pulls, and none of them was loaded by it.
-    written = json.loads(as_json(night_measures(tmp_path, rules=load_boss_rules())))
+    lines = build_contacts(rich_contacts()).rows
+    written = json.loads(as_json(night_measures(tmp_path, rules=load_boss_rules()), lines))
 
     assert written["unread"]
     fields = {
         *written,
         *(field for measure in written["measures"] for field in measure),
         *(field for entry in written["unread"] for field in entry),
+        *(field for entry in written["contacts"] for field in entry),
     }
     assert sorted(field for field in fields if f"`{field}`" not in text) == []
 

@@ -60,6 +60,8 @@ never writes a note itself.
   its `badge`, its value on each of the `nights` in their order, the `kills`' value, and the
   `verdict` against the night before with the `chance` behind it. A value of `null` means that the
   night has none.
+- `contacts`: for each ability whose deaths are measured, whether the raid is hit too often or does
+  not survive the hit. See « Hit too often, or not surviving the hit » below.
 
 | Key | What it is |
 | --- | --- |
@@ -84,12 +86,40 @@ either: give both figures, or leave it out. About one measure in ten comes out b
 No verdict: one of the two nights has no figure, or there is no night before; `pull.best` never has
 one.
 
+## Hit too often, or not surviving the hit
+
+A death to an ability is a hit times what the hit does. `contacts` splits the two, one entry for each
+`death.` measure, in the same order:
+
+- `measure` is that measure's key, `ability` and `ability_id` what killed, `phase` where, `null` on a
+  boss that names none, and `pulls` how many of the night's pulls got there.
+- `contacts` is how often the raid is hit, for ten minutes of the phase, and `deaths` how many of a
+  hundred hits kill. `kills_contacts` and `kills_deaths` are the same for the kills near us, read at the
+  moments our pulls were still there. `on_ticks` says that fewer than half its deaths follow a
+  direct hit, so that its ticks count as its hits do.
+- `marked` says that we are hit at least a quarter more often than the kills, beyond what chance does;
+  its `chance` is the share of the draws that do as much.
+- `players_uneven`: a few players, six at most, take clearly more than the others. The page names
+  them; the file does not.
+- `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
+
+**A marked ability** is first about being hit less. **One that is not** is not shown to hit us too
+often: set `deaths` beside `kills_deaths`. Where more of our hits kill, the point is about surviving
+them: health, defensives, healing. Where the kills have no figure, the file does not say which it is.
+Word the point's title and its `why` accordingly.
+
+A note cannot quote these figures: braces take a measure's key only. Say what they mean, « on en prend
+trop » or « on n'y survit pas ». `marked` does not say that the hit can be dodged: some are marked
+because something else went wrong before. Where `players_uneven` holds, a player whose job is to
+stand there is hit more: never call it a fault.
+
 ## Ordering the points
 
 Order them by what stops the pulls, not by what moved most.
 
 1. Where are pulls lost? `phase.N.reached` and `pull.loss` say how far they go.
-2. What kills there? The `death.N.` measures of that phase, highest first, against the kills'.
+2. What kills there? The `death.N.` measures of that phase, highest first, against the kills', and
+   for each of them what its entry in `contacts` says to work on.
 3. What will stop them next? A phase few pulls reach is worth one point, after the one in the way.
 
 On a boss that names no phase, `pull.loss` and the `death.` measures answer the first two.

@@ -13,6 +13,7 @@ from wowperf.lab.base_measures import (
     measured_abilities,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
+from wowperf.lab.contacts_model import ContactRow
 from wowperf.lab.database import Connection, records
 from wowperf.lab.figures import Badge, percent_text
 from wowperf.lab.level import kills_near
@@ -182,12 +183,13 @@ def read_night_measures(
     )
 
 
-def as_json(measures: NightMeasures) -> str:
+def as_json(measures: NightMeasures, contacts: Sequence[ContactRow] = ()) -> str:
     """The measures file: what a note may state, each figure as the page writes it.
 
     Each measure's `nights` follow the file's own `nights`, the page's night last. `unread`
     holds, by mechanic and night, how many pulls this version of the mechanic did not read and
-    its measures therefore leave out; it is empty where every pull was read."""
+    its measures therefore leave out; it is empty where every pull was read. `contacts` holds
+    one entry for each line of the page's table on them, by the key of its deaths' measure."""
     return json.dumps(
         {
             "report": measures.nights[-1].report_code,
@@ -208,6 +210,7 @@ def as_json(measures: NightMeasures) -> str:
                 for entry in measures.unread
             ],
             "measures": [reading.model_dump(mode="json") for reading in measures.readings],
+            "contacts": [row.model_dump(mode="json") for row in contacts],
         },
         ensure_ascii=False,
         indent=2,

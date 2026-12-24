@@ -86,6 +86,12 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
 
     written = write(lab)
 
+    [line] = json.loads(written.measures.read_text(encoding="utf-8"))["contacts"]
+    assert (line["measure"], line["ability"], line["phase"], line["pulls"]) == (
+        "death.2.900", "Venom Bolt", "P2", 2
+    )
+    assert (line["contacts"], line["deaths"]) == ("7,5", "50,0")
+    assert (line["kills_contacts"], line["kills_deaths"], line["marked"]) == (None, None, False)
     html = html_of(written)
     assert_self_contained(html)
     assert "<summary>Venom Bolt, P2</summary>" in html

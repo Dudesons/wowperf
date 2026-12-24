@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.contact_nights import rich_contacts
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import (
     ENCOUNTER,
@@ -24,6 +25,7 @@ from tests.lab.rows import (
 from tests.lab.test_judge import FOUR_DEATHS
 from tests.lab.test_store import rewrite
 from wowperf.lab.boss_rules import load_boss_rules
+from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
@@ -296,7 +298,7 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
     assert {key: value for key, value in written.items() if key != "measures"} == {
         "report": "n2", "encounter_id": ENCOUNTER, "boss": "Ula'tek", "difficulty": 5,
         "nights": [{"report": "n1", "label": "02/01"}, {"report": "n2", "label": "03/01"}],
-        "kills": 0, "best_wipe_is_a_record": True, "unread": [],
+        "kills": 0, "best_wipe_is_a_record": True, "unread": [], "contacts": [],
     }
     [loss] = [found for found in written["measures"] if found["key"] == "pull.loss"]
     assert loss == {
@@ -305,6 +307,23 @@ def test_the_file_holds_every_measure_as_the_page_writes_it(con: Connection) -> 
         # Two pulls a night: one deal in three makes a gap as large.
         "verdict": "unclear", "chance": 34,
     }
+
+
+def test_the_file_holds_each_line_of_the_contacts_table_and_no_player(con: Connection) -> None:
+    our_nights(con, ("n1", "n2"))
+    lines = build_contacts(rich_contacts()).rows
+
+    text = as_json(read(con, "n2"), lines)
+
+    first, *others = json.loads(text)["contacts"]
+    assert first == {
+        "measure": "death.1.900", "ability": "Bolt 900", "ability_id": 900, "on_ticks": False,
+        "phase": "P1", "pulls": 4, "contacts": "80,0", "kills_contacts": "48,0",
+        "deaths": "2,0", "kills_deaths": "0", "marked": True, "chance": 3,
+        "players_uneven": True, "places_differ": False,
+    }
+    assert [each["places_differ"] for each in others] == [True, None, False]
+    assert "Emberkin" not in text and "Stonewake" not in text
 
 
 def eggs_read(con: Connection, **versions: tuple[int | None, int | None]) -> None:

@@ -270,7 +270,7 @@ def write_night_page(
     out.mkdir(parents=True, exist_ok=True)
     name = f"{report_code}-{chosen.encounter_id}"
     figures = out / f"{name}.measures.json"
-    figures.write_text(as_json(measures), encoding="utf-8")
+    figures.write_text(as_json(measures, contacts.rows), encoding="utf-8")
     source = note_path(notes, report_code, chosen.encounter_id)
     note = read_note(source)
     if note is not None:

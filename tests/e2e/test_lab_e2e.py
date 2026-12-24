@@ -13,12 +13,15 @@ from wowperf.adapters.config.toml import load_defensives
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
+from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_rules import load_boss_rules
+from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.falls import positions_of
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
 from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.night import write_night_page
+from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
@@ -336,6 +339,17 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         }
         shares = [pair.share for pair in read_removed(con, MYTHIC_REPORT, start_ms, listed)]
         blows = read_fatal_blows(con, "side = 'ours'", ())
+        # One pull kills too rarely for the page to measure an ability, so every one is asked for.
+        asked = [
+            death_key(phase_id, ability_id)
+            for phase_id, ability_id in con.execute(
+                "SELECT DISTINCT phase_id, ability_id FROM phase_deaths "
+                "WHERE ability_id IS NOT NULL"
+            ).fetchall()
+        ]
+        contacts = read_contacts(
+            con, read_night_measures(con, MYTHIC_REPORT, 3492, "Ula'tek", 5, asked)
+        )
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -369,6 +383,13 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)
     assert blows and all(0 < blow.overkill <= blow.size for blow in blows)
+    # Each ability that killed has hit before, in its phase, and hits have a place. No kill of
+    # another guild is loaded here, so nothing is marked.
+    rates = [ability.ours for ability in contacts.abilities]
+    assert rates and all(rate.contacts and rate.deaths for rate in rates)
+    assert contacts.kills == 0 and not any(each.is_marked for each in contacts.abilities)
+    touched = "Trop touchés, ou pas assez solides ?" in html
+    assert touched
     # The page opens on the note, its figures the eggs' own as the measures file writes them.
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]
