@@ -1,0 +1,10 @@
+#vie .lc,#vie .ly{height:300px}
+.bd{fill:var(--c);opacity:.18}
+.cv.thin{stroke-width:1;opacity:.45}
+.cv.dash{stroke-dasharray:5 4}
+.pe{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--bg)}
+.pe.kill{border-radius:2px}
+.pe::after{content:"";position:absolute;inset:-4px}
+.pe:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.bz{display:inline-block;width:16px;height:10px;border-radius:3px;margin-right:6px;background:var(--kr);opacity:.3}
+@media(max-width:600px){ #vie .lc,#vie .ly{height:220px}}

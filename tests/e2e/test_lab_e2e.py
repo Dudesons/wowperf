@@ -16,6 +16,8 @@ from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUE
 from wowperf.cli import build_client
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.boss_life import full_lives
+from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.falls import positions_of
@@ -391,6 +393,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             "SELECT count(*) FROM death_kinds WHERE before_loss"
         ).fetchall()
         left = [float(share) for (share,) in con.execute(BALANCE_QUERY).fetchall()]
+        [hurt] = read_totals(con, 3492, 5)
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -453,6 +456,12 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # the death. Not at every one: a maximum life that changes on the way moves the sum.
     assert html.count('<article class="mort card"') == counted > 0
     assert left and abs(median(left)) <= 0.05
+    # One pull says nothing of the boss's life, since it would be its own check: the page says that
+    # it lacks some. Counted three times over, its hits give the life every pull we hold of this
+    # boss agrees on, 1,673 million (design 2026-12-24-lab-boss-life-design.md section 3.2).
+    lacking = "Trop peu de pulls pour lire la vie du boss" in html
+    assert lacking and full_lives([hurt]) == {}
+    assert full_lives([hurt] * 3) == {20: pytest.approx(1_673_000_000, rel=0.01)}
     # The page opens on the note, its figures the eggs' own as the measures file writes them.
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]

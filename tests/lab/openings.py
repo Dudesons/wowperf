@@ -1,6 +1,8 @@
 # ABOUTME: Openings and notes the night page's tests are drawn from, built from readings alone.
 # ABOUTME: `night_html` draws a night on its first night, for the tests that ask no more of it.
 
+from wowperf.lab.boss_life import LifeState
+from wowperf.lab.boss_life_model import BossLifeView
 from wowperf.lab.cards import build_deaths
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.figures import Badge
@@ -64,8 +66,15 @@ FIRST = build_opening(
 )
 
 
+NO_LIFE = BossLifeView(state=LifeState.TOO_FEW, night=FIRST.nights[-1])
+"""The section of a night with too few pulls to read the boss's life on."""
+
+
 def night_html(
-    rows: NightRows, opening: Opening = FIRST, contacts: ContactsView = NO_CONTACTS
+    rows: NightRows,
+    opening: Opening = FIRST,
+    contacts: ContactsView = NO_CONTACTS,
+    life: BossLifeView = NO_LIFE,
 ) -> str:
     page = build_night_page(rows, contacts)
-    return render_night_page(page, opening, build_deaths(rows, page))
+    return render_night_page(page, opening, build_deaths(rows, page), life)

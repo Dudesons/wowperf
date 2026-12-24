@@ -1,0 +1,337 @@
+# ABOUTME: The section on the boss's life as the night page draws it, and as the command writes it.
+# ABOUTME: Its words with kills and without, with a night before and without, and when unread.
+
+import re
+from collections.abc import Iterator
+from html import unescape
+from pathlib import Path
+
+import pytest
+
+from tests.lab.fixture import CODE as LOADED
+from tests.lab.fixture import LabApi, provisioned
+from tests.lab.life_nights import GUARD, PERCENT, RAIDER, boss_pull, steady_night
+from tests.lab.life_views import (
+    OURS,
+    life_rows,
+    lone_life,
+    night,
+    rich_life,
+    unread_life,
+    view,
+)
+from tests.lab.openings import FIRST, night_html
+from tests.lab.page_rules import assert_self_contained
+from tests.lab.rows import ENCOUNTER, actor, dealt, life, player, put, reference
+from tests.lab.test_night_model import a_night
+from tests.lab.test_night_page import ENGLISH, tip_text, visible_text
+from wowperf.lab.boss_life import LifeState, NightLives
+from wowperf.lab.boss_life_model import BossLifeView
+from wowperf.lab.database import Connection
+from wowperf.lab.night import write_night_page
+from wowperf.lab.store import connect, load_report
+
+
+def page(drawn: BossLifeView) -> str:
+    return night_html(a_night(), FIRST, life=drawn)
+
+
+def section(html: str) -> str:
+    found = re.search(r'<section class="band" id="vie">(.*?)</section>', html, re.S)
+    assert found is not None
+    return found.group(1)
+
+
+def said(html: str) -> str:
+    return " ".join(unescape(visible_text(html)).split())
+
+
+def card(html: str, card_id: str) -> str:
+    return section(html).split(f'id="{card_id}">')[1].split('<div class="card')[0]
+
+
+def rows_of(table: str) -> list[list[str]]:
+    body = table.split("<tbody>")[1].split("</tbody>")[0]
+    return [
+        [said(cell) for cell in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)]
+        for row in body.split("</tr>") if row.strip()
+    ]
+
+
+def methods(html: str) -> str:
+    return said(html.split('id="methode"')[1].split("</section>")[0])
+
+
+EVERY = [rich_life(), lone_life(), *(unread_life(state) for state in LifeState if state != "read")]
+
+
+@pytest.mark.parametrize("drawn", EVERY)
+def test_the_section_keeps_the_page_rules_and_speaks_french(drawn: BossLifeView) -> None:
+    html = page(drawn)
+
+    assert_self_contained(html)
+    assert ENGLISH.findall(visible_text(html)) == []
+    targets = set(re.findall(r'data-tip="([^"]+)"', html))
+    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+
+
+def test_the_section_sits_between_the_wipes_and_the_contacts() -> None:
+    ids = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page(rich_life()))
+
+    assert ids == ["ouverture", "wipes", "vie", "contacts", "defensifs", "methode"]
+
+
+def test_two_sections_that_follow_each_other_have_not_the_same_ground() -> None:
+    grounds = re.findall(r'<section class="(band[^"]*)" id="', page(rich_life()))
+
+    assert all(one != next_one for one, next_one in zip(grounds, grounds[1:], strict=False))
+
+
+def test_every_part_carries_its_badge() -> None:
+    titles = re.findall(r"<h3>(.*?)</h3>", section(page(rich_life())), re.S)
+
+    assert [said(title) for title in titles] == [
+        "La vie au fil du pull dérivé", "Aux moments clés dérivé", "Les adds qui comptent dérivé"
+    ]
+
+
+def test_the_opening_line_says_what_was_left_out_and_why() -> None:
+    rich, lone = (said(section(page(drawn))) for drawn in (rich_life(), lone_life()))
+
+    assert (
+        "Un pull est laissé de côté : la vie retrouvée n'y finit pas là où le journal le dit. "
+        "2 pulls sont laissés de côté : trop peu de pulls à la même taille de raid"
+    ) in rich
+    assert "2 pulls sont laissés de côté : la vie retrouvée" in lone
+    assert "Un pull est laissé de côté : trop peu" in lone
+    assert "Les kills sont les 3 kills d'autres guildes" in rich
+    assert (
+        "Trop peu de kills proches dont la vie se lise pour servir de repère : la section "
+        "ne montre que nos soirées."
+    ) in lone
+
+
+def test_the_opening_line_says_on_how_many_pulls_the_life_is_read() -> None:
+    several = said(section(page(rich_life())))
+    one = said(section(page(rich_life().model_copy(update={"pulls": 1}))))
+
+    assert (
+        "Elle est ici retrouvée sur 3 pulls, en additionnant les coups, et vérifiée à la fin "
+        "de chacun."
+    ) in several
+    assert (
+        "Elle est ici retrouvée sur un pull, en additionnant les coups, et vérifiée à sa fin."
+    ) in one
+
+
+def test_a_night_before_whose_life_is_not_read_is_said() -> None:
+    drawn = view(life_rows(night(OURS), before=NightLives(state=LifeState.TOO_FEW)))
+
+    assert (
+        "La soirée du 02/01 n'est pas dessinée : la vie du boss ne s'y lit pas."
+    ) in said(section(page(drawn)))
+    for other in (rich_life(), lone_life()):
+        assert "n'est pas dessinée" not in said(section(page(other)))
+
+
+@pytest.mark.parametrize(
+    ("state", "words"),
+    [
+        (LifeState.TOO_FEW, "Trop peu de pulls pour lire la vie du boss : il en faut au moins 3"),
+        (LifeState.NOT_ONE_LIFE, "La vie de ce boss ne se lit pas comme une seule barre"),
+    ],
+)
+def test_a_life_that_is_not_read_says_why_and_draws_nothing(
+    state: LifeState, words: str
+) -> None:
+    html = page(unread_life(state))
+
+    assert words in said(section(html))
+    assert "<svg" not in section(html) and "<table" not in section(html)
+    assert "Vie du boss." not in methods(html)
+
+
+def test_the_curve_draws_the_kills_the_pulls_and_both_medians() -> None:
+    drawn = card(page(rich_life()), "vie-courbe")
+
+    assert drawn.count("<polygon") == 1
+    assert drawn.count('class="cv thin nt-latest"') == 3
+    for line in ("cv nt-kills", "cv dash nt-previous", "cv nt-latest"):
+        assert drawn.count(f'class="{line}"') == 1
+    assert "la soirée d'avant est en tirets" in said(drawn)
+    assert "du kill le plus bas au plus haut" in said(drawn)
+    assert "de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas." in said(drawn)
+
+
+def test_without_kills_nor_a_night_before_the_curve_is_ours_alone() -> None:
+    drawn = card(page(lone_life()), "vie-courbe")
+
+    assert "<polygon" not in drawn and "nt-kills" not in drawn and "nt-previous" not in drawn
+    assert "tirets" not in said(drawn) and "Kills proches" not in said(drawn)
+
+
+def test_a_pull_s_mark_opens_its_log_and_says_how_it_ended() -> None:
+    html = page(rich_life())
+    marks = re.findall(r'<a class="pe ([^"]*)" href="([^"]+)"[^>]*aria-label="([^"]+)"', html)
+
+    assert [(kind, label) for kind, _, label in marks] == [
+        ("nt-latest", "Pull 1, perdu à 2:30"), ("nt-latest", "Pull 2, reset à 1:00"),
+        ("nt-latest kill", "Pull 3, kill à 4:00"),
+    ]
+    assert marks[0][1].endswith("abc123#fight=1")
+    assert "Vie du boss à ce moment : 62,0 %" in said(tip_text(html, "tip-life-pull-1"))
+    assert "Pull 2 · reset à 1:00" in said(tip_text(html, "tip-life-pull-2"))
+
+
+def test_a_moment_s_tooltip_gives_each_side_with_what_it_stands_on() -> None:
+    html = page(rich_life())
+
+    assert said(tip_text(html, "tip-life-2")) == (
+        "0:10 03/01 : 96,4 %, sur 3 pulls 02/01 : 96,7 %, sur 4 pulls "
+        "Kills proches : 95,8 %, de 95,6 à 96,0, sur 3 kills"
+    )
+    assert "Moins de 3 pulls encore en cours" in tip_text(page(lone_life()), "tip-life-40")
+
+
+def test_the_stretch_where_nothing_moves_is_said_under_the_curve() -> None:
+    assert "De 2:10 à 4:35 environ, la vie du boss ne bouge pas chez les kills" in said(
+        card(page(rich_life()), "vie-courbe")
+    )
+    assert "ne bouge pas" not in said(card(page(lone_life()), "vie-courbe"))
+
+
+def test_the_key_moments_set_us_beside_the_night_before_and_the_kills() -> None:
+    assert rows_of(card(page(rich_life()), "vie-moments")) == [
+        ["Ouverture de P2", "1:40", "1:40", "63,0 % (2 pulls)", "68,0 % (3 pulls)",
+         "58,0 % (de 56,0 à 60,0)", "0 sur 2"],
+        ["Ouverture de l'intermission", "3:20", "3:20", "60,0 % (1 pull)", "—",
+         "45,0 % (de 40,0 à 50,0)", "0 sur 1"],
+        ["Ouverture de P3", "—", "4:30", "—", "—", "45,0 % (de 40,0 à 50,0)", "—"],
+    ]
+    assert "y être ne garantit rien" in said(card(page(rich_life()), "vie-moments"))
+
+
+def test_without_kills_the_key_moments_have_our_columns_alone() -> None:
+    drawn = card(page(lone_life()), "vie-moments")
+
+    assert rows_of(drawn)[0] == ["Ouverture de P2", "1:40", "63,0 % (2 pulls)"]
+    assert "Dans la tranche" not in said(drawn) and "kill" not in said(drawn)
+    assert "Ouverture de P3" not in said(drawn)
+
+
+def test_a_boss_with_no_second_phase_says_so_in_place_of_the_table() -> None:
+    bare = rich_life().model_copy(update={"moments": ()})
+
+    assert "n'a ouvert une deuxième phase" in said(card(page(bare), "vie-moments"))
+    assert "ni aucun kill proche" in said(card(page(bare), "vie-moments"))
+
+
+def test_an_add_is_named_once_above_its_waves() -> None:
+    drawn = card(page(rich_life()), "vie-adds")
+
+    assert rows_of(drawn) == [
+        ["Doomscale Warden"],
+        ["1", "2", "57", "45", "50 % (1 sur 2)", "100 % (3 sur 3) en 65 s", "0"],
+        ["2", "1", "—", "45", "—", "100 % (3 sur 3) en 65 s", "1 (vie restante 75 %)"],
+        ["Moult Hound"],
+        ["1", "1", "40", "45", "100 % (1 sur 1)", "100 % (3 sur 3) en 65 s", "0"],
+    ]
+    assert drawn.count("Doomscale Warden") == 1
+
+
+def test_an_add_with_a_sentence_opens_it() -> None:
+    assert "Un gardien à tuer vite." in tip_text(page(rich_life()), "tip-mob-263001")
+
+
+def test_the_least_sure_figure_says_so_where_it_is_read() -> None:
+    assert "le moins sûr du tableau" in tip_text(page(rich_life()), "tip-h-standing")
+
+
+def test_without_kills_or_without_adds_the_table_says_what_it_lacks() -> None:
+    none_came = rich_life().model_copy(update={"adds": (), "mobs": {}})
+
+    assert "Il faut des kills d'autres guildes" in said(card(page(lone_life()), "vie-adds"))
+    assert "Aucun add que les kills tuent" in said(card(page(none_came), "vie-adds"))
+    assert "Adds qui comptent." not in methods(page(none_came))
+
+
+def test_the_method_states_the_lines_the_code_applies() -> None:
+    rich, lone = methods(page(rich_life())), methods(page(lone_life()))
+
+    for words in (
+        "finit à plus de 1 point de celle du journal", "toutes les 5 secondes",
+        "au moins 3 pulls encore en cours", "moins de 0,5 point en au moins 30 secondes",
+        "au moins 50 % des kills proches", "90 % de ceux que les kills ont tués",
+    ):
+        assert words in rich
+    assert "ce ne sont pas n'importe lesquels" in lone and "kills perd" not in lone
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def test_the_page_written_reads_the_life_its_measure_does(
+    tmp_path: Path, con: Connection
+) -> None:
+    """Two nights and three kills, from the database to the page: the boss at the opening of
+    P2, and a warden killed in every kill that we left standing."""
+    steady_night(con, "n1", 30, 32, 34, report_start_ms=86_400_000)
+    steady_night(con, "n2", 38, 40, 44, report_start_ms=2 * 86_400_000)
+    pulls = [("n1", n) for n in (1, 2, 3)] + [("n2", n) for n in (1, 2, 3)]
+    for index, code in enumerate(("k1", "k2", "k3")):
+        boss_pull(con, 1, [(90, 41 + index), (150, 59 - index)], code=code, side="others",
+                  kill=True)
+        put(con, "reference_kills", reference(1, report_code=code, guild_id=index + 1))
+        put(con, "actors", actor(1, GUARD, "Doomscale Warden", report_code=code))
+        put(con, "add_lives", life(1, GUARD, 0, 110_000, 140_000, report_code=code))
+        put(con, "damage_done",
+            dealt(1, 50, 130_000, RAIDER, GUARD, 20 * PERCENT, report_code=code))
+        pulls.append((code, 1))
+    for code, n in pulls:
+        put(con, "players", player(n, RAIDER, "Emberkin", report_code=code))
+    put(con, "actors", actor(2, GUARD, "Doomscale Warden", report_code="n2"))
+    put(con, "add_lives", life(2, GUARD, 0, 110_000, None, report_code="n2"))
+    put(con, "damage_done",
+        dealt(2, 50, 130_000, RAIDER, GUARD, 5 * PERCENT, report_code="n2"))
+    con.close()
+
+    written = write_night_page(tmp_path / "lab.duckdb", "n2", ENCOUNTER, tmp_path / "out")
+    html = written.path.read_text(encoding="utf-8")
+
+    [second] = rows_of(card(html, "vie-moments"))
+    assert second == [
+        "Ouverture de P2", "1:40", "1:40", "60,0 % (3 pulls)", "68,0 % (3 pulls)",
+        "58,0 % (de 57,0 à 59,0)", "1 sur 3",
+    ]
+    # The same three figures, on the line of the measure in « Ce qui bouge ».
+    [measured] = [
+        " ".join(row) for row in rows_of(html.split('id="ouverture"')[1])
+        if "à l'ouverture de P2" in row[0]
+    ]
+    assert all(figure in measured for figure in ("60,0 %", "68,0 %", "58,0 %"))
+    assert rows_of(card(html, "vie-adds")) == [
+        ["Doomscale Warden"],
+        ["1", "1", "—", "30", "0 % (0 sur 1)", "100 % (3 sur 3) en 30 s",
+         "1 (vie restante 75 %)"],
+    ]
+
+
+def test_a_night_loaded_with_one_pull_says_it_lacks_some(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", fight_ids=(30,), api=LabApi())
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", LOADED)
+    finally:
+        con.close()
+
+    written = write_night_page(tmp_path / "lab.duckdb", LOADED, None, tmp_path / "out")
+
+    assert "Trop peu de pulls pour lire la vie du boss" in said(
+        section(written.path.read_text(encoding="utf-8"))
+    )
