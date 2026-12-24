@@ -167,7 +167,7 @@
 {% if page.contacts.rows %}
 {{ contact.method(page.contacts, opening) }}
 {% endif %}
-{{ kit.tooltips_method(page.reviewed) }}
+{{ kit.tooltips_method(page.reviewed, mobs=life.adds) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}

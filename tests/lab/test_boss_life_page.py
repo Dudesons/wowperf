@@ -385,6 +385,21 @@ def test_an_add_with_a_sentence_opens_it() -> None:
     assert "Un gardien à tuer vite." in tip_text(page(rich_life()), "tip-mob-263001")
 
 
+@pytest.mark.parametrize(
+    ("drawn", "opens"), [(rich_life(), "Un sort ou un monstre"), (lone_life(), "Un sort")],
+    ids=["adds", "no adds"],
+)
+def test_the_method_says_what_opens_a_tooltip_on_this_page(
+    drawn: BossLifeView, opens: str
+) -> None:
+    """A monster is underlined among the adds alone, and its tooltip never says what it kills
+    with: the method explains no such line."""
+    said_of_it = methods(page(drawn))
+
+    assert f"Infobulles. {opens} souligné en pointillés s'explique" in said_of_it
+    assert "Un monstre tue quand" not in said_of_it
+
+
 def test_the_time_to_kill_says_what_it_is_a_median_of() -> None:
     html = page(rich_life())
 
