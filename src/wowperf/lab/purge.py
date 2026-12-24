@@ -15,7 +15,6 @@ from wowperf.lab.store import (
     SchemaOutdated,
     StoreError,
     connect,
-    load_into,
     pull_tables,
 )
 
@@ -24,14 +23,17 @@ Pull = tuple[str, int]
 
 
 class Boss(NamedTuple):
+    """A boss, and its name where a file or a row gives one."""
+
     encounter_id: int
-    name: str
+    name: str | None
 
 
 class Held(NamedTuple):
     """What the lab holds of other guilds at one boss: their kills, on disk or in the database,
     the draws of its kill boards, and the raw files a purge of this boss alone removes, in
-    bytes. `boss` is None where only a draw is held, which names no boss."""
+    bytes. `boss` is None where nothing held names it, as a draw does not. All three can be zero:
+    the rows a draw made may be all that is left of it."""
 
     encounter_id: int
     boss: str | None
@@ -56,12 +58,25 @@ def _listed(store: RawStore, report_code: str) -> dict[int, Boss]:
     try:
         entries = store.entries("others", report_code, None, str(operation_name(FIGHTS_QUERY)))
         return {
-            int(fight["id"]): Boss(int(fight["encounterID"]), str(fight["name"]))
+            int(fight["id"]): Boss(int(fight["encounterID"]), fight["name"])
             for entry in entries or []
             for fight in entry.payload["reportData"]["report"]["fights"]
         }
-    except (DamagedRawFile, KeyError, TypeError):
+    except (DamagedRawFile, KeyError, TypeError, ValueError):
         return {}
+    except OSError as error:
+        raise StoreError(
+            _blocked("A raw file of another guild could not be read", error)
+        ) from error
+
+
+def _blocked(problem: str, error: OSError) -> str:
+    """What stopped the purge, without the error's own words: they give the file's path, and so
+    another guild's report."""
+    return (
+        f"{problem} ({error.strerror}): another program may have it open. Close it, then run the "
+        "same command again."
+    )
 
 
 def _their_pulls(store: RawStore, database: Path) -> dict[Pull, Boss | None]:
@@ -131,11 +146,25 @@ def _size(directories: Iterable[Path]) -> int:
     )
 
 
+def _on_board_rows(database: Path) -> set[int]:
+    """The bosses a draw left rows of in the database."""
+    if not database.exists():
+        return set()
+    con = _opened(database)
+    try:
+        return {
+            encounter_id for table in BOARD_TABLES
+            for (encounter_id,) in con.execute(f"SELECT encounter_id FROM {table}").fetchall()
+        }
+    finally:
+        con.close()
+
+
 def read_holdings(store: RawStore, database: Path) -> Holdings:
     """What the lab holds of other guilds, boss by boss. It removes nothing."""
     pulls = _their_pulls(store, database)
     kills = Counter(boss.encounter_id for boss in pulls.values() if boss is not None)
-    names = {boss.encounter_id: boss.name for boss in pulls.values() if boss is not None}
+    names = {boss.encounter_id: boss.name for boss in pulls.values() if boss and boss.name}
     draws = Counter(
         encounter_id for encounter_id, directory in store.draw_directories()
         for draw in directory.iterdir() if draw.is_dir()
@@ -148,7 +177,7 @@ def read_holdings(store: RawStore, database: Path) -> Holdings:
                 kills=kills[encounter_id], draws=draws[encounter_id],
                 size=_size(_directories(store, pulls, encounter_id)),
             )
-            for encounter_id in sorted({*kills, *draws})
+            for encounter_id in sorted({*kills, *draws, *_on_board_rows(database)})
         ),
         unplaced=empty + sum(boss is None for boss in pulls.values()),
         size=_size([store.root / "others"]),
@@ -194,10 +223,13 @@ def _copy(database: Path, target: Path) -> None:
         con.close()
 
 
-def _rewrite(database: Path, encounter_id: int | None, ours: Iterable[str]) -> None:
+def _rewrite(
+    database: Path, encounter_id: int | None, ours: Iterable[str], theirs: Iterable[str]
+) -> None:
     """Put a database without their rows in the place of this one, in one move: until then it
     is not touched. The rows are deleted in a copy, and that copy is copied again, since
-    deleting rows leaves a file its size."""
+    deleting rows leaves a file its size. An error is told without the codes of `theirs`, which
+    DuckDB quotes from a row it could not delete."""
     working, fresh = (
         database.with_name(f"{database.name}.{suffix}") for suffix in ("purging", "fresh")
     )
@@ -212,37 +244,61 @@ def _rewrite(database: Path, encounter_id: int | None, ours: Iterable[str]) -> N
     except (duckdb.Error, OSError) as error:
         for path in (working, fresh):
             path.unlink(missing_ok=True)
+        said = str(error)
+        for code in theirs:
+            said = said.replace(code, "(a report of another guild)")
         raise StoreError(
             f"Writing the lab database at {database} without the other guilds' rows failed, and "
-            f"it was left as it was, as was every raw file: {error}"
+            f"it was left as it was, as was every raw file: {said}"
         ) from error
 
 
-def purge(store: RawStore, database: Path, encounter_id: int | None = None) -> int:
-    """Remove what the lab holds of other guilds, at one boss or all of it, and say how many
-    bytes that gave back.
+def _unloaded(store: RawStore, database: Path, codes: Iterable[str]) -> tuple[str, ...]:
+    """Which of these reports of ours have a pull on disk that the database does not hold."""
+    con = _opened(database)
+    try:
+        loaded = set(con.execute("SELECT report_code, fight_id FROM fights").fetchall())
+    finally:
+        con.close()
+    return tuple(
+        code for code in sorted(codes)
+        if any((code, fight_id) not in loaded for fight_id in store.fight_ids("ours", code))
+    )
+
+
+class Purged(NamedTuple):
+    """What a purge gave back, in bytes, and the reports of ours to load again: each was fetched
+    as another guild's too, and has a pull that is not loaded, or no longer is."""
+
+    freed: int
+    unloaded: tuple[str, ...]
+
+
+def purge(store: RawStore, database: Path, encounter_id: int | None = None) -> Purged:
+    """Remove what the lab holds of other guilds, at one boss or all of it.
 
     The database goes first, whole or not at all, and the raw files after it: a purge that is
     stopped, whether by a file open elsewhere or by being killed, is finished by the same
-    purge. Nothing under `ours/` is ever listed here. A report of ours that was also fetched
-    as theirs had its rows filed as theirs, so it is loaded again from ours.
+    purge. The one exception is a kill whose boss only the database said: once its rows are
+    gone it belongs to no boss, and only a purge of everything takes its files.
+
+    Nothing under `ours/` is ever listed here, and no row is written.
     """
     pulls = _their_pulls(store, database)
     ours = store.reports("ours")
+    theirs = {code for code, _ in pulls}
+    unloaded: tuple[str, ...] = ()
     directories = _directories(store, pulls, encounter_id)
     freed = _size(directories)
     if database.exists():
         before = database.stat().st_size
-        _rewrite(database, encounter_id, ours)
-        for code in sorted({code for code, _ in pulls} & set(ours)):
-            load_into(database, store, "ours", code)
+        _rewrite(database, encounter_id, ours, theirs)
         freed += before - database.stat().st_size
+        unloaded = _unloaded(store, database, theirs.intersection(ours))
     try:
         store.remove_of_theirs(directories)
     except OSError as error:
-        # Its message would name another guild's report by its path.
         raise StoreError(
-            f"Some raw files of other guilds could not be removed ({error.strerror}): another "
-            "program may have one of them open. Close it, then run the same command again."
+            _blocked("A raw file of another guild could not be removed", error)
         ) from error
-    return freed
+    return Purged(freed, unloaded)

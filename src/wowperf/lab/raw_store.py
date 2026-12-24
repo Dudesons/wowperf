@@ -290,16 +290,23 @@ class RawStore:
             return ()
         return tuple(sorted(path for path in others.iterdir() if path.name != REMOVED))
 
+    def finish_removal(self) -> bool:
+        """Delete what a removal that was stopped had moved aside, and say whether it had."""
+        aside = self._root / "others" / REMOVED
+        if not aside.exists():
+            return False
+        shutil.rmtree(aside)
+        return True
+
     def remove_of_theirs(self, paths: Sequence[Path]) -> None:
         """Remove these files and directories of `others/`, each of them whole or not at all.
 
         Each is moved aside before anything in it is deleted: one that cannot be moved, since
         another program has a file of it open, stays complete, so a second call still reads
-        what it is. Whatever a call that was killed had moved aside goes first.
+        what it is.
         """
+        self.finish_removal()
         aside = self._root / "others" / REMOVED
-        if aside.exists():
-            shutil.rmtree(aside)
         if not paths:
             return
         aside.mkdir()

@@ -411,10 +411,14 @@ boss or by date. Its exact options are settled in its own slice.
 > - **The database first, the raw files after.** A database held by another process, or one that
 >   cannot be written afresh, stops the purge before a file is removed. Each report is then moved
 >   aside whole before anything in it is deleted, so one with a file open elsewhere stays complete.
->   The same command, run again, finishes a purge that was stopped or killed.
+>   The same command, run again, finishes a purge that was stopped or killed. One kill escapes a
+>   purge by boss stopped in between: the one whose boss only the database said, which then belongs
+>   to no boss.
 > - **A purge of everything takes all of `others/`**, a copy made there by hand included.
-> - **A report held on both sides is loaded again from ours.** A kill of ours drawn from the board
->   before `lab provision` fetched its night was loaded as theirs, and its rows would go with them.
+> - **No row of ours is written.** A kill of ours drawn from the board before `lab provision` fetched
+>   its night was loaded as theirs, and those rows go with theirs. The purge then names our report
+>   and the `lab load` that files it as ours: a load it ran itself could leave a pull out, or replace
+>   a mechanic's rows of another night, without a word.
 > - **What it costs.** A kill fetched again spends quota, about 47 points on the draw of fifty, and
 >   one that has left its board is lost. A night page written again has no kills beside our nights,
 >   and a note that quotes one of their figures is refused. So a boss is purged once the raid is done
@@ -422,11 +426,11 @@ boss or by date. Its exact options are settled in its own slice.
 > - It names no guild, report or player, in what it prints or in an error.
 >
 > **Run on 2026-12-24 on a copy of the owner's lab**, the 63 kills and 3 draws of Ula'tek:
-> under ten seconds, and 1885.1 MB given back, 1586.0 of them raw files. Nothing of theirs was left on disk or in the
-> database, and our files and the notes were the same bytes. A night without a note and the boss page
-> were then written; the 23 December night was refused, since its note quotes the kills. Not run on the
-> lab itself: the raid is still on that boss. What that copy could not show, tests alone hold: two
-> bosses, one report holding both, and a kill whose boss no file says.
+> under ten seconds, and 1885.1 MB given back, 1586.0 of them raw files. Nothing of theirs was left on
+> disk or in the database, and our files and the notes were the same bytes. A night without a note and
+> the boss page were then written; the 23 December night was refused, since its note quotes the kills.
+> Not run on the lab itself: the raid is still on that boss. What that copy could not show, tests
+> alone hold: two bosses, one report holding both, and a kill whose boss no file says.
 
 ## 8. Pages
 

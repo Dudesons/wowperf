@@ -1076,8 +1076,27 @@ def test_purge_finishes_one_that_was_killed_while_it_removed_files(tmp_path: Pat
     finished = runner.invoke(app, [*asked, "--yes", "--boss", "3492"])
 
     assert "In all, 0.2 MB of raw files" in whole.stdout
-    assert "holds nothing of other guilds at boss 3492" in finished.stderr
+    assert finished.exit_code == 0, finished.stderr
+    assert finished.stdout.strip() == "Finished an earlier purge that was stopped."
     assert not left.parent.exists()
+
+
+def test_purge_names_a_report_of_ours_it_leaves_unloaded(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    store = RawStore(tmp_path / "raw")
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side="others", sleep=lambda _: None,
+    )
+    load_into(tmp_path / "lab.duckdb", store, "others", CODE)
+
+    result = runner.invoke(app, ["lab", "purge", "--yes", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert (
+        f"Report {CODE} is one of ours, and not every pull of it is loaded now: run "
+        f"`wowperf lab load {CODE}`"
+    ) in result.stdout
+    assert (tmp_path / "raw" / "ours" / CODE / "22").is_dir()
 
 
 def test_purge_over_no_lab_at_all_makes_nothing(tmp_path: Path) -> None:

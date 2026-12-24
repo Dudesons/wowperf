@@ -158,7 +158,7 @@ def test_a_purge_removes_all_that_is_theirs_and_nothing_of_ours(
     held = read_holdings(store, database)
     size = database.stat().st_size
 
-    freed = purge(store, database)
+    freed, unloaded = purge(store, database)
 
     assert files(store.root / "others") == {}
     assert (store.reports("others"), store.board_pages(lambda _: None)) == ((), [])
@@ -170,7 +170,7 @@ def test_a_purge_removes_all_that_is_theirs_and_nothing_of_ours(
         assert not any(rows_of(database, code).values())
     for table in BOARD_TABLES:
         assert ask(database, f"SELECT count(*) FROM {table}") == [(0,)]
-    assert freed == held.size + size - database.stat().st_size
+    assert (freed, unloaded) == (held.size + size - database.stat().st_size, ())
     assert read_holdings(store, database) == ((), 0, 0)
     assert sorted(path.name for path in database.parent.iterdir()) == ["lab.duckdb", "raw"]
 
@@ -221,6 +221,7 @@ def told(fights: object) -> str:
 @pytest.mark.parametrize("damage", [
     "", "{", '{"operation": "Fights"}', told(None), told([None]), told([{"id": 22}]),
     told([{"id": 22, "encounterID": None, "name": None}]),
+    told([{"id": "x", "encounterID": TWINS, "name": "The Twin Fangs"}]),
 ])
 def test_a_kill_whose_boss_no_file_says_goes_only_with_everything(
     lab: tuple[RawStore, Path], damage: str
@@ -351,9 +352,11 @@ def test_a_database_that_cannot_be_written_afresh_is_left_as_it_was_with_every_f
         ask(database, sql)
     before, rows = files(store.root), pulls(database)
 
-    with pytest.raises(StoreError, match="was left as it was"):
+    with pytest.raises(StoreError, match="was left as it was.* foreign key") as raised:
         purge(store, database)
 
+    # DuckDB's own message quotes the row it could not delete, its report's code included.
+    assert ONE not in str(raised.value)
     assert (files(store.root), pulls(database)) == (before, rows)
     assert sorted(path.name for path in database.parent.iterdir()) == ["lab.duckdb", "raw"]
 
@@ -412,19 +415,75 @@ def test_a_purge_of_everything_takes_what_no_report_code_names(
     assert list(others.iterdir()) == []
 
 
-def test_a_report_held_on_both_sides_keeps_ours(lab: tuple[RawStore, Path]) -> None:
-    """Drawn from the board before it was fetched as ours, and loaded as theirs last: its rows
-    were filed as another guild's."""
+def test_a_report_of_ours_that_was_loaded_as_theirs_is_named_to_be_loaded_again(
+    lab: tuple[RawStore, Path],
+) -> None:
+    """Drawn from the board before it was fetched as ours: its rows were filed as another
+    guild's, and go as such. A purge writes no row of ours, so it says which report to load."""
     store, database = lab
-    kept = rows_of(database, CODE)
+    kept, ours = rows_of(database, CODE), files(store.root / "ours")
     their_report(store, CODE, (22,))
     load_into(database, store, "others", CODE)
     assert (CODE, "others") in ask(database, "SELECT report_code, side FROM fights")
 
-    purge(store, database)
+    assert purge(store, database).unloaded == (CODE,)
+
+    assert (pulls(database), files(store.root / "ours")) == ([(CODE, 30)], ours)
+    load_into(database, store, "ours", CODE)
+    assert rows_of(database, CODE) == kept
+
+
+def test_a_report_on_both_sides_that_is_loaded_as_ours_keeps_its_rows(
+    lab: tuple[RawStore, Path],
+) -> None:
+    store, database = lab
+    kept = rows_of(database, CODE)
+    their_report(store, CODE, (22,))
+
+    assert purge(store, database).unloaded == ()
 
     assert rows_of(database, CODE) == kept
-    assert store.reports("others") == ()
+
+
+def test_a_boss_whose_name_is_missing_is_held_without_one(lab: tuple[RawStore, Path]) -> None:
+    store, database = lab
+    database.unlink()
+    shutil.rmtree(store.directory("others", BOTH))
+    (store.directory("others", ONE) / "Fights.json").write_text(
+        told([{"id": 22, "encounterID": TWINS, "name": None}]), encoding="utf-8"
+    )
+
+    assert [(each.encounter_id, each.boss) for each in read_holdings(store, database).bosses] == [
+        (TWINS, None), (ULATEK, None)
+    ]
+
+
+def test_board_rows_left_in_the_database_alone_are_held(lab: tuple[RawStore, Path]) -> None:
+    """They name reports of other guilds, whether or not a kill is loaded beside them."""
+    store, database = lab
+    shutil.rmtree(store.root / "others")
+    ask(database, "DELETE FROM fights WHERE side = 'others'")
+
+    assert [each.encounter_id for each in read_holdings(store, database).bosses] == [TWINS, ULATEK]
+
+    purge(store, database)
+    assert read_holdings(store, database) == ((), 0, 0)
+    for table in BOARD_TABLES:
+        assert ask(database, f"SELECT count(*) FROM {table}") == [(0,)]
+
+
+def test_a_fight_list_that_cannot_be_opened_is_told_without_its_report(
+    lab: tuple[RawStore, Path],
+) -> None:
+    store, database = lab
+    fights = store.directory("others", ONE) / "Fights.json"
+    fights.unlink()
+    fights.mkdir()
+
+    with pytest.raises(StoreError, match="A raw file of another guild could not be read") as raised:
+        read_holdings(store, database)
+
+    assert ONE not in str(raised.value)
 
 
 def test_our_ability_names_stay_even_where_no_pull_of_ours_is_loaded(

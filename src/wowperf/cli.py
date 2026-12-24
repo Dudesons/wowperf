@@ -3269,15 +3269,18 @@ def lab_purge(
     store = RawStore(data_dir / LAB_RAW_SUBDIR)
     database = data_dir / LAB_DATABASE
     try:
-        if yes:
-            # What a purge that was killed had already moved aside belongs to no boss any more.
-            store.remove_of_theirs(())
+        # What a purge that was stopped had already moved aside belongs to no boss any more.
+        finished = yes and store.finish_removal()
+        if finished:
+            typer.echo("Finished an earlier purge that was stopped.")
         holdings = read_holdings(store, database)
         going = [held for held in holdings.bosses if boss in (None, held.encounter_id)]
         one = holdings.unplaced == 1
         unplaced = (
             f"{holdings.unplaced} kill{'' if one else 's'} whose files do not say of which boss"
         )
+        if not going and finished:
+            return
         if not going and boss is not None:
             listing = [
                 f"{held.encounter_id} ({held.boss})" if held.boss else str(held.encounter_id)
@@ -3310,12 +3313,17 @@ def lab_purge(
                 "a note that quotes one of their figures is refused."
             )
             return
-        freed = purge(store, database, boss)
-    except (ValueError, NotInRawStore, WclError, OSError, StoreError) as error:
+        freed, unloaded = purge(store, database, boss)
+    except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
     typer.echo(f"Removed, {freed / 1e6:.1f} MB given back")
+    for code in unloaded:
+        typer.echo(
+            f"Report {code} is one of ours, and not every pull of it is loaded now: run "
+            f"`wowperf lab load {code}`"
+        )
 
 
 if __name__ == "__main__":
