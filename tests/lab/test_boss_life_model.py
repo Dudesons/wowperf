@@ -1,0 +1,273 @@
+# ABOUTME: The boss's life as a view: the curve's coordinates, the key moments and the adds.
+# ABOUTME: Lives in, a frozen section out; every figure is formatted here and tested here.
+
+import pytest
+
+from tests.lab.life_views import (
+    BEFORE,
+    EARLIER,
+    HOUND,
+    KILLS,
+    OURS,
+    PHASES,
+    WARDEN,
+    add,
+    life_rows,
+    lived,
+    lone_life,
+    night,
+    rich_life,
+    unread_life,
+    view,
+)
+from wowperf.lab.boss_life import LifeState
+from wowperf.lab.boss_life_model import (
+    BossLifeView,
+    Curve,
+    KeyMoment,
+    NightAt,
+    SideCell,
+    StillText,
+)
+from wowperf.lab.figures import Spread
+from wowperf.lab.nights import Tone
+
+CODE = "abc123"
+
+
+def curve_of(life: BossLifeView) -> Curve:
+    assert life.curve is not None
+    return life.curve
+
+
+def points(line: str) -> list[tuple[float, float]]:
+    found = [each.split(",") for each in line.split()]
+    return [(float(left), float(top)) for left, top in found]
+
+
+@pytest.mark.parametrize("state", [LifeState.TOO_FEW, LifeState.NOT_ONE_LIFE])
+def test_a_life_that_cannot_be_read_is_its_state_and_nothing_drawn(state: LifeState) -> None:
+    found = unread_life(state)
+
+    assert found.state is state
+    assert (found.curve, found.moments, found.adds, found.still) == (None, (), (), ())
+
+
+def test_the_section_counts_what_it_is_read_on() -> None:
+    found = rich_life()
+
+    assert (found.pulls, found.unproven, found.unsized, found.kills) == (3, 1, 2, 3)
+    assert found.night.tone is Tone.LATEST
+    assert found.before is not None and found.before.report_code == EARLIER
+
+
+def test_a_night_before_whose_life_is_not_read_is_not_named() -> None:
+    before = night({}, EARLIER).model_copy(update={"state": LifeState.NOT_ONE_LIFE})
+
+    assert view(life_rows(before=before)).before is None
+
+
+def test_the_time_ends_with_our_longest_pull_and_the_life_with_a_mark_below_the_lowest() -> None:
+    """The longest is 240 s; a kill is down to 40 % by then, and stands on the mark."""
+    found = curve_of(rich_life())
+
+    assert [tick.clock for tick in found.ticks] == ["0:00", "1:00", "2:00", "3:00", "4:00"]
+    assert [level.percent for level in found.levels] == [100, 90, 80, 70, 60, 50, 40]
+    assert (found.levels[0].top, found.levels[-1].top) == (0, 100)
+
+
+def test_what_a_kill_does_past_our_longest_pull_does_not_stretch_the_scale() -> None:
+    short = night({2: lived(1.8, 60)})
+
+    # At 55 s, the lowest kill still has 75.8 %; it ends at 40 %.
+    assert curve_of(view(life_rows(short))).levels[-1].percent == 70
+
+
+def test_a_pull_hardly_started_still_has_a_scale() -> None:
+    found = curve_of(view(life_rows(night({2: lived(0, 5)}), kills=())))
+
+    assert [level.percent for level in found.levels] == [100, 90]
+
+
+def test_each_pull_ends_on_a_mark_at_its_loss_that_opens_it() -> None:
+    first, second, third = curve_of(rich_life()).pulls
+
+    assert [(p.attempt, p.kill, p.clock, p.percent) for p in (first, second, third)] == [
+        (1, False, "2:30", "62,0"), (2, False, "1:00", "78,4"), (3, True, "4:00", "60,0")
+    ]
+    assert first.link.endswith("abc123#fight=1")
+    # 78.4 % of life is 21.6 points down a scale of 60, and 60 s a quarter of the way.
+    assert (second.left, second.top) == (25, 36)
+    assert points(second.points)[0] == (0, 0)
+    assert points(second.points)[-1] == (25, 36)
+    assert len({p.tip_id for p in (first, second, third)}) == 3
+
+
+def test_the_band_runs_along_the_highest_kill_and_back_along_the_lowest() -> None:
+    found = points(curve_of(rich_life()).band)
+    half = len(found) // 2
+
+    # A step in, at 98 % and 97.8 %; the last step before 240 s, at 50 % and 40 %.
+    assert found[1] == (2.08, 3.33) and found[-2] == (2.08, 3.67)
+    assert found[half - 1] == (97.92, 83.33) and found[half] == (97.92, 100)
+
+
+def test_the_kills_are_drawn_while_every_one_of_them_is_going() -> None:
+    short = [*KILLS[:2], lived(2.2, 100, floor=40)]
+    found = curve_of(view(life_rows(kills=short)))
+
+    assert points(found.kills)[-1][0] == pytest.approx(100 * 95 / 240, abs=0.01)
+    assert found.strips[19].kills is not None and found.strips[20].kills is None
+
+
+def test_our_medians_stop_where_fewer_than_three_pulls_are_going() -> None:
+    found = curve_of(rich_life())
+
+    # The second pull is lost at 60 s, and the third longest of the night before at 140 s.
+    assert points(found.ours)[-1][0] == pytest.approx(100 * 55 / 240, abs=0.01)
+    assert points(found.before)[-1][0] == pytest.approx(100 * 135 / 240, abs=0.01)
+
+
+def test_a_moment_says_each_side_and_what_it_stands_on() -> None:
+    strips = curve_of(rich_life()).strips
+
+    assert strips[2].clock == "0:10"
+    assert strips[2].ours == NightAt(percent="96,4", pulls=3)
+    assert strips[2].before == NightAt(percent="96,7", pulls=4)
+    assert strips[2].kills == Spread(median="95,8", low="95,6", high="96,0", count=3)
+    assert (strips[12].ours, strips[28].before) == (None, None)
+
+
+def test_the_moments_cover_the_whole_width_and_no_more() -> None:
+    """The longest pull is 62 s: the last step has two seconds left of it."""
+    strips = curve_of(view(life_rows(night({2: lived(1.8, 62)})))).strips
+
+    assert len(strips) == 13
+    assert strips[0].left == 0
+    assert strips[-1].left + strips[-1].width == pytest.approx(100)
+    assert strips[-1].width == pytest.approx(100 * 2 / 62, abs=0.02)
+
+
+def test_a_line_is_drawn_where_our_pulls_opened_a_phase_past_the_start() -> None:
+    late = night({1: lived(1.8, 240), 2: lived(1.8, 240, opened_s={1: 0, 2: 120})})
+
+    # P2 opens at 100 s and at 120 s, and the intermission in the first pull alone.
+    rules = curve_of(view(life_rows(late))).rules
+    assert [rule.name for rule in rules] == ["P2", "intermission"]
+    assert [rule.left for rule in rules] == pytest.approx([45.83, 83.33])
+
+
+def test_a_stretch_is_said_where_a_pull_of_ours_entered_it() -> None:
+    """The kills' median stops at 45 % by 135 s."""
+    assert rich_life().still == (StillText(start="2:10", end="4:35"),)
+    assert view(life_rows(night({2: lived(1.8, 130)}))).still == ()
+    assert view(life_rows(night({2: lived(1.8, 131)}))).still != ()
+
+
+def test_each_phase_past_the_first_that_anyone_reached_is_a_key_moment() -> None:
+    second, third = rich_life().moments
+
+    assert second == KeyMoment(
+        phase="P2", ours_opening="1:40", kills_opening="1:40",
+        ours=NightAt(percent="63,0", pulls=2), before=NightAt(percent="68,0", pulls=3),
+        kills=Spread(median="58,0", low="56,0", high="60,0", count=3), within=0,
+    )
+    assert (third.phase, third.ours_opening, third.ours) == ("intermission", "3:20", NightAt(
+        percent="60,0", pulls=1
+    ))
+
+
+def test_a_phase_only_the_kills_reached_has_no_figure_of_ours() -> None:
+    [second] = view(life_rows(night({2: lived(1.8, 60)}), kills=KILLS)).moments[:1]
+
+    assert (second.ours_opening, second.ours, second.before, second.within) == (
+        None, None, None, None
+    )
+    assert second.kills_opening == "1:40"
+
+
+def test_a_pull_level_with_the_highest_kill_is_in_the_range() -> None:
+    ours = night({1: lived(2, 150), 2: lived(1.99, 150), 3: lived(2.5, 150)})
+
+    [second] = view(life_rows(ours, kills=[lived(2, 150), lived(2.1, 150)])).moments
+
+    assert second.kills is not None and second.kills.high == "60,0"
+    assert second.within == 2
+
+
+def test_a_boss_that_names_no_phase_has_no_key_moment() -> None:
+    ours = night({1: lived(1.8, 150, opened_s={})})
+    kills = [lived(2, 300, opened_s={})] * 3
+
+    assert view(life_rows(ours, kills=kills), phases={}).moments == ()
+
+
+def test_the_adds_are_read_type_by_type_and_wave_by_wave() -> None:
+    warden, hound = rich_life().adds
+
+    assert (warden.game_id, warden.name) == (WARDEN, "Doomscale Warden")
+    assert (hound.game_id, hound.name) == (HOUND, "Moult Hound")
+    first, second = warden.waves
+    assert (first.wave, first.arrived, first.limit) == (1, 2, "65")
+    assert first.ours == SideCell(took="57", killed=1, judged=2, percent=50)
+    assert first.kills == SideCell(took="45", killed=3, judged=3, percent=100)
+    assert (first.standing, first.left) == (0, None)
+    # It came at 120 s in a pull lost at 150 s: nothing to hold against it.
+    assert (second.ours, second.standing, second.left) == (SideCell(took=None), 1, "75")
+
+
+def test_a_time_is_written_to_the_tenth_of_a_second() -> None:
+    kills = [
+        add((f"k{n}", 1), WARDEN, 1, 10)._replace(killed_ms=10_000 + 45_163) for n in (1, 2, 3)
+    ]
+    [warden] = view(life_rows(adds=[*kills, add((CODE, 1), WARDEN, 1, 10)])).adds
+
+    assert (warden.waves[0].kills.took, warden.waves[0].limit) == ("45,2", "45,2")
+
+
+def test_two_types_of_one_name_are_told_apart() -> None:
+    kills = [
+        add((f"k{n}", 1), game_id, 1, 10, took_s=20)._replace(name="Egg")
+        for n in (1, 2, 3) for game_id in (WARDEN, HOUND)
+    ]
+    ours = [add((CODE, 1), game_id, 1, 10)._replace(name="Egg") for game_id in (WARDEN, HOUND)]
+
+    assert [kind.shares_name for kind in view(life_rows(adds=[*kills, *ours])).adds] == [
+        True, True
+    ]
+    assert [kind.shares_name for kind in rich_life().adds] == [False, False]
+
+
+def test_an_add_with_a_sentence_has_its_tooltip_and_one_without_has_none() -> None:
+    mobs = rich_life().mobs
+
+    assert set(mobs) == {WARDEN}
+    assert mobs[WARDEN].sentence == "Un gardien à tuer vite."
+
+
+def test_the_adds_of_a_pull_left_out_are_not_counted() -> None:
+    kills = [add((f"k{n}", 1), WARDEN, 1, 10, took_s=20) for n in (1, 2, 3)]
+    ours = [add((CODE, 1), WARDEN, 1, 10), add((CODE, 9), WARDEN, 1, 10)]
+
+    [warden] = view(life_rows(adds=[*kills, *ours])).adds
+
+    assert warden.waves[0].arrived == 1
+
+
+def test_without_kills_there_is_our_side_alone_and_no_add_to_judge() -> None:
+    found = lone_life()
+    drawn = curve_of(found)
+
+    assert (found.kills, found.adds, found.still, found.before) == (0, (), (), None)
+    assert (drawn.band, drawn.kills, drawn.before) == ("", "", "")
+    assert drawn.ours != ""
+    assert all(strip.kills is None for strip in drawn.strips)
+    second = found.moments[0]
+    assert (second.kills_opening, second.kills, second.within) == (None, None, None)
+
+
+def test_the_builders_hold_what_they_are_said_to() -> None:
+    """The lines the tests above are drawn between."""
+    assert [pull.end.at_ms for pull in OURS.values()] == [150_000, 60_000, 240_000]
+    assert sorted(pull.end.at_ms for pull in BEFORE) == [40_000, 140_000, 150_000, 160_000]
+    assert 4 in PHASES and all(4 not in kill.openings for kill in KILLS)
