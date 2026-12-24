@@ -1,5 +1,5 @@
 .hot{font-weight:800;border-bottom:1px dotted var(--ink2);cursor:help}
-.hot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k2);margin-right:7px}
+.hot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:7px}
 .hot:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .ct>summary{margin:0;font-size:18px;font-weight:700}
 .ct h3{margin-top:20px}
