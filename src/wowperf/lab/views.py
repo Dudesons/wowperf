@@ -7,6 +7,10 @@ SPEED_LOOK_BACK_MS = 60_000
 """How long before a death the hits that took its life are looked for. Ten seconds misses a few
 slow deaths of the base (read 2026-12-23, over every counted death of it)."""
 
+TOOK_SOMETHING = "coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0"
+"""What makes a row `t` of `damage_taken` a hit: it cost the player health or a shield. A blow
+dodged, parried or met while immune is in the log too, and took nothing."""
+
 VIEWS: dict[str, str] = {
     # One row per pull: its length, its roster deaths, those counted before the
     # loss, the loss's moment into the pull where it was lost, and why it was lost
@@ -43,7 +47,7 @@ taken AS (
     ON t.report_code = d.report_code AND t.fight_id = d.fight_id AND t.target_id = d.actor_id
    AND t.ts BETWEEN d.ts - {SPEED_LOOK_BACK_MS} AND d.ts
    AND (d.previous_ts IS NULL OR t.ts > d.previous_ts)
-   AND coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0
+   AND {TOOK_SOMETHING}
   WHERE d.before_loss AND d.kind IN ('burst', 'attrition')
   WINDOW latest AS (
     PARTITION BY d.report_code, d.fight_id, d.actor_id, d.ts ORDER BY t.ts DESC, t.seq DESC

@@ -10,6 +10,7 @@ from tests.lab.test_night_model import night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
 from wowperf.lab.contacts import (
     APART_PERCENT,
+    BAR_LEAST_MS,
     BAR_PULLS,
     EDGE_MS,
     FOLLOWED_MS,
@@ -132,7 +133,7 @@ def test_the_section_names_the_table_of_measures_as_the_page_titles_it() -> None
         text = said(page(rich_contacts(), opening))
         assert f"les deux multipliés font ses morts dans « {title} »" in text
         assert f"Les sorts sont ceux que « {title} » mesure" in text
-        assert f"Les morts par capacité de « {title} »" in text
+        assert f"Dans « {title} », les morts des kills à chaque capacité" in text
         assert other not in text
         assert over in said(page(night(), opening))
 
@@ -154,9 +155,11 @@ def test_the_headers_say_what_they_count_with_a_phase_and_without() -> None:
 
 def test_a_phase_none_of_our_pulls_reached_has_a_line_of_dashes() -> None:
     nothing = Rates(contacts=None, deaths=None)
-    html = page(night(contacts(900, 2, pulls=0, ours=nothing, bars=(), compared=False)))
+    html = page(
+        night(contacts(900, 2, pulls=0, ours=nothing, kills=nothing, bars=(), compared=False))
+    )
 
-    assert table_rows(html) == ["Bolt 900 P2 0 — 48,0 — 0"]
+    assert table_rows(html) == ["Bolt 900 P2 0 — — — —"]
     assert blocks(html) == {}
 
 
@@ -236,8 +239,8 @@ def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> No
     assert 'viewBox="0 0 3 3"' in ours and 'viewBox="0 0 3 3"' in theirs
     text = said(drawn)
     assert "On n'est pas touché aux mêmes endroits" in text and (
-        "Un cercle marque, chez nous, où un joueur a pris ce sort pour la dernière fois avant "
-        "d'en mourir, quand le journal le donne."
+        "Un cercle marque, chez nous, où a commencé la dernière fois qu'un joueur a été touché "
+        "avant d'en mourir, quand le journal le donne."
     ) in text
     # Only the side that has some says how many it could not place.
     assert "prend 75,0 % · 4 fois sans position" in text and "prend 100,0 %" in text
@@ -280,3 +283,16 @@ def test_the_method_states_the_rules_the_section_is_built_by() -> None:
     assert f"dépasse d'au moins {APART_PERCENT} points ce que le hasard donne" in method
     assert f"redistribuer {DEALS} fois" in method
     assert "Les barres ne sont pas corrigées ainsi" in method
+    assert f"{BAR_LEAST_MS // 1000} s passées dedans à eux tous" in method
+    assert "Un coup qui n'enlève rien, ni vie ni bouclier, ne compte pas." in method
+    assert "Dans une phase, ce qu'on lit d'un kill" in method
+
+
+def test_on_a_boss_that_names_no_phase_the_section_speaks_of_none() -> None:
+    html = page(night(contacts(900, None, most_hit=MOST_HIT)))
+    method = said(html.split('id="methode"')[1])
+
+    assert "Ce qu'on lit d'un kill, une fois touché" in method
+    assert "dernières secondes de chacun de nos pulls, parce" in method
+    assert "Pulls joués dans la phase" not in html
+    assert "Pulls joués dans la phase" in page(night(contacts(900, 1, most_hit=MOST_HIT)))

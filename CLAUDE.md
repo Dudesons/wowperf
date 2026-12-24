@@ -372,7 +372,7 @@ note names a measure in braces and states no figure itself, as the narrative of 
 
 A kill lasts longer than our pulls, so on a night page a kill's hits and deaths to an ability count for
 the share of our pulls still in that phase at that moment (`kill_cut.py`); the boss page reads its kills
-whole. `contacts.py` splits the deaths to each measured ability into how often it hits us and
+whole, and a night page's bars set both sides at the same moment. `contacts.py` splits the deaths to each measured ability into how often it hits us and
 how often a hit kills, on any boss.
 
 ## Commands

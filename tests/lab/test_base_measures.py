@@ -428,6 +428,24 @@ def test_a_boss_with_no_phase_counts_an_ability_s_deaths_over_the_whole_pull() -
     assert not any(key.startswith("phase.") for key in found)
 
 
+def test_on_a_boss_with_no_phase_a_kill_is_read_while_our_pulls_were_still_going() -> None:
+    """Ours ended at 40 and 200 s: a kill of 300 s counts for 120 s, and its two deaths for one
+    half and nothing."""
+    rows = BaseRows(
+        pulls=(
+            pull(1, reach_ms=40_000), pull(2, reach_ms=200_000),
+            pull(1, KILLS, Outcome.KILL, reach_ms=300_000),
+        ),
+        deaths=(
+            *killed(900, ABILITY_DEATHS, phase_id=None),
+            death(1, 1, night=KILLS, phase_id=None, at_ms=100_000),
+            death(1, 2, night=KILLS, phase_id=None, at_ms=250_000),
+        ),
+    )
+
+    assert measured(rows)["death.900"].parts[KILLS, 1] == Part(0.5, 120_000)
+
+
 def test_a_death_at_the_instant_a_phase_no_pull_lived_in_opens_is_in_no_measure() -> None:
     """`phase_deaths` puts it in the new phase, and `phase_time` has no time there."""
     rows = BaseRows(

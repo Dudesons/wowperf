@@ -79,14 +79,15 @@ def _read_rows(
 ) -> BaseRows:
     """The rows of our pulls on `nights` and of the `kills` of other guilds chosen beside
     them. Each query names its columns after the fields of the facts it fills, and none names a
-    player."""
+    player. Every column orders the rows: shares of a kill are summed in that order, and the same
+    database must give the same page."""
     scope = compared_scope(encounter_id, difficulty, nights, kills)
 
     def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
         return records(
             con,
             f"SELECT {columns} FROM {view} WHERE {COMPARED_PULLS} AND {kept} "
-            "ORDER BY report_code, fight_id",
+            "ORDER BY ALL",
             scope,
         )
 

@@ -32,13 +32,14 @@
 {% endmacro %}
 {% macro players(block) %}
 <h3>Sur qui</h3>
+{% set played = "Pulls joués dans la phase" if block.row.phase else "Pulls joués" %}
 {% if block.players %}
 <p class="note">{% if block.players | length == 1 %}Le joueur le plus touché.{% else %}Les {{ block.players | length }} joueurs les plus touchés.{% endif %} Un joueur dont c'est le rôle d'être là est touché plus que les autres : le tableau décrit, il ne juge pas.</p>
 <table class="stack half">
-<thead><tr><th>Joueur</th><th class="num">Fois touché {{ kit.badge("derived") }}</th><th class="num">Pulls joués {{ kit.badge("derived") }}</th><th class="num">Morts par ce sort {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th>Joueur</th><th class="num">Fois touché {{ kit.badge("derived") }}</th><th class="num">{{ played }} {{ kit.badge("derived") }}</th><th class="num">Morts par ce sort {{ kit.badge("derived") }}</th></tr></thead>
 <tbody>
 {% for each in block.players %}
-<tr><td data-l="Joueur">{{ each.player }}</td><td class="num" data-l="Fois touché">{{ kit.value(each.contacts) }}</td><td class="num" data-l="Pulls joués">{{ each.pulls }}</td><td class="num" data-l="Morts par ce sort">{{ kit.value(each.deaths) }}</td></tr>
+<tr><td data-l="Joueur">{{ each.player }}</td><td class="num" data-l="Fois touché">{{ kit.value(each.contacts) }}</td><td class="num" data-l="{{ played }}">{{ each.pulls }}</td><td class="num" data-l="Morts par ce sort">{{ kit.value(each.deaths) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -51,7 +52,7 @@
 <h3>Où {{ kit.badge("derived") }}</h3>
 {% if block.maps %}
 {% set maps = block.maps %}
-<p class="note">On n'est pas touché aux mêmes endroits que les kills proches. Même cadre et même échelle des deux côtés, dans les axes du journal ; plus une case est vive, plus elle prend une grande part des fois où son côté est touché.{% if maps.deaths %} Un cercle marque, chez nous, où un joueur a pris ce sort pour la dernière fois avant d'en mourir, quand le journal le donne.{% endif %} La salle n'est pas dessinée : la base n'en connaît aucune.</p>
+<p class="note">On n'est pas touché aux mêmes endroits que les kills proches. Même cadre et même échelle des deux côtés, dans les axes du journal ; plus une case est vive, plus elle prend une grande part des fois où son côté est touché.{% if maps.deaths %} Un cercle marque, chez nous, où a commencé la dernière fois qu'un joueur a été touché avant d'en mourir, quand le journal le donne.{% endif %} La salle n'est pas dessinée : la base n'en connaît aucune.</p>
 <div class="cm">
 <figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ ours() }}</figcaption>{{ map(maps, maps.ours, "latest", maps.deaths, "Où nous sommes touchés") }}<p class="note">La case la plus touchée en prend {{ maps.ours_most }} %{% if maps.unplaced %} · {{ maps.unplaced }} fois sans position{% endif %}</p></figure>
 <figure style="max-width:{{ maps.width_px }}px"><figcaption>{{ kills() }}</figcaption>{{ map(maps, maps.kills, "kills", (), "Où les kills proches sont touchés") }}<p class="note">La case la plus touchée en prend {{ maps.kills_most }} %{% if maps.kills_unplaced %} · {{ maps.kills_unplaced }} fois sans position{% endif %}</p></figure>
@@ -87,13 +88,13 @@
 {% endmacro %}
 {% macro method(contacts, opening) %}
 {% set phased = contacts.rows | selectattr("phase") | list %}
-<li><b>Fois touchés.</b> Un coup direct du sort sur un joueur, jusqu'à la perte du pull ; un coup qui suit le précédent de {{ contact_rules.gap_seconds }} s au plus, sur le même joueur, est la même fois. Un sort est compté tic par tic quand moins de la moitié de ses morts suivent, dans les {{ contact_rules.followed_seconds }} s, un coup direct sur ce joueur. Une mort compte pour le sort que le journal nomme comme coup fatal. Les sorts sont ceux que « {{ start.measures_title(opening) }} » mesure.</li>
+<li><b>Fois touchés.</b> Un coup direct du sort sur un joueur, jusqu'à la perte du pull ; un coup qui suit le précédent de {{ contact_rules.gap_seconds }} s au plus, sur le même joueur, est la même fois. Un coup qui n'enlève rien, ni vie ni bouclier, ne compte pas. Un sort est compté tic par tic quand moins de la moitié de ses morts suivent, dans les {{ contact_rules.followed_seconds }} s, un coup direct sur ce joueur. Une mort compte pour le sort que le journal nomme comme coup fatal. Les sorts sont ceux que « {{ start.measures_title(opening) }} » mesure.</li>
 {% if contacts.kills %}
-<li><b>Les kills à nos moments.</b> Nos pulls s'arrêtent plus tôt qu'un kill. Dans une phase, ce qu'on lit d'un kill, une fois touché, une mort ou une seconde vécue, compte pour la part de nos pulls de cette soirée qui y étaient encore à ce moment-là. Les barres ne sont pas corrigées ainsi : elles comparent déjà les deux côtés au même moment. Les morts par capacité de « {{ start.measures_title(opening) }} » sont lues de la même façon que le tableau sur les kills.</li>
+<li><b>Les kills à nos moments.</b> Nos pulls s'arrêtent plus tôt qu'un kill. {% if phased %}Dans une phase, ce{% else %}Ce{% endif %} qu'on lit d'un kill, une fois touché, une mort ou une seconde vécue, compte pour la part de nos pulls de cette soirée qui y étaient encore à ce moment-là. Dans « {{ start.measures_title(opening) }} », les morts des kills à chaque capacité sont lues de la même façon. Les barres ne sont pas corrigées ainsi : elles comparent déjà les deux côtés au même moment.</li>
 <li><b>Le point.</b> Il faut deux choses : que les pulls redistribués au hasard entre nous et les kills, {{ contact_rules.deals }} fois, ne fassent un écart aussi grand que dans {{ contact_rules.chance_percent }} % des tirages au plus ; et qu'on soit touché au moins {{ contact_rules.more_percent }} % plus souvent qu'eux. Les deux doivent tenir encore sans les {{ contact_rules.edge_seconds }} dernières secondes de chacun de nos {% if phased %}passages dans la phase{% else %}pulls{% endif %}, parce qu'un pull se perd sur les coups qui le terminent, et en ne comptant ce qu'on prend que pour la part des kills encore là à ce moment. Un grand écart peut donc rester sans point. Le point dit qu'on prend plus, pas quoi faire ni que le coup s'esquive. Les morts pour 100 fois touchés n'ont pas de point : un kill est par définition un pull où peu de monde meurt.</li>
 <li><b>Où.</b> Les cartes sont dessinées quand la part des fois touchés qui tombe ailleurs que sur les kills, par cases de {{ contact_rules.judged_yards }} yards, passe le même tirage et dépasse d'au moins {{ contact_rules.apart_percent }} points ce que le hasard donne en moyenne. Elles ont des cases de {{ contact_rules.drawn_yards }} yards ; une case qui prend moins de {{ contact_rules.drawn_percent }} % reste vide.</li>
 {% endif %}
-<li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
+<li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés et {{ contact_rules.bar_least_seconds }} s passées dedans à eux tous. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
 {% endmacro %}
 {% macro tips(contacts) %}
 {% if contacts.rows %}

@@ -176,6 +176,16 @@ def test_a_cell_that_takes_next_to_nothing_does_not_widen_the_frame() -> None:
     assert kept.scale == 3.3
 
 
+def test_a_side_hit_a_little_everywhere_still_has_its_map() -> None:
+    """Six hundred cells alike: none takes what a cell must to be drawn."""
+    thin = tuple(Cell(column=k % 30, row=k // 30, share=1 / 600) for k in range(600))
+
+    maps = drawn(PLACES.model_copy(update={"ours": thin, "kills": thin, "deaths": ()}))
+
+    assert (len(maps.ours), len(maps.kills)) == (600, 600)
+    assert (maps.width, maps.height, maps.ours_most) == (30, 20, "0,2")
+
+
 def test_a_death_far_from_every_cell_is_in_the_frame() -> None:
     maps = drawn(PLACES.model_copy(update={"deaths": (Spot(x=-20, y=30),)}))
 

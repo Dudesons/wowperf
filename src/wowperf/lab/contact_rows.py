@@ -19,6 +19,7 @@ from wowperf.lab.database import Connection, records
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope
+from wowperf.lab.views import TOOK_SOMETHING
 
 
 def _killing_over_time(
@@ -37,7 +38,7 @@ SELECT d.ability_id, count(*), count(*) FILTER (WHERE EXISTS (
          SELECT 1 FROM damage_taken t
          WHERE t.report_code = d.report_code AND t.fight_id = d.fight_id
            AND t.target_id = d.actor_id AND t.ability_id = d.ability_id
-           AND t.tick IS NOT TRUE AND t.ts BETWEEN d.ts - ? AND d.ts
+           AND t.tick IS NOT TRUE AND t.ts BETWEEN d.ts - ? AND d.ts AND {TOOK_SOMETHING}
        ))
 FROM dead d
 GROUP BY d.ability_id
@@ -69,7 +70,7 @@ hits AS (
   JOIN pulls p ON p.report_code = t.report_code AND p.fight_id = t.fight_id AND t.ts <= p.cut_ms
   JOIN players l
     ON l.report_code = t.report_code AND l.fight_id = t.fight_id AND l.actor_id = t.target_id
-  WHERE t.ability_id IN (SELECT unnest(?))
+  WHERE t.ability_id IN (SELECT unnest(?)) AND {TOOK_SOMETHING}
 )
 SELECT h.ability_id, h.report_code, h.fight_id, h.target_id, v.phase_id, h.ts - h.start_ms,
        coalesce(h.ts - v.start_ms + v.lived_ms, h.ts - h.start_ms), h.tick, h.x, h.y

@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from wowperf.domain.base import Frozen
 from wowperf.lab.contacts import (
     APART_PERCENT,
+    BAR_LEAST_MS,
     BAR_MS,
     BAR_PULLS,
     CONTACT_GAP_MS,
@@ -33,7 +34,7 @@ LONG_PHASE_BARS = 18
 
 DRAWN_SHARE = 0.002
 """A cell that takes less of its side's contacts than this is left blank, so that one contact far
-from every other does not shrink the map."""
+from every other does not shrink the map. Where no cell takes that much, the fullest are drawn."""
 
 FAINTEST = 0.12
 """How dark the least hit of the cells drawn is, the most hit of both maps being at 1."""
@@ -52,6 +53,7 @@ class ContactRules(Frozen):
     most_hit: int
     bar_seconds: int
     bar_pulls: int
+    bar_least_seconds: int
     judged_yards: int
     drawn_yards: int
     drawn_percent: str
@@ -68,6 +70,7 @@ CONTACT_RULES = ContactRules(
     most_hit=MOST_HIT,
     bar_seconds=BAR_MS // 1000,
     bar_pulls=BAR_PULLS,
+    bar_least_seconds=BAR_LEAST_MS // 1000,
     judged_yards=JUDGED_YARDS,
     drawn_yards=DRAWN_YARDS,
     drawn_percent=percent_text(100 * DRAWN_SHARE),
@@ -226,7 +229,8 @@ def _map_pair(places: Places) -> MapPair:
     y goes up, the page's down."""
 
     def drawn(cells: Sequence[Cell]) -> list[Cell]:
-        return [cell for cell in cells if cell.share >= DRAWN_SHARE]
+        least = min(DRAWN_SHARE, max(cell.share for cell in cells))
+        return [cell for cell in cells if cell.share >= least]
 
     ours, kills = drawn(places.ours), drawn(places.kills)
     spots = [(spot.x / DRAWN_YARDS, spot.y / DRAWN_YARDS) for spot in places.deaths]

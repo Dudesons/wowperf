@@ -48,7 +48,10 @@ MOST_HIT = 6
 
 BAR_MS = 10_000
 BAR_PULLS = 3
-"""When we are hit is drawn by bars of this length, each over at least this many pulls."""
+BAR_LEAST_MS = 15_000
+"""When we are hit is drawn by bars of this length, each over at least this many pulls, which
+spent at least this long in it between them: over an instant, one hit makes a bar that flattens
+all the others."""
 
 JUDGED_YARDS = 12
 DRAWN_YARDS = 6
@@ -104,7 +107,7 @@ class Rates(Frozen):
 
 class Bar(Frozen):
     """Contacts for a minute of pull still in the phase, from `from_ms` into it on. `kills` is
-    None where fewer than `BAR_PULLS` of them were still there."""
+    None where too few of them were still there, or for too short a time."""
 
     from_ms: int
     ours: float
@@ -258,13 +261,14 @@ def _at_shared_moments(
 
 
 def _bar_rates(contacts: Iterable[Hit], lived: Sequence[int]) -> list[float]:
-    """Contacts for a minute lived in each bar, up to the first that too few pulls reached."""
+    """Contacts for a minute lived in each bar, up to the first that too few pulls reached, or
+    for too short a time."""
     counts = Counter(hit.in_phase_ms // BAR_MS for hit in contacts)
     rates: list[float] = []
     while True:
         start = len(rates) * BAR_MS
         there = [min(ms - start, BAR_MS) for ms in lived if ms > start]
-        if len(there) < BAR_PULLS:
+        if len(there) < BAR_PULLS or sum(there) < BAR_LEAST_MS:
             return rates
         rates.append(60_000 * counts[len(rates)] / sum(there))
 

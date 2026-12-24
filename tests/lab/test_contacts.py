@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 import pytest
 
 from wowperf.lab.contacts import (
+    BAR_LEAST_MS,
     CONTACT_GAP_MS,
     EDGE_MS,
     AbilityContacts,
@@ -537,6 +538,17 @@ def test_the_kills_bars_are_read_at_the_same_moment_with_no_weight() -> None:
     found = read(lived, [hit(2, 15_000, night=KILLS), hit(2, 35_000, night=KILLS)])
 
     assert [bar.kills for bar in found.bars] == [0, 2, None, None]
+
+
+@pytest.mark.parametrize(("over_ms", "bars"), [(BAR_LEAST_MS // 3, 2), (BAR_LEAST_MS // 3 - 1, 1)])
+def test_a_bar_is_not_drawn_over_an_instant(over_ms: int, bars: int) -> None:
+    """Three pulls leave a phase just past its first bar, on a hit: read over that instant alone,
+    it would come out at hundreds a minute."""
+    lived = 10_000 + over_ms
+
+    found = read(pulls(NOW, *[lived] * 3), [hit(n, lived) for n in (1, 2, 3)])
+
+    assert len(found.bars) == bars
 
 
 def test_two_pulls_are_too_few_for_a_bar() -> None:

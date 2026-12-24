@@ -54,7 +54,7 @@ def hits(con: Connection, code: str, n: int, player: int, *at_ms: int, **changes
     put(
         con, "damage_taken",
         *(
-            taken(n, next(SEQ), at, player, 1_000, report_code=code, **changes)
+            taken(n, next(SEQ), at, player, **{"amount": 1_000, "report_code": code, **changes})
             for at in at_ms
         ),
     )
@@ -95,6 +95,16 @@ def test_contacts_are_read_up_to_the_loss_in_the_phase_and_on_our_players(
     # Two contacts and one death in a minute of Stage Two.
     assert found.ours == Rates(contacts=20, deaths=50)
     assert (found.pulls, found.kills) == (1, None)
+
+
+def test_a_hit_that_took_nothing_is_no_contact(con: Connection) -> None:
+    our_pulls(con, count=1)
+    dies(con, "n1", 1, 1, 120_000)
+    hits(con, "n1", 1, 11, 110_000, amount=0)
+    # A shield took the whole of this one, and it is a hit all the same.
+    hits(con, "n1", 1, 11, 120_000, amount=0, absorbed=400)
+
+    assert only(read(con, "n1", "death.2.900")).ours == Rates(contacts=10, deaths=100)
 
 
 def test_a_contact_that_runs_into_the_next_phase_is_counted_once(con: Connection) -> None:
@@ -263,7 +273,9 @@ def test_an_ability_whose_deaths_follow_no_direct_hit_is_read_on_its_ticks(
         dies(con, "n1", n, 1, 60_000)
         hits(con, "n1", n, 11, 50_000, tick=tick)
         hits(con, "n1", n, 11, 58_000, 60_000, tick=True)
-        hits(con, "n1", n, 11, 49_999)
+        # One too early, one that took nothing, and one after the death, once raised.
+        hits(con, "n1", n, 11, 49_999, 61_000)
+        hits(con, "n1", n, 11, 59_000, amount=0)
         hits(con, "n1", n, 12, 59_000)
         put(
             con, "death_kinds",
