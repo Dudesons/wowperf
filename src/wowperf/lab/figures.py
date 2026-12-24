@@ -56,6 +56,17 @@ def percent_text(value: float) -> str:
     return f"{value:.1f}".replace(".", ",")
 
 
+def tenths_text(value: float) -> str:
+    """A rate to one decimal, the thousands apart: "1 087,9". One too small for that is not
+    written as none: "moins de 0,1", beside "0"."""
+    if not value:
+        return "0"
+    written = f"{value:,.1f}"
+    if written == "0.0":
+        return "moins de 0,1"
+    return written.replace(",", "\u202f").replace(".", ",")
+
+
 def seconds_text(ms: int) -> str:
     """Milliseconds as seconds, whole where they are, with the French decimal comma: "7,5"."""
     return f"{ms / 1000:g}".replace(".", ",")

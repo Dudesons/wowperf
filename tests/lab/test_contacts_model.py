@@ -1,0 +1,191 @@
+# ABOUTME: The view of the contacts: every figure written out, every coordinate computed.
+# ABOUTME: Facts in, a frozen section out; the template only words it.
+
+import pytest
+
+from tests.lab.contact_nights import BARS, MOST_HIT, PLACES, contacts, lone_contacts, night
+from wowperf.lab.contacts import Bar, Cell, Places, Rates, Spot
+from wowperf.lab.contacts_model import (
+    FAINTEST,
+    LONG_PHASE_BARS,
+    NO_CONTACTS,
+    Circle,
+    MapPair,
+    PlayerRow,
+    Square,
+    build_contacts,
+)
+
+
+def test_a_line_writes_its_figures_out() -> None:
+    [row] = build_contacts(
+        night(contacts(ours=Rates(contacts=1087.91, deaths=0.04), chance=0))
+    ).rows
+
+    assert (row.measure, row.ability, row.ability_id, row.phase, row.pulls) == (
+        "death.1.900", "Bolt 900", 900, "P1", 4
+    )
+    assert (row.contacts, row.deaths) == ("1\u202f087,9", "moins de 0,1")
+    assert (row.kills_contacts, row.kills_deaths) == ("48,0", "0")
+    assert (row.marked, row.chance) == (True, 0)
+
+
+def test_nothing_to_count_over_is_no_figure() -> None:
+    """A phase the kills left before our pulls came, and one that none of ours reached."""
+    nothing = Rates(contacts=None, deaths=None)
+
+    there, away = build_contacts(
+        night(contacts(kills=nothing), contacts(901, pulls=0, ours=nothing, kills=nothing, bars=()))
+    ).rows
+
+    assert (there.contacts, there.kills_contacts, there.kills_deaths) == ("50,0", None, None)
+    assert (away.contacts, away.deaths, away.pulls) == (None, None, 0)
+
+
+def test_a_line_says_whether_the_players_and_the_places_stand_out() -> None:
+    rows = build_contacts(
+        night(
+            contacts(most_hit=MOST_HIT, places=PLACES), contacts(901),
+            contacts(902, compared=False),
+        )
+    ).rows
+
+    assert [row.players_uneven for row in rows] == [True, False, False]
+    assert [row.places_differ for row in rows] == [True, False, None]
+
+
+def test_a_block_is_open_where_a_line_is_marked_or_a_map_drawn() -> None:
+    blocks = build_contacts(
+        night(contacts(chance=1), contacts(901, places=PLACES), contacts(902, most_hit=MOST_HIT))
+    ).blocks
+
+    assert [block.is_open for block in blocks] == [True, True, False]
+
+
+def test_an_ability_none_of_our_pulls_met_has_a_line_and_no_block() -> None:
+    """Two pulls that met it are too few for a bar, and still have players to name."""
+    view = build_contacts(
+        night(contacts(pulls=0, bars=()), contacts(901, pulls=2, bars=(), most_hit=MOST_HIT))
+    )
+
+    assert len(view.rows) == 2
+    [block] = view.blocks
+    assert (block.row.ability_id, block.bars, len(block.players)) == (901, (), 2)
+
+
+def test_a_bar_is_as_tall_as_its_share_of_the_tallest_of_both() -> None:
+    [block] = build_contacts(night(contacts())).blocks
+
+    assert block.peak == "8,0"
+    assert [(bar.start, bar.end) for bar in block.bars] == [
+        ("0:00", "0:10"), ("0:10", "0:20"), ("0:20", "0:30")
+    ]
+    assert [(bar.ours, bar.ours_height) for bar in block.bars] == [
+        ("0", 0), ("8,0", 100), ("2,0", 25)
+    ]
+    assert [(bar.kills, bar.kills_height) for bar in block.bars] == [
+        ("1,0", 12.5), ("moins de 0,1", 0.2), (None, 0)
+    ]
+    assert [bar.tip_id for bar in block.bars] == [f"tip-bar-death.1.900-{n}" for n in range(3)]
+
+
+def test_the_kills_bar_sets_the_height_where_it_is_the_tallest() -> None:
+    [block] = build_contacts(night(contacts(bars=(Bar(from_ms=0, ours=1, kills=4),)))).blocks
+
+    assert (block.peak, block.bars[0].ours_height, block.bars[0].kills_height) == ("4,0", 25, 100)
+
+
+def test_an_ability_that_touched_no_one_tonight_has_flat_bars() -> None:
+    [block] = build_contacts(night(contacts(bars=(Bar(from_ms=0, ours=0, kills=0),)))).blocks
+
+    assert (block.peak, block.bars[0].ours_height, block.bars[0].kills_height) == ("0", 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("count", "labelled"),
+    [(LONG_PHASE_BARS, [0, 3, 6, 9, 12, 15]), (LONG_PHASE_BARS + 1, [0, 6, 12, 18])],
+)
+def test_the_clocks_under_the_bars_are_spaced_by_how_many_there_are(
+    count: int, labelled: list[int]
+) -> None:
+    bars = tuple(Bar(from_ms=10_000 * n, ours=1, kills=None) for n in range(count))
+
+    [block] = build_contacts(night(contacts(bars=bars))).blocks
+
+    assert [n for n, bar in enumerate(block.bars) if bar.label is not None] == labelled
+    assert block.bars[labelled[1]].label == f"{labelled[1] // 6}:{labelled[1] % 6}0"
+
+
+def test_the_players_are_named_in_the_order_given() -> None:
+    [block] = build_contacts(night(contacts(most_hit=MOST_HIT))).blocks
+
+    assert block.players == (
+        PlayerRow(player="Stonewake", contacts=30, pulls=4, deaths=2),
+        PlayerRow(player="Emberkin", contacts=9, pulls=3, deaths=0),
+    )
+
+
+def drawn(places: Places) -> MapPair:
+    [block] = build_contacts(night(contacts(places=places))).blocks
+    assert block.maps is not None
+    return block.maps
+
+
+def test_both_maps_share_one_frame_with_up_at_the_top() -> None:
+    """Columns -1 to 1 and rows 0 to 2: the highest row of the log is the first drawn."""
+    maps = drawn(PLACES)
+
+    assert (maps.width, maps.height, maps.width_px) == (3, 3, 360)
+    assert maps.ours == (
+        Square(left=0, top=0, opacity=round(FAINTEST + (1 - FAINTEST) * 0.25, 2)),
+        Square(left=2, top=2, opacity=round(FAINTEST + (1 - FAINTEST) * 0.75, 2)),
+    )
+    # The darkest cell of both maps is the kills' one.
+    assert maps.kills == (Square(left=1, top=1, opacity=1),)
+    assert (maps.ours_most, maps.kills_most) == ("75,0", "100,0")
+    # 9 yards right of the origin and 3 up: the middle of the cell at column 1, row 0.
+    assert maps.deaths == (Circle(left=2.5, top=2.5),)
+    assert (maps.unplaced, maps.kills_unplaced) == (4, 0)
+
+
+def test_the_scale_is_ten_yards_of_the_frame_s_width() -> None:
+    maps = drawn(PLACES)
+
+    # Three cells of six yards are eighteen.
+    assert (maps.scale_yards, maps.scale) == (10, 55.6)
+
+
+def test_a_cell_that_takes_next_to_nothing_does_not_widen_the_frame() -> None:
+    near = Cell(column=0, row=0, share=0.9985)
+    ours = (near, Cell(column=50, row=0, share=0.0015))
+
+    maps = drawn(PLACES.model_copy(update={"ours": ours, "kills": (near,), "deaths": ()}))
+    kept = drawn(
+        PLACES.model_copy(update={
+            "ours": (near, Cell(column=50, row=0, share=0.002)), "kills": (near,), "deaths": (),
+        })
+    )
+
+    assert (maps.width, len(maps.ours)) == (1, 1)
+    assert (kept.width, kept.height, len(kept.ours)) == (51, 1, 2)
+    # Ten yards of the 306 across, whatever the height.
+    assert kept.scale == 3.3
+
+
+def test_a_death_far_from_every_cell_is_in_the_frame() -> None:
+    maps = drawn(PLACES.model_copy(update={"deaths": (Spot(x=-20, y=30),)}))
+
+    # Four cells left of the origin and five above it.
+    assert (maps.width, maps.height) == (6, 6)
+    assert maps.deaths == (Circle(left=round(4 - 20 / 6, 2), top=1.0),)
+
+
+def test_without_a_kill_nothing_is_said_of_one() -> None:
+    view = build_contacts(lone_contacts())
+
+    assert view.kills == 0
+    assert all(row.kills_contacts is None and row.kills_deaths is None for row in view.rows)
+    assert not any(row.marked for row in view.rows)
+    assert [row.phase for row in view.rows] == [None, None]
+    assert len(view.blocks[0].bars) == len(BARS)
+    assert build_contacts(night(kills=0)) == NO_CONTACTS
