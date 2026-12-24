@@ -48,9 +48,8 @@ class DefensiveTip(Frozen):
     """A player's defensive. `cooldowns` are the project list's, without talents, one for each
     it has in the specialisations they died in, none where the list has no such ability.
     `reductions` are what our hits say it takes off, one for each too: None where the lab does not
-    measure it, and none where too few hits, or too uneven, were found.
-    `beside_ready` counts the `untouched` deaths where another defensive was ready, which the
-    players' table counts among its ready ones."""
+    measure it, and none where too few hits, or too uneven, were found. `ready` and `untouched`
+    together are the deaths the players' table counts for the defensive."""
 
     tip_id: str
     name: str
@@ -59,7 +58,6 @@ class DefensiveTip(Frozen):
     cooldowns: tuple[str, ...]
     ready: tuple[DeathPlace, ...]
     untouched: tuple[DeathPlace, ...]
-    beside_ready: int
 
     @property
     def judged(self) -> bool:
@@ -159,7 +157,4 @@ def _tip(
         cooldowns=tuple(_cooldown_text(*each) for each in sorted(cooldowns)),
         ready=tuple(place(death) for death in ready),
         untouched=tuple(place(death) for death in untouched),
-        beside_ready=sum(
-            any(tool.state == READY for tool in death.tools) for death in untouched
-        ),
     )

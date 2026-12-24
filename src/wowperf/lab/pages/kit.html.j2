@@ -24,7 +24,7 @@
 {% macro ordinal(n) %}{{ "1re" if n == 1 else n ~ "e" }}{% endmacro %}
 {% macro difficulty(n) %}{% if n == 3 %}Normal{% elif n == 4 %}Héroïque{% elif n == 5 %}Mythique{% else %}difficulté {{ n }}{% endif %}{% endmacro %}
 {% macro consumable_label(name) %}{% if name == "health potion" %}potion de soins{% elif name == "healthstone" %}pierre de soins{% else %}{{ name }}{% endif %}{% endmacro %}
-{% macro chip(tool, name) %}<span class="ch{% if tool.untouched %} o{% endif %}"><b>{{ tool.deaths }}×</b> {{ name }}</span>{% endmacro %}
+{% macro chip(tool, name) %}<span class="ch"><b>{{ tool.deaths }}×</b> {{ name }}</span>{% endmacro %}
 {% macro figure(value, label, confidence, note="", past="") %}<div class="fig1"><b>{{ value }}</b><span>{{ label }} {{ badge(confidence) }}</span>{% if note %}<small>{{ note }}</small>{% endif %}{{ past }}</div>{% endmacro %}
 {% macro spread_figure(spread, label, confidence, empty, past="") %}{% if spread %}<div class="fig1"><b>{{ spread.median }}</b><span>{{ label }}, médiane {{ badge(confidence) }}</span><small>{% if spread.count == 1 %}sur un seul pull{% else %}de {{ spread.low }} à {{ spread.high }}, sur {{ spread.count }} pulls{% endif %}</small>{{ past }}</div>{% else %}<div class="fig1"><b>—</b><span>{{ label }} {{ badge(confidence) }}</span><small>{{ empty }}</small>{{ past }}</div>{% endif %}{% endmacro %}
 {% macro tip(id) %}<div class="tipc" id="{{ id }}" role="tooltip" hidden>{{ caller() }}</div>{% endmacro %}

@@ -348,12 +348,11 @@ def test_the_defensives_have_one_row_per_player_and_the_raid_s_total() -> None:
         "ready", "untouched", "which", "active", "used", "unknown"
     ]
     assert rows_of(players) == [
-        ["Emberkin", "5", "1", "1", "1× Ice Block 1× Ice Block", "0", "1", "2"],
+        ["Emberkin", "5", "1", "1", "2× Ice Block", "0", "1", "2"],
         ["Stonewake", "1", "0", "0", "", "0", "0", "1"],
         ["Tout le raid", "6", "1", "1", "", "0", "1", "3"],
     ]
-    assert f'<span class="ch"><b>1×</b> {ICE_BLOCK}</span>' in players
-    assert f'<span class="ch o"><b>1×</b> {ICE_BLOCK}</span>' in players
+    assert f'<span class="ch"><b>2×</b> {ICE_BLOCK}</span>' in players
 
 
 def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_names() -> None:
@@ -492,7 +491,7 @@ def test_the_method_says_how_a_reduction_is_read_and_what_enough_does_not_mean()
     ) in text
 
 
-def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:
+def test_a_defensive_never_ready_lists_the_deaths_of_the_pulls_it_was_not_touched_in() -> None:
     html = night_html(night_rows(
         deaths=[death_facts(1, 1, 30), death_facts(2, 1, 40), death_facts(3, 1, 50)],
         tools=[
@@ -510,20 +509,17 @@ def test_a_defensive_left_beside_a_ready_one_says_how_often() -> None:
 
     assert flat(tip_text(html, "tip-own-1-2")) == (
         "Vanish · déduit, sur cette soirée Recharge de base : 45 s ou 1 min 30, sans les talents "
-        "Pas touché du pull à 2 morts, dont 1 où un autre était prêt : "
+        "Pas touché du pull à 2 morts : "
         "pull 1 à 0:30, Venom Bolt pull 2 à 0:40, Venom Bolt"
     )
-    assert '<span class="ch o"><b>1×</b>' in players
+    assert '<b>2×</b> <span class="q" tabindex="0" data-tip="tip-own-1-2">Vanish' in players
 
 
-def test_the_dashes_that_mark_an_untouched_defensive_are_those_of_its_frame() -> None:
-    """Every name with a tooltip is underlined with dots, so « en pointillés » alone would
-    point at all of them."""
-    html = page_html()
-
-    assert "Cadre en pointillés : pas touché du pull." in flat(tip_text(html, "tip-h-which"))
-    assert "Cadre en pointillés : les défensifs pas touchés du pull." in flat(html)
-    assert "En pointillés" not in flat(html)
+def test_the_table_says_that_a_defensive_is_named_once_and_where_its_deaths_are_listed() -> None:
+    assert (
+        "« Lesquels » nomme chaque défensif une seule fois, avec le nombre de ces morts où il "
+        "était prêt, ou pas touché du pull : son infobulle dit lesquelles."
+    ) in flat(page_html())
 
 
 def test_the_method_says_what_a_ready_defensive_does_not_say() -> None:
@@ -582,7 +578,7 @@ def test_one_death_in_several_the_log_says_nothing_of_keeps_the_plural() -> None
         ),
         ("tip-h-judged", "assez loin du début du pull pour savoir si elle était revenue"),
         ("tip-h-untouched", "au moins un de ses défensifs n'a pas été pressé de tout le pull"),
-        ("tip-h-which", "Les défensifs prêts et ceux pas touchés du pull"),
+        ("tip-h-which", "Une mort compte pour chaque défensif qui restait"),
     ],
 )
 def test_a_column_s_tooltip_says_what_its_rule_does(tip_id: str, said: str) -> None:

@@ -46,12 +46,11 @@ class NamedTool(Frozen):
     ability_id: int | None
     ability: str
     deaths: int
-    untouched: bool
 
 
 class DefensiveRow(Frozen):
-    """Counted deaths, each in one column. `named` are the defensives that put a death in one
-    of the first two."""
+    """Counted deaths, each in one column. `named` are the defensives left at a death of the
+    first two, each once, with every death it was left at: ready, or not touched of the pull."""
 
     player: str
     server: str | None
@@ -110,29 +109,27 @@ def used_tools(deaths: Iterable[DeathTools]) -> set[ToolKey]:
     return {tool.key for death in deaths for tool in death.tools if tool.state != UNSEEN}
 
 
-def _defensive_column(tools: Sequence[Tool]) -> tuple[_Column, tuple[Tool, ...]]:
-    """The first column that fits, from the left, with the tools that put the death there.
-    `tools` are those the player used at some death of the night: one of them never pressed in
-    this pull was probably available, though a talent can change between two pulls."""
-    ready = tuple(tool for tool in tools if tool.state == READY)
-    if ready:
-        return _Column.READY, ready
-    untouched = tuple(tool for tool in tools if tool.state == UNSEEN)
-    if untouched:
-        return _Column.UNTOUCHED, untouched
+def _defensive_column(tools: Sequence[Tool]) -> _Column:
+    """The first column that fits, from the left. `tools` are those the player used at some
+    death of the night: one of them never pressed in this pull was probably available, though a
+    talent can change between two pulls."""
     states = {tool.state for tool in tools}
+    if READY in states:
+        return _Column.READY
+    if UNSEEN in states:
+        return _Column.UNTOUCHED
     if HELD in states:
-        return _Column.ACTIVE, ()
+        return _Column.ACTIVE
     if states and states <= {FADED, COOLDOWN}:
-        return _Column.USED, ()
-    return _Column.UNKNOWN, ()
+        return _Column.USED
+    return _Column.UNKNOWN
 
 
-def _named(tools: Iterable[Tool], untouched: bool) -> tuple[NamedTool, ...]:
+def _named(tools: Iterable[Tool]) -> tuple[NamedTool, ...]:
     """The tools, the one of the most deaths first."""
     counts = Counter(tool.key for tool in tools)
     return tuple(
-        NamedTool(ability_id=ability_id, ability=ability, deaths=deaths, untouched=untouched)
+        NamedTool(ability_id=ability_id, ability=ability, deaths=deaths)
         for (ability_id, ability), deaths in sorted(
             counts.items(), key=lambda pair: (-pair[1], pair[0][1], pair[0][0] or 0)
         )
@@ -141,23 +138,16 @@ def _named(tools: Iterable[Tool], untouched: bool) -> tuple[NamedTool, ...]:
 
 def _defensive_row(player: Player, deaths: Sequence[DeathTools]) -> DefensiveRow:
     used = used_tools(deaths)
-    placed = [
-        _defensive_column([tool for tool in death.tools if tool.key in used]) for death in deaths
-    ]
-    columns = Counter(column for column, _ in placed)
-    named = {
-        wanted: [tool for column, tools in placed if column is wanted for tool in tools]
-        for wanted in (_Column.READY, _Column.UNTOUCHED)
-    }
+    owned = [[tool for tool in death.tools if tool.key in used] for death in deaths]
+    columns = Counter(_defensive_column(tools) for tools in owned)
     name, server = player
     return DefensiveRow(
         player=name, server=server, deaths=len(deaths),
         ready=columns[_Column.READY], untouched=columns[_Column.UNTOUCHED],
         active=columns[_Column.ACTIVE], used=columns[_Column.USED],
         unknown=columns[_Column.UNKNOWN],
-        named=(
-            *_named(named[_Column.READY], untouched=False),
-            *_named(named[_Column.UNTOUCHED], untouched=True),
+        named=_named(
+            tool for tools in owned for tool in tools if tool.state in (READY, UNSEEN)
         ),
     )
 
@@ -194,8 +184,7 @@ def _consumable_row(player: str, deaths: Sequence[DeathTools]) -> ConsumableRow:
         player=player, deaths=len(deaths), ready=columns[READY], drunk=columns[PRESSED],
         cooldown=columns[COOLDOWN],
         named=_named(
-            (tool for death in deaths for tool in death.tools if tool.state == READY),
-            untouched=False,
+            tool for death in deaths for tool in death.tools if tool.state == READY
         ),
     )
 

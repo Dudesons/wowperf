@@ -92,7 +92,9 @@ def test_two_tools_of_one_name_are_told_apart_by_their_ids() -> None:
     assert column(pressed(45438, "unseen"), pressed(45438, "cooldown")) == "untouched"
 
 
-def test_a_row_counts_each_death_once_and_names_what_was_left_with_how_many_deaths() -> None:
+def test_a_row_counts_each_death_once_and_names_each_defensive_left_once() -> None:
+    """One is named with every death it was left at, ready or not touched of the pull: the
+    second image counts though the block put that death under « ready »."""
     table = defensive_table([
         death(block="ready", image="unseen"),
         death(block="ready", image="ready"),
@@ -107,9 +109,8 @@ def test_a_row_counts_each_death_once_and_names_what_was_left_with_how_many_deat
         player="Emberkin", server="Hyjal",
         deaths=6, ready=2, untouched=1, active=1, used=1, unknown=1,
         named=(
-            NamedTool(ability_id=5, ability=BLOCK, deaths=2, untouched=False),
-            NamedTool(ability_id=5, ability=IMAGE, deaths=1, untouched=False),
-            NamedTool(ability_id=5, ability=IMAGE, deaths=1, untouched=True),
+            NamedTool(ability_id=5, ability=IMAGE, deaths=3),
+            NamedTool(ability_id=5, ability=BLOCK, deaths=2),
         ),
     )
 
@@ -153,7 +154,7 @@ def test_consumables_are_judged_only_where_the_log_shows_one_drunk() -> None:
     assert table.rows == (
         ConsumableRow(
             player="Emberkin", deaths=3, ready=1, drunk=1, cooldown=1,
-            named=(NamedTool(ability_id=5, ability=BLOCK, deaths=1, untouched=False),),
+            named=(NamedTool(ability_id=5, ability=BLOCK, deaths=1),),
         ),
     )
     assert (table.deaths, table.unsaid) == (5, 2)
