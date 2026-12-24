@@ -10,9 +10,11 @@
 .cx{display:flex;font-size:13px;color:var(--ink2);min-height:20px}
 .cx span{flex:1;padding-left:3px;white-space:nowrap}
 .half{max-width:620px}
+.why{max-width:820px}
+.why th[scope]{font-weight:400;border-top:1px solid var(--rule);vertical-align:middle}
 .cm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .cm figure{margin:0;width:100%}
 .cm svg{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px;fill:var(--c)}
 .cm circle{fill:var(--bg);stroke:var(--ink);stroke-width:.16}
 .yd{display:block;margin:6px 0 2px;border-top:2px solid var(--ink2);font-size:12px;color:var(--ink2);white-space:nowrap}
-@media(max-width:600px){.cm{grid-template-columns:minmax(0,1fr)}.cp{gap:1px;padding:0 1px}}
+@media(max-width:600px){.why th[scope]{border:0;padding:0 0 4px;font-weight:600}.cm{grid-template-columns:minmax(0,1fr)}.cp{gap:1px;padding:0 1px}}

@@ -11,7 +11,16 @@ import pytest
 from tests.lab.rows import ENCOUNTER, ability, death, fight, player, put, reach, taken, window
 from tests.lab.test_night_measures import DAY, their_kills
 from wowperf.lab.contact_rows import read_contacts
-from wowperf.lab.contacts import AbilityContacts, Cell, HitPlayer, NightContacts, Rates
+from wowperf.lab.contacts import (
+    AbilityContacts,
+    Cell,
+    HitPlayer,
+    Kind,
+    NightContacts,
+    Rates,
+    Toll,
+    TollPair,
+)
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Unit, value_text
 from wowperf.lab.night_measures import read_night_measures
@@ -244,6 +253,68 @@ def test_a_hit_has_a_place_only_where_its_readings_are_the_player_s(
     assert places.kills == (Cell(column=-9, row=8, share=1),)
     # Four pulls, four contacts each with no place of the player's.
     assert (places.unplaced, places.kills_unplaced) == (16, 0)
+
+
+def test_a_hit_takes_health_shield_and_overkill_from_what_the_player_had_before_it(
+    con: Connection,
+) -> None:
+    """The log gives the health a hit left, so what it took is added back. The first hit takes
+    650 of a thousand from a player at 690, and the second kills one at 400 with 300 to spare."""
+    our_pulls(con, count=1)
+    dies(con, "n1", 1, 1, 30_000)
+    own = {"resource_actor": 2, "max_hit_points": 1_000}
+    hits(con, "n1", 1, 11, 10_000, amount=600, absorbed=50, hit_points=90, **own)
+    hits(con, "n1", 1, 11, 30_000, amount=400, overkill=300, hit_points=0, **own)
+    hits(con, "n1", 1, 11, 50_000, amount=100, hit_points=600, **own)
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    # Two players of three under 70 %: the third had exactly that.
+    [pair] = found.tolls
+    assert pair == TollPair(
+        kind=Kind.EVERY,
+        ours=Toll(share=100, taken=65, hurt=200 / 3, deaths=100 / 3), kills=None,
+    )
+
+
+def test_the_caster_s_health_is_not_the_player_s(con: Connection) -> None:
+    our_pulls(con, count=1)
+    dies(con, "n1", 1, 1, 30_000)
+    hits(
+        con, "n1", 1, 11, 10_000, 30_000,
+        resource_actor=1, amount=600, hit_points=1, max_hit_points=2_000,
+    )
+
+    [pair] = only(read(con, "n1", "death.1.900")).tolls
+
+    assert pair.ours == Toll(share=100, taken=None, hurt=None, deaths=50)
+
+
+def test_several_hits_at_once_are_read_apart_beside_the_kills(con: Connection) -> None:
+    """In each of our four pulls, one player takes five contacts of two hits a fifth of a second
+    apart and one of a single hit, and the other eight single ones. The kills take single ones."""
+    our_pulls(con)
+    their_kills(con)
+    dies(con, "n1", 1, 1, 60_000)
+    own = {"resource_actor": 2, "max_hit_points": 10_000, "hit_points": 9_000}
+    for n in range(1, 5):
+        hits(con, "n1", n, 11, *range(10_000, 70_000, 10_000), **own)
+        hits(con, "n1", n, 11, *range(10_200, 60_200, 10_000), **own)
+        hits(con, "n1", n, 12, *range(10_000, 90_000, 10_000), **own)
+    for code in KILL_CODES:
+        # The last is what the kills' own deaths follow, once our pulls have all left the phase.
+        hits(con, code, 1, 21, *range(1_000, 9_000, 1_000), 195_000, **own)
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    assert found.touches == 4 * (6 + 8)
+    single, several = found.tolls
+    assert (single.kind, several.kind) == (Kind.ONE, Kind.SEVERAL)
+    # Four pulls of eight and one, and of five; one death, at the player's last single hit.
+    assert single.ours == Toll(share=900 / 14, taken=10, hurt=0, deaths=100 / 36)
+    assert several.ours == Toll(share=500 / 14, taken=20, hurt=0, deaths=0)
+    assert single.kills == Toll(share=100, taken=10, hurt=0, deaths=0)
+    assert several.kills == Toll(share=0, taken=None, hurt=None, deaths=None)
 
 
 def test_the_players_named_are_ours_alone(con: Connection) -> None:

@@ -20,6 +20,33 @@
 </table>
 </div>
 {% endmacro %}
+{% macro kind(cause) %}{% if cause.kind == "one" %}Un seul coup{% else %}Plusieurs à la fois{% endif %}{% endmacro %}
+{% macro cause_row(block, name, attribute, unit="") %}
+<tr><th scope="row">{{ name }}</th>{% for cause in block.causes %}<td class="num" data-l="{% if block.is_split %}{{ kind(cause) }}, {{ "nous" if cause.is_ours else "kills proches" }}{% else %}{{ "Nous" if cause.is_ours else "Kills proches" }}{% endif %}">{% if cause[attribute] is none %}—{% else %}{{ kit.value(cause[attribute], unit) }}{% endif %}</td>{% endfor %}</tr>
+{% endmacro %}
+{% macro why(block, with_kills) %}
+<h3>Pourquoi on en meurt {{ kit.badge("derived") }}</h3>
+{% set here = "dans cette phase, cette soirée" if block.row.phase else "cette soirée" %}
+{% if not block.causes %}
+<p class="note">Personne n'a été touché {{ here }}.</p>
+{% else %}
+<p class="note">On a été touché {{ block.touches }} fois {{ here }}. Un sort tue parce qu'il prend beaucoup, ou parce qu'il trouve un joueur déjà blessé.{% if not block.row.on_ticks %} S'il laisse des dégâts sur la durée, la vie enlevée ne les compte pas, mais une mort par eux compte.{% endif %} Un pull qui se perd blesse tout le monde : être déjà blessé peut venir de ce qui s'est passé avant, et ce tableau n'est pas un verdict.</p>
+<table class="stack why">
+<thead>
+{% if block.is_split %}
+<tr><th rowspan="2"></th><th{% if with_kills %} colspan="2"{% endif %}>Un seul coup</th><th{% if with_kills %} colspan="2"{% endif %}>{{ kit.ask("Plusieurs à la fois", "tip-h-several") }}</th></tr>
+{% endif %}
+<tr>{% if not block.is_split %}<th></th>{% endif %}{% for cause in block.causes %}<th class="num">{% if cause.is_ours %}{{ ours() }}{% else %}{{ kills() }}{% endif %} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% if block.is_split %}{{ cause_row(block, "Part des fois touchés", "share", " %") }}{% endif %}
+{{ cause_row(block, kit.ask("Vie enlevée par ces coups (médiane)", "tip-h-taken"), "taken", " %") }}
+{{ cause_row(block, kit.ask("Joueurs déjà sous " ~ contact_rules.hurt_percent ~ " % de vie", "tip-h-hurt"), "hurt", " %") }}
+{{ cause_row(block, "Morts pour 100 fois touchés", "deaths") }}
+</tbody>
+</table>
+{% endif %}
+{% endmacro %}
 {% macro bars(block, with_kills) %}
 <h3>Quand {{ kit.badge("derived") }}</h3>
 {% if not block.bars %}
@@ -73,6 +100,7 @@
 {{ table(contacts, spells) }}
 {% for block in contacts.blocks %}
 <details class="card ct" id="contact-{{ block.row.measure }}"{% if block.is_open %} open{% endif %}><summary>{{ ability(block.row) }}, {{ phase(block.row) }}</summary>
+{{ why(block, contacts.kills) }}
 {{ bars(block, contacts.kills) }}
 {{ players(block) }}
 {% if block.row.places_differ is not none %}
@@ -94,6 +122,7 @@
 <li><b>Le point.</b> Il faut deux choses : que les pulls redistribués au hasard entre nous et les kills, {{ contact_rules.deals }} fois, ne fassent un écart aussi grand que dans {{ contact_rules.chance_percent }} % des tirages au plus ; et qu'on soit touché au moins {{ contact_rules.more_percent }} % plus souvent qu'eux. Les deux doivent tenir encore à une seconde lecture, sans les {{ contact_rules.edge_seconds }} dernières secondes de chacun de nos {% if phased %}passages dans la phase{% else %}pulls{% endif %}, parce qu'un pull se perd sur les coups qui le terminent ; chaque moment de nos pulls compte alors pour la part des kills encore là. Un grand écart peut donc rester sans point. Le point dit qu'on prend plus, pas quoi faire ni que le coup s'esquive. Les morts pour 100 fois touchés n'ont pas de point : un kill est par définition un pull où peu de monde meurt.</li>
 <li><b>Où.</b> Les cartes sont dessinées quand la part des fois touchés qui tombe ailleurs que sur les kills, par cases de {{ contact_rules.judged_yards }} yards, passe le même tirage et dépasse d'au moins {{ contact_rules.apart_percent }} points ce que le hasard donne en moyenne. Elles ont des cases de {{ contact_rules.drawn_yards }} yards ; une case qui prend moins de {{ contact_rules.drawn_percent }} % reste vide.</li>
 {% endif %}
+<li><b>Pourquoi on en meurt.</b> « Plusieurs à la fois » : au moins deux coups du sort sur le même joueur, chacun {{ contact_rules.gap_seconds }} s au plus après le précédent. Ces fois-là ont leur colonne quand la soirée compte au moins {{ contact_rules.least_contacts }} de chaque sorte ; sinon tout est lu ensemble, comme pour un sort compté tic par tic. Vie enlevée : ce que prennent ensemble les coups d'une même fois, boucliers et dégâts en trop compris, en % de la vie maximale ; c'est une médiane, et elle peut dépasser 100 %. Les dégâts sur la durée d'un sort compté sur ses coups directs n'y sont pas, alors qu'une mort par eux compte. Déjà blessé : le joueur avait moins de {{ contact_rules.hurt_percent }} % de sa vie juste avant le premier coup. Un coup que les boucliers prennent en entier n'a pas de lecture de vie dans le journal, et peut donc manquer à ces deux lignes. Une mort compte pour la dernière fois où ce joueur a été touché avant elle.{% if contacts.kills %} Sous {{ contact_rules.least_contacts }} fois touchés côté kills, comptées à nos moments, une colonne ne donne que leur part, ou que leurs morts quand tout est lu ensemble.{% endif %} Les {{ contact_rules.hurt_percent }} % et les {{ contact_rules.least_contacts }} fois sont des choix, pas des mesures.</li>
 <li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés et {{ contact_rules.bar_least_seconds }} s passées dedans à eux tous. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
 {% endmacro %}
 {% macro tips(contacts) %}
@@ -104,6 +133,13 @@
 {% call kit.tip("tip-h-contact-deaths") %}Sur cent fois où le sort touche un joueur, combien finissent en mort par ce sort.{% endcall %}
 {% if contacts.rows | selectattr("on_ticks") | list %}
 {% call kit.tip("tip-h-ticks") %}Moins de la moitié de ses morts suivent un coup direct : ses tics comptent donc comme ses coups, avec la même règle des {{ contact_rules.gap_seconds }} s.{% endcall %}
+{% endif %}
+{% if contacts.blocks | selectattr("causes") | list %}
+{% call kit.tip("tip-h-taken") %}Ce que ces coups prennent en une fois, boucliers et dégâts en trop compris, en % de la vie maximale du joueur. Un seul coup à 100 % ou plus tue un joueur en pleine vie et sans bouclier.{% endcall %}
+{% call kit.tip("tip-h-hurt") %}Sur cent fois où le sort touche un joueur, combien de fois ce joueur avait moins de {{ contact_rules.hurt_percent }} % de sa vie juste avant.{% endcall %}
+{% endif %}
+{% if contacts.blocks | selectattr("is_split") | list %}
+{% call kit.tip("tip-h-several") %}Le joueur prend au moins deux coups du sort, chacun {{ contact_rules.gap_seconds }} s au plus après le précédent.{% endcall %}
 {% endif %}
 {% for row in contacts.rows if row.marked %}
 {% call kit.tip("tip-hot-" ~ row.measure) %}<b>{{ ability(row) }}, {{ phase(row) }}</b> · {{ kit.badge_word("derived") }}<br>Nous : {{ row.contacts }} · kills proches : {{ row.kills_contacts }}, pour 10 min<br>{% if row.chance %}Un écart aussi grand sort dans {{ row.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endcall %}

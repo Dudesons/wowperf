@@ -9,6 +9,7 @@ from wowperf.lab.contacts import (
     FOLLOWED_MS,
     AbilityDeath,
     AbilityRows,
+    Contact,
     Hit,
     NightContacts,
     contacts_of,
@@ -50,10 +51,10 @@ GROUP BY d.ability_id
 
 def _read_contacts(
     con: Connection, scope: Sequence[object], ability_ids: Sequence[int], on_ticks: Collection[int]
-) -> dict[Killer, list[Hit]]:
+) -> dict[Killer, list[Contact]]:
     """The contacts of each ability with a player up to each pull's loss, by the phase they open
-    in. The log gives a player's place on a hit only where the hit's readings are the target's,
-    in hundredths of a yard."""
+    in. The log gives a player's place and health on a hit only where the hit's readings are the
+    target's: the place in hundredths of a yard, the health as the hit left it."""
     rows = con.execute(
         f"""
 WITH pulls AS (
@@ -65,7 +66,10 @@ hits AS (
   SELECT t.report_code, t.fight_id, t.target_id, t.ts, t.seq, t.ability_id,
          t.tick IS TRUE AS tick, p.start_ms,
          CASE WHEN t.resource_actor = 2 THEN t.x / 100 END AS x,
-         CASE WHEN t.resource_actor = 2 THEN t.y / 100 END AS y
+         CASE WHEN t.resource_actor = 2 THEN t.y / 100 END AS y,
+         coalesce(t.amount, 0) + coalesce(t.absorbed, 0) + coalesce(t.overkill, 0) AS size,
+         CASE WHEN t.resource_actor = 2 THEN t.hit_points + coalesce(t.amount, 0) END AS health,
+         CASE WHEN t.resource_actor = 2 THEN t.max_hit_points END AS max_health
   FROM damage_taken t
   JOIN pulls p ON p.report_code = t.report_code AND p.fight_id = t.fight_id AND t.ts <= p.cut_ms
   JOIN players l
@@ -73,7 +77,8 @@ hits AS (
   WHERE t.ability_id IN (SELECT unnest(?)) AND {TOOK_SOMETHING}
 )
 SELECT h.ability_id, h.report_code, h.fight_id, h.target_id, v.phase_id, h.ts - h.start_ms,
-       coalesce(h.ts - v.start_ms + v.lived_ms, h.ts - h.start_ms), h.tick, h.x, h.y
+       coalesce(h.ts - v.start_ms + v.lived_ms, h.ts - h.start_ms), h.tick, h.x, h.y,
+       h.size, h.health, h.max_health
 FROM hits h
 ASOF LEFT JOIN phase_visits v
   ON v.report_code = h.report_code AND v.fight_id = h.fight_id AND h.ts >= v.start_ms
@@ -84,7 +89,7 @@ ORDER BY h.report_code, h.fight_id, h.target_id, h.ts, h.seq
     hits: dict[int, list[Hit]] = defaultdict(list)
     for ability, code, fight_id, *hit in rows:
         hits[ability].append(Hit((code, fight_id), *hit))
-    found: dict[Killer, list[Hit]] = defaultdict(list)
+    found: dict[Killer, list[Contact]] = defaultdict(list)
     for ability, taken in hits.items():
         for contact in contacts_of(taken, ability in on_ticks):
             found[contact.phase_id, ability].append(contact)

@@ -8,10 +8,13 @@ from wowperf.lab.contacts import (
     Bar,
     Cell,
     HitPlayer,
+    Kind,
     NightContacts,
     Places,
     Rates,
     Spot,
+    Toll,
+    TollPair,
 )
 from wowperf.lab.measures import MeasuredAbility
 
@@ -39,6 +42,36 @@ MOST_HIT = (
     HitPlayer(player=11, contacts=9, pulls=3, deaths=0),
 )
 
+TOGETHER = (
+    TollPair(
+        kind=Kind.EVERY,
+        ours=Toll(share=100, taken=46.52, hurt=19.2, deaths=2),
+        kills=Toll(share=100, taken=43.8, hurt=0, deaths=0.04),
+    ),
+)
+
+APART = (
+    TollPair(
+        kind=Kind.ONE,
+        ours=Toll(share=85.9, taken=46.5, hurt=19.2, deaths=5),
+        kills=Toll(share=91.2, taken=43.8, hurt=9.1, deaths=0.6),
+    ),
+    TollPair(
+        kind=Kind.SEVERAL,
+        ours=Toll(share=14.1, taken=99.3, hurt=25, deaths=55.6),
+        kills=Toll(share=8.8, taken=None, hurt=None, deaths=None),
+    ),
+)
+"""One hit and several, of which the kills took too few to say more than how many."""
+
+NOTHING = Toll(share=None, taken=None, hurt=None, deaths=None)
+UNMET = tuple(pair.model_copy(update={"kills": NOTHING}) for pair in TOGETHER)
+"""Read together beside kills that never had the phase."""
+
+
+def without_kills(tolls: tuple[TollPair, ...]) -> tuple[TollPair, ...]:
+    return tuple(pair.model_copy(update={"kills": None}) for pair in tolls)
+
 
 def contacts(ability_id: int = 900, phase_id: int | None = 1, **changes: Any) -> AbilityContacts:
     """An ability of four pulls beside the kills, with nothing to say beyond its figures."""
@@ -49,7 +82,8 @@ def contacts(ability_id: int = 900, phase_id: int | None = 1, **changes: Any) ->
             phase=None if phase_id is None else f"P{phase_id}",
         ),
         "on_ticks": False, "pulls": 4, "ours": Rates(contacts=50, deaths=2),
-        "kills": Rates(contacts=48, deaths=0), "chance": None, "bars": BARS, "most_hit": (),
+        "kills": Rates(contacts=48, deaths=0), "chance": None, "touches": 1_255,
+        "tolls": TOGETHER, "bars": BARS, "most_hit": (),
         "compared": True, "places": None, **changes,
     }
     return AbilityContacts(**values)
@@ -60,13 +94,14 @@ def night(*abilities: AbilityContacts, kills: int = 50) -> NightContacts:
 
 
 def rich_contacts() -> NightContacts:
-    """A marked ability with its players, one with a map, one read on its ticks that the kills'
-    phase never had, and one whose phase two pulls reached."""
+    """A marked ability with its players and its two kinds of contact, one with a map, one read
+    on its ticks that the kills' phase never had, and one whose phase two pulls reached."""
     return night(
-        contacts(900, chance=3, ours=Rates(contacts=80, deaths=2), most_hit=MOST_HIT),
+        contacts(900, chance=3, ours=Rates(contacts=80, deaths=2), most_hit=MOST_HIT,
+                 tolls=APART),
         contacts(901, places=PLACES),
         contacts(902, phase_id=2, on_ticks=True, compared=False, bars=OWN_BARS,
-                 kills=Rates(contacts=None, deaths=None)),
+                 kills=Rates(contacts=None, deaths=None), tolls=UNMET),
         contacts(903, phase_id=3, pulls=2, bars=()),
     )
 
@@ -75,7 +110,7 @@ def lone_contacts() -> NightContacts:
     """The same without a kill beside us, on a boss that names no phase: nothing is marked."""
     alone: dict[str, Any] = {"kills": None, "compared": False}
     return night(
-        contacts(900, None, bars=OWN_BARS, most_hit=MOST_HIT, **alone),
-        contacts(903, None, bars=(), pulls=2, **alone),
+        contacts(900, None, bars=OWN_BARS, most_hit=MOST_HIT, tolls=without_kills(APART), **alone),
+        contacts(903, None, bars=(), pulls=2, tolls=without_kills(TOGETHER), **alone),
         kills=0,
     )

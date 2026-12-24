@@ -19,6 +19,7 @@ from wowperf.lab.figures import (
     spread,
     states_a_figure,
     tenths_text,
+    thousands_text,
 )
 
 
@@ -49,6 +50,10 @@ def test_a_rate_to_a_tenth_tells_nothing_from_next_to_nothing() -> None:
     assert [tenths_text(value) for value in (0, 0.0, 0.04, 0.05001, 2, 1087.94, 11641.25)] == [
         "0", "0", "moins de 0,1", "0,1", "2,0", "1\u202f087,9", "11\u202f641,2",
     ]
+
+
+def test_a_whole_number_has_its_thousands_apart() -> None:
+    assert [thousands_text(count) for count in (0, 255, 13_094)] == ["0", "255", "13\u202f094"]
 
 
 def test_seconds_are_whole_or_take_the_french_decimal_comma() -> None:

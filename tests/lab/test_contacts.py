@@ -9,14 +9,18 @@ from wowperf.lab.contacts import (
     BAR_LEAST_MS,
     CONTACT_GAP_MS,
     EDGE_MS,
+    LEAST_CONTACTS,
     AbilityContacts,
     AbilityDeath,
     AbilityRows,
     Cell,
+    Contact,
     Hit,
     HitPlayer,
+    Kind,
     Rates,
     Spot,
+    Toll,
     contacts_of,
     is_read_on_ticks,
     read_ability,
@@ -42,11 +46,16 @@ def hit(
     phase_id: int | None = 1,
     in_phase_ms: int | None = None,
     spot: tuple[float, float] | None = None,
+    size: int = 0,
+    health: int | None = None,
 ) -> Hit:
+    """A hit that took `size` of the thousand health of a player who had `health` left. The
+    log gave no reading of it where `health` is None."""
     x, y = spot or (None, None)
     return Hit(
         pull=(night, n), player=player, phase_id=phase_id, at_ms=at_ms,
         in_phase_ms=at_ms if in_phase_ms is None else in_phase_ms, tick=tick, x=x, y=y,
+        size=size, health=health, max_health=None if health is None else 1_000,
     )
 
 
@@ -65,11 +74,24 @@ def read(
     deaths: Sequence[AbilityDeath] = (),
     players: Mapping[PullKey, Sequence[int]] | None = None,
 ) -> AbilityContacts:
-    """The ability over `lived`. Our pulls were played by player 11 alone unless told."""
+    """The ability over `lived`, each hit of `contacts` a contact of its own. Our pulls were
+    played by player 11 alone unless told."""
+    alone = [found for hit in contacts for found in contacts_of([hit], False)]
+    return measure(lived, alone, deaths, players)
+
+
+def measure(
+    lived: Mapping[PullKey, int],
+    contacts: Sequence[Contact],
+    deaths: Sequence[AbilityDeath] = (),
+    players: Mapping[PullKey, Sequence[int]] | None = None,
+    *,
+    on_ticks: bool = False,
+) -> AbilityContacts:
     kills = {pull for pull in lived if pull[0] == KILLS}
     return read_ability(
         AbilityRows(
-            ability=BOLT, on_ticks=False, lived=lived, contacts=list(contacts), deaths=deaths
+            ability=BOLT, on_ticks=on_ticks, lived=lived, contacts=contacts, deaths=deaths
         ),
         kills,
         players or {pull: [11] for pull in lived if pull not in kills},
@@ -94,7 +116,48 @@ def test_a_beam_of_close_hits_is_one_contact_however_long() -> None:
 def test_another_player_s_hit_and_another_pull_s_are_contacts_of_their_own() -> None:
     hits = [hit(1, 0), hit(1, 10, player=12), hit(2, 20)]
 
-    assert contacts_of(hits, False) == hits
+    found = contacts_of(hits, False)
+
+    assert [(each.pull, each.player, each.at_ms) for each in found] == [
+        (each.pull, each.player, each.at_ms) for each in hits
+    ]
+
+
+def test_a_contact_takes_all_its_hits_took_from_the_health_its_first_one_found() -> None:
+    """300 and 250 of a thousand, from a player who had 900 of it left. A second contact, and
+    another player's hit in the middle of the first, are out of it."""
+    found = contacts_of(
+        [
+            hit(1, 0, size=300, health=900), hit(1, 100, player=12, size=50, health=1_000),
+            hit(1, 400, size=250, health=600), hit(1, 1_000, size=100, health=650),
+        ],
+        False,
+    )
+
+    assert [(each.player, each.hits) for each in found] == [(11, 2), (12, 1), (11, 1)]
+    assert [each.taken for each in found] == pytest.approx([55, 5, 10])
+    assert [each.before for each in found] == pytest.approx([90, 100, 65])
+
+
+def test_a_contact_the_log_gives_no_health_for_keeps_what_can_be_read() -> None:
+    """Its size needs one reading among its hits; the health before it, the first one's."""
+    [late] = contacts_of([hit(1, 0, size=300), hit(1, 400, size=250, health=600)], False)
+    [none] = contacts_of([hit(1, 0, size=300)], False)
+
+    assert (late.taken, late.before) == (55, None)
+    assert (none.taken, none.before) == (None, None)
+
+
+def test_a_tick_in_the_middle_of_a_contact_is_no_hit_of_it_unless_read_on_its_ticks() -> None:
+    hits = [
+        hit(1, 0, size=100, health=900), hit(1, 200, tick=True, size=50, health=800),
+        hit(1, 400, size=100, health=750),
+    ]
+
+    [direct], [ticked] = contacts_of(hits, False), contacts_of(hits, True)
+
+    assert (direct.hits, direct.taken) == (2, 20)
+    assert (ticked.hits, ticked.taken) == (3, 25)
 
 
 def test_a_tick_is_no_contact_and_hides_none_unless_the_ability_is_read_on_its_ticks() -> None:
@@ -113,7 +176,9 @@ def test_a_contact_is_of_the_phase_it_opens_in() -> None:
         hit(1, 70_000, phase_id=1, in_phase_ms=10_200),
     ]
 
-    assert contacts_of(hits, False) == [hits[0], hits[2]]
+    found = contacts_of(hits, False)
+
+    assert [(each.phase_id, each.in_phase_ms) for each in found] == [(1, 10_000), (1, 10_200)]
 
 
 @pytest.mark.parametrize(
@@ -553,3 +618,193 @@ def test_a_bar_is_not_drawn_over_an_instant(over_ms: int, bars: int) -> None:
 
 def test_two_pulls_are_too_few_for_a_bar() -> None:
     assert read(pulls(NOW, MINUTE, MINUTE), [hit(1, 0)]).bars == ()
+
+
+def one(at_s: int, size: int = 400, health: int | None = 1_000, night: str = NOW) -> list[Hit]:
+    """A single hit, `at_s` seconds into pull 1."""
+    return [hit(1, at_s * 1_000, night=night, size=size, health=health)]
+
+
+def two(at_s: int, size: int = 400, health: int = 1_000, night: str = NOW) -> list[Hit]:
+    """Two hits of `size` a fifth of a second apart."""
+    return [
+        hit(1, at_s * 1_000, night=night, size=size, health=health),
+        hit(1, at_s * 1_000 + 200, night=night, size=size, health=max(0, health - size)),
+    ]
+
+
+def tolls(
+    hits: Iterable[list[Hit]],
+    deaths: Sequence[AbilityDeath] = (),
+    *,
+    on_ticks: bool = False,
+    lived: Mapping[PullKey, int] | None = None,
+) -> dict[Kind, tuple[Toll, Toll | None]]:
+    """What each kind of contact did, ours beside the kills', over one pull of ours of ten
+    minutes unless told."""
+    contacts = contacts_of([found for given in hits for found in given], on_ticks)
+    found = measure(lived or pulls(NOW, 10 * MINUTE), contacts, deaths, on_ticks=on_ticks)
+    return {pair.kind: (pair.ours, pair.kills) for pair in found.tolls}
+
+
+@pytest.mark.parametrize(
+    ("ones", "severals", "kinds"),
+    [
+        (LEAST_CONTACTS, LEAST_CONTACTS, [Kind.ONE, Kind.SEVERAL]),
+        (LEAST_CONTACTS - 1, LEAST_CONTACTS, [Kind.EVERY]),
+        (LEAST_CONTACTS, LEAST_CONTACTS - 1, [Kind.EVERY]),
+        (1, 0, [Kind.EVERY]),
+        (0, 0, []),
+    ],
+)
+def test_one_hit_and_several_are_read_apart_where_we_took_enough_of_each(
+    ones: int, severals: int, kinds: list[Kind]
+) -> None:
+    hits = [*map(one, range(ones)), *map(two, range(100, 100 + severals))]
+
+    assert list(tolls(hits)) == kinds
+
+
+def test_an_ability_read_on_its_ticks_is_never_read_apart() -> None:
+    hits = [*map(one, range(30)), *map(two, range(100, 130))]
+
+    assert list(tolls(hits, on_ticks=True)) == [Kind.EVERY]
+
+
+def test_only_the_kills_taking_several_hits_does_not_split_ours() -> None:
+    hits = [*map(one, range(30)), *(two(at, night=KILLS) for at in range(30))]
+
+    assert list(tolls(hits, lived={**pulls(NOW, MINUTE), **pulls(KILLS, MINUTE)})) == [Kind.EVERY]
+
+
+def test_each_kind_says_how_often_how_much_from_what_health_and_how_deadly() -> None:
+    """Thirty contacts of one hit, ten of them on a player under 70 % and one just at it; and
+    twenty of two, of which one on a player under it and one the log gives no health for."""
+    hits = [
+        *(one(at, 300, 699) for at in range(10)), one(10, 350, 700),
+        *(one(at, 400, 1_000) for at in range(11, 30)),
+        two(100, 450, 650), *(two(at, 450, 1_000) for at in range(101, 119)),
+        [hit(1, 119_000), hit(1, 119_100)],
+    ]
+    deaths = [died(1, 5_000), died(1, 5_500), died(1, 105_200), died(1, 119_050)]
+
+    found = tolls(hits, deaths)
+
+    assert said(found[Kind.ONE][0]) == pytest.approx((60, 40, 100 / 3, 20 / 3))
+    assert said(found[Kind.SEVERAL][0]) == pytest.approx((40, 90, 100 / 19, 10))
+    assert [kills for _, kills in found.values()] == [None, None]
+
+
+def said(toll: Toll | None) -> tuple[float | None, ...]:
+    assert toll is not None
+    return toll.share, toll.taken, toll.hurt, toll.deaths
+
+
+def test_read_together_the_deaths_are_those_of_the_table_even_with_no_contact_before() -> None:
+    """Two contacts and three deaths, one of them of a player the ability never touched."""
+    hits = [one(1, 200, 500), two(5, 300, 900)]
+    deaths = [died(1, 1_000), died(1, 5_200), died(1, 9_000, player=12)]
+
+    contacts = contacts_of([found for given in hits for found in given], False)
+    found = measure(pulls(NOW, MINUTE), contacts, deaths)
+
+    [pair] = found.tolls
+    assert found.touches == 2
+    assert said(pair.ours) == pytest.approx((100, 40, 50, 150))
+    assert pair.ours.deaths == found.ours.deaths
+
+
+def test_read_apart_a_death_with_no_contact_before_it_is_of_neither_kind() -> None:
+    hits = [*map(one, range(20)), *map(two, range(100, 120))]
+
+    found = tolls(hits, [died(1, 1_000), died(1, 50_000, player=12)])
+
+    assert [ours.deaths for ours, _ in found.values()] == [5, 0]
+
+
+def test_with_no_health_in_the_log_the_two_rows_that_need_it_say_nothing() -> None:
+    [(ours, _)] = tolls([[hit(1, 0, size=300)]], [died(1, 0)]).values()
+
+    assert said(ours) == (100, None, None, 100)
+
+
+def test_a_kill_s_contact_counts_for_the_share_of_ours_still_there() -> None:
+    """Half of our pulls end at 100 s. Of the kill's forty contacts, twenty come before, small and
+    on players at full health, and twenty after, at half the weight: large, on players
+    already hurt, with one death."""
+    lived = {**pulls(NOW, 100_000, 10 * MINUTE), **pulls(KILLS, 10 * MINUTE)}
+    hits = [
+        one(1), *(one(at, 200, 1_000, KILLS) for at in range(20)),
+        *(one(at, 800, 500, KILLS) for at in range(110, 130)),
+    ]
+
+    [(_, kills)] = tolls(hits, [died(1, 129_000, night=KILLS)], lived=lived).values()
+
+    assert said(kills) == pytest.approx((100, 20, 100 / 3, 100 / 60))
+
+
+def test_too_few_of_the_kills_contacts_leave_their_share_alone() -> None:
+    """Twenty-one contacts of the kill, of which one of two hits: enough of the first kind, and
+    not of the second."""
+    lived = {**pulls(NOW, 10 * MINUTE), **pulls(KILLS, 10 * MINUTE)}
+    hits = [
+        *map(one, range(20)), *map(two, range(100, 120)),
+        *(one(at, 200, 1_000, KILLS) for at in range(20)), two(100, night=KILLS),
+    ]
+
+    found = tolls(hits, [died(1, 100_200, night=KILLS)], lived=lived)
+
+    assert said(found[Kind.ONE][1]) == pytest.approx((2000 / 21, 20, 0, 0))
+    share, *others = said(found[Kind.SEVERAL][1])
+    assert share == pytest.approx(100 / 21) and others == [None, None, None]
+
+
+def of_a_kill(count: int, *deaths: AbilityDeath) -> tuple[float | None, ...]:
+    """What `count` single hits of a kill say beside one of ours, half a minute after four of our
+    five pulls ended, so that each counts for a fifth."""
+    lived = {**pulls(NOW, *[30_000] * 4, 10 * MINUTE), **pulls(KILLS, 10 * MINUTE)}
+    hits = [one(1), *(one(at, 200, 500, KILLS) for at in range(60, 60 + count))]
+    [(_, kills)] = tolls(hits, deaths, lived=lived).values()
+    return said(kills)
+
+
+def test_the_kills_contacts_are_enough_or_not_by_what_they_count_for() -> None:
+    """A hundred at a fifth are twenty, and one less is not enough, though it is far over twenty
+    before they are weighed."""
+    assert of_a_kill(LEAST_CONTACTS * 5) == pytest.approx((100, 20, 100, 0))
+    assert of_a_kill(LEAST_CONTACTS * 5 - 1) == (100, None, None, 0)
+
+
+def test_read_together_the_kills_deaths_are_those_of_the_table_however_few_contacts() -> None:
+    lived = {**pulls(NOW, MINUTE), **pulls(KILLS, MINUTE)}
+    contacts = [
+        found for at in range(10) for night in (NOW, KILLS)
+        for found in contacts_of(one(at, night=night), False)
+    ]
+
+    found = measure(lived, contacts, [died(1, 5_000, night=KILLS), died(1, 9_000, night=KILLS)])
+
+    [pair] = found.tolls
+    assert found.kills is not None and pair.kills is not None
+    assert said(pair.kills) == (100, None, None, 20)
+    assert pair.kills.deaths == found.kills.deaths
+
+
+def test_a_kill_that_never_took_the_hit_says_nothing_beside_ours() -> None:
+    lived = {**pulls(NOW, MINUTE), **pulls(KILLS, MINUTE)}
+
+    [(ours, kills)] = tolls([one(1)], lived=lived).values()
+
+    assert ours.share == 100
+    assert said(kills) == (None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("sizes", "middle"), [((100, 900, 300), 30), ((100, 300, 500, 900), 40)]
+)
+def test_the_life_a_contact_takes_is_a_plain_median_on_our_side(
+    sizes: Sequence[int], middle: float
+) -> None:
+    [(ours, _)] = tolls([one(at, size) for at, size in enumerate(sizes)]).values()
+
+    assert ours.taken == pytest.approx(middle)

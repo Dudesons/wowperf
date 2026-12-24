@@ -396,6 +396,13 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         if not (each.ours.contacts and each.ours.deaths)
     ]
     assert contacts.abilities and unhit == []
+    # The log gives a player's health on the hits that kill, so every one says what it took and
+    # whether the player was hurt before it.
+    unread = [
+        each.ability.key for each in contacts.abilities for pair in each.tolls
+        if pair.ours.taken is None or pair.ours.hurt is None
+    ]
+    assert all(each.tolls for each in contacts.abilities) and unread == []
     assert placed > 0
     assert contacts.kills == 0 and not any(each.is_marked for each in contacts.abilities)
     touched = "Trop touchés, ou pas assez solides ?" in html
