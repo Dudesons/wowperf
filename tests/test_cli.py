@@ -1781,10 +1781,10 @@ def test_fetch_reads_credentials_from_a_dotfile_in_the_working_directory(
 
 
 def fetch_through_timeouts(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, timeouts: int
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, timeouts: int, status: int | None = None
 ) -> tuple[Any, list[float], int]:
-    """Run `fetch` in `tmp_path`, its first `timeouts` queries timing out: the result, the
-    pauses it took, and how many queries went out."""
+    """Run `fetch` in `tmp_path`, its first `timeouts` queries timing out, or answered with
+    `status` when one is given: the result, the pauses it took, and how many queries went out."""
     inner = build_transport([100.0, 112.5])
     slept: list[float] = []
     sent = 0
@@ -1794,6 +1794,8 @@ def fetch_through_timeouts(
         if request.url.path != "/oauth/token":
             sent += 1
             if sent <= timeouts:
+                if status is not None:
+                    return httpx.Response(status)
                 raise httpx.ReadTimeout("The read operation timed out", request=request)
         return inner.handle_request(request)
 
@@ -1844,6 +1846,31 @@ def test_a_command_whose_query_keeps_timing_out_ends_on_a_message_not_a_tracebac
 
     assert result.exit_code == 1
     assert "The read operation timed out" in result.stderr
+    assert "Traceback" not in result.output
+    assert slept == [30.0, 60.0]
+    assert sent == 3
+
+
+def test_a_command_asks_again_after_a_passing_server_error_and_says_so_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    result, slept, _ = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=2, status=520)
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["dungeon_name"] == "Murder Row"
+    assert slept == [30.0, 60.0]
+    assert "a 520 error on RateLimit; waiting 30 s before asking again (retry 1 of 2)" in (
+        result.stderr
+    )
+
+
+def test_a_command_whose_query_keeps_meeting_a_server_error_ends_on_its_status(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_timeout_settings: None
+) -> None:
+    result, slept, sent = fetch_through_timeouts(monkeypatch, tmp_path, timeouts=99, status=520)
+
+    assert result.exit_code == 1
+    assert "Server error '520" in result.stderr
     assert "Traceback" not in result.output
     assert slept == [30.0, 60.0]
     assert sent == 3
