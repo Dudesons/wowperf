@@ -1,9 +1,8 @@
 # The raid lab's death cards: what happened to this player?
 
-**Status:** the page and its card approved by the repository owner on 2026-12-24, on a throwaway
-preview of two real deaths. This text adds what every death of our five nights then showed (§9), and
-how to move between the night and its deaths (§3), which the owner asked for the same day and has in
-a second preview. Both wait for their word. Nothing is built.
+**Status:** approved by the repository owner on 2026-12-24: the page and its card on a throwaway
+preview of two real deaths, then how to move between the night and its deaths (§3) on a second one.
+Its plan is `2026-12-24-lab-death-cards-plan.md`. Nothing is built.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-23-lab-readability-design.md`, whose words, tooltips and tables it reuses.
@@ -13,7 +12,7 @@ a second preview. Both wait for their word. Nothing is built.
 The night page says what to work on, for twenty players over thirty pulls. The raid leader then
 talks to one of them, about one death, and has nothing to show. The page names the ability that
 landed the last blow, and that is often not what killed: on 23 December, of the 110 deaths that took
-several hits, the named ability did less than half of the final fall (§4.3) in 60.
+several hits, the named ability did less than half of the last damage (§4.3) in 60.
 
 One example is pull 22's first death, named Caustic Waves. The wave took the last 15 % of a life. The
 rest had gone, second after second, to an egg being carried and to one that had hatched.
@@ -39,7 +38,7 @@ Taken while writing, for the owner to confirm by reading:
   we link the pages »: a click is at once on the card, « Revenir » is at once on the death it left
   from, and a page sent to someone never has links that lead nowhere. It weighs 2.2 MB, against 0.5.
 - **One card at a time**, beside the list of the deaths, and not 120 cards to scroll through.
-- What each ability took is given over the ten seconds **and in the final fall**. The preview had the
+- What each ability took is given over the ten seconds **and at the end of the life**. The preview had the
   first alone, and it misleads: damage healed since still leads the table. In 195 of 439 deaths the
   first ability of one is not the first of the other.
 - A teammate's external is listed as available only while that teammate is **alive**, and as « pas
@@ -112,7 +111,7 @@ A curve over the ten seconds, from 0 to 100 % of the life the player had at each
 - Only a hit whose life is the **player's own** counts (`resourceActor` 2). One hit in five states
   nobody's life or that of its source: it is in the tables, and not on the curve.
 - A hit that took at least 8 % of a life carries its ability's icon.
-- The final fall is shaded, « les 10 derniers coups, en 2,4 s ».
+- The end is shaded, « La fin : 10 coups en 2,4 s ».
 - With fewer than two readings there is no line, and the card says that the log does not give enough.
 
 ### 4.3 What hit
@@ -125,15 +124,17 @@ One row per ability. Badge: `dérivé`.
 | Coups | how many in the ten seconds |
 | Le plus gros | the biggest, in percent of a life |
 | Vie prise en 10 s | all of them, as a bar and a figure |
-| Dont la chute finale | those of them that took the last 70 % of the life |
+| Dont à la fin | those of them that took the last 70 % of the life |
 
-- **The final fall** is the lab's own: the hits `death_speed` counts, which already class the death
+- **The end** is the lab's own: the hits `death_speed` counts, which already class the death
   « En moins d'1 s », « En 1 à 3 s » or « En plus de 3 s ». A one-shot or a lethal mechanic has the
   fatal blow alone. A fall and an unjudged death have none, and the column is not drawn.
-- **Order**: by the final fall, then by the ten seconds. The first row is what took
+- **Order**: by the end, then by the ten seconds. The first row is what took
   the most of the last 70 %, which is not always the ability the death names.
 - Damage counts what a shield absorbed and leaves out the overkill, as everywhere in the lab.
 - Abilities that took less than 1 % of a life are counted on one last line, not listed.
+- The page says « La fin » and not « la chute finale », as the previews did: « Chute » is already a type
+  of death, a fall off the platform.
 
 ### 4.4 The player's defensives
 
@@ -192,7 +193,7 @@ Real names are on this page, as on the night page. It stays under `out/`, which 
 
 ## 8. Tests
 
-- **Unit**: the curve's points, the final fall, the order, the 1 % floor, the sentence with and
+- **Unit**: the curve's points, the end, the order, the 1 % floor, the sentence with and
   without the fatal blow's part, a dead owner, one come back to life, a fall, a one-shot, a death with
   one reading.
 - **Page**: each link of §3.1 leads to a card that exists, and names as many deaths as it counts; the
