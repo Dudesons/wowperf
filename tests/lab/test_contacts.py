@@ -223,7 +223,7 @@ def test_our_contacts_are_marked_from_a_quarter_more_than_the_kills(
 
 @pytest.mark.parametrize(("ours", "is_marked"), [(1, False), (3, True)])
 def test_a_gap_that_chance_makes_is_not_marked_however_wide(ours: int, is_marked: bool) -> None:
-    """Five times the kills. One pull of ours is dealt back to us once in eleven; three, far
+    """Five times the kills. One pull of ours is dealt back to us once in eight; three, far
     less often."""
     lived, contacts = as_often(NOW, ours, 50)
     their_lived, their_contacts = as_often(KILLS, 7, 10)
@@ -273,8 +273,17 @@ def test_a_kill_s_player_who_has_the_id_of_one_of_ours_gives_them_no_death() -> 
 
 
 def test_players_hit_a_little_more_are_not_named_however_steadily() -> None:
-    """Five to their four, in every pull: beyond chance, and not a quarter more."""
+    """Five to their four, in every pull: beyond chance, and only a ninth above an equal share."""
     assert who(40, spread(40, 5, 4)) == ()
+
+
+def test_an_equal_share_is_over_the_players_of_the_pull() -> None:
+    """Five to their four again, among eight players: a share over twelve would name them."""
+    lived = pulls(NOW, *[MINUTE] * 40)
+    eight = range(1, 9)
+    contacts = [found for found in spread(40, 5, 4) if found.player in eight]
+
+    assert read(lived, contacts, (), {pull: list(eight) for pull in lived}).most_hit == ()
 
 
 def test_players_hit_more_in_one_pull_alone_are_not_named() -> None:
@@ -304,6 +313,13 @@ def test_the_most_hit_come_first_and_a_player_away_is_out_of_no_pull_they_played
 
 def test_nobody_is_named_where_nobody_is_hit() -> None:
     assert who(3, []) == ()
+
+
+def test_a_player_never_hit_is_not_among_those_hit_most() -> None:
+    """Two players take it all, in every pull."""
+    found = who(10, spread(10, 5, 0, hit_first=[3, 8]))
+
+    assert [(each.player, each.contacts) for each in found] == [(3, 50), (8, 50)]
 
 
 HERE, THERE = (3.0, 3.0), (103.0, -50.0)
@@ -390,6 +406,21 @@ def test_a_kill_s_contact_weighs_on_the_map_by_how_many_of_ours_were_still_there
     assert found.places is not None
     assert [cell.column for cell in found.places.kills] == [0, 10]
     assert [cell.share for cell in found.places.kills] == pytest.approx([2 / 3, 1 / 3])
+
+
+def test_places_we_seldom_live_to_see_set_no_side_apart() -> None:
+    """Everyone is hit at one place for ten seconds, then at another. Nine of our ten pulls end
+    before that, so the kills' later contacts count for a tenth, as ours do."""
+    lived = {**pulls(NOW, *[10_000] * 9, MINUTE), **pulls(KILLS, *[MINUTE] * 10)}
+    contacts = [
+        hit(n, 1_000 * k, night=night, spot=HERE if k < 10 else THERE)
+        for (night, n), ms in lived.items()
+        for k in range(ms // 1_000)
+    ]
+
+    found = read(lived, contacts)
+
+    assert found.compared and found.places is None
 
 
 def test_a_kill_s_contact_after_our_pulls_ended_is_on_no_map_and_not_counted_out_of_it() -> None:

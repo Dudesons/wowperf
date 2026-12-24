@@ -34,7 +34,7 @@ FOLLOWED_MS = 10_000
 """A death follows a direct hit that came at most this long before it."""
 
 MORE_PERCENT = 25
-"""We take more than the kills, and the players hit most take more than the others, from this
+"""We take more than the kills, and the players hit most take more than an equal share, from this
 much more on: with many pulls, chance alone would let small gaps through."""
 
 MOST_HIT = 6
@@ -236,7 +236,8 @@ def _most_hit(
 
     Each pull's own counts are dealt to that pull's players. Dealing the counts and not the
     contacts keeps the pull where one player took five in a row. The size of the gap is checked
-    first: it takes no deal, and most abilities stop there."""
+    first: it takes no deal, and most abilities stop there. A player never hit is not named,
+    however few the others."""
     counts = Counter((hit.pull, hit.player) for hit in contacts)
     hands = [
         (players, [counts[pull, player] for player in players])
@@ -269,7 +270,7 @@ def _most_hit(
             player=player, contacts=total[player],
             pulls=sum(player in players for players in rosters.values()), deaths=died[player],
         )
-        for player in most
+        for player in most if total[player]
     )
 
 
