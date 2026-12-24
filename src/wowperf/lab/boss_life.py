@@ -62,8 +62,9 @@ class PullLife(Frozen):
 
 class LifeState(StrEnum):
     """Whether a night's lives are drawn: TOO_FEW is a boss with too few pulls to read its full
-    life on, and NOT_ONE_LIFE one whose stated health the damage does not rebuild, a pull that
-    states none included."""
+    life on, and NOT_ONE_LIFE a night whose stated health the damage does not rebuild, a pull that
+    states none included: the boss has no single life, or its life changed between that night and
+    the other pulls held, on which its full life is read too."""
 
     READ = "read"
     TOO_FEW = "too_few"
@@ -83,10 +84,12 @@ class NightLives(Frozen):
 
 class BossLives(Frozen):
     """The boss's life on our nights, by report code, and on the kills beside them: none where
-    fewer than `LEAST_PULLS` are read."""
+    fewer than `LEAST_PULLS` are read. `unread_kills` counts the kills asked for whose life is not
+    read, whatever the reason, and whether or not the others are enough to be used."""
 
     nights: Mapping[str, NightLives]
     kills: Mapping[PullKey, PullLife]
+    unread_kills: int = 0
 
 
 def full_lives(totals: Iterable[PullTotal]) -> dict[int, float]:

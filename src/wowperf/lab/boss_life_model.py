@@ -177,9 +177,9 @@ class AddTable(Frozen):
 
 class BossLifeView(Frozen):
     """The section. Below `LifeState.READ` it has its state alone. `kills` is how many kills it
-    is read against, none where they are too few. `before` is the night before ours where a life
-    of it is read, and `unread_before` that night where none is; both are None on a first
-    night."""
+    is read against, none where they are too few, and `unread_kills` how many more are near us and
+    left out because their life is not read. `before` is the night before ours where a life of it
+    is read, and `unread_before` that night where none is; both are None on a first night."""
 
     state: LifeState
     night: Night
@@ -189,6 +189,7 @@ class BossLifeView(Frozen):
     unproven: int = 0
     unsized: int = 0
     kills: int = 0
+    unread_kills: int = 0
     curve: Curve | None = None
     still: tuple[StillText, ...] = ()
     moments: tuple[KeyMoment, ...] = ()
@@ -327,11 +328,12 @@ def _moments(
     ours: Sequence[PullLife], before: Sequence[PullLife], kills: Sequence[PullLife],
     phases: Mapping[int, str],
 ) -> tuple[KeyMoment, ...]:
-    """A row for each phase past the first that a pull of ours or a kill reached."""
+    """A row for each phase past the first that a pull of ours, tonight or the night before, or a
+    kill opened."""
     rows = []
     for phase_id in sorted(phases)[1:]:
-        mine, theirs = _opened(ours, phase_id), _opened(kills, phase_id)
-        if not mine and not theirs:
+        mine, earlier, theirs = (_opened(pulls, phase_id) for pulls in (ours, before, kills))
+        if not (mine or earlier or theirs):
             continue
         # The page prints tenths, and the rebuilt life is good to a tenth of a point at best.
         highest = max((round(moment.left, 1) for moment in theirs), default=None)
@@ -339,7 +341,7 @@ def _moments(
             KeyMoment(
                 phase=phases[phase_id],
                 ours_opening=_when(mine), kills_opening=_when(theirs),
-                ours=_over(mine), before=_over(_opened(before, phase_id)),
+                ours=_over(mine), before=_over(earlier),
                 kills=spread([moment.left for moment in theirs], percent_text),
                 within=(
                     None if highest is None or not mine
@@ -415,6 +417,7 @@ def build_boss_life(
         state=lives.state, night=night, before=before if earlier else None,
         unread_before=None if earlier else before,
         pulls=len(ours), unproven=lives.unproven, unsized=lives.unsized, kills=len(kills),
+        unread_kills=rows.lives.unread_kills,
         curve=curve,
         still=tuple(
             StillText(start=clock(each.start_ms), end=clock(each.end_ms))

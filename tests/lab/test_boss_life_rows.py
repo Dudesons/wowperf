@@ -175,14 +175,29 @@ def test_the_kills_read_are_those_asked_for_and_never_fewer_than_three(con: Conn
     steady_night(con, CODE, 40)
     for n in range(1, 5):
         boss_pull(con, 1, steady(100), code=f"k{n}", side="others", kill=True)
-    asked = (("k1", 1), ("k2", 1), ("k3", 1))
+    boss_pull(con, 1, steady(80), code="k5", side="others", kill=True, stated=0.0)
+    sound, wrong = (("k1", 1), ("k2", 1), ("k3", 1)), ("k5", 1)
 
-    found = read(con, kills=asked)
+    found = read(con, kills=(*sound, wrong))
 
-    # The full life is read on the four kills and on our pull, whichever are asked for.
-    assert set(found.kills) == set(asked)
+    # The full life is read on the five kills and on our pull, whichever are asked for.
+    assert set(found.kills) == set(sound)
+    assert found.unread_kills == 1
     assert set(found.nights) == {CODE} and set(found.nights[CODE].pulls) == {(CODE, 1)}
-    assert read(con, kills=asked[:2]).kills == {}
+    assert read(con, kills=sound).unread_kills == 0
+
+
+def test_the_kills_left_out_are_counted_where_too_few_remain_to_be_used(con: Connection) -> None:
+    steady_night(con, CODE, 40)
+    for n in range(1, 4):
+        boss_pull(con, 1, steady(100), code=f"k{n}", side="others", kill=True)
+    boss_pull(con, 1, steady(80), code="k5", side="others", kill=True, stated=0.0)
+    boss_pull(con, 1, steady(100), code="k6", side="others", kill=True, size=25)
+
+    found = read(con, kills=(("k1", 1), ("k2", 1), ("k5", 1), ("k6", 1)))
+
+    # One does not end where the log says, and no full life is known at the size of the other.
+    assert (found.kills, found.unread_kills) == ({}, 2)
 
 
 def test_an_add_is_read_with_its_loss_its_size_and_what_it_had_taken(con: Connection) -> None:

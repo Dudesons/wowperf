@@ -148,6 +148,7 @@ def read_boss_lives(
             for night in nights
         },
         kills=beside if len(beside) >= LEAST_PULLS else {},
+        unread_kills=len(kills) - len(beside),
     )
 
 

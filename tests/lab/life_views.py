@@ -93,6 +93,7 @@ def life_rows(
     before: NightLives | None = None,
     kills: Sequence[PullLife] = KILLS,
     adds: Sequence[AddCopy] = (),
+    unread_kills: int = 0,
 ) -> LifeRows:
     """A night, the one before it and three kills; the first of the page where `before` is
     not given."""
@@ -104,6 +105,7 @@ def life_rows(
                 **({} if before is None else {EARLIER: before}),
             },
             kills={(f"k{n}", 1): kill for n, kill in enumerate(kills, start=1)},
+            unread_kills=unread_kills,
         ),
         adds=tuple(adds),
     )
@@ -116,13 +118,15 @@ def view(
 
 
 def rich_life() -> BossLifeView:
-    """A night with the one before it, kills, pulls left out for both reasons, a stretch where
-    the life stands still, a phase only the kills reach, and adds with a sentence or none."""
+    """A night with the one before it, kills, pulls left out for both reasons and kills too, a
+    stretch where the life stands still, a phase only the kills reach, and adds with a sentence
+    or none."""
     return view(
         life_rows(
             night(OURS, unproven=1, unsized=2),
             before=night(dict(enumerate(BEFORE, start=1)), EARLIER),
             adds=_adds(),
+            unread_kills=2,
         ),
         Glossary(npcs={WARDEN: "Un gardien à tuer vite."}),
     )

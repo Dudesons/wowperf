@@ -115,14 +115,38 @@ def test_the_opening_line_says_what_was_left_out_and_why() -> None:
     ) in rich
     assert "2 pulls sont laissés de côté : la vie retrouvée" in lone
     assert "Un pull est laissé de côté : trop peu" in lone
+
+
+@pytest.mark.parametrize(
+    ("unread", "words"),
+    [
+        (0, "."),
+        (1, " ; un autre est laissé de côté, la vie du boss ne s'y lit pas."),
+        (2, " ; 2 autres sont laissés de côté, la vie du boss ne s'y lit pas."),
+    ],
+)
+def test_the_opening_line_says_how_many_kills_were_left_out(unread: int, words: str) -> None:
+    drawn = rich_life().model_copy(update={"unread_kills": unread})
+
     assert (
         "Les kills proches sont 3 kills d'autres guildes, parmi les plus proches de notre "
-        "niveau."
-    ) in rich
+        f"niveau{words}"
+    ) in said(section(page(drawn)))
+
+
+@pytest.mark.parametrize(
+    ("unread", "words"),
+    [(0, ""), (1, " (1 laissé de côté)"), (2, " (2 laissés de côté)")],
+)
+def test_without_kills_the_opening_line_says_how_many_were_left_out(
+    unread: int, words: str
+) -> None:
+    drawn = view(life_rows(night(OURS), kills=(), unread_kills=unread))
+
     assert (
-        "Trop peu de kills proches dont la vie se lise pour servir de repère : la section "
-        "ne montre que nos pulls."
-    ) in lone
+        f"Trop peu de kills proches dont la vie se lise pour servir de repère{words} : la "
+        "section ne montre que nos pulls."
+    ) in said(section(page(drawn)))
 
 
 def test_the_opening_line_says_on_how_many_pulls_the_life_is_read() -> None:
@@ -156,7 +180,12 @@ def test_a_night_before_whose_life_is_not_read_is_said() -> None:
             "Trop peu de pulls pour lire la vie du boss : il en faut au moins 3 à cette "
             "difficulté et à cette taille de raid où le boss a perdu au moins 10 % de sa vie.",
         ),
-        (LifeState.NOT_ONE_LIFE, "La vie de ce boss ne se lit pas comme une seule barre"),
+        (
+            LifeState.NOT_ONE_LIFE,
+            "Sur cette soirée, la somme de nos coups ne retrouve pas la vie que Warcraft Logs "
+            "affiche à la fin des pulls : ce boss n'a pas une seule barre de vie, ou sa vie a "
+            "changé depuis nos autres pulls. La section reste donc vide.",
+        ),
     ],
 )
 def test_a_life_that_is_not_read_says_why_and_draws_nothing(
@@ -178,8 +207,8 @@ def test_the_curve_draws_the_kills_the_pulls_and_both_medians() -> None:
         assert drawn.count(f'class="{line}"') == 1
     assert (
         "Les traits épais sont des médianes, tracées tant qu'au moins 3 pulls sont en cours ; "
-        "celle des kills s'arrête avec le plus court d'entre eux ; la soirée d'avant est en "
-        "tirets."
+        "celle des kills s'arrête au plus tard avec le plus court d'entre eux ; la soirée "
+        "d'avant est en tirets."
     ) in said(drawn)
     assert "du kill le plus bas au plus haut" in said(drawn)
     assert "de la soirée, jusqu'à sa perte, ou sa fin s'il n'en a pas." in said(drawn)
@@ -266,26 +295,24 @@ def test_a_boss_with_no_second_phase_says_so_in_place_of_the_table() -> None:
     bare = rich_life().model_copy(update={"moments": ()})
 
     assert (
-        "Aucun des pulls lus de cette soirée, ni aucun kill proche, n'a ouvert une deuxième "
-        "phase, ou le "
-        "journal n'en nomme pas."
+        "Aucun des pulls lus ici, ni aucun kill proche, n'a ouvert une deuxième phase avant sa "
+        "perte, ou le journal n'en nomme pas."
     ) in said(card(page(bare), "vie-moments"))
     alone = lone_life().model_copy(update={"moments": ()})
     assert (
-        "Aucun des pulls lus de cette soirée n'a ouvert une deuxième phase, ou le journal n'en "
-        "nomme pas."
+        "Aucun des pulls lus ici n'a ouvert une deuxième phase avant sa perte, ou le journal "
+        "n'en nomme pas."
     ) in said(card(page(alone), "vie-moments"))
 
 
-def test_a_second_phase_the_night_before_alone_opened_is_not_denied() -> None:
+def test_a_second_phase_the_night_before_alone_opened_has_its_row() -> None:
     short = {1: lived(1.8, 60), 2: lived(1.8, 80), 3: lived(1.8, 90)}
     earlier = night(dict(enumerate(BEFORE, start=1)), EARLIER)
     drawn = view(life_rows(night(short), before=earlier, kills=()))
 
-    assert (
-        "Aucun des pulls lus de cette soirée n'a ouvert une deuxième phase, ou le journal n'en "
-        "nomme pas."
-    ) in said(card(page(drawn), "vie-moments"))
+    assert rows_of(card(page(drawn), "vie-moments")) == [
+        ["Ouverture de P2", "—", "—", "68,0 % (3 pulls)"]
+    ]
 
 
 def test_an_add_is_named_once_above_its_waves() -> None:
@@ -317,8 +344,19 @@ def test_the_time_to_kill_says_what_it_is_a_median_of() -> None:
     assert 'data-tip="tip-h-took"' in card(html, "vie-adds")
     assert said(tip_text(html, "tip-h-took")) == (
         "La médiane du temps entre l'arrivée et la mort, sur ceux tués avant la perte, ou avant "
-        "la fin d'un kill. Dans la colonne « Tués à temps » des kills, « en … s » est le temps "
-        "dans lequel 90 % de ceux qu'ils tuent sont morts."
+        "la fin d'un pull sans perte. Dans la colonne « Tués à temps » des kills, « en … s » est "
+        "le temps dans lequel 90 % de ceux qu'ils tuent sont morts."
+    )
+
+
+def test_the_share_killed_in_time_says_what_a_dash_stands_for() -> None:
+    html = page(rich_life())
+
+    assert 'data-tip="tip-h-in-time"' in card(html, "vie-adds")
+    assert said(tip_text(html, "tip-h-in-time")) == (
+        "Tués dans le temps où 90 % de ceux que les kills tuent sont morts, sur ceux dont le "
+        "pull a duré au moins ce temps après leur arrivée. Un tiret : aucun de ces pulls n'a "
+        "duré assez longtemps, ou les kills ont tué moins de 3 adds de la vague."
     )
 
 
@@ -329,7 +367,10 @@ def test_the_least_sure_figure_says_so_where_it_is_read() -> None:
 def test_without_kills_or_without_adds_the_table_says_what_it_lacks() -> None:
     none_came = rich_life().model_copy(update={"adds": (), "mobs": {}})
 
-    assert "Il faut des kills d'autres guildes" in said(card(page(lone_life()), "vie-adds"))
+    assert (
+        "Il faut au moins 3 kills proches dont la vie se lise pour savoir quels adds comptent, "
+        "et en combien de temps ils meurent."
+    ) in said(card(page(lone_life()), "vie-adds"))
     assert (
         "Aucun add qu'au moins 50 % des kills proches tuent n'est arrivé avant la perte d'un "
         "de nos pulls."
@@ -343,11 +384,17 @@ def test_the_method_states_the_lines_the_code_applies() -> None:
     for words in (
         "finit à plus de 1 point de celle du journal", "toutes les 5 secondes",
         "sur la courbe, une médiane demande au moins 3 pulls encore en cours",
+        "La tranche des kills s'arrête au plus tard avec le plus court d'entre eux.",
         "moins de 0,5 point en au moins 30 secondes",
         "au moins 50 % des kills proches", "90 % de ceux que les kills ont tués",
     ):
         assert words in rich
     assert "ce ne sont pas n'importe lesquels" in lone and "kills perd" not in lone
+    for method in (rich, lone):
+        assert (
+            "La pastille d'un pull donne la vie du boss à sa perte ; la liste des pulls donne "
+            "celle du journal, à la fin du combat."
+        ) in method
 
 
 @pytest.fixture
@@ -362,8 +409,8 @@ def con(tmp_path: Path) -> Iterator[Connection]:
 def test_the_page_written_reads_the_life_its_measure_does(
     tmp_path: Path, con: Connection
 ) -> None:
-    """Two nights and three kills, from the database to the page: the boss at the opening of
-    P2, and a warden killed in every kill that we left standing."""
+    """Two nights and four kills, from the database to the page: the boss at the opening of
+    P2, and a warden killed in every kill read that we left standing."""
     steady_night(con, "n1", 30, 32, 34, report_start_ms=86_400_000)
     steady_night(con, "n2", 38, 40, 44, report_start_ms=2 * 86_400_000)
     pulls = [("n1", n) for n in (1, 2, 3)] + [("n2", n) for n in (1, 2, 3)]
@@ -376,6 +423,10 @@ def test_the_page_written_reads_the_life_its_measure_does(
         put(con, "damage_done",
             dealt(1, 50, 130_000, RAIDER, GUARD, 20 * PERCENT, report_code=code))
         pulls.append((code, 1))
+    # A fourth, near us too, that does not end where its log says.
+    boss_pull(con, 1, [(90, 60)], code="k4", side="others", kill=True, stated=0.0)
+    put(con, "reference_kills", reference(1, report_code="k4", guild_id=4))
+    pulls.append(("k4", 1))
     for code, n in pulls:
         put(con, "players", player(n, RAIDER, "Emberkin", report_code=code))
     put(con, "actors", actor(2, GUARD, "Doomscale Warden", report_code="n2"))
@@ -387,6 +438,10 @@ def test_the_page_written_reads_the_life_its_measure_does(
     written = write_night_page(tmp_path / "lab.duckdb", "n2", ENCOUNTER, tmp_path / "out")
     html = written.path.read_text(encoding="utf-8")
 
+    assert (
+        "Les kills proches sont 3 kills d'autres guildes, parmi les plus proches de notre "
+        "niveau ; un autre est laissé de côté, la vie du boss ne s'y lit pas."
+    ) in said(section(html))
     [second] = rows_of(card(html, "vie-moments"))
     assert second == [
         "Ouverture de P2", "1:40", "1:40", "60,0 % (3 pulls)", "68,0 % (3 pulls)",

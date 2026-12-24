@@ -57,7 +57,8 @@ def test_a_life_that_cannot_be_read_is_its_state_and_nothing_drawn(state: LifeSt
 def test_the_section_counts_what_it_is_read_on() -> None:
     found = rich_life()
 
-    assert (found.pulls, found.unproven, found.unsized, found.kills) == (3, 1, 2, 3)
+    assert (found.pulls, found.unproven, found.unsized) == (3, 1, 2)
+    assert (found.kills, found.unread_kills) == (3, 2)
     assert found.night.tone is Tone.LATEST
     assert found.before is not None and found.before.report_code == EARLIER
 
@@ -222,6 +223,17 @@ def test_a_phase_only_the_kills_reached_has_no_figure_of_ours() -> None:
         None, None, None, None
     )
     assert second.kills_opening == "1:40"
+
+
+def test_a_phase_the_night_before_alone_opened_keeps_its_figure() -> None:
+    before = night(dict(enumerate(BEFORE, start=1)), EARLIER)
+
+    [second] = view(life_rows(night({2: lived(1.8, 60)}), before=before, kills=())).moments
+
+    assert second == KeyMoment(
+        phase="P2", ours_opening=None, kills_opening=None, ours=None,
+        before=NightAt(percent="68,0", pulls=3), kills=None, within=None,
+    )
 
 
 def test_a_pull_level_with_the_highest_kill_is_in_the_range() -> None:
