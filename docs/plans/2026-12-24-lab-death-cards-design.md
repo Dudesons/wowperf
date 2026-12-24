@@ -1,8 +1,9 @@
 # The raid lab's death cards: what happened to this player?
 
 **Status:** the page and its card approved by the repository owner on 2026-12-24, on a throwaway
-preview of two real deaths. This text adds what every death of our five nights then showed (§9),
-and waits for their reading. Nothing is built.
+preview of two real deaths. This text adds what every death of our five nights then showed (§9), and
+how to move between the night and its deaths (§3), which the owner asked for the same day and has in
+a second preview. Both wait for their word. Nothing is built.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-23-lab-readability-design.md`, whose words, tooltips and tables it reuses.
@@ -24,15 +25,20 @@ is the lab's own, in French, on a raid night, with the life the log states rathe
 
 Taken with the owner on 2026-12-24:
 
-- **A page of its own**, one per night and boss, opened from a death on the night page. A night has
-  about 120 cards, which would drown the night page.
-- **In the order of the pulls, with a choice of player**, to show someone all their deaths.
+- **Apart from the night's sections**, opened from a death on the night page. A night has about 120
+  cards, which would drown it.
+- **In the order of the pulls, with a choice of player**, to show someone all their deaths, and a
+  choice of the type of death.
 - **The counted deaths alone**, those up to each pull's loss, as everywhere in the lab.
 - **The card's form**: the life, what hit, the player's defensives, what the others could have given,
   and the hit-by-hit list folded.
 
 Taken while writing, for the owner to confirm by reading:
 
+- **One file with two views**, « La soirée » and « Les morts », and not two files. It answers « how do
+  we link the pages »: a click is at once on the card, « Revenir » is at once on the death it left
+  from, and a page sent to someone never has links that lead nowhere. It weighs 2.2 MB, against 0.5.
+- **One card at a time**, beside the list of the deaths, and not 120 cards to scroll through.
 - What each ability took is given over the ten seconds **and in the final fall**. The preview had the
   first alone, and it misleads: damage healed since still leads the table. In 195 of 439 deaths the
   first ability of one is not the first of the other.
@@ -40,21 +46,43 @@ Taken while writing, for the owner to confirm by reading:
   touché du pull » only if they pressed it at some counted death of the night. The preview did neither.
 - The sentence under the title names no gender: the page knows no player's pronouns.
 
-## 3. The page
+## 3. The page, and how to move in it
 
-`wowperf lab night` writes one more file beside the night page, `<code>-<encounter>.deaths.html`. It
-spends nothing and asks nothing of the user.
+`wowperf lab night` writes the same one file as today. A bar at its top names its two views, « La
+soirée » and « Les morts », with their number. It spends nothing and asks nothing of the user.
 
-- **From the night page**, each death's mark on the pulls' timeline becomes a link to its card, with
-  the tooltip it has today. The method says that the cards are in a second file, to be shared with the
-  first.
-- **At the top**: the boss, the difficulty and the date, a link back to the night page, and a list to
-  choose a player, « Tous les joueurs » first. Choosing one hides the cards of the others and the
-  pulls left without a card. Before the script runs, and without it, every card shows.
-- **Then a title per pull**, with its number, its duration and how it ended, and its cards in order.
-- **A card's address** is `#pull-22-1`: the pull's number on the page, then the order of the death.
+### 3.1 From the night to its deaths
 
-A night where nobody died before a loss has no such file: its page has no mark to link from.
+Every place of the night page that counts deaths opens them:
+
+| Where | What it opens |
+| --- | --- |
+| A death's mark on the pulls' timeline | that death's card |
+| A bar of « Ce qui tue avant la perte », or its total | the deaths to that ability, of that type |
+| A block of « Trop touchés, ou pas assez solides ? » | the deaths to that ability in that phase |
+| A player in the tables of defensives | that player's deaths |
+
+Each keeps the tooltip it has today. « Revenir à la soirée », and the browser's own back, return to
+the very mark that was left, outlined.
+
+### 3.2 Among the deaths
+
+- **The list**, on the left, has one line per death under its pull's title: the type's colour, the
+  clock, the player, the ability. A click shows the card, on the right. « Précédente » and
+  « Suivante », or the arrow keys, walk through the deaths the list shows.
+- **The type of death** is a row of buttons in the night page's own classes and colours: one-shot, en
+  moins d'1 s, en 1 à 3 s, en plus de 3 s, and the others where there are any.
+- **The player, the ability and the phase** are three lists beside them. The four choices combine:
+  the Caustic Waves deaths of one player that took under a second. What would leave no death cannot be
+  chosen. « Tout réafficher » clears them all. A boss that names no phase has no such list.
+- **How many are shown** is counted above the list. A button's own count is that of the night, and
+  hides as soon as something is chosen, where it would no longer be true.
+- **On a phone**, the list is a short window above the card, and the card's tables stack.
+- **A card's address** is `#mort-22-1`: the pull's number on the page, then the order of the death.
+  Sent to someone who has the file, it opens on that card.
+- **Without the script**, both views and every card show, one after the other.
+
+A night where nobody died before a loss has no second view, and no bar.
 
 ## 4. The card
 
@@ -146,18 +174,19 @@ Everything is in the lab's database: `death_detail`, `damage_taken`, `healing`, 
 | `lab/card_rows.py` | reads the ten seconds of each counted death of one night |
 | `lab/cards.py` | turns them into frozen cards: the curve, the rows, the sentence. Pure |
 | `lab/pages/deaths.html.j2`, `deaths.css` | draws them, and decides nothing |
-| `lab/pages/players.js` | shows the cards of the chosen player, in the page's one script |
+| `lab/pages/deaths.js` | shows a view, a card and the deaths chosen, in the page's one script |
+| `lab/pages/night.html.j2`, `contacts.html.j2` | carry the bar, and the links of §3.1 |
 
 `kit`, the spells' and defensives' tooltips, `used_tools` and the death classes are reused as they are.
 The ten seconds are the core's `RUN_UP_SECONDS`, which is also how far healing is stored.
 
 ## 7. What it changes in the project's rules
 
-- **The script** of this page also hides the cards of the players not chosen. It writes nothing, reads
-  no storage and measures nothing. `CLAUDE.md`'s table of the lab's exceptions says so.
-- **Links between the two pages.** `tests/lab/page_rules.py` refuses any address that is not in the
-  page, at Warcraft Logs or at the icon host. It takes the one sibling file a page may name, and no
-  other.
+- **The script** also shows one of two views, one card, and the deaths that fit what is chosen. It
+  writes nothing, reads no storage and measures nothing: the count above the list is the style
+  sheet's. `CLAUDE.md`'s table of the lab's exceptions says so.
+- **Nothing else.** One file links to itself alone, so `tests/lab/page_rules.py` holds as it is. The
+  second preview passes it.
 
 Real names are on this page, as on the night page. It stays under `out/`, which git ignores.
 
@@ -166,9 +195,12 @@ Real names are on this page, as on the night page. It stays under `out/`, which 
 - **Unit**: the curve's points, the final fall, the order, the 1 % floor, the sentence with and
   without the fatal blow's part, a dead owner, one come back to life, a fall, a one-shot, a death with
   one reading.
-- **Page**: each mark leads to a card that exists; the page's rules; two externals of the same name;
-  every card visible with no script.
-- **Integration**: `lab night` writes both files from a loaded database.
+- **Page**: each link of §3.1 leads to a card that exists, and names as many deaths as it counts; the
+  page's rules; two externals of the same name; every card visible with no script; a night with no
+  death, and a boss with no phase.
+- **In a browser**, by hand, on a real night: every link of §3.1, the four choices, the way back, and a
+  phone's width, where the second preview still runs a little too wide.
+- **Integration**: `lab night` writes the page with its cards from a loaded database.
 - **End to end**, in the test that already loads a real pull, so for no point more: as many cards as
   counted deaths, and the balance of §9.
 - **Live**, on our five nights: how often each state of each line occurs, and none that never does.
@@ -188,11 +220,15 @@ Measured on 2026-12-24 by throwaway scripts, on the 518 counted deaths of our fi
 - **Dead owners.** 29 of the 348 « prêt » externals belonged to a player who was dead.
 - **Noise.** « Pas touché du pull » was said of 6 externals a death. With §2's rule, a card names 4
   that could have been given, in the median, and 9 at most.
-- **Weight.** 120 cards make 1.8 MB, the night page being 0.5 MB, and are drawn in one second.
+- **Weight.** The night of 23 December with its 120 cards is 2.2 MB, against 0.5 MB without, and its
+  cards are drawn in under a second.
+- **Every link counts right.** On that night, 120 marks, each bar of « Ce qui tue » and each player of
+  the first table of defensives opened as many deaths as they say.
 
 ## 10. Risks
 
-- **Two files to share.** A night page sent alone has marks that lead nowhere. The method says so. One
-  file holding both was the other choice, at 2.3 MB for every reader, most of whom open no card.
+- **The cards go wherever the night page goes.** Two files would let the owner share the night and
+  keep the cards. The night page already names, for each player, the defensives left ready at their
+  deaths, so one file reveals little more; if it matters one day, a flag can leave the cards out.
 - **A card can accuse.** It puts a name beside a defensive left unused. The owner decides who sees it.
   The page says « prêt », never « aurait dû ».
