@@ -1,7 +1,8 @@
 # The raid lab's boss life: are we where the kills were?
 
 **Status:** the form was approved by the repository owner on 2026-12-24, on a preview of the curve
-and a list of its four parts (§2). This document is for them to read before the plan is written.
+and a list of its four parts (§2), and this document the same day. Built the same day: §12 says what
+came out, and a note in brackets marks each place where the page departs from the text.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures and verdicts it adds to.
@@ -66,6 +67,11 @@ Logs states. A pull more than **one point** away is not read, and the section sa
 out. When more than half of the night's pulls are, the section draws nothing and says that this boss's
 life does not read as one pool.
 
+*(Built: it names both causes it cannot tell apart, a boss with no single life and a life that was not
+the same on the other pulls held, because the full life is read on them all, kills included, whatever
+their date. The kills
+left out are counted too, and a night before whose life does not read is said.)*
+
 The check needs other pulls to mean anything: a full life read on one pull always agrees with that
 pull. Below **three** pulls to read it on, at that difficulty and raid size, nothing is drawn either, and
 the section says that it lacks pulls.
@@ -104,6 +110,9 @@ boss ne bouge pas chez les kills. Un pull perdu là affiche la même vie, où qu
 the kills, over their whole length, and shown for the stretches our pulls entered. With no kills there is
 no sentence.
 
+*(Built: the band, the kills' median and the stretches stop with the shortest kill. Past it, the edges
+would move because a kill ended, not because a life did.)*
+
 A median over the pulls still going has a bias, and the method section says so: the pulls lost early
 leave it, and they are not a random part of the night.
 
@@ -131,6 +140,9 @@ Measured for the opening of P2 on Ula'tek, at 2:54 on every pull:
 | 63 kills | 63 | 62.1 %, from 56.8 to 65.8 | |
 
 These figures use all 63 kills; the page uses the 50 nearest, so its range may be narrower.
+
+*(Built: "in the range" is judged on the tenths the page prints, so that a row never contradicts its own
+count. On the 50 nearest kills the highest stands at 65.0 %, and the counts are 0, 6, 4 and 8.)*
 
 The intermission, at 5:19, and P3, at about 6:13, have rows too, with no figure of ours: the kills stand
 at a median of 37.1 % at both. They tell the raid what comes next.
@@ -165,6 +177,10 @@ beside the kills':
   their arrival are counted.
 - **Vie restante à la perte**: the median life left of those still standing when our pull was lost. The
   kills have none.
+
+*(Built: the last column is « Encore debout à la perte », a count with the median life beside it, since a
+median says nothing without what it stands on. « Arrivés » is ours alone: over 50 kills, the number would
+not compare with a night's. A wave that no pull of ours saw has no row.)*
 
 « Tués à temps » is what makes the two sides comparable. Counting every add that arrived holds against
 us those that came seconds before a loss. Measured on 23 December:
@@ -263,3 +279,83 @@ The core is untouched, no request is made and no point is spent.
 - Whether February's bosses read as one pool. The check answers it on the first pull loaded.
 - What takes the rest of the life of the Rawlings of §6.3.
 - Whether being in the range matters once P2 is held: no kill of ours exists to tell.
+- What the section does in the weeks after a change to a boss's health. The pulls on one side of it stop
+  agreeing with the full life, and the night is withheld, with a sentence that names that cause. Reading
+  the full life by period needs a boss whose life changed to be tried on.
+
+## 12. Outcome, 2026-12-24
+
+The section is built, and was run on a copy of the lab's database for our five nights: no report
+reloaded, no point spent. The owner has not read the trial pages yet, and their own pages are as they were.
+
+### What it says of the real nights
+
+| Night | Pulls read | Life when P2 opens | In the kills' range | Verdict of `life.2` |
+| --- | --- | --- | --- | --- |
+| 16 December | 25 | 67.2 % | 0 of 9 | none: no night before |
+| 17 December | 27 | 65.8 % | 6 of 13 | `better`, chance 3 % |
+| 21 December | 30 | 64.9 % | 4 of 6 | `unclear`, 28 % |
+| 23 December | 30 | 64.3 % | 8 of 10 | `unclear`, 23 % |
+| 50 nearest kills | | 62.3 %, from 56.8 to 65.0 | | |
+| 7 December, Coiled Altar | withheld | | | |
+
+The measures file and the table give the same life on each night. The life stands still from about 2:45
+to 4:45. No tooltip is missing or unused.
+
+How often each state occurs:
+
+| State | Times |
+| --- | --- |
+| A night read, and one withheld | 4 and 1 |
+| A pull read, and one left out | 112 and 0 |
+| In the range, and above it, when P2 opens | 18 and 20 |
+| A phase that the kills alone opened | 8 |
+| An add killed in time, and one killed late or not at all | 1,293 and 175 |
+| An add that came too late to be judged | 371 |
+| An add standing at the loss | 372 |
+| A wave with none to judge | 2 |
+
+**What no real night reaches**, and tests alone hold: a pull left out, or a kill beside us; a night before
+whose life does not read; too few pulls, or too few at one raid size; no kill beside a night that reads; a
+pull that ends in a reset or a kill; two phases so close that their names take two lines; an add with less
+than 1 % left; the verdict `worse`. All 112 pulls were lost. On Ula'tek every pull and every kill passes
+the check, so the sentences on what is left out have never been printed for real.
+
+### What it costs
+
+About two seconds a page, nearly all of it reading the lives, once for the measure and once for the
+section. The page of 23 December takes 5 s to write and that of 16 December 10 s, most of the
+rest in `contacts.py`. §9 said 0.1 s a read: that was one night, without the 50 kills.
+
+### In a browser
+
+By hand, on the page of 23 December and Coiled Altar's, at 1,280 and 390 pixels, light and dark: no
+sideways scroll and no error. The strips and the marks give their figures under the mouse, and a mark
+opens its pull's log.
+
+### What changed on the way
+
+- **Eight choices of the plan** are listed at its head, « Conflicts found ». Those that show on the page
+  are noted above.
+- **The check reads the life before it is cut to 0 to 100 %.** A kill that dealt too much would otherwise
+  always have passed.
+- **A still stretch is the longest that fits**, then what is left on each side of it. The first version
+  could cut one in two.
+- **A pull's outcome is in the lab's own words**, perdu, reset or kill, on the curve as on the boss page.
+- **The note's skill** warns on `life.N` too, beyond §8: where a phase opens at a set share of the boss's
+  life, the measure says nothing.
+- **The names of two phases that open close together** take two lines, by the boss page's own rule, now in
+  `night_model.py`.
+
+### Known, and left
+
+- **A phase can have two names** on a boss with two intermissions, when only an older night went past the
+  first: « l'intermission » for the measure, « l'intermission 1 » for the table. The measures have named
+  phases over the nights they compare since before this section.
+- **The kills counted beside a measure** in the opening are those chosen. The section says how many of
+  them it could not read.
+
+### What waits for the owner
+
+Their opinion of the trial pages, the thin lines above all, which are faint; a live run of the lab's
+end-to-end tests, whose lab test changed and has not run since; their real pages; the push.
