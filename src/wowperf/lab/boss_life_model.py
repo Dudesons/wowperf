@@ -31,6 +31,7 @@ from wowperf.lab.figures import Spread, clock, percent_text, seconds_text, share
 from wowperf.lab.glossary import Glossary
 from wowperf.lab.night_model import NightPage, PullRow, Tick, at_left, ticks
 from wowperf.lab.nights import Night
+from wowperf.lab.reach import Outcome
 from wowperf.lab.spell_facts import Mob, mob_tips
 
 LEVEL_POINTS = 10
@@ -75,10 +76,10 @@ class Level(Frozen):
 
 
 class PullCurve(Frozen):
-    """One pull's life up to its loss, and the mark it ends on."""
+    """One pull's life up to its loss, or its end where it has none, and the mark it ends on."""
 
     attempt: int
-    kill: bool
+    outcome: Outcome
     link: str
     points: str
     left: float
@@ -173,11 +174,14 @@ class AddTable(Frozen):
 
 class BossLifeView(Frozen):
     """The section. Below `LifeState.READ` it has its state alone. `kills` is how many kills it
-    is read against, none where they are too few."""
+    is read against, none where they are too few. `before` is the night before ours where a life
+    of it is read, and `unread_before` that night where none is; both are None on a first
+    night."""
 
     state: LifeState
     night: Night
     before: Night | None = None
+    unread_before: Night | None = None
     pulls: int = 0
     unproven: int = 0
     unsized: int = 0
@@ -208,8 +212,7 @@ class _Box:
 
     def line(self, lives: Sequence[float]) -> list[tuple[float, float]]:
         """A life read every step, as far as the axis runs."""
-        moments = (Moment(step * STEP_MS, left) for step, left in enumerate(lives))
-        return [self.at(moment) for moment in moments if moment.at_ms <= self.axis_ms]
+        return [self.at(Moment(step * STEP_MS, left)) for step, left in enumerate(lives)]
 
     def levels(self) -> tuple[Level, ...]:
         return tuple(
@@ -225,10 +228,16 @@ def _night_at(line: Sequence[tuple[float, int]], step: int) -> NightAt | None:
     return NightAt(percent=percent_text(left), pulls=pulls)
 
 
+def _outcome(row: PullRow) -> Outcome:
+    if row.kill:
+        return Outcome.KILL
+    return Outcome.RESET if row.lost_clock is None else Outcome.LOST
+
+
 def _pull_curve(box: _Box, row: PullRow, life: PullLife) -> PullCurve:
     left, top = box.at(life.end)
     return PullCurve(
-        attempt=row.attempt, kill=row.kill, link=row.link,
+        attempt=row.attempt, outcome=_outcome(row), link=row.link,
         points=_points([*box.line(life.steps), (left, top)]),
         left=left, top=top, clock=clock(life.end.at_ms), percent=percent_text(life.end.left),
         tip_id=f"tip-life-pull-{row.attempt}",
@@ -321,7 +330,8 @@ def _moments(
         mine, theirs = _opened(ours, phase_id), _opened(kills, phase_id)
         if not mine and not theirs:
             continue
-        highest = max((moment.left for moment in theirs), default=None)
+        # The page prints tenths, and the rebuilt life is good to a tenth of a point at best.
+        highest = max((round(moment.left, 1) for moment in theirs), default=None)
         rows.append(
             KeyMoment(
                 phase=phases[phase_id],
@@ -330,7 +340,7 @@ def _moments(
                 kills=spread([moment.left for moment in theirs], percent_text),
                 within=(
                     None if highest is None or not mine
-                    else sum(moment.left <= highest for moment in mine)
+                    else sum(round(moment.left, 1) <= highest for moment in mine)
                 ),
             )
         )
@@ -349,11 +359,18 @@ def _side(side: AddSide) -> SideCell:
     return SideCell(took=took, killed=killed, judged=judged, percent=share(killed, judged))
 
 
+def _life_left(left: float | None) -> str | None:
+    """The life of an add still standing, whole, and never written as none."""
+    if left is None:
+        return None
+    return "moins de 1" if left < 1 else f"{left:.0f}"
+
+
 def _wave(wave: AddWave) -> WaveRow:
     return WaveRow(
         wave=wave.wave, arrived=wave.ours.arrived, ours=_side(wave.ours),
         kills=_side(wave.kills), limit=_seconds(wave.limit_ms), standing=wave.standing,
-        left=None if wave.left is None else f"{wave.left:.0f}",
+        left=_life_left(wave.left),
     )
 
 
@@ -393,6 +410,7 @@ def build_boss_life(
     )
     return BossLifeView(
         state=lives.state, night=night, before=before if earlier else None,
+        unread_before=None if earlier else before,
         pulls=len(ours), unproven=lives.unproven, unsized=lives.unsized, kills=len(kills),
         curve=curve,
         still=tuple(

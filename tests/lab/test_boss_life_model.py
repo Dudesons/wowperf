@@ -20,7 +20,7 @@ from tests.lab.life_views import (
     unread_life,
     view,
 )
-from wowperf.lab.boss_life import LifeState
+from wowperf.lab.boss_life import LifeState, Moment, NightLives, PullLife
 from wowperf.lab.boss_life_model import (
     BossLifeView,
     Curve,
@@ -31,6 +31,7 @@ from wowperf.lab.boss_life_model import (
 )
 from wowperf.lab.figures import Spread
 from wowperf.lab.nights import Tone
+from wowperf.lab.reach import Outcome
 
 CODE = "abc123"
 
@@ -67,6 +68,24 @@ def test_a_night_before_whose_life_is_not_read_is_not_named() -> None:
     assert view(life_rows(before=before)).before is None
 
 
+@pytest.mark.parametrize(
+    ("before", "named", "unread"),
+    [
+        (None, None, None),
+        (night(dict(enumerate(BEFORE, start=1)), EARLIER), EARLIER, None),
+        (night({}, EARLIER).model_copy(update={"state": LifeState.TOO_FEW}), None, EARLIER),
+    ],
+    ids=["no night before", "read", "not read"],
+)
+def test_the_night_before_is_said_to_be_read_or_not(
+    before: NightLives | None, named: str | None, unread: str | None
+) -> None:
+    found = view(life_rows(before=before))
+
+    assert (None if found.before is None else found.before.report_code) == named
+    assert (None if found.unread_before is None else found.unread_before.report_code) == unread
+
+
 def test_the_time_ends_with_our_longest_pull_and_the_life_with_a_mark_below_the_lowest() -> None:
     """The longest is 240 s; a kill is down to 40 % by then, and stands on the mark."""
     found = curve_of(rich_life())
@@ -92,8 +111,8 @@ def test_a_pull_hardly_started_still_has_a_scale() -> None:
 def test_each_pull_ends_on_a_mark_at_its_loss_that_opens_it() -> None:
     first, second, third = curve_of(rich_life()).pulls
 
-    assert [(p.attempt, p.kill, p.clock, p.percent) for p in (first, second, third)] == [
-        (1, False, "2:30", "62,0"), (2, False, "1:00", "78,4"), (3, True, "4:00", "60,0")
+    assert [(p.attempt, p.clock, p.percent) for p in (first, second, third)] == [
+        (1, "2:30", "62,0"), (2, "1:00", "78,4"), (3, "4:00", "60,0")
     ]
     assert first.link.endswith("abc123#fight=1")
     # 78.4 % of life is 21.6 points down a scale of 60, and 60 s a quarter of the way.
@@ -101,6 +120,12 @@ def test_each_pull_ends_on_a_mark_at_its_loss_that_opens_it() -> None:
     assert points(second.points)[0] == (0, 0)
     assert points(second.points)[-1] == (25, 36)
     assert len({p.tip_id for p in (first, second, third)}) == 3
+
+
+def test_a_pull_is_lost_reset_or_a_kill_as_its_row_says() -> None:
+    drawn = curve_of(rich_life())
+
+    assert [pull.outcome for pull in drawn.pulls] == [Outcome.LOST, Outcome.RESET, Outcome.KILL]
 
 
 def test_the_band_runs_along_the_highest_kill_and_back_along_the_lowest() -> None:
@@ -134,6 +159,7 @@ def test_the_night_before_stays_in_the_box_where_it_outlasts_our_longest_pull() 
     drawn = curve_of(view(life_rows(night({2: lived(1.0, 60)}), before=before, kills=())))
 
     assert all(0 <= top <= 100 for _, top in points(drawn.before))
+    assert points(drawn.before)[-1][0] == 100
 
 
 def test_a_moment_says_each_side_and_what_it_stands_on() -> None:
@@ -173,7 +199,7 @@ def test_a_stretch_is_said_where_a_pull_of_ours_entered_it() -> None:
 
 
 def test_each_phase_past_the_first_that_anyone_reached_is_a_key_moment() -> None:
-    second, third = rich_life().moments
+    second, third, fourth = rich_life().moments
 
     assert second == KeyMoment(
         phase="P2", ours_opening="1:40", kills_opening="1:40",
@@ -183,6 +209,10 @@ def test_each_phase_past_the_first_that_anyone_reached_is_a_key_moment() -> None
     assert (third.phase, third.ours_opening, third.ours) == ("intermission", "3:20", NightAt(
         percent="60,0", pulls=1
     ))
+    assert fourth == KeyMoment(
+        phase="P3", ours_opening=None, kills_opening="4:30", ours=None, before=None,
+        kills=Spread(median="45,0", low="40,0", high="50,0", count=3), within=None,
+    )
 
 
 def test_a_phase_only_the_kills_reached_has_no_figure_of_ours() -> None:
@@ -203,11 +233,27 @@ def test_a_pull_level_with_the_highest_kill_is_in_the_range() -> None:
     assert second.within == 2
 
 
+@pytest.mark.parametrize(("left", "within"), [(65.84, 1), (65.86, 0)])
+def test_a_pull_is_in_the_range_by_the_figures_the_page_prints(left: float, within: int) -> None:
+    def opened_at(life: float) -> PullLife:
+        return lived(1.8, 150).model_copy(update={"openings": {2: Moment(100_000, life)}})
+
+    [second] = view(life_rows(night({1: opened_at(left)}), kills=[opened_at(65.8)] * 3)).moments
+
+    assert second.within == within
+
+
 def test_a_boss_that_names_no_phase_has_no_key_moment() -> None:
     ours = night({1: lived(1.8, 150, opened_s={})})
     kills = [lived(2, 300, opened_s={})] * 3
 
     assert view(life_rows(ours, kills=kills), phases={}).moments == ()
+
+
+def test_a_phase_the_boss_does_not_name_draws_no_line() -> None:
+    found = view(life_rows(night(OURS)), phases={})
+
+    assert (curve_of(found).rules, found.moments) == ((), ())
 
 
 def test_the_adds_are_read_type_by_type_and_wave_by_wave() -> None:
@@ -222,6 +268,16 @@ def test_the_adds_are_read_type_by_type_and_wave_by_wave() -> None:
     assert (first.standing, first.left) == (0, None)
     # It came at 120 s in a pull lost at 150 s: nothing to hold against it.
     assert (second.ours, second.standing, second.left) == (SideCell(took=None), 1, "75")
+
+
+@pytest.mark.parametrize("dealt", [996, 1_000])
+def test_an_add_left_standing_with_next_to_no_life_is_not_written_as_dead(dealt: int) -> None:
+    kills = [add((f"k{n}", 1), WARDEN, 1, 10, took_s=20, dealt=1_000) for n in (1, 2, 3)]
+    ours = add((CODE, 1), WARDEN, 1, 10, dealt=dealt)
+
+    [warden] = view(life_rows(adds=[*kills, ours])).adds
+
+    assert (warden.waves[0].standing, warden.waves[0].left) == (1, "moins de 1")
 
 
 def test_a_time_is_written_to_the_tenth_of_a_second() -> None:
@@ -278,4 +334,5 @@ def test_the_builders_hold_what_they_are_said_to() -> None:
     """The lines the tests above are drawn between."""
     assert [pull.end.at_ms for pull in OURS.values()] == [150_000, 60_000, 240_000]
     assert sorted(pull.end.at_ms for pull in BEFORE) == [40_000, 140_000, 150_000, 160_000]
-    assert 4 in PHASES and all(4 not in kill.openings for kill in KILLS)
+    assert 4 in PHASES and all(4 in kill.openings for kill in KILLS)
+    assert all(4 not in pull.openings for pull in (*OURS.values(), *BEFORE))

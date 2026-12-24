@@ -29,7 +29,7 @@ NIGHTS = name_nights([
     NightFacts(report_code=CODE, report_start_ms=2 * DAY),
 ])
 PHASES = {1: "P1", 2: "P2", 3: "intermission", 4: "P3"}
-OPENED_S = {1: 0, 2: 100, 3: 200}
+OPENED_S = {1: 0, 2: 100, 3: 200, 4: 270}
 WARDEN, HOUND = 263_001, 263_002
 
 
