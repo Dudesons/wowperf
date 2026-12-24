@@ -13,10 +13,10 @@ from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measure
 from wowperf.lab.night_model import (
     DeathFacts,
     KeyFigures,
-    KillerFacts,
     NightRows,
     PooledFacts,
     PullFacts,
+    ToolFacts,
     build_night_page,
     key_figures,
 )
@@ -24,6 +24,7 @@ from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_n
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.sections import read_mechanics
+from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, connect
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
@@ -95,7 +96,8 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, 
     rows = records(
         con,
         'SELECT fight_id, death_order AS "order", at_ms, is_loss, kind, name AS player, '
-        "ability_name AS ability, max_hit_points, killing_hit, window_damage "
+        "server, ability_name AS ability, killing_ability_id AS ability_id, max_hit_points, "
+        "killing_hit, window_damage, took_ms, hits "
         f"FROM death_detail WHERE {OURS} AND before_loss ORDER BY fight_id, death_order",
         scope,
     )
@@ -117,7 +119,8 @@ def read_night(
 
     The wipe-call rule is read from that first pull too: one load reads a whole
     report under one data file, so every pull of the boss carries the same rule.
-    Each mechanic is read under the boss's file in `rules`, as it is now.
+    Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
+    sentences on its spells.
     """
     first = con.execute(
         "SELECT difficulty, report_start_ms, wipe_call_suicide, wipe_call_lead_ms FROM fights "
@@ -129,19 +132,20 @@ def read_night(
     difficulty, report_start_ms, suicide, lead_ms = int(first[0]), first[1], first[2], first[3]
     scope = [report_code, boss.encounter_id, difficulty]
 
-    killers = records(
+    tools = records(
         con,
-        "SELECT ability_name AS ability, killing_ability_id AS ability_id, scripted, one_shot, "
-        "burst, attrition, fall, unjudged "
-        f"FROM killing_abilities WHERE {OURS}",
+        'SELECT fight_id, death_order AS "order", t.grp AS "group", t.ability_id, '
+        "t.name AS ability, t.state FROM death_detail d "
+        "JOIN death_defensives t USING (report_code, fight_id, actor_id, ts) "
+        f"WHERE {OURS} AND before_loss AND t.grp IN ('own', 'consumable') "
+        "ORDER BY fight_id, death_order, t.grp, t.name, t.ability_id",
         scope,
     )
     pooled = records(
         con,
-        'SELECT grp AS "group", name AS player, ability_name AS ability, ability_id, deaths, '
-        "ready, held, "
-        f"faded, pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
-        "AND grp IN ('own', 'consumable')",
+        "SELECT name AS player, ability_name AS ability, ability_id, deaths, ready, held, faded, "
+        f"pressed, cooldown, unjudged, unseen FROM pooled_defensives WHERE {OURS} "
+        "AND grp = 'own'",
         scope,
     )
     left_out = records(
@@ -155,11 +159,13 @@ def read_night(
         report_start_ms=report_start_ms,
         pulls=_read_pulls(con, scope),
         deaths=_read_deaths(con, scope),
-        killers=tuple(KillerFacts(**row) for row in killers),
+        tools=tuple(ToolFacts(**row) for row in tools),
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
         mechanics=read_mechanics(con, rules, boss.encounter_id, difficulty, OURS, scope),
+        spells=read_spells(con, OURS, scope),
+        glossary=rules.glossary_for(boss.encounter_id),
     )
 
 
@@ -239,7 +245,7 @@ def write_night_page(
     note = read_note(source)
     if note is not None:
         check_figures(source, note, {reading.key: reading for reading in measures.readings})
-    opening = build_opening(measures, earlier, note, previous)
+    opening = build_opening(measures, earlier, note, previous, rows.glossary)
     path = out / f"{name}.html"
     path.write_text(render_night_page(build_night_page(rows), opening), encoding="utf-8")
     return NightPageFile(

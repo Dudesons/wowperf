@@ -2,6 +2,7 @@
 # ABOUTME: the carriers and the cross-check, drawn under the page rules from the stored eggs.
 
 import re
+from html import unescape
 from pathlib import Path
 
 from tests.lab.fixture import CODE
@@ -106,13 +107,17 @@ def test_each_badge_says_whether_its_figure_is_measured_or_derived() -> None:
     """Design section 6.9: the carries, the pickups and the vipers' line are measured; the
     deliveries, the losses, the ground, the quarters and the habit are derived."""
     html = section(eggs_html())
-    headers = re.findall(r'<th[^>]*>([^<]*?) <span class="badge">([^<]*)</span></th>', html)
+    headers = re.findall(
+        r'<th[^>]*>(?:<span class="q"[^>]*>)?([^<]*?)(?:</span>)? '
+        r'<span class="badge">([^<]*)</span></th>',
+        html,
+    )
     derived = "dérivé"
     causes = ["contact", "vague", "venin", "mort du porteur", "inconnue"]
 
     assert headers == [
         ("Portés", "mesuré"), ("Livrés", derived), ("Au sol", derived),
-        ("Hors quart", derived),
+        ("Pris hors du quart habituel", derived),
         *((cause, derived) for cause in causes),
         ("Prises par pull", derived),
         ("Prises, série 1", "mesuré"), ("Prises, série 2", "mesuré"),
@@ -127,6 +132,19 @@ def test_each_badge_says_whether_its_figure_is_measured_or_derived() -> None:
         r"la perte\.",
         check,
     ), check
+
+
+def test_a_column_s_tooltip_says_what_its_name_cannot() -> None:
+    html = eggs_html()
+
+    for column, said in (
+        ("carried", "encore en main à la perte"), ("delivered", "sans éclosion"),
+        ("ground", "qu'aucune coquille n'explique"), ("habit", "la plupart de ses prises"),
+        ("out", "hors du quart habituel de son porteur"),
+    ):
+        tip = re.search(rf'<div class="tipc" id="tip-oh-{column}"[^>]*>(.*?)</div>', html, re.S)
+        assert tip is not None, column
+        assert said in unescape(tip.group(1)), column
 
 
 def test_every_egg_mark_has_its_tooltip_and_a_keyboard_stop() -> None:
@@ -221,6 +239,16 @@ def test_the_plan_is_compared_at_its_difficulty_and_said_not_to_be_elsewhere() -
     assert "écrit pour le mode Mythique ; cette soirée est en Héroïque" in heroic
 
 
+def test_a_quarter_no_pull_picked_up_in_is_dimmed_and_a_spread_from_zero_is_not() -> None:
+    """Series 2's one pull picked nothing up in haut; one of series 1's two pulls picked
+    nothing up in bas."""
+    cells = re.findall(r'data-l="Prises par pull">(.*?)</td>', section(eggs_html()))
+
+    assert '<span class="z">0</span>' in cells
+    assert "médiane 0,5, de 0 à 1" in cells
+    assert "0" not in cells
+
+
 def test_the_carriers_table_names_the_habit_a_tie_or_too_few_pickups() -> None:
     tied = tuple(egg(1, 1, "Bríala", quarter) for quarter in ("haut", "haut", "bas", "bas"))
     html = section(night_html(eggs_rows(eggs=(*EGGS, *tied))))
@@ -253,7 +281,7 @@ def test_an_egg_still_in_hand_at_the_loss_is_carried_but_in_no_outcome_column() 
     html = section(eggs_html())
     table = html.split("</table>")[0]
     second = re.findall(r"<tr><td.*?</tr>", table, flags=re.S)[2]
-    cells = re.findall(r'<td class="num" data-l="([^"]*)">(\d+)</td>', second)
+    cells = re.findall(r'<td class="num" data-l="([^"]*)">(?:<span class="z">)?(\d+)', second)
 
     # Bríala's one egg is pull 2's series 2's third carry, beside one delivered and one lost
     # with its carrier.
@@ -320,7 +348,7 @@ def test_a_carrier_s_pickups_render_each_under_its_series() -> None:
     carriers = section(eggs_html()).split("</table>")[2]
 
     # Bríala, Emberkin then Stonewake, each with series 1 then series 2.
-    assert re.findall(r'data-l="Prises, série (\d)">(\d+)</td>', carriers) == [
+    assert re.findall(r'data-l="Prises, série (\d)">(?:<span class="z">)?(\d+)', carriers) == [
         ("1", "0"), ("2", "1"), ("1", "4"), ("2", "1"), ("1", "2"), ("2", "1")
     ]
 

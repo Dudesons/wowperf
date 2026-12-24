@@ -8,13 +8,13 @@
 <tbody>
 {% for series in section.view.series %}
 <tr class="rg"><th colspan="{{ 1 + page.nights|length }}">Série {{ series.series }}</th></tr>
-<tr><td data-l="Série">Portés par pull {{ kit.badge("measured") }}</td>{% for cell in series.carried %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if cell %}{{ kit.spread_text(cell) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
-<tr><td data-l="Série">Livrés {{ kit.badge("derived") }}</td>{% for value in series.delivered %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Portés par pull {{ kit.badge("measured") }}</td>{% for cell in series.carried %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if cell %}{{ kit.value(kit.spread_text(cell)) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Livrés {{ kit.badge("derived") }}</td>{% for value in series.delivered %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ kit.value(value, " %") }}{% else %}—{% endif %}</td>{% endfor %}</tr>
 {% for cause in section.view.causes %}
 {% set values = series.lost[loop.index0] %}
-<tr><td data-l="Série">Perdus par pull, {{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</td>{% for value in values %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Perdus par pull, {{ egg_kit.cause(cause) }} {{ kit.badge("derived") }}</td>{% for value in values %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ kit.value(value) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
 {% endfor %}
-<tr><td data-l="Série">Dans le quart habituel {{ kit.badge("derived") }}</td>{% for value in series.in_habit %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ value }} %{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td data-l="Série">Dans le quart habituel {{ kit.badge("derived") }}</td>{% for value in series.in_habit %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{% if value is not none %}{{ kit.value(value, " %") }}{% else %}—{% endif %}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody>
 </table>

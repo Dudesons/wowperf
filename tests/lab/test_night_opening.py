@@ -9,7 +9,7 @@ import pytest
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
-from tests.lab.test_night_page import visible_text
+from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
 from wowperf.lab.night import NightPageFile, read_key_figures, write_night_page
 from wowperf.lab.notes import NoteError, NoteStatus
@@ -183,3 +183,18 @@ def test_a_first_night_has_no_night_to_follow(lab: Path) -> None:
     html = html_of(write(lab, NIGHTS[0]))
 
     assert headings(html) == ["À travailler, dans l'ordre", "Les mesures de la soirée"]
+
+
+def test_on_a_boss_we_fight_what_killed_is_explained_wherever_it_is_named(lab: Path) -> None:
+    con = connect(lab / "lab.duckdb")
+    try:
+        con.execute("UPDATE abilities SET ability_id = 1292403")
+        con.execute("UPDATE death_kinds SET killing_ability_id = 1292403")
+    finally:
+        con.close()
+    write_note(lab, "n3", work=BOLT.replace("900", "1292403"))
+
+    html = html_of(write(lab))
+
+    for tip_id in ("tip-spell-1292403", "tip-m-death-2-1292403"):
+        assert "Vagues de poison" in tip_text(html, tip_id)

@@ -218,7 +218,7 @@ def test_each_page_draws_both_mechanics_in_the_list_s_order_and_keeps_its_rules(
 
     for html in (by_night, by_boss, other):
         assert_self_contained(html)
-        assert "#marques li" in html and "#oeufs th.num" in html
+        assert "#marques li" in html and "#oeufs figcaption" in html
         assert "Cette section est incomplète" not in html
     for html, after in ((by_night, 'id="methode"'), (by_boss, 'id="niveau"')):
         assert ENGLISH.findall(visible_text(html)) == []

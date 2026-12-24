@@ -9,14 +9,21 @@ from pathlib import Path
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.rows import actor, dealt, death, fight, life, player, put, reach
 from tests.lab.test_boss_model import (
+    ALIVE,
     DEALT,
+    KILLED,
     LIVES,
+    RAWLINGS,
     SPENT,
     TARGETS,
+    WRETCHES,
     boss_rows,
     died,
+    five_nights,
+    lived,
     night,
     opening,
+    played,
     players_rows,
     pull,
     spent,
@@ -32,11 +39,14 @@ from tests.lab.test_level_model import (
     kill_time,
 )
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
+from tests.lab.test_night_page import page_html as night_page_html
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.reach import Outcome
+from wowperf.lab.spell_facts import MobFacts, SpellFacts
 from wowperf.lab.store import connect
 
 
@@ -72,6 +82,22 @@ def rich_rows() -> BossRows:
             ),
             # One death in twenty-one: under the line on the only night it killed.
             died("b17", 7, "Bríala", 18, 180_000, killing_ability_id=904, ability_name="Acid"),
+        ),
+        "spells": (
+            SpellFacts(
+                ability_id=900, icon="spell_x.jpg", casters=("Ula'tek", "Venom Heart"),
+                over_time=False, share=39.6, high_share=56.2,
+            ),
+        ),
+        "mobs": (
+            MobFacts(
+                game_id=RAWLINGS, arrived=7, pulls=3, first_ms=40_000, killed=6,
+                ability="Venom Bolt", ability_deaths=2,
+            ),
+        ),
+        "glossary": Glossary(
+            reviewed="23/12/2026", spells={900: "Un trait de venin."},
+            npcs={RAWLINGS: "Rampe vers le raid."},
         ),
     })
 
@@ -154,8 +180,8 @@ def test_the_richer_boss_reaches_every_branch_the_french_check_reads() -> None:
     text = visible_text(page_html())
     for label in (
         "sans phase", "phase inconnue", "capacité non nommée", "autres", "Tanks", "Soigneurs",
-        "DPS", "Rôle inconnu", "(Dalaran)", "perdu", "reset", "kill", "usure", "burst",
-        "après son ouverture",
+        "DPS", "Rôle inconnu", "(Dalaran)", "perdu", "reset", "kill", "après son ouverture",
+        "En plus de 3 s", "En moins d'1 s",
     ):
         assert label in text, label
 
@@ -193,12 +219,72 @@ def test_every_hover_target_has_its_tooltip_and_every_tooltip_starts_hidden() ->
         assert html.count('class="tipc"') == len(tips)
 
 
+def test_a_fifth_night_leaves_the_two_widest_tables_and_no_other() -> None:
+    html = render_boss_page(build_boss_page(five_nights(
+        players=tuple(played(f"n{day}", "Emberkin", 1) for day in range(1, 6)),
+        deaths=tuple(died(f"n{day}", day, "Emberkin", 1, 30_000) for day in range(1, 6)),
+        adds=(
+            lived("n1", 1, 0, 40_000, 52_000, 1, KILLED),
+            lived("n5", 5, 0, 41_000, 60_000, 1, KILLED),
+            lived("n1", 1, 0, 70_000, None, 1, ALIVE, actor_id=702, game_id=WRETCHES,
+                  name="Blightscale Wretch"),
+        ),
+    )))
+    head = {
+        name: re.findall(r"<thead>(.*?)</thead>", html[html.index(f'id="{name}"'):], re.S)[0]
+        for name in ("joueurs", "add-0", "soirees", "capacites")
+    }
+    said = "les 4 dernières soirées ; 1 plus ancienne n'y est pas"
+
+    assert "14/12" not in head["joueurs"] and "14/12" not in head["add-0"]
+    assert "15/12" in head["joueurs"] and "15/12" in head["add-0"]
+    assert "14/12" in html[html.index('id="soirees"'):html.index('id="mur"')]
+    assert "14/12" in head["capacites"]
+    for name in ("joueurs", "adds"):
+        assert said in flat(html[html.index(f'id="{name}"'):].split("</section>")[0])
+    assert said not in flat(page_html())
+    # Each cell names the night of its own column.
+    assert tip_text(html, "tip-j0-n3").startswith("Emberkin · 18/12 ")
+    assert "vague 1 · 18/12 " in tip_text(html, "tip-w0-1-n3")
+    # The Wretch came on the oldest night alone.
+    wretch = html[html.index('id="add-1"'):].split("</section>")[0]
+    assert "Aucune vague sur ces soirées." in flat(wretch)
+    assert "<thead>" not in wretch
+
+
+def how_a_death_comes(html: str) -> list[str]:
+    """The method's items on the death classes a page words from its hits."""
+    return re.findall(
+        r"<li><b>(?:Comment une mort arrive|Indéterminé)\.</b>.*?</li>", html, flags=re.S
+    )
+
+
+def test_both_pages_say_how_a_death_comes_in_the_same_words() -> None:
+    night_said = how_a_death_comes(night_page_html())
+
+    assert len(night_said) == 2
+    assert "absorbé compris, excès non compris" in night_said[0]
+    assert how_a_death_comes(page_html()) == night_said
+
+
+def test_the_method_states_the_fall_on_a_boss_that_reads_falls_and_on_no_other() -> None:
+    falls = render_boss_page(build_boss_page(rich_rows().model_copy(update={"reads_falls": True})))
+
+    assert (
+        "<li><b>Chute.</b> Une mort qui ne nomme aucun coup fatal est une chute, et non une mort "
+        "indéterminée, quand la dernière position du joueur, dans les secondes qui la précèdent, "
+        "est au bord du terrain. Le journal ne nomme pas la chute : c'est une règle écrite, qui "
+        "peut se tromper.</li>"
+    ) in falls
+    assert "<b>Chute.</b>" not in page_html()
+
+
 def test_every_mark_can_be_reached_from_the_keyboard() -> None:
     html = page_html()
-    marks = re.findall(r'<span class="(?:nd|mp|kp) [^"]*"[^>]*>', html)
+    marks = re.findall(r'<span class="(?:nd|mp|sg) [^"]*"[^>]*>', html)
 
     # Five lost pulls drawn twice, as a dot and in their night's panel; a reset and a kill in
-    # the panels alone; a part for each kind a night's bar holds, two on the 16th and one on
+    # the panels alone; a part for each class a night's bar holds, two on the 16th and one on
     # the 17th.
     assert len(marks) == 5 * 2 + 2 + 3
     for mark in marks:
@@ -216,7 +302,7 @@ def test_a_pull_s_tooltip_names_its_night_its_rank_its_phase_and_its_loss() -> N
     text = visible_text(tip.group(1))
     assert "17/12 · pull 1" in text and "combat 4" in text
     assert "Perdu à 3:30, Stage Two, 0:36 après son ouverture" in text
-    assert "Venom Bolt (burst)" in text and "Boss à 40,0 %" in text
+    assert "Venom Bolt (en moins d'1 s)" in text and "Boss à 40,0 %" in text
 
 
 def test_a_boss_with_nothing_lost_or_killed_still_renders() -> None:
@@ -340,6 +426,31 @@ def tip_text(html: str, tip_id: str) -> str:
     return flat(tip.group(1))
 
 
+def column_names(html: str, section_id: str) -> list[str]:
+    """The name of each column of figures of a section, in order, its badge left out."""
+    part = html[html.index(f'id="{section_id}"'):].split("</section>")[0]
+    headers = re.findall(r'<th class="num">(.*?)</th>', part, flags=re.S)
+    return [flat(re.sub(r'<span class="badge">.*?</span>', "", header)) for header in headers]
+
+
+def test_a_player_s_columns_say_what_they_count_without_the_method() -> None:
+    html = page_html()
+
+    assert column_names(html, "joueurs")[:4] == [
+        "Pulls", "Morts par pull", "Fois mort en premier", "Défensif prêt, pas utilisé",
+    ]
+    assert "la première mort du pull" in tip_text(html, "tip-h-first")
+    assert "Suppose les temps de recharge" in tip_text(html, "tip-h-ready")
+
+
+def test_a_night_s_columns_that_need_a_rule_carry_it_in_a_tooltip() -> None:
+    html = page_html()
+
+    assert "la 4e mort d'un joueur" in tip_text(html, "tip-h-lost")
+    assert "abandonné avant sa perte" in tip_text(html, "tip-h-reset")
+    assert "dont la perte vient le plus tard" in tip_text(html, "tip-h-best")
+
+
 def test_each_add_type_states_its_waves_night_beside_night() -> None:
     html = page_html()
     text = flat(html)
@@ -350,8 +461,11 @@ def test_each_add_type_states_its_waves_night_beside_night() -> None:
         "et 1 après elle"
     ) in text
     assert "Blightscale Wretch · 1 arrivé avant la perte sur toutes les soirées dérivé" in text
-    # The life is that of the killed alone, and the header says so.
-    assert '<th class="num">Vie des tués <span class="badge">dérivé</span></th>' in html
+    # The time is that of the killed alone, and the header's tooltip says so.
+    assert column_names(html, "adds")[-4:] == [
+        "Arrivés par pull", "Tués avant la perte", "Moment d'arrivée", "Temps pour les tuer",
+    ]
+    assert "Sur les adds tués avant la perte" in tip_text(html, "tip-h-life")
     # The 16th's first wave: per pull, killed before the loss, arrival, life.
     assert (
         '<td class="num" tabindex="0" data-tip="tip-w0-1-n0">2,5</td>'
@@ -363,7 +477,7 @@ def test_each_add_type_states_its_waves_night_beside_night() -> None:
     assert tip_text(html, "tip-w0-1-n0") == (
         "Blightscale Rawling · vague 1 · 16/12 Arrivée sur 2 pulls sur 4 ; par pull : "
         "médiane 2,5, de 2 à 3 5 arrivés avant la perte, dont 80 % tués avant elle "
-        "Arrivée : médiane 0:41, de 0:40 à 0:43 Vie des tués : médiane 0:15, de 0:07 à 0:27"
+        "Arrivée : médiane 0:41, de 0:40 à 0:43 Temps pour les tuer : médiane 0:15, de 0:07 à 0:27"
     )
 
 
@@ -371,7 +485,7 @@ def test_the_second_night_s_wave_tooltip_names_that_night_and_that_wave() -> Non
     assert tip_text(page_html(), "tip-w0-2-n1") == (
         "Blightscale Rawling · vague 2 · 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
         "1 arrivé avant la perte, dont 100 % tué avant elle "
-        "Arrivée : 2:14 Vie des tués : 0:16"
+        "Arrivée : 2:14 Temps pour les tuer : 0:16"
     )
 
 
@@ -424,6 +538,16 @@ def test_the_raid_s_damage_is_a_rate_per_phase_with_the_bosses_first() -> None:
     )
 
 
+def test_a_rate_of_zero_on_a_target_is_dimmed_and_still_written() -> None:
+    """A night whose pulls mostly did not touch a target reads a median of zero."""
+    html = page_html()
+
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-d1-1-n0"><span class="z">0</span></td>'
+        '<td class="num" tabindex="0" data-tip="tip-d1-1-n1">5,0 k</td>'
+    ) in html
+
+
 def test_each_player_s_share_of_an_add_type_reads_phase_by_phase_and_night_by_night() -> None:
     html = page_html()
     card = re.search(r'<div class="card scroll" id="parts">(.*?)</section>', html, flags=re.S)
@@ -436,7 +560,7 @@ def test_each_player_s_share_of_an_add_type_reads_phase_by_phase_and_night_by_ni
         ["75 %", "—", "—", "—"],
         ["—", "—", "—", "—"],
         ["—", "—", "—", "—"],
-        ["40 %", "10 %", "0 %", "—"],
+        ["40 %", "10 %", '<span class="z">0 %</span>', "—"],
         ["—", "—", "—", "—"],
     ]
 
@@ -598,7 +722,7 @@ def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
     html = level_html()
     text = flat(section(html))
 
-    assert "Blightscale Rawling, vague par vague" in text
+    assert ">Blightscale Rawling</span>, vague par vague</h3>" in html
     assert "Blightscale Wretch, vague par vague" in text
     assert (
         '<td class="num" tabindex="0" data-tip="tip-vw0-1-n1">2</td>'
@@ -609,11 +733,12 @@ def test_each_add_type_s_waves_read_us_beside_the_kills() -> None:
     assert tip_text(html, "tip-vw0-1-n1") == (
         "Blightscale Rawling · vague 1 · Kills proches Arrivée sur 5 kills sur 5 ; par kill : "
         "médiane 2, de 2 à 3 11 arrivés avant la fin, dont 100 % tués avant elle "
-        "Arrivée : médiane 0:41, de 0:40 à 0:42 Vie des tués : médiane 0:14, de 0:10 à 0:18"
+        "Arrivée : médiane 0:41, de 0:40 à 0:42 Temps pour les tuer : médiane 0:14, de 0:10 à 0:18"
     )
     assert tip_text(html, "tip-vw0-1-n0") == (
         "Blightscale Rawling · vague 1 · Nous, 17/12 Arrivée sur 1 pull sur 3 ; par pull : 1 "
-        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 Vie des tués : 0:11"
+        "1 arrivé avant la perte, dont 100 % tué avant elle Arrivée : 0:39 "
+        "Temps pour les tuer : 0:11"
     )
 
 
@@ -624,11 +749,19 @@ def test_a_wave_our_pulls_never_reached_reads_a_dash_in_our_column() -> None:
         "<tr><td>3</td>"
         '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'
         '<td class="num" tabindex="0" data-tip="tip-vw0-3-n1">1</td>'
-        '<td class="num" data-tip="tip-vw0-3-n1">0 %</td>'
+        '<td class="num" data-tip="tip-vw0-3-n1"><span class="z">0 %</span></td>'
         '<td class="num" data-tip="tip-vw0-3-n1">5:00</td>'
         '<td class="num" data-tip="tip-vw0-3-n1">—</td>'
     ) in html
     assert "Seuls les kills rencontrent aussi : Venom Egg." in flat(section(html))
+
+
+def test_a_rate_of_zero_beside_the_kills_is_dimmed_and_still_written() -> None:
+    assert (
+        '<td class="num" tabindex="0" data-tip="tip-vd1-2-n0">5,0 k</td>'
+        '<td class="num" tabindex="0" data-tip="tip-vd1-2-n1"><span class="z">0</span></td>'
+        '<td class="num fa" tabindex="0" data-tip="tip-vd1-2-n2"><span class="z">0</span></td>'
+    ) in level_html()
 
 
 def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() -> None:
@@ -654,7 +787,7 @@ def test_the_damage_reads_each_target_phase_by_phase_for_us_and_for_the_kills() 
     ) in html
 
 
-def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
+def test_the_deaths_read_per_pull_by_class_and_by_killing_ability() -> None:
     html = level_html()
 
     assert (
@@ -666,30 +799,34 @@ def test_the_deaths_read_per_pull_by_kind_and_by_killing_ability() -> None:
     assert tip_text(html, "tip-vm-n1") == (
         "Morts par pull · Kills proches médiane 3, de 1 à 6, sur 5 kills"
     )
-    assert tip_text(html, "tip-vb1-burst") == (
-        "Kills proches burst : 11 morts, 65 % des morts de la colonne"
+    assert tip_text(html, "tip-vb1-one_to_three") == (
+        "Kills proches En 1 à 3 s : 11 morts, 65 % des morts de la colonne"
     )
     # The 17th's deaths to Venom Bolt: 18 of its 21, over 3 pulls; the kills' 11 of 17.
     assert tip_text(html, "tip-vk0-n0") == (
-        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull burst 18 "
-        "Premières morts : 2 Combats : 4, 7"
+        "Venom Bolt · Nous, 17/12 18 morts, 86 % de la colonne, 6,00 par pull "
+        "En moins d'1 s : 18 Premières morts : 2 Combats : 4, 7"
     )
     assert tip_text(html, "tip-vk0-n1") == (
-        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill burst 11 "
-        "Premières morts : 5"
+        "Venom Bolt · Kills proches 11 morts, 65 % de la colonne, 2,20 par kill "
+        "En 1 à 3 s : 11 Premières morts : 5"
     )
-    # The counts the card prints: the legend's total of each kind across the columns, each
-    # column's bar note, and the count each part names to a reader who cannot see its width.
+    # The counts the card prints: the legend's total of each class across the columns, each
+    # column's bar note, and the count written in each part, named to who cannot see its colour.
     card = html[html.index('id="niveau-morts"'):]
     legend = re.search(r'<p class="legend">(.*?)</p>', card, flags=re.S)
     assert legend is not None
-    assert flat(legend.group(1)) == "scripté 0 one-shot 4 burst 32 usure 2 dérivé"
+    assert flat(legend.group(1)) == (
+        "Mécanique mortelle 0 One-shot 4 En moins d'1 s 21 En 1 à 3 s 11 En plus de 3 s 2 dérivé"
+    )
     bars = card.split("<h3>Ce qui tue")[0]
     assert re.findall(r'<small class="note">(\d+ morts?)</small>', bars) == [
         "21 morts", "17 morts", "9 morts",
     ]
-    assert re.findall(r'aria-label="([^"]+)"', card) == [
-        "burst, 21", "one-shot, 4", "burst, 11", "usure, 2", "one-shot, 2", "burst, 5", "usure, 2",
+    assert re.findall(r'aria-label="([^"]+)" data-tip="[^"]+">(\d+)<', card) == [
+        ("En moins d'1 s, 21", "21"),
+        ("One-shot, 4", "4"), ("En 1 à 3 s, 11", "11"), ("En plus de 3 s, 2", "2"),
+        ("One-shot, 2", "2"), ("En 1 à 3 s, 5", "5"), ("En plus de 3 s, 2", "2"),
     ]
     # The cells the reader sees: the rate's unit is pull for us, kill for each column of kills.
     cells = re.findall(
@@ -709,9 +846,8 @@ def test_an_ability_under_the_line_in_every_column_folds_into_the_rest() -> None
     table = html[html.index("<h3>Ce qui tue</h3>"):]
 
     # Acid, one of the 17th's twenty-one deaths and none of the kills', folds into « autres ».
-    assert re.findall(r'<tr><td>([^<]+)</td><td class="num', table) == [
-        "Venom Bolt", "Tail Lash", "Blight", "autres",
-    ]
+    names = re.findall(r'<tr><td>(.*?)</td><td class="num', table)
+    assert [flat(name) for name in names] == ["Venom Bolt", "Tail Lash", "Blight", "autres"]
 
 
 def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_each_place() -> None:
@@ -722,10 +858,12 @@ def test_a_section_with_no_add_and_a_fastest_quarter_with_no_death_says_so_in_ea
     first, *others = deaths.killers
     # A killer whose ability the log never named, and no death of the fastest to it.
     deathless = first.cells[-1].model_copy(update={
-        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "kinds": (), "first": 0,
+        "count": 0, "percent": None, "width": 0.0, "tip_id": None, "classes": (), "first": 0,
         "fights": (),
     })
-    unnamed = first.model_copy(update={"ability": None, "cells": (*first.cells[:-1], deathless)})
+    unnamed = first.model_copy(update={
+        "ability": None, "ability_id": None, "cells": (*first.cells[:-1], deathless),
+    })
     drawn_level = level.model_copy(update={
         "adds": (), "kill_only": (),
         "deaths": deaths.model_copy(update={"bars": bars, "killers": (unnamed, *others)}),
@@ -783,10 +921,10 @@ def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_s
         for rows in header_rows(html) if len(rows) == 1
         for header in re.findall(r'<th class="num">(.*?)</th>', rows[0], flags=re.S)
     ]
-    marks = re.findall(r'<span class="kp [^"]*"[^>]*>', html)
+    marks = re.findall(r'<span class="sg [^"]*"[^>]*>', html)
 
     assert headers and all('class="badge"' in header for header in headers)
-    # A part for each kind a column's bar holds: one for us, three for each group of kills.
+    # A part for each class a column's bar holds: one for us, three for each group of kills.
     assert len(marks) == 1 + 3 + 3
     for mark in marks:
         assert 'tabindex="0"' in mark and 'role="img"' in mark and 'aria-label="' in mark
@@ -896,3 +1034,42 @@ def test_the_method_reads_its_draw_numbers_from_the_model_not_the_template() -> 
     assert "En dessous de 4 kills, aucune comparaison n'est tirée." in text
     assert "puis les 50 plus proches" not in text
     assert "En dessous de 3 kills" not in text
+
+
+def test_a_spell_and_a_monster_open_what_they_do_in_every_table_that_names_them() -> None:
+    html = level_html()
+    ours, kills = html.split('id="niveau"')
+
+    assert ours[ours.index('id="capacites"'):].count('data-tip="tip-spell-900"') == 1
+    assert kills.count('data-tip="tip-spell-900"') == 1
+    rawling = f'data-tip="tip-mob-{RAWLINGS}">Blightscale Rawling</span>'
+    # Its own heading and a row of damage in each phase, for us and facing the kills.
+    assert (ours.count(rawling), kills.count(rawling)) == (3, 3)
+    assert tip_text(html, "tip-spell-900").startswith(
+        "Venom Bolt · dérivé, sur nos soirées Un trait de venin. "
+        "Lancé par plusieurs monstres Un coup direct prend 40 %"
+    )
+    assert tip_text(html, f"tip-mob-{RAWLINGS}") == (
+        "Blightscale Rawling · dérivé, sur nos soirées Rampe vers le raid. "
+        "7 arrivés avant la perte, sur 3 pulls "
+        "Première vague à 0:40, en médiane 6 tués avant la perte "
+        "Tue surtout avec Venom Bolt : 2 morts"
+    )
+
+
+def test_a_name_opened_facing_the_kills_still_says_it_counts_our_nights() -> None:
+    html = level_html()
+    kills = html[html.index('id="niveau"'):]
+
+    for tip_id, name in (("tip-spell-900", "Venom Bolt"),
+                         (f"tip-mob-{RAWLINGS}", "Blightscale Rawling")):
+        assert f'data-tip="{tip_id}"' in kills
+        assert tip_text(html, tip_id).startswith(f"{name} · dérivé, sur nos soirées ")
+
+
+def test_the_boss_s_method_says_where_its_sentences_come_from() -> None:
+    assert "relues le 23/12/2026" in flat(page_html())
+    assert "Personne n'a encore écrit de phrase pour ce boss." in flat(empty_html())
+    assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(page_html())
+    words = "sur les coups qui prennent quelque chose et dont le journal porte la vie"
+    assert words in flat(page_html())

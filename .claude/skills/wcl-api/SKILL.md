@@ -452,6 +452,18 @@ One approximation and three measurements:
   1.00, and `AuraTable` 20 calls for 20.00; a second pull of the same report, provisioned the same
   way into the same directory, spent 58.21 (report `6jHcTvtB4XAMGZag`, fights 11 and 20, the same
   day, its breakdown not recorded).
+- **The same command on a fourth night, cold: 1828.00 points of 3600** (2026-12-23, report
+  `znq6apbDhYkWRmJ9`, 30 pulls of encounter 3492, Ula'tek, every one a Mythic wipe). No reserve wait
+  printed; 1555.64 remained at the close, and it took 10 min 21 s. Composed as the command printed it:
+  `AuraTable` 589 calls for 589.00; `Healing` 557 for 557.00; `DamageDone` 187 for 187.41;
+  `ReportRankings` 60 for 120.00; `Talents` 30 for 65.89; `DamageTaken` 30 for 32.53 and
+  `DamageTakenPositions` 30 for 31.16; `Casts`, `DamageDoneGraph`, `Deaths`, `EnemyCasts`,
+  `EnemyDeaths`, `Interrupts`, `PlayerDebuffs` and `Resurrects` 30 calls for 30.00 each; `Fights` 1 for
+  2.01, `Abilities` 1 for 1.00, `Actors` 1 for 1.00 and `RateLimit` 2 for 1.00. 60.93 points a pull is
+  the total divided by 30, arithmetic over a total. **It is more a pull than the three nights above
+  because the command asks for more**: `DamageDone`, `EnemyDeaths` and `PlayerDebuffs` were added since,
+  and make 247.41 of it. Plan a night at about 61 points a pull, not 54; this one had been announced
+  at 1400.
 - **The same command after part 3b, on the three nights above, their earlier streams already in
   the raw store: 214.60, 230.35 and 177.90 points of 3600** (2026-12-21, reports
   `zNK6kt9XrGaMLpTc` with 25 pulls, `jMB8vZQWh7N6PyD1` with 27 and `XYPqZwa1ArTkt76d` with 25, one

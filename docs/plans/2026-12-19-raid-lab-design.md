@@ -420,6 +420,10 @@ with pre-rendered tooltips that the script shows and positions:
 Every chart component ships its hover layer by default. A page grows by its tooltips' text, and in
 exchange no tooltip can contradict the data.
 
+> **Amended 2026-12-23.** Spells, mobs, classes of death and columns' names get tooltips too, and the
+> tables and the names of the kinds of death change:
+> `docs/plans/2026-12-23-lab-readability-design.md`.
+
 ### 8.3 Components
 
 Table, bars, timeline, position map with zones, death card, comparison panel: each is a Jinja macro
@@ -638,6 +642,11 @@ night has exercised it. Each one delivers something usable.
 > file per boss and one folder per mechanic (part A), then an opening that measures and judges each
 > night (part B). From part A on, a pull that lacks only a mechanic's answer is loaded without that
 > mechanic, where §7.4 leaves the whole pull out.
+
+> **Amended 2026-12-23.** The placement views common to every boss start with
+> `docs/plans/2026-12-23-lab-contacts-design.md`: how often each ability that kills hits us, beside the
+> kills at the same moments of the fight, and a map only where the places differ. Zones and the
+> distance between players (§6.5) are left for later.
 
 The first slice serves the night page that recurs every week. References come fourth because they
 spend the most quota and read the views of slices 2 and 3. Placement depends only on our own data and

@@ -167,7 +167,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
                 con,
                 "SELECT report_code, fight_id, start_ms, end_ms, boss_percentage, "
                 "deaths_before_loss, outcome, reach_ms, phase_id, phase_name, since_phase_ms, "
-                f"loss_kind, loss_ability FROM boss_pulls WHERE {OTHERS}",
+                f"loss_kind, loss_took_ms, loss_ability FROM boss_pulls WHERE {OTHERS}",
                 scope, keys,
             )
         ),
@@ -185,7 +185,7 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
             for row in _chosen(
                 con,
                 "SELECT report_code, fight_id, NULL AS name, NULL AS server, death_order, "
-                "at_ms, kind, killing_ability_id, ability_name, own_ready "
+                "at_ms, kind, took_ms, killing_ability_id, ability_name, own_ready "
                 f"FROM counted_deaths WHERE {OTHERS}",
                 scope, keys,
             )
