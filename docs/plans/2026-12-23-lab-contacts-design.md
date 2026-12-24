@@ -2,7 +2,7 @@
 
 **Status:** approved by the repository owner on 2026-12-23, its three parts one by one. Built on
 2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`, and accepted by the owner the same day;
-§14 is the outcome, and says what still waits for them.
+§14 is the outcome.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its
 §6.5, the placement views common to every boss.
@@ -248,8 +248,8 @@ Test first, at the three levels.
 - **The page**: no reference kill, no position, one phase, no ability to show, and the lab's page rules.
 - **The names**: the measures file holds none, and the page none of another guild's.
 - **End to end**, against the real API, on the pulls the lab's tests already fetch. The section adds no
-  request, so nothing to their price: 209.35 points the last time, 160.85 and 48.50 over two runs. They
-  still wait for the owner's yes.
+  request, so nothing to their price: 209.35 points the last time, 160.85 and 48.50 over two runs. Run
+  on 2026-12-24 with the owner's yes: §14.
 - **Live**: our four nights, with §7's two tables filled in again from the built pages. A state that
   never occurs is a defect until it is explained.
 
@@ -334,10 +334,15 @@ A page takes 4 to 8 s to write for an Ula'tek night, over two runs, and 1.4 s fo
 - The bars answer the pointer alone, as the waves' bars of the boss page do.
 - `measures.json` also carries each row's measure key and ability id, whether it was read on ticks, and the
   chance behind a mark, so that a note's writer finds the row of a measure.
-
-### What waits for the owner
-
-- A yes for the end-to-end tests, which spend points. They were rehearsed on the answers of an earlier run,
-  offline.
 - A note already validated that quotes the kills' deaths in a phase its night never reached would now be
   refused, that figure being absent (§8). Neither of the two notes there today does.
+
+### The end-to-end tests
+
+`tests/e2e/test_lab_e2e.py`, 3 tests, all passed in one run on 2026-12-24, in 88 s. The hourly counter
+moved by 193.42 points, beside the 194.39 the same three took cold on 2026-12-22: the section adds
+nothing to their price. `test_lab_references_e2e.py`, 92.80 points the last time, was not run: it draws
+one kill and writes the boss page, and the branch changes neither.
+
+The two night pages they drew hold one pull each, so no ability killed often enough to be read. None
+of our four nights reaches that state: the section is there and says so in one sentence.
