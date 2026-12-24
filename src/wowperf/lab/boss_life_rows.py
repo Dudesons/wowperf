@@ -126,9 +126,10 @@ def read_boss_lives(
     full = full_lives(totals)
     ours = {night: [t for t in totals if t.pull[0] == night] for night in nights}
     states = {night: night_state(found, full) for night, found in ours.items()}
+    agreeing = {night: read_pulls(found, full) for night, found in ours.items()}
     read = {
-        night: read_pulls(found, full) if states[night] is LifeState.READ else {}
-        for night, found in ours.items()
+        night: found if states[night] is LifeState.READ else {}
+        for night, found in agreeing.items()
     }
     theirs = read_pulls([total for total in totals if total.pull in kills], full)
     lives = _read_lives(
@@ -142,7 +143,7 @@ def read_boss_lives(
             night: NightLives(
                 state=states[night],
                 pulls={pull: life for pull, life in lives.items() if pull in read[night]},
-                unproven=len(ours[night]) - len(read[night]) - unsized[night],
+                unproven=len(ours[night]) - len(agreeing[night]) - unsized[night],
                 unsized=unsized[night],
             )
             for night in nights

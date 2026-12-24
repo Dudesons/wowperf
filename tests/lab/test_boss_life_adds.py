@@ -105,7 +105,9 @@ def test_with_too_few_deaths_in_the_kills_no_time_judges_the_wave() -> None:
 
 
 def test_the_time_to_kill_is_the_median_of_those_killed_alone() -> None:
-    assert wave([add(1, took_s=10), add(1, took_s=40), add(1)]).ours.took_ms == 25_000
+    ours = [add(1, took_s=10), add(1, took_s=20), add(1, took_s=90), add(1)]
+
+    assert wave(ours).ours.took_ms == 20_000
     assert wave([add(1)]).ours.took_ms is None
 
 

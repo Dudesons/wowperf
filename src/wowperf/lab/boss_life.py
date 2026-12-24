@@ -72,9 +72,9 @@ class LifeState(StrEnum):
 
 
 class NightLives(Frozen):
-    """A night's pulls whose life is read, and how many are left out: `unproven` do not end where
-    the log says or state no health, and `unsized` are at a raid size with too few pulls to read a
-    full life on."""
+    """A night's pulls whose life is read, none unless its state is READ, and how many are left
+    out: `unproven` do not end where the log says or state no health, and `unsized` are at a raid
+    size with too few pulls to read a full life on."""
 
     state: LifeState
     pulls: Mapping[PullKey, PullLife] = {}

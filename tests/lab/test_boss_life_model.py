@@ -290,14 +290,31 @@ def test_a_pull_level_with_the_highest_kill_is_in_the_range() -> None:
     assert second.within == 2
 
 
-@pytest.mark.parametrize(("left", "within"), [(65.84, 1), (65.86, 0)])
-def test_a_pull_is_in_the_range_by_the_figures_the_page_prints(left: float, within: int) -> None:
+@pytest.mark.parametrize(
+    ("highest", "left", "within"), [(65.8, 65.84, 1), (65.8, 65.86, 0), (65.76, 65.8, 1)]
+)
+def test_a_pull_is_in_the_range_by_the_figures_the_page_prints(
+    highest: float, left: float, within: int
+) -> None:
     def opened_at(life: float) -> PullLife:
         return lived(1.8, 150).model_copy(update={"openings": {2: Moment(100_000, life)}})
 
-    [second] = view(life_rows(night({1: opened_at(left)}), kills=[opened_at(65.8)] * 3)).moments
+    kills = [opened_at(highest)] * 3
+    [second] = view(life_rows(night({1: opened_at(left)}), kills=kills)).moments
 
     assert second.within == within
+
+
+def test_a_phase_opens_at_the_median_moment_of_each_side() -> None:
+    def opening_at(*seconds: int) -> list[PullLife]:
+        return [lived(2, 240, opened_s={1: 0, 2: second}) for second in seconds]
+
+    ours = night(dict(enumerate(opening_at(100, 110, 150), start=1)))
+
+    [second] = view(life_rows(ours, kills=opening_at(90, 95, 130))).moments
+
+    assert (second.ours_opening, second.kills_opening) == ("1:50", "1:35")
+    assert second.ours == NightAt(percent="56,0", pulls=3)
 
 
 def test_a_boss_that_names_no_phase_has_no_key_moment() -> None:

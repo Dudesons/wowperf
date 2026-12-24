@@ -50,12 +50,14 @@ def two_more(con: Connection) -> None:
 def test_the_life_is_read_every_five_seconds_with_the_hits_landed_by_then(
     con: Connection,
 ) -> None:
-    boss_pull(con, 1, [(4, 10), (5, 5), (12, 25)], lost_s=17)
+    boss_pull(con, 1, [(4, 10), *[(5, 1)] * 5, *[(12, 1)] * 25], lost_s=17)
     two_more(con)
 
     found = life_of(con)
 
-    # At 0, 5, 10 and 15 seconds: the hit of the fifth second is in by then.
+    # At 0, 5, 10 and 15 seconds: every hit of the fifth second is in by then. The hits of one
+    # instant come in no set order, so they are many: a sum that stopped at one of them would
+    # hardly ever stop at the last.
     assert found.steps == pytest.approx((100, 85, 85, 60))
     assert found.end == pytest.approx((17_000, 60))
 
@@ -138,6 +140,8 @@ def test_a_night_that_mostly_ends_elsewhere_has_no_life_read(con: Connection) ->
     assert found["sound"].state is LifeState.READ
     assert found[CODE].state is LifeState.NOT_ONE_LIFE
     assert found[CODE].pulls == {}
+    # The first of its three pulls does end where the log says.
+    assert (found[CODE].unproven, found[CODE].unsized) == (2, 0)
 
 
 def test_two_pulls_are_too_few_to_know_the_full_life(con: Connection) -> None:
@@ -207,6 +211,7 @@ def test_an_add_is_read_with_its_loss_its_size_and_what_it_had_taken(con: Connec
         con, "add_lives",
         life(1, GUARD, 1, 10_000, 30_000), life(1, GUARD, 2, 20_000, 61_000, wave=2),
         life(1, GUARD, 3, 25_000, None, wave=2), life(1, GUARD, 4, 60_001, None, wave=3),
+        life(1, GUARD, 5, 40_000, 60_000, wave=2), life(1, GUARD, 6, 60_000, None, wave=3),
     )
     put(
         con, "damage_done",
@@ -223,9 +228,11 @@ def test_an_add_is_read_with_its_loss_its_size_and_what_it_had_taken(con: Connec
             60_000, taken,
         )
 
-    # The second died after the loss, so it was standing at it; the fourth had not come.
+    # The second died after the loss, so it was standing at it; the fourth had not come. The
+    # fifth died and the last one came at the very moment of the loss, which counts both.
     assert read_add_copies(con, ENCOUNTER, 5, [(CODE, 1)]) == [
         warden(1, 10_000, 30_000, 100), warden(2, 20_000, None, 40), warden(2, 25_000, None, 0),
+        warden(2, 40_000, 60_000, 0), warden(3, 60_000, None, 0),
     ]
 
 

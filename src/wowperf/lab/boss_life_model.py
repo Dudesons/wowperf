@@ -230,7 +230,7 @@ class _Box:
         return at_left(moment.at_ms, self.axis_ms), self.top(moment.left)
 
     def line(self, lives: Sequence[float]) -> list[tuple[float, float]]:
-        """A life read every step, as far as the axis runs."""
+        """The points of a life read every step. The caller cuts it where the axis ends."""
         return [self.at(Moment(step * STEP_MS, left)) for step, left in enumerate(lives)]
 
     def levels(self) -> tuple[Level, ...]:

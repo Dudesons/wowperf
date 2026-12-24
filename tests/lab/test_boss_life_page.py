@@ -457,8 +457,9 @@ def test_the_page_written_reads_the_life_its_measure_does(
     tmp_path: Path, con: Connection
 ) -> None:
     """Two nights and four kills, from the database to the page: the boss at the opening of
-    P2, and a warden killed in every kill read that we left standing."""
-    steady_night(con, "n1", 30, 32, 34, report_start_ms=86_400_000)
+    P2, and a warden killed in every kill read that we left standing. The night before was at
+    another raid size, so that the kills are near the page's own night alone."""
+    steady_night(con, "n1", 30, 32, 34, report_start_ms=86_400_000, size=25)
     steady_night(con, "n2", 38, 40, 44, report_start_ms=2 * 86_400_000)
     pulls = [("n1", n) for n in (1, 2, 3)] + [("n2", n) for n in (1, 2, 3)]
     for index, code in enumerate(("k1", "k2", "k3")):
