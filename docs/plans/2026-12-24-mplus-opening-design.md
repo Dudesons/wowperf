@@ -223,7 +223,8 @@ death at its moment, in its class's colour, linked to its card.
   holds 216 rows more, a buff or a debuff removed, which the card does not list. A list of one row
   per event is not read. One row per run of heals between two hits or presses took one card from
   97 rows to 47.
-- On the run page a death holds 40 and 56 events, 19 and 15 of them heals of nothing.
+- On the run page a death holds 40 and 56 events, 19 and 15 of them heals of nothing. One row per
+  run of heals takes what is left from 21 rows to 16 and from 41 to 26.
 - 2,237 of the 2,719 hits state the player's life, and every one of the hundred cards had a curve.
   25 deaths had an own defensive's aura in the run-up, 16 players were brought back.
 - The run page titles its first death by the ability of the last blow, which took almost nothing.
@@ -472,9 +473,15 @@ a switch for the questions below, and taking the card did not answer them:
    alone hit, since the table would then repeat the title, and that is for slice 4's own design.
 10. **Heals in the list.** On a raid night one row per heal is not read (§4.4), and the lab preview
     opens on one row per run of heals between two hits or presses, naming its three largest, with a
-    switch to one row per heal. A heal of nothing is listed on neither page. This design recommends
-    the same rule on both pages, one implementation: on a key a run is rarely more than one heal,
-    so the rule changes little there. Not shown to him on a run page.
+    switch to one row per heal. A heal of nothing is listed on neither page. The owner answered on
+    2026-12-25 that the rule holds on both pages, on this design's word that a run on a key is
+    rarely more than one heal. That word was not measured and was wrong. On the two real cards,
+    heals of nothing left out, the runs hold 3, 2, 3, 1, 1 and 2, 5, 2, 5, 2, 1, 5 heals and
+    shields, and the rule takes the lists from 21 rows to 16 and from 41 to 26. A row for a run no
+    longer says who cast each heal, which a row per heal does. The run page's preview has shown
+    both since, with a switch, and the question is put to him again: his first answer is not to be
+    read as given on what the rule does to a key. This design still recommends one rule, with each
+    heal of a run and its caster in the row's tooltip.
 11. **A hit's figures in the lab's tooltip**: asked for on 2026-12-25 and shown. How it is built is
     open. The preview gives each hit a panel of its own that repeats the spell's sentence, 2,719
     panels on that night. This design recommends one panel per spell, as today, and one small panel
