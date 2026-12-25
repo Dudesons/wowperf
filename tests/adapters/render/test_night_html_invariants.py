@@ -790,10 +790,14 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     # Two dropdowns that hide four pulls out of five are the whole point of the
     # page, and a reader whose browser runs no script must still see all five.
     # Every hiding rule is therefore scoped under the root class the script
-    # adds, with the same two exceptions the other pages carry: `.tabs`, which
-    # the script un-hides, and `.tip`, which CSS alone reveals on hover.
+    # adds, with the same exception the other pages carry: `.tabs`, which
+    # the script un-hides. A tooltip's panel is the one element that starts
+    # `hidden`, as on the other pages: the script shows it, and the base's rule
+    # for it hides nothing that does not carry the attribute.
     html = a_night_page()
-    assert not re.search(r"<[^>]*\shidden[\s>=]", html)
+    assert 'class="tipc"' in html
+    for tag in re.findall(r"<[^>]*\shidden(?=[\s>=])", html):
+        assert tag.startswith('<div class="tipc" id="'), tag
     assert not re.search(r'style="[^"]*display', html)
 
     style = html[html.index("<style>"):html.index("</style>")]
@@ -801,10 +805,8 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     assert hiding, "the stylesheet hides nothing at all, so this rule went unexercised"
     for rule in hiding:
         selector = rule.group(1).strip().splitlines()[-1].strip()
-        # The base's rule for a tooltip's panel hides only a panel that carries
-        # `hidden`, and the first assertion above says no element does.
         assert selector.startswith(".js ") or selector in (
-            ".tabs", ".tip", ".tipc[hidden]"
+            ".tabs", ".tipc[hidden]"
         ), selector
 
 

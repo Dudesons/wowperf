@@ -306,8 +306,11 @@ def test_a_ledger_cards_heading_reveals_the_panel_its_row_carries() -> None:
         tooltip=Tooltip(lines=(TooltipLine(label="Presses", value="2"),)),
     )
     html = render(a_report(ledger_decomposition=(row,)))
-    assert '<span class="ability" tabindex="0">' in html
-    assert '<span class="tip-label">Presses</span><span class="tip-value">2</span>' in html
+    assert '<span class="ability" tabindex="0" data-tip="tip-1">' in html
+    assert (
+        '<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line">'
+        '<span class="tip-label">Presses</span><span class="tip-value">2</span></span></div>'
+    ) in html
 
 
 def test_a_ledger_cards_heading_without_a_panel_is_not_a_tab_stop() -> None:
@@ -318,7 +321,8 @@ def test_a_ledger_cards_heading_without_a_panel_is_not_a_tab_stop() -> None:
                 title_after="", ability_id=None)
     html = render(a_report(ledger_decomposition=(row,)))
     assert 'class="ability" tabindex="0"' not in html
-    assert 'class="tip"' not in html
+    assert "data-tip=" not in html
+    assert 'class="tipc"' not in html
 
 
 def test_the_death_card_heading_still_carries_no_panel() -> None:
@@ -331,4 +335,4 @@ def test_the_death_card_heading_still_carries_no_panel() -> None:
     ),)))
     head = html[html.index('<h2 id="deaths">'):html.index('<h2 id="interrupts">')]
     assert 'class="row-head"' in head
-    assert 'class="tip"' not in head
+    assert "data-tip=" not in head

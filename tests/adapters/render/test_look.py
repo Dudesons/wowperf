@@ -68,9 +68,9 @@ def test_a_role_is_a_colour_of_the_palette(role: str) -> None:
     assert declared[role] == ROLES[role]
 
 
-def test_a_colour_typed_in_is_a_class_s_the_cooldown_s_grey_or_a_shadow() -> None:
+def test_a_colour_typed_in_is_a_class_s_or_the_cooldown_s_grey() -> None:
     """A colour typed into a rule does not follow the theme. The game's class colours do not
-    have to; the cooldown's grey is given for both themes; a shadow is black on either."""
+    have to, and the cooldown's grey is given for both themes."""
     rules = own_rules()
     roles = re.sub(r"--class-[a-z]+:\s*#[0-9a-f]{6};", "", rules.pop(":root"))
     assert re.findall(r"#[0-9a-fA-F]{3,8}\b", roles) == ["#9aa1ac", "#5b6370"]
@@ -82,7 +82,7 @@ def test_a_colour_typed_in_is_a_class_s_the_cooldown_s_grey_or_a_shadow() -> Non
         if (found := re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)", body))
     }
 
-    assert typed == {".tip": ["rgba(0, 0, 0, 0.45)"]}
+    assert typed == {}
 
 
 @pytest.mark.parametrize(
@@ -135,3 +135,9 @@ def test_on_a_narrow_screen_the_tab_bar_scrolls_away_and_the_curve_pins_to_the_t
 def test_a_legend_is_laid_out_as_its_element_is_not_as_the_base_s_row_of_swatches() -> None:
     assert ".legend{display:flex" in the_base()
     assert own_rules()[".legend"].endswith("display: revert;")
+
+
+def test_a_host_says_it_has_a_tooltip_by_its_cursor() -> None:
+    """The base draws a tooltip's panel and gives its host nothing: without the cursor,
+    nothing on the page says which spell has more to say."""
+    assert own_rules()["[data-tip]"] == "cursor: help;"

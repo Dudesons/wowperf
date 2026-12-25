@@ -80,17 +80,17 @@ def test_the_root_class_the_script_adds_is_not_in_the_markup() -> None:
 
 def test_the_page_hides_nothing_before_the_script_runs() -> None:
     # Every hiding rule is scoped under the root class the script adds, except
-    # `.tabs`, which the script un-hides, and `.tip`, which CSS alone reveals.
+    # `.tabs`, which the script un-hides, and the base's rule for a tooltip's
+    # panel, which hides only a panel that carries `hidden`. This page draws no
+    # tooltip, so nothing on it carries the attribute.
     html = a_page(CdnIcons({ICON_ABILITY_ID: ICON_FILENAME}))
     assert not re.search(r"<[^>]*\shidden[\s>=]", html)
     assert not re.search(r'style="[^"]*display', html)
     style = html[html.index("<style>"):html.index("</style>")]
     for rule in re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style):
         selector = rule.group(1).strip().splitlines()[-1].strip()
-        # The base's rule for a tooltip's panel hides only a panel that carries
-        # `hidden`, and the first assertion above says no element does.
         assert selector.startswith(".js ") or selector in (
-            ".tabs", ".tip", ".tipc[hidden]"
+            ".tabs", ".tipc[hidden]"
         ), selector
 
 

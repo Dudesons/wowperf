@@ -929,23 +929,26 @@ def test_a_resolved_icon_reaches_the_page_as_an_address_never_as_embedded_bytes(
 
 def test_the_page_hides_nothing_before_the_script_runs() -> None:
     # Without the script the root class is absent, so every hiding rule must be
-    # scoped under it. Two bare rules are hidden *without* the script: `.tabs`,
-    # which the script un-hides by adding the root class, and `.tip`, which
-    # needs no script at all -- a hover panel that CSS alone reveals on
-    # `:hover`/`:focus-within` and hides the rest of the time.
-    html = a_raid_page()
-    assert not re.search(r"<[^>]*\shidden[\s>=]", html)
-    assert not re.search(r'style="[^"]*display', html)
-    style = html[html.index("<style>"):html.index("</style>")]
-    hiding = list(re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style))
-    assert hiding, "the stylesheet hides nothing at all, so this rule went unexercised"
-    for rule in hiding:
-        selector = rule.group(1).strip().splitlines()[-1].strip()
-        # The base's rule for a tooltip's panel hides only a panel that carries
-        # `hidden`, and the first assertion above says no element does.
-        assert selector.startswith(".js ") or selector in (
-            ".tabs", ".tip", ".tipc[hidden]"
-        ), selector
+    # scoped under it. One bare rule hides something *without* the script:
+    # `.tabs`, which the script un-hides by adding the root class. A tooltip's
+    # panel is the one element that starts `hidden`: the script shows it under
+    # the pointer or the keyboard's focus, and the base's rule for it hides
+    # nothing that does not carry the attribute. `a_raid_page()` draws no
+    # tooltip, so the page that draws one is read beside it.
+    panelled = golden_raid_html()
+    assert 'class="tipc"' in panelled
+    for html in (a_raid_page(), panelled):
+        for tag in re.findall(r"<[^>]*\shidden(?=[\s>=])", html):
+            assert tag.startswith('<div class="tipc" id="'), tag
+        assert not re.search(r'style="[^"]*display', html)
+        style = html[html.index("<style>"):html.index("</style>")]
+        hiding = list(re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style))
+        assert hiding, "the stylesheet hides nothing at all, so this rule went unexercised"
+        for rule in hiding:
+            selector = rule.group(1).strip().splitlines()[-1].strip()
+            assert selector.startswith(".js ") or selector in (
+                ".tabs", ".tipc[hidden]"
+            ), selector
 
 
 PANEL_ID = re.compile(r'<section class="panel"[^>]*\sid="([^"]+)"')
