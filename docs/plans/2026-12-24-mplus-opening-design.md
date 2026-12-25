@@ -1,6 +1,7 @@
 # The Mythic+ pages open on what to work on, with the lab's widgets
 
-**Status:** proposed on 2026-12-24, written for a hand-over. The repository owner asked for the
+**Status:** proposed on 2026-12-24, written for a hand-over, and confirmed as a whole by the
+repository owner on 2026-12-25, after reading it. He asked for the
 analysis and the design only: nothing here is built, no plan is written, and §12 lists what he has
 answered and what he has still to decide. An agent taking this up starts at §10, one slice at a
 time, each with its own plan.
@@ -58,30 +59,46 @@ Taken by the owner on 2026-12-24:
 - The Mythic+ pages get the lab's opening. The widgets are in scope with it.
 - Analysis and design only, for now.
 - **The opening's shape**, chosen the same day on a throwaway preview of three variants drawn from
-  one real key and one real character page. Taken: the shape of §4, in the core's present look.
-  The tiles sit beside the headline, each with its range written under the median; the points are
-  numbered cards, each closing on the figure that follows it and on the strip of §4.2. Not taken:
-  the same content in the lab's look, and a page with no tiles where one table holds every figure.
-  The preview had no tooltips and no Deaths tab, so it settles neither.
+  one real key and one real character page. Taken: the shape of §4. The tiles sit beside the
+  headline, each with its range written under the median; the points are numbered cards, each
+  closing on the figure that follows it and on the strip of §4.2. Not taken: a page with no tiles
+  where one table holds every figure. The preview had no tooltips and no Deaths tab, so it settles
+  neither. **It does not settle the look either.** Two of the variants had that shape, one in the
+  core's look and one in the lab's, and an earlier state of this document read his choice between
+  them as a choice of the core's look. He corrected it on 2026-12-25: he finds the lab's look the
+  more modern of the two, and took it the same day (below).
 
 Taken by the owner on 2026-12-25:
+
+- **The Mythic+ pages take the lab's look, before the opening is added to them.** An opening in one
+  look above tabs in the other would be two pages in one, so the whole page changes, and the common
+  base of slice 5 comes before any template of slices 1 to 4 (§10, §12).
+- **The look's target**, on a throwaway preview: one real run page, its content untouched, under a
+  stylesheet written after the lab's, with the opening of §4.1 above it. He took it as what slice 5
+  aims at. What the preview showed is under slice 5 (§10).
 
 - **A note replaces the narrative** on `analyze` and `character`. One format, the lab's, and one
   implementation of its grammar. `--narrative` goes, `--note` comes.
 - **A run's note is a draft until its reader validates it**, as a night's is (§6).
 
-Taken while writing, for the owner to confirm by reading:
+Taken while writing, and confirmed by the owner with the whole document on 2026-12-25:
 
 - **Python is shared, markup is not, for now.** The note's grammar and the types it reads move to
   the core, where the lab imports them. The tiles and tables are written in the core's own
-  templates, after the lab's. §7 says why, and what would make one kit of templates worth it.
+  templates, after the lab's. §7 says why, and what the look taken above changes to it.
 - **No new judgement.** Every figure and every verdict on the new widgets is one the comparison
   already computes. The page orders nothing by itself: the note's author orders the points, and the
   code checks that each figure exists.
-- **The pages stay in English.** Every finding's title is written in English by the analyser that
-  made it; French pages would mean translating the domain, which is a design of its own.
+- **The pages stay in English, in these slices.** Every finding's title is written in English by the
+  analyser that made it; French pages would mean translating the domain, which is a design of its
+  own. The owner reopened the question on 2026-12-25, with the game's own names, which are English
+  even on the lab's French pages. It is not designed here: §12, and issue #99.
 - **The core's tooltips keep working without the script.** The lab's tooltip engine is the better one
-  to read with, and it needs a rule of this repository amended. That is slice 5, the owner's call.
+  to read with, and it needs a rule of this repository amended. The owner asked to see a common base
+  on a preview, and leans to a third engine that needs no script: §12.
+  *Amended on 2026-12-25 by `2026-12-25-common-page-base-design.md` §6: measured on real pages,
+  that third engine takes half a second a hover and more, and the owner took the lab's engine for
+  both stacks in its place. The core's tooltips therefore need the script, as the lab's do.*
 
 ## 4. What the reader sees
 
@@ -147,13 +164,106 @@ The cards that are not rows of a table stay cards: talents, gear, stats, potions
 - Two rows that share a name each state their ability id beside it.
 - The group's ledger, the runs and the provenance stay as they are.
 
-### 4.4 The Deaths tab
+### 4.4 The Deaths tab: one death card for both stacks
 
-Each death card states its **class**, by how fast the death came, in the words
-`domain/analysis/death_kinds.py` already decides and only the lab prints today. Above the folded
-list of events it shows **what hit**, one row per ability: hits, the largest, the share of a life
-taken in the ten seconds. The aligned timeline marks each death at its moment, in its class's
-colour, linked to its card. This slice is sketched and not designed: §10 says what it waits on.
+On 2026-12-25 the owner asked whether a death should be one card on a run page and on a lab night
+page, each stack taking what the other does better. Two throwaway pages drew it on real deaths: the
+two of a run page, and the hundred counted deaths of one of our Mythic nights. He took that card as
+the target and asked for two changes, both below: the curve as a solid line on both pages, and a
+hit's own figures inside the lab's spell tooltip. The same day he took « What hit » for the run
+pages too, one row per run of heals for both pages, and the other healers for the lab's card.
+What is still open is how a hit's figures reach the lab's tooltip: §12, 11.
+
+The two cards already share their judgement. The lab reads the state of a defensive from the
+core's `availability_at` and the kind of a death from the core's `death_kinds` (`lab/judge.py`),
+and splits a burst by its speed on the core's own thresholds (`lab/death_classes.py`,
+`lab/views.py`). What differs is the rows each one reads and the drawing.
+
+**The card, top to bottom.**
+
+| Part | Comes from | On a run page | On a lab night page |
+| --- | --- | --- | --- |
+| Header: when, the death's class in its colour, « N hits in X s », the player, the killing ability | the lab | gains the class and the speed | as it is |
+| One sentence: the first life the log states and when, what the killing blow took, the life taken in the run-up with shields, the healing and the shields received | the lab | new | as it is |
+| The life curve, pinned while the events scroll | the core, with the lab's marks | gains the marks, the hover and the click | rebuilt between the readings; gains the pin, the hover and the click |
+| What hit, one row per ability: hits, the largest, life taken in the run-up, of which at the end | the lab | new | as it is |
+| Event by event: hits, heals, shields and presses, each with the life after it | the core | gains a hit's share of a life | gains heals, shields, presses and the life after each |
+| Their defensives, and what the others could give | one judgement already; the lab's drawing | chips grouped by state, the detail kept (« at most N s left ») | as it is |
+| The other healers at this death | the core | as it is | new, stored at load: §12, 12 |
+| How the player came back | the core | as it is | new |
+
+**The curve.** A dot is a life the log states, and keeps its `measured` badge. The line between two
+dots is arithmetic, each hit taken off and each heal added, and is `derived`. It is a solid line on
+both pages: the owner's choice of 2026-12-25, in place of the core's dashes. The dots are then what
+tells stated from computed, and the legend says so. From the lab it takes an icon on a hit that
+took a fair part of a life (`MARKED_PERCENT`, `lab/cards.py`) and the shaded zone of the last hits.
+From the core it keeps the window an own defensive's aura covered, drawn as a bar under the curve.
+The curve stays pinned under the tabs from the first row of the events to the last: a first cut of
+the preview lost that, and the owner noticed it at once.
+
+**Hovering and clicking the curve.** A moment of the curve that holds an event shows a panel: how
+long before the death, the life after it, each hit with what it struck for, what was mitigated,
+absorbed and taken from health, the healing and the shields of that moment, the presses. A click
+goes to that moment's rows in the list, opened if it was folded, and marks them. The other way
+stays the core's: a row lights its moment on the curve, and a press lights its window.
+
+**The events.** Columns: before the death, the event, the share of a life, a short detail, the
+life after. A hit's tooltip states the blow: struck for, mitigated, absorbed, to health, overkill,
+area, periodic. On a lab page those lines sit in the spell's own tooltip, under its name and above
+the sentence on what the spell does: the owner asked for both in one panel. A run of heals and
+shields between two hits or presses is one row on both pages, naming its three largest heals; a
+run of one stays that heal's own row. A heal that healed nothing is not listed and is counted in a
+line under the list.
+
+**The other healers, on a lab card.** A table across the card's width, under « What hit » and the
+two blocks of defensives and above the events: one row per other healer. Its columns are the
+healer with their specialisation, alive or dead at the death, the casts of the run-up, those aimed
+at the dying player with how long before the death the last one was, where the others were aimed,
+and the healer's group healing cooldowns. A cooldown read ready or pressed is a chip of its own; one
+within its base cooldown, one whose holder was dead and one not judged are counted in a line, as
+« Le reste » counts them beside it. The owner took both on 2026-12-25, on the preview: the table
+rather than lines in the right-hand column, and those two states rather than every cooldown. On
+that night 547 of the 606 cooldowns read were neither ready nor pressed. A note under the table
+says what the block does not: a cast is counted where it was aimed and not by whom it healed, and
+« ready » says neither that the healer was within reach nor that the cooldown would have saved the
+player. The casts keep the core's `measured` badge and the cooldowns its `derived`. The core's own
+card lists each cooldown today; whether it counts the rest too was not asked.
+
+**What stays one stack's own.** The lab keeps the sentence on what a spell does, a defensive's
+measured reduction, « Le reste », the two views, the filters and the walk from one death to the
+next. The core keeps the death-cost findings under its cards, and its aligned timeline marks each
+death at its moment, in its class's colour, linked to its card.
+
+**What the previews measured.**
+
+- For our nights the lab's database already holds what the card adds: each hit with its raw
+  amount, what was mitigated, absorbed and overkilled, each heal and each shield that landed on the
+  dying player in the run-up, the presses and the auras. The preview fetched nothing.
+- On that night a death holds 107 events in its ten seconds at the median, from 59 to 227: 2,719
+  hits, 7,578 heals of which 952 healed nothing, 786 shields, a dozen presses. The healing stream
+  holds 216 rows more, a buff or a debuff removed, which the card does not list. A list of one row
+  per event is not read. One row per run of heals between two hits or presses took one card from
+  97 rows to 47.
+- On the run page a death holds 40 and 56 events, 19 and 15 of them heals of nothing. One row per
+  run of heals takes what is left from 21 rows to 16 and from 41 to 26.
+- 2,237 of the 2,719 hits state the player's life, and every one of the hundred cards had a curve.
+  25 deaths had an own defensive's aura in the run-up, 16 players were brought back.
+- The run page titles its first death by the ability of the last blow, which took almost nothing.
+  What hit shows that one earlier blow took about half a life, by the preview's own sum. That is
+  the reading the core's card does not give today.
+- On that same card the core's curve stands well above nothing after the killing blow. Not looked
+  into: §14.
+
+**How it is built.** Python builds every row, panel and figure; the previews did their sums in the
+browser, on rounded figures, and prove a drawing, not a number. The hover panels are on the page
+from the start, one per moment, shown by CSS. The click is a link to the row. Opening a folded list
+and marking rows is showing and highlighting, which both page scripts may do; neither writes text.
+The rules on what hit and on a burst's speed are the lab's today, the first in Python
+(`lab/cards.py`), the second an SQL view (`lab/views.py`). The core has neither. This design
+recommends one function of each in the core's domain, which the lab calls as it calls
+`availability_at`; the lab's speed being SQL today, the slice's own design says whether that view
+goes or stays beside it. The lab's method note says that nothing is computed between two readings;
+it is rewritten, and its curve's badge becomes `dérivé` with `mesuré` dots.
 
 ## 5. Figures: what a note may name
 
@@ -238,8 +348,11 @@ its own templates and against its own tokens, shaped after the lab's. What is sh
 rule: the note's grammar, the figure's type, and, in slice 4, the death classes.
 
 Two things would change this, and both are the owner's to decide (§12): one look for both stacks,
-and one tooltip engine. With those, a shared kit costs little. The first he answered on a preview:
-the core keeps its look for now (§3). The second is slice 5.
+and one tooltip engine. With those, a shared kit costs little. The first is answered: the lab's
+look, for both. The first objection above then falls, since the two stylesheets become one in
+slice 5. The second stands: the lab's macros hold French words. Whether the macros are shared, or
+only the stylesheet and the engine, is for slice 5's own design to say. On the second he leans to an
+engine that needs no script, which would remove the third objection too (§12).
 
 ## 8. The lab's widgets, one by one
 
@@ -261,7 +374,10 @@ the core keeps its look for now (§3). The second is slice 5.
 
 The core is ahead in places, and the lab could take them back: tooltips that work without a script,
 one icon rule per ability id where the lab writes an address at each use, the row that lights its
-moment on the life curve, the healers' side of a death. None is in this design.
+moment on the life curve, the healers' side of a death. The last two are in this design since
+2026-12-25, with the rest of the common death card (§4.4): the life curve rebuilt between its
+readings, the heals and the shields among the events, a hit's own figures, how the player came
+back. The first two are not.
 
 ## 9. What this design leaves out
 
@@ -277,7 +393,8 @@ moment on the life curve, the healers' side of a death. None is in this design.
 
 ## 10. Slices
 
-Each is one plan and one pull request, in this order.
+Each is one plan and one pull request, in this order, but for slice 5: since the owner took the
+lab's look for the Mythic+ pages, it comes before part (c) of slice 1 and before slices 2 to 4.
 
 1. **The note and the figures.** (a) The move of §6, the lab's pages byte for byte the same. (b) The
    figures of §5 and their place in the findings file. (c) `--note`, the opening of §4.1, the tiles.
@@ -288,12 +405,32 @@ Each is one plan and one pull request, in this order.
    are not: a row the comparison found level has no finding of its own. `placed_finding_ids`
    (`domain/report/ledger.py:233`) counts the tables' rows, so that no finding is drawn twice or lost.
 3. **The character page**, §4.3, and `character --note`.
-4. **The Deaths tab**, §4.4. To design first, shortly: whether the core's recap gives the per-ability
-   rows the lab builds in SQL (`lab/card_rows.py`), and where the class's words live so that both
-   stacks read one rule. `death_kinds` is in the core and has been exercised live by the lab.
-5. **One tooltip engine**, only with the owner's yes to that question of §12, and a preview first,
-   as for every page of the lab. One look for both stacks was to be this slice too: slices 1 to 4
-   are built in the core's present look (§3), and the question waits for the owner to raise it.
+4. **The common death card**, §4.4, on both stacks. To design first, shortly: whether the core's
+   recap gives the per-ability rows the lab builds from SQL (`lab/card_rows.py`, `lab/cards.py`),
+   where the class's words and a burst's speed live so that both stacks read one rule, and what a
+   lab night page weighs with the card. `death_kinds` is in the core and has been exercised live by
+   the lab, on raid pulls only. Two plans: (a) the rules in the core's domain and the card on a run
+   page; (b) the card on a lab night page, which reads the rows its database already holds and
+   fetches nothing. The other healers' lines are the one thing (b) adds to the database: a table
+   filled at load, and every night loaded again, offline. The aligned timeline's death marks, in
+   each class's colour and linked to its card, go with (a).
+5. **A common base**: the lab's look for both stacks, taken on 2026-12-25, and one tooltip engine,
+   once question 4 of §12 is confirmed. It comes before any template of slices 1 to 4 is written: a
+   tile or a table written in the core's look would be written twice. Parts (a) and (b) of slice 1
+   touch no template and wait on nothing. It is designed first, shortly: how the two stylesheets
+   become one, what each page of the core looks like under it, shown on a preview before it is
+   built, and which rule of §11 the engine taken needs amended, if any.
+
+   The preview the owner took as the target (2026-12-25) changed no markup. It laid one stylesheet
+   over the core's own, giving the core's token names the lab's values, and restyled the cards, the
+   badges, the tabs and the tables. Four things it showed, for that design to settle:
+   - A light theme comes nearly free: the core's drawings read their colours from tokens, so they
+     follow. The class swatches keep fixed colours, and a white one would not show on a light page.
+   - The colours change their meaning. The lab draws us in the hue of our latest night and the
+     references in the hue of the kills; the core draws us in blue and the references in grey.
+   - The badges become the lab's outlined pill: the word stays, the tint that told `measured` from
+     `derived` from `inferred` goes.
+   - A look changes no structure. A tab that is a wall of cards of equal weight stays one.
 
 ## 11. Rules this amends
 
@@ -302,23 +439,106 @@ Each is one plan and one pull request, in this order.
   refuses a digit before it fetches anything.
 - CLAUDE.md, the Commands table and the overview's paragraph on the inference layer.
 - `.claude/skills/analyzing-a-run/SKILL.md` and `.claude/skills/mplus-analysis/SKILL.md`.
-- The core's page rules are **not** amended before slice 5: one inline script, nothing hidden before
-  it runs, no position measured.
+- The core's page rules are **not** amended before slice 5, and only if the engine taken needs it:
+  one inline script, nothing hidden before it runs, no position measured.
 
 ## 12. Waiting on the owner
 
-Nothing below blocks slices 1 to 3: the two questions still open belong to slices 4 and 5.
+Parts (a) and (b) of slice 1, the note's move and the figures, wait on nothing below. Every part
+that writes a template waits on slice 5, and slice 5 on question 4.
 
 1. **`--note` in place of `--narrative`**: answered on 2026-12-25, in place. Two ways to say what a
    run means would be two things to keep true.
 2. **`draft` and `validated` on a run's note**: answered on 2026-12-25, kept, the same file as the
    lab's, so that a later follow-up reads only what its reader agreed to.
-3. **One look for both stacks**: answered for now. On the preview of 2026-12-24 the owner took the
-   core's present look over the lab's palette and type (§3). Nothing waits on it; it is his to raise
-   again.
-4. **One tooltip engine** (slice 5): the lab's, which means the core's page may hide its tooltips
-   before its script runs, and `test_the_page_hides_nothing_before_the_script_runs` changes.
+3. **One look for both stacks**: answered on 2026-12-25, the lab's, and before the opening is
+   built, which puts slice 5 first. Whether the core's other pages, the raid ones included, are
+   restyled in that slice or left: answered on 2026-12-25, all of them, in
+   `2026-12-25-common-page-base-design.md` §3. This design recommended that they follow, so that
+   the repository does not hold three looks.
+4. **One tooltip engine**: answered on 2026-12-25 in `2026-12-25-common-page-base-design.md` §6,
+   the second below, the lab's, drawn with the first's panel. The third was measured on real pages
+   and found too slow on the large ones. What follows is the question as it stood before that.
+   The owner leans to the third below, drawn with the first's panel (the
+   card's colour, a border and a shadow, where the lab's panel is inverted against the page). He
+   said so on 2026-12-25 as a preference, before seeing the two together; the preview shows them
+   together since. He then confirmed this document as a whole, this question as it is written
+   here, without singling the engine out. Slice 5's design takes the lean as its working choice
+   and shows it again on its own preview. A throwaway page of 2026-12-25 sets three engines on
+   the same content:
+   - the core's: a copy of the panel inside each word, shown by CSS alone, cut off by a frame that
+     scrolls;
+   - the lab's: one panel per subject, written once, shown and set at the pointer by the script;
+   - a third: the lab's one panel per subject, shown and set by CSS alone, tied to its word by CSS
+     anchor positioning, which turns it at the window's edge. No script, and so no rule of §11 to
+     amend as far as this design read them. It needs a browser that has anchor positioning: checked
+     in one Chromium and nowhere else. Elsewhere the panel falls back to the foot of the window.
 5. **The words for a death's class in English** (slice 4).
+6. **The pages' language**, raised on 2026-12-25: English or French by the author, and the game's
+   own names in the page's language. Not part of these slices. Issue #99 holds what is known and the
+   leads, none of them checked.
+7. **A tooltip on every spell and every monster**, raised on 2026-12-25 on the look's preview: the
+   owner saw names with none and asked whether that was meant. It is the page as it is. Counted on
+   that run page: of 242 ability names, 117 carry a tooltip and 125 do not, 105 of them in the
+   Players tab's comparison tables and 20 on the Deaths tab, in the cards' titles and in the lines
+   of what a player still had. No monster's name carries one, and the core has no macro for one
+   (`adapters/render/_macros.html.j2` holds `ability` and `tip` alone). A pull's name on a drawing
+   has only the browser's own title. What a tooltip says differs too: the core's states the figures
+   of its row or its finding, never what the spell is; the lab's says what the spell does, from the
+   boss's file, then what the log holds about it. To design with slice 5: what a spell's or a
+   monster's tooltip says on a page that holds no knowledge of an encounter (§9). Not designed here.
+8. **The Players tab's readability**, raised the same day, for later: the owner pointed at a
+   player's timeline. What he finds hard to read there is not yet said, and is to be asked before
+   anything is drawn. Slice 2 reorders that tab's tables and cards and does not touch the drawing.
+
+The common death card (§4.4) was taken as a whole on 2026-12-25, on two previews. Each preview had
+a switch for the questions below, and taking the card did not answer them:
+
+9. **« What hit » on a run page**: answered on 2026-12-25, shown there too. He had first said it
+   could stay the raid's, then saw it on the key with a switch to hide it. It is what told, on the
+   first real card, that the blow the card is titled by took almost nothing. His answer was to
+   whether it appears, not to when: this design recommends leaving it off a card where one ability
+   alone hit, since the table would then repeat the title, and that is for slice 4's own design.
+10. **Heals in the list.** On a raid night one row per heal is not read (§4.4), and the lab preview
+    opens on one row per run of heals between two hits or presses, naming its three largest, with a
+    switch to one row per heal. A heal of nothing is listed on neither page. The owner answered on
+    2026-12-25 that the rule holds on both pages, on this design's word that a run on a key is
+    rarely more than one heal. That word was not measured and was wrong. On the two real cards,
+    heals of nothing left out, the runs hold 3, 2, 3, 1, 1 and 2, 5, 2, 5, 2, 1, 5 heals and
+    shields, and the rule takes the lists from 21 rows to 16 and from 41 to 26. A row for a run no
+    longer says who cast each heal, which a row per heal does. The run page's preview then showed
+    both, with a switch, and the question was put to him again with the measure: answered the same
+    day, one row per run on both pages. It is his second answer that counts. Not asked, and not on
+    either preview: this design recommends that the row's tooltip lists each heal of the run with
+    its caster, so that grouping loses nothing a row per heal says. The two previews differ on a
+    run of one: the lab's drew it as a run, the run page's as the heal itself, which this design
+    keeps.
+11. **A hit's figures in the lab's tooltip**: asked for on 2026-12-25 and shown. How it is built is
+    open. The preview gives each hit a panel of its own that repeats the spell's sentence, 2,719
+    panels on that night. This design recommends one panel per spell, as today, and one small panel
+    per hit shown with it; it has not measured what either weighs.
+12. **The other healers on a lab card.** Checked on 2026-12-25: it can be done, with nothing
+    fetched. `judge_pull` (`lab/judge.py`) already holds what the core's `healer_side` reads, the
+    pull's players, casts, deaths and resurrections, the roles and the throughput cooldowns, and
+    calls `availability_at` at the same place. Run from the raw store on that night's 25 pulls, the
+    rule gave 392 healer lines for the 100 counted deaths, three or four other healers at each, and
+    every state it can show occurred: within its cooldown 506 times, pressed 40, not judged 33,
+    ready 19, dead 8. 11 lines were of a healer read dead, 8 of one with no cast in the run-up, 82
+    held a cast aimed at the dying player; 38 healers had a cooldown listed and none shown, each
+    never pressed in the pull. What it costs: the page reads the database alone, so the lines are
+    stored at load as `death_defensives` is, which adds a table and has every night loaded again,
+    offline. The lines are the core's English sentences (`domain/report/deaths.py`); the lab's are
+    written in French, in its own templates. Asked with those figures and that cost, the owner
+    answered the same day: the group goes on the lab's card too. The preview then drew it on the
+    hundred cards, with a switch for its place and one for the cooldowns shown, and he took the
+    table across the card with the ready and pressed cooldowns alone (§4.4). Two things the
+    preview showed and did not settle: that night's page holds no tooltip panel for any of those
+    healing cooldowns, and why was not looked into; and a specialisation is written in English, as
+    the log gives it, which is the language question (#99).
+
+Question 5, the English words for a death's class, now also names the speed: the previews wrote
+« In under 1 s », « In 1 to 3 s », « In over 3 s », « One-shot », « Scripted mechanic » and « Not
+judged », as placeholders.
 
 ## 13. Testing, and the live run
 
@@ -332,6 +552,11 @@ Nothing below blocks slices 1 to 3: the two questions still open belong to slice
   before they are called done, on keys already in the cache, which costs one point each: how many
   figures a run gives, how many tiles have a median, how many rows of each verdict a table draws,
   and one note written and read back on a real page.
+- The death's class and speed are new on a run page, and `death_kinds` has only met raid pulls
+  live. Slice 4 is run on keys already in the cache and reports how often each class occurs; a
+  class that never does is a defect.
+- The curve's pin is checked on a page, not assumed: from the first row of a card's events to the
+  last, the curve is on screen. So are the hover, the click, and a row lighting its moment.
 - The pages are looked at, at 1280 pixels wide and narrower. The run page already scrolls sideways
   on its Players tab at 1280; slice 2 finds out why before it adds a column.
 
@@ -340,4 +565,14 @@ Nothing below blocks slices 1 to 3: the two questions still open belong to slice
 - Whether every judged row of a comparison table has exactly one finding (slice 2 checks first).
 - Whether `tempo_measures` can give ours without a sample, or must be split (§5).
 - How the core's recap and the lab's card rows differ in what they count as a hit (slice 4).
+- Why the core's rebuilt curve stands well above nothing after the killing blow on one real card:
+  an earlier blow had already taken the rebuilt life to nothing, a heal followed, and the last blow
+  took far less than the heal gave. Seen on the page, not traced in `recap.py` (slice 4).
+- The healers' side of a death was run on one night of one boss (§12, 12): no other boss, no
+  other night, and nothing was drawn from it.
+- What a lab night page weighs with the common card. The events of a hundred deaths, as compact
+  JSON, weighed about 1.1 MB beside a page of 2.2 MB; no page was rendered from Python.
+- Whether a link to a row inside a folded list opens the list by itself in the browsers we read
+  with. The previews opened it by script.
+- The previews of the common card were looked at in one Chromium, the app's own pane.
 - No test was run for this design, and nothing was fetched.
