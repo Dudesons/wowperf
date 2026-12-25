@@ -179,14 +179,15 @@ def fetch_pull(
 
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
-    every request it makes, by query text and variables, has its answer on disk.
-    The core's streams are asked for twice, once by the assembly and once for
-    the lab's rows; the provisioner's recording answers the second from what the
-    first fetched, so the network is asked once. `profile` leaves parts out.
+    every request it makes, by query text and variables, has its answer on disk,
+    save two kinds a pull is whole without: a mechanic's (`_mechanic_answers`), and
+    the debuffs on enemies and the buffs (`_upkeep`). The core's streams are asked
+    for twice, once by the assembly and once for the lab's rows; the provisioner's
+    recording answers the second from what the first fetched, so the network is
+    asked once. `profile` leaves parts out.
     `rules` says which mechanics read the pull's boss at its difficulty, and each asks
     for its own streams; a profile without mechanics asks for none of them.
-    The debuffs on enemies and the buffs are asked for on every profile, and are the
-    one part of a pull the raw store may lack: see `_upkeep`.
+    The debuffs on enemies and the buffs are asked for on every profile.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
@@ -299,8 +300,9 @@ def provision_pull(
     A pull the API refuses, after the client's own waits, waits for the reset and is asked for
     once more, fetching only what had not yet arrived. One that stops partway, refused again or
     failing any other way, has what it fetched committed before the error goes on: it is not
-    done, so the loader names it incomplete. The next run fetches only what it still lacks, or
-    the whole pull where it stopped before any answer said over which window it was fetched.
+    done, and the loader names it incomplete, or loads it without its mechanic or its bands
+    where those are all it lacks. The next run fetches only what it still lacks, or the whole
+    pull where it stopped before any answer said over which window it was fetched.
     A malformed answer is not part of what it fetched, so that the next run asks for it again.
     """
     fight_id = int(fight["id"])
@@ -337,7 +339,7 @@ def provision_pull(
             fetch_pull(source, report_code, fight_id, profile, rules=rules)
     finally:
         # Committed even when the pull failed: what arrived was paid for. The
-        # loader names such a pull incomplete, and the next run completes it.
+        # loader says what such a pull lacks, and the next run completes it.
         count = source.commit()
     say(f"Fight {fight_id}: {count} responses fetched.")
     return count
