@@ -31,7 +31,7 @@ Each is a place where the design and the code disagree, or where the design leav
 3. **The word « base ».** The lab already calls its own part that is no mechanic « the base » (`mechanics/base.py`, CLAUDE.md). The folder is `base/`, as the design says; in comments and in CLAUDE.md the new thing is « the common base ». The owner's to rename if two bases are one too many.
 4. **The eggs' three hues** are declared in the lab's `theme.css` and not in the mechanic's own sheet, and a test pins them there (`tests/lab/mechanics/eggs/test_night_section.py:182`). They stay: moving them is not this slice's work. So `:root` is the one selector both sheets hold.
 5. **What §5.2 does not list** stays in the lab's `theme.css`: `.lede`, `.top`, `.scroll`, `.ic`, `.stack`. The second plan moves one when a page of the core needs it.
-6. **The panel « in the page's own colour » (§3)** was taken for the Mythic+ pages. With one `.tipc` rule for every page it changes on the lab's pages too. The owner saw it on the lab's page of the preview and was not asked it by itself. It is Task 2, a commit of its own: if he keeps the lab's inverted panel, that task is dropped and the third plan restates the rule in the core's sheet.
+6. **The panel « in the page's own colour » (§3)** was taken for the Mythic+ pages. With one `.tipc` rule for every page it changes on the lab's pages too. The owner saw it on the lab's page of the preview and had not been asked it by itself. Asked on 2026-12-25, he took it for every page, the lab's included. It stays Task 2, a commit of its own.
 7. **Two things §11 leaves to the owner are built as the preview drew them**, in Task 3, each in one line: the darker green and amber of the light theme (`#08801c`, `#9a6700`), and the lab's `exploratoire` badge left grey.
 8. **« The lab's pages are the same outside their `<style>` and `<script>` » (§9).** After Task 1 that holds to the byte. After Task 3 each badge also carries its level's class, as §5.4 says.
 
@@ -601,7 +601,7 @@ Draw a tooltip's panel in the page's own colour, with a border and a shadow
 
 The owner took this panel for the Mythic+ pages, in place of the lab's,
 which inverts the page's colours. One rule now draws the panel of every
-page, so the lab's pages take it too.
+page, and asked about the lab's pages he took it for them too.
 ```
 
 ---
@@ -867,6 +867,6 @@ Move the pointer over the same ten names and bars of the section « Ce qui tue �
 
 In the pull request's description: the weight of each page before and after, its hosts and its panels, the result of Step 3, which browsers and widths were looked at, and what was not checked. Then ask the owner, each as its own question:
 
-1. whether the lab's panel in the page's colour stays (Conflict 6);
-2. whether the darker green and amber of the light theme are the ones (Conflict 7);
+1. whether the darker green and amber of the light theme are the ones (Conflict 7);
+2. whether the lab's `exploratoire` badge stays grey (Conflict 7);
 3. whether the real pages under `out/lab/` are written again, which is his yes to give.

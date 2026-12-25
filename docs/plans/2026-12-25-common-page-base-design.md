@@ -148,6 +148,9 @@ Taken by the owner on this design, on 2026-12-25:
 - **Ours in the lab's pink and the references in the lab's blue**, on every page (§5.3).
 - **A badge is the lab's pill in the colour of its level**, on every page, the lab's included
   (§5.3).
+- **The panel in the page's own colour on the lab's pages too.** He had taken it for the Mythic+
+  pages; one rule draws every page's panel (§5.2), so the plan of the first slice asked it by
+  itself, and he took it for all.
 
 Proposed here, each his to confirm (§11):
 
@@ -435,6 +438,8 @@ one host.
    side by side, he took the coloured one. Still his to say: the lab's `exploratoire` badge left
    grey, and the darker green and amber of the light theme.
 7. **The core night page's budget**, only if the plan's measure passes it.
+8. **The lab's panel**, raised by the plan of the first slice: answered on 2026-12-25, in the
+   page's own colour as on every page (§3).
 
 ## 12. Testing, and the look at real pages
 
