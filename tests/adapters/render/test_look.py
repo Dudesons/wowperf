@@ -137,6 +137,14 @@ def test_a_legend_is_laid_out_as_its_element_is_not_as_the_base_s_row_of_swatche
     assert own_rules()[".legend"].endswith("display: revert;")
 
 
+def test_a_name_keeps_its_width_beside_a_long_state() -> None:
+    """The base lets every element shrink past what it holds. In a row that sets a name
+    beside its state, the name would then run under a state long enough to wrap."""
+    assert "*{box-sizing:border-box;min-width:0}" in the_base()
+    assert "display: flex;" in own_rules()[".avail li"]
+    assert own_rules()[".avail li > *"] == "min-width: auto;"
+
+
 def test_a_host_says_it_has_a_tooltip_by_its_cursor() -> None:
     """The base draws a tooltip's panel and gives its host nothing: without the cursor,
     nothing on the page says which spell has more to say."""
