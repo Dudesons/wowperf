@@ -61,6 +61,7 @@ The flags worth knowing:
 | `--player NAME` | Analyse this player rather than the report owner; repeatable |
 | `--all-players` | Give every player in the group their own page |
 | `--no-compare` | Skip reference runs and judge the run on its own |
+| `--note FILE` | Open the page on a note: a headline, a summary and what to work on, each figure written by the tool |
 | `--out DIR` | Where the two files go (default `out`) |
 
 `uv run wowperf fetch <url>` prints the raw run as JSON without analysing it, which is
@@ -128,8 +129,9 @@ carries no verdict. Nothing is summed across runs.
 
 The zone comes from `?zone=` in the URL or from `--zone`; with neither the command stops and says
 where to find the id, since it never guesses the season. The runs are all of one specialisation,
-the one with the most ranked runs unless `--spec NAME` names another. `--narrative FILE`, `--out DIR`
-and `--cache-dir DIR` work as on `analyze`. `--player`, `--all-players`, `--no-compare`, `--fight`
+the one with the most ranked runs unless `--spec NAME` names another. `--out DIR` and
+`--cache-dir DIR` work as on `analyze`, and `--narrative FILE` writes a few sentences of plain
+prose, which state no number, at the head of the page. `--player`, `--all-players`, `--no-compare`, `--fight`
 and `--throughput-ceiling` are not offered: the subject is the character, the comparison is what
 the patterns read, and the runs are chosen by rule.
 
@@ -147,9 +149,10 @@ The tool gives you a report. The skills give you someone to read it with.
 folder and paste a log URL — *"have a look at this run"* is enough.
 
 - **`analyzing-a-run`** takes it from there: fetches the fight, reads the findings, writes the
-  interpretation in plain language, and hands you a finished report. On a key it feeds that
-  interpretation back through `--narrative`, so the reasoning lands inside the page; a raid page
-  carries no narrative, and the reading comes back in the conversation instead.
+  interpretation in plain language, and hands you a finished report. On a key it drafts a note
+  and feeds it back through `--note`, so the page opens on what to work on, each figure written
+  by the tool; a raid page opens on no note, and the reading comes back in the conversation
+  instead.
 - **`mplus-analysis`** governs what may be said about those findings — which comparisons are
   sound, which must be withheld, what each confidence badge does and does not licence. It is the
   half that stops coaching from turning into confident invention. It covers the Mythic+ families;

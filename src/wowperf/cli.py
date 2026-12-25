@@ -125,6 +125,8 @@ from wowperf.domain.report.figures import Figure, run_figures
 from wowperf.domain.report.model import ReferenceRecord
 from wowperf.domain.report.narrative import lines_with_digits
 from wowperf.domain.report.night_build import build_night_report
+from wowperf.domain.report.note import Note
+from wowperf.domain.report.opening import check_note, parse_run_note
 from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
@@ -152,8 +154,9 @@ REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
 """How long a leaderboard row or a reference run's responses are kept.
 
-Long enough for the narrative re-run the analyzing-a-run skill relies on to be
-served from cache; short enough that no standing store of other players' logs
+Long enough for the second run the analyzing-a-run skill relies on, the one that
+adds a run's note or a character's narrative, to be served from cache; short
+enough that no standing store of other players' logs
 accumulates (RPGLogs terms §5d). Our own run's responses never expire. A
 character's list of ranked runs is kept the same day: it changes with every key
 they play, and the permanent tier would freeze it.
@@ -1607,6 +1610,22 @@ def _read_narrative(narrative: Path | None) -> str | None:
     return narrative_text
 
 
+def _read_note(path: Path | None) -> Note | None:
+    """The run's note, refused before anything is fetched if it says what a note may not.
+
+    Read before anything is fetched: a typo in the path must cost nothing, and
+    must never quietly produce a report that opens on no note.
+    """
+    if path is None:
+        return None
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        # UnicodeDecodeError's own message never names the file it came from.
+        raise ValueError(f"{path}: {error}") from error
+    return parse_run_note(str(path), text)
+
+
 def analyse_run(
     repository: WclRunRepository,
     cache_dir: Path,
@@ -1853,10 +1872,9 @@ def write_findings(analysis: RunAnalysis, out: Path) -> Path:
     return written
 
 
-def write_page(
-    analysis: RunAnalysis, out: Path, narrative_text: str | None, fetched_at: str
-) -> Path:
-    """Write the run's report page under `out` and return its path."""
+def write_page(analysis: RunAnalysis, out: Path, note: Note | None, fetched_at: str) -> Path:
+    """Write the run's report page under `out` and return its path. `note` is the run's,
+    already checked against its figures, or None for a page that opens on its tiles."""
     loaded = analysis.loaded
     run = loaded.run
     report_file = out / f"{run.report_code}-{run.fight_id}.html"
@@ -1868,7 +1886,7 @@ def write_page(
                 analysis.speed_sample,
                 analysis.compared_slugs,
                 analysis.subject,
-                narrative_text,
+                note,
                 fetched_at,
                 analysis.defensives,
                 analysis.consumables,
@@ -1915,8 +1933,10 @@ def analyze(
     no_compare: bool = typer.Option(
         False, "--no-compare", help="Skip both reference runs and analyse in isolation"
     ),
-    narrative: Path | None = typer.Option(
-        None, help="Plain text notes to render as the report's interpretation section"
+    note: Path | None = typer.Option(
+        None,
+        help="A note to open the report on: a TOML file holding a headline, a summary "
+        "and points to work on, each figure named in braces by its key in the findings file",
     ),
     cache_dir: Path = typer.Option(DEFAULT_CACHE_DIR, help="Where to cache API responses"),
     out: Path = typer.Option(Path("out"), help="Where to write the findings JSON and HTML report"),
@@ -1928,7 +1948,7 @@ def analyze(
         sys.stdout.reconfigure(encoding="utf-8")
 
     try:
-        narrative_text = _read_narrative(narrative)
+        written_note = _read_note(note)
         code, fight_from_url = parse_report_url(report)
         repository = build_repository(cache_dir)
         repository.rate_limit()  # opens the ledger that _quota_sentence sums
@@ -1942,6 +1962,10 @@ def analyze(
             no_compare=no_compare,
             throughput_ceiling=throughput_ceiling,
         )
+        if written_note is not None:
+            # Before any file is written: a note that names a figure this run does
+            # not have must leave no page behind that opens on half a sentence.
+            check_note(str(note), written_note, analysis_figures(analysis))
         after = repository.rate_limit()
     except (ValueError, WclError, httpx.HTTPError, OSError) as error:
         typer.secho(str(error), err=True, fg="red")
@@ -1955,7 +1979,7 @@ def analyze(
         written = write_findings(analysis, out)
         typer.echo(f"{len(analysis.findings)} findings written to {written}")
         report_file = write_page(
-            analysis, out, narrative_text, datetime.now().strftime("%Y-%m-%d %H:%M")
+            analysis, out, written_note, datetime.now().strftime("%Y-%m-%d %H:%M")
         )
     except OSError as error:
         typer.secho(str(error), err=True, fg="red")

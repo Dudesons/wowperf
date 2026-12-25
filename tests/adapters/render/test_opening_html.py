@@ -8,11 +8,14 @@ import pytest
 
 from tests.adapters.render.test_html import a_report
 from tests.adapters.render.tooltips import panel_of
+from tests.domain.report.test_build_observations import SUBJECT, a_finding, a_loaded
 from tests.domain.report.test_opening import FIGURES, NOTE
 from wowperf.adapters.render import html
 from wowperf.adapters.render.html import _environment, render
+from wowperf.domain.report.build import build_report
 from wowperf.domain.report.model import Opening
 from wowperf.domain.report.opening import build_opening, parse_run_note
+from wowperf.domain.season import Consumables, Defensives
 
 GOLDEN = Path(__file__).parent / "golden"
 TEMPLATES = Path(html.__file__).parent
@@ -180,6 +183,27 @@ def test_a_note_cannot_smuggle_markup_into_the_page() -> None:
         assert tag not in html
     for written in ("&lt;b&gt;lost", "&lt;i&gt;took", "&lt;u&gt;deaths", "&lt;s&gt;cost"):
         assert written in html
+
+
+def test_every_link_of_the_opening_lands_on_a_finding_the_page_draws() -> None:
+    # Built from findings, as the command builds it: a figure's finding is one the
+    # page places somewhere, and the link names that place.
+    findings = (
+        a_finding("compare.duration", title="We finished behind the fast runs"),
+        a_finding("compare.spells.2001.emberkin-0", title="Shield Slam is cast less"),
+        a_finding("deaths.total", seconds=22.0, title="Deaths cost time"),
+    )
+    report = build_report(
+        a_loaded(), findings, None, None, SUBJECT, parse_run_note("run.toml", NOTE),
+        "2026-09-05 14:02", Defensives(entries=()), Consumables(), figures=FIGURES,
+    )
+
+    html = render(report)
+    links = re.findall(r'<a href="#(finding-[^"]+)">its finding</a>', html)
+
+    assert links == ["finding-compare.spells.2001.emberkin-0", "finding-deaths.total"]
+    for target in links:
+        assert html.count(f'id="{target}"') == 1, target
 
 
 def test_an_opening_with_points_and_no_tile_is_still_written() -> None:

@@ -62,7 +62,6 @@ def a_report(**changes: object) -> Report:
             affixes=("Tyrannical",),
             result="Timed by 2:14",
         ),
-        narrative=None,
         ledger_decomposition=(),
         timeline=Timeline(section=a_section(SectionState.WITHHELD, "no reference")),
         route=a_section(SectionState.WITHHELD, "no reference"),
@@ -118,7 +117,6 @@ def test_a_report_holds_every_section() -> None:
             affixes=("Tyrannical",),
             result="Timed by 2:14",
         ),
-        narrative=None,
         ledger_decomposition=(),
         summary_pointers=(),
         timeline=Timeline(section=a_section(SectionState.WITHHELD, "no reference")),
@@ -133,7 +131,6 @@ def test_a_report_holds_every_section() -> None:
             fetched_at="2026-09-05 14:02",
         ),
     )
-    assert report.narrative is None
     assert report.opening == Opening()
     assert report.timeline.section.state is SectionState.WITHHELD
     assert report.route.state is SectionState.WITHHELD

@@ -1,4 +1,4 @@
-# ABOUTME: Behaviour tests for the report's frame: header, narrative, provenance, withholding.
+# ABOUTME: Behaviour tests for the report's frame: header, opening, provenance, withholding.
 # ABOUTME: The withheld reason must come from the finding, never from a string in the template.
 
 import re
@@ -13,6 +13,7 @@ from wowperf.domain.report.build import build_report, ceiling_withheld_line
 from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.frame import NO_COMPARISON_RAN, badge_for, format_seconds, run_seconds
 from wowperf.domain.report.model import Opening, ReferenceRecord, SectionState
+from wowperf.domain.report.opening import parse_run_note
 from wowperf.domain.season import Consumables, CooldownAbility, Defensives, ThroughputCooldowns
 
 FETCHED = "2026-09-05 14:02"
@@ -152,6 +153,13 @@ KEY_TIME = Figure(
     key="key.time", label="Key time", ours="30:00", confidence=Confidence.MEASURED
 )
 
+A_NOTE = """\
+status = "validated"
+headline = "Both losses were travel"
+summary = "The key took {key.time}."
+"""
+
+
 def test_no_figure_and_no_note_leave_the_opening_empty() -> None:
     report = build_report(a_loaded(), (), None, None, a_player(), None, FETCHED,
         NO_DEFENSIVES, NO_CONSUMABLES)
@@ -167,19 +175,13 @@ def test_the_run_s_figures_reach_the_opening_without_a_note() -> None:
     assert report.opening.headline == ""
 
 
-def test_no_narrative_leaves_the_section_absent_rather_than_withheld() -> None:
-    report = build_report(a_loaded(), (), None, None, a_player(), None, FETCHED,
-        NO_DEFENSIVES, NO_CONSUMABLES)
-    assert report.narrative is None
-
-
-def test_a_narrative_is_carried_through_verbatim() -> None:
+def test_a_note_reaches_the_opening_its_figures_written_out() -> None:
     report = build_report(
-        a_loaded(), (), None, None, a_player(), "Both losses were travel.", FETCHED,
-        NO_DEFENSIVES,
-        NO_CONSUMABLES,
+        a_loaded(), (), None, None, a_player(), parse_run_note("run.toml", A_NOTE), FETCHED,
+        NO_DEFENSIVES, NO_CONSUMABLES, figures=(KEY_TIME,),
     )
-    assert report.narrative == "Both losses were travel."
+    assert report.opening.headline == "Both losses were travel"
+    assert [part.text for part in report.opening.summary] == ["The key took ", "30:00", "."]
 
 
 def test_a_withheld_section_takes_its_reason_from_the_finding() -> None:

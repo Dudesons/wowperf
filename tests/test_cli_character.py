@@ -400,7 +400,7 @@ def test_a_disk_failure_stops_the_command_rather_than_failing_one_run(
 
 def test_a_run_page_analyze_already_wrote_is_left_alone(tmp_path: Path) -> None:
     """Design 3.4: the character's runs go in its own directory, so a page another
-    `analyze --narrative` wrote under the same `--out` keeps its narrative."""
+    `analyze --note` wrote under the same `--out` keeps its note."""
     existing = tmp_path / "out" / "abc123-36.html"
     existing.parent.mkdir(parents=True)
     existing.write_text("written by analyze", encoding="utf-8")

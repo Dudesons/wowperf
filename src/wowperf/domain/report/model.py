@@ -824,7 +824,6 @@ class Opening(Frozen):
 
 class Report(Frozen):
     header: Header
-    narrative: str | None
     # What the Summary tab opens on. Empty where the caller gave no figures.
     opening: Opening = Opening()
     ledger_decomposition: tuple[LedgerRow, ...]
