@@ -2,9 +2,9 @@
 
 **Status:** proposed on 2026-12-25, for the repository owner to read. Design only: nothing here is
 built and no plan is written. It is slice 5 of `2026-12-24-mplus-opening-design.md`, which every
-template of that design's other slices waits on. It reopens one of the owner's leanings, the
-tooltip engine, with a measure he did not have when he stated it, and §11 lists what is his to
-decide.
+template of that design's other slices waits on. It reopened the owner's choice of a tooltip
+engine with a measure he did not have when he made it; he took the engine proposed here on
+2026-12-25, after trying both on the preview. §11 lists what is still his to decide.
 
 **Extends:** `docs/plans/2026-12-24-mplus-opening-design.md` §7, §10 (slice 5) and §12 (questions 3,
 4 and 7), `docs/plans/2026-12-23-lab-readability-design.md` §3 and §6, and
@@ -13,7 +13,7 @@ decide.
 ## 1. The question
 
 The owner took the lab's look for the Mythic+ pages on 2026-12-25, and a preview of one run page
-under that look as the target. He leans to a tooltip engine that needs no script. That design left
+under that look as the target. He had chosen a tooltip engine that needs no script. That design left
 three things to this one: how the two stylesheets become one, what each page of the core looks
 like under it, shown before it is built, and which rule of the repository the engine taken needs
 amended.
@@ -64,7 +64,7 @@ a progression page of 23 September, a character page of 14 October. Nothing was 
 - The core's drawings also carry the browser's own tooltip, an SVG `<title>`: 2,250 on the run
   page, 200 on the raid page. The lab's drawings carry none: its hover is the engine's.
 
-**What a hover costs, per engine.** The engine the owner leans to shows a panel by one CSS rule
+**What a hover costs, per engine.** The engine the owner had chosen shows a panel by one CSS rule
 per panel, `body:has([data-tip="id"]:hover) #id`. The preview that drew it for him held a dozen
 panels. On real pages, with a class standing for `:hover`, one hover entering and leaving a word
 cost, in the app's own Chromium:
@@ -133,15 +133,21 @@ Taken by the owner, in the Mythic+ opening design:
 - A tooltip's panel in the page's own colour, with a border and a shadow, and not inverted against
   the page as the lab's is.
 
+Taken by the owner on this design, on 2026-12-25:
+
+- **The lab's tooltip engine, for both stacks**: one panel per subject, shown by the script (§6),
+  in place of the engine with no script he had chosen. He was shown both on the preview, on the
+  same real pages, with what each hover took (§2), and what is given up (§6.5): a tooltip of the
+  core no longer opens without the script. Where the panel is set was not part of that answer.
+
 Proposed here, each his to confirm (§11):
 
 - **Every page of the core takes the look in this slice.** They share one stylesheet (§2):
   leaving the raid pages as they are would mean keeping a second one for them.
 - **One stylesheet of tokens and common parts**, which both stacks include, and each stack's own
   sheets after it (§5).
-- **One tooltip engine, and not the one he leans to.** One panel per subject, shown by the script
-  (§6). Where the panel is set, at the pointer or beside the word, is shown on the preview and
-  asked.
+- **Where a tooltip's panel is set**, at the pointer or beside the word (§6.3): shown on the
+  preview and asked.
 - **The macros are not shared** (§7).
 
 ## 4. Where the base lives
@@ -242,21 +248,21 @@ The target preview showed four things and left them to this design.
 | --- | --- | --- | --- | --- |
 | The core's | a copy in each word | CSS | CSS, above the word's left edge | share a panel; turn at the window's edge |
 | The lab's | one per subject | the script | the script, at the pointer | work without the script |
-| The owner's lean | one per subject | CSS, one rule per panel | CSS anchor positioning | stay fast on a large page (§2) |
+| The owner's first choice | one per subject | CSS, one rule per panel | CSS anchor positioning | stay fast on a large page (§2) |
 | The browser's own | one per subject | `interestfor` | CSS anchor positioning | work outside Chromium, or on anything but a link or a button |
 
-### 6.2 Why not the one he leans to
+### 6.2 Why not the one he had chosen
 
 On a run page it costs 15 ms a hover, which nobody feels. On a lab night page it costs half a
 second, and on a raid page of the core more. The pages that need shared panels most are the ones
 it is slowest on. The measure came after his word: he chose on a page of a dozen panels. The
-Mythic+ opening design records that word as a lean; he holds it as settled, and said so on
-2026-12-25 when this design reopened it. Either way it is his to change, on figures he did not
-have.
+Mythic+ opening design records that word as a lean; he held it as settled, and said so on
+2026-12-25 when this design reopened it. He asked to see both cases, tried them on the preview,
+and took the engine of §6.3.
 
 The browser's own way would cost nothing and is not a base: one engine of three has it.
 
-### 6.3 The engine proposed
+### 6.3 The engine taken
 
 The lab's, for both stacks: a panel per subject, `<div class="tipc" id="…" role="tooltip" hidden>`,
 in one block at the foot of the page; a host names its panel by `data-tip`; the script shows the
@@ -301,7 +307,8 @@ for both stacks.
 
 **A tooltip no longer opens without the script.** The Mythic+ opening design took the opposite as
 a decision, « the core's tooltips keep working without the script », and the owner confirmed it
-with that document. This design asks him to reverse it, on the measure of §2.
+with that document. This design asked him to reverse it, on the measure of §2, and he did on
+2026-12-25, with the cost below in front of him.
 
 What that costs in practice: the script is inline in the page, so it runs wherever the page opens.
 Without it the core's page already loses its tabs, and shows every panel one under the other; it
@@ -384,18 +391,18 @@ Slices 1 to 4 of the Mythic+ opening design write their templates after the seco
   and the `hidden` attribute is allowed on a tooltip's panel and nowhere else.
 - `tests/lab/page_rules.py`: its note that the core's tooltips need no script goes.
 - The Mythic+ opening design, §3 and §12, 4: the decision that the core's tooltips work without
-  the script, and the lean to the engine without one. Once the owner has agreed, both carry a note
-  pointing here; until then they stand as written.
+  the script, and the lean to the engine without one. Both carry a note pointing here since the
+  owner's answer of 2026-12-25.
 
 Nothing else moves: one inline script, no fetch, no text written, no position measured, icons from
 one host.
 
 ## 11. Waiting on the owner
 
-1. **The engine.** One panel per subject, shown by the script: this design asks for it in place of
-   his lean, on the measure of §2, and with it the reversal of §6.5. He has not been asked.
+1. **The engine**: answered on 2026-12-25, the lab's, one panel per subject shown by the script,
+   and with it the reversal of §6.5.
 2. **Where a panel is set**: at the pointer, recommended, or beside the word. The preview has
-   both.
+   both. His answer on the engine did not say.
 3. **Every page of the core in this slice**: recommended, and close to forced by the one
    stylesheet.
 4. **A light theme for the core's pages**, following the system: recommended. The other answer is
