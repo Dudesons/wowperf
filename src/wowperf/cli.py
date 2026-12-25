@@ -2910,12 +2910,12 @@ def lab_provision(
 ) -> None:
     """Fetch one of our reports into the lab's raw store, then load it into the database.
 
-    A pull already on disk costs nothing to fetch again, unless it was fetched
-    before it ended, or nothing on disk says when it ended: it is then fetched
-    whole. A pull that lacks an answer the lab asks for, as one fetched before
-    the lab read its buffs and its debuffs on enemies lacks those, is fetched
-    that answer alone. The report's fight list, ability names and actors are
-    read afresh, so a pull logged since the last run is found.
+    A pull already on disk is asked only for what it lacks, as one fetched before
+    the lab read its buffs and its debuffs on enemies lacks those, and costs
+    nothing when it lacks nothing. One fetched before it ended, or with nothing on
+    disk saying when it ended, is fetched whole again. The report's fight list,
+    ability names and actors are read afresh, so a pull logged since the last run
+    is found.
     """
     # See the matching comment on `fetch`: Windows gives the process a
     # locale-dependent stdout encoding that cannot hold non-ASCII names.
