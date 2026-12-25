@@ -1,7 +1,7 @@
 # The raid lab during the raid: the page follows the night
 
-**Status:** proposed on 2026-12-25. The repository owner chose this work that day, after the boss's
-life. Nothing here is built. §2 lists what is still theirs to confirm by reading.
+**Status:** approved by the repository owner on 2026-12-25, with the points §2 left to them. The plan is
+`docs/plans/2026-12-25-lab-follow-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`. It replaces that design's §7.5, and the
 `--follow` of its §7.1; the plan puts a note at both places. Everything else there holds.
