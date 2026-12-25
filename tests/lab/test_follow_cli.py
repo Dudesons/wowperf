@@ -14,9 +14,10 @@ from tests.lab.fixture import CODE, LabApi
 from tests.lab.growing_night import GrowingNight
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_follow import FIRST, SECOND, ULATEK
-from tests.lab.test_lab_cli import fights_in, wire
+from tests.lab.test_lab_cli import REPLACED, fights_in, outdate_the_eggs, wire
 from tests.test_cli import plain
-from wowperf.cli import app
+from wowperf.adapters.wcl.queries import LIVE_FIGHTS_QUERY
+from wowperf.cli import _spent_so_far, app
 from wowperf.lab.follow import LOOK
 
 runner = CliRunner()
@@ -60,7 +61,38 @@ def test_a_night_is_followed_until_ctrl_c_and_its_page_is_the_one_lab_night_writ
     assert page.read_text(encoding="utf-8") == followed
 
 
-def test_each_line_says_when_and_the_command_closes_on_what_it_spent(
+def test_a_followed_night_is_said_pull_by_pull_and_loads_again_offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api = wire(monkeypatch, GrowingNight({}, FIRST, SECOND))
+    stop_after(monkeypatch, looks=4)
+
+    result = runner.invoke(app, follow(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert plain(result.stdout).count(f"1 pull of {CODE} loaded into") == 2
+    asked = len(api.calls)
+    again = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+    assert again.exit_code == 0, again.stderr
+    assert f"2 pulls of {CODE} loaded into" in plain(again.stdout)
+    assert len(api.calls) == asked
+
+
+def test_a_followed_pull_says_which_mechanic_s_tables_it_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wire(monkeypatch, GrowingNight(FIRST))
+    stop_after(monkeypatch, looks=1)
+    outdate_the_eggs(tmp_path / "lab.duckdb")
+
+    result = runner.invoke(app, follow(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert plain(result.stderr).count(REPLACED) == 1
+    assert "wowperf lab load --all" in plain(result.stderr)
+
+
+def test_the_opening_and_reading_lines_say_when_and_the_spend_closes_the_command(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     api = wire(monkeypatch, GrowingNight(FIRST))
@@ -110,7 +142,8 @@ def test_a_private_report_is_refused_with_no_traceback(
     result = runner.invoke(app, follow(tmp_path))
 
     assert result.exit_code == 1
-    assert "was not found, or is not accessible" in plain(result.stderr)
+    said = plain(result.stderr)
+    assert re.search(r"^\d\d:\d\d:\d\d .*was not found, or is not accessible", said, re.MULTILINE)
     assert "Traceback" not in result.output
     assert not (tmp_path / "lab.duckdb").exists()
 
@@ -140,3 +173,47 @@ def test_what_can_be_refused_beforehand_costs_no_request(
     assert result.exit_code == code, result.output
     assert named in plain(result.stderr)
     assert api.calls == []
+
+
+SHARED = "what another command spent meanwhile is counted in it"
+
+
+@pytest.mark.parametrize(
+    ("readings", "expected"),
+    [
+        pytest.param(
+            [100.0, 102.0],
+            f"Points spent: 2.00, the last query not counted; {SHARED}; "
+            "3498.00 of 3600 remain this hour.",
+            id="no-reset",
+        ),
+        pytest.param(
+            [3000.0, 3010.0, 5.0, 15.0],
+            "Points spent: 20.00, the last query not counted, nor the last one before the "
+            f"hourly reset; {SHARED}; 3585.00 of 3600 remain this hour.",
+            id="one-reset",
+        ),
+        pytest.param(
+            [3000.0, 3010.0, 5.0, 3400.0, 2.0, 12.0],
+            "Points spent: 3415.00, the last query not counted, nor the last one before each "
+            f"of the 2 hourly resets; {SHARED}; 3588.00 of 3600 remain this hour.",
+            id="two-resets",
+        ),
+    ],
+)
+def test_the_spend_is_read_off_the_counter_each_query_carried(
+    readings: list[float], expected: str
+) -> None:
+    api = LabApi()
+    client = api.client()
+    for spent in readings:
+        api.spent = spent
+        client.execute(LIVE_FIGHTS_QUERY, {"code": CODE})
+
+    assert _spent_so_far(client) == expected
+
+
+def test_a_spend_with_no_quota_reading_says_nothing_of_what_remains() -> None:
+    expected = f"Points spent: 0.00, the last query not counted; {SHARED}."
+
+    assert _spent_so_far(LabApi().client()) == expected

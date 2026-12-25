@@ -351,6 +351,12 @@ def build_reference_repositories(
     return WclRankingRepository(client, transient), WclRunRepository(client, transient)
 
 
+def _resets_crossed(resets: int) -> str:
+    """The hourly resets a sum of costs ran across, as the sentence that leaves a query out
+    before each of them names them."""
+    return "the hourly reset" if resets == 1 else f"each of the {resets} hourly resets"
+
+
 def _quota_sentence(after: RateLimit, costs: CostLedger) -> str:
     """State the cost of a command's own queries, as its ledger priced them.
 
@@ -373,10 +379,9 @@ def _quota_sentence(after: RateLimit, costs: CostLedger) -> str:
     spent = sum(cost.points for cost in costs.costs())
     resets = costs.resets()
     if resets:
-        crossed = "the hourly reset" if resets == 1 else f"each of the {resets} hourly resets"
         return (
             f"Rate limit: {spent:.2f} points spent, counting neither the closing quota read "
-            f"nor the last query before {crossed} this command ran across; "
+            f"nor the last query before {_resets_crossed(resets)} this command ran across; "
             f"{remaining:.2f} of {after.limit_per_hour} remain this hour."
         )
 
@@ -2945,13 +2950,18 @@ def _echo_replaced(summary: LoadSummary, advice: str = RELOAD_ADVICE) -> None:
 
 def _spent_so_far(client: WclClient) -> str:
     """What a command that may end at any moment has spent, by the readings its own queries
-    carried. It asks for none to close on: at a spent budget that would wait for the reset."""
+    carried. It asks for none to close on: at a spent budget that would wait for the reset.
+
+    The readings are of the hourly counter, which every command on the same credentials moves,
+    so what another spent between two of them is in the sum, and the line says so."""
     costs = client.costs
     resets = costs.resets()
-    each = "the hourly reset" if resets == 1 else f"each of the {resets} hourly resets"
-    crossed = f", nor the last one before {each}" if resets else ""
+    crossed = f", nor the last one before {_resets_crossed(resets)}" if resets else ""
     spent = sum(cost.points for cost in costs.costs())
-    line = f"Points spent: {spent:.2f}, the last query not counted{crossed}"
+    line = (
+        f"Points spent: {spent:.2f}, the last query not counted{crossed}; "
+        "what another command spent meanwhile is counted in it"
+    )
     quota = client.last_quota
     if quota is None:
         return f"{line}."
@@ -2986,8 +2996,11 @@ def lab_follow(
 
     _check_reserve(reserve)
 
+    def timed(line: str) -> str:
+        return f"{datetime.now():%H:%M:%S} {line}"
+
     def say(line: str) -> None:
-        typer.echo(f"{datetime.now():%H:%M:%S} {line}")
+        typer.echo(timed(line))
 
     database = data_dir / LAB_DATABASE
 
@@ -3007,7 +3020,7 @@ def lab_follow(
             reserve=reserve, sleep=time.sleep, say=say, on_load=on_load,
         )
     except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
-        typer.echo(str(error), err=True)
+        typer.echo(timed(str(error)), err=True)
         raise typer.Exit(1) from error
 
     typer.echo(_spent_so_far(client), err=True)
