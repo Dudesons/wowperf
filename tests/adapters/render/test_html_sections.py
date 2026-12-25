@@ -8,6 +8,7 @@ import pytest
 from markupsafe import escape
 
 from tests.adapters.render.test_html import a_report, a_row
+from tests.adapters.render.tooltips import panel_of
 from tests.domain.report.test_build_frame import (
     FETCHED,
     NO_CONSUMABLES,
@@ -984,10 +985,14 @@ def a_drawn_body() -> str:
 # row rather than only the parts of it something was painted on.
 def test_a_cooldown_rows_facts_reach_the_page_as_the_pages_own_panel() -> None:
     body = a_drawn_body()
-    assert '<div class="row-hit" tabindex="0" aria-label="Ice Block"' in body
-    assert 'style="top: 68.6%; height: 11.4%"' in body
-    assert '<span class="tip-head">Ice Block</span>' in body
-    assert '<span class="tip-label">Presses</span><span class="tip-value">1</span>' in body
+    strip = (
+        '<div class="row-hit" tabindex="0" aria-label="Ice Block" '
+        'style="top: 68.6%; height: 11.4%" data-tip="tip-1"></div>'
+    )
+    assert strip in body
+    panel = panel_of(body, strip)
+    assert '<span class="tip-head">Ice Block</span>' in panel
+    assert '<span class="tip-label">Presses</span><span class="tip-value">1</span>' in panel
     # The row still draws what the panel describes: the old test held this of
     # the same <g>, and the rects did not move when the title did.
     group = body[body.index('<rect class="on-cooldown"'):]
@@ -1617,8 +1622,8 @@ def test_an_unresolved_icon_still_renders_the_ability_as_one_element() -> None:
 
 def test_an_ability_with_a_tooltip_is_a_focusable_span() -> None:
     # Spec 4.6: the icon and name become "a single hoverable, focusable unit".
-    # A bare <span> takes no keyboard focus at all, so the tooltip's
-    # `:focus-within` half can only ever fire once the span carries a tabindex.
+    # A bare <span> takes no keyboard focus at all, so the script can only
+    # show the panel on focus once the span carries a tabindex.
     tooltip = Tooltip(lines=(TooltipLine(label="Struck for", value="1"),))
     card = DeathCard(
         player="Stonewake", class_name="DeathKnight", when="12:04, pull 5",
@@ -1627,7 +1632,7 @@ def test_an_ability_with_a_tooltip_is_a_focusable_span() -> None:
                            tooltip=tooltip),),
     )
     html = render(a_report(deaths=(card,)))
-    assert '<span class="ability" tabindex="0">' in html
+    assert '<span class="ability" tabindex="0" data-tip="tip-1">' in html
 
 
 def test_an_ability_with_no_tooltip_is_not_a_tab_stop() -> None:
@@ -1639,20 +1644,21 @@ def test_an_ability_with_no_tooltip_is_not_a_tab_stop() -> None:
     html = render(a_report(deaths=(card,)))
     assert '<span class="ability">' in html
     assert 'class="ability" tabindex' not in html
+    assert "data-tip=" not in html
 
 
 def _li(html: str, state: str) -> str:
     """The one `<li>` of this state, isolated from the rest of the page.
 
-    Task 8 already put `class="tip"` on the page for death-event tooltips, so a
-    bare substring check for it proves nothing about the availability rows this
-    task adds it to -- the check has to be scoped to this one list item.
+    The death's events already put tooltips on the page, so a bare substring
+    check for one proves nothing about the availability rows -- the check has
+    to be scoped to this one list item, and to the panel its host names.
     """
     start = html.index(f'<li class="{state}">')
     return html[start:html.index("</li>", start)]
 
 
-def test_an_availability_row_with_a_tooltip_renders_it_inside_the_row() -> None:
+def test_an_availability_row_with_a_tooltip_names_the_panel_that_says_it() -> None:
     tooltip = Tooltip(
         lines=(TooltipLine(label="Base cooldown", value="120 s"),),
         note="suggestive, not attributable",
@@ -1662,10 +1668,10 @@ def test_an_availability_row_with_a_tooltip_renders_it_inside_the_row() -> None:
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
-    row = _li(render(a_report(deaths=(card,))), "ready")
-    assert 'class="tip"' in row
-    assert "Base cooldown" in row and "120 s" in row
-    assert "suggestive, not attributable" in row
+    html = render(a_report(deaths=(card,)))
+    panel = panel_of(html, _li(html, "ready"))
+    assert "Base cooldown" in panel and "120 s" in panel
+    assert "suggestive, not attributable" in panel
 
 
 def test_an_availability_row_with_no_tooltip_renders_no_tooltip_element() -> None:
@@ -1674,8 +1680,9 @@ def test_an_availability_row_with_no_tooltip_renders_no_tooltip_element() -> Non
             AvailabilityRow(ability="Icebound Fortitude", state="ready"),
         )),
     ))
-    row = _li(render(a_report(deaths=(card,))), "ready")
-    assert 'class="tip"' not in row
+    html = render(a_report(deaths=(card,)))
+    assert "data-tip=" not in _li(html, "ready")
+    assert 'class="tipc"' not in html
 
 
 def test_a_tooltip_line_with_a_tier_renders_a_badge_beside_its_label() -> None:
@@ -1693,9 +1700,10 @@ def test_a_tooltip_line_with_a_tier_renders_a_badge_beside_its_label() -> None:
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
-    row = _li(render(a_report(deaths=(card,))), "ready")
-    assert '<span class="badge badge-inferred">inferred</span>' in row
-    assert '<a class="badge badge-inferred"' not in row
+    html = render(a_report(deaths=(card,)))
+    panel = panel_of(html, _li(html, "ready"))
+    assert '<span class="badge badge-inferred">inferred</span>' in panel
+    assert '<a class="badge badge-inferred"' not in panel
 
 
 def test_a_tooltip_line_with_no_tier_renders_no_badge() -> None:
@@ -1705,8 +1713,8 @@ def test_a_tooltip_line_with_no_tier_renders_no_badge() -> None:
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
-    row = _li(render(a_report(deaths=(card,))), "ready")
-    assert "badge" not in row
+    html = render(a_report(deaths=(card,)))
+    assert "badge" not in panel_of(html, _li(html, "ready"))
 
 
 def test_a_panel_can_carry_a_heading_for_a_surface_that_is_not_its_own_label() -> None:
@@ -1717,8 +1725,9 @@ def test_a_panel_can_carry_a_heading_for_a_surface_that_is_not_its_own_label() -
 
     macros = _environment().get_template("_macros.html.j2").module
     panel = str(macros.tip(  # type: ignore[attr-defined]
-        Tooltip(lines=(TooltipLine(label="Presses", value="4"),)), "Ice Block"
+        "tip-7", Tooltip(lines=(TooltipLine(label="Presses", value="4"),)), "Ice Block"
     ))
+    assert panel.startswith('<div class="tipc" id="tip-7" role="tooltip" hidden>')
     assert '<span class="tip-head">Ice Block</span>' in panel
     assert '<span class="tip-label">Presses</span><span class="tip-value">4</span>' in panel
 
@@ -1738,5 +1747,5 @@ def test_a_ledger_cards_panel_still_names_nothing_above_its_figures() -> None:
         tooltip=Tooltip(lines=(TooltipLine(label="Presses", value="2"),)),
     )
     body = render(a_report(ledger_decomposition=(row,))).split("</style>")[1]
-    assert '<span class="tip" role="note"><span class="tip-line">' in body
+    assert '<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line">' in body
     assert "tip-head" not in body

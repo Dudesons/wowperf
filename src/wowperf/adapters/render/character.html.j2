@@ -1,5 +1,5 @@
 {# ABOUTME: Document skeleton for the character report: a header, four tab panels, and one #}
-{# ABOUTME: inline script that only shows and hides -- one self-contained file. #}
+{# ABOUTME: inline script that shows, hides and places -- one self-contained file. #}
 {% from "_macros.html.j2" import ledger_row with context %}
 <!doctype html>
 <html lang="en">
@@ -129,8 +129,10 @@
 </section>
 
 </main>
+{% include "_tips.html.j2" %}
 <script>
 {% include "report.js.j2" %}
+{% include "base/tips.js" %}
 </script>
 </body>
 </html>

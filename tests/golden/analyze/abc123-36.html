@@ -5,73 +5,126 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Den of Nalorakk +16</title>
 <style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--panel:light-dark(#f6f7f9,#1a1d21);--ink:light-dark(#15181d,#eceef1);--ink2:light-dark(#5b6370,#a0a7b2);--line:light-dark(#e4e7ec,#2b3036);--bar:light-dark(#4a5260,#b8bec8);--k1:light-dark(#257de0,#4f97e8);--k2:light-dark(#f47230,#e76624);--k3:light-dark(#00b894,#00a888);--k4:light-dark(#f2a600,#d28e05);--k5:light-dark(#84b9f3,#1c63c0);--k7:light-dark(#6a4ce2,#9887ef);--good:#0aac23;--bad:#dc3c3d;--rule:light-dark(#cfd5de,#3a414a);--zebra:light-dark(#f4f6f9,#191d22)}
+:root{--n1:light-dark(#ee7fac,#e24d8b);--n2:light-dark(#008a17,#0aac23);--kr:light-dark(#257de0,#338ced);--kr2:light-dark(#84b9f3,#1757ac)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:inherit}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 8px;text-wrap:balance}
+h3{font-weight:700;font-size:18px;line-height:1.25;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.sub,.note{color:var(--ink2)}
+.note{font-size:14px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fig1{background:var(--bg);padding:12px 14px}
+.fig1 b{display:block;font-size:28px;font-weight:800;line-height:1.1;white-space:nowrap}
+.fig1>span{display:block;font-size:14px;line-height:1.3}
+.fig1 small{display:block;font-size:13px;color:var(--ink2);margin-top:4px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 20px}
+.badge{display:inline-block;font-size:13px;font-weight:600;color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-left:6px;vertical-align:2px;white-space:nowrap}
+.badge-measured{color:light-dark(#08801c,var(--good));border-color:currentColor}
+.badge-derived{color:light-dark(#1a66bd,var(--k1));border-color:currentColor}
+.badge-inferred{color:light-dark(#9a6700,var(--k4));border-color:currentColor}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--ink2);font-size:14px;margin:0 0 10px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px;border-top:1px solid var(--rule);vertical-align:middle}
+th{color:var(--ink);font-weight:600;border-top:0;vertical-align:bottom;line-height:1.3}
+th .badge{display:block;margin:2px 0 0;padding:0;border:0;font-size:12px;font-weight:400}
+thead{border-bottom:2px solid var(--ink2)}
+thead th[colspan]{text-align:center}
+tbody tr:nth-child(even){background:var(--zebra)}
+td.num,th.num{text-align:center;font-variant-numeric:tabular-nums}
+td.num{white-space:nowrap}
+.z{color:var(--ink2);opacity:.6}
+.q{border-bottom:1px dotted var(--ink2);cursor:help}
+.q:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+tbody tr[data-tip]:hover td{background:var(--line)}
+.ch{display:inline-block;border:1px solid var(--rule);border-radius:6px;padding:1px 8px;margin:2px 2px 2px 0;font-size:13px;white-space:nowrap}
+tfoot{border-top:2px solid var(--ink2);font-weight:700}
+.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
+.tipc[hidden]{display:none}
+.tipc.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig1 b{font-size:24px}table{font-size:13px}th,td{padding:6px 4px}}
+/* A role says what a colour is for, where the base's palette names a hue: a
+   drawing asks for `--ours` and need not know which hue that is. Ours is the
+   hue the lab gives our latest night, theirs the one it gives the kills of
+   other guilds, so a colour means one thing on every page. */
 :root {
-  --ink: #e8e6e3; --ink-dim: #a8a29b; --ink-faint: #8f8a84;
-  --page: #16181c; --card: #1e2126; --line: #2c3038;
-  --ours: #6ba3d6; --theirs: #7d8590; --extra: #d6a55c; --hit: #e07a7a;
-  --cooldown: #6a7280; --done: #b08ad6;
-  --badge-measured: #6fae7e; --badge-derived: #6ba3d6; --badge-inferred: #d6a55c;
+  --page: var(--bg); --card: var(--bg); --ink-dim: var(--ink2); --ink-faint: var(--ink2);
+  --ours: var(--n1); --theirs: var(--kr); --extra: var(--k4); --hit: var(--bad);
+  --cooldown: light-dark(#9aa1ac, #5b6370); --done: var(--k7);
+  --badge-measured: var(--good); --badge-derived: var(--k1); --badge-inferred: var(--k4);
   --class-deathknight: #c41f3b; --class-demonhunter: #a330c9; --class-druid: #ff7d0a;
   --class-evoker: #33937f; --class-hunter: #abd473; --class-mage: #69ccf0;
   --class-monk: #00ff96; --class-paladin: #f58cba; --class-priest: #ffffff;
   --class-rogue: #fff569; --class-shaman: #0070de; --class-warlock: #9482c9;
   --class-warrior: #c79c6e; --class-unknown: #a8a29b;
 }
-* { box-sizing: border-box; }
-body { margin: 0; padding: 24px 16px 64px; background: var(--page); color: var(--ink);
-  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+/* The base clips what is wider than the screen. No table here has a scrolling
+   box of its own, so the page scrolls sideways to a wide one's last columns. */
+body { padding: 0 0 64px; overflow-x: visible; }
 /* The page takes the screen; running prose does not. A paragraph read at the
    width of a monitor is harder to follow than one read in a narrow column, so
    the measure moves off the page and onto the text, and the dense content --
    cards, tables, drawings -- keeps the whole width. */
-main { max-width: 1400px; margin: 0 auto; }
+main { box-sizing: content-box; max-width: 1240px; margin: 0 auto;
+  padding: clamp(20px, 3vw, 40px) max(5vw, 16px) 0; }
 .detail, .sub, .legend, .nests, .group-note, .narrative, .withheld { max-width: 68ch; }
 .findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-  gap: 10px; align-items: start; }
-a { color: var(--ours); }
-h1 { font-size: 24px; font-weight: 600; margin: 0 0 4px; }
-h2 { font-size: 17px; font-weight: 600; margin: 40px 0 10px; padding-bottom: 6px;
-  border-bottom: 1px solid var(--line); }
-h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
-p { margin: 0 0 10px; }
-.sub { color: var(--ink-dim); font-size: 14px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px;
-  padding: 12px 14px; margin: 0 0 10px; }
+  gap: 16px; align-items: start; }
+.findings .card { margin: 0; }
+/* A tab's first heading sits under the tab bar; every later one opens a section. */
+h2 { margin-top: 48px; }
+.panel > h2:first-child { margin-top: 28px; }
+.sub { font-size: 14px; }
 .row-head { display: flex; align-items: baseline; gap: 10px; }
 .row-head h3 { flex: 1; }
-.cost { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-.badge { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
-  padding: 2px 7px; border-radius: 3px; white-space: nowrap; color: var(--page);
-  text-decoration: none; }
-.badge-measured { background: var(--badge-measured); }
-.badge-derived { background: var(--badge-derived); }
-.badge-inferred { background: var(--badge-inferred); }
-.detail { color: var(--ink-dim); font-size: 14px; margin: 4px 0 0; }
+.cost { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 800; white-space: nowrap; }
+/* The base's pill. A badge here is a link to the legend that explains its word,
+   and it sits in a row that already spaces its parts. */
+.badge { margin-left: 0; text-decoration: none; }
+/* A paragraph's margins are the base's, whatever the paragraph is. */
+.detail { color: var(--ink-dim); font-size: 14px; }
 /* `.findings` is a grid and this note is one of its direct children, so
    without a span it would take one card's own column instead of reading as
    an introduction to the run of cards after it. */
-.group-note { color: var(--ink-dim); font-size: 14px; margin: 0 0 8px; padding-left: 10px;
-  border-left: 2px solid var(--line); grid-column: 1 / -1; }
+.group-note { color: var(--ink-dim); font-size: 14px; padding-left: 10px;
+  border-left: 2px solid var(--rule); grid-column: 1 / -1; }
 .evidence { margin: 6px 0 0; padding: 0; list-style: none; color: var(--ink-faint); font-size: 13px; }
 .evidence li::before { content: "· "; }
-.nests { color: var(--ink-faint); font-size: 13px; margin: 4px 0 0; }
-.pointer { display: flex; align-items: baseline; gap: 10px; padding: 8px 14px; margin: 0 0 6px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+.nests { color: var(--ink-faint); font-size: 13px; }
+.pointer { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; margin: 0 0 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   color: var(--ink); text-decoration: none; }
+.pointer:hover { background: var(--panel); }
 .pointer-title { flex: 1; }
 .withheld { color: var(--ink-dim); font-style: italic; }
-.narrative { border-left: 3px solid var(--ours); padding: 2px 0 2px 14px;
-  white-space: pre-wrap; margin: 0 0 10px; }
+.narrative { font-size: 18px; max-width: 64ch; white-space: pre-wrap; margin: 0 0 10px; }
+/* The page's tabs stay in reach while a tab is read: the bar sticks to the top,
+   on the page's own colour so that what scrolls under it does not show through. */
 .tabs { display: none; }
-.js .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 20px 0 0;
-  border-bottom: 1px solid var(--line); }
+.js .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 14px 0 0;
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6;
+  background: var(--page); }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-dim);
-  font: inherit; font-size: 14px; padding: 8px 12px; cursor: pointer; }
-.tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ours); }
+  font: inherit; font-weight: 600; padding: 12px 0 10px; cursor: pointer; }
+.tab.active { color: var(--ink); border-bottom-color: var(--ink); }
 .js .panel:not(.active) { display: none; }
-.subtabs { margin: 8px 0 12px; }
+/* A player's tab is a pill, and scrolls away with the tab it belongs to. */
+.js .tabs.subtabs { position: static; gap: 8px; margin: 12px 0 16px; border: 0; }
+.subtabs .tab { font-size: 14px; font-weight: 400; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+.subtabs .tab:hover { background: var(--panel); }
+.subtabs .tab.active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink);
+  font-weight: 600; }
 .js .card[data-tab-panel]:not(.active) { display: none; }
-.legend { color: var(--ink-faint); font-size: 13px; }
+/* A legend here is a sentence, in a paragraph or inside one, not the base's row
+   of swatches: it is laid out as its element is. */
+.legend { display: revert; }
 .track-label { fill: var(--ink-dim); font-size: 12px; }
 .tick { stroke: var(--ink-faint); stroke-width: 1; }
 .tick-label { fill: var(--ink-faint); font-size: 11px; }
@@ -83,21 +136,21 @@ p { margin: 0 0 10px; }
 .attempt-bar { fill: var(--ours); }
 .attempt-best { stroke: var(--ink); stroke-width: 2; }
 .attempt-kill { fill: var(--badge-measured); }
-.attempts { width: 100%; border-collapse: collapse; font-size: 13px; margin: 12px 0 8px; }
-.attempts th { text-align: left; color: var(--ink-faint); font-weight: 500;
-  padding: 0 8px 4px 0; }
-.attempts td { padding: 3px 8px 3px 0; border-top: 1px solid var(--line);
-  color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+/* Every table stands on the base's: a ruled head, a line between rows, every
+   other row shaded. Each family below keeps only what it draws differently. */
+.attempts { margin: 12px 0 8px; }
+.attempts td { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .attempts tr.best td { color: var(--ink); font-weight: 600; }
 .death-when { color: var(--ink-dim); font-size: 13px; }
 .recap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px;
   margin: 8px 0 0; }
 @media (max-width: 640px) { .recap { grid-template-columns: 1fr; } }
-.timeline { width: 100%; border-collapse: collapse; font-size: 13px; }
-.timeline th { text-align: left; color: var(--ink-faint); font-weight: 500;
-  padding: 0 8px 3px 0; }
-.timeline td { padding: 3px 8px 3px 0; border-top: 1px solid var(--line); color: var(--ink-dim);
-  vertical-align: top; }
+/* A death's events are read down a column of times, not across: the rows are
+   closer than a table's and none is shaded, so that the tint of a hit or a heal
+   is the only colour a row carries. */
+.timeline { font-size: 13px; }
+.timeline td { padding: 4px 8px; color: var(--ink-dim); vertical-align: top; }
+.timeline tbody tr:nth-child(even) { background: none; }
 .timeline tr.hit td:nth-child(2) { color: var(--hit); }
 .timeline tr.absorb td:nth-child(2) { color: var(--ours); }
 .timeline tr.heal td:nth-child(2) { color: var(--badge-measured); }
@@ -108,9 +161,17 @@ p { margin: 0 0 10px; }
    curve and a press lights the window its buff covered; both were invisible
    while the card stood 2007px tall and the curve left the screen at 300.
    No script: this asks the page's one inline script for nothing.
-   Safe because nothing in this card's ancestry sets `overflow` -- the whole
-   stylesheet sets it once, on `.icon-defs`. */
-.hp-pinned { position: sticky; top: 0; z-index: 4; background: var(--card); }
+   Safe because nothing in this card's ancestry sets an `overflow` that would
+   make a scrolling box for the curve to stick to instead of the screen. It pins
+   under the tab bar, which is that tall. */
+.hp-pinned { position: sticky; top: 50px; z-index: 4; background: var(--card); }
+/* On a narrow screen the tabs wrap onto several rows, and a bar that tall would
+   keep a good part of the screen: there it scrolls away with the page, and the
+   curve pins to the top of the screen, where the bar no longer is. */
+@media (max-width: 760px) {
+  .js .tabs { position: static; }
+  .hp-pinned { top: 0; }
+}
 .hp-curve { display: block; margin: 10px 0 2px; }
 .hp-guide { stroke: var(--line); stroke-width: 1; }
 .hp-axis { fill: var(--ink-faint); font-size: 11px; }
@@ -132,18 +193,19 @@ p { margin: 0 0 10px; }
 /* Behind the line, not over it: the window is context for the curve, and a
    filled band drawn on top would hide the shape a reader came for. Measured
    tint, not derived: the window is the aura table's own band, the same claim
-   the run timeline's `.cover` rule paints in the same colour -- `--ours`
-   happens to be byte-identical to `--badge-derived`, which would read this
-   measured window as the curve's own arithmetic. */
+   the run timeline's `.cover` rule paints in the same colour. */
 .hp-cover { fill: var(--badge-measured); opacity: 0; }
 .hp-cover.lit { opacity: 0.18; }
 tr[id]:hover td { background: var(--line); }
 details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 13px;
-  padding: 2px 0; }
-.avail-title { font-size: 13px; color: var(--ink-dim); margin: 0 0 4px; }
+  font-weight: 600; padding: 2px 0; }
+.avail-title { font-size: 14px; font-weight: 700; }
 .avail ul { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; }
 .avail li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0;
-  border-top: 1px solid var(--line); }
+  border-top: 1px solid var(--rule); }
+/* The base lets an element shrink past what it holds, and a name would then run
+   under a state long enough to wrap. */
+.avail li > * { min-width: auto; }
 .avail li.pressed .avail-detail { color: var(--badge-measured); }
 .avail li.held .avail-detail { color: var(--badge-measured); }
 .avail li.faded .avail-detail { color: var(--extra); }
@@ -152,13 +214,16 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .owner { color: var(--ink-faint); font-size: 12px; }
 /* The pair is one object: it wraps as one, and the name carries the page's
    full ink weight so the eye lands on the word rather than only on the art. */
-.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  position: relative; }
+.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .ability .icon { margin-right: 0; vertical-align: baseline; }
-.ability-name { color: var(--ink); font-weight: 500; }
+.ability-name { color: var(--ink); font-weight: 600; }
 .player-head { display: flex; align-items: baseline; gap: 8px; }
-.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-.stats { color: var(--ink-dim); font-size: 14px; margin: 4px 0 0; }
+/* A class's colour is the game's and does not follow the theme: a priest's is
+   white. The ring is what shows the swatch on a white page, and it is drawn
+   outside the square so that the square keeps its size. */
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block;
+  box-shadow: 0 0 0 1px var(--rule); }
+.stats { color: var(--ink-dim); font-size: 14px; }
 /* The chart's own box, so a row's hover strip can be placed against it. A
    percentage top resolves against this height, so the margin lives here and
    not on the svg: a margin inside the wrapper would offset every strip by its
@@ -180,7 +245,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .pull-band { fill: var(--line); opacity: 0.55; }
 .damage-bar { fill: var(--hit); }
 /* The other direction, in a hue of its own: red is what hit this player,
-   blue is a press, green is the buff up and grey is a cooldown, so the
+   pink is a press, green is the buff up and grey is a cooldown, so the
    output track takes the one part of the wheel the drawing has left. */
 .damage-done-bar { fill: var(--done); }
 /* Opaque and lighter than the band behind it: this is the layer the inferred
@@ -199,7 +264,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 /* A swatch takes the same fill as the rectangle it stands for, so the key
    cannot drift from the track. `.not-judged` is a stroke and no fill, so the
    swatch shows its dash the way the track does. */
-.state-key { color: var(--ink-dim); font-size: 12px; margin: 2px 0; }
+.state-key { color: var(--ink-dim); font-size: 14px; }
 .state-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 4px;
   vertical-align: -1px; border-radius: 2px; }
 .state-swatch.press { background: var(--ours); }
@@ -210,13 +275,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .pull-name { fill: var(--ink-dim); font-size: 8px; }
 /* Revealed by hover and by keyboard focus, and rendered into the page whether
    or not it is shown: the panel is markup the builder wrote, never text the
-   script fetches or writes. */
-.tip { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; display: none;
-  min-width: 220px; max-width: 320px; white-space: normal; padding: 8px 10px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 6px;
-  font-size: 12px; line-height: 1.5; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
-.ability:hover .tip, .ability:focus-within .tip { display: block; }
-.row-hit:hover .tip, .row-hit:focus-within .tip { display: block; }
+   script fetches or writes. The panel's box is the base's, and the script
+   shows the one its host names; a host says so by its cursor. */
+[data-tip] { cursor: help; }
 .tip-line { display: flex; justify-content: space-between; gap: 12px; }
 /* Only a panel that opens away from the thing it describes names it: a row's
    strip is laid over a drawing, so the panel says which row it belongs to. */
@@ -225,14 +286,10 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .tip-value { font-variant-numeric: tabular-nums; }
 .tip-note { display: block; margin-top: 6px; color: var(--ink-faint); }
 /* Collapsed by default and opened by the reader: `<details>` is native, so the
-   page's one script stays the only script and still only shows and hides. */
+   page's one script stays the only script and learns nothing for it. */
 .compared { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
-.compared > summary { cursor: pointer; color: var(--ink-dim); font-size: 13px; }
-.compared-rows { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
-.compared-rows th { text-align: left; color: var(--ink-faint); font-weight: 500;
-  padding: 4px 6px; border-bottom: 1px solid var(--line); }
-.compared-rows td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
-.compared-rows .num { text-align: right; font-variant-numeric: tabular-nums; }
+.compared > summary { cursor: pointer; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
+.compared-rows { margin-top: 6px; }
 /* The verdict is a word in its own column and a tint here, never a colour alone:
    a reader who cannot separate the tints, or who printed the page, still has
    the column. Three of the four land on the second cell. On the cast and stat
@@ -240,9 +297,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
    uptime tables, which draw no figure columns and state Overall in a cell after
    the verdict, it is the Verdict word itself, which says the same branch. Either
    way they say two different things. Hue says
-   which side our figure landed on: --theirs mutes it where we sit under the
-   sample's median, --ours picks it out where we sit over it, --ink-dim settles
-   it where the two are level. Weight says whether the comparison found a
+   which side our figure landed on: --theirs, the references' own hue, where we
+   sit under the sample's median, --ours where we sit over it, --ink-dim where
+   the two are level. Weight says whether the comparison found a
    difference at all, so below and above carry it and level does not. Without
    both readings the row a reader can act on is the quietest in the table, and
    a level row left to inherit would keep the body's ink, the brightest on the
@@ -253,9 +310,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .compared-rows tr.v-level td:nth-child(2) { color: var(--ink-dim); }
 .compared-rows tr.v-unjudged td, .compared-rows tr.v-bosses_only td {
   color: var(--ink-faint); }
-.damage-grid { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-.damage-grid th, .damage-grid td { padding: 4px 8px; text-align: right; }
-.damage-grid th[scope="row"] { text-align: left; font-weight: normal; }
+.damage-grid { font-variant-numeric: tabular-nums; }
+.damage-grid th, .damage-grid td { text-align: center; }
+.damage-grid th[scope="row"] { text-align: left; }
 /* The tint reuses `--hit`, the colour this report already gives damage a
    player took (`.damage-bar`, and `.timeline tr.hit` for the hit that mattered
    toward a death), because a tint here states that same fact and not a new one.
@@ -623,6 +680,67 @@ fetched 2026-10-14 09:30.</p>
     var cover = coverOf(event.currentTarget);
     if (cover) { cover.classList.remove("lit"); }
   }
+})();
+(function () {
+  var shown = null;
+  function hide() {
+    if (shown) {
+      shown.hidden = true;
+      shown = null;
+    }
+  }
+  function show(host) {
+    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
+    if (tip !== shown) {
+      hide();
+      if (tip) {
+        tip.hidden = false;
+        shown = tip;
+      }
+    }
+    return tip;
+  }
+  function hostOf(target) {
+    return target && target.closest ? target.closest("[data-tip]") : null;
+  }
+  // In translate(), 100% is the tooltip's own size: one too big for its side of the pointer
+  // slides back into the window, and nothing is measured.
+  function slide(at, before, side) {
+    return before
+      ? "max(-100%," + -at + "px)"
+      : "min(0px,100" + side + " - " + at + "px - 100%)";
+  }
+  document.addEventListener("pointermove", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    var leftward = event.clientX > window.innerWidth / 2;
+    var upward = event.clientY > window.innerHeight / 2;
+    tip.classList.remove("foot");
+    var x = event.clientX + (leftward ? -14 : 14);
+    var y = event.clientY + (upward ? -14 : 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+    tip.style.transform =
+      "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
+  });
+  document.addEventListener("focusin", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.transform = "";
+    tip.classList.add("foot");
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      hide();
+    }
+  });
 })();
 </script>
 </body>
