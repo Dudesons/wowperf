@@ -27,14 +27,14 @@ def test_a_finished_report_shows_no_pull_in_progress_and_one_boss_is_followed_to
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"
 
-    def follow() -> list[str]:
-        """Follow the boss for one look, and return the operations it asked for."""
+    def follow() -> dict[str, int]:
+        """Follow the boss for one look: how often it asked for each operation."""
         client = build_client()
         follow_report(
             client, store, database, REPORT, tmp_path / "out", boss=KILLED, reserve=0.0,
             quiet=0.0, say=said.append,
         )
-        return [cost.operation for cost in client.costs.costs()]
+        return {cost.operation: cost.calls for cost in client.costs.by_operation()}
 
     fetched = follow()
 
@@ -52,5 +52,5 @@ def test_a_finished_report_shows_no_pull_in_progress_and_one_boss_is_followed_to
     page = (tmp_path / "out" / f"{REPORT}-{KILLED}.html").read_text(encoding="utf-8")
     assert_self_contained(page)
 
-    # Taken up again, it has nothing to read: the look is all it costs, and it goes unpriced.
-    assert follow() == []
+    # Taken up again, it has nothing to read: the look is the one request it makes.
+    assert follow() == {"LiveFights": 1}

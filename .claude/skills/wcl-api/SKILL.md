@@ -2205,8 +2205,9 @@ different report, or it counted by a different rule. Recorded rather than resolv
 
 `ReportFight.inProgress` is a nullable Boolean. The schema committed in `math280h/go-wcl`
 (`schema/schema.graphql`, read 2026-12-25) describes it: when false, the whole fight has been
-uploaded. Verified live on 2026-12-25 on report `cW38jmwdnZfbHVL4`, long over: false on each of its
-fights, and never null (`tests/e2e/test_lab_follow_e2e.py`).
+uploaded. Read live on 2026-12-25 on report `cW38jmwdnZfbHVL4`, long over, by a query of its own:
+false on each of its fights, and never null. The end-to-end test asks again
+(`tests/e2e/test_lab_follow_e2e.py`).
 
 Not seen yet, for want of a report read while it was being logged: whether a pull under way is listed
 at all, whether its `endTime` can still move once `inProgress` is false, and how long after the pull
