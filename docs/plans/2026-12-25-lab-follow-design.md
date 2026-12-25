@@ -335,7 +335,8 @@ tests, lint and types clean.
   each, never null. `LiveFights` cost 1.00 point, the lower of §3.3's two figures.
 - **The end-to-end test passed once**: a finished report's two fight lists give the same windows, one boss of
   one pull was fetched, loaded and shown, and a second run asked for the fight list and nothing else. 25 s,
-  50.46 points of 3,600 with the opening read, where §7 estimated 65.
+  50.46 points of 3,600 with the opening read, where §7 estimated 65. It ran before the last corrections of
+  the loop and of the client, which the replays below include.
 
 ### 10.2 The night of 23 December, replayed as though it were being logged
 
@@ -345,9 +346,9 @@ the game, and a request takes 0.35 s.
 
 | Replay | Pulls | Times each was read | Page ready after the pull's end | Before the next pull |
 | --- | --- | --- | --- | --- |
-| live, from an empty database | 27 | 1 | 48 s in median, 34 to 59 | 25 of 27, 25 s to spare in median |
-| live, over the whole database, to the night's last pull | 3 | 1 | 48 s, 40 to 64 | 2 of 2 |
-| `inProgress` never said | 3 | 2 | 69 s, 69 to 76 | 3 of 3 |
+| live, from an empty database | 27 | 1 | 48 s in median, 34 to 59 | 25 of 27, 24 s to spare in median |
+| live, over the whole database, to the night's last pull | 3 | 1 | 49 s, 45 to 67 | 2 of 2 |
+| `inProgress` never said | 3 | 2 | 63 s, 59 to 70 | 3 of 3 |
 | an outage, two spent budgets, a database held open | 3 | 1 | after the two resets | 0 of 3 |
 
 The browser then takes up to 15 s to read the page again. Over the four replays, 3,194,549 rows were compared
@@ -358,8 +359,8 @@ byte for byte.
 read while it was being fought, said to be short, and read again once its end stood still. Of §4.4, the first
 three by the fourth replay. A pull left out after three tries, a note that breaks a rule and a private report
 are reached by the tests alone, and so are a whole fight list late on the live one and an answer that is not
-JSON. The replays ran before two things were built, which the tests alone reach too: an answer whose shape
-nothing foresaw, and the page written before a wait for the reset.
+JSON, an answer whose shape nothing foresaw, and a page written before a wait for the reset: in the fourth
+replay the budget is spent before anything was read.
 
 **What the replay could not show.** It served the finished report's lists of actors and abilities from the first
 look. On a live report they grow, and the database's `actors` table may then lack one that joined after the
