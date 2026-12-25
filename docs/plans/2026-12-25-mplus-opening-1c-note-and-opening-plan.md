@@ -23,7 +23,7 @@
 
 ## Conflicts found
 
-Each is a place where the design and the code disagree, where the design disagrees with itself, or where it leaves a choice open. The plan picks one side and says why. The first three are the owner's to confirm.
+Each is a place where the design and the code disagree, where the design disagrees with itself, or where it leaves a choice open. The plan picks one side and says why. The owner confirmed the first three on 2026-12-25.
 
 1. **The skills move with the flag, here and not in slice 1d.** Design §6 removes `--narrative` « in the same change, with the skill's text and `tests/test_skills.py` »; §10 puts the skills in 1d. The code settles it: `tests/test_skills.py` holds the `analyzing-a-run` skill to each command's real `--help`, both ways, so a flag cannot go while the skill still names it. This plan therefore carries what names the flag: the skill's `analyze` workflow and its section on the note, the sentences of `mplus-analysis`, `README.md` and `CLAUDE.md` that name `--narrative`. What is left for 1d is guidance, not mechanics: how to choose the points and read a figure honestly, and a word on `figures` where `mplus-analysis` describes the findings file. It can be folded into slice 2 or dropped if this proves enough.
 2. **No range strip and no verdict mark yet.** Design §4.1 gives a point « the strip of §4.2 », and §4.2 belongs to slice 2, which defines the strip and the mark for the Players tables. A point's line here writes the same facts in words: ours, the sample's median, its range, the comparison's verdict. Slice 2 adds the strip to this line when it has one to add.
