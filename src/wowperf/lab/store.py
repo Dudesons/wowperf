@@ -1,7 +1,7 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -795,9 +795,15 @@ def _replace_board(con: Connection, draws: Draws) -> None:
 
 
 def load_report(
-    con: Connection, store: RawStore, side: Side, report_code: str
+    con: Connection,
+    store: RawStore,
+    side: Side,
+    report_code: str,
+    *,
+    fight_ids: Sequence[int] = (),
 ) -> LoadSummary:
-    """Replace one report's rows with what its raw store holds, in one transaction.
+    """Replace one report's rows with what its raw store holds, in one transaction: those of the
+    pulls named, every other pull's left as they are, or of every pull when none is named.
 
     A pull whose streams are not all on disk is left out and named, rather than
     loaded in part: a missing stream would read as a quiet pull. Each pull is
@@ -855,7 +861,7 @@ def load_report(
                 for ability_id, name in names.items()
             ],
         )
-        for fight_id in store.fight_ids(side, report_code):
+        for fight_id in fight_ids or store.fight_ids(side, report_code):
             for table in pull_tables():
                 con.execute(
                     f"DELETE FROM {table} WHERE report_code = ? AND fight_id = ?",
@@ -883,16 +889,47 @@ def load_report(
     )
 
 
-def load_into(database: Path, store: RawStore, side: Side, report_code: str) -> LoadSummary:
-    """Open the database only for the length of one load, as design section 7.5 needs."""
+def _open(database: Path) -> Connection:
+    """`connect`, with DuckDB's own refusal said as a `StoreError`: the file held by another
+    process, or no database at all."""
     try:
-        con = connect(database)
+        return connect(database)
     except duckdb.Error as error:
         raise StoreError(
             f"The lab database at {database} could not be opened: {error}"
         ) from error
+
+
+def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]:
+    """The start and the end, by fight, of each pull of ours the database holds of the report.
+    A database not made yet holds none, and is not made here."""
+    if not database.exists():
+        return {}
+    con = _open(database)
     try:
-        return load_report(con, store, side, report_code)
+        rows = con.execute(
+            "SELECT fight_id, start_ms, end_ms FROM fights WHERE report_code = ? "
+            "AND side = 'ours'",
+            [report_code],
+        ).fetchall()
+    finally:
+        con.close()
+    return {int(fight_id): (int(start), int(end)) for fight_id, start, end in rows}
+
+
+def load_into(
+    database: Path,
+    store: RawStore,
+    side: Side,
+    report_code: str,
+    *,
+    fight_ids: Sequence[int] = (),
+) -> LoadSummary:
+    """Open the database only for the length of one load, so that another command can read it
+    between two of them."""
+    con = _open(database)
+    try:
+        return load_report(con, store, side, report_code, fight_ids=fight_ids)
     except duckdb.Error as error:
         # Another guild's report is never named: its code is left out of the message.
         report = f"report {report_code}" if side == "ours" else "a report of another guild"
