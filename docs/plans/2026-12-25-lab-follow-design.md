@@ -333,10 +333,12 @@ tests, lint and types clean.
 
 - **`inProgress` exists and says false of a report that is over**: 35 fights of a finished report, false on
   each, never null. `LiveFights` cost 1.00 point, the lower of §3.3's two figures.
-- **The end-to-end test passed once**: a finished report's two fight lists give the same windows, one boss of
-  one pull was fetched, loaded and shown, and a second run asked for the fight list and nothing else. 25 s,
-  50.46 points of 3,600 with the opening read, where §7 estimated 65. It ran before the last corrections of
-  the loop and of the client, which the replays below include.
+- **The end-to-end test passed twice**, before the last corrections of the loop and of the client and after
+  them: a finished report's two fight lists give the same windows, one boss of one pull was fetched, loaded and
+  shown, and a second run asked for the fight list and nothing else. 25 and 26 s, and the same 42 answers
+  stored. The hourly counter moved by 50.46 points of 3,600, then by 67.37, with the opening read, where §7
+  estimated 65. What made the second dearer is not known: the counter also moves with any other command on the
+  same credentials.
 
 ### 10.2 The night of 23 December, replayed as though it were being logged
 
