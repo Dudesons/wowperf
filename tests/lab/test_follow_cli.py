@@ -1,0 +1,142 @@
+# ABOUTME: Behaviour tests for `wowperf lab follow`, offline, over a fake night that grows.
+# ABOUTME: The real wiring runs end to end; only the waits are taken out, and Ctrl+C ends it.
+
+import re
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
+from tests.lab.fixture import CODE, LabApi
+from tests.lab.growing_night import GrowingNight
+from tests.lab.page_rules import assert_self_contained
+from tests.lab.test_follow import FIRST, SECOND, ULATEK
+from tests.lab.test_lab_cli import fights_in, wire
+from tests.test_cli import plain
+from wowperf.cli import app
+from wowperf.lab.follow import LOOK
+
+runner = CliRunner()
+
+
+def stop_after(monkeypatch: pytest.MonkeyPatch, looks: int) -> list[float]:
+    """Wait for nothing, and press Ctrl+C at the wait that follows the last of `looks`."""
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == looks:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(time, "sleep", sleep)
+    return waits
+
+
+def follow(data: Path, *options: str) -> list[str]:
+    return ["lab", "follow", CODE, "--data-dir", str(data), "--out", str(data / "out"), *options]
+
+
+def test_a_night_is_followed_until_ctrl_c_and_its_page_is_the_one_lab_night_writes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wire(monkeypatch, GrowingNight({}, FIRST, SECOND))
+    waits = stop_after(monkeypatch, looks=4)
+
+    result = runner.invoke(app, follow(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert waits == [LOOK] * 4
+    assert fights_in(tmp_path / "lab.duckdb") == [(30,), (31,)]
+    page = tmp_path / "out" / f"{CODE}-{ULATEK}.html"
+    followed = page.read_text(encoding="utf-8")
+    assert_self_contained(followed)
+    ordinary = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+    )
+    assert ordinary.exit_code == 0, ordinary.stderr
+    assert page.read_text(encoding="utf-8") == followed
+
+
+def test_each_line_says_when_and_the_command_closes_on_what_it_spent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api = wire(monkeypatch, GrowingNight(FIRST))
+    stop_after(monkeypatch, looks=1)
+
+    result = runner.invoke(app, follow(tmp_path))
+
+    said = plain(result.stdout).splitlines()
+    assert re.fullmatch(rf"\d\d:\d\d:\d\d Following {CODE}, a look every 15 s\. .*", said[0])
+    [reading] = [line for line in said if "Reading fight 30, 1 of 1." in line]
+    assert re.match(r"\d\d:\d\d:\d\d ", reading)
+    spent = plain(result.stderr)
+    assert re.search(r"Points spent: \d+\.\d\d, the last query not counted; ", spent)
+    assert spent.index("Points spent:") < spent.index("Where they went:")
+    assert "LiveFights" in spent
+    # What the night cost is told without a request that a spent budget would hold up.
+    assert "RateLimit" not in api.operations()
+
+
+def test_the_boss_named_is_followed_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    wire(monkeypatch, GrowingNight({22: (1_000, 200_000, False), **SECOND}))
+    stop_after(monkeypatch, looks=1)
+
+    result = runner.invoke(app, follow(tmp_path, "--boss", "3421"))
+
+    assert result.exit_code == 0, result.output
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+
+
+def test_the_reserve_asked_for_is_the_one_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The fixture reports 100 of 3600 points spent."""
+    wire(monkeypatch, GrowingNight(FIRST))
+    stop_after(monkeypatch, looks=2)
+
+    result = runner.invoke(app, follow(tmp_path, "--reserve", "0.98"))
+
+    assert "the 98% reserve reached" in plain(result.stdout)
+
+
+def test_a_private_report_is_refused_with_no_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wire(monkeypatch, LabApi(private=True))
+
+    result = runner.invoke(app, follow(tmp_path))
+
+    assert result.exit_code == 1
+    assert "was not found, or is not accessible" in plain(result.stderr)
+    assert "Traceback" not in result.output
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def break_the_eggs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
+    use_boss_files(monkeypatch, tmp_path / "bosses", ulatek=BROKEN_EGGS)
+    return []
+
+
+@pytest.mark.parametrize(
+    ("prepare", "code", "named"),
+    [(break_the_eggs, 1, "[eggs]"), (lambda *_: ["--reserve", "1"], 2, "--reserve")],
+    ids=["a broken boss file", "a reserve it cannot keep"],
+)
+def test_what_can_be_refused_beforehand_costs_no_request(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    prepare: Callable[[pytest.MonkeyPatch, Path], list[str]],
+    code: int,
+    named: str,
+) -> None:
+    api = wire(monkeypatch, GrowingNight(FIRST))
+    options = prepare(monkeypatch, tmp_path)
+
+    result = runner.invoke(app, follow(tmp_path, *options))
+
+    assert result.exit_code == code, result.output
+    assert named in plain(result.stderr)
+    assert api.calls == []

@@ -57,7 +57,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_load_night_boss_and_purge() -> None:
+def test_the_lab_offers_provision_follow_load_night_boss_and_purge() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -66,6 +66,7 @@ def test_the_lab_offers_provision_load_night_boss_and_purge() -> None:
     assert result.exit_code == 0
     offered = plain(result.stdout)
     assert re.search(r"^\W*provision\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*follow\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered

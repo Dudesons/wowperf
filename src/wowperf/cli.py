@@ -131,6 +131,7 @@ from wowperf.domain.season import Consumables, Defensives, Externals, Roles, Thr
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.comparable import DEFAULT_COUNT
+from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
@@ -2940,6 +2941,77 @@ def _echo_replaced(summary: LoadSummary, advice: str = RELOAD_ADVICE) -> None:
             f"{advice}",
             err=True, fg="yellow",
         )
+
+
+def _spent_so_far(client: WclClient) -> str:
+    """What a command that may end at any moment has spent, by the readings its own queries
+    carried. It asks for none to close on: at a spent budget that would wait for the reset."""
+    costs = client.costs
+    resets = costs.resets()
+    each = "the hourly reset" if resets == 1 else f"each of the {resets} hourly resets"
+    crossed = f", nor the last one before {each}" if resets else ""
+    spent = sum(cost.points for cost in costs.costs())
+    line = f"Points spent: {spent:.2f}, the last query not counted{crossed}"
+    quota = client.last_quota
+    if quota is None:
+        return f"{line}."
+    remaining = quota.limit_per_hour - quota.points_spent_this_hour
+    return f"{line}; {remaining:.2f} of {quota.limit_per_hour} remain this hour."
+
+
+@lab_app.command("follow")
+def lab_follow(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the one boss to follow; every boss when not given"
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+    out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+) -> None:
+    """Follow one of our reports while it is being logged: read each boss pull once it is over,
+    and write the night page again after each. A page left open in a browser shows the pull that
+    just ended by itself. Ctrl+C stops it, and so does an hour without any change; the page left
+    behind is then the one `lab night` writes."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    _check_reserve(reserve)
+
+    def say(line: str) -> None:
+        typer.echo(f"{datetime.now():%H:%M:%S} {line}")
+
+    database = data_dir / LAB_DATABASE
+
+    def on_load(summary: LoadSummary) -> None:
+        _echo_lab_summary(code, summary, database)
+        _echo_replaced(summary)
+
+    try:
+        code, _ = parse_report_url(report)
+        client = build_client()
+        say(
+            f"Following {code}, a look every {LOOK:.0f} s. Ctrl+C stops it and writes the page "
+            "of the night."
+        )
+        follow_report(
+            client, RawStore(data_dir / LAB_RAW_SUBDIR), database, code, out, boss=boss,
+            reserve=reserve, sleep=time.sleep, say=say, on_load=on_load,
+        )
+    except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    typer.echo(_spent_so_far(client), err=True)
+    _echo_cost_breakdown(client.costs)
 
 
 def _load_all(database: Path, store: RawStore) -> int:
