@@ -58,11 +58,14 @@ Taken by the owner on 2026-12-24:
 - The Mythic+ pages get the lab's opening. The widgets are in scope with it.
 - Analysis and design only, for now.
 - **The opening's shape**, chosen the same day on a throwaway preview of three variants drawn from
-  one real key and one real character page. Taken: the shape of §4, in the core's present look.
-  The tiles sit beside the headline, each with its range written under the median; the points are
-  numbered cards, each closing on the figure that follows it and on the strip of §4.2. Not taken:
-  the same content in the lab's look, and a page with no tiles where one table holds every figure.
-  The preview had no tooltips and no Deaths tab, so it settles neither.
+  one real key and one real character page. Taken: the shape of §4. The tiles sit beside the
+  headline, each with its range written under the median; the points are numbered cards, each
+  closing on the figure that follows it and on the strip of §4.2. Not taken: a page with no tiles
+  where one table holds every figure. The preview had no tooltips and no Deaths tab, so it settles
+  neither. **It does not settle the look either.** Two of the variants had that shape, one in the
+  core's look and one in the lab's, and an earlier state of this document read his choice between
+  them as a choice of the core's look. He corrected it on 2026-12-25: he finds the lab's look the
+  more modern of the two. Which look the opening is built in is open (§12).
 
 Taken by the owner on 2026-12-25:
 
@@ -78,10 +81,13 @@ Taken while writing, for the owner to confirm by reading:
 - **No new judgement.** Every figure and every verdict on the new widgets is one the comparison
   already computes. The page orders nothing by itself: the note's author orders the points, and the
   code checks that each figure exists.
-- **The pages stay in English.** Every finding's title is written in English by the analyser that
-  made it; French pages would mean translating the domain, which is a design of its own.
+- **The pages stay in English, in these slices.** Every finding's title is written in English by the
+  analyser that made it; French pages would mean translating the domain, which is a design of its
+  own. The owner reopened the question on 2026-12-25, with the game's own names, which are English
+  even on the lab's French pages. It is not designed here: §12, and issue #99.
 - **The core's tooltips keep working without the script.** The lab's tooltip engine is the better one
-  to read with, and it needs a rule of this repository amended. That is slice 5, the owner's call.
+  to read with, and it needs a rule of this repository amended. The owner asked to see a common base
+  on a preview: §12.
 
 ## 4. What the reader sees
 
@@ -238,8 +244,8 @@ its own templates and against its own tokens, shaped after the lab's. What is sh
 rule: the note's grammar, the figure's type, and, in slice 4, the death classes.
 
 Two things would change this, and both are the owner's to decide (§12): one look for both stacks,
-and one tooltip engine. With those, a shared kit costs little. The first he answered on a preview:
-the core keeps its look for now (§3). The second is slice 5.
+and one tooltip engine. With those, a shared kit costs little. Both are open: he leans to the lab's
+look, and has asked to see a common base for the tooltips (§12).
 
 ## 8. The lab's widgets, one by one
 
@@ -291,9 +297,11 @@ Each is one plan and one pull request, in this order.
 4. **The Deaths tab**, §4.4. To design first, shortly: whether the core's recap gives the per-ability
    rows the lab builds in SQL (`lab/card_rows.py`), and where the class's words live so that both
    stacks read one rule. `death_kinds` is in the core and has been exercised live by the lab.
-5. **One tooltip engine**, only with the owner's yes to that question of §12, and a preview first,
-   as for every page of the lab. One look for both stacks was to be this slice too: slices 1 to 4
-   are built in the core's present look (§3), and the question waits for the owner to raise it.
+5. **A common base**: one tooltip engine and one look for both stacks, each only with the owner's
+   yes to its question of §12. Where it sits in the order is his to say with them. If the Mythic+
+   pages are to take the lab's look, this slice comes before any template of slices 1 to 4 is
+   written: a tile or a table written in the core's look would be written twice. Parts (a) and (b)
+   of slice 1 touch no template and wait on nothing.
 
 ## 11. Rules this amends
 
@@ -302,23 +310,35 @@ Each is one plan and one pull request, in this order.
   refuses a digit before it fetches anything.
 - CLAUDE.md, the Commands table and the overview's paragraph on the inference layer.
 - `.claude/skills/analyzing-a-run/SKILL.md` and `.claude/skills/mplus-analysis/SKILL.md`.
-- The core's page rules are **not** amended before slice 5: one inline script, nothing hidden before
-  it runs, no position measured.
+- The core's page rules are **not** amended before slice 5, and only if the engine taken needs it:
+  one inline script, nothing hidden before it runs, no position measured.
 
 ## 12. Waiting on the owner
 
-Nothing below blocks slices 1 to 3: the two questions still open belong to slices 4 and 5.
+Parts (a) and (b) of slice 1, the note's move and the figures, wait on nothing below. Every part
+that writes a template waits on question 3.
 
 1. **`--note` in place of `--narrative`**: answered on 2026-12-25, in place. Two ways to say what a
    run means would be two things to keep true.
 2. **`draft` and `validated` on a run's note**: answered on 2026-12-25, kept, the same file as the
    lab's, so that a later follow-up reads only what its reader agreed to.
-3. **One look for both stacks**: answered for now. On the preview of 2026-12-24 the owner took the
-   core's present look over the lab's palette and type (§3). Nothing waits on it; it is his to raise
-   again.
-4. **One tooltip engine** (slice 5): the lab's, which means the core's page may hide its tooltips
-   before its script runs, and `test_the_page_hides_nothing_before_the_script_runs` changes.
+3. **One look for both stacks**: open. The owner finds the lab's look the more modern (2026-12-25).
+   To answer: whether the Mythic+ opening is built in the lab's look from the start, which puts
+   slice 5 first, or in the core's and restyled later, which writes its templates twice. The core's
+   other pages, the raid ones included, are restyled with it or left: his to say too.
+4. **One tooltip engine**: open, on a preview. A throwaway page of 2026-12-25 sets three engines on
+   the same content:
+   - the core's: a copy of the panel inside each word, shown by CSS alone, cut off by a frame that
+     scrolls;
+   - the lab's: one panel per subject, written once, shown and set at the pointer by the script;
+   - a third: the lab's one panel per subject, shown and set by CSS alone, tied to its word by CSS
+     anchor positioning, which turns it at the window's edge. No script, and so no rule of §11 to
+     amend as far as this design read them. It needs a browser that has anchor positioning: checked
+     in one Chromium and nowhere else. Elsewhere the panel falls back to the foot of the window.
 5. **The words for a death's class in English** (slice 4).
+6. **The pages' language**, raised on 2026-12-25: English or French by the author, and the game's
+   own names in the page's language. Not part of these slices. Issue #99 holds what is known and the
+   leads, none of them checked.
 
 ## 13. Testing, and the live run
 
