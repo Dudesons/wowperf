@@ -383,7 +383,7 @@ def test_the_richer_fixture_actually_exercises_what_it_claims_to() -> None:
 
 def test_a_comparison_table_renders_collapsed_and_adds_no_script() -> None:
     """`<details>` is native HTML. The page is allowed exactly one inline script
-    and that script may only show, hide and highlight what is already there, so a
+    and that script may only show, hide, highlight and place what is there, so a
     collapsible built from a second script would break the invariant above."""
     html = rich_html()
 
@@ -727,17 +727,24 @@ PANEL_ORDER = [
 
 def test_the_page_hides_nothing_before_the_script_runs() -> None:
     # Without the script the root class is absent, so every hiding rule must be
-    # scoped under it. Two bare rules are hidden *without* the script: `.tabs`,
-    # which the script un-hides by adding the root class, and `.tip`, which
-    # needs no script at all -- a hover panel that CSS alone reveals on
-    # `:hover`/`:focus-within` and hides the rest of the time.
-    html = rich_html()
-    assert not re.search(r"<[^>]*\shidden[\s>=]", html)
-    assert not re.search(r'style="[^"]*display', html)
-    style = html[html.index("<style>"):html.index("</style>")]
-    for rule in re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style):
-        selector = rule.group(1).strip().splitlines()[-1].strip()
-        assert selector.startswith(".js ") or selector in (".tabs", ".tip"), selector
+    # scoped under it. One bare rule hides something *without* the script:
+    # `.tabs`, which the script un-hides by adding the root class. A tooltip's
+    # panel is the one element that starts `hidden`: the script shows it under
+    # the pointer or the keyboard's focus, and the base's rule for it hides
+    # nothing that does not carry the attribute. `rich_html()` draws no
+    # tooltip, so the page that draws one is read beside it.
+    panelled = minimal_html()
+    assert 'class="tipc"' in panelled
+    for html in (rich_html(), panelled):
+        for tag in re.findall(r"<[^>]*\shidden(?=[\s>=])", html):
+            assert tag.startswith('<div class="tipc" id="'), tag
+        assert not re.search(r'style="[^"]*display', html)
+        style = html[html.index("<style>"):html.index("</style>")]
+        for rule in re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style):
+            selector = rule.group(1).strip().splitlines()[-1].strip()
+            assert selector.startswith(".js ") or selector in (
+                ".tabs", ".tipc[hidden]"
+            ), selector
 
 
 def test_every_panel_appears_once_in_tab_order() -> None:
@@ -1444,9 +1451,10 @@ def test_a_tooltip_is_markup_the_builder_wrote_and_never_names_a_mitigation_sour
     # above), so it never carries a recap row or a tooltip to check;
     # `minimal_html()` is the fixture whose one death actually has a hit event.
     html = minimal_html()
-    assert 'class="tip"' in html
+    assert 'class="tipc"' in html
     body = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.S | re.I)[0]
-    assert 'class="tip"' not in body
+    assert 'class="tipc"' not in body
+    assert "tip-line" not in body
     assert "prevented" not in html.lower()
     assert "damage reduction" not in html.lower()
 

@@ -37,18 +37,20 @@
 </a>
 {% endmacro %}
 
-{# A panel of figures, revealed by CSS alone. `heading` names the panel's
+{# A panel of figures, written once at the foot of the page and shown by the
+   script under the pointer or the keyboard's focus; a host names it by
+   `data-tip`. `heading` names the panel's
    subject for a surface that does not already show it beside the panel: a
    ledger card's panel hangs off the ability's own name and passes none, a
    timeline row's is laid over a drawing and passes the row's label. Its icon
    rides with it where one resolved, the pairing `ability()` makes for the same
    reason -- the art and the word are one object to a reader -- and it is what
    finds the row again among near-identical grey bars. #}
-{%- macro tip(tooltip, heading="", ability_id=None) -%}
-<span class="tip" role="note">
+{%- macro tip(panel_id, tooltip, heading="", ability_id=None) -%}
+<div class="tipc" id="{{ panel_id }}" role="tooltip" hidden>
 {%- if heading %}<span class="tip-head">{% if ability_id in icons_by_id %}<span class="icon i-{{ ability_id }}" aria-hidden="true"></span>{% endif %}{{ heading }}</span>{% endif %}
 {%- for line in tooltip.lines %}<span class="tip-line"><span class="tip-label">{{ line.label }}{% if line.tier %} <span class="badge {{ line.tier.tint }}">{{ line.tier.label }}</span>{% endif %}</span><span class="tip-value">{{ line.value }}</span></span>{% endfor %}
-{%- if tooltip.note %}<span class="tip-note">{{ tooltip.note }}</span>{% endif %}</span>
+{%- if tooltip.note %}<span class="tip-note">{{ tooltip.note }}</span>{% endif %}</div>
 {%- endmacro %}
 
 {# One hoverable object per ability: the art and the word are the same thing to a
@@ -60,6 +62,5 @@
    and making every one of the page's icons a tab stop would wreck keyboard
    navigation to buy nothing. #}
 {% macro ability(ability_id, name, tooltip=None) %}
-<span class="ability"{% if tooltip %} tabindex="0"{% endif %}>{% if ability_id in icons_by_id %}<span class="icon i-{{ ability_id }}" aria-hidden="true"></span>{% endif %}<span class="ability-name">{{ name }}</span>
-{%- if tooltip %}{{ tip(tooltip) }}{% endif %}</span>
+<span class="ability"{% if tooltip %} tabindex="0" data-tip="{{ panels.id_of(tooltip) }}"{% endif %}>{% if ability_id in icons_by_id %}<span class="icon i-{{ ability_id }}" aria-hidden="true"></span>{% endif %}<span class="ability-name">{{ name }}</span></span>
 {%- endmacro %}

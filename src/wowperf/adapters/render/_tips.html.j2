@@ -1,0 +1,6 @@
+{# ABOUTME: Every tooltip's panel, once, at the foot of the page: the ones its hosts named above. #}
+{# ABOUTME: It starts hidden and the page's script shows it; a page that named none writes none. #}
+{% from "_macros.html.j2" import tip with context %}
+{% for panel_id, tooltip, heading, ability_id in panels %}
+{{ tip(panel_id, tooltip, heading, ability_id) }}
+{% endfor %}
