@@ -270,7 +270,8 @@ def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None
     # No death is frequent enough here to be measured on its own, so one is asked for.
     measures = night_measures(tmp_path, asked=("death.2.900",))
     keys = {reading.key for reading in measures.readings}
-    # A boss that names no phase keys a death by its ability alone. A peak's key is its deaths'.
+    # A boss that names no phase keys a death by its ability alone.
+    # A peak's key is its deaths', with `ready` for `death`.
     unphased = MeasuredAbility(
         key=death_key(None, 900), ability_id=900, name=None, phase_id=None, phase=None
     )

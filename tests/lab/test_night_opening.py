@@ -8,7 +8,16 @@ from pathlib import Path
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.rows import ENCOUNTER, put, taken, window
+from tests.lab.rows import (
+    ENCOUNTER,
+    death,
+    fight,
+    player,
+    put,
+    reach,
+    taken,
+    window,
+)
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
@@ -108,18 +117,19 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
     assert "Кириллица" not in html
 
 
-def peaks_at_the_wall(lab: Path) -> None:
-    """Each pull of n3 and n4 takes one blow of the measured ability, on its one player."""
+def a_blow(report_code: str, pull: int) -> dict[str, object]:
+    """One blow of the measured ability on the pull's one player, heavy enough to be a peak."""
+    return taken(
+        pull, 50, 119_000, 11, 5_000, report_code=report_code, unmitigated_amount=9_000,
+        resource_actor=2, hit_points=5_000, max_hit_points=10_000,
+    )
+
+
+def peaks_at_the_wall(lab: Path, reports: tuple[str, ...] = ("n3", "n4")) -> None:
+    """Each pull of the reports takes one blow of the measured ability, on its one player."""
     con = connect(lab / "lab.duckdb")
     try:
-        put(
-            con, "damage_taken",
-            *(
-                taken(n, 50, 119_000, 11, 5_000, report_code=code, unmitigated_amount=9_000,
-                      resource_actor=2, hit_points=5_000, max_hit_points=10_000)
-                for code in ("n3", "n4") for n in (1, 2)
-            ),
-        )
+        put(con, "damage_taken", *(a_blow(code, n) for code in reports for n in (1, 2)))
     finally:
         con.close()
 
@@ -178,6 +188,58 @@ def test_while_a_night_is_followed_the_peaks_are_drawn_and_their_measure_not_jud
     tip = visible_text(tip_text(html, "tip-m-ready-2-900"))
     assert "0 %" in tip and "tirage" not in tip
     assert_self_contained(html, followed=True)
+
+
+@pytest.mark.parametrize("is_over", [True, False], ids=["over", "followed"])
+def test_a_peak_no_pull_of_tonight_reached_is_missing_tonight_alone(
+    lab: Path, is_over: bool
+) -> None:
+    peaks_at_the_wall(lab, reports=("n3",))
+    write_note(lab, "n3", work=WALL)
+
+    html = html_of(
+        write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=is_over)
+    )
+
+    assert rows_of(html, "suivi")[1] == "Un défensif au pic Cette soirée ne donne pas cette mesure."
+    assert "Ces deux soirées ne donnent pas" not in visible_text(html)
+
+
+def test_tonight_s_own_note_may_name_a_peak_that_enough_pulls_took(lab: Path) -> None:
+    """A third pull gives the night the three peaks a block needs, and the deaths of the two
+    nights the five that get the ability measured: nothing asks for either."""
+    con = connect(lab / "lab.duckdb")
+    try:
+        put(
+            con, "fights",
+            fight(3, report_code="n4", report_start_ms=86_400_000 * 4, boss_percentage=47.0),
+        )
+        put(con, "pull_reach", reach(3, "lost", 180_000, 2, report_code="n4"))
+        put(
+            con, "phase_windows",
+            window(3, 0, 1, 0, 100_000, report_code="n4"),
+            window(3, 1, 2, 100_000, 240_000, report_code="n4"),
+        )
+        put(con, "players", player(3, 11, "Emberkin", report_code="n4"))
+        put(
+            con, "death_kinds",
+            death(2, 11, 1, 150_000, report_code="n3"),
+            death(2, 11, 1, 150_000, report_code="n4"),
+            death(3, 11, 1, 150_000, report_code="n4"),
+        )
+        put(con, "damage_taken", *(a_blow("n4", n) for n in (1, 2, 3)))
+    finally:
+        con.close()
+    write_note(lab, "n4", work=WALL)
+
+    written = write(lab)
+
+    assert '"ready.2.900"' in written.measures.read_text(encoding="utf-8")
+    html = html_of(written)
+    assert_self_contained(html)
+    assert "<h1>La soirée n</h1>" in html and 'id="pics"' in html
+    [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
+    assert "Défensif actif au pic de Venom Bolt, en P2" in visible_text(work)
 
 
 def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:
