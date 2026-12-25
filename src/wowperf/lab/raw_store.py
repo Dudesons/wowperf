@@ -143,8 +143,8 @@ def _damage(kept: Kept, path: Path, problem: str) -> str:
 class RawStore:
     """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
 
-    The three largest streams are `<operation>.json.gz` instead, the same document
-    under gzip (`COMPRESSED`).
+    The streams `COMPRESSED` names are `<operation>.json.gz` instead, the same document
+    under gzip.
 
     A request carrying a `fightId` belongs to that pull's directory, and one
     without belongs to the report's. A file holds one query text and every
