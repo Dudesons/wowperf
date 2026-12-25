@@ -1,7 +1,8 @@
 # The raid lab's peaks: were we ready for the blow that kills most?
 
-**Status:** asked for by the repository owner on 2026-12-25, from a list of what the block would show.
-This document is for them to confirm. Nothing is built.
+**Status:** asked for by the repository owner on 2026-12-25, from a list of what the block would show, and
+approved by them the same day. The plan, `docs/plans/2026-12-25-lab-peak-plan.md`, was written by building
+the piece in a throwaway copy first. What that corrected here is in §3.2, §4.1, §5, §6, §7, §9 and §10.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout,
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures it adds to, and
@@ -34,6 +35,8 @@ Taken while writing, for the owner to confirm by reading:
 - **Our players are named**, as in the defensives' table. No other guild's is.
 - **With no kill to compare, the block still shows** and says what it cannot tell (§3.2).
 
+They asked for the plan the same day, with these before them.
+
 ## 3. A peak
 
 ### 3.1 The rule
@@ -59,7 +62,12 @@ fight and not a mistake of ours: at least half of the kills beside us that were 
 moment took it. A pull that took the peak counts as still in.
 
 With no kill beside us, the same half is asked of our own pulls, and the block says: « Aucun kill de
-référence : on ne sait pas si ce pic s'évite. »
+référence : on ne sait pas si ce pic s'évite. » Where there are kills and none was still in at that moment,
+it asks our pulls too, and says: « Aucun kill proche n'était encore en jeu à ce moment : on ne sait pas si ce
+pic s'évite. »
+
+An ability whose measure a validated note follows (§6) keeps its block from its first peak, without the
+three pulls and without the half: the raid was asked to work on it, so the page answers.
 
 ### 3.3 What the data says of the rule
 
@@ -104,8 +112,11 @@ The counts are our 22 peaks of four nights. Every state occurs.
 
 The states but the first come from the core's own rule, `recap.state_of`, asked about the blow's moment.
 A defensive the player never pressed in any pull of the night is left out, since a talent not taken looks
-like a button not used. The order of the table is the order they are tried in, which is that of
-« Défensifs à chaque mort ».
+like a button not used. The order of the table is the order they are tried in. It departs from
+« Défensifs à chaque mort » in one thing: that table looks for a defensive left before one that was active,
+since it asks what a death could still have used. Here a player who had one up was ready, whatever else they
+kept. « déjà utilisé » needs all of them pressed. One that cannot be judged, or a player who pressed none of
+theirs all night, gives « ? ».
 
 For the kills only the first state is read. Each is a single pull, which cannot tell a talent not taken
 from a button not pressed.
@@ -143,7 +154,9 @@ kept. A night with none has no section, and the method says why. A card holds:
 4. **« Qui, pull par pull »**: a row per player, a column per peak headed by its pull and its deaths. A
    cell is the state in a word, with « mort » where they died, linked to the death's card. The row opens
    with how many of their peaks found a defensive left, ready or not touched, and closes with which ones,
-   each named once with its count and tooltip. Most left first.
+   each named once with its count and tooltip. Most left first. At most eight peaks have a column, the
+   latest, because more do not fit across the page; the row's count and its list read them all, and a note
+   says so.
 
 No cell relies on colour: the word says it. A player the blow did not strike has a dash.
 
@@ -156,10 +169,10 @@ A preview with the real figures of 23 December was shown to the owner with this 
 
 ## 6. The measure
 
-`ready.<phase>.<ability>`, or `ready.<ability>` on a boss with no phase: « Défensif actif au pic de
-Blight Vein ». A percentage, higher is better, `dérivé`, against the kills, judged like every other
-measure. A pull with no peak has no part. A note may follow it, and then it stays measured on the next
-night even where the ability killed less.
+`ready.<phase>.<ability>`, or `ready.<ability>` on a boss with no phase: « Défensif actif au pic de Blight
+Vein, en P2 », the phase said because an ability can peak in two. A percentage, higher is better, `dérivé`,
+against the kills, judged like every other measure. A pull with no peak has no part. A note may follow it, and
+then it stays measured on the next night even where the ability killed less.
 
 On our nights the verdicts would have been: 17 December `better` than the 16th (70 to 81 %), at the very
 edge of what chance allows; the 21st and the 23rd `unclear`. No night reaches the kills' 91 %.
@@ -183,7 +196,9 @@ it was back, and never « prêt » where it was not.
 What it changes elsewhere: the mages' lines in « Défensifs à chaque mort », their death cards, and the
 Mythic+ and raid reports of the core. The lab stores the states at a death, so its pages show them after
 `lab load --all`, about thirteen minutes, offline. The peaks need no reload: they are read from hits and
-casts already stored.
+casts already stored. On the night of 23 December, loaded in a copy with and without the entry, the mages'
+19 deaths before the loss gain a line: Ice Cold recharging at 7, faded at 1, not judged at 2, and not pressed
+in the pull at 9. No death gains or loses a defensive that was ready.
 
 A search of Ula'tek's raid-wide hits on us for other auras that take off 15 % or more found no other
 personal defensive missing.
@@ -205,7 +220,8 @@ personal defensive missing.
 | `peaks.py` | pure: blows, peaks, states, which abilities get a block, the measure |
 | `peak_rows.py` | reads the hits with their auras and lives, the listed defensives' casts, the deaths |
 | `peaks_model.py`, `pages/peaks.html.j2`, `pages/peaks.css` | the section, every figure written out |
-| `night_measures.py` | adds the measure to those any boss has |
+| `night.py` | reads the peaks once, and puts each measure after its ability's deaths (`peak_rows.with_peaks`) |
+| `opening_model.py` | the ability's sentence in the measure's tooltip, as for its deaths |
 | `data/defensives.toml`, `data/lab/defensives.toml` | Ice Cold |
 | `.claude/skills/drafting-a-lab-note/SKILL.md`, `CLAUDE.md` | the measure's key, and the section in the command's row |
 
@@ -228,14 +244,15 @@ The boss page has no such block in this piece. The measure's three nights answer
   with no peak, the sentence with no kill, the page rules.
 - **End to end**: fight 21 of `jMB8vZQWh7N6PyD1`, which the lab's live test already fetches for the eggs,
   peaked at 3:37 and was lost at 4:26. The test checks that the peak is found and that a state is read for
-  each player it struck. One pull is under the three a block needs, so it reads the peak itself.
+  each player it struck. One pull is under the three a block needs, so it asks for the peak as a note does
+  (§3.2).
 - **Real run**, before it is called done: our five nights, with how often each state occurred, held against
   §4.1.
 
 ## 11. When
 
-After PR #105, which changes the stylesheet and the tooltips every page of the lab uses. Building before it
-would mean writing the section twice.
+After PR #105, which changes the stylesheet and the tooltips every page of the lab uses. It was merged on
+2026-12-25, and the plan starts from it.
 
 **Not in this piece:** the Doomscale eggs of 4:25, the wall after this one, which come next; and Zephyr,
 which is on no list, so that `reductions.py` takes a hit under it for a bare one. That second one deserves
