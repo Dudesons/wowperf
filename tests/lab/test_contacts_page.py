@@ -55,7 +55,7 @@ def page(found: NightContacts, opening: Opening = FIRST) -> str:
 
 
 def section(html: str) -> str:
-    found = re.search(r'<section class="band" id="contacts">(.*?)</section>', html, re.S)
+    found = re.search(r'<section class="band alt" id="contacts">(.*?)</section>', html, re.S)
     assert found is not None
     return found.group(1)
 
@@ -84,10 +84,10 @@ def test_the_section_keeps_the_page_rules_and_speaks_french() -> None:
         assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
 
 
-def test_the_section_sits_between_the_wipes_and_the_defensives() -> None:
+def test_the_section_sits_between_the_boss_s_life_and_the_defensives() -> None:
     ids = re.findall(r'<section class="band[^"]*" id="([^"]+)"', page(rich_contacts()))
 
-    assert ids == ["ouverture", "wipes", "contacts", "defensifs", "methode"]
+    assert ids == ["ouverture", "wipes", "vie", "contacts", "defensifs", "methode"]
 
 
 def test_every_figure_of_the_section_carries_a_badge() -> None:

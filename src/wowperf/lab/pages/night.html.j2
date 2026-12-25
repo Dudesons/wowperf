@@ -2,6 +2,7 @@
 {% import "opening.html.j2" as start %}
 {% import "contacts.html.j2" as contact %}
 {% import "deaths.html.j2" as death %}
+{% import "boss_life.html.j2" as boss_life %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -13,6 +14,7 @@
 {% include "opening.css" %}
 {% include "contacts.css" %}
 {% include "deaths.css" %}
+{% include "boss_life.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
@@ -82,8 +84,9 @@
 </div>
 </div>
 </section>
+{{ boss_life.section(life) }}
 {{ contact.section(page.contacts, page.spells, opening, deaths) }}
-<section class="band alt" id="defensifs">
+<section class="band" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
 <p class="note">Chaque mort comptée est rangée une seule fois, dans la première colonne qui lui convient en partant de la gauche. « Lesquels » nomme chaque défensif une seule fois, avec le nombre de ces morts où il était prêt, ou pas touché du pull : son infobulle dit lesquelles. Un défensif que le joueur n'utilise dans aucun des pulls où il meurt est omis : un talent non pris ressemble à un bouton jamais pressé.</p>
@@ -160,10 +163,11 @@
 {% if deaths %}
 {{ death.method(page) }}
 {% endif %}
+{{ boss_life.method(life) }}
 {% if page.contacts.rows %}
 {{ contact.method(page.contacts, opening) }}
 {% endif %}
-{{ kit.tooltips_method(page.reviewed) }}
+{{ kit.tooltips_method(page.reviewed, mobs=life.mobs) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}
@@ -198,6 +202,7 @@
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {{ kit.spell_tips(page.spells, "cette soirée") }}
 {{ contact.tips(page.contacts) }}
+{{ boss_life.tips(life) }}
 {% if deaths %}
 {{ death.tips(deaths, page) }}
 {% endif %}

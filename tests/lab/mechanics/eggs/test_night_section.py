@@ -59,7 +59,7 @@ def test_the_page_with_eggs_keeps_the_page_rules_and_speaks_french() -> None:
 def test_the_section_sits_after_the_defensives_and_before_the_method() -> None:
     ids = re.findall(r'<section class="band[^"]*" id="([^"]+)"', eggs_html())
 
-    assert ids == ["ouverture", "wipes", "contacts", "defensifs", "oeufs", "methode"]
+    assert ids == ["ouverture", "wipes", "vie", "contacts", "defensifs", "oeufs", "methode"]
 
 
 def test_a_night_without_an_entry_has_no_eggs_section_and_no_eggs_method() -> None:

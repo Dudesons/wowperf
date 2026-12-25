@@ -9,6 +9,7 @@ from wowperf.lab.figures import Badge
 from wowperf.lab.measures import (
     CHANCE_PERCENT,
     DEALS,
+    MEDIANS,
     Better,
     Judgement,
     Measure,
@@ -55,8 +56,9 @@ def clocks(before: list[int], now: list[int]) -> dict[PullKey, Part]:
     }
 
 
-def test_one_value_a_pull_pools_as_a_median() -> None:
-    assert pooled(Unit.CLOCK, [Part(10), Part(90), Part(20)]) == 20
+@pytest.mark.parametrize("unit", [Unit.CLOCK, Unit.LEVEL])
+def test_one_value_a_pull_pools_as_a_median(unit: Unit) -> None:
+    assert pooled(unit, [Part(10), Part(90), Part(20)]) == 20
 
 
 @pytest.mark.parametrize(
@@ -71,7 +73,7 @@ def test_amounts_pool_as_one_rate_over_all_they_are_out_of(unit: Unit, figure: f
 @pytest.mark.parametrize("unit", list(Unit))
 def test_no_part_or_nothing_to_be_out_of_makes_no_figure(unit: Unit) -> None:
     assert pooled(unit, []) is None
-    if unit is not Unit.CLOCK:
+    if unit not in MEDIANS:
         assert pooled(unit, [Part(0, 0)]) is None
 
 
@@ -80,6 +82,7 @@ def test_no_part_or_nothing_to_be_out_of_makes_no_figure(unit: Unit) -> None:
     [
         (Unit.CLOCK, 160_213, "2:40"),
         (Unit.PERCENT, 16.83, "16,8 %"),
+        (Unit.LEVEL, 64.27, "64,3 %"),
         (Unit.PER_HUNDRED, 2.68, "2,7"),
         (Unit.PER_TEN_MINUTES, 4.8, "4,8"),
     ],

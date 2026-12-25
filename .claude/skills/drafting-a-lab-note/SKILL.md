@@ -50,7 +50,8 @@ never writes a note itself.
 - `report`, `encounter_id`, `boss`, `difficulty`: the night.
 - `nights`: this night, last, and up to two of ours before it at the same boss and difficulty.
 - `kills`: how many kills of other guilds the kills' figures are read on; none below three.
-- `best_wipe_is_a_record`: this night's best wipe went further than any night of ours before it.
+- `best_wipe_is_a_record`: this night's best wipe left the boss lower than any night of ours
+  before it.
 - `unread`: the pulls of these nights that a mechanic did not read, one entry per `mechanic` and
   `report` with how many `pulls`. The mechanic's measures leave them out. Where there are any, run
   `uv run wowperf lab load <report>` for each of those nights, offline, then step 1 again. What is
@@ -65,12 +66,13 @@ never writes a note itself.
 
 | Key | What it is |
 | --- | --- |
-| `pull.best` | the boss's health at the best wipe; a record, never judged |
+| `pull.best` | the boss's health at the best wipe; a record, never judged; where the boss cannot be hurt it says nothing of progress, since pulls lost minutes apart leave it the same |
 | `pull.loss` | when a pull is lost, the median |
 | `death.first` | the first death of a pull, the median |
 | `death.own_ready` | the share of deaths with a defensive ready and not pressed |
 | `phase.N.reached` | the share of pulls that reached the phase |
 | `phase.N.time` | the time held in the phase, the median, while most pulls end there |
+| `life.N` | the boss's life when the phase opens, the median of the pulls not lost by then whose life could be read; `phase.N.reached` says how many got there, and where a phase opens at a set share of the boss's life this one says nothing |
 | `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase; the kills' are read at the moments our pulls were still there |
 | `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
 

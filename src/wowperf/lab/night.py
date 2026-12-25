@@ -10,6 +10,8 @@ import duckdb
 from wowperf.adapters.config.toml import load_defensives, load_externals
 from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.base_measures import PhaseFacts, phase_names
+from wowperf.lab.boss_life_model import LifeRows, build_boss_life
+from wowperf.lab.boss_life_rows import read_add_copies, read_boss_lives
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.card_rows import read_card_rows
 from wowperf.lab.cards import build_deaths
@@ -18,6 +20,8 @@ from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
+from wowperf.lab.level import kills_near
+from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
 from wowperf.lab.night_model import (
     DeathFacts,
@@ -212,6 +216,22 @@ def read_night(
     )
 
 
+def read_life(con: Connection, measures: NightMeasures) -> LifeRows:
+    """The boss's life on the last night of `measures`, on the one before it and on the kills
+    near it, and the adds of that night and of those kills."""
+    encounter_id, difficulty = measures.encounter_id, measures.difficulty
+    nights = measures.nights[-2:]
+    codes = [night.report_code for night in nights]
+    lives = read_boss_lives(
+        con, encounter_id, difficulty, codes, kills_near(con, codes[-1], encounter_id, difficulty)
+    )
+    pulls = [*lives.nights[codes[-1]].pulls, *lives.kills]
+    return LifeRows(
+        nights=nights, lives=lives,
+        adds=tuple(read_add_copies(con, encounter_id, difficulty, pulls)),
+    )
+
+
 def _followed_note(
     con: Connection, notes: Path, report_code: str, encounter_id: int, difficulty: int
 ) -> Note | None:
@@ -277,6 +297,7 @@ def write_night_page(
             con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty, asked, rules
         )
         contacts = build_contacts(read_contacts(con, measures))
+        lives = read_life(con, measures)
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
             for night in measures.nights[:-1]
@@ -296,8 +317,9 @@ def write_night_page(
     opening = build_opening(measures, earlier, note, previous, rows.glossary)
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)
+    life = build_boss_life(lives, page, rows.phases, rows.glossary)
     path.write_text(
-        render_night_page(page, opening, build_deaths(rows, page)), encoding="utf-8"
+        render_night_page(page, opening, build_deaths(rows, page), life), encoding="utf-8"
     )
     return NightPageFile(
         path=path, measures=figures, note=source,

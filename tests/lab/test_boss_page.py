@@ -1073,3 +1073,10 @@ def test_the_boss_s_method_says_where_its_sentences_come_from() -> None:
     assert "Le reste est lu sur nos pulls, jusqu'à la perte de chacun." in flat(page_html())
     words = "sur les coups qui prennent quelque chose et dont le journal porte la vie"
     assert words in flat(page_html())
+
+
+def test_the_method_says_that_a_monster_opens_too_and_when_one_is_said_to_kill() -> None:
+    said = flat(page_html())
+
+    assert "Un sort ou un monstre souligné en pointillés s'explique" in said
+    assert "Un monstre tue quand le journal le nomme comme l'auteur du coup fatal." in said

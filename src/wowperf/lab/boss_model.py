@@ -35,7 +35,7 @@ from wowperf.lab.figures import (
     spread,
 )
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
-from wowperf.lab.night_model import Tick, at_left, ticks
+from wowperf.lab.night_model import RULE_GAP_PERMILLE, RULE_PX, Tick, at_left, lanes, ticks
 from wowperf.lab.nights import Night, NightFacts, name_nights
 from wowperf.lab.reach import Outcome
 from wowperf.lab.sections import MechanicFacts, MechanicSection, section
@@ -386,11 +386,6 @@ DOT_GAP_PERMILLE = 12
 of the dot strip, so that no dot hides another."""
 LANE_PX = 12
 """The height of one lane of the dot strip, in pixels."""
-RULE_GAP_PERMILLE = 250
-"""Two phase names closer than this, in thousandths of the time axis, sit on separate lines
-above the chart, so that no name runs over another."""
-RULE_PX = 16
-"""The height of one line of phase names, in pixels."""
 
 
 class Rule(Frozen):
@@ -484,27 +479,6 @@ class Wall(Frozen):
     phase_rows: tuple[NightPhases, ...]
 
 
-def _lanes(moments: Sequence[float], gap_permille: int, axis_ms: int) -> list[int]:
-    """The lane of each moment, taken in ascending order: the first lane whose last moment
-    lies at least `gap_permille` thousandths of the axis before it, or a new lane below."""
-    lasts: list[float] = []
-    found = []
-    for moment in moments:
-        lane = next(
-            (
-                index for index, last in enumerate(lasts)
-                if 1000 * (moment - last) >= gap_permille * axis_ms
-            ),
-            len(lasts),
-        )
-        if lane == len(lasts):
-            lasts.append(moment)
-        else:
-            lasts[lane] = moment
-        found.append(lane)
-    return found
-
-
 def _latest_names(
     named: Iterable[tuple[str, int | None, str | None]], nights: Sequence[Night]
 ) -> dict[int | None, str]:
@@ -540,16 +514,16 @@ def _rules(
         if middle > 0 and opened is not None:
             opened_late.append((middle, phase_id, names.get(phase_id), opened))
     opened_late.sort(key=lambda late: (late[0], late[1]))
-    lanes = _lanes([late[0] for late in opened_late], RULE_GAP_PERMILLE, axis_ms)
+    lines = lanes([late[0] for late in opened_late], RULE_GAP_PERMILLE, axis_ms)
     return tuple(
         Rule(
             phase=PhaseTag(phase_id=phase_id, name=name),
             left=at_left(middle, axis_ms),
-            top=lane * RULE_PX,
+            top=line * RULE_PX,
             opening=opened,
             tip_id=f"tip-r{phase_id}",
         )
-        for (middle, phase_id, name, opened), lane in zip(opened_late, lanes, strict=True)
+        for (middle, phase_id, name, opened), line in zip(opened_late, lines, strict=True)
     )
 
 
@@ -618,14 +592,14 @@ def _dot_row(group: _NightPulls, axis_ms: int) -> DotRow:
     """The night's lost pulls at their loss. A dot too close to the last one of every lane
     opens a lane below them."""
     lost = sorted(_lost(group), key=lambda found: (found[0].reach_ms, found[1].rank))
-    lanes = _lanes([pull.reach_ms for pull, _ in lost], DOT_GAP_PERMILLE, axis_ms)
+    placed = lanes([pull.reach_ms for pull, _ in lost], DOT_GAP_PERMILLE, axis_ms)
     return DotRow(
         night=group.night,
         dots=tuple(
             Dot(pull=mark, left=at_left(pull.reach_ms, axis_ms), top=lane * LANE_PX)
-            for (pull, mark), lane in zip(lost, lanes, strict=True)
+            for (pull, mark), lane in zip(lost, placed, strict=True)
         ),
-        height=(max(lanes, default=0) + 1) * LANE_PX,
+        height=(max(placed, default=0) + 1) * LANE_PX,
         resets=_count(group, Outcome.RESET),
         kills=_count(group, Outcome.KILL),
     )
