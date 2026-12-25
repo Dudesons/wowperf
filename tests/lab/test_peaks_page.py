@@ -149,6 +149,7 @@ def test_the_players_note_names_the_red_ground_and_whose_deaths_are_said() -> No
         "morts sont celles des joueurs que ce coup a frappés, sans les tanks."
     ) in text
     assert "En rouge" not in text
+    assert "Un joueur compte une fois par pic." in text
 
 
 def test_a_death_leads_to_its_card_where_it_has_one() -> None:
@@ -196,6 +197,10 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         f"au moins {LEAST_PULLS} pulls de la soirée",
         f"{COMMON_PERCENT} % au moins des kills proches",
         "ou de nos pulls quand aucun kill proche n'y est encore",
+        "en médiane sur les joueurs touchés dont le journal donne la vie",
+        "est sur le joueur quand le premier coup du pic le frappe",
+        "Un joueur dont le journal ne donne pas la vie, par exemple parce qu'il est immunisé ou "
+        "qu'un bouclier a tout pris, manque à la ligne sur la vie.",
         "Une mort au pic est celle d'un joueur que le premier coup a frappé, sans les tanks, "
         f"entre ce coup et {AFTER_MS // 1000} s après le dernier, quel que soit le coup fatal ;",
         "Ces seuils ont été choisis sur un seul boss",
