@@ -238,23 +238,70 @@ def test_a_second_fetch_that_stops_partway_leaves_no_answer_of_the_first(tmp_pat
     assert api.operations() == ["Fights", "Abilities", "Actors", "AuraTable", "AuraTable"]
 
 
-def test_a_first_fetch_stopped_before_the_window_is_known_keeps_no_undated_answer(
+UNDATED_PULL = (
+    "Fight 22 was left without the stream that says when it ended; fetching it whole again."
+)
+
+
+def assert_fetched_whole_again(tmp_path: Path, store: RawStore) -> None:
+    """The next run over the whole pull asks and keeps what a first fetch of it would."""
+    said: list[str] = []
+    api = LabApi()
+
+    provision_report(
+        api.client(), store, CODE, fight_ids=(22,), sleep=nothing, say=said.append,
+        now=lambda: LATER,
+    )
+
+    whole = LabApi()
+    provision_report(
+        whole.client(), RawStore(tmp_path / "whole"), CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: LATER,
+    )
+    assert said[0] == UNDATED_PULL
+    assert api.calls == whole.calls
+    assert files_of(tmp_path / "grown") == files_of(tmp_path / "whole")
+    assert load(tmp_path, store).loaded == (22,)
+
+
+def test_a_first_fetch_stopped_before_the_window_is_known_is_fetched_whole_again(
     tmp_path: Path,
 ) -> None:
     """The talents and the report rankings are asked for before any stream that says the
-    window: kept from a pull still being fought, nothing would ever have them asked again."""
-    store = RawStore(tmp_path / "raw")
+    window, so what a pull still being fought left of them cannot be dated."""
+    store = RawStore(tmp_path / "grown")
     with pytest.raises(RateLimitExceeded):
         provision_report(
             LabApi(ends={22: 200_000}, refusals={("Casts", 22): 6}).client(), store, CODE,
-            fight_ids=(22,), sleep=nothing,
+            fight_ids=(22,), sleep=nothing, now=lambda: EARLIER,
         )
-    api = LabApi()
 
-    provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    assert_fetched_whole_again(tmp_path, store)
 
-    assert {"Talents", "ReportRankings"} <= set(api.operations())
-    assert load(tmp_path, store).loaded == (22,)
+
+def test_a_short_pull_whose_window_stream_was_removed_is_fetched_whole_again(
+    tmp_path: Path,
+) -> None:
+    """A damaged file is removed by hand, as the store's own message asks."""
+    store = RawStore(tmp_path / "grown")
+    provision_report(
+        LabApi(ends={22: 200_000}).client(), store, CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: EARLIER,
+    )
+    (store.directory("ours", CODE, 22) / "Resurrects.json").unlink()
+
+    assert_fetched_whole_again(tmp_path, store)
+
+
+def test_a_pull_never_fetched_is_not_said_to_be_fetched_again(tmp_path: Path) -> None:
+    said: list[str] = []
+
+    provision_report(
+        LabApi().client(), RawStore(tmp_path), CODE, fight_ids=(22,), sleep=nothing,
+        say=said.append,
+    )
+
+    assert not [line for line in said if "again" in line]
 
 
 def test_a_pull_that_moved_leaves_its_neighbour_s_answers_alone(tmp_path: Path) -> None:
@@ -463,8 +510,7 @@ def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
 
     pull = tmp_path / "raw" / "ours" / CODE / str(fight_id)
     assert not (pull / file).exists()
-    # The talents are kept only beside the stream that says the window, asked for after the casts.
-    assert (pull / "Talents.json").exists() == (operation != "Casts")
+    assert (pull / "Talents.json").exists()
     assert operation in str(refused.value)
     assert "events.data" in str(refused.value)
     assert "was not stored" in str(refused.value)

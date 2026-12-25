@@ -267,28 +267,34 @@ def provision_pull(
     """Fetch one pull into the raw store, `fight` being its row of the report's fight list, and
     say how many answers that took.
 
-    A stream already on disk is replayed rather than fetched, unless the pull was fetched over
-    another window than the fight list now gives: it had not ended, and its aura tables, asked
-    for without the pull's end, would stay cut short for good. It is then fetched whole, and
-    what it held is dropped.
+    A stream already on disk is replayed rather than fetched, unless the store does not say that
+    the pull was fetched over the window the fight list now gives. Another window means it had
+    not ended; none means it was stopped early, or lost the stream that says it. Its aura
+    tables, talents and report rankings, asked for without the pull's end, could then be cut
+    short for good, so it is fetched whole, and what it held is dropped.
 
     A pull the API refuses, after the client's own waits, waits for the reset and is asked for
     once more, fetching only what had not yet arrived. One that stops partway, refused again or
     failing any other way, has what it fetched committed before the error goes on: it is not
-    done, so the loader names it incomplete, and the next run fetches only what it still lacks.
-    Stopped before any answer says over which window it was fetched, it keeps none of those
-    asked for without one, and the next run asks for them again (`RecordingSource.commit`).
+    done, so the loader names it incomplete. The next run fetches only what it still lacks, or
+    the whole pull where it stopped before any answer said over which window it was fetched.
     A malformed answer is not part of what it fetched, so that the next run asks for it again.
     """
     fight_id = int(fight["id"])
     profile = PROFILES[side]
     wait_for_reserve(client, reserve, sleep, say)
     window = event_variables(report_code, fight)
-    moved = store.window(side, report_code, fight_id) not in (
-        None, (window["startTime"], window["endTime"])
+    stored = store.window(side, report_code, fight_id)
+    moved = store.directory(side, report_code, fight_id).is_dir() and stored != (
+        window["startTime"], window["endTime"]
     )
     if moved:
-        say(f"Fight {fight_id} was fetched before it ended; fetching it whole again.")
+        found = (
+            "was left without the stream that says when it ended"
+            if stored is None
+            else "was fetched before it ended"
+        )
+        say(f"Fight {fight_id} {found}; fetching it whole again.")
     # One recording for the pull, asked again on a retry: what arrived before
     # the refusal is served from what it holds, so a retry that follows an
     # hour's wait pays only for what is still missing.
@@ -308,8 +314,7 @@ def provision_pull(
             fetch_pull(source, report_code, fight_id, profile, rules=rules)
     finally:
         # Committed even when the pull failed: what arrived was paid for. The
-        # loader names such a pull incomplete, and the next run fetches what it
-        # still lacks.
+        # loader names such a pull incomplete, and the next run completes it.
         count = source.commit()
     say(f"Fight {fight_id}: {count} responses fetched.")
     return count
