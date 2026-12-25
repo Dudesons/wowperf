@@ -374,8 +374,9 @@ bare difference: `better`, `worse` or `unclear`, in French on the page, and none
 nothing to compare. The headline and the points come from a
 **note**, `notes/<code>-<encounter>.toml` beside the database: a session drafts it by the
 `drafting-a-lab-note` skill, the raid leader alone validates it, and the lab never writes one. A
-note names a measure in braces and states no figure itself, as the narrative of a run does not;
-`notes.py` refuses one that does.
+note names a measure in braces and states no figure itself, as the narrative of a run does not.
+The rules are the core's, `domain/report/note.py`, which refuses one that does; `lab/notes.py`
+gives them the sides a night has, and reads the file.
 
 A kill lasts longer than our pulls, so on a night page a kill's hits and deaths to an ability count for
 the share of our pulls still in that phase at that moment (`kill_cut.py`); the boss page reads its kills
