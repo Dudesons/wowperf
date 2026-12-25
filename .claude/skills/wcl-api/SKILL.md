@@ -2242,6 +2242,38 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
 - Measured on 2026-12-22: 53.08 points for the PlayerDebuffs requests of 52 Ula'tek pulls over
   two nights, 1.02 a pull.
 
+## The buff stream and the enemy-debuff stream on a 20-player pull
+
+Measured live on 2026-12-25 by a throwaway probe, for
+`docs/plans/2026-12-25-lab-player-page-design.md`: fight 21 of `jMB8vZQWh7N6PyD1`, a Mythic Ula'tek
+wipe of 282 s, and one kill of another guild of 591 s on the same boss, 20 players each. Both
+requests were unfiltered, over the whole fight, 10,000 rows a page.
+
+| Request | Our pull | The kill |
+| --- | --- | --- |
+| `events(dataType: Debuffs, hostilityType: Enemies)` | 13,250 rows, 2 pages | 40,861 rows, 5 pages |
+| `events(dataType: Buffs, hostilityType: Friendlies)` | 50,739 rows, 6 pages | 104,347 rows, 11 pages |
+
+- **Cost: about a point a page, and no better known than that.** The 24 pages and one `RateLimit`
+  read moved the counter by 31.07 points, but another session was spending from the same budget at
+  the same time, so no stream's own cost can be told from the readings.
+- **Every row of the buff stream carries `sourceID`**, so it names who gave a buff. Rows carry
+  `timestamp`, `type`, `sourceID`, `targetID`, `abilityGameID` and `fight` always; some carry
+  `stack`, `absorb`, `sourceInstance`, `targetInstance`, `sourceMarker` or `targetMarker`. `type`
+  took five values: `applybuff`, `removebuff`, `refreshbuff`, `applybuffstack`, `removebuffstack`.
+- The enemy-debuff rows have the shape measured on a Mythic+ key ("The debuff event stream does
+  name the caster"), with the same five types.
+- **The `buffs` field of a `DamageDone` event is a subset Warcraft Logs chooses.** Of the buffs a
+  player held for a tenth of the fight or more by the stream, about half were never named on a hit
+  that player dealt: Battle Shout, Devotion Aura and every heal over time among them. For Power
+  Infusion (10060) the field agreed with the stream's bands on 247 of 247, 270 of 271 and 235 of 236
+  of the seconds in which a receiver landed a hit on our pull, and on 544 of 547 and 563 of 567 on
+  the kill.
+- **Not established:** how to pair a buff several players apply. The probe paired on the target and
+  the ability alone and read uptimes above the whole fight for such buffs, which is the probe's
+  error and not the stream's. Whether a `filterExpression` can narrow the stream by source was not
+  tried.
+
 ## Ground markers
 
 Checked 2026-12-22. Warcraft Logs' own scripting documentation for World of Warcraft lists a
