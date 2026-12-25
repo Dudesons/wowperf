@@ -1,10 +1,11 @@
-# ABOUTME: The lab's page environment: Jinja over the base's and each mechanic's templates.
+# ABOUTME: The lab's page environment: Jinja over the lab's own and each mechanic's templates.
 # ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
 from pathlib import Path
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, StrictUndefined
 
+from wowperf.adapters.render.html import BASE_DIR
 from wowperf.lab import mechanics
 from wowperf.lab.boss_life_model import LIFE_RULES, BossLifeView
 from wowperf.lab.boss_model import BossPage
@@ -25,14 +26,19 @@ def environment() -> Environment:
     Undefined is strict, so that a template naming a field the view model does not
     have fails the render rather than printing nothing.
 
-    The base's templates are beside this file; each mechanic's are in its own folder and
-    named after it, `eggs/night_section.html.j2`.
+    The lab's own templates are beside this file; each mechanic's are in its own folder and
+    named after it, `eggs/night_section.html.j2`. The common base's two files are in the
+    core's folder, named `base/base.css` and `base/tips.js`, for a page of either stack to
+    include: the one folder of the core a page of the lab can name.
     """
     own = {
         mechanic.name: FileSystemLoader(mechanic.pages) for mechanic in mechanics.MECHANICS
     }
+    shared = {"base": FileSystemLoader(BASE_DIR)}
     made = Environment(
-        loader=ChoiceLoader([FileSystemLoader(PAGES_DIR), PrefixLoader(own)]),
+        loader=ChoiceLoader(
+            [FileSystemLoader(PAGES_DIR), PrefixLoader(own), PrefixLoader(shared)]
+        ),
         autoescape=True,
         trim_blocks=True,
         lstrip_blocks=True,

@@ -17,6 +17,8 @@ from wowperf.domain.report.progression_model import (
 from wowperf.domain.report.raid_model import GridColumn, RaidReport, all_raid_ledger_rows
 
 TEMPLATE_DIR = Path(__file__).parent
+# The common base: the stylesheet and the tooltip script a page of either stack can include.
+BASE_DIR = TEMPLATE_DIR / "base"
 TEMPLATE_NAME = "report.html.j2"
 RAID_TEMPLATE_NAME = "raid.html.j2"
 PROGRESSION_TEMPLATE_NAME = "progression.html.j2"
