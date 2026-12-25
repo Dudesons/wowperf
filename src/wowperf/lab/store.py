@@ -380,9 +380,10 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("end_ms", "BIGINT"),
     ),
     # One row per pull whose two streams were read, with the version of the pairing and what
-    # did not pair (`PairingTally`, `BuffTally`). A pull with no row here has no band in
-    # either table above because its streams are not in the raw store, not because it was
-    # quiet: every reader of the bands joins this table first.
+    # did not pair (`PairingTally`, `BuffTally`). A pull with no row here was not read for
+    # them, its streams not in the raw store or its rows loaded before these tables existed,
+    # so its having no band says nothing of what was kept up: every reader of the bands joins
+    # this table first.
     "upkeep_pulls": (
         *PULL_KEY,
         ("version", "INTEGER"),
@@ -438,9 +439,10 @@ WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 SCHEMA_VERSION = 8
 """Raised whenever a table of the base changes shape. A database of another version is
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
-spends nothing, except for a pull of ours provisioned before a request the base now makes
-existed; `lab load` names such a pull incomplete, and the next `lab provision` fetches that
-answer alone.
+spends nothing. The exception is a pull of ours provisioned before a request the base now
+makes existed: one lacking the debuffs on enemies or the buffs is loaded without its bands
+and named in `LoadSummary.without_upkeep`, one lacking any other answer is named incomplete,
+and the next `lab provision` fetches what it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
@@ -449,7 +451,8 @@ draw named. Version 7 added each guild's oldest kill on the board and each parti
 name. Version 8 added the eggs' tables, before a mechanic had a version of its own
 (`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
 while empty raises no version either: `connect()` adds it, so a file of the same version may
-lack it until it is next opened. The three tables of `UPKEEP_TABLES` joined version 8 so."""
+lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
+without raising it from 8."""
 
 
 class StoreError(Exception):
@@ -890,17 +893,18 @@ def load_report(
     pulls named, every other pull's left as they are, or of every pull when none is named or
     a mechanic's tables were replaced.
 
-    A pull whose streams are not all on disk is left out and named, rather than
-    loaded in part: a missing stream would read as a quiet pull. Each pull is
-    replayed through `fetch_pull`, the provisioner's own definition of a whole
-    pull, so a request with no answer on disk under its exact query text and
-    variables, whether a page, a window or one player's aura table, is a
-    missing stream. A mechanic's missing answer leaves out that mechanic alone, and
-    is named in the summary. A pull with a stored answer the ingest cannot read, a
-    mechanic's included, is left out and named too, with the file to delete where the
-    answer is malformed: only an answer never fetched lets a pull load without its
-    mechanic. A malformed fight list or ability list is read for the whole report, and
-    stops its load.
+    A pull lacking on disk a stream it cannot do without is left out and named, rather than
+    loaded in part: a missing stream would read as a quiet pull. Each pull is replayed
+    through `fetch_pull`, the provisioner's own definition of a whole pull, so a request with
+    no answer on disk under its exact query text and variables, whether a page, a window or
+    one player's aura table, is a missing stream. Two kinds are done without: a mechanic's
+    missing answer leaves out that mechanic alone, and is named in the summary; a missing page
+    of the debuffs on enemies or of the buffs leaves the pull without its bands of either, and
+    it is named in `without_upkeep`. A pull with a stored answer the ingest cannot read, a
+    mechanic's and those two streams' included, is left out and named too, with the file to
+    delete where the answer is malformed: only an answer never fetched lets a pull load
+    without its mechanic or its bands. A malformed fight list or ability list is read for the
+    whole report, and stops its load.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
