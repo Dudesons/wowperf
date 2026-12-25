@@ -452,8 +452,9 @@ that writes a template waits on slice 5, and slice 5 on question 4.
 2. **`draft` and `validated` on a run's note**: answered on 2026-12-25, kept, the same file as the
    lab's, so that a later follow-up reads only what its reader agreed to.
 3. **One look for both stacks**: answered on 2026-12-25, the lab's, and before the opening is
-   built, which puts slice 5 first. Still his to say: whether the core's other pages, the raid ones
-   included, are restyled in that slice or left. This design recommends that they follow, so that
+   built, which puts slice 5 first. Whether the core's other pages, the raid ones included, are
+   restyled in that slice or left: answered on 2026-12-25, all of them, in
+   `2026-12-25-common-page-base-design.md` §3. This design recommended that they follow, so that
    the repository does not hold three looks.
 4. **One tooltip engine**: answered on 2026-12-25 in `2026-12-25-common-page-base-design.md` §6,
    the second below, the lab's, drawn with the first's panel. The third was measured on real pages

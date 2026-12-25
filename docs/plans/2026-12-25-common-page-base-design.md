@@ -141,11 +141,12 @@ Taken by the owner on this design, on 2026-12-25:
   core no longer opens without the script.
 - **The panel set at the pointer**, as the lab does today, asked apart from the engine and
   answered apart (§6.3).
+- **Every page of the core takes the look in this slice**: run, raid, night, progression and
+  character. They share one stylesheet (§2): leaving the raid pages as they are would have meant
+  keeping a second one for them.
 
 Proposed here, each his to confirm (§11):
 
-- **Every page of the core takes the look in this slice.** They share one stylesheet (§2):
-  leaving the raid pages as they are would mean keeping a second one for them.
 - **One stylesheet of tokens and common parts**, which both stacks include, and each stack's own
   sheets after it (§5).
 - **The macros are not shared** (§7).
@@ -404,8 +405,7 @@ one host.
 1. **The engine**: answered on 2026-12-25, the lab's, one panel per subject shown by the script,
    and with it the reversal of §6.5.
 2. **Where a panel is set**: answered on 2026-12-25, at the pointer, as the lab does today.
-3. **Every page of the core in this slice**: recommended, and close to forced by the one
-   stylesheet.
+3. **Every page of the core in this slice**: answered on 2026-12-25, all five.
 4. **A light theme for the core's pages**, following the system: recommended. The other answer is
    to pin them dark.
 5. **What the target preview showed and he was not asked one by one**: the badges without their
