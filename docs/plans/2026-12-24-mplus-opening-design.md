@@ -167,7 +167,8 @@ page, each stack taking what the other does better. Two throwaway pages drew it 
 two of a run page, and the hundred counted deaths of one of our Mythic nights. He took that card as
 the target and asked for two changes, both below: the curve as a solid line on both pages, and a
 hit's own figures inside the lab's spell tooltip. The same day he took « What hit » for the run
-pages too. What he has not settled is in §12, 10 to 12.
+pages too, and one row per run of heals for both pages. What he has not settled is in §12, 11
+and 12.
 
 The two cards already share their judgement. The lab reads the state of a defensive from the
 core's `availability_at` and the kind of a death from the core's `death_kinds` (`lab/judge.py`),
@@ -205,8 +206,10 @@ stays the core's: a row lights its moment on the curve, and a press lights its w
 **The events.** Columns: before the death, the event, the share of a life, a short detail, the
 life after. A hit's tooltip states the blow: struck for, mitigated, absorbed, to health, overkill,
 area, periodic. On a lab page those lines sit in the spell's own tooltip, under its name and above
-the sentence on what the spell does: the owner asked for both in one panel. A heal that healed
-nothing is not listed and is counted in a line under the list.
+the sentence on what the spell does: the owner asked for both in one panel. A run of heals and
+shields between two hits or presses is one row on both pages, naming its three largest heals; a
+run of one stays that heal's own row. A heal that healed nothing is not listed and is counted in a
+line under the list.
 
 **What stays one stack's own.** The lab keeps the sentence on what a spell does, a defensive's
 measured reduction, « Le reste », the two views, the filters and the walk from one death to the
@@ -478,10 +481,13 @@ a switch for the questions below, and taking the card did not answer them:
     rarely more than one heal. That word was not measured and was wrong. On the two real cards,
     heals of nothing left out, the runs hold 3, 2, 3, 1, 1 and 2, 5, 2, 5, 2, 1, 5 heals and
     shields, and the rule takes the lists from 21 rows to 16 and from 41 to 26. A row for a run no
-    longer says who cast each heal, which a row per heal does. The run page's preview has shown
-    both since, with a switch, and the question is put to him again: his first answer is not to be
-    read as given on what the rule does to a key. This design still recommends one rule, with each
-    heal of a run and its caster in the row's tooltip.
+    longer says who cast each heal, which a row per heal does. The run page's preview then showed
+    both, with a switch, and the question was put to him again with the measure: answered the same
+    day, one row per run on both pages. It is his second answer that counts. Not asked, and not on
+    either preview: this design recommends that the row's tooltip lists each heal of the run with
+    its caster, so that grouping loses nothing a row per heal says. The two previews differ on a
+    run of one: the lab's drew it as a run, the run page's as the heal itself, which this design
+    keeps.
 11. **A hit's figures in the lab's tooltip**: asked for on 2026-12-25 and shown. How it is built is
     open. The preview gives each hit a panel of its own that repeats the spell's sentence, 2,719
     panels on that night. This design recommends one panel per spell, as today, and one small panel
