@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, uv, pydantic (`Frozen`), DuckDB 2.0.1 (lab only), Jinja2, pytest, ruff, mypy strict. No new dependency.
 
-**Spec:** `docs/plans/2026-12-25-lab-peak-design.md`. The patches below apply to the commit that adds this plan.
+**Spec:** `docs/plans/2026-12-25-lab-peak-design.md`. The patches below apply to the branch as it stood once `main` had been merged into it again, after PR #114.
 
 **How this plan was checked:** the whole of it was built first in a throwaway copy, then cut into one commit per task on the current `main`, and the code below is extracted from those commits. Each task's tests were seen to fail on the code before it, and lint, types and tests to pass on the code after it. 43 one-line defects were made in turn in the modules and the template: 38 were noticed at once, tests were tightened for four more, and the last changes nothing anyone can see (it reads the presses of the kills, which nobody uses). The five nights were read from a copy of the database and give the design's counts of §4.1 to the player. The pages of 17 and 23 December were looked at in a browser, in a wide window, at 1000 pixels and at a phone's width. **Nothing was run live**: the end-to-end test's part was rehearsed on a copy of the database cut down to its one pull.
 
@@ -25,7 +25,7 @@ Each is a place where the design and the code, or two parts of the design, disag
 7. **A death at the peak that came after the loss** has no card: it is counted, and its « mort » is not a link.
 8. **Ice Cold's sentence is written by an agent**, on 2026-12-25. `verified` in `data/lab/defensives.toml` is the day the owner last reviewed the sentences, so it does not move until they have read this one.
 9. **Two helpers lose their underscore**, `read_lived` (`contact_rows.py`) and `cooldown_text` (`defensive_tips.py`), rather than being written twice.
-10. **PR #112 is open** and gives the palette a darker `--bad-text` for words, for the core's pages. The lab's pages write their words in `--bad` today, and this section does as they do.
+10. **PR #112 was merged after this plan was first written.** It gives the palette a red dark enough for words, `--bad-text`. « mort » was the one word of the lab to be written in `--bad`, which reads at 3.83 to 4.41 to 1 where small text needs 4.5. It is written in `--bad-text`, and a test of Task 4 holds it to that on the page, on a panel and on a shaded row, in both themes.
 
 ## Global Constraints
 
@@ -345,7 +345,7 @@ Modify `data/lab/defensives.toml`:
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,318 passed, none failed.
+`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,320 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -1411,7 +1411,7 @@ def read_ability_peaks(
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,369 passed, none failed.
+`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,371 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -2067,7 +2067,7 @@ def with_peaks(measures: NightMeasures, peaks: NightPeaks) -> NightMeasures:
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,383 passed, none failed.
+`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,385 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -2424,6 +2424,9 @@ Create `tests/lab/test_peaks_page.py`:
 
 import re
 
+import pytest
+
+from tests.contrast import READS_AT, contrast, drawn
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.openings import FIRST, night_html
 from tests.lab.page_rules import assert_self_contained
@@ -2437,8 +2440,10 @@ from tests.lab.peak_nights import (
 )
 from tests.lab.test_night_page import ENGLISH, rich_rows, tip_text, visible_text
 from tests.lab.test_peaks_model import ATTEMPTS, WORDS, many
+from wowperf.adapters.render.html import BASE_DIR
 from wowperf.lab.contacts import HURT_PERCENT
 from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.pages.render import PAGES_DIR
 from wowperf.lab.peak_rows import NightPeaks
 from wowperf.lab.peaks import (
     AFTER_MS,
@@ -2626,6 +2631,22 @@ def test_the_page_never_says_a_defensive_would_have_saved_someone() -> None:
     assert "Prêt ne veut pas dire qu'il aurait sauvé." in text
     assert "un défensif actif ne garantit rien" in text
     assert OWN.dead_ready.out_of == 1
+
+
+@pytest.mark.parametrize("ground", ["--bg", "--panel", "--zebra"])
+@pytest.mark.parametrize("theme_index", [0, 1])
+def test_the_word_of_a_death_reads_on_the_ground_it_is_written_on(
+    ground: str, theme_index: int
+) -> None:
+    """On the page, on a panel and on a shaded row, in the light theme and in the dark."""
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    sheet = (PAGES_DIR / "peaks.css").read_text(encoding="utf-8")
+    colour = re.search(r"\.pd{[^}]*color:([^;}]+)", sheet)
+    assert colour is not None
+
+    ink = drawn(colour.group(1), base, theme_index)
+
+    assert contrast(ink, drawn(f"var({ground})", base, theme_index)) >= READS_AT
 ````
 
 - [ ] **Step 2: Run them to see them fail**
@@ -2720,7 +2741,7 @@ Create `src/wowperf/lab/pages/peaks.css`:
 .pk-ready,.pk-untouched{background:color-mix(in srgb,var(--bad) 16%,transparent);font-weight:700}
 .pk-used{background:var(--line)}
 .pm th,.pm td{padding-inline:4px}
-.pd{display:block;color:var(--bad);font-weight:700}
+.pd{display:block;color:var(--bad-text);font-weight:700}
 ````
 
 Create `src/wowperf/lab/pages/peaks.html.j2`:
@@ -3123,7 +3144,7 @@ def build_peaks(
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,406 passed, none failed.
+`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,414 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -3464,7 +3485,7 @@ Modify `src/wowperf/lab/opening_model.py`:
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,409 passed, none failed.
+`bash <scratchpad>/check.sh`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 2,417 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
@@ -3598,7 +3619,7 @@ Modify `CLAUDE.md`:
 
 - [ ] **Step 4: Run the check**
 
-`bash <scratchpad>/check.sh all`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 6,011 passed, none failed.
+`bash <scratchpad>/check.sh all`. Expected: ruff `All checks passed!`, mypy `Success: no issues found`, and 6,074 passed, none failed.
 
 - [ ] **Step 5: Commit**
 
