@@ -1,6 +1,8 @@
 # ABOUTME: Behaviour tests for a pull's bands in the lab database: buffs, and debuffs on enemies.
 # ABOUTME: A pull whose streams the raw store lacks loads whole, with no band, and is named.
 
+import gzip
+import json
 from pathlib import Path
 from typing import Any
 
@@ -143,6 +145,7 @@ def test_a_pull_lacking_either_stream_loads_whole_with_no_band_and_is_named(
     others = tuple(table for table in pull_tables() if table not in UPKEEP_TABLES)
     load(tmp_path, store)
     whole = rows_of(tmp_path / "lab.duckdb", 30, others)
+    assert all(rows_of(tmp_path / "lab.duckdb", 30, UPKEEP_TABLES).values())
     for name in lost:
         (tmp_path / "raw" / "ours" / CODE / "30" / name).unlink()
 
@@ -155,6 +158,30 @@ def test_a_pull_lacking_either_stream_loads_whole_with_no_band_and_is_named(
     assert all(rows_of(database, 22, UPKEEP_TABLES).values())
     assert rows_of(database, 30, others) == whole
     assert any(whole["damage_done"]) and any(whole["fights"])
+
+
+@pytest.mark.parametrize("name", UPKEEP_FILES, ids=["the debuffs on enemies", "the buffs"])
+def test_a_malformed_page_of_either_stream_leaves_the_pull_out_by_its_file(
+    tmp_path: Path, name: str
+) -> None:
+    """Only an answer never fetched lets a pull load without its bands: one on disk that
+    cannot be read is named, with the file to delete."""
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    malformed = tmp_path / "raw" / "ours" / CODE / "30" / name
+    document = json.loads(gzip.decompress(malformed.read_bytes()))
+    for response in document["responses"]:
+        response["payload"] = {"reportData": {"report": {"events": None}}}
+    malformed.write_bytes(gzip.compress(json.dumps(document).encode("utf-8")))
+
+    summary = load(tmp_path, store)
+
+    assert summary.loaded == (22,)
+    [(fight_id, reason)] = summary.incomplete
+    assert fight_id == 30 and str(malformed) in reason
+    assert summary.malformed == (reason,)
+    assert summary.without_upkeep == ()
+    tables = ("fights", *UPKEEP_TABLES)
+    assert rows_of(tmp_path / "lab.duckdb", 30, tables) == {table: [] for table in tables}
 
 
 def test_a_pull_holding_both_streams_is_not_named(tmp_path: Path) -> None:

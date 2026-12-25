@@ -52,6 +52,14 @@ def test_an_application_and_its_removal_are_one_band() -> None:
     assert tally == BuffTally(from_before=0, orphan_removes=0, closed_at_end=0)
 
 
+def test_a_buff_given_and_gone_in_one_millisecond_is_a_band_of_no_length() -> None:
+    """Read removal first, it would be on before the pull and then left on to its end."""
+    bands, tally = pair_buffs([buff("applybuff", 5_000), buff("removebuff", 5_000)], START, END)
+
+    assert bands == (BuffBand(11, 11, 990, 5_000, 5_000),)
+    assert tally == BuffTally()
+
+
 def test_a_band_names_who_gave_the_buff_who_holds_it_and_which_it_is() -> None:
     """Three different ids, so that none can stand in another's place."""
     events = [
