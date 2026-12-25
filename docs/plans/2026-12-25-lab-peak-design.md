@@ -311,7 +311,7 @@ with eight columns, no error, every tooltip there, and every « mort » that is 
 - **Two readings of a state.** A defensive with two charges, pressed in the ten seconds before the blow and
   over by then, reads « déjà utilisé » though a charge may be left: the core's rule asks that first. A hit
   whose auras the log does not give reads as one with none of theirs on it: 324 of the 11,851 hits of
-  Blight Vein held, none of which opens a peak, and the page's method says so.
+  Blight Vein held, none of which opens a peak. The page's method says how such a hit counts.
 - **A blow the loss cuts in two** keeps the hits before it, as every count of the lab stops at the loss. Of our
   49 heavy blows, none is missed and two are short of one player and of two. Both are the second blow of their
   peak, so no player, state or death changes: only the share taken by shields misses those hits.
