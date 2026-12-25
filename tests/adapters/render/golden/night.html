@@ -201,6 +201,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .avail ul { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; }
 .avail li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0;
   border-top: 1px solid var(--rule); }
+/* The base lets an element shrink past what it holds, and a name would then run
+   under a state long enough to wrap. */
+.avail li > * { min-width: auto; }
 .avail li.pressed .avail-detail { color: var(--badge-measured); }
 .avail li.held .avail-detail { color: var(--badge-measured); }
 .avail li.faded .avail-detail { color: var(--extra); }
@@ -209,8 +212,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .owner { color: var(--ink-faint); font-size: 12px; }
 /* The pair is one object: it wraps as one, and the name carries the page's
    full ink weight so the eye lands on the word rather than only on the art. */
-.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  position: relative; }
+.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .ability .icon { margin-right: 0; vertical-align: baseline; }
 .ability-name { color: var(--ink); font-weight: 600; }
 .player-head { display: flex; align-items: baseline; gap: 8px; }
@@ -271,13 +273,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .pull-name { fill: var(--ink-dim); font-size: 8px; }
 /* Revealed by hover and by keyboard focus, and rendered into the page whether
    or not it is shown: the panel is markup the builder wrote, never text the
-   script fetches or writes. */
-.tip { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; display: none;
-  min-width: 220px; max-width: 320px; white-space: normal; padding: 8px 10px;
-  background: var(--panel); border: 1px solid var(--rule); border-radius: 8px;
-  font-size: 13px; line-height: 1.4; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
-.ability:hover .tip, .ability:focus-within .tip { display: block; }
-.row-hit:hover .tip, .row-hit:focus-within .tip { display: block; }
+   script fetches or writes. The panel's box is the base's, and the script
+   shows the one its host names; a host says so by its cursor. */
+[data-tip] { cursor: help; }
 .tip-line { display: flex; justify-content: space-between; gap: 12px; }
 /* Only a panel that opens away from the thing it describes names it: a row's
    strip is laid over a drawing, so the panel says which row it belongs to. */
@@ -286,7 +284,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .tip-value { font-variant-numeric: tabular-nums; }
 .tip-note { display: block; margin-top: 6px; color: var(--ink-faint); }
 /* Collapsed by default and opened by the reader: `<details>` is native, so the
-   page's one script stays the only script and still only shows and hides. */
+   page's one script stays the only script and learns nothing for it. */
 .compared { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .compared > summary { cursor: pointer; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
 .compared-rows { margin-top: 6px; }
@@ -600,7 +598,7 @@ attempt what the deepest one did differently.</p>
              href="#f10-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -933,7 +931,7 @@ attempt what the deepest one did differently.</p>
              href="#f20-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -1108,7 +1106,7 @@ fetched 2026-09-24 09:00.</p>
              href="#f21-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -1454,7 +1452,7 @@ attempt what the deepest one did differently.</p>
              href="#f30-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -1629,7 +1627,7 @@ fetched 2026-09-24 09:00.</p>
              href="#f31-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -1804,7 +1802,7 @@ fetched 2026-09-24 09:00.</p>
              href="#f32-provenance">inferred</a></p>
         <ul>
           <li class="pressed">
-            <span class="avail-name"><span class="ability" tabindex="0"><span class="ability-name">Ice Barrier</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></span></span></span>
+            <span class="avail-name"><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ice Barrier</span></span></span>
             <span class="avail-detail">5.0 s before death</span>
           </li>
         </ul>
@@ -1920,6 +1918,7 @@ fetched 2026-09-24 09:00.</p>
 </section>
 
 </main>
+<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Base cooldown <span class="badge badge-inferred">inferred</span></span><span class="tip-value">25 s</span></span><span class="tip-line"><span class="tip-label">Presses</span><span class="tip-value">1</span></span><span class="tip-line"><span class="tip-label">Cover</span><span class="tip-value">4.0 s</span></span><span class="tip-line"><span class="tip-label">Arrived while it was up</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Mitigated inside / outside <span class="badge badge-derived">derived</span></span><span class="tip-value">-- / --</span></span><span class="tip-note">The log does not attribute what reduced these hits: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure, for every hit summed here. The gap between the two rates is suggestive, not attributable: this ability is one of several things reducing every hit, and the log separates none of them.</span></div>
 <script>
 (function () {
   document.documentElement.classList.add("js");
@@ -2060,6 +2059,67 @@ fetched 2026-09-24 09:00.</p>
   }
 
   showBoss(boss.value);
+})();
+(function () {
+  var shown = null;
+  function hide() {
+    if (shown) {
+      shown.hidden = true;
+      shown = null;
+    }
+  }
+  function show(host) {
+    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
+    if (tip !== shown) {
+      hide();
+      if (tip) {
+        tip.hidden = false;
+        shown = tip;
+      }
+    }
+    return tip;
+  }
+  function hostOf(target) {
+    return target && target.closest ? target.closest("[data-tip]") : null;
+  }
+  // In translate(), 100% is the tooltip's own size: one too big for its side of the pointer
+  // slides back into the window, and nothing is measured.
+  function slide(at, before, side) {
+    return before
+      ? "max(-100%," + -at + "px)"
+      : "min(0px,100" + side + " - " + at + "px - 100%)";
+  }
+  document.addEventListener("pointermove", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    var leftward = event.clientX > window.innerWidth / 2;
+    var upward = event.clientY > window.innerHeight / 2;
+    tip.classList.remove("foot");
+    var x = event.clientX + (leftward ? -14 : 14);
+    var y = event.clientY + (upward ? -14 : 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+    tip.style.transform =
+      "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
+  });
+  document.addEventListener("focusin", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.transform = "";
+    tip.classList.add("foot");
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      hide();
+    }
+  });
 })();
 </script>
 </body>

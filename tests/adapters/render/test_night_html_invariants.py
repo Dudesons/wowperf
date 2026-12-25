@@ -1232,9 +1232,9 @@ def test_the_rendered_night_page_matches_the_golden_file(pytestconfig: pytest.Co
 
 
 TRIMMED_NIGHT_BUDGET_BYTES = 101_000
-"""Measured 97,317 bytes from `golden_night_html()` on 2026-10-01 -- three bosses,
+"""Measured 99,430 bytes from `golden_night_html()` on 2026-12-25 -- three bosses,
 six pulls, one death apiece, all trimmed, and three boss summaries -- rounded up by
-roughly 4%. The same fixture read deep is 122,662 bytes, well past this budget: a
+roughly 2%. The same fixture read deep is 119,956 bytes, well past this budget: a
 budget with room to spare is a test that cannot fail until the damage is done, so
 this one sits close enough to the real figure that a card regaining a field it
 lost, or a tier check that stopped trimming, moves it.

@@ -201,6 +201,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .avail ul { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; }
 .avail li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0;
   border-top: 1px solid var(--rule); }
+/* The base lets an element shrink past what it holds, and a name would then run
+   under a state long enough to wrap. */
+.avail li > * { min-width: auto; }
 .avail li.pressed .avail-detail { color: var(--badge-measured); }
 .avail li.held .avail-detail { color: var(--badge-measured); }
 .avail li.faded .avail-detail { color: var(--extra); }
@@ -209,8 +212,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .owner { color: var(--ink-faint); font-size: 12px; }
 /* The pair is one object: it wraps as one, and the name carries the page's
    full ink weight so the eye lands on the word rather than only on the art. */
-.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  position: relative; }
+.ability { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .ability .icon { margin-right: 0; vertical-align: baseline; }
 .ability-name { color: var(--ink); font-weight: 600; }
 .player-head { display: flex; align-items: baseline; gap: 8px; }
@@ -271,13 +273,9 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .pull-name { fill: var(--ink-dim); font-size: 8px; }
 /* Revealed by hover and by keyboard focus, and rendered into the page whether
    or not it is shown: the panel is markup the builder wrote, never text the
-   script fetches or writes. */
-.tip { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; display: none;
-  min-width: 220px; max-width: 320px; white-space: normal; padding: 8px 10px;
-  background: var(--panel); border: 1px solid var(--rule); border-radius: 8px;
-  font-size: 13px; line-height: 1.4; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
-.ability:hover .tip, .ability:focus-within .tip { display: block; }
-.row-hit:hover .tip, .row-hit:focus-within .tip { display: block; }
+   script fetches or writes. The panel's box is the base's, and the script
+   shows the one its host names; a host says so by its cursor. */
+[data-tip] { cursor: help; }
 .tip-line { display: flex; justify-content: space-between; gap: 12px; }
 /* Only a panel that opens away from the thing it describes names it: a row's
    strip is laid over a drawing, so the panel says which row it belongs to. */
@@ -286,7 +284,7 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .tip-value { font-variant-numeric: tabular-nums; }
 .tip-note { display: block; margin-top: 6px; color: var(--ink-faint); }
 /* Collapsed by default and opened by the reader: `<details>` is native, so the
-   page's one script stays the only script and still only shows and hides. */
+   page's one script stays the only script and learns nothing for it. */
 .compared { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .compared > summary { cursor: pointer; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
 .compared-rows { margin-top: 6px; }
@@ -518,7 +516,7 @@ never be summed.</p>
 <div class="findings">
 <div class="card" id="finding-mechanics.ability.0">
   <div class="row-head">
-    <h3>the raid took <span class="ability" tabindex="0"><span class="ability-name">Ravenous Feast</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">This raid <span class="badge badge-derived">derived</span></span><span class="tip-value">2.8 a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">1.4 a minute</span></span><span class="tip-line"><span class="tip-label">Range</span><span class="tip-value">1.2 to 1.6</span></span><span class="tip-line"><span class="tip-label">Landings</span><span class="tip-value">14</span></span></span></span> 2.8 times a minute where the references took a median of 1.4 a minute</h3>
+    <h3>the raid took <span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Ravenous Feast</span></span> 2.8 times a minute where the references took a median of 1.4 a minute</h3>
     <a class="badge badge-derived" href="#provenance">derived</a>
   </div>
   <p class="detail">2.8 landings a minute against a reference median of 1.4. This states a difference, not a mistake: whether any single landing could have been prevented is not something the log records.</p>
@@ -527,7 +525,7 @@ never be summed.</p>
 
 <div class="card" id="finding-players.damage.0">
   <div class="row-head">
-    <h3>Emberkin took 3.8x the group median from <span class="ability" tabindex="0"><span class="ability-name">Ravenous Feast</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">This player</span><span class="tip-value">420,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Group median</span><span class="tip-value">110,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Multiple <span class="badge badge-derived">derived</span></span><span class="tip-value">3.8x</span></span><span class="tip-line"><span class="tip-label">Median over</span><span class="tip-value">3 players who took it</span></span></span></span></h3>
+    <h3>Emberkin took 3.8x the group median from <span class="ability" tabindex="0" data-tip="tip-2"><span class="ability-name">Ravenous Feast</span></span></h3>
     <a class="badge badge-derived" href="#provenance">derived</a>
   </div>
   <p class="detail">420,000 unmitigated damage from Ravenous Feast. This states a difference, not a mistake: whether any single hit was avoidable is not something the log records.</p>
@@ -638,7 +636,7 @@ never be summed.</p>
 
 <div class="card" id="finding-interrupts.ability.0">
   <div class="row-head">
-    <h3><span class="ability" tabindex="0"><span class="ability-name">Void Bolt</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Interruptible</span><span class="tip-value">unknown; never kicked this fight</span></span></span></span> landed 1 times</h3>
+    <h3><span class="ability" tabindex="0" data-tip="tip-3"><span class="ability-name">Void Bolt</span></span> landed 1 times</h3>
     <a class="badge badge-derived" href="#provenance">derived</a>
   </div>
   <p class="detail">Void Bolt was cast to completion 1 times and did 98,000 unmitigated damage to the group within 3s of each cast.</p>
@@ -677,7 +675,7 @@ never be summed.</p>
 
   <div class="card" id="finding-compare.spells.rate.0.emberkin-0">
   <div class="row-head">
-    <h3>5 top parses cast <span class="ability" tabindex="0"><span class="ability-name">Arcane Blast</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">2.0 casts a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">3.5 casts a minute</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">3.0 to 4.0</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></span></span> a median 3.5 times a minute on this encounter; Emberkin casts it 2.0</h3>
+    <h3>5 top parses cast <span class="ability" tabindex="0" data-tip="tip-4"><span class="ability-name">Arcane Blast</span></span> a median 3.5 times a minute on this encounter; Emberkin casts it 2.0</h3>
     <a class="badge badge-derived" href="#provenance">derived</a>
   </div>
   <p class="detail">Both rates are casts per minute of fight time, which is the whole of one boss fight and the same encounter in every kill compared. The reference side is the median across the sample, not one parse, so a single busy or quiet fight cannot carry the comparison alone.</p>
@@ -695,7 +693,7 @@ never be summed.</p>
 
   <div class="card" id="finding-compare.uptime.self.0.emberkin-0">
   <div class="row-head">
-    <h3><span class="ability" tabindex="0"><span class="ability-name">Arcane Intellect</span><span class="tip" role="note"><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">20% of fight time</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">83% of fight time</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">79% to 88%</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></span></span> was up a median 83% of fight time across 5 top parses; 20% for Emberkin</h3>
+    <h3><span class="ability" tabindex="0" data-tip="tip-5"><span class="ability-name">Arcane Intellect</span></span> was up a median 83% of fight time across 5 top parses; 20% for Emberkin</h3>
     <a class="badge badge-derived" href="#provenance">derived</a>
   </div>
   <p class="detail">Both figures are the share of fight time the aura was present, which is comparable even though the fights ran for different lengths. A shorter attempt still changes what fits, so read a narrow gap as noise. This compares by exact ability, so a gap can still mean a different item of the same kind — but the gap is stated over several top parses, not one player&#39;s build, so a single trinket this player happens not to own no longer explains it away.</p>
@@ -772,6 +770,11 @@ fetched 2026-09-15T08:00:00Z.</p>
 </section>
 
 </main>
+<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line"><span class="tip-label">This raid <span class="badge badge-derived">derived</span></span><span class="tip-value">2.8 a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">1.4 a minute</span></span><span class="tip-line"><span class="tip-label">Range</span><span class="tip-value">1.2 to 1.6</span></span><span class="tip-line"><span class="tip-label">Landings</span><span class="tip-value">14</span></span></div>
+<div class="tipc" id="tip-2" role="tooltip" hidden><span class="tip-line"><span class="tip-label">This player</span><span class="tip-value">420,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Group median</span><span class="tip-value">110,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Multiple <span class="badge badge-derived">derived</span></span><span class="tip-value">3.8x</span></span><span class="tip-line"><span class="tip-label">Median over</span><span class="tip-value">3 players who took it</span></span></div>
+<div class="tipc" id="tip-3" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Interruptible</span><span class="tip-value">unknown; never kicked this fight</span></span></div>
+<div class="tipc" id="tip-4" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">2.0 casts a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">3.5 casts a minute</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">3.0 to 4.0</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></div>
+<div class="tipc" id="tip-5" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">20% of fight time</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">83% of fight time</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">79% to 88%</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></div>
 <script>
 (function () {
   document.documentElement.classList.add("js");
@@ -861,6 +864,67 @@ fetched 2026-09-15T08:00:00Z.</p>
     var cover = coverOf(event.currentTarget);
     if (cover) { cover.classList.remove("lit"); }
   }
+})();
+(function () {
+  var shown = null;
+  function hide() {
+    if (shown) {
+      shown.hidden = true;
+      shown = null;
+    }
+  }
+  function show(host) {
+    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
+    if (tip !== shown) {
+      hide();
+      if (tip) {
+        tip.hidden = false;
+        shown = tip;
+      }
+    }
+    return tip;
+  }
+  function hostOf(target) {
+    return target && target.closest ? target.closest("[data-tip]") : null;
+  }
+  // In translate(), 100% is the tooltip's own size: one too big for its side of the pointer
+  // slides back into the window, and nothing is measured.
+  function slide(at, before, side) {
+    return before
+      ? "max(-100%," + -at + "px)"
+      : "min(0px,100" + side + " - " + at + "px - 100%)";
+  }
+  document.addEventListener("pointermove", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    var leftward = event.clientX > window.innerWidth / 2;
+    var upward = event.clientY > window.innerHeight / 2;
+    tip.classList.remove("foot");
+    var x = event.clientX + (leftward ? -14 : 14);
+    var y = event.clientY + (upward ? -14 : 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+    tip.style.transform =
+      "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
+  });
+  document.addEventListener("focusin", function (event) {
+    var tip = show(hostOf(event.target));
+    if (!tip) {
+      return;
+    }
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.transform = "";
+    tip.classList.add("foot");
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      hide();
+    }
+  });
 })();
 </script>
 </body>

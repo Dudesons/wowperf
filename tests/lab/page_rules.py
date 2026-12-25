@@ -31,8 +31,8 @@ def assert_self_contained(html: str, *, followed: bool = False) -> None:
     The page of a `followed` night reads itself again, in one place, and no other does.
 
     The core's `test_the_page_hides_nothing_before_the_script_runs` is not held
-    here: the lab's tooltips start `hidden` and need the script, unlike the
-    core's.
+    here: it reads the core's own pages. A tooltip's panel starts `hidden` on a
+    lab page as on the core's.
     """
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, flags=re.S | re.I)
     assert len(scripts) == 1, f"{len(scripts)} scripts, not one"
