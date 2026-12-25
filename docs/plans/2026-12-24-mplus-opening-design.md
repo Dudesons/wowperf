@@ -211,6 +211,20 @@ shields between two hits or presses is one row on both pages, naming its three l
 run of one stays that heal's own row. A heal that healed nothing is not listed and is counted in a
 line under the list.
 
+**The other healers, on a lab card.** A table across the card's width, under « What hit » and the
+two blocks of defensives and above the events: one row per other healer. Its columns are the
+healer with their specialisation, alive or dead at the death, the casts of the run-up, those aimed
+at the dying player with how long before the death the last one was, where the others were aimed,
+and the healer's group healing cooldowns. A cooldown read ready or pressed is a chip of its own; one
+within its base cooldown, one whose holder was dead and one not judged are counted in a line, as
+« Le reste » counts them beside it. The owner took both on 2026-12-25, on the preview: the table
+rather than lines in the right-hand column, and those two states rather than every cooldown. On
+that night 547 of the 606 cooldowns read were neither ready nor pressed. A note under the table
+says what the block does not: a cast is counted where it was aimed and not by whom it healed, and
+« ready » says neither that the healer was within reach nor that the cooldown would have saved the
+player. The casts keep the core's `measured` badge and the cooldowns its `derived`. The core's own
+card lists each cooldown today; whether it counts the rest too was not asked.
+
 **What stays one stack's own.** The lab keeps the sentence on what a spell does, a defensive's
 measured reduction, « Le reste », the two views, the filters and the walk from one death to the
 next. The core keeps the death-cost findings under its cards, and its aligned timeline marks each
@@ -505,9 +519,12 @@ a switch for the questions below, and taking the card did not answer them:
     stored at load as `death_defensives` is, which adds a table and has every night loaded again,
     offline. The lines are the core's English sentences (`domain/report/deaths.py`); the lab's are
     written in French, in its own templates. Asked with those figures and that cost, the owner
-    answered the same day: the group goes on the lab's card too. He has not seen it drawn there:
-    the lab preview has no such group, so its place and its French words are shown to him before
-    they are built.
+    answered the same day: the group goes on the lab's card too. The preview then drew it on the
+    hundred cards, with a switch for its place and one for the cooldowns shown, and he took the
+    table across the card with the ready and pressed cooldowns alone (§4.4). Two things the
+    preview showed and did not settle: that night's page holds no tooltip panel for any of those
+    healing cooldowns, and why was not looked into; and a specialisation is written in English, as
+    the log gives it, which is the language question (#99).
 
 Question 5, the English words for a death's class, now also names the speed: the previews wrote
 « In under 1 s », « In 1 to 3 s », « In over 3 s », « One-shot », « Scripted mechanic » and « Not
