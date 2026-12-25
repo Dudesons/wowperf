@@ -2,8 +2,9 @@
 
 **Status:** the page's reader, its blocks and the two streams it needs were decided with the
 repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
-choices taken while writing among them ("Oui, passe au plan"). Nothing is built. The plan of the
-first slice is `docs/plans/2026-12-25-lab-player-streams-plan.md`.
+choices taken while writing among them ("Oui, passe au plan"). The first slice's code is built and
+its live run is still to come; nothing reads the bands yet. The plan of the first slice is
+`docs/plans/2026-12-25-lab-player-streams-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
