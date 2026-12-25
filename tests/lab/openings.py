@@ -6,8 +6,9 @@ from wowperf.lab.boss_life_model import BossLifeView
 from wowperf.lab.cards import build_deaths
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.figures import Badge
+from wowperf.lab.last_pull import last_pull
 from wowperf.lab.measures import Better, NightMeasures, Reading, Unread, Verdict
-from wowperf.lab.night_model import NightRows, build_night_page
+from wowperf.lab.night_model import KeyFigures, NightRows, build_night_page
 from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.notes import Note, NoteStatus, WorkPoint
 from wowperf.lab.opening_model import Opening, build_opening
@@ -66,6 +67,21 @@ FIRST = build_opening(
 )
 
 
+LIVE = build_opening(
+    measures(
+        reading("pull.best", "50,0 %", "12,3 %", label="Vie du boss au meilleur wipe"),
+        reading("pull.loss", "2:10", "2:40", label="Moment de la perte", better=Better.HIGHER,
+                verdict=Verdict.BETTER, chance=2),
+    ),
+    earlier=(
+        KeyFigures(pulls=3, kills=0, best_wipe="50,0", duration=None, first_death=None,
+                   lost_at=None),
+    ),
+    note=None, previous=None, is_over=False,
+)
+"""A night being followed, with one before it."""
+
+
 NO_LIFE = BossLifeView(state=LifeState.TOO_FEW, night=FIRST.nights[-1])
 """The section of a night with too few pulls to read the boss's life on."""
 
@@ -77,4 +93,6 @@ def night_html(
     life: BossLifeView = NO_LIFE,
 ) -> str:
     page = build_night_page(rows, contacts)
-    return render_night_page(page, opening, build_deaths(rows, page), life)
+    deaths = build_deaths(rows, page)
+    last = None if opening.is_over else last_pull(page, deaths)
+    return render_night_page(page, opening, deaths, life, last)

@@ -321,6 +321,8 @@ snapshot with a staleness cut. A snapshot drops channelers first; this was seen 
 - `wowperf lab provision <report>` fetches one of our nights in a single pass. With `--follow` it
   loops until stopped (§7.5). In this version the report code is given by hand. Discovering a
   guild's new reports would need a query field never verified here.
+  > **Amended 2026-12-25.** The loop is a command of its own, `wowperf lab follow <report>`
+  > (`docs/plans/2026-12-25-lab-follow-design.md`).
 - `wowperf lab references <boss>` draws the large sample of other guilds' kills from the boss's
   kill board.
 - `wowperf lab purge` comes last (§7.6).
@@ -376,6 +378,12 @@ Not yet measured, and measured in slice 1:
 > sentence, that a pull cut off midway is fetched again, no longer holds.
 
 ### 7.5 Follow loop
+
+> **Replaced 2026-12-25** by `docs/plans/2026-12-25-lab-follow-design.md`: a look every 15 seconds,
+> since the median gap between two of our pulls is 48 to 98 seconds on the nights measured; each
+> pull read when the log says it is over, and again only if its start or end then moves or the
+> reading fell short; and a page that shows the last pull first. What a live log says of a pull
+> still in progress waits for the first night followed (slice 6 of §11, and §12).
 
 - **Every two minutes**, the loop re-reads the fight list, bypassing every cache: about 2 points
   (`Fights` costs 2.01, per `wcl-api`).

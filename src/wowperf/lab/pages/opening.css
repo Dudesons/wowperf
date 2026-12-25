@@ -1,6 +1,7 @@
 .draft{display:inline-block;font-size:14px;font-weight:700;border:2px solid var(--k4);border-radius:999px;padding:2px 12px;margin:0 0 10px}
 .fg{font-weight:700;white-space:nowrap;border-bottom:1px dotted var(--ink2)}
 .fg:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#dernier-pull .lede{max-width:none}
 #ouverture{padding-top:0}
 #ouverture .wrap>*+h2{margin-top:36px}
 .work{list-style:none;counter-reset:point;margin:12px 0 0;padding:0}

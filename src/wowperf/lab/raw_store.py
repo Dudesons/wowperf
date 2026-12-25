@@ -14,7 +14,7 @@ from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
+from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, RESURRECTS_QUERY, operation_name
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
@@ -74,6 +74,13 @@ the owner's decision of 2026-12-20). Every other stream stays plain JSON, so no 
 on disk changes format."""
 
 
+WINDOWED = _operation(RESURRECTS_QUERY)
+"""The stream whose request says over which window a pull was fetched: the smallest of those
+asked for over the whole pull. The talents, the report rankings and the aura tables are asked for
+without it, so a stored pull is only as good as what this stream says of it: the provisioner
+fetches whole again one whose window is not the fight's, or is not said at all."""
+
+
 def file_name(operation: str) -> str:
     """The file one stream is kept in: `<operation>.json`, or `.json.gz` when compressed."""
     return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
@@ -104,7 +111,8 @@ def _well_formed(document: Any) -> bool:
 # `lab provision` files a report as ours, so it is the remedy on our side alone: named for
 # another guild's file, it would file that guild's kill as one of ours.
 REMEDIES: dict[Kept, str] = {
-    "ours": "run `wowperf lab provision` for its report again: that fetches what the file held.",
+    "ours": "run `wowperf lab provision` for its report again: that fetches what the file held, "
+    "or its whole pull.",
     "others": "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
     "and spends quota.",
     BOARDS: "run `wowperf lab references <encounter>`: a new draw reads the board again, and "
@@ -243,10 +251,34 @@ class RawStore:
             ]
             self._write(path, query, [*kept, *fresh.values()])
 
+    def replace_pull(
+        self, side: Side, report_code: str, fight_id: int, entries: Sequence[RawEntry]
+    ) -> None:
+        """Make these responses the pull's only ones: for a stored pull that does not cover its
+        fight.
+
+        The stream that says over which window it was fetched goes last, so that a removal
+        stopped partway leaves the old window, or none, and the pull is fetched whole again.
+        """
+        stored = self.directory(side, report_code, fight_id).iterdir()
+        for path in sorted(stored, key=lambda path: path.name == file_name(WINDOWED)):
+            path.unlink()
+        self.save(side, entries)
+
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
         path = self.stream_path(side, _operation(entry.query), entry.variables)
         self._write(path, entry.query, [_response(entry)])
+
+    def window(
+        self, side: Side, report_code: str, fight_id: int
+    ) -> tuple[float, float] | None:
+        """The start and the end over which a stored pull was fetched, or None where the store
+        does not say. A pull read twice while it grew holds both windows, the first one first."""
+        stored = self.entries(side, report_code, fight_id, WINDOWED)
+        if not stored:
+            return None
+        return float(stored[0].variables["startTime"]), float(stored[0].variables["endTime"])
 
     def entries(
         self, side: Side, report_code: str, fight_id: int | None, operation: str
@@ -437,16 +469,28 @@ class RecordingSource:
     What it fetches is held back until `commit`, which rewrites each stream's
     file whole and atomically, so no file is ever half-written. A pull can
     still be partly on disk until it is finished, as when a commit fails after
-    writing some of its streams: the next run fetches only what is missing.
+    writing some of its streams: a later recording over the same store fetches only
+    what is missing.
+
+    `afresh` names a pull, by its report and its fight, whose stored answers are not to be
+    served: `commit` puts what was fetched in their place, and leaves them where nothing was.
+    Once they are replaced, what is stored is what this recording fetched: it is served, and
+    a later commit adds to it.
     """
 
     def __init__(
-        self, store: RawStore, side: Side, fetch: Execute, now: Callable[[], datetime]
+        self,
+        store: RawStore,
+        side: Side,
+        fetch: Execute,
+        now: Callable[[], datetime],
+        afresh: tuple[str, int] | None = None,
     ) -> None:
         self._store = store
         self._side = side
         self._fetch = fetch
         self._now = now
+        self._afresh = afresh
         self._held: list[RawEntry] = []
 
     def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -454,9 +498,10 @@ class RecordingSource:
         for entry in self._held:
             if entry.query == query and canonical(entry.variables) == wanted:
                 return entry.payload
-        stored = self._store.lookup(self._side, query, variables)
-        if stored is not None:
-            return stored
+        if self._afresh is None or "fightId" not in variables:
+            stored = self._store.lookup(self._side, query, variables)
+            if stored is not None:
+                return stored
         payload = self._fetch(query, variables)
         fetched_at = self._now().isoformat(timespec="seconds")
         self._held.append(RawEntry(query, dict(variables), payload, fetched_at))
@@ -464,7 +509,11 @@ class RecordingSource:
 
     def commit(self) -> int:
         """Write everything fetched since the last commit; how many responses that was."""
-        self._store.save(self._side, self._held)
+        if self._afresh is not None and self._held:
+            self._store.replace_pull(self._side, *self._afresh, self._held)
+            self._afresh = None
+        else:
+            self._store.save(self._side, self._held)
         written = len(self._held)
         self._held = []
         return written

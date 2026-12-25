@@ -26,6 +26,7 @@ from wowperf.lab.store import (
     declared_tables,
     load_into,
     load_report,
+    windows_held,
 )
 from wowperf.lab.views import VIEWS
 
@@ -403,6 +404,63 @@ def test_loading_twice_replaces_a_pull_rather_than_doubling_it(tmp_path: Path) -
         con.close()
 
     assert counts == [(1, 1, 1)]
+
+
+def test_loading_a_named_pull_leaves_the_others_as_they_were(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, "ours", CODE)
+        con.execute("UPDATE fights SET boss_name = 'as loaded before'")
+        summary = load_report(con, store, "ours", CODE, fight_ids=(30,))
+        names = con.execute("SELECT fight_id, boss_name FROM fights ORDER BY 1").fetchall()
+        casts = con.execute("SELECT fight_id, count(*) FROM casts GROUP BY 1 ORDER BY 1").fetchall()
+    finally:
+        con.close()
+
+    assert summary.loaded == (30,)
+    assert names == [(22, "as loaded before"), (30, "Ula'tek")]
+    assert casts == [(22, 1), (30, 1)]
+
+
+def test_a_named_pull_that_is_not_on_disk_is_named_incomplete(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", fight_ids=(22,))
+
+    summary = load_into(tmp_path / "lab.duckdb", store, "ours", CODE, fight_ids=(30,))
+
+    assert summary.loaded == ()
+    assert [fight_id for fight_id, _ in summary.incomplete] == [30]
+
+
+def test_the_windows_held_are_those_of_our_pulls_of_the_report(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    database = tmp_path / "lab.duckdb"
+    load_into(database, store, "ours", CODE)
+    con = connect(database)
+    try:
+        con.execute("UPDATE fights SET side = 'others' WHERE fight_id = 30")
+    finally:
+        con.close()
+
+    assert windows_held(database, CODE) == {22: (1_000, 375_000)}
+    assert windows_held(database, "another") == {}
+
+
+def test_a_database_not_made_yet_holds_no_window_and_is_not_made(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+
+    assert windows_held(database, CODE) == {}
+    assert not database.exists()
+
+
+def test_windows_asked_of_a_database_that_cannot_be_opened_are_a_store_error(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    database.write_text("not a database", encoding="utf-8")
+
+    with pytest.raises(StoreError, match="could not be opened"):
+        windows_held(database, CODE)
 
 
 @pytest.mark.parametrize(

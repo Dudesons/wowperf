@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.rows import ENCOUNTER, put, taken
+from tests.lab.rows import ENCOUNTER, put, taken, window
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
@@ -100,6 +100,32 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
     assert 'data-tip="tip-spell-900"' in table
     assert re.search(r'data-tip="tip-spell-900">.*Venom Bolt</span>, P2</summary>', block)
     assert "Кириллица" not in html
+
+
+def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:
+    never_followed = html_of(write(lab))
+
+    followed = write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    html = html_of(followed)
+
+    assert followed.path == lab / "out" / f"n4-{ENCOUNTER}.html"
+    assert 'id="dernier-pull"' in html
+    assert "Pas de verdict avant la fin de la soirée" in visible_text(html)
+    assert_self_contained(html, followed=True)
+    assert html_of(write(lab)) == never_followed
+    assert 'id="dernier-pull"' not in never_followed
+
+
+def test_a_page_written_again_is_moved_into_place_and_never_written_over(lab: Path) -> None:
+    """A second name of the first page stands for a browser that is reading it."""
+    first = write(lab).path
+    before = first.read_text(encoding="utf-8")
+    read = lab / "read.html"
+    read.hardlink_to(first)
+    write_note(lab, "n4")
+
+    assert html_of(write(lab)) != before
+    assert read.read_text(encoding="utf-8") == before
 
 
 def test_a_night_with_no_note_opens_without_one_and_says_where_it_looked(lab: Path) -> None:
@@ -230,3 +256,35 @@ def test_on_a_boss_we_fight_what_killed_is_explained_wherever_it_is_named(lab: P
 
     for tip_id in ("tip-spell-1292403", "tip-m-death-2-1292403"):
         assert "Vagues de poison" in tip_text(html, tip_id)
+
+
+def test_a_followed_night_s_contacts_are_marked_only_once_it_is_over(tmp_path: Path) -> None:
+    """Five hits a pull for us in Stage Two, one for each of six kills."""
+    kills = ("k1", "k2", "k3", "k4", "k5", "k6")
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        our_nights(con)
+        their_kills(con, kills)
+        con.execute("UPDATE phase_windows SET end_ms = 100000 WHERE report_code LIKE 'k%'")
+        for code in kills:
+            put(con, "phase_windows", window(1, 1, 2, 100_000, 240_000, report_code=code))
+            put(con, "damage_taken", taken(1, 1, 101_000, 21, 5_000, report_code=code))
+        put(
+            con, "damage_taken",
+            *(
+                taken(pull, hit, 101_000 + 4_000 * hit, 11, 5_000, report_code="n4")
+                for pull in (1, 2)
+                for hit in range(5)
+            ),
+        )
+    finally:
+        con.close()
+    write_note(tmp_path, "n3", work=BOLT)
+
+    over = html_of(write(tmp_path))
+    followed = html_of(
+        write_night_page(tmp_path / "lab.duckdb", "n4", None, tmp_path / "out", is_over=False)
+    )
+
+    assert 'data-tip="tip-hot-death.2.900"' in over
+    assert "tip-hot-" not in followed and 'id="contact-death.2.900"' in followed

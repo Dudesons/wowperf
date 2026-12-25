@@ -211,6 +211,62 @@ def test_a_first_night_explains_no_verdict() -> None:
     assert 'id="verdicts"' not in first_night()
 
 
+WAITING = "Pas de verdict avant la fin de la soirée"
+
+
+def said_of(html: str) -> str:
+    return " ".join(visible_text(html).split())
+
+
+def in_progress(before: Note | None = BEFORE) -> str:
+    return night_html(
+        a_night(), build_opening(NIGHT, EARLIER, TONIGHT, before, is_over=False)
+    )
+
+
+def test_a_night_that_is_not_over_says_so_in_place_of_every_verdict() -> None:
+    html = in_progress()
+
+    assert rows_of(html, "suivi")[1:] == [
+        "Tenir plus longtemps Moment de la perte dérivé 2:10 2:20 en cours",
+        "Les adds Ces deux soirées ne donnent pas cette mesure.",
+        "Le centre Aucune mesure ne suivait ce point.",
+    ]
+    assert rows_of(html, "mesures")[1:] == [
+        "Moment de la perte dérivé 2:00 2:10 2:20 — en cours",
+        "Morts par Venom Bolt dérivé 4,0 5,0 1,0 0,5 en cours",
+        "Morts par Ember Lash dérivé 1,0 1,0 6,0 — en cours",
+        "Temps tenu en P2 dérivé — — 0:40 — —",
+    ]
+    assert "tirages au hasard" not in tip_text(html, "tip-m-pull-loss")
+    assert 'id="verdicts"' not in html
+    assert "redistribués au hasard" not in visible_text(html)
+
+
+@pytest.mark.parametrize("before", [BEFORE, None], ids=["points followed", "none"])
+def test_why_there_is_no_verdict_yet_is_said_once_above_the_first_table(
+    before: Note | None,
+) -> None:
+    html = in_progress(before)
+    first = "suivi" if before else "mesures"
+
+    assert html.count(WAITING) == 1
+    # The legend is gone, and a measure one of the two nights lacks still shows a dash.
+    assert "Un tiret : une des deux soirées n'a pas de valeur." in said_of(html)
+    assert html.index("</header>") < html.index(WAITING) < html.index(f'id="{first}"')
+    assert "Le verdict la compare" not in html
+    assert WAITING not in drawn()
+
+
+def test_a_first_night_that_is_not_over_has_nothing_to_wait_for() -> None:
+    first = measures(reading("pull.best", "30,0 %"), reading("pull.loss", "2:20", label="Perte"))
+    html = night_html(a_night(), build_opening(first, (), None, None, is_over=False))
+
+    assert WAITING not in html
+    assert rows_of(html, "mesures") == ["Mesure 15/12", "Perte mesuré 2:20"]
+    assert "donc aucun verdict" in html
+
+
 def test_each_verdict_has_a_colour_and_a_shape_of_its_own() -> None:
     """Green, orange and red, as traffic lights. Green and red are one colour to some eyes, by the
     palette validator on 2026-12-24, so the shape tells them apart too: a disc, a ring, a diamond.
