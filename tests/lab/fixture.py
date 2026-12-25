@@ -190,6 +190,7 @@ class LabApi:
     `debuffs` is the players' debuff stream it answers, none when not given; `casts` and `hits`
     replace the casts and the hits it logs. `ulatek_difficulty` is fight 30's difficulty,
     Heroic as the core's fixture has it unless given; the shipped egg entry lists Mythic alone.
+    `ends` moves the end of the fights it names, as a log still growing does.
     """
 
     def __init__(
@@ -208,8 +209,10 @@ class LabApi:
         casts: list[dict[str, Any]] | None = None,
         hits: list[dict[str, Any]] | None = None,
         ulatek_difficulty: int = 4,
+        ends: dict[int, int] | None = None,
     ) -> None:
         self.ulatek_difficulty = ulatek_difficulty
+        self.ends = dict(ends or {})
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
@@ -256,6 +259,8 @@ class LabApi:
             for fight in report["fights"]:
                 if fight["id"] == 30:
                     fight["difficulty"] = self.ulatek_difficulty
+                if fight["id"] in self.ends:
+                    fight["endTime"] = self.ends[fight["id"]]
             if self.bossless:
                 for fight in report["fights"]:
                     fight["encounterID"] = 0

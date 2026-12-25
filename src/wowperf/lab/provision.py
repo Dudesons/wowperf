@@ -228,6 +228,91 @@ def wait_for_reserve(
     sleep(seconds)
 
 
+def refresh_report(
+    client: WclClient,
+    store: RawStore,
+    report_code: str,
+    *,
+    side: Side = "ours",
+    now: Callable[[], datetime] = _utc_now,
+) -> int:
+    """Read the report's fight list, ability names and actors into the raw store, and say how
+    many answers that fetched: every one of ours, and of another guild's only what the store
+    lacks."""
+    fetch = _fetching(client)
+    fetched = 0
+    for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
+        variables = {"code": report_code}
+        if not PROFILES[side].fresh_report and store.lookup(side, query, variables) is not None:
+            continue
+        fetched_at = now().isoformat(timespec="seconds")
+        store.replace(side, RawEntry(query, variables, fetch(query, variables), fetched_at))
+        fetched += 1
+    return fetched
+
+
+def provision_pull(
+    client: WclClient,
+    store: RawStore,
+    report_code: str,
+    fight: dict[str, Any],
+    *,
+    rules: BossRules,
+    side: Side = "ours",
+    reserve: float = DEFAULT_RESERVE,
+    sleep: Callable[[float], None] = time.sleep,
+    say: Callable[[str], None] = _silent,
+    now: Callable[[], datetime] = _utc_now,
+) -> int:
+    """Fetch one pull into the raw store, `fight` being its row of the report's fight list, and
+    say how many answers that took.
+
+    A stream already on disk is replayed rather than fetched, unless the pull was fetched over
+    another window than the fight list now gives: it had not ended, and its aura tables, asked
+    for without the pull's end, would stay cut short for good. It is then fetched whole, and
+    what it held is dropped.
+
+    A pull the API refuses, after the client's own waits, waits for the reset and is asked for
+    once more, fetching only what had not yet arrived. One that stops partway, refused again or
+    failing any other way, has what it fetched committed before the error goes on: it is not
+    done, so the loader names it incomplete, and the next run fetches only what it still lacks.
+    A malformed answer is not part of what it fetched, so that the next run asks for it again.
+    """
+    fight_id = int(fight["id"])
+    profile = PROFILES[side]
+    wait_for_reserve(client, reserve, sleep, say)
+    window = event_variables(report_code, fight)
+    moved = store.window(side, report_code, fight_id) not in (
+        None, (window["startTime"], window["endTime"])
+    )
+    if moved:
+        say(f"Fight {fight_id} was fetched before it ended; fetching it whole again.")
+    # One recording for the pull, asked again on a retry: what arrived before
+    # the refusal is served from what it holds, so a retry that follows an
+    # hour's wait pays only for what is still missing.
+    source = RecordingSource(
+        store, side, _fetching(client), now, afresh=(report_code, fight_id) if moved else None
+    )
+    try:
+        try:
+            fetch_pull(source, report_code, fight_id, profile, rules=rules)
+        except RateLimitExceeded:
+            seconds = _seconds_to_reset(client.last_quota)
+            say(
+                f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
+                "reset, then fetching what is still missing."
+            )
+            sleep(seconds)
+            fetch_pull(source, report_code, fight_id, profile, rules=rules)
+    finally:
+        # Committed even when the pull failed: what arrived was paid for. The
+        # loader names such a pull incomplete, and the next run fetches only
+        # what it still lacks.
+        count = source.commit()
+    say(f"Fight {fight_id}: {count} responses fetched.")
+    return count
+
+
 def provision_report(
     client: WclClient,
     store: RawStore,
@@ -245,59 +330,22 @@ def provision_report(
     The side's profile (`PROFILES`) says what a pull fetches. On our side the
     fight list, the ability names and the actors are read afresh on every run,
     so a pull logged since the last one is found with its adds; another guild's
-    logged kill does not change, so its report's are read once. Every other
-    stream already on disk is replayed rather than fetched. A pull is committed
-    whole once it has arrived. A pull the API refuses, after the client's own waits, waits for the
-    reset and is asked for once more, fetching only what had not yet arrived;
-    refused again, the run stops, and every pull committed before it stays on
-    disk. A pull that stops partway, refused or failing any other way, has what
-    it fetched committed before the error goes on: it is not done, so the loader
-    names it incomplete, and the next run fetches only what it still lacks. A
-    malformed answer is not part of what it fetched, so that the next run asks for
-    it again.
+    logged kill does not change, so its report's are read once (`refresh_report`).
+    Each pull is committed whole once it has arrived (`provision_pull`). One refused
+    for quota, waited for and refused again stops the run, and every pull committed
+    before it stays on disk.
     """
-    profile = PROFILES[side]
     # Read before anything is fetched, so that a broken boss file costs nothing. No
     # mechanic reads another guild's kill, so its provision does not read the files; the
     # draw that fetches it reads the whole catalogue before the board (`draw_references`).
-    rules = load_boss_rules() if profile.mechanics else NO_BOSS_RULES
-    fetch = _fetching(client)
-    fetched = 0
-    for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
-        variables = {"code": report_code}
-        if not profile.fresh_report and store.lookup(side, query, variables) is not None:
-            continue
-        fetched_at = now().isoformat(timespec="seconds")
-        store.replace(side, RawEntry(query, variables, fetch(query, variables), fetched_at))
-        fetched += 1
+    rules = load_boss_rules() if PROFILES[side].mechanics else NO_BOSS_RULES
+    fetched = refresh_report(client, store, report_code, side=side, now=now)
 
     fights = read_report(ReplaySource(store, side), report_code)["fights"]
     pulls = tuple(fight_ids) or tuple(int(fight["id"]) for fight in boss_fights(fights))
-    for fight_id in pulls:
-        select_raid_fight(fights, fight_id)
-
-    for fight_id in pulls:
-        wait_for_reserve(client, reserve, sleep, say)
-        # One recording for the pull, asked again on a retry: what arrived before
-        # the refusal is served from what it holds, so a retry that follows an
-        # hour's wait pays only for what is still missing.
-        source = RecordingSource(store, side, fetch, now)
-        try:
-            try:
-                fetch_pull(source, report_code, fight_id, profile, rules=rules)
-            except RateLimitExceeded:
-                seconds = _seconds_to_reset(client.last_quota)
-                say(
-                    f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
-                    "reset, then fetching what is still missing."
-                )
-                sleep(seconds)
-                fetch_pull(source, report_code, fight_id, profile, rules=rules)
-        finally:
-            # Committed even when the pull failed: what arrived was paid for. The
-            # loader names such a pull incomplete, and the next run fetches only
-            # what it still lacks.
-            count = source.commit()
-        say(f"Fight {fight_id}: {count} responses fetched.")
-        fetched += count
+    for fight in [select_raid_fight(fights, fight_id) for fight_id in pulls]:
+        fetched += provision_pull(
+            client, store, report_code, fight, rules=rules, side=side, reserve=reserve,
+            sleep=sleep, say=say, now=now,
+        )
     return ProvisionOutcome(pulls, fetched)

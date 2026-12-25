@@ -16,6 +16,7 @@ from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
     FIGHTS_QUERY,
+    RESURRECTS_QUERY,
     operation_name,
 )
 from wowperf.lab.raw_store import (
@@ -194,6 +195,80 @@ def test_a_replay_of_another_guild_never_names_the_command_that_files_a_report_a
         replay(CASTS, PULL)
 
     assert "lab provision" not in str(refused.value)
+
+
+def test_a_pull_s_window_is_the_one_its_first_answer_was_asked_over(tmp_path: Path) -> None:
+    """A pull read twice while it grew holds the answers to both windows in one file."""
+    store = RawStore(tmp_path)
+    assert store.window("ours", "abc123", 22) is None
+    store.save("ours", [entry(RESURRECTS_QUERY, PULL, 1)])
+    store.save("ours", [entry(RESURRECTS_QUERY, {**PULL, "endTime": 2500.0}, 2)])
+
+    assert store.window("ours", "abc123", 22) == (1000.0, 2000.0)
+    assert store.window("others", "abc123", 22) is None
+
+
+def test_replacing_a_pull_leaves_nothing_of_what_it_held(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    neighbour = {**PULL, "fightId": 23}
+    store.save("ours", [
+        entry(CASTS, PULL, 1), entry(DEATHS, PULL, 2), entry(CASTS, neighbour, 3),
+        entry(FIGHTS, {"code": "abc123"}, 4),
+    ])
+    longer = {**PULL, "endTime": 2500.0}
+
+    store.replace_pull("ours", "abc123", 22, [entry(CASTS, longer, 5)])
+
+    assert [path.name for path in store.directory("ours", "abc123", 22).iterdir()] == [
+        "Casts.json"
+    ]
+    assert store.lookup("ours", CASTS, PULL) is None
+    assert store.lookup("ours", CASTS, longer) == page(5)
+    assert store.lookup("ours", CASTS, neighbour) == page(3)
+    assert store.lookup("ours", FIGHTS, {"code": "abc123"}) == page(4)
+
+
+def test_a_replacement_stopped_partway_leaves_the_window_that_has_it_made_again(
+    tmp_path: Path,
+) -> None:
+    """What cannot be removed stops it, here a directory: the stream that says over which window
+    the pull was fetched is still there, so that the next run finds it out of date."""
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(RESURRECTS_QUERY, PULL, 1), entry(CASTS, PULL, 2)])
+    (store.directory("ours", "abc123", 22) / "stray").mkdir()
+
+    with pytest.raises(OSError):
+        store.replace_pull("ours", "abc123", 22, [entry(CASTS, {**PULL, "endTime": 2500.0}, 3)])
+
+    assert store.window("ours", "abc123", 22) == (PULL["startTime"], PULL["endTime"])
+
+
+def test_a_recording_made_afresh_serves_the_report_s_answers_and_none_of_the_pull_s(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 90), entry(FIGHTS, {"code": "abc123"}, 91)])
+    network = Network()
+    source = RecordingSource(store, "ours", network, lambda: WHEN, afresh=("abc123", 22))
+
+    assert source(FIGHTS, {"code": "abc123"}) == page(91)
+    assert source(CASTS, PULL) == page(1)
+    assert source(CASTS, PULL) == page(1)
+    assert network.asked == [PULL]
+    assert source.commit() == 1
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+
+
+def test_a_recording_made_afresh_that_fetched_nothing_leaves_the_pull_as_it_was(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 90)])
+
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN, afresh=("abc123", 22))
+
+    assert source.commit() == 0
+    assert store.lookup("ours", CASTS, PULL) == page(90)
 
 
 def test_the_pulls_on_disk_are_listed_in_order(tmp_path: Path) -> None:
