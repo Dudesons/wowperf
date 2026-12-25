@@ -383,7 +383,7 @@ def test_the_richer_fixture_actually_exercises_what_it_claims_to() -> None:
 
 def test_a_comparison_table_renders_collapsed_and_adds_no_script() -> None:
     """`<details>` is native HTML. The page is allowed exactly one inline script
-    and that script may only show, hide and highlight what is already there, so a
+    and that script may only show, hide, highlight and place what is there, so a
     collapsible built from a second script would break the invariant above."""
     html = rich_html()
 

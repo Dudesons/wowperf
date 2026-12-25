@@ -170,7 +170,7 @@ def _icon_addresses(
 
 
 def render(report: Report, icons: CdnIcons | None = None) -> str:
-    """One HTML document: one inline script that only shows and hides, no external
+    """One HTML document: one inline script that shows, hides and places, no external
     font, and no request of its own but the icons.
 
     Without an `icons` source the page is drawn exactly as it is without icons:
