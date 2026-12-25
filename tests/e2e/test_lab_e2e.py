@@ -14,6 +14,7 @@ from wowperf.adapters.config.toml import load_defensives
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
+from wowperf.lab.bands import UPKEEP_VERSION
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_life import full_lives
@@ -250,9 +251,12 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         "a defensive's reduction, or why it has none": "<br>Réduction" in html,
     }
     assert all(found.values()), found
-    # The damage-done stream is kept compressed, and nothing else is.
+    # Our hits, the debuffs on enemies and the buffs are kept compressed, and nothing else is.
     pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
-    assert "DamageDone.json.gz" in pull_files and "DamageDone.json" not in pull_files
+    assert {name for name in pull_files if name.endswith(".gz")} == {
+        "DamageDone.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
+    }
+    assert "DamageDone.json" not in pull_files
     # Design section 13: the stream sums to Warcraft Logs' own figure on a target the tables
     # count whole, the boss. A player's total is never compared: the tables leave out part
     # of one add.
@@ -394,6 +398,22 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         ).fetchall()
         left = [float(share) for (share,) in con.execute(BALANCE_QUERY).fetchall()]
         [hurt] = read_totals(con, 3492, 5)
+        tallies = con.execute(
+            "SELECT version, buff_from_before, buff_orphans, buff_closed_at_end, "
+            "debuff_orphans >= 0, debuff_closed_at_end >= 0, debuff_unresolved >= 0 "
+            "FROM upkeep_pulls"
+        ).fetchall()
+        # A band of either table lies within its pull and never ends before it starts.
+        buff_bands = con.execute(
+            "SELECT count(*), count(*) FILTER (WHERE b.end_ms < b.start_ms "
+            "OR b.start_ms < f.start_ms OR b.end_ms > f.end_ms) "
+            "FROM buff_bands b JOIN fights f USING (report_code, fight_id)"
+        ).fetchall()
+        debuff_bands = con.execute(
+            "SELECT count(*), count(*) FILTER (WHERE b.end_ms < b.start_ms "
+            "OR b.start_ms < f.start_ms OR b.end_ms > f.end_ms) "
+            "FROM enemy_debuff_bands b JOIN fights f USING (report_code, fight_id)"
+        ).fetchall()
     finally:
         con.close()
     source = note_path(tmp_path / "notes", MYTHIC_REPORT, 3492)
@@ -408,6 +428,15 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
 
     assert summary.loaded == (MYTHIC_PULL,)
     assert fight == [(3492, 5)]
+    # The pull the pairing was measured on (wcl-api skill, "The buff stream and the enemy-debuff
+    # stream on a 20-player pull", 2026-12-25): 50,739 rows of buffs pair into 12,335 bands,
+    # 346 of them on before the pull and 72 closed at its end, 208 removals dropped. Exact on
+    # purpose: a log does not change, so a drift of one is the pairing's.
+    assert summary.without_upkeep == ()
+    assert tallies == [(UPKEEP_VERSION, 346, 208, 72, True, True, True)]
+    assert buff_bands == [(12_335, 0)]
+    [(debuffs_paired, debuffs_misdated)] = debuff_bands
+    assert debuffs_paired > 0 and debuffs_misdated == 0
     # Only the abilities the eggs' table names come back: the filter works on the server.
     [reading] = load_boss_rules().readings_for(3492, 5)
     egg_rule = reading.rule
