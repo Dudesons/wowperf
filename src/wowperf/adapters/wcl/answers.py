@@ -10,6 +10,7 @@ from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
     ACTORS_QUERY,
     FIGHTS_QUERY,
+    LIVE_FIGHTS_QUERY,
     NPC_ACTORS_QUERY,
     REFERENCE_FIGHT_QUERY,
     operation_name,
@@ -17,6 +18,7 @@ from wowperf.adapters.wcl.queries import (
 
 REPORT_LISTS: dict[str, tuple[str, ...]] = {
     FIGHTS_QUERY: ("fights", "masterData.actors"),
+    LIVE_FIGHTS_QUERY: ("fights",),
     ABILITIES_QUERY: ("masterData.abilities",),
     ACTORS_QUERY: ("masterData.actors",),
     NPC_ACTORS_QUERY: ("masterData.actors",),

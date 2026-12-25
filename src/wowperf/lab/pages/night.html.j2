@@ -3,6 +3,7 @@
 {% import "contacts.html.j2" as contact %}
 {% import "deaths.html.j2" as death %}
 {% import "boss_life.html.j2" as boss_life %}
+{% import "last_pull.html.j2" as last_pull %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -45,6 +46,9 @@
 {{ start.figures(page.figures, opening) }}</div>
 </div>
 </header>
+{% if last %}
+{{ last_pull.section(last, page) }}
+{% endif %}
 {{ start.body(opening) }}
 <section class="band alt" id="wipes">
 <div class="wrap">
@@ -177,7 +181,7 @@
 </ul>
 </div>
 </section>
-<footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.</p></div></footer>
+<footer class="band"><div class="wrap"><p class="note">{% if last %}Page écrite par <code>wowperf lab follow</code>, qui suit le rapport en direct, depuis la base locale du lab.{% else %}Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.{% endif %}</p></div></footer>
 </div>
 {% if deaths %}
 {{ death.view(deaths, page) }}
@@ -225,6 +229,9 @@
 {% include "base/tips.js" %}
 {% if deaths %}
 {% include "deaths.js" %}
+{% endif %}
+{% if last %}
+{% include "follow.js" %}
 {% endif %}
 </script>
 </body>

@@ -74,7 +74,8 @@ class Group(Frozen):
 class Opening(Frozen):
     """What the night page opens on (design `2026-12-22-lab-any-boss-design.md` section 8).
 
-    `nights` ends on the page's own. `earlier` is the nights before it, the nearest first.
+    `nights` ends on the page's own, which `is_over` tells from one still being followed.
+    `earlier` is the nights before it, the nearest first.
     Without a note, `status` and `headline` are None and the page opens on the boss's name.
     `unread` counts the pulls of `nights` that a mechanic's measures leave out.
     `tips` is every measure drawn, each with one tooltip however often it is named, and
@@ -94,6 +95,7 @@ class Opening(Frozen):
     tips: tuple[Reading, ...]
     sentences: dict[str, str]
     unread: tuple[Unread, ...]
+    is_over: bool
     deals: str = f"{DEALS:,}".replace(",", "\u00a0")
     chance_percent: int = CHANCE_PERCENT
     ability_deaths: int = ABILITY_DEATHS
@@ -142,13 +144,22 @@ def build_opening(
     note: Note | None,
     previous: Note | None,
     glossary: Glossary = NO_GLOSSARY,
+    *,
+    is_over: bool = True,
 ) -> Opening:
     """The opening of a night's page. `earlier` holds the header's figures of each night of
     `measures` before the last, in their order. `note` is tonight's, its figures checked
     against `measures`, and `previous` the validated note of the night before. `glossary` is
-    what the boss's file says of its spells."""
-    readings = {reading.key: reading for reading in measures.readings}
-    judged = [reading for reading in measures.readings if reading.key != BEST]
+    what the boss's file says of its spells.
+
+    A night that is not over keeps its figures and loses its verdicts: looked at again after
+    each pull, chance would make a wide gap sooner or later."""
+    shown = measures.readings if is_over else tuple(
+        reading.model_copy(update={"verdict": None, "chance": None})
+        for reading in measures.readings
+    )
+    readings = {reading.key: reading for reading in shown}
+    judged = [reading for reading in shown if reading.key != BEST]
     summary = () if note is None else pieces(note.summary, readings)
     work = () if note is None else tuple(
         Point(
@@ -170,7 +181,7 @@ def build_opening(
     named = {piece.key for text in (summary, *(point.why for point in work)) for piece in text}
     named |= {point.reading.key for point in work if point.reading is not None}
     named |= {point.reading.key for point in followed if point.reading is not None}
-    tips = tuple(r for r in measures.readings if r.key != BEST or r.key in named)
+    tips = tuple(r for r in shown if r.key != BEST or r.key in named)
     return Opening(
         nights=measures.nights,
         kills=measures.kills,
@@ -192,4 +203,5 @@ def build_opening(
         tips=tips,
         sentences=_sentences(tips, glossary),
         unread=measures.unread,
+        is_over=is_over,
     )
