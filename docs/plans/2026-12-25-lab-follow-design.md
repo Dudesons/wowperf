@@ -1,7 +1,8 @@
 # The raid lab during the raid: the page follows the night
 
-**Status:** approved by the repository owner on 2026-12-25, with the points §2 left to them. The plan is
-`docs/plans/2026-12-25-lab-follow-plan.md`.
+**Status:** approved by the repository owner on 2026-12-25, with the points §2 left to them, and built the
+same day (`docs/plans/2026-12-25-lab-follow-plan.md`). §10 says what it does and what it departs from. It
+is not done until a real night has been followed (§8).
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`. It replaces that design's §7.5, and the
 `--follow` of its §7.1; the plan puts a note at both places. Everything else there holds.
@@ -115,6 +116,11 @@ pull the database lacks and reads them first, about 20 seconds each, saying how 
 
 A report with no boss pull yet is waited on: the link exists before the first pull.
 
+> **Amended 2026-12-25, while building.** The report's three answers are read afresh once for the
+> round, then each pull is fetched and loaded before the next is asked for (`refresh_report`,
+> `provision_pull`, `load_into`), so that a night joined late and stopped halfway keeps what it read.
+> `lab provision` goes through the same two functions. The page is written once, at the end of the round.
+
 **The cost.** A pull costs about 61 points and its report's three answers 4. On 21 December, our
 densest night at 14.6 pulls an hour, this makes 1,190 to 1,430 points an hour with the looks, of the
 3,600. The reserve is kept as `provision` keeps it, and the loop looks no more while it waits for the
@@ -137,11 +143,19 @@ the loop would read a pull once too soon, see its end move, and read it again on
 The waste is a fetch or two, 61 points at most each, and the page is right once the pull is over. The
 command says each time it happens.
 
+> **Amended 2026-12-25, while building.** A look at which the pull was still in progress counts as one of
+> the two that agree. And a pull is fetched over the window the *whole* fight list gives: were that list
+> late on the live one, the pull would be loaded short. It is said, the next look waits a minute, and the
+> pull is read again, three times in all; the third time, the line names the command that reads it later.
+
 ### 4.3 A pull whose window moved is fetched whole
 
 `provision_report` compares each pull on disk with the fight list. One stored over another window is
 fetched again with nothing served from disk, and its answers replace the old ones rather than joining
 them. This is offline until a pull has moved, so it costs nothing on any night we have.
+
+> **Amended 2026-12-25, while building.** A pull whose window the store cannot give, for want of the one
+> stream whose request says it, is fetched whole too: its aura tables may date from another window.
 
 ### 4.4 When something fails
 
@@ -156,6 +170,11 @@ A followed night must not stop on an error it can outlive.
 | A note the page reads breaks a rule | says why, as `lab night` does; the pulls are read all the same, and the page stays as it was until the note is mended |
 | The credentials are refused, or the report is private | stops at once, with the message `provision` gives |
 
+> **Amended 2026-12-25, while building.** Whatever stops a pull counts as one of its three tries, a disk or
+> a database that refuses it included; a spent budget and a database that cannot be opened do not. An
+> answer that is not the JSON asked for is an error of Warcraft Logs like another. The credentials and the
+> private report stop the command at its first look alone: later, they are waited out like the first line.
+
 A database opened by a command of ours is held for the seconds of a load or of a page. A session that
 wants to read it in between can, and `lab night` run by hand meanwhile may have to be run twice.
 
@@ -167,6 +186,12 @@ boss's page a last time as `lab night` writes it, with its verdicts and without 
 prints what the night cost. The page left on disk is therefore the ordinary one.
 
 A second Ctrl+C stops it without that last page. `lab night` then writes it.
+
+> **Amended 2026-12-25, while building.** An error nothing foresaw gets the last pages too, before it goes
+> on: a page left reloading would say for ever that the night goes on. One boss's page that fails holds up
+> no other. The hour adds up the time between looks, a minute at most for each: a wait for the reset, or a
+> machine that slept, says nothing of the report. A pull still shown in progress at the end is named, with
+> the command that reads it.
 
 ## 5. The page while the night goes on
 
@@ -200,6 +225,11 @@ A verdict says that chance alone rarely makes a gap this wide. That holds when o
 again after each of thirty pulls, over eighteen measures, chance will make such a gap at some point.
 Tried on 23 December stopped at 1, 3, 5, 10 and 20 pulls, two verdicts appeared, a « moins bien » after
 one pull and a « mieux » after ten. Neither was there at the next stop.
+
+> **Amended 2026-12-25, while building.** The point that marks an ability in « Trop touchés, ou pas assez
+> solides ? » is a verdict too, drawn from the same kind of test: it waits for the end as well, and the
+> section says so. Its figures stay, and so do its maps, which say where and not how much. The measures
+> file keeps its verdicts: a note is drafted from it once the night is over.
 
 ### 5.3 The page reloads itself
 
@@ -274,3 +304,65 @@ been played (`CLAUDE.md`, "A new judgement is not done until a live run has exer
 - **A sound, a message, anything in the game.** An addon can read neither the log nor this page during
   a boss.
 - **A note written during the raid.** It is the next day's work, on a night that is over.
+
+## 10. Outcome, 2026-12-25
+
+Built as designed, but for the notes dated the same day in §4 and §5. The whole offline suite passes: 5,791
+tests, lint and types clean.
+
+### 10.1 What was read live
+
+- **`inProgress` exists and says false of a report that is over**: 35 fights of a finished report, false on
+  each, never null. `LiveFights` cost 1.00 point, the lower of §3.3's two figures.
+- **The end-to-end test passed once**: a finished report's two fight lists give the same windows, one boss of
+  one pull was fetched, loaded and shown, and a second run asked for the fight list and nothing else. 25 s,
+  50.46 points of 3,600 with the opening read, where §7 estimated 65.
+
+### 10.2 The night of 23 December, replayed as though it were being logged
+
+The raw store answered in Warcraft Logs' place, cut at the hour it was by then. The clock jumped over the loop's
+waits, and counted its own work at its real length. Two figures are assumed: the log shows a moment 10 s after
+the game, and a request takes 0.35 s.
+
+| Replay | Pulls | Times each was read | Page ready after the pull's end | Before the next pull |
+| --- | --- | --- | --- | --- |
+| live, from an empty database | 27 | 1 | 48 s in median, 34 to 59 | 25 of 27, 25 s to spare in median |
+| live, over the whole database, to the night's last pull | 3 | 1 | 48 s, 40 to 64 | 2 of 2 |
+| `inProgress` never said | 3 | 2 | 69 s, 69 to 76 | 3 of 3 |
+| an outage, two spent budgets, a database held open | 3 | 1 | after the two resets | 0 of 3 |
+
+The browser then takes up to 15 s to read the page again. Over the four replays, 3,194,549 rows were compared
+with the owner's database, and none differs. The page left behind by the second is the one `lab night` writes,
+byte for byte.
+
+**Which lines were reached.** Every line of §4.2, the last by the third replay alone: each of its three pulls was
+read while it was being fought, said to be short, and read again once its end stood still. Of §4.4, the first
+three by the fourth replay. A pull left out after three tries, a note that breaks a rule and a private report
+are reached by the tests alone, and so are a whole fight list late on the live one and an answer that is not
+JSON.
+
+### 10.3 What the page was seen to do
+
+Looked at on the last pull of 23 December, at 1,280 and 390 pixels wide, in both themes: the last pull and its
+deaths fit without scrolling sideways, « en cours » stands in every verdict's place, and no ability is marked.
+
+One thing is lost at each reload: a choice made in « Les morts » among the filters goes back to all the deaths,
+since the page's address holds the card and not the filters. The reload waits for 15 s without a gesture.
+
+### 10.4 What is left as it is
+
+- With Warcraft Logs down for good, the night ends after about two and a half hours rather than one: each
+  failed look waits out the client's own retries, and counts for a minute.
+- A database held open from the start, or a budget refused for ever, never ends the loop. It asks for nothing,
+  or for three requests every two hours.
+- A pull that cannot be read *and* whose end still moves gets three tries for each window. This needs a log
+  that never says a pull is in progress.
+- A Ctrl+C in the instant between a pull's load and the noting of its boss leaves that boss without its last
+  page; one during the very first creation of the database leaves a file to delete.
+- The spend is read off the hourly counter, which every command on the same credentials moves: the line the
+  command closes with says so. A night ended by an error prints none, as with the other commands.
+
+### 10.5 What still waits
+
+One real night followed to its end (§8), which alone answers §3.3. It should also say whether a kill's report
+rankings are complete the moment its end stands still: they are read once, with the pull.
