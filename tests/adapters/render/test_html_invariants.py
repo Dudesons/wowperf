@@ -737,7 +737,11 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     style = html[html.index("<style>"):html.index("</style>")]
     for rule in re.finditer(r"([^{}]+)\{[^{}]*display:\s*none", style):
         selector = rule.group(1).strip().splitlines()[-1].strip()
-        assert selector.startswith(".js ") or selector in (".tabs", ".tip"), selector
+        # The base's rule for a tooltip's panel hides only a panel that carries
+        # `hidden`, and the first assertion above says no element does.
+        assert selector.startswith(".js ") or selector in (
+            ".tabs", ".tip", ".tipc[hidden]"
+        ), selector
 
 
 def test_every_panel_appears_once_in_tab_order() -> None:

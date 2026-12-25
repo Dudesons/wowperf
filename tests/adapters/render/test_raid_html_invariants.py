@@ -941,7 +941,11 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     assert hiding, "the stylesheet hides nothing at all, so this rule went unexercised"
     for rule in hiding:
         selector = rule.group(1).strip().splitlines()[-1].strip()
-        assert selector.startswith(".js ") or selector in (".tabs", ".tip"), selector
+        # The base's rule for a tooltip's panel hides only a panel that carries
+        # `hidden`, and the first assertion above says no element does.
+        assert selector.startswith(".js ") or selector in (
+            ".tabs", ".tip", ".tipc[hidden]"
+        ), selector
 
 
 PANEL_ID = re.compile(r'<section class="panel"[^>]*\sid="([^"]+)"')
