@@ -35,7 +35,7 @@ td.num{white-space:nowrap}
 tbody tr[data-tip]:hover td{background:var(--line)}
 .ch{display:inline-block;border:1px solid var(--rule);border-radius:6px;padding:1px 8px;margin:2px 2px 2px 0;font-size:13px;white-space:nowrap}
 tfoot{border-top:2px solid var(--ink2);font-weight:700}
-.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
+.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
 .tipc[hidden]{display:none}
 .tipc.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
 @media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig1 b{font-size:24px}table{font-size:13px}th,td{padding:6px 4px}}

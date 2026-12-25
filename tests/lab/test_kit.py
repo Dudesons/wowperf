@@ -411,6 +411,20 @@ def test_a_tooltip_keeps_its_width_beside_the_window_s_edge() -> None:
     assert {"width:max-content", "max-width:300px"} <= set(tip.split(";"))
 
 
+def test_a_tooltip_is_a_panel_of_the_page_s_colour_with_a_border_and_a_shadow() -> None:
+    """Not the page's colours inverted: the panel the owner took on 2026-12-25, for every
+    page (design `2026-12-25-common-page-base-design.md` section 3)."""
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    [tip] = re.findall(r"^\.tipc\{(.*?)\}", base, flags=re.M)
+
+    assert {
+        "background:var(--panel)",
+        "color:var(--ink)",
+        "border:1px solid var(--rule)",
+        "box-shadow:0 6px 20px rgba(0,0,0,.45)",
+    } <= set(tip.split(";"))
+
+
 def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:
     """But for `:root`: the theme declares there the hues only the lab draws with."""
 
