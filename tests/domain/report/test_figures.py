@@ -158,6 +158,7 @@ def test_a_finding_s_seconds_are_a_figure_where_its_id_holds_no_rank_and_no_name
         ("cost.compare.downtime", "0:20", "derived"),
         ("cost.trash.overage", "1:01", "derived"),
     ]
+    assert figures[1].label == "Play lost to deaths"
     assert all(figure.finding_id == figure.key.removeprefix("cost.") for figure in figures)
     assert all(figure.median is None and figure.sample == 0 for figure in figures)
 

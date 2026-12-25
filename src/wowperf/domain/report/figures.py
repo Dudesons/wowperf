@@ -37,7 +37,7 @@ class Figure(Frozen):
 
 COSTS = (
     ("compare.duration", "Time behind the fast runs' median"),
-    ("deaths.total", "Time the group played without a dead player"),
+    ("deaths.total", "Play lost to deaths"),
     ("time.residual", "Time spent outside pulls"),
     ("compare.downtime", "Time between packs beyond the fast runs' median"),
     ("trash.overage", "Time spent on trash beyond the count required"),
