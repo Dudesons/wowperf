@@ -1,6 +1,7 @@
 # The Mythic+ pages open on what to work on, with the lab's widgets
 
-**Status:** proposed on 2026-12-24, written for a hand-over. The repository owner asked for the
+**Status:** proposed on 2026-12-24, written for a hand-over, and confirmed as a whole by the
+repository owner on 2026-12-25, after reading it. He asked for the
 analysis and the design only: nothing here is built, no plan is written, and §12 lists what he has
 answered and what he has still to decide. An agent taking this up starts at §10, one slice at a
 time, each with its own plan.
@@ -80,7 +81,7 @@ Taken by the owner on 2026-12-25:
   implementation of its grammar. `--narrative` goes, `--note` comes.
 - **A run's note is a draft until its reader validates it**, as a night's is (§6).
 
-Taken while writing, for the owner to confirm by reading:
+Taken while writing, and confirmed by the owner with the whole document on 2026-12-25:
 
 - **Python is shared, markup is not, for now.** The note's grammar and the types it reads move to
   the core, where the lab imports them. The tiles and tables are written in the core's own
@@ -352,7 +353,9 @@ that writes a template waits on slice 5, and slice 5 on question 4.
 4. **One tooltip engine**: the owner leans to the third below, drawn with the first's panel (the
    card's colour, a border and a shadow, where the lab's panel is inverted against the page). He
    said so on 2026-12-25 as a preference, before seeing the two together; the preview shows them
-   together since, and he has not confirmed it. A throwaway page of 2026-12-25 sets three engines on
+   together since. He then confirmed this document as a whole, this question as it is written
+   here, without singling the engine out. Slice 5's design takes the lean as its working choice
+   and shows it again on its own preview. A throwaway page of 2026-12-25 sets three engines on
    the same content:
    - the core's: a copy of the panel inside each word, shown by CSS alone, cut off by a frame that
      scrolls;
