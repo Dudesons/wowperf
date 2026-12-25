@@ -1313,7 +1313,8 @@ def named_ours(malformed: Path, missing: str) -> str:
     """How a malformed answer in a file of ours is said: the file, and what to do about it."""
     return (
         f"The raw store file {malformed} holds an answer without its `{missing}`. Delete it, "
-        "then run `wowperf lab provision` for its report again: that fetches what the file held."
+        "then run `wowperf lab provision` for its report again: that fetches what the file held, "
+        "or its whole pull."
     )
 
 

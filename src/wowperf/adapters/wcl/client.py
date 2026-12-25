@@ -23,6 +23,19 @@ def _operation_name(query: str) -> str:
     return operation_name(query) or "an unnamed query"
 
 
+def _asked(query: str, variables: dict[str, Any] | None) -> str:
+    """Which request an error is about: its operation, and its report where it names one."""
+    on_report = f" on report {variables['code']}" if variables and "code" in variables else ""
+    return f"for {_operation_name(query)}{on_report}"
+
+
+def _unusable(what: str, query: str, variables: dict[str, Any] | None) -> WclError:
+    """The error for a 200 response that answers nothing, `what` saying how it is wrong."""
+    return WclError(
+        f"Warcraft Logs returned a 200 response that is {what} {_asked(query, variables)}"
+    )
+
+
 class RateLimitExceeded(WclError):
     """The hourly point budget is spent. Points reset on a fixed one-hour cycle."""
 
@@ -259,21 +272,16 @@ class WclClient:
             waited += 1
         response.raise_for_status()
 
-        on_report = f" on report {variables['code']}" if variables and "code" in variables else ""
-        unusable = (
-            f"Warcraft Logs returned a 200 response that is {{}} "
-            f"for {_operation_name(query)}{on_report}"
-        )
         try:
             payload = response.json()
         except ValueError as error:
-            raise WclError(unusable.format("not JSON")) from error
+            raise _unusable("not JSON", query, variables) from error
         if not isinstance(payload, dict):
-            raise WclError(unusable.format("not a JSON object"))
+            raise _unusable("not a JSON object", query, variables)
         if "errors" in payload:
             errors = payload["errors"]
             if not isinstance(errors, list) or not all(isinstance(e, dict) for e in errors):
-                raise WclError(unusable.format("carrying 'errors' of another shape"))
+                raise _unusable("carrying 'errors' of another shape", query, variables)
             messages = "; ".join(str(e.get("message", "unknown error")) for e in errors)
             raise WclError(messages)
         if "data" not in payload:
@@ -287,12 +295,12 @@ class WclClient:
             # cannot happen. Raising here, once, fixes every caller at once instead
             # of requiring each one to guard against a type its annotation denies.
             raise WclError(
-                f"Warcraft Logs returned a 200 response with a null 'data' block "
-                f"for {_operation_name(query)}{on_report}"
+                "Warcraft Logs returned a 200 response with a null 'data' block "
+                f"{_asked(query, variables)}"
             )
 
         if not isinstance(data, dict):
-            raise WclError(unusable.format("carrying 'data' that is not an object"))
+            raise _unusable("carrying 'data' that is not an object", query, variables)
 
         payload_data = cast(dict[str, Any], data)
         # Always taken out, whoever asked for it. `_fetch` hands this payload

@@ -23,6 +23,7 @@ from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import (
     LoadSummary,
     SchemaOutdated,
+    StoreError,
     connect,
     load_into,
     pull_tables,
@@ -246,6 +247,19 @@ def test_a_ctrl_c_that_reaches_the_database_in_a_query_is_one_too() -> None:
         raise WclError("the answer was interrupted")
 
 
+def test_a_ctrl_c_that_falls_on_the_commit_of_a_load_is_one_too() -> None:
+    """The load then fails on having nothing left to roll back, seen on 2026-12-25."""
+    con = duckdb.connect()
+    with pytest.raises(KeyboardInterrupt), ctrl_c():
+        try:
+            try:
+                raise RuntimeError("Query interrupted")
+            finally:
+                con.execute("ROLLBACK")
+        except duckdb.Error as error:
+            raise StoreError("the load failed") from error
+
+
 def test_a_look_that_fails_is_made_again_a_minute_later(lab: Lab) -> None:
     """Two outages past the client's own two retries, on the second look of the night."""
     api = GrowingNight(FIRST, SECOND)
@@ -281,6 +295,23 @@ def test_an_outage_that_lasts_an_hour_ends_it_like_an_hour_without_change(lab: L
     lab.follow(api, Clock(outage), quiet=QUIET)
 
     assert_self_contained(lab.page())
+
+
+@pytest.mark.parametrize("answer", ["Fights", "Abilities", "Actors"])
+def test_a_report_s_answer_that_fails_is_waited_out_and_is_no_fault_of_the_pull(
+    lab: Lab, answer: str
+) -> None:
+    """Each round meets three outages, more rounds than a pull may fail."""
+    rounds = TRIES + 1
+    api = GrowingNight(FIRST, outages={(answer, 0): 3 * rounds})
+
+    clock = lab.follow(api, quiet=10 * PAUSE)
+
+    assert clock.waits[: rounds + 1] == [PAUSE] * rounds + [LOOK]
+    failures = [line for line in lab.said if "520" in line]
+    assert len(failures) == rounds
+    assert all(line.endswith("looking again in 60 s.") for line in failures)
+    assert lab.loaded == [30]
 
 
 def test_a_report_hidden_during_the_night_is_looked_at_again(lab: Lab) -> None:
@@ -337,9 +368,12 @@ def test_a_private_report_stops_it_at_once(lab: Lab) -> None:
 def test_refused_credentials_stop_it_at_once(lab: Lab) -> None:
     http = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(401)))
     client = WclClient(TokenProvider("id", "secret", http), http)
+    clock = Clock()
 
     with pytest.raises(httpx.HTTPStatusError, match="401"):
-        follow_report(client, lab.store, lab.database, CODE, lab.out)
+        follow_report(
+            client, lab.store, lab.database, CODE, lab.out, sleep=clock.sleep, clock=clock.read
+        )
 
 
 def test_a_pull_that_cannot_be_read_three_times_is_left_out_and_the_others_are_read(
@@ -422,6 +456,16 @@ def test_the_reserve_is_kept_by_the_looks_too(lab: Lab) -> None:
     # The first look read that the reset is 600 s away; the second waits for what is left of it.
     assert clock.waits == [LOOK, 590.0]
     assert any("reserve reached" in line for line in lab.said)
+
+
+def test_the_reserve_asked_for_is_kept_by_the_reading_of_a_pull(lab: Lab) -> None:
+    """The look finds more points spent than the reserve asked for leaves, and fewer than the
+    ordinary one does."""
+    clock = lab.follow(GrowingNight(FIRST, spent=2_000.0), reserve=0.5)
+
+    assert clock.waits[0] == 605.0
+    reading = lab.said.index("Reading fight 30, 1 of 1.")
+    assert "the 50% reserve reached" in lab.said[reading + 1]
 
 
 class OutOfStep(GrowingNight):
@@ -537,6 +581,79 @@ def test_a_pull_the_database_refuses_is_left_out_after_three_tries(lab: Lab) -> 
     assert_self_contained(lab.page())
 
 
+class Odd(GrowingNight):
+    """A report that answers one operation on pull 30, once that pull has reached its end, in a
+    shape nothing foresees."""
+
+    def __init__(self, *looks: Shown, operation: str, odd: dict[str, Any]) -> None:
+        super().__init__(*looks)
+        self.operation = operation
+        self.odd = odd
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        asked = (name, variables.get("fightId"))
+        if asked == (self.operation, 30) and self.shown[30] == LATER[30]:
+            payload["reportData"]["report"].update(self.odd)
+        return payload
+
+
+RANKED = {"fightID": 30, "difficulty": 4, "size": 20, "kill": True}
+UNDATED = {"type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": 900}
+NAMELESS_AURA: dict[str, Any] = {"onSelf": {"data": {"auras": [{}]}}}
+
+
+@pytest.mark.parametrize(
+    ("operation", "odd", "why"),
+    [
+        ("ReportRankings", {"rankings": {"data": [RANKED]}}, "KeyError: 'partition'"),
+        (
+            "ReportRankings",
+            {"rankings": {"data": [{**RANKED, "partition": None}]}},
+            "TypeError: int() argument must be",
+        ),
+        ("Talents", {"fights": [None]}, "AttributeError: 'NoneType' object has no"),
+        (
+            "Casts",
+            {"events": {"data": [UNDATED], "nextPageTimestamp": None}},
+            "KeyError: 'timestamp'",
+        ),
+        ("AuraTable", NAMELESS_AURA, "KeyError: 'guid'"),
+    ],
+    ids=["no partition", "a null partition", "a null fight", "an undated cast", "at the load"],
+)
+def test_a_pull_whose_answer_nothing_foresaw_is_left_out_at_every_start(
+    lab: Lab, operation: str, odd: dict[str, Any], why: str
+) -> None:
+    """The answer is on disk from the first try, so the command started again finds it there."""
+    for _ in range(2):
+        lab.said.clear()
+
+        lab.follow(Odd(THIRD, operation=operation, odd=odd), quiet=10 * PAUSE)
+
+        refusals = [line for line in lab.said if line.startswith("Fight 30 could not be read")]
+        assert len(refusals) == TRIES + 1
+        for line in refusals[:TRIES]:
+            assert line.startswith(f"Fight 30 could not be read: {why}")
+        assert f"`wowperf lab provision {CODE} --fight 30`" in refusals[TRIES]
+        assert set(windows_held(lab.database, CODE)) == {31, 32}
+        assert "<b>Pull 2</b>" in lab.page()
+        assert_self_contained(lab.page())
+
+    assert lab.loaded == [31, 32]
+
+
+def test_a_load_that_nothing_foresaw_keeps_what_the_database_held_of_the_pull(lab: Lab) -> None:
+    """Its rows are put back, so the pull is not read again once the list gives that window."""
+    api = Odd(EARLY, LATER, LATER, EARLY, operation="AuraTable", odd=NAMELESS_AURA)
+
+    lab.follow(api, quiet=10 * PAUSE)
+
+    assert len([line for line in lab.said if "KeyError: 'guid'" in line]) == 1
+    assert lab.loaded == [30]
+    assert windows_held(lab.database, CODE) == {30: (1_000, 90_000)}
+
+
 def test_a_pull_the_disk_refuses_is_fetched_three_times_and_no_more(lab: Lab) -> None:
     """A file stands where the raw store makes the pull's directory."""
     where = lab.store.directory("ours", CODE, 30)
@@ -580,6 +697,157 @@ def test_a_wait_for_the_reset_between_two_pulls_is_no_quiet_of_the_report(lab: L
     assert lab.loaded == [30, 31, 32]
 
 
+class Spends(GrowingNight):
+    """A report whose pull 30 takes the hour's points down to the reserve."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if variables.get("fightId") == 30:
+            self.spent = 3_000.0
+        return super()._answer(name, variables)
+
+
+def test_a_night_joined_late_shows_what_it_read_before_it_waits_for_the_reset(lab: Lab) -> None:
+    api = Spends(THIRD)
+    drawn: list[str] = []
+
+    def reset() -> None:
+        drawn.append(lab.page())
+        api.spent = 100.0
+
+    clock = lab.follow(api, Clock(reset))
+
+    assert clock.waits[0] == 605.0
+    assert ["<b>Pull 1</b>" in drawn[0], "<b>Pull 2</b>" in drawn[0]] == [True, False]
+    assert_self_contained(drawn[0], followed=True)
+    assert lab.loaded == [30, 31, 32]
+
+
+def hold_as_31_is_read(lab: Lab) -> tuple[Callable[[str], None], Callable[[], None]]:
+    """Another program opens the database as the reading of pull 31 begins, and lets it go."""
+    others: list[duckdb.DuckDBPyConnection] = []
+
+    def say(line: str) -> None:
+        lab.said.append(line)
+        if line.startswith("Reading fight 31") and not others:
+            others.append(duckdb.connect(str(lab.database), read_only=True))
+
+    return say, lambda: others[0].close()
+
+
+def test_a_database_open_elsewhere_before_a_wait_costs_the_pull_being_read_no_try(
+    lab: Lab,
+) -> None:
+    api = Spends(THIRD)
+    say, let_go = hold_as_31_is_read(lab)
+
+    def reset() -> None:
+        let_go()
+        api.spent = 100.0
+
+    clock = lab.follow(api, Clock(reset), say=say)
+
+    assert clock.waits[:2] == [605.0, LOOK]
+    [failure] = [line for line in lab.said if "could not be opened" in line]
+    assert failure.endswith("the page is tried again after the wait.")
+    assert len([line for line in lab.said if line.startswith("Reading fight 31")]) == 1
+    assert lab.loaded == [30, 31, 32]
+    assert "<b>Pull 3</b>" in lab.page()
+
+
+def test_a_page_that_fails_as_nothing_foresaw_before_a_wait_ends_the_night_after_the_round(
+    lab: Lab,
+) -> None:
+    nest_a_note(lab, ULATEK)
+
+    with pytest.raises(RecursionError):
+        lab.follow(Spends(THIRD))
+
+    assert lab.loaded == [30, 31, 32]
+    assert not [line for line in lab.said if "could not be read" in line]
+
+
+def test_a_refusal_that_reaches_the_loop_shows_what_was_read_before_its_wait(lab: Lab) -> None:
+    """Pull 31 is refused past the provisioner's own wait, at which the page failed."""
+    api = GrowingNight(SECOND, refusals={("AuraTable", 31): 6})
+    say, let_go = hold_as_31_is_read(lab)
+    drawn: list[bool] = []
+
+    def look() -> None:
+        drawn.append((lab.out / f"{CODE}-{ULATEK}.html").exists())
+
+    lab.follow(api, Clock(let_go, look), quiet=10 * PAUSE, say=say)
+
+    assert len([line for line in lab.said if "Refused for quota again" in line]) == 1
+    assert drawn == [True]
+    assert lab.loaded == [30, 31]
+
+
+def test_a_page_still_due_is_drawn_before_a_look_waits_for_the_reset(lab: Lab) -> None:
+    """The note that held the page up is mended at the wait before the look."""
+    note = lab.root / "notes" / f"{CODE}-{ULATEK}.toml"
+    note.parent.mkdir(parents=True)
+    note.write_text("status = ", "utf-8")
+    drawn: list[bool] = []
+
+    def mend() -> None:
+        note.write_text('status = "draft"\nheadline = "On tient"\nsummary = "."', "utf-8")
+
+    def look() -> None:
+        drawn.append((lab.out / f"{CODE}-{ULATEK}.html").exists())
+
+    clock = lab.follow(GrowingNight(FIRST, spent=3_000.0), Clock(None, mend, look))
+
+    assert clock.waits[:2] == [605.0, LOOK]
+    assert clock.waits[2] > PAUSE
+    assert drawn == [True]
+
+
+@pytest.mark.parametrize("line", ["Fight 31: ", "Page written"], ids=["a pull", "a page"])
+def test_a_ctrl_c_said_by_the_database_inside_a_round_is_no_failure_of_the_pull(
+    lab: Lab, line: str
+) -> None:
+    """The first falls as pull 31 is read, the second as the page is drawn before the wait."""
+    pressed: list[bool] = []
+
+    def say(said: str) -> None:
+        lab.said.append(said)
+        if said.startswith(line) and not pressed:
+            pressed.append(True)
+            raise RuntimeError("Query interrupted")
+
+    lab.follow(Spends(SECOND), quiet=10 * PAUSE, say=say)
+
+    assert any(said.startswith("Stopping") for said in lab.said)
+    assert lab.loaded == [30]
+    assert_self_contained(lab.page())
+
+
+def test_ctrl_c_at_a_wait_leaves_the_ordinary_page_of_a_boss_loaded_by_another_s_pull(
+    lab: Lab,
+) -> None:
+    """The second pull is on disk already, and the load of the first replaces an outdated table:
+    it brings in the second too, whose page is the one drawn before the wait."""
+    provision_report(
+        GrowingNight(TWO_BOSSES).client(), lab.store, CODE, fight_ids=(30,),
+        sleep=lambda _: None,
+    )
+    con = connect(lab.database)
+    con.execute("ALTER TABLE eggs DROP COLUMN cause_read")
+    con.close()
+    drawn: list[list[str]] = []
+
+    def interrupt() -> None:
+        drawn.append([path.name for path in lab.out.glob("*.html")])
+        raise KeyboardInterrupt
+
+    lab.follow(GrowingNight(TWO_BOSSES, spent=3_000.0), Clock(None, interrupt))
+
+    assert drawn == [[f"{CODE}-{ULATEK}.html"]]
+    assert lab.loaded == [22, 30]
+    for boss in (TWIN_FANGS, ULATEK):
+        assert_self_contained(lab.page(boss))
+
+
 def test_a_database_open_elsewhere_when_it_starts_is_waited_for(lab: Lab) -> None:
     lab.root.mkdir()
     connect(lab.database).close()
@@ -609,6 +877,29 @@ def test_a_database_open_elsewhere_at_a_load_has_no_answer_fetched_twice(lab: La
     assert fetched(api, 30) == 1
     assert len([line for line in lab.said if "could not be opened" in line]) == 2
     assert not [line for line in lab.said if "could not be read" in line]
+
+
+def test_a_database_open_elsewhere_as_the_page_is_written_is_waited_for(lab: Lab) -> None:
+    """The note that held the page up is mended while another program has the database open."""
+    note = lab.root / "notes" / f"{CODE}-{ULATEK}.toml"
+    note.parent.mkdir(parents=True)
+    note.write_text("status = ", "utf-8")
+    others: list[duckdb.DuckDBPyConnection] = []
+
+    def hold() -> None:
+        note.write_text('status = "draft"\nheadline = "On tient"\nsummary = "."', "utf-8")
+        others.append(duckdb.connect(str(lab.database), read_only=True))
+
+    clock = lab.follow(
+        GrowingNight(FIRST, FIRST, FIRST, SECOND), Clock(hold, lambda: others[0].close()),
+        quiet=10 * PAUSE,
+    )
+
+    assert clock.waits[:3] == [LOOK, PAUSE, LOOK]
+    [failure] = [line for line in lab.said if "could not be opened" in line]
+    assert failure.endswith("trying again in 60 s.")
+    assert len([line for line in lab.said if line.startswith("Page written")]) == 2
+    assert lab.loaded == [30, 31]
 
 
 def test_a_database_of_another_schema_stops_it_before_anything_is_asked(lab: Lab) -> None:
@@ -759,6 +1050,25 @@ def test_a_first_ctrl_c_during_the_last_pages_still_writes_them(lab: Lab) -> Non
     assert any("Stopping" in line for line in lab.said)
     for boss in (TWIN_FANGS, ULATEK):
         assert_self_contained(lab.page(boss))
+
+
+def test_a_last_page_that_fails_after_a_ctrl_c_said_by_the_database_is_no_second_one(
+    lab: Lab,
+) -> None:
+    """The page fails while the Ctrl+C is being dealt with, so that one stands behind its error."""
+    note = lab.root / "notes" / f"{CODE}-{TWIN_FANGS}.toml"
+    note.parent.mkdir(parents=True)
+    note.write_text("status = ", "utf-8")
+
+    def say(line: str) -> None:
+        lab.said.append(line)
+        if line.startswith("Page written"):
+            raise RuntimeError("Query interrupted")
+
+    lab.follow(GrowingNight(TWO_BOSSES), say=say)
+
+    assert any(f"`wowperf lab night {CODE} --boss {TWIN_FANGS}`" in line for line in lab.said)
+    assert_self_contained(lab.page())
 
 
 def test_a_first_ctrl_c_after_an_error_writes_the_pages_and_the_error_goes_on(lab: Lab) -> None:

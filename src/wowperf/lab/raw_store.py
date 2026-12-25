@@ -111,7 +111,8 @@ def _well_formed(document: Any) -> bool:
 # `lab provision` files a report as ours, so it is the remedy on our side alone: named for
 # another guild's file, it would file that guild's kill as one of ours.
 REMEDIES: dict[Kept, str] = {
-    "ours": "run `wowperf lab provision` for its report again: that fetches what the file held.",
+    "ours": "run `wowperf lab provision` for its report again: that fetches what the file held, "
+    "or its whole pull.",
     "others": "run `wowperf lab references <encounter>`: a kill drawn again is fetched again, "
     "and spends quota.",
     BOARDS: "run `wowperf lab references <encounter>`: a new draw reads the board again, and "

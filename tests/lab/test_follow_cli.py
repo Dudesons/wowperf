@@ -138,6 +138,8 @@ def test_a_private_report_is_refused_with_no_traceback(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     wire(monkeypatch, LabApi(private=True))
+    # Were it let pass, the command would wait for real, a minute at a time, for an hour.
+    stop_after(monkeypatch, looks=1)
 
     result = runner.invoke(app, follow(tmp_path))
 

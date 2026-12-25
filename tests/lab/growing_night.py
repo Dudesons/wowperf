@@ -5,6 +5,8 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
 from tests.lab.fixture import LabApi
 from wowperf.adapters.wcl.client import WclClient
 
@@ -71,11 +73,16 @@ class GrowingNight(LabApi):
         return payload
 
 
+MOST_WAITS = 1_000
+"""More waits than any night of the tests asks for: the longest, a quiet hour, makes some 240."""
+
+
 class Clock:
     """A clock the loop's waits and the client's move, and what happens at each of the loop's.
 
     `waits` is every wait of the loop, in seconds. `events` are called one after the other,
-    each at the start of one of these waits; None is a wait nothing happens at."""
+    each at the start of one of these waits; None is a wait nothing happens at. A loop that
+    never ends fails its test at `MOST_WAITS`, by an error the loop itself cannot catch."""
 
     def __init__(self, *events: Callable[[], None] | None) -> None:
         self.now = [0.0]
@@ -90,6 +97,8 @@ class Clock:
 
     def sleep(self, seconds: float) -> None:
         self.waits.append(seconds)
+        if len(self.waits) > MOST_WAITS:
+            pytest.fail(f"The loop has waited more than {MOST_WAITS} times: it never ends.")
         event = self._events.pop(0) if self._events else None
         if event is not None:
             event()

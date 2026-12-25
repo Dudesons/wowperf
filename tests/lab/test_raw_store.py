@@ -492,7 +492,7 @@ def test_a_damaged_compressed_stream_is_named_with_what_to_do_about_it(
     ("side", "remedy"),
     [
         ("ours", "Delete it, then run `wowperf lab provision` for its report again: that "
-         "fetches what the file held."),
+         "fetches what the file held, or its whole pull."),
         ("others", "Delete it, then run `wowperf lab references <encounter>`: a kill drawn "
          "again is fetched again, and spends quota."),
     ],
@@ -536,7 +536,7 @@ def malformed(side: Side, query: str, variables: dict[str, Any], tmp_path: Path)
     ("side", "remedy"),
     [
         ("ours", "Delete it, then run `wowperf lab provision` for its report again: that "
-         "fetches what the file held."),
+         "fetches what the file held, or its whole pull."),
         ("others", "Delete it, then run `wowperf lab references <encounter>`: a kill drawn "
          "again is fetched again, and spends quota."),
     ],

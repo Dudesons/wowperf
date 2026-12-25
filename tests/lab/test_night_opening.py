@@ -116,6 +116,18 @@ def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab
     assert 'id="dernier-pull"' not in never_followed
 
 
+def test_a_page_written_again_is_moved_into_place_and_never_written_over(lab: Path) -> None:
+    """A second name of the first page stands for a browser that is reading it."""
+    first = write(lab).path
+    before = first.read_text(encoding="utf-8")
+    read = lab / "read.html"
+    read.hardlink_to(first)
+    write_note(lab, "n4")
+
+    assert html_of(write(lab)) != before
+    assert read.read_text(encoding="utf-8") == before
+
+
 def test_a_night_with_no_note_opens_without_one_and_says_where_it_looked(lab: Path) -> None:
     written = write(lab)
 

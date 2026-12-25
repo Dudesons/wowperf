@@ -119,7 +119,8 @@ A report with no boss pull yet is waited on: the link exists before the first pu
 > **Amended 2026-12-25, while building.** The report's three answers are read afresh once for the
 > round, then each pull is fetched and loaded before the next is asked for (`refresh_report`,
 > `provision_pull`, `load_into`), so that a night joined late and stopped halfway keeps what it read.
-> `lab provision` goes through the same two functions. The page is written once, at the end of the round.
+> `lab provision` goes through the same two functions. The page is written once, at the end of the round,
+> and before a wait for the reset where one falls inside it (§4.4).
 
 **The cost.** A pull costs about 61 points and its report's three answers 4. On 21 December, our
 densest night at 14.6 pulls an hour, this makes 1,190 to 1,430 points an hour with the looks, of the
@@ -147,6 +148,11 @@ command says each time it happens.
 > the two that agree. And a pull is fetched over the window the *whole* fight list gives: were that list
 > late on the live one, the pull would be loaded short. It is said, the next look waits a minute, and the
 > pull is read again, three times in all; the third time, the line names the command that reads it later.
+>
+> The waste is a fetch or two where the end moves at every look. Where `inProgress` is never said and the log
+> arrives in batches, each pause between two batches looks like an end: a simulated pull of five minutes was
+> fetched whole 2 times for batches of 15 s, 10 for 30 s, 6 for 45 s and 5 for 60 s. Each is said, and the
+> reserve bounds the whole.
 
 ### 4.3 A pull whose window moved is fetched whole
 
@@ -174,9 +180,21 @@ A followed night must not stop on an error it can outlive.
 > a database that refuses it included; a spent budget and a database that cannot be opened do not. An
 > answer that is not the JSON asked for is an error of Warcraft Logs like another. The credentials and the
 > private report stop the command at its first look alone: later, they are waited out like the first line.
+>
+> An answer whose shape nothing foresaw counts as a try too, and its line names the type of the error. It is
+> on disk by then: were it to end the night, each new start would end at the same pull, and none after it
+> would ever be read. At the look or at the page, an error nothing foresaw still ends the night (§4.5).
+>
+> A wait for the reset may last an hour. Before one, the page is written if anything read is not on it yet.
+> One that fails there is said and tried again after the wait, which goes on: it costs the pull being read
+> no try.
 
 A database opened by a command of ours is held for the seconds of a load or of a page. A session that
 wants to read it in between can, and `lab night` run by hand meanwhile may have to be run twice.
+
+> **Amended 2026-12-25, while building.** `lab night` run by hand during a follow leaves the ordinary page,
+> which no longer reloads. The next pull puts the followed one back on disk, and the page open in the
+> browser has to be reloaded by hand once.
 
 ### 4.5 Stopping
 
@@ -229,7 +247,8 @@ one pull and a « mieux » after ten. Neither was there at the next stop.
 > **Amended 2026-12-25, while building.** The point that marks an ability in « Trop touchés, ou pas assez
 > solides ? » is a verdict too, drawn from the same kind of test: it waits for the end as well, and the
 > section says so. Its figures stay, and so do its maps, which say where and not how much. The measures
-> file keeps its verdicts: a note is drafted from it once the night is over.
+> file keeps the measures' verdicts. The contacts' rows lose their mark and their chance in it until the last
+> page writes it again: a note is drafted from it once the night is over.
 
 ### 5.3 The page reloads itself
 
@@ -307,7 +326,7 @@ been played (`CLAUDE.md`, "A new judgement is not done until a live run has exer
 
 ## 10. Outcome, 2026-12-25
 
-Built as designed, but for the notes dated the same day in §4 and §5. The whole offline suite passes: 5,791
+Built as designed, but for the notes dated the same day in §4 and §5. The whole offline suite passes: 5,813
 tests, lint and types clean.
 
 ### 10.1 What was read live
@@ -339,7 +358,13 @@ byte for byte.
 read while it was being fought, said to be short, and read again once its end stood still. Of §4.4, the first
 three by the fourth replay. A pull left out after three tries, a note that breaks a rule and a private report
 are reached by the tests alone, and so are a whole fight list late on the live one and an answer that is not
-JSON.
+JSON. The replays ran before two things were built, which the tests alone reach too: an answer whose shape
+nothing foresaw, and the page written before a wait for the reset.
+
+**What the replay could not show.** It served the finished report's lists of actors and abilities from the first
+look. On a live report they grow, and the database's `actors` table may then lack one that joined after the
+last pull was read; `lab load` completes it. In a probe where one add joined late, the table held 13 rows after
+the follow and 14 after `lab load`, and the page was the same.
 
 ### 10.3 What the page was seen to do
 
@@ -359,10 +384,15 @@ since the page's address holds the card and not the filters. The reload waits fo
   that never says a pull is in progress.
 - A Ctrl+C in the instant between a pull's load and the noting of its boss leaves that boss without its last
   page; one during the very first creation of the database leaves a file to delete.
+- A mistake of ours in reading a pull no longer ends the night: were it to hit every pull, each would be said
+  and left out, three tries apiece.
+- The page is written before the waits of the loop, not before those of the client: refused, a request waits
+  half a minute, then for the reset, before the loop hears of it.
 - The spend is read off the hourly counter, which every command on the same credentials moves: the line the
   command closes with says so. A night ended by an error prints none, as with the other commands.
 
 ### 10.5 What still waits
 
-One real night followed to its end (§8), which alone answers §3.3. It should also say whether a kill's report
-rankings are complete the moment its end stands still: they are read once, with the pull.
+One real night followed to its end (§8), which alone answers §3.3. It should also say how the end of a pull
+moves while it is being uploaded, at every look or in batches (§4.2), and whether a kill's report rankings are
+complete the moment its end stands still: they are read once, with the pull.

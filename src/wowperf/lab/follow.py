@@ -101,12 +101,18 @@ def pulls_to_read(
 @contextmanager
 def ctrl_c() -> Iterator[None]:
     """Raise a Ctrl+C that reaches DuckDB in a query as what it is: DuckDB interrupts the query
-    and says it with a bare RuntimeError. The rows of the load it was in are rolled back."""
+    and says it with a bare RuntimeError. The rows of the load it was in are rolled back. Where
+    it falls on the commit itself, they stay, and the load fails on having nothing to roll back:
+    the RuntimeError then stands behind that error. One that stands behind a KeyboardInterrupt
+    is a Ctrl+C already raised, and is not raised twice."""
     try:
         yield
-    except RuntimeError as error:
-        if type(error) is RuntimeError and "interrupted" in str(error):
-            raise KeyboardInterrupt from error
+    except Exception as error:
+        behind: BaseException | None = error
+        while isinstance(behind, Exception):
+            if type(behind) is RuntimeError and "interrupted" in str(behind):
+                raise KeyboardInterrupt from error
+            behind = behind.__cause__ or behind.__context__
         raise
 
 
@@ -183,7 +189,7 @@ class _Follower:
         try:
             # Before any request, so that a database of another schema costs none.
             self.windows()
-            wait_for_reserve(self.client, self.reserve, self.sleep, self.say)
+            wait_for_reserve(self.client, self.reserve, self.rest, self.say)
             before = self.fights
             pulls = self.look()
             self.count_still(changed=self.fights != before)
@@ -196,6 +202,7 @@ class _Follower:
         except RateLimitExceeded:
             seconds = seconds_to_reset(self.client.last_quota)
             self.say(f"Refused for quota again; waiting {seconds:.0f} s for the reset.")
+            self.draw_before_a_wait()
             return seconds
         except SchemaOutdated:
             raise
@@ -291,13 +298,18 @@ class _Follower:
         """Fetch one pull and load it alone. Returns why it could not be, None where it was."""
         fight_id = pull.fight_id
         try:
-            provision_pull(
-                self.client, self.store, self.report_code, select_raid_fight(fights, fight_id),
-                rules=self.rules, reserve=self.reserve, sleep=self.sleep, say=self.say,
-            )
-            summary = load_into(
-                self.database, self.store, "ours", self.report_code, fight_ids=(fight_id,)
-            )
+            with ctrl_c():
+                provision_pull(
+                    self.client, self.store, self.report_code,
+                    select_raid_fight(fights, fight_id),
+                    rules=self.rules, reserve=self.reserve, sleep=self.rest, say=self.say,
+                )
+                # Forgotten whatever becomes of the load: one that leaves the pull out has
+                # already deleted its earlier rows.
+                self.held = None
+                summary = load_into(
+                    self.database, self.store, "ours", self.report_code, fight_ids=(fight_id,)
+                )
         except (RateLimitExceeded, SchemaOutdated, DatabaseUnavailable):
             # None of these is the pull's doing, so none counts against it.
             raise
@@ -305,14 +317,30 @@ class _Follower:
             WclError, httpx.HTTPError, ValueError, NotInRawStore, StoreError, OSError
         ) as error:
             return _said(error)
-        # Forgotten after a refused load too: it has already deleted the pull's earlier rows.
-        self.held = None
+        except Exception as error:
+            # An answer of a shape nothing foresaw. It is on disk by now, so were it to end the
+            # night it would end every later start too, at the same pull.
+            return f"{type(error).__name__}: {_said(error)}"
         if fight_id not in summary.loaded:
             return dict(summary.incomplete).get(fight_id, "the loader left it out")
         self.bosses[pull.encounter_id] = None
         self.on_load(summary)
         self.page_due = True
         return None
+
+    def rest(self, seconds: float) -> None:
+        """Wait for the reset, up to an hour, once the page shows what was read before it."""
+        self.draw_before_a_wait()
+        self.sleep(seconds)
+
+    def draw_before_a_wait(self) -> None:
+        """Write the page if one is due. One that fails, whatever the error, stays due for the
+        next `draw`: it is no fault of the pull being read, and the wait goes on."""
+        try:
+            with ctrl_c():
+                self.draw(self.pulls)
+        except Exception as error:
+            self.say(f"{_said(error)}; the page is tried again after the wait.")
 
     def say_failure(self, pull: LivePull, why: str) -> None:
         self.say(f"Fight {pull.fight_id} could not be read: {why}")
@@ -343,6 +371,8 @@ class _Follower:
         shown = [pull.encounter_id for pull in pulls if pull.fight_id in held]
         if not self.page_due or not shown:
             return
+        # A load that replaced a mechanic's tables also brings in pulls whose turn has not come.
+        self.bosses[shown[-1]] = None
         try:
             written = write_night_page(
                 self.database, self.report_code, shown[-1], self.out, is_over=False
