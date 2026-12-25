@@ -239,6 +239,8 @@ class LabApi:
     replace the casts and the hits it logs. `ulatek_difficulty` is fight 30's difficulty,
     Heroic as the core's fixture has it unless given; the shipped egg entry lists Mythic alone.
     `ends` moves the end of the fights it names, as a log still growing does.
+    `enemy_debuffs` and `buffs` replace the debuffs on enemies and the buffs it logs in every
+    fight, `enemy_debuff_rows` and `buff_rows` from the fight's start when not given.
     """
 
     def __init__(
@@ -258,7 +260,11 @@ class LabApi:
         hits: list[dict[str, Any]] | None = None,
         ulatek_difficulty: int = 4,
         ends: dict[int, int] | None = None,
+        enemy_debuffs: list[dict[str, Any]] | None = None,
+        buffs: list[dict[str, Any]] | None = None,
     ) -> None:
+        self.enemy_debuffs = enemy_debuffs
+        self.buffs = buffs
         self.ulatek_difficulty = ulatek_difficulty
         self.ends = dict(ends or {})
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -345,8 +351,12 @@ class LabApi:
         if name == "EnemyDeaths":
             return raid_events(_enemy_death_rows(int(variables["startTime"])))
         if name == "EnemyDebuffs":
+            if self.enemy_debuffs is not None:
+                return raid_events(self.enemy_debuffs)
             return raid_events(enemy_debuff_rows(int(variables["startTime"])))
         if name == "PlayerBuffs":
+            if self.buffs is not None:
+                return raid_events(self.buffs)
             return raid_events(buff_rows(int(variables["startTime"])))
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
