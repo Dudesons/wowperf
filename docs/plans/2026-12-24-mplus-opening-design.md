@@ -96,6 +96,9 @@ Taken while writing, and confirmed by the owner with the whole document on 2026-
 - **The core's tooltips keep working without the script.** The lab's tooltip engine is the better one
   to read with, and it needs a rule of this repository amended. The owner asked to see a common base
   on a preview, and leans to a third engine that needs no script: §12.
+  *Amended on 2026-12-25 by `2026-12-25-common-page-base-design.md` §6: measured on real pages,
+  that third engine takes half a second a hover and more, and the owner took the lab's engine for
+  both stacks in its place. The core's tooltips therefore need the script, as the lab's do.*
 
 ## 4. What the reader sees
 
@@ -449,10 +452,14 @@ that writes a template waits on slice 5, and slice 5 on question 4.
 2. **`draft` and `validated` on a run's note**: answered on 2026-12-25, kept, the same file as the
    lab's, so that a later follow-up reads only what its reader agreed to.
 3. **One look for both stacks**: answered on 2026-12-25, the lab's, and before the opening is
-   built, which puts slice 5 first. Still his to say: whether the core's other pages, the raid ones
-   included, are restyled in that slice or left. This design recommends that they follow, so that
+   built, which puts slice 5 first. Whether the core's other pages, the raid ones included, are
+   restyled in that slice or left: answered on 2026-12-25, all of them, in
+   `2026-12-25-common-page-base-design.md` §3. This design recommended that they follow, so that
    the repository does not hold three looks.
-4. **One tooltip engine**: the owner leans to the third below, drawn with the first's panel (the
+4. **One tooltip engine**: answered on 2026-12-25 in `2026-12-25-common-page-base-design.md` §6,
+   the second below, the lab's, drawn with the first's panel. The third was measured on real pages
+   and found too slow on the large ones. What follows is the question as it stood before that.
+   The owner leans to the third below, drawn with the first's panel (the
    card's colour, a border and a shadow, where the lab's panel is inverted against the page). He
    said so on 2026-12-25 as a preference, before seeing the two together; the preview shows them
    together since. He then confirmed this document as a whole, this question as it is written
