@@ -10,10 +10,12 @@
 
 **Spec:** `docs/plans/2026-12-25-common-page-base-design.md`, §5 and §9 item 2. This is the second of its three plans. **It starts once the first is merged** (`2026-12-25-common-page-base-1-plan.md`): it includes `base/base.css`, which that slice creates. The third moves the core's tooltips to the engine.
 
+**Built with the third, as one pull request.** The owner decided it on 2026-12-25 (Conflict 1, way (c)): this plan and the third's (`2026-12-25-common-page-base-3-plan.md`) are followed one after the other on one branch, and the night page's byte budget is not moved. So one test is red from this plan's Task 1 to the third plan's Task 2, `test_a_trimmed_night_stays_inside_its_byte_budget`, and the counts below say so. **The branch is not pushed before the third plan's Task 3 is committed**: the gate runs on every push, and a red run is fixed, never passed over.
+
 **How this plan was checked:** it was built in a throwaway copy of the repository, and the stylesheet and the tests below are copied from that copy by a script, not retyped. Its steps were then followed in order in a second copy, cut from the first slice as built (pull request #105, commit `6cf54c15`); every count below is that copy's. If the first slice is merged with a different `base.css`, the byte counts move with it; compare by difference.
 
-- **Every step, in order.** Each « Expected » below is what the second copy printed.
-- **The tests.** The page tests go from 352 to 385, the 33 of `test_look.py`. The whole offline suite: `5718 passed, 29 deselected`. `ruff check .` and `mypy` are clean.
+- **Every step, in order.** Each « Expected » below is what the second copy printed, but for the three the budget changes (Task 2's Steps 3 and 4, Task 3's Step 1), which are a third copy's: the first slice as built, this slice's changes as built without the budget's.
+- **The tests.** The page tests go from 352 to 385, the 33 of `test_look.py`. In the second copy the budget followed the page, as this plan first wrote, and the whole offline suite gave `5718 passed, 29 deselected`. With the budget left alone, as the owner then chose, a third copy gave `1 failed, 384 passed` on the page tests and `1 failed, 5717 passed, 29 deselected` on the whole suite, the one being the budget's test; the third plan was then followed in that copy to `5750 passed, 29 deselected`. `ruff check .` and `mypy` are clean.
 - **The golden pages.** Five are written again and each is the same outside its `<style>` element. Each gains 4,624 bytes, the night page 4,609: the base's 3,937, and the roles and comments of the core's own sheet.
 - **Defects made on purpose.** 28, one at a time, in the two stylesheets and in `base.css`: a role given another colour, a colour typed in, a rule of the base drawn again, a shaded row, a swatch with no ring, a tab bar that does not stick, a page past its budget, a rule that hides without the script. With the golden pages' tests left out, a test noticed each of the 28.
 - **Against the preview the owner took.** Five real pages were written again with this stylesheet and compared, element by element, with the preview's: 122,703 elements, 26 computed properties each, in the dark theme and in the light one. What differs is listed in Task 3, Step 3, and in Conflict 5; nothing else does.
@@ -22,9 +24,9 @@
 
 ## Conflicts found
 
-Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The first three are the owner's to confirm.
+Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The owner decided the first on 2026-12-25; the second and the third are his to confirm.
 
-1. **The night page passes its byte budget (§5.4).** The pinned night page weighs 98,914 bytes on `main` against a budget of 101,000, so 2,086 to spare, not the 3,683 the design read. On the base it weighs 103,523: the base is 3,937 bytes, and the page's `<style>` goes from 18,232 to 22,841. The design says the budget is not moved in passing and the owner decides. Two ways: **(a)** the budget follows the page, 106,000, the same two per cent of room, and the test that a deep page passes it still holds (128,868); **(b)** the budget stays, and the stylesheet's comments, 8,068 bytes of every page, are written as template comments, which a page does not carry. The plan writes (a), in a step of its own that is left out if the owner prefers (b): (b) changes what every page carries and is its own change. **The raise is for the time between two slices.** The third slice writes a tooltip's panel once at the foot of the page, and the six hosts of that page share one: in its trial, as it stood on 2026-12-25, the same page weighs 99,253 bytes, under the budget of today, and that slice's plan sets the budget back. A third way follows from it, **(c)**: leave the budget alone and merge the second and third slices together, at the price of one larger pull request.
+1. **The night page passes its byte budget (§5.4).** The pinned night page weighs 98,914 bytes on `main` against a budget of 101,000, so 2,086 to spare, not the 3,683 the design read. On the base it weighs 103,523: the base is 3,937 bytes, and the page's `<style>` goes from 18,232 to 22,841. The design says the budget is not moved in passing and the owner decides. Three ways were put to him: **(a)** the budget follows the page, 106,000, the same two per cent of room, until the third slice sets it back; **(b)** the budget stays, and the stylesheet's comments, 8,068 bytes of every page, are written as template comments, which a page does not carry; **(c)** the budget stays, and the second and third slices are merged together, at the price of one larger pull request. The third slice writes a tooltip's panel once at the foot of the page, and the six hosts of that page share one: in its trial the same page weighs 99,253 bytes, under the budget of today. **The owner took (c) on 2026-12-25.** The budget's figure is not touched by either plan; the third's Task 3 writes the page's new weight in its docstring. Between this plan's Task 1 and the third plan's Task 2 the budget's test is red, and it is the only one.
 2. **A rule of the base hides an element (§5.2).** `base.css` holds `.tipc[hidden]{display:none}`, for the tooltip engine the third slice gives the core. Four tests of the core say that a page hides nothing before its script runs, and name the two rules allowed to. The rule hides only an element that carries `hidden`, and the same tests assert first that no element of the page does. They gain that one selector, with the reason written beside it; the design's §10 allows `hidden` on a tooltip's panel and nowhere else, and the third slice then takes the bare `.tip` rule out of the same list. CLAUDE.md's rule on the page's script stays true as written: the page hides nothing.
 3. **The tab bar sticks, as on the preview the owner took, but not on a narrow screen.** At 375 pixels wide the six tabs of a run page wrap onto two rows and the bar keeps 123 pixels of the screen. Under 760 pixels the bar scrolls away with the page and the pinned health curve goes back to the top of the screen. The preview was looked at on a wide screen only.
 4. **« Where a name exists in both, the core's rule goes » (§5.2)** is applied to a paragraph's margins too. The core set its own on six kinds of paragraph (`.detail`, `.nests`, `.stats`, `.state-key`, `.avail-title`, `.group-note`); the preview's layer overrode them without meaning to, and that is what the owner looked at. They go, and a paragraph's margins are the base's everywhere.
@@ -67,7 +69,7 @@ The character page's table has a foot, the one table of the core that does: the 
 - **No real name** in a test, a commit or the pull request.
 - English for code, comments, tests, commits and the pull request. Commit messages in plain ASCII, no `feat:` prefix, the body saying why.
 - `uv` is the only toolchain. Never `--no-verify`.
-- One pull request, two commits (Tasks 1 and 2). Task 3 commits nothing.
+- Two commits (Tasks 1 and 2). Task 3 commits nothing. The pull request is the third plan's to open, with its own three commits after these two.
 
 ## File structure
 
@@ -77,7 +79,6 @@ The character page's table has a foot, the one table of the core that does: the 
 | `src/wowperf/adapters/render/night.css.j2` | Two declarations | The night page's own rules |
 | `tests/adapters/render/test_look.py` | Create | What the core's sheet leaves to the base and what it keeps |
 | `tests/adapters/render/test_html_invariants.py`, `test_raid_html_invariants.py`, `test_night_html_invariants.py`, `test_character_html_invariants.py` | One assertion each | A rule that asks for `hidden` hides nothing |
-| `tests/adapters/render/test_night_html_invariants.py` | The budget | The night page's weight on the base |
 | `tests/adapters/render/golden/*.html` (4), `tests/golden/analyze/abc123-36.html` | Written again | The pinned pages |
 
 ---
@@ -604,7 +605,7 @@ Expected: four passed.
 - [ ] **Step 8: What is left failing**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `6 failed, 379 passed`: the four golden pages, the pinned run page, and `test_a_trimmed_night_stays_inside_its_byte_budget`. They are Task 2's.
+Expected: `6 failed, 379 passed`: the four golden pages, the pinned run page, and `test_a_trimmed_night_stays_inside_its_byte_budget`. The five pages are Task 2's; the budget is the third plan's Task 2 (Conflict 1).
 
 Run: `uv run ruff check .` — Expected: `All checks passed!`
 Run: `uv run mypy` — Expected: `Success`.
@@ -625,17 +626,19 @@ over the base's palette, and keeps only what the base does not draw.
 The pages follow the system's theme, ours is the lab's pink and the
 references its blue, and a badge is the base's pill.
 
-No markup changes. The golden pages and the night page's budget
-follow in the next commit, so that their diff is read on its own.
+No markup changes. The golden pages follow in the next commit, so
+that their diff is read on its own. The night page passes its byte
+budget by the base's weight until its tooltips move to the foot of
+the page, later on this branch: the owner chose that over moving the
+budget.
 ```
 
 ---
 
-### Task 2: The golden pages, and the night page's budget
+### Task 2: The golden pages
 
 **Files:**
 - Written again: `tests/adapters/render/golden/minimal.html`, `night.html`, `progression.html`, `raid.html`; `tests/golden/analyze/abc123-36.html`
-- Modify: `tests/adapters/render/test_night_html_invariants.py` (`TRIMMED_NIGHT_BUDGET_BYTES` and its docstring)
 
 **Interfaces:**
 - Consumes: the stylesheet of Task 1.
@@ -684,43 +687,25 @@ tests/golden/analyze/abc123-36.html: same outside <style>; 33717 -> 38341 bytes
 
 A page that is `DIFFERENT` outside its `<style>` is a defect: this slice changes no markup. The script reads `git` at the path Git for Windows installs it; change the path on another machine.
 
-- [ ] **Step 3: The night page's budget, if the owner took (a)**
+- [ ] **Step 3: The night page's budget is left alone**
 
-Conflict 1. If the owner preferred (b), stop here and ask: (b) is not in this plan.
-
-In `tests/adapters/render/test_night_html_invariants.py`, replace:
-
-```python
-TRIMMED_NIGHT_BUDGET_BYTES = 101_000
-"""Measured 97,317 bytes from `golden_night_html()` on 2026-10-01 -- three bosses,
-six pulls, one death apiece, all trimmed, and three boss summaries -- rounded up by
-roughly 4%. The same fixture read deep is 122,662 bytes, well past this budget: a
-```
-
-with the figures measured that day. In the copy they were:
-
-```python
-TRIMMED_NIGHT_BUDGET_BYTES = 106_000
-"""Measured 103,523 bytes from `golden_night_html()` on 2026-12-25 -- three bosses,
-six pulls, one death apiece, all trimmed, and three boss summaries -- rounded up by
-roughly 2%. The same fixture read deep is 128,868 bytes, well past this budget: a
-```
-
-To measure them:
+Conflict 1. `TRIMMED_NIGHT_BUDGET_BYTES` stays `101_000` and its docstring is not touched here: the third plan's Task 3 writes the page's weight in it once the tooltips have moved. To see what the page weighs meanwhile:
 
 ```bash
 uv run python -c "from tests.adapters.render.test_night_html_invariants import golden_night_html as page; print(len(page().encode()), len(page(deep_every_pull=True).encode()))"
 ```
 
-- [ ] **Step 4: See everything pass**
+Expected: `103523 128868`.
+
+- [ ] **Step 4: See everything pass but the budget**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `385 passed`, the 352 of Task 1's Step 1 and the 33 of the look.
+Expected: `1 failed, 384 passed`: the 352 of Task 1's Step 1 and the 33 of the look, and the one that fails is `test_a_trimmed_night_stays_inside_its_byte_budget`. Any other failure is this slice's.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tests/adapters/render/golden/minimal.html tests/adapters/render/golden/night.html tests/adapters/render/golden/progression.html tests/adapters/render/golden/raid.html tests/golden/analyze/abc123-36.html tests/adapters/render/test_night_html_invariants.py
+git add tests/adapters/render/golden/minimal.html tests/adapters/render/golden/night.html tests/adapters/render/golden/progression.html tests/adapters/render/golden/raid.html tests/golden/analyze/abc123-36.html
 git commit -F <a file holding the message below>
 ```
 
@@ -728,12 +713,10 @@ git commit -F <a file holding the message below>
 Write the golden pages again on the common base
 
 Each differs inside its style element and nowhere else: the look
-changed no markup. The night page's budget follows the page, which
-gained the base's weight; the owner took that over shortening the
-stylesheet's comments.
+changed no markup.
 ```
 
-Leave the last sentence out if Step 3 was left out.
+Do not push: the budget's test is red (Conflict 1).
 
 ---
 
@@ -744,7 +727,7 @@ Nothing is committed in this task.
 - [ ] **Step 1: The whole offline suite**
 
 Run: `uv run pytest -q`
-Expected: `5718 passed, 29 deselected`: the 5,685 of the first slice as built and the 33 of the look. Any failure is this slice's to fix or to raise.
+Expected: `1 failed, 5717 passed, 29 deselected`: the 5,685 of the first slice as built and the 33 of the look, and the one that fails is `test_a_trimmed_night_stays_inside_its_byte_budget` (Conflict 1). Any other failure is this slice's to fix or to raise.
 
 - [ ] **Step 2: Five real pages under the new stylesheet**
 
@@ -858,9 +841,9 @@ In the copy this was looked at, in the app's Chromium only, on the run page's Su
 
 - [ ] **Step 5: Report**
 
-In the pull request's description: the counts of Steps 1 and 3, what Step 4 looked at and what it did not, the sizes of Task 2's Step 2, and Conflicts 1 to 3 each as its own question to the owner.
+This plan opens no pull request (Conflict 1). Keep for the third plan's report, which opens the one both share: the counts of Steps 1 and 3, what Step 4 looked at and what it did not, the sizes of Task 2's Step 2, and Conflicts 2 and 3 each as its own question to the owner. Then go on, on the same branch, to `2026-12-25-common-page-base-3-plan.md`.
 
 ## What comes next, and is not in this plan
 
-- **Slice 3**: the core's tooltips on the base's engine. `.tip` and its `:hover` rules go, and the four tests of Conflict 2 are amended with the rule the design's §10 gives.
+- **Slice 3**, next on the same branch and in the same pull request: the core's tooltips on the base's engine. `.tip` and its `:hover` rules go, the four tests of Conflict 2 are amended with the rule the design's §10 gives, and the night page is back under its budget.
 - **The Mythic+ opening, slice 1c** and the templates of its slices 2 to 4 can be written once this is merged: a tile is the base's `.figs`.
