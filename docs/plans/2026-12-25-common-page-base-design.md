@@ -138,7 +138,9 @@ Taken by the owner on this design, on 2026-12-25:
 - **The lab's tooltip engine, for both stacks**: one panel per subject, shown by the script (§6),
   in place of the engine with no script he had chosen. He was shown both on the preview, on the
   same real pages, with what each hover took (§2), and what is given up (§6.5): a tooltip of the
-  core no longer opens without the script. Where the panel is set was not part of that answer.
+  core no longer opens without the script.
+- **The panel set at the pointer**, as the lab does today, asked apart from the engine and
+  answered apart (§6.3).
 
 Proposed here, each his to confirm (§11):
 
@@ -146,8 +148,6 @@ Proposed here, each his to confirm (§11):
   leaving the raid pages as they are would mean keeping a second one for them.
 - **One stylesheet of tokens and common parts**, which both stacks include, and each stack's own
   sheets after it (§5).
-- **Where a tooltip's panel is set**, at the pointer or beside the word (§6.3): shown on the
-  preview and asked.
 - **The macros are not shared** (§7).
 
 ## 4. Where the base lives
@@ -270,7 +270,8 @@ panel of the innermost host under the pointer or under the keyboard's focus, and
 leaving and on Escape. It is `tips.js` as it stands, moved to `base/`, with the panel drawn as the
 owner asked (§3).
 
-**Where the panel is set** is the one thing left open, and the preview shows both:
+**Where the panel is set**: at the pointer, taken by the owner on 2026-12-25. The preview shows
+both ways:
 
 | | At the pointer, as the lab does today | Beside the word |
 | --- | --- | --- |
@@ -281,9 +282,10 @@ owner asked (§3).
 | A drawing's shape | at the pointer | not tried: an SVG shape may not be a thing a panel can be tied to |
 | On keyboard focus | at the foot of the window | beside the word |
 
-This design recommends **at the pointer**. It is one way for a word, a row and a drawing; it asks
-nothing of the browser; and it is code the lab runs on every page and tests today. What it loses
-is a panel that holds still while the pointer moves over a word.
+This design recommended **at the pointer**, and he took it. It is one way for a word, a row and a
+drawing; it asks nothing of the browser; and it is code the lab runs on every page and tests
+today. What it loses is a panel that holds still while the pointer moves over a word. CSS anchor
+positioning is therefore not used, and the browsers' versions of §2 bind nothing.
 
 Neither way measures the page: the pointer's position comes with the event, and the ban on
 `getBoundingClientRect`, `offsetLeft` and `getComputedStyle` (`tests/lab/page_rules.py:10`) holds
@@ -401,8 +403,7 @@ one host.
 
 1. **The engine**: answered on 2026-12-25, the lab's, one panel per subject shown by the script,
    and with it the reversal of §6.5.
-2. **Where a panel is set**: at the pointer, recommended, or beside the word. The preview has
-   both. His answer on the engine did not say.
+2. **Where a panel is set**: answered on 2026-12-25, at the pointer, as the lab does today.
 3. **Every page of the core in this slice**: recommended, and close to forced by the one
    stylesheet.
 4. **A light theme for the core's pages**, following the system: recommended. The other answer is
