@@ -9,8 +9,9 @@ from wowperf.domain.debuffs import DebuffInterval, PairingTally, pair_debuffs
 
 UPKEEP_VERSION = 1
 """The version of the pairing a pull's bands were made under, kept beside them. Raised when
-`pair_buffs`, the pairing of the debuffs on enemies or the columns of either table of bands
-changes: a pull paired under another version is to be read again by `lab load`."""
+`pair_buffs` or the pairing of the debuffs on enemies changes what it writes: a pull paired
+under another version is to be read again by `lab load`. A change to the columns of one of
+the tables raises the schema's version instead (`store.py`, `SCHEMA_VERSION`)."""
 
 
 class BuffBand(NamedTuple):
@@ -37,8 +38,9 @@ class BuffTally(NamedTuple):
 
 
 Key = tuple[int, int, int]
-"""(source id, target id, ability id): the stream's own key. The same buff from two givers on
-one holder is two bands."""
+"""(source id, target id, ability id). The same buff from two givers on one holder is two
+bands. The rows' instance numbers are left out, so the copies of one pet are read as one:
+the first removal closes the band and the next is counted as an orphan."""
 
 
 def pair_buffs(
@@ -101,10 +103,10 @@ def pair_enemy_debuffs(
     core's own pairing (`wowperf.domain.debuffs.pair_debuffs`), unchanged, over the report's
     actors.
 
-    So a band names its owner, a pet's debuff being its owner's, and its target by game id and
-    copy, never by actor id: one enemy can be logged under two actor ids. A row on a target
-    with no game id is counted as unresolved, and a band still open when the stream ends is
-    closed at `end_ms`. Unlike `pair_buffs`, a debuff on before the pull is not rebuilt: its
-    removal is counted as an orphan.
+    So a band names its owner, a pet's debuff being its owner's and an enemy's its own, and its
+    target by game id and copy, never by actor id: one enemy can be logged under two actor ids.
+    An application or a removal on a target with no game id is counted as unresolved, and a band
+    still open when the stream ends is closed at `end_ms`. Unlike `pair_buffs`, a debuff on
+    before the pull is not rebuilt: its removal is counted as an orphan.
     """
     return pair_debuffs(build_debuff_log(events, actors, {}, end_ms))

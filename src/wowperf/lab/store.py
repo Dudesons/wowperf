@@ -355,10 +355,11 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("mechanic", "VARCHAR"),
         ("version", "INTEGER"),
     ),
-    # Each unbroken stretch a debuff of ours sat on one copy of one kind of enemy
-    # (`lab/bands.py`), in the log's own milliseconds, as `ts` is. `owner_id` is the player
-    # the debuff belongs to, a pet's being its owner's. The enemy is its game id and its copy,
-    # never an actor id: one enemy can be logged under two (`wowperf.domain.debuffs`).
+    # Each unbroken stretch a debuff sat on one copy of one kind of enemy (`lab/bands.py`), in
+    # the log's own milliseconds, as `ts` is. `owner_id` is who put it there, a pet's being its
+    # owner's; an enemy's debuff on itself or on another enemy is here too, so a reader of ours
+    # joins `players`. The enemy is its game id and its copy, never an actor id: one enemy can
+    # be logged under two (`wowperf.domain.debuffs`).
     "enemy_debuff_bands": (
         *PULL_KEY,
         ("owner_id", "INTEGER"),
@@ -368,9 +369,9 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("start_ms", "BIGINT"),
         ("end_ms", "BIGINT"),
     ),
-    # Each unbroken stretch a buff from one actor of our side sat on another, or on itself,
-    # in the log's own milliseconds. `source_id` is who gave it, as the log names them: a pet
-    # stays the pet, and the `actors` table names its owner. `target_id` is who held it.
+    # Each unbroken stretch a buff sat on one actor of our side, in the log's own
+    # milliseconds. `source_id` is who gave it, as the log names them: a pet stays the pet, and
+    # the `actors` table names its owner. `target_id` is who held it.
     "buff_bands": (
         *PULL_KEY,
         ("source_id", "INTEGER"),
@@ -439,10 +440,10 @@ WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 SCHEMA_VERSION = 8
 """Raised whenever a table of the base changes shape. A database of another version is
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
-spends nothing. The exception is a pull of ours provisioned before a request the base now
-makes existed: one lacking the debuffs on enemies or the buffs is loaded without its bands
-and named in `LoadSummary.without_upkeep`, one lacking any other answer is named incomplete,
-and the next `lab provision` fetches what it lacks.
+spends nothing. The exception is a pull fetched before a request the base now makes existed:
+one lacking the debuffs on enemies or the buffs is loaded without its bands and named in
+`LoadSummary.without_upkeep`, one lacking any other answer is named incomplete, and the next
+`lab provision`, or `lab references` for a kill it draws, fetches what it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the

@@ -3337,8 +3337,9 @@ def lab_references(
 
     A kill already on disk is asked only for what it lacks, as one fetched before the lab read
     its buffs and its debuffs on enemies lacks those, and costs nothing when it lacks nothing.
-    Nothing is fetched without a night of ours at the boss in the lab's database. No guild,
-    server or player is named.
+    One with nothing on disk saying when it ended is fetched whole again. Nothing is fetched
+    without a night of ours at the boss in the lab's database. No guild, server or player is
+    named.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

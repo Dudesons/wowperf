@@ -59,8 +59,8 @@ class Refused(NamedTuple):
 class ReferencesOutcome(NamedTuple):
     """What a draw read, and what became of the kills it chose: fetched now, already in the
     raw store, or refused. `without_upkeep` counts the kills loaded without their buffs and
-    their debuffs on enemies: a chosen kill's report is loaded whole, and may hold a kill of
-    another boss that no draw has fetched the two streams of."""
+    their debuffs on enemies: a chosen kill's report is loaded whole, and may hold another kill
+    that no draw has fetched the two streams of."""
 
     point: OurPoint
     draw: BoardDraw
@@ -87,13 +87,14 @@ def draw_references(
     as another guild's, and load it.
 
     A kill already on disk is asked only for what it lacks, and costs nothing when it lacks
-    nothing. The reserve is read before each kill, and a kill
-    refused for quota waits for the reset once, as `lab provision` does; refused again, the
-    draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
-    private one, one the API answers with an error, one with a malformed answer, just fetched
-    or already on disk, or one whose request fails over HTTP, is refused and counted, never
-    replaced by the next candidate; only a spent quota stops the draw. A kill the loader names
-    incomplete is said, with its reason, and left out of the choice.
+    nothing; one with nothing on disk saying when it ended is fetched whole again. The reserve
+    is read before each kill, and a kill refused for quota waits for the reset once, as
+    `lab provision` does; refused again, the draw stops, and every kill loaded before it stays. A
+    kill whose report cannot be read, a private one, one the API answers with an error, one with
+    a malformed answer, just fetched or already on disk, or one whose request fails over HTTP,
+    is refused and counted, never replaced by the next candidate; only a spent quota stops the
+    draw. A kill the loader names incomplete is said, with its reason, and left out of the
+    choice.
 
     The lab's data files are read before the board is drawn: every kill is loaded under
     them, so a file the lab cannot apply refuses the draw before it spends anything.
