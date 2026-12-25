@@ -27,8 +27,9 @@ VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
 PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
 """The key of the time held in a phase, as `lab/base_measures.py` writes it."""
 
-KILLING_ABILITY = re.compile(r"death\.(?:\d+\.)?(\d+)")
-"""The key of one ability's deaths, in a phase or none, as `lab/base_measures.py` writes it."""
+KEYED_ABILITY = re.compile(r"(?:death|ready)\.(?:\d+\.)?(\d+)")
+"""The key of one ability's deaths, in a phase or none, as `lab/base_measures.py` writes it, or
+of who was ready at its peak, as `lab/peaks.py` does."""
 
 
 class Earlier(Frozen):
@@ -79,7 +80,7 @@ class Opening(Frozen):
     Without a note, `status` and `headline` are None and the page opens on the boss's name.
     `unread` counts the pulls of `nights` that a mechanic's measures leave out.
     `tips` is every measure drawn, each with one tooltip however often it is named, and
-    `sentences` says what the ability does whose deaths a measure counts, by the measure's
+    `sentences` says what the ability does that a measure is about, by the measure's
     key. The four last fields are the rules' own figures, for the method to state."""
 
     nights: tuple[Night, ...]
@@ -112,11 +113,11 @@ def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
 
 
 def _sentences(readings: Sequence[Reading], glossary: Glossary) -> dict[str, str]:
-    """What the ability does whose deaths a measure counts, where the glossary says it."""
+    """What the ability does that a measure is about, where the glossary says it."""
     found = {}
     for reading in readings:
-        killing = KILLING_ABILITY.fullmatch(reading.key)
-        sentence = None if killing is None else glossary.spell(int(killing[1]))
+        keyed = KEYED_ABILITY.fullmatch(reading.key)
+        sentence = None if keyed is None else glossary.spell(int(keyed[1]))
         if sentence is not None:
             found[reading.key] = sentence
     return found

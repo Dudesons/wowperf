@@ -28,6 +28,12 @@ title = "Le venin en P2"
 why = "Il tue."
 measure = "death.2.900"
 '''
+WALL = '''
+[[work]]
+title = "Un défensif au pic"
+why = "On n'en a pas."
+measure = "ready.2.900"
+'''
 
 
 @pytest.fixture
@@ -100,6 +106,78 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
     assert 'data-tip="tip-spell-900"' in table
     assert re.search(r'data-tip="tip-spell-900">.*Venom Bolt</span>, P2</summary>', block)
     assert "Кириллица" not in html
+
+
+def peaks_at_the_wall(lab: Path) -> None:
+    """Each pull of n3 and n4 takes one blow of the measured ability, on its one player."""
+    con = connect(lab / "lab.duckdb")
+    try:
+        put(
+            con, "damage_taken",
+            *(
+                taken(n, 50, 119_000, 11, 5_000, report_code=code, unmitigated_amount=9_000,
+                      resource_actor=2, hit_points=5_000, max_hit_points=10_000)
+                for code in ("n3", "n4") for n in (1, 2)
+            ),
+        )
+    finally:
+        con.close()
+
+
+def test_a_peak_a_note_follows_is_on_the_page_in_the_file_and_among_what_was_worked_on(
+    lab: Path,
+) -> None:
+    peaks_at_the_wall(lab)
+    write_note(lab, "n3", work=WALL)
+
+    written = write(lab)
+
+    found = json.loads(written.measures.read_text(encoding="utf-8"))
+    [line] = [each for each in found["measures"] if each["key"] == "ready.2.900"]
+    assert (line["label"], line["nights"], line["better"], line["badge"]) == (
+        "Défensif actif au pic de Venom Bolt, en P2", [None, "0,0 %", "0,0 %"], "higher", "derived"
+    )
+    html = html_of(written)
+    assert_self_contained(html)
+    section = html.split('id="pics"')[1].split("</section>")[0]
+    assert "Emberkin" in section and "Кириллица" not in html
+    # Two pulls would not make a block by themselves: the note asks for it. The first of them
+    # lost its player a second after the blow, and the cell leads to that death's card.
+    assert re.search(r'<a class="pd" href="#mort-1-1">mort</a>', section)
+    assert 'id="mort-1-1"' in html
+    assert rows_of(html, "suivi")[1].startswith(
+        "Un défensif au pic Défensif actif au pic de Venom Bolt, en P2"
+    )
+
+
+def test_a_peak_nothing_keeps_has_no_section_and_no_measure(lab: Path) -> None:
+    """Two pulls took the blow, and an ability needs three. Its deaths are measured, since last
+    night's note follows them: the method can say why there is no peak."""
+    peaks_at_the_wall(lab)
+    write_note(lab, "n3", work=BOLT)
+
+    written = write(lab)
+
+    assert "ready." not in written.measures.read_text(encoding="utf-8")
+    html = html_of(written)
+    assert 'id="pics"' not in html
+    assert "la page n'a pas de bloc « Prêts au pic ? »" in " ".join(visible_text(html).split())
+
+
+def test_while_a_night_is_followed_the_peaks_are_drawn_and_their_measure_not_judged(
+    lab: Path,
+) -> None:
+    peaks_at_the_wall(lab)
+    write_note(lab, "n3", work=WALL)
+
+    html = html_of(
+        write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    )
+
+    assert 'id="pics"' in html
+    tip = visible_text(tip_text(html, "tip-m-ready-2-900"))
+    assert "0 %" in tip and "tirage" not in tip
+    assert_self_contained(html, followed=True)
 
 
 def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:

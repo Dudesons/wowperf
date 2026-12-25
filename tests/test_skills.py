@@ -19,10 +19,11 @@ from wowperf.domain.report.model import ReferenceRecord
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
-from wowperf.lab.measures import NightMeasures
+from wowperf.lab.measures import MeasuredAbility, NightMeasures
 from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.notes import NoteStatus, check_figures, note_path, read_note
+from wowperf.lab.peaks import peak_key
 from wowperf.lab.store import connect
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -269,11 +270,14 @@ def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None
     # No death is frequent enough here to be measured on its own, so one is asked for.
     measures = night_measures(tmp_path, asked=("death.2.900",))
     keys = {reading.key for reading in measures.readings}
-    # A boss that names no phase keys a death by its ability alone.
-    keys.add(death_key(None, 900))
+    # A boss that names no phase keys a death by its ability alone. A peak's key is its deaths'.
+    unphased = MeasuredAbility(
+        key=death_key(None, 900), ability_id=900, name=None, phase_id=None, phase=None
+    )
+    keys |= {unphased.key, *(peak_key(each) for each in (*measures.abilities, unphased))}
     keys = {re.sub(r"\.2\b", ".N", key).replace("900", "<ability id>") for key in keys}
 
-    assert len(keys) == 9
+    assert len(keys) == 11
     assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
 
 

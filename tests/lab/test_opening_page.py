@@ -505,13 +505,17 @@ def test_a_measure_of_one_ability_s_deaths_opens_with_what_that_ability_does() -
     assert "venin" not in lash
 
 
-def test_only_a_measure_of_an_ability_s_deaths_has_its_sentence() -> None:
+def test_only_a_measure_about_an_ability_has_its_sentence() -> None:
     night = measures(*(
         reading(key, "1")
-        for key in ("death.first", "death.own_ready", "phase.900.time", "death.900", "death.2.900")
+        for key in (
+            "death.first", "death.own_ready", "phase.900.time", "death.900", "death.2.900",
+            "ready.900", "ready.2.900",
+        )
     ))
     words = Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."})
 
     assert build_opening(night, (), None, None, words).sentences == {
-        "death.900": "Un trait de venin.", "death.2.900": "Un trait de venin.",
+        key: "Un trait de venin."
+        for key in ("death.900", "death.2.900", "ready.900", "ready.2.900")
     }
