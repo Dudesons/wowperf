@@ -35,9 +35,14 @@ def a_run(index: int, *, findings: tuple[Finding, ...] = (),
 
 def a_tempo(*, time: float = 1800.0, their_time: float | None = 1700.0, deaths: int = 2,
             downtime: float = 90.0, kick: float | None = 0.3) -> TempoMeasures:
-    return TempoMeasures(members=5, our_time=time, their_time=their_time, our_deaths=deaths,
-                         their_deaths=1.0, our_downtime=downtime, their_downtime=100.0,
-                         our_kick_share=kick, their_kick_share=0.3)
+    spread = None if their_time is None else (their_time - 60.0, their_time + 90.0)
+    return TempoMeasures(members=5, our_time=time, their_time=their_time,
+                         their_time_range=spread, time_members=5 if spread else 2,
+                         our_deaths=deaths,
+                         their_deaths=1.0, their_deaths_range=(0.0, 3.0),
+                         our_downtime=downtime, their_downtime=100.0,
+                         their_downtime_range=(80.0, 140.0),
+                         our_kick_share=kick, their_kick_share=0.3, their_kick_range=(0.2, 0.5))
 
 
 def a_finding(finding_id: str, *, slug: str = "emberkin-0", ability_id: int | None = None,

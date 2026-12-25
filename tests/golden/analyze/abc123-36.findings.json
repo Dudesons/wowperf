@@ -294,6 +294,56 @@
       "player_slug": "emberkin-0"
     }
   ],
+  "figures": [
+    {
+      "key": "key.time",
+      "label": "Key time",
+      "ours": "31:49",
+      "median": null,
+      "low": null,
+      "high": null,
+      "sample": 0,
+      "confidence": "measured",
+      "verdict": null,
+      "finding_id": "compare.duration"
+    },
+    {
+      "key": "key.deaths",
+      "label": "Deaths",
+      "ours": "0",
+      "median": null,
+      "low": null,
+      "high": null,
+      "sample": 0,
+      "confidence": "measured",
+      "verdict": null,
+      "finding_id": "compare.deaths"
+    },
+    {
+      "key": "cost.time.residual",
+      "label": "Time spent outside pulls",
+      "ours": "31:45",
+      "median": null,
+      "low": null,
+      "high": null,
+      "sample": 0,
+      "confidence": "measured",
+      "verdict": null,
+      "finding_id": "time.residual"
+    },
+    {
+      "key": "cost.trash.overage",
+      "label": "Time spent on trash beyond the count required",
+      "ours": "0:00",
+      "median": null,
+      "low": null,
+      "high": null,
+      "sample": 0,
+      "confidence": "derived",
+      "verdict": null,
+      "finding_id": "trash.overage"
+    }
+  ],
   "comparison_tables": {
     "emberkin-0": {
       "boss": [],
