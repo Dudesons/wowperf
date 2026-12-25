@@ -185,7 +185,7 @@ and splits a burst by its speed on the core's own thresholds (`lab/death_classes
 | What hit, one row per ability: hits, the largest, life taken in the run-up, of which at the end | the lab | new | as it is |
 | Event by event: hits, heals, shields and presses, each with the life after it | the core | gains a hit's share of a life | gains heals, shields, presses and the life after each |
 | Their defensives, and what the others could give | one judgement already; the lab's drawing | chips grouped by state, the detail kept (« at most N s left ») | as it is |
-| The other healers at this death | the core | as it is | not checked: §14 |
+| The other healers at this death | the core | as it is | possible, not asked for: §12, 12 |
 | How the player came back | the core | as it is | new |
 
 **The curve.** A dot is a life the log states, and keeps its `measured` badge. The line between two
@@ -492,9 +492,19 @@ a switch for the questions below, and taking the card did not answer them:
     open. The preview gives each hit a panel of its own that repeats the spell's sentence, 2,719
     panels on that night. This design recommends one panel per spell, as today, and one small panel
     per hit shown with it; it has not measured what either weighs.
-12. **The other healers on a lab card.** The lab's database holds every player's casts, and the
-    preview did not draw the group. Whether those rows are enough for the core's rule is not
-    checked (§14).
+12. **The other healers on a lab card.** Checked on 2026-12-25: it can be done, with nothing
+    fetched. `judge_pull` (`lab/judge.py`) already holds what the core's `healer_side` reads, the
+    pull's players, casts, deaths and resurrections, the roles and the throughput cooldowns, and
+    calls `availability_at` at the same place. Run from the raw store on that night's 25 pulls, the
+    rule gave 392 healer lines for the 100 counted deaths, three or four other healers at each, and
+    every state it can show occurred: within its cooldown 506 times, pressed 40, not judged 33,
+    ready 19, dead 8. 11 lines were of a healer read dead, 8 of one with no cast in the run-up, 82
+    held a cast aimed at the dying player; 38 healers had a cooldown listed and none shown, each
+    never pressed in the pull. What it costs: the page reads the database alone, so the lines are
+    stored at load as `death_defensives` is, which adds a table and has every night loaded again,
+    offline. The lines are the core's English sentences (`domain/report/deaths.py`); the lab's are
+    written in French, in its own templates. The preview did not draw the group, and the owner has
+    not been asked whether he wants it there.
 
 Question 5, the English words for a death's class, now also names the speed: the previews wrote
 « In under 1 s », « In 1 to 3 s », « In over 3 s », « One-shot », « Scripted mechanic » and « Not
@@ -528,8 +538,8 @@ judged », as placeholders.
 - Why the core's rebuilt curve stands well above nothing after the killing blow on one real card:
   an earlier blow had already taken the rebuilt life to nothing, a heal followed, and the last blow
   took far less than the heal gave. Seen on the page, not traced in `recap.py` (slice 4).
-- Whether the lab's database holds what the core's healers group reads: every player's casts are
-  there with their targets; the group healing cooldowns' rule was not read against them (slice 4).
+- The healers' side of a death was run on one night of one boss (§12, 12): no other boss, no
+  other night, and nothing was drawn from it.
 - What a lab night page weighs with the common card. The events of a hundred deaths, as compact
   JSON, weighed about 1.1 MB beside a page of 2.2 MB; no page was rendered from Python.
 - Whether a link to a row inside a folded list opens the list by itself in the browsers we read
