@@ -1878,6 +1878,7 @@ def write_page(
                 reference_records=analysis.reference_records,
                 comparison_measures=analysis.tables,
                 roles=analysis.roles,
+                figures=analysis_figures(analysis),
             ),
             icons=build_icons(
                 loaded,

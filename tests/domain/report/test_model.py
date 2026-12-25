@@ -14,6 +14,7 @@ from wowperf.domain.report.model import (
     DeathCard,
     Header,
     LedgerRow,
+    Opening,
     PlayerCard,
     Provenance,
     RecapRow,
@@ -133,6 +134,7 @@ def test_a_report_holds_every_section() -> None:
         ),
     )
     assert report.narrative is None
+    assert report.opening == Opening()
     assert report.timeline.section.state is SectionState.WITHHELD
     assert report.route.state is SectionState.WITHHELD
 

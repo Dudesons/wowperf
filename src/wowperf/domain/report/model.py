@@ -825,6 +825,8 @@ class Opening(Frozen):
 class Report(Frozen):
     header: Header
     narrative: str | None
+    # What the Summary tab opens on. Empty where the caller gave no figures.
+    opening: Opening = Opening()
     ledger_decomposition: tuple[LedgerRow, ...]
     # The biggest timed losses, in the order the findings arrived. Each equals its
     # card on another tab; the Summary renders it as a link to that card, never as

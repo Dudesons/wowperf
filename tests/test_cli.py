@@ -5139,6 +5139,16 @@ def test_no_compare_still_writes_a_report(tmp_path: Path) -> None:
     assert (tmp_path / "out" / "abc123-36.html").exists()
 
 
+def test_without_a_note_the_report_opens_on_the_key_s_figures(tmp_path: Path) -> None:
+    result = run_analyze(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    html = (tmp_path / "out" / "abc123-36.html").read_text(encoding="utf-8")
+    assert '<div class="opening bare" id="opening">' in html
+    assert '<div class="fig1"><b>31:49</b><span>Key time ' in html
+    assert 'id="headline"' not in html
+
+
 def test_a_narrative_file_reaches_the_report(tmp_path: Path) -> None:
     # Escaped on comparison: a hand-written narrative file is free text and
     # can carry an apostrophe or ampersand, which autoescape would transform.

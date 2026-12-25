@@ -1,0 +1,236 @@
+# ABOUTME: The run page's opening as markup: the tiles, the note's prose and its points.
+# ABOUTME: The template writes what the builder decided, and a figure in prose hosts its panel.
+
+import re
+from pathlib import Path
+
+import pytest
+
+from tests.adapters.render.test_html import a_report
+from tests.adapters.render.tooltips import panel_of
+from tests.domain.report.test_opening import FIGURES, NOTE
+from wowperf.adapters.render import html
+from wowperf.adapters.render.html import _environment, render
+from wowperf.domain.report.model import Opening
+from wowperf.domain.report.opening import build_opening, parse_run_note
+
+GOLDEN = Path(__file__).parent / "golden"
+TEMPLATES = Path(html.__file__).parent
+SUMMARY = '<section class="panel" data-tab-panel="main" id="tab-summary">'
+
+
+def page(text: str | None = NOTE) -> str:
+    note = None if text is None else parse_run_note("run.toml", text)
+    return render(a_report(opening=build_opening(FIGURES, note)))
+
+
+MARKUP = re.compile(r"<[^>]+>")
+
+
+def lede_of(html: str) -> str:
+    """The paragraph that holds the note's summary."""
+    start = html.index('<p class="lede">')
+    return html[start:html.index("</p>", start)]
+
+
+def opening_of(html: str) -> str:
+    """The opening's markup: from its first element to the Summary tab's first section."""
+    return html[html.index('<div class="opening'):html.index('<h2 id="ledger">')]
+
+
+def test_a_page_with_no_figure_and_no_note_draws_no_opening() -> None:
+    html = render(a_report())
+
+    assert 'id="opening"' not in html
+    assert '<div class="fig1">' not in html
+    assert 'id="work"' not in html
+
+
+def test_the_opening_sits_inside_the_summary_panel_above_its_first_section() -> None:
+    # The panel-hiding rule only touches `.panel` elements, so anything drawn
+    # outside one would show on every tab.
+    html = page()
+
+    assert html.index(SUMMARY) < html.index('id="opening"') < html.index('id="work"')
+    assert html.index('id="work"') < html.index('<h2 id="ledger">')
+
+
+def test_a_tile_writes_its_figure_its_badge_and_what_stands_beside_it() -> None:
+    assert (
+        '<div class="fig1"><b>25:24</b><span>Key time '
+        '<a class="badge badge-derived" href="#provenance">derived</a></span>'
+        "<small>median of 5 fast runs: 21:25</small><small>range 20:54 to 21:32</small></div>"
+    ) in page(None)
+
+
+def test_a_tile_with_nothing_beside_it_writes_its_figure_alone() -> None:
+    figures = tuple(
+        figure.model_copy(update={"median": None, "low": None, "high": None, "sample": 0})
+        for figure in FIGURES
+    )
+    html = render(a_report(opening=build_opening(figures, None)))
+
+    assert html.count('<div class="fig1">') == 4
+    assert "<small>" not in opening_of(html)
+
+
+def test_without_a_note_the_tiles_are_the_whole_opening() -> None:
+    html = page(None)
+
+    assert '<div class="opening bare" id="opening">' in html
+    assert 'id="headline"' not in html and 'class="draft"' not in html
+    assert 'id="work"' not in html
+
+
+def test_a_note_s_headline_and_summary_are_written_beside_the_tiles() -> None:
+    found = opening_of(page())
+
+    assert found.startswith('<div class="opening" id="opening">')
+    assert '<h2 id="headline">The time was lost inside the pulls</h2>' in found
+    assert found.index('id="headline"') < found.index('<div class="figs">')
+    assert MARKUP.sub("", lede_of(found)) == (
+        "The key took 25:24, against 21:25 for the fast runs."
+    )
+
+
+def test_a_draft_is_marked_above_its_headline_and_a_validated_note_is_not() -> None:
+    draft = page()
+
+    assert draft.index('<p class="draft">Draft, to validate</p>') < draft.index('id="headline"')
+    assert 'class="draft"' not in page(NOTE.replace('"draft"', '"validated"'))
+
+
+def test_a_figure_in_the_prose_is_a_host_a_keyboard_reaches_and_names_its_panel() -> None:
+    html = page()
+    [ours, median] = re.findall(
+        r'<span class="fg" tabindex="0" data-tip="[^"]+">[^<]+</span>', lede_of(html)
+    )
+
+    panel = panel_of(html, ours)
+
+    assert ">25:24<" in ours and ">21:25<" in median
+    assert '<span class="tip-head">Key time</span>' in panel
+    assert "This run" in panel and "Median of 5 fast runs" in panel and "20:54 to 21:32" in panel
+    # Ours and the median are one figure, and the page writes its panel once.
+    assert panel_of(html, median) == panel
+
+
+def test_the_points_are_a_numbered_list_in_the_note_s_order() -> None:
+    html = page()
+    work = html[html.index('<ol class="work">'):html.index("</ol>")]
+
+    assert re.findall(r'<li class="card"><h3>([^<]+)</h3>', work) == [
+        "Cast Shield Slam more often on bosses",
+        "Two deaths early in the key",
+        "Call the route before the key starts",
+    ]
+
+
+def points(html: str) -> list[str]:
+    work = html[html.index('<ol class="work">'):html.index("</ol>")]
+    return work.split('<li class="card">')[1:]
+
+
+def test_a_point_writes_the_figure_that_follows_it_and_links_to_its_finding() -> None:
+    first = points(page())[0]
+    follows = first[first.index('<p class="follows">'):]
+
+    assert MARKUP.sub("", follows).split("\n")[0] == (
+        "Shield Slam, casts a minute on bosses derived 1.4 · median of 5 top parses 2.6 "
+        "· range 1.9 to 3.7 · below · its finding"
+    )
+    assert '<a href="#finding-compare.spells.2001.emberkin-0">its finding</a>' in follows
+    assert '<a class="badge badge-derived" href="#provenance">derived</a> <b>1.4</b>' in follows
+
+
+def test_a_point_followed_by_a_cost_says_that_nothing_stands_beside_it() -> None:
+    second = points(page())[1]
+    follows = second[second.index('<p class="follows">'):]
+
+    assert MARKUP.sub("", follows).split("\n")[0] == (
+        "Time the group played without a dead player measured 0:22 · no reference beside it "
+        "· its finding"
+    )
+
+
+def test_a_point_that_names_no_figure_writes_no_line_under_it() -> None:
+    third = points(page())[2]
+
+    assert "Nothing in the log measures it." in third
+    assert 'class="follows"' not in third
+
+
+def test_a_figure_no_finding_states_writes_no_link() -> None:
+    html = page(NOTE.replace('measure = "cast.boss.2001"', 'measure = "key.deaths"'))
+
+    assert "its finding" not in points(html)[0]
+
+
+def test_a_note_cannot_smuggle_markup_into_the_page() -> None:
+    text = (
+        NOTE.replace("The time was lost inside the pulls", "<b>lost</b>")
+        .replace("The key took", "<i>took</i>")
+        .replace("Two deaths early in the key", "<u>deaths</u>")
+        .replace("They cost", "<s>cost</s>")
+    )
+
+    html = page(text)
+
+    for tag in ("<b>lost</b>", "<i>took</i>", "<u>deaths</u>", "<s>cost</s>"):
+        assert tag not in html
+    for written in ("&lt;b&gt;lost", "&lt;i&gt;took", "&lt;u&gt;deaths", "&lt;s&gt;cost"):
+        assert written in html
+
+
+def test_an_opening_with_points_and_no_tile_is_still_written() -> None:
+    # A caller that gave a note and no key figure: the prose is not dropped.
+    lone = Opening(headline="A headline")
+
+    html = render(a_report(opening=lone))
+
+    assert '<h2 id="headline">A headline</h2>' in html
+    assert '<div class="figs">' not in html
+
+
+def the_opening_s_sheet() -> str:
+    return _environment().get_template("opening.css.j2").render()
+
+
+def test_the_run_page_carries_the_opening_s_rules_once() -> None:
+    html = render(a_report())
+
+    assert html.count(the_opening_s_sheet()) == 1
+    assert ".opening {" in the_opening_s_sheet()
+
+
+def test_the_run_page_alone_includes_the_opening_s_rules() -> None:
+    # The night page is held to a byte budget: what only a run page draws stays off it.
+    including = sorted(
+        template.name
+        for template in TEMPLATES.rglob("*.j2")
+        if '"opening.css.j2"' in template.read_text(encoding="utf-8")
+    )
+
+    assert including == ["report.html.j2"]
+
+
+@pytest.mark.parametrize("name", ["raid.html", "night.html", "progression.html"])
+def test_a_page_that_opens_on_no_note_carries_none_of_the_opening_s_rules(name: str) -> None:
+    # Whichever sheet the rules were put in: the pinned pages are what a reader is served.
+    assert ".opening" not in (GOLDEN / name).read_text(encoding="utf-8")
+
+
+def test_the_opening_s_rules_type_no_colour_and_write_words_in_the_page_s_ink() -> None:
+    sheet = re.sub(r"/\*.*?\*/", "", the_opening_s_sheet(), flags=re.S)
+
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", sheet) == []
+    assert set(re.findall(r"(?<![-\w])color: var\((--[\w-]+)\)", sheet)) == {"--ink", "--ink-dim"}
+
+
+def test_the_opening_draws_its_tiles_with_the_base_s_and_restates_none_of_its_rules() -> None:
+    sheet = re.sub(r"/\*.*?\*/", "", the_opening_s_sheet(), flags=re.S)
+    selectors = {" ".join(one.split()) for one in re.findall(r"([^{},]+)[{,]", sheet)}
+
+    assert not selectors & {
+        ".figs", ".fig1", ".fig1 b", ".fig1>span", ".fig1 small", ".card", ".badge",
+    }

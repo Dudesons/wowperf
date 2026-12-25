@@ -10,8 +10,9 @@ from wowperf.domain.comparison.measures import AbilityRate, PlayerMeasures, Stre
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import EnemyNpc, LoadedRun, Player, Pull, Run
 from wowperf.domain.report.build import build_report, ceiling_withheld_line
+from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.frame import NO_COMPARISON_RAN, badge_for, format_seconds, run_seconds
-from wowperf.domain.report.model import ReferenceRecord, SectionState
+from wowperf.domain.report.model import Opening, ReferenceRecord, SectionState
 from wowperf.domain.season import Consumables, CooldownAbility, Defensives, ThroughputCooldowns
 
 FETCHED = "2026-09-05 14:02"
@@ -145,6 +146,25 @@ def test_the_header_falls_back_to_ids_when_no_name_was_resolved() -> None:
         (), None, None, a_player(), None, FETCHED, NO_DEFENSIVES, NO_CONSUMABLES,
     )
     assert report.header.affixes == ("9", "10")
+
+
+KEY_TIME = Figure(
+    key="key.time", label="Key time", ours="30:00", confidence=Confidence.MEASURED
+)
+
+def test_no_figure_and_no_note_leave_the_opening_empty() -> None:
+    report = build_report(a_loaded(), (), None, None, a_player(), None, FETCHED,
+        NO_DEFENSIVES, NO_CONSUMABLES)
+    assert report.opening == Opening()
+
+
+def test_the_run_s_figures_reach_the_opening_without_a_note() -> None:
+    report = build_report(
+        a_loaded(), (), None, None, a_player(), None, FETCHED, NO_DEFENSIVES, NO_CONSUMABLES,
+        figures=(KEY_TIME,),
+    )
+    assert [tile.value for tile in report.opening.tiles] == ["30:00"]
+    assert report.opening.headline == ""
 
 
 def test_no_narrative_leaves_the_section_absent_rather_than_withheld() -> None:

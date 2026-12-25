@@ -151,6 +151,15 @@ def test_character_writes_its_page_and_every_run_beside_it(tmp_path: Path) -> No
     assert 'href="abc123-36.html"' in (directory / "character.html").read_text(encoding="utf-8")
 
 
+def test_each_run_s_page_opens_on_its_key_s_figures_and_on_no_note(tmp_path: Path) -> None:
+    result = invoke(tmp_path, URL)
+
+    assert result.exit_code == 0, result.output
+    page = (tmp_path / "out" / DIRECTORY / "abc123-36.html").read_text(encoding="utf-8")
+    assert '<div class="opening bare" id="opening">' in page
+    assert '<div class="fig1"><b>31:49</b><span>Key time ' in page
+
+
 def character_url(name: str) -> str:
     return f"https://www.warcraftlogs.com/character/eu/argent-dawn/{name}?zone=55"
 

@@ -3,6 +3,8 @@
 {% from "_macros.html.j2" import ledger_row, pointer with context %}
 <section class="panel" data-tab-panel="main" id="tab-summary">
 
+{% include "_opening.html.j2" %}
+
 {% if report.narrative %}
 <h2 id="narrative">What this run says</h2>
 <div class="narrative">{{ report.narrative }}</div>
