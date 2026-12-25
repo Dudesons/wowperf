@@ -133,12 +133,16 @@ def test_a_peak_is_read_in_the_phase_it_opens_in() -> None:
 
 Presses = Mapping[int, list[int]]
 
+TWICE = DefensiveAbility(
+    ability_id=4, name="Survival Instincts", cooldown_seconds=120, charges=2
+)
+
 
 def state(
     *listed: DefensiveAbility,
     worn: str | None = None,
     presses: Presses | None = None,
-    night: Collection[int] = (1, 2, 3),
+    night: Collection[int] = (1, 2, 3, 4),
 ) -> tuple[Readiness, list[str]]:
     """What player 11 had at the blow: `presses` by ability in this pull, and `night` the
     abilities they pressed in some pull of it."""
@@ -163,8 +167,10 @@ def state(
         (WALL, {1: [100_000]}, (Readiness.USED, [])),
         # Pressed for the first time after the blow: it may have been spent before the pull.
         (SLOW, {3: [250_000]}, (Readiness.UNKNOWN, [])),
+        # One of two charges spent: the other is still there.
+        (TWICE, {4: [100_000]}, (Readiness.READY, ["Survival Instincts"])),
     ],
-    ids=["ready", "untouched", "over", "recharging", "not judged"],
+    ids=["ready", "untouched", "over", "recharging", "not judged", "a charge left"],
 )
 def test_a_player_without_an_aura_is_read_from_their_presses(
     listed: DefensiveAbility, presses: Presses, said: tuple[Readiness, list[str]]
@@ -217,7 +223,11 @@ def test_the_state_is_read_at_the_first_hit_of_the_first_blow() -> None:
 def test_tanks_are_struck_and_have_no_state() -> None:
     [peak] = peaks(
         [*blow(11, 14, absorbed=500), *blow(12, absorbed=0)],
-        raid(roster={11: WALLED, 12: WALLED, 13: WALLED, 14: Raider("tank", (WALL,))}),
+        # Three struck of six: wide only because the tank counts among them.
+        raid(roster={
+            11: WALLED, 12: WALLED, 13: WALLED, 15: WALLED, 16: WALLED,
+            14: Raider("tank", (WALL,)),
+        }),
     )
 
     assert [each.player for each in peak.players] == [11, 12]
@@ -265,7 +275,8 @@ def test_a_player_is_hurt_under_seven_tenths_of_their_life(
 def test_a_death_at_the_peak_comes_up_to_three_seconds_after_its_last_blow(
     at_ms: int, died: bool
 ) -> None:
-    hits = [*blow(11, 12), *blow(11, 12, at_ms=AT_MS + 2_000)]
+    # The last blow's later hit moves nothing: the three seconds run from its first.
+    hits = [*blow(11, 12), *blow(11, 12, at_ms=AT_MS + 2_000), *blow(12, at_ms=AT_MS + 2_900)]
     found = at_peak(hits, raid(deaths={(PULL, 11): [Fell(at_ms, 3)]}))
 
     assert (found[11].died, found[11].order) == (died, 3 if died else None)

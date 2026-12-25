@@ -75,7 +75,7 @@ never writes a note itself.
 | `life.N` | the boss's life when the phase opens, the median of the pulls not lost by then whose life could be read; `phase.N.reached` says how many got there, and where a phase opens at a set share of the boss's life this one says nothing |
 | `death.N.<ability id>` | deaths to one ability, for ten minutes of the phase; the kills' are read at the moments our pulls were still there |
 | `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
-| `ready.N.<ability id>` | at the ability's peak, the blow on half the raid or more that would take most of a life: the share of the players it struck, tanks aside, who had a defensive of their own up; the kills' are read at the moments our pulls were still there; measured where enough of our pulls took the peak and the kills still in took it too, or our own pulls where none was, and always where a validated note of the night before follows it |
+| `ready.N.<ability id>` | at the ability's peak, the blow on half the raid or more that would take most of a life: the share of the players it struck, tanks aside, who had a defensive of their own up; the kills' are read at the moments our pulls were still there; measured where at least three of our pulls took the peak and at least half of the kills still in the phase took it too, or half of our own pulls where no kill was; where a validated note of the night before follows it, from tonight's first peak on, so one pull of tonight must still take it |
 | `ready.<ability id>` | the same on a boss that names no phase |
 
 `N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,

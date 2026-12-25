@@ -59,13 +59,13 @@ that need one, and only of those.
 ### 3.2 Which abilities get a block
 
 An ability has a block when at least three of the night's pulls peaked, and when the peak is part of the
-fight and not a mistake of ours: at least half of the kills beside us that were still in at its median
-moment took it. A pull that took the peak counts as still in.
+fight and not a mistake of ours: at least half of the kills beside us that were still in the phase at its
+median moment took it. A pull that took the peak counts as still in.
 
 With no kill beside us, the same half is asked of our own pulls, and the block says: « Aucun kill de
-référence : on ne sait pas si ce pic s'évite. » Where there are kills and none was still in at that moment,
-it asks our pulls too, and says: « Aucun kill proche n'était encore en jeu à ce moment : on ne sait pas si ce
-pic s'évite. »
+référence : on ne sait pas si ce pic s'évite. » Where there are kills and none was still in the phase at that
+moment, it asks our pulls too, and says: « Aucun kill proche n'était encore en P2 à ce moment : on ne sait pas
+si ce pic s'évite. » (« encore en jeu » on a boss with no phase).
 
 An ability whose measure a validated note follows (§6) keeps its block from its first peak, without the
 three pulls and without the half: the raid was asked to work on it, so the page answers.
@@ -149,7 +149,7 @@ A section « Prêts au pic ? », after « Trop touchés, ou pas assez solides ? 
 kept. A night with none has no section, and the method says why. A card holds:
 
 1. **Its title**: the ability with its icon and tooltip, the phase, the median moment.
-2. **One sentence**: how many of our pulls still in took the peak, and how many of the kills.
+2. **One sentence**: how many of our pulls still in the phase took the peak, and how many of the kills.
 3. **A table**: the four figures of §4.2, for this night, the night before and the kills beside us, with
    the deaths split between players who had a defensive up and players who had none, each « n sur m ».
 4. **« Qui, pull par pull »**: a row per player, a column per peak headed by its pull and its deaths. A
@@ -311,7 +311,12 @@ with eight columns, no error, every tooltip there, and every « mort » that is 
 - **Two readings of a state.** A defensive with two charges, pressed in the ten seconds before the blow and
   over by then, reads « déjà utilisé » though a charge may be left: the core's rule asks that first. A hit
   whose auras the log does not give reads as one with none of theirs on it: 324 of the 11,851 hits of
-  Blight Vein held, none of which opens a peak.
+  Blight Vein held, none of which opens a peak, and the page's method says so.
+- **A blow the loss cuts in two** keeps the hits before it, as every count of the lab stops at the loss. Of our
+  49 heavy blows, none is missed and two are short of one player and of two. Both are the second blow of their
+  peak, so no player, state or death changes: only the share taken by shields misses those hits.
+- **The measure depends on the kills beside us.** After `lab purge` or another draw, an ability kept by the
+  kills' half may fail our own. That night's own note, if it follows the peak, is then refused.
 - **An ability that killed nobody** in the pulls read is not measured, even where a note follows it, and
   neither is its peak. That is older than this piece, and would show the day a wall is passed for good.
 - **Ice Cold's sentence** waits for the owner to read it, and their pages for `lab load --all` (§7).

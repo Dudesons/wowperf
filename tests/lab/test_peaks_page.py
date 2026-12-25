@@ -89,7 +89,7 @@ def test_the_card_opens_on_its_ability_and_how_many_took_it() -> None:
 
     assert re.search(r'<h3>.*Blight Vein</span>, en P2, vers 3:38</h3>', drawn)
     assert (
-        "Pris dans 2 pulls sur 3 encore en jeu à ce moment, et dans 47 kills proches sur 50."
+        "Pris dans 2 pulls sur 3 encore en P2 à ce moment, et dans 47 kills proches sur 50."
         in said(drawn).replace(" ,", ",").replace(" .", ".")
     )
     assert "on ne sait pas" not in drawn
@@ -102,8 +102,8 @@ def test_with_no_kill_the_card_says_what_it_cannot_tell() -> None:
     )))))
 
     assert "Aucun kill de référence : on ne sait pas si ce pic s'évite." in none
-    assert "Pris dans 1 pull sur 1 encore en jeu à ce moment." in gone
-    assert "Aucun kill proche n'était encore en jeu à ce moment : on ne sait pas" in gone
+    assert "Pris dans 1 pull sur 1 encore en P2 à ce moment." in gone
+    assert "Aucun kill proche n'était encore en P2 à ce moment : on ne sait pas" in gone
 
 
 def test_the_table_sets_the_night_beside_the_one_before_and_the_kills() -> None:
@@ -145,8 +145,8 @@ def test_the_players_note_names_the_red_ground_and_whose_deaths_are_said() -> No
     assert (
         "Sur fond rouge, il lui restait un défensif : prêt, ou pas touché de tout le pull. Déjà "
         "utilisé : tous avaient servi. Un point d'interrogation : le journal ne permet pas de le "
-        "dire. Un tiret : le premier coup du pic ne l'a pas frappé, ou il était déjà mort. Les "
-        "morts sont celles des joueurs que ce coup a frappés, sans les tanks."
+        "dire. Un tiret : le premier coup du pic ne l'a pas frappé, il était déjà mort, ou il "
+        "tankait. Les morts sont celles des joueurs que ce coup a frappés, sans les tanks."
     ) in text
     assert "En rouge" not in text
     assert "Un joueur compte une fois par pic." in text
@@ -196,7 +196,10 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         f"à {APART_MS // 1000} s au plus font le même pic",
         f"au moins {LEAST_PULLS} pulls de la soirée",
         f"{COMMON_PERCENT} % au moins des kills proches",
-        "ou de nos pulls quand aucun kill proche n'y est encore",
+        "au moins des kills proches encore dans la même phase à ce moment (encore en jeu, sur "
+        "un boss sans phase) le prennent aussi, ou de nos pulls quand aucun kill proche n'y "
+        "était : sinon",
+        "Un coup dont le journal ne donne pas les effets compte comme reçu sans défensif.",
         "en médiane sur les joueurs touchés dont le journal donne la vie",
         "est sur le joueur quand le premier coup du pic le frappe",
         "Un joueur dont le journal ne donne pas la vie, par exemple parce qu'il est immunisé ou "
@@ -250,6 +253,10 @@ def test_an_ability_with_no_name_on_a_boss_with_no_phase_still_has_its_title() -
     [title] = re.findall(r"<h3>(.*?)</h3>", section(html), re.S)[:1]
     assert said(title).replace(" ,", ",") == "Capacité non nommée, vers 3:38"
     assert_self_contained(html)
+    # With no phase to name, a pull still there is one still going.
+    assert "sur 3 encore en jeu à ce moment" in said(section(html))
+    gone = page(night_of(peaks_of_vein(ability=nameless, kills_took=None, kills=None)))
+    assert "Aucun kill proche n'était encore en jeu à ce moment" in said(section(gone))
 
 
 @pytest.mark.parametrize("ground", ["--bg", "--panel", "--zebra"])

@@ -39,7 +39,8 @@ APART_MS = 5_000
 """Heavy raid-wide blows this close to the one before are the same peak."""
 
 AFTER_MS = 3_000
-"""A death this long after the peak's last blow is still a death at the peak."""
+"""A death at most this long after the first hit of the peak's last blow is still a death at
+the peak."""
 
 LEAST_PULLS = 3
 """An ability is read where at least this many of the night's pulls peaked."""
@@ -135,7 +136,9 @@ class Toll(NamedTuple):
 
 class PeakSide(Frozen):
     """One night's peaks, or the kills', in percent; None where nothing says. The deaths are
-    counts: those of the players who had a defensive up, then those of the others."""
+    counts: those of the players who had a defensive up, then those of the others. `ready` is the
+    share who had a defensive up, `Readiness.ACTIVE`, as the measure's key has it; not those in
+    the state `Readiness.READY`."""
 
     ready: float | None
     hurt: float | None
@@ -337,7 +340,7 @@ def _share(parts: Iterable[Part]) -> float | None:
     return pooled(Unit.PERCENT, list(parts))
 
 
-def _ready(peak: Peak, weight: float = 1) -> Part:
+def _ready(peak: Peak, weight: float) -> Part:
     active = sum(each.state is Readiness.ACTIVE for each in peak.players)
     return Part(weight * active, weight * len(peak.players))
 
@@ -402,7 +405,7 @@ def read_ability_peaks(
     def of_night(report_code: str) -> list[tuple[Peak, float]]:
         return [
             (peak, weight) for peak, weight in weighed
-            if peak.pull[0] == report_code and peak.pull not in kills
+            if peak.pull[0] == report_code
         ]
 
     before = of_night(nights[-2]) if len(nights) > 1 else []

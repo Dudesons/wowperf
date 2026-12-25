@@ -439,7 +439,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     [peak] = vein.peaks
     states = [each.state for each in peak.players]
     assert 210_000 < peak.at_ms < 225_000
-    assert len(states) >= 10 and Readiness.ACTIVE in states
+    assert len(states) >= 10 and {Readiness.ACTIVE, Readiness.READY, Readiness.USED} <= set(states)
     assert vein.night.shields is not None and vein.night.hurt is not None
     # Each ability that killed has hit before, in its phase, and hits on players carry the place
     # the maps are drawn from. No kill of another guild is loaded here, so nothing is marked.

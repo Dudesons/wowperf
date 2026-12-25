@@ -158,6 +158,28 @@ def test_a_night_s_peaks_are_read_on_our_players_up_to_the_loss(con: Connection)
     assert found.specs == {11: ("Warrior", "Fury"), 12: ("Warrior", "Fury")}
 
 
+def test_a_player_is_said_as_what_they_played_in_their_last_pull(con: Connection) -> None:
+    our_night(con)
+    pull(con, "n1", 4)
+    put(con, "players", player(4, 11, "Emberkin", report_code="n1", class_name="Warrior",
+                               spec="Arms"))
+    hit(con, "n1", 1, 11, 12)
+
+    assert read(con).specs[11] == ("Warrior", "Arms")
+
+
+def test_the_hits_are_read_in_time_order_whatever_order_they_were_written_in(
+    con: Connection,
+) -> None:
+    our_night(con)
+    hit(con, "n1", 1, 11, 12, at_ms=PEAK_MS + 2_000)
+    hit(con, "n1", 1, 11, 12)
+
+    [peak] = only(read(con)).peaks
+
+    assert peak.at_ms == PEAK_MS
+
+
 def test_a_hit_at_the_loss_is_read_and_one_that_took_nothing_too(con: Connection) -> None:
     our_night(con)
     hit(con, "n1", 1, 11, at_ms=160_000)
@@ -315,7 +337,10 @@ def test_the_measure_stands_after_its_ability_s_deaths_over_the_same_nights(
         hit(con, code, 1, 11, 12, buffs="871000.")
     before = measured(con, "n2", FOLLOWED)
 
-    measures = with_peaks(before, read(con, "n2"))
+    found_peaks = read(con, "n2")
+    measures = with_peaks(before, found_peaks)
+
+    assert found_peaks.before == before.nights[-2]
 
     keys = [each.key for each in measures.readings]
     assert keys[keys.index("death.2.900") + 1] == FOLLOWED
