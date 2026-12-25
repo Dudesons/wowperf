@@ -803,7 +803,8 @@ def load_report(
     fight_ids: Sequence[int] = (),
 ) -> LoadSummary:
     """Replace one report's rows with what its raw store holds, in one transaction: those of the
-    pulls named, every other pull's left as they are, or of every pull when none is named.
+    pulls named, every other pull's left as they are, or of every pull when none is named or
+    a mechanic's tables were replaced.
 
     A pull whose streams are not all on disk is left out and named, rather than
     loaded in part: a missing stream would read as a quiet pull. Each pull is
@@ -861,7 +862,9 @@ def load_report(
                 for ability_id, name in names.items()
             ],
         )
-        for fight_id in fight_ids or store.fight_ids(side, report_code):
+        # Replaced tables lost every pull's rows, so naming some would leave the others unread.
+        pulls = fight_ids if fight_ids and not replaced else store.fight_ids(side, report_code)
+        for fight_id in pulls:
             for table in pull_tables():
                 con.execute(
                     f"DELETE FROM {table} WHERE report_code = ? AND fight_id = ?",
@@ -926,7 +929,7 @@ def load_into(
     fight_ids: Sequence[int] = (),
 ) -> LoadSummary:
     """Open the database only for the length of one load, so that another command can read it
-    between two of them."""
+    between two of them (design `2026-12-25-lab-follow-design.md` section 4.4)."""
     con = _open(database)
     try:
         return load_report(con, store, side, report_code, fight_ids=fight_ids)
