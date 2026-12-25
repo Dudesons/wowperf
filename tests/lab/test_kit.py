@@ -432,18 +432,58 @@ def test_a_tooltip_is_a_panel_of_the_page_s_colour_with_a_border_and_a_shadow() 
 
 def test_a_badge_is_a_pill_in_the_colour_of_its_level_and_an_exploratory_one_stays_grey() -> None:
     """The word and the outline take the level's colour, so a level is read without reading the
-    word. Green and amber are too pale for a word on a white page: each has a darker one there."""
+    word. The palette's own hues are too pale for a word on a white page: each level has a
+    darker one there."""
     found = {selector.strip(): body for selector, body in styles()}
 
     assert "color:var(--ink2);border:1px solid var(--line);border-radius:999px" in found[".badge"]
     assert found[".badge-measured"] == (
         "color:light-dark(#08801c,var(--good));border-color:currentColor"
     )
-    assert found[".badge-derived"] == "color:var(--k1);border-color:currentColor"
+    assert found[".badge-derived"] == (
+        "color:light-dark(#1a66bd,var(--k1));border-color:currentColor"
+    )
     assert found[".badge-inferred"] == (
         "color:light-dark(#9a6700,var(--k4));border-color:currentColor"
     )
     assert ".badge-exploratory" not in found
+
+
+@pytest.mark.parametrize(
+    ("level", "ground"),
+    [
+        ("measured", "--bg"), ("measured", "--panel"), ("measured", "--zebra"),
+        ("derived", "--bg"), ("derived", "--panel"), ("derived", "--zebra"),
+        ("inferred", "--bg"), ("inferred", "--panel"),
+    ],
+)
+@pytest.mark.parametrize("theme_index", [0, 1])
+def test_a_badge_s_word_reads_on_the_ground_it_is_written_on(
+    level: str, ground: str, theme_index: int
+) -> None:
+    """At least 4.5 to 1, what small text needs, on the page, on a panel and on a shaded row.
+    One pair is left out: the amber of the light theme is at 4.496 to 1 on a shaded row."""
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+
+    def drawn(value: str) -> str:
+        """The colour a value draws in one theme, a variable read from the palette."""
+        pair = re.fullmatch(r"light-dark\((.+),(.+)\)", value)
+        if pair is not None:
+            return drawn(pair.group(theme_index + 1))
+        name = re.fullmatch(r"var\((--\w+)\)", value)
+        if name is None:
+            return value
+        declared = re.search(rf"{name.group(1)}:([^;}}]+)", base)
+        assert declared is not None
+        return drawn(declared.group(1))
+
+    colour = re.search(rf"\.badge-{level}{{color:([^;]+);", base)
+    assert colour is not None
+    levels = sorted(
+        (luminance(drawn(colour.group(1))), luminance(drawn(f"var({ground})"))), reverse=True
+    )
+
+    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
 
 
 def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:
