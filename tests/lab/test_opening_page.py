@@ -93,7 +93,9 @@ def test_every_opening_keeps_the_page_s_rules_and_is_in_french() -> None:
         targets = set(re.findall(r'data-tip="([^"]+)"', html))
         tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
         assert targets == set(tips) and len(tips) == len(set(tips))
-        assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+        badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+        assert badges
+        assert badges <= BADGES
 
 
 def test_the_sections_come_in_the_order_the_raid_leader_reads_them() -> None:

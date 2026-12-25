@@ -45,7 +45,9 @@ def rendered(source: str, **context: object) -> str:
     ],
 )
 def test_each_badge_names_its_confidence_in_french(badge: Badge, word: str) -> None:
-    assert rendered("{{ kit.badge(b) }}", b=badge) == f'<span class="badge">{word}</span>'
+    assert rendered("{{ kit.badge(b) }}", b=badge) == (
+        f'<span class="badge badge-{badge.value}">{word}</span>'
+    )
 
 
 @pytest.mark.parametrize(
@@ -80,7 +82,10 @@ def test_the_two_survival_consumables_are_named_in_french_and_others_kept() -> N
 
 def test_a_figure_carries_its_value_its_label_and_its_badge() -> None:
     html = rendered('{{ kit.figure(12, "pulls", "measured") }}')
-    assert '<div class="fig1"><b>12</b><span>pulls <span class="badge">mesuré</span></span>' in html
+    assert (
+        '<div class="fig1"><b>12</b><span>pulls '
+        '<span class="badge badge-measured">mesuré</span></span>'
+    ) in html
 
 
 def test_a_spread_figure_states_the_median_and_the_range_or_one_pull_or_nothing() -> None:
@@ -92,7 +97,7 @@ def test_a_spread_figure_states_the_median_and_the_range_or_one_pull_or_nothing(
     assert "de 1:00 à 5:00, sur 3 pulls" in rendered(template, s=many)
     assert "sur un seul pull" in rendered(template, s=one)
     assert "aucun pull" in rendered(template, s=None)
-    assert 'class="badge"' in rendered(template, s=None)
+    assert 'class="badge badge-measured"' in rendered(template, s=None)
 
 
 def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
@@ -423,6 +428,22 @@ def test_a_tooltip_is_a_panel_of_the_page_s_colour_with_a_border_and_a_shadow() 
         "border:1px solid var(--rule)",
         "box-shadow:0 6px 20px rgba(0,0,0,.45)",
     } <= set(tip.split(";"))
+
+
+def test_a_badge_is_a_pill_in_the_colour_of_its_level_and_an_exploratory_one_stays_grey() -> None:
+    """The word and the outline take the level's colour, so a level is read without reading the
+    word. Green and amber are too pale for a word on a white page: each has a darker one there."""
+    found = {selector.strip(): body for selector, body in styles()}
+
+    assert "color:var(--ink2);border:1px solid var(--line);border-radius:999px" in found[".badge"]
+    assert found[".badge-measured"] == (
+        "color:light-dark(#08801c,var(--good));border-color:currentColor"
+    )
+    assert found[".badge-derived"] == "color:var(--k1);border-color:currentColor"
+    assert found[".badge-inferred"] == (
+        "color:light-dark(#9a6700,var(--k4));border-color:currentColor"
+    )
+    assert ".badge-exploratory" not in found
 
 
 def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:

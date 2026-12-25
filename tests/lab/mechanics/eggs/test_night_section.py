@@ -98,8 +98,10 @@ def test_every_figure_of_the_section_carries_a_badge() -> None:
     # The table's four counts and five causes, the plan's pickups, and the carriers' two
     # series, share in the habit and five causes.
     assert len(headers) == 4 + 5 + 1 + 2 + 1 + 5
-    assert all('class="badge"' in header for header in headers)
-    assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+    assert all('class="badge ' in header for header in headers)
+    badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+    assert badges
+    assert badges <= BADGES
     assert "vipères arrivées" in html
 
 
@@ -109,7 +111,7 @@ def test_each_badge_says_whether_its_figure_is_measured_or_derived() -> None:
     html = section(eggs_html())
     headers = re.findall(
         r'<th[^>]*>(?:<span class="q"[^>]*>)?([^<]*?)(?:</span>)? '
-        r'<span class="badge">([^<]*)</span></th>',
+        r'<span class="badge badge-[a-z]+">([^<]*)</span></th>',
         html,
     )
     derived = "dérivé"
@@ -124,12 +126,14 @@ def test_each_badge_says_whether_its_figure_is_measured_or_derived() -> None:
         ("Quart habituel", derived), ("Dans ce quart", derived),
         *((f"Perdus, {cause}", derived) for cause in causes),
     ]
-    assert re.search(r'<p class="legend">.*<span class="badge">dérivé</span></p>', html)
+    assert re.search(
+        r'<p class="legend">.*<span class="badge badge-derived">dérivé</span></p>', html
+    )
     [check] = re.findall(r'<p class="note">Contrôle : (.*?)</p>', html)
     assert re.fullmatch(
-        r'\d+ éclosions lues <span class="badge">dérivé</span>, en coquille ou au sol, pour '
-        r'\d+ vipères arrivées <span class="badge">mesuré</span> dans la même phase avant '
-        r"la perte\.",
+        r'\d+ éclosions lues <span class="badge badge-derived">dérivé</span>, en coquille ou au '
+        r'sol, pour \d+ vipères arrivées <span class="badge badge-measured">mesuré</span> dans '
+        r"la même phase avant la perte\.",
         check,
     ), check
 

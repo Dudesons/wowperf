@@ -1,6 +1,6 @@
 {#- The lab's page kit, in French: badges, labels, figures, tooltips, marks and bars. -#}
 {% macro badge_word(confidence) %}{% if confidence == "measured" %}mesuré{% elif confidence == "derived" %}dérivé{% elif confidence == "inferred" %}déduit{% elif confidence == "exploratory" %}exploratoire{% endif %}{% endmacro %}
-{% macro badge(confidence) %}<span class="badge">{{ badge_word(confidence) }}</span>{% endmacro %}
+{% macro badge(confidence) %}<span class="badge badge-{{ confidence }}">{{ badge_word(confidence) }}</span>{% endmacro %}
 {% macro ask(name, tip_id, stop=true) %}<span class="q"{% if stop %} tabindex="0"{% endif %} data-tip="{{ tip_id }}">{{ name }}</span>{% endmacro %}
 {% macro value(figure, unit="") %}{% if figure is zero %}<span class="z">{{ figure }}{{ unit }}</span>{% else %}{{ figure }}{{ unit }}{% endif %}{% endmacro %}
 {% macro class_label(death_class) %}{% if death_class == "scripted" %}Mécanique mortelle{% elif death_class == "one_shot" %}One-shot{% elif death_class == "under_one" %}En moins d'{{ class_rules.fast_seconds }} s{% elif death_class == "one_to_three" %}En {{ class_rules.fast_seconds }} à {{ class_rules.window_seconds }} s{% elif death_class == "over_three" %}En plus de {{ class_rules.window_seconds }} s{% elif death_class == "fall" %}Chute{% elif death_class == "unjudged" %}Indéterminé{% endif %}{% endmacro %}
