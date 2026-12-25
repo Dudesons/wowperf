@@ -1,12 +1,14 @@
 # ABOUTME: Reads one boss's night from the lab's views, for our side only, and picks the boss.
 # ABOUTME: Writes its page and its measures file; nothing here judges or computes a figure.
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 
+from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.config.toml import load_defensives, load_externals
 from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.base_measures import PhaseFacts, phase_names
@@ -20,6 +22,7 @@ from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
+from wowperf.lab.last_pull import last_pull
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
@@ -51,6 +54,13 @@ NO_EXTERNALS = Externals()
 NOTES = "notes"
 """The directory of the nights' notes, beside the database: they are the raid's, never the
 repository's."""
+
+
+MOVES = 10
+"""How many times a page is moved into place before the refusal is an error."""
+
+MOVE_PAUSE = 0.2
+"""Seconds between two of them."""
 
 
 class BossPulls(NamedTuple):
@@ -255,8 +265,24 @@ class NightPageFile(NamedTuple):
     left_out: tuple[int, ...]
 
 
+def put_page(path: Path, html: str, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Move a page into place whole, so that a browser reading it again never finds half of one.
+
+    Windows refuses the move while another program has the file open, as a browser has while it
+    reads it: the move is tried again.
+    """
+    for left in reversed(range(MOVES)):
+        try:
+            write_atomically(path, html)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            sleep(MOVE_PAUSE)
+
+
 def write_night_page(
-    database: Path, report_code: str, boss: int | None, out: Path
+    database: Path, report_code: str, boss: int | None, out: Path, *, is_over: bool = True
 ) -> NightPageFile:
     """Read one boss's night from the database and write its page as `<code>-<encounter>.html`,
     and its measures beside it as `<code>-<encounter>.measures.json`.
@@ -265,6 +291,9 @@ def write_night_page(
     are written first: a note refused for naming none of them is mended from that file.
     The note of the night before is read before the measures, because it asks for its own,
     so that one it refuses stops the page before anything is written.
+
+    A night that is not over opens on its last pull, gives no verdict, and has its page read
+    itself again (design `2026-12-25-lab-follow-design.md` section 5).
 
     Offline. A missing database is refused rather than created: `connect` would
     make an empty one, and the page would then report a report never loaded.
@@ -314,13 +343,15 @@ def write_night_page(
     note = read_note(source)
     if note is not None:
         check_figures(source, note, {reading.key: reading for reading in measures.readings})
-    opening = build_opening(measures, earlier, note, previous, rows.glossary)
+    opening = build_opening(
+        measures, earlier, note, previous, rows.glossary, is_over=is_over
+    )
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
-    path.write_text(
-        render_night_page(page, opening, build_deaths(rows, page), life), encoding="utf-8"
-    )
+    deaths = build_deaths(rows, page)
+    last = None if is_over else last_pull(page, deaths)
+    put_page(path, render_night_page(page, opening, deaths, life, last))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,

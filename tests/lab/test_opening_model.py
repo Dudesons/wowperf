@@ -41,6 +41,22 @@ def test_the_measures_are_grouped_by_verdict_and_the_best_wipe_is_in_no_group() 
     ]
 
 
+def test_a_night_that_is_not_over_has_its_figures_and_no_verdict() -> None:
+    before = note(WorkPoint(title="Tenir", why="-", measure="pull.loss"))
+
+    opening = build_opening(NIGHT, EARLIER, None, before, is_over=False)
+
+    [group] = opening.groups
+    unjudged = {"verdict": None, "chance": None}
+    assert not opening.is_over
+    assert group.verdict is None
+    assert group.readings == tuple(
+        each.model_copy(update=unjudged) for each in (LOSS, WAVES, CONTACT, VENOM)
+    )
+    assert opening.tips == group.readings
+    assert opening.followed[0].reading == LOSS.model_copy(update=unjudged)
+
+
 def test_a_group_with_no_measure_is_not_one() -> None:
     opening = build_opening(measures(BEST, LOSS), EARLIER, None, None)
 

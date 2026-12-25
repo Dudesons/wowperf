@@ -16,13 +16,19 @@ every coordinate is computed in Python, and a script that measured the page
 would be doing arithmetic outside the tested layer."""
 
 
-def assert_self_contained(html: str) -> None:
+RELOAD = "location.reload"
+"""What the script of a followed night's page may do and no other's: ask the browser for the
+same file again. It fetches nothing itself."""
+
+
+def assert_self_contained(html: str, *, followed: bool = False) -> None:
     """The rules of `tests/adapters/render/test_html_invariants.py` this helper holds a page to.
 
     Exactly one inline script, with none of `FORBIDDEN_IN_SCRIPT` and none of
     `MEASURING`, that finds its elements by id; no `@import`; no `<link>`; no
     remote `src`; every `url(` on the icon host; every `href` into the page, at
     a Warcraft Logs report, or at the icon host; no `data:image`; unique ids.
+    The page of a `followed` night reads itself again, in one place, and no other does.
 
     The core's `test_the_page_hides_nothing_before_the_script_runs` is not held
     here: the lab's tooltips start `hidden` and need the script, unlike the
@@ -34,6 +40,7 @@ def assert_self_contained(html: str) -> None:
     assert "src=" not in attributes.lower(), "the script carries a src attribute"
     for forbidden in (*FORBIDDEN_IN_SCRIPT, *MEASURING):
         assert forbidden not in body, f"forbidden in script: {forbidden}"
+    assert body.count(RELOAD) == (1 if followed else 0), "the script reads the page again"
     # Finding ids carry dots, which querySelector would read as classes.
     assert "getElementById" in body, "the script does not find its elements by getElementById"
     lowered = html.lower()

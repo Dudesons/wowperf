@@ -102,6 +102,20 @@ def test_the_abilities_the_page_measures_are_read_for_their_contacts(lab: Path) 
     assert "Кириллица" not in html
 
 
+def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:
+    never_followed = html_of(write(lab))
+
+    followed = write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    html = html_of(followed)
+
+    assert followed.path == lab / "out" / f"n4-{ENCOUNTER}.html"
+    assert 'id="dernier-pull"' in html
+    assert "Pas de verdict avant la fin de la soirée" in visible_text(html)
+    assert_self_contained(html, followed=True)
+    assert html_of(write(lab)) == never_followed
+    assert 'id="dernier-pull"' not in never_followed
+
+
 def test_a_night_with_no_note_opens_without_one_and_says_where_it_looked(lab: Path) -> None:
     written = write(lab)
 

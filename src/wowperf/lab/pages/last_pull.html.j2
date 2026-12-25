@@ -1,0 +1,25 @@
+{#- The pull that just ended, first on the page of a night being followed. -#}
+{% import "kit.html.j2" as kit %}
+{% macro tools(card, state) %}{% for line in card.own if line.state == state %}{% for tool in line.tools %}{% set name = kit.consumable_label(tool.ability) %}<span class="ch">{{ kit.icon(tool.icon) }}{% if tool.tip_id %}{{ kit.ask(name, tool.tip_id) }}{% else %}{{ name }}{% endif %}</span> {% endfor %}{% else %}<span class="z">—</span>{% endfor %}{% endmacro %}
+{% macro section(last, page) %}
+{% set pull = last.pull %}
+<section class="band alt" id="dernier-pull">
+<div class="wrap">
+<h2>Le dernier pull</h2>
+<p class="lede"><b>Pull {{ pull.attempt }}</b> · {% if pull.kill %}kill{% elif pull.boss_percent %}wipe, boss à {{ pull.boss_percent }} %{% else %}wipe{% endif %} · {{ pull.duration }} {{ kit.badge("measured") }}{% if pull.lost_clock %} · perdu à {{ pull.lost_clock }}, {% if pull.loss_reason == "wipe_call" %}à l'appel du wipe{% else %}à la {{ kit.ordinal(page.call_deaths) }} mort{% endif %} {{ kit.badge("derived") }}{% endif %}</p>
+<p class="note">Soirée en cours. La page se recharge seule après un pull, jamais pendant qu'on la lit.</p>
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th>Quand {{ kit.badge("measured") }}</th><th>Qui {{ kit.badge("measured") }}</th><th>Sur quoi {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Prêt, pas pressé {{ kit.badge("inferred") }}</th><th>Pas touché du pull {{ kit.badge("measured") }}</th></tr></thead>
+<tbody>
+{% for card in last.cards %}
+<tr><td data-l="Quand"><a href="#mort-{{ card.key }}">{{ card.clock }}</a>{% if card.phase %} · {{ card.phase }}{% endif %}</td><td data-l="Qui">{{ card.player }}</td><td data-l="Sur quoi">{{ kit.spell(kit.ability_label(card.ability, card.death_class), card.ability_id, page.spells) }}</td><td data-l="Comment"><i class="sw k-{{ card.death_class }}"></i>{{ kit.class_label(card.death_class) }}{% if card.speed %}, {{ kit.hits(card.speed) }}{% endif %}</td><td data-l="Prêt, pas pressé">{{ tools(card, "ready") }}</td><td data-l="Pas touché du pull">{{ tools(card, "unseen") }}</td></tr>
+{% else %}
+<tr><td colspan="6">Aucune mort comptée.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+{% endmacro %}
