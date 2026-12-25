@@ -145,6 +145,7 @@ Taken by the owner on this design, on 2026-12-25:
   character. They share one stylesheet (§2): leaving the raid pages as they are would have meant
   keeping a second one for them.
 - **The core's pages follow the system's light or dark theme**, as the lab's do (§5.3).
+- **Ours in the lab's pink and the references in the lab's blue**, on every page (§5.3).
 
 Proposed here, each his to confirm (§11):
 
@@ -222,8 +223,9 @@ The target preview showed four things and left them to this design.
   white. A swatch gets a thin outline in `--rule`, in both themes. Not drawn on the preview, and
   he was told so, and that the light theme had been looked at on two tabs only (§8): the plan of
   the second slice (§9) looks at every tab of the five pages in both themes before it is done.
-- **What a colour means.** Ours is the lab's pink, the references the lab's blue, on every page of
-  the repository. The core drew us in blue and the references in grey.
+- **What a colour means**, taken by the owner on 2026-12-25. Ours is the lab's pink, the
+  references the lab's blue, on every page of the repository. The core drew us in blue and the
+  references in grey.
 - **The badges.** The lab's outlined pill, for the three words. The tint that told `measured` from
   `derived` from `inferred` goes; the word stays, and it was always written. The classes
   `badge-measured` and its two siblings stay in the markup, where tests read them.
@@ -411,9 +413,11 @@ one host.
 3. **Every page of the core in this slice**: answered on 2026-12-25, all five.
 4. **A light theme for the core's pages**: answered on 2026-12-25, they follow the system, as the
    lab's do.
-5. **What the target preview showed and he was not asked one by one**: the badges without their
-   tint, and ours in pink with the references in blue. He took the preview that drew both.
-6. **The core night page's budget**, only if the plan's measure passes it.
+5. **Ours in pink and the references in blue**, on the core's pages as on the lab's: answered on
+   2026-12-25, yes. The target preview drew it, and he had not been asked it by itself.
+6. **The badges without their tint** (§5.3): the target preview drew it too, and he has not been
+   asked it by itself.
+7. **The core night page's budget**, only if the plan's measure passes it.
 
 ## 12. Testing, and the look at real pages
 
