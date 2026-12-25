@@ -76,8 +76,8 @@ on disk changes format."""
 
 WINDOWED = _operation(RESURRECTS_QUERY)
 """The stream whose request says over which window a pull was fetched: the smallest of those
-asked for over the whole pull, and asked for before the aura tables, whose own request does not
-say it."""
+asked for over the whole pull. The talents, the report rankings and the aura tables are asked for
+without it, and are written only where this stream says it (`RecordingSource.commit`)."""
 
 
 def file_name(operation: str) -> str:
@@ -466,10 +466,13 @@ class RecordingSource:
     What it fetches is held back until `commit`, which rewrites each stream's
     file whole and atomically, so no file is ever half-written. A pull can
     still be partly on disk until it is finished, as when a commit fails after
-    writing some of its streams: the next run fetches only what is missing.
+    writing some of its streams: the next run fetches only what is missing, and
+    what `commit` did not write for want of a window.
 
     `afresh` names a pull, by its report and its fight, whose stored answers are not to be
-    served: `commit` puts what was fetched in their place, and leaves them where nothing was.
+    served: `commit` puts what was fetched in their place, and leaves them where none of the
+    pull's answers can be written. Once they are replaced, what is stored is what this
+    recording fetched: it is served, and a later commit adds to it.
     """
 
     def __init__(
@@ -502,11 +505,35 @@ class RecordingSource:
         return payload
 
     def commit(self) -> int:
-        """Write everything fetched since the last commit; how many responses that was."""
-        if self._afresh is not None and self._held:
-            self._store.replace_pull(self._side, *self._afresh, self._held)
+        """Write what was fetched since the last commit; how many responses were fetched.
+
+        The stream that says over which window a pull was fetched is written first. Until it is
+        there, an answer of the pull asked for without that window is not written: nothing on
+        disk would tell it from one the pull gave before it ended.
+        """
+        dated = sorted(self._held, key=lambda entry: _operation(entry.query) != WINDOWED)
+        kept = [entry for entry in dated if self._says_its_window(entry)]
+        if self._afresh is not None and any("fightId" in entry.variables for entry in kept):
+            self._store.replace_pull(self._side, *self._afresh, kept)
+            self._afresh = None
         else:
-            self._store.save(self._side, self._held)
-        written = len(self._held)
+            self._store.save(self._side, kept)
+        fetched = len(self._held)
         self._held = []
-        return written
+        return fetched
+
+    def _says_its_window(self, entry: RawEntry) -> bool:
+        """Whether the store will tell over which window a held answer was fetched. A report's
+        answer belongs to no pull, and has none to tell."""
+        variables = entry.variables
+        if "fightId" not in variables or "endTime" in variables:
+            return True
+        pull = variables["code"], variables["fightId"]
+        held = any(
+            _operation(other.query) == WINDOWED
+            and (other.variables["code"], other.variables["fightId"]) == pull
+            for other in self._held
+        )
+        return held or (
+            self._afresh is None and self._store.window(self._side, *pull) is not None
+        )

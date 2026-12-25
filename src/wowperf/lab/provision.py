@@ -276,6 +276,8 @@ def provision_pull(
     once more, fetching only what had not yet arrived. One that stops partway, refused again or
     failing any other way, has what it fetched committed before the error goes on: it is not
     done, so the loader names it incomplete, and the next run fetches only what it still lacks.
+    Stopped before any answer says over which window it was fetched, it keeps none of those
+    asked for without one, and the next run asks for them again (`RecordingSource.commit`).
     A malformed answer is not part of what it fetched, so that the next run asks for it again.
     """
     fight_id = int(fight["id"])
@@ -306,8 +308,8 @@ def provision_pull(
             fetch_pull(source, report_code, fight_id, profile, rules=rules)
     finally:
         # Committed even when the pull failed: what arrived was paid for. The
-        # loader names such a pull incomplete, and the next run fetches only
-        # what it still lacks.
+        # loader names such a pull incomplete, and the next run fetches what it
+        # still lacks.
         count = source.commit()
     say(f"Fight {fight_id}: {count} responses fetched.")
     return count

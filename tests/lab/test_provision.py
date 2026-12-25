@@ -238,6 +238,25 @@ def test_a_second_fetch_that_stops_partway_leaves_no_answer_of_the_first(tmp_pat
     assert api.operations() == ["Fights", "Abilities", "Actors", "AuraTable", "AuraTable"]
 
 
+def test_a_first_fetch_stopped_before_the_window_is_known_keeps_no_undated_answer(
+    tmp_path: Path,
+) -> None:
+    """The talents and the report rankings are asked for before any stream that says the
+    window: kept from a pull still being fought, nothing would ever have them asked again."""
+    store = RawStore(tmp_path / "raw")
+    with pytest.raises(RateLimitExceeded):
+        provision_report(
+            LabApi(ends={22: 200_000}, refusals={("Casts", 22): 6}).client(), store, CODE,
+            fight_ids=(22,), sleep=nothing,
+        )
+    api = LabApi()
+
+    provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+
+    assert {"Talents", "ReportRankings"} <= set(api.operations())
+    assert load(tmp_path, store).loaded == (22,)
+
+
 def test_a_pull_that_moved_leaves_its_neighbour_s_answers_alone(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     provision_report(LabApi(ends={22: 200_000}).client(), store, CODE, sleep=nothing)
@@ -444,7 +463,8 @@ def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
 
     pull = tmp_path / "raw" / "ours" / CODE / str(fight_id)
     assert not (pull / file).exists()
-    assert (pull / "Talents.json").exists()
+    # The talents are kept only beside the stream that says the window, asked for after the casts.
+    assert (pull / "Talents.json").exists() == (operation != "Casts")
     assert operation in str(refused.value)
     assert "events.data" in str(refused.value)
     assert "was not stored" in str(refused.value)

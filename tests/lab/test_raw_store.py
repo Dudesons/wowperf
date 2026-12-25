@@ -271,6 +271,94 @@ def test_a_recording_made_afresh_that_fetched_nothing_leaves_the_pull_as_it_was(
     assert store.lookup("ours", CASTS, PULL) == page(90)
 
 
+UNDATED: dict[str, Any] = {"code": "abc123", "fightId": 22}
+"""A request that does not say over which window its pull was asked for."""
+
+
+@pytest.mark.parametrize("window_from", ["held with it", "already stored"])
+def test_an_undated_answer_is_written_only_once_something_says_its_pull_s_window(
+    tmp_path: Path, window_from: str
+) -> None:
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+
+    source(CASTS, UNDATED)
+    source(FIGHTS, {"code": "abc123"})
+
+    assert source.commit() == 2
+    assert store.lookup("ours", CASTS, UNDATED) is None
+    assert store.lookup("ours", FIGHTS, {"code": "abc123"}) == page(2)
+
+    if window_from == "already stored":
+        store.save("ours", [entry(RESURRECTS_QUERY, PULL, 90)])
+    source(CASTS, UNDATED)
+    if window_from == "held with it":
+        source(RESURRECTS_QUERY, PULL)
+    source.commit()
+
+    assert store.lookup("ours", CASTS, UNDATED) == page(3)
+
+
+def test_another_pull_s_windowed_stream_does_not_date_an_answer(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+
+    source(RESURRECTS_QUERY, {**PULL, "fightId": 23})
+    source(CASTS, UNDATED)
+    source.commit()
+
+    assert store.lookup("ours", CASTS, UNDATED) is None
+
+
+@pytest.mark.parametrize("report_level", [False, True])
+def test_a_recording_made_afresh_that_got_no_dated_answer_of_the_pull_leaves_it_as_it_was(
+    tmp_path: Path, report_level: bool
+) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(RESURRECTS_QUERY, PULL, 90), entry(CASTS, UNDATED, 91)])
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN, afresh=("abc123", 22))
+
+    source(CASTS, UNDATED)
+    if report_level:
+        source(FIGHTS, {"code": "abc123"})
+    source.commit()
+
+    assert store.window("ours", "abc123", 22) == (PULL["startTime"], PULL["endTime"])
+    assert store.lookup("ours", CASTS, UNDATED) == page(91)
+
+
+def test_a_second_commit_after_a_replacement_keeps_what_the_first_wrote(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(RESURRECTS_QUERY, PULL, 90)])
+    longer = {**PULL, "endTime": 2500.0}
+    network = Network()
+    source = RecordingSource(store, "ours", network, lambda: WHEN, afresh=("abc123", 22))
+
+    source(RESURRECTS_QUERY, longer)
+    source.commit()
+    source(CASTS, longer)
+    assert source(RESURRECTS_QUERY, longer) == page(1)
+    source.commit()
+
+    assert store.lookup("ours", RESURRECTS_QUERY, longer) == page(1)
+    assert store.lookup("ours", CASTS, longer) == page(2)
+    assert network.asked == [longer, longer]
+
+
+def test_a_commit_that_fails_partway_has_written_the_windowed_stream(tmp_path: Path) -> None:
+    """A directory where the casts would be written is what fails the commit."""
+    store = RawStore(tmp_path)
+    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    source(CASTS, PULL)
+    source(RESURRECTS_QUERY, PULL)
+    (store.directory("ours", "abc123", 22) / "Casts.json").mkdir(parents=True)
+
+    with pytest.raises(OSError):
+        source.commit()
+
+    assert store.window("ours", "abc123", 22) == (PULL["startTime"], PULL["endTime"])
+
+
 def test_the_pulls_on_disk_are_listed_in_order(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     store.save("ours", [entry(CASTS, {**PULL, "fightId": 30}, 1), entry(CASTS, PULL, 2)])
