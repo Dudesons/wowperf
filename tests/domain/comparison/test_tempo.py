@@ -426,12 +426,17 @@ def test_tempo_measures_state_ours_beside_each_sample_median() -> None:
         members=3,
         our_time=1300.0,
         their_time=1250.0,
+        their_time_range=(1200.0, 1300.0),
+        time_members=3,
         our_deaths=4,
         their_deaths=1.0,
+        their_deaths_range=(0.0, 2.0),
         our_downtime=180.0,
         their_downtime=120.0,
+        their_downtime_range=(100.0, 150.0),
         our_kick_share=0.5,
         their_kick_share=0.5,
+        their_kick_range=(0.0, 0.8),
     )
 
 
@@ -444,6 +449,8 @@ def test_tempo_measures_withhold_the_time_when_too_few_share_our_level() -> None
 
     assert measures is not None
     assert measures.their_time is None
+    assert measures.their_time_range is None
+    assert (measures.time_members, measures.members) == (2, 4)
 
 
 def test_tempo_measures_name_no_share_when_none_of_our_casts_resolved() -> None:
