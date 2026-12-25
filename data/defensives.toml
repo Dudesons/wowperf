@@ -38,6 +38,13 @@
 # specialisations: patch 12.0.0 took the damage reduction off both, as their pages on
 # warcraft.wiki.gg quote it, and a mage's hits under either were no smaller at the median.
 # No other entry was read again: `verified` stays the date of theirs.
+#
+# Amended 2026-12-25: Ice Cold (414658) entered for the three Mage specialisations. A talent
+# puts it in Ice Block's place, with less damage taken instead of immunity (warcraft.wiki.gg,
+# Ice Cold), and the log names it apart: the mages of 5 raid nights cast it 199 times, and Ice
+# Block never. No source this project may read states a cooldown of its own, so the entry takes
+# Ice Block's. The log has it pressed again after 202 s at the median: a talented one is
+# shorter, and the entry errs towards "on cooldown", never towards "ready".
 verified = "2026-09-05"
 
 
@@ -166,6 +173,7 @@ abilities = [
 abilities = [
   { ability_id = 235450, name = "Prismatic Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
+  { ability_id = 414658, name = "Ice Cold", cooldown_seconds = 240.0 },  # Ice Block's cooldown, see the amendment of 2026-12-25
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
 ]
 
@@ -173,6 +181,7 @@ abilities = [
 abilities = [
   { ability_id = 235313, name = "Blazing Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
+  { ability_id = 414658, name = "Ice Cold", cooldown_seconds = 240.0 },  # Ice Block's cooldown, see the amendment of 2026-12-25
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
 ]
 
@@ -180,6 +189,7 @@ abilities = [
 abilities = [
   { ability_id = 11426, name = "Ice Barrier", cooldown_seconds = 30.0 },
   { ability_id = 45438, name = "Ice Block", cooldown_seconds = 240.0 },
+  { ability_id = 414658, name = "Ice Cold", cooldown_seconds = 240.0 },  # Ice Block's cooldown, see the amendment of 2026-12-25
   { ability_id = 342245, name = "Alter Time", cooldown_seconds = 60.0 },  # log id 2026-09-30, was 108978; 342247 is most likely the early return
 ]
 

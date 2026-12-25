@@ -16,7 +16,8 @@
 #
 # A defensive without a sentence keeps the rest of its tooltip. The sentences cover the 34 seen
 # on our nights up to 2026-12-21, and were written on 2026-12-23 from Wowhead's spell tooltips,
-# the Warcraft Wiki and Method's guides, for patch 12.1.
+# the Warcraft Wiki and Method's guides, for patch 12.1. Ice Cold's was written on 2026-12-25 from
+# the Warcraft Wiki.
 
 verified = "2026-12-24"
 
@@ -43,9 +44,10 @@ verified = "2026-12-24"
 109304 = "Un soin : rend aussitôt une bonne part de la vie. Ne réduit pas les dégâts."
 264735 = "Réduit tous les dégâts pendant quelques secondes."
 
-# Mage: Alter Time, Ice Barrier, Prismatic Barrier
+# Mage: Alter Time, Ice Barrier, Ice Cold, Prismatic Barrier
 342245 = "Mémorise la vie et la position du mage, et l'y ramène quelques secondes plus tard. Ne réduit pas les dégâts : il faut survivre au coup."
 11426 = "Un bouclier qui absorbe tous les dégâts, à hauteur d'une part de la vie du mage."
+414658 = "Réduit tous les dégâts pendant quelques secondes. Un talent le met à la place d'Ice Block, sans l'immunité."
 235450 = "Un bouclier qui absorbe tous les dégâts, à hauteur d'une part de la vie du mage, et réduit en plus les dégâts magiques."
 
 # Monk: Fortifying Brew, Touch of Karma
@@ -92,7 +94,8 @@ verified = "2026-12-24"
 363916 = "all"
 # Hunter: Survival of the Fittest
 264735 = "all"
-# Mage: Prismatic Barrier
+# Mage: Ice Cold and Prismatic Barrier
+414658 = "all"
 235450 = "magic"
 # Monk: Fortifying Brew
 115203 = "part"

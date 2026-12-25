@@ -152,6 +152,18 @@ def test_no_mage_is_listed_with_a_spell_that_no_longer_prevents_damage(spec: str
     assert not names & {"Mirror Image", "Greater Invisibility"}
 
 
+@pytest.mark.parametrize("spec", ["Arcane", "Fire", "Frost"])
+def test_a_mage_is_listed_with_ice_cold_beside_the_ice_block_it_replaces(spec: str) -> None:
+    """The log names the talent's button apart. No source states its cooldown, so the entry takes
+    Ice Block's: the two move together."""
+    from wowperf.adapters.config.toml import load_defensives
+
+    by_name = {ability.name: ability for ability in load_defensives().for_spec("Mage", spec)}
+
+    assert by_name["Ice Cold"].ability_id == 414658
+    assert by_name["Ice Cold"].cooldown_seconds == by_name["Ice Block"].cooldown_seconds
+
+
 def test_no_spec_lists_the_same_ability_twice() -> None:
     from wowperf.adapters.config.toml import load_defensives
 
