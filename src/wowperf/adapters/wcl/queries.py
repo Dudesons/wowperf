@@ -499,6 +499,27 @@ query Resurrects(
 }
 """
 
+# The fight list the raid lab looks at every few seconds while a report is being logged: which
+# pulls there are, over which window, and whether each is still being uploaded. A query of its
+# own, because the lab's raw store serves an answer only to its exact text: a field added to
+# `FIGHTS_QUERY` would have every stored report asked for again.
+LIVE_FIGHTS_QUERY = """
+query LiveFights($code: String!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      fights {
+        id
+        encounterID
+        keystoneLevel
+        startTime
+        endTime
+        inProgress
+      }
+    }
+  }
+}
+"""
+
 # Every actor in the report, untyped, so a pet or a mechanic modelled as a
 # hostile pet resolves too. `name`, `type` and `subType` let `find_bosses` read
 # a boss off a key's own pulls, and `petOwner` folds a pet's debuffs into its

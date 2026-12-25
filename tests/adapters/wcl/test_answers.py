@@ -13,6 +13,7 @@ from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     CASTS_QUERY,
     FIGHTS_QUERY,
+    LIVE_FIGHTS_QUERY,
     NPC_ACTORS_QUERY,
     PLAYER_DEBUFFS_QUERY,
     REFERENCE_FIGHT_QUERY,
@@ -35,6 +36,7 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (PLAYER_DEBUFFS_QUERY, {"events": None}, "events.data"),
         (FIGHTS_QUERY, {"fights": None, "masterData": {"actors": []}}, "fights"),
         (FIGHTS_QUERY, {"fights": [], "masterData": None}, "masterData.actors"),
+        (LIVE_FIGHTS_QUERY, {"fights": None}, "fights"),
         (ABILITIES_QUERY, {"masterData": None}, "masterData.abilities"),
         (ACTORS_QUERY, {"masterData": {"actors": None}}, "masterData.actors"),
         (NPC_ACTORS_QUERY, {"masterData": None}, "masterData.actors"),
@@ -42,7 +44,7 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (REFERENCE_FIGHT_QUERY, {"fights": [], "masterData": None}, "masterData.actors"),
     ],
     ids=["no page", "a page without events", "a mechanic's page", "fights", "players",
-         "abilities", "actors", "enemies", "a reference kill's fight",
+         "live fights", "abilities", "actors", "enemies", "a reference kill's fight",
          "a reference kill's players"],
 )
 def test_a_malformed_answer_is_named_by_the_list_its_reader_lacks(

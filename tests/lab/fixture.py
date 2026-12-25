@@ -164,6 +164,10 @@ def _fights(variables: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+LIVE_KEYS = ("id", "encounterID", "keystoneLevel", "startTime", "endTime")
+"""What the live fight list says of a fight, beside whether it is still being uploaded."""
+
+
 def _aura_table(actor_id: int) -> dict[str, Any]:
     aura = {
         "guid": 2825, "name": "Bloodlust", "totalUptime": 40_000, "totalUses": 1,
@@ -190,6 +194,7 @@ class LabApi:
     `debuffs` is the players' debuff stream it answers, none when not given; `casts` and `hits`
     replace the casts and the hits it logs. `ulatek_difficulty` is fight 30's difficulty,
     Heroic as the core's fixture has it unless given; the shipped egg entry lists Mythic alone.
+    `ends` moves the end of the fights it names, as a log still growing does.
     """
 
     def __init__(
@@ -208,8 +213,10 @@ class LabApi:
         casts: list[dict[str, Any]] | None = None,
         hits: list[dict[str, Any]] | None = None,
         ulatek_difficulty: int = 4,
+        ends: dict[int, int] | None = None,
     ) -> None:
         self.ulatek_difficulty = ulatek_difficulty
+        self.ends = dict(ends or {})
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.spent = spent
         self.refusals = dict(refusals or {})
@@ -228,6 +235,9 @@ class LabApi:
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
 
+    def operations_of(self, fight_id: int) -> list[str]:
+        return [name for name, variables in self.calls if variables.get("fightId") == fight_id]
+
     def _renamed(
         self, actors: list[dict[str, Any]], variables: dict[str, Any]
     ) -> list[dict[str, Any]]:
@@ -244,8 +254,14 @@ class LabApi:
         ]
 
     def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
-        if self.private and name == "Fights":
+        if self.private and name in ("Fights", "LiveFights"):
             return {"reportData": {"report": None}}
+        if name == "LiveFights":
+            fights = self._answer("Fights", variables)["reportData"]["report"]["fights"]
+            return {"reportData": {"report": {"fights": [
+                {**{key: fight.get(key) for key in LIVE_KEYS}, "inProgress": False}
+                for fight in fights
+            ]}}}
         if name == "RateLimit":
             return {}
         if name in ("EncounterZone", "KillBoard"):
@@ -256,6 +272,8 @@ class LabApi:
             for fight in report["fights"]:
                 if fight["id"] == 30:
                     fight["difficulty"] = self.ulatek_difficulty
+                if fight["id"] in self.ends:
+                    fight["endTime"] = self.ends[fight["id"]]
             if self.bossless:
                 for fight in report["fights"]:
                     fight["encounterID"] = 0

@@ -2,6 +2,7 @@
 # ABOUTME: A re-run fetches only what is missing, the reserve waits, and a refusal is retried once.
 
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -178,6 +179,139 @@ def test_a_second_run_reads_the_report_afresh_and_fetches_nothing_of_the_pull(
 
     assert api.operations() == ["Fights", "Abilities", "Actors"]
     assert outcome.fetched == 3
+
+
+EARLIER = datetime(2026, 12, 25, 20, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 25, 20, 5, tzinfo=UTC)
+
+
+def files_of(root: Path, fight_id: int = 22) -> dict[str, bytes]:
+    pull = root / "ours" / CODE / str(fight_id)
+    return {path.name: path.read_bytes() for path in pull.iterdir()}
+
+
+def test_a_pull_fetched_before_it_ended_is_fetched_whole_again(tmp_path: Path) -> None:
+    """The aura tables are asked for without the pull's end: kept, they would stay cut short.
+    Each file says when its answers came, so equal bytes mean that none is of the first run."""
+    store = RawStore(tmp_path / "grown")
+    provision_report(
+        LabApi(ends={22: 200_000}).client(), store, CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: EARLIER,
+    )
+    said: list[str] = []
+    api = LabApi()
+
+    outcome = provision_report(
+        api.client(), store, CODE, fight_ids=(22,), sleep=nothing, say=said.append,
+        now=lambda: LATER,
+    )
+
+    whole = LabApi()
+    provision_report(
+        whole.client(), RawStore(tmp_path / "whole"), CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: LATER,
+    )
+    assert api.calls == whole.calls
+    assert files_of(tmp_path / "grown") == files_of(tmp_path / "whole")
+    assert outcome.fetched == len(api.calls)
+    assert said[0] == "Fight 22 was fetched before it ended; fetching it whole again."
+
+
+def test_a_second_fetch_that_stops_partway_leaves_no_answer_of_the_first(tmp_path: Path) -> None:
+    store = RawStore(tmp_path / "grown")
+    provision_report(
+        LabApi(ends={22: 200_000}).client(), store, CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: EARLIER,
+    )
+    with pytest.raises(RateLimitExceeded):
+        provision_report(
+            LabApi(refusals={("AuraTable", 22): 6}).client(), store, CODE, fight_ids=(22,),
+            sleep=nothing, now=lambda: LATER,
+        )
+    assert "AuraTable.json" not in files_of(tmp_path / "grown")
+    api = LabApi()
+
+    provision_report(
+        api.client(), store, CODE, fight_ids=(22,), sleep=nothing, now=lambda: LATER
+    )
+
+    assert api.operations() == ["Fights", "Abilities", "Actors", "AuraTable", "AuraTable"]
+
+
+UNDATED_PULL = (
+    "Fight 22 was left without the stream that says when it ended; fetching it whole again."
+)
+
+
+def assert_fetched_whole_again(tmp_path: Path, store: RawStore) -> None:
+    """The next run over the whole pull asks and keeps what a first fetch of it would."""
+    said: list[str] = []
+    api = LabApi()
+
+    provision_report(
+        api.client(), store, CODE, fight_ids=(22,), sleep=nothing, say=said.append,
+        now=lambda: LATER,
+    )
+
+    whole = LabApi()
+    provision_report(
+        whole.client(), RawStore(tmp_path / "whole"), CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: LATER,
+    )
+    assert said[0] == UNDATED_PULL
+    assert api.calls == whole.calls
+    assert files_of(tmp_path / "grown") == files_of(tmp_path / "whole")
+    assert load(tmp_path, store).loaded == (22,)
+
+
+def test_a_first_fetch_stopped_before_the_window_is_known_is_fetched_whole_again(
+    tmp_path: Path,
+) -> None:
+    """The talents and the report rankings are asked for before any stream that says the
+    window, so what a pull still being fought left of them cannot be dated."""
+    store = RawStore(tmp_path / "grown")
+    with pytest.raises(RateLimitExceeded):
+        provision_report(
+            LabApi(ends={22: 200_000}, refusals={("Casts", 22): 6}).client(), store, CODE,
+            fight_ids=(22,), sleep=nothing, now=lambda: EARLIER,
+        )
+
+    assert_fetched_whole_again(tmp_path, store)
+
+
+def test_a_short_pull_whose_window_stream_was_removed_is_fetched_whole_again(
+    tmp_path: Path,
+) -> None:
+    """A damaged file is removed by hand, as the store's own message asks."""
+    store = RawStore(tmp_path / "grown")
+    provision_report(
+        LabApi(ends={22: 200_000}).client(), store, CODE, fight_ids=(22,), sleep=nothing,
+        now=lambda: EARLIER,
+    )
+    (store.directory("ours", CODE, 22) / "Resurrects.json").unlink()
+
+    assert_fetched_whole_again(tmp_path, store)
+
+
+def test_a_pull_never_fetched_is_not_said_to_be_fetched_again(tmp_path: Path) -> None:
+    said: list[str] = []
+
+    provision_report(
+        LabApi().client(), RawStore(tmp_path), CODE, fight_ids=(22,), sleep=nothing,
+        say=said.append,
+    )
+
+    assert not [line for line in said if "again" in line]
+
+
+def test_a_pull_that_moved_leaves_its_neighbour_s_answers_alone(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    provision_report(LabApi(ends={22: 200_000}).client(), store, CODE, sleep=nothing)
+    api = LabApi()
+
+    provision_report(api.client(), store, CODE, sleep=nothing)
+
+    assert {variables.get("fightId") for _, variables in api.calls} == {None, 22}
 
 
 def test_at_the_reserve_each_pull_waits_for_the_reset_first(tmp_path: Path) -> None:

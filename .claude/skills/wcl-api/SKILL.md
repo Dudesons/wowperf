@@ -66,6 +66,7 @@ covers it otherwise.
 | `lastPhaseIsIntermission` | `ReportFight` | 2026-09-16 | yes |
 | `phaseTransitions` | `ReportFight` | 2026-09-16 | yes |
 | `wipeCalledTime` | `ReportFight` | 2026-09-16 | no |
+| `inProgress` | `ReportFight` | 2026-12-25 | yes |
 | `phases` | `Report` | 2026-09-16 | yes |
 | `separatesWipes` | `EncounterPhases` | 2026-09-16 | yes |
 | `killerID` | `Deaths event` | 2026-09-16 | no |
@@ -2199,6 +2200,20 @@ passed mechanic is known to have occurred, so a candidate can be confirmed rathe
 **The 610 figure above was not reproduced.** No fight in this report produced it: the two large
 fights read 904 and 953, and every other fight reads 10 or fewer. Either that measurement was of a
 different report, or it counted by a different rule. Recorded rather than resolved.
+
+## A report still being logged
+
+`ReportFight.inProgress` is a nullable Boolean. The schema committed in `math280h/go-wcl`
+(`schema/schema.graphql`, read 2026-12-25) describes it: when false, the whole fight has been
+uploaded. Read live on 2026-12-25 on report `cW38jmwdnZfbHVL4`, long over, by a query of its own:
+false on each of its fights, and never null. The end-to-end test asks again
+(`tests/e2e/test_lab_follow_e2e.py`).
+
+Not seen yet, for want of a report read while it was being logged: whether a pull under way is listed
+at all, whether its `endTime` can still move once `inProgress` is false, and how long after the pull
+the list shows it. `wowperf lab follow` relies on none of the three: it leaves alone a pull said to be
+in progress, and reads again one whose end has moved since it was read (`lab/follow.py`,
+`pulls_to_read`). Whoever follows a live night first records here what it showed.
 
 ## The players' debuffs, filtered by ability
 

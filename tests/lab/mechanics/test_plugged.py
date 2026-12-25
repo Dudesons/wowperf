@@ -312,6 +312,24 @@ def test_tables_of_another_shape_are_left_by_the_pages_and_replaced_by_a_load(
     assert "Cette section est incomplète" not in across(tmp_path)
 
 
+def test_a_load_of_one_pull_that_replaces_tables_loads_the_whole_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The replaced tables lost every pull's rows, so naming one pull is not enough."""
+    read_marks(monkeypatch, tmp_path)
+    store = provisioned(tmp_path / "raw", fight_ids=(22, 30), api=api())
+    load(tmp_path, store)
+    plug_marks(monkeypatch, WiderMarks())
+
+    summary = load_into(tmp_path / "lab.duckdb", store, "ours", CODE, fight_ids=(30,))
+
+    assert (summary.loaded, summary.replaced) == ((22, 30), ("marks",))
+    assert rows(
+        tmp_path,
+        "SELECT fight_id, mechanic, version FROM mechanic_pulls ORDER BY fight_id, mechanic",
+    ) == [(22, "marks", 2), (30, "eggs", 1), (30, "marks", 2)]
+
+
 def test_a_load_that_fails_keeps_the_tables_it_was_replacing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
