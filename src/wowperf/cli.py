@@ -113,7 +113,7 @@ from wowperf.domain.comparison.service import ComparisonSubject, compare, find_p
 from wowperf.domain.comparison.spells import boss_seconds
 from wowperf.domain.comparison.tables import comparison_measures
 from wowperf.domain.comparison.targets import TargetRow
-from wowperf.domain.comparison.tempo import tempo_measures
+from wowperf.domain.comparison.tempo import TempoMeasures, tempo_measures
 from wowperf.domain.data_audit import AuditEntry, audit_lines, never_cast
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.encounter import Encounter, LoadedEncounter
@@ -121,6 +121,7 @@ from wowperf.domain.findings import Finding, rank_findings
 from wowperf.domain.model import LoadedRun, Player, Run
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.character_build import build_character_report, run_file
+from wowperf.domain.report.figures import Figure, run_figures
 from wowperf.domain.report.model import ReferenceRecord
 from wowperf.domain.report.narrative import lines_with_digits
 from wowperf.domain.report.night_build import build_night_report
@@ -1756,6 +1757,27 @@ def analyse_run(
     )
 
 
+def _subject_slug(analysis: RunAnalysis) -> str:
+    """The subject's fragment id, or nothing where nobody was compared."""
+    return analysis.subjects[0].slug if analysis.subjects else ""
+
+
+def _tempo(analysis: RunAnalysis) -> TempoMeasures | None:
+    """The run's group figures beside the fast runs', or None where the run was not
+    compared or its sample is below the floor."""
+    if analysis.speed_sample is None:
+        return None
+    return tempo_measures(analysis.loaded, analysis.speed_sample)
+
+
+def analysis_figures(analysis: RunAnalysis) -> tuple[Figure, ...]:
+    """Every figure of one analysed run: what a note about it may name."""
+    slug = _subject_slug(analysis)
+    return run_figures(
+        analysis.loaded, _tempo(analysis), analysis.findings, analysis.tables.get(slug), slug
+    )
+
+
 def run_payload(analysis: RunAnalysis) -> dict[str, Any]:
     """The findings file's contents for one analysed run."""
     run = analysis.loaded.run
@@ -1803,6 +1825,9 @@ def run_payload(analysis: RunAnalysis) -> dict[str, Any]:
         },
         "findings_are_ranked_not_additive": FINDINGS_ARE_RANKED_NOT_ADDITIVE,
         "findings": [finding.model_dump(mode="json") for finding in analysis.findings],
+        # What a note about this run may name in braces, each value written out
+        # as the page writes it. A session drafting a note reads its keys here.
+        "figures": [figure.model_dump(mode="json") for figure in analysis_figures(analysis)],
         "comparison_tables": {
             slug: measured.model_dump(mode="json") for slug, measured in analysis.tables.items()
         },
@@ -1963,7 +1988,7 @@ def _character_run(analysis: RunAnalysis, chosen: ChosenRun) -> CharacterRun:
     """What one analysed run hands to the cross-run reading."""
     loaded = analysis.loaded
     run = loaded.run
-    slug = analysis.subjects[0].slug if analysis.subjects else ""
+    slug = _subject_slug(analysis)
     return CharacterRun(
         report_code=run.report_code,
         fight_id=run.fight_id,
@@ -1977,11 +2002,7 @@ def _character_run(analysis: RunAnalysis, chosen: ChosenRun) -> CharacterRun:
         ),
         findings=tuple(analysis.findings),
         measures=analysis.tables.get(slug),
-        tempo=(
-            tempo_measures(loaded, analysis.speed_sample)
-            if analysis.speed_sample is not None
-            else None
-        ),
+        tempo=_tempo(analysis),
     )
 
 

@@ -2584,8 +2584,14 @@ def test_analyze_writes_the_full_findings_shape(tmp_path: Path) -> None:
         "comparison": payload["comparison"],
         "findings_are_ranked_not_additive": payload["findings_are_ranked_not_additive"],
         "findings": payload["findings"],
+        "figures": payload["figures"],
         "comparison_tables": payload["comparison_tables"],
     }
+    for figure in payload["figures"]:
+        assert set(figure.keys()) == {
+            "key", "label", "ours", "median", "low", "high", "sample", "confidence",
+            "verdict", "finding_id",
+        }
     sentence = payload["findings_are_ranked_not_additive"]
     assert "not additive" in sentence
     assert "compare.duration" in sentence
@@ -2658,6 +2664,36 @@ def test_the_findings_file_carries_the_tables_outside_the_ranked_list(
             "id", "title", "detail", "confidence", "seconds_lost", "evidence", "facts",
             "pull_index", "ability_id", "ability_name", "quantifier", "player_slug",
         }
+
+
+def test_the_findings_file_names_the_subject_s_figures_and_no_teammate_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a note may quote is the subject's: the tables of anyone else compared are in
+    the file, and none of their rows is a figure. `comparison_measures` is patched for the
+    reason the test above gives."""
+
+    def a_rate(ability_id: int, name: str) -> AbilityRate:
+        return AbilityRate(ability_id=ability_id, name=name, ours=2.0, their_median=9.0,
+                           their_rates=(9.0, 8.0, 7.0), stretch=Stretch.BOSS,
+                           verdict=Verdict.BELOW)
+
+    measured = {
+        "emberkin-0": PlayerMeasures(boss=(a_rate(1, "Meteor"),)),
+        "stonewake-1": PlayerMeasures(boss=(a_rate(2, "Shield Slam"),)),
+    }
+    monkeypatch.setattr("wowperf.cli.comparison_measures", lambda **kwargs: measured)
+
+    result = invoke_analyze(tmp_path)
+    assert result.exit_code == 0, result.output
+    figures = {figure["key"]: figure for figure in written_findings(tmp_path)["figures"]}
+
+    assert figures["cast.boss.1"] == {
+        "key": "cast.boss.1", "label": "Meteor, casts a minute on bosses", "ours": "2.0",
+        "median": "9.0", "low": "7.0", "high": "9.0", "sample": 3, "confidence": "derived",
+        "verdict": "below", "finding_id": None,
+    }
+    assert "cast.boss.2" not in figures
 
 
 def test_the_subjects_carry_the_curated_consumable_data_cli_loads(

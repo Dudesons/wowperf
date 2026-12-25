@@ -5,6 +5,7 @@ import re
 
 import pytest
 
+from tests.contrast import READS_AT, contrast, drawn
 from wowperf.adapters.render.html import _environment
 
 
@@ -56,6 +57,11 @@ ROLES = {
     "--badge-measured": "var(--good)",
     "--badge-derived": "var(--k1)",
     "--badge-inferred": "var(--k4)",
+    "--ours-text": "var(--n1-text)",
+    "--theirs-text": "var(--kr-text)",
+    "--extra-text": "var(--k4-text)",
+    "--hit-text": "var(--bad-text)",
+    "--measured-text": "var(--good-text)",
 }
 
 
@@ -66,6 +72,55 @@ def test_a_role_is_a_colour_of_the_palette(role: str) -> None:
     declared = dict(re.findall(r"(--[a-z0-9-]+):\s*([^;]+);", own_rules()[":root"]))
 
     assert declared[role] == ROLES[role]
+
+
+TINTED_WORDS = {
+    ".timeline tr.hit td:nth-child(2)": "--bg",
+    ".timeline tr.absorb td:nth-child(2)": "--bg",
+    ".timeline tr.heal td:nth-child(2)": "--bg",
+    ".avail li.pressed .avail-detail": "--bg",
+    ".avail li.held .avail-detail": "--bg",
+    ".avail li.faded .avail-detail": "--bg",
+    ".avail li.cooldown .avail-detail": "--bg",
+    ".compared-rows tr.v-below td:nth-child(2)": "--zebra",
+    ".compared-rows tr.v-above td:nth-child(2)": "--zebra",
+    ".damage-grid .cell.tinted": "--zebra",
+}
+"""Each rule that writes in a hue, and the ground it reads worst on: a shaded row where its table
+has some, the page elsewhere."""
+
+
+def test_every_rule_that_writes_in_a_hue_is_held_to_the_contrast() -> None:
+    inks = {"--ink", "--ink-dim", "--ink-faint"}
+    in_a_hue = {
+        selector
+        for selector, body in own_rules().items()
+        if (written := re.search(r"(?<![-\w])color: var\((--[\w-]+)\)", body))
+        and written.group(1) not in inks
+    }
+
+    assert in_a_hue == set(TINTED_WORDS)
+
+
+@pytest.mark.parametrize("theme_index", [0, 1])
+@pytest.mark.parametrize("selector", sorted(TINTED_WORDS))
+def test_a_word_written_in_a_hue_reads_on_its_ground(selector: str, theme_index: int) -> None:
+    """A bar may be as pale as the palette draws it; a word of 13 pixels may not."""
+    written = re.search(r"(?<![-\w])color: ([^;]+);", own_rules()[selector])
+    assert written is not None
+    ink = drawn(written.group(1), the_sheet(), theme_index)
+    ground = drawn(f"var({TINTED_WORDS[selector]})", the_sheet(), theme_index)
+
+    assert contrast(ink, ground) >= READS_AT
+
+
+def test_a_tinted_cell_s_multiple_is_not_faded() -> None:
+    """Fading a hue that just reads makes it one that does not: there the multiple is told from
+    its figure by its weight."""
+    rules = own_rules()
+
+    assert "opacity: 0.7;" in rules[".damage-grid .multiple"]
+    assert rules[".damage-grid .tinted .multiple"] == "opacity: 1; font-weight: 400;"
 
 
 def test_a_colour_typed_in_is_a_class_s_or_the_cooldown_s_grey() -> None:

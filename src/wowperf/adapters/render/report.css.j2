@@ -4,12 +4,15 @@
 /* A role says what a colour is for, where the base's palette names a hue: a
    drawing asks for `--ours` and need not know which hue that is. Ours is the
    hue the lab gives our latest night, theirs the one it gives the kills of
-   other guilds, so a colour means one thing on every page. */
+   other guilds, so a colour means one thing on every page. A role in `-text`
+   is the same hue for a word: what fills a bar is too pale to read at 13px. */
 :root {
   --page: var(--bg); --card: var(--bg); --ink-dim: var(--ink2); --ink-faint: var(--ink2);
   --ours: var(--n1); --theirs: var(--kr); --extra: var(--k4); --hit: var(--bad);
   --cooldown: light-dark(#9aa1ac, #5b6370); --done: var(--k7);
   --badge-measured: var(--good); --badge-derived: var(--k1); --badge-inferred: var(--k4);
+  --ours-text: var(--n1-text); --theirs-text: var(--kr-text); --extra-text: var(--k4-text);
+  --hit-text: var(--bad-text); --measured-text: var(--good-text);
   --class-deathknight: #c41f3b; --class-demonhunter: #a330c9; --class-druid: #ff7d0a;
   --class-evoker: #33937f; --class-hunter: #abd473; --class-mage: #69ccf0;
   --class-monk: #00ff96; --class-paladin: #f58cba; --class-priest: #ffffff;
@@ -103,9 +106,9 @@ h2 { margin-top: 48px; }
 .timeline { font-size: 13px; }
 .timeline td { padding: 4px 8px; color: var(--ink-dim); vertical-align: top; }
 .timeline tbody tr:nth-child(even) { background: none; }
-.timeline tr.hit td:nth-child(2) { color: var(--hit); }
-.timeline tr.absorb td:nth-child(2) { color: var(--ours); }
-.timeline tr.heal td:nth-child(2) { color: var(--badge-measured); }
+.timeline tr.hit td:nth-child(2) { color: var(--hit-text); }
+.timeline tr.absorb td:nth-child(2) { color: var(--ours-text); }
+.timeline tr.heal td:nth-child(2) { color: var(--measured-text); }
 .timeline tr.cast td { color: var(--ink-faint); }
 .hp { position: relative; width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .hp-bar { position: absolute; left: 0; bottom: 4px; height: 3px; background: var(--badge-measured); }
@@ -158,10 +161,10 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 /* The base lets an element shrink past what it holds, and a name would then run
    under a state long enough to wrap. */
 .avail li > * { min-width: auto; }
-.avail li.pressed .avail-detail { color: var(--badge-measured); }
-.avail li.held .avail-detail { color: var(--badge-measured); }
-.avail li.faded .avail-detail { color: var(--extra); }
-.avail li.cooldown .avail-detail { color: var(--extra); }
+.avail li.pressed .avail-detail { color: var(--measured-text); }
+.avail li.held .avail-detail { color: var(--measured-text); }
+.avail li.faded .avail-detail { color: var(--extra-text); }
+.avail li.cooldown .avail-detail { color: var(--extra-text); }
 .avail li.unseen { color: var(--ink-faint); }
 .owner { color: var(--ink-faint); font-size: 12px; }
 {% if icons_by_id %}
@@ -257,23 +260,23 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
    uptime tables, which draw no figure columns and state Overall in a cell after
    the verdict, it is the Verdict word itself, which says the same branch. Either
    way they say two different things. Hue says
-   which side our figure landed on: --theirs, the references' own hue, where we
-   sit under the sample's median, --ours where we sit over it, --ink-dim where
+   which side our figure landed on: --theirs-text, the references' own hue, where
+   we sit under the sample's median, --ours-text where we sit over it, --ink-dim where
    the two are level. Weight says whether the comparison found a
    difference at all, so below and above carry it and level does not. Without
    both readings the row a reader can act on is the quietest in the table, and
    a level row left to inherit would keep the body's ink, the brightest on the
    page. An unjudged row is greyed whole, because none of its figures was read
    as a shortfall, and so is a row kept only for its boss figure. */
-.compared-rows tr.v-below td:nth-child(2) { color: var(--theirs); font-weight: 500; }
-.compared-rows tr.v-above td:nth-child(2) { color: var(--ours); font-weight: 500; }
+.compared-rows tr.v-below td:nth-child(2) { color: var(--theirs-text); font-weight: 500; }
+.compared-rows tr.v-above td:nth-child(2) { color: var(--ours-text); font-weight: 500; }
 .compared-rows tr.v-level td:nth-child(2) { color: var(--ink-dim); }
 .compared-rows tr.v-unjudged td, .compared-rows tr.v-bosses_only td {
   color: var(--ink-faint); }
 .damage-grid { font-variant-numeric: tabular-nums; }
 .damage-grid th, .damage-grid td { text-align: center; }
 .damage-grid th[scope="row"] { text-align: left; }
-/* The tint reuses `--hit`, the colour this report already gives damage a
+/* The tint reuses `--hit-text`, the colour this report already gives damage a
    player took (`.damage-bar`, and `.timeline tr.hit` for the hit that mattered
    toward a death), because a tint here states that same fact and not a new one.
    It marks the figure rather than filling the cell, matching how the timeline
@@ -281,8 +284,11 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
    alert, and design 7.3 is explicit that a tint is not a mistake -- taking a
    tankbuster is correct, and soaking is doing the job. One signal is enough to
    tie the cell to the card that explains it. */
-.damage-grid .cell.tinted { color: var(--hit); font-weight: 600; }
+.damage-grid .cell.tinted { color: var(--hit-text); font-weight: 600; }
 .damage-grid .multiple { opacity: 0.7; margin-left: 6px; }
+/* The tint just reads, and faded it would not: there the weight alone tells the
+   multiple from its figure. */
+.damage-grid .tinted .multiple { opacity: 1; font-weight: 400; }
 .alive-chart .alive-line { stroke: var(--ours); stroke-width: 2; }
 .pace-chart .pace-band { fill: var(--theirs); fill-opacity: 0.2; stroke: none; }
 .pace-chart .pace-median { stroke: var(--theirs); stroke-width: 1; }
