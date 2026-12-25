@@ -166,7 +166,8 @@ On 2026-12-25 the owner asked whether a death should be one card on a run page a
 page, each stack taking what the other does better. Two throwaway pages drew it on real deaths: the
 two of a run page, and the hundred counted deaths of one of our Mythic nights. He took that card as
 the target and asked for two changes, both below: the curve as a solid line on both pages, and a
-hit's own figures inside the lab's spell tooltip. What he has not settled is in §12, 9 to 12.
+hit's own figures inside the lab's spell tooltip. The same day he took « What hit » for the run
+pages too. What he has not settled is in §12, 10 to 12.
 
 The two cards already share their judgement. The lab reads the state of a defensive from the
 core's `availability_at` and the kind of a death from the core's `death_kinds` (`lab/judge.py`),
@@ -180,7 +181,7 @@ and splits a burst by its speed on the core's own thresholds (`lab/death_classes
 | Header: when, the death's class in its colour, « N hits in X s », the player, the killing ability | the lab | gains the class and the speed | as it is |
 | One sentence: the first life the log states and when, what the killing blow took, the life taken in the run-up with shields, the healing and the shields received | the lab | new | as it is |
 | The life curve, pinned while the events scroll | the core, with the lab's marks | gains the marks, the hover and the click | rebuilt between the readings; gains the pin, the hover and the click |
-| What hit, one row per ability: hits, the largest, life taken in the run-up, of which at the end | the lab | open: §12, 9 | as it is |
+| What hit, one row per ability: hits, the largest, life taken in the run-up, of which at the end | the lab | new | as it is |
 | Event by event: hits, heals, shields and presses, each with the life after it | the core | gains a hit's share of a life | gains heals, shields, presses and the life after each |
 | Their defensives, and what the others could give | one judgement already; the lab's drawing | chips grouped by state, the detail kept (« at most N s left ») | as it is |
 | The other healers at this death | the core | as it is | not checked: §14 |
@@ -464,10 +465,11 @@ that writes a template waits on slice 5, and slice 5 on question 4.
 The common death card (§4.4) was taken as a whole on 2026-12-25, on two previews. Each preview had
 a switch for the questions below, and taking the card did not answer them:
 
-9. **« What hit » on a run page.** The owner first said it could stay the raid's. The preview shows
-   it on the key with a switch to hide it, and he has not said since. This design recommends it
-   where at least two abilities hit: it is what told, on the first real card, that the blow the
-   card is titled by took almost nothing.
+9. **« What hit » on a run page**: answered on 2026-12-25, shown there too. He had first said it
+   could stay the raid's, then saw it on the key with a switch to hide it. It is what told, on the
+   first real card, that the blow the card is titled by took almost nothing. His answer was to
+   whether it appears, not to when: this design recommends leaving it off a card where one ability
+   alone hit, since the table would then repeat the title, and that is for slice 4's own design.
 10. **Heals in the list.** On a raid night one row per heal is not read (§4.4), and the lab preview
     opens on one row per run of heals between two hits or presses, naming its three largest, with a
     switch to one row per heal. A heal of nothing is listed on neither page. This design recommends
