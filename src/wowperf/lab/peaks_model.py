@@ -92,7 +92,6 @@ class PeakCell(Frozen):
 class LeftTool(Frozen):
     """A defensive that was left, and at how many of the player's peaks."""
 
-    ability_id: int | None
     name: str
     tip_id: str
     peaks: int
@@ -178,7 +177,7 @@ def _named(found: Sequence[AtPeak]) -> tuple[LeftTool, ...]:
     """The defensives left, the one left most often first."""
     counts: Counter[ToolKey] = Counter(tool for each in found for tool in each.left)
     return tuple(
-        LeftTool(ability_id=ability_id, name=name, tip_id=_tip_id(ability_id), peaks=peaks)
+        LeftTool(name=name, tip_id=_tip_id(ability_id), peaks=peaks)
         for (ability_id, name), peaks in sorted(
             counts.items(), key=lambda pair: (-pair[1], pair[0][1], pair[0][0] or 0)
         )

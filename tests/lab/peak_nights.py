@@ -1,5 +1,5 @@
 # ABOUTME: Hits, raids and peaks built by hand, for the tests of the rule, the view and the page.
-# ABOUTME: `rich_peaks` reaches every branch the section words, beside kills or with none.
+# ABOUTME: `rich_peaks` has a card beside kills, and `lone_peaks` the same card with none.
 
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any

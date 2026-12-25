@@ -11,7 +11,7 @@ from tests.lab.openings import FIRST, night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.peak_nights import (
     LISTED,
-    OWN,
+    VEIN,
     lone_peaks,
     night_of,
     peaks_of_vein,
@@ -115,7 +115,7 @@ def test_the_table_sets_the_night_beside_the_one_before_and_the_kills() -> None:
         ["Part des coups prise par des boucliers", "5,9 %", "5,9 %", "19,1 %"],
         ["Morts au pic, avec un défensif actif", "0 sur 1", "0 sur 1", "0 sur 763"],
         # No kill's player was without one: none of none is no figure.
-        ["Morts au pic, sans", "2 sur 4", "2 sur 4", "—"],
+        ["Morts au pic, sans défensif actif", "2 sur 4", "2 sur 4", "—"],
     ]
     heads = re.findall(r'<th class="num">(.*?)</th>', section(html).split("</thead>")[0], re.S)
     assert [said(head) for head in heads] == [
@@ -133,9 +133,22 @@ def test_each_player_has_one_row_with_a_word_for_each_peak() -> None:
     ]
     heads = section(html).split("Qui, pull par pull")[1].split("</thead>")[0]
     assert [said(head) for head in re.findall(r"<th[^>]*>(.*?)</th>", heads, re.S)] == [
-        "Joueur", "Il lui en restait un", "Pull 1 3:37 2 morts", "Pull 2 3:39 0 mort", "Lesquels"
+        "Joueur", "Défensif restant", "Pull 1 3:37 2 morts", "Pull 2 3:39 0 mort", "Lesquels"
     ]
     assert '<span class="badge badge-inferred">déduit</span>' in heads
+    assert section(html).count('data-l="Défensif restant"') == 3
+
+
+def test_the_players_note_names_the_red_ground_and_whose_deaths_are_said() -> None:
+    text = said(section(page(rich_peaks())))
+
+    assert (
+        "Sur fond rouge, il lui restait un défensif : prêt, ou pas touché de tout le pull. Déjà "
+        "utilisé : tous avaient servi. Un point d'interrogation : le journal ne permet pas de le "
+        "dire. Un tiret : le premier coup du pic ne l'a pas frappé, ou il était déjà mort. Les "
+        "morts sont celles des joueurs que ce coup a frappés, sans les tanks."
+    ) in text
+    assert "En rouge" not in text
 
 
 def test_a_death_leads_to_its_card_where_it_has_one() -> None:
@@ -182,7 +195,9 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         f"à {APART_MS // 1000} s au plus font le même pic",
         f"au moins {LEAST_PULLS} pulls de la soirée",
         f"{COMMON_PERCENT} % au moins des kills proches",
-        f"{AFTER_MS // 1000} s après le dernier",
+        "ou de nos pulls quand aucun kill proche n'y est encore",
+        "Une mort au pic est celle d'un joueur que le premier coup a frappé, sans les tanks, "
+        f"entre ce coup et {AFTER_MS // 1000} s après le dernier, quel que soit le coup fatal ;",
         "Ces seuils ont été choisis sur un seul boss",
         "un seul pull ne dit pas si un défensif jamais pressé était un talent pas pris",
     ):
@@ -204,12 +219,32 @@ def test_a_night_with_no_peak_has_no_section_and_the_method_says_why() -> None:
     assert_self_contained(html)
 
 
-def test_the_page_never_says_a_defensive_would_have_saved_someone() -> None:
-    text = said(page(rich_peaks()))
+def all_the_peaks_say(html: str) -> str:
+    """The section, its lines of the method and its tooltips, as a reader gets them."""
+    lines = re.findall(r"<li><b>Prêts au pic.*?</li>", html, re.S)
+    tips = re.findall(r'<div class="tipc" id="(tip-(?:h-peak|left)-[^"]+)"', html)
+    assert lines and tips
+    return said(" ".join([section(html), *lines, *(tip_text(html, each) for each in tips)]))
 
-    assert "Prêt ne veut pas dire qu'il aurait sauvé." in text
-    assert "un défensif actif ne garantit rien" in text
-    assert OWN.dead_ready.out_of == 1
+
+def test_the_page_never_says_a_defensive_would_have_saved_someone() -> None:
+    for night in (rich_peaks(), lone_peaks()):
+        html = page(night)
+        text = all_the_peaks_say(html)
+
+        assert "Prêt ne veut pas dire qu'il aurait sauvé." in text
+        assert "un défensif actif ne garantit rien" in text
+        # The one word of a rescue is the disclaimer's.
+        assert re.findall(r"sauv\w+|aurait suffi|éviter", text, re.I) == ["sauvé"]
+
+
+def test_an_ability_with_no_name_on_a_boss_with_no_phase_still_has_its_title() -> None:
+    nameless = VEIN.model_copy(update={"name": None, "phase_id": None, "phase": None})
+    html = page(night_of(peaks_of_vein(ability=nameless)))
+
+    [title] = re.findall(r"<h3>(.*?)</h3>", section(html), re.S)[:1]
+    assert said(title).replace(" ,", ",") == "Capacité non nommée, vers 3:38"
+    assert_self_contained(html)
 
 
 @pytest.mark.parametrize("ground", ["--bg", "--panel", "--zebra"])
