@@ -70,7 +70,7 @@ def _silent(_: str) -> None:
     return None
 
 
-def _fetching(client: WclClient) -> Execute:
+def fetching(client: WclClient) -> Execute:
     """The network as a payload source, refusing a null report or a malformed answer before it
     is stored: every later run reads the raw store first, so one kept would be read for ever."""
 
@@ -197,7 +197,7 @@ def fetch_pull(
     return PullStreams(loaded, events, auras, actors, profile, answers, unanswered)
 
 
-def _seconds_to_reset(reading: RateLimit | None) -> float:
+def seconds_to_reset(reading: RateLimit | None) -> float:
     """How long to wait for the reset a reading names, past it by the client's margin.
 
     With no reading to count from, a whole cycle: the one wait sure to cross a
@@ -220,7 +220,7 @@ def wait_for_reserve(
         return
     if reading.points_spent_this_hour < reading.limit_per_hour * (1 - reserve):
         return
-    seconds = _seconds_to_reset(reading)
+    seconds = seconds_to_reset(reading)
     say(
         f"{reading.points_spent_this_hour:.0f} of {reading.limit_per_hour} points spent this "
         f"hour, the {reserve:.0%} reserve reached; waiting {seconds:.0f} s for the reset."
@@ -239,7 +239,7 @@ def refresh_report(
     """Read the report's fight list, ability names and actors into the raw store, and say how
     many answers that fetched: every one of ours, and of another guild's only what the store
     lacks."""
-    fetch = _fetching(client)
+    fetch = fetching(client)
     fetched = 0
     for query in (FIGHTS_QUERY, ABILITIES_QUERY, ACTORS_QUERY):
         variables = {"code": report_code}
@@ -299,13 +299,13 @@ def provision_pull(
     # the refusal is served from what it holds, so a retry that follows an
     # hour's wait pays only for what is still missing.
     source = RecordingSource(
-        store, side, _fetching(client), now, afresh=(report_code, fight_id) if moved else None
+        store, side, fetching(client), now, afresh=(report_code, fight_id) if moved else None
     )
     try:
         try:
             fetch_pull(source, report_code, fight_id, profile, rules=rules)
         except RateLimitExceeded:
-            seconds = _seconds_to_reset(client.last_quota)
+            seconds = seconds_to_reset(client.last_quota)
             say(
                 f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
                 "reset, then fetching what is still missing."

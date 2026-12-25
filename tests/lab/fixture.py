@@ -164,6 +164,10 @@ def _fights(variables: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+LIVE_KEYS = ("id", "encounterID", "keystoneLevel", "startTime", "endTime")
+"""What the live fight list says of a fight, beside whether it is still being uploaded."""
+
+
 def _aura_table(actor_id: int) -> dict[str, Any]:
     aura = {
         "guid": 2825, "name": "Bloodlust", "totalUptime": 40_000, "totalUses": 1,
@@ -231,6 +235,9 @@ class LabApi:
     def operations(self) -> list[str]:
         return [name for name, _ in self.calls]
 
+    def operations_of(self, fight_id: int) -> list[str]:
+        return [name for name, variables in self.calls if variables.get("fightId") == fight_id]
+
     def _renamed(
         self, actors: list[dict[str, Any]], variables: dict[str, Any]
     ) -> list[dict[str, Any]]:
@@ -247,8 +254,14 @@ class LabApi:
         ]
 
     def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
-        if self.private and name == "Fights":
+        if self.private and name in ("Fights", "LiveFights"):
             return {"reportData": {"report": None}}
+        if name == "LiveFights":
+            fights = self._answer("Fights", variables)["reportData"]["report"]["fights"]
+            return {"reportData": {"report": {"fights": [
+                {**{key: fight.get(key) for key in LIVE_KEYS}, "inProgress": False}
+                for fight in fights
+            ]}}}
         if name == "RateLimit":
             return {}
         if name in ("EncounterZone", "KillBoard"):
