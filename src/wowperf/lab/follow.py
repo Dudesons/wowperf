@@ -27,6 +27,7 @@ from wowperf.lab.provision import (
 )
 from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource
 from wowperf.lab.store import (
+    DatabaseUnavailable,
     LoadSummary,
     SchemaOutdated,
     StoreError,
@@ -156,6 +157,7 @@ class _Follower:
         self.rules = load_catalogue().bosses
         self.held: Mapping[int, Window] | None = None
         self.fights: list[dict[str, Any]] | None = None
+        self.pulls: tuple[LivePull, ...] = ()
         self.before: dict[int, Window] = {}
         self.looked_at = clock()
         self.still = 0.0
@@ -244,6 +246,7 @@ class _Follower:
         if self.fights is None and not pulls:
             self.say(f"No boss pull in the report yet; looking every {LOOK:.0f} s.")
         self.fights = fights
+        self.pulls = pulls
         return pulls
 
     def due(self, pulls: Sequence[LivePull]) -> list[LivePull]:
@@ -258,8 +261,9 @@ class _Follower:
         return sorted(due, key=lambda pull: self.tries[pull.fight_id, pull.window])
 
     def read(self, due: Sequence[LivePull]) -> bool:
-        """Fetch and load each pull of `due`. False where one could not be read: the round ends
-        there, since what stopped it may well stop the next."""
+        """Fetch and load each pull of `due`. False where one could not be read, which ends the
+        round, since what stopped it may well stop the next; False too where one was left
+        short, which does not."""
         if not due:
             return True
         try:
@@ -270,6 +274,7 @@ class _Follower:
             self.say(f"{_said(error)}; looking again in {PAUSE:.0f} s.")
             return False
         fights = read_report(ReplaySource(self.store, "ours"), self.report_code)["fights"]
+        whole = True
         for number, pull in enumerate(due, start=1):
             self.say(f"Reading fight {pull.fight_id}, {number} of {len(due)}.")
             failure = self.read_one(pull, fights)
@@ -277,7 +282,10 @@ class _Follower:
             if failure is not None:
                 self.say_failure(pull, failure)
                 return False
-        return True
+            if self.windows().get(pull.fight_id) != pull.window:
+                self.say_short(pull)
+                whole = False
+        return whole
 
     def read_one(self, pull: LivePull, fights: list[dict[str, Any]]) -> str | None:
         """Fetch one pull and load it alone. Returns why it could not be, None where it was."""
@@ -290,9 +298,12 @@ class _Follower:
             summary = load_into(
                 self.database, self.store, "ours", self.report_code, fight_ids=(fight_id,)
             )
-        except RateLimitExceeded:
+        except (RateLimitExceeded, SchemaOutdated, DatabaseUnavailable):
+            # None of these is the pull's doing, so none counts against it.
             raise
-        except (WclError, httpx.HTTPError, ValueError, NotInRawStore) as error:
+        except (
+            WclError, httpx.HTTPError, ValueError, NotInRawStore, StoreError, OSError
+        ) as error:
             return _said(error)
         # Forgotten after a refused load too: it has already deleted the pull's earlier rows.
         self.held = None
@@ -309,6 +320,20 @@ class _Follower:
             self.say(
                 f"Fight {pull.fight_id} could not be read {TRIES} times: left out. `wowperf lab "
                 f"provision {self.report_code} --fight {pull.fight_id}` tries it again."
+            )
+
+    def say_short(self, pull: LivePull) -> None:
+        """A pull is fetched over the window the whole fight list gives, which may lag behind
+        the live one. It stays due until its tries are spent."""
+        if self.tries[pull.fight_id, pull.window] < TRIES:
+            self.say(
+                f"Fight {pull.fight_id} was read over another window than the live list gives, "
+                "so it may be short; reading it again."
+            )
+        else:
+            self.say(
+                f"Fight {pull.fight_id} is still short after {TRIES} readings: `wowperf lab "
+                f"provision {self.report_code} --fight {pull.fight_id}` reads it again."
             )
 
     def draw(self, pulls: Sequence[LivePull]) -> None:
@@ -331,18 +356,35 @@ class _Follower:
         self.refusal = None
         self.say(f"Page written to {written.path}")
 
-    def close(self) -> None:
-        """Write each boss's page as `lab night` writes it, now that the night is over."""
+    def close(self) -> Exception | None:
+        """Write each boss's page as `lab night` writes it, now that the night is over, and name
+        each pull the last look showed in progress.
+
+        No boss's page holds up another's. Returns the first error nothing foresaw, for the
+        caller to raise.
+        """
+        unforeseen: Exception | None = None
         for boss in self.bosses:
             try:
-                written = write_night_page(self.database, self.report_code, boss, self.out)
-            except (StoreError, ValueError, OSError) as error:
+                with ctrl_c():
+                    written = write_night_page(self.database, self.report_code, boss, self.out)
+            except Exception as error:
                 self.say(
                     f"{_said(error)}; `wowperf lab night {self.report_code} --boss {boss}` "
                     "writes it."
                 )
+                if not isinstance(error, (StoreError, ValueError, OSError)):
+                    unforeseen = unforeseen or error
             else:
                 self.say(f"Page of the night written to {written.path}")
+        for pull in self.pulls:
+            if pull.in_progress:
+                self.say(
+                    f"Fight {pull.fight_id} was still in progress at the last look: `wowperf lab "
+                    f"provision {self.report_code} --fight {pull.fight_id}` reads it once it is "
+                    "over."
+                )
+        return unforeseen
 
 
 def _silent(_: object) -> None:
@@ -379,13 +421,17 @@ def follow_report(
         client, store, database, report_code, out, boss=boss, reserve=reserve, quiet=quiet,
         sleep=sleep, clock=clock, say=say, on_load=on_load,
     )
-    with ctrl_c():
+    ending: Exception | None = None
+    try:
         try:
             with ctrl_c():
                 follower.run()
-        except KeyboardInterrupt:
-            say("Stopping, once the page of the night is written; Ctrl+C again leaves it.")
-        except Exception:
-            follower.close()
-            raise
-        follower.close()
+        except Exception as error:
+            ending = error
+        unforeseen = follower.close()
+    except KeyboardInterrupt:
+        say("Stopping, once the page of the night is written; Ctrl+C again leaves it.")
+        unforeseen = follower.close()
+    error_to_raise = ending or unforeseen
+    if error_to_raise is not None:
+        raise error_to_raise

@@ -105,6 +105,16 @@ def test_a_200_response_that_is_not_json_raises_a_named_wcl_error() -> None:
     assert isinstance(exc_info.value.__cause__, ValueError)
 
 
+@pytest.mark.parametrize(
+    "body",
+    ["null", "[]", "3", '{"errors": null, "data": null}', '{"errors": ["no"]}', '{"data": []}'],
+)
+def test_an_answer_of_another_shape_raises_a_wcl_error(body: str) -> None:
+    client = build_client(httpx.Response(200, text=body))
+    with pytest.raises(WclError, match="AuraTable"):
+        client.execute("query AuraTable($code: String!) { hello }", {"code": "abc123"})
+
+
 def test_an_exhausted_point_budget_raises_a_named_error_once_the_waits_are_spent() -> None:
     slept: list[float] = []
     client, _ = scripted_client([httpx.Response(429, text="Too Many Requests")] * 3, slept)

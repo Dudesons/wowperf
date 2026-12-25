@@ -260,17 +260,21 @@ class WclClient:
         response.raise_for_status()
 
         on_report = f" on report {variables['code']}" if variables and "code" in variables else ""
+        unusable = (
+            f"Warcraft Logs returned a 200 response that is {{}} "
+            f"for {_operation_name(query)}{on_report}"
+        )
         try:
             payload = response.json()
         except ValueError as error:
-            raise WclError(
-                f"Warcraft Logs returned a 200 response that is not JSON "
-                f"for {_operation_name(query)}{on_report}"
-            ) from error
+            raise WclError(unusable.format("not JSON")) from error
+        if not isinstance(payload, dict):
+            raise WclError(unusable.format("not a JSON object"))
         if "errors" in payload:
-            messages = "; ".join(
-                str(error.get("message", "unknown error")) for error in payload["errors"]
-            )
+            errors = payload["errors"]
+            if not isinstance(errors, list) or not all(isinstance(e, dict) for e in errors):
+                raise WclError(unusable.format("carrying 'errors' of another shape"))
+            messages = "; ".join(str(e.get("message", "unknown error")) for e in errors)
             raise WclError(messages)
         if "data" not in payload:
             raise WclError(
@@ -286,6 +290,9 @@ class WclClient:
                 f"Warcraft Logs returned a 200 response with a null 'data' block "
                 f"for {_operation_name(query)}{on_report}"
             )
+
+        if not isinstance(data, dict):
+            raise WclError(unusable.format("carrying 'data' that is not an object"))
 
         payload_data = cast(dict[str, Any], data)
         # Always taken out, whoever asked for it. `_fetch` hands this payload

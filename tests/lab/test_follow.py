@@ -219,7 +219,11 @@ def test_an_hour_without_change_ends_it(lab: Lab, looks: int) -> None:
     clock = lab.follow(api, quiet=QUIET)
 
     assert clock.read() == LOOK * (looks - 1) + QUIET
-    assert lab.said[-1] == "The report has not changed for 60 min: the night is over."
+    assert lab.said[-2:] == [
+        "The report has not changed for 60 min: the night is over.",
+        "Fight 30 was still in progress at the last look: "
+        f"`wowperf lab provision {CODE} --fight 30` reads it once it is over.",
+    ]
 
 
 def test_ctrl_c_leaves_the_ordinary_page_behind(lab: Lab) -> None:
@@ -432,9 +436,137 @@ class OutOfStep(GrowingNight):
 
 
 def test_two_fight_lists_that_disagree_do_not_have_a_pull_read_for_ever(lab: Lab) -> None:
-    lab.follow(OutOfStep(FIRST), quiet=10 * LOOK)
+    clock = lab.follow(OutOfStep(FIRST), quiet=10 * LOOK)
 
     assert lab.loaded == [30] * TRIES
+    assert clock.waits[:TRIES] == [PAUSE] * TRIES
+    again = (
+        "Fight 30 was read over another window than the live list gives, so it may be short; "
+        "reading it again."
+    )
+    assert [line for line in lab.said if "short" in line] == [
+        again,
+        again,
+        f"Fight 30 is still short after 3 readings: `wowperf lab provision {CODE} --fight 30` "
+        "reads it again.",
+    ]
+
+
+def test_a_pull_left_short_holds_up_no_other_of_its_round(lab: Lab) -> None:
+    lab.follow(OutOfStep(SECOND), quiet=10 * LOOK)
+
+    assert lab.loaded == [30, 31] * TRIES
+
+
+class Behind(GrowingNight):
+    """A report whose whole fight list shows what the short one showed `lag` seconds ago."""
+
+    def __init__(self, clock: Clock, *looks: Shown, lag: float) -> None:
+        super().__init__(*looks)
+        self.clock = clock
+        self.lag = lag
+        self.times: list[float] = []
+
+    def _rows(self, variables: dict[str, Any]) -> list[dict[str, Any]]:
+        real = self.looked
+        if self.lag:
+            then = self.clock.read() - self.lag
+            self.looked = max(1, sum(1 for at in self.times if at <= then))
+        try:
+            return super()._rows(variables)
+        finally:
+            self.looked = real
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if name != "LiveFights":
+            return super()._answer(name, variables)
+        self.times.append(self.clock.read())
+        lag, self.lag = self.lag, 0
+        try:
+            return super()._answer(name, variables)
+        finally:
+            self.lag = lag
+
+
+EARLY, LATER = ({30: (1_000, end, False)} for end in (90_000, 200_000))
+
+
+def test_a_whole_fight_list_that_catches_up_has_the_pull_read_to_its_end(lab: Lab) -> None:
+    clock = Clock()
+    api = Behind(clock, EARLY, EARLY, LATER, lag=4 * LOOK)
+
+    lab.follow(api, clock, quiet=20 * PAUSE)
+
+    assert windows_held(lab.database, CODE) == {30: (1_000, 200_000)}
+
+
+def test_a_whole_fight_list_that_never_catches_up_is_said_after_three_readings(
+    lab: Lab,
+) -> None:
+    clock = Clock()
+    api = Behind(clock, EARLY, EARLY, LATER, lag=100_000)
+
+    lab.follow(api, clock, quiet=20 * PAUSE)
+
+    assert lab.loaded == [30] * (1 + TRIES)
+    assert windows_held(lab.database, CODE) == {30: (1_000, 90_000)}
+    [last] = [line for line in lab.said if "still short" in line]
+    assert f"`wowperf lab provision {CODE} --fight 30`" in last
+
+
+class Refused(GrowingNight):
+    """A report whose pull 30 places a hit where no column of the database can hold it."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        if name == "DamageTakenPositions" and variables.get("fightId") == 30:
+            for row in payload["reportData"]["report"]["events"]["data"]:
+                row["x"] = 3_000_000_000
+        return payload
+
+
+def test_a_pull_the_database_refuses_is_left_out_after_three_tries(lab: Lab) -> None:
+    lab.follow(Refused(SECOND), quiet=10 * PAUSE)
+
+    assert lab.loaded == [31]
+    assert len([line for line in lab.said if "Fight 30 could not be read:" in line]) == TRIES
+    assert [line for line in lab.said if "left out" in line] == [
+        "Fight 30 could not be read 3 times: left out. "
+        f"`wowperf lab provision {CODE} --fight 30` tries it again."
+    ]
+    assert_self_contained(lab.page())
+
+
+def test_a_pull_the_disk_refuses_is_fetched_three_times_and_no_more(lab: Lab) -> None:
+    """A file stands where the raw store makes the pull's directory."""
+    where = lab.store.directory("ours", CODE, 30)
+    where.parent.mkdir(parents=True)
+    where.write_text("in the way", "utf-8")
+    api = GrowingNight(SECOND)
+
+    lab.follow(api, quiet=10 * PAUSE)
+
+    assert lab.loaded == [31]
+    assert fetched(api, 30) == TRIES
+    assert len([line for line in lab.said if "left out" in line]) == 1
+
+
+def test_a_database_open_elsewhere_at_a_load_costs_the_pull_no_try(lab: Lab) -> None:
+    lab.root.mkdir()
+    connect(lab.database).close()
+    others: list[duckdb.DuckDBPyConnection] = []
+
+    def hold() -> None:
+        others.append(duckdb.connect(str(lab.database), read_only=True))
+
+    clock = Clock(hold, None, None, None, None, lambda: others[0].close())
+
+    lab.follow(GrowingNight({}, FIRST), clock, quiet=20 * PAUSE)
+
+    assert len([line for line in lab.said if "could not be opened" in line]) > TRIES
+    assert lab.loaded == [30]
+
+
 
 
 def test_a_wait_for_the_reset_between_two_pulls_is_no_quiet_of_the_report(lab: Lab) -> None:
@@ -572,6 +704,83 @@ def test_an_error_nothing_foresaw_leaves_the_ordinary_page_and_is_raised(lab: La
         lab.follow(api, Clock(spoil), quiet=QUIET)
 
     assert_self_contained(lab.page())
+
+
+TWO_BOSSES = {22: (1_000, 200_000, False), 30: (300_000, 500_000, False)}
+
+
+def nest_a_note(lab: Lab, boss: int = TWIN_FANGS) -> None:
+    """Give a boss a note nested past what its parser can follow: its page fails as nothing
+    foresaw."""
+    note = lab.root / "notes" / f"{CODE}-{boss}.toml"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("a = " + "[" * 100_000, "utf-8")
+
+
+def test_a_boss_whose_last_page_fails_leaves_the_others_their_own(lab: Lab) -> None:
+    nest_a_note(lab)
+
+    with pytest.raises(RecursionError):
+        lab.follow(GrowingNight(TWO_BOSSES))
+
+    assert_self_contained(lab.page())
+    assert any(f"`wowperf lab night {CODE} --boss {TWIN_FANGS}`" in line for line in lab.said)
+
+
+def test_the_error_that_ends_the_night_goes_on_past_a_last_page_that_fails(lab: Lab) -> None:
+    api = NoEnd(TWO_BOSSES)
+
+    def spoil() -> None:
+        nest_a_note(lab)
+        api.broken = True
+
+    with pytest.raises(TypeError):
+        lab.follow(api, Clock(spoil), quiet=QUIET)
+
+    assert_self_contained(lab.page())
+
+
+def stop_at_the_first_last_page(lab: Lab) -> Callable[[str], None]:
+    """A Ctrl+C, once, as the first of the last pages is said."""
+    pressed: list[bool] = []
+
+    def say(line: str) -> None:
+        lab.said.append(line)
+        if line.startswith("Page of the night written") and not pressed:
+            pressed.append(True)
+            raise KeyboardInterrupt
+
+    return say
+
+
+def test_a_first_ctrl_c_during_the_last_pages_still_writes_them(lab: Lab) -> None:
+    lab.follow(GrowingNight(TWO_BOSSES), say=stop_at_the_first_last_page(lab))
+
+    assert any("Stopping" in line for line in lab.said)
+    for boss in (TWIN_FANGS, ULATEK):
+        assert_self_contained(lab.page(boss))
+
+
+def test_a_first_ctrl_c_after_an_error_writes_the_pages_and_the_error_goes_on(lab: Lab) -> None:
+    api = NoEnd(TWO_BOSSES)
+
+    def spoil() -> None:
+        api.broken = True
+
+    with pytest.raises(TypeError):
+        lab.follow(api, Clock(spoil), quiet=QUIET, say=stop_at_the_first_last_page(lab))
+
+    for boss in (TWIN_FANGS, ULATEK):
+        assert_self_contained(lab.page(boss))
+
+
+def test_a_pull_still_in_progress_when_the_night_ends_is_named(lab: Lab) -> None:
+    lab.follow(GrowingNight(FIRST, {**FIRST, 31: (300_000, 400_000, True)}))
+
+    assert (
+        "Fight 31 was still in progress at the last look: "
+        f"`wowperf lab provision {CODE} --fight 31` reads it once it is over."
+    ) in lab.said
 
 
 def test_a_wait_for_the_reserve_then_a_failed_look_does_not_end_the_night(lab: Lab) -> None:

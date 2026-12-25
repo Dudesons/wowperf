@@ -414,6 +414,10 @@ class SchemaOutdated(StoreError):
     """The database was made under another schema version than this code reads."""
 
 
+class DatabaseUnavailable(StoreError):
+    """The database file could not be opened, so nothing was read from it or written to it."""
+
+
 class Unread(NamedTuple):
     """A pull loaded without a mechanic that reads its boss, and why."""
 
@@ -898,7 +902,7 @@ def _open(database: Path) -> Connection:
     try:
         return connect(database)
     except duckdb.Error as error:
-        raise StoreError(
+        raise DatabaseUnavailable(
             f"The lab database at {database} could not be opened: {error}"
         ) from error
 
