@@ -103,7 +103,7 @@ def draw_references(
     fetched = 0
     already = 0
     refused: list[Refused] = []
-    without_upkeep: set[tuple[str, int]] = set()
+    without_upkeep: dict[str, tuple[int, ...]] = {}
     for kill in draw.chosen:
         try:
             outcome = provision_report(
@@ -128,10 +128,12 @@ def draw_references(
                 f"Kill {kill.report_code} fight {fight_id} was loaded incomplete and is "
                 f"left out of the choice: {reason}"
             )
-        # A set, so that a report loaded for two of its kills counts each kill once.
-        without_upkeep.update((kill.report_code, fight_id) for fight_id in summary.without_upkeep)
+        # By report, so that one loaded for two of its kills is counted as its last load left it.
+        without_upkeep[kill.report_code] = summary.without_upkeep
         if outcome.fetched:
             fetched += 1
         else:
             already += 1
-    return ReferencesOutcome(point, draw, fetched, already, tuple(refused), len(without_upkeep))
+    return ReferencesOutcome(
+        point, draw, fetched, already, tuple(refused), sum(map(len, without_upkeep.values()))
+    )

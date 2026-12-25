@@ -479,3 +479,27 @@ def test_a_draw_stopped_for_quota_keeps_the_kills_already_loaded(tmp_path: Path)
     finally:
         con.close()
     assert loaded == [("refkillA",)]
+
+
+def test_two_kills_drawn_from_one_report_are_counted_as_its_last_load_left_them(
+    tmp_path: Path,
+) -> None:
+    """The first kill's load finds the second still without its two streams; the draw then
+    fetches them, so none is left to count."""
+    store, database = our_night(tmp_path)
+    provision_report(
+        LabApi().client(), store, "refkillA", fight_ids=(30,), side="others",
+        sleep=lambda _: None,
+    )
+    for name in ("EnemyDebuffs.json.gz", "PlayerBuffs.json.gz"):
+        (tmp_path / "raw" / "others" / "refkillA" / "30" / name).unlink()
+    point, ours = our_point_in(database, 3421, None)
+    board = {6: [board_page([
+        board_row("refkillA", 1, 701.0, 1_000),
+        board_row("refkillA", 2, 701.1, 2_000, fight_id=30),
+    ], more=False)]}
+
+    outcome = draw(LabApi(board=board), store, database, point, ours)
+
+    assert [kill.fight_id for kill in outcome.draw.chosen] == [22, 30]
+    assert outcome.without_upkeep == 0
