@@ -343,6 +343,13 @@ The core never imports the lab. `src/wowperf/cli.py`, the composition root, is t
 outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
 `src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
 
+The lab's pages start from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
+the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
+of the core a template of the lab can name, as `base/…`, and it holds those two files only;
+`tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
+stays in its own `theme.css`. The core's pages take the base in the next slices of
+`docs/plans/2026-12-25-common-page-base-design.md`.
+
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
 its rule, its requests, its database tables, its judgement of a pull and its sections of the two
@@ -351,7 +358,7 @@ never imports another; the same boundary tests hold it. A mechanic whose tables 
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
-The base itself reads two tables of a boss's file: `[wipe_call]`, and `[glossary]`, one French
+The lab's base itself reads two tables of a boss's file: `[wipe_call]`, and `[glossary]`, one French
 sentence per spell and per monster for the pages' tooltips. A sentence is in our own words and
 states no figure (`glossary.py` refuses one that does). Its `verified` is the day the owner last
 reviewed the sentences, never the day an agent wrote them. The rest of a tooltip is read from the

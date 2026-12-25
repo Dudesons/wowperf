@@ -97,10 +97,11 @@ def test_every_figure_of_the_section_carries_a_badge() -> None:
     # The table, one kind of contact beside another then three alone, what came before three of
     # them, and the players.
     assert len(headers) == 5 + 4 + 3 * 2 + 3 * 2 + 3
-    assert all('<span class="badge">' in header for header in headers)
+    assert all('<span class="badge badge-derived">' in header for header in headers)
     for title in re.findall(r"<h3>(.*?)</h3>", html, re.S):
-        assert title == "Sur qui" or '<span class="badge">' in title
-    assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) == {"dérivé"} <= BADGES
+        assert title == "Sur qui" or '<span class="badge badge-derived">' in title
+    badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+    assert badges == {"dérivé"} <= BADGES
 
 
 def test_a_line_sets_our_two_figures_beside_the_kills() -> None:

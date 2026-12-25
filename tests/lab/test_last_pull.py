@@ -169,4 +169,6 @@ def test_a_followed_page_keeps_every_rule_of_the_lab_s_pages() -> None:
         targets = set(re.findall(r'data-tip="([^"]+)"', html))
         tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
         assert targets == set(tips) and len(tips) == len(set(tips))
-        assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+        badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+        assert badges
+        assert badges <= BADGES

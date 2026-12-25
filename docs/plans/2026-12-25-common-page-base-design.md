@@ -242,6 +242,9 @@ The target preview showed four things and left them to this design.
   - `--good` and `--k4`, a green and an amber, read poorly as a word on a white page: the preview
     draws a darker one of each in the light theme, `#08801c` and `#9a6700`. Chosen while drawing,
     looked at on one card, not asked;
+  - `--k1`, the blue, was too pale as well, 4.1 to 1 on white where small text needs 4.5: the badge
+    takes `#1a66bd` in the light theme, 5.7 to 1. Chosen by the owner on 2026-12-25, on a preview
+    of both blues. `--k1` itself does not move, so what is drawn with it keeps its hue;
   - the preview draws the coloured pill on the lab's night page too, its level read from the
     badge's word: 741 badges, 413 `dérivé`, 213 `déduit`, 115 `mesuré`;
   - the lab has a fourth word, `exploratoire`, that the core has not: it stays grey, a level with
