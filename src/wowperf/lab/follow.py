@@ -157,8 +157,8 @@ class _Follower:
         self.held: Mapping[int, Window] | None = None
         self.fights: list[dict[str, Any]] | None = None
         self.before: dict[int, Window] = {}
-        self.changed_at = clock()
-        self.looked_at = self.changed_at
+        self.looked_at = clock()
+        self.still = 0.0
         self.tries: Counter[tuple[int, Window]] = Counter()
         self.bosses: dict[int, None] = {}
         self.page_due = True
@@ -168,9 +168,7 @@ class _Follower:
         """Look, do what the look asks for, and wait, until nothing has changed for `quiet`."""
         while True:
             wait = self.turn()
-            # By the looks, not by the clock: a round of reading may last, and wait for the
-            # reset, without saying anything of the report.
-            if self.looked_at - self.changed_at >= self.quiet:
+            if self.still >= self.quiet:
                 self.say(
                     f"The report has not changed for {self.quiet / 60:.0f} min: "
                     "the night is over."
@@ -184,24 +182,41 @@ class _Follower:
             # Before any request, so that a database of another schema costs none.
             self.windows()
             wait_for_reserve(self.client, self.reserve, self.sleep, self.say)
+            before = self.fights
             pulls = self.look()
-            self.looked_at = self.clock()
+            self.count_still(changed=self.fights != before)
             if pulls is None:
                 return PAUSE
+            self.note_bosses(pulls)
             wait = LOOK if self.read(self.due(pulls)) else PAUSE
             self.draw(pulls)
             return wait
         except RateLimitExceeded:
             seconds = seconds_to_reset(self.client.last_quota)
             self.say(f"Refused for quota again; waiting {seconds:.0f} s for the reset.")
-            # No look can be made before the reset, so this wait says nothing of the report.
-            self.changed_at = self.clock() + seconds
             return seconds
         except SchemaOutdated:
             raise
         except (StoreError, OSError) as error:
             self.say(f"{_said(error)}; trying again in {PAUSE:.0f} s.")
             return PAUSE
+
+    def count_still(self, *, changed: bool) -> None:
+        """Add the time since the look before to how long the report has stayed as it is.
+
+        A gap counts for `PAUSE` at most. A longer one is a round of reading, a wait for the
+        reset or a machine that slept, and none of these says anything of the report.
+        """
+        now = self.clock()
+        self.still = 0.0 if changed else self.still + min(now - self.looked_at, PAUSE)
+        self.looked_at = now
+
+    def note_bosses(self, pulls: Iterable[LivePull]) -> None:
+        """Keep each boss of which the database holds a pull: its page is written at the end."""
+        held = self.windows()
+        self.bosses |= dict.fromkeys(
+            pull.encounter_id for pull in pulls if pull.fight_id in held
+        )
 
     def windows(self) -> Mapping[int, Window]:
         """The window of each pull the database holds, read again only after a load: a look that
@@ -228,8 +243,6 @@ class _Follower:
         pulls = boss_pulls(fights, self.boss)
         if self.fights is None and not pulls:
             self.say(f"No boss pull in the report yet; looking every {LOOK:.0f} s.")
-        if fights != self.fights:
-            self.changed_at = self.clock()
         self.fights = fights
         return pulls
 
@@ -285,6 +298,7 @@ class _Follower:
         self.held = None
         if fight_id not in summary.loaded:
             return dict(summary.incomplete).get(fight_id, "the loader left it out")
+        self.bosses[pull.encounter_id] = None
         self.on_load(summary)
         self.page_due = True
         return None
@@ -302,7 +316,6 @@ class _Follower:
         as by a note that breaks a rule, is tried at each look, and why is said once."""
         held = self.windows()
         shown = [pull.encounter_id for pull in pulls if pull.fight_id in held]
-        self.bosses |= dict.fromkeys(shown)
         if not self.page_due or not shown:
             return
         try:
@@ -354,10 +367,10 @@ def follow_report(
     """Follow one of our reports while it is being logged: read each boss pull into the raw
     store and the database once it is over, and write the night page after each.
 
-    Goes on until the report has not changed for `quiet` seconds, or until Ctrl+C. Either way
-    each boss's page is written a last time as an ordinary one; a second Ctrl+C leaves the page
-    as it was. An error a followed night can outlive is said and waited out (design
-    `2026-12-25-lab-follow-design.md` section 4.4); any other is raised.
+    Goes on until the report has not changed for `quiet` seconds, or until Ctrl+C. An error a
+    followed night can outlive is said and waited out (design `2026-12-25-lab-follow-design.md`
+    section 4.4); any other is raised. However it ends, each boss's page is written a last time
+    as an ordinary one; a second Ctrl+C leaves the page as it was.
 
     `boss` follows one alone. `reserve` is the share of the hourly budget left unspent. `say`
     hears each line, and `on_load` what each load that took a pull in did.
@@ -372,4 +385,7 @@ def follow_report(
                 follower.run()
         except KeyboardInterrupt:
             say("Stopping, once the page of the night is written; Ctrl+C again leaves it.")
+        except Exception:
+            follower.close()
+            raise
         follower.close()

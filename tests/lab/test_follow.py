@@ -295,6 +295,32 @@ def test_a_report_hidden_during_the_night_is_looked_at_again(lab: Lab) -> None:
     assert refusal.endswith("looking again in 60 s.")
 
 
+class NotJson(GrowingNight):
+    """A report whose next look, once `broken`, is answered by a page that is not JSON."""
+
+    broken = False
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if self.broken and b"LiveFights" in request.content:
+            self.broken = False
+            return httpx.Response(200, text="<html>maintenance</html>")
+        return super().handler(request)
+
+
+def test_an_answer_that_is_not_json_is_waited_out(lab: Lab) -> None:
+    api = NotJson(FIRST, SECOND)
+
+    def spoil() -> None:
+        api.broken = True
+
+    clock = lab.follow(api, Clock(spoil), quiet=10 * PAUSE)
+
+    assert lab.loaded == [30, 31]
+    assert clock.waits[:3] == [LOOK, PAUSE, LOOK]
+    [failure] = [line for line in lab.said if "not JSON" in line]
+    assert failure.endswith("looking again in 60 s.")
+
+
 def test_a_private_report_stops_it_at_once(lab: Lab) -> None:
     clock = Clock()
 
@@ -380,7 +406,7 @@ def test_a_spent_budget_is_waited_out_and_is_no_fault_of_the_pull(lab: Lab) -> N
     a pull may fail."""
     api = GrowingNight(FIRST, refusals={("AuraTable", 30): 6 * (TRIES + 1)})
 
-    lab.follow(api)
+    lab.follow(api, quiet=10 * PAUSE)
 
     assert lab.loaded == [30]
     assert not [line for line in lab.said if "left out" in line]
@@ -508,6 +534,64 @@ def test_a_second_ctrl_c_stops_it_without_the_last_page(lab: Lab) -> None:
         lab.follow(GrowingNight(FIRST), Clock(None, interrupt), quiet=QUIET, say=say)
 
     assert_self_contained(lab.page(), followed=True)
+
+
+def test_ctrl_c_while_catching_up_still_writes_the_page(lab: Lab) -> None:
+    """The first pull is loaded, and no page is drawn yet."""
+
+    def say(line: str) -> None:
+        lab.said.append(line)
+        if line.startswith("Reading fight 31"):
+            raise KeyboardInterrupt
+
+    lab.follow(GrowingNight(SECOND), say=say)
+
+    assert lab.loaded == [30]
+    assert_self_contained(lab.page())
+
+
+class NoEnd(GrowingNight):
+    """A report whose fight list, once `broken`, gives a pull no end: nothing foresees that."""
+
+    broken = False
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        if self.broken and name == "LiveFights":
+            payload["reportData"]["report"]["fights"][0]["endTime"] = None
+        return payload
+
+
+def test_an_error_nothing_foresaw_leaves_the_ordinary_page_and_is_raised(lab: Lab) -> None:
+    api = NoEnd(FIRST)
+
+    def spoil() -> None:
+        api.broken = True
+
+    with pytest.raises(TypeError):
+        lab.follow(api, Clock(spoil), quiet=QUIET)
+
+    assert_self_contained(lab.page())
+
+
+def test_a_wait_for_the_reserve_then_a_failed_look_does_not_end_the_night(lab: Lab) -> None:
+    """The wait is longer than the quiet that ends the night, and nothing was looked at
+    meanwhile: the second pull is still read."""
+    api = GrowingNight(FIRST, SECOND, spent=3_000.0)
+
+    def outage() -> None:
+        api.outages[("LiveFights", 0)] = 3
+
+    lab.follow(api, Clock(outage), quiet=600.0)
+
+    assert lab.loaded == [30, 31]
+
+
+def test_a_pull_arriving_starts_the_quiet_again(lab: Lab) -> None:
+    clock = lab.follow(GrowingNight(*[FIRST] * 8, SECOND), quiet=10 * LOOK)
+
+    assert lab.loaded == [30, 31]
+    assert clock.read() == 8 * LOOK + 10 * LOOK
 
 
 def test_a_last_page_that_cannot_be_written_names_the_command_that_writes_it(lab: Lab) -> None:

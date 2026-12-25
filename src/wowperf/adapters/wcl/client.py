@@ -259,7 +259,14 @@ class WclClient:
             waited += 1
         response.raise_for_status()
 
-        payload = response.json()
+        on_report = f" on report {variables['code']}" if variables and "code" in variables else ""
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise WclError(
+                f"Warcraft Logs returned a 200 response that is not JSON "
+                f"for {_operation_name(query)}{on_report}"
+            ) from error
         if "errors" in payload:
             messages = "; ".join(
                 str(error.get("message", "unknown error")) for error in payload["errors"]
@@ -275,9 +282,6 @@ class WclClient:
             # a dict would hand every caller a `None` the return annotation says
             # cannot happen. Raising here, once, fixes every caller at once instead
             # of requiring each one to guard against a type its annotation denies.
-            on_report = (
-                f" on report {variables['code']}" if variables and "code" in variables else ""
-            )
             raise WclError(
                 f"Warcraft Logs returned a 200 response with a null 'data' block "
                 f"for {_operation_name(query)}{on_report}"
