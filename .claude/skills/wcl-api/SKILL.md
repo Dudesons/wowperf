@@ -66,6 +66,7 @@ covers it otherwise.
 | `lastPhaseIsIntermission` | `ReportFight` | 2026-09-16 | yes |
 | `phaseTransitions` | `ReportFight` | 2026-09-16 | yes |
 | `wipeCalledTime` | `ReportFight` | 2026-09-16 | no |
+| `inProgress` | `ReportFight` | 2026-12-25 | yes |
 | `phases` | `Report` | 2026-09-16 | yes |
 | `separatesWipes` | `EncounterPhases` | 2026-09-16 | yes |
 | `killerID` | `Deaths event` | 2026-09-16 | no |
