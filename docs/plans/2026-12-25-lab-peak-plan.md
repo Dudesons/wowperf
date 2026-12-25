@@ -273,8 +273,8 @@ Modify `data/defensives.toml`:
 +# puts it in Ice Block's place, with less damage taken instead of immunity (warcraft.wiki.gg,
 +# Ice Cold), and the log names it apart: the mages of 5 raid nights cast it 199 times, and Ice
 +# Block never. No source this project may read states a cooldown of its own, so the entry takes
-+# Ice Block's. The log has it pressed again after 202 s at the median: a talented one is
-+# shorter, and the entry errs towards "on cooldown", never towards "ready".
++# Ice Block's, which is too long: on those nights a Frost mage pressed it again after 84 s at the
++# median, an Arcane one after 194 s. The entry errs towards "on cooldown", never towards "ready".
  verified = "2026-09-05"
  
  

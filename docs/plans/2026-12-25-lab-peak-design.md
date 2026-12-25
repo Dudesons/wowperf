@@ -189,9 +189,10 @@ and on every page that exists today. The change adds it to the three mage specia
 `data/lab/defensives.toml` with a sentence and `"all"` among the reductions.
 
 **Its cooldown is not stated by a source this project may read.** The wiki gives Ice Block four minutes and
-says nothing of a change. The entry takes those 240 s and says so. In the log a player presses it again
-after 202 s at the median, so the true one is shorter for many: the lab then says « déjà utilisé » where
-it was back, and never « prêt » where it was not.
+says nothing of a change. The entry takes those 240 s and says so. That is too long: on our nights a Frost
+mage presses it again after 84 s at the median, over 47 intervals, and an Arcane one after 194 s, over 11.
+The lab then says « déjà utilisé » where it was back, for a Frost mage above all, and never « prêt » where
+it was not.
 
 What it changes elsewhere: the mages' lines in « Défensifs à chaque mort », their death cards, and the
 Mythic+ and raid reports of the core. The lab stores the states at a death, so its pages show them after
