@@ -132,6 +132,50 @@ def _enemy_death_rows(start: int) -> list[dict[str, Any]]:
     ]
 
 
+def enemy_debuff_rows(start: int) -> list[dict[str, Any]]:
+    """The debuffs on enemies in a pull, placed from its start: the first player's on the
+    add's third copy, applied, refreshed and removed; their pet's on the boss, never removed;
+    a removal by the second player of one never applied; and a debuff on a player, who has no
+    game id. Paired: two bands, one orphan removal, one band closed at the end, one row on a
+    target that cannot be named."""
+    return [
+        {"type": "applydebuff", "sourceID": 11, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 980, "timestamp": start + 2_000},
+        {"type": "applydebuff", "sourceID": 13, "sourceInstance": 1, "targetID": 702,
+         "abilityGameID": 981, "timestamp": start + 2_200},
+        {"type": "refreshdebuff", "sourceID": 11, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 980, "timestamp": start + 2_400},
+        {"type": "removedebuff", "sourceID": 11, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 980, "timestamp": start + 2_800},
+        {"type": "removedebuff", "sourceID": 12, "targetID": 702, "abilityGameID": 982,
+         "timestamp": start + 3_000},
+        {"type": "applydebuff", "sourceID": 12, "targetID": 11, "abilityGameID": 983,
+         "timestamp": start + 3_100},
+    ]
+
+
+def buff_rows(start: int) -> list[dict[str, Any]]:
+    """The buffs on our side in a pull, placed from its start: one the second player carried
+    in, whose removal the log writes twice; that player's Power Infusion on the first, given
+    and removed; the pet's own, never removed; and one the first player carried in, refreshed
+    and never removed. Paired: four bands, two on before the pull, one orphan removal, two
+    closed at the end."""
+    return [
+        {"type": "removebuff", "sourceID": 12, "targetID": 12, "abilityGameID": 6673,
+         "timestamp": start + 1_500},
+        {"type": "applybuff", "sourceID": 12, "targetID": 11, "abilityGameID": 10060,
+         "timestamp": start + 2_000},
+        {"type": "applybuff", "sourceID": 13, "targetID": 13, "abilityGameID": 901,
+         "timestamp": start + 2_500},
+        {"type": "refreshbuff", "sourceID": 11, "targetID": 11, "abilityGameID": 1459,
+         "timestamp": start + 3_000},
+        {"type": "removebuff", "sourceID": 12, "targetID": 12, "abilityGameID": 6673,
+         "timestamp": start + 4_000},
+        {"type": "removebuff", "sourceID": 12, "targetID": 11, "abilityGameID": 10060,
+         "timestamp": start + 17_000},
+    ]
+
+
 # Ula'tek's phases as the report lists them, and fight 30's transitions. The wipe goes back
 # to Stage One, as live attempts do: a transition list is not a ladder (wcl-api skill,
 # 2026-09-18). The Twin Fangs names no phase.
@@ -300,6 +344,10 @@ class LabApi:
             return raid_events(_damage_done_rows(int(variables["startTime"])))
         if name == "EnemyDeaths":
             return raid_events(_enemy_death_rows(int(variables["startTime"])))
+        if name == "EnemyDebuffs":
+            return raid_events(enemy_debuff_rows(int(variables["startTime"])))
+        if name == "PlayerBuffs":
+            return raid_events(buff_rows(int(variables["startTime"])))
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
         return raid_payload(name, variables)

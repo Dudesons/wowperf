@@ -21,6 +21,9 @@ its wipe on Ula'tek."""
 FIRST_START = 1_000
 """Where the fixture's own pull starts, whose events every pull holds, moved to its start."""
 
+FROM_THE_START = ("DamageDone", "EnemyDeaths", "EnemyDebuffs", "PlayerBuffs")
+"""The streams the fixture already places from the start of the window asked for."""
+
 
 class GrowingNight(LabApi):
     """`looks` is what the report shows at each look, the last standing for good."""
@@ -62,7 +65,7 @@ class GrowingNight(LabApi):
         report = payload["reportData"]["report"]
         if "events" in report:
             rows = report["events"]["data"]
-            if name not in ("DamageDone", "EnemyDeaths"):
+            if name not in FROM_THE_START:
                 for row in rows:
                     row["timestamp"] += start - FIRST_START
             report["events"]["data"] = [row for row in rows if row["timestamp"] <= end]

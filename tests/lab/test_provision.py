@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from tests.lab.boss_files import use_boss_files
-from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.fixture import CODE, LabApi, buff_rows, enemy_debuff_rows, provisioned
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
@@ -25,9 +25,11 @@ from wowperf.adapters.wcl.queries import (
     DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
+    ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
+    PLAYER_BUFFS_QUERY,
     PLAYER_DEBUFFS_QUERY,
     REPORT_RANKINGS_QUERY,
     RESURRECTS_QUERY,
@@ -44,7 +46,7 @@ from wowperf.lab.provision import (
     provision_report,
     report_actors,
 )
-from wowperf.lab.raw_store import RawStore, canonical
+from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, canonical
 from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
@@ -52,7 +54,7 @@ PULL_STREAMS = {
     "DamageDoneGraph", "Resurrects", "Healing", "DamageTakenPositions", "AuraTable",
     "EnemyDeaths",
 }
-"""Every stream of a pull kept as plain JSON. The damage-done stream is kept under gzip."""
+"""Every stream of a pull kept as plain JSON. The others are kept under gzip (`COMPRESSED`)."""
 
 REFERENCE_STREAMS = {
     "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken", "Resurrects",
@@ -60,7 +62,14 @@ REFERENCE_STREAMS = {
 }
 """Every stream of a reference kill kept as plain JSON: no aura table, no healing, no report
 rankings, no talents and no damage graph (design `2026-12-21-lab-references-design.md`
-section 5.2). The damage-done stream is kept under gzip."""
+section 5.2). The others are kept under gzip (`COMPRESSED`)."""
+
+COMPRESSED_STREAMS = {"DamageDone.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz"}
+"""Every stream of a pull kept under gzip, on either side."""
+
+UPKEEP_FILES = ("EnemyDebuffs.json.gz", "PlayerBuffs.json.gz")
+"""The two streams a pull is whole without (design `2026-12-25-lab-player-page-design.md`
+section 7.3)."""
 
 ULATEK = 30
 """The fixture's Ula'tek pull, the boss whose file holds `[eggs]`; fight 22 is The Twin Fangs,
@@ -100,13 +109,16 @@ OUR_PULL: list[tuple[str, dict[str, Any]]] = [
     (DAMAGE_TAKEN_POSITIONS_QUERY, WINDOW),
     (DAMAGE_DONE_QUERY, WINDOW),
     (ENEMY_DEATHS_QUERY, WINDOW),
+    (ENEMY_DEBUFFS_QUERY, WINDOW),
+    (PLAYER_BUFFS_QUERY, WINDOW),
     (HEALING_QUERY, RUN_UP),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 11}),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 12}),
 ]
 """Every request one pull of ours makes, query text and variables, in order, as the code
-made them on 2026-12-21. Pinned so that the reference profile cannot change what our
-nights fetch (design section 5.2)."""
+made them on 2026-12-21, and the debuffs on enemies and the buffs it has asked for since
+2026-12-25. Pinned so that the reference profile cannot change what our nights fetch (design
+section 5.2)."""
 
 
 def nothing(_: float) -> None:
@@ -158,7 +170,7 @@ def test_a_pull_holds_the_core_streams_the_positions_and_one_aura_table_per_play
 
     pull = tmp_path / "ours" / CODE / "22"
     assert {path.stem for path in pull.glob("*.json")} == PULL_STREAMS
-    assert (pull / "DamageDone.json.gz").is_file()
+    assert {path.name for path in pull.glob("*.gz")} == COMPRESSED_STREAMS
     assert {path.stem for path in (tmp_path / "ours" / CODE).glob("*.json")} == {
         "Fights", "Abilities", "Actors",
     }
@@ -494,8 +506,13 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
         ("DamageDone", 22, "DamageDone.json.gz"),
         ("Healing", 22, "Healing.json"),
         ("PlayerDebuffs", ULATEK, "PlayerDebuffs.json"),
+        ("EnemyDebuffs", 22, "EnemyDebuffs.json.gz"),
+        ("PlayerBuffs", 22, "PlayerBuffs.json.gz"),
     ],
-    ids=["a core stream", "a compressed stream", "the healing before a death", "a mechanic's"],
+    ids=[
+        "a core stream", "a compressed stream", "the healing before a death", "a mechanic's",
+        "the debuffs on enemies", "the buffs",
+    ],
 )
 def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
     tmp_path: Path, operation: str, fight_id: int, file: str
@@ -631,7 +648,8 @@ def test_a_reference_pull_asks_for_no_aura_healing_ranking_talent_or_damage_grap
     assert [operation_name(query) for query, _ in asked] == [
         "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
         "Resurrects", "Fights", "Actors", "Casts", "EnemyCasts", "Deaths", "Interrupts",
-        "Resurrects", "DamageTakenPositions", "DamageDone", "EnemyDeaths",
+        "Resurrects", "DamageTakenPositions", "DamageDone", "EnemyDeaths", "EnemyDebuffs",
+        "PlayerBuffs",
     ]
     assert pull.auras == {}
     assert pull.events[HEALING_QUERY] == []
@@ -649,7 +667,7 @@ def test_a_reference_kill_is_stored_with_the_lean_streams_alone(tmp_path: Path) 
 
     pull = tmp_path / "others" / CODE / "22"
     assert {path.stem for path in pull.glob("*.json")} == REFERENCE_STREAMS
-    assert (pull / "DamageDone.json.gz").is_file()
+    assert {path.name for path in pull.glob("*.gz")} == COMPRESSED_STREAMS
     assert {path.stem for path in (tmp_path / "others" / CODE).glob("*.json")} == {
         "Fights", "Abilities", "Actors",
     }
@@ -793,3 +811,125 @@ def test_a_pull_provisioned_before_a_mechanic_is_loaded_without_it_until_provisi
 
     assert api.operations() == ["Fights", "Abilities", "Actors", "PlayerDebuffs"]
     assert load(tmp_path, store).unread == ()
+
+
+@pytest.mark.parametrize("profile", [OURS, REFERENCE], ids=["ours", "another guild's"])
+def test_a_pull_keeps_its_debuffs_on_enemies_and_its_buffs_by_query_on_either_side(
+    profile: Any,
+) -> None:
+    pull = fetch_pull(LabApi().source([]), CODE, 22, profile, rules=load_boss_rules())
+
+    assert pull.upkeep == {
+        ENEMY_DEBUFFS_QUERY: enemy_debuff_rows(1_000),
+        PLAYER_BUFFS_QUERY: buff_rows(1_000),
+    }
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [UPKEEP_FILES[:1], UPKEEP_FILES[1:], UPKEEP_FILES],
+    ids=["no debuffs on enemies", "no buffs", "neither"],
+)
+@pytest.mark.parametrize("side", ["ours", "others"])
+def test_a_store_lacking_either_stream_replays_the_pull_whole_and_holding_neither(
+    tmp_path: Path, side: Any, lost: tuple[str, ...]
+) -> None:
+    """A pull fetched before the lab asked for the two streams is whole without them (design
+    `2026-12-25-lab-player-page-design.md` section 7.3). One stream alone is of no use: the
+    tallies' row would say the pull was read."""
+    store = RawStore(tmp_path)
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side=side, sleep=nothing
+    )
+    source = ReplaySource(store, side)
+    whole = fetch_pull(source, CODE, 22, PROFILES[side], rules=load_boss_rules())
+    for name in lost:
+        (tmp_path / side / CODE / "22" / name).unlink()
+
+    pull = fetch_pull(source, CODE, 22, PROFILES[side], rules=load_boss_rules())
+
+    assert whole.upkeep is not None and set(whole.upkeep) == {
+        ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY,
+    }
+    assert pull.upkeep is None
+    assert pull._replace(upkeep=whole.upkeep) == whole
+
+
+def test_a_stream_whose_later_page_the_store_lacks_is_not_held() -> None:
+    """A fetch stopped between two pages leaves the first on disk. Read as the whole stream,
+    it would close every band at the pull's end that the missing pages close earlier."""
+    answers = LabApi().source([])
+
+    def one_page_short(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query != PLAYER_BUFFS_QUERY:
+            return answers(query, variables)
+        if variables["startTime"] != WINDOW["startTime"]:
+            raise NotInRawStore("the second page is not in the raw store")
+        payload = answers(query, variables)
+        payload["reportData"]["report"]["events"]["nextPageTimestamp"] = 9_000
+        return payload
+
+    pull = fetch_pull(one_page_short, CODE, 22, rules=load_boss_rules())
+
+    assert pull.upkeep is None
+
+
+@pytest.mark.parametrize(
+    "query",
+    [ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY],
+    ids=["the debuffs on enemies", "the buffs"],
+)
+def test_a_refused_answer_to_either_stream_is_not_a_missing_one(query: str) -> None:
+    """Only the raw store says it lacks an answer. Whatever else goes wrong stops the pull,
+    as it does for every other request: a quota refusal swallowed here would leave every
+    pull of a night without its bands, and the run would call it done."""
+    source = LabApi().source([])
+
+    def refuses(asked: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if asked == query:
+            raise IngestError("no events")
+        return source(asked, variables)
+
+    with pytest.raises(IngestError, match="no events"):
+        fetch_pull(refuses, CODE, 22, rules=load_boss_rules())
+
+
+def test_a_pull_of_ours_fetched_before_the_two_streams_is_given_them_alone(
+    tmp_path: Path,
+) -> None:
+    """What `lab provision <report>` fetches of a night already on disk: the report's own
+    answers, read afresh as ever, and each pull's two streams."""
+    store = RawStore(tmp_path / "raw")
+    provision_report(LabApi().client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    for name in UPKEEP_FILES:
+        (tmp_path / "raw" / "ours" / CODE / "22" / name).unlink()
+    api = LabApi()
+
+    outcome = provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+
+    assert api.operations() == ["Fights", "Abilities", "Actors", "EnemyDebuffs", "PlayerBuffs"]
+    assert outcome.fetched == 5
+    assert {path.name for path in (tmp_path / "raw" / "ours" / CODE / "22").glob("*.gz")} == (
+        COMPRESSED_STREAMS
+    )
+
+
+def test_a_reference_kill_fetched_before_the_two_streams_is_given_them_alone(
+    tmp_path: Path,
+) -> None:
+    """What `lab references <encounter>` fetches of a kill already on disk that it draws
+    again: the two streams, and nothing of the kill's report."""
+    store = RawStore(tmp_path)
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+    )
+    for name in UPKEEP_FILES:
+        (tmp_path / "others" / CODE / "22" / name).unlink()
+    api = LabApi()
+
+    outcome = provision_report(
+        api.client(), store, CODE, fight_ids=(22,), side="others", sleep=nothing
+    )
+
+    assert api.operations() == ["EnemyDebuffs", "PlayerBuffs"]
+    assert outcome.fetched == 2

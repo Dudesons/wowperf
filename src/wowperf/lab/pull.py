@@ -49,6 +49,10 @@ class PullStreams(NamedTuple):
     mechanic's name and then its request's. `unanswered` holds, for each
     mechanic whose requests the raw store cannot answer, why it cannot: the
     pull is whole without it, and that mechanic did not read it.
+
+    `upkeep` holds the pull's debuffs on enemies and its buffs, every event of
+    each by its query, or None when the raw store does not hold both streams
+    whole: the pull is whole without them, and has no bands.
     """
 
     loaded: LoadedEncounter
@@ -58,3 +62,4 @@ class PullStreams(NamedTuple):
     profile: PullProfile
     answers: dict[str, dict[str, list[Event]]]
     unanswered: dict[str, str]
+    upkeep: dict[str, list[Event]] | None
