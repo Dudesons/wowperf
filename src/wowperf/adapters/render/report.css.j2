@@ -16,7 +16,9 @@
   --class-rogue: #fff569; --class-shaman: #0070de; --class-warlock: #9482c9;
   --class-warrior: #c79c6e; --class-unknown: #a8a29b;
 }
-body { padding: 0 0 64px; }
+/* The base clips what is wider than the screen. No table here has a scrolling
+   box of its own, so the page scrolls sideways to a wide one's last columns. */
+body { padding: 0 0 64px; overflow-x: visible; }
 /* The page takes the screen; running prose does not. A paragraph read at the
    width of a monitor is harder to follow than one read in a narrow column, so
    the measure moves off the page and onto the text, and the dense content --
@@ -111,9 +113,9 @@ h2 { margin-top: 48px; }
    curve and a press lights the window its buff covered; both were invisible
    while the card stood 2007px tall and the curve left the screen at 300.
    No script: this asks the page's one inline script for nothing.
-   Safe because nothing in this card's ancestry scrolls: the body's `overflow`
-   is `clip`, which makes no scrolling box for the curve to stick to instead of
-   the screen. It pins under the tab bar, which is that tall. */
+   Safe because nothing in this card's ancestry sets an `overflow` that would
+   make a scrolling box for the curve to stick to instead of the screen. It pins
+   under the tab bar, which is that tall. */
 .hp-pinned { position: sticky; top: 50px; z-index: 4; background: var(--card); }
 /* On a narrow screen the tabs wrap onto several rows, and a bar that tall would
    keep a good part of the screen: there it scrolls away with the page, and the

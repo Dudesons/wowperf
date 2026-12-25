@@ -137,6 +137,13 @@ def test_a_legend_is_laid_out_as_its_element_is_not_as_the_base_s_row_of_swatche
     assert own_rules()[".legend"].endswith("display: revert;")
 
 
+def test_a_page_scrolls_sideways_to_what_is_wider_than_the_screen() -> None:
+    """The base clips the body, and a browser then lets no reader scroll the page sideways.
+    The core gives no table a scrolling box of its own, so its last columns would be lost."""
+    assert "overflow-x:clip" in the_base()
+    assert "overflow-x: visible;" in own_rules()["body"]
+
+
 def test_a_name_keeps_its_width_beside_a_long_state() -> None:
     """The base lets every element shrink past what it holds. In a row that sets a name
     beside its state, the name would then run under a state long enough to wrap."""
