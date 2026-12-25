@@ -80,11 +80,22 @@ cost, in the app's own Chromium:
 | Any page | | none | below what the timer resolves |
 
 The cost grows with the rules and with the page: each rule asks the whole page whether one of its
-words is hovered. The raid page was not run with its 1,590 rules.
+words is hovered. The raid page was not run with its 1,590 rules in this measure; it is below.
 
 With the panel shown by the script instead, the same hover on the lab night page cost 3.3 ms,
 whether the script then set the panel at the pointer or CSS set it beside the word (§6.3). That
 was timed with events sent by a script, not with a hand on a mouse.
+
+**The same, with a real pointer.** The preview of §8 holds that engine too, with every rule of the
+page, and a meter: from the pointer entering a word to the frame after the next one drawn. The
+browser's own pointer was moved onto one word of each page:
+
+| Page | Rules | No script | The script shows the panel |
+| --- | --- | --- | --- |
+| Lab night page | 800 | 392 ms, and 625 ms on another try | 4 ms |
+| Raid page | 1,590, every panel | 1,803 ms | 23 ms |
+
+One word a page, one or two tries each: an order of size, not a distribution.
 
 **What browsers hold**, read on the web on 2026-12-25 and not tried here but in one Chromium:
 
@@ -238,7 +249,10 @@ The target preview showed four things and left them to this design.
 
 On a run page it costs 15 ms a hover, which nobody feels. On a lab night page it costs half a
 second, and on a raid page of the core more. The pages that need shared panels most are the ones
-it is slowest on. The measure came after his word: he chose on a page of a dozen panels.
+it is slowest on. The measure came after his word: he chose on a page of a dozen panels. The
+Mythic+ opening design records that word as a lean; he holds it as settled, and said so on
+2026-12-25 when this design reopened it. Either way it is his to change, on figures he did not
+have.
 
 The browser's own way would cost nothing and is not a base: one engine of three has it.
 
@@ -325,10 +339,12 @@ their content untouched: `run.html`, `raid.html`, `night.html`, `progression.htm
 `character.html` and `lab-night.html`. They hold real names and stay local.
 
 - On a page of the core: the look, by the layer of §5.1 and the rules the owner already saw, over
-  the page's own stylesheet; a switch back to the page as it is; a switch of theme; and three
-  engines, at the pointer, beside the word, and the page's own. The shared panels are made in the
-  browser from the page's copies.
-- On the lab's page: the two ways to set a panel, and the panel in the page's colour or inverted.
+  the page's own stylesheet; a switch back to the page as it is; a switch of theme; and four
+  engines: the one proposed with its panel at the pointer, the same with its panel beside the
+  word, the one the owner chose, with no script and a rule per panel, and the page's own. The
+  shared panels are made in the browser from the page's copies.
+- On the lab's page: the first three engines, and the panel in the page's colour or inverted.
+- On every page, a meter beside the switches states what the last hover took.
 
 Checked, in the app's Chromium, with events sent by a script: every page loads with no error. On
 the run page's Deaths tab, its event lists opened, each of the 100 hosts shown opens its panel in
@@ -409,9 +425,10 @@ one host.
 - Whether the bare table rules suit each of the core's four table families (§5.2).
 - The light theme beyond the two tabs of §8, and the class swatches on a light page.
 - Whether a panel can be tied to an SVG shape by CSS anchor positioning.
-- What the engine proposed costs on a page of the core: it was timed on the lab night page only.
-- Any hover made by hand: a class stood for `:hover` in one measure and a script sent the events
-  in the other, and the timer is coarse.
+- What the engine proposed costs on a page of the core, beyond the one hover of §2 on the raid
+  page.
+- A hover's cost beyond one word a page: the first two measures stand a class or a script's
+  events for the pointer, and the third moved a real pointer once or twice.
 - The engines on the raid and night pages of the core, beyond their loading and their counts.
 - Any browser but the app's Chromium. The versions of §2 were read, not tried.
 - No test was run for this design, and nothing was fetched.
