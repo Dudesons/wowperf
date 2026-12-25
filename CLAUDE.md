@@ -387,10 +387,11 @@ and never judges: `ready` does not say that it would have saved them, nor that t
 
 Every pull, ours and another guild's, also keeps its buffs and its debuffs on enemies as **bands**
 (`bands.py`): who gave which buff to whom, and whose debuff sat on which enemy, from when to when, in
-`buff_bands` and `enemy_debuff_bands`. What did not pair is counted beside them in `upkeep_pulls`, one
-row per pull read, and never guessed at. A pull fetched before the lab asked for the two streams is
-whole without them and has no row there: whatever reads the bands joins `upkeep_pulls` first, so that
-a pull never read is not taken for a quiet one. No page reads them yet
+`buff_bands` and `enemy_debuff_bands`. `upkeep_pulls`, one row per pull read, counts what did not pair: a
+removal with nothing open is dropped, while a buff already on when the pull starts, or a band still open
+when the stream ends, is written with the pull's own edge. A pull fetched before the lab asked for the two
+streams is whole without them and has no row there: whatever reads the bands joins `upkeep_pulls` first, so
+that a pull never read is not taken for a quiet one. No page reads them yet
 (`docs/plans/2026-12-25-lab-player-page-design.md` §7).
 
 ## Commands
@@ -411,7 +412,7 @@ a pull never read is not taken for a quiet one. No page reads them yet
 | `uv run wowperf night <url> [--deep FIGHT]... [--no-deaths] [--no-compare] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Analyse every boss and every pull one report holds and write `<code>.night.json` and `<code>.night.html` under `--out` |
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--narrative FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report |
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
-| `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it; a pull already there is asked only for what it lacks, as one fetched before the lab read every pull's buffs and debuffs on enemies lacks those two streams |
+| `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it; a pull already there is asked only for what it lacks, as one fetched before the lab read every pull's buffs and debuffs on enemies lacks those two streams, and is fetched whole again when it was fetched before it ended or nothing there says when it ended |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged, until Ctrl+C or an hour without any change to it: look at its fight list every 15 seconds, read each boss pull once it is over into the raid lab's raw store and database, leaving a share of the hourly budget unspent, and write the night page of the last pull's boss once the database holds a pull, and again after each look that read any, which opens on the last pull and each of its counted deaths, gives no verdict before the night is over, nor any mark among the contacts, a mark being one, and reads its own file again in the browser once nobody has touched it for 15 seconds; after one Ctrl+C, the quiet hour or an error, each followed boss's page is written a last time, as `lab night` writes it |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store, naming each pull loaded without a mechanic its answers on disk do not cover, and counting those loaded without their buffs and their debuffs on enemies; offline, spends nothing |
 | `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged or malformed file, and counting on each side the pulls loaded without their buffs and their debuffs on enemies; it takes minutes; offline, spends nothing |

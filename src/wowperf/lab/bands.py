@@ -1,5 +1,5 @@
 # ABOUTME: Pairs one pull's buffs, and its debuffs on enemies, into bands: who, on whom, when.
-# ABOUTME: Pure. What did not pair is counted, never guessed at: the tallies are a run's evidence.
+# ABOUTME: Pure. A band whose start or end the log does not show takes the pull's own edge, counted.
 
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
