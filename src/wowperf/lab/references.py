@@ -58,13 +58,16 @@ class Refused(NamedTuple):
 
 class ReferencesOutcome(NamedTuple):
     """What a draw read, and what became of the kills it chose: fetched now, already in the
-    raw store, or refused."""
+    raw store, or refused. `without_upkeep` counts the kills loaded without their buffs and
+    their debuffs on enemies: a chosen kill's report is loaded whole, and may hold a kill of
+    another boss that no draw has fetched the two streams of."""
 
     point: OurPoint
     draw: BoardDraw
     fetched: int
     already: int
     refused: tuple[Refused, ...]
+    without_upkeep: int = 0
 
 
 def draw_references(
@@ -83,7 +86,8 @@ def draw_references(
     """Draw the `count` kills nearest our point from the board, fetch each into the raw store
     as another guild's, and load it.
 
-    A kill already on disk costs nothing. The reserve is read before each kill, and a kill
+    A kill already on disk is asked only for what it lacks, and costs nothing when it lacks
+    nothing. The reserve is read before each kill, and a kill
     refused for quota waits for the reset once, as `lab provision` does; refused again, the
     draw stops, and every kill loaded before it stays. A kill whose report cannot be read, a
     private one, one the API answers with an error, one with a malformed answer, just fetched
@@ -99,6 +103,7 @@ def draw_references(
     fetched = 0
     already = 0
     refused: list[Refused] = []
+    without_upkeep: set[tuple[str, int]] = set()
     for kill in draw.chosen:
         try:
             outcome = provision_report(
@@ -123,8 +128,10 @@ def draw_references(
                 f"Kill {kill.report_code} fight {fight_id} was loaded incomplete and is "
                 f"left out of the choice: {reason}"
             )
+        # A set, so that a report loaded for two of its kills counts each kill once.
+        without_upkeep.update((kill.report_code, fight_id) for fight_id in summary.without_upkeep)
         if outcome.fetched:
             fetched += 1
         else:
             already += 1
-    return ReferencesOutcome(point, draw, fetched, already, tuple(refused))
+    return ReferencesOutcome(point, draw, fetched, already, tuple(refused), len(without_upkeep))
