@@ -167,8 +167,8 @@ page, each stack taking what the other does better. Two throwaway pages drew it 
 two of a run page, and the hundred counted deaths of one of our Mythic nights. He took that card as
 the target and asked for two changes, both below: the curve as a solid line on both pages, and a
 hit's own figures inside the lab's spell tooltip. The same day he took « What hit » for the run
-pages too, and one row per run of heals for both pages. What he has not settled is in §12, 11
-and 12.
+pages too, one row per run of heals for both pages, and the other healers for the lab's card.
+What is still open is how a hit's figures reach the lab's tooltip: §12, 11.
 
 The two cards already share their judgement. The lab reads the state of a defensive from the
 core's `availability_at` and the kind of a death from the core's `death_kinds` (`lab/judge.py`),
@@ -185,7 +185,7 @@ and splits a burst by its speed on the core's own thresholds (`lab/death_classes
 | What hit, one row per ability: hits, the largest, life taken in the run-up, of which at the end | the lab | new | as it is |
 | Event by event: hits, heals, shields and presses, each with the life after it | the core | gains a hit's share of a life | gains heals, shields, presses and the life after each |
 | Their defensives, and what the others could give | one judgement already; the lab's drawing | chips grouped by state, the detail kept (« at most N s left ») | as it is |
-| The other healers at this death | the core | as it is | possible, not asked for: §12, 12 |
+| The other healers at this death | the core | as it is | new, stored at load: §12, 12 |
 | How the player came back | the core | as it is | new |
 
 **The curve.** A dot is a life the log states, and keeps its `measured` badge. The line between two
@@ -393,8 +393,9 @@ lab's look for the Mythic+ pages, it comes before part (c) of slice 1 and before
    lab night page weighs with the card. `death_kinds` is in the core and has been exercised live by
    the lab, on raid pulls only. Two plans: (a) the rules in the core's domain and the card on a run
    page; (b) the card on a lab night page, which reads the rows its database already holds and
-   fetches nothing. The aligned timeline's death marks, in each class's colour and linked to its
-   card, go with (a).
+   fetches nothing. The other healers' lines are the one thing (b) adds to the database: a table
+   filled at load, and every night loaded again, offline. The aligned timeline's death marks, in
+   each class's colour and linked to its card, go with (a).
 5. **A common base**: the lab's look for both stacks, taken on 2026-12-25, and one tooltip engine,
    once question 4 of §12 is confirmed. It comes before any template of slices 1 to 4 is written: a
    tile or a table written in the core's look would be written twice. Parts (a) and (b) of slice 1
@@ -503,8 +504,10 @@ a switch for the questions below, and taking the card did not answer them:
     never pressed in the pull. What it costs: the page reads the database alone, so the lines are
     stored at load as `death_defensives` is, which adds a table and has every night loaded again,
     offline. The lines are the core's English sentences (`domain/report/deaths.py`); the lab's are
-    written in French, in its own templates. The preview did not draw the group, and the owner has
-    not been asked whether he wants it there.
+    written in French, in its own templates. Asked with those figures and that cost, the owner
+    answered the same day: the group goes on the lab's card too. He has not seen it drawn there:
+    the lab preview has no such group, so its place and its French words are shown to him before
+    they are built.
 
 Question 5, the English words for a death's class, now also names the speed: the previews wrote
 « In under 1 s », « In 1 to 3 s », « In over 3 s », « One-shot », « Scripted mechanic » and « Not
