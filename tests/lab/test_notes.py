@@ -331,6 +331,16 @@ def test_a_misspelt_placeholder_is_refused_once_for_its_braces(tmp_path: Path) -
     assert f"{path}, line 3: braces hold a measure's key" in lines[0]
 
 
+@pytest.mark.parametrize("side", ["median", "gap"])
+def test_a_side_of_another_kind_of_page_is_not_a_night_s(tmp_path: Path, side: str) -> None:
+    path = written(
+        tmp_path, WHOLE.replace("{eggs.lost.2:before}", "{eggs.lost.2:" + side + "}")
+    )
+
+    with pytest.raises(NoteError, match=re.escape("braces hold a measure's key")):
+        read_note(path)
+
+
 def test_a_figure_the_night_lacks_is_refused_when_prose_is_cut() -> None:
     missing = re.escape("{eggs.lost.2:kills} has no figure from the kills")
 

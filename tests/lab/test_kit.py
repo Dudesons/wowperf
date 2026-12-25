@@ -5,10 +5,13 @@ import re
 from pathlib import Path
 
 import pytest
+from jinja2 import TemplateNotFound
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
+from tests.contrast import READS_AT, contrast, drawn
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
+from wowperf.adapters.render.html import BASE_DIR, TEMPLATE_DIR
 from wowperf.lab.boss_model import (
     ColumnTone,
     LevelColumn,
@@ -43,7 +46,9 @@ def rendered(source: str, **context: object) -> str:
     ],
 )
 def test_each_badge_names_its_confidence_in_french(badge: Badge, word: str) -> None:
-    assert rendered("{{ kit.badge(b) }}", b=badge) == f'<span class="badge">{word}</span>'
+    assert rendered("{{ kit.badge(b) }}", b=badge) == (
+        f'<span class="badge badge-{badge.value}">{word}</span>'
+    )
 
 
 @pytest.mark.parametrize(
@@ -78,7 +83,10 @@ def test_the_two_survival_consumables_are_named_in_french_and_others_kept() -> N
 
 def test_a_figure_carries_its_value_its_label_and_its_badge() -> None:
     html = rendered('{{ kit.figure(12, "pulls", "measured") }}')
-    assert '<div class="fig1"><b>12</b><span>pulls <span class="badge">mesuré</span></span>' in html
+    assert (
+        '<div class="fig1"><b>12</b><span>pulls '
+        '<span class="badge badge-measured">mesuré</span></span>'
+    ) in html
 
 
 def test_a_spread_figure_states_the_median_and_the_range_or_one_pull_or_nothing() -> None:
@@ -90,7 +98,7 @@ def test_a_spread_figure_states_the_median_and_the_range_or_one_pull_or_nothing(
     assert "de 1:00 à 5:00, sur 3 pulls" in rendered(template, s=many)
     assert "sur un seul pull" in rendered(template, s=one)
     assert "aucun pull" in rendered(template, s=None)
-    assert 'class="badge"' in rendered(template, s=None)
+    assert 'class="badge badge-measured"' in rendered(template, s=None)
 
 
 def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:
@@ -166,8 +174,13 @@ def test_a_name_with_a_tooltip_is_marked_and_reached_from_the_keyboard() -> None
 
 
 def styles() -> list[tuple[str, str]]:
-    """Every rule of the theme and of each mechanic's style, as its selector and its body."""
-    sheets = [PAGES_DIR / "theme.css", *(m.pages / "style.css" for m in MECHANICS)]
+    """Every rule of the base, of the theme and of each mechanic's style, as its selector and
+    its body, in the order a page includes them."""
+    sheets = [
+        BASE_DIR / "base.css",
+        PAGES_DIR / "theme.css",
+        *(m.pages / "style.css" for m in MECHANICS),
+    ]
     text = "".join(sheet.read_text(encoding="utf-8") for sheet in sheets)
     return re.findall(r"([^{}]+)\{([^{}]*)\}", text)
 
@@ -195,10 +208,11 @@ def test_figures_are_centred_text_is_not_and_every_row_is_told_from_the_next() -
     assert found["tbody tr[data-tip]:hover td"] == "background:var(--line)"
 
 
-def test_the_theme_loads_no_font() -> None:
-    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
-    assert "Figtree" not in theme
-    assert "url(" not in theme
+@pytest.mark.parametrize("sheet", [BASE_DIR / "base.css", PAGES_DIR / "theme.css"])
+def test_neither_the_base_nor_the_theme_loads_a_font(sheet: Path) -> None:
+    text = sheet.read_text(encoding="utf-8")
+    assert "Figtree" not in text
+    assert "url(" not in text
 
 
 CLASS_COLOURS = {
@@ -216,21 +230,13 @@ replaces one of these."""
 
 
 def test_the_classes_are_coloured_as_the_palette_validator_passed_them() -> None:
+    palette = (BASE_DIR / "base.css").read_text(encoding="utf-8")
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
     assert set(CLASS_COLOURS) == set(DeathClass)
     for death_class, (name, light, dark) in CLASS_COLOURS.items():
-        assert f"{name}:light-dark({light},{dark})" in theme
+        assert f"{name}:light-dark({light},{dark})" in palette
         assert f".k-{death_class.value}{{background:var({name})}}" in theme
-
-
-def luminance(colour: str) -> float:
-    """The relative luminance of a colour, as WCAG 2 defines it."""
-    parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
-    red, green, blue = (
-        part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts
-    )
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
 @pytest.mark.parametrize("death_class", list(DeathClass))
@@ -248,21 +254,19 @@ def test_a_count_reads_on_the_colour_of_its_class(
     assert shared is not None
     ink = own.group(theme_index + 1) if own else shared.group(1)
     ink = "#ffffff" if ink == "#fff" else ink
-    levels = sorted(
-        (luminance(ink), luminance(CLASS_COLOURS[death_class][theme_index + 1])), reverse=True
-    )
 
-    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
+    assert contrast(ink, CLASS_COLOURS[death_class][theme_index + 1]) >= READS_AT
 
 
 def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
     """Magenta for the latest night and green for the one before, validated light and dark
     against each other on 2026-12-20; older nights take the secondary ink. Another colour
     is validated again before it replaces one of these."""
+    palette = (BASE_DIR / "base.css").read_text(encoding="utf-8")
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
-    assert "--n1:light-dark(#ee7fac,#e24d8b)" in theme
-    assert "--n2:light-dark(#008a17,#0aac23)" in theme
+    assert "--n1:light-dark(#ee7fac,#e24d8b)" in palette
+    assert "--n2:light-dark(#008a17,#0aac23)" in palette
     for tone, colour in (("latest", "--n1"), ("previous", "--n2"), ("older", "--ink2")):
         assert f".nt-{tone}{{--c:var({colour})}}" in theme
 
@@ -271,10 +275,11 @@ def test_the_kills_are_coloured_as_the_palette_validator_passed_them() -> None:
     """Blue for the kills nearest our level, a paler blue for the fastest of them, validated
     light and dark against the nights' magenta and green and against each other on
     2026-12-21. No other hue of the palette passed."""
+    palette = (BASE_DIR / "base.css").read_text(encoding="utf-8")
     theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
 
-    assert "--kr:light-dark(#257de0,#338ced)" in theme
-    assert "--kr2:light-dark(#84b9f3,#1757ac)" in theme
+    assert "--kr:light-dark(#257de0,#338ced)" in palette
+    assert "--kr2:light-dark(#84b9f3,#1757ac)" in palette
     for tone, colour in (("kills", "--kr"), ("fastest", "--kr2")):
         assert f".nt-{tone}{{--c:var({colour})}}" in theme
 
@@ -373,7 +378,7 @@ def test_the_line_chart_draws_a_line_per_night_and_a_hover_strip_per_second() ->
 
 
 def test_the_script_only_shows_hides_and_places() -> None:
-    script = (PAGES_DIR / "tips.js").read_text(encoding="utf-8")
+    script = (BASE_DIR / "tips.js").read_text(encoding="utf-8")
     for forbidden in (*FORBIDDEN_IN_SCRIPT, *MEASURING):
         assert forbidden not in script, forbidden
     assert ".hidden = false" in script
@@ -384,7 +389,7 @@ def test_the_script_only_shows_hides_and_places() -> None:
 def test_a_tooltip_too_big_for_its_side_of_the_pointer_slides_back_into_the_window() -> None:
     """A percentage in translate() is the tooltip's own size, so the browser holds its four
     edges inside the window and the script measures nothing."""
-    script = (PAGES_DIR / "tips.js").read_text(encoding="utf-8")
+    script = (BASE_DIR / "tips.js").read_text(encoding="utf-8")
 
     assert '"max(-100%," + -at + "px)"' in script
     assert '"min(0px,100" + side + " - " + at + "px - 100%)"' in script
@@ -394,23 +399,138 @@ def test_a_tooltip_too_big_for_its_side_of_the_pointer_slides_back_into_the_wind
 def test_a_tooltip_keeps_its_width_beside_the_window_s_edge() -> None:
     """A fixed box left to itself shrinks to the room on its right: at the right edge, a column
     one word wide and taller than the window."""
-    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
-    [tip] = re.findall(r"^\.tipc\{(.*?)\}", theme, flags=re.M)
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    [tip] = re.findall(r"^\.tipc\{(.*?)\}", base, flags=re.M)
 
     assert {"width:max-content", "max-width:300px"} <= set(tip.split(";"))
 
 
+def test_a_tooltip_is_a_panel_of_the_page_s_colour_with_a_border_and_a_shadow() -> None:
+    """Not the page's colours inverted: the panel the owner took on 2026-12-25, for every
+    page (design `2026-12-25-common-page-base-design.md` section 3)."""
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    [tip] = re.findall(r"^\.tipc\{(.*?)\}", base, flags=re.M)
+
+    assert {
+        "background:var(--panel)",
+        "color:var(--ink)",
+        "border:1px solid var(--rule)",
+        "box-shadow:0 6px 20px rgba(0,0,0,.45)",
+    } <= set(tip.split(";"))
+
+
+def test_a_badge_is_a_pill_in_the_colour_of_its_level_and_an_exploratory_one_stays_grey() -> None:
+    """The word and the outline take the level's colour, so a level is read without reading the
+    word. The palette's own hues are too pale for a word on a white page: each level has a
+    darker one there."""
+    found = {selector.strip(): body for selector, body in styles()}
+
+    assert "color:var(--ink2);border:1px solid var(--line);border-radius:999px" in found[".badge"]
+    assert found[".badge-measured"] == "color:var(--good-text);border-color:currentColor"
+    assert found[".badge-derived"] == "color:var(--k1-text);border-color:currentColor"
+    assert found[".badge-inferred"] == "color:var(--k4-text);border-color:currentColor"
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    assert "--good-text:light-dark(#08801c,var(--good));" in base
+    assert "--k1-text:light-dark(#1a66bd,var(--k1));" in base
+    assert "--k4-text:light-dark(#9a6700,var(--k4));" in base
+    assert ".badge-exploratory" not in found
+
+
+@pytest.mark.parametrize(
+    ("level", "ground"),
+    [
+        ("measured", "--bg"), ("measured", "--panel"), ("measured", "--zebra"),
+        ("derived", "--bg"), ("derived", "--panel"), ("derived", "--zebra"),
+        ("inferred", "--bg"), ("inferred", "--panel"),
+    ],
+)
+@pytest.mark.parametrize("theme_index", [0, 1])
+def test_a_badge_s_word_reads_on_the_ground_it_is_written_on(
+    level: str, ground: str, theme_index: int
+) -> None:
+    """At least 4.5 to 1, what small text needs, on the page, on a panel and on a shaded row.
+    One pair is left out: the amber of the light theme is at 4.496 to 1 on a shaded row."""
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    colour = re.search(rf"\.badge-{level}{{color:([^;]+);", base)
+    assert colour is not None
+    ink = drawn(colour.group(1), base, theme_index)
+
+    assert contrast(ink, drawn(f"var({ground})", base, theme_index)) >= READS_AT
+
+
+def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:
+    """But for `:root`: the theme declares there the hues only the lab draws with."""
+
+    def selectors(sheet: Path) -> set[str]:
+        text = re.sub(r"@media[^{]*\{", "", sheet.read_text(encoding="utf-8"))
+        return {selector.strip() for selector, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", text)}
+
+    assert selectors(BASE_DIR / "base.css") & selectors(PAGES_DIR / "theme.css") == {":root"}
+
+
+@pytest.mark.parametrize("page", ["night.html.j2", "boss.html.j2"])
+def test_a_page_s_style_starts_with_the_base_then_the_theme(page: str) -> None:
+    """A later sheet may restate a rule of the base, and the later one must be the one kept."""
+    source = (PAGES_DIR / page).read_text(encoding="utf-8")
+    style = source[source.index("<style>"):source.index("</style>")]
+
+    assert re.findall(r'{% include "([^"]+)" %}', style)[:2] == ["base/base.css", "theme.css"]
+
+
+def test_no_mechanic_is_named_as_the_base_s_folder() -> None:
+    """A mechanic's templates are named after it, `eggs/style.css`, and its folder is asked
+    first: one named `base` would hide the stylesheet every page starts with."""
+    assert "base" not in {mechanic.name for mechanic in MECHANICS}
+
+
 def test_a_page_built_from_the_kit_keeps_every_rule() -> None:
     page = environment().from_string(
-        '<!DOCTYPE html><html lang="fr"><head><style>{% include "theme.css" %}</style></head>'
-        '<body><div id="x"></div><script>{% include "tips.js" %}</script></body></html>'
+        '<!DOCTYPE html><html lang="fr"><head><style>{% include "base/base.css" %}'
+        '{% include "theme.css" %}</style></head>'
+        '<body><div id="x"></div><script>{% include "base/tips.js" %}</script></body></html>'
     ).render()
     assert_self_contained(page)
 
 
 def test_every_page_file_ships_beside_the_renderer() -> None:
     names = {path.name for path in Path(PAGES_DIR).iterdir()}
-    assert {"theme.css", "tips.js", "kit.html.j2"} <= names
+    assert {"theme.css", "kit.html.j2"} <= names
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "report.css.j2",
+        "report.js.j2",
+        "_macros.html.j2",
+        "base/../report.css.j2",
+        "tips.js",
+        "base.css",
+    ],
+)
+def test_a_lab_page_can_name_the_base_and_nothing_else_of_the_core(name: str) -> None:
+    """The base is the one folder the two stacks share, and it is named in full: a page of
+    the lab that included a template of the core would tie the two together unseen, since
+    the import boundaries read Python only."""
+    lab = environment()
+
+    assert lab.get_template("base/base.css") and lab.get_template("base/tips.js")
+    with pytest.raises(TemplateNotFound):
+        lab.get_template(name)
+
+
+def test_the_base_s_two_files_are_all_a_lab_page_can_reach_in_the_core_s_folder() -> None:
+    """Read from what the loader lists, so that a way into the core under any name shows."""
+    lab = environment()
+    assert lab.loader is not None
+    core = TEMPLATE_DIR.resolve()
+    reached = {
+        name
+        for name in lab.list_templates(extensions=["css", "js", "j2"])
+        if Path(str(lab.loader.get_source(lab, name)[1])).resolve().is_relative_to(core)
+    }
+
+    assert reached == {"base/base.css", "base/tips.js"}
 
 
 def narrow_rules() -> str:

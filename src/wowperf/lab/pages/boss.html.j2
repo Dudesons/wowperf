@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · nos soirées</title>
 <style>
+{% include "base/base.css" %}
 {% include "theme.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
@@ -500,7 +501,7 @@
 {% endif %}
 </div>
 <script>
-{% include "tips.js" %}
+{% include "base/tips.js" %}
 </script>
 </body>
 </html>

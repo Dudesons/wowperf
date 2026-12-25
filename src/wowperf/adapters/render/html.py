@@ -1,14 +1,21 @@
 # ABOUTME: Turns a Report into one HTML string that loads only its icons; the only jinja2 import.
 # ABOUTME: The template loops and escapes; every decision was already made in report/build.py.
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.report.character_model import CharacterReport, all_character_ledger_rows
-from wowperf.domain.report.model import DeathCard, LedgerRow, PlayerCard, Report, all_ledger_rows
+from wowperf.domain.report.model import (
+    DeathCard,
+    LedgerRow,
+    PlayerCard,
+    Report,
+    Tooltip,
+    all_ledger_rows,
+)
 from wowperf.domain.report.night_model import NightReport, all_night_ledger_rows
 from wowperf.domain.report.progression_model import (
     ProgressionReport,
@@ -17,6 +24,8 @@ from wowperf.domain.report.progression_model import (
 from wowperf.domain.report.raid_model import GridColumn, RaidReport, all_raid_ledger_rows
 
 TEMPLATE_DIR = Path(__file__).parent
+# The common base: the stylesheet and the tooltip script a page of either stack can include.
+BASE_DIR = TEMPLATE_DIR / "base"
 TEMPLATE_NAME = "report.html.j2"
 RAID_TEMPLATE_NAME = "raid.html.j2"
 PROGRESSION_TEMPLATE_NAME = "progression.html.j2"
@@ -40,6 +49,28 @@ def _environment() -> Environment:
         # the rendered file ends the same way any other text file in this repo does.
         keep_trailing_newline=True,
     )
+
+
+class Panels:
+    """The tooltips a page's hosts named while it was written, each once.
+
+    A host asks for its panel's id as the template writes it, and the foot of
+    the page then writes one panel per id. So a panel is on the page exactly
+    when a host names it, and two hosts that state the same thing share one.
+    It numbers the panels in the order the page first names them, and decides
+    nothing: what a panel says is the `Tooltip` the builder wrote.
+    """
+
+    def __init__(self) -> None:
+        self._ids: dict[tuple[Tooltip, str, int | None], str] = {}
+
+    def id_of(self, tooltip: Tooltip, heading: str = "", ability_id: int | None = None) -> str:
+        """The id of the panel that says `tooltip` under `heading`, made on its first use."""
+        return self._ids.setdefault((tooltip, heading, ability_id), f"tip-{len(self._ids) + 1}")
+
+    def __iter__(self) -> Iterator[tuple[str, Tooltip, str, int | None]]:
+        for (tooltip, heading, ability_id), panel_id in self._ids.items():
+            yield panel_id, tooltip, heading, ability_id
 
 
 def _icon_addresses(
@@ -139,7 +170,7 @@ def _icon_addresses(
 
 
 def render(report: Report, icons: CdnIcons | None = None) -> str:
-    """One HTML document: one inline script that only shows and hides, no external
+    """One HTML document: one inline script that shows, hides and places, no external
     font, and no request of its own but the icons.
 
     Without an `icons` source the page is drawn exactly as it is without icons:
@@ -151,7 +182,7 @@ def render(report: Report, icons: CdnIcons | None = None) -> str:
         else _icon_addresses(report.deaths, all_ledger_rows(report), report.players, icons)
     )
     return _environment().get_template(TEMPLATE_NAME).render(
-        report=report, icons_by_id=addresses
+        report=report, icons_by_id=addresses, panels=Panels()
     )
 
 
@@ -178,7 +209,7 @@ def render_raid(report: RaidReport, icons: CdnIcons | None = None) -> str:
         )
     )
     return _environment().get_template(RAID_TEMPLATE_NAME).render(
-        report=report, icons_by_id=addresses
+        report=report, icons_by_id=addresses, panels=Panels()
     )
 
 
@@ -258,6 +289,7 @@ def render_night(report: NightReport, icons: CdnIcons | None = None) -> str:
         icons_by_id=addresses,
         scopes=_night_scopes(report),
         boss_scopes=_night_boss_scopes(report),
+        panels=Panels(),
     )
 
 
@@ -299,7 +331,7 @@ def render_progression(report: ProgressionReport, icons: CdnIcons | None = None)
     """
     addresses = _row_icon_addresses(all_progression_ledger_rows(report), icons)
     return _environment().get_template(PROGRESSION_TEMPLATE_NAME).render(
-        report=report, icons_by_id=addresses
+        report=report, icons_by_id=addresses, panels=Panels()
     )
 
 
@@ -311,5 +343,5 @@ def render_character(report: CharacterReport, icons: CdnIcons | None = None) -> 
     """
     addresses = _row_icon_addresses(all_character_ledger_rows(report), icons)
     return _environment().get_template(CHARACTER_TEMPLATE_NAME).render(
-        report=report, icons_by_id=addresses
+        report=report, icons_by_id=addresses, panels=Panels()
     )

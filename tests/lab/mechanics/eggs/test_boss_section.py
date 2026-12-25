@@ -49,7 +49,7 @@ def section(html: str) -> str:
 def table(html: str) -> dict[tuple[str, int], tuple[str, list[str]]]:
     """Each row of the section's table, by its label and its place: its badge and its cells."""
     rows = re.findall(
-        r'<tr><td[^>]*>([^<]*?) <span class="badge">([^<]*)</span></td>(.*?)</tr>',
+        r'<tr><td[^>]*>([^<]*?) <span class="badge badge-[a-z]+">([^<]*)</span></td>(.*?)</tr>',
         section(html), flags=re.S,
     )
     return {
@@ -63,7 +63,9 @@ def test_the_page_with_eggs_keeps_the_page_rules_and_speaks_french() -> None:
 
     assert_self_contained(html)
     assert ENGLISH.findall(visible_text(html)) == []
-    assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+    badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+    assert badges
+    assert badges <= BADGES
 
 
 def test_the_section_sits_between_our_damage_and_the_kills_of_our_level() -> None:
@@ -82,7 +84,7 @@ def test_each_night_has_a_column_and_each_row_the_badge_of_its_kind() -> None:
     rows = table(html)
 
     assert len(headers) == 2
-    assert not any('class="badge"' in header for header in headers)
+    assert not any('class="badge ' in header for header in headers)
     assert [(label, badge) for (label, _), (badge, _) in rows.items()][:8] == [
         ("Portés par pull", "mesuré"), ("Livrés", "dérivé"),
         ("Perdus par pull, contact", "dérivé"), ("Perdus par pull, vague", "dérivé"),

@@ -790,10 +790,14 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     # Two dropdowns that hide four pulls out of five are the whole point of the
     # page, and a reader whose browser runs no script must still see all five.
     # Every hiding rule is therefore scoped under the root class the script
-    # adds, with the same two exceptions the other pages carry: `.tabs`, which
-    # the script un-hides, and `.tip`, which CSS alone reveals on hover.
+    # adds, with the same exception the other pages carry: `.tabs`, which
+    # the script un-hides. A tooltip's panel is the one element that starts
+    # `hidden`, as on the other pages: the script shows it, and the base's rule
+    # for it hides nothing that does not carry the attribute.
     html = a_night_page()
-    assert not re.search(r"<[^>]*\shidden[\s>=]", html)
+    assert 'class="tipc"' in html
+    for tag in re.findall(r"<[^>]*\shidden(?=[\s>=])", html):
+        assert tag.startswith('<div class="tipc" id="'), tag
     assert not re.search(r'style="[^"]*display', html)
 
     style = html[html.index("<style>"):html.index("</style>")]
@@ -801,7 +805,9 @@ def test_the_page_hides_nothing_before_the_script_runs() -> None:
     assert hiding, "the stylesheet hides nothing at all, so this rule went unexercised"
     for rule in hiding:
         selector = rule.group(1).strip().splitlines()[-1].strip()
-        assert selector.startswith(".js ") or selector in (".tabs", ".tip"), selector
+        assert selector.startswith(".js ") or selector in (
+            ".tabs", ".tipc[hidden]"
+        ), selector
 
 
 def test_the_root_class_the_script_adds_is_not_in_the_markup() -> None:
@@ -1226,9 +1232,9 @@ def test_the_rendered_night_page_matches_the_golden_file(pytestconfig: pytest.Co
 
 
 TRIMMED_NIGHT_BUDGET_BYTES = 101_000
-"""Measured 97,317 bytes from `golden_night_html()` on 2026-10-01 -- three bosses,
+"""Measured 100,274 bytes from `golden_night_html()` on 2026-12-25 -- three bosses,
 six pulls, one death apiece, all trimmed, and three boss summaries -- rounded up by
-roughly 4%. The same fixture read deep is 122,662 bytes, well past this budget: a
+less than 1%. The same fixture read deep is 120,800 bytes, well past this budget: a
 budget with room to spare is a test that cannot fail until the damage is done, so
 this one sits close enough to the real figure that a card regaining a field it
 lost, or a tier check that stopped trimming, moves it.

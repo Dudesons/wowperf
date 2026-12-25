@@ -74,17 +74,27 @@ class TempoMeasures(Frozen):
     `their_time` is None when fewer than `MIN_SAMPLE_FOR_AGGREGATE` members
     shared our keystone level, where the completion time is withheld.
     `our_kick_share` is None when the log resolved none of our enemy casts.
+
+    Each median rides with the lowest and highest value it was drawn from, so
+    that a finding and a figure state one range. `time_members` counts the
+    members at our keystone level, the only ones `their_time` reads, and
+    `their_time_range` is None wherever `their_time` is.
     """
 
     members: int
     our_time: float
     their_time: float | None
+    their_time_range: tuple[float, float] | None
+    time_members: int
     our_deaths: int
     their_deaths: float
+    their_deaths_range: tuple[float, float]
     our_downtime: float
     their_downtime: float
+    their_downtime_range: tuple[float, float]
     our_kick_share: float | None
     their_kick_share: float
+    their_kick_range: tuple[float, float]
 
 
 def tempo_measures(ours: LoadedRun, sample: SpeedSample) -> TempoMeasures | None:
@@ -97,22 +107,28 @@ def tempo_measures(ours: LoadedRun, sample: SpeedSample) -> TempoMeasures | None
     if not members or not sample.can_aggregate(members):
         return None
     eligible = sample.duration_eligible
+    timed = sample.can_aggregate(eligible)
+    times = [member.run.keystone_time_seconds for member in eligible]
+    deaths = [float(len(member.deaths)) for member in members]
+    downtimes = [_downtime_seconds(member) for member in members]
+    kick_shares = _kick_shares(members)
     our_kicked, our_landed = _kick_counts(ours)
     our_resolved = our_kicked + our_landed
     return TempoMeasures(
         members=len(members),
         our_time=ours.run.keystone_time_seconds,
-        their_time=(
-            median([member.run.keystone_time_seconds for member in eligible])
-            if sample.can_aggregate(eligible)
-            else None
-        ),
+        their_time=median(times) if timed else None,
+        their_time_range=observed_range(times) if timed else None,
+        time_members=len(eligible),
         our_deaths=len(ours.deaths),
-        their_deaths=median([float(len(member.deaths)) for member in members]),
+        their_deaths=median(deaths),
+        their_deaths_range=observed_range(deaths),
         our_downtime=_downtime_seconds(ours),
-        their_downtime=median([_downtime_seconds(member) for member in members]),
+        their_downtime=median(downtimes),
+        their_downtime_range=observed_range(downtimes),
         our_kick_share=our_kicked / our_resolved if our_resolved > 0 else None,
-        their_kick_share=median(_kick_shares(members)),
+        their_kick_share=median(kick_shares),
+        their_kick_range=observed_range(kick_shares),
     )
 
 
@@ -264,9 +280,8 @@ def _downtime_finding(
 ) -> Finding:
     """Time between pulls, ours against the median of the sample's own downtimes."""
     our_downtime = measures.our_downtime
-    theirs = [_downtime_seconds(member) for member in members]
     their_median = measures.their_downtime
-    low, high = observed_range(theirs)
+    low, high = measures.their_downtime_range
     excess = our_downtime - their_median
     return Finding(
         id="compare.downtime",
@@ -293,9 +308,8 @@ def _downtime_finding(
 def _deaths_finding(members: Sequence[SpeedMember], measures: TempoMeasures) -> Finding:
     """Death counts, ours against the median of the sample's own death counts."""
     our_deaths = measures.our_deaths
-    theirs = [float(len(member.deaths)) for member in members]
     their_median = measures.their_deaths
-    low, high = observed_range(theirs)
+    low, high = measures.their_deaths_range
     return Finding(
         id="compare.deaths",
         title=(
@@ -323,9 +337,8 @@ def _interrupts_finding(
 ) -> Finding:
     """Kick share, ours against the median of each member's own share."""
     our_kicked, our_landed = _kick_counts(ours)
-    shares = _kick_shares(members)
     their_median = measures.their_kick_share
-    low, high = observed_range(shares)
+    low, high = measures.their_kick_range
     return Finding(
         id="compare.interrupts",
         title=(
@@ -357,10 +370,10 @@ def _duration_finding(
     A duration means something different at a different keystone level, so a
     member off our level is excluded rather than counted at a misleading value.
     """
-    eligible = sample.duration_eligible
+    total = measures.time_members
     total_members = len(sample.members)
-    if measures.their_time is None:
-        off_level = total_members - len(eligible)
+    if measures.their_time is None or measures.their_time_range is None:
+        off_level = total_members - total
         return Finding(
             id="compare.duration",
             title="Completion times are not compared",
@@ -374,11 +387,9 @@ def _duration_finding(
         )
 
     our_time = ours.run.keystone_time_seconds
-    theirs = [member.run.keystone_time_seconds for member in eligible]
     their_median = measures.their_time
-    low, high = observed_range(theirs)
+    low, high = measures.their_time_range
     behind = our_time - their_median
-    total = len(eligible)
     return Finding(
         id="compare.duration",
         title=(

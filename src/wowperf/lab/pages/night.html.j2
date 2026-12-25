@@ -11,6 +11,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }}{% if page.date %} · {{ page.date }}{% endif %}</title>
 <style>
+{% include "base/base.css" %}
 {% include "theme.css" %}
 {% include "opening.css" %}
 {% include "contacts.css" %}
@@ -225,7 +226,7 @@
 {% endfor %}
 </div>
 <script>
-{% include "tips.js" %}
+{% include "base/tips.js" %}
 {% if deaths %}
 {% include "deaths.js" %}
 {% endif %}

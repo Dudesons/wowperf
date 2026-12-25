@@ -317,9 +317,9 @@ lines are unreliable, so the code is the record.
   field is not there, verify against the live schema before using it, then add a dated row.
 - **The report loads its icons and nothing else.** One HTML file with no stylesheet link, no
   `@import`, no remote `src`, and exactly one inline script. That script may show, hide and
-  highlight what is already on the page; it may not fetch, write text, or read storage. The
-  single exception is the icon art, addressed at `wow.zamimg.com` and fetched by the reader's
-  browser — one host, and no other.
+  highlight what is already on the page, and set a tooltip's panel at the pointer; it may not
+  fetch, write text, or read storage. The single exception is the icon art, addressed at
+  `wow.zamimg.com` and fetched by the reader's browser — one host, and no other.
   `tests/adapters/render/test_html_invariants.py` enforces both halves: the script's limits,
   and that every address the page draws points at that host. The report is therefore online:
   it renders its art when opened with a connection and names every ability without one.
@@ -337,11 +337,18 @@ table says otherwise:
 | Page language | English | French |
 | Boss knowledge | none | in the component's own data files, one per boss, under `data/lab/bosses/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
-| The page's script | shows, hides and highlights; the page hides nothing before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); on a night page it also shows one of two views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), and on the page of a night being followed reads that page's own file again; `tests/lab/page_rules.py` holds the lab's pages to the rest |
+| The page's script | shows, hides and highlights, and shows, hides and positions pre-rendered tooltips, which start hidden; the page hides nothing else before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); on a night page it also shows one of two views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), and on the page of a night being followed reads that page's own file again; `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
 outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
 `src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
+
+Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
+the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
+of the core a template of the lab can name, as `base/…`, and it holds those two files only;
+`tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
+stays in its own `theme.css`, and what only the core draws in `report.css.j2`
+(`docs/plans/2026-12-25-common-page-base-design.md`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
@@ -351,7 +358,7 @@ never imports another; the same boundary tests hold it. A mechanic whose tables 
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
-The base itself reads two tables of a boss's file: `[wipe_call]`, and `[glossary]`, one French
+The lab's base itself reads two tables of a boss's file: `[wipe_call]`, and `[glossary]`, one French
 sentence per spell and per monster for the pages' tooltips. A sentence is in our own words and
 states no figure (`glossary.py` refuses one that does). Its `verified` is the day the owner last
 reviewed the sentences, never the day an agent wrote them. The rest of a tooltip is read from the
@@ -367,8 +374,9 @@ bare difference: `better`, `worse` or `unclear`, in French on the page, and none
 nothing to compare. The headline and the points come from a
 **note**, `notes/<code>-<encounter>.toml` beside the database: a session drafts it by the
 `drafting-a-lab-note` skill, the raid leader alone validates it, and the lab never writes one. A
-note names a measure in braces and states no figure itself, as the narrative of a run does not;
-`notes.py` refuses one that does.
+note names a measure in braces and states no figure itself, as the narrative of a run does not.
+The rules are the core's, `domain/report/note.py`, which refuses one that does; `lab/notes.py`
+gives them the sides a night has, and reads the file.
 
 A kill lasts longer than our pulls, so on a night page a kill's hits and deaths to an ability count for
 the share of our pulls still in that phase at that moment (`kill_cut.py`); the boss page reads its kills
