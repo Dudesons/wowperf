@@ -155,3 +155,16 @@ one thing twice in a row because it is in two states. Give it one name and one n
 its tooltip say in words what the number is made of. Needing a legend for a frame is the sign.
 
 **Scope:** any list, chip or cell of a page where an item can be in more than one state.
+
+## 2026-12-25 — A choice between previews is a choice of what differs between them
+
+**What happened:** Three previews of the Mythic+ opening were shown. Two had the same shape, one in
+the core's look and one in the lab's; the third had another shape. The owner picked the first, and
+the design recorded that he had taken the core's look over the lab's. He had picked the shape. He
+finds the lab's look the more modern, and found the misreading in a document already merged.
+
+**The rule:** When variants differ on more than one axis, a pick names a variant, not an axis.
+Before writing a decision down, say which axis it settles and ask about the others. Better still,
+give each axis its own switch on the preview, so that a pick can only mean one thing.
+
+**Scope:** any preview, mock-up or list of options a decision is recorded from.
