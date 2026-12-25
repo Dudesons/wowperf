@@ -1,8 +1,9 @@
 # The raid lab's player page: what one raider can work on
 
 **Status:** the page's reader, its blocks and the two streams it needs were decided with the
-repository owner on 2026-12-25, in conversation (§2). This document awaits his reading. Nothing is
-built.
+repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
+choices taken while writing among them ("Oui, passe au plan"). Nothing is built. The plan of the
+first slice is `docs/plans/2026-12-25-lab-player-streams-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -38,7 +39,7 @@ Taken with the owner on 2026-12-25:
 - **The two event streams upkeep needs are fetched for our pulls and for the kills** (§7). He allowed
   a probe of their cost, which spent 31 points.
 
-Taken while writing, for the owner to confirm by reading:
+Taken while writing, and confirmed by the owner with the document:
 
 - **No rule of a class is written by hand.** The players of the same specialisation in the kills are
   the model. The master design refuses rotation rules (§2.6), and the raid design says "The sample is
@@ -265,10 +266,13 @@ stream:
   about half are never named on a hit: Battle Shout, Devotion Aura, every heal over time. Warcraft Logs
   chooses what the field holds, and states no rule for it.
 
-The aura table the lab holds for our pulls does not serve either. It was found to file a buff under
-whoever gave it: a Power Infusion sits in the priest's table and not in the receiver's. The first
-slice checks this again, since the comment above `AURA_TABLE_QUERY` in `queries.py` says the table is
-"what the player carried", and corrects whichever of the two is wrong.
+The aura table the lab holds for our pulls does not serve either: it files a buff under whoever gave
+it. A Power Infusion sits in the priest's table and not in the receiver's. Checked on the probed pull
+against the stream: read as the bands each actor **gave**, 913 of the 916 buffs the two share agree
+within a second and the stream holds none the table lacks; read as the bands each actor **held**, 801
+of 873 agree and the stream holds 716 the table lacks. The comment above `AURA_TABLE_QUERY` in
+`queries.py` says the table is "what the player carried"; the first slice checks every pull of ours
+and then corrects it.
 
 So the stream is the one source, for upkeep and for the situation alike.
 
@@ -277,8 +281,13 @@ So the stream is the one source, for upkeep and for the situation alike.
 A pull fetched before these streams existed is whole without them, by the rule the any-boss design
 set for a mechanic's request (§5.1). The loader names the pulls that lack them, and each block that
 reads them says on how many of the raider's pulls and of the kills it stands. Fetching again completes
-a pull or a kill that lacks them and pays for nothing it already holds. The plan says which command
-does it.
+a pull or a kill that lacks them and pays for nothing it already holds: `lab provision` for a report
+of ours, `lab references` for the kills its draw chooses.
+
+Writing the plan found a gap here. A kill the lab holds and the next draw does not choose is
+completed by no command, so the first slice's "every kill holds its bands" (§9) is not reached by
+the commands as they are. What to do about it is the owner's to decide, and is the first question
+of the plan's "For the owner to confirm".
 
 ### 7.4 What is stored
 
@@ -286,14 +295,26 @@ Intervals, not events: the loader pairs each stream in Python and the database h
 which is far fewer rows than the 150,000 events of one kill. The raw events stay in the raw store, so
 a reload pairs them again.
 
-- `enemy_debuff_bands`: the pull, the source actor, the ability, the target's actor, game id and
-  instance, the start and the end.
-- `buff_bands`: the pull, the source actor, the target actor, the ability, the start and the end.
+- `enemy_debuff_bands`: the pull, the owner, the ability, the target's game id and instance, the start
+  and the end. The core's pairing writes them: it folds a pet into its owner and keys a target on its
+  game id, since one enemy can be logged under two actor ids.
+- `buff_bands`: the pull, the source actor, the target actor, the ability, the start and the end. A
+  pet keeps its own id as a source; a view folds it into its owner through `actors.pet_owner`, as for
+  damage.
+- `upkeep_pulls`: one row per pull whose two streams were read, with the version of the pairing and
+  what did not pair. A pull with no row was not read.
 
-A pet's rows keep the pet as their source; the views fold it into its owner through
-`actors.pet_owner`, as they do for damage.
+The rule for buffs, tried on the probed pull: a band is keyed on its source, its target and its
+ability. An application opens it and a removal closes it. A key whose first event is not an
+application was on before the pull, and its band opens with the pull. A removal with nothing open, on
+a key already seen, is counted and dropped. A band still open closes with the pull. The pull's 50,739
+events gave 12,335 bands: 346 on before the pull, 208 removals dropped, 72 closed with the pull.
 
-The schema's version goes from 8 to 9, and `lab load --all` rebuilds the database offline.
+A buff on from before the pull and never touched during it leaves no row in the stream: food and
+flasks, 139 of the 1,055 buffs of the aura table on that pull. Upkeep cannot see them, on either side.
+
+The three tables are accurate while empty, so the schema's version stays 8 (`store.py`,
+`SCHEMA_VERSION`): a database opened by this code gains them, and loading a report again fills them.
 
 ### 7.5 Cost
 
@@ -332,7 +353,7 @@ One plan and one pull request each.
 
 | Slice | Content | Done when |
 | --- | --- | --- |
-| 1 | The two streams, optional; the pairing; the two tables; schema 9 | Every pull and kill holds its bands. The Power Infusions received, read from the bands, equal those the casts give. The pairing's open and orphan intervals are counted and explained |
+| 1 | The two streams, optional; the pairing; the three tables | Every pull and kill holds its bands. The Power Infusions received, read from the bands, equal those the casts give. The pairing's open and orphan intervals are counted and explained |
 | 2 | The command, the page, the situation, the damage block | One real raider's page. Over our 29 raiders: how many have three peers in their situation |
 | 3 | The cycle block, upkeep included | The same page, and how often each row's states occurred |
 | 4 | The survival block | The same |
@@ -364,9 +385,8 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
 ## 12. Not known yet
 
 - **The real cost** of the two streams over the store (§7.5).
-- **How buff bands pair on twenty players.** The probe's own pairing ignored the source and gave
-  uptimes above the whole fight for a buff several players apply. The rule has to be set on the real
-  streams: by source for what a player gave, merged over sources for what a player held.
+- **How the pairing of §7.4 holds on every pull.** It was tried on one pull of ours. The first slice
+  counts what does not pair on all of them, and on the kills.
 - **Whether a filter can narrow the buff stream** to the buffs a player gave themself. The lab filters
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's

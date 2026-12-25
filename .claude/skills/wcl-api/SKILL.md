@@ -2269,9 +2269,20 @@ requests were unfiltered, over the whole fight, 10,000 rows a page.
   Infusion (10060) the field agreed with the stream's bands on 247 of 247, 270 of 271 and 235 of 236
   of the seconds in which a receiver landed a hit on our pull, and on 544 of 547 and 563 of 567 on
   the kill.
-- **Not established:** how to pair a buff several players apply. The probe paired on the target and
-  the ability alone and read uptimes above the whole fight for such buffs, which is the probe's
-  error and not the stream's. Whether a `filterExpression` can narrow the stream by source was not
+- **A buff pairs on its source, its target and its ability.** Tried offline the same day on our
+  pull: an application opens a band and a removal closes it; a key whose first event is not an
+  application was on before the pull; a removal with nothing open on a key already seen is dropped.
+  The 50,739 events gave 12,335 bands, 346 of them on before the pull, with 208 removals dropped and
+  72 bands closed at the pull's end.
+- **The aura table (`table(dataType: Buffs, targetID: <actor>)`) holds the buffs the actor gave,
+  not those it held**, on that pull. Set against the stream's bands merged by (actor, ability): read
+  by source, 916 buffs were in both and 913 agreed within a second, the largest gap 8.19 s, and the
+  stream held none the table lacked; read by target, 801 of 873 agreed and the stream held 716 the
+  table lacked. One pull only: `docs/plans/2026-12-25-lab-player-page-design.md` §7.2 has the first
+  slice check every pull of ours.
+- **A buff on from before the pull and never touched during it leaves no row in the stream.** 139
+  of the table's 1,055 (actor, ability) pairs on that pull had none: food, flasks and the like.
+- **Not established:** whether a `filterExpression` can narrow the stream by source. It was not
   tried.
 
 ## Ground markers
