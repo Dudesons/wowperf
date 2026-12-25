@@ -2,7 +2,8 @@
 
 **Status:** proposed on 2026-12-24, written for a hand-over. The repository owner asked for the
 analysis and the design only: nothing here is built, no plan is written, and §12 lists what he has
-still to decide. An agent taking this up starts at §10, one slice at a time, each with its own plan.
+answered and what he has still to decide. An agent taking this up starts at §10, one slice at a
+time, each with its own plan.
 
 **Extends:** `docs/plans/2026-09-03-mplus-postmortem-design.md` (the run report),
 `docs/plans/2026-09-05-mplus-inference-layer-design.md` (the narrative, which §6 replaces),
@@ -63,10 +64,14 @@ Taken by the owner on 2026-12-24:
   the same content in the lab's look, and a page with no tiles where one table holds every figure.
   The preview had no tooltips and no Deaths tab, so it settles neither.
 
-Taken while writing, for the owner to confirm by reading (each is also in §12):
+Taken by the owner on 2026-12-25:
 
 - **A note replaces the narrative** on `analyze` and `character`. One format, the lab's, and one
   implementation of its grammar. `--narrative` goes, `--note` comes.
+- **A run's note is a draft until its reader validates it**, as a night's is (§6).
+
+Taken while writing, for the owner to confirm by reading:
+
 - **Python is shared, markup is not, for now.** The note's grammar and the types it reads move to
   the core, where the lab imports them. The tiles and tables are written in the core's own
   templates, after the lab's. §7 says why, and what would make one kit of templates worth it.
@@ -302,10 +307,12 @@ Each is one plan and one pull request, in this order.
 
 ## 12. Waiting on the owner
 
-1. **`--note` in place of `--narrative`**, or both kept. Recommended: in place. Two ways to say what a
+Nothing below blocks slices 1 to 3: the two questions still open belong to slices 4 and 5.
+
+1. **`--note` in place of `--narrative`**: answered on 2026-12-25, in place. Two ways to say what a
    run means would be two things to keep true.
-2. **`draft` and `validated` on a run's note.** Recommended: kept, the same file as the lab's, so that
-   a later follow-up reads only what its reader agreed to.
+2. **`draft` and `validated` on a run's note**: answered on 2026-12-25, kept, the same file as the
+   lab's, so that a later follow-up reads only what its reader agreed to.
 3. **One look for both stacks**: answered for now. On the preview of 2026-12-24 the owner took the
    core's present look over the lab's palette and type (§3). Nothing waits on it; it is his to raise
    again.
