@@ -8,11 +8,11 @@
 
 **Tech Stack:** Jinja2, plain CSS, a script with no dependency, pytest, ruff, mypy strict. No new dependency.
 
-**Spec:** `docs/plans/2026-12-25-common-page-base-design.md`, §6.3, §6.4, §9 item 3 and §10. This is the third of its three plans. **It starts once the second is merged** (`2026-12-25-common-page-base-2-plan.md`): it edits the stylesheet that slice writes and the four tests that slice amends.
+**Spec:** `docs/plans/2026-12-25-common-page-base-design.md`, §6.3, §6.4, §9 item 3 and §10. This is the third of its three plans. **It is followed on the second plan's branch, straight after it, and the two are one pull request** (`2026-12-25-common-page-base-2-plan.md`): the owner decided it on 2026-12-25, so that the night page's byte budget never moves (Conflict 3). It edits the stylesheet that slice writes and the four tests that slice amends. **The branch is pushed, and the pull request opened, once Task 3 is committed and not before**: until Task 2 the budget's test is red.
 
 **How this plan was checked:** it was built in a throwaway copy of the repository, cut from the first slice as built (pull request #105, commit `6cf54c15`) with the second slice applied as its plan writes it. The files and the changes below are copied from that copy by a script, not retyped. Its steps were then followed in order in a second copy, with the changes read back out of this document; every count below is that copy's.
 
-- **Every step, in order.** Each « Expected » below is what the second copy printed.
+- **Every step, in order.** Each « Expected » below is what a copy printed. The second copy had the budget raised to 106,000 by the second slice, as its plan then wrote; once the owner chose to build the two slices together and leave the budget alone, the steps were followed again in a third copy, with the second slice applied as built but for the budget and the changes read out of this document as it now stands. The counts of Tasks 1 and 2 are the third copy's: they are the second's with the budget's test red until Task 2. Its files at the end are the first copy's, line for line.
 - **The tests.** The page tests go from 385 to 417: the 31 of `test_panels.py` and one of the look. The whole offline suite: `5750 passed, 29 deselected`. `ruff check .` and `mypy` are clean.
 - **The golden pages.** Five are written again. Each is the same outside its `<style>`, its `<script>` and its tooltips, every host says what it said, and the script gained the base's and nothing else.
 - **Defects made on purpose.** 31, one at a time, in the templates, the registry and the stylesheet: a host that names no panel, a panel that is not hidden, a page that writes no panel or has no tooltip script, panels written twice or inside the page's content, every host given a panel of its own, the old rule left in the stylesheet, a card hidden before the script runs. With the golden pages' tests left out, the tests noticed thirty. The one they missed, a host with no cursor to say it has a tooltip, got its test, and they notice the 31.
@@ -22,11 +22,11 @@
 
 ## Conflicts found
 
-Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The first three are the owner's to confirm.
+Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The first two are the owner's to confirm; he decided the third on 2026-12-25.
 
 1. **Where a panel's id comes from (§6.4 leaves it to the plan): the adapter numbers what the template names.** `Tooltip` holds no id, and the design asks that the adapter decide nothing. Three ways were weighed. *The builder* could give every tooltip an id: it would change the view model and every test that builds a `Tooltip`, and the builder does not know what a page draws. *The adapter* could walk the view model and collect every tooltip before the page is written, as the lab does: it would write panels no host names, since a trimmed pull of a night page draws no recap, and `ledger_row` draws a tooltip only where the row's title is an ability. *The template* cannot keep a list: `{% set` is banned in the core's templates, by a test. So the adapter hands the template a registry, and a host calls `panels.id_of(tooltip)` where it is written: the registry gives the same id to the same tooltip, numbers ids in the order the page first names them, and decides nothing. The adapter already names ids for a page (`_night_scopes`). Jinja2 writes a template in document order, so the ids are stable; the golden pages hold them.
 2. **A screen reader may no longer read a tooltip with its host.** Today a focused host holds its panel, shown by `:focus-within`, so what a screen reader reads of the host can include it. After this slice the panel is elsewhere in the document and nothing ties it to its host: `data-tip` is not an attribute a screen reader follows. The lab's pages are in that state today. `aria-describedby` on the host would tie the two on both stacks, at some thirty bytes a host. This is reasoning, not a test: no screen reader was run. The design does not ask for it and this plan does not add it; it is the owner's to say whether it is its own change.
-3. **The night page gets lighter, and its budget goes back.** The six hosts of the pinned night page state the same thing and share one panel: the page goes from 103,523 bytes to 99,253, and read deep from 128,868 to 119,779. If the second slice raised the budget to 106,000, Task 3 sets it back to 101,000, the figure on `main` today, with the same two per cent of room. If the second slice left the budget alone, that step is left out.
+3. **The night page gets lighter, and its budget never moves.** The six hosts of the pinned night page state the same thing and share one panel: the page goes from 103,523 bytes to 99,253, and read deep from 128,868 to 119,779. The owner chose on 2026-12-25 to build the second and third slices together and leave the budget at 101,000, the figure on `main`: its test is red from the second plan's Task 1 to this plan's Task 2, and green from there. Task 3 writes the page's weight as it now is in the budget's docstring, with the two per cent of room that is left, and touches nothing else of it.
 4. **A page with its script blocked has no tooltip.** The owner took this on 2026-12-25 with its cost in front of him (the design's §6.5), so it is not asked again. Today a panel opens on `:hover` and on keyboard focus with no script; after this slice it starts `hidden` and the script shows it. The page still names every ability, a timeline's row still carries its `aria-label`, and nothing but a tooltip's panel starts hidden. CLAUDE.md's two sentences on the page's script are amended, in Task 3, with the words §10 gives.
 5. **The panel's box is the base's (§6.3), and differs from today's.** It is at most 300 pixels wide where today's is 320, has no least width where today's has 220, and sits at the pointer, on the side with room, where today's sits above its host. Its border, its shadow, its type and its padding are the same. The pointer passes through it, so its text cannot be selected.
 6. **A host says it has a tooltip by its cursor, and by nothing else.** The preview the owner took drew no dotted line under a host. `[data-tip] { cursor: help; }` is the core's, since the base does not give a host a cursor.
@@ -46,7 +46,7 @@ Each is a place where the design and the code disagree, or where the design leav
 - **No real name** in a test, a commit or the pull request. The sanctioned names are in CLAUDE.md.
 - English for code, comments, tests, commits and the pull request. Commit messages in plain ASCII, no `feat:` prefix, the body saying why.
 - `uv` is the only toolchain. Never `--no-verify`.
-- One pull request, three commits (Tasks 1 to 3). Task 4 commits nothing.
+- One pull request, shared with the second plan: its two commits, then this plan's three (Tasks 1 to 3). Task 4 commits nothing.
 
 ## File structure
 
@@ -63,7 +63,7 @@ Each is a place where the design and the code disagree, or where the design leav
 | `tests/adapters/render/tooltips.py` | Create | `panel_of`: from a host to the panel it names |
 | `tests/adapters/render/test_html.py`, `test_html_sections.py`, `test_html_invariants.py`, `test_look.py` | Amended | The tests that read a panel |
 | the four `test_*_html_invariants.py` | `test_the_page_hides_nothing_before_the_script_runs` | §10's rule |
-| `tests/adapters/render/test_night_html_invariants.py` | The budget | Back to 101,000 |
+| `tests/adapters/render/test_night_html_invariants.py` | The budget's docstring | What the page weighs; the figure stays 101,000 |
 | `tests/lab/page_rules.py`, `CLAUDE.md` | Sentences | The rule as it now is |
 | `tests/adapters/render/golden/*.html` (4), `tests/golden/analyze/abc123-36.html` | Written again | The pinned pages |
 
@@ -84,7 +84,7 @@ Each is a place where the design and the code disagree, or where the design leav
 - [ ] **Step 1: The state before**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `385 passed`.
+Expected: `1 failed, 384 passed`. The one is `test_a_trimmed_night_stays_inside_its_byte_budget`, red since the second plan's Task 1 (Conflict 3); it stays red until Step 10 of Task 2.
 
 - [ ] **Step 2: Write the registry's tests**
 
@@ -242,7 +242,7 @@ diff --git a/src/wowperf/adapters/render/html.py b/src/wowperf/adapters/render/h
 - [ ] **Step 5: See them pass, and nothing else move**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `389 passed`. No template reads `panels` yet, so no page changes.
+Expected: `1 failed, 388 passed`, the one still the budget. No template reads `panels` yet, so no page changes.
 
 Run: `uv run ruff check .` — Expected: `All checks passed!`
 Run: `uv run mypy` — Expected: `Success`.
@@ -845,7 +845,7 @@ diff --git a/tests/adapters/render/test_character_html_invariants.py b/tests/ada
 - [ ] **Step 5: See them fail**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `35 failed, 382 passed`. The pages still write a panel inside its host.
+Expected: `36 failed, 381 passed`: the budget, and 35 that fail because the pages still write a panel inside its host.
 
 - [ ] **Step 6: The foot of the page**
 
@@ -1052,7 +1052,7 @@ diff --git a/src/wowperf/adapters/render/report.js.j2 b/src/wowperf/adapters/ren
 - [ ] **Step 10: See them pass**
 
 Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
-Expected: `5 failed, 412 passed`: the four golden pages and the pinned run page. They are Task 3's.
+Expected: `5 failed, 412 passed`: the four golden pages and the pinned run page. They are Task 3's. The budget's test passes from here: the night page weighs less than 101,000 bytes again.
 
 Run: `uv run ruff check .` — Expected: `All checks passed!`
 Run: `uv run mypy` — Expected: `Success`.
@@ -1081,11 +1081,11 @@ The golden pages follow in the next commit.
 
 ---
 
-### Task 3: The golden pages, the budget and the rule's words
+### Task 3: The golden pages, the budget's words and the rule's
 
 **Files:**
 - Written again: `tests/adapters/render/golden/minimal.html`, `night.html`, `progression.html`, `raid.html`; `tests/golden/analyze/abc123-36.html`
-- Modify: `tests/adapters/render/test_night_html_invariants.py` (`TRIMMED_NIGHT_BUDGET_BYTES` and its docstring), `tests/lab/page_rules.py`, `CLAUDE.md`
+- Modify: `tests/adapters/render/test_night_html_invariants.py` (the docstring of `TRIMMED_NIGHT_BUDGET_BYTES`), `tests/lab/page_rules.py`, `CLAUDE.md`
 
 **Interfaces:**
 - Consumes: the pages of Task 2.
@@ -1189,9 +1189,9 @@ tests/golden/analyze/abc123-36.html: 38341 -> 39763 bytes; 0 hosts, 0 panels; sa
 
 Any other verdict is a change this slice did not mean: read the diff before going on.
 
-- [ ] **Step 3: The night page's budget goes back**
+- [ ] **Step 3: The budget says what the page weighs**
 
-Leave this step out if `TRIMMED_NIGHT_BUDGET_BYTES` is still `101_000` (Conflict 3). In `tests/adapters/render/test_night_html_invariants.py`:
+The figure stays `101_000` (Conflict 3); its docstring still gives the weights of 2026-10-01. In `tests/adapters/render/test_night_html_invariants.py`:
 
 ```diff
 diff --git a/tests/adapters/render/test_night_html_invariants.py b/tests/adapters/render/test_night_html_invariants.py
@@ -1200,16 +1200,23 @@ diff --git a/tests/adapters/render/test_night_html_invariants.py b/tests/adapter
 @@ -1230,8 +1232,8 @@ def test_the_rendered_night_page_matches_the_golden_file(pytestconfig: pytest.Co
  
  
--TRIMMED_NIGHT_BUDGET_BYTES = 106_000
--"""Measured 103,523 bytes from `golden_night_html()` on 2026-12-25 -- three bosses,
-+TRIMMED_NIGHT_BUDGET_BYTES = 101_000
+ TRIMMED_NIGHT_BUDGET_BYTES = 101_000
+-"""Measured 97,317 bytes from `golden_night_html()` on 2026-10-01 -- three bosses,
 +"""Measured 99,253 bytes from `golden_night_html()` on 2026-12-25 -- three bosses,
  six pulls, one death apiece, all trimmed, and three boss summaries -- rounded up by
--roughly 2%. The same fixture read deep is 128,868 bytes, well past this budget: a
+-roughly 4%. The same fixture read deep is 122,662 bytes, well past this budget: a
 +roughly 2%. The same fixture read deep is 119,779 bytes, well past this budget: a
  budget with room to spare is a test that cannot fail until the damage is done, so
  this one sits close enough to the real figure that a card regaining a field it
 ```
+
+To measure the two weights:
+
+```bash
+uv run python -c "from tests.adapters.render.test_night_html_invariants import golden_night_html as page; print(len(page().encode()), len(page(deep_every_pull=True).encode()))"
+```
+
+Expected: `99253 119779`.
 
 - [ ] **Step 4: The rule's words**
 
@@ -1276,7 +1283,7 @@ Run: `uv run pytest tests/adapters/render tests/test_cli_analyze_pin.py -q`
 Expected: `417 passed`.
 
 Run: `uv run pytest -q`
-Expected: `5750 passed, 29 deselected`: the 5,718 of the second slice and the 32 of this one. Any failure is this slice's to fix or to raise.
+Expected: `5750 passed, 29 deselected`: the 5,718 tests of the second slice, the budget's among them and green again, and the 32 of this one. Any failure is this slice's to fix or to raise.
 
 Run: `uv run ruff check .` — Expected: `All checks passed!`
 Run: `uv run mypy` — Expected: `Success`.
@@ -1295,10 +1302,11 @@ Pin the pages with their tooltips at the foot
 
 Each golden page differs in its style, its script and its tooltips and
 nowhere else, and every host says what it said. The night page's six
-hosts share one panel, so the page is lighter than before the common
-base and its budget goes back to where it stood. CLAUDE.md and the
-lab's page rules said the core's tooltips need no script: they now
-start hidden, as the lab's do, and nothing else does.
+hosts share one panel, so the page is back under its byte budget,
+which did not move; its docstring gives the weights of today.
+CLAUDE.md and the lab's page rules said the core's tooltips need no
+script: they now start hidden, as the lab's do, and nothing else
+does.
 ```
 
 ---
@@ -1461,7 +1469,7 @@ In the copy the pointer was tried on the run page's Deaths tab, and the keyboard
 
 - [ ] **Step 4: Report**
 
-In the pull request's description: the counts of Task 3's Steps 2 and 5, the hover's figures, what Step 3 looked at and what it did not, and Conflicts 1 to 3 each as its own question to the owner.
+Push the branch and open the one pull request of the second and third slices. In its description: what the second plan's report kept (its Task 3, Step 5), the counts of this plan's Task 3, Steps 2 and 5, the hover's figures, what Step 3 looked at and what it did not, and each question still open as its own: the second plan's Conflicts 2 and 3, and this plan's Conflicts 1 and 2.
 
 ## What comes next, and is not in this plan
 
