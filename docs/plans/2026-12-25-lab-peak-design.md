@@ -3,6 +3,7 @@
 **Status:** asked for by the repository owner on 2026-12-25, from a list of what the block would show, and
 approved by them the same day. The plan, `docs/plans/2026-12-25-lab-peak-plan.md`, was written by building
 the piece in a throwaway copy first. What that corrected here is in §3.2, §4.1, §5, §6, §7, §9 and §10.
+Built the same day: §12 says what came out.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout,
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures it adds to, and
@@ -111,8 +112,8 @@ player with each hit (`damage_taken.buffs`), for the kills as for us.
 The counts are our 22 peaks of four nights. Every state occurs.
 
 The states but the first come from the core's own rule, `recap.state_of`, asked about the blow's moment.
-A defensive the player never pressed in any pull of the night is left out, since a talent not taken looks
-like a button not used. The order of the table is the order they are tried in. It departs from
+A defensive the player never pressed in any of the night's pulls at this boss and difficulty is left out,
+since a talent not taken looks like a button not used. The order of the table is the order they are tried in. It departs from
 « Défensifs à chaque mort » in one thing: that table looks for a defensive left before one that was active,
 since it asks what a death could still have used. Here a player who had one up was ready, whatever else they
 kept. « déjà utilisé » needs all of them pressed. One that cannot be judged, or a player who pressed none of
@@ -139,8 +140,8 @@ died. They came in healthier, and shields took more of the blow:
 | Share of the blow taken by shields | 13 % | 12 % | 12 % | 6 % | 19 % |
 | Players who died | 14 | 9 | 10 | 11 | 0 |
 
-The kills are the 50 nearest the night of 23 December. A death at the peak is one from the first blow to
-three seconds after the last, whatever killed.
+The kills are the 50 nearest the night of 23 December. A death at the peak is one of the players the first
+blow struck, from that blow to three seconds after the last one's first hit, whatever killed.
 
 ## 5. The block
 
@@ -158,7 +159,7 @@ kept. A night with none has no section, and the method says why. A card holds:
    latest, because more do not fit across the page; the row's count and its list read them all, and a note
    says so.
 
-No cell relies on colour: the word says it. A player the blow did not strike has a dash.
+No cell relies on colour: the word says it. A player the first blow did not strike has a dash.
 
 The page describes. It never says that a defensive would have saved someone.
 
@@ -258,3 +259,59 @@ After PR #105, which changes the stylesheet and the tooltips every page of the l
 **Not in this piece:** the Doomscale eggs of 4:25, the wall after this one, which come next; and Zephyr,
 which is on no list, so that `reductions.py` takes a hit under it for a bare one. That second one deserves
 an issue.
+
+## 12. Outcome, 2026-12-25
+
+The block is built, and was run on a copy of the lab's database for our five nights: no report reloaded, no
+point spent. The owner has not read the trial pages yet, and their own pages are as they were. The live
+test is written and has not been run.
+
+### What it says of the real nights
+
+One ability is kept on each night, as in §3.3, and the states are those of §4.1 to the unit.
+
+| Night | Peaks | Players with a defensive up | In the kills | Deaths with one up | Without | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 December, Coiled Altar | 3 | 13.2 % | none held | 4 of 7 | 34 of 46 | none: no night before |
+| 16 December | 5 | 69.8 % | 90.7 % | 7 of 60 | 7 of 26 | none: no night before |
+| 17 December | 8 | 80.9 % | 90.7 % | 4 of 114 | 5 of 27 | `better`, chance 10 % |
+| 21 December | 4 | 75.7 % | 90.9 % | 5 of 53 | 5 of 17 | `unclear`, 51 % |
+| 23 December | 5 | 76.5 % | 91.0 % | 4 of 65 | 7 of 20 | `unclear`, 94 % |
+
+The kills' share moves from night to night because each kill counts for the share of our pulls still in.
+
+**What no real night reaches**, and tests alone hold: two abilities on one page; more than eight peaks, the
+17th having eight exactly; two peaks in a pull; an ability with no name, or on a boss with no phase; kills of
+which none was still in; a night with no peak at all; a peak a note follows, since no note follows one yet;
+the verdict `worse`.
+
+### What it costs
+
+Reading the peaks takes 1 to 5 s a page, most on the 17th. The contacts beside them take 3 to 12 s. A
+night being followed pays it once for each look that read a pull.
+
+### In a browser
+
+By hand, on the pages of 17 and 23 December, at 1,000 and 1,179 pixels, light and dark: no sideways scroll
+with eight columns, no error, every tooltip there, and every « mort » that is a link leads to its card.
+
+### What changed on the way
+
+- **The page's sentences.** The reviews found several that were not exactly true. The colour is said to be
+  the ground's, since « mort » is red too. A dash and a death are said to be about the players the first
+  blow struck, tanks aside. A player is said to count once for each peak.
+- **Two labels** say more than on the preview the owner approved: « Défensif restant » for « Il lui en
+  restait un », and « Morts au pic, sans défensif actif » for « Morts au pic, sans ».
+- **« Cette soirée ne donne pas cette mesure. »** replaces « Ces deux soirées ne donnent pas cette mesure. »
+  for every measure a note follows. On a night being followed, the old sentence would have denied the
+  figure of the night before until the first peak.
+
+### What it leaves
+
+- **Two readings of a state.** A defensive with two charges, pressed in the ten seconds before the blow and
+  over by then, reads « déjà utilisé » though a charge may be left: the core's rule asks that first. A hit
+  whose auras the log does not give reads as one with none of theirs on it: 324 of the 11,851 hits of
+  Blight Vein held, none of which opens a peak.
+- **An ability that killed nobody** in the pulls read is not measured, even where a note follows it, and
+  neither is its peak. That is older than this piece, and would show the day a wall is passed for good.
+- **Ice Cold's sentence** waits for the owner to read it, and their pages for `lab load --all` (§7).
