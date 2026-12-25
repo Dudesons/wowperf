@@ -100,7 +100,7 @@ def test_each_counted_death_is_a_row_with_what_the_player_still_had() -> None:
 
     assert header == [
         "Quand mesuré", "Qui mesuré", "Sur quoi mesuré", "Comment dérivé",
-        "Prêt, pas pressé déduit", "Pas touché du pull dérivé",
+        "Prêt, pas pressé déduit", "Pas touché du pull déduit",
     ]
     assert first == [
         "0:41 · P1", "Emberkin", "Venom Bolt", "En plus de 3 s, 6 coups en 4,2 s",

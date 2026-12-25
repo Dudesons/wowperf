@@ -252,7 +252,7 @@ def test_why_there_is_no_verdict_yet_is_said_once_above_the_first_table(
 
     assert html.count(WAITING) == 1
     # The legend is gone, and a measure one of the two nights lacks still shows a dash.
-    assert "— : une des deux soirées n'a pas de valeur." in said_of(html)
+    assert "Un tiret : une des deux soirées n'a pas de valeur." in said_of(html)
     assert html.index("</header>") < html.index(WAITING) < html.index(f'id="{first}"')
     assert "Le verdict la compare" not in html
     assert WAITING not in drawn()

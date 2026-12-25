@@ -10,7 +10,7 @@
 <li>— : une des deux soirées n'a pas de valeur.</li>
 </ul>{% endmacro %}
 {% macro outcome(reading, opening) %}{% if reading.before and not opening.is_over %}en cours{% else %}{{ verdict(reading.verdict) }}{% endif %}{% endmacro %}
-{% macro verdict_rule(opening) %}{% if opening.is_over %}{{ verdict_legend() }}{% else %}<p class="note">Pas de verdict avant la fin de la soirée : à regarder après chaque pull, un grand écart finirait par sortir par chance. — : une des deux soirées n'a pas de valeur.</p>{% endif %}{% endmacro %}
+{% macro verdict_rule(opening) %}{% if opening.is_over %}{{ verdict_legend() }}{% else %}<p class="note">Pas de verdict avant la fin de la soirée : à regarder après chaque pull, un grand écart finirait par sortir par chance. Un tiret : une des deux soirées n'a pas de valeur.</p>{% endif %}{% endmacro %}
 {% macro group_name(name) %}{% if name == "better" %}Ce qui marche maintenant{% elif name == "worse" %}Ce qui recule{% elif name == "unclear" %}Pas net{% else %}Sans verdict{% endif %}{% endmacro %}
 {% macro figures(figures, opening) %}
 {% macro past(field) %}{% for night in opening.earlier %}<small class="ago">{{ kit.night_label(night.night) }} : {{ night[field] }}</small>{% endfor %}{% endmacro %}

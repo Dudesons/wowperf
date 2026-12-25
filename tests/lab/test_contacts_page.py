@@ -574,8 +574,9 @@ def test_a_followed_night_says_that_the_mark_waits_for_its_end() -> None:
     method = said(html.split('id="methode"')[1])
     assert "le même tirage" not in method and "le même tirage" in said(over)
     assert (
-        f"redistribués au hasard entre nous et les kills, {DEALS} fois, ne fassent un écart "
-        f"aussi grand que dans {CHANCE_PERCENT} % des tirages au plus"
+        f"passe un tirage au hasard ({DEALS} fois, les pulls sont redistribués entre nous et "
+        f"les kills, et un écart aussi grand ne doit sortir que dans {CHANCE_PERCENT} % des "
+        "tirages au plus) et dépasse"
     ) in method
 
 

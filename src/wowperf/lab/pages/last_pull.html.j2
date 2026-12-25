@@ -10,7 +10,7 @@
 <p class="note">Soirée en cours. La page se recharge seule quand on n'y touche pas pendant 15 secondes.</p>
 <div class="card scroll">
 <table class="stack">
-<thead><tr><th>Quand {{ kit.badge("measured") }}</th><th>Qui {{ kit.badge("measured") }}</th><th>Sur quoi {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Prêt, pas pressé {{ kit.badge("inferred") }}</th><th>Pas touché du pull {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th>Quand {{ kit.badge("measured") }}</th><th>Qui {{ kit.badge("measured") }}</th><th>Sur quoi {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Prêt, pas pressé {{ kit.badge("inferred") }}</th><th>Pas touché du pull {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
 {% for card in last.cards %}
 <tr><td data-l="Quand"><a href="#mort-{{ card.key }}">{{ card.clock }}</a>{% if card.phase %} · {{ card.phase }}{% endif %}</td><td data-l="Qui">{{ card.player }}</td><td data-l="Sur quoi">{{ kit.spell(kit.ability_label(card.ability, card.death_class), card.ability_id, page.spells) }}</td><td data-l="Comment"><i class="sw k-{{ card.death_class }}"></i>{{ kit.class_label(card.death_class) }}{% if card.speed %}, {{ kit.hits(card.speed) }}{% endif %}</td><td data-l="Prêt, pas pressé">{{ tools(card, "ready") }}</td><td data-l="Pas touché du pull">{{ tools(card, "unseen") }}</td></tr>
