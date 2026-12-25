@@ -8,6 +8,7 @@ import pytest
 from jinja2 import TemplateNotFound
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
+from tests.contrast import READS_AT, contrast, drawn
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
 from wowperf.adapters.render.html import BASE_DIR, TEMPLATE_DIR
@@ -238,15 +239,6 @@ def test_the_classes_are_coloured_as_the_palette_validator_passed_them() -> None
         assert f".k-{death_class.value}{{background:var({name})}}" in theme
 
 
-def luminance(colour: str) -> float:
-    """The relative luminance of a colour, as WCAG 2 defines it."""
-    parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
-    red, green, blue = (
-        part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts
-    )
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
 @pytest.mark.parametrize("death_class", list(DeathClass))
 @pytest.mark.parametrize("theme_index", [0, 1])
 def test_a_count_reads_on_the_colour_of_its_class(
@@ -262,11 +254,8 @@ def test_a_count_reads_on_the_colour_of_its_class(
     assert shared is not None
     ink = own.group(theme_index + 1) if own else shared.group(1)
     ink = "#ffffff" if ink == "#fff" else ink
-    levels = sorted(
-        (luminance(ink), luminance(CLASS_COLOURS[death_class][theme_index + 1])), reverse=True
-    )
 
-    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
+    assert contrast(ink, CLASS_COLOURS[death_class][theme_index + 1]) >= READS_AT
 
 
 def test_the_nights_are_coloured_as_the_palette_validator_passed_them() -> None:
@@ -437,15 +426,13 @@ def test_a_badge_is_a_pill_in_the_colour_of_its_level_and_an_exploratory_one_sta
     found = {selector.strip(): body for selector, body in styles()}
 
     assert "color:var(--ink2);border:1px solid var(--line);border-radius:999px" in found[".badge"]
-    assert found[".badge-measured"] == (
-        "color:light-dark(#08801c,var(--good));border-color:currentColor"
-    )
-    assert found[".badge-derived"] == (
-        "color:light-dark(#1a66bd,var(--k1));border-color:currentColor"
-    )
-    assert found[".badge-inferred"] == (
-        "color:light-dark(#9a6700,var(--k4));border-color:currentColor"
-    )
+    assert found[".badge-measured"] == "color:var(--good-text);border-color:currentColor"
+    assert found[".badge-derived"] == "color:var(--k1-text);border-color:currentColor"
+    assert found[".badge-inferred"] == "color:var(--k4-text);border-color:currentColor"
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    assert "--good-text:light-dark(#08801c,var(--good));" in base
+    assert "--k1-text:light-dark(#1a66bd,var(--k1));" in base
+    assert "--k4-text:light-dark(#9a6700,var(--k4));" in base
     assert ".badge-exploratory" not in found
 
 
@@ -464,26 +451,11 @@ def test_a_badge_s_word_reads_on_the_ground_it_is_written_on(
     """At least 4.5 to 1, what small text needs, on the page, on a panel and on a shaded row.
     One pair is left out: the amber of the light theme is at 4.496 to 1 on a shaded row."""
     base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
-
-    def drawn(value: str) -> str:
-        """The colour a value draws in one theme, a variable read from the palette."""
-        pair = re.fullmatch(r"light-dark\((.+),(.+)\)", value)
-        if pair is not None:
-            return drawn(pair.group(theme_index + 1))
-        name = re.fullmatch(r"var\((--\w+)\)", value)
-        if name is None:
-            return value
-        declared = re.search(rf"{name.group(1)}:([^;}}]+)", base)
-        assert declared is not None
-        return drawn(declared.group(1))
-
     colour = re.search(rf"\.badge-{level}{{color:([^;]+);", base)
     assert colour is not None
-    levels = sorted(
-        (luminance(drawn(colour.group(1))), luminance(drawn(f"var({ground})"))), reverse=True
-    )
+    ink = drawn(colour.group(1), base, theme_index)
 
-    assert (levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5
+    assert contrast(ink, drawn(f"var({ground})", base, theme_index)) >= READS_AT
 
 
 def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:
