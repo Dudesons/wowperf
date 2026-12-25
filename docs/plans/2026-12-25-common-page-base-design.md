@@ -146,6 +146,8 @@ Taken by the owner on this design, on 2026-12-25:
   keeping a second one for them.
 - **The core's pages follow the system's light or dark theme**, as the lab's do (§5.3).
 - **Ours in the lab's pink and the references in the lab's blue**, on every page (§5.3).
+- **A badge is the lab's pill in the colour of its level**, on every page, the lab's included
+  (§5.3).
 
 Proposed here, each his to confirm (§11):
 
@@ -191,7 +193,7 @@ which hue that is this season.
 | `--badge-measured`, `--badge-derived`, `--badge-inferred` | `--good`, `--k1`, `--k4` |
 | `--class-*` | as they are: the game's class colours |
 
-The three `--badge-*` roles stay though the badges lose their tint (§5.3): the stylesheet uses
+The three `--badge-*` roles colour the badges' word and outline (§5.3), and the stylesheet uses
 them a dozen times outside the badges, for a health reading, a heal's row, a kill's mark, a
 defensive's window. Their names say less than they do; renaming them is not this slice's work.
 
@@ -226,9 +228,21 @@ The target preview showed four things and left them to this design.
 - **What a colour means**, taken by the owner on 2026-12-25. Ours is the lab's pink, the
   references the lab's blue, on every page of the repository. The core drew us in blue and the
   references in grey.
-- **The badges.** The lab's outlined pill, for the three words. The tint that told `measured` from
-  `derived` from `inferred` goes; the word stays, and it was always written. The classes
-  `badge-measured` and its two siblings stay in the markup, where tests read them.
+- **The badges**, taken by the owner on 2026-12-25 among three drawn on the preview: the lab's
+  outlined pill, with its word and its outline in the colour of its level, on every page of the
+  repository. The core's filled block goes; the lab's grey pill gains the colour. A run page
+  holds 330 badges, 166 of them `inferred`: the level is read at a glance, without reading the
+  word. What it takes:
+  - the classes `badge-measured` and its two siblings stay in the core's markup, where tests read
+    them, and the lab's `badge` macro (`kit.html.j2:3`) writes the same class, one line;
+  - the three colours are the roles of §5.1, `--good`, `--k1` and `--k4`;
+  - `--good` and `--k4`, a green and an amber, read poorly as a word on a white page: the preview
+    draws a darker one of each in the light theme, `#08801c` and `#9a6700`. Chosen while drawing,
+    looked at on one card, not asked;
+  - the preview draws the coloured pill on the lab's night page too, its level read from the
+    badge's word: 741 badges, 413 `dérivé`, 213 `déduit`, 115 `mesuré`;
+  - the lab has a fourth word, `exploratoire`, that the core has not: it stays grey, a level with
+    no tested figure behind it should not be the one that draws the eye. Proposed here, not asked.
 - **No structure changes.** A tab that is a wall of cards stays one. That is slices 1 to 4.
 
 ### 5.4 What it does to the tests
@@ -244,7 +258,8 @@ The target preview showed four things and left them to this design.
   with the rule it guards named in the commit.
 - The lab's tests that read `theme.css` and `tips.js` beside `render.py` follow the files. Its
   pages are rendered before and after from the real nights under `lab-data/`, offline: outside the
-  `<style>` and `<script>` elements the bytes are the same.
+  `<style>` and `<script>` elements, and the class each badge gains (§5.3), the bytes are the
+  same.
 
 ## 6. The tooltip engine
 
@@ -415,8 +430,10 @@ one host.
    lab's do.
 5. **Ours in pink and the references in blue**, on the core's pages as on the lab's: answered on
    2026-12-25, yes. The target preview drew it, and he had not been asked it by itself.
-6. **The badges without their tint** (§5.3): the target preview drew it too, and he has not been
-   asked it by itself.
+6. **The badges** (§5.3): answered on 2026-12-25, the lab's pill in the colour of its level, on
+   the core's pages and the lab's. The target preview had drawn the grey pill; shown the three
+   side by side, he took the coloured one. Still his to say: the lab's `exploratoire` badge left
+   grey, and the darker green and amber of the light theme.
 7. **The core night page's budget**, only if the plan's measure passes it.
 
 ## 12. Testing, and the look at real pages
