@@ -14,7 +14,13 @@ from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, RESURRECTS_QUERY, operation_name
+from wowperf.adapters.wcl.queries import (
+    DAMAGE_DONE_QUERY,
+    ENEMY_DEBUFFS_QUERY,
+    PLAYER_BUFFS_QUERY,
+    RESURRECTS_QUERY,
+    operation_name,
+)
 from wowperf.urls import REPORT_CODE
 
 Side = Literal["ours", "others"]
@@ -67,11 +73,20 @@ def _operation(query: str) -> str:
     return name
 
 
-COMPRESSED = frozenset({_operation(DAMAGE_DONE_QUERY)})
-"""The streams kept under gzip: the damage-done stream alone, 36.8 MB as JSON and 1.9 MB
+COMPRESSED = frozenset(
+    {
+        _operation(DAMAGE_DONE_QUERY),
+        _operation(ENEMY_DEBUFFS_QUERY),
+        _operation(PLAYER_BUFFS_QUERY),
+    }
+)
+"""The streams kept under gzip. The damage-done stream, 36.8 MB as JSON and 1.9 MB
 compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
-the owner's decision of 2026-12-20). Every other stream stays plain JSON, so no file already
-on disk changes format."""
+the owner's decision of 2026-12-20). The buffs on players and the debuffs on enemies, 6.6 MB
+and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed (measured 2026-12-25,
+plan `2026-12-25-lab-player-streams-plan.md`). Every other stream stays plain JSON, and no
+pull held either of the two before they were kept compressed, so no file already on disk
+changes format."""
 
 
 WINDOWED = _operation(RESURRECTS_QUERY)
@@ -128,7 +143,7 @@ def _damage(kept: Kept, path: Path, problem: str) -> str:
 class RawStore:
     """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
 
-    The damage-done stream is `<operation>.json.gz` instead, the same document
+    The three largest streams are `<operation>.json.gz` instead, the same document
     under gzip (`COMPRESSED`).
 
     A request carrying a `fightId` belongs to that pull's directory, and one
