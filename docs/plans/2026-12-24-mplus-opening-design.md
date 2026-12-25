@@ -72,6 +72,9 @@ Taken by the owner on 2026-12-25:
 - **The Mythic+ pages take the lab's look, before the opening is added to them.** An opening in one
   look above tabs in the other would be two pages in one, so the whole page changes, and the common
   base of slice 5 comes before any template of slices 1 to 4 (§10, §12).
+- **The look's target**, on a throwaway preview: one real run page, its content untouched, under a
+  stylesheet written after the lab's, with the opening of §4.1 above it. He took it as what slice 5
+  aims at. What the preview showed is under slice 5 (§10).
 
 - **A note replaces the narrative** on `analyze` and `character`. One format, the lab's, and one
   implementation of its grammar. `--narrative` goes, `--note` comes.
@@ -312,6 +315,17 @@ lab's look for the Mythic+ pages, it comes before part (c) of slice 1 and before
    become one, what each page of the core looks like under it, shown on a preview before it is
    built, and which rule of §11 the engine taken needs amended, if any.
 
+   The preview the owner took as the target (2026-12-25) changed no markup. It laid one stylesheet
+   over the core's own, giving the core's token names the lab's values, and restyled the cards, the
+   badges, the tabs and the tables. Four things it showed, for that design to settle:
+   - A light theme comes nearly free: the core's drawings read their colours from tokens, so they
+     follow. The class swatches keep fixed colours, and a white one would not show on a light page.
+   - The colours change their meaning. The lab draws us in the hue of our latest night and the
+     references in the hue of the kills; the core draws us in blue and the references in grey.
+   - The badges become the lab's outlined pill: the word stays, the tint that told `measured` from
+     `derived` from `inferred` goes.
+   - A look changes no structure. A tab that is a wall of cards of equal weight stays one.
+
 ## 11. Rules this amends
 
 - CLAUDE.md, « The LLM never computes a number »: the narrative that « states no numbers at all »
@@ -351,6 +365,19 @@ that writes a template waits on slice 5, and slice 5 on question 4.
 6. **The pages' language**, raised on 2026-12-25: English or French by the author, and the game's
    own names in the page's language. Not part of these slices. Issue #99 holds what is known and the
    leads, none of them checked.
+7. **A tooltip on every spell and every monster**, raised on 2026-12-25 on the look's preview: the
+   owner saw names with none and asked whether that was meant. It is the page as it is. Counted on
+   that run page: of 242 ability names, 117 carry a tooltip and 125 do not, 105 of them in the
+   Players tab's comparison tables and 20 on the Deaths tab, in the cards' titles and in the lines
+   of what a player still had. No monster's name carries one, and the core has no macro for one
+   (`adapters/render/_macros.html.j2` holds `ability` and `tip` alone). A pull's name on a drawing
+   has only the browser's own title. What a tooltip says differs too: the core's states the figures
+   of its row or its finding, never what the spell is; the lab's says what the spell does, from the
+   boss's file, then what the log holds about it. To design with slice 5: what a spell's or a
+   monster's tooltip says on a page that holds no knowledge of an encounter (§9). Not designed here.
+8. **The Players tab's readability**, raised the same day, for later: the owner pointed at a
+   player's timeline. What he finds hard to read there is not yet said, and is to be asked before
+   anything is drawn. Slice 2 reorders that tab's tables and cards and does not touch the drawing.
 
 ## 13. Testing, and the live run
 
