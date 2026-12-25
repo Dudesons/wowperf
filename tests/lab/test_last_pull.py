@@ -22,13 +22,22 @@ LOST = night_rows(
     ],
     tools=[
         tool(7, 1, "Ice Block", "ready"), tool(7, 1, "healthstone", "ready", group="consumable"),
-        tool(7, 1, "health potion", "unseen", group="consumable"),
+        tool(7, 1, "Greater Invisibility", "unseen"),
         tool(7, 2, "health potion", "cooldown", group="consumable"),
     ],
 ).model_copy(update={"phases": {1: "P1"}})
 LOST = LOST.model_copy(update={
     "deaths": (LOST.deaths[0].model_copy(update={"phase_id": 1}), LOST.deaths[1])
 })
+
+
+SEEN = LOST.model_copy(update={
+    "pulls": (pull_facts(3, start_s=1_000, length_s=100, counted=1), *LOST.pulls),
+    "deaths": (death_facts(3, 1, 30, LabKind.ATTRITION), *LOST.deaths),
+    "tools": (tool(3, 1, "Greater Invisibility", "cooldown"), *LOST.tools),
+})
+"""The same, after a pull where Emberkin had used what they left alone on the last one: a
+defensive never seen at any death is left off the cards."""
 
 
 def built(rows: NightRows) -> LastPull:
@@ -87,15 +96,15 @@ def test_the_line_of_a_kill_and_of_a_wipe_that_was_never_lost_gives_no_loss() ->
 
 
 def test_each_counted_death_is_a_row_with_what_the_player_still_had() -> None:
-    header, first, second = cells(LOST)
+    header, first, second = cells(SEEN)
 
     assert header == [
         "Quand mesuré", "Qui mesuré", "Sur quoi mesuré", "Comment dérivé",
-        "Prêt, pas pressé déduit", "Pas touché du pull mesuré",
+        "Prêt, pas pressé déduit", "Pas touché du pull dérivé",
     ]
     assert first == [
         "0:41 · P1", "Emberkin", "Venom Bolt", "En plus de 3 s, 6 coups en 4,2 s",
-        "Ice Block pierre de soins", "potion de soins",
+        "Ice Block pierre de soins", "Greater Invisibility",
     ]
     assert second == ["1:03", "Stonewake", "capacité non nommée", "One-shot", "—", "—"]
 
@@ -106,6 +115,12 @@ def test_the_moment_of_a_death_opens_its_card() -> None:
 
     assert links == ["mort-1-1", "mort-1-2"]
     assert all(f'<article class="mort card" id="{link}"' in html for link in links)
+
+
+def test_the_block_says_when_the_page_reloads() -> None:
+    assert (
+        "Soirée en cours. La page se recharge seule quand on n'y touche pas pendant 15 secondes."
+    ) in said(block(LOST))
 
 
 def test_a_fall_is_said_as_the_page_says_it() -> None:
@@ -142,6 +157,8 @@ def test_every_gesture_of_a_reader_puts_the_reload_off() -> None:
         re.findall(r'"(\w+)"', script)
     )
     assert "var QUIET = 15000;" in script
+    # Without a last call, a page nobody touches would never be read again.
+    assert re.search(r"\n  wait\(\);\n\}\)\(\);\s*$", script)
 
 
 def test_a_followed_page_keeps_every_rule_of_the_lab_s_pages() -> None:

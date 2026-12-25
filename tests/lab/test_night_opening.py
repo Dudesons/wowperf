@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.rows import ENCOUNTER, put, taken
+from tests.lab.rows import ENCOUNTER, put, taken, window
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
@@ -244,3 +244,35 @@ def test_on_a_boss_we_fight_what_killed_is_explained_wherever_it_is_named(lab: P
 
     for tip_id in ("tip-spell-1292403", "tip-m-death-2-1292403"):
         assert "Vagues de poison" in tip_text(html, tip_id)
+
+
+def test_a_followed_night_s_contacts_are_marked_only_once_it_is_over(tmp_path: Path) -> None:
+    """Five hits a pull for us in Stage Two, one for each of six kills."""
+    kills = ("k1", "k2", "k3", "k4", "k5", "k6")
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        our_nights(con)
+        their_kills(con, kills)
+        con.execute("UPDATE phase_windows SET end_ms = 100000 WHERE report_code LIKE 'k%'")
+        for code in kills:
+            put(con, "phase_windows", window(1, 1, 2, 100_000, 240_000, report_code=code))
+            put(con, "damage_taken", taken(1, 1, 101_000, 21, 5_000, report_code=code))
+        put(
+            con, "damage_taken",
+            *(
+                taken(pull, hit, 101_000 + 4_000 * hit, 11, 5_000, report_code="n4")
+                for pull in (1, 2)
+                for hit in range(5)
+            ),
+        )
+    finally:
+        con.close()
+    write_note(tmp_path, "n3", work=BOLT)
+
+    over = html_of(write(tmp_path))
+    followed = html_of(
+        write_night_page(tmp_path / "lab.duckdb", "n4", None, tmp_path / "out", is_over=False)
+    )
+
+    assert 'data-tip="tip-hot-death.2.900"' in over
+    assert "tip-hot-" not in followed and 'id="contact-death.2.900"' in followed

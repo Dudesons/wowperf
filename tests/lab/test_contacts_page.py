@@ -11,7 +11,7 @@ from tests.lab.contact_nights import (
     night,
     rich_contacts,
 )
-from tests.lab.openings import FIRST, measures, night_html, reading
+from tests.lab.openings import FIRST, LIVE, measures, night_html, reading
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
@@ -542,3 +542,46 @@ def test_on_a_boss_that_names_no_phase_the_section_speaks_of_none() -> None:
     assert "dernières secondes de chacun de nos pulls, parce" in method
     assert "Pulls joués dans la phase" not in html
     assert "Pulls joués dans la phase" in page(night(contacts(900, 1, most_hit=MOST_HIT)))
+
+
+def test_a_followed_night_marks_nothing_and_keeps_every_figure() -> None:
+    """A mark is a verdict: looked for again after each pull, chance would make one in the end."""
+    over = page(rich_contacts())
+    html = night_html(rich_rows(), LIVE, contacts=build_contacts(rich_contacts(), is_over=False))
+
+    for gone in ('class="hot"', 'data-tip="tip-hot-', 'id="tip-hot-', "Un écart aussi grand sort"):
+        assert gone in over and gone not in html, gone
+    assert table_rows(html) == table_rows(over)
+    assert_self_contained(html, followed=True)
+    targets = set(re.findall(r'data-tip="([^"]+)"', html))
+    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+    # A map shows where, and judges nothing.
+    assert section(html).count("<svg") == section(over).count("<svg") > 0
+
+
+def test_a_followed_night_says_that_the_mark_waits_for_its_end() -> None:
+    over = page(rich_contacts())
+    html = night_html(rich_rows(), LIVE, contacts=build_contacts(rich_contacts(), is_over=False))
+    waits = (
+        "Le point qui marque ce qui nous touche trop attend la fin de la soirée : à regarder "
+        "après chaque pull, un grand écart finirait par sortir par chance."
+    )
+
+    assert waits in said(section(html)) and waits not in said(over)
+    assert "Un point :" not in said(section(html))
+    assert "<b>Le point.</b>" in over and "<b>Le point.</b>" not in html
+    # The maps' rule cannot lean on a rule the page no longer states.
+    method = said(html.split('id="methode"')[1])
+    assert "le même tirage" not in method and "le même tirage" in said(over)
+    assert (
+        f"redistribués au hasard entre nous et les kills, {DEALS} fois, ne fassent un écart "
+        f"aussi grand que dans {CHANCE_PERCENT} % des tirages au plus"
+    ) in method
+
+
+def test_a_followed_night_without_a_kill_still_says_that_nothing_is_marked() -> None:
+    html = night_html(rich_rows(), LIVE, contacts=build_contacts(lone_contacts(), is_over=False))
+    text = said(section(html))
+
+    assert "rien n'est marqué" in text
+    assert "attend la fin de la soirée" not in text

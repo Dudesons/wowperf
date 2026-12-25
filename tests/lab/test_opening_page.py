@@ -214,6 +214,10 @@ def test_a_first_night_explains_no_verdict() -> None:
 WAITING = "Pas de verdict avant la fin de la soirée"
 
 
+def said_of(html: str) -> str:
+    return " ".join(visible_text(html).split())
+
+
 def in_progress(before: Note | None = BEFORE) -> str:
     return night_html(
         a_night(), build_opening(NIGHT, EARLIER, TONIGHT, before, is_over=False)
@@ -247,6 +251,8 @@ def test_why_there_is_no_verdict_yet_is_said_once_above_the_first_table(
     first = "suivi" if before else "mesures"
 
     assert html.count(WAITING) == 1
+    # The legend is gone, and a measure one of the two nights lacks still shows a dash.
+    assert "— : une des deux soirées n'a pas de valeur." in said_of(html)
     assert html.index("</header>") < html.index(WAITING) < html.index(f'id="{first}"')
     assert "Le verdict la compare" not in html
     assert WAITING not in drawn()

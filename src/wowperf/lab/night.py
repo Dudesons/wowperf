@@ -325,7 +325,7 @@ def write_night_page(
         measures = read_night_measures(
             con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty, asked, rules
         )
-        contacts = build_contacts(read_contacts(con, measures))
+        contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)

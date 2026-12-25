@@ -259,7 +259,7 @@ def _just_before(before: Before) -> JustBefore:
     )
 
 
-def _row(found: AbilityContacts) -> ContactRow:
+def _row(found: AbilityContacts, is_over: bool) -> ContactRow:
     kills = found.kills
     return ContactRow(
         measure=found.ability.key,
@@ -272,8 +272,8 @@ def _row(found: AbilityContacts) -> ContactRow:
         kills_contacts=None if kills is None else _figure(kills.contacts),
         deaths=_figure(found.ours.deaths),
         kills_deaths=None if kills is None else _figure(kills.deaths),
-        marked=found.is_marked,
-        chance=found.chance,
+        marked=is_over and found.is_marked,
+        chance=found.chance if is_over else None,
         players_uneven=bool(found.most_hit),
         places_differ=found.places is not None if found.compared else None,
         before=None if found.before is None else _just_before(found.before),
@@ -368,10 +368,12 @@ def _players(hit: Sequence[HitPlayer], names: Mapping[int, str]) -> tuple[Player
     )
 
 
-def build_contacts(night: NightContacts) -> ContactsView:
+def build_contacts(night: NightContacts, *, is_over: bool = True) -> ContactsView:
+    """A night that is not over keeps its figures and marks nothing: a mark is a verdict, and
+    looked for again after each pull, chance would make one sooner or later."""
     rows, blocks = [], []
     for found in night.abilities:
-        row = _row(found)
+        row = _row(found, is_over)
         rows.append(row)
         if not found.pulls:
             continue
