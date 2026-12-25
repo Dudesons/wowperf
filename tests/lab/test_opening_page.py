@@ -9,6 +9,7 @@ from tests.lab.openings import measures, night_html, note, reading
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_model import a_night, night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, tip_text, visible_text
+from wowperf.adapters.render.html import BASE_DIR
 from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.glossary import Glossary
 from wowperf.lab.measures import Better, NightMeasures, Unread, Verdict
@@ -92,7 +93,9 @@ def test_every_opening_keeps_the_page_s_rules_and_is_in_french() -> None:
         targets = set(re.findall(r'data-tip="([^"]+)"', html))
         tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
         assert targets == set(tips) and len(tips) == len(set(tips))
-        assert set(re.findall(r'<span class="badge">(.*?)</span>', html)) <= BADGES
+        badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
+        assert badges
+        assert badges <= BADGES
 
 
 def test_the_sections_come_in_the_order_the_raid_leader_reads_them() -> None:
@@ -271,11 +274,11 @@ def test_each_verdict_has_a_colour_and_a_shape_of_its_own() -> None:
     """Green, orange and red, as traffic lights. Green and red are one colour to some eyes, by the
     palette validator on 2026-12-24, so the shape tells them apart too: a disc, a ring, a diamond.
     Red is what is bad wherever a mark judges, so that orange never says two things."""
-    theme = (PAGES_DIR / "theme.css").read_text(encoding="utf-8")
+    palette = (BASE_DIR / "base.css").read_text(encoding="utf-8")
     opening = (PAGES_DIR / "opening.css").read_text(encoding="utf-8")
     contacts = (PAGES_DIR / "contacts.css").read_text(encoding="utf-8")
 
-    assert "--good:#0aac23" in theme and "--bad:#dc3c3d" in theme
+    assert "--good:#0aac23" in palette and "--bad:#dc3c3d" in palette
     assert ".vd.better .sw{background:var(--good)}" in opening
     assert ".vd.unclear .sw{box-shadow:inset 0 0 0 3px var(--k4)}" in opening
     diamond = "border-radius:1px;transform:rotate(45deg)"

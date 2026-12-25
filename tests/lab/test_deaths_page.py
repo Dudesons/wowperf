@@ -432,7 +432,7 @@ def test_every_figure_of_a_card_stands_under_a_badge() -> None:
     """Under its title's, or, for the sentence and the hits one by one, under its own."""
     for key in ("1-1", "4-1"):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
-        badges = [re.findall(r'class="badge">([^<]+)<', title) for title in titles]
+        badges = [re.findall(r'class="badge badge-[a-z]+">([^<]+)<', title) for title in titles]
         assert badges == [["mesuré"], ["dérivé"], ["déduit"], ["déduit"]]
         assert {badge for each in badges for badge in each} <= BADGES
     for key in ("1-1", "3-1"):

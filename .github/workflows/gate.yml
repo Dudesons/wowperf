@@ -65,6 +65,7 @@ jobs:
               sys.exit('no mechanic has a pages folder')
           for render in (
               pathlib.Path('src/wowperf/adapters/render'),
+              pathlib.Path('src/wowperf/adapters/render/base'),
               pathlib.Path('src/wowperf/lab/pages'),
               *mechanics,
           ):

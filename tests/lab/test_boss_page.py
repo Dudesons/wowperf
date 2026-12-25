@@ -194,13 +194,13 @@ def test_every_figure_carries_a_badge() -> None:
 
     assert len(figures) == 3
     for page in every_page():
-        badges = re.findall(r'<span class="badge">(.*?)</span>', page, flags=re.S)
+        badges = re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', page, flags=re.S)
         assert badges
         assert set(badges) <= BADGES
-    assert all('class="badge"' in figure for figure in figures)
-    assert headers and all('class="badge"' in header for header in headers)
+    assert all('class="badge ' in figure for figure in figures)
+    assert headers and all('class="badge ' in header for header in headers)
     assert len(charts) == 4
-    assert all('class="badge"' in chart for chart in charts)
+    assert all('class="badge ' in chart for chart in charts)
 
 
 def test_figures_are_medians_and_ranges_never_means() -> None:
@@ -430,7 +430,10 @@ def column_names(html: str, section_id: str) -> list[str]:
     """The name of each column of figures of a section, in order, its badge left out."""
     part = html[html.index(f'id="{section_id}"'):].split("</section>")[0]
     headers = re.findall(r'<th class="num">(.*?)</th>', part, flags=re.S)
-    return [flat(re.sub(r'<span class="badge">.*?</span>', "", header)) for header in headers]
+    return [
+        flat(re.sub(r'<span class="badge badge-[a-z]+">.*?</span>', "", header))
+        for header in headers
+    ]
 
 
 def test_a_player_s_columns_say_what_they_count_without_the_method() -> None:
@@ -497,7 +500,7 @@ def test_the_lane_chart_is_closed_until_opened_and_draws_every_add() -> None:
     assert html.count('<span class="ab ') == 9
     # Two lane charts, and one table of players' shares.
     assert len(summaries) == 3
-    assert all('class="badge"' in summary for summary in summaries)
+    assert all('class="badge ' in summary for summary in summaries)
     # A bar's own figures reach the pointer alone, and the note says so.
     assert "Le détail d'une barre se lit au pointeur." in flat(html)
 
@@ -909,8 +912,8 @@ def test_a_table_of_column_groups_carries_one_badge_per_group_and_none_below() -
     for groups_row, columns_row in grouped:
         groups = re.findall(r'<th colspan="\d">(.*?)</th>', groups_row, flags=re.S)
         assert len(groups) == 3
-        assert [group.count('class="badge"') for group in groups] == [1, 1, 1]
-        assert 'class="badge"' not in columns_row
+        assert [group.count('class="badge ') for group in groups] == [1, 1, 1]
+        assert 'class="badge ' not in columns_row
 
 
 def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop() -> None:
@@ -923,7 +926,7 @@ def test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_s
     ]
     marks = re.findall(r'<span class="sg [^"]*"[^>]*>', html)
 
-    assert headers and all('class="badge"' in header for header in headers)
+    assert headers and all('class="badge ' in header for header in headers)
     # A part for each class a column's bar holds: one for us, three for each group of kills.
     assert len(marks) == 1 + 3 + 3
     for mark in marks:

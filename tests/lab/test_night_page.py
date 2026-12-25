@@ -49,7 +49,7 @@ ENGLISH = re.compile(
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}
-DERIVED = '<span class="badge">dérivé</span>'
+DERIVED = '<span class="badge badge-derived">dérivé</span>'
 
 
 def rich_rows() -> NightRows:
@@ -206,13 +206,13 @@ def test_every_figure_carries_a_badge() -> None:
 
     assert len(figures) == 6
     for page in every_page():
-        badges = re.findall(r'<span class="badge">(.*?)</span>', page, flags=re.S)
+        badges = re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', page, flags=re.S)
         assert badges
         assert set(badges) <= BADGES
-    assert all('class="badge"' in figure for figure in figures)
-    assert headers and all('class="badge"' in header for header in headers)
+    assert all('class="badge ' in figure for figure in figures)
+    assert headers and all('class="badge ' in header for header in headers)
     assert len(charts) == 2
-    assert all('class="badge"' in chart for chart in charts)
+    assert all('class="badge ' in chart for chart in charts)
 
 
 def test_figures_are_medians_and_ranges_never_means() -> None:
@@ -366,7 +366,7 @@ def test_the_detail_by_defensive_is_folded_under_the_players_with_the_page_s_nam
     assert detail.split("</table>")[0] in folded
     names = [
         re.sub(r"<[^>]+>", "", name).strip()
-        for name in re.findall(r'<th class="num">(.*?)<span class="badge"', detail, flags=re.S)
+        for name in re.findall(r'<th class="num">(.*?)<span class="badge ', detail, flags=re.S)
     ]
     assert names == [
         "Morts", "Prêt, pas utilisé", "Encore actif", "Terminé avant le coup", "En recharge",
