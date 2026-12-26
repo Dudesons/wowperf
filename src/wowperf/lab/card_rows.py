@@ -15,17 +15,27 @@ RUN_UP_MS = round(1000 * RUN_UP_SECONDS)
 received is stored."""
 
 
-class HitFacts(Frozen):
-    """A hit on a player in the last seconds before their death `order` of the pull, `ago_ms`
-    before it. `took` is the health and the shields it took, and `lost` the health alone. `life`
-    is what was left after it, None with `max_life` where the log does not state the player's.
-    `struck` is what it was worth before anything was taken off, or what reached the health where
-    the log does not say, as the core reads it; `mitigated`, `absorbed` and `overkill` are what the
-    game took off, what a shield took, and what went past nothing."""
+class LastSecondsFact(Frozen):
+    """Something of a player's last seconds, `ago_ms` before their death `order` of the pull."""
 
     fight_id: int
     order: int
     ago_ms: int
+
+    @property
+    def timestamp_ms(self) -> int:
+        """Its moment on the card's own clock, which reads `RUN_UP_MS` at the death."""
+        return RUN_UP_MS - self.ago_ms
+
+
+class HitFacts(LastSecondsFact):
+    """A hit on a player in the last seconds before their death. `took` is the health and the
+    shields it took, and `lost` the health alone. `life` is what was left after it, None with
+    `max_life` where the log does not state the player's. `struck` is what it was worth before
+    anything was taken off, or what reached the health where the log does not say, as the core
+    reads it; `mitigated`, `absorbed` and `overkill` are what the game took off, what a shield
+    took, and what went past nothing."""
+
     ability_id: int
     ability: str | None
     took: int
@@ -40,15 +50,12 @@ class HitFacts(Frozen):
     is_tick: bool
 
 
-class HealFacts(Frozen):
+class HealFacts(LastSecondsFact):
     """A heal that landed on a player in the last seconds before their death or, where `is_soak`,
     damage a shield on them took: the ability is then the shield's. `caster_id` tells its caster
     from another player of the same name, and is None with `caster` where no player of the pull
     cast it, as for a pet or a totem."""
 
-    fight_id: int
-    order: int
-    ago_ms: int
     is_soak: bool
     ability_id: int
     ability: str | None
@@ -57,14 +64,11 @@ class HealFacts(Frozen):
     caster: str | None
 
 
-class PressFacts(Frozen):
+class PressFacts(LastSecondsFact):
     """A press, in the last seconds before their death, of one of the player's own defensives.
     `covered_ago_ms` is how long before the death its buff came up and went down, cut to the
     card's seconds, None where the log shows no buff over that press."""
 
-    fight_id: int
-    order: int
-    ago_ms: int
     ability_id: int
     ability: str
     covered_ago_ms: tuple[int, int] | None

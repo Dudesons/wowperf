@@ -1,6 +1,8 @@
 # ABOUTME: The state of each saving tool at a death: pressed in the run-up, ready, on cooldown
 # ABOUTME: with an upper bound, or never seen. Each doubt resolves toward saying less.
 
+from typing import NamedTuple
+
 from tests.domain.analysis.test_recap_timeline import DUDE, a_death
 from tests.domain.test_auras import STRIPPED_BANDS, a_table
 from wowperf.adapters.config.toml import load_consumables
@@ -15,6 +17,7 @@ from wowperf.domain.analysis.recap import (
     availability_at,
     consumable_state,
     killing_blow_ms,
+    latest_blow,
     lethal_hit,
     state_of,
 )
@@ -1118,3 +1121,20 @@ def test_an_overkill_on_an_earlier_hit_does_not_make_it_the_blow() -> None:
     blow = a_hit_from(BLOW_MS, BLOW_ID, 2)
 
     assert lethal_hit((saved, blow), a_death_by(BLOW_ID)) is blow
+
+
+class Struck(NamedTuple):
+    """A hit of another stream than the core's: a moment, an overkill, and what tells it apart."""
+
+    timestamp_ms: int
+    overkill: int
+    name: str
+
+
+def test_the_blow_is_picked_among_any_hits_that_have_a_moment_and_an_overkill() -> None:
+    saved, plain = Struck(BLOW_MS - 900, 500, "saved"), Struck(BLOW_MS, 0, "plain")
+    past, later = Struck(BLOW_MS, 500, "past"), Struck(BLOW_MS, 900, "later")
+
+    assert latest_blow([saved, plain, past, later]) is past
+    assert latest_blow([plain, saved]) is plain
+    assert latest_blow([]) is None

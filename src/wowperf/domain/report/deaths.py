@@ -860,7 +860,7 @@ def _what_hit_table(
         # can share its instant, and the blow itself can have taken nothing.
         last = frozenset(at for at, hit in enumerate(hits) if hit.is_killing_blow) or None
     else:
-        last = last_blows(blows, speed.hits if speed else None, False, None)
+        last = last_blows(blows, speed.hits if speed else None)
     found = what_hit(blows, last, life)
     if not found.rows or len(found.rows) + found.small == 1:
         return None

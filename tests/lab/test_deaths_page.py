@@ -261,13 +261,33 @@ def test_the_sentence_leaves_out_what_the_log_does_not_say() -> None:
 def test_the_curve_is_drawn_with_its_marks_and_its_end_shaded() -> None:
     drawn = card(PAGE, "1-1")
 
-    assert '<span class="fz" style="left:97.0%"></span>' in drawn
+    assert re.findall(r'<rect class="fz" x="([^"]+)"', drawn) == ["629.8"]
     assert "La fin : 4 coups en 0,3 s" in said(drawn)
-    assert 'class="hm" style="left:100.0%;top:calc(70.0% - ' in drawn
-    assert re.findall(r'<div class="ax">(.*?)</div>', drawn) == [
-        '<span style="left:0">−10 s</span><span style="left:50%">−5 s</span>'
-        '<span style="left:100%">mort</span>'
+    # The unnamed ability took a fifth of a life too, but the page has no art of it.
+    icons = re.findall(r'<image href="([^"]+)"[^>]* data-tip="([^"]+)"/>', drawn)
+    assert icons == [
+        ("https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg", "tip-spell-900")
+    ] * 3
+    assert re.findall(r"<text [^>]*>([^<]+)</text>", drawn) == [
+        "100 %", "0 %", "−10 s", "−8 s", "−6 s", "−4 s", "−2 s", "mort"
     ]
+
+
+def test_the_curve_tells_the_life_the_log_writes_from_what_is_computed() -> None:
+    drawn = card(PAGE, "1-1")
+
+    # One dot for each hit that states a life: not the shielded one, nor any heal.
+    assert len(re.findall(r"<circle ", drawn)) == 5
+    assert (
+        "Un point : la vie que le journal écrit mesuré Entre deux points, c'est du calcul : "
+        "chaque coup retiré, chaque soin ajouté dérivé"
+    ) in said(drawn)
+
+
+def test_the_line_is_solid_and_the_dots_are_ringed() -> None:
+    assert "dasharray" not in STYLE and "dasharray" not in card(PAGE, "1-1")
+    [ring] = re.findall(r"\.lf circle{([^}]+)}", STYLE)
+    assert "stroke:var(--bg)" in ring and "fill:" in ring
 
 
 def test_a_death_in_one_blow_has_a_curve_and_no_shaded_end() -> None:
@@ -278,11 +298,12 @@ def test_a_death_in_one_blow_has_a_curve_and_no_shaded_end() -> None:
 
 
 @pytest.mark.parametrize("key", ["1-2", "1-3", "3-1", "4-1"])
-def test_a_life_read_once_or_never_is_not_drawn(key: str) -> None:
+def test_a_life_first_read_at_the_death_or_never_is_not_drawn(key: str) -> None:
     drawn = card(PAGE, key)
 
     assert "<polyline" not in drawn
     assert "Le journal ne donne pas assez souvent sa vie pour la tracer." in drawn
+    assert "Un point :" not in drawn
 
 
 def test_what_hit_is_a_row_an_ability_with_its_part_of_the_end() -> None:
@@ -433,7 +454,7 @@ def test_every_figure_of_a_card_stands_under_a_badge() -> None:
     for key in ("1-1", "4-1"):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
         badges = [re.findall(r'class="badge badge-[a-z]+">([^<]+)<', title) for title in titles]
-        assert badges == [["mesuré"], ["dérivé"], ["déduit"], ["déduit"]]
+        assert badges == [["dérivé"], ["dérivé"], ["déduit"], ["déduit"]]
         assert {badge for each in badges for badge in each} <= BADGES
     for key in ("1-1", "3-1"):
         [sentence] = re.findall(r"<p>(.*?)</p>", card(PAGE, key), re.S)
@@ -542,6 +563,11 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "Une fiche lit les 10 secondes d'avant la mort",
         "les coups qui ont pris les derniers 70 % de la vie",
         "celle que le journal écrit sur les coups reçus",
+        "Entre deux points, la courbe est calculée : chaque coup retire ce qu'il a pris, chaque "
+        "soin ajoute ce qu'il a rendu, jamais sous zéro, et la vie écrite l'emporte partout où il "
+        "y en a une",
+        "À partir du coup fatal, elle est à zéro ; quand ce coup a dépassé ce qu'il fallait pour "
+        "tuer, elle est mise, à cet instant, à la vie qu'il a prise",
         "Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand "
         "il tombe, puis encore à mesure qu'il se paie",
         "le journal ne donne pas la distance",
@@ -552,3 +578,4 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "jamais ce qui aurait sauvé",
     ):
         assert words in method
+    assert "rien n'est calculé" not in method

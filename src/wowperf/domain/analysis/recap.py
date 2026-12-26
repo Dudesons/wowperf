@@ -2,6 +2,8 @@
 # ABOUTME: the state of every saving tool at the killing blow, and how the player came back. Pure.
 
 import math
+from collections.abc import Sequence
+from typing import Protocol
 
 from wowperf.domain.analysis.consumables import consumable_window_start
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS, window_inside_log
@@ -282,29 +284,49 @@ class AbilityState(Frozen):
     seconds: float | None = None
 
 
+class TimedHit(Protocol):
+    """What picking a killing blow reads of a hit, whichever stream or table it came from."""
+
+    @property
+    def timestamp_ms(self) -> int: ...
+
+    @property
+    def overkill(self) -> int: ...
+
+
+def latest_blow[Hit: TimedHit](hits: Sequence[Hit]) -> Hit | None:
+    """The killing blow among a dying player's hits of the ability their death names.
+
+    `hits` are in the log's order, none after the death. It is the latest of
+    them. Where several share that moment, it is the first of those that went
+    past nothing, which the log states as an overkill, or the first of all where
+    none did.
+    """
+    return max(hits, key=lambda hit: (hit.timestamp_ms, hit.overkill > 0), default=None)
+
+
 def lethal_hit(
     damage_taken: tuple[DamageTakenEvent, ...], death: Death
 ) -> DamageTakenEvent | None:
     """The hit this death names as its killing blow, or None where the stream does not carry it.
 
-    The one definition of "the hit that killed this player": the latest hit on
-    the dying player carrying the death's own `killing_blow_id`, at or before
-    the death. Where several share that moment, it is the first of those that
-    went past nothing, which the log states as an overkill, or the first of all
-    where none did. `killing_blow_ms` reads its moment and a progression finding
-    reads its source, so both answer from the same row. A `killing_blow_id` of
-    zero is the log naming no ability, and matches nothing.
+    The one definition of "the hit that killed this player": `latest_blow` of
+    the hits on the dying player carrying the death's own `killing_blow_id`, at
+    or before the death. `killing_blow_ms` reads its moment and a progression
+    finding reads its source, so both answer from the same row. A
+    `killing_blow_id` of zero is the log naming no ability, and matches nothing.
     """
     if not death.killing_blow_id:
         return None
-    hits = [
-        hit
-        for hit in damage_taken
-        if hit.actor_id == death.actor_id
-        and hit.ability_id == death.killing_blow_id
-        and hit.timestamp_ms <= death.timestamp_ms
-    ]
-    return max(hits, key=lambda hit: (hit.timestamp_ms, hit.overkill > 0)) if hits else None
+    return latest_blow(
+        [
+            hit
+            for hit in damage_taken
+            if hit.actor_id == death.actor_id
+            and hit.ability_id == death.killing_blow_id
+            and hit.timestamp_ms <= death.timestamp_ms
+        ]
+    )
 
 
 def killing_blow_ms(damage_taken: tuple[DamageTakenEvent, ...], death: Death) -> int | None:

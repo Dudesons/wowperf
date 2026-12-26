@@ -1,9 +1,9 @@
-# ABOUTME: Hits, heals and externals built by hand, for the tests of the death cards.
+# ABOUTME: Hits, heals, presses and externals built by hand, for the tests of the death cards.
 # ABOUTME: `RICH_CARDS` reaches every branch a card words, on the deaths of `rich_rows`.
 
 from typing import Any
 
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts
+from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts, PressFacts
 
 LIFE = 1_000_000
 """The life `death_facts` gives a player: ten thousand is a hundredth of it."""
@@ -40,6 +40,15 @@ def heal(ago_ms: int, amount: int, *, soak: bool = False, **changes: Any) -> Hea
         "caster": caster, **changes,
     }
     return HealFacts(**values)
+
+
+def press(ago_ms: int, **changes: Any) -> PressFacts:
+    """A press of Ice Barrier before the first death of pull 1, with no window."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": 11426, "ability": "Ice Barrier",
+        "covered_ago_ms": None, **changes,
+    }
+    return PressFacts(**values)
 
 
 def external(

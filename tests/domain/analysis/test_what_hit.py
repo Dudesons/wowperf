@@ -1,5 +1,5 @@
 # ABOUTME: What hit a dying player: the rows by ability, their order, and what is too small to list.
-# ABOUTME: Which hits took the last of the life, by the speed's count or by the killing blow.
+# ABOUTME: Which hits took the last of the life, by the speed's count.
 
 from wowperf.domain.analysis.what_hit import (
     LISTED_PERCENT,
@@ -62,18 +62,10 @@ def test_no_hit_gives_no_row() -> None:
 def test_the_last_hits_are_those_the_speed_counts_from_the_end() -> None:
     hits = blows((VENOM, 1), (ACID, 1), (BITE, 1))
 
-    assert last_blows(hits, 2, False, VENOM) == frozenset({1, 2})
-    assert last_blows(hits, 5, False, VENOM) == frozenset({0, 1, 2})
-    assert last_blows([], 2, False, VENOM) is None
+    assert last_blows(hits, 2) == frozenset({1, 2})
+    assert last_blows(hits, 5) == frozenset({0, 1, 2})
+    assert last_blows([], 2) is None
 
 
-def test_a_death_judged_on_one_blow_has_its_killing_ability_s_last_hit() -> None:
-    hits = blows((VENOM, 1), (ACID, 1), (VENOM, 1), (BITE, 1))
-
-    assert last_blows(hits, None, True, VENOM) == frozenset({2})
-    assert last_blows(hits, None, True, 999) is None
-    assert last_blows(hits, None, True, None) is None
-
-
-def test_a_death_with_neither_a_speed_nor_one_blow_has_no_last_hit() -> None:
-    assert last_blows(blows((VENOM, 1)), None, False, VENOM) is None
+def test_a_death_with_no_speed_has_no_last_hit() -> None:
+    assert last_blows(blows((VENOM, 1)), None) is None

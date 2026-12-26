@@ -6,15 +6,23 @@ from typing import Any
 
 import pytest
 
-from tests.lab.card_nights import LIFE, external, heal, hit
+from tests.lab.card_nights import LIFE, external, heal, hit, press
 from tests.lab.test_night_model import death_facts, night_rows, pooled, pull_facts, tool
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
-from wowperf.lab.card_rows import CardRows, HitFacts
+from wowperf.domain.report.health_curve import (
+    MARK_GAP,
+    MARK_LIFT,
+    MARK_SIZE,
+    PLOT_BOTTOM,
+    PLOT_TOP,
+    PLOT_X0,
+    PLOT_X1,
+)
+from wowperf.domain.report.model import HealthCurve
+from wowperf.lab.card_rows import RUN_UP_MS, CardRows, HitFacts
 from wowperf.lab.cards import (
-    ICON_LIFT_PX,
     Card,
     Choice,
-    CurveMark,
     DeathsView,
     HitRow,
     Rest,
@@ -91,77 +99,183 @@ def test_the_cards_come_by_pull_as_the_page_numbers_them_then_by_death() -> None
     ]
 
 
-def test_the_curve_has_two_points_a_hit_what_it_found_and_what_it_left() -> None:
-    curve = card_of(hit(10_000, 5, 95), hit(5_000, 40, 40), hit(0, 40, 0)).curve
-
+def line(curve: HealthCurve | None) -> list[tuple[float, int]]:
+    """The corners of a card's line, as seconds before the death and hundredths of a life."""
     assert curve is not None
-    assert curve.line == "0,0 0,5 50,20 50,60 100,60 100,100"
-    assert curve.area == f"0,100 {curve.line} 100,100"
+    return [(seconds(corner.x), hundredths(corner.y)) for corner in curve.points]
 
 
-def test_the_curve_stops_at_the_last_life_the_log_states() -> None:
-    curve = card_of(hit(8_000, 10, 90), hit(4_000, 10, 80), hit(0, 20, None)).curve
-
+def dots(curve: HealthCurve | None) -> list[tuple[float, int]]:
+    """The readings of a card's curve, in the same units."""
     assert curve is not None
-    assert curve.line == "20,0 20,10 60,10 60,20"
-    assert curve.area.endswith(" 60,100")
+    return [(seconds(dot.x), hundredths(dot.y)) for dot in curve.readings]
+
+
+def seconds(x: float) -> float:
+    return round(RUN_UP_MS / 1000 * (PLOT_X1 - x) / (PLOT_X1 - PLOT_X0), 1)
+
+
+def hundredths(y: float) -> int:
+    return round(100 * (PLOT_BOTTOM - y) / (PLOT_BOTTOM - PLOT_TOP))
+
+
+def test_the_line_holds_the_life_a_hit_left_until_the_next_one_lands() -> None:
+    curve = card_of(hit(9_000, 5, 95), hit(5_000, 40, 55), hit(0, 55, 0)).curve
+
+    assert line(curve) == [(9, 95), (5, 95), (5, 55), (0, 55), (0, 0)]
+    assert dots(curve) == [(9, 95), (5, 55), (0, 0)]
+
+
+def test_a_life_the_log_states_wins_over_the_arithmetic() -> None:
+    curve = card_of(hit(9_000, 10, 90), hit(5_000, 10, 50), hit(0, 50, 0)).curve
+
+    assert line(curve) == [(9, 90), (5, 90), (5, 50), (0, 50), (0, 0)]
+
+
+def test_a_heal_between_two_readings_lifts_the_line_and_is_no_dot() -> None:
+    curve = card_of(
+        hit(9_000, 40, 60), hit(3_000, 30, 60), hit(0, 60, 0), heals=(heal(6_000, 300_000),)
+    ).curve
+
+    assert line(curve) == [(9, 60), (6, 60), (6, 90), (3, 90), (3, 60), (0, 60), (0, 0)]
+    assert dots(curve) == [(9, 60), (3, 60), (0, 0)]
+
+
+def test_a_hit_whose_life_the_log_does_not_state_is_taken_off_and_is_no_dot() -> None:
+    curve = card_of(hit(8_000, 10, 90), hit(4_000, 30, None), hit(0, 60, 0)).curve
+
+    assert line(curve) == [(8, 90), (4, 90), (4, 60), (0, 60), (0, 0)]
+    assert dots(curve) == [(8, 90), (0, 0)]
+
+
+def test_a_soak_and_a_press_move_nothing() -> None:
+    still = [hit(8_000, 10, 90), hit(0, 90, 0)]
+    curve = card_of(
+        *still, heals=(heal(5_000, 200_000, soak=True),), presses=(press(4_000),)
+    ).curve
+
+    assert line(curve) == line(card_of(*still).curve)
+
+
+def test_the_life_never_goes_under_nothing() -> None:
+    """More taken than was left, with no life stated: the heal after it is added to nothing."""
+    curve = card_of(
+        hit(8_000, 80, 20), hit(6_000, 50, None, 901), hit(0, 10, None),
+        heals=(heal(4_000, 100_000),),
+    ).curve
+
+    assert line(curve) == [(8, 20), (6, 20), (6, 0), (4, 0), (4, 10), (0, 10), (0, 0)]
+
+
+def test_from_the_killing_blow_on_the_life_is_nothing() -> None:
+    """A heal the log writes between the blow and the death brings nobody back."""
+    curve = card_of(
+        hit(8_000, 50, 50), hit(2_000, 50, 0), hit(500, 1, None, 901),
+        heals=(heal(1_000, 300_000),),
+    ).curve
+
+    assert line(curve) == [(8, 50), (2, 50), (2, 0), (0, 0)]
+
+
+def test_a_blow_that_goes_past_nothing_sets_the_line_to_the_life_it_took() -> None:
+    curve = card_of(hit(8_000, 50, 50), hit(2_000, 30, 0, overkill=70_000)).curve
+
+    assert line(curve) == [(8, 50), (2, 50), (2, 30), (2, 0), (0, 0)]
+
+
+def test_of_two_hits_of_the_killing_ability_at_one_instant_the_one_past_nothing_is_the_blow(
+) -> None:
+    """The line, the sentence and the end of a one-shot all read that one, wherever it is listed."""
+    plain, blow = hit(1_000, 10, 85), hit(1_000, 85, 0, overkill=70_000)
+    one_shot = death_facts(1, 1, 30, LabKind.ONE_SHOT)
+
+    for pair in ((plain, blow), (blow, plain)):
+        card = card_of(hit(8_000, 5, 95), *pair, death=one_shot)
+        assert (card.fatal, card.rows[0].last) == ("85", "85")
+        assert line(card.curve)[-3:] == [(1, 85), (1, 0), (0, 0)]
+
+
+def test_a_hit_of_the_named_ability_that_left_some_life_is_not_the_blow() -> None:
+    """It did not kill: the walk follows the lives stated after it, and nothing is the end."""
+    card = card_of(
+        hit(6_000, 20, 80), hit(4_000, 20, 60, 901), hit(2_000, 30, 30, 901),
+        death=death_facts(1, 1, 30, LabKind.ONE_SHOT),
+    )
+
+    assert line(card.curve) == [
+        (6, 80), (4, 80), (4, 60), (2, 60), (2, 30), (0, 30), (0, 0)
+    ]
+    assert (card.fatal, card.has_last) == (None, False)
+    assert [row.last for row in card.rows] == [None, None]
+
+
+def test_a_death_that_names_no_ability_falls_to_nothing_at_the_death_alone() -> None:
+    fall = death_facts(1, 1, 30, LabKind.FALL, ability=None)
+    curve = card_of(hit(4_000, 30, 70), death=fall).curve
+
+    assert line(curve) == [(4, 70), (0, 70), (0, 0)]
 
 
 def test_a_life_above_its_maximum_is_drawn_at_the_maximum() -> None:
-    curve = card_of(hit(1_000, 10, 130), hit(0, 60, 70)).curve
+    curve = card_of(hit(1_000, 10, 130), hit(0, 60, 0)).curve
 
-    assert curve is not None
-    assert curve.line == "90,0 90,0 100,0 100,30"
-
-
-def test_one_reading_makes_no_curve() -> None:
-    assert card_of(hit(1_000, 10, None), hit(0, 60, 0)).curve is None
+    assert line(curve)[0] == dots(curve)[0] == (1, 100)
 
 
-def test_a_heavy_hit_carries_its_icon_and_close_ones_are_lifted() -> None:
+def test_one_reading_before_the_death_makes_a_line() -> None:
+    """The arithmetic runs from it to the death."""
+    curve = card_of(hit(5_000, 40, 60), hit(1_000, 20, None)).curve
+
+    assert line(curve) == [(5, 60), (1, 60), (1, 0), (0, 0)]
+    assert dots(curve) == [(5, 60)]
+
+
+@pytest.mark.parametrize("last", [hit(0, 60, 0), hit(0, 60, None)])
+def test_a_life_first_read_at_the_death_or_never_makes_no_curve(last: HitFacts) -> None:
+    assert card_of(hit(1_000, 10, None), last, heals=(heal(500, 90_000),)).curve is None
+
+
+def test_a_heavy_hit_carries_its_icon_over_the_life_it_found_and_close_ones_are_lifted() -> None:
     heavy = MARKED_PERCENT
     curve = card_of(
-        hit(9_000, heavy - 1, 92), hit(3_000, heavy, 80), hit(2_900, heavy, 72),
-        hit(2_800, heavy, 64), hit(2_700, heavy, 56), hit(2_600, heavy, 48),
-        hit(1_000, heavy, 40, ability_id=901), hit(0, 40, 0),
+        hit(9_000, heavy - 1, 92), hit(3_000, heavy, 84), hit(2_900, heavy, 76),
+        hit(0, 76, 0),
     ).curve
 
     assert curve is not None
-    assert [(mark.left, mark.lift) for mark in curve.marks] == [
-        (70, 0), (71, ICON_LIFT_PX), (72, 2 * ICON_LIFT_PX), (73, 3 * ICON_LIFT_PX),
-        (74, 3 * ICON_LIFT_PX), (100, 0),
-    ]
-    assert curve.marks[-1] == CurveMark(
-        left=100, top=60, lift=0, ability_id=900,
-        icon="https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg",
-    )
+    assert [mark.ability_id for mark in curve.marks] == [900, 900, 900]
+    assert [seconds(mark.x + MARK_SIZE / 2) for mark in curve.marks] == [3, 2.9, 0]
+    found = [hundredths(mark.y + MARK_GAP + MARK_SIZE) for mark in curve.marks]
+    lifted = round(100 * MARK_LIFT / (PLOT_BOTTOM - PLOT_TOP))
+    assert found == [92, 84 + lifted, 76]
 
 
 def test_a_hit_a_shield_took_whole_has_no_icon() -> None:
     """The curve draws the health, and this one cost none, though it took half a life."""
     curve = card_of(
-        hit(5_000, 0, 60).model_copy(update={"took": LIFE // 2}), hit(0, 60, 0)
+        hit(5_000, 0, 60).model_copy(update={"took": LIFE // 2, "absorbed": LIFE // 2}),
+        hit(0, 60, 0),
     ).curve
 
     assert curve is not None
-    assert [mark.left for mark in curve.marks] == [100]
+    assert [seconds(mark.x + MARK_SIZE / 2) for mark in curve.marks] == [0]
 
 
 @pytest.mark.parametrize(
-    ("death", "left"),
+    ("death", "since"),
     [
-        (burst(2, took_ms=2_500), 75),
-        (burst(2, took_ms=14_000), 0),
+        (burst(2, took_ms=2_500), 2.5),
+        (burst(2, took_ms=14_000), 10),
         (burst(1, took_ms=0), None),
         (death_facts(1, 1, 30, LabKind.ONE_SHOT), None),
         (death_facts(1, 1, 30, LabKind.UNJUDGED), None),
     ],
 )
-def test_the_end_is_shaded_over_the_time_it_took(death: DeathFacts, left: float | None) -> None:
+def test_the_end_is_shaded_over_the_time_it_took(death: DeathFacts, since: float | None) -> None:
     curve = card_of(hit(4_000, 10, 90), hit(0, 90, 0), death=death).curve
 
     assert curve is not None
-    assert curve.fall_left == left
+    assert (None if curve.zone is None else seconds(curve.zone.x)) == since
 
 
 def test_each_ability_has_a_row_the_one_that_took_the_end_first() -> None:
@@ -196,11 +310,20 @@ def test_abilities_with_no_part_in_the_end_come_by_what_they_took() -> None:
 @pytest.mark.parametrize("kind", [LabKind.ONE_SHOT, LabKind.SCRIPTED])
 def test_the_end_of_a_death_in_one_blow_is_its_last_blow_alone(kind: LabKind) -> None:
     card = card_of(
-        hit(2_000, 30, 70), hit(500, 40, 30), hit(0, 10, 20, 901),
+        hit(2_000, 30, 70), hit(500, 70, 0), hit(0, 10, 0, 901),
         death=death_facts(1, 1, 30, kind),
     )
 
-    assert [(row.ability_id, row.last) for row in card.rows] == [(900, "40"), (901, None)]
+    assert [(row.ability_id, row.last) for row in card.rows] == [(900, "70"), (901, None)]
+
+
+def test_of_two_identical_hits_at_one_instant_one_alone_is_the_end_of_a_one_shot() -> None:
+    card = card_of(
+        hit(2_000, 20, 80), hit(0, 40, 0), hit(0, 40, 0),
+        death=death_facts(1, 1, 30, LabKind.ONE_SHOT),
+    )
+
+    assert [(row.hits, row.last) for row in card.rows] == [(3, "40")]
 
 
 @pytest.mark.parametrize("kind", [LabKind.FALL, LabKind.UNJUDGED])
@@ -295,6 +418,10 @@ def test_the_fatal_blow_is_said_only_where_the_log_shows_it_take_the_rest(
     last: HitFacts, fatal: str | None
 ) -> None:
     assert card_of(hit(500, 40, 60), last).fatal == fatal
+
+
+def test_the_fatal_blow_is_said_though_another_ability_lands_after_it() -> None:
+    assert card_of(hit(40, 60, 0), hit(0, 1, 0, 901)).fatal == "60"
 
 
 def test_each_hit_is_listed_with_the_life_it_left() -> None:
