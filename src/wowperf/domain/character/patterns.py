@@ -3,7 +3,7 @@
 
 import math
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import NamedTuple
 
 from wowperf.domain.character.model import CharacterRun
@@ -166,11 +166,15 @@ def _title(family: str, ability: str) -> str:
     raise ValueError(f"no title for {family!r}")
 
 
+def _repeat_id(family: str, ability_id: int | None) -> str:
+    return f"character.repeat.{family}" + (f".{ability_id}" if ability_id is not None else "")
+
+
 def _repeat(family: str, ability_id: int | None, hits: list[_Fired], total: int) -> Finding:
     ability = hits[-1].finding.ability_name
     count = len(hits)
     return Finding(
-        id=f"character.repeat.{family}" + (f".{ability_id}" if ability_id is not None else ""),
+        id=_repeat_id(family, ability_id),
         title=f"{_title(family, ability)}, in {count} of {total} runs",
         detail=REPEAT_DETAIL,
         confidence=least_certain(hit.finding.confidence for hit in hits),
@@ -240,16 +244,116 @@ DIRECTION_DETAIL = (
 )
 
 _JUDGED = frozenset({Verdict.BELOW, Verdict.ABOVE, Verdict.LEVEL})
-_RATE_KINDS = frozenset({"boss", "trash"})
+RATE_KINDS = frozenset({"boss", "trash"})
+"""The kinds measured in casts a minute; every other kind is a share."""
+
+ROW_KINDS = ("boss", "trash", "buff", "debuff")
+"""The kinds of measure that are about one ability, in the order the page draws their tables:
+casts on bosses, casts on trash, buffs, debuffs. A stat's share is about no ability."""
+
+ROW_FAMILIES = {
+    "compare.spells.rate": "boss",
+    "compare.spells.above": "boss",
+    "compare.spells.trash.rate": "trash",
+    "compare.spells.trash.above": "trash",
+    "compare.uptime.self": "buff",
+    "compare.uptime.debuff": "debuff",
+}
+"""The judgement families a run makes about a row of its measures, each with that row's kind.
+
+`compare.spells.missing` is not one: it is made about a cast we never made, and a rate of
+zero has no row in a run's measures (`comparison/spells.py`, `rate_measures`).
+"""
 
 
-class _Reading(NamedTuple):
+def _direction_id(kind: str, key: str) -> str:
+    return f"character.direction.{kind}.{key}"
+
+
+def measure_of(finding: Finding) -> tuple[str, int] | None:
+    """The kind and the ability of the measure a cross-run finding is about, or None.
+
+    A direction and a repeated judgement about one ability over one stretch give
+    the same pair, which is how the page draws the two as one row. Read from the
+    ids the two rules mint and the ability the finding carries, never from a title.
+    """
+    ability_id = finding.ability_id
+    if ability_id is None:
+        return None
+    for kind in ROW_KINDS:
+        if finding.id == _direction_id(kind, str(ability_id)):
+            return kind, ability_id
+    for family, kind in ROW_FAMILIES.items():
+        if finding.id == _repeat_id(family, ability_id):
+            return kind, ability_id
+    return None
+
+
+class Reading(NamedTuple):
+    """One run's row for one measure: ours beside that run's median, and how the run judged it.
+
+    `counts` is whether the run's own comparison judged the row: its verdict is
+    below, above or level, and for a debuff no teammate shared it.
+    """
+
     run: CharacterRun
     ours: float
     theirs: float
+    verdict: Verdict
+    counts: bool
 
 
-_Readings = dict[tuple[str, str], tuple[str, int | None, list[_Reading]]]
+class Measured(NamedTuple):
+    """One row of one run's measures: its kind, what it measures, and the run's reading.
+
+    `run_index` is the run's place among the runs read, `key` what the kind
+    measures -- an ability's id, or a stat's name -- and `ability_id` is None
+    for a stat.
+    """
+
+    run_index: int
+    kind: str
+    key: str
+    name: str
+    ability_id: int | None
+    reading: Reading
+
+
+def measured(runs: Sequence[CharacterRun]) -> Iterator[Measured]:
+    """Every row of every run's measures, in the runs' order, judged or not.
+
+    The one walk over the measures: the directions read the rows that count,
+    and the page's tables every row. A debuff row whose `shared_with` names
+    anyone does not count whatever its verdict says, as the row's own docstring
+    rules. A run that drew no parse sample has no row.
+    """
+    for index, run in enumerate(runs):
+        measures = run.measures
+        if measures is None:
+            continue
+        for kind, rates in (("boss", measures.boss), ("trash", measures.trash)):
+            for rate in rates:
+                yield Measured(index, kind, str(rate.ability_id), rate.name, rate.ability_id,
+                               Reading(run, rate.ours, rate.their_median, rate.verdict,
+                                       rate.verdict in _JUDGED))
+        for row in measures.auras:
+            uptime = row.uptime
+            yield Measured(index, "buff", str(uptime.ability_id), uptime.name, uptime.ability_id,
+                           Reading(run, uptime.ours, uptime.their_median, uptime.verdict,
+                                   uptime.verdict in _JUDGED))
+        for debuff in measures.debuffs.rows:
+            uptime = debuff.uptime
+            yield Measured(index, "debuff", str(uptime.ability_id), uptime.name,
+                           uptime.ability_id,
+                           Reading(run, uptime.ours, uptime.their_median, uptime.verdict,
+                                   uptime.verdict in _JUDGED and not debuff.shared_with))
+        for stat in measures.stats:
+            yield Measured(index, "stat", stat.name, stat.name, None,
+                           Reading(run, stat.ours, stat.their_median, stat.verdict,
+                                   stat.verdict in _JUDGED))
+
+
+_Readings = dict[tuple[str, str], tuple[str, int | None, list[Reading]]]
 """(kind, what it measures) -> (the name to print, the ability id or None, every judged reading)."""
 
 
@@ -261,39 +365,35 @@ def _readings(runs: Sequence[CharacterRun]) -> _Readings:
     first run's spelling of it.
     """
     found: _Readings = {}
-
-    def add(kind: str, key: str, name: str, ability_id: int | None, run: CharacterRun,
-            ours: float, theirs: float) -> None:
-        _, _, readings = found.setdefault((kind, key), (name, ability_id, []))
-        readings.append(_Reading(run, ours, theirs))
-
-    for run in runs:
-        measures = run.measures
-        if measures is None:
-            continue
-        for kind, rates in (("boss", measures.boss), ("trash", measures.trash)):
-            for rate in rates:
-                if rate.verdict in _JUDGED:
-                    add(kind, str(rate.ability_id), rate.name, rate.ability_id, run,
-                        rate.ours, rate.their_median)
-        for row in measures.auras:
-            if row.uptime.verdict in _JUDGED:
-                add("buff", str(row.uptime.ability_id), row.uptime.name, row.uptime.ability_id,
-                    run, row.uptime.ours, row.uptime.their_median)
-        for debuff in measures.debuffs.rows:
-            if debuff.uptime.verdict in _JUDGED and not debuff.shared_with:
-                add("debuff", str(debuff.uptime.ability_id), debuff.uptime.name,
-                    debuff.uptime.ability_id, run, debuff.uptime.ours,
-                    debuff.uptime.their_median)
-        for stat in measures.stats:
-            if stat.verdict in _JUDGED:
-                add("stat", stat.name, stat.name, None, run, stat.ours, stat.their_median)
+    for one in measured(runs):
+        if one.reading.counts:
+            _, _, readings = found.setdefault(
+                (one.kind, one.key), (one.name, one.ability_id, []))
+            readings.append(one.reading)
     return found
+
+
+def median_gap(kind: str, readings: Sequence[Reading]) -> float:
+    """The median distance between ours and theirs over `readings`, which hold at least one.
+
+    Relative to theirs for a cast rate, where a cast a minute weighs more on a
+    spell cast twice than on one cast twenty times; in the share's own points
+    for an uptime, a coverage or a stat share.
+    """
+    if kind in RATE_KINDS:
+        return median([abs(one.ours - one.theirs) / one.theirs if one.theirs > 0 else math.inf
+                       for one in readings])
+    return median([abs(one.ours - one.theirs) for one in readings])
+
+
+def gap_words(kind: str, gap: float) -> str:
+    """A median gap written out: a percentage for a cast rate, points for a share."""
+    return f"{gap:.0%}" if kind in RATE_KINDS else f"{gap * 100:.0f} points"
 
 
 def _title_for(kind: str, name: str, below: bool, count: int) -> str:
     tail = f", in every one of {count} runs"
-    if kind in _RATE_KINDS:
+    if kind in RATE_KINDS:
         where = "on bosses" if kind == "boss" else "on trash"
         return f"You cast {name} {'less' if below else 'more'} often than top parses {where}{tail}"
     if kind == "buff":
@@ -307,7 +407,7 @@ def _title_for(kind: str, name: str, below: bool, count: int) -> str:
 
 
 def _direction(kind: str, key: str, name: str, ability_id: int | None,
-               readings: list[_Reading]) -> tuple[Finding, float] | None:
+               readings: list[Reading]) -> tuple[Finding, float] | None:
     """The measure's direction and its median gap, or None when the runs do not agree.
 
     An exact tie sits on neither side, so one tie breaks the unanimity as one
@@ -317,24 +417,20 @@ def _direction(kind: str, key: str, name: str, ability_id: int | None,
     above = all(one.ours > one.theirs for one in readings)
     if not (below or above):
         return None
-    if kind in _RATE_KINDS:
-        gaps = [abs(one.ours - one.theirs) / one.theirs if one.theirs > 0 else math.inf
-                for one in readings]
-        gap = median(gaps)
+    gap = median_gap(kind, readings)
+    if kind in RATE_KINDS:
         if gap < DIRECTION_RATE_FLOOR - _FLOOR_TOLERANCE:
             return None
         lines = [f"{one.run.dungeon} +{one.run.keystone_level}: {one.ours:.1f} against "
                  f"{one.theirs:.1f} a minute" for one in readings]
-        lines.append(f"median gap {gap:.0%}")
     else:
-        gap = median([abs(one.ours - one.theirs) for one in readings])
         if gap < DIRECTION_SHARE_FLOOR - _FLOOR_TOLERANCE:
             return None
         lines = [f"{one.run.dungeon} +{one.run.keystone_level}: {one.ours:.0%} against "
                  f"{one.theirs:.0%}" for one in readings]
-        lines.append(f"median gap {gap * 100:.0f} points")
+    lines.append(f"median gap {gap_words(kind, gap)}")
     finding = Finding(
-        id=f"character.direction.{kind}.{key}",
+        id=_direction_id(kind, key),
         title=_title_for(kind, name, below, len(readings)),
         detail=DIRECTION_DETAIL,
         confidence=Confidence.DERIVED,
