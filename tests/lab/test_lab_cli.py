@@ -23,6 +23,7 @@ from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.cli import app
+from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.store import connect, load_into
@@ -57,7 +58,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_follow_load_night_boss_and_purge() -> None:
+def test_the_lab_offers_provision_follow_load_night_boss_player_and_purge() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -70,6 +71,7 @@ def test_the_lab_offers_provision_follow_load_night_boss_and_purge() -> None:
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*player\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*purge\s{2,}", offered, re.MULTILINE), offered
 
 
@@ -799,6 +801,168 @@ def test_references_names_each_kill_refused_and_fails_with_none_in_hand(
         assert f"{code} fight 22 refused: Report {code} was not found" in refusals
 
 
+def test_player_writes_one_raider_s_page_without_touching_the_network(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    two_nights_lab(tmp_path)
+    lab_api.calls.clear()
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "player", "emberkin", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout).replace("\n", "")
+    assert f"page written to {out / 'players' / 'emberkin-3492.html'}" in said
+    assert f"measures written to {out / 'players' / 'emberkin-3492.measures.json'}" in said
+    html = (out / "players" / "emberkin-3492.html").read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "<h1>Emberkin</h1>" in html
+    # The fixture has them dead within seconds: the page says there is nothing to read.
+    assert "Aucune phase où tu aies été en vie" in html
+    written = json.loads(
+        (out / "players" / "emberkin-3492.measures.json").read_text(encoding="utf-8")
+    )
+    # One date, two reports: the latest by code is the page's own night.
+    assert [night["report"] for night in written["nights"]] == [CODE, SECOND]
+    assert lab_api.calls == []
+
+
+def test_player_draws_the_night_and_the_boss_it_is_given(tmp_path: Path) -> None:
+    two_nights_lab(tmp_path)
+    command = ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(tmp_path)]
+
+    drawn = runner.invoke(app, [*command, "--night", CODE, "--boss", "3492"])
+    refused = runner.invoke(app, [*command, "--boss", "1"])
+
+    assert drawn.exit_code == 0, drawn.stderr
+    assert f"report {CODE}" in plain(drawn.stdout)
+    assert refused.exit_code == 1
+    assert "Emberkin-" in refused.stderr and "3492 Ula'tek (1 pull)" in refused.stderr
+
+
+def test_player_refuses_a_name_two_servers_share_and_takes_the_one_named(tmp_path: Path) -> None:
+    two_nights_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        [(server,)] = con.execute(
+            "SELECT DISTINCT server FROM players WHERE name = 'Emberkin'"
+        ).fetchall()
+        con.execute("UPDATE players SET name = 'Emberkin', server = 'Archimonde' "
+                    "WHERE name = 'Stonewake'")
+    finally:
+        con.close()
+    command = ["lab", "player", "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+
+    refused = runner.invoke(app, [*command, "Emberkin"])
+    drawn = runner.invoke(app, [*command, f"Emberkin-{server}"])
+
+    assert refused.exit_code == 1
+    assert "Emberkin-Archimonde" in refused.stderr and f"Emberkin-{server}" in refused.stderr
+    assert drawn.exit_code == 0, drawn.stderr
+    # Two pages of one name would write over each other: the server joins the file's name.
+    written = [path.name for path in (tmp_path / "out" / "players").glob("*.html")]
+    assert written == [f"emberkin-{file_name(server)}-3492.html"]
+
+
+def test_player_says_which_pulls_it_left_out_and_keeps_two_raiders_apart(tmp_path: Path) -> None:
+    """Two names one accent apart, and a pull of the night at another difficulty."""
+    two_nights_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        con.execute("UPDATE players SET name = 'Bríala' WHERE name = 'Emberkin'")
+        con.execute("UPDATE players SET name = 'Briala' WHERE name = 'Stonewake'")
+        for table in ("fights", "players"):
+            con.execute(
+                f"INSERT INTO {table} SELECT * REPLACE (99 AS fight_id"
+                + (", 5 AS difficulty, start_ms + 9000000 AS start_ms" if table == "fights" else "")
+                + f") FROM {table} WHERE report_code = ? AND fight_id = 30", [CODE],
+            )
+    finally:
+        con.close()
+    command = ["lab", "player", "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+
+    drawn = [
+        runner.invoke(app, [*command, name, "--night", CODE]) for name in ("Bríala", "Briala")
+    ]
+
+    for each in drawn:
+        assert each.exit_code == 0, each.stderr
+        assert "fights 99 left out: at another difficulty than their first pull" in plain(
+            each.stderr
+        )
+    written = sorted(path.name for path in (tmp_path / "out" / "players").glob("*.html"))
+    assert written == ["briala-3492.html", "bríala-3492.html"]
+
+
+def test_player_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "wowperf lab provision" in plain(result.stderr)
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_player_refuses_a_database_of_an_older_schema(tmp_path: Path) -> None:
+    two_nights_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+
+    result = runner.invoke(
+        app, ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "schema version 1" in plain(result.stderr)
+    assert not (tmp_path / "players").exists()
+
+
+def test_a_raider_s_page_names_no_other_raider_of_ours_and_no_one_of_another_guild(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The page is handed to one raider (design `2026-12-25-lab-player-page-design.md` section
+    8): it names them alone, though every other player of the pull gave or did something."""
+    loaded_lab(tmp_path)
+    codes = ("refkillA", "refkillD", "refkillE")
+    renamed = {code: {11: "Bríala"} for code in codes}
+    wire(monkeypatch, LabApi(names=renamed, realms=dict.fromkeys(codes, THEIR_REALM)))
+    drawn = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+    assert drawn.exit_code == 0, drawn.stderr
+    out = tmp_path / "pages"
+
+    paged = runner.invoke(
+        app, ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(out)]
+    )
+
+    assert paged.exit_code == 0, paged.stderr
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        teammates = {
+            str(name) for (name,) in con.execute(
+                "SELECT DISTINCT p.name FROM players p JOIN fights f "
+                "ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
+                "WHERE f.side = 'ours' AND p.name <> 'Emberkin'"
+            ).fetchall()
+        }
+    finally:
+        con.close()
+    assert teammates
+    written = sorted((out / "players").iterdir())
+    assert [path.suffix for path in written] == [".html", ".json"]
+    for path in written:
+        text = path.read_text(encoding="utf-8")
+        assert "Emberkin" in text
+        for name in (*teammates, GUILD, REALM, THEIR_REALM, "Bríala", *codes):
+            assert name not in text, (path.name, name)
+    assert "3 kills" in written[0].read_text(encoding="utf-8")
+
+
 def test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -884,13 +1048,13 @@ def test_load_refuses_a_mechanic_s_table_it_cannot_apply_and_names_the_file(
     assert fights_in(tmp_path / "lab.duckdb") == []
 
 
-@pytest.mark.parametrize("command", ["night", "boss"])
+@pytest.mark.parametrize("command", ["night", "boss", "player"])
 def test_the_pages_refuse_a_boss_file_they_cannot_apply_and_name_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
 ) -> None:
     two_nights_lab(tmp_path)
     directory = use_boss_files(monkeypatch, tmp_path / "bosses", broken=BROKEN_EGGS)
-    target = CODE if command == "night" else "3492"
+    target = {"night": CODE, "boss": "3492", "player": "Emberkin"}[command]
 
     result = runner.invoke(
         app, ["lab", command, target, "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]

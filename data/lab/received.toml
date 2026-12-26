@@ -1,0 +1,24 @@
+# ABOUTME: The buffs one player gives another that raise the damage of whoever holds them.
+# ABOUTME: Read by src/wowperf/lab/received.py; the player page compares at an equal situation.
+#
+# - verified: the day the entries were last checked against the log;
+# - [gives], by ability id: a buff that changes the comparison. A player who held one is read
+#   beside players who held it. `name` is what the page writes, in French, and `lasts_seconds` how
+#   long one press lasts: a longer band counts for that much, since the log can write one removal
+#   for two givers. Read on 2026-12-26: 838 of the 925 bands of the kills last 15 seconds;
+# - [raid_wide]: the haste one player gives the whole raid, under the name of each class's button.
+#   Both sides have it, so the page states the time under it and it changes no comparison. The
+#   ids are those the log carries for Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the
+#   Aspects and Harrier's Cry, read on 2026-12-26.
+#
+# An Augmentation Evoker's buffs need no entry: the damage they add is already the Evoker's.
+
+verified = "2026-12-26"
+
+[gives.10060]
+name = "Infusion de puissance"
+lasts_seconds = 15
+
+[raid_wide]
+name = "Bloodlust ou équivalent"
+ability_ids = [2825, 32182, 80353, 264667, 390386, 466904]

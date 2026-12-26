@@ -1,0 +1,72 @@
+# ABOUTME: Each class and specialisation in French, keyed as Warcraft Logs writes them.
+# ABOUTME: Read by src/wowperf/lab/specs.py, for the pages that name a player by them alone.
+#
+# The names are those of Blizzard's own French class pages, read on the day below:
+# https://worldofwarcraft.blizzard.com/fr-fr/game/classes
+
+verified = "2026-12-26"
+
+[DeathKnight]
+one = "Chevalier de la mort"
+many = "Chevaliers de la mort"
+specs = { Blood = "Sang", Frost = "Givre", Unholy = "Impie" }
+
+[DemonHunter]
+one = "Chasseur de démons"
+many = "Chasseurs de démons"
+specs = { Devourer = "Dévoration", Havoc = "Dévastation", Vengeance = "Vengeance" }
+
+[Druid]
+one = "Druide"
+many = "Druides"
+specs = { Balance = "Équilibre", Feral = "Farouche", Guardian = "Gardien", Restoration = "Restauration" }
+
+[Evoker]
+one = "Évocateur"
+many = "Évocateurs"
+specs = { Augmentation = "Augmentation", Devastation = "Dévastation", Preservation = "Préservation" }
+
+[Hunter]
+one = "Chasseur"
+many = "Chasseurs"
+specs = { BeastMastery = "Maîtrise des bêtes", Marksmanship = "Précision", Survival = "Survie" }
+
+[Mage]
+one = "Mage"
+many = "Mages"
+specs = { Arcane = "Arcanes", Fire = "Feu", Frost = "Givre" }
+
+[Monk]
+one = "Moine"
+many = "Moines"
+specs = { Brewmaster = "Maître brasseur", Mistweaver = "Tisse-brume", Windwalker = "Marche-vent" }
+
+[Paladin]
+one = "Paladin"
+many = "Paladins"
+specs = { Holy = "Sacré", Protection = "Protection", Retribution = "Vindicte" }
+
+[Priest]
+one = "Prêtre"
+many = "Prêtres"
+specs = { Discipline = "Discipline", Holy = "Sacré", Shadow = "Ombre" }
+
+[Rogue]
+one = "Voleur"
+many = "Voleurs"
+specs = { Assassination = "Assassinat", Outlaw = "Hors-la-loi", Subtlety = "Finesse" }
+
+[Shaman]
+one = "Chaman"
+many = "Chamans"
+specs = { Elemental = "Élémentaire", Enhancement = "Amélioration", Restoration = "Restauration" }
+
+[Warlock]
+one = "Démoniste"
+many = "Démonistes"
+specs = { Affliction = "Affliction", Demonology = "Démonologie", Destruction = "Destruction" }
+
+[Warrior]
+one = "Guerrier"
+many = "Guerriers"
+specs = { Arms = "Armes", Fury = "Fureur", Protection = "Protection" }

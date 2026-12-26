@@ -739,6 +739,38 @@ def test_a_player_s_damage_takes_their_pets_and_the_support_they_give_not_what_t
     ]
 
 
+def test_a_hit_is_credited_to_its_player_and_support_moved_whatever_the_moment(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1))
+    put(
+        con, "actors",
+        actor(1, 11, "Emberkin", "Player"), actor(1, 12, "Stonewake", "Player"),
+        actor(1, 13, "Imp", "Pet", pet_owner=11),
+    )
+    put(
+        con, "damage_done",
+        dealt(1, 0, 10_000, 11, 701, 1_000, absorbed=50, overkill=90),
+        dealt(1, 1, 20_000, 13, 701, 400),
+        # The Evoker's support on the pet's hit: theirs, and taken from the pet's owner.
+        dealt(1, 2, 30_000, 12, 701, 300, support_id=13, subtracts=True, absorbed=20),
+        # Nothing is cut here: this hit comes after the pull's end.
+        dealt(1, 3, 900_000, 11, 701, 7),
+    )
+
+    rows = con.execute(
+        "SELECT ts, target_id, actor_id, damage FROM player_hits ORDER BY ts, damage"
+    ).fetchall()
+
+    assert rows == [
+        (PULL_MS + 10_000, 701, 11, 1_050),
+        (PULL_MS + 20_000, 701, 11, 400),
+        (PULL_MS + 30_000, 701, 11, -320),
+        (PULL_MS + 30_000, 701, 12, 320),
+        (PULL_MS + 900_000, 701, 11, 7),
+    ]
+
+
 def test_a_pull_s_item_level_is_its_players_mean_with_unknown_levels_left_out(
     con: Connection,
 ) -> None:

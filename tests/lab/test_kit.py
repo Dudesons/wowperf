@@ -469,7 +469,7 @@ def test_a_rule_is_in_the_base_or_in_the_theme_and_never_in_both() -> None:
     assert selectors(BASE_DIR / "base.css") & selectors(PAGES_DIR / "theme.css") == {":root"}
 
 
-@pytest.mark.parametrize("page", ["night.html.j2", "boss.html.j2"])
+@pytest.mark.parametrize("page", ["night.html.j2", "boss.html.j2", "player.html.j2"])
 def test_a_page_s_style_starts_with_the_base_then_the_theme(page: str) -> None:
     """A later sheet may restate a rule of the base, and the later one must be the one kept."""
     source = (PAGES_DIR / page).read_text(encoding="utf-8")
