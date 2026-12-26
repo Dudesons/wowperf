@@ -7,8 +7,10 @@ from wowperf.adapters.wcl.queries import (
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     ENCOUNTER_ZONE_QUERY,
+    ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
     KILL_BOARD_QUERY,
+    PLAYER_BUFFS_QUERY,
     PLAYER_DEBUFFS_QUERY,
     PLAYER_DETAILS_QUERY,
     RATE_LIMIT_QUERY,
@@ -120,6 +122,19 @@ def test_the_player_debuffs_query_asks_for_our_debuffs_filtered_on_the_server() 
     assert "$filter: String!" in PLAYER_DEBUFFS_QUERY
     assert "filterExpression: $filter" in PLAYER_DEBUFFS_QUERY
     assert "limit: 10000" in PLAYER_DEBUFFS_QUERY
+
+
+def test_the_player_buffs_query_is_the_enemy_debuffs_one_turned_to_our_buffs() -> None:
+    # The raid lab's offline fixture answers by operation name, so a query that gained a filter
+    # or lost its side would still pass every provisioning test. Measured 2026-12-25; see the
+    # wcl-api skill, "The buff stream and the enemy-debuff stream on a 20-player pull".
+    assert operation_name(PLAYER_BUFFS_QUERY) == "PlayerBuffs"
+    assert PLAYER_BUFFS_QUERY == (
+        ENEMY_DEBUFFS_QUERY.replace("query EnemyDebuffs(", "query PlayerBuffs(")
+        .replace("dataType: Debuffs", "dataType: Buffs")
+        .replace("hostilityType: Enemies", "hostilityType: Friendlies")
+    )
+    assert "filterExpression" not in PLAYER_BUFFS_QUERY
 
 
 def test_the_damage_done_query_asks_for_every_hit_we_deal_as_events() -> None:

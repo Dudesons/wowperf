@@ -26,9 +26,11 @@ from wowperf.adapters.wcl.queries import (
     DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
+    ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
+    PLAYER_BUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import (
@@ -114,6 +116,11 @@ WINDOW_QUERIES = (
     ENEMY_DEATHS_QUERY,
 )
 
+# The two streams a pull's bands are paired from (`lab/bands.py`), read over the pull's whole
+# window on our pulls and on the kills of other guilds alike. Not among `WINDOW_QUERIES`: a
+# pull fetched before the lab asked for them is whole without them.
+UPKEEP_QUERIES = (ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY)
+
 
 def report_actors(source: Execute, report_code: str) -> list[dict[str, Any]]:
     """Every actor of the report, typed: players, pets with their owner, NPCs with their
@@ -149,6 +156,19 @@ def _mechanic_answers(
     return answers, unanswered
 
 
+def _upkeep(source: Execute, window: dict[str, Any]) -> dict[str, list[Event]] | None:
+    """The pull's debuffs on enemies and its buffs, by query, or None when the raw store
+    lacks any page of either: a pull fetched before the lab asked for them holds neither, a
+    fetch stopped partway holds a part, and the pull is whole without them all the same
+    (design `2026-12-25-lab-player-page-design.md` section 7.3). One stream alone is not
+    kept: the pull's bands are read together or not at all. The provisioner's source fetches
+    what the store lacks, so it never answers None."""
+    try:
+        return {query: fetch_all_events(source, query, window) for query in UPKEEP_QUERIES}
+    except NotInRawStore:
+        return None
+
+
 def fetch_pull(
     source: Execute,
     report_code: str,
@@ -161,18 +181,22 @@ def fetch_pull(
 
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
-    every request it makes, by query text and variables, has its answer on disk.
-    The core's streams are asked for twice, once by the assembly and once for
-    the lab's rows; the provisioner's recording answers the second from what the
-    first fetched, so the network is asked once. `profile` leaves parts out.
+    every request it makes, by query text and variables, has its answer on disk,
+    save two kinds a pull is whole without: a mechanic's (`_mechanic_answers`), and
+    the debuffs on enemies and the buffs (`_upkeep`). The core's streams are asked
+    for twice, once by the assembly and once for the lab's rows; the provisioner's
+    recording answers the second from what the first fetched, so the network is
+    asked once. `profile` leaves parts out.
     `rules` says which mechanics read the pull's boss at its difficulty, and each asks
     for its own streams; a profile without mechanics asks for none of them.
+    The debuffs on enemies and the buffs are asked for on every profile.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
+    upkeep = _upkeep(source, window)
     answers, unanswered = (
         _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
     )
@@ -196,7 +220,7 @@ def fetch_pull(
         if profile.auras
         else {}
     )
-    return PullStreams(loaded, events, auras, actors, profile, answers, unanswered)
+    return PullStreams(loaded, events, auras, actors, profile, answers, unanswered, upkeep)
 
 
 def seconds_to_reset(reading: RateLimit | None) -> float:
@@ -278,8 +302,9 @@ def provision_pull(
     A pull the API refuses, after the client's own waits, waits for the reset and is asked for
     once more, fetching only what had not yet arrived. One that stops partway, refused again or
     failing any other way, has what it fetched committed before the error goes on: it is not
-    done, so the loader names it incomplete. The next run fetches only what it still lacks, or
-    the whole pull where it stopped before any answer said over which window it was fetched.
+    done, and the loader names it incomplete, or loads it without its mechanic or its bands
+    where those are all it lacks. The next run fetches only what it still lacks, or the whole
+    pull where it stopped before any answer said over which window it was fetched.
     A malformed answer is not part of what it fetched, so that the next run asks for it again.
     """
     fight_id = int(fight["id"])
@@ -316,7 +341,7 @@ def provision_pull(
             fetch_pull(source, report_code, fight_id, profile, rules=rules)
     finally:
         # Committed even when the pull failed: what arrived was paid for. The
-        # loader names such a pull incomplete, and the next run completes it.
+        # loader says what such a pull lacks, and the next run completes it.
         count = source.commit()
     say(f"Fight {fight_id}: {count} responses fetched.")
     return count

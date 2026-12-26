@@ -16,12 +16,15 @@ from wowperf.adapters.wcl.queries import (
     DEATHS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
+    ENEMY_DEBUFFS_QUERY,
     HEALING_QUERY,
     INTERRUPTS_QUERY,
+    PLAYER_BUFFS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab import mechanics
+from wowperf.lab.bands import UPKEEP_VERSION, pair_buffs, pair_enemy_debuffs
 from wowperf.lab.board import (
     Draws,
     KillFacts,
@@ -44,6 +47,7 @@ from wowperf.lab.database import (
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
+from wowperf.lab.pull import PullStreams
 from wowperf.lab.raw_store import (
     MalformedAnswer,
     NotInRawStore,
@@ -351,11 +355,55 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("mechanic", "VARCHAR"),
         ("version", "INTEGER"),
     ),
+    # Each unbroken stretch a debuff sat on one copy of one kind of enemy (`lab/bands.py`), in
+    # the log's own milliseconds, as `ts` is. `owner_id` is who put it there, a pet's being its
+    # owner's; an enemy's debuff on itself or on another enemy is here too, so a reader of ours
+    # joins `players`. The enemy is its game id and its copy, never an actor id: one enemy can
+    # be logged under two (`wowperf.domain.debuffs`).
+    "enemy_debuff_bands": (
+        *PULL_KEY,
+        ("owner_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("target_game_id", "BIGINT"),
+        ("target_instance", "INTEGER"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    # Each unbroken stretch a buff sat on one actor of our side, in the log's own
+    # milliseconds. `source_id` is who gave it, as the log names them: a pet stays the pet, and
+    # the `actors` table names its owner. `target_id` is who held it.
+    "buff_bands": (
+        *PULL_KEY,
+        ("source_id", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    # One row per pull whose two streams were read, with the version of the pairing and what
+    # did not pair (`PairingTally`, `BuffTally`). A pull with no row here was not read for
+    # them, its streams not in the raw store or its rows loaded before these tables existed,
+    # so its having no band says nothing of what was kept up: every reader of the bands joins
+    # this table first.
+    "upkeep_pulls": (
+        *PULL_KEY,
+        ("version", "INTEGER"),
+        ("debuff_orphans", "INTEGER"),
+        ("debuff_closed_at_end", "INTEGER"),
+        ("debuff_unresolved", "INTEGER"),
+        ("buff_from_before", "INTEGER"),
+        ("buff_orphans", "INTEGER"),
+        ("buff_closed_at_end", "INTEGER"),
+    ),
 }
 """The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
 BOARD_TABLES = ("guild_first_kills", "partitions")
 """The tables a load rebuilds whole from the stored draws, rather than pull by pull."""
+
+UPKEEP_TABLES = ("enemy_debuff_bands", "buff_bands", "upkeep_pulls")
+"""The tables filled from a pull's debuffs on enemies and its buffs, or left without a row
+for a pull whose raw store lacks either stream."""
 
 
 def declared_tables() -> dict[str, tuple[Column, ...]]:
@@ -392,9 +440,10 @@ WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 SCHEMA_VERSION = 8
 """Raised whenever a table of the base changes shape. A database of another version is
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
-spends nothing, except for a pull of ours provisioned before a request the base now makes
-existed; `lab load` names such a pull incomplete, and the next `lab provision` fetches that
-answer alone.
+spends nothing. The exception is a pull fetched before a request the base now makes existed:
+one lacking the debuffs on enemies or the buffs is loaded without its bands and named in
+`LoadSummary.without_upkeep`, one lacking any other answer is named incomplete, and the next
+`lab provision`, or `lab references` for a kill it draws, fetches what it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
@@ -403,7 +452,8 @@ draw named. Version 7 added each guild's oldest kill on the board and each parti
 name. Version 8 added the eggs' tables, before a mechanic had a version of its own
 (`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
 while empty raises no version either: `connect()` adds it, so a file of the same version may
-lack it until it is next opened."""
+lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
+without raising it from 8."""
 
 
 class StoreError(Exception):
@@ -430,13 +480,15 @@ class LoadSummary(NamedTuple):
     """The pulls loaded, those left out with why, those loaded without a mechanic, and the
     mechanics whose tables the load replaced, so that every other report's pulls are to be
     read again. `malformed` repeats the reasons, among those of `incomplete`, that name a file
-    to delete, one for each pull it left out."""
+    to delete, one for each pull it left out. `without_upkeep` names the pulls loaded without
+    their buffs and their debuffs on enemies, the raw store not holding both streams."""
 
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
     unread: tuple[Unread, ...] = ()
     replaced: tuple[str, ...] = ()
     malformed: tuple[str, ...] = ()
+    without_upkeep: tuple[int, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -662,6 +714,36 @@ def _reference_row(facts: KillFacts) -> Row:
     }
 
 
+def _upkeep_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
+    """The pull's bands and the one row of their tallies, or no row in any of the three
+    tables for a pull whose streams the raw store does not hold."""
+    if pull.upkeep is None:
+        return {table: [] for table in UPKEEP_TABLES}
+    encounter = pull.loaded.encounter
+    debuffs, unpaired = pair_enemy_debuffs(
+        pull.upkeep[ENEMY_DEBUFFS_QUERY], pull.actors, encounter.end_ms
+    )
+    buffs, tally = pair_buffs(
+        pull.upkeep[PLAYER_BUFFS_QUERY], encounter.start_ms, encounter.end_ms
+    )
+    return {
+        "enemy_debuff_bands": [{**key, **band.model_dump()} for band in debuffs],
+        "buff_bands": [{**key, **band._asdict()} for band in buffs],
+        "upkeep_pulls": [
+            {
+                **key,
+                "version": UPKEEP_VERSION,
+                "debuff_orphans": unpaired.orphan_removes,
+                "debuff_closed_at_end": unpaired.closed_at_end,
+                "debuff_unresolved": unpaired.unresolved_targets,
+                "buff_from_before": tally.from_before,
+                "buff_orphans": tally.orphan_removes,
+                "buff_closed_at_end": tally.closed_at_end,
+            }
+        ],
+    }
+
+
 def _pull_rows(
     side: Side,
     source: ReplaySource,
@@ -670,8 +752,9 @@ def _pull_rows(
     fight_id: int,
     catalogue: Catalogue,
     named: dict[tuple[str, int], KillFacts],
-) -> tuple[dict[str, list[Row]], dict[str, str]]:
-    """The pull's rows by table, and why each mechanic that did not read it could not."""
+) -> tuple[dict[str, list[Row]], dict[str, str], bool]:
+    """The pull's rows by table, why each mechanic that did not read it could not, and
+    whether its buffs and its debuffs on enemies were read."""
     pull = fetch_pull(source, report_code, fight_id, PROFILES[side], rules=catalogue.bosses)
     loaded = pull.loaded
     encounter = loaded.encounter
@@ -752,8 +835,9 @@ def _pull_rows(
     rows["actors"] = [{**key, **_actor_row(actor)} for actor in pull.actors]
     facts = named.get((report_code, fight_id))
     rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
+    rows.update(_upkeep_rows(pull, key))
     rows.update(judge_pull(pull, catalogue, key))
-    return rows, pull.unanswered
+    return rows, pull.unanswered, pull.upkeep is not None
 
 
 def _replace_outdated(con: Connection) -> tuple[str, ...]:
@@ -810,17 +894,18 @@ def load_report(
     pulls named, every other pull's left as they are, or of every pull when none is named or
     a mechanic's tables were replaced.
 
-    A pull whose streams are not all on disk is left out and named, rather than
-    loaded in part: a missing stream would read as a quiet pull. Each pull is
-    replayed through `fetch_pull`, the provisioner's own definition of a whole
-    pull, so a request with no answer on disk under its exact query text and
-    variables, whether a page, a window or one player's aura table, is a
-    missing stream. A mechanic's missing answer leaves out that mechanic alone, and
-    is named in the summary. A pull with a stored answer the ingest cannot read, a
-    mechanic's included, is left out and named too, with the file to delete where the
-    answer is malformed: only an answer never fetched lets a pull load without its
-    mechanic. A malformed fight list or ability list is read for the whole report, and
-    stops its load.
+    A pull lacking on disk a stream it cannot do without is left out and named, rather than
+    loaded in part: a missing stream would read as a quiet pull. Each pull is replayed
+    through `fetch_pull`, the provisioner's own definition of a whole pull, so a request with
+    no answer on disk under its exact query text and variables, whether a page, a window or
+    one player's aura table, is a missing stream. Two kinds are done without: a mechanic's
+    missing answer leaves out that mechanic alone, and is named in the summary; a missing page
+    of the debuffs on enemies or of the buffs leaves the pull without its bands of either, and
+    it is named in `without_upkeep`. A pull with a stored answer the ingest cannot read, a
+    mechanic's and those two streams' included, is left out and named too, with the file to
+    delete where the answer is malformed: only an answer never fetched lets a pull load
+    without its mechanic or its bands. A malformed fight list or ability list is read for the
+    whole report, and stops its load.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
@@ -849,6 +934,7 @@ def load_report(
     incomplete: list[tuple[int, str]] = []
     malformed: list[str] = []
     unread: list[Unread] = []
+    without_upkeep: list[int] = []
     declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
@@ -875,7 +961,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows, unanswered = _pull_rows(
+                rows, unanswered, upkept = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
             except (NotInRawStore, IngestError, WclError, MalformedAnswer) as error:
@@ -887,12 +973,15 @@ def load_report(
                 insert(con, table, declared[table], table_rows)
             loaded.append(fight_id)
             unread.extend(Unread(fight_id, name, reason) for name, reason in unanswered.items())
+            if not upkept:
+                without_upkeep.append(fight_id)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
     return LoadSummary(
-        tuple(loaded), tuple(incomplete), tuple(unread), replaced, tuple(malformed)
+        tuple(loaded), tuple(incomplete), tuple(unread), replaced, tuple(malformed),
+        tuple(without_upkeep),
     )
 
 

@@ -221,6 +221,33 @@ query EnemyDebuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime:
 }
 """
 
+# Every buff on our side, each row naming who gave it and who holds it: a raid lab stream,
+# read beside `ENEMY_DEBUFFS_QUERY` over each pull's whole window, on our pulls and on the
+# kills of other guilds. Unfiltered: whether a filter can narrow it by source was not tried.
+# The text of both is part of the raw store's key: a change to either is a new request for
+# every pull. One Mythic pull of 282 s held 50,739 rows in 6 pages, and one kill of 591 s
+# 104,347 in 11 (wcl-api skill, "The buff stream and the enemy-debuff stream on a 20-player
+# pull", measured 2026-12-25).
+PLAYER_BUFFS_QUERY = """
+query PlayerBuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: Buffs
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 # The debuffs the players took, of the abilities `$filter` names: a raid lab stream, asked
 # for by the mechanics that name abilities to follow (`src/wowperf/lab/mechanics/`). The
 # text is part of the raw store's key: a change to it is a new request for every pull.

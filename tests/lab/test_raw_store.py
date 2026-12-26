@@ -15,12 +15,15 @@ from wowperf.adapters.wcl.queries import (
     ACTORS_QUERY,
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
+    ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
+    PLAYER_BUFFS_QUERY,
     RESURRECTS_QUERY,
     operation_name,
 )
 from wowperf.lab.raw_store import (
     BOARDS,
+    COMPRESSED,
     DamagedRawFile,
     MalformedAnswer,
     NotInRawStore,
@@ -433,20 +436,38 @@ def test_saving_a_response_again_replaces_it_rather_than_adding_a_copy(tmp_path:
     assert [stored.payload for stored in entries] == [page(2), page(3)]
 
 
-def test_the_damage_done_stream_alone_is_kept_compressed_and_read_back(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("query", "operation"),
+    [
+        (DAMAGE, "DamageDone"),
+        (ENEMY_DEBUFFS_QUERY, "EnemyDebuffs"),
+        (PLAYER_BUFFS_QUERY, "PlayerBuffs"),
+    ],
+    ids=["our hits", "the debuffs on enemies", "the buffs on players"],
+)
+def test_a_large_stream_is_kept_compressed_and_read_back(
+    tmp_path: Path, query: str, operation: str
+) -> None:
     store = RawStore(tmp_path)
 
-    store.save("ours", [entry(DAMAGE, PULL, 1), entry(CASTS, PULL, 2)])
+    store.save("ours", [entry(query, PULL, 1), entry(CASTS, PULL, 2)])
 
     pull = tmp_path / "ours" / "abc123" / "22"
-    assert sorted(path.name for path in pull.iterdir()) == ["Casts.json", "DamageDone.json.gz"]
-    stored = json.loads(gzip.decompress((pull / "DamageDone.json.gz").read_bytes()))
-    assert stored["query"] == DAMAGE
-    assert store.stream_path("ours", "DamageDone", PULL) == pull / "DamageDone.json.gz"
-    assert store.lookup("ours", DAMAGE, PULL) == page(1)
-    entries = store.entries("ours", "abc123", 22, "DamageDone")
+    kept = f"{operation}.json.gz"
+    assert sorted(path.name for path in pull.iterdir()) == ["Casts.json", kept]
+    stored = json.loads(gzip.decompress((pull / kept).read_bytes()))
+    assert stored["query"] == query
+    assert store.stream_path("ours", operation, PULL) == pull / kept
+    assert store.lookup("ours", query, PULL) == page(1)
+    entries = store.entries("ours", "abc123", 22, operation)
     assert entries is not None
     assert [stored_entry.payload for stored_entry in entries] == [page(1)]
+
+
+def test_no_other_stream_is_kept_compressed() -> None:
+    """A stream that joined these would be looked for under a name no file on disk has, and
+    every pull already fetched would be named incomplete."""
+    assert COMPRESSED == {"DamageDone", "EnemyDebuffs", "PlayerBuffs"}
 
 
 def test_a_compressed_stream_carries_no_timestamp(tmp_path: Path) -> None:

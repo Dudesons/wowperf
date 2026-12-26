@@ -1631,7 +1631,9 @@ draw the same day (§13). Each claim below says which.
   of bracket 22's guilds, holding an older kill for 2 of the chosen: at most 2 more than
   bracket 21, which was not read again with it. Reading them cost 16.15 and 3.02 points.
 - **Cost** (measured 2026-12-21, live draw): **1.01 points a board page**, 20 pages for 20.20, and
-  **47.39 points a reference kill** fetched on the lean profile, an average over 50 kills. The
+  **47.39 points a reference kill** fetched on the lean profile, an average over 50 kills, before the
+  profile asked for the two streams of buffs and of debuffs on enemies ("The buff stream and the
+  enemy-debuff stream on a 20-player pull" has the cost since). The
   end-to-end test, provisioning one Mythic wipe and drawing one kill, cost 87.24 cold. The draw's
   breakdown is under "Every query reports its own cost".
 
@@ -2241,6 +2243,71 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
   named.
 - Measured on 2026-12-22: 53.08 points for the PlayerDebuffs requests of 52 Ula'tek pulls over
   two nights, 1.02 a pull.
+
+## The buff stream and the enemy-debuff stream on a 20-player pull
+
+Measured live on 2026-12-25 by a throwaway probe, for
+`docs/plans/2026-12-25-lab-player-page-design.md`: fight 21 of `jMB8vZQWh7N6PyD1`, a Mythic Ula'tek
+wipe of 282 s, and one kill of another guild of 591 s on the same boss, 20 players each. Both
+requests were unfiltered, over the whole fight, 10,000 rows a page.
+
+| Request | Our pull | The kill |
+| --- | --- | --- |
+| `events(dataType: Debuffs, hostilityType: Enemies)` | 13,250 rows, 2 pages | 40,861 rows, 5 pages |
+| `events(dataType: Buffs, hostilityType: Friendlies)` | 50,739 rows, 6 pages | 104,347 rows, 11 pages |
+
+- **Cost: a point a page** (measured 2026-12-26, live, nothing else spending). Our 137 pulls, 25 of
+  Coiled Altar and 112 of Ula'tek: `PlayerBuffs` 490 calls for 490.00 points, `EnemyDebuffs` 183 for
+  183.06, 4.9 pages a pull together. 50 Mythic Ula'tek kills of other guilds: 561 calls for 589.03
+  and 205 for 213.10, 15.3 pages and 16.0 points a kill. In that draw a kill fetched whole cost
+  about 58 points, the two streams included.
+- **Every row of the buff stream carries `sourceID`**, so it names who gave a buff. Rows carry
+  `timestamp`, `type`, `sourceID`, `targetID`, `abilityGameID` and `fight` always; some carry
+  `stack`, `absorb`, `sourceInstance`, `targetInstance`, `sourceMarker` or `targetMarker`. `type`
+  took five values: `applybuff`, `removebuff`, `refreshbuff`, `applybuffstack`, `removebuffstack`.
+- The enemy-debuff rows have the shape measured on a Mythic+ key ("The debuff event stream does
+  name the caster"), with the same five types.
+- **The `buffs` field of a `DamageDone` event is a subset Warcraft Logs chooses.** Of the buffs a
+  player held for a tenth of the fight or more by the stream, about half were never named on a hit
+  that player dealt: Battle Shout, Devotion Aura and every heal over time among them. For Power
+  Infusion (10060) the field agreed with the stream's bands on 247 of 247, 270 of 271 and 235 of 236
+  of the seconds in which a receiver landed a hit on our pull, and on 544 of 547 and 563 of 567 on
+  the kill.
+- **A buff pairs on its source, its target and its ability.** Tried offline the same day on our
+  pull: an application opens a band and a removal closes it; a key whose first event is not an
+  application was on before the pull; a removal with nothing open on a key already seen is dropped.
+  The 50,739 events gave 12,335 bands, 346 of them on before the pull, with 208 removals dropped and
+  72 bands closed at the pull's end.
+- **What does not pair, over 187 pulls** (measured 2026-12-26: our 137 and 50 kills, 2,402,642 buff
+  bands and 582,303 debuff bands; no band outside its pull). Buffs: 51,137 bands on before the pull,
+  39,893 closed at its end, 26,291 removals dropped. All of those removals but 16 name a numbered copy,
+  and all but one are on an actor that is not a player: Prescience, Infernal Command and Soul Leech
+  on pets above all. Debuffs on enemies: 50,820 closed at the end, 7,550 removals dropped, 78 % of
+  them Blood Plague and 98 % from a numbered copy of a pet, and no target without a game id. Only
+  13 of the dropped removals are the first row of their key in the pull's first 30 seconds, so a debuff
+  put on before the pull hardly exists. 149 of the bands closed at the end were on a copy that had died.
+- **Power Infusion (10060) is read from the bands, not from the casts.** On our 137 pulls the two
+  agree one for one, 349 and 349. On the 50 kills the bands show 463 received from another player and
+  the casts 444, and 8 pulls hold the whole difference: a priest who presses it on themself can give
+  it to an ally too, and the log writes no cast for the ally.
+- **Two priests on one holder can lose a removal.** Where the second Power Infusion lands on the first,
+  the log can write one removal alone, under the other priest's id, so one giver's band stays open until
+  that giver's next one ends: 2 bands of 158 and 166 seconds for a buff of 15. No other Power
+  Infusion of the 187 pulls lasted past 23 seconds. Of some 2.2 million bands held by players, 137
+  were applied again by their giver while still open, a sign that a removal is missing: those 2, and
+  135 with no removal under another giver between, 34 of them Devotion Aura.
+- **The aura table (`table(dataType: Buffs, targetID: <actor>)`) holds the buffs the actor gave,
+  not those it held**, on that pull. Set against the stream's bands merged by (actor, ability): read
+  by source, 916 buffs were in both and 913 agreed within a second, the largest gap 8.19 s, and the
+  stream held none the table lacked; read by target, 801 of 873 agreed and the stream held 716 the
+  table lacked. Checked over our 137 pulls on 2026-12-26: read by source, 111,046 in both, 110,227
+  (99.3 %) within a second, and none the table lacked; read by target, 105,256 in both, 96,694 (91.9 %)
+  within a second, and 83,211 the table lacked.
+- **A buff on from before the pull and never touched during it leaves no row in the stream.** 139
+  of the table's 1,055 (actor, ability) pairs on that pull had none: food, flasks and the like. Over
+  our 137 pulls, 19,265 of 130,311.
+- **Not established:** whether a `filterExpression` can narrow the stream by source. It was not
+  tried.
 
 ## Ground markers
 

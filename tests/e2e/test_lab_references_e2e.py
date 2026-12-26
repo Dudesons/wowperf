@@ -33,8 +33,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     section 11.6). A second draw right after adds the zone and the first draw's board pages
     again: 92.80 points for the whole test, measured cold on 2026-12-21, 4.41 above the 88.39
     without it, where the three readings above spread over 1.15 (design
-    `2026-12-21-lab-references-earlier-draws-design.md` section 9). The report's players are
-    real people: nothing here prints a name."""
+    `2026-12-21-lab-references-earlier-draws-design.md` section 9). All of these are from before
+    each pull was asked for its buffs and its debuffs on enemies: on 2026-12-26 this file and
+    `test_lab_e2e.py` spent 323 points together, cold, against 287 before. The report's players
+    are real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"
@@ -95,6 +97,12 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
             "SELECT count(*) FROM pull_reach WHERE report_code = ? AND fight_id = ?",
             [kill.report_code, kill.fight_id],
         ).fetchall()
+        upkept = con.execute(
+            "SELECT (SELECT count(*) FROM upkeep_pulls WHERE report_code = ? AND fight_id = ?), "
+            "(SELECT count(*) FROM buff_bands WHERE report_code = ? AND fight_id = ?), "
+            "(SELECT count(*) FROM enemy_debuff_bands WHERE report_code = ? AND fight_id = ?)",
+            [kill.report_code, kill.fight_id] * 3,
+        ).fetchall()
         choice = read_choice(con, point, 1)
     finally:
         con.close()
@@ -113,6 +121,11 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     # The zero counts show the kill was not judged as ours are; this one shows it was loaded
     # and judged as a reference: the judge writes a reach row for every pull.
     assert reach == [(1,)]
+    # A kill of another guild has its buffs and its debuffs on enemies as ours have, and is
+    # recorded as read for them.
+    [(read_for_bands, buffs_paired, debuffs_paired)] = upkept
+    assert outcome.without_upkeep == 0
+    assert read_for_bands == 1 and buffs_paired > 0 and debuffs_paired > 0
     assert choice.partition == draw.zone.partition
     assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
         (kill.report_code, kill.fight_id)
@@ -154,6 +167,12 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     try:
         left = con.execute("SELECT side, report_code, fight_id FROM fights").fetchall()
         names = con.execute("SELECT DISTINCT report_code FROM abilities").fetchall()
+        banded = con.execute(
+            "SELECT report_code FROM upkeep_pulls UNION SELECT report_code FROM buff_bands "
+            "UNION SELECT report_code FROM enemy_debuff_bands"
+        ).fetchall()
     finally:
         con.close()
     assert (left, names) == ([("ours", REPORT, WIPE)], [(REPORT,)])
+    # The kill's bands went with it, and our wipe's stayed.
+    assert banded == [(REPORT,)]

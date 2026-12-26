@@ -217,6 +217,9 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   `assemble_encounter` therefore takes what to skip, and its default stays what the core's `raid` and
   `night` commands fetch today.
 
+> **Amended 2026-12-25** by `docs/plans/2026-12-25-lab-player-page-design.md` §7: every pull, ours
+> or a reference, is also asked for its debuffs on enemies and its buffs.
+
 ### 5.3 Tables
 
 - **`fights`** holds a reference kill with `side = 'others'`, `kill = true`, and NULL in
