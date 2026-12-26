@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
+from wowperf.lab.cooldown_moments import COVERED
 from wowperf.lab.figures import Spread
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.measures import (
@@ -30,6 +31,12 @@ PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
 KEYED_ABILITY = re.compile(r"(?:death|ready)\.(?:\d+\.)?(\d+)")
 """The key of one ability's deaths, in a phase or none, as `lab/base_measures.py` writes it, or
 of who was ready at its peak, as `lab/peaks.py` does."""
+
+COVERED_SENTENCE = (
+    "Un moment est un passage que la plupart des kills proches couvrent avec un cooldown de raid. "
+    "Sur ceux que nos pulls ont atteints, la part où nous en posons un aussi, avant la perte."
+)
+"""What the measure of `lab/cooldown_moments.py` counts, which its label cannot say."""
 
 
 class Earlier(Frozen):
@@ -80,8 +87,9 @@ class Opening(Frozen):
     Without a note, `status` and `headline` are None and the page opens on the boss's name.
     `unread` counts the pulls of `nights` that a mechanic's measures leave out.
     `tips` is every measure drawn, each with one tooltip however often it is named, and
-    `sentences` says what the ability does that a measure is about, by the measure's
-    key. The four last fields are the rules' own figures, for the method to state."""
+    `sentences` says what the ability does that a measure is about, or what the measure counts
+    where its label cannot, by the measure's key. The four last fields are the rules' own
+    figures, for the method to state."""
 
     nights: tuple[Night, ...]
     kills: int
@@ -113,9 +121,12 @@ def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
 
 
 def _sentences(readings: Sequence[Reading], glossary: Glossary) -> dict[str, str]:
-    """What the ability does that a measure is about, where the glossary says it."""
+    """What the ability does that a measure is about, where the glossary says it, and what a
+    moment covered is."""
     found = {}
     for reading in readings:
+        if reading.key.split(".")[0] == COVERED:
+            found[reading.key] = COVERED_SENTENCE
         keyed = KEYED_ABILITY.fullmatch(reading.key)
         sentence = None if keyed is None else glossary.spell(int(keyed[1]))
         if sentence is not None:

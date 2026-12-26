@@ -77,6 +77,8 @@ never writes a note itself.
 | `death.<ability id>` | the same on a boss that names no phase, for ten minutes of pull |
 | `ready.N.<ability id>` | at the ability's peak, the blow on half the raid or more that would take most of a life: the share of the players it struck, tanks aside, who had a defensive of their own up; the kills' are read at the moments our pulls were still there; measured where at least three of our pulls took the peak and at least half of the kills still in the phase took it too, or half of our own pulls where no kill was; where a validated note of the night before follows it, from tonight's first peak on, so one pull of tonight must still take it |
 | `ready.<ability id>` | the same on a boss that names no phase |
+| `covered.N` | of the moments of the phase that most of the kills near us answer with a raid cooldown, the share our pulls answer too, before their loss; a pull counts for the moments it reached, the kills' are read at the moments our pulls were lost, and the nights before at this night's moments; measured where one of our pulls reached such a moment |
+| `covered` | the same on a boss that names no phase |
 
 `N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,
 P2 or an intermission, and the note says what the label says. A mechanic adds its own measures,
@@ -153,6 +155,11 @@ An ability with a `ready.` measure strikes half the raid or more at once. Where 
 well above ours, a point can be about having a defensive for that moment, followed by that measure.
 It says who was covered, not that it would have saved them, and the page names the players and what
 each had left; the file does not.
+
+A `covered.` measure well under the kills' says that we leave one of their moments with no raid cooldown.
+The page says which, and who had one ready; the file does not. A point can ask for one there, followed by
+that measure. Nothing shows that it would have saved a pull, and keeping them for later can be the plan:
+ask the raid leader before you write it.
 
 Three points are usually enough, and five are too many to work on in one night. Give each point
 **one** `measure`: the one that would show next week whether it worked. A point that no measure
