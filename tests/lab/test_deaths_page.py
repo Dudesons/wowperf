@@ -19,8 +19,8 @@ from tests.lab.test_night_page import (
     tip_text,
     visible_text,
 )
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT
 from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
-from wowperf.lab.cards import LISTED_PERCENT
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.night_model import NightRows, ToolFacts
 from wowperf.lab.pages import render
