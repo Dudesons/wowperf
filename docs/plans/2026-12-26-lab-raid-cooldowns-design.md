@@ -314,5 +314,6 @@ nothing and says why. The longest tooltip of a bar names 13 cooldowns and fits o
 
 `CLAUDE.md` holds the text at the end of the plan, on the owner's yes.
 
-**Not run yet:** the end-to-end test of §10, which spends about 80 points and waits for the owner's word. Its new figures
-were checked against the stored rows of that pull.
+**The end-to-end test of §10** was run on 2026-12-26 on the owner's yes, once the branch held `main`: it passed, in 37 s
+and for 79.66 points of the hourly 3600. The pull read afresh from the API gives the presses of nine raid cooldowns and
+the states the test expects.
