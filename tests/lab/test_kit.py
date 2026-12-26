@@ -9,6 +9,7 @@ from jinja2 import TemplateNotFound
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT
 from tests.contrast import READS_AT, contrast, drawn
+from tests.lab.mechanics.marks.mechanic import plug_marks
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
 from wowperf.adapters.render.html import BASE_DIR, TEMPLATE_DIR
@@ -531,6 +532,22 @@ def test_the_base_s_two_files_are_all_a_lab_page_can_reach_in_the_core_s_folder(
     }
 
     assert reached == {"base/base.css", "base/tips.js"}
+
+
+def test_the_lab_s_environment_is_made_once_for_the_same_mechanics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An environment keeps the templates it compiled, so one is made for each list of
+    mechanics and not for each page: a mechanic plugged in is still seen, and one taken out
+    again gives back the first."""
+    shipped = environment()
+
+    assert environment() is shipped
+    with monkeypatch.context() as plugged:
+        plug_marks(plugged)
+        assert environment().get_template("marks/style.css")
+        assert environment() is environment()
+    assert environment() is shipped
 
 
 def narrow_rules() -> str:
