@@ -26,6 +26,7 @@ from wowperf.domain.report import timeline as timeline_module
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.model import (
     AvailabilityGroup,
+    AvailabilityLine,
     AvailabilityRow,
     Badge,
     CooldownRow,
@@ -235,13 +236,28 @@ def test_the_rendered_geometry_matches_what_build_timeline_computed() -> None:
     assert f'y="{timeline.ours.baseline_y}"' in html
 
 
-AVAILABILITY_STATES = ("pressed", "held", "faded", "ready", "cooldown", "unseen")
+AVAILABILITY_STATES = ("pressed", "held", "faded", "ready", "cooldown", "unseen", "unjudged")
 """Every state an availability row can carry, which is what this test's name claims to cover."""
+
+
+def a_group(
+    title: str, rows: tuple[AvailabilityRow, ...] = (), badge: Badge | None = None, note: str = ""
+) -> AvailabilityGroup:
+    """A group as the builder hands it over: its rows, and the same rows by state."""
+    states = dict.fromkeys(row.state for row in rows)
+    return AvailabilityGroup(
+        title=title, rows=rows, badge=badge, note=note,
+        lines=tuple(
+            AvailabilityLine(state=state, label=state.title(),
+                             rows=tuple(row for row in rows if row.state == state))
+            for state in states
+        ),
+    )
 
 
 def test_every_row_kind_and_every_availability_state_reaches_the_page_as_a_class() -> None:
     # The template maps a kind and a state to a class and to nothing else, so
-    # the eleven names below are the whole of what tells the rows apart on screen.
+    # the twelve names below are the whole of what tells the rows apart on screen.
     card = DeathCard(
         player="Stonewake", class_name="DeathKnight", when="12:04, pull 5",
         killing_blow="Frigid Roar",
@@ -250,7 +266,7 @@ def test_every_row_kind_and_every_availability_state_reaches_the_page_as_a_class
             for kind in ("hit", "absorb", "heal", "heals", "cast")
         ),
         availability=(
-            AvailabilityGroup(title="Defensives", rows=tuple(
+            a_group(title="Defensives", rows=tuple(
                 AvailabilityRow(ability=state.title(), state=state)
                 for state in AVAILABILITY_STATES
             )),
@@ -262,7 +278,7 @@ def test_every_row_kind_and_every_availability_state_reaches_the_page_as_a_class
     assert [kind for kind in ("hit", "absorb", "heal", "heals", "cast")
             if f'<tr class="{kind}">' not in html] == []
     assert [state for state in AVAILABILITY_STATES
-            if f'<li class="{state}">' not in html] == []
+            if f'<div class="death-state {state}">' not in html] == []
 
 
 def test_a_death_card_with_no_timeline_prints_the_note_the_builder_wrote() -> None:
@@ -290,12 +306,12 @@ def test_a_death_card_renders_its_recap() -> None:
         came_back="Released; first action against an enemy 34.2 s after death.",
         came_back_badge=Badge(label="derived", tint="badge-derived"),
         availability=(
-            AvailabilityGroup(title="Defensives", rows=(
+            a_group(title="Defensives", rows=(
                 AvailabilityRow(ability="Icebound Fortitude", state="cooldown",
                                 detail="at most 14 s left"),
             ), badge=Badge(label="inferred", tint="badge-inferred")),
-            AvailabilityGroup(title="Consumables", note="nothing judged"),
-            AvailabilityGroup(title="Teammates' externals", rows=(
+            a_group(title="Consumables", note="nothing judged"),
+            a_group(title="Teammates' externals", rows=(
                 AvailabilityRow(ability="Ironbark", owner="Leafy", state="ready"),
             ), badge=Badge(label="inferred", tint="badge-inferred")),
         ),
@@ -308,7 +324,7 @@ def test_a_death_card_renders_its_recap() -> None:
     assert '<tr class="hit">' in deaths and str(escape("Snowdrift")) in deaths
     assert 'style="width: 61%"' in deaths and "61%" in deaths
     assert "34.2 s after death" in deaths
-    assert '<li class="cooldown">' in deaths and "at most 14 s left" in deaths
+    assert '<div class="death-state cooldown">' in deaths and "at most 14 s left" in deaths
     assert "Leafy" in deaths and "nothing judged" in deaths
     assert deaths.count('href="#provenance"') >= 4  # health, return, two groups
 
@@ -507,23 +523,26 @@ def test_the_curve_prints_the_legend_and_both_badges_the_builder_wrote() -> None
     assert "measured" in deaths and "derived" in deaths
 
 
-def test_the_health_curve_and_its_legends_share_a_pinned_wrapper() -> None:
+def test_the_health_curve_is_pinned_and_how_it_is_read_scrolls_away_under_it() -> None:
     # A reader hovering a row 1400px down the table still needs the curve that
-    # row lights, and the card stands 2007px against a 900px viewport. Nothing
-    # inside the wrapper is itself a div, so the first closing tag after it is
-    # the wrapper's own.
+    # row lights, and the card stands 2007px against a 900px viewport. The two
+    # sentences on how it is read do not have to stay: pinned, they would take
+    # the rows' own room. Nothing inside the wrapper is itself a div, so the
+    # first closing tag after it is the wrapper's own.
     html = render(a_report(deaths=(a_card(health_curve=a_curve()),)))
     start = html.index('<div class="hp-pinned">')
     pinned = html[start:html.index("</div>", start)]
     assert '<svg class="hp-curve"' in pinned
-    assert pinned.count('<p class="legend">') == 2
+    assert '<p class="legend">' not in pinned
+    after = html[html.index("</div>", start):html.index('<div class="death-grid">')]
+    assert after.count('<p class="legend">') == 2
     assert ".hp-pinned { position: sticky;" in html
 
 
-def test_the_curve_draws_arithmetic_dashed_and_a_stated_reading_as_a_ring() -> None:
+def test_the_curve_draws_a_whole_line_and_a_stated_reading_as_a_ringed_dot() -> None:
     # The line is derived and the dots are measured, and the badges beneath say
-    # so. Saying it in shape as well as in words means a reader who never reads
-    # the legend still sees two different claims.
+    # so. The dots say it in shape too: a reader who never reads the legend
+    # still sees which figures the log stated.
     curve = HealthCurve(
         width=680.0, height=148.0, plot_x0=40.0, plot_x1=648.0, plot_y0=14.0, plot_y1=116.0,
         plot_height=102.0,
@@ -535,11 +554,11 @@ def test_the_curve_draws_arithmetic_dashed_and_a_stated_reading_as_a_ring() -> N
     card = DeathCard(player="Stonewake", class_name="DeathKnight", when="12:04, pull 5",
                      killing_blow="Frigid Roar", health_curve=curve)
     html = render(a_report(deaths=(card,)))
-    # The line is dashed: stroke-linejoin followed by stroke-dasharray appears
-    # only in the .hp-line rule after this change.
-    assert "stroke-linejoin: round; stroke-dasharray: 5 3;" in html
-    # The reading is ringed: the rule now has both fill and stroke, a
-    # combination that did not exist before.
+    # The line's rule ends on its join: no dash follows it, on any page.
+    assert "stroke-width: 1.5;\n  stroke-linejoin: round; }" in html
+    assert "stroke-dasharray: 5 3" not in html
+    assert '<div class="card death-card"' in html
+    # The reading is ringed: the rule has both a fill and a stroke.
     assert "fill: var(--badge-measured); stroke: var(--page); stroke-width: 1.5;" in html
     # The reading's radius is increased so the ring stroke is visible: assert
     # the whole opening tag rather than the bare radius, which could appear
@@ -617,7 +636,7 @@ def test_a_recap_row_prints_its_share_of_a_life_between_the_event_and_its_detail
                    detail="82,410 to health", health="61%")
     deaths = deaths_of(a_card(timeline=(row,)))
     assert re.findall(r"<th>(.*?)</th>", deaths) == [
-        "Before", "Event", "Life", "Detail", "Health",
+        "Before", "Event", "Life", "Detail", "Health after",
     ]
     cells = re.findall(r"<td[^>]*>(.*?)</td>", deaths, re.DOTALL)
     assert [re.sub(r"<[^>]+>", "", cell).strip() for cell in cells] == [
@@ -685,7 +704,7 @@ def test_rendering_without_an_icon_source_is_the_page_as_it_was() -> None:
         timeline=(RecapRow(seconds_before="5.8 s", kind="hit", ability="Snowdrift",
                             ability_id=42),),
         availability=(
-            AvailabilityGroup(title="Defensives", rows=(
+            a_group(title="Defensives", rows=(
                 AvailabilityRow(ability="Icebound Fortitude", state="ready", ability_id=99),
             )),
         ),
@@ -695,7 +714,7 @@ def test_rendering_without_an_icon_source_is_the_page_as_it_was() -> None:
         "timeline": (RecapRow(seconds_before="5.8 s", kind="hit", ability="Snowdrift",
                                ability_id=None),),
         "availability": (
-            AvailabilityGroup(title="Defensives", rows=(
+            a_group(title="Defensives", rows=(
                 AvailabilityRow(ability="Icebound Fortitude", state="ready", ability_id=None),
             )),
         ),
@@ -715,7 +734,7 @@ def test_an_icon_is_drawn_beside_the_killing_blow_in_the_heading() -> None:
 
 def test_an_icon_is_drawn_beside_an_availability_rows_ability() -> None:
     card = a_card(availability=(
-        AvailabilityGroup(title="Defensives", rows=(
+        a_group(title="Defensives", rows=(
             AvailabilityRow(ability="Icebound Fortitude", state="ready", ability_id=99),
         )),
     ))
@@ -1667,15 +1686,15 @@ def test_an_ability_with_no_tooltip_is_not_a_tab_stop() -> None:
     assert "data-tip=" not in html
 
 
-def _li(html: str, state: str) -> str:
-    """The one `<li>` of this state, isolated from the rest of the page.
+def _state_line(html: str, state: str) -> str:
+    """The one line of this state, isolated from the rest of the page.
 
     The death's events already put tooltips on the page, so a bare substring
     check for one proves nothing about the availability rows -- the check has
-    to be scoped to this one list item, and to the panel its host names.
+    to be scoped to this one line, and to the panel its chip names.
     """
-    start = html.index(f'<li class="{state}">')
-    return html[start:html.index("</li>", start)]
+    start = html.index(f'<div class="death-state {state}">')
+    return html[start:html.index("</div>", start)]
 
 
 def test_an_availability_row_with_a_tooltip_names_the_panel_that_says_it() -> None:
@@ -1684,24 +1703,24 @@ def test_an_availability_row_with_a_tooltip_names_the_panel_that_says_it() -> No
         note="suggestive, not attributable",
     )
     card = a_card(availability=(
-        AvailabilityGroup(title="Defensives", rows=(
+        a_group(title="Defensives", rows=(
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
     html = render(a_report(deaths=(card,)))
-    panel = panel_of(html, _li(html, "ready"))
+    panel = panel_of(html, _state_line(html, "ready"))
     assert "Base cooldown" in panel and "120 s" in panel
     assert "suggestive, not attributable" in panel
 
 
 def test_an_availability_row_with_no_tooltip_renders_no_tooltip_element() -> None:
     card = a_card(availability=(
-        AvailabilityGroup(title="Defensives", rows=(
+        a_group(title="Defensives", rows=(
             AvailabilityRow(ability="Icebound Fortitude", state="ready"),
         )),
     ))
     html = render(a_report(deaths=(card,)))
-    assert "data-tip=" not in _li(html, "ready")
+    assert "data-tip=" not in _state_line(html, "ready")
     assert 'class="tipc"' not in html
 
 
@@ -1716,12 +1735,12 @@ def test_a_tooltip_line_with_a_tier_renders_a_badge_beside_its_label() -> None:
                            tier=Badge(label="inferred", tint="badge-inferred")),),
     )
     card = a_card(availability=(
-        AvailabilityGroup(title="Defensives", rows=(
+        a_group(title="Defensives", rows=(
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
     html = render(a_report(deaths=(card,)))
-    panel = panel_of(html, _li(html, "ready"))
+    panel = panel_of(html, _state_line(html, "ready"))
     assert '<span class="badge badge-inferred">inferred</span>' in panel
     assert '<a class="badge badge-inferred"' not in panel
 
@@ -1729,12 +1748,12 @@ def test_a_tooltip_line_with_a_tier_renders_a_badge_beside_its_label() -> None:
 def test_a_tooltip_line_with_no_tier_renders_no_badge() -> None:
     tooltip = Tooltip(lines=(TooltipLine(label="Presses", value="1"),))
     card = a_card(availability=(
-        AvailabilityGroup(title="Defensives", rows=(
+        a_group(title="Defensives", rows=(
             AvailabilityRow(ability="Icebound Fortitude", state="ready", tooltip=tooltip),
         )),
     ))
     html = render(a_report(deaths=(card,)))
-    assert "badge" not in panel_of(html, _li(html, "ready"))
+    assert "badge" not in panel_of(html, _state_line(html, "ready"))
 
 
 def test_a_panel_can_carry_a_heading_for_a_surface_that_is_not_its_own_label() -> None:

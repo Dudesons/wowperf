@@ -55,9 +55,16 @@ from wowperf.domain.events import Death, HealthSample
 from wowperf.domain.fight import LoadedFight
 from wowperf.domain.findings import Confidence, quantity
 from wowperf.domain.report.frame import badge_for, format_seconds
-from wowperf.domain.report.health_curve import PRECISION, build_health_curve, curve_x
+from wowperf.domain.report.health_curve import (
+    PRECISION,
+    before_text,
+    build_health_curve,
+    curve_x,
+    with_rows,
+)
 from wowperf.domain.report.model import (
     AvailabilityGroup,
+    AvailabilityLine,
     AvailabilityRow,
     Badge,
     DeathCard,
@@ -239,7 +246,12 @@ def not_judged_detail(setting: str) -> str:
     One sentence for every group on the card -- a defensive, an external, a
     group healing cooldown -- so the rows beside each other say it one way.
     """
-    return f"not judged, its base cooldown reaches before the {setting}'s first second"
+    return f"not judged, {not_judged_reason(setting)}"
+
+
+def not_judged_reason(setting: str) -> str:
+    """The same sentence's reason alone, for a chip whose line already says it was not judged."""
+    return f"its base cooldown reaches before the {setting}'s first second"
 
 
 NO_OTHER_HEALER = "No other healer was in the group."
@@ -360,11 +372,6 @@ def _unlisted_text(events: Sequence[RecapEvent]) -> str:
     return f"{heals} that healed nothing {'is' if count == 1 else 'are'} not listed."
 
 
-def _before(event: RecapEvent, death: Death) -> str:
-    """How long before the death an event came, in seconds with one decimal."""
-    return f"{(death.timestamp_ms - event.timestamp_ms) / 1000:.1f}"
-
-
 def _health_text(event: RecapEvent) -> str:
     """The life left after an event, or "" where it is unknown."""
     return "" if event.health_percent is None else f"{event.health_percent}%"
@@ -418,7 +425,7 @@ def _run_row(
 ) -> RecapRow:
     """The one row of several heals and soaks, placed at the last of them."""
     last = run[-1]
-    start, end = _before(run[0], death), _before(last, death)
+    start, end = before_text(run[0].timestamp_ms, death), before_text(last.timestamp_ms, death)
     before = f"{end} s" if start == end else f"{start} \N{EN DASH} {end} s"
     health = _health_text(last)
     ability = "Healing received" if any(event.kind == HEAL for event in run) else "Shields"
@@ -468,7 +475,7 @@ def _recap_row(
     if band is not None:
         tooltip = press_tooltip(band, death.timestamp_ms, events)
     cover_x, cover_width = _cover_of(band, death)
-    before = f"{_before(event, death)} s"
+    before = f"{before_text(event.timestamp_ms, death)} s"
     health = _health_text(event)
     return RecapRow(
         seconds_before=before,
@@ -531,28 +538,47 @@ def _availability_tooltips(
     return tooltips
 
 
+LINE_LABELS = {
+    READY: "Ready",
+    UNSEEN: "Not seen this {setting}",
+    HELD: "Pressed, still up",
+    FADED: "Pressed, over by then",
+    PRESSED: "Pressed",
+    COOLDOWN: "On cooldown",
+    UNJUDGED: "Not judged",
+}
+"""The lines a full card draws a group's chips under, in their order: what could still be
+pressed first, then what had been, then what the log cannot say."""
+
+
+def _chip_detail(state: AbilityState, setting: str) -> str:
+    """What a tool's state leaves to say once its line has named the state."""
+    if state.state in (HELD, FADED, PRESSED):
+        return f"{state.seconds:.1f} s before death"
+    if state.state == COOLDOWN:
+        return f"at most {state.seconds:.0f} s left"
+    if state.state == READY and state.seconds is not None:
+        return f"for at least {state.seconds:.1f} s"
+    if state.state == UNJUDGED:
+        return not_judged_reason(setting)
+    return ""
+
+
 def _availability_row(
     state: AbilityState, names: dict[int, str], tooltips: dict[tuple[int | None, int], Tooltip],
     setting: str,
 ) -> AvailabilityRow:
+    detail = _chip_detail(state, setting)
     if state.state == HELD:
-        detail = f"{state.seconds:.1f} s before death, still up"
+        detail += ", still up"
     elif state.state == FADED:
-        detail = f"{state.seconds:.1f} s before death, over by then"
-    elif state.state == PRESSED:
-        detail = f"{state.seconds:.1f} s before death"
-    elif state.state == COOLDOWN:
-        detail = f"at most {state.seconds:.0f} s left"
-    elif state.state == READY and state.seconds is not None:
-        detail = f"ready, for at least {state.seconds:.1f} s"
+        detail += ", over by then"
     elif state.state == READY:
-        detail = "ready"
+        detail = f"ready, {detail}" if detail else "ready"
     elif state.state == UNSEEN:
         detail = f"not seen this {setting}"
     elif state.state == UNJUDGED:
         detail = not_judged_detail(setting)
-    else:
-        detail = ""
     tooltip = tooltips.get((state.owner_id, state.ability_id)) if state.ability_id is not None \
         else None
     return AvailabilityRow(
@@ -574,13 +600,27 @@ def _group(
     caveat: str = "",
     *,
     setting: str,
+    heading: str = "",
 ) -> AvailabilityGroup:
     """A group with rows carries the badge and any caveat; an empty one says why it is empty."""
     if not states:
-        return AvailabilityGroup(title=title, note=empty_note)
+        return AvailabilityGroup(title=title, heading=heading, note=empty_note)
+    rows = tuple(_availability_row(state, names, tooltips, setting) for state in states)
     return AvailabilityGroup(
         title=title,
-        rows=tuple(_availability_row(state, names, tooltips, setting) for state in states),
+        heading=heading,
+        rows=rows,
+        lines=tuple(
+            AvailabilityLine(state=name, label=label.format(setting=setting), rows=chips)
+            for name, label in LINE_LABELS.items()
+            if (
+                chips := tuple(
+                    row.model_copy(update={"detail": _chip_detail(state, setting)})
+                    for state, row in zip(states, rows, strict=True)
+                    if state.state == name
+                )
+            )
+        ),
         badge=badge_for(Confidence.INFERRED),
         note=caveat,
     )
@@ -800,14 +840,15 @@ def _sentence(
 
 def _what_hit_table(
     events: Sequence[RecapEvent], death: Death, kind: DeathKind, speed: LastOfLife | None,
-    life: int | None,
+    life: int | None, previous_ms: int | None,
 ) -> WhatHitTable | None:
     """What each ability took over the run-up, or None where a table would say nothing more.
 
     `events` come in time order, hits of one instant as the stream gives them,
     which is the order `last_of_life` counts them back in. One ability alone
     would repeat the card's heading, and abilities that all took too little to
-    be listed leave no row to draw.
+    be listed leave no row to draw. `previous_ms` is the player's previous death,
+    which `events` start after where it falls inside the run-up.
     """
     hits = [event for event in events if event.kind == HIT and _took(event)]
     if life is None:
@@ -840,6 +881,11 @@ def _what_hit_table(
                 last=_share(row.last, life) if row.last else "",
             )
             for row in found.rows
+        ),
+        taken_heading=(
+            "Life taken since the previous death"
+            if previous_ms is not None and previous_ms > window_start(death)
+            else f"Life taken in {RUN_UP_SECONDS:g} s"
         ),
         has_last=last is not None,
         small_note=small_note,
@@ -921,7 +967,9 @@ def build_deaths(
         else:
             events = recap_timeline(loaded, death)
             readings = readings_in_window(loaded.health_samples, death)
-            curve = build_health_curve(events, readings, death)
+            curve = build_health_curve(
+                events, readings, death, life=life, speed=speed, speed_text=_speed_text(speed)
+            )
             # A player who died a few seconds earlier had another life in this
             # run-up: what took that one says nothing of how this one went.
             since = window_start(death) if previous_ms is None else previous_ms + 1
@@ -930,19 +978,22 @@ def build_deaths(
                 lived, tuple(one for one in readings if one.timestamp_ms >= since), death, life,
                 previous_ms,
             )
-            hit_table = _what_hit_table(lived, death, judged.kind, speed, life)
+            hit_table = _what_hit_table(lived, death, judged.kind, speed, life, previous_ms)
             # Every event still reaches the curve and the press tooltips below:
             # health is reconstructed from the whole run-up, and a press sums what
             # arrived inside its cover from the same unfiltered list. Only which
             # rows a reader is shown narrows here -- see design section 4.1.
             has_curve = curve is not None
+            listed = _listed(events, death, auras)
             timeline = tuple(
                 _recap_row(row[0], death, names, f"{slug}-e{position}", has_curve, auras, events,
                            life)
                 if len(row) == 1
                 else _run_row(row, death, names, f"{slug}-e{position}", has_curve, life)
-                for position, row in enumerate(_listed(events, death, auras))
+                for position, row in enumerate(listed)
             )
+            if curve is not None:
+                curve = with_rows(curve, timeline, [row[-1].timestamp_ms for row in listed], death)
             unlisted = _unlisted_text(events)
             # Read off every event, as the curve is: a life known only at an event
             # with no row still draws a line, which the card must not deny.
@@ -963,6 +1014,7 @@ def build_deaths(
         tooltips = _availability_tooltips(loaded, death, defensives, externals)
         cards.append(
             DeathCard(
+                is_trimmed=trimmed,
                 # Falls back to the raw event name only for an actor id that is not
                 # on the roster at all, which `display_names` cannot disambiguate.
                 player=names.get(death.actor_id, death.player_name),
@@ -994,12 +1046,12 @@ def build_deaths(
                 came_back_badge=came_back_badge,
                 availability=(
                     _group("Defensives", at.own, names, f"No data file covers {spec}.", tooltips,
-                           setting=setting),
+                           setting=setting, heading="Their defensives"),
                     _group("Consumables", at.consumables, names,
                            NO_CONSUMABLE_DATA.format(setting=setting), tooltips,
                            CONSUMABLE_CAVEAT, setting=setting),
                     _group("Teammates' externals", at.externals, names, NO_TEAMMATE_EXTERNALS,
-                           tooltips, setting=setting),
+                           tooltips, setting=setting, heading="What the others could give"),
                 ),
                 healers=(
                     None

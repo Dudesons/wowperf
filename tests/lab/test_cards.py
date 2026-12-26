@@ -8,11 +8,10 @@ import pytest
 
 from tests.lab.card_nights import LIFE, external, hit
 from tests.lab.test_night_model import death_facts, night_rows, pooled, pull_facts, tool
-from wowperf.domain.analysis.what_hit import LISTED_PERCENT
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
 from wowperf.lab.card_rows import CardRows, HealedFacts, HitFacts
 from wowperf.lab.cards import (
     ICON_LIFT_PX,
-    MARKED_PERCENT,
     Card,
     Choice,
     CurveMark,

@@ -64,7 +64,14 @@ from wowperf.domain.comparison.raid_reference import (
 from wowperf.domain.comparison.sample import ParseMember, ParseSample
 from wowperf.domain.comparison.targets import TargetRow
 from wowperf.domain.encounter import LoadedEncounter
-from wowperf.domain.events import CastEvent, DamageTakenEvent, Death, EnemyCastRow
+from wowperf.domain.events import (
+    CastEvent,
+    DamageTakenEvent,
+    Death,
+    EnemyCastRow,
+    HealingEvent,
+    HealthSample,
+)
 from wowperf.domain.findings import Confidence, Finding, FindingFact
 from wowperf.domain.model import Player
 from wowperf.domain.phases import Phase, PhaseTransition
@@ -1671,8 +1678,73 @@ GOLDEN_ABILITIES_TAKEN = (
 )
 
 
+VENOM_LASH = 451290
+ICEBOUND_FORTITUDE = 48792
+VAMPIRIC_BLOOD = 55233
+
+GOLDEN_DEFENSIVES = Defensives(entries=((
+    "DeathKnight/Blood",
+    (
+        DefensiveAbility(ability_id=ICEBOUND_FORTITUDE, name="Icebound Fortitude",
+                         cooldown_seconds=180.0),
+        DefensiveAbility(ability_id=VAMPIRIC_BLOOD, name="Vampiric Blood", cooldown_seconds=90.0),
+    ),
+),))
+"""The one pressed in the run-up below, and one the fight never shows pressed."""
+
+
+def _run_up_hit(before_ms: int, ability: tuple[int, str], cost: int, absorbed: int = 0
+                ) -> DamageTakenEvent:
+    return DamageTakenEvent(
+        actor_id=2, ability_id=ability[0], ability_name=ability[1], amount=cost + absorbed,
+        health_damage=cost, absorbed=absorbed, timestamp_ms=DEATH_MS - before_ms,
+    )
+
+
+GOLDEN_RUN_UP_HITS = (
+    _run_up_hit(8_000, (VENOM_LASH, "Venom Lash"), 30_000),
+    _run_up_hit(7_000, (VENOM_LASH, "Venom Lash"), 4_000),
+    _run_up_hit(4_800, (VENOM_LASH, "Venom Lash"), 0, absorbed=9_000),
+    _run_up_hit(1_200, (VENOM_LASH, "Venom Lash"), 35_000),
+    _run_up_hit(0, (KILLING_BLOW_ID, "Ravenous Feast"), 40_000),
+)
+"""What the one death's card reads: every part a full card can draw has its cause here.
+
+One hit is too small for an icon and one was soaked whole. The killing blow
+stays small beside what the other raiders took of the same ability, so the
+outlier the page states elsewhere is still the Mage.
+"""
+
+
+def _run_up_heal(before_ms: int, source_id: int, ability: tuple[int, str], amount: int,
+                 absorbed: bool = False) -> HealingEvent:
+    return HealingEvent(
+        actor_id=2, source_id=source_id, ability_id=ability[0], ability_name=ability[1],
+        amount=amount, timestamp_ms=DEATH_MS - before_ms, absorbed=absorbed,
+    )
+
+
+GOLDEN_RUN_UP_HEALS = (
+    _run_up_heal(6_200, 3, (2061, "Flash Heal"), 6_000),
+    _run_up_heal(5_600, 2, (DEATH_STRIKE, "Death Strike"), 3_000),
+    _run_up_heal(5_400, 3, (139, "Renew"), 0),
+    _run_up_heal(4_800, 3, (17, "Power Word: Shield"), 9_000, absorbed=True),
+)
+
+GOLDEN_AURAS = (
+    PlayerAuras(actor_id=2, on_self=(
+        Aura(ability_id=ICEBOUND_FORTITUDE, name="Icebound Fortitude", total_uptime_ms=2_600,
+             uses=1, bands=(AuraBand(start_ms=DEATH_MS - 4_200, end_ms=DEATH_MS - 1_600),)),
+    )),
+)
+
+
 def a_compared_raid_fight() -> LoadedEncounter:
     """`a_raid_fight`'s fight with everything a real comparison reads attached.
+
+    And with a whole run-up before its one death, so that the page pins a death
+    card with every part it can have.
+
 
     The same roster, the same single death and the same killing blow, plus the
     streams the comparison modules join against: our own casts, this report's
@@ -1693,7 +1765,15 @@ def a_compared_raid_fight() -> LoadedEncounter:
         casts=(
             *_casts(1, ARCANE_BLAST, "Arcane Blast", 10, FIGHT_START_MS + 5_000),
             *_casts(2, DEATH_STRIKE, "Death Strike", 30, FIGHT_START_MS + 4_000),
+            CastEvent(actor_id=2, ability_id=ICEBOUND_FORTITUDE,
+                      ability_name="Icebound Fortitude", timestamp_ms=DEATH_MS - 4_200),
         ),
+        healing=GOLDEN_RUN_UP_HEALS,
+        health_samples=(
+            HealthSample(actor_id=2, timestamp_ms=DEATH_MS - 9_000, hit_points=98_000,
+                         max_hit_points=100_000),
+        ),
+        auras=GOLDEN_AURAS,
         deaths=(
             Death(
                 actor_id=2,
@@ -1733,6 +1813,7 @@ def a_compared_raid_fight() -> LoadedEncounter:
             # what makes it an uninterrupted cast rather than a stray hit.
             DamageTakenEvent(actor_id=2, ability_id=VOID_BOLT, ability_name="Void Bolt",
                              amount=98_000, timestamp_ms=FIGHT_START_MS + 61_600),
+            *GOLDEN_RUN_UP_HITS,
         ),
         standing=GOLDEN_STANDING,
         boss_standing=GOLDEN_BOSS_STANDING,
@@ -1817,7 +1898,7 @@ def a_golden_raid_report() -> RaidReport:
         GOLDEN_ROSTER[0],
         COMPARED,
         FETCHED,
-        NO_DEFENSIVES,
+        GOLDEN_DEFENSIVES,
         NO_CONSUMABLES,
         load_roles(),
         reference_records=GOLDEN_REFERENCES,
@@ -1954,10 +2035,11 @@ one is recognisable as quoting one.
 def a_phased_raid_fight() -> LoadedEncounter:
     """The golden fight with phases on its encounter and nothing else changed.
 
-    Its Ravenous Feast hits all fall before the second transition and its Void
-    Bolt after, so `dominant_phase_by_ability` has a real choice to make and the
-    comparison that names the killing blow picks up a phase label beside its
-    reference rate -- the pair of facts this rule exists to keep apart.
+    Its Ravenous Feast hits fall before the second transition, all but the
+    killing blow, and its Void Bolt after, so `dominant_phase_by_ability` has a
+    real choice to make and the comparison that names the killing blow picks up
+    a phase label beside its reference rate -- the pair of facts this rule
+    exists to keep apart.
     """
     fight = a_compared_raid_fight()
     return fight.model_copy(
@@ -2291,7 +2373,7 @@ def test_a_defensive_that_lapsed_says_so_on_the_card() -> None:
     )
 
     assert "over by then" in html
-    assert '<li class="faded">' in html
+    assert '<div class="death-state faded">' in html
 
 
 def test_a_defensive_still_covering_says_that_instead() -> None:
@@ -2303,9 +2385,10 @@ def test_a_defensive_still_covering_says_that_instead() -> None:
         blow_at_ms=4985,
     )
 
-    assert '<span class="avail-detail">3.0 s before death, still up</span>' in html
+    assert '<div class="death-state held">' in html
+    assert '<span class="state-word">Pressed, still up</span>' in html
+    assert '<span class="chip-detail">3.0 s before death</span>' in html
     assert "over by then" not in html
-    assert '<li class="held">' in html
 
 
 def test_a_death_whose_killing_blow_was_never_fetched_claims_neither() -> None:
@@ -2318,11 +2401,12 @@ def test_a_death_whose_killing_blow_was_never_fetched_claims_neither() -> None:
         blow_at_ms=None,
     )
 
-    assert '<span class="avail-detail">3.0 s before death</span>' in html
+    assert '<span class="chip-detail">3.0 s before death</span>' in html
     assert "over by then" not in html
-    assert '<li class="faded">' not in html
-    assert '<li class="held">' not in html
-    assert '<li class="pressed">' in html
+    assert '<div class="death-state faded">' not in html
+    assert '<div class="death-state held">' not in html
+    assert '<div class="death-state pressed">' in html
+    assert '<span class="state-word">Pressed</span>' in html
 
 
 def test_a_lost_wipe_states_the_deaths_it_did_not_card() -> None:

@@ -1,0 +1,51 @@
+{# ABOUTME: The rules a full death card is drawn with, on every page that draws one. #}
+{# ABOUTME: A night whose cards are all trimmed leaves them out: that page is held to a byte budget. #}
+/* One hue per class of death, the lab's own, so that a class reads alike on
+   every page. The class names the hue; what draws it says where it goes. */
+.k-scripted { --kind: var(--k7); }
+.k-one_shot { --kind: var(--k2); }
+.k-under_one { --kind: var(--k1); }
+.k-one_to_three { --kind: var(--k5); }
+.k-over_three { --kind: var(--k3); }
+.k-unjudged { --kind: var(--ink2); }
+.death-crumb { color: var(--ink-dim); font-size: 14px; margin: 0 0 6px; }
+.death-kind { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.death-kind .swatch { background: var(--kind); margin-right: 6px; }
+.death-card > h3 { font-size: 22px; margin: 0 0 8px; }
+.death-card > h3 small { color: var(--ink-dim); font-size: 15px; font-weight: 400; margin: 0 6px; }
+.death-card h4 { font-size: 15px; margin: 22px 0 10px; }
+.death-card h5 { font-size: 13px; margin: 14px 0 4px; }
+.death-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 8px 32px; align-items: start; }
+@media (max-width: 1000px) { .death-grid { grid-template-columns: minmax(0, 1fr); } }
+/* An icon lifted over its neighbours can stand above the drawing: the box leaves it room. */
+/* The shadow covers the outline of a focused row, which is wider than the box it scrolls under. */
+.death-card .hp-pinned { padding: 20px 0 4px; box-shadow: -3px 0 var(--card), 3px 0 var(--card); }
+.death-card .hp-curve { margin: 0; overflow: visible; }
+.hp-zone { fill: var(--k2); opacity: 0.14; }
+.hp-bar-under { fill: var(--badge-measured); }
+/* The points are drawn over everything: an icon must not take the pointer from the one below it. */
+.hp-icon { pointer-events: none; }
+.hp-at { cursor: pointer; }
+.hp-at rect { fill: transparent; }
+.hp-at:hover rect, .hp-at:focus-visible rect { fill: var(--ink); fill-opacity: 0.16; }
+.hp-at:focus-visible { outline: none; }
+.hp-keys { display: flex; flex-wrap: wrap; gap: 2px 18px; max-width: none; margin: 4px 0 0;
+  color: var(--ink-dim); font-size: 13px; }
+.hp-keys .sw { background: var(--k2); opacity: 0.5; }
+.hp-pinned ~ .legend { margin: 6px 0 0; font-size: 13px; }
+/* A row reached by a link stops below the tab bar and the pinned curve, whose
+   height follows the page's width. The page's own scroll padding covers the bar. */
+.death-card tr[id] { scroll-margin-top: calc(min(1240px, 90vw) * 0.218 + 72px); }
+.death-card tr:target td { background: color-mix(in srgb, var(--k4) 24%, transparent); }
+.taken-bar { display: inline-block; width: 90px; height: 8px; margin-right: 8px;
+  background: var(--line); border-radius: 3px; vertical-align: middle; }
+.taken-bar span { display: block; height: 100%; border-radius: 3px; background: var(--k1); }
+.death-state { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px;
+  padding: 6px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.state-word { color: var(--ink-dim); padding-top: 3px; }
+.death-state .ch { white-space: normal; margin-right: 4px; }
+/* A name with an icon stands on the icon's foot: its owner and its detail are centred beside it. */
+.death-state .ch > span { vertical-align: middle; }
+.chip-detail { color: var(--ink-dim); }
+.death-card .healer-line { font-size: 14px; }

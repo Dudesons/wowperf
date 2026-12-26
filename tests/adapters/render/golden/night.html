@@ -187,13 +187,12 @@ h2 { margin-top: 48px; }
 .hp-axis { fill: var(--ink-faint); font-size: 11px; }
 .hp-health { text-anchor: end; dominant-baseline: middle; }
 .hp-time { text-anchor: middle; }
-/* The line takes the derived tint and a dashed stroke, because it is
-   arithmetic between readings rather than anything the log stated. The
-   readings take the measured tint and a ring against the page colour, so a
-   stated figure reads as a mark on the drawing rather than as a kink in the
-   line it happens to sit on. */
+/* The line takes the derived tint, because it is arithmetic between readings
+   rather than anything the log stated. The readings take the measured tint
+   and a ring against the page colour, so a stated figure reads as a mark on
+   the drawing rather than as a kink in the line it happens to sit on. */
 .hp-line { fill: none; stroke: var(--badge-derived); stroke-width: 1.5;
-  stroke-linejoin: round; stroke-dasharray: 5 3; }
+  stroke-linejoin: round; }
 .hp-reading { fill: var(--badge-measured); stroke: var(--page); stroke-width: 1.5; }
 /* Placed by the builder, hidden until the row it belongs to is hovered or
    focused. Hidden by opacity rather than by display so the browser has no

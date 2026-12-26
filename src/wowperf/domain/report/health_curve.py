@@ -1,16 +1,25 @@
 # ABOUTME: One death's health across the run-up, in viewBox units the template only prints.
 # ABOUTME: A step between events, and the log's own readings drawn apart from that arithmetic.
 
-from wowperf.domain.analysis.recap import RecapEvent, health_percent, window_start
+from collections.abc import Sequence
+
+from wowperf.domain.analysis.death_kinds import LastOfLife, tenths
+from wowperf.domain.analysis.recap import HIT, RecapEvent, health_percent, window_start
+from wowperf.domain.analysis.what_hit import MARKED_PERCENT
 from wowperf.domain.events import Death, HealthSample
 from wowperf.domain.findings import Confidence
 from wowperf.domain.report.frame import badge_for
 from wowperf.domain.report.model import (
+    CurveCover,
     CurveGuide,
+    CurveMark,
+    CurveMoment,
     CurvePoint,
     CurveReading,
     CurveTick,
+    CurveZone,
     HealthCurve,
+    RecapRow,
 )
 
 CURVE_WIDTH = 680.0
@@ -79,6 +88,28 @@ UNANCHORED_LINE_LEGEND = (
 Naming dots that are not drawn would have a reader hunting the axis for a
 measurement it does not hold.
 """
+
+MARK_SIZE = 11.0
+"""The side of a hit's icon, in viewBox units: eighteen pixels at the width a card is drawn on
+a 1280-pixel screen, the size of every other icon of the page. Two icons nearer than this would
+cover each other."""
+MARK_GAP = 2.0
+"""Between an icon's lower edge and the life its hit found."""
+MARK_LIFT = 12.0
+MOST_LIFTS = 3
+"""The later of two icons too near is drawn that much higher, and at most so many times."""
+
+COVER_Y = PLOT_BOTTOM + 2
+COVER_HEIGHT = 3.0
+"""The bar of a covered window, between the plot and the time labels."""
+
+MOMENT_WIDTH = 10.0
+"""How wide a point answers the pointer. An instant is far too thin to aim at."""
+
+ZONE_LEGEND = "The shaded band is the last of the life: {speed}."
+MARK_LEGEND = f"An icon marks a hit that took {MARKED_PERCENT}% of a life or more."
+COVER_LEGEND = "A bar under the plot is the window a press covered."
+MOMENT_LEGEND = "A point on the curve shows its event, and a click goes to its row."
 
 DEATH_TICK = "death"
 """The rightmost label. The axis counts down to the death, so its end is named, not zeroed:
@@ -162,10 +193,104 @@ def _guides() -> tuple[CurveGuide, ...]:
     return (CurveGuide(y=PLOT_TOP, label="100%"), CurveGuide(y=PLOT_BOTTOM, label="0%"))
 
 
+def before_text(timestamp_ms: int, death: Death) -> str:
+    """How long before the death an instant was, in seconds with one decimal."""
+    return f"{(death.timestamp_ms - timestamp_ms) / 1000:.1f}"
+
+
+def _zone(speed: LastOfLife | None, speed_text: str, death: Death) -> CurveZone | None:
+    """The seconds the last of the life took to go, cut where the card begins.
+
+    None where no speed is known, and where the time rounds to no tenth of a
+    second: that band would be too thin to see, under a legend naming it.
+    """
+    if speed is None or not tenths(speed.took_ms):
+        return None
+    x = curve_x(max(death.timestamp_ms - speed.took_ms, window_start(death)), death)
+    return CurveZone(
+        x=x, width=round(PLOT_X1 - x, PRECISION), legend=ZONE_LEGEND.format(speed=speed_text)
+    )
+
+
+def _marks(
+    events: tuple[RecapEvent, ...], death: Death, life: int | None
+) -> tuple[CurveMark, ...]:
+    """The icon of each hit that took a fair share of a life, over the life it found.
+
+    That life is the one the line holds as the hit lands. Before the first
+    known life there is no line, so nothing to sit an icon on.
+    """
+    if life is None:
+        return ()
+    marks: list[CurveMark] = []
+    found: int | None = None
+    lifts, last_x = 0, 0.0
+    for event in events:
+        before, found = found, event.health_percent
+        if event.kind != HIT or not event.ability_id or found is None:
+            continue
+        if 100 * event.amount / life < MARKED_PERCENT:
+            continue
+        x = curve_x(event.timestamp_ms, death)
+        near = bool(marks) and x - last_x < MARK_SIZE
+        lifts, last_x = (min(lifts + 1, MOST_LIFTS) if near else 0), x
+        if before is None:
+            before = min(found + round(100 * event.amount / life), 100)
+        marks.append(
+            CurveMark(
+                x=round(x - MARK_SIZE / 2, PRECISION),
+                y=round(_y(before) - MARK_GAP - MARK_SIZE - lifts * MARK_LIFT, PRECISION),
+                ability_id=event.ability_id,
+            )
+        )
+    return tuple(marks)
+
+
+def with_rows(
+    curve: HealthCurve, rows: Sequence[RecapRow], instants: Sequence[int], death: Death
+) -> HealthCurve:
+    """The curve with what its table's rows add to it: the covered windows and the points.
+
+    `instants` are the rows' own moments, in step with `rows`. Those written as
+    one tenth of a second are one point, set on that tenth: two points are then
+    always a tenth apart, so neither lies whole under the other.
+    """
+    covers: dict[tuple[float, float], CurveCover] = {}
+    by_tenth: dict[str, list[RecapRow]] = {}
+    for row, at_ms in zip(rows, instants, strict=True):
+        by_tenth.setdefault(before_text(at_ms, death), []).append(row)
+        if row.cover_x is not None and row.cover_width is not None:
+            window = (row.cover_x, row.cover_width)
+            covers.setdefault(
+                window, CurveCover(x=window[0], width=window[1], hover=row.ability)
+            )
+    return curve.model_copy(update={
+        "covers": tuple(covers.values()),
+        "cover_legend": COVER_LEGEND if covers else "",
+        "moments": tuple(
+            CurveMoment(
+                x=round(
+                    curve_x(death.timestamp_ms - round(float(before) * 1000), death)
+                    - MOMENT_WIDTH / 2,
+                    PRECISION,
+                ),
+                label=f"{before} s before the death",
+                rows=tuple(shared),
+            )
+            for before, shared in by_tenth.items()
+        ),
+        "moment_legend": MOMENT_LEGEND if by_tenth else "",
+    })
+
+
 def build_health_curve(
     events: tuple[RecapEvent, ...],
     readings: tuple[HealthSample, ...],
     death: Death,
+    *,
+    life: int | None = None,
+    speed: LastOfLife | None = None,
+    speed_text: str = "",
 ) -> HealthCurve | None:
     """The run-up's health as a drawing, or None when the log reported none of it.
 
@@ -178,6 +303,11 @@ def build_health_curve(
     the drop on the plot's own edge, and the legend beside it would grade
     arithmetic between moments that are not there. That card gets None and falls
     back to its table, the same as one the log reported nothing for.
+
+    `life` is the maximum life a hit's share is read against, and marks none
+    where it is unknown. `speed` is over how long the last of the life went, and
+    `speed_text` the same in the card's own words. What the table's rows add,
+    `with_rows` adds once they are built.
     """
     start_ms = window_start(death)
     span_ms = death.timestamp_ms - start_ms
@@ -201,6 +331,7 @@ def build_health_curve(
     points = _step(plotted, start_ms, span_ms)
     if points[0].x == PLOT_X1:
         return None
+    marks = _marks(events, death, life)
     return HealthCurve(
         width=CURVE_WIDTH,
         height=CURVE_HEIGHT,
@@ -219,4 +350,11 @@ def build_health_curve(
         line_legend=LINE_LEGEND if dots else UNANCHORED_LINE_LEGEND,
         line_badge=badge_for(Confidence.DERIVED),
         reading_badge=badge_for(Confidence.MEASURED) if dots else None,
+        zone=_zone(speed, speed_text, death),
+        marks=marks,
+        mark_size=MARK_SIZE,
+        mark_legend=MARK_LEGEND if marks else "",
+        cover_y=COVER_Y,
+        cover_height=COVER_HEIGHT,
+        moment_width=MOMENT_WIDTH,
     )

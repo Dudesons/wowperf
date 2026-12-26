@@ -325,7 +325,15 @@ def test_the_events_and_the_curve_are_not_cut_at_the_previous_death() -> None:
 
     assert cut.sentence != whole.sentence
     assert [row.seconds_before for row in cut.timeline] == ["8.0 s", "0.0 s"]
-    assert cut.health_curve == whole.health_curve
+    assert cut.health_curve is not None and whole.health_curve is not None
+    # The shaded end is the speed's, which no hit before the previous death counts in.
+    assert cut.health_curve.zone is None and whole.health_curve.zone is not None
+    # A point holds its rows, whose ids are their own card's.
+    assert [point.label for point in cut.health_curve.moments] == [
+        point.label for point in whole.health_curve.moments
+    ]
+    own = {"zone": None, "moments": ()}
+    assert cut.health_curve.model_copy(update=own) == whole.health_curve.model_copy(update=own)
 
 
 def class_methods(methods: tuple[str, ...]) -> list[str]:

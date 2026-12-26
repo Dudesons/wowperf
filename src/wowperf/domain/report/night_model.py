@@ -128,11 +128,16 @@ class NightReport(Frozen):
     finding true of the whole night rather than of any one pull -- today,
     that the page draws no parse axis at all -- is stated here once instead
     of being repeated on every pull's tab.
+
+    `draws_full_cards` is whether any pull carries a death card read in full.
+    Only such a page needs the rules and the script a full card is drawn with,
+    and a trimmed night is held to a byte budget.
     """
 
     header: NightHeader
     provenance: NightProvenance
     bosses: tuple[BossSection, ...] = ()
+    draws_full_cards: bool = False
     total_pulls: int = 0
     failed_pulls: tuple[FailedPull, ...] = ()
     observations: tuple[LedgerRow, ...] = ()

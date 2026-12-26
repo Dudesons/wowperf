@@ -9,6 +9,10 @@ from wowperf.domain.base import Frozen
 LISTED_PERCENT = 1
 """An ability that took less of a life than this over a card's seconds is counted, not listed."""
 
+MARKED_PERCENT = 8
+"""A hit that cost at least this much of a life in health, shields aside, carries its ability's
+icon on the curve, which draws the health alone."""
+
 
 class Blow(NamedTuple):
     """One hit on the dying player: its ability, and the health and the shields it took."""

@@ -439,11 +439,51 @@ class CurveGuide(Frozen):
     label: str
 
 
+class CurveZone(Frozen):
+    """The seconds over which the last of the life went, and the sentence that says so."""
+
+    x: float
+    width: float
+    legend: str
+
+
+class CurveMark(Frozen):
+    """The icon of a hit that took a fair share of a life: its top left corner, in viewBox units."""
+
+    x: float
+    y: float
+    ability_id: int
+
+
+class CurveCover(Frozen):
+    """One window a press covered, as a bar under the plot. `hover` names the press."""
+
+    x: float
+    width: float
+    hover: str
+
+
+class CurveMoment(Frozen):
+    """One instant that holds a listed row: a point to hover, and to follow to its first row.
+
+    `x` is the point's left edge. `rows` are the rows of the table at that
+    instant, in the table's own order, and each lends the point its panel.
+    `label` says when it was, for a reader who hears the page.
+    """
+
+    x: float
+    label: str
+    rows: tuple[RecapRow, ...]
+
+
 class HealthCurve(Frozen):
     """A death's health across the run-up, as coordinates the template only prints.
 
     A card carries None rather than an empty curve when no event of the run-up
     reported health: an axis with no line on it reads as a flat line at zero.
+
+    `mark_legend`, `cover_legend` and `moment_legend` say what an icon, a bar
+    and a point are, each "" where the curve draws none.
     """
 
     width: float
@@ -465,6 +505,17 @@ class HealthCurve(Frozen):
     line_legend: str = ""
     line_badge: Badge | None = None
     reading_badge: Badge | None = None
+    zone: CurveZone | None = None
+    marks: tuple[CurveMark, ...] = ()
+    mark_size: float = 0.0
+    mark_legend: str = ""
+    covers: tuple[CurveCover, ...] = ()
+    cover_y: float = 0.0
+    cover_height: float = 0.0
+    cover_legend: str = ""
+    moments: tuple[CurveMoment, ...] = ()
+    moment_width: float = 0.0
+    moment_legend: str = ""
 
 
 class AvailabilityRow(Frozen):
@@ -488,8 +539,23 @@ class AvailabilityRow(Frozen):
     tooltip: Tooltip | None = None
 
 
+class AvailabilityLine(Frozen):
+    """The tools of one group that stood in one state, under that state's words.
+
+    `rows` are the group's own, their detail cut of what `label` already says.
+    """
+
+    state: str
+    label: str
+    rows: tuple[AvailabilityRow, ...]
+
+
 class AvailabilityGroup(Frozen):
     """One of the three availability groups: own defensives, consumables, teammates' externals.
+
+    A trimmed card lists `rows`; a full card draws `lines`, the same tools by
+    state. `heading` is the title of the part of a full card the group opens,
+    or "" where it continues the part before it under its own `title`.
 
     A group with rows carries the inferred badge. A group with none and a
     `note` is empty for one of two reasons: a spec absent from a file, which
@@ -501,7 +567,9 @@ class AvailabilityGroup(Frozen):
     """
 
     title: str
+    heading: str = ""
     rows: tuple[AvailabilityRow, ...] = ()
+    lines: tuple[AvailabilityLine, ...] = ()
     badge: Badge | None = None
     note: str = ""
 
@@ -563,9 +631,11 @@ class WhatHitTable(Frozen):
     `has_last` is whether the hits that took the last of the life are known, so
     whether the column has anything to say. `small_note` counts the abilities
     that took too little to be a row, or is "" where there is none.
+    `taken_heading` heads the column of what each took and says over how long.
     """
 
     rows: tuple[WhatHitRow, ...] = ()
+    taken_heading: str = ""
     has_last: bool = False
     small_note: str = ""
     badge: Badge | None = None
@@ -595,8 +665,12 @@ class DeathCard(Frozen):
     the figures of the run-up, "" with no badge where there is none to state.
     `what_hit` is None where the table would add nothing to the heading or has
     no life to set a hit against, and on a trimmed card.
+
+    `is_trimmed` says the run-up was not read for this card, which the page
+    then draws in its shorter form.
     """
 
+    is_trimmed: bool = False
     player: str
     class_name: str
     when: str
@@ -623,12 +697,11 @@ class DeathCard(Frozen):
     """The other healers' side of this death, or None where the card was built without the
     roles that say who heals."""
     slug: str = ""
-    """The stem every marker id on this card is built from, unique within the report.
+    """A full card's own element id, unique within the report, so that a link can open it.
 
-    Not a fragment id: nothing on the page renders `id="{{ slug }}"` or links
-    to it, unlike `PlayerCard.slug`, which is one. This is only a prefix a
-    recap row and the mark it lights on the curve share, so the script can
-    resolve one from the other.
+    Every marker id on the card is built from it too: a recap row and the mark
+    it lights on the curve share that prefix, so the script can resolve one
+    from the other. A trimmed card writes neither.
     """
 
 

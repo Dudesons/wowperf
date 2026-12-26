@@ -296,6 +296,12 @@ def build_night_report(
     return NightReport(
         header=build_night_header(loaded),
         bosses=tuple(bosses),
+        draws_full_cards=any(
+            not card.is_trimmed
+            for boss in bosses
+            for pull in boss.pulls
+            for card in pull.report.deaths
+        ),
         total_pulls=sum(len(boss.pulls) for boss in bosses),
         failed_pulls=loaded.failed_pulls,
         observations=(not_drawn,),

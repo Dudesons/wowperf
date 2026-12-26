@@ -1,10 +1,16 @@
-{# ABOUTME: The Deaths panel: a health curve and a recap per death, the death costs below. #}
-{# ABOUTME: A recap says what was pressed and what was ready, never what should have been. #}
+{# ABOUTME: The Deaths panel: one card per death, in full or trimmed, the death costs below. #}
+{# ABOUTME: A card says what was pressed and what was ready, never what should have been. #}
 {% from "_macros.html.j2" import ability, ledger_row with context %}
+{# What tells the reader the drawing's parts apart is short and stays with it; how
+   a dot and the line are read comes after the pinned box, which must leave the
+   rows room to scroll under it. #}
 {% macro health_curve(curve, rows) %}
 <div class="hp-pinned">
-<svg class="hp-curve" width="100%" viewBox="0 0 {{ curve.width }} {{ curve.height }}">
-  <title>Health through the seconds before the death</title>
+<svg class="hp-curve" width="100%" viewBox="0 0 {{ curve.width }} {{ curve.height }}"
+     role="group" aria-label="Health through the seconds before the death">
+  {% if curve.zone %}
+  <rect class="hp-zone" x="{{ curve.zone.x }}" y="{{ curve.plot_y0 }}" width="{{ curve.zone.width }}" height="{{ curve.plot_height }}"></rect>
+  {% endif %}
   {% for guide in curve.guides %}
   <line class="hp-guide" x1="{{ curve.plot_x0 }}" y1="{{ guide.y }}"
         x2="{{ curve.plot_x1 }}" y2="{{ guide.y }}"></line>
@@ -19,6 +25,9 @@
         x="{{ row.cover_x }}" y="{{ curve.plot_y0 }}"
         width="{{ row.cover_width }}" height="{{ curve.plot_height }}"></rect>
   {% endif %}
+  {% endfor %}
+  {% for cover in curve.covers %}
+  <rect class="hp-bar-under" x="{{ cover.x }}" y="{{ curve.cover_y }}" width="{{ cover.width }}" height="{{ curve.cover_height }}"><title>{{ cover.hover }}</title></rect>
   {% endfor %}
   <polyline class="hp-line" points="
     {%- for point in curve.points %}
@@ -36,7 +45,35 @@
         x2="{{ row.marker_x }}" y2="{{ curve.plot_y1 }}"></line>
   {% endif %}
   {% endfor %}
+  {% for mark in curve.marks %}
+  {% if mark.ability_id in icons_by_id %}
+  <use class="hp-icon" href="#icon-{{ mark.ability_id }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ curve.mark_size }}" height="{{ curve.mark_size }}"></use>
+  {% endif %}
+  {% endfor %}
+  {% for moment in curve.moments %}
+  <a class="hp-at" href="#{{ scope }}{{ moment.rows[0].marker_id }}"
+     {%- if panels.ids_of(moment.rows) %} data-tip="{{ panels.ids_of(moment.rows) }}"{% endif %}
+
+     aria-label="{{ moment.label }}"><rect x="{{ moment.x }}" y="{{ curve.plot_y0 }}" width="{{ curve.moment_width }}" height="{{ curve.plot_height }}"></rect></a>
+  {% endfor %}
 </svg>
+{% if curve.zone or curve.moments %}
+<p class="hp-keys">
+  {% if curve.zone %}
+  <span><span class="sw"></span>{{ curve.zone.legend }}</span>
+  {% endif %}
+  {% if curve.marks | selectattr("ability_id", "in", icons_by_id) | list %}
+  <span>{{ curve.mark_legend }}</span>
+  {% endif %}
+  {% if curve.cover_legend %}
+  <span>{{ curve.cover_legend }}</span>
+  {% endif %}
+  {% if curve.moment_legend %}
+  <span>{{ curve.moment_legend }}</span>
+  {% endif %}
+</p>
+{% endif %}
+</div>
 {% if curve.reading_legend %}
 <p class="legend">{{ curve.reading_legend }}
   {%- if curve.reading_badge %} <a class="badge {{ curve.reading_badge.tint }}"
@@ -45,6 +82,150 @@
 <p class="legend">{{ curve.line_legend }}
   {%- if curve.line_badge %} <a class="badge {{ curve.line_badge.tint }}"
      href="#{{ scope }}provenance">{{ curve.line_badge.label }}</a>{% endif %}</p>
+{% endmacro %}
+{# A badge beside what it qualifies, linking to the legend that explains its word. #}
+{% macro badge_link(badge) %}
+{% if badge %} <a class="badge {{ badge.tint }}" href="#{{ scope }}provenance">{{ badge.label }}</a>{% endif %}
+{%- endmacro %}
+{# The other healers' side of a death, the same on a full card and on a trimmed one. #}
+{% macro healers_group(healers) %}
+      <div class="avail healers">
+        <p class="avail-title">{{ healers.title }}
+          {%- if healers.badge %} <a class="badge {{ healers.badge.tint }}"
+             href="#{{ scope }}provenance">{{ healers.badge.label }}</a>{% endif %}</p>
+        {% for line in healers.lines %}
+        <p class="healer-line"><span class="owner">{{ line.holder }}</span>: {{ line.summary }}</p>
+        {% if line.cooldowns %}
+        <ul>
+          {% for row in line.cooldowns %}
+          <li class="{{ row.state }}">
+            <span class="avail-name">{{ ability(row.ability_id, row.ability, row.tooltip) }}</span>
+            <span class="avail-detail">{{ row.detail }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if line.note %}
+        <p class="nests">{{ line.note }}</p>
+        {% endif %}
+        {% endfor %}
+        {% if healers.note %}
+        <p class="nests">
+          {%- if healers.cooldown_badge %}<a class="badge {{ healers.cooldown_badge.tint }}"
+             href="#{{ scope }}provenance">{{ healers.cooldown_badge.label }}</a> {% endif -%}
+          {{ healers.note }}</p>
+        {% endif %}
+      </div>
+{% endmacro %}
+{% macro what_hit(table) %}
+<h4>What hit{{ badge_link(table.badge) }}</h4>
+<table>
+  <thead><tr><th>Ability</th><th class="num">Hits</th><th class="num">Largest</th><th>{{ table.taken_heading }}</th>{% if table.has_last %}<th class="num">Of which at the end</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for row in table.rows %}
+  <tr>
+    <td>{{ ability(row.ability_id, row.ability) }}</td>
+    <td class="num">{{ row.hits }}</td>
+    <td class="num">{{ row.largest }}</td>
+    <td><span class="taken-bar"><span style="width: {{ row.width }}%"></span></span>{{ row.taken }}</td>
+    {% if table.has_last %}
+    <td class="num">{{ row.last }}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if table.small_note %}
+<p class="nests">{{ table.small_note }}</p>
+{% endif %}
+{% endmacro %}
+{% macro events(death) %}
+<h4>Events</h4>
+{% if death.timeline %}
+<details class="events">
+<summary>{{ death.timeline_summary }}</summary>
+<table class="timeline">
+  <thead><tr><th>Before</th><th>Event</th><th>Life</th><th>Detail</th><th>Health after{{ badge_link(death.health_badge) }}</th></tr></thead>
+  <tbody>
+  {% for row in death.timeline %}
+  <tr class="{{ row.kind }}"{% if row.marker_id %} id="{{ scope }}{{ row.marker_id }}" tabindex="0"{% endif %}>
+    <td>{{ row.seconds_before }}</td>
+    <td>{{ ability(row.ability_id, row.ability, row.tooltip, row.heading) }}</td>
+    <td>{{ row.share }}</td>
+    <td>{{ row.detail }}</td>
+    <td class="hp">
+      {%- if row.health_percent is not none %}<span class="hp-bar" style="width: {{ row.health_percent }}%"></span>{% endif -%}
+      {{ row.health }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</details>
+{% elif death.timeline_note %}
+<p class="sub">{{ death.timeline_note }}</p>
+{% endif %}
+{% if death.timeline_unlisted %}
+<p class="nests">{{ death.timeline_unlisted }}</p>
+{% endif %}
+{% if death.health_note %}
+<p class="nests">{{ death.health_note }}</p>
+{% endif %}
+{% if death.came_back %}
+<p class="detail">{{ death.came_back }}{{ badge_link(death.came_back_badge) }}</p>
+{% endif %}
+{% endmacro %}
+{% macro chips(group) %}
+{% if group.heading %}
+<h4>{{ group.heading }}{{ badge_link(group.badge) }}</h4>
+{% else %}
+<h5>{{ group.title }}{{ badge_link(group.badge) }}</h5>
+{% endif %}
+{% for line in group.lines %}
+<div class="death-state {{ line.state }}">
+  <span class="state-word">{{ line.label }}</span>
+  <span>
+    {% for row in line.rows %}
+    <span class="ch">{{ ability(row.ability_id, row.ability, row.tooltip) }}
+      {%- if row.owner %} <span class="owner">{{ row.owner }}</span>{% endif %}
+      {%- if row.detail %} <span class="chip-detail">{{ row.detail }}</span>{% endif %}</span>
+    {% endfor %}
+  </span>
+</div>
+{% endfor %}
+{% if group.note %}
+<p class="nests">{{ group.note }}</p>
+{% endif %}
+{% endmacro %}
+{% macro full_card(death) %}
+<div class="card death-card"{% if death.slug %} id="{{ scope }}{{ death.slug }}"{% endif %}>
+<p class="death-crumb">{{ death.when }}
+  {%- if death.class_label %} &middot; <span class="death-kind"><span class="swatch k-{{ death.death_class }}"></span>{{ death.class_label }}</span>{% endif %}
+  {%- if death.speed %} &middot; {{ death.speed }}{% endif %}
+  {{- badge_link(death.class_badge) }}</p>
+<h3>{{ death.player }} <small>{{ death.class_name }}</small> died to {{ ability(death.killing_blow_id, death.killing_blow) }}</h3>
+{% if death.sentence %}
+<p class="detail">{{ death.sentence }}{{ badge_link(death.sentence_badge) }}</p>
+{% endif %}
+{% if death.health_curve %}
+<h4>Health</h4>
+{{ health_curve(death.health_curve, death.timeline) }}
+{% endif %}
+<div class="death-grid">
+<div>
+{% if death.what_hit %}
+{{ what_hit(death.what_hit) }}
+{% endif %}
+{{ events(death) }}
+</div>
+<div>
+{% for group in death.availability %}
+{{ chips(group) }}
+{% endfor %}
+{% if death.healers %}
+{{ healers_group(death.healers) }}
+{% endif %}
+</div>
+</div>
 </div>
 {% endmacro %}
 <section class="panel" data-tab-panel="{{ scope }}main" id="{{ scope }}tab-deaths">
@@ -58,49 +239,17 @@
 {% endif %}
 {% endif %}
 {% for death in report.deaths %}
+{% if death.is_trimmed %}
 <div class="card">
   <div class="row-head">
     <h3>{{ ability(death.killing_blow_id, death.killing_blow) }} — {{ death.player }}</h3>
     <span class="death-when">{{ death.when }}</span>
   </div>
   <p class="detail">{{ death.class_name }}</p>
-  {% if death.health_curve %}
-  {{ health_curve(death.health_curve, death.timeline) }}
-  {% endif %}
   <div class="recap">
     <div class="recap-timeline">
-      {% if death.timeline %}
-      <details class="events">
-      <summary>{{ death.timeline_summary }}</summary>
-      <table class="timeline">
-        <thead><tr><th>Before</th><th>Event</th><th>Life</th><th>Detail</th><th>Health</th></tr></thead>
-        <tbody>
-        {% for row in death.timeline %}
-        <tr class="{{ row.kind }}"{% if row.marker_id %} id="{{ scope }}{{ row.marker_id }}" tabindex="0"{% endif %}>
-          <td>{{ row.seconds_before }}</td>
-          <td>{{ ability(row.ability_id, row.ability, row.tooltip, row.heading) }}</td>
-          <td>{{ row.share }}</td>
-          <td>{{ row.detail }}</td>
-          <td class="hp">
-            {%- if row.health_percent is not none %}<span class="hp-bar" style="width: {{ row.health_percent }}%"></span>{% endif -%}
-            {{ row.health }}</td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      {% if death.health_badge %}
-      <p class="nests">Health after each event
-        <a class="badge {{ death.health_badge.tint }}" href="#{{ scope }}provenance">{{ death.health_badge.label }}</a></p>
-      {% endif %}
-      </details>
-      {% elif death.timeline_note %}
+      {% if death.timeline_note %}
       <p class="sub">{{ death.timeline_note }}</p>
-      {% endif %}
-      {% if death.timeline_unlisted %}
-      <p class="nests">{{ death.timeline_unlisted }}</p>
-      {% endif %}
-      {% if death.health_note %}
-      <p class="nests">{{ death.health_note }}</p>
       {% endif %}
       {% if death.came_back %}
       <p class="detail">{{ death.came_back }}
@@ -131,37 +280,14 @@
       </div>
       {% endfor %}
       {% if death.healers %}
-      <div class="avail healers">
-        <p class="avail-title">{{ death.healers.title }}
-          {%- if death.healers.badge %} <a class="badge {{ death.healers.badge.tint }}"
-             href="#{{ scope }}provenance">{{ death.healers.badge.label }}</a>{% endif %}</p>
-        {% for line in death.healers.lines %}
-        <p class="healer-line"><span class="owner">{{ line.holder }}</span>: {{ line.summary }}</p>
-        {% if line.cooldowns %}
-        <ul>
-          {% for row in line.cooldowns %}
-          <li class="{{ row.state }}">
-            <span class="avail-name">{{ ability(row.ability_id, row.ability, row.tooltip) }}</span>
-            <span class="avail-detail">{{ row.detail }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-        {% endif %}
-        {% if line.note %}
-        <p class="nests">{{ line.note }}</p>
-        {% endif %}
-        {% endfor %}
-        {% if death.healers.note %}
-        <p class="nests">
-          {%- if death.healers.cooldown_badge %}<a class="badge {{ death.healers.cooldown_badge.tint }}"
-             href="#{{ scope }}provenance">{{ death.healers.cooldown_badge.label }}</a> {% endif -%}
-          {{ death.healers.note }}</p>
-        {% endif %}
-      </div>
+{{- healers_group(death.healers) -}}
       {% endif %}
     </div>
   </div>
 </div>
+{% else %}
+{{ full_card(death) }}
+{% endif %}
 {% endfor %}
 {% if report.deaths_folded %}
 <p class="sub">{{ report.deaths_folded }}</p>
