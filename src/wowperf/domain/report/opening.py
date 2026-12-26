@@ -3,6 +3,7 @@
 
 from collections.abc import Sequence
 
+from wowperf.domain.comparison.measures import Verdict
 from wowperf.domain.findings import Confidence
 from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.frame import badge_for
@@ -39,6 +40,10 @@ sample it was set beside. No word of its prose may hold a digit."""
 TILES = ("key.time", "key.deaths", "key.downtime", "key.kicks")
 """The figures drawn as tiles, in the page's order: the four the key has beside the fast
 runs. A run that was not compared has the first two alone."""
+
+MARKED = (Verdict.BELOW, Verdict.ABOVE)
+"""The verdicts that say a direction, which a point's line marks beside the word. Level
+and the two that judge nothing point nowhere."""
 
 NO_REFERENCE = "no reference beside it"
 """What a figure's line says where nothing was drawn to set it beside: a cost is the run's
@@ -123,6 +128,8 @@ def _followed(figure: Figure) -> Followed:
         spread=_spread(figure),
         verdict=_verdict(figure).lower(),
         finding_id=figure.finding_id or "",
+        strip=figure.strip,
+        mark=figure.verdict.value if figure.verdict in MARKED else "",
     )
 
 

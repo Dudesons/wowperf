@@ -183,7 +183,17 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         subject_display_name = display_names(loaded.run.players)[subject.actor_id]
         subject_card = next(card for card in report.players if card.name == subject_display_name)
         assert subject_card.spell_and_talent.state.value == "present"
-        assert {row.finding_id for row in subject_card.spell_and_talent_rows} == comparison_ids
+        # A finding about an ability a table's row measures is carried by that
+        # row, and every other one is a card: between them, each exactly once.
+        as_cards = {row.finding_id for row in subject_card.spell_and_talent_rows}
+        in_a_row = {
+            row.finding_id
+            for table in subject_card.comparison_tables
+            for row in table.rows
+            if row.finding_id
+        }
+        assert as_cards.isdisjoint(in_a_row)
+        assert as_cards | in_a_row == comparison_ids
         for card in report.players:
             if card is not subject_card:
                 assert card.spell_and_talent_rows == ()

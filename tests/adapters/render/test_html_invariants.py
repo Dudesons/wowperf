@@ -36,7 +36,7 @@ from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import DamageDoneSeries, LoadedRun, Player
 from wowperf.domain.report.build import build_report
-from wowperf.domain.report.frame import NOT_REQUESTED
+from wowperf.domain.report.frame import NOT_REQUESTED, badge_for
 from wowperf.domain.report.model import (
     AvailabilityRow,
     ComparisonRow,
@@ -87,6 +87,9 @@ report is allowed to load from, so a silent change of host is exactly the break
 these tests exist to catch."""
 
 GOLDEN = Path(__file__).parent / "golden" / "minimal.html"
+
+DERIVED = badge_for(Confidence.DERIVED)
+"""The badge of every comparison table, for the tables a test writes out by hand."""
 
 # The player being analysed, from our own roster -- never a reference run's top
 # parser, which names a different character in a different log (item 1).
@@ -1476,6 +1479,7 @@ def test_a_comparison_row_without_cells_ends_as_it_always_has() -> None:
     table = ComparisonTable(
         heading="Buff uptime without boss columns",
         caption="Derived.",
+        badge=DERIVED,
         rows=(
             ComparisonRow(
                 ability_id=55078, name="Blood Plague", ours="70%", theirs="90%",
@@ -1501,6 +1505,7 @@ def test_a_boss_column_lands_under_its_own_heading() -> None:
     table = ComparisonTable(
         heading="Debuff coverage",
         caption="Derived.",
+        badge=DERIVED,
         cell_headings=("The Test Colossus", "The Fixture Hall"),
         rows=(
             ComparisonRow(
@@ -1533,6 +1538,7 @@ def test_a_table_with_no_figure_columns_and_no_verdict_draws_only_its_cells() ->
     table = ComparisonTable(
         heading="Debuff reach",
         caption="Derived.",
+        badge=DERIVED,
         figures=False,
         judged=False,
         cell_headings=("Overall", "Range", "Sample", "Trash", "Bosses"),
@@ -1576,6 +1582,7 @@ def test_a_judged_table_with_no_figure_columns_keeps_its_verdict() -> None:
     table = ComparisonTable(
         heading="Buff uptime",
         caption="Derived.",
+        badge=DERIVED,
         figures=False,
         cell_headings=("Overall", "Range", "Sample", "Without bosses", "Bosses"),
         rows=(
