@@ -79,6 +79,9 @@ THROWN_MS = 2_000
 """What strikes a player as they leap is read from so long before that second to its end: a
 place is the middle of a second's rows, and a throw takes a moment to move them."""
 
+LEAP_AROUND = 2
+"""A leap is drawn from so many seconds before its own to as many after."""
+
 DOT_SHARE = 1 / 70
 """How large a dot is, as a share of the frame's width, so that a wide map keeps them visible."""
 
@@ -216,6 +219,7 @@ class PlacementBlock(Frozen):
     least_peers: int = LEAST_PEERS
     least_half: int = LEAST_HALF
     leap_yards: int = LEAP_YARDS
+    leap_around: int = LEAP_AROUND
     around_seconds: int = AROUND_MS // SECOND_MS
     same_place_yards: int = SAME_PLACE_YARDS
 
@@ -402,10 +406,14 @@ class _Moments:
         return {game_id: place for game_id, (_, place) in found.items()}
 
     def _map(
-        self, moment: Moment, mine: Sequence[Seat], peers: Sequence[Seat]
+        self, moment: Moment, mine: Sequence[Seat], peers: Sequence[Seat],
+        leapt: Mapping[Seat, int] | None = None,
     ) -> RunMap | None:
         """Drawn on the pulls and the kills whose bosses strike where they do on most of the
-        raider's: a room taken from its other side is another map."""
+        raider's: a room taken from its other side is another map. A run is drawn from the second
+        before it. `leapt` is the second the raider leaps in on each pull of a leap, which is
+        drawn around that second, whenever it comes in the moment: the middle of leaps that do
+        not come together would show none."""
         struck = {seat: self._bosses(seat, moment) for seat in (*mine, *peers)}
         marks = {
             game_id: place
@@ -429,18 +437,35 @@ class _Moments:
             seat: {step.second: step for step in self.placed.steps.get(seat, ())}
             for seat in (*own, *others)
         }
-        way: list[tuple[Place, bool]] = []
-        for seconds in zip(*(self._seconds(seat, moment) for seat in own), strict=True):
+
+        def seconds_of(seat: Seat) -> range:
+            if leapt is not None:
+                return range(leapt[seat] - LEAP_AROUND, leapt[seat] + LEAP_AROUND + 1)
+            inside = self._seconds(seat, moment)
+            return range(inside[0] - 1, inside[-1] + 1)
+
+        places: dict[int, Place] = {}
+        for index, seconds in enumerate(zip(*map(seconds_of, own), strict=True)):
             here = [
                 at[seat][second] for seat, second in zip(own, seconds, strict=True)
                 if second in at[seat]
             ]
             if len(here) >= WAY_PULLS:
-                place = median(step.x for step in here), median(step.y for step in here)
-                way.append((place, bool(way) and math.dist(place, way[-1][0]) >= LEAP_YARDS))
+                places[index] = median(step.x for step in here), median(step.y for step in here)
+        way = [
+            (place, index - 1 in places and (
+                (leapt is not None and index == LEAP_AROUND)
+                or math.dist(place, places[index - 1]) >= LEAP_YARDS
+            ))
+            for index, place in places.items()
+        ]
+        # How far into the moment the raider's way ends, which is where the peers are looked for.
+        ends_at = median(
+            seconds_of(seat)[-1] - self._seconds(seat, moment)[0] for seat in mine
+        )
         ends = []
         for seat in others:
-            last = self._seconds(seat, moment)[-1]
+            last = self._seconds(seat, moment)[0] + round(ends_at)
             latest = [
                 at[seat][second] for second in range(last, last - LOST_SECONDS, -1)
                 if second in at[seat]
@@ -512,11 +537,14 @@ class _Moments:
             is_whole=not self.phases,
         )
 
-    def _around(self, moment: Moment, spans: Mapping[Seat, Span]) -> Around:
-        """`spans` is when the raider moved, on each pull: the moment, or a leap's second."""
+    def _around(
+        self, moment: Moment, lived: Iterable[Seat], spans: Mapping[Seat, Span]
+    ) -> Around:
+        """`lived` are the pulls that lived the moment, and `spans` when the raider moved on
+        each: the moment, or a leap's second on those where they leapt."""
         return Around(
             cast=self._seen(
-                self.placed.casts, {pull_of(seat): self._span(seat, moment) for seat in spans}
+                self.placed.casts, {pull_of(seat): self._span(seat, moment) for seat in lived}
             ),
             before=self._fought(
                 moment, {seat: (start - AROUND_MS, start) for seat, (start, _) in spans.items()}
@@ -532,7 +560,9 @@ class _Moments:
         at_ms = median(self._span(seat, moment)[0] for seat in mine)
         return MomentRow(
             at_ms=at_ms, clock=clock(at_ms), phase=self._phase(moment),
-            around=self._around(moment, {seat: self._span(seat, moment) for seat in sorted(mine)}),
+            around=self._around(
+                moment, mine, {seat: self._span(seat, moment) for seat in sorted(mine)}
+            ),
             seconds=(moment.last - moment.first + 1) * WINDOW_MS // SECOND_MS,
             yards=tuple(
                 f"{median(found.values()):.0f}" if len(found) >= LEAST_PULLS else None
@@ -563,7 +593,7 @@ class _Moments:
         at_ms = median(run.fastest_at * SECOND_MS for run in leapt)
         return LeapRow(
             at_ms=at_ms, clock=clock(at_ms), phase=self._phase(moment),
-            around=self._around(moment, {
+            around=self._around(moment, mine, {
                 run.seat: (run.fastest_at * SECOND_MS, (run.fastest_at + 1) * SECOND_MS)
                 for run in leapt
             }),
@@ -583,7 +613,10 @@ class _Moments:
                 },
             ),
             mates=sum(is_shared(moment, others.leaps) for others in self.placed.others),
-            map=None if is_shared(moment, runs) else self._map(moment, mine, sorted(theirs)),
+            map=None if is_shared(moment, runs) else self._map(
+                moment, [run.seat for run in leapt], sorted(theirs),
+                {run.seat: run.fastest_at for run in leapt},
+            ),
         )
 
 

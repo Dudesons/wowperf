@@ -365,14 +365,20 @@ def test_what_the_enemies_cast_is_kept_where_it_is_seldom_and_named(con: Connect
     one_pull(con)
     put(con, "abilities", *(
         {**ability(at, name), "report_code": NIGHT}
-        for at, name in ((801, "Mephitic Thrash"), (802, "Spit"), (803, "Spit"))
+        for at, name in ((801, "Mephitic Thrash"), (802, "Spit"), (803, "Spit"), (805, "Zone"))
     ))
+    put(
+        con, "actors", actor(1, 701, "Gore Rattle", report_code=NIGHT),
+        actor(1, -1, "Environment", report_code=NIGHT, game_id=0),
+    )
     put(
         con, "enemy_casts",
         enemy_cast(1, 0, 45_900, 801, report_code=NIGHT),
         enemy_cast(1, 1, 44_000, 801, report_code=NIGHT, event_type="begincast"),
         enemy_cast(1, 2, 46_000, 804, report_code=NIGHT),
         enemy_cast(1, 3, 100_000, 801, report_code=NIGHT),
+        # Filed under the environment, as a raider's own zone is.
+        enemy_cast(1, 4, 46_000, 805, report_code=NIGHT, source_id=-1),
         *(enemy_cast(1, 10 + at, 5_000 * at, 802 + at % 2, report_code=NIGHT)
           for at in range(5)),
     )
@@ -384,6 +390,7 @@ def test_what_the_enemies_cast_is_kept_where_it_is_seldom_and_named(con: Connect
 
 def test_what_touches_the_raider_is_an_enemy_s_direct_hit_on_them(con: Connection) -> None:
     a_tank(con)
+    put(con, "actors", actor(1, MATE, "Stonewake", report_code=NIGHT, actor_type="Player"))
     put(con, "abilities", *(
         {**ability(at, name), "report_code": NIGHT}
         for at, name in ((801, "Mephitic Thrash"), (802, "Poison"), (803, "Blessing"))
@@ -410,3 +417,41 @@ def test_the_enemies_the_block_speaks_of_have_their_names(con: Connection) -> No
         701: ("Gore Rattle", True), 702: ("Ula'tek", True), 703: ("Blightscale Rawling", False),
     }
     assert set(found.swings) == {SEAT} and set(found.strikes) == {(NIGHT, 1)}
+
+
+def test_casts_and_hits_are_tonight_s_and_a_boss_is_placed_on_the_kills_too(
+    con: Connection,
+) -> None:
+    a_night(con)
+    kills(con)
+    put(con, "fights", fight(1, report_code="n0", report_start_ms=-1))
+    put(con, "pull_reach", reach(1, "lost", 100_000, 1, report_code="n0"))
+    put(con, "phase_windows", window(1, 0, 1, 0, 200_000, report_code="n0"))
+    put(con, "players", player(1, ME, "Emberkin", report_code="n0"))
+    for seq, (code, ability_id, name) in enumerate(
+        (("n0", 801, "Before"), (NIGHT, 802, "Tonight"), ("k01", 803, "Elsewhere"))
+    ):
+        who = 21 if code == "k01" else ME
+        put(con, "abilities", {**ability(ability_id, name), "report_code": code})
+        put(con, "actors", actor(1, 701, name, report_code=code, game_id=701 + seq,
+                                 sub_type="Boss"))
+        put(con, "enemy_casts", enemy_cast(1, 0, 6_000, ability_id, report_code=code))
+        put(
+            con, "damage_taken",
+            taken(1, 0, 6_000, who, 10, report_code=code, source_id=701, ability_id=ability_id),
+            taken(1, 1, 7_000, who, 10, report_code=code, source_id=701, ability_id=1,
+                  resource_actor=2, x=0, y=0),
+        )
+
+    rows = read_player(con, choose_player(con, "Emberkin", None, NIGHT), set())
+    assert {each.seat[0] for each in rows.ours} == {"n0", NIGHT}
+
+    found = read_placement(con, rows)
+
+    assert set(found.casts) == set(found.hits) == {"Tonight"}
+    assert set(found.strikes) == {(NIGHT, 1), ("k01", 1)}
+    # The raider is no tank: a boss is named for where it strikes alone.
+    assert {game_id: each.name for game_id, each in found.enemies.items()} == {
+        702: "Tonight", 703: "Elsewhere"
+    }
+

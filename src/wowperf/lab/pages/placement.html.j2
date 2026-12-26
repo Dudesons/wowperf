@@ -40,7 +40,7 @@
 {% elif block.footing == "untold" %}
 <p>La page ne peut pas le dire : il faut un moment du combat où le journal donne les déplacements dans {{ 2 * block.least_half }} de tes pulls et chez {{ block.least_peers }} pairs{% if block.is_tank %} que frappe le même ennemi que toi{% endif %}.</p>
 {% elif not block.moments and not block.leaps %}
-<p>Aucun moment où tu cours nettement plus que tes pairs, ni où tu es projeté ou bondis quand eux ne le sont pas.</p>
+<p>Aucun moment où tu cours nettement plus que tes pairs, ni où tu es projeté ou bondis bien plus souvent qu'eux.</p>
 {% else %}
 {% if block.is_tank %}<p>Chaque moment te compare aux seuls tanks que le même ennemi frappe juste avant. Celui qui tient le boss n'a pas à bouger comme celui qui tient autre chose.</p>{% endif %}
 {% if block.moments %}

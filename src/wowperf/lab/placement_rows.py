@@ -189,7 +189,8 @@ def _seldom_seen(
 
 def read_casts(con: Connection, alive: Sequence[Alive]) -> dict[str, Seen]:
     """What the enemies cast while the raider was alive, all through a cast's start aside, those
-    seen too often to say anything of a moment left out. One pull each."""
+    seen too often to say anything of a moment left out. One pull each. The log also files casts
+    under the environment, whose game id is nought: our own Anti-Magic Zones are among them."""
     return _seldom_seen(
         con.execute(
             f"""
@@ -198,6 +199,9 @@ SELECT s.report_code, s.fight_id, b.name, c.ts - f.start_ms, c.ability_id
 FROM seats s
 JOIN fights f ON f.report_code = s.report_code AND f.fight_id = s.fight_id
 JOIN enemy_casts c ON c.report_code = s.report_code AND c.fight_id = s.fight_id
+JOIN actors a
+  ON a.report_code = c.report_code AND a.fight_id = c.fight_id AND a.actor_id = c.source_id
+ AND a.actor_type = 'NPC' AND a.game_id <> 0
 JOIN abilities b ON b.report_code = c.report_code AND b.ability_id = c.ability_id
 WHERE c.event_type = 'cast' AND b.name IS NOT NULL
 ORDER BY s.report_code, s.fight_id, c.ts, c.seq

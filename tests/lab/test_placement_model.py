@@ -282,13 +282,15 @@ def test_the_map_draws_the_usual_way_and_the_peers_at_one_scale_with_y_up() -> N
     # Twenty yards across and thirty along, with two yards around them.
     assert (row.map.width, row.map.height) == (24, 34)
     assert row.map.way[0] == Spot(left=2, top=32) and row.map.way[-1] == Spot(left=22, top=12)
-    assert len(row.map.way) == 5
+    # The second before the moment, and its five.
+    assert [(spot.left, spot.top) for spot in row.map.way[:3]] == [(2, 32), (2, 32), (12, 32)]
+    assert len(row.map.way) == 6
     assert row.map.peers == (Spot(left=2, top=2),)
     assert row.map.scale == pytest.approx(100 * 10 / 24, abs=0.1)
 
 
 def test_a_way_of_one_place_has_a_frame_wide_enough_for_the_bar() -> None:
-    steps = {seat: track(seat, [(3.0, 4.0)] * 6) for seat in MINE}
+    steps = {seat: track(seat, [(3.0, 4.0)] * 5) for seat in MINE}
 
     [row] = night(old=(), steps=steps).moments
 
@@ -296,8 +298,8 @@ def test_a_way_of_one_place_has_a_frame_wide_enough_for_the_bar() -> None:
     assert (row.map.width, row.map.height, row.map.way) == (24, 24, (Spot(left=12, top=12),))
 
 
-def test_the_way_is_that_of_the_seconds_that_start_in_the_moment() -> None:
-    """A moment that opens at 5.4 s is made of the sixth second to the tenth. A peer the log last
+def test_the_way_is_that_of_the_seconds_that_start_in_the_moment_and_the_one_before() -> None:
+    """A moment that opens at 5.4 s is made of the seconds from 6 to 10. A peer the log last
     places two seconds before its end is drawn there, and one three seconds before is not."""
     steps = {seat: track(seat, [(10.0 * at, 0.0) for at in range(12)]) for seat in MINE}
     for seat, last in ((CROWD[0], 8), (CROWD[1], 7)):
@@ -311,9 +313,9 @@ def test_the_way_is_that_of_the_seconds_that_start_in_the_moment() -> None:
     [row] = night(old=(), runs=runs, steps=steps).moments
 
     assert row.map is not None
-    # From 60 yards to 100, two yards inside the frame.
-    assert [spot.left for spot in row.map.way] == [2, 12, 22, 32, 42]
-    assert [spot.left for spot in row.map.peers] == [22]
+    # From 50 yards to 100, two yards inside the frame.
+    assert [spot.left for spot in row.map.way] == [2, 12, 22, 32, 42, 52]
+    assert [spot.left for spot in row.map.peers] == [32]
 
 
 def test_a_moment_the_log_hardly_places_has_no_map() -> None:
@@ -416,6 +418,15 @@ def test_what_hits_the_raider_is_read_on_the_pulls_where_they_leap() -> None:
     ).leaps
 
     assert row.hits == (Named(name="Thrash", ability_id=801),)
+
+
+def test_what_is_cast_at_a_leap_is_read_on_every_pull_that_lived_the_moment() -> None:
+    [row] = thrown(
+        leaps=MINE[:4], casts={"Two of six": Seen(801, pulls_at(7_000, seats=MINE[:2])),
+                               "Three of six": Seen(802, pulls_at(7_000, seats=MINE[3:]))},
+    ).leaps
+
+    assert row.around.cast == (Named(name="Three of six", ability_id=802),)
 
 
 def fought(role: str | None, **given: Any) -> tuple[str | None, str | None]:
@@ -547,9 +558,65 @@ def test_a_leap_is_told_on_the_way_and_the_dots_grow_with_the_map() -> None:
     small = drawn(steps=places(way, []))
     wide = drawn(steps=places([*way[:4], (500.0, 0.0)], []))
 
-    assert [spot.by_leap for spot in small.way] == [False, False, True, False, False]
-    assert [end.by_leap for _, end in small.steps] == [False, True, False, False]
+    assert [spot.by_leap for spot in small.way] == [False, False, False, True, False, False]
+    assert [end.by_leap for _, end in small.steps] == [False, False, True, False, False]
     assert small.dot == 0.6 and wide.dot == pytest.approx(504 / 70, abs=0.01)
+
+
+def test_two_places_with_a_second_missing_between_them_are_no_leap() -> None:
+    way = [(7.0 * at, 0.0) for at in range(5)]
+    steps = {
+        seat: [step for step in track(seat, [(0.0, 0.0)] * 5 + way) if step.second != 7]
+        for seat in MINE
+    }
+
+    found = drawn(steps=steps)
+
+    assert len(found.way) == 5
+    assert not any(spot.by_leap for spot in found.way)
+
+
+def test_leaps_that_go_different_ways_are_still_drawn_as_one() -> None:
+    """Their middle moves by six yards."""
+    ends = dict(zip(MINE[:4], (20.0, 20.0, -20.0, -8.0), strict=True))
+    found = thrown(leaps=MINE[:4], steps={
+        seat: track(seat, [(0.0 if at < 7 else x, 0.0) for at in range(12)])
+        for seat, x in ends.items()
+    }).leaps[0].map
+
+    assert found is not None
+    assert [(spot.left, spot.by_leap) for spot in found.way] == [
+        (9, False), (9, False), (15, True), (15, False), (15, False)
+    ]
+
+
+def test_a_leap_is_drawn_around_its_own_second_on_the_pulls_that_have_it() -> None:
+    """It comes in the first second of the moment on a pull, the next on two and the third on
+    one; two pulls have none, and stand elsewhere. The moment goes from 5 s to 10 s."""
+    seconds = dict(zip(MINE[:4], (5, 6, 6, 7), strict=True))
+    steps = {
+        seat: track(seat, [(0.0 if at < second else 28.0, 0.0) for at in range(12)])
+        for seat, second in seconds.items()
+    } | {seat: track(seat, [(0.0, 90.0)] * 12) for seat in MINE[4:]}
+    # The way ends at 8 s by the middle of the pulls. This peer is read there, and walks on.
+    steps[CROWD[0]] = track(CROWD[0], [(float(at), 0.0) for at in range(12)])
+    runs = [
+        *(run(seat, 5, 1, fastest=28 if seat in seconds else 0)
+          ._replace(fastest_at=seconds.get(seat, 6)) for seat in MINE),
+        *(run(seat, 0, 1) for seat in CROWD),
+    ]
+
+    [row] = block(
+        facts([lived(seat) for seat in MINE], [lived(seat) for seat in CROWD]),
+        placement(runs=runs, steps=steps),
+    ).leaps
+
+    assert row.map is not None
+    assert [(spot.left, spot.by_leap) for spot in row.map.way] == [
+        (2, False), (2, False), (30, True), (30, False), (30, False)
+    ]
+    assert (row.map.pulls, row.map.of_pulls) == (4, 4)
+    assert [spot.left for spot in row.map.peers] == [10]
 
 
 def test_a_peer_far_from_the_way_and_the_bosses_is_counted_and_not_drawn() -> None:

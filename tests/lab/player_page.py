@@ -2,7 +2,7 @@
 # ABOUTME: Each builder fills what a test leaves out; no database, and the sanctioned names only.
 
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from wowperf.domain.season import (
@@ -28,6 +28,7 @@ from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
+from wowperf.lab.spell_facts import Spell as SpellTip
 from wowperf.lab.survival_rows import OwnDeath, SurvivalRows
 
 BEFORE, TONIGHT = "before", "tonight"
@@ -258,10 +259,11 @@ def placement(**given: Any) -> PlacementRows:
 def page_of(
     rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
     asked: Collection[str] = (), placed: PlacementRows | None = None,
+    spells: Mapping[int, SpellTip] | None = None,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
-        survived or survival(), placed or placement(), DEFENSIVES, {}, asked,
+        survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
     )
 
 

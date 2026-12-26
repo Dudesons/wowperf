@@ -515,6 +515,10 @@ def build_player_page(
     raid_wide = [band for band in rows.held if band.ability_id in rules.raid_wide.ability_ids]
     is_healer = rows.role == HEALER
     placement = build_placement(rows, placed, cycle, nights, phases)
+    # Of all that is cast in the night, the page names what comes in a moment it tells.
+    unsaid = {
+        seen.ability_id for seen in (*placed.casts.values(), *placed.hits.values())
+    } - placement.ability_ids - set(survival.names)
     return PlayerPage(
         name=rows.choice.raider.name,
         label=names.label(rows.class_name, rows.spec),
@@ -566,8 +570,7 @@ def build_player_page(
         placement=placement,
         mobs=dict(mobs),
         spells={
-            ability_id: spell for ability_id, spell in spells.items()
-            if ability_id in survival.names or ability_id in placement.ability_ids
+            ability_id: spell for ability_id, spell in spells.items() if ability_id not in unsaid
         },
     )
 
