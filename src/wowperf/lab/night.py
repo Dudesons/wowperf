@@ -39,6 +39,9 @@ from wowperf.lab.night_model import (
 from wowperf.lab.notes import Note, NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.pages.render import render_night_page
+from wowperf.lab.peak_rows import read_peaks, with_peaks
+from wowperf.lab.peaks import deaths_behind
+from wowperf.lab.peaks_model import build_peaks
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
@@ -323,8 +326,11 @@ def write_night_page(
             point.measure for point in previous.work if point.measure is not None
         )
         measures = read_night_measures(
-            con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty, asked, rules
+            con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty,
+            deaths_behind(asked), rules,
         )
+        peaks = read_peaks(con, measures, base_defensives, asked)
+        measures = with_peaks(measures, peaks)
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         earlier = [
@@ -351,7 +357,11 @@ def write_night_page(
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
     deaths = build_deaths(rows, page)
     last = None if is_over else last_pull(page, deaths)
-    put_page(path, render_night_page(page, opening, deaths, life, last))
+    ready = build_peaks(
+        peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
+        defensive_sentences,
+    )
+    put_page(path, render_night_page(page, opening, deaths, life, last, ready))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,

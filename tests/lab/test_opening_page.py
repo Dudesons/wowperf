@@ -150,7 +150,7 @@ def test_each_point_to_work_on_shows_its_measure_tonight_and_the_kills() -> None
 def test_last_night_s_points_show_then_now_and_the_verdict() -> None:
     assert rows_of(drawn(), "suivi")[1:] == [
         "Tenir plus longtemps Moment de la perte dérivé 2:10 2:20 pas net",
-        "Les adds Ces deux soirées ne donnent pas cette mesure.",
+        "Les adds Cette soirée ne donne pas cette mesure.",
         "Le centre Aucune mesure ne suivait ce point.",
     ]
 
@@ -232,7 +232,7 @@ def test_a_night_that_is_not_over_says_so_in_place_of_every_verdict() -> None:
 
     assert rows_of(html, "suivi")[1:] == [
         "Tenir plus longtemps Moment de la perte dérivé 2:10 2:20 en cours",
-        "Les adds Ces deux soirées ne donnent pas cette mesure.",
+        "Les adds Cette soirée ne donne pas cette mesure.",
         "Le centre Aucune mesure ne suivait ce point.",
     ]
     assert rows_of(html, "mesures")[1:] == [
@@ -483,6 +483,10 @@ def test_on_a_first_night_the_method_speaks_of_one_night_and_no_verdict() -> Non
 
 def test_the_method_speaks_of_the_near_kills_only_where_there_are_some() -> None:
     assert "Les kills proches sont ceux" in visible_text(drawn())
+    assert (
+        "sauf leurs morts à chaque capacité et leurs défensifs à chaque pic, lus aux moments "
+        "où nos pulls étaient encore là"
+    ) in visible_text(drawn())
     assert "Les kills proches sont ceux" not in visible_text(
         drawn(night=NIGHT.model_copy(update={"kills": 0}))
     )
@@ -505,13 +509,17 @@ def test_a_measure_of_one_ability_s_deaths_opens_with_what_that_ability_does() -
     assert "venin" not in lash
 
 
-def test_only_a_measure_of_an_ability_s_deaths_has_its_sentence() -> None:
+def test_only_a_measure_about_an_ability_has_its_sentence() -> None:
     night = measures(*(
         reading(key, "1")
-        for key in ("death.first", "death.own_ready", "phase.900.time", "death.900", "death.2.900")
+        for key in (
+            "death.first", "death.own_ready", "phase.900.time", "death.900", "death.2.900",
+            "ready.900", "ready.2.900",
+        )
     ))
     words = Glossary(reviewed="23/12/2026", spells={900: "Un trait de venin."})
 
     assert build_opening(night, (), None, None, words).sentences == {
-        "death.900": "Un trait de venin.", "death.2.900": "Un trait de venin.",
+        key: "Un trait de venin."
+        for key in ("death.900", "death.2.900", "ready.900", "ready.2.900")
     }

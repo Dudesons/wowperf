@@ -26,6 +26,8 @@ from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.night import write_night_page
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
+from wowperf.lab.peak_rows import read_peaks
+from wowperf.lab.peaks import Readiness, peak_key
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
@@ -36,6 +38,7 @@ WIPE = 30  # the canonical wipe CLAUDE.md names
 KILL = 2  # the canonical kill CLAUDE.md names
 MYTHIC_REPORT = "jMB8vZQWh7N6PyD1"  # one of our own Mythic Ula'tek nights
 MYTHIC_PULL = 21  # a pull of it that reached Stage Two
+BLIGHT_VEIN = 1317955  # strikes the whole raid at once there
 
 STATES = {"killed", "alive", "after_loss"}
 
@@ -380,8 +383,11 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
                 "WHERE ability_id IS NOT NULL"
             ).fetchall()
         ]
-        contacts = read_contacts(
-            con, read_night_measures(con, MYTHIC_REPORT, 3492, "Ula'tek", 5, asked)
+        measures = read_night_measures(con, MYTHIC_REPORT, 3492, "Ula'tek", 5, asked)
+        contacts = read_contacts(con, measures)
+        # One pull is under the three an ability needs, so its peak is asked for too.
+        peaks = read_peaks(
+            con, measures, load_defensives(), [peak_key(each) for each in measures.abilities]
         )
         [(placed,)] = con.execute(
             "SELECT count(*) FROM damage_taken t JOIN players p "
@@ -427,6 +433,14 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)
     assert blows and all(0 < blow.overkill <= blow.size for blow in blows)
+    # Blight Vein strikes most of the raid at once past three and a half minutes, before this
+    # pull is lost: the log's auras say who had a defensive up, and its casts who had one left.
+    [vein] = [each for each in peaks.abilities if each.ability.ability_id == BLIGHT_VEIN]
+    [peak] = vein.peaks
+    states = [each.state for each in peak.players]
+    assert 210_000 < peak.at_ms < 225_000
+    assert len(states) >= 10 and {Readiness.ACTIVE, Readiness.READY, Readiness.USED} <= set(states)
+    assert vein.night.shields is not None and vein.night.hurt is not None
     # Each ability that killed has hit before, in its phase, and hits on players carry the place
     # the maps are drawn from. No kill of another guild is loaded here, so nothing is marked.
     unhit = [

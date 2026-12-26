@@ -1,0 +1,76 @@
+{#- The peaks' section of a night page, its part of the method and its tooltips, in French. -#}
+{% import "kit.html.j2" as kit %}
+{% import "deaths.html.j2" as death %}
+{% macro ability(block) %}{{ block.ability or "Capacité non nommée" }}{% endmacro %}
+{% macro state_word(state) %}{% if state == "active" %}actif{% elif state == "ready" %}prêt{% elif state == "untouched" %}pas touché{% elif state == "used" %}déjà utilisé{% else %}?{% endif %}{% endmacro %}
+{% macro side_label(side) %}{% if side.night %}{{ kit.night_label(side.night) }}{% else %}<span class="nl nt-kills"><i class="sw"></i>Kills proches</span>{% endif %}{% endmacro %}
+{% macro side_name(side) %}{% if side.night %}{{ side.night.label }}{% else %}Kills proches{% endif %}{% endmacro %}
+{% macro share_row(block, name, attribute) %}
+<tr><th scope="row">{{ name }}</th>{% for side in block.sides %}<td class="num" data-l="{{ side_name(side) }}">{{ kit.value(side[attribute] or "—") }}</td>{% endfor %}</tr>
+{% endmacro %}
+{% macro dead_row(block, name, attribute) %}
+<tr><th scope="row">{{ name }}</th>{% for side in block.sides %}<td class="num" data-l="{{ side_name(side) }}">{% if side[attribute].out_of %}{{ kit.value(side[attribute].dead) }} <small>sur {{ side[attribute].out_of }}</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endmacro %}
+{% macro sides(block) %}
+<table class="stack why">
+<thead><tr><th></th>{% for side in block.sides %}<th class="num">{{ side_label(side) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+{{ share_row(block, kit.ask("Joueurs avec un défensif à eux actif", "tip-h-peak-active"), "ready") }}
+{{ share_row(block, kit.ask("Joueurs déjà sous " ~ peak_rules.hurt_percent ~ " % de vie", "tip-h-peak-hurt"), "hurt") }}
+{{ share_row(block, kit.ask("Part des coups prise par des boucliers", "tip-h-peak-shields"), "shields") }}
+{{ dead_row(block, kit.ask("Morts au pic, avec un défensif actif", "tip-h-peak-dead"), "dead_ready") }}
+{{ dead_row(block, "Morts au pic, sans défensif actif", "dead_without") }}
+</tbody>
+</table>
+<p class="note">Sans les tanks. Un joueur compte une fois par pic. Le tableau décrit : un défensif actif ne garantit rien, et la vie et les boucliers comptent aussi.</p>
+{% endmacro %}
+{% macro cell(each, column) %}<td class="num" data-l="Pull {{ column.attempt }}, {{ column.clock }}">{% if each %}<span class="pk pk-{{ each.state }}">{{ state_word(each.state) }}</span>{% if each.died %}{% if each.card %}<a class="pd" href="#mort-{{ each.card }}">mort</a>{% else %}<span class="pd">mort</span>{% endif %}{% endif %}{% else %}<span class="z">—</span>{% endif %}</td>{% endmacro %}
+{% macro players(block, deaths) %}
+<h3>Qui, pull par pull {{ kit.badge("inferred") }}</h3>
+<p class="note">Sur fond rouge, il lui restait un défensif : prêt, ou pas touché de tout le pull. Déjà utilisé : tous avaient servi. Un point d'interrogation : le journal ne permet pas de le dire. Un tiret : le premier coup du pic ne l'a pas frappé, il était déjà mort, ou il tankait. Les morts sont celles des joueurs que ce coup a frappés, sans les tanks.{% if block.peaks > block.columns | length %} Les {{ block.columns | length }} derniers pics ont leur colonne ; le compte et la liste portent sur les {{ block.peaks }}.{% endif %}</p>
+<div class="scroll"><table class="stack pm">
+<thead><tr><th>Joueur</th><th class="num">{{ kit.ask("Défensif restant", "tip-h-peak-left") }}</th>{% for column in block.columns %}<th class="num">Pull {{ column.attempt }}<br><small>{{ column.clock }}<br>{{ column.deaths }} mort{{ "s" if column.deaths > 1 }}</small></th>{% endfor %}<th>{{ kit.ask("Lesquels", "tip-h-peak-which") }}</th></tr></thead>
+<tbody>
+{% for row in block.players %}
+<tr><td data-l="Joueur">{{ death.player_link(deaths, row.player, row.server) }}</td><td class="num" data-l="Défensif restant">{{ kit.value(row.left) }} <small>sur {{ row.peaks }}</small></td>{% for each in row.cells %}{{ cell(each, block.columns[loop.index0]) }}{% endfor %}<td data-l="Lesquels">{% for tool in row.named %}<span class="ch"><b>{{ tool.peaks }}×</b> {{ kit.ask(tool.name, tool.tip_id) }}</span>{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+{% endmacro %}
+{% macro section(peaks, spells, deaths) %}
+{% if peaks.blocks %}
+<section class="band alt" id="pics">
+<div class="wrap">
+<h2>Prêts au pic ?</h2>
+<p class="note">Un pic : un sort qui frappe au moins {{ peak_rules.wide_percent }} % du raid d'un seul coup, et qui prendrait au moins {{ peak_rules.heavy_percent }} % d'une vie si rien ne le réduisait. Voici qui avait un défensif à lui actif au premier de ces coups.</p>
+{% for block in peaks.blocks %}
+<div class="card" id="pic-{{ block.measure }}">
+<h3>{{ kit.spell(ability(block), block.ability_id, spells) }}, {% if block.phase %}en {{ block.phase }}, {% endif %}vers {{ block.clock }}</h3>
+<p class="note">Pris dans {{ block.took.pulls }} pull{{ "s" if block.took.pulls > 1 }} sur {{ block.took.still_in }} encore {% if block.phase %}en {{ block.phase }}{% else %}en jeu{% endif %} à ce moment{% if block.kills_took %}, et dans {{ block.kills_took.pulls }} kill{{ "s" if block.kills_took.pulls > 1 }} proche{{ "s" if block.kills_took.pulls > 1 }} sur {{ block.kills_took.still_in }}{% endif %}.{% if not block.kills_took %} <b>{% if peaks.kills %}Aucun kill proche n'était encore {% if block.phase %}en {{ block.phase }}{% else %}en jeu{% endif %} à ce moment{% else %}Aucun kill de référence{% endif %} : on ne sait pas si ce pic s'évite.</b>{% endif %}</p>
+{{ sides(block) }}
+{{ players(block, deaths) }}
+</div>
+{% endfor %}
+</div>
+</section>
+{% endif %}
+{% endmacro %}
+{% macro method(peaks) %}
+<li><b>Prêts au pic : le pic.</b> Les coups d'un même sort à {{ peak_rules.blow_seconds }} s au plus du premier font un seul coup sur le raid. Il compte s'il touche au moins {{ peak_rules.wide_percent }} % des joueurs du pull, et si, avant toute réduction, il prendrait au moins {{ peak_rules.heavy_percent }} % d'une vie, en médiane sur les joueurs touchés dont le journal donne la vie. Deux de ces coups à {{ peak_rules.apart_seconds }} s au plus font le même pic. Les sorts lus sont ceux de « Trop touchés, ou pas assez solides ? », jusqu'à la perte du pull. Un sort a son bloc quand au moins {{ peak_rules.least_pulls }} pulls de la soirée prennent un pic, et que {{ peak_rules.common_percent }} % au moins des kills proches encore dans la même phase à ce moment (encore en jeu, sur un boss sans phase) le prennent aussi, ou de nos pulls quand aucun kill proche n'y était : sinon c'est sans doute une erreur à nous, pas un moment du combat. Un sort qu'un point validé suit est gardé dès son premier pic. Ces seuils ont été choisis sur un seul boss.{% if not peaks.blocks %} Aucun sort de cette soirée ne remplit ces conditions : la page n'a pas de bloc « Prêts au pic ? ».{% endif %}</li>
+{% if peaks.blocks %}
+<li><b>Prêts au pic : qui l'était.</b> Actif : l'effet d'un de ses propres défensifs de la liste du projet est sur le joueur quand le premier coup du pic le frappe. Sinon, l'état de ses autres défensifs à ce moment, avec les règles des défensifs à chaque mort, parmi ceux qu'il presse dans au moins un pull de la soirée. Une mort au pic est celle d'un joueur que le premier coup a frappé, sans les tanks, entre ce coup et {{ peak_rules.after_seconds }} s après le dernier, quel que soit le coup fatal ; après la perte du pull, elle n'a pas de carte. Un joueur dont le journal ne donne pas la vie, par exemple parce qu'il est immunisé ou qu'un bouclier a tout pris, manque à la ligne sur la vie.{% if peaks.kills %} Les parts des kills sont lues à nos moments ; leurs morts sont comptées entières. D'un kill, la page ne lit que ce qui est actif : un seul pull ne dit pas si un défensif jamais pressé était un talent pas pris.{% endif %} Les défensifs donnés par les autres ne sont pas comptés ici. Un coup dont le journal ne donne pas les effets compte comme reçu sans défensif.</li>
+{% endif %}
+{% endmacro %}
+{% macro tips(peaks) %}
+{% if peaks.blocks %}
+{% call kit.tip("tip-h-peak-active") %}Sur cent joueurs touchés par le premier coup du pic, combien avaient un de leurs propres défensifs actif.{% endcall %}
+{% call kit.tip("tip-h-peak-hurt") %}Sur cent joueurs touchés dont le journal donne la vie, combien avaient moins de {{ peak_rules.hurt_percent }} % de leur vie juste avant le premier coup.{% endcall %}
+{% call kit.tip("tip-h-peak-shields") %}Ce que les boucliers ont pris de tous les coups du pic, une fois réduits.{% endcall %}
+{% call kit.tip("tip-h-peak-dead") %}Les joueurs morts entre le premier coup et {{ peak_rules.after_seconds }} s après le dernier, sur ceux qui avaient un défensif actif au premier coup.{% endcall %}
+{% call kit.tip("tip-h-peak-left") %}À combien de ces pics il n'avait rien d'actif alors qu'un défensif était prêt, ou pas touché de tout le pull. Suppose les temps de recharge de base.{% endcall %}
+{% call kit.tip("tip-h-peak-which") %}Les défensifs qui restaient, chacun avec le nombre de ces pics. Prêt ne veut pas dire qu'il aurait sauvé.{% endcall %}
+{% for each in peaks.tips %}
+{% call kit.tip(each.tip_id) %}<b>{{ each.name }}</b>{% if each.sentence %}<br>{{ each.sentence }}{% endif %}{% if each.cooldowns %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endif %}{% endcall %}
+{% endfor %}
+{% endif %}
+{% endmacro %}

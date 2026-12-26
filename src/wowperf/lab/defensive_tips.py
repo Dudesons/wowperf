@@ -101,7 +101,8 @@ def defensive_tips(
     }
 
 
-def _cooldown_text(seconds: float, charges: int) -> str:
+def cooldown_text(seconds: float, charges: int) -> str:
+    """A base cooldown as a tooltip states it, with its charges where it has several."""
     text = length_text(seconds)
     return text if charges == 1 else f"{text} pour chacune de ses {charges} charges"
 
@@ -154,7 +155,7 @@ def _tip(
         name=name,
         sentence=None if ability_id is None else sentences.spell(ability_id),
         reductions=None if reductions is None else tuple(dict.fromkeys(texts)),
-        cooldowns=tuple(_cooldown_text(*each) for each in sorted(cooldowns)),
+        cooldowns=tuple(cooldown_text(*each) for each in sorted(cooldowns)),
         ready=tuple(place(death) for death in ready),
         untouched=tuple(place(death) for death in untouched),
     )
