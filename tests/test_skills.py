@@ -400,6 +400,10 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     assert "--boss" in _offered_flags("lab plan")
     plan = plan_path(DEFAULT_LAB_DIR / PLANS, "<code>", 0).as_posix()
     assert f"`{plan.replace('-0.', '-<encounter>.')}`" in text
+    planning = text.split("## The plan of raid cooldowns")[1].split("\n## ")[0]
+    said = " ".join(planning.split())
+    assert "`--boss ID`" in said
+    assert 'Set `status = "draft"` in the copy before you change anything in it' in said
 
 
 def test_the_note_the_player_skill_gives_as_an_example_is_one_the_lab_takes(

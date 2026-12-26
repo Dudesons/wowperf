@@ -88,6 +88,8 @@ def test_a_night_held_to_a_plan_is_told_which_one_to_copy(lab: Path) -> None:
         draft(lab)
 
     assert str(held) in str(refused.value) and str(plan_at(lab, "n2")) in str(refused.value)
+    # The plan to copy says validated, and nobody has agreed to what the copy will become.
+    assert 'set status = "draft" in the copy' in str(refused.value)
     assert not plan_at(lab, "n2").exists()
 
 

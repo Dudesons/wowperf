@@ -55,7 +55,7 @@ def write_plan_draft(database: Path, report_code: str, boss: int | None) -> Plan
             raise ValueError(
                 f"The night was held to the plan at "
                 f"{plan_path(directory, in_force.night, chosen.encounter_id)}: copy it to {path}, "
-                "and change the copy"
+                'set status = "draft" in the copy, and change that one'
             )
         [*_, own] = nights_up_to(con, report_code, chosen.encounter_id, difficulty)
         measures = NightMeasures(
