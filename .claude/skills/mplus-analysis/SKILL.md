@@ -318,16 +318,18 @@ return line. These of its claims need care.
 **The class is a rule, not an event**, badged `derived`: lethal mechanic, one-shot, in under 1 s, in
 1 to 3 s, in over 3 s, or not judged. The Provenance tab states the rule and its lines. The class
 says how the life went, not whether the death could have been avoided, and "lethal mechanic" names a
-killing blow with a whole life of overkill, not a mechanic the tool recognised. "Not judged" is a
-gap in the log, never a verdict on the player.
+killing blow with a whole life of overkill, not a mechanic the tool recognised. "Not judged" is
+never a verdict on the player: the log lacks the killing blow or their health, or they had died a
+few seconds before and the hits since do not make the share of a life the speed asks for.
 
 **The speed counts the last of the life, not the whole fight for it.** "3 hits in 1.2 s" is how long
 the last 70% of a life took to go, shields included. A lethal mechanic and a one-shot carry none.
 
 **Every share of a life is `derived`**, in the sentence, in "What hit" and in the events' "Life"
-column: the amount is the log's, and the maximum life it is set against is the player's latest
-reading before the death. "Of which at the end" covers the hits the speed counts, or the killing
-blow alone. A large share is what an ability took, not a mistake.
+column: the amount is the log's, and the maximum life it is set against comes from one of the
+player's readings, the latest before the death where there is one. "Of which at the end" covers the
+hits the speed counts, as far as the card's ten seconds hold them, or the killing blow alone. A
+large share is what an ability took, not a mistake.
 
 **The sentence adds up, it does not judge.** The life taken in ten seconds counts shields and can
 pass 100%, since heals gave life back in between; "since the previous death" replaces the ten
@@ -337,12 +339,13 @@ are what landed: a low share does not say that a healer was free, near enough, o
 **A row of several heals is their sum**, over the time between two other events. Do not read it as
 one large heal, nor its first moment as the moment of them all.
 
-**The health column and the curve are reconstructed**, badged `derived`. The log states a player's health only on
-their own casts; between readings each hit is subtracted and each heal added, never under nothing,
-and the next reading replaces the running value. From the killing blow on it is nothing. Where that
-blow states an overkill, what it took is all that was left, and the curve is set to it there: a
-sharp step at the blow is the arithmetic being corrected, not health moving. Write "was around",
-never a flat figure, and expect the column to be empty for a player who never cast before the end.
+**The health column and the curve are reconstructed**, badged `derived`. The log states a player's
+health only on their own casts; between readings each hit is subtracted and each heal added, never
+under nothing, and the next reading replaces the running value. From the killing blow on it is
+nothing. Where that blow states an overkill, what it took is all that was left, and the curve is set
+to it there: a step at the blow, before the drop to nothing, is the arithmetic being corrected, not
+health moving. Write "was around", never a flat figure, and expect the column to be empty for a
+player who never cast before the end.
 
 **None of these says what would have saved the player.** The card does not say that a hit was
 avoidable, whose fault the death was, or that a tool marked ready would have been enough. Nor do
