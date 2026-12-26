@@ -2,6 +2,7 @@
 # ABOUTME: The template loops and escapes; every decision was already made in report/build.py.
 
 from collections.abc import Iterable, Iterator, Sequence
+from functools import cache
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
@@ -33,6 +34,7 @@ NIGHT_TEMPLATE_NAME = "night.html.j2"
 CHARACTER_TEMPLATE_NAME = "character.html.j2"
 
 
+@cache
 def _environment() -> Environment:
     """Autoescaping is mandatory, not a default worth overriding.
 

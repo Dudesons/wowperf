@@ -16,6 +16,12 @@ def test_the_common_base_is_a_folder_of_the_core_s_templates_holding_two_files()
         assert _environment().get_template(name)
 
 
+def test_the_core_s_environment_is_made_once() -> None:
+    """An environment keeps the templates it compiled: one made afresh for each page would
+    compile them all again, which costs far more than drawing the page."""
+    assert _environment() is _environment()
+
+
 @pytest.mark.parametrize("name", ["theme.css", "kit.html.j2", "deaths.css", "eggs/style.css"])
 def test_a_page_of_the_core_can_name_nothing_of_the_lab(name: str) -> None:
     with pytest.raises(TemplateNotFound):

@@ -419,7 +419,8 @@ pull never read is not taken for a quiet one. No page reads them yet
 | Command | Role |
 | --- | --- |
 | `uv sync` | Install dependencies from `pyproject.toml` |
-| `uv run pytest` | Unit and integration tests; offline, no credentials needed |
+| `uv run pytest -n auto --dist worksteal` | The whole offline suite, unit and integration tests, over every core; no credentials needed. Set `PYTEST_XDIST_AUTO_NUM_WORKERS` to use fewer cores, where other sessions share the machine |
+| `uv run pytest <path>` | One file or folder of it, in one process: starting the workers costs more than a few files take |
 | `uv run pytest -m e2e` | End-to-end tests against the real API; needs credentials, spends quota |
 | `uv run ruff check .` | Lint |
 | `uv run mypy` | Type check (paths come from `pyproject.toml`; pass none) |
@@ -454,7 +455,8 @@ reads only the lab's raw store, and none of `lab load`, `lab night`, `lab boss` 
 anything.
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of
-them is a `.py` file, so no test running from the source tree would notice one missing.
+them is a `.py` file, so no test running from the source tree would notice one missing. A pull
+request that changes `docs/` alone skips the suite there, so no test may read `docs/`.
 
 ---
 

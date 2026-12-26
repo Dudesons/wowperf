@@ -37,13 +37,18 @@ def ask(database: Path, sql: str) -> list[tuple[object, ...]]:
 
 def rows_of(database: Path, fight_id: int, tables: tuple[str, ...]) -> dict[str, list[str]]:
     """Every row one pull has in these tables, whatever order the tables keep them in."""
-    return {
-        table: sorted(
-            repr(row)
-            for row in ask(database, f"SELECT * FROM {table} WHERE fight_id = {fight_id}")
-        )
-        for table in tables
-    }
+    con = connect(database)
+    try:
+        return {
+            table: sorted(
+                repr(row) for row in con.execute(
+                    f"SELECT * FROM {table} WHERE fight_id = ?", [fight_id]
+                ).fetchall()
+            )
+            for table in tables
+        }
+    finally:
+        con.close()
 
 
 def load(tmp_path: Path, store: RawStore, side: Any = "ours") -> LoadSummary:
