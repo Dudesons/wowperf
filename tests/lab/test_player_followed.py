@@ -85,6 +85,39 @@ def test_a_followed_measure_that_left_the_page_is_there_and_judged(
     assert "Cette soirée ne donne pas cette mesure" not in read(html)
 
 
+@pytest.mark.parametrize("key", ["player.silent.running", "player.silent.standing"])
+def test_a_half_of_the_silence_can_be_followed_and_named_and_is_no_better_or_worse(
+    con: Connection, tmp_path: Path, key: str
+) -> None:
+    """The night before, the raider spends each pull silent, half of it on the run. Tonight they
+    cast all along."""
+    night(con, EARLIER, 1, pulls=PULLS)
+    night(con, TONIGHT, 3, pulls=PULLS)
+    for n in range(1, PULLS + 1):
+        put(con, "damage_taken", *(
+            taken(
+                n, second, 1_000 * second, 11, 100, report_code=EARLIER, resource_actor=2,
+                x=500 * min(second, 80), y=0,
+            )
+            for second in range(161)
+        ))
+        put(con, "casts", *(
+            {
+                "report_code": TONIGHT, "fight_id": n, "seq": second, "event_type": "cast",
+                "ts": fight(n)["start_ms"] + 1_000 * second, "source_id": 11, "ability_id": FROST,
+            }
+            for second in range(161)
+        ))
+    note(tmp_path, EARLIER, measure=key)
+    note(tmp_path, TONIGHT, summary=f"{{{key}}}", measure=key)
+
+    _, measures, html = written(con, tmp_path)
+
+    figure = measures[key]
+    assert (figure["verdict"], figure["better"], figure["nights"][-1]) == ("less", None, "0,0 %")
+    assert "Ce qu'on travaillait" in read(html)
+
+
 def test_a_measure_nobody_follows_leaves_with_what_it_measured(
     con: Connection, tmp_path: Path
 ) -> None:

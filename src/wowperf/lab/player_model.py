@@ -1,4 +1,4 @@
-# ABOUTME: The view model of a raider's page, in French: situation, damage, cycle and survival.
+# ABOUTME: A raider's page as a view model, in French: situation, damage, cycle, survival, moves.
 # ABOUTME: Pure. It sets a night beside the peers and the raid's others, and judges nothing.
 
 import json
@@ -16,6 +16,8 @@ from wowperf.lab.measures import Better, Part, PullKey, Unit
 from wowperf.lab.measures import Reading as Judged
 from wowperf.lab.moments import Happened, at_tonights_moments
 from wowperf.lab.nights import Night, name_nights
+from wowperf.lab.placement_model import PlacementBlock, build_placement
+from wowperf.lab.placement_rows import PlacementRows
 from wowperf.lab.player_measures import (
     MIN_PEERS,
     PHASE_FLOOR_MS,
@@ -162,6 +164,7 @@ class PlayerPage(Frozen):
     damage: DamageBlock | None
     cycle: CycleBlock
     survival: SurvivalBlock
+    placement: PlacementBlock
     mobs: dict[int, Mob]
     spells: dict[int, Spell]
     min_peers: int = MIN_PEERS
@@ -466,6 +469,7 @@ def build_player_page(
     cycle: CycleRows,
     cooldowns: ThroughputCooldowns,
     survival: SurvivalRows,
+    placed: PlacementRows,
     defensives: Defensives,
     spells: Mapping[int, Spell],
     asked: Collection[str] = (),
@@ -558,6 +562,7 @@ def build_player_page(
         survival=build_survival(
             rows, survival, cycle, by_seat, guarding, nights, phases, asked
         ),
+        placement=build_placement(rows, placed, cycle, nights, phases),
         mobs=dict(mobs),
         spells=dict(spells),
     )
@@ -577,6 +582,7 @@ def readings_of(page: PlayerPage) -> list[Reading | AmongReading]:
         ),
         *page.cycle.readings,
         *page.survival.readings,
+        *page.placement.readings,
     ]
 
 

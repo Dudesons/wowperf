@@ -90,6 +90,7 @@ details>summary{cursor:pointer;margin:12px 0 8px;font-weight:600}
 .ab::after{content:"";position:absolute;inset:-1px 0}
 .lx{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink)}
 .bs{position:relative;display:block;height:22px;min-width:160px;margin:0 5px;border-bottom:1px solid var(--line)}
+.yd{display:block;margin:6px 0 2px;border-top:2px solid var(--ink2);font-size:12px;color:var(--ink2);white-space:nowrap}
 .bh{position:absolute;top:4px;height:14px;min-width:2px;border-radius:3px;background:var(--kr2)}
 .bm{position:absolute;top:1px;height:20px;width:0;margin-left:-1px;border-left:2px solid var(--kr)}
 .bs .nd{top:6px}

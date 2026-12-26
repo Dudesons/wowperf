@@ -247,6 +247,11 @@ The last slice, with a short design of its own once the roadmap's "Where we stan
 contacts design measured that a map only helps where our places differ from the kills'. This block
 shows those places for one raider, against the peers of their role.
 
+> **Amended 2026-12-26** by that design, `2026-12-26-lab-player-placement-design.md`, for the owner to
+> review. Where a raider stands proved to be the raid's plan, and no more unlike the peers than a peer is. The
+> block reads how they move instead: their silences while running and while standing, and the moments where
+> they run well beyond the players of their *specialisation*, each with its map.
+
 ### 5.5 What moved
 
 Each measure of the page over its night and the two before, with the lab's verdict against the night
@@ -427,7 +432,7 @@ One plan and one pull request each.
 | 3 | The cycle block, upkeep included | The same page, and how often each row's states occurred |
 | 4 | The survival block | The same |
 | 5 | What moved, the note, its skill | A page that opens on a note the owner validated |
-| 6 | Placement | Its own design first |
+| 6 | Placement | Its own design first: `2026-12-26-lab-player-placement-design.md` |
 
 ## 10. Tests
 
