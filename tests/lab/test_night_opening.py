@@ -3,6 +3,7 @@
 
 import json
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -240,6 +241,81 @@ def test_tonight_s_own_note_may_name_a_peak_that_enough_pulls_took(lab: Path) ->
     assert "<h1>La soirée n</h1>" in html and 'id="pics"' in html
     [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
     assert "Défensif actif au pic de Venom Bolt, en P2" in visible_text(work)
+
+
+HYMN = 64843
+"""Divine Hymn, which the core lists for a Holy Priest."""
+
+
+def a_healer_and_their_hymn(lab: Path, reports: tuple[str, ...]) -> None:
+    """The kills all press a hymn 50 s in. Ours is pressed in the first pull of each report
+    named, and the second leaves it."""
+    con = connect(lab / "lab.duckdb")
+    try:
+        con.execute("UPDATE players SET class_name = 'Priest', spec = 'Holy', role = 'healer'")
+        put(con, "casts", *(
+            {
+                "report_code": code, "fight_id": 1, "seq": 900, "ts": 1_050_000,
+                "event_type": "cast", "source_id": who, "ability_id": HYMN,
+            }
+            for code, who in (*((code, 11) for code in reports), ("k1", 21), ("k2", 21), ("k3", 21))
+        ))
+    finally:
+        con.close()
+
+
+HOLD = '''
+[[work]]
+title = "Couvrir la P1"
+why = "On y arrive à {covered.1}, les kills à {covered.1:kills}."
+measure = "covered.1"
+'''
+
+
+def test_the_raid_s_cooldowns_are_on_the_page_in_the_file_and_in_the_note(lab: Path) -> None:
+    a_healer_and_their_hymn(lab, ("n3", "n4"))
+    write_note(lab, "n4", work=HOLD)
+
+    written = write(lab)
+
+    found = json.loads(written.measures.read_text(encoding="utf-8"))
+    line = found["measures"][-1]
+    assert (line["key"], line["label"], line["nights"], line["kills"]) == (
+        "covered.1", "Moments couverts en P1", ["0,0 %", "50,0 %", "50,0 %"], "100,0 %"
+    )
+    assert (line["better"], line["badge"]) == ("higher", "derived")
+    html = html_of(written)
+    assert_self_contained(html)
+    section = html.split('id="cooldowns-raid"')[1].split("</section>")[0]
+    assert "Divine Hymn" in section and "Emberkin" in section
+    assert "posé 1×" in section and "prêt 1×" in section
+    assert "Кириллица" not in html
+    [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
+    assert re.search(r"On y arrive à\s+50,0 %\s*, les kills à\s+100,0 %", visible_text(work))
+    tip = visible_text(tip_text(html, "tip-m-covered-1"))
+    assert "Un moment est un passage que la plupart des kills proches couvrent" in tip
+    said = " ".join(unescape(tip).split())
+    assert "Les soirées d'avant sont lues aux moments de celle-ci." in said
+
+
+def test_while_a_night_is_followed_its_cooldowns_are_drawn_and_not_judged(lab: Path) -> None:
+    a_healer_and_their_hymn(lab, ("n4",))
+
+    html = html_of(
+        write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    )
+
+    assert_self_contained(html, followed=True)
+    section = html.split('id="cooldowns-raid"')[1].split("</section>")[0]
+    assert "Pas de marque avant la fin de la soirée" in section
+    assert "tirage" not in visible_text(tip_text(html, "tip-m-covered-1"))
+
+
+def test_a_night_with_no_raid_cooldown_pressed_has_no_section(lab: Path) -> None:
+    html = html_of(write(lab))
+
+    assert 'id="cooldowns-raid"' not in html
+    assert "la page n'a pas de bloc « Cooldowns de raid »" in " ".join(visible_text(html).split())
 
 
 def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:

@@ -13,6 +13,7 @@ from wowperf.lab.boss_life_model import LIFE_RULES, BossLifeView
 from wowperf.lab.boss_model import BossPage
 from wowperf.lab.cards import CARD_RULES, DeathsView
 from wowperf.lab.contacts_model import CONTACT_RULES
+from wowperf.lab.cooldowns_model import COOLDOWN_RULES, NO_COOLDOWNS, CooldownsView
 from wowperf.lab.death_classes import CLASS_RULES
 from wowperf.lab.figures import is_zero
 from wowperf.lab.last_pull import LastPull
@@ -65,6 +66,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["card_rules"] = CARD_RULES
     made.globals["life_rules"] = LIFE_RULES
     made.globals["peak_rules"] = PEAK_RULES
+    made.globals["cooldown_rules"] = COOLDOWN_RULES
     made.tests["zero"] = is_zero
     return made
 
@@ -72,14 +74,17 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
 def render_night_page(
     page: NightPage, opening: Opening, deaths: DeathsView | None, life: BossLifeView,
     last: LastPull | None = None, peaks: PeaksView = NO_PEAKS,
+    cooldowns: CooldownsView = NO_COOLDOWNS,
 ) -> str:
     """One self-contained page: one inline script that only shows, hides and places what is on
     it. `deaths` is its second view, None on a night with no death to show, and `life` its
     section on the boss's life. `last` is the pull that just ended, None unless the night is
     being followed: the page then opens on it, and its script also reads the page again.
-    `peaks` is its section on who was ready, drawn where the night has a peak."""
+    `peaks` is its section on who was ready, drawn where the night has a peak, and `cooldowns` the
+    one on the raid's cooldowns, drawn where one was pressed."""
     return environment().get_template("night.html.j2").render(
-        page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks
+        page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks,
+        cooldowns=cooldowns,
     )
 
 

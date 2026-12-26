@@ -10,8 +10,8 @@ from wowperf.lab.contact_rows import read_lived
 from wowperf.lab.database import Connection, records
 from wowperf.lab.death_tools import Player
 from wowperf.lab.level import kills_near
-from wowperf.lab.measures import NightMeasures, PullKey, read_measure
-from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope
+from wowperf.lab.measures import NightMeasures, PullKey
+from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope, read_apart
 from wowperf.lab.nights import Night
 from wowperf.lab.peaks import (
     AbilityPeaks,
@@ -213,16 +213,9 @@ def read_peaks(
 def with_peaks(measures: NightMeasures, peaks: NightPeaks) -> NightMeasures:
     """The night's measures with each peak's own after the deaths of its ability, read over the
     pulls the peaks were found on: the section and « Ce qui bouge » state one figure."""
-    added = {}
-    for each in peaks.abilities:
-        pulls = sorted(each.measure.parts)
-        nights = [
-            [pull for pull in pulls if pull[0] == night.report_code] for night in measures.nights
-        ]
-        own = {pull for night in nights for pull in night}
-        added[each.ability.key] = read_measure(
-            each.measure, nights, [pull for pull in pulls if pull not in own]
-        )
+    added = {
+        each.ability.key: read_apart(each.measure, measures.nights) for each in peaks.abilities
+    }
     readings = []
     for reading in measures.readings:
         readings.append(reading)

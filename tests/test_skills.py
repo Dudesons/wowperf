@@ -23,6 +23,7 @@ from wowperf.domain.report.opening import parse_run_note
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.cooldown_moments import covered_key
 from wowperf.lab.measures import MeasuredAbility, NightMeasures
 from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
@@ -368,9 +369,11 @@ def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None
         key=death_key(None, 900), ability_id=900, name=None, phase_id=None, phase=None
     )
     keys |= {unphased.key, *(peak_key(each) for each in (*measures.abilities, unphased))}
+    # Nobody here has a raid cooldown to press.
+    keys |= {covered_key(2), covered_key(None)}
     keys = {re.sub(r"\.2\b", ".N", key).replace("900", "<ability id>") for key in keys}
 
-    assert len(keys) == 11
+    assert len(keys) == 13
     assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
 
 

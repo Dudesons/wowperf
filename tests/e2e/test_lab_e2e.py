@@ -11,7 +11,12 @@ from typing import Any
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from wowperf.adapters.config.toml import load_defensives
+from wowperf.adapters.config.toml import (
+    load_defensives,
+    load_externals,
+    load_roles,
+    load_throughput_cooldowns,
+)
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.queries import CASTS_QUERY, DAMAGE_TAKEN_POSITIONS_QUERY
 from wowperf.cli import build_client
@@ -22,6 +27,8 @@ from wowperf.lab.boss_life import full_lives
 from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contact_rows import read_contacts
+from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
+from wowperf.lab.cooldown_rows import read_pulls
 from wowperf.lab.falls import positions_of
 from wowperf.lab.mechanics.doomscale.judge import Fate
 from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
@@ -35,6 +42,7 @@ from wowperf.lab.peak_rows import read_peaks
 from wowperf.lab.peaks import Readiness, peak_key
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import fetch_pull, provision_report
+from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.store import connect, load_report
@@ -398,6 +406,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         peaks = read_peaks(
             con, measures, load_defensives(), [peak_key(each) for each in measures.abilities]
         )
+        raid_cooldowns = load_raid_cooldowns(
+            load_externals(), load_throughput_cooldowns(), load_roles()
+        )
+        [[raid], _] = read_pulls(con, measures, (), raid_cooldowns)
         read = read_night(
             con, MYTHIC_REPORT, BossPulls(3492, "Ula'tek", 1), load_boss_rules()
         ).mechanics
@@ -525,6 +537,28 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert 210_000 < peak.at_ms < 225_000
     assert len(states) >= 10 and {Readiness.ACTIVE, Readiness.READY, Readiness.USED} <= set(states)
     assert vein.night.shields is not None and vein.night.hurt is not None
+    # Its raid cooldowns up to the loss: two of the ids the core does not list are cast.
+    named = {
+        ability.ability_id: ability.name
+        for _, abilities in raid_cooldowns.entries for ability in abilities
+    }
+    assert Counter(named[press.ability_id] for press in raid.presses) == {
+        "Anti-Magic Zone": 2, "Apotheosis": 3, "Ascendance": 1, "Convoke the Spirits": 3,
+        "Darkness": 1, "Divine Hymn": 3, "Rallying Cry": 2, "Spirit Link Totem": 2,
+        "Tranquility": 1,
+    }
+    # One report has no kill beside it, so the moment is the test's own: from 3:14 to 3:41, where
+    # the kills near us answer Blight Vein's peak.
+    pressed = {(press.player, press.ability_id) for press in raid.presses}
+    assert Counter(
+        state_of(raid, Moment(Stage(2), 20_000, 47_000), player, ability)
+        for player, abilities in raid.held.items() for ability in abilities
+        if (player, ability.ability_id) in pressed
+    ) == {State.PRESSED: 9, State.RECHARGING: 3, State.READY: 1}
+    asked_of = html.split('id="cooldowns-raid"')[1].split("</section>")[0]
+    assert "Aucun kill de référence" in asked_of
+    assert [key for key in measures_in(page.measures) if key.startswith("covered")] == []
+
     # Four Doomscale eggs, one per corner: three were taken before those left on the ground
     # hatched, and the fourth hatched with one player beside it. The pull was lost a second later,
     # before any was delivered.
