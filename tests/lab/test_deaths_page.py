@@ -798,6 +798,17 @@ def test_the_script_and_the_style_turn_narrow_at_the_same_width() -> None:
     assert f"@media(max-width:{width}px){{.md{{" in STYLE
 
 
+def test_what_hit_is_never_wider_than_its_column() -> None:
+    """Its figures do not break, so a column free to shrink under them lets the table run over the
+    defensives beside it."""
+    [columns] = re.findall(r"^\.two\{display:grid;grid-template-columns:([^;]*);", STYLE, re.M)
+
+    assert columns.startswith("minmax(min-content,")
+    assert PAGE.index('<div class="two">') < PAGE.index("Ce qui a touché") < PAGE.index(
+        "Ses défensifs"
+    )
+
+
 def test_a_night_nobody_died_on_has_no_second_view() -> None:
     html = night_html(night_rows(pulls=[pull_facts(1, start_s=1_000, length_s=300)]))
 
