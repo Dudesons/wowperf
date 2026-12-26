@@ -1,0 +1,60 @@
+{#- How the raider moves, a section of their page, in French. The page that includes it lends its macros. -#}
+{%- set block = page.placement %}
+{%- set with_peers = page.peers.count >= page.min_peers %}
+{%- macro when(row) %}{{ row.clock }}{% if not row.phase.is_whole %}, {{ phase(row.phase) }}{% endif %}{% endmacro %}
+<section class="band alt" id="deplacements">
+<div class="wrap">
+<h2>Tes déplacements</h2>
+<p>La page sait où tu es et à quelle vitesse tu bouges, pas où le raid t'avait placé : elle décrit, elle ne juge pas.</p>
+<div class="card scroll" id="sans-lancer">
+<h3>Quand tu ne lances rien</h3>
+{% if not block.is_split %}
+<p>Le journal ne donne pas ta position pendant {{ block.unplaced }} {{ kit.badge("derived") }} du temps que tu as passé sans lancer cette soirée. Au-delà d'un tiers, la page ne dit pas si tu courais ou non.</p>
+{% else %}
+{% if not with_peers %}
+<p>{{ no_peers() }}</p>
+{% endif %}
+<table>
+<thead><tr><th>Dans les trous de plus de {{ page.cycle.silence_seconds }} secondes</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>Part de ton temps en vie</th></tr></thead>
+<tbody>
+<tr><td>En courant</td>{{ cells(block.running) }}</tr>
+<tr><td>À l'arrêt, ou presque</td>{{ cells(block.standing) }}</tr>
+</tbody>
+</table>
+<p class="note">{% if block.unplaced is none %}Aucun trou cette soirée.{% else %}Ensemble, et avec les moments sans position ({{ block.unplaced }} {{ kit.badge("derived") }} de ce temps cette soirée), ils font ton temps sans lancer de sort. En courant, un sort instantané ou un départ plus tôt peuvent en reprendre une part. À l'arrêt, le temps de lancer était là, s'il y avait une cible.{% endif %}</p>
+{% endif %}
+</div>
+<div class="card scroll" id="courses">
+<h3>Où tu cours plus que tes pairs</h3>
+{% if block.footing == "no_kill" %}
+<p>Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée : la page ne peut pas dire où tu cours plus que les autres.</p>
+{% elif block.footing == "few_peers" %}
+<p>Il faut {{ block.least_peers }} pairs pour le dire, et les {{ page.peers.kills }} kills les plus proches {% if page.peers.count %}n'en ont que {{ page.peers.count }}{% else %}n'en ont aucun{% endif %}.</p>
+{% elif block.footing == "few_pulls" %}
+<p>Il faut {{ 2 * block.least_half }} pulls de la soirée pour le dire, et tu en as {{ page.pulls }}.</p>
+{% elif not block.moments %}
+<p>Aucun moment où tu cours nettement plus que tes pairs.</p>
+{% else %}
+<table>
+<thead><tr><th rowspan="2">Moment</th><th colspan="{{ page.nights|length }}">Toi, en yards {{ kit.badge("derived") }}</th><th colspan="2">Pairs, en yards {{ kit.badge("derived") }}</th><th colspan="2">Secondes sans lancer {{ kit.badge("derived") }}</th><th class="num" rowspan="2">Coéquipiers dans ce cas {{ kit.badge("derived") }}</th></tr>
+<tr>{% for night in page.nights|reverse %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}<th class="num">Médiane</th><th class="num">9 sur 10 sous</th><th class="num">Toi</th><th class="num">Pairs</th></tr></thead>
+<tbody>
+{% for row in block.moments %}
+<tr><td><b>{{ when(row) }}</b><br><small class="note">pendant {{ row.seconds }} secondes</small></td>{% for yards in row.yards|reverse %}<td class="num">{% if loop.first %}<b>{{ yards }}</b>{% else %}{{ yards or "—" }}{% endif %}</td>{% endfor %}<td class="num">{{ row.peers_middle }}</td><td class="num">{{ row.peers_most }}</td><td class="num">{{ row.silent }}</td><td class="num">{{ row.peers_silent }}</td><td class="num">{{ row.mates or "aucun" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p><b>Une consigne, ou une habitude ?</b> Le journal ne le dit pas : à voir avec ton raid leader. Quand des coéquipiers courent eux aussi plus que leurs pairs à ce moment-là, le plan du raid peut l'expliquer.</p>
+{% if block.moments|selectattr("map")|list %}
+<p class="legend"><span><i class="sw rd" style="background:var(--n1)"></i>ton passage habituel, le point marque la fin</span><span><i class="sw rd bh-t"></i>un pair, où il est à la fin du moment</span></p>
+<div class="rm">
+{% for row in block.moments if row.map %}
+<figure style="max-width:{{ row.map.width_px }}px"><figcaption>{{ when(row) }} {{ kit.badge("derived") }}</figcaption><svg viewBox="0 0 {{ row.map.width }} {{ row.map.height }}" role="img" aria-label="{{ when(row) }} : ton passage habituel, et où sont les pairs à la fin">{% for spot in row.map.peers %}<circle class="rp" cx="{{ spot.left }}" cy="{{ spot.top }}" r=".7"/>{% endfor %}<polyline points="{% for spot in row.map.way %}{{ spot.left }},{{ spot.top }}{% if not loop.last %} {% endif %}{% endfor %}"/><circle class="re" cx="{{ row.map.way[-1].left }}" cy="{{ row.map.way[-1].top }}" r="1.1"/></svg><span class="yd" style="width:{{ row.map.scale }}%">{{ row.map.scale_yards }} yards</span></figure>
+{% endfor %}
+</div>
+<p class="note">Dans les axes du journal, chaque carte à sa propre échelle. La salle n'est pas dessinée : la base n'en connaît aucune.</p>
+{% endif %}
+{% endif %}
+</div>
+</div>
+</section>

@@ -17,6 +17,7 @@ from wowperf.lab.death_classes import death_class
 from wowperf.lab.night import NOTES, OURS, put_page, read_phases
 from wowperf.lab.notes import Note, NoteStatus, read_note
 from wowperf.lab.pages.render import render_player_page
+from wowperf.lab.placement_rows import read_placement
 from wowperf.lab.player_model import PlayerPage, as_json, build_player_page, played_nights
 from wowperf.lab.player_moves import Moves, build_player_opening, read_moves
 from wowperf.lab.player_notes import (
@@ -130,7 +131,7 @@ def player_page(
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
     page = build_player_page(
         rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
-        survival, defensives or Defensives(), spells, asked,
+        survival, read_placement(con, rows), defensives or Defensives(), spells, asked,
     )
     return PlayerFindings(
         page, read_moves(page, asked), previous,

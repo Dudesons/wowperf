@@ -310,7 +310,7 @@ def test_a_healer_has_no_damage_block() -> None:
     assert page.is_healer and page.damage is None
     assert [reading.key for reading in readings_of(page)] == [
         "player.after_death", "player.raid_wide", f"player.received.{INFUSION}", "player.silent",
-            "player.deaths",
+        "player.deaths", "player.silent.running", "player.silent.standing",
     ]
 
 

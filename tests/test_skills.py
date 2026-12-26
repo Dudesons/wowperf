@@ -440,7 +440,7 @@ def test_the_player_note_skill_names_every_measure_a_page_has() -> None:
     }
     keys = set(read_moves(a_full_page()).figures)
 
-    assert len(listed) == 17
+    assert len(listed) == 19
     assert sorted(
         key for key in keys if not any(re.fullmatch(family, key) for family in listed)
     ) == []
