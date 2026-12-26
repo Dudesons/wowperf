@@ -51,6 +51,8 @@ h2 { margin-top: 48px; }
   border-left: 2px solid var(--rule); grid-column: 1 / -1; }
 .evidence { margin: 6px 0 0; padding: 0; list-style: none; color: var(--ink-faint); font-size: 13px; }
 .evidence li::before { content: "· "; }
+/* A talent string or a report's address is one word, longer than a card is wide. */
+.evidence li { overflow-wrap: anywhere; }
 .nests { color: var(--ink-faint); font-size: 13px; }
 .pointer { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; margin: 0 0 8px;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;

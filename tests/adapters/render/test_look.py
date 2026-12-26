@@ -211,6 +211,13 @@ def test_a_page_scrolls_sideways_to_what_is_wider_than_the_screen() -> None:
     assert "overflow-x: visible;" in own_rules()["body"]
 
 
+def test_an_evidence_line_breaks_inside_a_string_with_no_space() -> None:
+    """A talent string or a report's address is one word longer than a card is wide. A card
+    in the last column of its grid would carry it past the window's edge, and the page
+    would then scroll sideways for that one line."""
+    assert own_rules()[".evidence li"] == "overflow-wrap: anywhere;"
+
+
 def test_a_name_keeps_its_width_beside_a_long_state() -> None:
     """The base lets every element shrink past what it holds. In a row that sets a name
     beside its state, the name would then run under a state long enough to wrap."""
