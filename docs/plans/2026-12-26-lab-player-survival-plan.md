@@ -31,7 +31,8 @@ unless it says otherwise:
   it and 22 less. For the hits: 171 more, 241 within, 164 less.
 - **A role is not one way of being hit.** In the kills, melee specialisations take 87 Caustic Waves
   where an even share is 64, and ranged ones 79 for 102, beyond chance. On our night they do not
-  differ on it, and no other of the six shows a wider gap. Three roles stay enough, and the page says that a melee and a ranged player may differ.
+  differ on it, and no other of the six shows a wider gap. Three roles stay enough, and the page
+  says that a melee and a ranged player may differ.
 - **Few hits each.** Of 576 raider and ability pairs, 402 have 20 hits or more, 148 fewer and 26 none.
 - **Defensives are pressed on both sides**, but rarely: of the 71 a night's raiders could press, 13 are
   pressed by nobody, and 25, those 13 included, count fewer than ten presses of the peers at our moments.
@@ -104,7 +105,7 @@ Each one test first, and the lab's suite, `ruff` and `mypy` green at its end.
       their role here, where it has one
 - [ ] 9. A review by someone who did not write it, and its fixes
 
-## For the owner to confirm
+## Confirmed by the owner, 2026-12-26
 
 1. **The rest of the raid is on the page**, as a median and a middle half of the raider's role, naming
    nobody. The design read the raider beside other guilds and beside their own nights alone. Without it
@@ -112,5 +113,5 @@ Each one test first, and the lab's suite, `ruff` and `mypy` green at its end.
 2. The time spent dead, which the design promised to this block, is left out: it says what the page
    already gives.
 3. Defensives move from the table of spells to this block.
-4. The hits are those of the abilities the night page measures, five to eight of them on our nights, and not of every
-   ability.
+4. The hits are those of the abilities the night page measures, five to eight of them on our nights,
+   and not of every ability.

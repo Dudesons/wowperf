@@ -225,8 +225,8 @@ Warcraft Logs report or an icon). Each death therefore links to its moment in th
 death cards stay on the night page.
 
 > **Amended 2026-12-26**, while planning the block
-> (`2026-12-26-lab-player-survival-plan.md`), from what the database holds. The first point is the
-> owner's to confirm.
+> (`2026-12-26-lab-player-survival-plan.md`), from what the database holds. The owner confirmed it
+> the same day.
 >
 > - *The rest of the raid is read too.* The median and the middle half of the others of the raider's
 >   role, in the same pulls, nobody named. Beside the kills alone, each raider would answer for what
