@@ -156,10 +156,10 @@ well above ours, a point can be about having a defensive for that moment, follow
 It says who was covered, not that it would have saved them, and the page names the players and what
 each had left; the file does not.
 
-A `covered.` measure well under the kills' says that we leave one of their moments with no raid cooldown.
-The page says which, and who had one ready; the file does not. A point can ask for one there, followed by
-that measure. Nothing shows that it would have saved a pull, and keeping them for later can be the plan:
-ask the raid leader before you write it.
+A `covered.` measure well under the kills' says that our pulls press a raid cooldown at fewer of the
+moments they do. The page says at which, and who had one ready; the file does not. A point can ask for
+one there, followed by that measure. Nothing shows that it would have saved a pull, and keeping them for
+later can be the plan: ask the raid leader before you write it.
 
 Three points are usually enough, and five are too many to work on in one night. Give each point
 **one** `measure`: the one that would show next week whether it worked. A point that no measure

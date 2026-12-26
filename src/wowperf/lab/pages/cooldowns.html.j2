@@ -3,36 +3,37 @@
 {% import "deaths.html.j2" as death %}
 {% macro kills() %}<span class="nl nt-kills"><i class="sw"></i>Kills proches</span>{% endmacro %}
 {% macro where(each) %}{% if each.phase %}{{ each.phase }}{% if each.turn > 1 %}, {{ kit.ordinal(each.turn) }} passage{% endif %}{% endif %}{% endmacro %}
+{% macro there(phase) %}encore {{ "dans la phase" if phase else "en jeu" }}{% endmacro %}
 {% macro spell(each) %}<span class="q" tabindex="0" data-tip="{{ each.tip_id }}">{{ kit.icon(each.icon) }}{{ each.name }}</span>{% endmacro %}
 {% macro state_word(state) %}{% if state == "pressed" %}posé{% elif state == "ready" %}prêt{% elif state == "recharging" %}en recharge{% else %}mort{% endif %}{% endmacro %}
 {% macro state_class(state, is_bare) %}{% if state == "pressed" %}pk-used{% elif state == "ready" and is_bare %}pk-ready{% else %}pk-active{% endif %}{% endmacro %}
-{% macro later(cooldowns) %}{% if cooldowns.later == 1 %}Les kills en ont un autre plus loin, qu'aucun de nos pulls n'a atteint cette soirée.{% elif cooldowns.later %}Les kills en ont {{ cooldowns.later }} autres plus loin, qu'aucun de nos pulls n'a atteints cette soirée.{% endif %}{% endmacro %}
+{% macro later(cooldowns, after_others) %}{% if cooldowns.later == 1 %}Les kills en ont un{{ " autre" if after_others }} plus loin, qu'aucun de nos pulls n'a atteint cette soirée.{% elif cooldowns.later %}Les kills en ont {{ cooldowns.later }}{{ " autres" if after_others }} plus loin, qu'aucun de nos pulls n'a atteints cette soirée.{% endif %}{% endmacro %}
 {% macro lead(cooldowns) %}
 {% set gap = cooldowns.widest %}
 {% if not cooldowns.kills %}
 <p><b>Aucun kill de référence : on ne sait pas quels moments ils couvrent.</b></p>
 {% elif not cooldowns.moments %}
-<p><b>Nos pulls n'ont atteint aucun moment que la plupart des kills proches couvrent.</b> {{ later(cooldowns) }}</p>
+<p><b>Nos pulls n'ont atteint aucun moment que la plupart des kills proches couvrent.</b> {{ later(cooldowns, false) }}</p>
 {% elif gap %}
-<p class="lede">De {{ gap.start }} à {{ gap.end }}{% if gap.phase %}, en {{ where(gap) }}{% endif %}, {{ gap.kills_share }} des kills proches posent un cooldown de raid. Nous : {{ gap.covered }} pull{{ "s" if gap.covered > 1 }} sur {{ gap.pulls }}. {{ kit.badge("derived") }}</p>
+<p class="lede">De {{ gap.start }} à {{ gap.end }}{% if gap.phase %}, en {{ where(gap) }}{% endif %} : à l'instant où nos pulls ont été perdus, {{ gap.kills_share }} des kills proches{% if gap.phase %} passés par la phase{% endif %} y avaient posé un cooldown de raid. Nous : {{ gap.covered }} pull{{ "s" if gap.covered > 1 }} sur {{ gap.pulls }}. {{ kit.badge("derived") }}</p>
 {% elif cooldowns.is_over %}
 <p><b>Aucun de ces moments n'est marqué « peu couvert ».</b></p>
 {% endif %}
 {% if cooldowns.moments %}
-<p class="note">Un moment est un passage du combat que la plupart des kills proches couvrent avec un cooldown de raid, de soin ou de réduction. {% if cooldowns.is_over %}« Peu couvert » : nous le couvrons plus de deux fois moins souvent qu'eux. Ce n'est pas forcément une faute : les garder pour plus tard est parfois le plan.{% else %}Pas de marque avant la fin de la soirée : regardé après chaque pull, un écart finit toujours par paraître large.{% endif %}</p>
+<p class="note">Un moment est un passage du combat que la plupart des kills proches couvrent avec un cooldown de raid, de soin ou de réduction. {% if cooldowns.is_over %}« Peu couvert » : au moins {{ cooldown_rules.least_pulls }} de nos pulls l'ont atteint, et la part qui le couvre fait moins de {{ cooldown_rules.bare_percent }} % de la leur. Ce n'est pas forcément une faute : les garder pour plus tard est parfois le plan.{% else %}Pas de marque avant la fin de la soirée : regardé après chaque pull, un écart finit toujours par paraître large.{% endif %}</p>
 {% endif %}
 {% endmacro %}
-{% macro side(bars, name, direction, width) %}{% for bar in bars %}<span class="cdb {{ direction }}" style="left:{{ bar.left }}%;width:{{ width }}%" data-tip="{{ bar.tip_id }}"><i style="height:{{ bar.height }}%"></i></span>{% endfor %}{% endmacro %}
+{% macro side(bars, direction, width) %}{% for bar in bars %}<span class="cdb {{ direction }}" style="left:{{ bar.left }}%;width:{{ width }}%" data-tip="{{ bar.tip_id }}"><i style="height:{{ bar.height }}%"></i></span>{% endfor %}{% endmacro %}
 {% macro charts(cooldowns) %}
 <div class="card chart" id="raid-lignes">
 <h3>Quand ils partent {{ kit.badge("measured") }}</h3>
 <p class="legend">{% if cooldowns.kills %}{{ kills() }}{% endif %}{{ kit.night_label(cooldowns.night) }}{% if cooldowns.moments %}<span><i class="cdk"></i>moment des kills</span>{% if cooldowns.widest %}<span><i class="cdk bare"></i>peu couvert par nous</span>{% endif %}{% endif %}</p>
-<p class="note">Cooldowns de raid posés par pull encore en jeu, par tranche de {{ cooldown_rules.bar_seconds }} s.{% if cooldowns.kills %} Les kills au-dessus, nous en dessous.{% endif %} Une barre demande au moins {{ cooldown_rules.bar_pulls }} pulls encore là.</p>
+<p class="note">Cooldowns de raid posés par pull {{ there(cooldowns.charts | selectattr("phase") | list) }}, par tranche de {{ cooldown_rules.bar_seconds }} s.{% if cooldowns.kills %} Les kills au-dessus, nous en dessous.{% endif %} Une barre demande au moins {{ cooldown_rules.bar_pulls }} pulls encore là.</p>
 {% for chart in cooldowns.charts %}
 {% if chart.phase %}
 <h4>{{ where(chart) }}</h4>
 {% endif %}
-<div class="cdl"><span class="cds">{% if cooldowns.kills %}<span>Kills</span>{% endif %}<span>Nous</span></span><div class="cdc{{ ' lone' if not cooldowns.kills }}">{% for zone in chart.zones %}<span class="cdz{{ ' bare' if zone.is_bare }}" style="left:{{ zone.left }}%;width:{{ zone.width }}%"></span>{% endfor %}{{ side(chart.kills, "kills", "up", chart.width) }}{{ side(chart.ours, "ours", "down", chart.width) }}</div><div class="cdx">{% for tick in chart.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div></div>
+<div class="cdl"><span class="cds">{% if cooldowns.kills %}<span>Kills</span>{% endif %}<span>Nous</span></span><div class="cdc{{ ' lone' if not cooldowns.kills }}">{% for zone in chart.zones %}<span class="cdz{{ ' bare' if zone.is_bare }}" style="left:{{ zone.left }}%;width:{{ zone.width }}%"></span>{% endfor %}{{ side(chart.kills, "up", chart.width) }}{{ side(chart.ours, "down", chart.width) }}</div><div class="cdx">{% for tick in chart.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div></div>
 {% endfor %}
 </div>
 {% endmacro %}
@@ -46,12 +47,12 @@
 <tr>{% for _ in range(2) %}<th class="num">{{ kills() }}</th><th class="num">{{ kit.night_label(cooldowns.night) }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for row in cooldowns.moments %}
-<tr><td data-l="Moment">{% if row.phase %}{{ where(row) }}, {% endif %}<b class="cdw">{{ row.start }} à {{ row.end }}</b>{% if row.is_bare %}<br><span class="pk pk-ready cdw">peu couvert</span>{% endif %}</td><td class="num" data-l="Kills qui en posent un">{{ kit.value(row.kills_share) }}</td><td class="num" data-l="Nos pulls qui en posent un">{{ kit.value(row.covered) }} <small>sur {{ row.pulls }}</small></td><td class="num" data-l="Cooldowns par pull, kills">{{ spent(row.kills_presses, row.kills_reducing) }}</td><td class="num" data-l="Cooldowns par pull, nous">{{ spent(row.presses, row.reducing) }}</td><td data-l="Ce que les kills posent">{% for each in row.favourites %}<span class="ch"><b>{{ each.share }}</b> {{ spell(each.spell) }}{% if not each.is_ours %} <small>(jamais posé chez nous)</small>{% endif %}</span>{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
+<tr><td data-l="Moment">{% if row.phase %}{{ where(row) }}, {% endif %}<b class="cdw">{{ row.start }} à {{ row.end }}</b>{% if row.is_bare %}<br><span class="pk pk-ready cdw">peu couvert</span>{% endif %}</td><td class="num" data-l="Kills qui en posent un">{{ kit.value(row.kills_share) }}</td><td class="num" data-l="Nos pulls qui en posent un">{{ kit.value(row.covered) }} <small>sur {{ row.pulls }}</small></td><td class="num" data-l="Cooldowns par pull, kills">{{ spent(row.kills_presses, row.kills_reducing) }}</td><td class="num" data-l="Cooldowns par pull, nous">{{ spent(row.presses, row.reducing) }}</td><td data-l="Ce que les kills posent">{% for each in row.favourites %}<span class="ch"><b>{{ each.share }}</b> {{ spell(each.spell) }}{% if not each.is_ours %} <small>(pas posé cette soirée)</small>{% endif %}</span>{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 {% if cooldowns.later %}
-<p class="note">{{ later(cooldowns) }}</p>
+<p class="note">{{ later(cooldowns, true) }}</p>
 {% endif %}
 </div>
 {% endmacro %}
@@ -95,30 +96,30 @@
 <li><b>Cooldowns de raid : lesquels.</b> Ceux que le projet liste comme une réponse pour tout le groupe, et ceux que le lab y ajoute pour un raid. Ceux de soin ne comptent que chez un soigneur, sauf quand la liste dit autrement. Chacun compte pour un, quelle que soit sa force, et où qu'il soit posé : le journal ne dit pas qui en a profité.</li>
 {% if cooldowns.kills %}
 <li><b>Cooldowns de raid : les moments.</b> Lus sur les kills proches, dans chaque phase, depuis son ouverture. Une seconde est couverte quand au moins {{ cooldown_rules.answered_percent }} % des kills encore dans la phase posent un cooldown de raid à {{ cooldown_rules.near_seconds }} s près. Des secondes couvertes à {{ cooldown_rules.join_seconds }} s au plus les unes des autres font un moment. Il est gardé quand au moins {{ cooldown_rules.most_percent }} % des kills passés par la phase en posent un dedans, à {{ cooldown_rules.near_seconds }} s près, et tant qu'au moins {{ cooldown_rules.most_percent }} % d'entre eux y sont encore. Une phase que moins de {{ cooldown_rules.most_percent }} % des kills proches atteignent n'en a pas. Ces seuils ont été choisis sur un seul boss.</li>
-<li><b>Cooldowns de raid : couvrir un moment.</b> Un pull le couvre s'il pose un cooldown de raid dedans, à {{ cooldown_rules.near_seconds }} s près, avant sa perte ; il compte s'il était encore en jeu quand le moment s'ouvre. Pour les kills passés par la phase, chacun de ces pulls repose la question : combien en avaient posé un à l'instant où ce pull a été perdu ? La part est la moyenne de ces réponses.{% if cooldowns.is_over %} Un moment est peu couvert quand au moins {{ cooldown_rules.least_pulls }} de nos pulls l'ont atteint et que la part qui le couvre fait moins de {{ cooldown_rules.bare_percent }} % de celle des kills.{% endif %}</li>
+<li><b>Cooldowns de raid : couvrir un moment.</b> Un pull le couvre s'il pose un cooldown de raid dedans, à {{ cooldown_rules.near_seconds }} s près, avant sa perte ; il compte s'il était encore dans la phase quand le moment s'ouvre. Pour les kills passés par la phase, chacun de ces pulls repose la question : combien en avaient posé un à l'instant où ce pull a été perdu ? La part est la moyenne de ces réponses.{% if cooldowns.is_over %} Un moment est peu couvert quand au moins {{ cooldown_rules.least_pulls }} de nos pulls l'ont atteint et que la part qui le couvre fait moins de {{ cooldown_rules.bare_percent }} % de celle des kills.{% endif %}</li>
 {% endif %}
 {% if cooldowns.moments %}
-<li><b>Cooldowns de raid : où en étaient les nôtres.</b> Posé : pressé dans le moment. Sinon, quand le moment s'ouvre : mort, si le joueur l'était et n'a rien lancé depuis ; prêt, si le bouton n'avait pas encore servi dans le pull, ou si son temps de recharge de base était passé ; en recharge dans les autres cas. Avec un talent qui raccourcit la recharge, la page peut donc dire « en recharge » d'un bouton revenu, jamais l'inverse. Pas encore servi vaut prêt parce que le jeu rend ces cooldowns entre deux pulls : c'est supposé, le journal ne le dit pas. Un cooldown de raid que son joueur n'a pas pressé de la soirée n'est pas dans le tableau : un talent pas pris ressemble à un bouton jamais pressé.</li>
+<li><b>Cooldowns de raid : où en étaient les nôtres.</b> Posé : pressé dans le moment, à {{ cooldown_rules.near_seconds }} s près. Sinon, quand le moment s'ouvre : mort, si le joueur l'était et n'a rien lancé depuis ; prêt, si le bouton n'avait pas encore servi dans le pull, ou si son temps de recharge de base était passé ; en recharge dans les autres cas. Avec un talent qui raccourcit la recharge, la page peut donc dire « en recharge » d'un bouton revenu, jamais l'inverse. Pas encore servi vaut prêt parce que le jeu rend ces cooldowns entre deux pulls : c'est supposé, le journal ne le dit pas. Un cooldown de raid que son joueur n'a pas pressé de la soirée n'est pas dans le tableau : un talent pas pris ressemble à un bouton jamais pressé.</li>
 {% endif %}
 {% endif %}
 {% endmacro %}
-{% macro bar_tips(bars, name) %}
+{% macro bar_tips(bars, name, phase) %}
 {% for bar in bars %}
-{% call kit.tip(bar.tip_id) %}<b>{{ name }}, {{ bar.start }} à {{ bar.end }}</b><br>Cooldowns par pull : {{ bar.rate }}, sur {{ bar.pulls }} pulls encore en jeu{% for each in bar.pressed %}<br>{{ each.name }} : {{ each.times }}{% endfor %}{% endcall %}
+{% call kit.tip(bar.tip_id) %}<b>{{ name }}, {{ bar.start }} à {{ bar.end }}</b><br>Cooldowns par pull : {{ bar.rate }}, sur {{ bar.pulls }} pulls {{ there(phase) }}{% for each in bar.pressed %}<br>{{ each.name }} : {{ each.times }} fois{% endfor %}{% endcall %}
 {% endfor %}
 {% endmacro %}
 {% macro tips(cooldowns) %}
 {% if cooldowns.moments %}
-{% call kit.tip("tip-h-raid-covered") %}Kills : la part, parmi ceux passés par la phase, qui pose au moins un cooldown de raid dans le moment, lue aux instants où nos pulls ont été perdus. Nous : les pulls qui en posent un avant leur perte, sur ceux encore en jeu quand le moment s'ouvre.{% endcall %}
+{% call kit.tip("tip-h-raid-covered") %}Kills : la part{% if cooldowns.moments | selectattr("phase") | list %}, parmi ceux passés par la phase,{% endif %} qui pose au moins un cooldown de raid dans le moment, à {{ cooldown_rules.near_seconds }} s près, lue aux instants où nos pulls ont été perdus. Nous : les pulls qui en posent un avant leur perte, sur ceux {{ there(cooldowns.moments | selectattr("phase") | list) }} quand le moment s'ouvre.{% endcall %}
 {% call kit.tip("tip-h-raid-spent") %}Tous les cooldowns de raid posés dans le moment, en moyenne. Dessous, ceux qui réduisent les dégâts ; les autres soignent.{% endcall %}
-{% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills posent dans le moment, lus aux mêmes instants, et la part des kills qui les posent.{% endcall %}
+{% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills posent dans le moment, lus aux instants où nos pulls ont été perdus, et la part des kills qui les posent. « Pas posé cette soirée » : par aucun de nos joueurs chez qui il compte, avant la perte d'un pull. Ceux de soin ne comptent en général que chez un soigneur.{% endcall %}
 {% call kit.tip("tip-h-raid-times") %}Sur toute la soirée, avant la perte de chaque pull.{% endcall %}
 {% endif %}
 {% for each in cooldowns.tips %}
 {% call kit.tip(each.spell.tip_id) %}<b>{{ kit.icon(each.spell.icon) }}{{ each.spell.name }}</b><br>{% if each.reduces %}Sert à réduire les dégâts du raid.{% else %}Sert à soigner le raid.{% endif %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endcall %}
 {% endfor %}
 {% for chart in cooldowns.charts %}
-{{ bar_tips(chart.kills, "Kills proches") }}
-{{ bar_tips(chart.ours, "Nous, " ~ cooldowns.night.label) }}
+{{ bar_tips(chart.kills, "Kills proches", chart.phase) }}
+{{ bar_tips(chart.ours, "Nous, " ~ cooldowns.night.label, chart.phase) }}
 {% endfor %}
 {% endmacro %}

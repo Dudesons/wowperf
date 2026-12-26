@@ -46,7 +46,8 @@ ENGLISH = re.compile(
     r"|attrition|scripted|one_shot|median|mean|average)\b",
     re.IGNORECASE,
 )
-"""English left on a page. The raid says « un cooldown de raid », and that alone."""
+"""English left on a page. The raid says « un cooldown de raid » and « des cooldowns », so of that
+word the bare singular alone is caught."""
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}

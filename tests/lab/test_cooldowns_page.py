@@ -8,6 +8,7 @@ import pytest
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.cooldown_nights import (
     BARE,
+    CHARTS,
     PHASES,
     cooldowns_of,
     covered_cooldowns,
@@ -98,10 +99,13 @@ def test_it_opens_on_the_moment_left_barest() -> None:
     text = said(section(page(rich_cooldowns())))
 
     assert (
-        "De 1:45 à 1:55, en P2, 69 % des kills proches posent un cooldown de raid. "
-        "Nous : 1 pull sur 6. dérivé"
+        "De 1:45 à 1:55, en P2 : à l'instant où nos pulls ont été perdus, 69 % des kills proches "
+        "passés par la phase y avaient posé un cooldown de raid. Nous : 1 pull sur 6. dérivé"
     ) in text
-    assert "« Peu couvert » : nous le couvrons plus de deux fois moins souvent qu'eux." in text
+    assert (
+        f"« Peu couvert » : au moins {LEAST_PULLS} de nos pulls l'ont atteint, et la part qui le "
+        f"couvre fait moins de {BARE_PERCENT} % de la leur."
+    ) in text
     assert "Ce n'est pas forcément une faute" in text
 
 
@@ -109,11 +113,14 @@ def test_a_moment_s_phase_is_named_with_its_turn_and_left_out_where_there_is_non
     again = BARE.model_copy(update={"moment": Moment(Stage(2, 2), 10_000, 20_000), "covered": 3})
     unphased = BARE.model_copy(update={"moment": Moment(Stage(None), 10_000, 20_000)})
 
-    assert "De 1:45 à 1:55, en P2, 2e passage, 69 %" in said(
+    assert "De 1:45 à 1:55, en P2, 2e passage : à l'instant" in said(
         section(page(cooldowns_of(moments=(again,))))
     )
     text = said(section(page(cooldowns_of(moments=(unphased,)))))
-    assert "De 1:45 à 1:55, 69 % des kills" in text
+    assert (
+        "De 1:45 à 1:55 : à l'instant où nos pulls ont été perdus, 69 % des kills proches y "
+        "avaient posé un cooldown de raid."
+    ) in text
     assert "3 pulls sur 6" in said(section(page(cooldowns_of(moments=(again,)))))
 
 
@@ -149,19 +156,27 @@ def test_with_no_kill_it_shows_our_lines_and_says_what_is_missing() -> None:
 
 
 @pytest.mark.parametrize(
-    ("later", "words"),
+    ("later", "beside", "alone"),
     [
-        (0, None),
-        (1, "Les kills en ont un autre plus loin, qu'aucun de nos pulls n'a atteint"),
-        (2, "Les kills en ont 2 autres plus loin, qu'aucun de nos pulls n'a atteints"),
+        (0, None, None),
+        (
+            1, "Les kills en ont un autre plus loin, qu'aucun de nos pulls n'a atteint",
+            "Les kills en ont un plus loin, qu'aucun de nos pulls n'a atteint",
+        ),
+        (
+            2, "Les kills en ont 2 autres plus loin, qu'aucun de nos pulls n'a atteints",
+            "Les kills en ont 2 plus loin, qu'aucun de nos pulls n'a atteints",
+        ),
     ],
 )
-def test_the_moments_further_than_our_pulls_are_counted(later: int, words: str | None) -> None:
+def test_the_moments_further_than_our_pulls_are_counted(
+    later: int, beside: str | None, alone: str | None
+) -> None:
     reaching = said(section(page(cooldowns_of(later=later))))
     short = said(section(page(cooldowns_of(moments=(), later=later))))
 
     assert "Nos pulls n'ont atteint aucun moment que la plupart des kills proches" in short
-    for text in (reaching, short):
+    for text, words in ((reaching, beside), (short, alone)):
         assert (words in text) if words else ("plus loin" not in text)
 
 
@@ -178,11 +193,50 @@ def test_the_lines_draw_a_bar_a_side_with_what_was_pressed_in_its_tooltip() -> N
     assert section(html).count('<span class="cdb up"') == 2
     assert section(html).count('<span class="cdb down"') == 2
     assert said(tip_text(html, "tip-kills-0-1")) == (
-        "Kills proches, 0:05 à 0:10 Cooldowns par pull : 3,0, sur 50 pulls encore en jeu "
-        "Wings : 100 Long Hymn : 50"
+        "Kills proches, 0:05 à 0:10 Cooldowns par pull : 3,0, sur 50 pulls encore dans la phase "
+        "Wings : 100 fois Long Hymn : 50 fois"
     )
     assert said(tip_text(html, "tip-ours-0-0")).startswith("Nous, 15/12, 0:00 à 0:05")
     assert '<h4>P1</h4>' in section(html) and '<h4>P2</h4>' in section(html)
+
+
+def unphased_cooldowns() -> NightCooldowns:
+    """A boss that names no phase: one line and one moment, over the whole pull."""
+    moment = BARE.model_copy(update={"moment": Moment(Stage(None), 10_000, 20_000)})
+    chart = CHARTS[0].model_copy(update={"stage": Stage(None)})
+    return cooldowns_of(moments=(moment,), charts=(chart,))
+
+
+@pytest.mark.parametrize(
+    ("night", "there", "not_there", "share"),
+    [
+        (
+            rich_cooldowns(), "encore dans la phase", "encore en jeu",
+            "Kills : la part, parmi ceux passés par la phase, qui pose",
+        ),
+        (
+            unphased_cooldowns(), "encore en jeu", "encore dans la phase",
+            "Kills : la part qui pose",
+        ),
+    ],
+    ids=["phases", "none"],
+)
+def test_the_pulls_counted_are_those_in_the_phase_where_the_boss_has_one(
+    night: NightCooldowns, there: str, not_there: str, share: str
+) -> None:
+    html = page(night)
+    lines = said(section(html).split('id="raid-lignes"')[1].split("</h4>")[0])
+    bar = said(tip_text(html, "tip-kills-0-1"))
+    column = said(tip_text(html, "tip-h-raid-covered"))
+
+    for text, words in (
+        (lines, f"posés par pull {there}, par tranche"),
+        (bar, f"sur 50 pulls {there}"),
+        (column, f"sur ceux {there} quand le moment s'ouvre"),
+    ):
+        assert words in text
+        assert not_there not in text
+    assert share in column
 
 
 def test_the_moments_are_set_beside_the_kills() -> None:
@@ -191,11 +245,11 @@ def test_the_moments_are_set_beside_the_kills() -> None:
     assert rows(html, "raid-moments") == [
         [
             "P1, 0:05 à 0:25", "100 %", "8 sur 8", "3,0 dont moins de 0,1 de réduction",
-            "1,2 dont 0 de réduction", "62 % Long Hymn 62 % Wings (jamais posé chez nous)",
+            "1,2 dont 0 de réduction", "62 % Long Hymn 62 % Wings (pas posé cette soirée)",
         ],
         [
             "P2, 1:45 à 1:55 peu couvert", "69 %", "1 sur 6", "1,4 dont 0,5 de réduction",
-            "0,2 dont 0,2 de réduction", "40 % Grand Dome 20 % Wings (jamais posé chez nous)",
+            "0,2 dont 0,2 de réduction", "40 % Grand Dome 20 % Wings (pas posé cette soirée)",
         ],
     ]
 
@@ -248,6 +302,8 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         "en avaient posé un à l'instant où ce pull a été perdu ?",
         f"au moins {LEAST_PULLS} de nos pulls l'ont atteint et que la part qui le couvre fait "
         f"moins de {BARE_PERCENT} % de celle des kills",
+        f"Posé : pressé dans le moment, à {NEAR_MS // 1000} s près.",
+        "il compte s'il était encore dans la phase quand le moment s'ouvre.",
         "c'est supposé, le journal ne le dit pas",
         "un talent pas pris ressemble à un bouton jamais pressé",
         "le journal ne dit pas qui en a profité",
@@ -257,8 +313,15 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
     assert f"par tranche de {BAR_MS // 1000} s." in drawn
     assert f"Une barre demande au moins {BAR_PULLS} pulls encore là." in drawn
     assert (
-        "Kills : la part, parmi ceux passés par la phase, qui pose au moins un cooldown de raid"
+        "Kills : la part, parmi ceux passés par la phase, qui pose au moins un cooldown de raid "
+        f"dans le moment, à {NEAR_MS // 1000} s près, lue aux instants"
     ) in said(tip_text(page(rich_cooldowns()), "tip-h-raid-covered"))
+    favourites = said(tip_text(page(rich_cooldowns()), "tip-h-raid-favourites"))
+    assert "lus aux instants où nos pulls ont été perdus, et la part" in favourites
+    assert favourites.endswith(
+        "« Pas posé cette soirée » : par aucun de nos joueurs chez qui il compte, avant la perte "
+        "d'un pull. Ceux de soin ne comptent en général que chez un soigneur."
+    )
     assert f"Les {NAMED} cooldowns que le plus de kills posent" in said(
         tip_text(page(rich_cooldowns()), "tip-h-raid-favourites")
     )
