@@ -23,6 +23,9 @@ counts one."""
 Seat = tuple[str, int, int]
 """One player in one pull: the report's code, the fight and the actor."""
 
+Span = tuple[int, int]
+"""A stretch of time, from one moment to another, in ms."""
+
 
 class Alive(NamedTuple):
     """How long one player played one pull. `reach_ms` is the pull up to its loss, or its end on
@@ -132,23 +135,25 @@ def damage_by_seat(
     return dict(players)
 
 
-def _covered(
-    bands: Iterable[Held], lasts: Callable[[int], int | None]
-) -> list[tuple[int, int]]:
-    """The stretches the bands cover together, in order, none of them overlapping: two givers at
-    once hold a buff on a player once. A band counts for no more than its ability lasts."""
-    spans = []
-    for band in bands:
-        most = lasts(band.ability_id)
-        end_ms = band.end_ms if most is None else min(band.end_ms, band.start_ms + most)
-        spans.append((band.start_ms, end_ms))
-    joined: list[tuple[int, int]] = []
+def joined(spans: Iterable[Span]) -> list[Span]:
+    """The stretches `spans` cover together, in order, none of them overlapping."""
+    found: list[Span] = []
     for start_ms, end_ms in sorted(spans):
-        if joined and start_ms <= joined[-1][1]:
-            joined[-1] = (joined[-1][0], max(joined[-1][1], end_ms))
+        if found and start_ms <= found[-1][1]:
+            found[-1] = (found[-1][0], max(found[-1][1], end_ms))
         else:
-            joined.append((start_ms, end_ms))
-    return joined
+            found.append((start_ms, end_ms))
+    return found
+
+
+def time_over(spans: Iterable[Span], cut: Cut | None = None) -> float:
+    """How long `spans` cover together, in ms. With `cut`, a moment counts for the share of the
+    raider's pulls in which they were still alive then."""
+
+    def before(at_ms: int) -> float:
+        return at_ms if cut is None else cut.lived(at_ms)
+
+    return sum(before(end_ms) - before(start_ms) for start_ms, end_ms in joined(spans))
 
 
 def time_under(
@@ -156,13 +161,14 @@ def time_under(
     cut: Cut | None = None,
     lasts: Callable[[int], int | None] = lambda _: None,
 ) -> float:
-    """How long the bands cover, in ms. With `cut`, a moment counts for the share of the raider's
-    pulls in which they were still alive then."""
-
-    def before(at_ms: int) -> float:
-        return at_ms if cut is None else cut.lived(at_ms)
-
-    return sum(before(end_ms) - before(start_ms) for start_ms, end_ms in _covered(bands, lasts))
+    """How long the bands cover, in ms, as `time_over` counts it: two givers at once hold a buff
+    on a player once. A band counts for no more than its ability lasts."""
+    spans = []
+    for band in bands:
+        most = lasts(band.ability_id)
+        end_ms = band.end_ms if most is None else min(band.end_ms, band.start_ms + most)
+        spans.append((band.start_ms, end_ms))
+    return time_over(spans, cut)
 
 
 def raider_holds(

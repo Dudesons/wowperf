@@ -1,0 +1,162 @@
+# ABOUTME: One raider's cycle: presses, what a cooldown allowed, silences, and what they keep up.
+# ABOUTME: Pure. A kill's moments count for the share of the raider's pulls still there then.
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from typing import NamedTuple
+
+from wowperf.lab.kill_cut import Cut
+from wowperf.lab.player_measures import Seat, Span, joined, time_over
+
+ECHO_MS = 50
+"""Rows of one spell this near the one before are one press: the log writes a Mutilate three
+times, under two ids. Measured 2026-12-26 on our latest Ula'tek night: of 3,354 rows, 1,408 share
+their millisecond with a row of the other id, 269 follow one within 50 ms, and none comes between
+there and 400 ms."""
+
+SILENCE_MS = 3_000
+"""Two rows further apart than this have a time without a cast between them (design
+`2026-12-25-lab-player-page-design.md` section 5.2)."""
+
+PullId = tuple[str, int]
+"""A pull, by its report's code and its fight id."""
+
+
+class Row(NamedTuple):
+    """One row the log wrote of a player's casts while alive, `at_ms` into the pull. Only the end
+    of a cast `is_press`: its start, and the holding of an empowered one, are signs of life."""
+
+    seat: Seat
+    at_ms: int
+    name: str
+    is_press: bool
+
+
+class Visit(NamedTuple):
+    """One window of a phase, from the pull's start, and how long the pull had lived in that
+    phase before it."""
+
+    phase_id: int
+    start_ms: int
+    end_ms: int
+    lived_ms: int
+
+
+class Life(NamedTuple):
+    """One add in one pull. `death_ms` is None where the log gives no death."""
+
+    pull: PullId
+    game_id: int
+    instance: int
+    arrival_ms: int
+    death_ms: int | None
+
+
+class Copy(NamedTuple):
+    game_id: int
+    instance: int
+
+
+def presses(rows: Iterable[Row]) -> dict[Seat, dict[str, list[int]]]:
+    """When each player pressed each spell, a spell being its name: two ids of one name are one."""
+    found: dict[Seat, dict[str, list[int]]] = {}
+    last: dict[tuple[Seat, str], int] = {}
+    for row in sorted(row for row in rows if row.is_press):
+        key = row.seat, row.name
+        if key not in last or row.at_ms - last[key] > ECHO_MS:
+            found.setdefault(row.seat, {}).setdefault(row.name, []).append(row.at_ms)
+        last[key] = row.at_ms
+    return found
+
+
+def pressed(moments: Sequence[int], cut: Cut | None = None) -> float:
+    """How many presses. With `cut`, one counts for the share of the raider's pulls in which they
+    were still alive then."""
+    return len(moments) if cut is None else sum(cut.share(at_ms) for at_ms in moments)
+
+
+def allowed(alive_ms: int, cooldown_ms: float, charges: int, cut: Cut | None = None) -> float:
+    """How many presses a cooldown leaves room for: its charges, all there at the pull's start,
+    and one more each time it is over. With `cut`, the mean of what each of the raider's pulls
+    allows, had it ended no later than `alive_ms`."""
+
+    def within(ms: int) -> int:
+        return charges + int(ms // cooldown_ms)
+
+    if cut is None:
+        return within(alive_ms)
+    if not cut.lengths:
+        return 0.0
+    return sum(within(min(length, alive_ms)) for length in cut.lengths) / len(cut.lengths)
+
+
+def silence(moments: Iterable[int], cut: Cut | None = None) -> float:
+    """The time, in ms, spent in gaps of more than `SILENCE_MS` between two rows."""
+    in_order = sorted(moments)
+    return time_over(
+        [
+            (before, after) for before, after in zip(in_order, in_order[1:], strict=False)
+            if after - before > SILENCE_MS
+        ],
+        cut,
+    )
+
+
+def _shared(spans: Iterable[Span], windows: Iterable[Span]) -> list[Span]:
+    """What two lists of stretches have in common."""
+    held = list(windows)
+    return [
+        (max(start, opened), min(end, closed))
+        for start, end in spans for opened, closed in held
+        if min(end, closed) > max(start, opened)
+    ]
+
+
+def in_phase(spans: Iterable[Span], visits: Iterable[Visit], phase_id: int) -> list[Span]:
+    """The part of each stretch within a phase, told from how long the pull had lived in it."""
+    found = []
+    held = list(spans)
+    for visit in visits:
+        if visit.phase_id == phase_id:
+            into = visit.lived_ms - visit.start_ms
+            found += [
+                (start + into, end + into)
+                for start, end in _shared(held, [(visit.start_ms, visit.end_ms)])
+            ]
+    return sorted(found)
+
+
+def types_that_die(lives: Iterable[Life]) -> frozenset[int]:
+    """The types whose death the log gives for at least half their copies. The others leave
+    without a word, and how long they were there to be hit is not known."""
+    copies: Counter[int] = Counter()
+    dead: Counter[int] = Counter()
+    for life in lives:
+        copies[life.game_id] += 1
+        dead[life.game_id] += life.death_ms is not None
+    return frozenset(game_id for game_id, count in copies.items() if 2 * dead[game_id] >= count)
+
+
+def lives_of(lives: Iterable[Life], alive_ms: int) -> dict[Copy, list[Span]]:
+    """When each copy of one pull was there while the player was alive. One that did not die is
+    there to the end of what is read."""
+    found: dict[Copy, list[Span]] = defaultdict(list)
+    for life in lives:
+        end_ms = alive_ms if life.death_ms is None else min(life.death_ms, alive_ms)
+        if end_ms > life.arrival_ms:
+            found[Copy(life.game_id, life.instance)].append((life.arrival_ms, end_ms))
+    return {copy: joined(spans) for copy, spans in found.items()}
+
+
+def up_on_copies(
+    game_id: int, bands: Mapping[Copy, Sequence[Span]], lives: Mapping[Copy, Sequence[Span]],
+    cut: Cut | None = None,
+) -> tuple[float, float]:
+    """How long a debuff was up on the copies of one type, and how long they lived, both summed
+    over the copies."""
+    up = lived = 0.0
+    for copy, spans in lives.items():
+        if copy.game_id == game_id:
+            lived += time_over(spans, cut)
+            up += time_over(_shared(joined(bands.get(copy, ())), spans), cut)
+    return up, lived
