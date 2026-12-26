@@ -26,8 +26,9 @@ from tests.lab.player_page import (
 )
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Footing
-from wowperf.lab.player_model import DamageBlock, PlayerPage, Reading, as_json, readings_of
+from wowperf.lab.player_model import DamageBlock, PlayerPage, as_json, readings_of
 from wowperf.lab.player_rows import OtherSpec
+from wowperf.lab.readings import Reading
 
 
 def damage(page: PlayerPage) -> DamageBlock:
@@ -302,7 +303,7 @@ def test_a_healer_has_no_damage_block() -> None:
 
     assert page.is_healer and page.damage is None
     assert [reading.key for reading in readings_of(page)] == [
-        "player.after_death", "player.raid_wide", f"player.received.{INFUSION}"
+        "player.after_death", "player.raid_wide", f"player.received.{INFUSION}", "player.silent"
     ]
 
 
