@@ -182,6 +182,8 @@ def judge(
     A cooldown never pressed anywhere in the fight is left out altogether:
     whether it was talented cannot be told. Nothing here says a cooldown was
     "on cooldown" -- talents shorten some, so the page states the press it saw.
+    One that reduces magic damage only is never ready: the damage read here
+    carries no school, so the moment may have given it nothing to stop.
     """
     lead_ms = ANSWER_LEAD_SECONDS * 1000
     pressed: list[str] = []
@@ -202,6 +204,8 @@ def judge(
             pressed.append(name)
         elif reading.reading is Reading.DEAD:
             unready.append(f"{name}: its holder was dead")
+        elif reading.reading is Reading.READY and answer.ability.magic_only:
+            unready.append(f"{name}: not judged, it reduces magic damage only")
         elif reading.reading is Reading.READY:
             ready.append(name)
         elif reading.reading is Reading.WITHIN:
@@ -390,8 +394,10 @@ UNANSWERED_DETAIL = (
     "window opened, was alive, and that base cooldown reached back no further than the "
     "{setting}'s first second. Talents that shorten a cooldown are not modelled, a second charge "
     "reads as not ready, and a cooldown never pressed in the log read for the {setting} is not "
-    f"seen at all, so ready is understated, never invented. The {ANSWER_LEAD_SECONDS}-second "
-    "lead and the floor of "
+    "seen at all, so ready is understated, never invented. One that reduces magic damage only, "
+    "such as Anti-Magic Zone, answers a moment it was pressed for and is never counted as ready "
+    "here, because this reading does not tell magic damage from physical. The "
+    f"{ANSWER_LEAD_SECONDS}-second lead and the floor of "
     f"{SPIKE_FLOOR:g} times the median are chosen numbers, not measured ones."
 )
 NO_CASTS_DETAIL = (

@@ -47,7 +47,14 @@ import pytest
 from typer.testing import CliRunner
 
 from wowperf.adapters.cache.disk import DiskCache
-from wowperf.adapters.config.toml import load_aura_groups, load_consumables, load_defensives
+from wowperf.adapters.config.toml import (
+    load_aura_groups,
+    load_consumables,
+    load_defensives,
+    load_externals,
+    load_roles,
+    load_throughput_cooldowns,
+)
 from wowperf.adapters.wcl.encounter_rankings import WclEncounterRankingRepository
 from wowperf.adapters.wcl.pace import GRIDS_DIFFER_REASON, NO_BOSS_SERIES
 from wowperf.adapters.wcl.repository import WclRunRepository
@@ -64,6 +71,7 @@ from wowperf.cli import (
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.roster import display_names
 from wowperf.domain.analysis.severity import SEVERITY_BY_FAMILY, UNKNOWN_SEVERITY, family_of
+from wowperf.domain.analysis.spikes import SPIKES_ID, answers_for
 from wowperf.domain.comparison.mechanics import AbilityTakenRow, MechanicsSample
 from wowperf.domain.comparison.parse_axis import ParseSubject
 from wowperf.domain.encounter import LoadedEncounter
@@ -196,6 +204,18 @@ def assert_the_wipe_analysis_fired(
     )
     assert verdicts[0].confidence is Confidence.INFERRED
     assert len(verdicts[0].evidence) == 4, "the verdict states its reasoning, not its conclusion"
+
+
+def assert_the_raids_own_cooldowns_answer(findings: Sequence[Finding]) -> None:
+    """The canonical wipe's heavy moments are answered by more than the healers' own cooldowns.
+
+    Their ids and their holders come from `data/externals.toml`, so a wrong one shows here as
+    an answer that went missing.
+    """
+    [moments] = [finding for finding in findings if finding.id == SPIKES_ID]
+    answered = [line for line in moments.evidence if "answered by" in line]
+    for name in ("Anti-Magic Zone", "Aura Mastery", "Darkness", "Rallying Cry"):
+        assert any(f"{name} (" in line for line in answered), f"no moment answered by {name}"
 
 
 def draw_parse_subjects(
@@ -454,6 +474,9 @@ def test_a_real_wipe_is_analysed_rather_than_refused(tmp_path: Path) -> None:
         load_consumables(),
         mechanics=mechanics_sample,
         our_abilities=our_abilities,
+        answers=answers_for(
+            loaded.encounter.players, load_throughput_cooldowns(), load_externals(), load_roles()
+        ),
     )
 
     assert loaded.encounter.kill is False
@@ -476,6 +499,7 @@ def test_a_real_wipe_is_analysed_rather_than_refused(tmp_path: Path) -> None:
 
     assert_mechanics_output_is_well_formed(findings, mechanics_sample, our_abilities)
     assert_the_wipe_analysis_fired(loaded, mechanics_sample, findings)
+    assert_the_raids_own_cooldowns_answer(findings)
 
 
 @pytest.mark.e2e

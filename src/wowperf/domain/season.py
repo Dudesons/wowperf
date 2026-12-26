@@ -36,6 +36,10 @@ class CooldownAbility(Frozen):
     # the data files, because the lists hold abilities that answer no one but
     # their target (Power Infusion, Ironbark) beside ones that answer everyone.
     group: bool = False
+    # Whether it reduces magic damage and no other. Pressed, it answers a heavy
+    # moment like any other; ready, it is not held against the group, because
+    # the damage read here carries no school and may have been physical.
+    magic_only: bool = False
 
 
 class DefensiveAbility(CooldownAbility):

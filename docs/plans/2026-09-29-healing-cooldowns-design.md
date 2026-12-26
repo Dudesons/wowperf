@@ -80,6 +80,14 @@ Chastise -- so "every cooldown under a healer spec" would count them):
   and any other group-wide defensive are added only with their spell id confirmed from a real
   log and their cooldown from a primary source, and the file's verified date updated -- never
   guessed. An ability stays listed in one file only, the house rule both files already state.
+  (Amended 2026-12-26: those three and Vampiric Embrace are in the file, their ids from real logs
+  and their cooldowns from the Warcraft Wiki, with a date of their own in its header. Anti-Magic
+  Zone also carries `magic_only = true`: it answers a moment it was pressed for and is never
+  counted as ready by this finding, while a death card still says where it was ready. Measured on
+  17 cached keys, 170 moments: 78 of them are not mostly magic, and 21 of the 36 reproaches that
+  would have named it fall on one of those. The four turn 17 moments into answered ones, 8 of
+  which were reproaches, and add 10 reproaches. On 137 raid pulls of the owner's no verdict
+  moves.)
 - Each marker is set by hand, per ability; the plan lists the proposed set for review.
 - A player holds an answer when their class and specialisation list it.
 
