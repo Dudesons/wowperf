@@ -24,7 +24,7 @@ from wowperf.domain.analysis.what_hit import (
 )
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import death_key
-from wowperf.lab.card_rows import RUN_UP_MS, ExternalFacts, HealedFacts, HitFacts
+from wowperf.lab.card_rows import RUN_UP_MS, ExternalFacts, HealFacts, HitFacts
 from wowperf.lab.death_classes import DeathClass, DeathSpeed, death_speed
 from wowperf.lab.death_tools import Player
 from wowperf.lab.falls import LabKind
@@ -406,7 +406,7 @@ DeathKey = tuple[int, int]
 """A death by its pull's fight and its rank in it."""
 
 
-def _by_death[Fact: HitFacts | ToolFacts | ExternalFacts](
+def _by_death[Fact: HitFacts | HealFacts | ToolFacts | ExternalFacts](
     facts: Iterable[Fact],
 ) -> dict[DeathKey, list[Fact]]:
     found: dict[DeathKey, list[Fact]] = {}
@@ -421,7 +421,7 @@ class _Night(NamedTuple):
     page: NightPage
     phases: Mapping[int, str]
     hits: Mapping[DeathKey, list[HitFacts]]
-    healed: Mapping[DeathKey, HealedFacts]
+    heals: Mapping[DeathKey, list[HealFacts]]
     tools: Mapping[DeathKey, list[ToolFacts]]
     externals: Mapping[DeathKey, list[ExternalFacts]]
     pressed: frozenset[ExternalKey]
@@ -465,7 +465,7 @@ def _fatal(death: DeathFacts, hits: Sequence[HitFacts]) -> str | None:
 def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
     at = (death.fight_id, death.order)
     hits = night.hits.get(at, [])
-    healed = night.healed.get(at)
+    heals = night.heals.get(at, [])
     first = next((hit for hit in hits if hit.life is not None), None)
     life = death.max_hit_points or max(
         (hit.max_life for hit in hits if hit.max_life is not None), default=None
@@ -495,8 +495,8 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
         first_at=None if first is None else percent_text(first.ago_ms / 1000),
         fatal=_fatal(death, hits),
         taken=share(sum(hit.took for hit in hits)),
-        healed=share(0 if healed is None else healed.healed),
-        shielded=share(0 if healed is None else healed.shielded),
+        healed=share(sum(heal.amount for heal in heals if not heal.is_soak)),
+        shielded=share(sum(heal.amount for heal in heals if heal.is_soak)),
         curve=_curve(death, hits, night.page.spells),
         has_last=last is not None,
         rows=rows,
@@ -518,7 +518,7 @@ def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
         page=page,
         phases=rows.phases,
         hits=_by_death(rows.cards.hits),
-        healed={(each.fight_id, each.order): each for each in rows.cards.healed},
+        heals=_by_death(rows.cards.heals),
         tools=_by_death(rows.tools),
         externals=_by_death(rows.cards.externals),
         pressed=frozenset(

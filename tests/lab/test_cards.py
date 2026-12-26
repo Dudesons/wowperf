@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-from tests.lab.card_nights import LIFE, external, hit
+from tests.lab.card_nights import LIFE, external, heal, hit
 from tests.lab.test_night_model import death_facts, night_rows, pooled, pull_facts, tool
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
-from wowperf.lab.card_rows import CardRows, HealedFacts, HitFacts
+from wowperf.lab.card_rows import CardRows, HitFacts
 from wowperf.lab.cards import (
     ICON_LIFT_PX,
     Card,
@@ -252,7 +252,7 @@ def test_with_no_life_at_all_nothing_is_set_against_one() -> None:
 
 
 def test_with_no_hit_at_all_there_is_no_figure_though_the_life_is_known() -> None:
-    card = card_of(healed=(HealedFacts(fight_id=1, order=1, healed=52_000, shielded=310_000),))
+    card = card_of(heals=(heal(900, 52_000), heal(800, 310_000, soak=True)))
 
     assert (card.taken, card.healed, card.shielded) == (None, None, None)
     assert (card.first_life, card.first_at, card.fatal) == (None, None, None)
@@ -263,7 +263,10 @@ def test_with_no_hit_at_all_there_is_no_figure_though_the_life_is_known() -> Non
 def test_the_sentence_gives_the_first_life_at_its_own_moment_and_the_balance() -> None:
     card = card_of(
         hit(9_800, 5, None), hit(9_400, 20, 60), hit(0, 65, 0),
-        healed=(HealedFacts(fight_id=1, order=1, healed=52_000, shielded=310_000),),
+        heals=(
+            heal(9_900, 12_000), heal(8_000, 300_000, soak=True), heal(7_000, 40_000),
+            heal(100, 10_000, soak=True),
+        ),
     )
 
     assert (card.first_life, card.first_at) == ("80", "9,4")

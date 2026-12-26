@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.card_nights import external, hit
+from tests.lab.card_nights import external, heal, hit
 from tests.lab.contact_nights import contacts, night
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
@@ -20,7 +20,7 @@ from tests.lab.test_night_page import (
     visible_text,
 )
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
+from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.night_model import NightRows, ToolFacts
 from wowperf.lab.pages import render
@@ -73,11 +73,11 @@ def lines(html: str) -> list[str]:
 def one_death(
     *hits: HitFacts,
     externals: tuple[ExternalFacts, ...] = (),
-    healed: tuple[HealedFacts, ...] = (),
+    heals: tuple[HealFacts, ...] = (),
 ) -> str:
     """The card of a night of one death."""
     rows = night_rows(deaths=[death_facts(1, 1, 30)])
-    cards = CardRows(hits=hits, externals=externals, healed=healed)
+    cards = CardRows(hits=hits, externals=externals, heals=heals)
     return card(night_html(rows.model_copy(update={"cards": cards})), "1-1")
 
 
@@ -244,7 +244,7 @@ def test_the_sentence_reads_the_same_with_none_one_or_less_than_one(
 ) -> None:
     drawn = one_death(
         hit(0, 0, 0).model_copy(update={"took": took, "lost": took}),
-        healed=(HealedFacts(fight_id=1, order=1, healed=healed, shielded=shielded),),
+        heals=(heal(900, healed), heal(800, shielded, soak=True)),
     )
 
     assert words in said(drawn)
