@@ -256,7 +256,9 @@ def lethal_hit(
 
     The one definition of "the hit that killed this player": the latest hit on
     the dying player carrying the death's own `killing_blow_id`, at or before
-    the death. `killing_blow_ms` reads its moment and a progression finding
+    the death. Where several share that moment, it is the first of those that
+    went past nothing, which the log states as an overkill, or the first of all
+    where none did. `killing_blow_ms` reads its moment and a progression finding
     reads its source, so both answer from the same row. A `killing_blow_id` of
     zero is the log naming no ability, and matches nothing.
     """
@@ -269,7 +271,7 @@ def lethal_hit(
         and hit.ability_id == death.killing_blow_id
         and hit.timestamp_ms <= death.timestamp_ms
     ]
-    return max(hits, key=lambda hit: hit.timestamp_ms) if hits else None
+    return max(hits, key=lambda hit: (hit.timestamp_ms, hit.overkill > 0)) if hits else None
 
 
 def killing_blow_ms(damage_taken: tuple[DamageTakenEvent, ...], death: Death) -> int | None:
