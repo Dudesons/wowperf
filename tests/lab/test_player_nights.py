@@ -17,9 +17,11 @@ from tests.lab.player_page import (
     measured,
     ours,
     page_of,
+    placement,
     press,
     survival,
     touches,
+    track,
 )
 from wowperf.lab.player_measures import Alive, Dealt
 from wowperf.lab.player_model import PlayerPage
@@ -102,6 +104,23 @@ def test_a_spell_a_defensive_and_a_silence_read_the_same() -> None:
     [spell] = page.cycle.spells
     # 17 presses before the barrier, 4 up to 50 s and 25 past it: 46 in 100 s.
     assert texts(spell.rate) == ["27,6", "27,6"]
+
+
+def test_the_two_halves_of_a_silence_read_the_same() -> None:
+    """Both nights run five seconds of the same gap and stand the other five; only the longer
+    goes on, casting."""
+    casts = [
+        press(seat, 1_000 * at, GARROTE) for seat, end in ((LONG, 101), (SHORT, 51))
+        for at in range(end) if not 10 < at < 20
+    ]
+    places = [(5.0 * min(max(at - 9, 0), 5), 0.0) for at in range(101)]
+    page = page_of(
+        facts(NIGHTS), cycle(casts=casts),
+        placed=placement(steps={LONG: track(LONG, places), SHORT: track(SHORT, places[:51])}),
+    )
+
+    assert texts(page.placement.running) == ["5,0 %", "5,0 %"]
+    assert texts(page.placement.standing) == ["5,0 %", "5,0 %"]
 
 
 def test_a_pull_lost_before_the_raider_ever_dies_says_little_of_their_deaths() -> None:

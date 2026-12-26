@@ -26,8 +26,9 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
 
 2. **Read the measures file, never the HTML.** The file holds every figure a note may state. The page
    shows more of the deaths: what killed the raider on each night, and for each death of this one the
-   ability, the phase, how it came and what was left to press. Ask the raid leader to read those with you,
-   and write no figure from them.
+   ability, the phase, how it came and what was left to press. It also shows « Où tu cours plus que tes
+   pairs », the moments where the raider runs well beyond their peers. Ask the raid leader to read those
+   with you, and write no figure from them.
 
 3. **Read the raider's note of the night before**, if there is one, at the same path under that night's
    report code, which `nights` gives. Where its `status` is `validated`, its points are what they were
@@ -87,6 +88,8 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
 | `player.cooldown.<spell id>` | presses of a damage cooldown, on what its base cooldown allowed |
 | `player.first.<spell id>` | when it is first pressed, the median |
 | `player.silent` | the share of their time alive without a cast |
+| `player.silent.running` | the part of it spent running, no better high or low |
+| `player.silent.standing` | the part of it spent standing, no better high or low |
 | `player.on.<enemy id>.N.<spell id>` | the share of the time a debuff of theirs was on the boss, in the phase |
 | `player.on.<enemy id>.<spell id>` | the same on an add, over its copies' lives |
 | `player.own.<spell id>` | the share of their time alive an effect was on themself |
@@ -124,7 +127,11 @@ Order them by what the raid loses, not by what moved most.
    middle half, first where the peers' `median` is high.
 3. **Do they press what they have?** `player.silent`, then `player.cooldown.`, then a spell of `player.casts.`
    far outside the middle half. A spell pressed more or less can be another build: the file knows no
-   talents, so ask.
+   talents, so ask. `player.silent.running` and `player.silent.standing` say what a silence was spent
+   on: running calls for an instant spell or an earlier start, standing for a cast. The rest of the
+   silence, where the log gives no place, is in neither. **Never call a run a fault, nor one of the page's
+   moments, before the raid leader has said whether they asked for it**: the log holds where the raider
+   went, not where they were sent. A moment has no key: a point can speak of it in words.
 4. **Damage last.** It is the outcome of the three above, and it depends on what they were given. Beside the
    peers it counts only where `footing` is `even`. A low `player.share.` on an add is a point only if the
    raider was asked to hit it.

@@ -17,6 +17,7 @@ from wowperf.lab.cycle import (
     lives_of,
     pressed,
     shared,
+    signs_of,
     silence,
     silences,
     time_lived,
@@ -138,7 +139,7 @@ Figure = Callable[[Alive, Cut | None], Part | None]
 raider and at their moments, given as the cut, for a peer. None where it says nothing of them."""
 
 
-class _Side:
+class Side:
     """The raider's pulls and the peers that a row is read on, and the cut those pulls make."""
 
     def __init__(
@@ -181,13 +182,11 @@ class _Casts:
     for by name have their row, pressed or not."""
 
     def __init__(
-        self, rows: CycleRows, side: _Side, by_seat: Presses, elsewhere: Collection[str],
+        self, rows: CycleRows, side: Side, by_seat: Presses, elsewhere: Collection[str],
         asked: Collection[str],
     ) -> None:
         self.side, self.by_seat = side, by_seat
-        self.signs: dict[Seat, list[int]] = defaultdict(list)
-        for row in rows.casts:
-            self.signs[row.seat].append(row.at_ms)
+        self.signs = signs_of(rows.casts)
         self.tonight = {
             name for each in side.tonight for name in self.by_seat.get(each.seat, {})
         }
@@ -261,7 +260,7 @@ class _Upkeep:
     by name have their row, seen or not."""
 
     def __init__(
-        self, rows: CycleRows, side: _Side, phases: Mapping[int, str], asked: Collection[str]
+        self, rows: CycleRows, side: Side, phases: Mapping[int, str], asked: Collection[str]
     ) -> None:
         self.rows, self.side = rows, side
         self.cuts = phase_cuts(side.tonight)
@@ -385,7 +384,7 @@ def build_cycle(
         return {name for name in cycle.spells if any(key(kind, name) in asked for kind in kinds)}
 
     casts = _Casts(
-        cycle, _Side(rows.ours, rows.peers, nights), by_seat, defensives,
+        cycle, Side(rows.ours, rows.peers, nights), by_seat, defensives,
         followed("casts", "cooldown", "first"),
     )
     timed = {
@@ -405,7 +404,7 @@ def build_cycle(
 
     upkeep = _Upkeep(
         cycle,
-        _Side(
+        Side(
             [each for each in rows.ours if each.seat in rows.read],
             [each for each in rows.peers if each.seat in rows.read], nights,
         ),
