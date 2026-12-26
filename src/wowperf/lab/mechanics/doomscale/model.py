@@ -17,10 +17,9 @@ MARGIN_MS = 2_000
 TICK_STEPS_MS = (1_000, 2_000, 5_000, 10_000, 30_000, 60_000)
 MOST_TICKS = 6
 
-FATES = (
-    Fate.DELIVERED, Fate.CARRIER_DIED, Fate.UNKNOWN, Fate.HATCHED, Fate.GROUND,
-)
-"""The states in the order the legend lists them."""
+FATES = (Fate.DELIVERED, Fate.CARRIER_DIED, Fate.UNKNOWN, Fate.HATCHED)
+"""The states a track can show, in the order the legend lists them: an egg still on the ground
+has neither bar nor mark."""
 
 
 class Bar(Frozen):
@@ -71,8 +70,9 @@ class Beside(Frozen):
 class EggRow(Frozen):
     """One egg of a pull drawn. `corner` is None where the log does not tell it. `mark_left`
     is where it hatched on the ground. `ended` is when it was delivered or hatched, and
-    `is_after_loss` says that this came after the pull's loss. `beside` is None where who
-    stood there was not read, and `longest` is how long the first to come had been there."""
+    `is_after_loss` says that this, or the shell's last strike where the log shows no end,
+    came after the pull's loss. `beside` is None where who stood there was not read, and
+    `longest` is how long the first to come had been there."""
 
     corner: str | None
     fate: Fate
@@ -177,8 +177,9 @@ def _carried(pull: DoomscalePull) -> list[Egg]:
     return [egg for egg in pull.eggs if egg.player is not None]
 
 
-def _by_rank(kills: Sequence[DoomscalePull]) -> list[tuple[list[int], list[int]]]:
-    """When the kills' first, second, third and later eggs were taken, and were delivered."""
+def _by_rank(kills: Sequence[DoomscalePull]) -> list[tuple[int, list[int], list[int]]]:
+    """When the kills' first, second, third and later eggs were taken, and were delivered, each
+    with its rank. A rank no kill delivered is left out."""
     ranks: list[tuple[list[int], list[int]]] = []
     for kill in kills:
         for rank, egg in enumerate(_carried(kill)):
@@ -188,26 +189,35 @@ def _by_rank(kills: Sequence[DoomscalePull]) -> list[tuple[list[int], list[int]]
                 ranks[rank][0].append(egg.taken_ms)
             if egg.fate is Fate.DELIVERED and egg.ended_ms is not None:
                 ranks[rank][1].append(egg.ended_ms)
-    return [(taken, delivered) for taken, delivered in ranks if delivered]
+    return [
+        (rank, taken, delivered)
+        for rank, (taken, delivered) in enumerate(ranks, start=1) if delivered
+    ]
+
+
+def _roles_of(kill: DoomscalePull) -> tuple[tuple[str, int], ...]:
+    """The roles of those who carried the kill's eggs, each with how many of them did, in
+    reverse alphabetical order. Empty where no carrier is seen."""
+    roles = Counter(
+        kill.roles.get(egg.player) or "" for egg in _carried(kill) if egg.player is not None
+    )
+    return tuple(sorted(roles.items(), reverse=True))
 
 
 def _carriers(kills: Sequence[DoomscalePull]) -> Carriers | None:
-    """The roles that carry in the most kills; of two as common, the first by name."""
-    counted = Counter(
-        tuple(sorted(Counter(
-            pull.roles.get(egg.player) or "" for egg in _carried(pull) if egg.player is not None
-        ).items(), reverse=True))
-        for pull in kills
-    )
+    """The roles that carry in the most kills, counted over the kills where a carrier is seen.
+    Of two sets of roles as common, the one that sorts first wins, by role name and then by
+    number."""
+    counted = Counter(roles for kill in kills if (roles := _roles_of(kill)))
     if not counted:
         return None
     roles, times = min(counted.items(), key=lambda each: (-each[1], each[0]))
-    return Carriers(roles=roles, kills=times) if roles else None
+    return Carriers(roles=roles, kills=times)
 
 
 def _kill_group(kills: Sequence[DoomscalePull], scale: _Scale) -> KillGroup:
     rows = []
-    for rank, (taken, delivered) in enumerate(_by_rank(kills), start=1):
+    for rank, taken, delivered in _by_rank(kills):
         when, until = spread(taken, clock), spread(delivered, clock)
         assert when is not None and until is not None
         rows.append(
@@ -233,7 +243,6 @@ def _beside(pull: DoomscalePull, found: Sequence[Bystander]) -> tuple[Beside, ..
 
 
 def _egg_row(pull: DoomscalePull, egg: Egg, scale: _Scale, tip_id: str) -> EggRow:
-    is_carried = egg.player is not None
     until = egg.last_ms if egg.ended_ms is None else egg.ended_ms
     return EggRow(
         corner=egg.corner, fate=egg.fate, tip_id=tip_id,
@@ -242,13 +251,14 @@ def _egg_row(pull: DoomscalePull, egg: Egg, scale: _Scale, tip_id: str) -> EggRo
             if egg.taken_ms is not None and until is not None else None
         ),
         mark_left=(
-            scale.left(egg.ended_ms) if not is_carried and egg.ended_ms is not None else None
+            scale.left(egg.ended_ms)
+            if egg.fate is Fate.HATCHED and egg.ended_ms is not None else None
         ),
         carrier=None if egg.player is None else pull.names.get(egg.player, "?"),
         taken=None if egg.taken_ms is None else clock(egg.taken_ms),
         last=None if egg.last_ms is None else clock(egg.last_ms),
         ended=None if egg.ended_ms is None else clock(egg.ended_ms),
-        is_after_loss=egg.ended_ms is not None and not pull.is_by_the_loss(egg.ended_ms),
+        is_after_loss=until is not None and not pull.is_by_the_loss(until),
         beside=None if egg.beside is None else _beside(pull, egg.beside),
         longest=(
             count_text(round(max(each.stood_ms for each in egg.beside) / 1000))
@@ -281,9 +291,10 @@ def _moments(kills: Sequence[DoomscalePull], drawn: Sequence[DoomscalePull]) -> 
     """Every moment the tracks draw but the losses, which may lie far after the eggs."""
     return [
         *(pull.hatch_ms for pull in (*kills, *drawn)),
-        *(median(moments) for rank in _by_rank(kills) for moments in rank),
+        *(median(moments) for _, *both in _by_rank(kills) for moments in both),
         *(
             at_ms for pull in drawn for egg in pull.eggs
+            if egg.player is not None or egg.fate is Fate.HATCHED
             for at_ms in (egg.taken_ms, egg.last_ms, egg.ended_ms) if at_ms is not None
         ),
     ]
@@ -297,13 +308,17 @@ def build_night_doomscale(rows: DoomscaleRows, attempts: Mapping[int, int]) -> N
     kills = rows.kills
     moments = _moments(kills, drawn)
     scale = _Scale(moments) if moments else None
-    shown = {egg.fate for pull in drawn for egg in pull.eggs}
+    pulls = () if scale is None else tuple(
+        _pull_group(rows, pull, attempts[pull.fight_id], scale) for pull in drawn
+    )
+    shown = {
+        row.fate for pull in pulls for row in pull.rows
+        if row.bar is not None or row.mark_left is not None
+    }
     rule = rows.rule
     return NightDoomscale(
         kills=_kill_group(kills, scale) if kills and scale is not None else None,
-        pulls=() if scale is None else tuple(
-            _pull_group(rows, pull, attempts[pull.fight_id], scale) for pull in drawn
-        ),
+        pulls=pulls,
         others=len(ours) - len(drawn),
         least_kills=MIN_KILLS,
         hatch=clock(median(pull.hatch_ms for pull in rows.pulls)) if rows.pulls else None,

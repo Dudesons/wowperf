@@ -150,7 +150,8 @@ def _ends(rule: DoomscaleRule, carries: Sequence[_Carry], log: PullLog) -> _Ends
 
 def _beside(rule: DoomscaleRule, corner: Corner, at_ms: int, log: PullLog) -> list[Bystander]:
     """The living players within reach of the corner at `at_ms`, the nearest first, each since
-    they last came within it. A position older than the rule allows says nothing of now."""
+    they last came within it, and no earlier than their last death. A position older than the
+    rule allows says nothing of now."""
     found = []
     for player, standings in log.roster.items():
         seen = [
@@ -163,11 +164,14 @@ def _beside(rule: DoomscaleRule, corner: Corner, at_ms: int, log: PullLog) -> li
         last_ms, yards = seen[-1]
         if at_ms - last_ms > rule.position_ms or yards > rule.near_yards:
             continue
-        if any(last_ms <= death_ms <= at_ms for death_ms in log.deaths.get(player, ())):
+        deaths = log.deaths.get(player, ())
+        if any(last_ms <= death_ms <= at_ms for death_ms in deaths):
             continue
         since_ms = last_ms
         for moment_ms, away in reversed(seen):
             if away > rule.near_yards or since_ms - moment_ms > rule.position_ms:
+                break
+            if any(moment_ms <= death_ms <= since_ms for death_ms in deaths):
                 break
             since_ms = moment_ms
         found.append(Bystander(player=player, yards=yards, stood_ms=at_ms - since_ms))

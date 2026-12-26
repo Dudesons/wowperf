@@ -27,7 +27,7 @@ from tests.lab.mechanics.doomscale.pulls import (
 from tests.lab.mechanics.doomscale.table import HATCH
 from wowperf.lab.figures import Spread
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull
-from wowperf.lab.mechanics.doomscale.judge import Fate
+from wowperf.lab.mechanics.doomscale.judge import Egg, Fate
 from wowperf.lab.mechanics.doomscale.model import (
     Beside,
     BossColumn,
@@ -100,7 +100,7 @@ def test_an_egg_whose_end_the_log_does_not_tell_is_drawn_to_its_last_strike() ->
     [unread, *_] = [row for row in group(LOST_EARLIER, CORNERS_UNKNOWN).rows if row.bar]
     whole = group(CORNERS_UNKNOWN, LOST_EARLIER).rows
 
-    assert (unread.last, unread.ended, unread.is_after_loss) == ("4:22", None, False)
+    assert (unread.last, unread.ended, unread.is_after_loss) == ("4:22", None, True)
     assert unread.bar is not None
     # From 4:16 to 4:22, on tracks from two seconds before 4:16 to two after 4:30.
     assert (unread.bar.left, unread.bar.width) == (11.11, 33.33)
@@ -220,7 +220,7 @@ def test_a_night_lost_too_early_still_has_the_kills_beside_it() -> None:
 
 def test_the_legend_lists_the_states_drawn_alone() -> None:
     assert build_night_doomscale(NIGHT, ATTEMPTS).fates == (
-        Fate.DELIVERED, Fate.CARRIER_DIED, Fate.UNKNOWN, Fate.HATCHED, Fate.GROUND
+        Fate.DELIVERED, Fate.CARRIER_DIED, Fate.UNKNOWN, Fate.HATCHED
     )
     assert night(CORNERS_UNKNOWN, TOO_EARLY).fates == (Fate.DELIVERED, Fate.HATCHED)
 
@@ -252,3 +252,68 @@ def test_the_boss_page_counts_each_night_s_eggs_and_the_kills_beside() -> None:
     )
     assert view.kills == BossColumn(saw=3, hatched=3, eggs=12, taken=12, delivered=12)
     assert build_boss_doomscale(rows_of(other), ["n0"]).kills is None
+
+
+UNCARRIED = Egg(corner="haut gauche", fate=Fate.DELIVERED, ended_ms=HATCH + 9_000)
+"""Delivered, by nobody the log shows."""
+
+
+def test_an_egg_delivered_with_no_carry_has_neither_bar_nor_mark() -> None:
+    [row] = group(judged(3, UNCARRIED)).rows
+
+    assert (row.bar, row.mark_left, row.carrier, row.taken, row.ended) == (
+        None, None, None, None, "4:34"
+    )
+
+
+def test_a_moment_nothing_draws_does_not_stretch_the_tracks() -> None:
+    drawn = hatched("bas droite")
+
+    assert night(judged(3, drawn, UNCARRIED)).ticks == night(judged(3, drawn)).ticks
+
+
+@pytest.mark.parametrize(
+    "egg",
+    [UNCARRIED, Egg(corner="haut droite", fate=Fate.UNKNOWN)],
+    ids=["delivered with no carry", "gone with nobody seen to take it"],
+)
+def test_the_legend_has_no_key_for_a_row_with_nothing_on_its_track(egg: Egg) -> None:
+    assert night(judged(3, hatched("bas droite"), egg)).fates == (Fate.HATCHED,)
+
+
+@pytest.mark.parametrize(
+    ("reach_ms", "is_after"), [(267_999, True), (268_000, False)], ids=["after", "by then"]
+)
+def test_an_egg_with_no_end_is_after_the_loss_by_its_last_strike(
+    reach_ms: int, is_after: bool
+) -> None:
+    egg = carried("bas droite", EMBERKIN, 260_000, None, Fate.UNKNOWN, last_ms=268_000)
+
+    [row] = group(judged(3, egg, reach_ms=reach_ms)).rows
+
+    assert (row.ended, row.is_after_loss) == (None, is_after)
+
+
+def test_a_line_of_the_kills_keeps_its_rank_when_the_one_before_has_no_delivery() -> None:
+    kills = [
+        each.model_copy(update={"eggs": (
+            each.eggs[0], each.eggs[1].model_copy(update={"fate": Fate.CARRIER_DIED}),
+            *each.eggs[2:],
+        )})
+        for each in KILLS
+    ]
+
+    found = night(*kills).kills
+
+    assert found is not None
+    assert [(row.rank, row.tip_id, row.taken.median) for row in found.rows] == [
+        (1, "tip-dm-k1", "4:18"), (3, "tip-dm-k3", "4:21"), (4, "tip-dm-k4", "4:23")
+    ]
+
+
+def test_a_kill_with_no_carrier_seen_has_no_say_in_the_carriers() -> None:
+    kills = night(KILLS[0], kill("k4")).kills
+
+    assert kills is not None and kills.kills == 2
+    assert kills.carriers is not None
+    assert (kills.carriers.roles, kills.carriers.kills) == ((("healer", 2), ("damage", 2)), 1)

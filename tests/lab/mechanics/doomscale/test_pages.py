@@ -91,7 +91,9 @@ def test_the_night_page_draws_the_eggs_beside_the_kills_and_measures_them(
     assert STRANGER not in html
     assert lines(html)[0] == ["Les 3 kills proches, en médiane"]
     assert lines(html)[5] == ["Pull 1, perdu à 4:35"]
-    assert "2 soigneurs et 2 DPS les portent (3 kills sur 3)" in said(section(html))
+    assert "les porteurs sont le plus souvent 2 soigneurs et 2 DPS (3 kills sur 3)" in said(
+        section(html)
+    )
     assert (by_key["doomscale.taken"]["nights"], by_key["doomscale.taken"]["kills"]) == (
         ["25,0 %", "75,0 %"], "100,0 %"
     )

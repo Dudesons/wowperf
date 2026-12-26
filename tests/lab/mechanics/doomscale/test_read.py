@@ -162,7 +162,9 @@ def test_who_stood_beside_an_egg_of_a_kill_is_not_read(con: Connection) -> None:
     assert set(beside(only(con)).values()) == {None}
 
 
-def test_a_places_read_from_a_cast_and_a_hit_are_judged_in_time_order(con: Connection) -> None:
+def test_a_player_s_places_read_from_a_cast_and_a_hit_are_judged_in_time_order(
+    con: Connection,
+) -> None:
     """The newest place is a cast and the older one a hit, so the view yields them the wrong way
     round unless the places are sorted by time: the walk back would then count two seconds too
     few."""

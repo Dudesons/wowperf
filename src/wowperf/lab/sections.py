@@ -65,10 +65,12 @@ def read_mechanics(
                 f"SELECT count(*) FROM fights WHERE {scope_sql}", list(scope)
             ).fetchall()
             named = [f"{code}#{fight_id}" for code, fight_id in kills]
-            facts = mechanic.read(
-                con, rule, OR_KILLS.format(scope=scope_sql),
-                [*scope, encounter_id, difficulty, named],
-            ) if pulls else None
+            facts = None
+            if pulls:
+                facts = mechanic.read(
+                    con, rule, OR_KILLS.format(scope=scope_sql),
+                    [*scope, encounter_id, difficulty, named],
+                )
             found.append(
                 MechanicFacts(
                     mechanic=mechanic.name, read=pulls, other_version=0, never=0, facts=facts

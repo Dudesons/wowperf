@@ -13,15 +13,18 @@ from tests.lab.mechanics.doomscale.nights import (
     TOO_EARLY,
     every_pull_read,
 )
-from tests.lab.mechanics.doomscale.pulls import KILLS, kill, rows_of
+from tests.lab.mechanics.doomscale.pulls import KILLS, judged, kill, rows_of
+from tests.lab.mechanics.doomscale.table import HATCH
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.test_night_page import ENGLISH, rich_rows, tip_text, visible_text
 from wowperf.adapters.render.html import BASE_DIR
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
+from wowperf.lab.mechanics.doomscale.judge import Egg, Fate
 from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
 
 STYLE = DOOMSCALE.pages / "style.css"
+DERIVED = '<span class="badge badge-derived">dérivé</span>'
 
 
 def renumbered(pull: DoomscalePull) -> DoomscalePull:
@@ -72,11 +75,12 @@ def test_the_section_keeps_the_page_s_rules_and_speaks_french() -> None:
 def test_the_opening_sentence_says_when_they_hatch_and_who_carries_them() -> None:
     words = said(section(whole()))
 
-    assert "éclosent ensemble vers 4:25 s'ils sont encore au sol" in words
+    assert "éclosent ensemble vers 4:25 dérivé s'ils sont encore au sol" in words
     assert (
-        "Dans les kills proches, le plus souvent, 2 soigneurs et 2 DPS les portent "
-        "(3 kills sur 3)."
+        "Dans les kills proches, les porteurs sont le plus souvent 2 soigneurs et 2 DPS "
+        "(3 kills sur 3) dérivé ."
     ) in words
+    assert f"(3 kills sur 3) {DERIVED}." in section(whole())
     assert "va au-delà de la perte du pull, et le dit" in words
 
 
@@ -116,7 +120,7 @@ def test_an_egg_never_taken_or_never_ended_is_said_to_be() -> None:
 
     assert found[start + 1:start + 5] == [
         ["haut gauche", "", "—", "—", "encore au sol à la fin du pull", ""],
-        ["haut droite", "", "4:16", "Stonewake", "le journal ne le dit pas", ""],
+        ["haut droite", "", "4:16", "Stonewake", "le journal ne le dit pas après la perte", ""],
         ["bas gauche", "", "—", "—", "encore au sol à la fin du pull", ""],
         ["bas droite", "", "—", "—", "encore au sol à la fin du pull", ""],
     ]
@@ -140,7 +144,7 @@ def test_a_bar_s_tooltip_names_its_carrier_and_its_moments() -> None:
         "Porté et livré, à 4:32, après la perte"
     )
     assert tip(html, "tip-dm-3-4").endswith("Porté, porteur mort, à 4:31")
-    assert tip(html, "tip-dm-1-2").endswith("dernier à 4:22 Fin non lue")
+    assert tip(html, "tip-dm-1-2").endswith("dernier à 4:22 Fin non lue, après la perte")
     assert 'aria-label="Pris vers 4:20, porté et livré"' in section(html)
     # An egg nobody took has a mark, and no moment of a carry to tell.
     assert 'id="tip-dm-3-2"' not in html
@@ -197,7 +201,11 @@ def test_the_legend_shows_the_marks_the_table_draws() -> None:
 def test_the_pulls_with_no_line_are_counted_in_words(
     pulls: tuple[DoomscalePull, ...], says: str
 ) -> None:
-    assert says in said(section(page(*pulls)))
+    found = section(page(*pulls))
+
+    assert says in said(found)
+    if pulls:
+        assert f"ou qu'ils éclosent {DERIVED}." in found
 
 
 def test_a_night_with_nothing_to_draw_has_no_table_and_no_tooltip() -> None:
@@ -217,20 +225,28 @@ def test_without_a_kill_beside_the_section_says_why() -> None:
 
 
 @pytest.mark.parametrize(
-    ("role", "words"),
-    [("tank", "4 tanks les portent"), (None, "4 joueurs de rôle inconnu les portent"),
-     ("healer", "4 soigneurs les portent")],
+    ("roles", "words"),
+    [
+        (("tank",) * 4, "4 tanks"),
+        ((None,) * 4, "4 joueurs de rôle inconnu"),
+        (("healer",) * 4, "4 soigneurs"),
+        (("healer", "healer", "damage", "damage"), "2 soigneurs et 2 DPS"),
+        (("tank", "healer", "damage", "damage"), "1 tank, 1 soigneur et 2 DPS"),
+    ],
+    ids=["tanks", "unknown", "healers", "two kinds", "three kinds"],
 )
 def test_the_carriers_roles_are_named_as_the_raid_names_them(
-    role: str | None, words: str
+    roles: tuple[str | None, ...], words: str
 ) -> None:
     starts = (258_000, 259_000, 260_000, 262_000)
     kills = [
-        kill(code, *starts, roles={player: role for player in (11, 12, 13, 14)})
+        kill(code, *starts, roles=dict(zip((11, 12, 13, 14), roles, strict=True)))
         for code in ("k1", "k2", "k3")
     ]
 
-    assert words in said(section(page(*kills)))
+    assert f"les porteurs sont le plus souvent {words} (3 kills sur 3)" in said(
+        section(page(*kills))
+    )
 
 
 def test_the_method_states_the_rules_with_the_file_s_own_figures() -> None:
@@ -257,3 +273,12 @@ def test_the_words_that_tell_a_loss_can_be_read(theme_index: int, ground: str) -
     ink = drawn(colour.group(1), base, theme_index)
 
     assert contrast(ink, drawn(f"var({ground})", base, theme_index)) >= READS_AT
+
+
+def test_an_egg_delivered_with_no_carry_has_neither_bar_nor_mark() -> None:
+    delivered = Egg(corner="haut gauche", fate=Fate.DELIVERED, ended_ms=HATCH + 9_000)
+    html = page(judged(3, delivered))
+
+    assert lines(html)[1:] == [["haut gauche", "", "—", "—", "livré à 4:34", ""]]
+    assert "dm-mark" not in section(html)
+    assert "dm-delivered" not in section(html)

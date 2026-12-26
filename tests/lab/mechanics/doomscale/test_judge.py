@@ -252,14 +252,14 @@ def test_an_egg_hatched_on_the_ground_takes_a_corner_no_carry_left_from() -> Non
 
 
 @pytest.mark.parametrize(
-    ("ravenous", "end_ms"),
-    [([HATCH, HATCH], HATCH + 20_000), ([HATCH, HATCH, HATCH + 201, HATCH], HATCH + 20_000)],
+    "ravenous",
+    [[HATCH, HATCH], [HATCH, HATCH, HATCH + 201, HATCH]],
     ids=["some hatched and some did not", "one hatched apart"],
 )
 def test_where_which_egg_is_which_would_matter_the_corner_is_unknown(
-    ravenous: list[int], end_ms: int
+    ravenous: list[int]
 ) -> None:
-    found = judge_eggs(RULE, log(ravenous=ravenous, end_ms=end_ms))
+    found = judge_eggs(RULE, log(ravenous=ravenous))
 
     assert [egg.corner for egg in found] == [None] * 4
     assert [egg.beside for egg in found] == [None] * 4
@@ -372,3 +372,12 @@ def test_they_stood_there_since_they_last_came_within_reach(
 def test_where_no_position_was_read_nobody_is_said_to_be_absent() -> None:
     """A kill of another guild: who stood beside its eggs is not read."""
     assert set(hatched_with({}).values()) == {None}
+
+
+def test_how_long_they_stood_does_not_go_back_past_their_own_death() -> None:
+    """Seen every second within reach, dead and brought back where they died."""
+    places = near(2, 6_000, 5_000, 4_000, 3_000, 2_000, 1_000)
+
+    found = hatched_with({EMBERKIN: places}, {EMBERKIN: [HATCH - 3_500]})
+
+    assert found["haut gauche"] == (Bystander(player=EMBERKIN, yards=2, stood_ms=3_000),)
