@@ -32,7 +32,9 @@ never writes a note itself.
 4. **Write the draft** at the path the command printed, with `status = "draft"`. The page and the
    note are in French. If a note is there already, read it first, and never write over one that is
    `validated`, or that you did not write yourself in this session, without the raid leader's word:
-   it is not in git, and nothing keeps a copy of it.
+   it is not in git, and nothing keeps a copy of it. Where the raid has a plan of raid cooldowns, or
+   the raid leader wants one, read « The plan of raid cooldowns » below first: a point can follow one
+   of its lines.
 
 5. **Run the command again.** It refuses a note that breaks a rule it can check, with the reason,
    the file, and the line where it can tell it; the last page is then left as it was. Otherwise the
@@ -79,6 +81,9 @@ never writes a note itself.
 | `ready.<ability id>` | the same on a boss that names no phase |
 | `covered.N` | of the moments of the phase that most of the kills near us answer with a raid cooldown, the share our pulls answer too, before their loss; a pull counts for the moments it reached, the kills' are read at the moments our pulls were lost, and the nights before at this night's moments; measured where one of our pulls reached such a moment |
 | `covered` | the same on a boss that names no phase |
+| `plan.N` | of the lines of the raid's plan of cooldowns in that phase, the share pressed on time, over the pulls that had the time for them; a night that was not held to the same plan has `null`, so the first night of a plan has no verdict |
+| `plan` | the same on a boss that names no phase |
+| `plan.<name>` | the share of the pulls that press on time the one line of the plan which asks for a `measure` of that name; every night is read with the plan of this one, whether it had it or not |
 
 `N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,
 P2 or an intermission, and the note says what the label says. A mechanic adds its own measures,
@@ -139,6 +144,35 @@ A note cannot quote these figures: braces take a measure's key only. Say what th
 trop » or « on n'y survit pas ». `marked` does not say that the hit can be dodged: some are marked
 because something else went wrong before. Where `players_uneven` holds, a player whose job is to
 stand there is hit more: never call it a fault.
+
+## The plan of raid cooldowns
+
+The raid leader can write who presses which raid cooldown and when, in
+`lab-data/plans/<code>-<encounter>.toml`. A validated plan is asked from the night after the one it is
+named after, until a later one replaces it. `lab night` prints which plan the night was held to and
+which one is named after it, for the next, and the page reads both line by line.
+
+Where the raid leader wants one and there is none:
+
+```bash
+uv run wowperf lab plan <url>
+```
+
+Offline, it spends nothing. It writes a draft from what this night's own pulls did: each habit that held
+is a line, and the comments give the habits that did not, then the moments that the kills near us cover
+and no line does, with who had a button ready there. They are habits, not advice. It writes over no
+file. Where the night was held to a plan already, it writes nothing and names the one to copy.
+
+- **You may propose to add, move or remove a line**, and say why. Its time is one the draft's comments
+  give or one the raid leader gave, never one read off a page.
+- **Give a line a `measure`** when a point follows it: a name in lower-case letters and underscores, such
+  as `rallying`, and the point's `measure` is then `plan.rallying`. Run `lab night` again before you name
+  it in the note: the measures file has it only once the plan does.
+- **`status` stays `"draft"` until the raid leader has agreed to the plan, in their own words**, as for the
+  note. Never write over a plan that is `validated`, or that you did not write yourself in this session,
+  without their word.
+- A `plan.` measure says that the raid did what was asked of it, not that it was right to ask.
+- Hand the plan over with the note: its path, the lines you changed, and why.
 
 ## Ordering the points
 
