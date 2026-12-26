@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from markupsafe import escape
 from typer.testing import CliRunner
 
+from tests.adapters.render.placement import places_of
 from wowperf.adapters.config.toml import (
     load_consumables,
     load_defensives,
@@ -29,9 +29,11 @@ from wowperf.cli import (
     build_reference_repositories,
     build_repository,
 )
+from wowperf.domain.analysis.defensives import CEILING_WITHHELD_ID
 from wowperf.domain.analysis.roster import display_names
 from wowperf.domain.analysis.service import analyse
 from wowperf.domain.comparison.service import ComparisonSubject, compare, find_player
+from wowperf.domain.comparison.tables import comparison_measures
 from wowperf.domain.findings import rank_findings
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.players import COMPARISON_PREFIXES, slugs_by_actor
@@ -93,19 +95,16 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
                 update={"members": (top, *parse_sample.members[1:])}
             )
 
-    findings += compare(
-        ours=loaded,
-        speed=speed_sample,
-        subjects=(
-            ComparisonSubject(
-                player=subject,
-                slug=subject_slug,
-                display_name=subject_name,
-                parse=parse_sample,
-                our_auras=our_auras,
-            ),
+    subjects = (
+        ComparisonSubject(
+            player=subject,
+            slug=subject_slug,
+            display_name=subject_name,
+            parse=parse_sample,
+            our_auras=our_auras,
         ),
     )
+    findings += compare(ours=loaded, speed=speed_sample, subjects=subjects)
     findings = rank_findings(findings)
 
     # A misconfigured WOWPERF_E2E_REPORT pointing at an empty or mismatched
@@ -121,6 +120,7 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         externals=load_externals(),
         self_resurrections=load_self_resurrections(),
         reference_records=reference_records,
+        comparison_measures=comparison_measures(ours=loaded, subjects=subjects),
     )
     html = render(report)
 
@@ -155,17 +155,15 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
     assert written.read_text(encoding="utf-8") == html
 
     # Every finding the analysis produced reaches the page exactly once: as its
-    # card's heading, or as the anchor of the comparison row that carries it, never
-    # both and never neither. Anchored to the row heading: a nested row quotes its
-    # parent's title in "Already counted inside ...", which is a cross-reference,
-    # not a second copy of the parent's row.
-    # Compared against the escaped title, since the template renders it through
-    # Jinja's autoescape (markupsafe.escape) and a real ability name commonly
-    # carries an apostrophe that autoescape turns into `&#39;`.
+    # card, or as the anchor of the comparison row that carries it, never both and
+    # never neither. The one exception is the defensives no ceiling could judge,
+    # which Provenance states as a line and no tab draws.
     for finding in findings:
-        as_card = html.count(f"<h3>{escape(finding.title)}</h3>")
-        anchor = rf'<tr class="v-[^"]*" id="finding-{re.escape(finding.id)}">'
-        assert as_card + len(re.findall(anchor, html)) == 1, finding.id
+        if finding.id == CEILING_WITHHELD_ID:
+            assert sum(finding.detail in line for line in report.provenance.withheld) == 1
+            assert places_of(html, finding) == (0, 0)
+        else:
+            assert places_of(html, finding) in {(1, 0), (0, 1)}, finding.id
 
     # The timeline heading always renders, whether present or withheld.
     assert "Aligned timeline" in html
@@ -187,6 +185,7 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         subject_display_name = display_names(loaded.run.players)[subject.actor_id]
         subject_card = next(card for card in report.players if card.name == subject_display_name)
         assert subject_card.spell_and_talent.state.value == "present"
+        assert subject_card.comparison_tables, "a compared subject drew no table"
         # A finding about an ability a table's row measures is carried by that
         # row, and every other one is a card: between them, each exactly once.
         as_cards = {row.finding_id for row in subject_card.spell_and_talent_rows}
