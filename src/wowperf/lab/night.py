@@ -135,7 +135,7 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> tuple[DeathFacts, 
     return tuple(DeathFacts(**row) for row in rows)
 
 
-def _read_phases(con: Connection, encounter_id: int, difficulty: int) -> dict[int, str]:
+def read_phases(con: Connection, encounter_id: int, difficulty: int) -> dict[int, str]:
     """Each phase of the boss as the raid calls it, over every pull of it the database holds."""
     rows = records(
         con,
@@ -225,7 +225,7 @@ def read_night(
         removed=read_removed(con, report_code, report_start_ms, listed),
         blows=read_fatal_blows(con, OURS, scope),
         cards=read_card_rows(con, OURS, scope),
-        phases=_read_phases(con, boss.encounter_id, difficulty),
+        phases=read_phases(con, boss.encounter_id, difficulty),
     )
 
 

@@ -137,6 +137,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
+from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
@@ -3283,6 +3284,43 @@ def lab_boss(
             f"than {written.difficulty}",
             err=True, fg="yellow",
         )
+    typer.echo(f"page written to {written.path}")
+
+
+@lab_app.command("player")
+def lab_player(
+    name: str = typer.Argument(..., help="One of our raiders: Name, or Name-Server where two "
+                               "servers share the name"),
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the boss; defaults to that of their latest pull"
+    ),
+    night: str | None = typer.Option(
+        None, "--night", help="Report URL or code of the night; defaults to that of their latest "
+        "pull of the boss"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+    out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+) -> None:
+    """Write one raider's page at a boss, in French, from the lab's database, and its measures
+    as JSON beside it: what others gave them, and their damage, beside the players of their
+    specialisation in the kills near the night. Offline: spends nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    # A refusal lists our raiders, whose names the console's own encoding may not hold.
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    try:
+        code = None if night is None else parse_report_url(night)[0]
+        written = write_player_page(data_dir / LAB_DATABASE, name, boss, code, out)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    typer.echo(f"{written.choice.boss_name}, report {written.choice.report_code}")
+    typer.echo(f"measures written to {written.measures}")
     typer.echo(f"page written to {written.path}")
 
 
