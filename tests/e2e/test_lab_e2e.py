@@ -466,7 +466,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert outcomes <= {str(value) for value in EggOutcome}
     assert causes <= {str(value) for value in EggCause}
     # Read as booleans, so that a failure prints no page, and no name with it.
-    drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
+    drawn, planned = "Les œufs de la P1" in html, "Porteurs du plan" in html
     assert drawn and planned
     # One pull is too short for a figure, but the live log gives what one is made of: hits with
     # a defensive up beside hits with none, and the overkill of the blows that killed.

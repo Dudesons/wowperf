@@ -10,6 +10,7 @@ from wowperf.lab.comparable import MIN_KILLS
 from wowperf.lab.figures import Spread, clock, count_text, seconds_text, spread
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
 from wowperf.lab.mechanics.doomscale.judge import Bystander, Egg, Fate
+from wowperf.lab.reach import Outcome
 
 MARGIN_MS = 2_000
 """What the tracks show before the first moment drawn and after the last."""
@@ -165,9 +166,10 @@ class _Scale:
         return tuple(Tick(left=self.left(at_ms), clock=clock(at_ms)) for at_ms in moments)
 
 
-def is_drawn(pull: DoomscalePull) -> bool:
-    """Whether one of the pull's eggs was taken or hatched no later than its loss."""
-    return any(
+def is_drawn(rows: DoomscaleRows, pull: DoomscalePull) -> bool:
+    """Whether the pull was not yet lost when its eggs hatched, or one of them was taken or
+    hatched no later than its loss."""
+    return rows.saw_the_hatch(pull) or any(
         pull.is_by_the_loss(egg.ended_ms if egg.taken_ms is None else egg.taken_ms)
         for egg in pull.eggs
     )
@@ -279,7 +281,10 @@ def _pull_group(
     return PullGroup(
         attempt=attempt, outcome=pull.outcome, clock=clock(pull.reach_ms),
         hatch_left=scale.left(pull.hatch_ms),
-        loss_left=scale.left(pull.reach_ms) if scale.shows(pull.reach_ms) else None,
+        loss_left=(
+            scale.left(pull.reach_ms)
+            if pull.outcome == Outcome.LOST and scale.shows(pull.reach_ms) else None
+        ),
         rows=tuple(
             _egg_row(pull, egg, scale, f"tip-dm-{pull.fight_id}-{place}")
             for place, egg in enumerate(eggs, start=1)
@@ -301,10 +306,10 @@ def _moments(kills: Sequence[DoomscalePull], drawn: Sequence[DoomscalePull]) -> 
 
 
 def build_night_doomscale(rows: DoomscaleRows, attempts: Mapping[int, int]) -> NightDoomscale:
-    """The night page's section: the kills near us, then each pull whose eggs were taken or
-    hatched no later than its loss, in the night's order."""
+    """The night page's section: the kills near us, then each pull that `is_drawn` keeps, in
+    the night's order."""
     ours = sorted(rows.ours, key=lambda pull: attempts[pull.fight_id])
-    drawn = [pull for pull in ours if is_drawn(pull)]
+    drawn = [pull for pull in ours if is_drawn(rows, pull)]
     kills = rows.kills
     moments = _moments(kills, drawn)
     scale = _Scale(moments) if moments else None

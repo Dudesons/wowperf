@@ -79,6 +79,21 @@ def test_a_pull_of_ours_is_read_from_its_start_with_its_players_named(con: Conne
     ]
 
 
+def test_a_corner_is_told_by_a_place_as_old_as_the_rule_allows(con: Connection) -> None:
+    """A mage takes the egg and leaps away: five seconds before the first strike they were at
+    its corner, and since then they are out of reach of every corner."""
+    put_pull(con, 1)
+    stands(con, 1, EMBERKIN, 253_000, HIGH_LEFT.x, HIGH_LEFT.y)
+    stands(con, 1, EMBERKIN, 257_000, 0, 0)
+    put(con, "damage_taken", taken(
+        1, next(SEQ), 258_000, EMBERKIN, 90, ability_id=SHELL, report_code=CODE
+    ))
+
+    [egg] = [egg for egg in only(con).eggs if egg.player == EMBERKIN]
+
+    assert egg.corner == "haut gauche"
+
+
 def test_a_kill_of_another_guild_is_read_and_no_one_in_it_named(con: Connection) -> None:
     put_kills(con, "k1")
 

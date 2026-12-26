@@ -159,6 +159,11 @@ A mechanic provides, and the base loops over:
 | its measures (§6) | build the opening |
 | its sections for the two pages | place them where « Les œufs » sits today |
 
+> **Amended 2026-12-26.** A mechanic may ask for nothing and store nothing. It is then read
+> when a page is written, from rows the base holds, on our pulls and on the kills near us. It
+> has no row in `mechanic_pulls`, and no pull is ever « not read » by it
+> (`docs/plans/2026-12-26-lab-doomscale-design.md` §7).
+
 A boundary test holds the shape: only `mechanics/__init__.py` imports a mechanic's folder, and a
 mechanic imports the base, never another mechanic. The wheel check in `gate.yml` reads the
 mechanics' template folders too.

@@ -109,6 +109,13 @@ def test_without_a_kill_beside_there_is_no_column_for_them_and_the_section_says_
     assert "Aucun kill de référence" not in said(section(page(*OURS, *KILLS)))
 
 
+def test_without_a_kill_beside_the_kills_section_announces_no_comparison() -> None:
+    level = page(*OURS).split('id="niveau"')[1].split("</section>")[0]
+
+    assert '<a href="#doomscale">' not in level
+    assert "comparés aux kills" not in said(level)
+
+
 def test_the_kills_section_sends_to_this_one_and_the_method_says_what_is_counted() -> None:
     html = page(*OURS, *KILLS)
     level = html.split('id="niveau"')[1].split("</section>")[0]

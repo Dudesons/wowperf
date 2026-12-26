@@ -74,7 +74,15 @@ def test_the_pulls_are_drawn_in_the_night_s_order_and_the_early_ones_counted() -
 def test_a_pull_is_drawn_when_an_egg_was_taken_or_hatched_by_its_loss(
     pull: DoomscalePull, drawn: bool
 ) -> None:
-    assert is_drawn(pull) is drawn
+    assert is_drawn(rows_of(pull), pull) is drawn
+
+
+def test_a_pull_that_saw_the_hatch_is_drawn_though_none_of_its_eggs_is_known() -> None:
+    silent = Egg(corner=None, fate=Fate.UNKNOWN)
+    view = night(judged(3, silent, silent, silent, silent))
+
+    assert [(pull.attempt, len(pull.rows)) for pull in view.pulls] == [(2, 4)]
+    assert view.others == 0
 
 
 def test_the_eggs_are_in_the_corners_order_and_say_what_became_of_them() -> None:
@@ -137,6 +145,13 @@ def test_a_loss_far_after_the_eggs_is_not_on_their_tracks() -> None:
     assert group(late).loss_left is None
     assert group(late).clock == "4:34"
     assert group(late.model_copy(update={"reach_ms": 274_000})).loss_left == 100
+
+
+def test_a_pull_that_was_not_lost_has_no_loss_line() -> None:
+    reset = LOST_WITH_AN_EGG.model_copy(update={"outcome": "reset"})
+
+    assert group(reset).loss_left is None
+    assert group(reset).clock == "4:31"
 
 
 def test_the_clock_s_marks_are_few_and_whole() -> None:
@@ -264,6 +279,12 @@ def test_an_egg_delivered_with_no_carry_has_neither_bar_nor_mark() -> None:
     assert (row.bar, row.mark_left, row.carrier, row.taken, row.ended) == (
         None, None, None, None, "4:34"
     )
+
+
+def test_an_egg_delivered_with_no_carry_counts_as_delivered() -> None:
+    [counted] = build_boss_doomscale(rows_of(judged(3, UNCARRIED)), ["n1"]).nights
+
+    assert (counted.eggs, counted.delivered) == (1, 1)
 
 
 def test_a_moment_nothing_draws_does_not_stretch_the_tracks() -> None:

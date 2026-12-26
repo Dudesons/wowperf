@@ -96,8 +96,9 @@ REFERENCE = PullProfile(
     mechanics=False,
 )
 """A kill of another guild: no aura table, no healing, no report rankings, no talents, no
-damage graph and no mechanic's request, which only the findings, the defensive states and the
-mechanics of our own pulls read. A logged kill does not change, so its report is read once."""
+damage graph and no mechanic's request, which only the findings, the defensive states and, on our
+own pulls, the mechanics with tables read. A logged kill does not change: its report is read
+once."""
 
 PROFILES: dict[Side, PullProfile] = {"ours": OURS, "others": REFERENCE}
 """The profile follows the side, so the provisioner and the loader can never disagree."""
@@ -370,7 +371,7 @@ def provision_report(
     before it stays on disk.
     """
     # Read before anything is fetched, so that a broken boss file costs nothing. No
-    # mechanic reads another guild's kill, so its provision does not read the files; the
+    # mechanic with tables reads another guild's kill, so its provision does not read the files; the
     # draw that fetches it reads the whole catalogue before the board (`draw_references`).
     rules = load_boss_rules() if PROFILES[side].mechanics else NO_BOSS_RULES
     fetched = refresh_report(client, store, report_code, side=side, now=now)

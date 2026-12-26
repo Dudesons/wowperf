@@ -32,6 +32,8 @@ BEFORE = "n0"
 """Our night of the day before."""
 STRANGER = "Fremdling"
 """Who plays in the kills: a name no page may hold."""
+THEIR_REPORT = "Qz7vXw3"
+"""The report of one of the kills: a code no page may hold."""
 
 
 def shipped_rule() -> DoomscaleRule:
@@ -72,8 +74,11 @@ def database(tmp_path: Path) -> Iterator[Path]:
             delivers(con, 1, actor_id, corner, 258_000 + 1_000 * corner)
         carries(con, 1, 13, 2, 262_000, strikes=10)
         adds(con, 1, RAVENOUS, HATCH)
-        put_kills(con, "k1", "k2", "k3", day=2)
-        con.execute("UPDATE players SET name = ? WHERE report_code LIKE 'k%'", [STRANGER])
+        put_kills(con, THEIR_REPORT, "k2", "k3", day=2)
+        con.execute(
+            "UPDATE players SET name = ? WHERE report_code NOT IN (?, ?)",
+            [STRANGER, CODE, BEFORE],
+        )
     finally:
         con.close()
     yield path
@@ -89,6 +94,7 @@ def test_the_night_page_draws_the_eggs_beside_the_kills_and_measures_them(
 
     assert_self_contained(html)
     assert STRANGER not in html
+    assert THEIR_REPORT not in html
     assert lines(html)[0] == ["Les 3 kills proches, en médiane"]
     assert lines(html)[5] == ["Pull 1, perdu à 4:35"]
     assert "les porteurs sont le plus souvent 2 soigneurs et 2 DPS (3 kills sur 3)" in said(
@@ -108,6 +114,7 @@ def test_the_boss_page_sets_our_nights_beside_the_kills(database: Path, tmp_path
 
     assert_self_contained(html)
     assert STRANGER not in html
+    assert THEIR_REPORT not in html
     assert "1 sur 1 1 sur 1 3 sur 3" in drawn
     assert "1 sur 4 3 sur 4 12 sur 12" in drawn
     assert "1 sur 4 2 sur 4 12 sur 12" in drawn

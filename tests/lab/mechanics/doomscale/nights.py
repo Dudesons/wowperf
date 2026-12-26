@@ -38,6 +38,7 @@ LOST_EARLIER = judged(
     carried("haut droite", STONEWAKE, 256_000, None, Fate.UNKNOWN, last_ms=262_000),
     on_the_ground("haut gauche"), on_the_ground("bas gauche"), on_the_ground("bas droite"),
     reach_ms=257_000,
+    hatch_ms=HATCH + 500,
 )
 """Lost at 4:17, a second after its only egg was taken, and over before the others hatch."""
 

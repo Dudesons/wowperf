@@ -7,9 +7,11 @@ import pytest
 
 from tests.contrast import READS_AT, contrast, drawn
 from tests.lab.mechanics.doomscale.nights import (
+    ATTEMPTS,
     CORNERS_UNKNOWN,
     LOST_EARLIER,
     LOST_WITH_AN_EGG,
+    NIGHT,
     TOO_EARLY,
     every_pull_read,
 )
@@ -22,6 +24,7 @@ from wowperf.adapters.render.html import BASE_DIR
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
 from wowperf.lab.mechanics.doomscale.judge import Egg, Fate
 from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
+from wowperf.lab.mechanics.doomscale.model import build_night_doomscale
 
 STYLE = DOOMSCALE.pages / "style.css"
 DERIVED = '<span class="badge badge-derived">dérivé</span>'
@@ -170,6 +173,45 @@ def test_every_tooltip_named_is_on_the_page_and_every_one_written_is_named() -> 
     assert {"tip-dm-taken", "tip-dm-fate", "tip-dm-beside"} <= named
 
 
+def test_each_track_is_drawn_where_the_view_puts_it() -> None:
+    """Row by row: the pull's own hatch line, its bar or mark in the state's colour, the loss."""
+    html = section(whole())
+    view = build_night_doomscale(NIGHT, {fight_id: fight_id for fight_id in ATTEMPTS})
+    assert view.kills is not None
+
+    expected = [
+        [
+            ("dm-hatch", str(view.kills.hatch_left), ""),
+            ("dm-bar dm-kills", str(row.bar.left), str(row.bar.width)),
+        ]
+        for row in view.kills.rows
+    ]
+    for pull in view.pulls:
+        for egg in pull.rows:
+            drawn_here = [("dm-hatch", str(pull.hatch_left), "")]
+            if egg.bar is not None:
+                drawn_here.append(
+                    (f"dm-bar dm-{egg.fate}", str(egg.bar.left), str(egg.bar.width))
+                )
+            elif egg.mark_left is not None:
+                drawn_here.append(("dm-mark", str(egg.mark_left), ""))
+            if pull.loss_left is not None:
+                drawn_here.append(("dm-loss", str(pull.loss_left), ""))
+            expected.append(drawn_here)
+
+    tracks = [
+        re.findall(r'<span class="([^"]+)" style="left:([\d.]+)%(?:;width:([\d.]+)%)?"', track)
+        for track in re.findall(r'<span class="dm-track">(.*?)</span></td>', html)
+    ]
+    ticks = re.findall(r'<span style="left:([\d.]+)%">([\d:]+)</span>', html)
+
+    assert len({pull.hatch_left for pull in view.pulls}) > 1
+    assert tracks == expected
+    assert ticks == [(str(tick.left), tick.clock) for tick in view.ticks]
+    # Nothing else of the section has a place of its own.
+    assert html.count("left:") == sum(map(len, expected)) + len(ticks)
+
+
 def test_the_legend_shows_the_marks_the_table_draws() -> None:
     legend = re.search(r'<p class="legend">(.*?)</p>', section(whole()), re.S)
     bare = re.search(r'<p class="legend">(.*?)</p>', section(page(CORNERS_UNKNOWN)), re.S)
@@ -180,8 +222,15 @@ def test_the_legend_shows_the_marks_the_table_draws() -> None:
         "éclos au sol", "éclosion des œufs au sol", "perte du pull",
     ]
     assert [said(each) for each in re.findall(r"<span>(.*?)</span>", bare.group(1))] == [
-        "porté et livré", "éclos au sol", "éclosion des œufs au sol", "perte du pull",
+        "porté et livré", "éclos au sol", "éclosion des œufs au sol",
     ]
+
+
+def test_a_reset_has_no_loss_line_nor_a_key_for_one() -> None:
+    drawn = section(page(LOST_WITH_AN_EGG.model_copy(update={"outcome": "reset"})))
+
+    assert "Pull 3, reset à 4:31" in said(drawn)
+    assert "dm-loss" not in drawn and "perte du pull</span>" not in drawn
 
 
 @pytest.mark.parametrize(
@@ -206,6 +255,14 @@ def test_the_pulls_with_no_line_are_counted_in_words(
     assert says in said(found)
     if pulls:
         assert f"ou qu'ils éclosent {DERIVED}." in found
+
+
+def test_only_a_table_with_a_pull_of_ours_says_it_goes_past_the_loss() -> None:
+    kills_alone = section(page(*KILLS))
+
+    assert "<table" in kills_alone
+    for found in (kills_alone, section(page()), section(page(TOO_EARLY))):
+        assert "au-delà de la perte" not in said(found)
 
 
 def test_a_night_with_nothing_to_draw_has_no_table_and_no_tooltip() -> None:
@@ -257,6 +314,7 @@ def test_the_method_states_the_rules_with_the_file_s_own_figures() -> None:
         "de 5 s avant le premier coup à 0,5 s après, à 40 yards au plus",
         "paraît 3,2 s au plus après le dernier coup",
         "paraît à 0,5 s au plus de la mort du porteur",
+        "au plus tard à sa perte, ou quand il n'était pas encore perdu à l'éclosion",
         "éclosent 90,8 s après leur apparition, à 0,2 s près",
         "vieille de 3 s au plus, est à 15 yards au plus du coin",
     ):

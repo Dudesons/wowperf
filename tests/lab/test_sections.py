@@ -117,5 +117,5 @@ def test_a_section_that_read_no_pull_draws_the_note_and_nothing_else() -> None:
         part = html.split('id="oeufs"')[1].split("</section>")[0]
         assert "3 pulls n'ont pas été lus pour elle." in part
         assert "<table" not in part and "<figure" not in part
-        assert "<b>Œufs.</b>" not in html
-        assert "Les œufs n'y sont pas comparés" not in html
+        assert "<b>Œufs de la P1.</b>" not in html
+        assert "Les œufs de la P1 n'y sont pas comparés" not in html
