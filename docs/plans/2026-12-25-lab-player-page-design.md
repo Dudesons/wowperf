@@ -224,6 +224,21 @@ A lab page may not link to another lab page (`tests/lab/page_rules.py`: a link i
 Warcraft Logs report or an icon). Each death therefore links to its moment in the report, and the
 death cards stay on the night page.
 
+> **Amended 2026-12-26**, while planning the block
+> (`2026-12-26-lab-player-survival-plan.md`), from what the database holds. The first point is the
+> owner's to confirm.
+>
+> - *The rest of the raid is read too.* The median and the middle half of the others of the raider's
+>   role, in the same pulls, nobody named. Beside the kills alone, each raider would answer for what
+>   the whole raid takes.
+> - *The kills' players are added up, without a band.* Each is one pull of two minutes at our moments,
+>   so their median is zero for a death and for most hits, whatever the rate.
+> - *Defensives are read beside the specialisation*, not the role: another class does not have them.
+> - *A death links to its pull*, as on the night page, with its moment written beside it. No link to a
+>   moment has been checked.
+> - *The time spent dead is not shown* (§4.4). Hardly any of our dead come back before the loss, so it
+>   says what the share after the first death already does.
+
 ### 5.4 Placement
 
 The last slice, with a short design of its own once the roadmap's "Where we stand" is designed. The
@@ -428,7 +443,9 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
   talents, so the page cannot say. Its method section says so.
 - **How many verdicts will be clear** for one raider (§5.5).
 - **Whether three coarse roles are enough** for the survival peers: a melee and a ranged damage dealer
-  are not hit by the same things.
+  are not hit by the same things. Measured on 2026-12-26: the widest
+  gap is on Caustic Waves, of which the kills' melee players take a third more than an even share, and
+  ours do not. The survival block keeps the three roles and says so.
 
 ## 13. Not in scope
 
