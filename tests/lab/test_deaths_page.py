@@ -752,6 +752,15 @@ def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card()
     assert ".mort tr.ici td" in STYLE
 
 
+def test_a_click_on_a_point_shuts_the_panels_that_would_cover_its_row() -> None:
+    """A click gives the point the focus, and the engine then sets its panels at the foot of the
+    window, over the rows. It hides them when the focus leaves."""
+    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+
+    assert "point.blur();" in click
+    assert 'document.addEventListener("focusout", hide);' in PAGE
+
+
 def test_a_click_that_opens_another_tab_is_left_to_the_browser() -> None:
     """On every link the script answers, and before it changes anything."""
     links = [
