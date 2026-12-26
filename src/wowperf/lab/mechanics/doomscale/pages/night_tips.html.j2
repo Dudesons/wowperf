@@ -1,0 +1,23 @@
+{#- The tooltips of the Doomscale eggs' section: its columns, each bar, and who stood beside. -#}
+{% import "doomscale/kit.html.j2" as egg_kit %}
+{% set eggs = section.view %}
+{% if eggs.kills or eggs.pulls %}
+{% call kit.tip("tip-dm-taken") %}Le premier coup de la coquille sur le porteur. L'œuf a pu être pris jusqu'à {{ eggs.strikes_apart }} s plus tôt.{% endcall %}
+{% call kit.tip("tip-dm-fate") %}Lu sur ce qui sort de l'œuf : un Doomscale affaibli quand il est livré, un Doomscale vorace quand il éclot.{% endcall %}
+{% call kit.tip("tip-dm-beside") %}Les joueurs vivants à {{ eggs.near_yards }} yards au plus d'un œuf qui éclot au sol. Rien ne dit s'ils ont essayé de le prendre.{% endcall %}
+{% endif %}
+{% if eggs.kills %}
+{% for row in eggs.kills.rows %}
+{% call kit.tip(row.tip_id) %}<b>{{ row.rank }}{{ "er" if row.rank == 1 else "e" }} œuf pris, kills proches</b><br>Pris : {{ kit.spread_text(row.taken) }}<br>Livré : {{ kit.spread_text(row.delivered) }}{% endcall %}
+{% endfor %}
+{% endif %}
+{% for pull in eggs.pulls %}
+{% for row in pull.rows %}
+{% if row.bar %}
+{% call kit.tip(row.tip_id) %}<b>{{ row.carrier }}</b><br>Premier coup de la coquille à {{ row.taken }}, dernier à {{ row.last }}<br>{{ egg_kit.fate(row.fate) | capitalize }}{% if row.ended %}, à {{ row.ended }}{% endif %}{% if row.is_after_loss %}, après la perte{% endif %}{% endcall %}
+{% endif %}
+{% if row.beside %}
+{% call kit.tip(row.tip_id ~ "-b") %}<b>À côté quand il éclot</b>{% for each in row.beside %}<br>{{ each.player }} : {{ each.yards }} yard{{ "s" if each.yards not in ("0", "1") }}, là depuis {{ each.stood }} s{% endfor %}{% endcall %}
+{% endif %}
+{% endfor %}
+{% endfor %}

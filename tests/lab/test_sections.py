@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.mechanics.eggs.shipped import every_pull_read
+from tests.lab.mechanics.eggs.shipped import eggs_of, every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, RULE
 from tests.lab.openings import night_html
 from tests.lab.rows import CODE, ENCOUNTER, fight, mechanic_pull, player, put, stored_egg
@@ -42,8 +42,8 @@ def con(tmp_path: Path) -> Iterator[Connection]:
 
 
 def read(con: Connection) -> MechanicFacts:
-    [facts] = read_mechanics(con, load_boss_rules(), ENCOUNTER, 5, OURS, NIGHT_OF_OURS)
-    return facts
+    found = read_mechanics(con, load_boss_rules(), ENCOUNTER, 5, OURS, NIGHT_OF_OURS)
+    return eggs_of(found)
 
 
 def test_the_pulls_are_counted_by_who_read_them_and_only_this_version_s_are_drawn(

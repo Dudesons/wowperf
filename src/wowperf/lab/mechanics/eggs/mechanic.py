@@ -48,7 +48,7 @@ class Eggs(Mechanic[EggRule, EggRows]):
 
     name = "eggs"
     version = 1
-    title = "Les œufs"
+    title = "Les œufs de la P1"
     anchor = "oeufs"
     pages = Path(__file__).parent / "pages"
     tables = TABLES

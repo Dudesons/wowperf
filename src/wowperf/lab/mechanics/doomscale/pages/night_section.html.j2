@@ -1,0 +1,34 @@
+{#- The Doomscale eggs' section of the night page, under the title the base draws. -#}
+{% import "doomscale/kit.html.j2" as egg_kit %}
+{% set eggs = section.view %}
+<p class="note">Les gros œufs de la phase 2, un par coin de la salle, éclosent ensemble{% if eggs.hatch %} vers {{ eggs.hatch }}{% endif %} s'ils sont encore au sol. Un œuf porté au chaudron de son côté donne un Doomscale affaibli. D'un œuf éclos sort un Doomscale dont le cri tue le raid.{% if eggs.kills and eggs.kills.carriers %} Dans les kills proches, le plus souvent, {% for role, count in eggs.kills.carriers.roles %}{{ egg_kit.role_count(role, count) }}{% if not loop.last %} et {% endif %}{% endfor %} les portent ({{ eggs.kills.carriers.kills }} kill{{ "s" if eggs.kills.carriers.kills > 1 }} sur {{ eggs.kills.kills }}).{% endif %} Ce tableau va au-delà de la perte du pull, et le dit : sinon un œuf en main à la perte n'aurait pas de fin.</p>
+{% if not eggs.kills %}
+<p class="note"><b>Aucun kill de référence à côté</b> : il en faut au moins {{ eggs.least_kills }}, près de notre niveau d'objet.</p>
+{% endif %}
+{% if eggs.kills or eggs.pulls %}
+<p class="legend">{% if eggs.kills %}<span><i class="dm-key dm-kills"></i>kills proches</span>{% endif %}{% for fate in eggs.fates %}{% if fate == "hatched" %}<span><i class="dm-key dm-mark"></i>{{ egg_kit.fate(fate) }}</span>{% elif fate != "ground" %}<span><i class="dm-key dm-{{ fate }}"></i>{{ egg_kit.fate(fate) }}</span>{% endif %}{% endfor %}<span><i class="dm-line dm-hatch"></i>éclosion des œufs au sol</span>{% if eggs.pulls %}<span><i class="dm-line dm-loss"></i>perte du pull</span>{% endif %}</p>
+<div class="card scroll">
+<table class="dm-table">
+<thead><tr><th>Œuf</th><th class="dm-axis"><span>{% for tick in eggs.ticks %}<span style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</span></th><th class="num">{{ kit.ask("Pris vers", "tip-dm-taken") }} {{ kit.badge("derived") }}</th><th>Porteur</th><th>{{ kit.ask("Ce qu'il devient", "tip-dm-fate") }} {{ kit.badge("derived") }}</th><th>{{ kit.ask("À côté quand il éclot", "tip-dm-beside") }} {{ kit.badge("derived") }}</th></tr></thead>
+<tbody>
+{% if eggs.kills %}
+<tr class="rg"><th colspan="6">Les {{ eggs.kills.kills }} kills proches, en médiane</th></tr>
+{% for row in eggs.kills.rows %}
+<tr><td>{{ row.rank }}{{ "er" if row.rank == 1 else "e" }} œuf pris</td><td>{% call egg_kit.track(eggs.kills.hatch_left) %}{{ egg_kit.bar(row.bar, "kills", row.tip_id, "Pris à " ~ row.taken.median ~ ", livré à " ~ row.delivered.median) }}{% endcall %}</td><td class="num">{{ row.taken.median }}</td><td></td><td>livré à {{ row.delivered.median }}</td><td></td></tr>
+{% endfor %}
+{% endif %}
+{% for pull in eggs.pulls %}
+<tr class="rg"><th colspan="6">Pull {{ pull.attempt }}, {{ kit.outcome_label(pull.outcome) }} à {{ pull.clock }}</th></tr>
+{% for row in pull.rows %}
+<tr><td>{{ row.corner or "coin inconnu" }}</td><td>{% call egg_kit.track(pull.hatch_left, pull.loss_left) %}{% if row.bar %}{{ egg_kit.bar(row.bar, row.fate, row.tip_id, "Pris vers " ~ row.taken ~ ", " ~ egg_kit.fate(row.fate)) }}{% elif row.mark_left is not none %}<span class="dm-mark" style="left:{{ row.mark_left }}%" role="img" aria-label="{{ egg_kit.fate(row.fate) }}"></span>{% endif %}{% endcall %}</td><td class="num">{{ row.taken or "—" }}</td><td>{{ row.carrier or "—" }}</td><td>{{ egg_kit.became(row) }}</td><td>{{ egg_kit.beside(row) }}</td></tr>
+{% endfor %}
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if eggs.others %}
+<p class="note">{{ eggs.others }} {{ "autre " if eggs.pulls and eggs.others == 1 }}{{ "autres " if eggs.pulls and eggs.others > 1 }}pull{{ "s" if eggs.others > 1 }} de la soirée {% if eggs.others > 1 %}ont vu les œufs, mais étaient perdus ou arrêtés{% else %}a vu les œufs, mais était perdu ou arrêté{% endif %} avant qu'on en prenne un ou qu'ils éclosent.</p>
+{% elif not eggs.pulls %}
+<p class="note">Aucun pull de la soirée n'a vu ces œufs.</p>
+{% endif %}

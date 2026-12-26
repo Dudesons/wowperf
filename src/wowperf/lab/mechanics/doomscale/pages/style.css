@@ -1,0 +1,21 @@
+.dm-table{width:100%}
+.dm-axis{width:38%;min-width:300px}
+.dm-axis>span{position:relative;display:block;height:18px;font-weight:400}
+.dm-axis>span span{position:absolute;transform:translateX(-50%)}
+.dm-table small{display:block;color:var(--ink2)}
+.dm-track{position:relative;display:block;height:16px}
+.dm-bar{position:absolute;top:4px;height:8px;min-width:6px;border-radius:4px;background:var(--tone)}
+.dm-bar::after{content:"";position:absolute;inset:-4px}
+.dm-bar:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.dm-kills{--tone:var(--kr)}
+.dm-delivered{--tone:var(--eg0)}
+.dm-carrier_died{--tone:var(--eg1)}
+.dm-unknown{--tone:var(--line)}
+.dm-mark{position:absolute;top:3px;width:10px;height:10px;margin-left:-5px;transform:rotate(45deg);border:2.5px solid var(--eg1);border-radius:1px;background:var(--bg);box-sizing:border-box}
+.dm-hatch,.dm-loss{position:absolute;top:-6px;bottom:-6px}
+.dm-hatch{border-left:2px dotted var(--eg1)}
+.dm-loss{border-left:2px solid var(--ink)}
+.dm-key{display:inline-block;width:18px;height:8px;margin-right:6px;border-radius:4px;background:var(--tone)}
+.dm-key.dm-mark{position:relative;top:1px;width:10px;height:10px;margin:0 8px 0 2px;border-radius:1px;background:var(--bg)}
+.dm-line{display:inline-block;position:static;height:14px;margin:0 8px 0 4px;vertical-align:-2px}
+.dm-bad{color:var(--bad-text)}
