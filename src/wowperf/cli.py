@@ -3232,7 +3232,7 @@ def lab_night(
     nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    # A note refused is quoted on stderr, in its own French.
+    # A note or a plan refused is quoted on stderr, in its own French.
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
 
@@ -3251,6 +3251,8 @@ def lab_night(
         )
     typer.echo(f"measures written to {written.measures}")
     _echo_note(written.note, written.note_status)
+    for notice in written.plans:
+        typer.echo(notice)
     typer.echo(f"page written to {written.path}")
 
 

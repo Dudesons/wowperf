@@ -21,6 +21,7 @@ from wowperf.lab.measures import (
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.nights import Night
 from wowperf.lab.notes import Note, NoteStatus, Piece, pieces
+from wowperf.lab.plan_lines import PLAN
 
 VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
 """The order the measures are grouped in, those with no verdict last. One with no good way to
@@ -39,6 +40,21 @@ COVERED_SENTENCE = (
     "Les soirées d'avant sont lues aux moments de celle-ci."
 )
 """What the measure of `lab/cooldown_moments.py` counts, which its label cannot say."""
+
+PLAN_SENTENCE = (
+    "Les lignes du plan de cooldowns posées à l'heure, à quelques secondes près, sur celles que "
+    "chaque pull a eu le temps de jouer. Une soirée qui n'avait pas ce plan n'a pas de valeur."
+)
+LINE_SENTENCE = (
+    "Les pulls où ce cooldown part à l'heure du plan, à quelques secondes près, sur ceux qui ont "
+    "eu le temps de le voir partir. Les soirées d'avant sont lues avec le même plan, qu'elles "
+    "l'aient eu ou non."
+)
+"""What the measures of `lab/plan_lines.py` count: those of a phase, or of a whole pull, and those
+a line of the plan asks for by a name of its own."""
+
+KEYED_PHASE = re.compile(rf"{PLAN}(?:\.\d+)?")
+"""The key of a phase's measure of the plan. A line's own holds no figure."""
 
 
 class Earlier(Frozen):
@@ -124,11 +140,16 @@ def _is_passed(measure: str | None, readings: Mapping[str, Reading]) -> bool:
 
 def _sentences(readings: Sequence[Reading], glossary: Glossary) -> dict[str, str]:
     """What the ability does that a measure is about, where the glossary says it, and what a
-    moment covered is."""
+    moment covered or a line of the plan is."""
     found = {}
     for reading in readings:
-        if reading.key.split(".")[0] == COVERED:
+        family = reading.key.split(".")[0]
+        if family == COVERED:
             found[reading.key] = COVERED_SENTENCE
+        elif family == PLAN:
+            found[reading.key] = (
+                PLAN_SENTENCE if KEYED_PHASE.fullmatch(reading.key) else LINE_SENTENCE
+            )
         keyed = KEYED_ABILITY.fullmatch(reading.key)
         sentence = None if keyed is None else glossary.spell(int(keyed[1]))
         if sentence is not None:

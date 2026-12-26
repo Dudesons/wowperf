@@ -944,6 +944,26 @@ def test_a_note_that_breaks_a_rule_is_said_once_and_the_page_waits_for_it(lab: L
     assert_self_contained(lab.page(), followed=True)
 
 
+def test_a_plan_that_breaks_a_rule_is_said_once_and_the_page_waits_for_it(lab: Lab) -> None:
+    plan = lab.root / "plans" / f"{CODE}-{ULATEK}.toml"
+
+    def broken() -> None:
+        plan.parent.mkdir(exist_ok=True)
+        plan.write_text('status = "agreed"\n', encoding="utf-8")
+
+    def mended() -> None:
+        assert "<b>Pull 2</b>" not in lab.page()
+        plan.write_text('status = "draft"\n', encoding="utf-8")
+
+    lab.follow(
+        GrowingNight(FIRST, *[SECOND] * 5), Clock(broken, None, None, mended), quiet=5 * LOOK
+    )
+
+    assert lab.loaded == [30, 31]
+    assert len([line for line in lab.said if plan.name in line]) == 1
+    assert "<b>Pull 2</b>" in lab.page() and "Ce plan n'a pas encore de ligne." in lab.page()
+
+
 def test_a_second_ctrl_c_stops_it_without_the_last_page(lab: Lab) -> None:
     def interrupt() -> None:
         raise KeyboardInterrupt

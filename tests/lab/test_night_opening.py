@@ -19,9 +19,11 @@ from tests.lab.rows import (
     taken,
     window,
 )
+from tests.lab.test_cooldowns_page import rows
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
+from wowperf.lab.cooldown_plan import PlanError
 from wowperf.lab.night import NightPageFile, read_key_figures, write_night_page
 from wowperf.lab.notes import NoteError, NoteStatus
 from wowperf.lab.store import connect
@@ -316,6 +318,116 @@ def test_a_night_with_no_raid_cooldown_pressed_has_no_section(lab: Path) -> None
 
     assert 'id="cooldowns-raid"' not in html
     assert "la page n'a pas de bloc « Cooldowns de raid »" in " ".join(visible_text(html).split())
+
+
+PLAN = '''
+[[line]]
+phase = 1
+at = "0:50"
+player = "Emberkin"
+cooldown = "Divine Hymn"
+measure = "hymn"
+'''
+PRESS = '''
+[[work]]
+title = "Le premier hymne"
+why = "Il part à l'heure dans {plan.hymn} des pulls."
+measure = "plan.hymn"
+'''
+
+
+def write_plan(lab: Path, night: str, status: str = "validated", lines: str = PLAN) -> Path:
+    path = lab / "plans" / f"{night}-{ENCOUNTER}.toml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f'status = "{status}"\n{lines}', encoding="utf-8")
+    return path
+
+
+def raid_card(html: str, name: str) -> str:
+    [card] = re.findall(rf'<div class="card[^"]*" id="{name}">(.*?)</div>', html, re.S)
+    return re.sub(r" ([,.])", r"\1", " ".join(unescape(visible_text(card)).split()))
+
+
+def test_a_plan_is_proposed_on_its_own_night_and_asks_from_the_next(lab: Path) -> None:
+    """The note and the plan are drafted the same evening, and one follows the other. The hymn
+    is pressed in one pull of two on each night."""
+    a_healer_and_their_hymn(lab, ("n3", "n4"))
+    write_note(lab, "n3", work=PRESS)
+    path = write_plan(lab, "n3", status="draft")
+
+    proposed = write(lab, "n3")
+
+    html = html_of(proposed)
+    assert_self_contained(html)
+    assert proposed.plans == (f"the next plan is the draft at {path}",)
+    assert 'id="raid-plan"' not in html
+    assert raid_card(html, "raid-plan-suivant").startswith(
+        "Plan de la prochaine soirée dérivé Proposition, à valider"
+    )
+    [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
+    assert re.search(r"à l'heure dans\s+50,0 %\s*des pulls", unescape(visible_text(work)))
+
+    write_plan(lab, "n3")
+    held = write(lab)
+
+    html = html_of(held)
+    assert_self_contained(html)
+    assert held.plans == (f"the night was held to the plan at {path}",)
+    assert 'id="raid-plan-suivant"' not in html
+    assert "1 cooldown de raid sur 2 à l'heure, soit 50,0 %." in raid_card(html, "raid-plan")
+    # Beside the night before, n3, where the hymn was pressed once, and not n2, where it never was.
+    [line] = rows(html, "raid-plan")
+    assert (line[3], line[-1]) == ("1 sur 2", "1 sur 2")
+    assert rows_of(html, "suivi")[1].startswith(
+        "Le premier hymne Divine Hymn à 0:50 en P1 dérivé 50,0 % 50,0 %"
+    )
+    found = {
+        line["key"]: line
+        for line in json.loads(held.measures.read_text(encoding="utf-8"))["measures"]
+    }
+    # Nobody pressed it on n2, which is read with the plan as well. The phase's is not: the
+    # night before had no plan.
+    assert found["plan.hymn"]["nights"] == ["0,0 %", "50,0 %", "50,0 %"]
+    assert found["plan.1"]["nights"] == [None, None, "50,0 %"]
+    assert "Emberkin" not in held.measures.read_text(encoding="utf-8")
+
+
+def test_a_draft_asks_nothing_of_the_night_after_it(lab: Path) -> None:
+    a_healer_and_their_hymn(lab, ("n4",))
+    write_plan(lab, "n3", status="draft")
+
+    written = write(lab)
+
+    assert written.plans == ()
+    assert "plan." not in written.measures.read_text(encoding="utf-8")
+    assert 'id="raid-plan' not in html_of(written)
+
+
+def test_a_followed_night_s_last_pull_is_set_against_the_plan(lab: Path) -> None:
+    a_healer_and_their_hymn(lab, ("n4",))
+    write_plan(lab, "n3")
+
+    html = html_of(
+        write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    )
+
+    assert_self_contained(html, followed=True)
+    # The second pull is the last, and leaves the hymn.
+    assert raid_card(html, "dernier-plan") == (
+        "Au plan dérivé 0 cooldown de raid sur 1 à l'heure. L'autre déduit : Divine Hymn, "
+        "Emberkin, prévu à 0:50 : prêt, pas posé"
+    )
+
+
+@pytest.mark.parametrize("night", ["n3", "n4"], ids=["in force", "next"])
+def test_a_refused_plan_stops_the_page_before_anything_is_written(lab: Path, night: str) -> None:
+    path = write_plan(lab, night, lines=PLAN.replace("Divine Hymn", "Hymne divin"))
+
+    with pytest.raises(PlanError, match="Hymne divin") as refused:
+        write(lab)
+
+    assert str(path) in str(refused.value)
+    assert not (lab / "out").exists()
 
 
 def test_a_night_s_page_is_the_same_once_over_whether_it_was_followed_or_not(lab: Path) -> None:

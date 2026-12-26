@@ -386,6 +386,52 @@ def test_night_writes_its_refusal_in_utf_8_where_the_console_would_not(tmp_path:
     assert "« La première mort »".encode() in result.stderr
 
 
+PLAN = '''
+status = "{status}"
+
+[[line]]
+phase = 9
+at = "0:50"
+player = "Bríala"
+cooldown = "Divine Hymn"
+'''
+
+
+def write_plan(tmp_path: Path, status: str) -> Path:
+    path = tmp_path / "plans" / f"{CODE}-3421.toml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(PLAN.format(status=status), encoding="utf-8")
+    return path
+
+
+def test_night_says_which_plan_it_read_and_what_looks_wrong_in_it(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    path = write_plan(tmp_path, "draft")
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout).replace("\n", "")
+    assert f"the next plan is the draft at {path}" in said
+    assert "no pull the lab holds has reached this phase at this difficulty" in said
+
+
+def test_night_refuses_a_plan_it_cannot_read_with_its_path_and_line(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    path = write_plan(tmp_path, "draft")
+    path.write_text(path.read_text("utf-8").replace("Divine Hymn", "Hymne divin"), "utf-8")
+
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 1
+    assert f"{path}, line 8: " in plain(result.stderr).replace("\n", "")
+    assert not (tmp_path / "o").exists()
+
+
 def test_night_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:
     loaded_lab(tmp_path, (22, 30))
 
