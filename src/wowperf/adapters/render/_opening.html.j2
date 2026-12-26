@@ -1,4 +1,4 @@
-{# ABOUTME: What the Summary tab opens on: what the run's note says, beside the key's figures. #}
+{# ABOUTME: What a Summary tab opens on: what the page's note says, beside its figures as tiles. #}
 {# ABOUTME: A figure in the note's prose is a host of its own panel; the tiles need no note. #}
 {% macro said(parts) %}{% for part in parts %}{% if part.tooltip %}<span class="fg" tabindex="0" data-tip="{{ panels.id_of(part.tooltip, part.heading) }}">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endmacro %}
 {% if report.opening.tiles or report.opening.headline %}

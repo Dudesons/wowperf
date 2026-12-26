@@ -1,6 +1,6 @@
 {# ABOUTME: Document skeleton for the character report: a header, four tab panels, and one #}
 {# ABOUTME: inline script that shows, hides and places -- one self-contained file. #}
-{% from "_macros.html.j2" import ledger_row with context %}
+{% from "_macros.html.j2" import ability, ledger_row with context %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,6 +9,9 @@
 <title>{{ report.header.name }} &middot; {{ report.header.zone }}</title>
 <style>
 {% include "report.css.j2" %}
+{% include "opening.css.j2" %}
+{% include "compared.css.j2" %}
+{% include "character.css.j2" %}
 {% for ability_id, uri in icons_by_id.items() %}
 .i-{{ ability_id }} { background-image: url({{ uri }}); }
 {% endfor %}
@@ -35,10 +38,39 @@
 </nav>
 
 <section class="panel" data-tab-panel="main" id="tab-summary">
-{% if report.narrative %}
-<h2 id="narrative">What these runs say</h2>
-<div class="narrative">{{ report.narrative }}</div>
+{% include "_opening.html.j2" %}
+{% if report.tables %}
+<h2 id="run-by-run">Run by run</h2>
+<p class="sub">A row is one ability and a column one run. A cell sets ours against the median of that run's top parses: it is marked where that run's own comparison judged it below or above, dimmed where the run does not count for the row, and a dash where the run measured nothing for it. Same side counts the runs that sat on the row's side of their median, of those that count; Marked how many of them their own comparison marked on that side; Median gap is taken over the runs on that side.</p>
+{% for method in report.table_methods %}
+<p class="sub"><b>{{ method.label }}.</b> {{ method.text }}</p>
+{% endfor %}
+{% for table in report.tables %}
+<div class="compared">
+<h4>{{ table.heading }} <a class="badge {{ table.badge.tint }}" href="#provenance">{{ table.badge.label }}</a></h4>
+<p class="sub">{{ table.caption }}</p>
+<table class="run-rows">
+<thead><tr><th scope="col">Ability</th>{% for run in report.runs %}<th scope="col" class="num run"><a href="{{ run.report_file }}">{{ run.dungeon }} {{ run.level }}</a></th>{% endfor %}<th scope="col" class="num">Same side</th><th scope="col" class="num">Marked</th><th scope="col" class="num">Median gap</th></tr></thead>
+<tbody>
+{% for row in table.rows %}
+<tr id="finding-{{ row.finding_id }}">
+<td>{% for other in row.also %}<span id="finding-{{ other }}"></span>{% endfor %}{{ ability(row.ability_id, row.name) }}{% if row.id_note %} <span class="aid">{{ row.id_note }}</span>{% endif %}</td>
+{% for cell in row.cells %}
+<td class="num{% if cell.dimmed %} out{% endif %}">{% if cell.mark %}<span class="vd v-{{ cell.mark }}">{{ cell.text }}</span>{% else %}{{ cell.text }}{% endif %}</td>
+{% endfor %}
+<td class="num">{{ row.same }}</td>
+<td class="num">{{ row.marked }}</td>
+<td class="num">{{ row.gap }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endfor %}
 {% endif %}
+{# A heading stands over the cards the tables left. With none left it is drawn only to say
+   that nothing of its kind was found, which a row carrying one makes untrue. #}
+{% if report.direction_rows or not report.directions_tabled %}
 <h2 id="directions">Every run, the same side</h2>
 {% if report.direction_rows %}
 <div class="findings">
@@ -49,6 +81,8 @@
 {% else %}
 <p class="sub">No measure sat on the same side of the top parses in every run.</p>
 {% endif %}
+{% endif %}
+{% if report.repeat_rows or not report.repeats_tabled %}
 <h2 id="repeats">Judged again and again</h2>
 {% if report.repeat_rows %}
 <div class="findings">
@@ -58,6 +92,7 @@
 </div>
 {% else %}
 <p class="sub">No judgement repeated in enough runs to count.</p>
+{% endif %}
 {% endif %}
 {% if report.other_rows %}
 <h2 id="other">Other findings</h2>

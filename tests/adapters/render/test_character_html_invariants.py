@@ -7,7 +7,7 @@ from markupsafe import escape
 
 from tests.adapters.render.test_html_invariants import FORBIDDEN_IN_SCRIPT, ICON_HOST
 from tests.domain.character.builders import a_finding, a_run, a_tempo
-from tests.domain.report.test_character_build import a_report
+from tests.domain.report.test_character_build import NOTE, a_report
 from wowperf.adapters.render.html import render_character
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.character.patterns import (
@@ -17,6 +17,7 @@ from wowperf.domain.character.patterns import (
 from wowperf.domain.comparison.tempo import DURATION_WITHHELD_REASON
 from wowperf.domain.findings import Confidence
 from wowperf.domain.report.character_build import SELECTION_QUERIES
+from wowperf.domain.report.character_opening import parse_character_note
 
 CHARACTER_PANEL_ORDER = ["tab-summary", "tab-group", "tab-runs", "tab-provenance"]
 PANEL_ID = re.compile(r'<section class="panel"[^>]*\sid="([^"]+)"')
@@ -160,9 +161,10 @@ def test_the_page_links_no_report_on_warcraft_logs() -> None:
     assert "warcraftlogs.com/reports/" not in a_page()
 
 
-def test_the_narrative_and_the_warning_are_on_the_page() -> None:
-    html = a_page()
-    assert "Your losses are route, not rotation." in html
+def test_the_note_s_headline_and_the_warning_are_on_the_page() -> None:
+    note = parse_character_note("character.note.toml", NOTE)
+    html = render_character(a_report(findings=FINDINGS, note=note))
+    assert '<h2 id="headline">Your losses are route, not rotation</h2>' in html
     assert str(escape(CHARACTER_FINDINGS_ARE_RANKED_NOT_ADDITIVE)) in html
     assert "counted, never summed" in html
 
@@ -187,9 +189,10 @@ def test_directions_tested_and_none_held_say_so() -> None:
     )
 
 
-def test_a_page_with_no_narrative_draws_no_narrative_heading() -> None:
-    html = render_character(a_report(findings=FINDINGS, narrative=None))
-    assert 'id="narrative"' not in html
+def test_a_page_with_no_note_draws_no_headline_and_no_points() -> None:
+    html = render_character(a_report(findings=FINDINGS, note=None))
+    assert 'id="headline"' not in html
+    assert 'id="work"' not in html
 
 
 def test_a_title_containing_markup_is_escaped() -> None:

@@ -217,7 +217,12 @@ JSON; `wowperf analyze`, `wowperf raid` and `wowperf progression` each write the
 JSON and as one HTML file.
 `wowperf character` takes a character page rather than a report: it reads one recent high key per
 dungeon for one specialisation, writes each run's own report, and states in one page what repeats
-across them (`2026-10-14-character-command-design.md`).
+across them (`2026-10-14-character-command-design.md`). That page's Summary opens on three counts
+of the runs, and on the character's note where `--note` names one, then sets the runs side by
+side: one table for each of casts on bosses, casts on trash, buffs and debuffs, a row per ability
+a cross-run finding names and a column per run, ours against that run's median. A finding a row
+carries is anchored on its row and is no card as well; what no table holds stays a card
+(`2026-12-24-mplus-opening-design.md`).
 
 Everything that touches the network lives in `src/wowperf/adapters/wcl/`: OAuth client
 credentials, the GraphQL client, event pagination, and the ingest that turns a response into
@@ -279,6 +284,7 @@ build makes no request for art and the page carries no image bytes of its own.
 The inference layer of design §8 is the three skills under `.claude/skills/` and a guardrail
 with tested Python behind it: `analyze --note` refuses a note that states a figure of its own,
 before it fetches anything, and writes each figure the note names in braces from the run's own.
+`character --note` does the same for a character's page, from the figures of its runs.
 
 The approved design lives at `docs/plans/2026-09-03-mplus-postmortem-design.md` and remains
 the authority on architecture, analyzers, and comparison rules. Later designs in the same
@@ -297,8 +303,9 @@ lines are unreliable, so the code is the record.
 - **The LLM never computes a number.** Every metric comes from tested Python. Claude reads
   the findings JSON and interprets it; it does not calculate, and it does not parse the HTML.
   The note it drafts for a run states **no figure of its own**: it names figures in braces,
-  and `analyze --note` refuses a digit anywhere else, before fetching anything. A character
-  page's narrative states no number at all, and `character --narrative` refuses one the same way.
+  and `analyze --note` refuses a digit anywhere else, before fetching anything. A character's
+  note is held to the same rule by `character --note`: it names a count across the runs, or a
+  row's median gap, by its key in `character.json`.
 - **Every finding carries a confidence badge** — `measured`, `derived`, or `inferred`. A
   finding without one is a bug. This is what keeps the tool from confidently lying.
 - **A new judgement is not done until a live run has exercised it.** Run it against a real
@@ -455,7 +462,7 @@ French names of the classes and specialisations are in `data/lab/specs.toml`.
 | `uv run wowperf raid <url> [--fight N] [--player NAME]... [--all-players] [--no-compare] [--cache-dir DIR] [--out DIR]` | Analyse a raid boss fight against reference kills and write `<code>-<fight>.findings.json` and `<code>-<fight>.html` under `--out` |
 | `uv run wowperf progression <url> [--boss ID] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Read every attempt at one boss from one report and write `<code>-<encounter>.progression.json` and `<code>-<encounter>.progression.html` under `--out` |
 | `uv run wowperf night <url> [--deep FIGHT]... [--no-deaths] [--no-compare] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Analyse every boss and every pull one report holds and write `<code>.night.json` and `<code>.night.html` under `--out` |
-| `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--narrative FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report |
+| `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report; the page opens on three counts of its runs, and on the note where `--note` names one |
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it; a pull already there is asked only for what it lacks, as one fetched before the lab read every pull's buffs and debuffs on enemies lacks those two streams, and is fetched whole again when it was fetched before it ended or nothing there says when it ended |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged, until Ctrl+C or an hour without any change to it: look at its fight list every 15 seconds, read each boss pull once it is over into the raid lab's raw store and database, leaving a share of the hourly budget unspent, and write the night page of the last pull's boss once the database holds a pull, and again after each look that read any, which opens on the last pull and each of its counted deaths, gives no verdict before the night is over, nor any mark among the contacts, a mark being one, and reads its own file again in the browser once nobody has touched it for 15 seconds; after one Ctrl+C, the quiet hour or an error, each followed boss's page is written a last time, as `lab night` writes it |

@@ -73,20 +73,39 @@ def run_figures(
     """
     figures = [*_key_figures(loaded, tempo, findings), *_cost_figures(findings)]
     if measures is not None:
-        figures += _rate_figures("boss", "on bosses", measures.boss, findings, slug)
-        figures += _rate_figures("trash", "on trash", measures.trash, findings, slug)
+        figures += _rate_figures("boss", measures.boss, findings, slug)
+        figures += _rate_figures("trash", measures.trash, findings, slug)
         figures += [
-            _uptime_figure("buff", "uptime", row.uptime, "compare.uptime.self.", findings, slug)
+            _uptime_figure("buff", row.uptime, "compare.uptime.self.", findings, slug)
             for row in measures.auras
         ]
         figures += [
-            _uptime_figure(
-                "debuff", "uptime on enemies", row.uptime, "compare.uptime.debuff.", findings, slug
-            )
+            _uptime_figure("debuff", row.uptime, "compare.uptime.debuff.", findings, slug)
             for row in measures.debuffs.rows
             if not row.shared_with
         ]
     return tuple(figures)
+
+
+_MEASURED = {
+    "boss": "casts a minute on bosses",
+    "trash": "casts a minute on trash",
+    "buff": "uptime",
+    "debuff": "uptime on enemies",
+}
+"""What each family of a player's figures measures, as a figure's label says it."""
+
+
+def measure_key(family: str, ability_id: int) -> str:
+    """The key of one ability's figure in one family: `boss` or `trash` for its casts, `buff`
+    or `debuff` for its uptime. The same in every run, and on a page that reads several."""
+    prefix = f"cast.{family}" if family in ("boss", "trash") else family
+    return f"{prefix}.{ability_id}"
+
+
+def measure_label(family: str, name: str) -> str:
+    """The label of one ability's figure in one family: its name, then what is measured."""
+    return f"{name}, {_MEASURED[family]}"
 
 
 def _clock(seconds: float) -> str:
@@ -195,13 +214,13 @@ def _stated_about(
 
 
 def _rate_figures(
-    stretch: str, where: str, rates: Sequence[AbilityRate], findings: Sequence[Finding], slug: str
+    stretch: str, rates: Sequence[AbilityRate], findings: Sequence[Finding], slug: str
 ) -> list[Figure]:
     trash = "compare.spells.trash."
     prefix, apart = (trash, "") if stretch == "trash" else ("compare.spells.", trash)
     return [
         _compared(
-            f"cast.{stretch}.{rate.ability_id}", f"{rate.name}, casts a minute {where}",
+            measure_key(stretch, rate.ability_id), measure_label(stretch, rate.name),
             rate.ours, rate.their_median, observed_range(rate.their_rates),
             len(rate.their_rates), _rate,
             _stated_about(findings, prefix, rate.ability_id, slug, apart), rate.verdict,
@@ -211,11 +230,10 @@ def _rate_figures(
 
 
 def _uptime_figure(
-    family: str, what: str, uptime: AuraUptime, prefix: str,
-    findings: Sequence[Finding], slug: str,
+    family: str, uptime: AuraUptime, prefix: str, findings: Sequence[Finding], slug: str
 ) -> Figure:
     return _compared(
-        f"{family}.{uptime.ability_id}", f"{uptime.name}, {what}", uptime.ours,
+        measure_key(family, uptime.ability_id), measure_label(family, uptime.name), uptime.ours,
         uptime.their_median, observed_range(uptime.their_fractions),
         len(uptime.their_fractions), _share,
         _stated_about(findings, prefix, uptime.ability_id, slug), uptime.verdict,
