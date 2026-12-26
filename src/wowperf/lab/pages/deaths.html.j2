@@ -27,7 +27,7 @@
 <polyline points="{% for point in drawn.points %}{{ "%g,%g" | format(point.x, point.y) }}{{ " " if not loop.last }}{% endfor %}"/>
 {% for dot in drawn.readings %}<circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.5"/>{% endfor %}
 {% for bar in card.events.windows %}<rect class="wd" id="{{ bar.key }}" x="{{ bar.x }}" y="{{ drawn.cover_y }}" width="{{ bar.width }}" height="{{ drawn.cover_height }}"><title>{{ bar.name }}</title></rect>{% endfor %}
-{% for mark in drawn.marks %}{% set known = page.spells.get(mark.ability_id) %}{% if known and known.icon %}{% set has.icon = true %}<image href="{{ known.icon }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ drawn.mark_size }}" height="{{ drawn.mark_size }}"/>{% endif %}{% endfor %}
+{% for mark in drawn.marks %}{% set known = page.spells.get(mark.ability_id) %}{% if known and known.icon %}{% set has.icon = true %}<foreignObject x="{{ mark.x }}" y="{{ mark.y }}" width="{{ drawn.mark_size }}" height="{{ drawn.mark_size }}">{{ kit.icon(known.icon) }}</foreignObject>{% endif %}{% endfor %}
 {% for moment in card.events.moments %}<a class="at" id="{{ moment.key }}" href="#e{{ moment.row }}" data-tip="{{ moment.tips }}" aria-label="{{ moment.before }} s avant la mort"><rect x="{{ moment.x }}" y="{{ drawn.plot_y0 }}" width="{{ drawn.moment_width }}" height="{{ drawn.plot_height }}"/></a>{% endfor %}
 </svg>
 </div>

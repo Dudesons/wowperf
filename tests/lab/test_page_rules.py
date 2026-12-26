@@ -3,7 +3,10 @@
 
 import pytest
 
+from tests.adapters.render.test_html_invariants import ICON_HOST
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
+
+X_RULE = f".i-x{{background-image:url({ICON_HOST}x.jpg)}}"
 
 VALID = (
     '<!DOCTYPE html><html lang="fr"><head><style>.a{color:red}</style></head><body>'
@@ -15,6 +18,14 @@ VALID = (
 
 def test_a_page_keeping_every_rule_passes() -> None:
     assert_self_contained(VALID)
+
+
+def test_a_page_that_draws_an_icon_twice_from_one_rule_passes() -> None:
+    icons = '<i class="ic i-x"></i><i class="ic i-x"></i>'
+
+    assert_self_contained(
+        VALID.replace(".a{color:red}", X_RULE).replace('<div id="a">', f'<div id="a">{icons}')
+    )
 
 
 @pytest.mark.parametrize(
@@ -54,11 +65,15 @@ def test_a_page_keeping_every_rule_passes() -> None:
         ),
         ('href="#a"', 'href="https://example.com/"', "href off the page"),
         ('<div id="a">', '<div id="a"><span id="a"></span>', "duplicate id"),
+        (".a{color:red}", X_RULE + X_RULE, "icon address written twice"),
+        ('<div id="a">', '<div id="a"><i class="ic i-x"></i>', r"icon with no rule: \['i-x'\]"),
+        (".a{color:red}", X_RULE, r"rule of no icon: \['i-x'\]"),
     ],
     ids=[
         "a second script", "a script with a source", "innerHTML", "textContent", "fetch",
         "a measurement", "no getElementById", "an import", "a stylesheet link", "a remote image",
         "a url off the icon host", "embedded image bytes", "a foreign link", "a duplicate id",
+        "an icon's address twice", "an icon with no rule", "a rule of no icon",
     ],
 )
 def test_each_breach_is_refused(old: str, new: str, match: str) -> None:

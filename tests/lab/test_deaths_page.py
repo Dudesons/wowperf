@@ -264,11 +264,17 @@ def test_the_curve_is_drawn_with_its_marks_and_its_end_shaded() -> None:
 
     assert re.findall(r'<rect class="fz" x="([^"]+)"', drawn) == ["629.8"]
     # The unnamed ability took a fifth of a life too, but the page has no art of it.
-    icons = re.findall(r'<image href="([^"]+)"', drawn)
-    assert icons == ["https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg"] * 3
+    icons = re.findall(r'<foreignObject [^>]*><i class="ic ([^"]+)"></i></foreignObject>', drawn)
+    assert icons == ["i-spell_x"] * 3
     assert re.findall(r"<text [^>]*>([^<]+)</text>", drawn) == [
         "100 %", "0 %", "−10 s", "−8 s", "−6 s", "−4 s", "−2 s", "mort"
     ]
+
+
+def test_an_icon_of_the_curve_fills_its_place_and_takes_no_pointer() -> None:
+    """The class sizes an icon for a line of text; on the curve its box does."""
+    assert ".lf foreignObject{pointer-events:none}" in STYLE
+    assert ".lf .ic{display:block;width:100%;height:100%;margin:0}" in STYLE
 
 
 def test_the_curve_tells_the_life_the_log_writes_from_what_is_computed() -> None:
@@ -638,7 +644,7 @@ def test_the_other_healers_are_a_table_with_one_row_each() -> None:
         ],
     ]
     assert "<b>2</b>" in block
-    assert "spell_nature_tranquility.jpg" in block
+    assert '<i class="ic i-spell_nature_tranquility"></i>' in block
 
 
 def test_the_healers_table_says_what_it_cannot_tell() -> None:
@@ -800,6 +806,24 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
     assert_self_contained(html)
     assert set(re.findall(r'href="#([^"]+)"', html)) <= ids
     assert_every_tooltip_is_named(html)
+
+
+RICH_NIGHT_BUDGET_BYTES = 99_500
+"""What `PAGE` may weigh, two percent above the 97,601 bytes measured on 2026-12-26.
+
+A card costs about 50 KB on a real night, and a night of 120 deaths weighed 6 MB before each
+icon's address was written once. No test can read a real night, so the fixture that reaches every
+branch of a card stands for it. The budget is close to the real figure because one with room to
+spare fails once the harm is done."""
+
+
+def test_the_night_that_reaches_every_branch_of_a_card_stays_inside_its_byte_budget() -> None:
+    weight = len(PAGE.encode("utf-8"))
+
+    assert weight <= RICH_NIGHT_BUDGET_BYTES, (
+        f"The page weighs {weight} bytes, past its budget of {RICH_NIGHT_BUDGET_BYTES}. Look at "
+        "what grew: a card repeats it at each death of a night. Raise the number only on purpose."
+    )
 
 
 def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> None:

@@ -13,6 +13,7 @@ from tests.lab.mechanics.marks.mechanic import plug_marks
 from tests.lab.page_rules import MEASURING, assert_self_contained
 from tests.lab.test_boss_model import LIVES, two_nights
 from wowperf.adapters.render.html import BASE_DIR, TEMPLATE_DIR
+from wowperf.adapters.render.icons import CDN_BASE, CdnIcons
 from wowperf.lab.boss_model import (
     ColumnTone,
     LevelColumn,
@@ -26,7 +27,7 @@ from wowperf.lab.figures import Badge, Spread
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.mechanics import MECHANICS
 from wowperf.lab.nights import Night, Tone
-from wowperf.lab.pages.render import PAGES_DIR, environment
+from wowperf.lab.pages.render import PAGES_DIR, environment, with_icon_rules
 from wowperf.lab.reach import Outcome
 from wowperf.lab.spell_facts import MobFacts, SpellFacts, mob_tips, spell_tips
 
@@ -100,6 +101,38 @@ def test_a_spread_figure_states_the_median_and_the_range_or_one_pull_or_nothing(
     assert "sur un seul pull" in rendered(template, s=one)
     assert "aucun pull" in rendered(template, s=None)
     assert 'class="badge badge-measured"' in rendered(template, s=None)
+
+
+def test_an_icon_is_a_class_named_after_its_file_and_none_draws_nothing() -> None:
+    address = CdnIcons({900: "spell_x-2.jpg"}).url(900)
+
+    assert rendered("{{ kit.icon(a) }}", a=address) == '<i class="ic i-spell_x-2"></i>'
+    assert rendered("{{ kit.icon(a) }}", a=None) == ""
+
+
+def test_the_style_gains_one_rule_an_icon_drawn_in_the_order_of_their_names() -> None:
+    page = (
+        "<style>.a{}</style><i class=\"ic i-spell_b\"></i><i class=\"ic i-spell_a\"></i>"
+        "<i class=\"ic i-spell_b\"></i> i-spell_c"
+    )
+
+    assert with_icon_rules(page) == page.replace(
+        "</style>",
+        f".i-spell_a{{background-image:url({CDN_BASE}spell_a.jpg)}}\n"
+        f".i-spell_b{{background-image:url({CDN_BASE}spell_b.jpg)}}\n</style>",
+    )
+
+
+def test_an_icon_whose_file_has_a_hyphen_gains_its_rule_too() -> None:
+    page = with_icon_rules('<style></style><i class="ic i-spell_x-2"></i>')
+
+    assert f".i-spell_x-2{{background-image:url({CDN_BASE}spell_x-2.jpg)}}" in page
+
+
+def test_a_page_that_draws_no_icon_gains_no_rule() -> None:
+    page = "<style>.a{}</style><p>i-spell_a</p>"
+
+    assert with_icon_rules(page) == page
 
 
 def test_a_tooltip_is_written_hidden_around_what_the_page_gives_it() -> None:

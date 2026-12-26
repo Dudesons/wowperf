@@ -51,7 +51,8 @@ a.dt,a.sg{text-decoration:none}
 .lf circle{fill:var(--good-text);stroke:var(--bg);stroke-width:1.5}
 .fz{background:var(--k2);opacity:.3}
 .lf .fz{fill:var(--k2);opacity:.14}
-.lf image{pointer-events:none}
+.lf foreignObject{pointer-events:none}
+.lf .ic{display:block;width:100%;height:100%;margin:0}
 .wd{fill:var(--good-text)}
 .wd.lu{stroke:var(--good-text);stroke-width:3}
 .at{cursor:pointer;outline:0}

@@ -1,6 +1,7 @@
 # ABOUTME: The lab's page environment: Jinja over the lab's own and each mechanic's templates.
 # ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
+import re
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from typing import Any
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, StrictUndefined
 
 from wowperf.adapters.render.html import BASE_DIR
+from wowperf.adapters.render.icons import CDN_BASE
 from wowperf.lab import mechanics
 from wowperf.lab.boss_life_model import LIFE_RULES, BossLifeView
 from wowperf.lab.boss_model import BossPage
@@ -26,6 +28,28 @@ from wowperf.lab.player_moves import PlayerOpening
 from wowperf.lab.reductions import REDUCTION_RULES
 
 PAGES_DIR = Path(__file__).parent
+
+DRAWN_ICON = re.compile(r'<i class="ic i-([a-z0-9_-]+)"></i>')
+"""An icon as the kit's `icon` draws it. No text of a page can look like one: it is escaped."""
+
+
+def icon_name(address: str) -> str:
+    """The name of the icon at an address `CdnIcons` gave: its file's, without the extension."""
+    return address.removeprefix(CDN_BASE).removesuffix(".jpg")
+
+
+def with_icon_rules(html: str) -> str:
+    """The page with, at the end of its style, the address of each icon it draws, once.
+
+    A page draws some icons hundreds of times, so each use is a class named after the icon. The
+    icons are read from the page as drawn, which alone knows them all: its sections come from
+    many models, and a list kept beside them could miss one or name one that no section draws.
+    """
+    rules = "".join(
+        f".i-{name}{{background-image:url({CDN_BASE}{name}.jpg)}}\n"
+        for name in sorted(set(DRAWN_ICON.findall(html)))
+    )
+    return html.replace("</style>", f"{rules}</style>", 1)
 
 
 def environment() -> Environment:
@@ -69,6 +93,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["peak_rules"] = PEAK_RULES
     made.globals["cooldown_rules"] = COOLDOWN_RULES
     made.tests["zero"] = is_zero
+    made.filters["icon_name"] = icon_name
     return made
 
 
@@ -83,18 +108,20 @@ def render_night_page(
     being followed: the page then opens on it, and its script also reads the page again.
     `peaks` is its section on who was ready, drawn where the night has a peak, and `cooldowns` the
     one on the raid's cooldowns, drawn where one was pressed."""
-    return environment().get_template("night.html.j2").render(
+    return with_icon_rules(environment().get_template("night.html.j2").render(
         page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks,
         cooldowns=cooldowns,
-    )
+    ))
 
 
 def render_boss_page(page: BossPage) -> str:
     """One self-contained page, by the same rules as the night page."""
-    return environment().get_template("boss.html.j2").render(page=page)
+    return with_icon_rules(environment().get_template("boss.html.j2").render(page=page))
 
 
 def render_player_page(page: PlayerPage, opening: PlayerOpening) -> str:
     """One self-contained page, by the same rules as the night page. `opening` is what it opens
     on: the raider's note where there is one, and the measures that are judged."""
-    return environment().get_template("player.html.j2").render(page=page, opening=opening)
+    return with_icon_rules(
+        environment().get_template("player.html.j2").render(page=page, opening=opening)
+    )

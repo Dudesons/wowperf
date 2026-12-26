@@ -221,7 +221,7 @@ def test_a_block_s_title_recalls_the_ability_as_the_table_names_it() -> None:
     table = section(html).split("<details")[0]
 
     assert 'data-tip="tip-spell-900"' in shown
-    assert "/spell_x.jpg)" in shown
+    assert '<i class="ic i-spell_x"></i>' in shown
     assert shown.removesuffix(", P1") in table
 
 
