@@ -1,11 +1,12 @@
 # ABOUTME: Reads what a raider's cycle is made of, and their peers': casts, buffs and debuffs kept.
 # ABOUTME: And what they are read against: the adds' lives and the windows of the phases.
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import NamedTuple
 
-from wowperf.lab.cycle import Life, PullId, Row, Visit
+from wowperf.lab.cycle import Life, Row, Visit
 from wowperf.lab.database import Connection
+from wowperf.lab.measures import PullKey
 from wowperf.lab.player_measures import Alive, Seat, Span
 from wowperf.lab.player_rows import SEATS, Enemy, enemies_of, seats_of
 
@@ -43,14 +44,17 @@ class Spell(NamedTuple):
 
 class CycleRows(NamedTuple):
     """`hit` is when the raid hit each boss, from its first hit to its last in each window of a
-    phase: the log gives a boss no life, and does not always say when a debuff left it."""
+    phase: the log gives a boss no life, and does not always say when a debuff left it. `carried` is
+    what a player's aura table lists and no band dates: they had it from before the pull to its
+    end. Only our pulls have that table."""
 
     casts: Sequence[Row]
     kept: Sequence[Kept]
+    carried: Collection[tuple[Seat, str]]
     on_enemies: Sequence[OnEnemy]
     lives: Sequence[Life]
-    visits: Mapping[PullId, Sequence[Visit]]
-    hit: Mapping[tuple[PullId, int], Sequence[Span]]
+    visits: Mapping[PullKey, Sequence[Visit]]
+    hit: Mapping[tuple[PullKey, int], Sequence[Span]]
     spells: Mapping[str, Spell]
     names: Mapping[int, str]
     enemies: Mapping[int, Enemy]
@@ -124,6 +128,34 @@ ORDER BY ALL
     ]
 
 
+def _carried(
+    con: Connection, alive: Sequence[Alive], names: Mapping[int, str]
+) -> frozenset[tuple[Seat, str]]:
+    """The table is what a player gave, to whom it does not say. A band on a teammate that starts
+    with the pull was there before it, so it dates nothing; a later one says who was given it."""
+    rows = con.execute(
+        f"""
+WITH {SEATS}
+SELECT DISTINCT s.report_code, s.fight_id, s.actor_id, x.ability_id
+FROM seats s
+JOIN auras x
+  ON x.report_code = s.report_code AND x.fight_id = s.fight_id AND x.actor_id = s.actor_id
+JOIN fights f ON f.report_code = s.report_code AND f.fight_id = s.fight_id
+WHERE NOT EXISTS (
+  SELECT 1 FROM buff_bands b
+  WHERE b.report_code = s.report_code AND b.fight_id = s.fight_id
+    AND b.source_id = s.actor_id AND b.ability_id = x.ability_id
+    AND (b.target_id = s.actor_id OR b.start_ms > f.start_ms)
+)
+""",
+        seats_of(alive),
+    ).fetchall()
+    return frozenset(
+        ((code, fight, actor), names[ability])
+        for code, fight, actor, ability in rows if ability in names
+    )
+
+
 def _on_enemies(
     con: Connection, alive: Sequence[Alive], names: Mapping[int, str]
 ) -> list[OnEnemy]:
@@ -160,7 +192,7 @@ def _lives(con: Connection, alive: Sequence[Alive]) -> list[Life]:
     return [Life((code, fight), *rest) for code, fight, *rest in rows]
 
 
-def _visits(con: Connection, alive: Sequence[Alive]) -> dict[PullId, list[Visit]]:
+def _visits(con: Connection, alive: Sequence[Alive]) -> dict[PullKey, list[Visit]]:
     rows = con.execute(
         f"WITH {SEATS} SELECT w.report_code, w.fight_id, w.phase_id, w.start_ms - f.start_ms, "
         "w.end_ms - f.start_ms, v.lived_ms FROM phase_windows w "
@@ -171,13 +203,13 @@ def _visits(con: Connection, alive: Sequence[Alive]) -> dict[PullId, list[Visit]
         "ORDER BY w.report_code, w.fight_id, w.seq",
         seats_of(alive),
     ).fetchall()
-    found: dict[PullId, list[Visit]] = {}
+    found: dict[PullKey, list[Visit]] = {}
     for code, fight, *rest in rows:
         found.setdefault((code, fight), []).append(Visit(*rest))
     return found
 
 
-def _hit(con: Connection, alive: Sequence[Alive]) -> dict[tuple[PullId, int], list[Span]]:
+def _hit(con: Connection, alive: Sequence[Alive]) -> dict[tuple[PullKey, int], list[Span]]:
     rows = con.execute(
         f"""
 WITH {SEATS},
@@ -199,7 +231,7 @@ ORDER BY h.report_code, h.fight_id, h.game_id, min(h.ts)
 """,
         seats_of(alive),
     ).fetchall()
-    found: dict[tuple[PullId, int], list[Span]] = {}
+    found: dict[tuple[PullKey, int], list[Span]] = {}
     for code, fight, game_id, first_ms, last_ms in rows:
         found.setdefault(((code, fight), game_id), []).append((first_ms, last_ms))
     return found
@@ -214,6 +246,7 @@ def read_cycle(
     return CycleRows(
         casts=_casts(con, alive, names),
         kept=_kept(con, alive, raid_wide, names),
+        carried=_carried(con, alive, names),
         on_enemies=on_enemies,
         lives=_lives(con, alive),
         visits=_visits(con, alive),

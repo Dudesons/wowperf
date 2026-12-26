@@ -33,7 +33,8 @@ On a copy of the lab's database, over the latest Ula'tek night and the kills:
 1. **Beside whom.** Every figure of the block is read beside all the peers, whatever they received
    (design §4.3), at the raider's own moments (`kill_cut.py`).
 2. **A press** is a `cast` row, while alive. Rows of one name within 50 ms of the one before
-   are one press. A spell is its name, so two ids of one name are one spell.
+   are one press. A spell is its name, so two ids of one name are one spell. An id four fifths of whose
+   rows come within a second of a row of another id of its name is its echo, and no press.
 3. **A spell has its row** where the raider pressed it tonight, or at least half the peers did. One
    pressed a minute or more, on either side, is in the table; the others are folded under it.
 4. **A cooldown** is an entry of `data/throughput_cooldowns.toml` for the specialisation, under rule
@@ -43,7 +44,8 @@ On a copy of the lab's database, over the latest Ula'tek night and the kills:
 5. **The first press** of a cooldown is a moment, the median of the pulls in which it was pressed. A
    peer's counts where at least one of our pulls was still going then.
 6. **Time without a cast**: the gaps of more than three seconds between two rows of any kind, starts
-   of casts included, as a share of the time alive.
+   of casts included, as a share of the time alive. The pull's start and the end of what is read bound
+   a gap too.
 7. **Upkeep is the time covered**, the bands of one name joined. A row is there from a tenth of the
    time, for the raider tonight or in the peers' median.
 8. **On a boss** upkeep is read by phase, in the phases the damage block reads. **On an add type** it is
@@ -51,7 +53,10 @@ On a copy of the lab's database, over the latest Ula'tek night and the kills:
    read only where the log gives the death of at least half its copies, over everything read.
 9. **What a player keeps up is what they press.** A debuff or a buff that bears the name of a spell
    of rule 3 is in the table. The others are folded under it.
-10. **A pull without its bands** says nothing of upkeep (`upkeep_pulls`), and the block says so.
+10. **A buff from before the pull** that nothing touched has no band. A pull of ours whose aura table
+    lists it all the same is left out, and so is a peer never seen with it, whose kill has no such
+    table. The band is that of the peers who have it.
+11. **A pull without its bands** says nothing of upkeep (`upkeep_pulls`), and the block says so.
 
 ## Files
 

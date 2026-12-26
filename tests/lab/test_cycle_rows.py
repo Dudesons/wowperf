@@ -196,3 +196,30 @@ def test_a_spell_has_the_art_of_its_lowest_id(con: Connection) -> None:
 
     spell = read(con).spells["Mutilate"]
     assert (spell.ability_id, spell.icon) == (1329, "press.jpg")
+
+
+def test_what_a_player_s_aura_table_lists_and_no_band_dates_was_there_before_the_pull(
+    con: Connection,
+) -> None:
+    """The table is what the player gave. One given during the pull to a teammate alone was not
+    on the player; one a teammate lost, that had it from before the pull, dates nothing."""
+    one_pull(con)
+
+    def aura(ability_id: int, actor_id: int = 11) -> dict[str, object]:
+        return {
+            "report_code": CODE, "fight_id": 1, "actor_id": actor_id, "ability_id": ability_id,
+            "name": "as the table writes it", "start_ms": PULL_MS, "end_ms": PULL_MS + 200_000,
+        }
+
+    put(con, "abilities", ability(1784, "Stealth"))
+    # The last is a teammate's own.
+    put(con, "auras", aura(ENVENOM), aura(RUPTURE), aura(LUST), aura(1784, 12))
+    put(
+        con, "buff_bands", buff_band(1, 11, 12, RUPTURE, 10, 50_000),
+        buff_band(1, 11, 12, ENVENOM, 0, 50_000),
+    )
+
+    assert read(con).carried == {(SEAT, "Envenom"), (SEAT, "Bloodlust")}
+    # One on the player themself is dated, wherever it starts.
+    put(con, "buff_bands", buff_band(1, 11, 11, ENVENOM, 0, 50_000))
+    assert read(con).carried == {(SEAT, "Bloodlust")}

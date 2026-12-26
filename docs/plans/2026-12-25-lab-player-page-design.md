@@ -203,6 +203,11 @@ own figure is. That is the core's floor (`uptime.py`).
   pulse of a Divine Hymn as a cast of its own.*
 - *A cooldown's band is that of the peers who pressed it at all, since talents are not read.*
 - *An enemy the raider did not meet that night has no row.*
+- *A spell's echo under a second id, a Charge's landing or a Throw Glaive's bounce, is no press. A proc or
+  an automatic effect the log writes as a cast cannot be told apart: it has a row, and it breaks a
+  silence, on both sides alike, and the page says so.*
+- *A buff put on before the pull and never touched has no band. A pull of ours that our aura table shows
+  it in is left out rather than read as 0 %, and so is a peer never seen with it.*
 
 ### 5.3 Survival
 

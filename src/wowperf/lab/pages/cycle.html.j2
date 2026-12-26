@@ -1,7 +1,7 @@
 {#- The cycle's section of a raider's page, in French. The page that includes it lends its macros. -#}
 {%- set block = page.cycle %}
 {%- macro named(spell) %}{{ kit.icon(spell.icon) }}{{ spell.name }}{% endmacro %}
-{%- macro never(row) %}{% if row.is_unpressed %}<br><small class="note">jamais lancé cette soirée</small>{% endif %}{% endmacro %}
+{%- macro never(row) %}{% if row.is_unpressed %}<br><small class="note">jamais lancé dans ce qui est lu</small>{% endif %}{% endmacro %}
 {%- macro heads(last) %}<th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>{{ last }}</th>{% endmacro %}
 {%- macro spell_rows(rows) %}<table>
 <thead><tr><th>Sort</th>{{ heads("Appuis par minute en vie") }}</tr></thead>
@@ -44,7 +44,7 @@
 {{ spell_rows(block.spells) }}
 {% endif %}
 {% if block.other_spells %}
-<details><summary>Lancés moins d'une fois par minute, chez toi comme chez les pairs : {{ block.other_spells|length }}</summary>
+<details><summary>Lancés moins d'une fois par minute{% if page.peers.count >= page.min_peers %}, chez toi comme en médiane chez les pairs{% endif %} : {{ block.other_spells|length }}</summary>
 {{ spell_rows(block.other_spells) }}
 </details>
 {% endif %}
@@ -60,7 +60,7 @@
 <tr><th class="num">Toi</th><th class="num">Pairs</th><th>Côte à côte</th><th class="num">Toi</th><th class="num">Pairs</th><th>Côte à côte</th></tr></thead>
 <tbody>
 {% for row in block.cooldowns %}
-<tr><td>{{ named(row.spell) }}<br><small class="note">recharge {{ row.lasts }}{% if row.is_unpressed %}, jamais lancé cette soirée{% endif %}</small></td>{{ cells(row.used) }}{{ cells(row.first) }}</tr>
+<tr><td>{{ named(row.spell) }}<br><small class="note">recharge {{ row.lasts }}{% if row.is_unpressed %}, jamais lancé dans ce qui est lu{% endif %}</small></td>{{ cells(row.used) }}{{ cells(row.first) }}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -73,7 +73,7 @@
 <table>
 <thead><tr><th>Trous de plus de {{ block.silence_seconds }} secondes</th>{{ heads("Part de ton temps en vie") }}</tr></thead>
 <tbody>
-<tr><td>Sans aucun sort lancé ni commencé</td>{{ cells(block.silent) }}</tr>
+<tr><td>Aucun sort dans le journal, ni lancé ni commencé</td>{{ cells(block.silent) }}</tr>
 </tbody>
 </table>
 </div>
@@ -86,6 +86,8 @@
 {% endif %}
 {% if page.peers.count >= page.min_peers and page.peers.read < page.min_peers %}
 <p>Pas de comparaison de ce que tu maintiens : cela n'a été lu {% if page.peers.read %}que chez {{ "un seul" if page.peers.read == 1 else page.peers.read }}{% else %}chez aucun{% endif %} des {{ page.peers.count }} pairs, et il en faut {{ page.min_peers }}.</p>
+{% elif page.peers.read < page.peers.count and page.peers.count >= page.min_peers %}
+<p>Comparé aux {{ page.peers.read }} pairs sur {{ page.peers.count }} chez qui cela a été lu.</p>
 {% endif %}
 <div class="card scroll" id="affaiblissements">
 <h3>Sur les ennemis</h3>
@@ -118,7 +120,7 @@
 </details>
 {% endif %}
 {% if block.own or block.other_own %}
-<p class="note">Une amélioration posée avant le pull et jamais touchée pendant n'est pas dans le journal : un « 0 % » peut vouloir dire qu'elle a tenu tout le pull.</p>
+<p class="note">Une amélioration posée avant le pull et jamais touchée pendant n'est pas datée dans le journal. Un de tes pulls où tu l'avais donnée sans que rien ne dise quand n'est pas compté, ni un pair chez qui on ne la voit jamais : la médiane est celle des pairs qui l'ont.</p>
 {% endif %}
 </div>
 {% endif %}

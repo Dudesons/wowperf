@@ -28,8 +28,9 @@ from wowperf.lab.player_measures import (
     raider_holds,
     time_under,
 )
-from wowperf.lab.player_rows import Enemy, PlayerRows
+from wowperf.lab.player_rows import Enemy, PlayerRows, shared_names
 from wowperf.lab.readings import (
+    NAMELESS,
     PhaseName,
     Reading,
     TargetKind,
@@ -37,6 +38,7 @@ from wowperf.lab.readings import (
     known,
     measure_of,
     percent_of,
+    phase_names,
     pull_of,
     read_beside,
 )
@@ -51,8 +53,6 @@ in the peers' median. The rest of them are one row together."""
 RECEIVED_FLOOR = 10
 """A buff received has its row where it is on for this share of the time alive, in percent,
 tonight or in the peers' median."""
-
-NAMELESS = "PNJ sans nom"
 
 HEALER = "healer"
 """The role whose page has no damage block, as the lab stores it."""
@@ -260,21 +260,21 @@ def _damage_block(
     )
     ours = damage_by_seat(rows.ours, rows.dealt)
     peers = damage_by_seat(rows.peers, rows.dealt, cuts)
-    in_order = sorted(cuts, key=lambda phase_id: (phase_id is None, phase_id or 0))
-    names = Counter(enemy.name for enemy in rows.enemies.values())
-    shared = frozenset(name for name, count in names.items() if count > 1)
+    shared = shared_names(rows.enemies)
     read = [
         _Phase(
-            PhaseName(
-                phase_id=phase_id, name=None if phase_id is None else phases.get(phase_id),
-                is_whole=in_order == [None],
-            ),
-            nights,
-            {seat: found[phase_id] for seat, found in ours.items() if phase_id in found},
-            {seat: found[phase_id] for seat, found in peers.items() if phase_id in found},
+            name, nights,
+            {
+                seat: found[name.phase_id] for seat, found in ours.items()
+                if name.phase_id in found
+            },
+            {
+                seat: found[name.phase_id] for seat, found in peers.items()
+                if name.phase_id in found
+            },
             alike,
         )
-        for phase_id in in_order
+        for name in phase_names(cuts, phases)
     ]
     return DamageBlock(
         phases=tuple(

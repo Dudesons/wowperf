@@ -426,8 +426,9 @@ damage a second is read beside the peers in the raider's situation alone, everyt
 peer, and below three there is no band and the page says why. Its **cycle** (`cycle.py`, `cycle_rows.py`,
 `cycle_model.py`) is their spells by the minute, their damage cooldowns, those of
 `data/throughput_cooldowns.toml`, against what the base cooldown allowed, the time without a cast, and what
-they keep up on enemies and on themself. A spell is told by its name, and rows of one name within 50 ms are
-one press. A boss is read from the raid's first hit to its last in each phase, an add over its copies' lives,
+they keep up on enemies and on themself. A spell is told by its name, rows of one name within 50 ms are
+one press, and an id that nearly always trails another of its name is its echo. A buff from before the pull
+that no band dates leaves its pull out, never a 0 %. A boss is read from the raid's first hit to its last in each phase, an add over its copies' lives,
 and a type most of whose deaths the log does not give is left out and named. It describes: it gives no verdict yet. The
 French names of the classes and specialisations are in `data/lab/specs.toml`.
 

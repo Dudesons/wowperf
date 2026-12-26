@@ -372,7 +372,7 @@ def test_the_cycle_s_tables_state_the_raider_beside_every_peer() -> None:
     text = cycle_of(html)
 
     assert "Comparé aux 4 pairs, quoi qu'ils aient reçu." in text
-    assert "Garrote jamais lancé cette soirée 0,0 2,4" in text
+    assert "Garrote jamais lancé dans ce qui est lu 0,0 2,4" in text
     assert "Rupture 3,0 0,0" in text
     assert "Kingsbane recharge 1 min 50,0 % — 0:20 —" in text
     assert "Rupture Ula'tek, P1 50,0 % 0,0 %" in text
@@ -380,7 +380,7 @@ def test_the_cycle_s_tables_state_the_raider_beside_every_peer() -> None:
     assert "Deadly Poison Ula'tek, P1 90,0 % 0,0 %" in text
     assert "Les autres améliorations que tu te donnes, toi ou les pairs : 1" in text
     assert "Pas lu sur Blightscale Rawling" in text
-    assert "un « 0 % » peut vouloir dire qu'elle a tenu tout le pull" in text
+    assert "Une amélioration posée avant le pull et jamais touchée pendant" in text
     for figure in ("casts.703", "cooldown.385627", "first.385627", "silent", "own.1943"):
         assert f'data-tip="tip-player.{figure}"' in html
     asked = set(re.findall(r'data-tip="([^"]+)"', html))
@@ -405,6 +405,10 @@ def test_a_spell_s_art_stands_beside_its_name() -> None:
             "lus : la page ne sait pas ce que tu maintiens.",
         ),
         (
+            beside(4, read=frozenset({ours(1), peer(0), peer(1), peer(2)})),
+            "Ce que tu maintiens Comparé aux 3 pairs sur 4 chez qui cela a été lu.",
+        ),
+        (
             beside(4, read=frozenset({ours(1), peer(0), peer(1)})),
             "Pas de comparaison de ce que tu maintiens : cela n'a été lu que chez 2 des 4 pairs, "
             "et il en faut 3.",
@@ -419,8 +423,8 @@ def test_a_spell_s_art_stands_beside_its_name() -> None:
             "Lu sur 1 de tes 2 pulls.",
         ),
     ],
-    ids=["few", "few, a healer", "no kill", "ours unread", "two peers read", "no peer read",
-         "read in part"],
+    ids=["few", "few, a healer", "no kill", "ours unread", "three peers read",
+         "two peers read", "no peer read", "read in part"],
 )
 def test_the_cycle_says_beside_whom_it_is_read_or_why_beside_no_one(
     rows: PlayerRows, said: str
@@ -436,6 +440,7 @@ def test_a_cycle_with_nothing_in_a_table_says_so_in_its_place() -> None:
     assert "Aucun affaiblissement à lire" in text
     assert "Aucune amélioration à lire" in text
     assert "Pas lu sur" not in text and "Les autres" not in text
+    assert "chez qui cela a été lu" not in text
 
 
 def test_a_spell_whose_name_is_markup_cannot_break_the_page() -> None:

@@ -18,6 +18,7 @@ from wowperf.lab.cycle import (
     time_lived,
     time_up,
     types_that_die,
+    without_echoes,
 )
 from wowperf.lab.kill_cut import cut_at
 from wowperf.lab.player_measures import Seat, time_over
@@ -39,6 +40,8 @@ def test_the_rows_of_one_press_are_one_press_whatever_their_number() -> None:
     rows = [cast(1_000), cast(1_000), cast(1_049), cast(1_100), cast(2_000)]
 
     assert presses(rows) == {SEAT: {"Mutilate": [1_000, 1_100, 2_000]}}
+    # Each is told from the row before it, not from the first of them.
+    assert presses([cast(1_000), cast(1_040), cast(1_080)]) == {SEAT: {"Mutilate": [1_000]}}
 
 
 def test_two_spells_or_two_players_at_once_are_two_presses() -> None:
@@ -69,6 +72,51 @@ def test_the_pulses_of_a_channel_are_no_press_of_a_cooldown() -> None:
     }
 
 
+CHARGE, LANDING = 100, 126664
+
+
+def charges(count: int, echoed: int, after_ms: int = 700) -> list[Row]:
+    """So many presses of Charge, `echoed` of them written again on landing."""
+    return [
+        *(cast(20_000 * n, "Charge", at=CHARGE) for n in range(count)),
+        *(cast(20_000 * n + after_ms, "Charge", at=LANDING) for n in range(echoed)),
+        *(cast(20_000 * n + 9_000, "Charge", at=LANDING) for n in range(echoed, count)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rows", "presses_left"),
+    [(charges(5, 5), 5), (charges(5, 4), 5), (charges(5, 3), 10), (charges(5, 5, 1_001), 10)],
+    ids=["always", "four times in five", "three in five", "over a second later"],
+)
+def test_an_id_that_trails_another_of_its_name_is_no_press(
+    rows: list[Row], presses_left: int
+) -> None:
+    assert len(without_echoes(rows)) == presses_left
+
+
+def test_a_spell_pressed_after_another_player_s_or_another_spell_is_no_echo() -> None:
+    other = ("ours", 2, 11)
+    rows = [
+        cast(1_000, "Charge", at=CHARGE), cast(1_500, "Charge", seat=other, at=LANDING),
+        cast(1_500, "Envenom", at=32645),
+    ]
+
+    assert sorted(without_echoes(rows)) == sorted(rows)
+
+
+def test_two_ids_that_trail_each_other_are_both_kept() -> None:
+    rows = [cast(500 * n, "Charge", at=(CHARGE, LANDING)[n % 2]) for n in range(20)]
+
+    assert len(without_echoes(rows)) == 20
+
+
+def test_the_start_of_a_cast_is_kept_whatever_it_trails() -> None:
+    rows = [*charges(5, 5), cast(300, "Charge", is_press=False, at=LANDING)]
+
+    assert len(without_echoes(rows)) == 6
+
+
 def test_a_kill_s_press_counts_for_the_share_of_our_pulls_still_there() -> None:
     moments = [5_000, 10_000, 20_000, 40_000]
 
@@ -95,14 +143,19 @@ def test_a_kill_s_cooldown_is_allowed_what_our_pulls_would_have_allowed() -> Non
 
 
 def test_a_silence_is_a_gap_of_more_than_three_seconds_between_two_rows() -> None:
-    assert silence([0, 3_000, 6_001, 7_000, 17_000]) == 3_001 + 10_000
-    assert silence([5_000]) == silence([]) == 0
+    assert silence([0, 3_000, 6_001, 7_000, 17_000], 18_000) == 3_001 + 10_000
     # Whatever the order the rows come in.
-    assert silence([17_000, 7_000]) == 10_000
+    assert silence([17_000, 1_000, 7_000], 18_000) == 6_000 + 10_000
+
+
+def test_the_time_before_the_first_cast_and_after_the_last_is_silent_too() -> None:
+    assert silence([5_000, 7_000], 20_000) == 5_000 + 13_000
+    assert silence([3_000], 6_000) == 0
+    assert silence([], 20_000) == 20_000
 
 
 def test_a_kill_s_silence_counts_for_the_share_of_our_pulls_still_there() -> None:
-    assert silence([5_000, 20_000], TWO_PULLS) == 5_000 + 5_000
+    assert silence([0, 3_000, 5_000, 20_000], 20_000, TWO_PULLS) == 5_000 + 5_000
 
 
 def test_time_covered_twice_is_covered_once() -> None:

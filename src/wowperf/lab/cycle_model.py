@@ -2,7 +2,7 @@
 # ABOUTME: Pure. Each figure stands beside every peer's, whatever they received; nothing is judged.
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
@@ -22,6 +22,7 @@ from wowperf.lab.cycle import (
     time_lived,
     time_up,
     types_that_die,
+    without_echoes,
 )
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import length_text
@@ -29,6 +30,7 @@ from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import SCALE, Part, Unit
 from wowperf.lab.nights import Night
 from wowperf.lab.player_measures import (
+    MIN_PEERS,
     PHASE_FLOOR_MS,
     Alive,
     Seat,
@@ -37,13 +39,15 @@ from wowperf.lab.player_measures import (
     phase_cuts,
     time_over,
 )
-from wowperf.lab.player_rows import PlayerRows
+from wowperf.lab.player_rows import PlayerRows, shared_names
 from wowperf.lab.readings import (
+    NAMELESS,
     PhaseName,
     Reading,
     TargetKind,
     key_of,
     measure_of,
+    phase_names,
     pull_of,
     read_beside,
 )
@@ -143,6 +147,15 @@ class _Side:
         self.tonight = [each for each in ours if each.seat[0] == nights[-1].report_code]
         self.cut = cut_at(each.alive_ms for each in self.tonight)
 
+    def usual(self, holders: Iterable[str]) -> set[str]:
+        """The names given by at least half the peers, one name each time a peer has it. Too few
+        of them for a figure have no habit to read."""
+        if len(self.peers) < MIN_PEERS:
+            return set()
+        return {
+            name for name, count in Counter(holders).items() if 2 * count >= len(self.peers)
+        }
+
     def read(
         self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut | None = None
     ) -> Reading:
@@ -170,20 +183,17 @@ class _Casts:
 
     def __init__(self, rows: CycleRows, side: _Side, listed: Mapping[str, int]) -> None:
         self.side = side
-        self.by_seat = presses(only_as_listed(rows.casts, listed))
+        self.by_seat = presses(without_echoes(only_as_listed(rows.casts, listed)))
         self.signs: dict[Seat, list[int]] = defaultdict(list)
         for row in rows.casts:
             self.signs[row.seat].append(row.at_ms)
         self.tonight = {
             name for each in side.tonight for name in self.by_seat.get(each.seat, {})
         }
-        pressing = Counter(
+        self.names = self.tonight | side.usual(
             name for each in side.peers for name, moments in self.by_seat.get(each.seat, {}).items()
             if pressed(moments, side.cut) > 0
         )
-        self.names = self.tonight | {
-            name for name, count in pressing.items() if 2 * count >= len(side.peers)
-        }
 
     def moments(self, each: Alive, name: str) -> Sequence[int]:
         return self.by_seat.get(each.seat, {}).get(name, ())
@@ -224,7 +234,7 @@ class _Casts:
         return self.side.read(
             key_of("silent"), "Temps en vie sans lancer de sort", Unit.PERCENT,
             lambda each, cut: Part(
-                silence(self.signs.get(each.seat, ()), cut), _lived(each, cut)
+                silence(self.signs.get(each.seat, ()), each.alive_ms, cut), _lived(each, cut)
             ),
         )
 
@@ -237,19 +247,19 @@ class _Upkeep:
     ) -> None:
         self.rows, self.side = rows, side
         self.cuts = phase_cuts(side.tonight)
-        in_order = sorted(self.cuts, key=lambda phase_id: (phase_id is None, phase_id or 0))
         self.phases = [
-            PhaseName(
-                phase_id=phase_id, name=None if phase_id is None else phases.get(phase_id),
-                is_whole=in_order == [None],
-            )
-            for phase_id in in_order
+            name for name in phase_names(self.cuts, phases)
             # What no phase covers is no stretch of the fight to keep anything up in.
-            if phase_id is not None or in_order == [None]
+            if name.phase_id is not None or name.is_whole
         ]
         self.kept: dict[tuple[Seat, str], list[Span]] = defaultdict(list)
         for own in rows.kept:
             self.kept[own.seat, own.name].append((own.start_ms, own.end_ms))
+        tonight = {each.seat for each in side.tonight}
+        peers = {each.seat for each in side.peers}
+        self.on_themselves = {name for seat, name in self.kept if seat in tonight} | side.usual(
+            name for seat, name in self.kept if seat in peers
+        )
         self.on: dict[tuple[Seat, str, int], dict[Copy, list[Span]]] = defaultdict(dict)
         for band in rows.on_enemies:
             self.on[band.seat, band.name, band.game_id].setdefault(
@@ -291,7 +301,7 @@ class _Upkeep:
             return Part(time_over(up, cut), time_over(there, cut))
 
         return self.side.read(
-            key, f"{name} sur {target.name}{phase.where}", Unit.PERCENT, figure,
+            key, f"{name} sur {target.name or NAMELESS}{phase.where}", Unit.PERCENT, figure,
             self.cuts[phase_id],
         )
 
@@ -306,15 +316,20 @@ class _Upkeep:
             bands = self.on.get((each.seat, name, game_id), {})
             return Part(time_up(game_id, bands, self.lives[each.seat], cut), self.lived[asked])
 
-        return self.side.read(key, f"{name} sur {target.name}", Unit.PERCENT, figure)
+        return self.side.read(key, f"{name} sur {target.name or NAMELESS}", Unit.PERCENT, figure)
 
     def on_self(self, key: str, name: str) -> Reading:
-        return self.side.read(
-            key, f"{name} sur toi", Unit.PERCENT,
-            lambda each, cut: Part(
-                time_over(self.kept.get((each.seat, name), ()), cut), _lived(each, cut)
-            ),
-        )
+        """The share of the time alive it was up for. One put on before the pull and never
+        touched has no band: a pull of ours whose aura table lists it all the same says nothing,
+        nor does a peer without a band, whose kill has no such table."""
+
+        def figure(each: Alive, cut: Cut | None) -> Part | None:
+            spans = self.kept.get((each.seat, name), ())
+            if not spans and (cut is not None or (each.seat, name) in self.rows.carried):
+                return None
+            return Part(time_over(spans, cut), _lived(each, cut))
+
+        return self.side.read(key, f"{name} sur toi", Unit.PERCENT, figure)
 
 
 def build_cycle(
@@ -358,7 +373,7 @@ def build_cycle(
         phases,
     )
     read_on = types_that_die(cycle.lives)
-    twins = Counter(enemy.name for enemy in cycle.enemies.values())
+    shared_by_two = shared_names(cycle.enemies)
     met: dict[str, set[int]] = defaultdict(set)
     for band in cycle.on_enemies:
         met[band.name].add(band.game_id)
@@ -370,7 +385,7 @@ def build_cycle(
             enemy = cycle.enemies[game_id]
             target = TargetKind(
                 game_id=game_id, name=enemy.name, is_boss=enemy.is_boss,
-                shares_name=twins[enemy.name] > 1,
+                shares_name=enemy.name in shared_by_two,
             )
             if enemy.is_boss:
                 found += [
@@ -405,7 +420,7 @@ def build_cycle(
         (
             row for row in (
                 OwnRow(spell=spell(name), time=upkeep.on_self(key("own", name), name))
-                for name in {band.name for band in cycle.kept}
+                for name in upkeep.on_themselves
             ) if row.time.weight >= UPKEEP_FLOOR
         ),
         key=lambda row: (-row.time.weight, row.spell.name),

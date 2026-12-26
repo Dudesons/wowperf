@@ -14,6 +14,7 @@ from tests.lab.player_page import (
     POISON,
     RAWLING,
     RUPTURE,
+    SHIV,
     add,
     cycle,
     facts,
@@ -33,6 +34,7 @@ from wowperf.lab.cycle_model import CycleBlock, UpkeepGroup
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.player_measures import Alive, Seat
 from wowperf.lab.player_model import readings_of
+from wowperf.lab.player_rows import Enemy
 from wowperf.lab.readings import Reading
 
 MINE, PEERS = [lived(ours(1))], [lived(peer(n)) for n in range(1, 5)]
@@ -147,14 +149,15 @@ def test_a_cooldown_no_one_presses_has_no_row() -> None:
 
 
 def test_time_without_a_cast_is_read_from_every_sign_of_life() -> None:
-    """Nothing from 10 s to 30 s; the start of a cast at 32 s breaks the rest."""
+    """Nothing from 0 to 30 s, and from 34 s to the end; the start of a cast at 32 s breaks the
+    rest. The peers stop at 90 s."""
     casts = [
-        press(ours(1), 10_000), press(ours(1), 30_000), Row(ours(1), 32_000, RUPTURE, False, 1943),
+        press(ours(1), 30_000), Row(ours(1), 32_000, RUPTURE, False, 1943),
         press(ours(1), 34_000),
-        *(press(peer(n), at) for n in range(1, 5) for at in (0, 10_000)),
+        *(press(peer(n), 1_000 * at) for n in range(1, 5) for at in range(0, 91, 3)),
     ]
 
-    assert figure(played(cycle(casts=casts)).silent) == ("20,0 %", "10,0 %")
+    assert figure(played(cycle(casts=casts)).silent) == ("96,0 %", "10,0 %")
 
 
 def test_upkeep_on_a_boss_is_read_by_phase_and_on_an_add_over_its_copies_lives() -> None:
@@ -184,6 +187,7 @@ def test_upkeep_on_a_boss_is_read_by_phase_and_on_an_add_over_its_copies_lives()
         (RUPTURE, "Blightscale Rawling", "", "50,0 %"),
         (RUPTURE, "Ula'tek", ", P2", "20,0 %"),
     ]
+    assert block.not_read == ()
     first = block.dots[0].rows[0].time
     assert first.band is not None and first.band.median == "60,0 %"
     assert first.label == "Rupture sur Ula'tek, P1"
@@ -319,3 +323,163 @@ def test_the_cycle_s_readings_are_in_the_page_s_and_each_has_its_own_key() -> No
         f"player.on.{BOSS}.1.1943", f"player.on.{BOSS}.1.2818", "player.own.1943",
         "player.own.2818",
     } <= set(keys)
+
+
+def test_a_peer_is_cut_at_our_pulls_of_that_night_alone() -> None:
+    """The night before ended at 10 s: it says nothing of the moments the page compares."""
+    mine = [lived(ours(1)), lived(ours(1, BEFORE), p1=10_000)]
+    casts = [press(peer(n), at) for n in range(1, 5) for at in (5_000, 50_000)]
+
+    [row] = played(cycle(casts=[press(ours(1), 0), *casts]), mine).spells
+
+    assert row.rate.band is not None and row.rate.band.median == "1,2"
+
+
+def test_a_peer_on_a_boss_is_cut_at_our_moments_of_that_phase() -> None:
+    """We saw 20 s and 50 s of Stage Two. A peer's debuff up for its first 20 s is up 20 s of the
+    35 that count, and not of the 50 that a cut over the whole pull would leave."""
+    mine = [lived(ours(1), p1=100_000, p2=20_000), lived(ours(2), p1=100_000, p2=50_000)]
+    peers = [lived(peer(n), p1=100_000, p2=50_000) for n in range(1, 5)]
+    seats = [each.seat for each in (*mine, *peers)]
+    block = played(
+        cycle(
+            casts=presses_of(ours(1), 3), hit=hit_whole(seats),
+            visits={
+                (seat[0], seat[1]): [Visit(1, 0, 100_000, 0), Visit(2, 100_000, 150_000, 0)]
+                for seat in seats
+            },
+            on_enemies=[
+                on(ours(2), 100_000, 150_000),
+                *(on(each.seat, 100_000, 120_000) for each in peers),
+            ],
+        ),
+        mine, peers,
+    )
+
+    [row] = block.dots[0].rows
+    assert row.phase is not None and row.phase.where == ", P2"
+    assert row.time.band is not None and row.time.band.median == "57,1 %"
+
+
+def test_a_peer_on_an_add_is_cut_at_our_moments() -> None:
+    """The add lives 100 s, and half our pulls end at 50 s: 25 s of the 75 that count."""
+    mine = [lived(ours(1), p1=50_000), lived(ours(2))]
+    block = played(cycle(
+        casts=presses_of(ours(1), 3),
+        on_enemies=[
+            on(each.seat, 50_000, 100_000, target=RAWLING, instance=1) for each in PEERS
+        ],
+        lives=[add(seat, 1, 0, 100_000) for seat in (*SEATS, ours(2))],
+    ), mine)
+
+    [row] = block.dots[0].rows
+    assert row.time.band is not None and row.time.band.median == "33,3 %"
+
+
+def test_each_of_our_pulls_is_read_over_its_own_adds() -> None:
+    """20 s of 20, then none of 80 s."""
+    block = played(cycle(
+        casts=presses_of(ours(1), 3),
+        on_enemies=[on(ours(1), 0, 20_000, target=RAWLING, instance=1)],
+        lives=[add(ours(1), 1, 0, 20_000), add(ours(2), 1, 0, 80_000)],
+    ), [lived(ours(1)), lived(ours(2))])
+
+    assert up(block.dots) == [(RUPTURE, "Blightscale Rawling", "", "20,0 %")]
+
+
+def test_what_no_phase_covers_is_no_phase_of_the_upkeep() -> None:
+    mine = [lived(ours(1))._replace(phases={1: 80_000, None: 20_000})]
+    block = played(cycle(
+        casts=presses_of(ours(1), 3), visits=stage_one(SEATS, 80_000), hit=hit_whole(SEATS),
+        on_enemies=[on(ours(1), 0, 100_000)],
+    ), mine)
+
+    assert up(block.dots) == [(RUPTURE, "Ula'tek", ", P1", "100,0 %")]
+
+
+def test_the_pulses_of_a_cooldown_and_the_echoes_of_a_spell_are_no_presses() -> None:
+    casts = [
+        press(ours(1), 0, KINGSBANE),
+        *(Row(ours(1), at, KINGSBANE, True, 394095) for at in (0, 5_000, 10_000)),
+        *(press(ours(1), 20_000 * n) for n in range(5)),
+        *(Row(ours(1), 20_000 * n + 700, RUPTURE, True, 9) for n in range(5)),
+    ]
+
+    block = played(cycle(casts=casts))
+
+    # One press of the two that 100 s allow.
+    assert figure(block.cooldowns[0].used) == ("50,0 %", None)
+    assert figure(block.spells[0].rate)[0] == "3,0"
+
+
+def test_a_cooldown_s_charges_are_allowed_from_the_start() -> None:
+    """100 s allow three presses of two charges that take 60 s each."""
+    [row] = played(cycle(casts=[press(ours(1), 0, SHIV)])).cooldowns
+
+    assert figure(row.used)[0] == "33,3 %"
+
+
+def test_a_peer_s_first_press_once_our_pulls_were_over_is_no_measure() -> None:
+    peers = [lived(peer(n), p1=300_000) for n in range(1, 5)]
+    [row] = played(cycle(casts=[
+        press(ours(1), 0, KINGSBANE), *(press(each.seat, 150_000, KINGSBANE) for each in peers),
+    ]), MINE, peers).cooldowns
+
+    assert row.first.band is None
+
+
+def test_a_buff_from_before_the_pull_is_not_read_as_missing() -> None:
+    """Put on before the second pull and never touched, it leaves no band there. The aura table
+    has it, so the pull says nothing; the third pull has it nowhere, and there it was missing."""
+    mine = [lived(ours(n)) for n in (1, 2, 3)]
+    block = played(cycle(
+        casts=presses_of(ours(1), 3), kept=[kept(ours(1), 0, 100_000)],
+        carried=frozenset({(ours(2), RUPTURE)}),
+    ), mine, read=frozenset({ours(1), ours(2), ours(3)}))
+
+    assert figure(block.own[0].time) == ("50,0 %", None)
+
+
+def test_a_peer_never_seen_with_a_buff_is_no_measure_of_it() -> None:
+    """The kills have no aura table: nothing tells a peer without the buff from one who had it
+    from before the pull to its end."""
+    rows = [kept(ours(1), 0, 50_000), *(kept(peer(n), 0, 80_000) for n in (1, 2, 3))]
+
+    [row] = played(cycle(casts=presses_of(ours(1), 3), kept=rows)).own
+
+    assert row.time.band is not None
+    assert (row.time.band.median, row.time.band.count) == ("80,0 %", 3)
+
+
+@pytest.mark.parametrize(("holders", "listed"), [(3, False), (4, True)])
+def test_a_buff_the_raider_never_had_has_a_row_where_half_the_peers_had_it(
+    holders: int, listed: bool
+) -> None:
+    peers = [lived(peer(n)) for n in range(1, 9)]
+    block = played(cycle(
+        casts=presses_of(ours(1), 3),
+        kept=[kept(peer(n), 0, 80_000) for n in range(1, holders + 1)],
+    ), MINE, peers)
+
+    assert [figure(row.time) for row in block.own] == ([("0,0 %", "80,0 %")] if listed else [])
+
+
+@pytest.mark.parametrize(("peers", "listed"), [(2, [RUPTURE]), (3, [GARROTE, RUPTURE])])
+def test_too_few_peers_add_no_spell(peers: int, listed: list[str]) -> None:
+    """Below three there is no figure to say how often they press it."""
+    block = played(cycle(casts=[
+        *presses_of(ours(1), 3),
+        *(row for n in range(1, 4) for row in presses_of(peer(n), 20, GARROTE)),
+    ]), MINE, PEERS[:peers])
+
+    assert [row.spell.name for row in (*block.spells, *block.other_spells)] == listed
+
+
+def test_an_enemy_the_log_does_not_name_is_said_to_have_no_name() -> None:
+    block = played(cycle(
+        casts=presses_of(ours(1), 3), lives=[add(ours(1), 1, 0, 9_000)],
+        on_enemies=[on(ours(1), 0, 9_000, target=RAWLING, instance=1)],
+        enemies={RAWLING: Enemy(None, False)},
+    ))
+
+    assert block.dots[0].rows[0].time.label == "Rupture sur PNJ sans nom"

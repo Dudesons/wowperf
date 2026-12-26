@@ -21,11 +21,14 @@ RAWLING, BOSS, CLUTCH = 701, 702, 703
 PRIEST, WARRIOR = ("Priest", "Holy"), ("Warrior", "Arms")
 PHASES = {1: "P1", 2: "P2"}
 RUPTURE, GARROTE, KINGSBANE, POISON = "Rupture", "Garrote", "Kingsbane", "Deadly Poison"
-SPELLS = {RUPTURE: 1943, GARROTE: 703, KINGSBANE: 385627, POISON: 2818}
+SHIV = "Shiv"
+"""A cooldown of two charges."""
+SPELLS = {RUPTURE: 1943, GARROTE: 703, KINGSBANE: 385627, POISON: 2818, SHIV: 5938}
 COOLDOWNS = ThroughputCooldowns(
     entries=(
         ("Mage/Frost", (
             CooldownAbility(ability_id=385627, name="Kingsbane", cooldown_seconds=60.0),
+            CooldownAbility(ability_id=5938, name="Shiv", cooldown_seconds=60.0, charges=2),
         )),
         ("Mage/Fire", (
             CooldownAbility(ability_id=703, name="Garrote", cooldown_seconds=60.0),
@@ -114,6 +117,7 @@ def cycle(**given: Any) -> CycleRows:
     return CycleRows(
         **{
             "casts": (), "kept": (), "on_enemies": (), "lives": (), "visits": {}, "hit": {},
+            "carried": frozenset(),
             "spells": {name: Spell(at, "art.jpg") for name, at in SPELLS.items()},
             "names": {at: name for name, at in SPELLS.items()},
             "enemies": {RAWLING: Enemy("Blightscale Rawling", False),

@@ -47,6 +47,10 @@ class Reading(Frozen):
     weight: float
 
 
+NAMELESS = "PNJ sans nom"
+"""An enemy the log does not name, in a row's label."""
+
+
 class PhaseName(Frozen):
     """A phase as the raid calls it. `phase_id` is None for what no phase covers, and `is_whole`
     says that nothing is covered: the boss names no phase."""
@@ -63,6 +67,20 @@ class PhaseName(Frozen):
         if self.phase_id is None:
             return ", hors phase"
         return f", {self.name or 'phase inconnue'}"
+
+
+def phase_names(
+    phase_ids: Iterable[int | None], names: Mapping[int, str]
+) -> list[PhaseName]:
+    """The phases in the boss's order, what no phase covers last."""
+    in_order = sorted(phase_ids, key=lambda phase_id: (phase_id is None, phase_id or 0))
+    return [
+        PhaseName(
+            phase_id=phase_id, name=None if phase_id is None else names.get(phase_id),
+            is_whole=in_order == [None],
+        )
+        for phase_id in in_order
+    ]
 
 
 class TargetKind(Frozen):

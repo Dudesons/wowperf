@@ -6,20 +6,25 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from wowperf.lab.kill_cut import Cut
+from wowperf.lab.measures import PullKey
 from wowperf.lab.player_measures import Seat, Span, joined, time_over
 
 ECHO_MS = 50
 """Rows of one spell this near the one before are one press: the log writes a Mutilate three
 times, under two ids. Measured 2026-12-26 on our latest Ula'tek night: of 3,354 rows, 1,408 share
 their millisecond with a row of the other id, 269 follow one within 50 ms, and none comes between
-there and 400 ms."""
+there and 400 ms. Other spells are written again later than that: `TRAIL_MS`."""
+
+TRAIL_MS = 1_000
+TRAILING = 0.8
+"""An id is an echo where this share of its rows come within `TRAIL_MS` of a row of another id of
+the same name: a Charge is written again when it lands, a Throw Glaive when it bounces. Measured
+2026-12-26 over every pull held: the echoes trail 84 to 100 % of the time, and the ids a player
+presses, or a channel's pulses, less than 80."""
 
 SILENCE_MS = 3_000
 """Two rows further apart than this have a time without a cast between them (design
 `2026-12-25-lab-player-page-design.md` section 5.2)."""
-
-PullId = tuple[str, int]
-"""A pull, by its report's code and its fight id."""
 
 
 class Row(NamedTuple):
@@ -46,7 +51,7 @@ class Visit(NamedTuple):
 class Life(NamedTuple):
     """One add in one pull. `death_ms` is None where the log gives no death."""
 
-    pull: PullId
+    pull: PullKey
     game_id: int
     instance: int
     arrival_ms: int
@@ -80,6 +85,30 @@ def only_as_listed(rows: Iterable[Row], listed: Mapping[str, int]) -> list[Row]:
     return [row for row in held if own.get(row.name, row.ability_id) == row.ability_id]
 
 
+def without_echoes(rows: Iterable[Row]) -> list[Row]:
+    """The rows, less the presses under an id that is another's echo, told over all the players
+    given. Rows of one moment are read in the order they come in, the log's. A name keeps its ids
+    where each of them trails another."""
+    held = list(rows)
+    latest: dict[tuple[Seat, str], dict[int, int]] = defaultdict(dict)
+    seen: Counter[tuple[str, int]] = Counter()
+    trailing: Counter[tuple[str, int]] = Counter()
+    for row in sorted((row for row in held if row.is_press), key=lambda row: row.at_ms):
+        before = latest[row.seat, row.name]
+        seen[row.name, row.ability_id] += 1
+        trailing[row.name, row.ability_id] += any(
+            ability_id != row.ability_id and row.at_ms - at_ms <= TRAIL_MS
+            for ability_id, at_ms in before.items()
+        )
+        before[row.ability_id] = row.at_ms
+    echoes = {each for each, count in seen.items() if trailing[each] >= TRAILING * count}
+    told = {name for name, _ in seen.keys() - echoes}
+    return [
+        row for row in held
+        if not (row.is_press and row.name in told and (row.name, row.ability_id) in echoes)
+    ]
+
+
 def pressed(moments: Sequence[int], cut: Cut | None = None) -> float:
     """How many presses. With `cut`, one counts for the share of the raider's pulls in which they
     were still alive then."""
@@ -101,9 +130,10 @@ def allowed(alive_ms: int, cooldown_ms: float, charges: int, cut: Cut | None = N
     return sum(within(min(length, alive_ms)) for length in cut.lengths) / len(cut.lengths)
 
 
-def silence(moments: Iterable[int], cut: Cut | None = None) -> float:
-    """The time, in ms, spent in gaps of more than `SILENCE_MS` between two rows."""
-    in_order = sorted(moments)
+def silence(moments: Iterable[int], alive_ms: int, cut: Cut | None = None) -> float:
+    """The time, in ms, spent in gaps of more than `SILENCE_MS` between two rows, the pull's start
+    and the end of what is read counted as one each."""
+    in_order = [0, *sorted(moments), alive_ms]
     return time_over(
         [
             (before, after) for before, after in zip(in_order, in_order[1:], strict=False)

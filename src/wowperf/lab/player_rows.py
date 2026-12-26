@@ -48,6 +48,12 @@ class Enemy(NamedTuple):
     is_boss: bool
 
 
+def shared_names(enemies: Mapping[int, Enemy]) -> frozenset[str | None]:
+    """The names that two types bear, which the page tells apart by their game id."""
+    counts = Counter(enemy.name for enemy in enemies.values())
+    return frozenset(name for name, count in counts.items() if count > 1)
+
+
 class PlayerRows(NamedTuple):
     """What the page is made of. `ours` holds the raider's pulls on the page's specialisation,
     on every night of `nights`, the page's own last, and `peers` the players of that
@@ -357,8 +363,8 @@ def _abilities(con: Connection, ability_ids: Iterable[int]) -> dict[int, str]:
 def enemies_of(
     con: Connection, alive: Sequence[Alive], game_ids: Iterable[int]
 ) -> dict[int, Enemy]:
-    """The types of enemy among `game_ids`, those that were hit: a report lists others, some of
-    them of the same name."""
+    """The types of enemy among `game_ids`, those that the page speaks of: a report lists
+    others, some of them of the same name."""
     rows = con.execute(
         f"WITH {SEATS} SELECT a.game_id, min(a.name), "
         "coalesce(bool_or(a.sub_type = 'Boss'), false) FROM actors a "
