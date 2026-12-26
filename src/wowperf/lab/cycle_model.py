@@ -2,12 +2,14 @@
 # ABOUTME: Pure. Each figure stands beside every peer's, whatever they received; nothing is judged.
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility
 from wowperf.lab.cycle import (
+    ECHO_MS,
+    SILENCE_MS,
     Copy,
     allowed,
     in_phase,
@@ -110,8 +112,20 @@ class CycleBlock(Frozen):
     own: tuple[OwnRow, ...]
     other_own: tuple[OwnRow, ...]
     not_read: tuple[str, ...]
-    cast_floor: int = CAST_FLOOR
     upkeep_floor: int = UPKEEP_FLOOR
+    silence_seconds: int = SILENCE_MS // 1000
+    echo_ms: int = ECHO_MS
+
+    @property
+    def readings(self) -> tuple[Reading, ...]:
+        """Every figure of the block, in its order."""
+        return (
+            *(row.rate for row in (*self.spells, *self.other_spells)),
+            *(reading for row in self.cooldowns for reading in (row.used, row.first)),
+            self.silent,
+            *(row.time for group in (*self.dots, *self.other_dots) for row in group.rows),
+            *(row.time for row in (*self.own, *self.other_own)),
+        )
 
 
 Figure = Callable[[Alive, Cut | None], Part | None]
@@ -303,10 +317,6 @@ class _Upkeep:
         )
 
 
-def _heaviest(readings: Iterable[Reading]) -> float:
-    return max(reading.weight for reading in readings)
-
-
 def build_cycle(
     rows: PlayerRows, cycle: CycleRows, cooldowns: Sequence[CooldownAbility],
     nights: Sequence[Night], phases: Mapping[int, str],
@@ -352,6 +362,7 @@ def build_cycle(
     met: dict[str, set[int]] = defaultdict(set)
     for band in cycle.on_enemies:
         met[band.name].add(band.game_id)
+    hit = {band.game_id for band in cycle.on_enemies}
     groups = []
     for name, targets in met.items():
         found = []
@@ -418,19 +429,7 @@ def build_cycle(
         other_own=tuple(row for row in own if row.spell.name not in casts.names),
         not_read=tuple(sorted({
             enemy.name for game_id, enemy in cycle.enemies.items()
-            if enemy.name is not None and not enemy.is_boss and game_id not in read_on
+            if game_id in hit and enemy.name is not None
+            and not enemy.is_boss and game_id not in read_on
         })),
     )
-
-
-def cycle_readings(block: CycleBlock) -> list[Reading]:
-    """Every figure of the block, in its order."""
-    return [
-        *(row.rate for row in (*block.spells, *block.other_spells)),
-        *(reading for row in block.cooldowns for reading in (row.used, row.first)),
-        block.silent,
-        *(
-            row.time for group in (*block.dots, *block.other_dots) for row in group.rows
-        ),
-        *(row.time for row in (*block.own, *block.other_own)),
-    ]

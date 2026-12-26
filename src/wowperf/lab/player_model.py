@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import ThroughputCooldowns
-from wowperf.lab.cycle_model import CycleBlock, build_cycle, cycle_readings
+from wowperf.lab.cycle_model import CycleBlock, build_cycle
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import cut_at
@@ -504,7 +504,7 @@ def readings_of(page: PlayerPage) -> list[Reading]:
             reading for table in damage.targets for row in table.rows
             for reading in (row.share, row.rate)
         ),
-        *cycle_readings(page.cycle),
+        *page.cycle.readings,
     ]
 
 

@@ -1,0 +1,123 @@
+{#- The cycle's section of a raider's page, in French. The page that includes it lends its macros. -#}
+{%- set block = page.cycle %}
+{%- macro named(spell) %}{{ kit.icon(spell.icon) }}{{ spell.name }}{% endmacro %}
+{%- macro never(row) %}{% if row.is_unpressed %}<br><small class="note">jamais lancé cette soirée</small>{% endif %}{% endmacro %}
+{%- macro heads(last) %}<th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>{{ last }}</th>{% endmacro %}
+{%- macro spell_rows(rows) %}<table>
+<thead><tr><th>Sort</th>{{ heads("Appuis par minute en vie") }}</tr></thead>
+<tbody>
+{% for row in rows %}
+<tr><td>{{ named(row.spell) }}{{ never(row) }}</td>{{ cells(row.rate) }}</tr>
+{% endfor %}
+</tbody>
+</table>{% endmacro %}
+{%- macro dot_rows(groups) %}<table>
+<thead><tr><th>Affaiblissement</th><th>Sur</th>{{ heads("Part du temps où il est posé") }}</tr></thead>
+<tbody>
+{% for group in groups %}
+{% for row in group.rows %}
+<tr>{% if loop.first %}<td rowspan="{{ group.rows|length }}">{{ named(group.spell) }}</td>{% endif %}<td>{{ kit.mob(row.target, page.mobs) }}{% if row.phase is not none %}{{ row.phase.where }}{% endif %}</td>{{ cells(row.time) }}</tr>
+{% endfor %}
+{% endfor %}
+</tbody>
+</table>{% endmacro %}
+{%- macro own_rows(rows) %}<table>
+<thead><tr><th>Amélioration</th>{{ heads("Part de ton temps en vie") }}</tr></thead>
+<tbody>
+{% for row in rows %}
+<tr><td>{{ named(row.spell) }}</td>{{ cells(row.time) }}</tr>
+{% endfor %}
+</tbody>
+</table>{% endmacro %}
+<section class="band alt" id="cycle">
+<div class="wrap">
+<h2>Ton cycle</h2>
+{% if page.peers.count >= page.min_peers %}
+<p>Comparé aux {{ page.peers.count }} pairs, quoi qu'ils aient reçu.</p>
+{% else %}
+<p>{{ no_peers() }}</p>
+{% endif %}
+<div class="card scroll" id="sorts">
+<h3>Tes sorts</h3>
+{% if block.spells or block.other_spells %}
+{% if block.spells %}
+{{ spell_rows(block.spells) }}
+{% endif %}
+{% if block.other_spells %}
+<details><summary>Lancés moins d'une fois par minute, chez toi comme chez les pairs : {{ block.other_spells|length }}</summary>
+{{ spell_rows(block.other_spells) }}
+</details>
+{% endif %}
+{% else %}
+<p class="note">Aucun sort lancé dans ce qui est lu, hors gros temps de recharge.</p>
+{% endif %}
+</div>
+<div class="card scroll" id="recharges">
+<h3>Tes gros temps de recharge</h3>
+{% if block.cooldowns %}
+<table>
+<thead><tr><th rowspan="2">Sort</th><th colspan="3">Appuis sur ce que sa recharge permettait {{ kit.badge("derived") }}</th><th colspan="3">Premier appui, médiane {{ kit.badge("derived") }}</th></tr>
+<tr><th class="num">Toi</th><th class="num">Pairs</th><th>Côte à côte</th><th class="num">Toi</th><th class="num">Pairs</th><th>Côte à côte</th></tr></thead>
+<tbody>
+{% for row in block.cooldowns %}
+<tr><td>{{ named(row.spell) }}<br><small class="note">recharge {{ row.lasts }}{% if row.is_unpressed %}, jamais lancé cette soirée{% endif %}</small></td>{{ cells(row.used) }}{{ cells(row.first) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucun des gros temps de recharge que l'outil connaît pour ta spécialisation n'a été lancé, ni par toi, ni par la moitié des pairs.</p>
+{% endif %}
+</div>
+<div class="card scroll" id="silences">
+<h3>Le temps sans lancer de sort</h3>
+<table>
+<thead><tr><th>Trous de plus de {{ block.silence_seconds }} secondes</th>{{ heads("Part de ton temps en vie") }}</tr></thead>
+<tbody>
+<tr><td>Sans aucun sort lancé ni commencé</td>{{ cells(block.silent) }}</tr>
+</tbody>
+</table>
+</div>
+<h3>Ce que tu maintiens</h3>
+{% if not page.pulls_read %}
+<p>Les améliorations et les affaiblissements de tes pulls de cette soirée n'ont pas été lus : la page ne sait pas ce que tu maintiens.</p>
+{% else %}
+{% if page.pulls_read < page.pulls %}
+<p class="note">Lu sur {{ page.pulls_read }} de tes {{ page.pulls }} pulls.</p>
+{% endif %}
+{% if page.peers.count >= page.min_peers and page.peers.read < page.min_peers %}
+<p>Pas de comparaison de ce que tu maintiens : cela n'a été lu {% if page.peers.read %}que chez {{ "un seul" if page.peers.read == 1 else page.peers.read }}{% else %}chez aucun{% endif %} des {{ page.peers.count }} pairs, et il en faut {{ page.min_peers }}.</p>
+{% endif %}
+<div class="card scroll" id="affaiblissements">
+<h3>Sur les ennemis</h3>
+{% if block.dots %}
+{{ dot_rows(block.dots) }}
+{% else %}
+<p class="note">Aucun affaiblissement à lire : aucun ne porte le nom d'un sort lancé et ne tient {{ block.upkeep_floor }} % du temps, chez toi ou en médiane chez les pairs.</p>
+{% endif %}
+{% if block.other_dots %}
+<details><summary>Les autres affaiblissements que tu poses, toi ou les pairs : {{ block.other_dots|length }}</summary>
+<p class="note">Aucun ne porte le nom d'un sort lancé : ils viennent d'un autre sort, d'un talent, d'un bijou ou d'une arme.</p>
+{{ dot_rows(block.other_dots) }}
+</details>
+{% endif %}
+{% if block.not_read %}
+<p class="note">Pas lu sur {{ block.not_read|join(", ") }} : le journal ne dit pas quand la plupart d'entre eux disparaissent.</p>
+{% endif %}
+</div>
+<div class="card scroll" id="ameliorations">
+<h3>Sur toi</h3>
+{% if block.own %}
+{{ own_rows(block.own) }}
+{% else %}
+<p class="note">Aucune amélioration à lire : aucune ne porte le nom d'un sort lancé et ne tient {{ block.upkeep_floor }} % du temps, chez toi ou en médiane chez les pairs.</p>
+{% endif %}
+{% if block.other_own %}
+<details><summary>Les autres améliorations que tu te donnes, toi ou les pairs : {{ block.other_own|length }}</summary>
+<p class="note">Aucune ne porte le nom d'un sort lancé : elles viennent d'un autre sort, d'un talent, d'un bijou ou d'un consommable. Une amélioration posée avant le pull et jamais touchée pendant n'est pas dans le journal : un « 0 % » peut vouloir dire qu'elle a tenu tout le pull.</p>
+{{ own_rows(block.other_own) }}
+</details>
+{% endif %}
+</div>
+{% endif %}
+</div>
+</section>

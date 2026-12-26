@@ -8,24 +8,38 @@ import pytest
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.player_page import (
     BEFORE,
+    GARROTE,
+    KINGSBANE,
+    POISON,
     PRIEST,
+    RAWLING,
+    RUPTURE,
     TONIGHT,
+    add,
     buff,
+    cycle,
     facts,
     hit,
+    hit_whole,
+    kept,
     lived,
+    on,
     ours,
     page_of,
     peer,
+    press,
+    presses_of,
+    stage_one,
 )
+from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player import file_name
 from wowperf.lab.player_rows import OtherSpec, PlayerRows
 
 
-def drawn(rows: PlayerRows) -> str:
-    html = render_player_page(page_of(rows))
+def drawn(rows: PlayerRows, played: CycleRows | None = None) -> str:
+    html = render_player_page(page_of(rows, played))
     assert_self_contained(html)
     return html
 
@@ -327,3 +341,108 @@ def test_two_raiders_never_share_a_file() -> None:
     # The same name, its accent written as a mark of its own.
     assert file_name("Bri\u0301ala") == "bríala"
     assert file_name("../a:b") == "a-b"
+
+
+def cycle_of(html: str) -> str:
+    """The cycle's own section, as the raider reads it."""
+    [section] = re.findall(r'<section class="band[^"]*" id="cycle">.*?</section>', html, re.S)
+    return read(section)
+
+
+def a_whole_cycle() -> CycleRows:
+    """Something in each of the block's tables, the raider beside four peers."""
+    seats = [ours(1), *(peer(n) for n in range(4))]
+    return cycle(
+        casts=[
+            *presses_of(ours(1), 5), press(ours(1), 20_000, KINGSBANE),
+            *(row for seat in seats[1:] for row in presses_of(seat, 4, GARROTE)),
+        ],
+        visits=stage_one(seats), hit=hit_whole(seats),
+        on_enemies=[
+            on(ours(1), 0, 50_000), on(ours(1), 0, 90_000, POISON),
+            on(ours(1), 0, 9_000, target=RAWLING, instance=1),
+        ],
+        kept=[kept(ours(1), 0, 40_000), kept(ours(1), 0, 90_000, POISON)],
+        lives=[add(ours(1), 1, 0, None)],
+    )
+
+
+def test_the_cycle_s_tables_state_the_raider_beside_every_peer() -> None:
+    html = drawn(beside(4, given=1), a_whole_cycle())
+    text = cycle_of(html)
+
+    assert "Comparé aux 4 pairs, quoi qu'ils aient reçu." in text
+    assert "Garrote jamais lancé cette soirée 0,0 2,4" in text
+    assert "Rupture 3,0 0,0" in text
+    assert "Kingsbane recharge 1 min 50,0 % — 0:20 —" in text
+    assert "Rupture Ula'tek, P1 50,0 % 0,0 %" in text
+    assert "Les autres affaiblissements que tu poses, toi ou les pairs : 1" in text
+    assert "Deadly Poison Ula'tek, P1 90,0 % 0,0 %" in text
+    assert "Les autres améliorations que tu te donnes, toi ou les pairs : 1" in text
+    assert "Pas lu sur Blightscale Rawling" in text
+    for figure in ("casts.703", "cooldown.385627", "first.385627", "silent", "own.1943"):
+        assert f'data-tip="tip-player.{figure}"' in html
+    asked = set(re.findall(r'data-tip="([^"]+)"', html))
+    assert asked <= set(re.findall(r'class="tipc" id="([^"]+)"', html))
+
+
+def test_a_spell_s_art_stands_beside_its_name() -> None:
+    html = drawn(beside(4), a_whole_cycle())
+
+    assert "https://wow.zamimg.com/images/wow/icons/medium/art.jpg" in html
+
+
+@pytest.mark.parametrize(
+    ("rows", "said"),
+    [
+        (beside(2), "Pas de comparaison : 2 joueurs de ta spécialisation dans les 50 kills"),
+        (beside(2, role="healer"), "Pas de comparaison : 2 joueurs de ta spécialisation"),
+        (beside(0, kills=0), "Pas de comparaison : le labo n'a pas assez de kills"),
+        (
+            beside(4, read=frozenset(peer(n) for n in range(4))),
+            "Les améliorations et les affaiblissements de tes pulls de cette soirée n'ont pas été "
+            "lus : la page ne sait pas ce que tu maintiens.",
+        ),
+        (
+            beside(4, read=frozenset({ours(1), peer(0), peer(1)})),
+            "Pas de comparaison de ce que tu maintiens : cela n'a été lu que chez 2 des 4 pairs, "
+            "et il en faut 3.",
+        ),
+        (
+            beside(4, read=frozenset({ours(1)})),
+            "Pas de comparaison de ce que tu maintiens : cela n'a été lu chez aucun des 4 pairs, "
+            "et il en faut 3.",
+        ),
+        (
+            facts([lived(ours(1)), lived(ours(2))], read=frozenset({ours(1)})),
+            "Lu sur 1 de tes 2 pulls.",
+        ),
+    ],
+    ids=["few", "few, a healer", "no kill", "ours unread", "two peers read", "no peer read",
+         "read in part"],
+)
+def test_the_cycle_says_beside_whom_it_is_read_or_why_beside_no_one(
+    rows: PlayerRows, said: str
+) -> None:
+    assert said in cycle_of(drawn(rows, a_whole_cycle()))
+
+
+def test_a_cycle_with_nothing_in_a_table_says_so_in_its_place() -> None:
+    text = cycle_of(drawn(beside(4)))
+
+    assert "Aucun sort lancé" in text
+    assert "Aucun des gros temps de recharge" in text
+    assert "Aucun affaiblissement à lire" in text
+    assert "Aucune amélioration à lire" in text
+    assert "Pas lu sur" not in text and "Les autres" not in text
+
+
+def test_a_spell_whose_name_is_markup_cannot_break_the_page() -> None:
+    rows = a_whole_cycle()
+    bold = "<b>Rupture</b>"
+    renamed = rows._replace(
+        casts=[row._replace(name=bold) if row.name == RUPTURE else row for row in rows.casts],
+        spells={**rows.spells, bold: rows.spells[RUPTURE]},
+    )
+
+    assert bold not in drawn(beside(4), renamed)

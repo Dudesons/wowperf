@@ -5,6 +5,7 @@
 {%- macro phase(name) %}{% if name.is_whole %}Tout le combat{% elif name.phase_id is none %}Hors phase{% else %}{{ name.name or "phase inconnue" }}{% endif %}{% endmacro %}
 {%- macro cells(reading) %}<td class="num">{{ reading.marks[-1].text or "—" }}</td><td class="num">{% if reading.band %}{{ reading.band.median }}{% else %}—{% endif %}</td><td class="bc">{{ kit.beside(reading) }}</td>{% endmacro %}
 {%- macro side_by_side() %}{% if page.nights|length > 1 %} Tes soirées restent côte à côte.{% endif %}{% endmacro %}
+{%- macro no_peers() %}{% if page.footing == "no_kill" %}Pas de comparaison : le labo n'a pas assez de kills d'autres guildes qu'il puisse mettre à côté de cette soirée.{{ side_by_side() }}{% else %}Pas de comparaison : {{ "un seul joueur" if page.peers.count == 1 else page.peers.count ~ " joueurs" if page.peers.count else "aucun joueur" }} de ta spécialisation dans les {{ page.peers.kills }} kills les plus proches, et il en faut {{ page.min_peers }}.{{ side_by_side() }}{% endif %}{% endmacro %}
 {%- set tonight = page.situations[-1] %}
 {%- set compared = page.damage is not none and page.footing == "even" %}
 {%- set all_peers = page.peers.label ~ " des kills proches" %}
@@ -99,10 +100,8 @@
 <p>Pas de comparaison de tes dégâts par seconde : {% if page.peers.read < page.min_peers %}les améliorations {% if not page.peers.read %}d'aucun des {{ page.peers.count }} pairs n'ont{% elif page.peers.read == 1 %}d'un seul des {{ page.peers.count }} pairs ont{% else %}de {{ page.peers.read }} seulement des {{ page.peers.count }} pairs ont{% endif %} été lues{% else %}{% if page.peers.alike %}seulement {{ page.peers.alike }}{% else %}aucun{% endif %} des {{ page.peers.read }} pairs dont les améliorations sont lues {{ "ont" if page.peers.alike > 1 else "a" if page.peers.alike else "n'a" }} joué comme toi, {{ situation(tonight.received) }}{% endif %}, et il en faut {{ page.min_peers }}. Les parts par cible restent lues à côté de tous les pairs.</p>
 {% elif page.footing == "unread" %}
 <p>Pas de comparaison de tes dégâts par seconde : les améliorations de tes pulls n'ont pas été lues, donc la page ne sait pas quels pairs ont joué comme toi. Les parts par cible restent lues à côté de tous les pairs.</p>
-{% elif page.footing == "few" %}
-<p>Pas de comparaison : {{ "un seul joueur" if page.peers.count == 1 else page.peers.count ~ " joueurs" if page.peers.count else "aucun joueur" }} de ta spécialisation dans les {{ page.peers.kills }} kills les plus proches, et il en faut {{ page.min_peers }}.{{ side_by_side() }}</p>
 {% else %}
-<p>Pas de comparaison : le labo n'a pas assez de kills d'autres guildes qu'il puisse mettre à côté de cette soirée.{{ side_by_side() }}</p>
+<p>{{ no_peers() }}</p>
 {% endif %}
 <div class="card scroll" id="phases">
 <h3>Par seconde en vie, phase par phase</h3>
@@ -132,7 +131,8 @@
 {% endif %}
 </div>
 </section>
-<section class="band alt" id="methode">
+{% include "cycle.html.j2" %}
+<section class="band" id="methode">
 <div class="wrap">
 <h2>Comment c'est lu</h2>
 <ul class="meth">
@@ -142,6 +142,10 @@
 {% if page.damage is not none %}
 <li><b>Les dégâts.</b> Ceux de tes familiers sont les tiens. Ce qu'un Évocateur Augmentation ajoute aux tiens est à lui, chez toi comme chez les pairs. Une cible a sa ligne à partir de {{ page.share_floor }} % des dégâts, chez toi ou en médiane chez les pairs ; les autres sont dans « le reste ».</li>
 {% endif %}
+<li><b>Un appui.</b> Les lignes d'un même sort à moins de {{ page.cycle.echo_ms }} millièmes de seconde l'une de l'autre sont un seul appui, et un sort est son nom : deux versions d'un même sort comptent ensemble. Le journal écrit aussi quelques effets déclenchés comme des sorts lancés ; ils ont leur ligne, chez toi comme chez les pairs. Un sort a la sienne si tu l'as lancé cette soirée, ou si au moins la moitié des pairs l'ont lancé.</li>
+<li><b>Les gros temps de recharge.</b> Ce que la recharge permettait est compté sur sa durée de base. Des talents la raccourcissent, donc le chiffre peut dépasser 100 %, chez les pairs aussi. Un pair qui ne l'a jamais lancé n'est pas compté : il ne l'a peut-être pas dans ses talents, et toi non plus si ta ligne dit « jamais lancé ».</li>
+<li><b>Le temps sans lancer.</b> Un trou commence après un sort et finit au suivant, lancé ou commencé. Un sort canalisé en fait un aussi, comme un déplacement ou une mécanique : c'est l'écart avec les pairs qui parle, pas le chiffre seul.</li>
+<li><b>Ce que tu maintiens.</b> La part du temps où l'effet est là. Sur un boss, le temps va, dans chaque phase, du premier au dernier coup que le raid lui porte. Sur un add, c'est la vie de tous ses exemplaires, que tu les aies visés ou non. Une ligne à partir de {{ page.cycle.upkeep_floor }} % du temps, chez toi ou en médiane chez les pairs, et sur un ennemi que tu as croisé cette soirée.</li>
 <li><b>La bande.</b> Chaque pair donne un chiffre. Le trait est leur médiane, la bande leur moitié du milieu ; l'étendue et leur nombre sont dans l'infobulle. Chaque dessin part de zéro et a sa propre échelle.</li>
 <li><b>Ce qui n'est pas lu.</b> Les talents, l'équipement et la nourriture. Un écart peut venir de là.</li>
 {% if page.absent %}
@@ -175,6 +179,9 @@
 {% endfor %}
 {% endfor %}
 {% endif %}
+{% for reading in page.cycle.readings %}
+{{ kit.beside_tip(reading, all_peers) }}
+{% endfor %}
 {{ kit.mob_tips(page.mobs, "nos pulls de la soirée") }}
 </div>
 <script>
