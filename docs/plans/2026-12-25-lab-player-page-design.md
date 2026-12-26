@@ -5,7 +5,9 @@ repository owner on 2026-12-25, in conversation (§2). He approved this document
 choices taken while writing among them ("Oui, passe au plan"). The first slice is built and was run
 live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The second, the command, the
 page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`. The third,
-the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`.
+the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`. The fourth, the survival block, is
+`docs/plans/2026-12-26-lab-player-survival-plan.md`. The four are merged. The fifth, what moved and the note, is
+`docs/plans/2026-12-26-lab-player-moves-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -252,6 +254,21 @@ before (`measures.py`, `judge`): `mieux`, `moins bien` or `flou`. One raider's p
 the raid's, and issue #91 already counts three verdicts in four unclear at the raid's scale. Most rows
 will read `flou`, and the page says what that word means.
 
+> **Amended 2026-12-26**, while planning the slice (`2026-12-26-lab-player-moves-plan.md`), from what the
+> database holds. The owner confirmed it the same day.
+>
+> - *A verdict is given to the few measures with a good way to move*, eight on the middle page, and not to
+>   each of about 160: luck alone would make some fifteen clear.
+> - *An earlier night is read at tonight's moments.* A rate depends on when a pull ends, and a raider who
+>   lives longer in P2 would read as one who does less damage.
+> - *The word is `pas net`*, as on the night page, and not `flou`.
+> - *A point can follow a measure with no good way to move*, which then reads `plus` or `moins`.
+>
+> Built, over the 53 pages with a night before: five to 21 judged rows, eight on the middle page; one
+> verdict in four clear between two nights, one in ten within a single night; nine pages with none clear.
+> No raider's situation differed between two nights, so the refusal of a verdict on damage has run on made-up
+> nights alone.
+
 ### 5.6 The opening
 
 The page opens on a note, as a night page does: a headline, a summary, and what to work on, in order.
@@ -262,6 +279,9 @@ raid leader alone validates it. A page with no validated note opens on its measu
 The roadmap's Mythic+ opening moves the note's module to where a run page can read it. This slice
 comes after that move, or makes the same one.
 
+> **Amended 2026-12-26.** The move is done (`domain/report/note.py`). A note that names another raider of ours
+> is refused, since the page is handed to one person. The owner confirmed it the same day.
+
 ## 6. Measures
 
 `Measure` does not change. A raider's measure is an ordinary one whose parts are that raider's: one
@@ -270,6 +290,9 @@ they read any other. Its key starts with `player.`, and the page's measures are 
 file, as a night's are.
 
 One unit is added: an amount a second, for damage.
+
+> **Amended 2026-12-26.** `Better` gains `neither`, for a measure with no good way to move, and `Verdict` gains
+> `more` and `less`, which such a measure alone can be given.
 
 The peers do not fit `Measure.parts`, which is keyed by pull: two peers of one kill would share a key,
 and their figures are not pooled but set side by side. A separate pure function gives one figure per
@@ -441,7 +464,7 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's
   talents, so the page cannot say. Its method section says so.
-- **How many verdicts will be clear** for one raider (§5.5).
+- ~~How many verdicts will be clear for one raider~~: one in four of those given (§5.5).
 - **Whether three coarse roles are enough** for the survival peers: a melee and a ranged damage dealer
   are not hit by the same things. Measured on 2026-12-26: the widest
   gap is on Caustic Waves, of which the kills' melee players take a third more than an even share, and

@@ -22,6 +22,7 @@ from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
 from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
 from wowperf.lab.player_model import PlayerPage
+from wowperf.lab.player_moves import PlayerOpening
 from wowperf.lab.reductions import REDUCTION_RULES
 
 PAGES_DIR = Path(__file__).parent
@@ -93,6 +94,7 @@ def render_boss_page(page: BossPage) -> str:
     return environment().get_template("boss.html.j2").render(page=page)
 
 
-def render_player_page(page: PlayerPage) -> str:
-    """One self-contained page, by the same rules as the night page."""
-    return environment().get_template("player.html.j2").render(page=page)
+def render_player_page(page: PlayerPage, opening: PlayerOpening) -> str:
+    """One self-contained page, by the same rules as the night page. `opening` is what it opens
+    on: the raider's note where there is one, and the measures that are judged."""
+    return environment().get_template("player.html.j2").render(page=page, opening=opening)

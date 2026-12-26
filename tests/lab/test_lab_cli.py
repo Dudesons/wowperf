@@ -829,6 +829,78 @@ def test_player_writes_one_raider_s_page_without_touching_the_network(
     assert lab_api.calls == []
 
 
+def write_player_note(tmp_path: Path, code: str, status: str, summary: str, more: str = "") -> Path:
+    path = tmp_path / "notes" / "players" / f"emberkin-{code}-3492.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'status = "{status}"\nheadline = "Tu tiens"\nsummary = "{summary}"\n{more}',
+        encoding="utf-8",
+    )
+    return path
+
+
+def player_command(tmp_path: Path) -> list[str]:
+    return ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(tmp_path)]
+
+
+def test_player_opens_on_the_raider_s_note_and_on_what_the_one_before_followed(
+    tmp_path: Path,
+) -> None:
+    two_nights_lab(tmp_path)
+    without = runner.invoke(app, player_command(tmp_path))
+    assert without.exit_code == 0, without.stderr
+    said = plain(without.stdout).replace("\n", "")
+    path = tmp_path / "notes" / "players" / f"emberkin-{SECOND}-3492.toml"
+    assert f"no note at {path}: the page opens without one" in said
+
+    write_player_note(tmp_path, SECOND, "draft", "Tu meurs {player.deaths} fois.")
+    followed = '[[work]]\ntitle = "Lancer {name}"\nwhy = "-"\nmeasure = "player.casts.31661"\n'
+    write_player_note(
+        tmp_path, CODE, "validated", "-", followed.replace("{name}", "plus tôt")
+    )
+    drawn = runner.invoke(app, player_command(tmp_path))
+
+    assert drawn.exit_code == 0, drawn.stderr
+    assert f"the page opens on the draft note at {path}" in plain(drawn.stdout).replace("\n", "")
+    html = (tmp_path / "players" / "emberkin-3492.html").read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "<h1>Tu tiens</h1>" in html
+    assert "Ce qu'on travaillait" in html and "Lancer plus tôt" in html
+
+
+def test_a_raider_s_draft_of_the_night_before_asked_nothing(tmp_path: Path) -> None:
+    two_nights_lab(tmp_path)
+    write_player_note(tmp_path, CODE, "draft", "-", '[[work]]\ntitle = "Un point"\nwhy = "-"\n')
+
+    assert runner.invoke(app, player_command(tmp_path)).exit_code == 0
+    html = (tmp_path / "players" / "emberkin-3492.html").read_text(encoding="utf-8")
+    assert "Ce qu'on travaillait" not in html
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "summary", "why"),
+    [
+        (SECOND, "validated", "Tu fais {player.casts.1}.", "names no measure of this page"),
+        (SECOND, "validated", "Regarde Stonewake.", "names Stonewake: the page is handed to one"),
+        (CODE, "validated", "Tu meurs 3 fois.", "a note states no figure of its own"),
+        (SECOND, "validated", "Tu meurs 3 fois.", "a note states no figure of its own"),
+    ],
+)
+def test_player_refuses_a_note_and_leaves_the_last_page_as_it_was(
+    tmp_path: Path, code: str, status: str, summary: str, why: str
+) -> None:
+    two_nights_lab(tmp_path)
+    write_player_note(tmp_path, code, status, summary)
+
+    refused = runner.invoke(app, player_command(tmp_path))
+
+    assert refused.exit_code == 1
+    assert why in plain(refused.stderr).replace("\n", " ")
+    assert not (tmp_path / "players" / "emberkin-3492.html").exists()
+    # The measures are what a refused note is mended from, where it is the page's own.
+    assert (tmp_path / "players" / "emberkin-3492.measures.json").exists() is (code == SECOND)
+
+
 def test_player_draws_the_night_and_the_boss_it_is_given(tmp_path: Path) -> None:
     two_nights_lab(tmp_path)
     command = ["lab", "player", "Emberkin", "--data-dir", str(tmp_path), "--out", str(tmp_path)]

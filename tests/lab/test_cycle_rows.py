@@ -20,7 +20,7 @@ from tests.lab.rows import (
     window,
 )
 from wowperf.lab.cycle import Life, Row, Visit
-from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, read_cycle
+from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, key_as_read, read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.player_measures import Alive
 from wowperf.lab.store import connect
@@ -53,6 +53,8 @@ def one_pull(con: Connection) -> None:
         con, "abilities",
         ability(RUPTURE, "Rupture"), ability(ENVENOM, "Envenom"), ability(LUST, "Bloodlust"),
     )
+
+MUTILATE_FIRST, MUTILATE_LATER = 1329, 5374
 
 
 def cast(
@@ -196,6 +198,24 @@ def test_a_spell_has_the_art_of_its_lowest_id(con: Connection) -> None:
 
     spell = read(con).spells["Mutilate"]
     assert (spell.ability_id, spell.icon) == (1329, "press.jpg")
+
+
+def test_a_measure_s_key_follows_its_spell_s_name(con: Connection) -> None:
+    """A report read since lists the spell under a lower id, which now stands for its name."""
+    put(con, "abilities", {**ability(MUTILATE_LATER, "Mutilate"), "report_code": CODE},
+        {**ability(MUTILATE_FIRST, "Mutilate"), "report_code": "later"})
+    rows = read(con)
+
+    def today(key: str) -> str:
+        return key_as_read(key, rows)
+
+    for kind in ("casts", "cooldown", "first", "own", "on.702.1", "on.702"):
+        assert today(f"player.{kind}.{MUTILATE_LATER}") == f"player.{kind}.{MUTILATE_FIRST}"
+        assert today(f"player.{kind}.{MUTILATE_FIRST}") == f"player.{kind}.{MUTILATE_FIRST}"
+    # These are keyed by the ability itself, and what nothing lists has no other key.
+    for key in (f"player.hits.1.{MUTILATE_LATER}", f"player.defensive.{MUTILATE_LATER}",
+                "player.casts.99", "player.silent", "player.rate.1.rest"):
+        assert today(key) == key
 
 
 def test_what_a_player_s_aura_table_lists_and_no_band_dates_was_there_before_the_pull(

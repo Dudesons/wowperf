@@ -34,18 +34,44 @@ class Band(Frozen):
     middle: float
 
 
-class Reading(Frozen):
-    """One figure: the raider's on each night, the page's own last, beside the peers' band, None
-    where too few of them have it. `weight` is the higher of tonight's figure and the peers'
-    median, by which rows are kept and ordered."""
+class OwnReading(Frozen):
+    """One measure of the raider's on each night, the page's own last: `marks` as they are drawn,
+    and `values` as they are, None on a night that has none. `usual` is the one figure they are
+    set beside, None where there is none."""
 
-    key: str
-    label: str
-    unit: Unit
-    badge: Badge
+    measure: Measure
     marks: tuple[Mark, ...]
+    values: tuple[float | None, ...]
+    usual: float | None
+
+    @property
+    def key(self) -> str:
+        return self.measure.key
+
+    @property
+    def label(self) -> str:
+        return self.measure.label
+
+    @property
+    def unit(self) -> Unit:
+        return self.measure.unit
+
+    @property
+    def badge(self) -> Badge:
+        return self.measure.badge
+
+    @property
+    def weight(self) -> float:
+        """The higher of tonight's figure and the usual one, by which rows are kept and
+        ordered."""
+        return max(self.values[-1] or 0.0, self.usual or 0.0)
+
+
+class Reading(OwnReading):
+    """A figure beside the peers' band, None where too few of them have it. `usual` is their
+    median."""
+
     band: Band | None
-    weight: float
 
 
 class Crowd(Frozen):
@@ -69,19 +95,12 @@ class Together(Frozen):
     left: float
 
 
-class AmongReading(Frozen):
-    """One figure: the raider's on each night, the page's own last, beside the raid's others and
-    beside the kills' players, each None where there is too little of them. `weight` is the
-    higher of tonight's figure and the kills', by which rows are ordered."""
+class AmongReading(OwnReading):
+    """A figure beside the raid's others and beside the kills' players, each None where there is
+    too little of them. `usual` is the kills'."""
 
-    key: str
-    label: str
-    unit: Unit
-    badge: Badge
-    marks: tuple[Mark, ...]
     raid: Crowd | None
     kills: Together | None
-    weight: float
 
 
 NAMELESS = "PNJ sans nom"
@@ -183,10 +202,9 @@ def read_beside(
         default=0.0,
     )
     return Reading(
-        key=measure.key, label=measure.label, unit=measure.unit, badge=measure.badge,
-        marks=_marks(figures, nights, measure.unit, top),
+        measure=measure, marks=_marks(figures, nights, measure.unit, top), values=tuple(figures),
+        usual=None if found is None else found.median,
         band=None if found is None else _band(found, measure.unit, top),
-        weight=max(figures[-1] or 0.0, 0.0 if found is None else found.median),
     )
 
 
@@ -229,12 +247,11 @@ def read_among(
             count=drawn.count, left=drawn.left, width=drawn.width, middle=drawn.middle,
         )
     return AmongReading(
-        key=measure.key, label=measure.label, unit=measure.unit, badge=measure.badge,
-        marks=_marks(figures, nights, measure.unit, top), raid=crowd,
+        measure=measure, marks=_marks(figures, nights, measure.unit, top), values=tuple(figures),
+        usual=theirs, raid=crowd,
         kills=None if kills is None or theirs is None else Together(
             text=value_text(measure.unit, theirs), count=kills[1], left=_place(theirs, top)
         ),
-        weight=max(figures[-1] or 0.0, theirs or 0.0),
     )
 
 
@@ -243,9 +260,9 @@ def key_of(*names: object) -> str:
 
 
 def measure_of(key: str, label: str, unit: Unit, parts: Mapping[PullKey, Part]) -> Measure:
-    # No verdict is read from it yet, so which way is better is never asked of it.
+    """A measure with no good way to move: `player_moves.py` names the few that have one."""
     return Measure(
-        key=key, label=label, unit=unit, better=Better.HIGHER, badge=Badge.DERIVED, parts=parts
+        key=key, label=label, unit=unit, better=Better.NEITHER, badge=Badge.DERIVED, parts=parts
     )
 
 

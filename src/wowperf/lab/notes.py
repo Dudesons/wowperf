@@ -45,15 +45,16 @@ def note_path(directory: Path, report_code: str, encounter_id: int) -> Path:
     return directory / f"{report_code}-{encounter_id}.toml"
 
 
-def read_note(path: Path) -> Note | None:
-    """The note at `path`, or None where there is no such file."""
+def read_note(path: Path, grammar: NoteGrammar = GRAMMAR) -> Note | None:
+    """The note at `path`, or None where there is no such file. `grammar` is what it may name: a
+    night's, unless told."""
     if not path.exists():
         return None
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise NoteError(f"{path} is not valid TOML: {error}") from error
-    return rules.parse_note(str(path), text, GRAMMAR)
+    return rules.parse_note(str(path), text, grammar)
 
 
 def _figures(readings: Mapping[str, Reading]) -> Figures:

@@ -249,6 +249,23 @@ def test_the_abilities_and_how_they_are_read_are_told_over_every_night(con: Conn
     assert {each.ability_id for each in found.spells} == {VENOM}
 
 
+def test_the_hits_a_note_follows_are_read_however_few_they_kill(con: Connection) -> None:
+    night(con, EARLIER, 1)
+    night(con, TONIGHT, 2)
+    put(con, "death_kinds", death(1, 14, 1, 20_000, report_code=TONIGHT))
+    rows, unasked = rows_of(con)
+
+    asked = [
+        read_survival(con, rows, [key]).abilities
+        for key in (f"player.hits.1.{VENOM}", f"player.hurt.1.{VENOM}", f"player.casts.{VENOM}")
+    ]
+
+    assert unasked.abilities == ()
+    assert [[each.key for each in found] for found in asked] == [
+        [f"death.1.{VENOM}"], [f"death.1.{VENOM}"], []
+    ]
+
+
 def test_a_night_that_measures_no_ability_has_no_hit(con: Connection) -> None:
     night(con, TONIGHT, 1)
 

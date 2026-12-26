@@ -2,7 +2,7 @@
 # ABOUTME: Pure. Each figure stands beside the raid's others of their role and the kills' players.
 
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.analysis.recap import READY
@@ -17,6 +17,7 @@ from wowperf.lab.defensive_tips import cooldown_text
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import SCALE, MeasuredAbility, Part, Unit
+from wowperf.lab.moments import Seen, parts_of
 from wowperf.lab.nights import REPORT_URL, Night
 from wowperf.lab.player_measures import Alive, Seat, phase_cuts
 from wowperf.lab.player_rows import PlayerRows
@@ -27,7 +28,6 @@ from wowperf.lab.readings import (
     key_of,
     measure_of,
     phase_names,
-    pull_of,
     read_among,
 )
 from wowperf.lab.survival import (
@@ -147,18 +147,22 @@ class _Beside:
         self.ours, self.others, self.kills, self.nights = ours, others, kills, nights
 
     def read(
-        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut, least: int = 0
+        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut, least: int = 0,
+        seen: Seen | None = None,
     ) -> AmongReading:
+        """`seen` is what the figure counts as it happens, where it does (`moments.py`)."""
+
         def together(pulls: Sequence[Alive]) -> Part:
             parts = [part for each in pulls if (part := figure(each, None)) is not None]
             return Part(sum(part.amount for part in parts), sum(part.out_of for part in parts))
 
-        ours = {pull_of(each.seat): figure(each, None) for each in self.ours}
         theirs = [together(pulls) for pulls in self.others]
         return read_among(
             measure_of(
                 key, label, unit,
-                {pull: part for pull, part in ours.items() if part is not None},
+                parts_of(
+                    self.ours, lambda each: figure(each, None), self.nights[-1].report_code, seen
+                ),
             ),
             self.nights,
             [
@@ -197,9 +201,10 @@ def _listed(
 def _defensives(
     rows: PlayerRows, cycle: CycleRows, by_seat: Presses,
     listed: Mapping[str, CooldownAbility], tonight: Sequence[Alive], nights: Sequence[Night],
+    asked: Collection[str],
 ) -> tuple[DefensiveRow, ...]:
     """Each defensive of the specialisation pressed tonight, or by half the peers at the moments
-    the raider was alive."""
+    the raider was alive, and those whose key is `asked`."""
     cut = cut_at(each.alive_ms for each in tonight)
     beside = _Beside(rows.ours, (), rows.peers, nights)
     icons = CdnIcons({
@@ -215,13 +220,17 @@ def _defensives(
     usually = usual(pressers.elements(), len(rows.peers))
     found = []
     for name, ability in listed.items():
+        key = key_of("defensive", ability.ability_id)
         presses = sum(len(moments(each, name)) for each in tonight)
-        if not presses and name not in usually:
+        if not presses and name not in usually and key not in asked:
             continue
 
         def figure(each: Alive, cut: Cut | None, name: str = name) -> Part:
             lived = each.alive_ms if cut is None else cut.lived(each.alive_ms)
             return Part(pressed(moments(each, name), cut), lived)
+
+        def seen(each: Alive, name: str = name) -> tuple[int, list[tuple[int, float]]]:
+            return each.alive_ms, [(at_ms, 1) for at_ms in moments(each, name)]
 
         found.append(
             DefensiveRow(
@@ -229,8 +238,8 @@ def _defensives(
                 lasts=cooldown_text(ability.cooldown_seconds, ability.charges),
                 presses=presses, pressers=pressers[name], is_unpressed=not presses,
                 rate=beside.read(
-                    key_of("defensive", ability.ability_id),
-                    f"{name} : appuis pour 10 minutes en vie", Unit.PER_TEN_MINUTES, figure, cut,
+                    key, f"{name} : appuis pour 10 minutes en vie", Unit.PER_TEN_MINUTES,
+                    figure, cut, seen=seen,
                 ),
             )
         )
@@ -245,10 +254,11 @@ def build_survival(
     defensives: Mapping[str, CooldownAbility],
     nights: Sequence[Night],
     phases: Mapping[int, str],
+    asked: Collection[str] = (),
 ) -> SurvivalBlock:
     """The block, `nights` being the page's own columns, its night last, `by_seat` when each
     player pressed each spell, and `defensives` the specialisation's by the name they are
-    pressed under."""
+    pressed under. A defensive whose key is `asked` has its row, pressed or not."""
     code = nights[-1].report_code
     tonight = [each for each in rows.ours if each.seat[0] == code]
     others = companions(survival.mates, len(tonight))
@@ -297,6 +307,10 @@ def build_survival(
                 key_of("hits", phase_id, ability_id),
                 f"{name}{phase.where} : coups pour 10 minutes en vie", Unit.PER_TEN_MINUTES,
                 rate, cut,
+                seen=lambda each: (
+                    each.phases.get(phase_id, 0),
+                    [(contact.in_phase_ms, 1) for contact in of(each)],
+                ),
             ),
             hurt=int(sum(toll.amount for toll in tolls)),
             known=int(sum(toll.out_of for toll in tolls)),
@@ -315,6 +329,9 @@ def build_survival(
             lambda each, cut: Part(pressed(died.get(each.seat, ()), cut), 1),
             # What is counted ends the raider's own time: the pulls' ends cut a kill.
             cut_at(each.reach_ms for each in tonight),
+            seen=lambda each: (
+                each.reach_ms, [(at_ms, 1) for at_ms in died.get(each.seat, ())]
+            ),
         ),
         nights=tuple(
             NightDeaths(
@@ -335,6 +352,6 @@ def build_survival(
         ),
         listed=listed,
         classes=tuple(dict.fromkeys(row.death_class for row in listed)),
-        defensives=_defensives(rows, cycle, by_seat, defensives, tonight, nights),
+        defensives=_defensives(rows, cycle, by_seat, defensives, tonight, nights, asked),
         hits=tuple(hit_row(ability) for ability in survival.abilities),
     )

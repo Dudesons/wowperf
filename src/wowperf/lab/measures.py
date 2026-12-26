@@ -56,8 +56,12 @@ SCALE = {
 
 
 class Better(StrEnum):
+    """Which way a measure improves. NEITHER is one that moves without getting better or worse,
+    as how often a raider presses a spell: a raider's page has some, a night's has none."""
+
     HIGHER = "higher"
     LOWER = "lower"
+    NEITHER = "neither"
 
 
 class Part(NamedTuple):
@@ -123,10 +127,13 @@ def value_text(unit: Unit, value: float) -> str:
 
 class Verdict(StrEnum):
     """How a night compares with the one before it. UNCLEAR is a gap that luck could make,
-    which does not say that nothing changed."""
+    which does not say that nothing changed. MORE and LESS are a measure's that has no good way
+    to move."""
 
     BETTER = "better"
     WORSE = "worse"
+    MORE = "more"
+    LESS = "less"
     UNCLEAR = "unclear"
 
 
@@ -190,6 +197,8 @@ def judge(
     chance = math.ceil(100 * as_large / DEALS)
     if is_luck(as_large):
         return Judgement(Verdict.UNCLEAR, chance)
+    if measure.better is Better.NEITHER:
+        return Judgement(Verdict.MORE if real > 0 else Verdict.LESS, chance)
     improved = real > 0 if measure.better is Better.HIGHER else real < 0
     return Judgement(Verdict.BETTER if improved else Verdict.WORSE, chance)
 
