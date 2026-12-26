@@ -184,9 +184,18 @@ def test_a_life_stated_after_the_killing_blow_leaves_the_line_at_nothing() -> No
     curve = card_of(hit(4_000, 60, 0), hit(2_000, 5, 20, 901)).curve
 
     assert curve is not None
-    at_or_before_blow = [pair for pair in line(curve) if pair[0] <= 4]
-    assert at_or_before_blow and all(percent == 0 for _, percent in at_or_before_blow)
-    assert (2, 20) in dots(curve)
+    assert line(curve) == [(4, 0), (0, 0)]
+    assert dots(curve) == [(4, 0), (2, 20)]
+
+
+def test_a_life_stated_after_the_killing_blow_is_written_as_none_too() -> None:
+    """A hit after the killing blow reads the walk's life, which is nothing, though the log states
+    twenty per cent on it: its row says nothing under one per cent, as the blow's does."""
+    card = card_of(hit(4_000, 60, 0), hit(2_000, 5, 20, 901))
+    blow, later = card.events.rows
+
+    assert (blow.life, later.life) == ("0 %", "0 %")
+    assert later.panel[-1] == "Vie après : 0 %"
 
 
 def test_a_blow_that_goes_past_nothing_sets_the_line_to_the_life_it_took() -> None:

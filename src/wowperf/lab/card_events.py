@@ -10,6 +10,7 @@ from wowperf.domain.analysis.recap import (
     HEAL,
     HIT,
     RecapEvent,
+    health_percent,
     lands_nothing,
     listed_events,
 )
@@ -251,11 +252,15 @@ def _caster(event: RecapEvent, card: _Card, no_player: str) -> str:
 
 
 def _life_after(event: RecapEvent) -> str | None:
-    """The life an event leaves, in whole percent. A player who is still alive under a hundredth
-    of a life is not written as none: the figure rounds to nothing, but the life is above it."""
+    """The life an event leaves, in whole percent. It reads "moins de 1 %" only where the life the
+    event states is above nothing and rounds to nothing, by the core's `health_percent`; any other
+    figure, the walk's included, is written as it stands."""
     if event.health_percent is None:
         return None
-    if event.health_percent == 0 and event.hit_points is not None and event.hit_points > 0:
+    stated, maximum = event.hit_points, event.max_hit_points
+    if stated is not None and maximum is not None and stated > 0 and (
+        health_percent(stated, maximum) == 0
+    ):
         return "moins de 1 %"
     return f"{event.health_percent} %"
 
