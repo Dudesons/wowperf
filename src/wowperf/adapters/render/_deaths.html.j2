@@ -73,12 +73,13 @@
       <details class="events">
       <summary>{{ death.timeline_summary }}</summary>
       <table class="timeline">
-        <thead><tr><th>Before</th><th>Event</th><th>Detail</th><th>Health</th></tr></thead>
+        <thead><tr><th>Before</th><th>Event</th><th>Life</th><th>Detail</th><th>Health</th></tr></thead>
         <tbody>
         {% for row in death.timeline %}
         <tr class="{{ row.kind }}"{% if row.marker_id %} id="{{ scope }}{{ row.marker_id }}" tabindex="0"{% endif %}>
           <td>{{ row.seconds_before }}</td>
-          <td>{{ ability(row.ability_id, row.ability, row.tooltip) }}</td>
+          <td>{{ ability(row.ability_id, row.ability, row.tooltip, row.heading) }}</td>
+          <td>{{ row.share }}</td>
           <td>{{ row.detail }}</td>
           <td class="hp">
             {%- if row.health_percent is not none %}<span class="hp-bar" style="width: {{ row.health_percent }}%"></span>{% endif -%}
@@ -94,6 +95,9 @@
       </details>
       {% elif death.timeline_note %}
       <p class="sub">{{ death.timeline_note }}</p>
+      {% endif %}
+      {% if death.timeline_unlisted %}
+      <p class="nests">{{ death.timeline_unlisted }}</p>
       {% endif %}
       {% if death.health_note %}
       <p class="nests">{{ death.health_note }}</p>

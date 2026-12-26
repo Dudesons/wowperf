@@ -278,6 +278,56 @@ def test_a_trimmed_card_carries_no_sentence_since_its_run_up_is_not_read() -> No
     assert (card.sentence, card.sentence_badge) == ("", None)
 
 
+TWICE_IN_FOUR_SECONDS = (died(56_000), died())
+
+
+def test_the_sentence_counts_only_what_came_after_the_player_s_previous_death() -> None:
+    loaded = a_run_of(
+        hit(52_000, 90_000, ACID), hit(56_000, 10_000, ACID), hit(58_000, 20_000, ACID),
+        hit(DIES_AT, 30_000),
+        deaths=TWICE_IN_FOUR_SECONDS,
+        healing=(healed(53_000, 40_000), healed(54_000, 9_000, absorbed=True),
+                 healed(57_000, 5_000), healed(58_000, 2_000, absorbed=True)),
+        readings=(reading(51_000, 95_000), reading(57_500, 60_000)),
+    )
+
+    assert cards_of(loaded)[-1].sentence == (
+        "Health was at 60% 2.5 s before the death. "
+        "The killing blow took what was left: 30%. "
+        "In the 4.0 seconds since the previous death: 50% of a life taken, shields included. "
+        "Healing received: 5%, shields: 2%."
+    )
+
+
+def test_a_previous_death_before_the_run_up_or_another_player_s_changes_no_sentence() -> None:
+    hits = (hit(52_000, 60_000, ACID), hit(DIES_AT, 30_000))
+    for earlier in (died(50_000), died(56_000, actor=2)):
+        card = cards_of(a_run_of(*hits, deaths=(earlier, died())))[-1]
+        assert "In 10 seconds: 90% of a life taken" in card.sentence
+
+
+def test_what_hit_reads_only_the_blows_after_the_player_s_previous_death() -> None:
+    table = cards_of(a_run_of(
+        hit(52_000, 90_000, ROAR), hit(56_000, 10_000, ACID), hit(58_000, 20_000, ACID),
+        hit(DIES_AT, 30_000), deaths=TWICE_IN_FOUR_SECONDS,
+    ))[-1].what_hit
+
+    assert table is not None
+    assert [(row.ability, row.hits, row.taken) for row in table.rows] == [
+        ("Venom Bolt", 1, "30%"), ("Acid Pool", 1, "20%"),
+    ]
+
+
+def test_the_events_and_the_curve_are_not_cut_at_the_previous_death() -> None:
+    hits = (hit(52_000, 60_000, ACID), hit(DIES_AT, 30_000))
+    cut = cards_of(a_run_of(*hits, deaths=TWICE_IN_FOUR_SECONDS))[-1]
+    whole = card_of(a_run_of(*hits))
+
+    assert cut.sentence != whole.sentence
+    assert [row.seconds_before for row in cut.timeline] == ["8.0 s", "0.0 s"]
+    assert cut.health_curve == whole.health_curve
+
+
 def class_methods(methods: tuple[str, ...]) -> list[str]:
     return [line for line in methods if "How a death came" in line]
 

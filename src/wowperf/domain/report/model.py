@@ -354,26 +354,32 @@ class PlayerTimeline(Frozen):
 
 
 class RecapRow(Frozen):
-    """One event of a death's last seconds, formatted.
+    """One event of a death's last seconds, or one run of heals and soaks, formatted.
 
-    `kind` is one of "hit", "absorb", "heal", "cast": a row class the template
-    maps to colour and to nothing else. `health` is the reconstructed health
-    after the event as "62%", or "" before the first reading; `health_percent`
-    is the same figure as a number, so the template can draw a bar without
-    computing one. A share of the player's own health, never a duration.
+    `kind` is one of "hit", "absorb", "heal", "cast", or "heals" for a run: a
+    row class the template maps to colour and to nothing else. `health` is the
+    reconstructed health after the event, or after a run's last one, as "62%",
+    or "" before the first reading; `health_percent` is the same figure as a
+    number, so the template can draw a bar without computing one. A share of the
+    player's own health, never a duration.
 
-    `ability_id` names the ability for an icon, or is None where the log named
-    none. Zero is never used: the ability dictionary maps zero to "Unknown
-    Ability" with a real icon file, so a zero would draw art beside a row
-    nobody identified.
+    `ability_id` names the ability for an icon, or is None on a run and where
+    the log named none. Zero is never used: the ability dictionary maps zero to
+    "Unknown Ability" with a real icon file, so a zero would draw art beside a
+    row nobody identified.
 
-    `tooltip` is what the log recorded about this one event, or None on a
-    cast, which carries no figures of its own to show.
+    `tooltip` is when the row happened, the life after it, and what the log
+    recorded about it.
     """
 
     seconds_before: str
     kind: str
     ability: str
+    heading: str = ""
+    """What this row's panel is about, for a panel shown away from the row."""
+    share: str = ""
+    """What a hit took or heals gave, signed, as a share of the maximum life. "" on
+    a row that did neither, and where that life is unknown."""
     detail: str = ""
     health: str = ""
     health_percent: int | None = None
@@ -570,11 +576,13 @@ class DeathCard(Frozen):
 
     Every string is formatted by the builder. `timeline_summary` labels the table
     with what it holds and `timeline_note` says why it is empty when it is.
-    `health_badge` is None when no row carries health and `health_note` then says
-    why. `health_curve` is None then too, and on the rarer condition that the
-    line would have no length to draw, so a card never carries an axis with
-    nothing on it. `came_back` is one of the four return lines and always
-    carries its badge.
+    `timeline_unlisted` counts the heals and soaks of nothing the table leaves
+    out, "" where there is none.
+    `health_badge` is None when no event of the run-up, listed or not, carries
+    health, and `health_note` then says why. `health_curve` is None then too,
+    and on the rarer condition that the line would have no length to draw, so a
+    card never carries an axis with nothing on it. `came_back` is one of the
+    four return lines and always carries its badge.
 
     `killing_blow_id` names the ability in the heading for an icon, or is None
     where the log named none. Zero is never used: the ability dictionary maps
@@ -604,6 +612,7 @@ class DeathCard(Frozen):
     timeline: tuple[RecapRow, ...] = ()
     timeline_summary: str = ""
     timeline_note: str = ""
+    timeline_unlisted: str = ""
     health_badge: Badge | None = None
     health_curve: HealthCurve | None = None
     health_note: str = ""

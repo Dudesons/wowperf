@@ -1,7 +1,9 @@
 # ABOUTME: What one event of a death is worth saying, as labelled lines the page prints.
 # ABOUTME: Reports the fields of a single event and apportions none of them between causes.
 
-from wowperf.domain.analysis.recap import HIT, RecapEvent
+from collections.abc import Sequence
+
+from wowperf.domain.analysis.recap import HEAL, HIT, RecapEvent
 from wowperf.domain.auras import PlayerAuras, clipped_bands, resolve_aura
 from wowperf.domain.events import CastEvent, DamageTakenEvent
 from wowperf.domain.findings import Confidence
@@ -94,6 +96,31 @@ def absorb_tooltip(event: RecapEvent, names: dict[int, str]) -> Tooltip:
             TooltipLine(label="Shield from", value=caster_name(event.source_id, names)),
         )
     )
+
+
+def healing_run_tooltip(run: Sequence[RecapEvent], names: dict[int, str]) -> Tooltip:
+    """Each heal and each soak of a run, in time order, and who cast it."""
+    return Tooltip(
+        lines=tuple(
+            TooltipLine(
+                label=f"{event.ability_name}, from {caster_name(event.source_id, names)}",
+                value=f"+{event.amount:,}" if event.kind == HEAL else f"{event.amount:,} soaked",
+            )
+            for event in run
+        ),
+        note=NO_OVERHEAL_FIELD if any(event.kind == HEAL for event in run) else "",
+    )
+
+
+def at_moment(tooltip: Tooltip, before: str, health: str) -> Tooltip:
+    """A row's panel, opened on when the row happened and on the life it left.
+
+    `health` is "" where the life is unknown, and its line is then left out.
+    """
+    opening = [TooltipLine(label="Before the death", value=before)]
+    if health:
+        opening.append(TooltipLine(label="Health after", value=health))
+    return tooltip.model_copy(update={"lines": (*opening, *tooltip.lines)})
 
 
 RATE_GAP_IS_SUGGESTIVE = (

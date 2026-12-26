@@ -241,13 +241,13 @@ AVAILABILITY_STATES = ("pressed", "held", "faded", "ready", "cooldown", "unseen"
 
 def test_every_row_kind_and_every_availability_state_reaches_the_page_as_a_class() -> None:
     # The template maps a kind and a state to a class and to nothing else, so
-    # the ten names below are the whole of what tells the rows apart on screen.
+    # the eleven names below are the whole of what tells the rows apart on screen.
     card = DeathCard(
         player="Stonewake", class_name="DeathKnight", when="12:04, pull 5",
         killing_blow="Frigid Roar",
         timeline=tuple(
             RecapRow(seconds_before="1.0 s", kind=kind, ability=kind.title())
-            for kind in ("hit", "absorb", "heal", "cast")
+            for kind in ("hit", "absorb", "heal", "heals", "cast")
         ),
         availability=(
             AvailabilityGroup(title="Defensives", rows=tuple(
@@ -259,7 +259,7 @@ def test_every_row_kind_and_every_availability_state_reaches_the_page_as_a_class
 
     html = render(a_report(deaths=(card,)))
 
-    assert [kind for kind in ("hit", "absorb", "heal", "cast")
+    assert [kind for kind in ("hit", "absorb", "heal", "heals", "cast")
             if f'<tr class="{kind}">' not in html] == []
     assert [state for state in AVAILABILITY_STATES
             if f'<li class="{state}">' not in html] == []
@@ -610,6 +610,39 @@ def test_a_death_card_with_no_curve_emits_no_svg_at_all() -> None:
 def test_the_recap_table_sits_behind_a_summary_naming_its_size() -> None:
     deaths = deaths_of(a_card(health_curve=a_curve()))
     assert "<details" in deaths and "<summary>2 events</summary>" in deaths
+
+
+def test_a_recap_row_prints_its_share_of_a_life_between_the_event_and_its_detail() -> None:
+    row = RecapRow(seconds_before="5.8 s", kind="hit", ability="Snowdrift", share="−12.3%",
+                   detail="82,410 to health", health="61%")
+    deaths = deaths_of(a_card(timeline=(row,)))
+    assert re.findall(r"<th>(.*?)</th>", deaths) == [
+        "Before", "Event", "Life", "Detail", "Health",
+    ]
+    cells = re.findall(r"<td[^>]*>(.*?)</td>", deaths, re.DOTALL)
+    assert [re.sub(r"<[^>]+>", "", cell).strip() for cell in cells] == [
+        "5.8 s", "Snowdrift", "−12.3%", "82,410 to health", "61%",
+    ]
+
+
+def test_the_line_of_what_is_not_listed_comes_after_the_list_or_after_its_note() -> None:
+    line = "3 heals that healed nothing are not listed."
+    listed = deaths_of(a_card(timeline_unlisted=line))
+    empty = deaths_of(a_card(timeline=(), timeline_note="Nothing here.", timeline_unlisted=line))
+    assert listed.index("</details>") < listed.index(f'<p class="nests">{line}</p>')
+    assert empty.index("Nothing here.") < empty.index(f'<p class="nests">{line}</p>')
+    assert "not listed" not in deaths_of(a_card())
+
+
+def test_a_recap_row_s_panel_is_titled_with_the_row_s_heading_and_its_icon() -> None:
+    row = RecapRow(seconds_before="5.8 s", kind="hit", ability="Snowdrift", heading="Snowdrift",
+                   ability_id=42, tooltip=Tooltip(lines=(TooltipLine(label="Area", value="yes"),)))
+    html = render(a_report(deaths=(a_card(timeline=(row,)),)),
+                  icons=CdnIcons({42: "spell_a.jpg"}))
+    host = html[html.index('<tr class="hit"'):html.index("</tr>", html.index('<tr class="hit"'))]
+    assert (
+        '<span class="tip-head"><span class="icon i-42" aria-hidden="true"></span>Snowdrift</span>'
+    ) in panel_of(html, host)
 
 
 def test_an_icon_is_drawn_beside_the_ability_it_names() -> None:

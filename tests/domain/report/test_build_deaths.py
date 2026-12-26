@@ -681,7 +681,7 @@ def test_the_recap_table_is_labelled_with_how_many_events_it_holds() -> None:
     card = build_deaths(
         a_loaded_with((a_death(1, 60_000),), hits), NO_DEFENSIVES, NO_CONSUMABLES
     )[0]
-    assert card.timeline_summary == "2 events"
+    assert card.timeline_summary == "Event by event, 2 events"
 
 
 def test_a_recap_table_holding_one_event_is_labelled_in_the_singular() -> None:
@@ -689,7 +689,7 @@ def test_a_recap_table_holding_one_event_is_labelled_in_the_singular() -> None:
     card = build_deaths(
         a_loaded_with((a_death(1, 60_000),), hits), NO_DEFENSIVES, NO_CONSUMABLES
     )[0]
-    assert card.timeline_summary == "1 event"
+    assert card.timeline_summary == "Event by event, 1 event"
 
 
 def test_a_recap_row_carries_the_ability_id_the_page_draws_an_icon_from() -> None:
@@ -1210,10 +1210,12 @@ def test_a_cast_whose_buff_the_card_can_draw_stays() -> None:
     assert [row.ability for row in card.timeline] == ["Whirlwind"]
 
 
-def test_a_heal_that_landed_for_nothing_still_gets_a_row() -> None:
-    """Overheal is a fact about who was healing; only casts are filtered."""
+def test_a_heal_that_landed_for_nothing_is_counted_under_the_list_and_gets_no_row() -> None:
+    """It moved nothing, and the line under the list keeps it from vanishing in silence."""
+    assert [row.detail for row in a_card_with_heal(amount=1).timeline] == ["+1 from Emberkin"]
     card = a_card_with_heal(amount=0)
-    assert [row.detail for row in card.timeline] == ["+0 from Emberkin"]
+    assert card.timeline == ()
+    assert card.timeline_unlisted == "1 heal that healed nothing is not listed."
 
 
 def test_a_card_withholds_a_defensive_whose_base_cooldown_reaches_before_the_first_pull() -> None:

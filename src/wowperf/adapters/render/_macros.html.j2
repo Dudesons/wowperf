@@ -60,7 +60,8 @@
    span cannot be, so it takes a tabindex -- but only when it carries a
    tooltip: an ability with no panel to reveal has nothing for focus to earn,
    and making every one of the page's icons a tab stop would wreck keyboard
-   navigation to buy nothing. #}
-{% macro ability(ability_id, name, tooltip=None) %}
-<span class="ability"{% if tooltip %} tabindex="0" data-tip="{{ panels.id_of(tooltip) }}"{% endif %}>{% if ability_id in icons_by_id %}<span class="icon i-{{ ability_id }}" aria-hidden="true"></span>{% endif %}<span class="ability-name">{{ name }}</span></span>
+   navigation to buy nothing. `heading` titles the panel, with this ability's
+   icon, for a panel that is also shown away from the name. #}
+{% macro ability(ability_id, name, tooltip=None, heading="") %}
+<span class="ability"{% if tooltip %} tabindex="0" data-tip="{{ panels.id_of(tooltip, heading, ability_id if heading else none) }}"{% endif %}>{% if ability_id in icons_by_id %}<span class="icon i-{{ ability_id }}" aria-hidden="true"></span>{% endif %}<span class="ability-name">{{ name }}</span></span>
 {%- endmacro %}
