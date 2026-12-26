@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from wowperf.lab.kill_cut import Cut
 from wowperf.lab.measures import PullKey
-from wowperf.lab.player_measures import Seat, Span, joined, time_over
+from wowperf.lab.player_measures import MIN_PEERS, Seat, Span, joined, time_over
 
 ECHO_MS = 50
 """Rows of one spell this near the one before are one press: the log writes a Mutilate three
@@ -25,6 +25,10 @@ presses, or a channel's pulses, less than 80."""
 SILENCE_MS = 3_000
 """Two rows further apart than this have a time without a cast between them (design
 `2026-12-25-lab-player-page-design.md` section 5.2)."""
+
+
+Presses = Mapping[Seat, Mapping[str, Sequence[int]]]
+"""When each player pressed each spell, by its name."""
 
 
 class Row(NamedTuple):
@@ -77,12 +81,17 @@ def presses(rows: Iterable[Row]) -> dict[Seat, dict[str, list[int]]]:
 
 def only_as_listed(rows: Iterable[Row], listed: Mapping[str, int]) -> list[Row]:
     """The rows, less those of a `listed` name under another id than the one it is listed with:
-    the log writes each pulse of a channel as a cast. A name never cast under its own is left
-    as it is."""
+    the log writes each pulse of a channel as a cast. Told player by player: one who never casts
+    a name under its own id has another, by a talent or a specialisation, and keeps it."""
     held = list(rows)
-    cast = {(row.name, row.ability_id) for row in held if row.is_press}
-    own = {name: at for name, at in listed.items() if (name, at) in cast}
-    return [row for row in held if own.get(row.name, row.ability_id) == row.ability_id]
+    own = {
+        (row.seat, row.name) for row in held
+        if row.is_press and listed.get(row.name) == row.ability_id
+    }
+    return [
+        row for row in held
+        if (row.seat, row.name) not in own or listed[row.name] == row.ability_id
+    ]
 
 
 def without_echoes(rows: Iterable[Row]) -> list[Row]:
@@ -107,6 +116,14 @@ def without_echoes(rows: Iterable[Row]) -> list[Row]:
         row for row in held
         if not (row.is_press and row.name in told and (row.name, row.ability_id) in echoes)
     ]
+
+
+def usual(holders: Iterable[str], players: int) -> set[str]:
+    """The names given by at least half of so many `players`, one name each time a player has
+    it. Too few of them for a figure have no habit to read."""
+    if players < MIN_PEERS:
+        return set()
+    return {name for name, count in Counter(holders).items() if 2 * count >= players}
 
 
 def pressed(moments: Sequence[int], cut: Cut | None = None) -> float:

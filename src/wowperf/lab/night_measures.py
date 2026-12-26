@@ -23,6 +23,7 @@ from wowperf.lab.measures import (
     BEST,
     Better,
     Measure,
+    MeasuredAbility,
     NightMeasures,
     PullKey,
     Reading,
@@ -90,9 +91,9 @@ def _read_rows(
     kills: Collection[PullKey],
 ) -> BaseRows:
     """The rows of our pulls on `nights` and of the `kills` of other guilds chosen beside
-    them. Each query names its columns after the fields of the facts it fills, and none names a
-    player. Every column orders the rows: shares of a kill are summed in that order, and the same
-    database must give the same page."""
+    them, all but the boss's life. Each query names its columns after the fields of the facts it
+    fills, and none names a player. Every column orders the rows: shares of a kill are summed in
+    that order, and the same database must give the same page."""
     scope = compared_scope(encounter_id, difficulty, nights, kills)
 
     def read(columns: str, view: str, kept: str = "TRUE") -> list[dict[str, object]]:
@@ -103,8 +104,6 @@ def _read_rows(
             scope,
         )
 
-    lives = read_boss_lives(con, encounter_id, difficulty, nights, kills)
-    read_on = [*(night.pulls for night in lives.nights.values()), lives.kills]
     return BaseRows.model_validate(
         {
             "pulls": read(", ".join(PullFacts.model_fields), "boss_pulls"),
@@ -112,16 +111,46 @@ def _read_rows(
                 ", ".join(PhaseFacts.model_fields), "phase_time", "phase_id IS NOT NULL"
             ),
             "deaths": read(", ".join(DeathFacts.model_fields), "phase_deaths"),
-            "lives": [
-                LifeFacts(
-                    report_code=code, fight_id=fight_id, phase_id=phase_id, left=opened.left
-                )
-                for pulls in read_on
-                for (code, fight_id), life in pulls.items()
-                for phase_id, opened in life.openings.items()
-            ],
         }
     )
+
+
+def _read_lives(
+    con: Connection,
+    encounter_id: int,
+    difficulty: int,
+    nights: Sequence[str],
+    kills: Collection[PullKey],
+) -> tuple[LifeFacts, ...]:
+    """The boss's life at the opening of each phase, on the pulls `_read_rows` reads."""
+    lives = read_boss_lives(con, encounter_id, difficulty, nights, kills)
+    read_on = [*(night.pulls for night in lives.nights.values()), lives.kills]
+    return tuple(
+        LifeFacts(report_code=code, fight_id=fight_id, phase_id=phase_id, left=opened.left)
+        for pulls in read_on
+        for (code, fight_id), life in pulls.items()
+        for phase_id, opened in life.openings.items()
+    )
+
+
+def _pulls_by_night(rows: BaseRows, nights: Sequence[str]) -> list[list[PullKey]]:
+    return [
+        [(p.report_code, p.fight_id) for p in rows.pulls if p.report_code == night]
+        for night in nights
+    ]
+
+
+def read_measured_abilities(
+    con: Connection,
+    encounter_id: int,
+    difficulty: int,
+    nights: Sequence[str],
+    kills: Collection[PullKey],
+) -> tuple[MeasuredAbility, ...]:
+    """The abilities the page of the last of `nights` measures, those a note follows aside.
+    `nights` are the ones that page compares, and `kills` those near its own."""
+    rows = _read_rows(con, encounter_id, difficulty, nights, kills)
+    return measured_abilities(rows, _pulls_by_night(rows, nights))
 
 
 def _best_wipe(
@@ -176,11 +205,10 @@ def read_night_measures(
     codes = [night.report_code for night in every]
     nights = codes[-COMPARED:]
     kills = kills_near(con, report_code, encounter_id, difficulty)
-    rows = _read_rows(con, encounter_id, difficulty, nights, kills)
-    pulls: list[list[PullKey]] = [
-        [(p.report_code, p.fight_id) for p in rows.pulls if p.report_code == night]
-        for night in nights
-    ]
+    rows = _read_rows(con, encounter_id, difficulty, nights, kills).model_copy(
+        update={"lives": _read_lives(con, encounter_id, difficulty, nights, kills)}
+    )
+    pulls = _pulls_by_night(rows, nights)
     best, is_record = _best_wipe(con, encounter_id, difficulty, codes)
     named = name_nights(every[-COMPARED:])
     compared = [encounter_id, difficulty, nights]

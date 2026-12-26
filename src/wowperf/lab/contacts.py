@@ -523,7 +523,7 @@ def _kinds(contacts: Sequence[Contact], on_ticks: bool) -> tuple[Kind, ...]:
     return Kind.ONE, Kind.SEVERAL
 
 
-def _is_enough(count: float, least: int) -> bool:
+def is_enough(count: float, least: int) -> bool:
     """Whether a sum of shares reaches `least`: it misses a round number by a rounding."""
     return count >= least or math.isclose(count, least)
 
@@ -541,7 +541,7 @@ def _toll(kind: Kind, contacts: Sequence[Weighed], ended: Sequence[_Ended], leas
         if kind is Kind.EVERY or (contact is not None and _is_of(contact, kind))
     )
     deaths = 100 * died / count if count else None
-    if not count or not _is_enough(count, least):
+    if not count or not is_enough(count, least):
         return Toll(
             share=share, taken=None, hurt=None, deaths=deaths if kind is Kind.EVERY else None
         )
@@ -586,7 +586,7 @@ def _before(
     if not count:
         return None
     their_count, they = _taken_before(kills, blows)
-    is_beside = their_count > 0 and _is_enough(sum(w for _, w in kills), LEAST_CONTACTS)
+    is_beside = their_count > 0 and is_enough(sum(w for _, w in kills), LEAST_CONTACTS)
     if not is_beside:
         they = {}
     names = {blow.ability_id: blow.name for found in blows.values() for blow in found}
@@ -596,7 +596,7 @@ def _before(
             kills=they.get(ability, 0) if is_beside else None,
         )
         for ability in sorted({*we, *they})
-        if _is_enough(max(we.get(ability, 0), they.get(ability, 0)), LEAST_BEFORE_PERCENT)
+        if is_enough(max(we.get(ability, 0), they.get(ability, 0)), LEAST_BEFORE_PERCENT)
     ]
     listed.sort(key=lambda each: -abs(each.ours - (each.kills or 0)))
     return Before(

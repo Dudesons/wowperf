@@ -7,6 +7,7 @@ import pytest
 
 from tests.lab.player_page import (
     BEFORE,
+    BLOCK,
     BOSS,
     CLUTCH,
     GARROTE,
@@ -254,6 +255,17 @@ def test_what_bears_the_name_of_a_spell_pressed_stands_apart_from_the_procs() ->
     assert [group.spell.name for group in block.other_dots] == [POISON]
     assert [row.spell.name for row in block.own] == [RUPTURE]
     assert [row.spell.name for row in block.other_own] == [POISON]
+
+
+def test_a_defensive_leaves_the_table_of_spells_and_not_what_it_keeps_up() -> None:
+    block = played(cycle(
+        casts=presses_of(ours(1), 1, BLOCK), visits=stage_one(SEATS), hit=hit_whole(SEATS),
+        on_enemies=[on(ours(1), 0, 50_000, BLOCK)], kept=[kept(ours(1), 0, 50_000, BLOCK)],
+    ))
+
+    assert (block.spells, block.other_spells) == ((), ())
+    assert [row.spell.name for row in block.own] == [BLOCK] and block.other_own == ()
+    assert [group.spell.name for group in block.dots] == [BLOCK] and block.other_dots == ()
 
 
 @pytest.mark.parametrize(("up_ms", "rows"), [(9_900, 0), (10_000, 1)])

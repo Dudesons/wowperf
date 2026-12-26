@@ -515,6 +515,16 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             if key.startswith(f"player.{kind}")
         ]
         assert any(figure not in (None, "0,0", "0,0 %") for figure in figures), kind
+    # Their survival: read beside the rest of their role in the one pull, with no kill, and at
+    # least one of their own defensives pressed before they died or the pull was lost.
+    deaths = measured["player.deaths"]
+    assert deaths["nights"][0] is not None
+    assert deaths["raid"] is not None and deaths["kills"] is None
+    defensives = [
+        each["nights"][0] for key, each in measured.items()
+        if key.startswith("player.defensive.")
+    ]
+    assert any(figure not in (None, "0,0") for figure in defensives)
     # One pull is too short for a figure, but the live log gives what one is made of: hits with
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)

@@ -72,6 +72,18 @@ def test_the_pulses_of_a_channel_are_no_press_of_a_cooldown() -> None:
     }
 
 
+def test_a_spell_two_players_cast_under_two_ids_is_pressed_by_both() -> None:
+    """A talent or a specialisation gives a player another id than the one listed, and not the
+    listed one beside it."""
+    guardian, other_guardian, other = 86659, 212641, ("ours", 2, 11)
+    rows = [
+        cast(1_000, "Guardian", at=guardian),
+        cast(2_000, "Guardian", seat=other, at=other_guardian),
+    ]
+
+    assert only_as_listed(rows, {"Guardian": guardian}) == rows
+
+
 CHARGE, LANDING = 100, 126664
 
 
