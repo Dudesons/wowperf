@@ -207,6 +207,32 @@ def test_a_reading_after_the_killing_blow_leaves_the_life_at_nothing() -> None:
     assert [e.health_percent for e in with_health(events, samples, 50_000)] == [0, 0]
 
 
+def a_blow(took: int, overkill: int, is_killing_blow: bool = True) -> RecapEvent:
+    return RecapEvent(
+        kind=HIT, timestamp_ms=59_900, ability_name="x", amount=took, overkill=overkill,
+        is_killing_blow=is_killing_blow,
+    )
+
+
+def test_a_killing_blow_with_overkill_says_how_much_life_was_left() -> None:
+    # The arithmetic held 50%. What a blow that went past nothing took is all there was.
+    (blow,) = with_health((a_blow(30_000, 5_000),), (a_sample(50_000, 50_000),), 50_000)
+    assert (blow.life_left, blow.health_percent) == (30, 0)
+
+
+def test_no_other_hit_says_how_much_life_was_left() -> None:
+    # A blow with no overkill may have taken less than was left; a hit survived is not
+    # the end of a life; and with no reading there is no maximum to set a share against.
+    anchored = (a_sample(50_000, 50_000),)
+    for hit, samples in (
+        (a_blow(30_000, 0), anchored),
+        (a_blow(30_000, 5_000, is_killing_blow=False), anchored),
+        (a_blow(30_000, 5_000), ()),
+    ):
+        (event,) = with_health((hit,), samples, 50_000)
+        assert event.life_left is None
+
+
 def test_a_life_stated_after_a_hit_replaces_the_arithmetic_and_the_maximum() -> None:
     # The arithmetic says 90,000 of 100,000. The hit says 60,000 of 120,000, and the
     # next hit is taken off that, against that maximum.

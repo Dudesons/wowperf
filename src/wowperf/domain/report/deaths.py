@@ -139,8 +139,9 @@ qualifies rather than several screens below it.
 HEALTH_METHOD = (
     "Health on a death card is reconstructed: the log states a player's health only on their "
     "own casts, so between readings each hit is subtracted and each heal added, never under "
-    "nothing, and the next reading replaces the running value; from the killing blow on it is "
-    "nothing. The curve's line and the recap's health column are "
+    "nothing, and the next reading replaces the running value. A killing blow with overkill took "
+    "all the health that was left, so the curve is set to that where it lands; from the killing "
+    "blow on it is nothing. The curve's line and the recap's health column are "
     "badged derived for that reason, and the dots on the curve are the readings themselves."
 )
 

@@ -71,6 +71,8 @@ class RecapEvent(Frozen):
     is_tick: bool = False
     # The one hit the death names as what killed the player, where the log carries it.
     is_killing_blow: bool = False
+    # The life that was left when the killing blow landed, in percent, where the blow says it.
+    life_left: int | None = None
     # The life the log states after this hit and its maximum, where it states one.
     hit_points: int | None = None
     max_hit_points: int | None = None
@@ -200,9 +202,12 @@ def with_health(
     life it left is such a reading, taken after it: it stands in place of the
     arithmetic for that hit, and anchors a walk that had none.
 
-    The death is a reading too. From the killing blow on the life is nothing,
-    whatever heal or reading the log carries after it; a walk with no anchor
-    still states no life there. `samples` must be sorted by time.
+    The death is a reading too. A killing blow with overkill went past nothing,
+    so what it took from health is the life that was left: `life_left` states it
+    on that event, and it corrects a running value that had drifted. From the
+    killing blow on the life is nothing, whatever heal or reading the log carries
+    after it; a walk with no anchor still states no life there. `samples` must be
+    sorted by time.
     """
     running: int | None = None
     maximum = 0
@@ -228,11 +233,16 @@ def with_health(
                 running = max(running - event.amount, 0)
             elif event.kind == HEAL:
                 running = min(running + event.amount, maximum)
+        life_left = None
+        if event.is_killing_blow and event.overkill and running is not None:
+            life_left = health_percent(event.amount, maximum)
         dead = dead or event.is_killing_blow
         if dead and running is not None:
             running = 0
         percent = None if running is None else health_percent(running, maximum)
-        rows.append(event.model_copy(update={"health_percent": percent}))
+        rows.append(
+            event.model_copy(update={"health_percent": percent, "life_left": life_left})
+        )
     return tuple(rows)
 
 

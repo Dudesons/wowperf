@@ -105,6 +105,21 @@ def test_the_line_runs_along_nothing_from_the_killing_blow_to_the_death() -> Non
     ]
 
 
+def test_the_line_is_set_to_the_life_a_killing_blow_says_was_left_before_it_drops() -> None:
+    # Whether the arithmetic had it higher or lower.
+    for before in (60, 10):
+        blow = an_event(59_000, 0).model_copy(update={"is_killing_blow": True, "life_left": 30})
+        curve = build_health_curve((an_event(55_000, before), blow), (), a_death())
+        assert curve is not None
+        assert corners(curve) == [
+            (x_at(0.5), y_at(before)),
+            (x_at(0.9), y_at(before)),
+            (x_at(0.9), y_at(30)),
+            (x_at(0.9), PLOT_BOTTOM),
+            (PLOT_X1, PLOT_BOTTOM),
+        ]
+
+
 def test_both_line_legends_say_the_life_stops_at_nothing_and_ends_there() -> None:
     for legend in (LINE_LEGEND, UNANCHORED_LINE_LEGEND):
         assert "never under nothing" in legend

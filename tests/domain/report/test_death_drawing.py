@@ -110,6 +110,15 @@ def test_a_hit_that_took_a_fair_share_of_a_life_is_marked_above_the_life_it_foun
     )
 
 
+def test_the_icon_of_a_killing_blow_with_overkill_sits_over_the_life_that_was_left() -> None:
+    # The arithmetic holds the life at 90% there; the blow says 40% was left.
+    stated = curve_of(hit(52_000, 10_000, ACID), hit(DIES_AT, 40_000, overkill=5_000))
+    unstated = curve_of(hit(52_000, 10_000, ACID), hit(DIES_AT, 40_000))
+
+    assert [mark.y for mark in stated.marks] == [top_of(100), top_of(40)]
+    assert [mark.y for mark in unstated.marks] == [top_of(100), top_of(90)]
+
+
 def test_what_a_shield_took_of_a_hit_does_not_earn_it_an_icon() -> None:
     curve = curve_of(hit(54_000, 5_000, absorbed=50_000))
 

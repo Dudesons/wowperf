@@ -217,8 +217,9 @@ def _marks(
 ) -> tuple[CurveMark, ...]:
     """The icon of each hit that took a fair share of a life, over the life it found.
 
-    That life is the one the line holds as the hit lands. Before the first
-    known life there is no line, so nothing to sit an icon on.
+    That life is the one the line holds as the hit lands, or the one a killing
+    blow sets it to. Before the first known life there is no line, so nothing to
+    sit an icon on.
     """
     if life is None:
         return ()
@@ -234,7 +235,9 @@ def _marks(
         x = curve_x(event.timestamp_ms, death)
         near = bool(marks) and x - last_x < MARK_SIZE
         lifts, last_x = (min(lifts + 1, MOST_LIFTS) if near else 0), x
-        if before is None:
+        if event.life_left is not None:
+            before = event.life_left
+        elif before is None:
             before = min(found + round(100 * event.amount / life), 100)
         marks.append(
             CurveMark(
@@ -304,6 +307,9 @@ def build_health_curve(
     arithmetic between moments that are not there. That card gets None and falls
     back to its table, the same as one the log reported nothing for.
 
+    A killing blow that says how much life was left sets the line there before
+    the drop.
+
     `life` is the maximum life a hit's share is read against, and marks none
     where it is unknown. `speed` is over how long the last of the life went, and
     `speed_text` the same in the card's own words. What the table's rows add,
@@ -311,11 +317,13 @@ def build_health_curve(
     """
     start_ms = window_start(death)
     span_ms = death.timestamp_ms - start_ms
-    plotted = [
-        (event.timestamp_ms, event.health_percent)
-        for event in events
-        if event.health_percent is not None
-    ]
+    plotted: list[tuple[int, int]] = []
+    for event in events:
+        if event.health_percent is None:
+            continue
+        if event.life_left is not None:
+            plotted.append((event.timestamp_ms, event.life_left))
+        plotted.append((event.timestamp_ms, event.health_percent))
     if not plotted:
         return None
     dots = []

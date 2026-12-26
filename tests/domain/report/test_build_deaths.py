@@ -571,6 +571,7 @@ def test_the_provenance_states_the_health_method_only_when_a_card_has_a_health_c
 def test_the_health_method_says_the_life_stops_at_nothing_and_ends_at_the_killing_blow() -> None:
     assert "never under nothing" in HEALTH_METHOD
     assert "from the killing blow on it is nothing" in HEALTH_METHOD
+    assert "overkill" in HEALTH_METHOD
 
 
 def a_loaded_with_a_healer(deaths: tuple[Death, ...]) -> LoadedRun:
