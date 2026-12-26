@@ -776,6 +776,7 @@ never be summed.</p>
 fetched 2026-09-15T08:00:00Z.</p>
 <p class="sub"><a href="https://www.warcraftlogs.com/reports/ARC0?fight=1">Parse candidate (report ARC0, fight 1)</a></p>
 <p class="sub"><a href="https://www.warcraftlogs.com/reports/BLD0?fight=1">Parse candidate (report BLD0, fight 1)</a></p>
+<p class="sub">How a death came is read from the hits on the player, by fixed shares of their maximum life, and the first line that holds wins. A killing blow with a whole life of overkill is a lethal mechanic. One that took 80% of a life or more, absorbed and overkill included, is a one-shot. Otherwise, 70% of a life or more taken in the last 3 seconds, shields included and overkill left out, is a burst, and anything slower is over 3 s. The speed is how long the last 70% of a life took to go and in how many hits, read back 60 seconds at most and never past the player&#39;s previous death; a burst is under 1 s when its time, rounded to a tenth, is. Not judged means the log names no killing blow, does not carry it, or never read the player&#39;s health.</p>
 <p class="legend">
 <span class="badge badge-measured">measured</span> read from the log, or arithmetic over logged facts.
 <span class="badge badge-derived">derived</span> reconstructed by a documented rule, or a modelling choice that could be wrong.

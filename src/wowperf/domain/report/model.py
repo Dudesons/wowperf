@@ -532,6 +532,39 @@ class HealerGroup(Frozen):
     note: str = ""
 
 
+class WhatHitRow(Frozen):
+    """What one ability did to the dying player over the card's seconds.
+
+    `largest`, `taken` and `last` are shares of a life, shields included: its
+    largest hit, all its hits, and those among the last of the life, "" where it
+    had no part in it. `width` is how wide its bar is beside the widest row's, in
+    percent. `ability_id` is None where the log named no ability, as on a
+    `RecapRow`.
+    """
+
+    ability: str
+    ability_id: int | None = None
+    hits: int
+    largest: str
+    taken: str
+    width: float
+    last: str = ""
+
+
+class WhatHitTable(Frozen):
+    """What hit the dying player, the ability that took the most of the end first.
+
+    `has_last` is whether the hits that took the last of the life are known, so
+    whether the column has anything to say. `small_note` counts the abilities
+    that took too little to be a row, or is "" where there is none.
+    """
+
+    rows: tuple[WhatHitRow, ...] = ()
+    has_last: bool = False
+    small_note: str = ""
+    badge: Badge | None = None
+
+
 class DeathCard(Frozen):
     """One death as a recap: what killed the player, what was up, how they came back.
 
@@ -547,6 +580,13 @@ class DeathCard(Frozen):
     where the log named none. Zero is never used: the ability dictionary maps
     zero to "Unknown Ability" with a real icon file, so a zero would draw art
     beside a killing blow nobody identified.
+
+    `death_class` is a `DeathClass` value and `class_label` its words; `speed`
+    says in how many hits and over how long the last of the life went, "" where
+    no speed is known. The builder always sets `class_badge`. `sentence` states
+    the figures of the run-up, "" with no badge where there is none to state.
+    `what_hit` is None where the table would add nothing to the heading or has
+    no life to set a hit against, and on a trimmed card.
     """
 
     player: str
@@ -554,6 +594,13 @@ class DeathCard(Frozen):
     when: str
     killing_blow: str
     killing_blow_id: int | None = None
+    death_class: str = ""
+    class_label: str = ""
+    speed: str = ""
+    class_badge: Badge | None = None
+    sentence: str = ""
+    sentence_badge: Badge | None = None
+    what_hit: WhatHitTable | None = None
     timeline: tuple[RecapRow, ...] = ()
     timeline_summary: str = ""
     timeline_note: str = ""

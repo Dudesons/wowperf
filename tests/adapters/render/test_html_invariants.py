@@ -65,6 +65,7 @@ from wowperf.domain.report.model import (
     Timeline,
     TimelineBlock,
     TimelineTrack,
+    WhatHitRow,
     all_ledger_rows,
 )
 from wowperf.domain.report.note import Note
@@ -1128,6 +1129,9 @@ NUMBERS_THAT_ARE_NOT_TOTALS = {
     (RecapRow, "ability_id"),  # a spell's identity, not a duration
     (AvailabilityRow, "ability_id"),  # a spell's identity, not a duration
     (DeathCard, "killing_blow_id"),  # a spell's identity, not a duration
+    (WhatHitRow, "ability_id"),  # a spell's identity, not a duration
+    (WhatHitRow, "hits"),  # how many times one ability hit, not a duration
+    (WhatHitRow, "width"),  # a bar's share of the widest bar, not a duration
     (LedgerRow, "ability_id"),  # a spell's identity, not a duration
     (ComparisonRow, "ability_id"),  # a spell's identity, not a duration
     (GridColumn, "ability_id"),  # a spell's identity, not a duration

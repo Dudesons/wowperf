@@ -4,6 +4,20 @@
 from collections.abc import Sequence
 
 from wowperf.domain.analysis.cooldown_reading import Reading
+from wowperf.domain.analysis.death_kinds import (
+    FAST_TENTHS,
+    ONE_HIT_SHARE,
+    SPEED_LOOK_BACK_MS,
+    WINDOW_MS,
+    WINDOW_SHARE,
+    DeathClass,
+    DeathKind,
+    LastOfLife,
+    death_class,
+    judge_death,
+    last_of_life,
+    tenths,
+)
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.healer_side import HealerCooldown, HealerSide, healer_side
 from wowperf.domain.analysis.recap import (
@@ -32,11 +46,12 @@ from wowperf.domain.analysis.recap import (
     window_start,
 )
 from wowperf.domain.analysis.roster import display_names
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
 from wowperf.domain.analysis.wipe_call import CALL_ORDINAL, death_order, deaths_after
 from wowperf.domain.auras import PlayerAuras, band_holding, resolve_aura
 from wowperf.domain.comparison.pace import clock_text
 from wowperf.domain.comparison.pace_player import pair_label
-from wowperf.domain.events import Death
+from wowperf.domain.events import Death, HealthSample
 from wowperf.domain.fight import LoadedFight
 from wowperf.domain.findings import Confidence, quantity
 from wowperf.domain.report.frame import badge_for, format_seconds
@@ -50,6 +65,8 @@ from wowperf.domain.report.model import (
     HealerLine,
     RecapRow,
     Tooltip,
+    WhatHitRow,
+    WhatHitTable,
 )
 from wowperf.domain.report.tooltip import (
     absorb_tooltip,
@@ -117,6 +134,43 @@ HEALTH_METHOD = (
     "nothing. The curve's line and the recap's health column are "
     "badged derived for that reason, and the dots on the curve are the readings themselves."
 )
+
+DEATH_CLASS_METHOD = (
+    "How a death came is read from the hits on the player, by fixed shares of their maximum "
+    "life, and the first line that holds wins. A killing blow with a whole life of overkill is a "
+    f"lethal mechanic. One that took {ONE_HIT_SHARE:.0%} of a life or more, absorbed and overkill "
+    f"included, is a one-shot. Otherwise, {WINDOW_SHARE:.0%} of a life or more taken in the last "
+    f"{WINDOW_MS / 1000:g} seconds, shields included and overkill left out, is a burst, and "
+    f"anything slower is over {WINDOW_MS / 1000:g} s. The speed is how long the "
+    f"last {WINDOW_SHARE:.0%} of a life took to go and in how many hits, read back "
+    f"{SPEED_LOOK_BACK_MS / 1000:g} seconds at most and never past the player's previous death; "
+    f"a burst is under {FAST_TENTHS / 10:g} s when its time, rounded to a tenth, is. Not judged "
+    "means the log names no killing blow, does not carry it, or never read the player's health."
+)
+
+
+def death_methods(cards: Sequence[DeathCard], *, trimmed: bool = False) -> tuple[str, ...]:
+    """The paragraphs of method a page's death cards call for, for its Provenance.
+
+    A trimmed card draws neither its health nor its class, so a page of them
+    explains neither.
+    """
+    methods = []
+    if any(card.health_badge for card in cards):
+        methods.append(HEALTH_METHOD)
+    if not trimmed and any(card.class_badge for card in cards):
+        methods.append(DEATH_CLASS_METHOD)
+    return tuple(methods)
+
+
+CLASS_LABELS = {
+    DeathClass.SCRIPTED: "Lethal mechanic",
+    DeathClass.ONE_SHOT: "One-shot",
+    DeathClass.UNDER_ONE: "In under 1 s",
+    DeathClass.ONE_TO_THREE: "In 1 to 3 s",
+    DeathClass.OVER_THREE: "In over 3 s",
+    DeathClass.UNJUDGED: "Not judged",
+}
 
 NO_HEALTH_READING = (
     "The log carries no health reading for this player before the death, so this card "
@@ -548,6 +602,115 @@ def _healers(
     )
 
 
+def _speed_text(speed: LastOfLife | None) -> str:
+    """In how many hits the last of the life went, and over how long where there are several."""
+    if speed is None:
+        return ""
+    hits = quantity(speed.hits, "hit", "hits")
+    if speed.hits == 1:
+        return hits
+    took = tenths(speed.took_ms)
+    return f"{hits} in {took / 10:.1f} s" if took else f"{hits} at the same instant"
+
+
+def _share(part: int, life: int) -> str:
+    """A share of a life, as a whole percent. One under a hundredth is not written as none."""
+    percent = 100 * part / life
+    return "under 1%" if 0 < percent < 1 else f"{percent:.0f}%"
+
+
+def _took(event: RecapEvent) -> int:
+    """What a hit took, in health and shields together."""
+    return event.amount + event.absorbed
+
+
+def _sentence(
+    events: Sequence[RecapEvent], readings: Sequence[HealthSample], death: Death,
+    life: int | None,
+) -> str:
+    """The run-up's figures in a line, each part only where its figures exist.
+
+    `readings` are those of `readings_in_window`, oldest first. What was healed
+    is stated, a nought included, wherever a hit or a heal says the player was
+    in anything at all.
+    """
+    parts = []
+    if readings:
+        first = readings[0]
+        before = (death.timestamp_ms - first.timestamp_ms) / 1000
+        parts.append(
+            f"Health was at {_share(first.hit_points, first.max_hit_points)} {before:.1f} s "
+            "before the death."
+        )
+    if life is None:
+        return " ".join(parts)
+    blow = next((event for event in events if event.is_killing_blow), None)
+    if blow is not None and blow.amount:
+        parts.append(f"The killing blow took what was left: {_share(blow.amount, life)}.")
+    taken = sum(_took(event) for event in events if event.kind == HIT)
+    healed = sum(event.amount for event in events if event.kind == HEAL)
+    shielded = sum(event.amount for event in events if event.kind == ABSORB)
+    if taken:
+        parts.append(
+            f"In {RUN_UP_SECONDS:g} seconds: {_share(taken, life)} of a life taken, "
+            "shields included."
+        )
+    if taken or healed or shielded:
+        parts.append(
+            f"Healing received: {_share(healed, life)}, shields: {_share(shielded, life)}."
+        )
+    return " ".join(parts)
+
+
+def _what_hit_table(
+    events: Sequence[RecapEvent], death: Death, kind: DeathKind, speed: LastOfLife | None,
+    life: int | None,
+) -> WhatHitTable | None:
+    """What each ability took over the run-up, or None where a table would say nothing more.
+
+    `events` come in time order, hits of one instant as the stream gives them,
+    which is the order `last_of_life` counts them back in. One ability alone
+    would repeat the card's heading, and abilities that all took too little to
+    be listed leave no row to draw.
+    """
+    hits = [event for event in events if event.kind == HIT and _took(event)]
+    if life is None:
+        return None
+    blows = [Blow(ability_id=hit.ability_id, took=_took(hit)) for hit in hits]
+    last = last_blows(
+        blows, speed.hits if speed else None, kind in (DeathKind.ONE_SHOT, DeathKind.SCRIPTED),
+        death.killing_blow_id,
+    )
+    found = what_hit(blows, last, life)
+    if not found.rows or len(found.rows) + found.small == 1:
+        return None
+    ability_names = {hit.ability_id: hit.ability_name for hit in hits}
+    widest = max(row.taken for row in found.rows)
+    small_note = ""
+    if found.small:
+        small_note = (
+            f"{quantity(found.small, 'other ability', 'other abilities')} took under "
+            f"{LISTED_PERCENT}% of a life{'' if found.small == 1 else ' each'}."
+        )
+    return WhatHitTable(
+        rows=tuple(
+            WhatHitRow(
+                ability=ability_names[row.ability_id],
+                ability_id=row.ability_id or None,
+                hits=row.hits,
+                largest=_share(row.biggest, life),
+                taken=_share(row.taken, life),
+                width=round(100 * row.taken / widest, 1),
+                last=_share(row.last, life) if row.last else "",
+            )
+            for row in found.rows
+        ),
+        has_last=last is not None,
+        small_note=small_note,
+        badge=badge_for(Confidence.DERIVED),
+    )
+
+
 def build_deaths(
     loaded: LoadedFight,
     defensives: Defensives,
@@ -567,12 +730,13 @@ def build_deaths(
     exists at all. The same run-up window decides the timeline and the
     availability, so the card shows the damage and the answers side by side.
 
-    `trimmed` drops the timeline and the health curve, and nothing else: the
-    seven availability states below still come from `availability_at`, which
-    reads the cast stream and the aura table directly rather than through the
-    timeline this flag skips building. Skipping means what it says -- the
-    timeline is never assembled and then discarded, which is the whole point
-    of a tier that exists to avoid the work.
+    `trimmed` drops the timeline, the health curve, and the sentence and the
+    table read from the same run-up, and nothing else: the class and the speed
+    are read from the hits themselves, and the seven availability states below
+    still come from `availability_at`, which reads the cast stream and the aura
+    table directly rather than through the timeline this flag skips building.
+    Skipping means what it says -- the timeline is never assembled and then
+    discarded, which is the whole point of a tier that exists to avoid the work.
 
     `roles` draws the Healers group: without it nothing says who heals, so no
     card carries the group. `throughput` names each healer's group healing
@@ -597,16 +761,33 @@ def build_deaths(
         player = players_by_id.get(death.actor_id)
         slug = f"death-{index}"
         auras = loaded.auras_by_actor.get(death.actor_id)
+        judged = judge_death(loaded.damage_taken, loaded.health_samples, death)
+        speed = last_of_life(
+            loaded.damage_taken, death, judged.kind, judged.max_hit_points,
+            max(
+                (
+                    earlier.timestamp_ms
+                    for earlier in loaded.deaths
+                    if earlier.actor_id == death.actor_id
+                    and earlier.timestamp_ms < death.timestamp_ms
+                ),
+                default=None,
+            ),
+        )
+        came = death_class(judged.kind, speed.took_ms if speed else None)
         if trimmed:
             # Not computed and discarded: the tier exists to skip this work.
             curve = None
             timeline: tuple[RecapRow, ...] = ()
             has_health = False
+            sentence = ""
+            hit_table = None
         else:
             events = recap_timeline(loaded, death)
-            curve = build_health_curve(
-                events, readings_in_window(loaded.health_samples, death), death
-            )
+            readings = readings_in_window(loaded.health_samples, death)
+            curve = build_health_curve(events, readings, death)
+            sentence = _sentence(events, readings, death, judged.max_hit_points)
+            hit_table = _what_hit_table(events, death, judged.kind, speed, judged.max_hit_points)
             # Every event still reaches the curve and the press tooltips below:
             # health is reconstructed from the whole run-up, and a press sums what
             # arrived inside its cover from the same unfiltered list. Only which
@@ -645,8 +826,14 @@ def build_deaths(
                 when=_when(death, start_ms, loaded.has_pulls),
                 killing_blow=death.killing_blow,
                 killing_blow_id=death.killing_blow_id or None,
+                death_class=came.value,
+                class_label=CLASS_LABELS[came],
+                speed=_speed_text(speed),
+                class_badge=badge_for(Confidence.DERIVED),
+                sentence=sentence,
+                sentence_badge=badge_for(Confidence.DERIVED) if sentence else None,
+                what_hit=hit_table,
                 timeline=timeline,
-                # Every other fact on this card is read straight from the log.
                 # The health column is reconstructed, and says so in the same
                 # words the ledger uses.
                 health_badge=badge_for(Confidence.DERIVED) if has_health else None,
