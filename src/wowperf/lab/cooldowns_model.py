@@ -26,7 +26,7 @@ from wowperf.lab.figures import clock, length_text, tenths_text
 from wowperf.lab.nights import Night
 
 NAMED = 5
-"""How many of the cooldowns the kills press in a moment are named, and how many a bar names."""
+"""How many of the cooldowns the kills press in a moment are named. A bar names all it holds."""
 
 TICK_MS = 30_000
 """The time line is marked at each half minute of the pull's clock."""
@@ -224,10 +224,10 @@ class _Words(NamedTuple):
         return self.phases.get(stage.phase_id, "phase inconnue")
 
     def most_first(self, by_ability: Mapping[int, float]) -> list[tuple[int, float]]:
-        """The cooldowns with the highest figure first, then by name, as many as are named."""
+        """Every cooldown in the mapping, the highest figure first, then by name."""
         return sorted(
             by_ability.items(), key=lambda each: (-each[1], self.night.names[each[0]])
-        )[:NAMED]
+        )
 
 
 def _moment(found: MomentReading, words: _Words, is_over: bool) -> MomentRow:
@@ -245,7 +245,7 @@ def _moment(found: MomentReading, words: _Words, is_over: bool) -> MomentRow:
             Favourite(
                 spell=words.spell(ability_id), share=_percent(share), is_ours=ability_id in owned
             )
-            for ability_id, share in words.most_first(found.kills_press)
+            for ability_id, share in words.most_first(found.kills_press)[:NAMED]
         ),
         is_bare=is_over and found.is_bare,
     )

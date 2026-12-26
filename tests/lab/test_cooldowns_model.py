@@ -4,6 +4,9 @@
 from tests.lab.cooldown_nights import (
     BARE,
     COVERED,
+    DOME,
+    EMBERKIN,
+    HYMN,
     NIGHT,
     PHASES,
     cooldowns_of,
@@ -199,6 +202,39 @@ def test_with_no_kill_there_are_our_lines_and_nothing_to_set_them_against() -> N
     assert (found.moments, found.holders, found.tips) == ((), (), ())
     # Our own tallest bar fills the line.
     assert [bar.height for bar in found.charts[0].ours] == ["37.5", "100.0"]
+
+
+def test_a_bar_names_every_cooldown_it_holds_most_pressed_first() -> None:
+    names = {n: f"Song {n}" for n in range(10, 17)}
+    pressed = {n: 7 - (n - 10) for n in names}
+    night = cooldowns_of(
+        charts=(
+            Chart(
+                stage=Stage(1), opens_ms=0, length_ms=40_000, kills=(),
+                ours=(Bar(0, 2, pressed),),
+            ),
+        ),
+        moments=(),
+    )
+    night = night.model_copy(update={"names": {**night.names, **names}})
+
+    [bar] = view(night).charts[0].ours
+
+    assert [each.name for each in bar.pressed] == [f"Song {n}" for n in range(10, 17)]
+    assert sum(each.times for each in bar.pressed) == sum(pressed.values()) == 28
+
+
+def test_a_player_s_cooldowns_most_often_ready_at_a_marked_moment_come_first() -> None:
+    ready = BARE.model_copy(update={"states": {
+        (EMBERKIN, HYMN): {State.READY: 5},
+        (EMBERKIN, DOME): {State.READY: 2},
+    }})
+
+    found = view(cooldowns_of(moments=(ready,)))
+
+    [emberkin] = [holder for holder in found.holders if holder.server == "Hyjal"]
+    # By name, Grand Dome would come first: it is the ready count that orders them.
+    assert [row.spell.name for row in emberkin.cooldowns] == ["Long Hymn", "Grand Dome"]
 
 
 def test_a_night_where_none_was_pressed_has_no_section() -> None:
