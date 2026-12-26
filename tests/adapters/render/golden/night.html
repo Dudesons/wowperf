@@ -77,7 +77,7 @@ body { padding: 0 0 64px; overflow-x: visible; }
    cards, tables, drawings -- keeps the whole width. */
 main { box-sizing: content-box; max-width: 1240px; margin: 0 auto;
   padding: clamp(20px, 3vw, 40px) max(5vw, 16px) 0; }
-.detail, .sub, .legend, .nests, .group-note, .narrative, .withheld { max-width: 68ch; }
+.detail, .sub, .legend, .nests, .group-note, .withheld { max-width: 68ch; }
 .findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
   gap: 16px; align-items: start; }
 .findings .card { margin: 0; }
@@ -109,7 +109,6 @@ h2 { margin-top: 48px; }
 .pointer:hover { background: var(--panel); }
 .pointer-title { flex: 1; }
 .withheld { color: var(--ink-dim); font-style: italic; }
-.narrative { font-size: 18px; max-width: 64ch; white-space: pre-wrap; margin: 0 0 10px; }
 /* The page's tabs stay in reach while a tab is read: the bar sticks to the top,
    on the page's own colour so that what scrolls under it does not show through. */
 .tabs { display: none; }

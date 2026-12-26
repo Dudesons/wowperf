@@ -41,7 +41,7 @@ drift from the other.
 ## The quantifier is the only count the prose may write
 
 A run's note states no figure of its own — `analyze --note` refuses a file that holds a digit
-outside the braces that name a figure — and a character page's narrative states no number at all.
+outside the braces that name a figure — and `character --note` holds a character's note to the same rule.
 An aggregate finding carries a `quantifier` for exactly this: one of `every`,
 `most`, `about half`, `some`, `none`, or empty, already computed from the sample so the prose
 can echo it rather than calculate one of its own.
@@ -559,9 +559,21 @@ for two "Boiling Point" aura ids, one up more of the key than the top parses and
 statements naming one ability are not two observations, and opposite ones are not a contradiction
 in the play; say that the ability is logged under more than one id, and do not add or net them.
 
-**The narrative** states no digits, as for every page. Echo a finding by its `quantifier` and its
-subject, or by a title that holds no "N of M". A repeated judgement and a direction on the same
-ability are one observation told twice; say it once.
+**The tables** on the Summary are where a finding about one ability's casts on bosses or on trash,
+its buff or its debuff is drawn: one row per ability, one column per run, ours against that run's
+median. A repeated judgement and a direction on the same ability are one row there, and one
+observation told twice; say it once. `figures` in `character.json` holds what each row counts: in
+how many of the runs that count it sat on the row's `side` of the top parses' median, its median
+`gap` over those runs, and `marked`, in how many of them the run's own comparison judged it there.
+A row whose `marked` is well under its count is a gap the single-run thresholds mostly did not
+call: it is the same small difference again and again, not a failure repeated. A run that does not
+count for a row, one whose own comparison declined to judge it or a debuff another player shared,
+is dimmed in its cell and in neither count. A finding about an ability no run measured, a spell
+never cast at all among them, has no row and stays a card.
+
+**The note** states no figure of its own, as a run's does not: it names a row's count or its
+median gap in braces, by its key under `figures`. Echo a finding by its `quantifier` and its
+subject, or by a title that holds no "N of M".
 
 ## Reading the file
 

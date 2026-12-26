@@ -15,6 +15,8 @@ from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.test_cli import plain
 from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
+from wowperf.domain.report.character_figures import CharacterFigure
+from wowperf.domain.report.character_opening import parse_character_note
 from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.model import ReferenceRecord
 from wowperf.domain.report.opening import parse_run_note
@@ -260,6 +262,45 @@ def test_every_field_a_figure_carries_is_named_where_the_workflow_describes_one(
     written = [name for name, field in Figure.model_fields.items() if not field.exclude]
     assert "ours" in written and "strip" not in written
     missing = [name for name in written if f"`{name}`" not in paragraph]
+    assert missing == [], f"carried by every figure but never named: {missing}"
+
+
+def test_the_note_the_workflow_gives_for_a_character_is_one_character_takes() -> None:
+    [example] = re.findall(r"```toml\n(.*?)```", _section_text("character"), re.S)
+
+    note = parse_character_note("example.toml", example)
+
+    assert note.status is NoteStatus.DRAFT
+    assert [point.measure is None for point in note.work] == [False, True]
+
+
+def test_every_figure_the_character_s_example_names_is_of_a_family_the_workflow_lists() -> None:
+    section = _section_text("character")
+    [example] = re.findall(r"```toml\n(.*?)```", section, re.S)
+    listed = {
+        re.escape(key).replace(re.escape("<ability id>"), r"\d+")
+        for row in re.findall(r"^\| (`[^|]+) \|", section, re.M)
+        for key in re.findall(r"`([^`]+)`", row)
+    }
+    named = set(re.findall(r"\{([a-z0-9_.]+)(?::gap)?\}", example)) | set(
+        re.findall(r'^measure = "([^"]+)"$', example, re.M)
+    )
+
+    assert len(listed) == 7
+    assert named, "the example names no figure, so this proves nothing"
+    assert sorted(
+        key for key in named if not any(re.fullmatch(family, key) for family in listed)
+    ) == []
+
+
+def test_every_field_a_character_s_figure_carries_is_named_where_the_workflow_describes_one(
+) -> None:
+    [paragraph] = [
+        block
+        for block in _section_text("character").split("\n\n")
+        if "**What a character's note may name**" in block
+    ]
+    missing = [name for name in CharacterFigure.model_fields if f"`{name}`" not in paragraph]
     assert missing == [], f"carried by every figure but never named: {missing}"
 
 

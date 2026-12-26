@@ -304,7 +304,7 @@ named pull, or `wowperf raid --fight N` draws it for that one pull on its own.
 ## The `character` command
 
 One character's recent Mythic+ runs, read together, is `wowperf character <character-url> [--zone ID]
-[--spec NAME] [--narrative FILE] [--cache-dir DIR] [--out DIR]`, the fifth sibling of `analyze`,
+[--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]`, the fifth sibling of `analyze`,
 `raid`, `progression` and `night`. The URL is a Warcraft Logs character page,
 `https://www.warcraftlogs.com/character/<region>/<realm>/<name>`, not a report. It writes one page
 stating what repeats across the character's runs, and every run it read also gets the findings file
@@ -336,30 +336,75 @@ realm lower-cased and percent-decoded from the URL, the name case-folded: `chara
 run's `<code>-<fight>.findings.json` and `<code>-<fight>.html`, which the page's Runs tab links to.
 Read `character.json`, never the HTML, as with every other command. It holds the character, what
 was asked for, the chosen runs, the dungeons left out, the runs that failed with their reasons, the
-chosen numbers the patterns use, the findings and the group ledger.
+chosen numbers the patterns use, the findings, the group ledger and, under `figures`, every value
+a note may name.
 
-**Three kinds of statement.** The page opens, after any narrative, on the consistent directions: a
-measure that sat on the same side of the top parses in every run that judged it. Then the repeated
-judgements: a judgement the per-run analysis made in at least half the loaded runs, and in at least
-three. Then, on its own Group tab, a ledger of the four group comparisons every run carries,
-counted and given no verdict. `mplus-analysis`, "Reading a character page", says what each one
-licenses. Fewer than six loaded runs withholds the directions, and the file says so in a finding
-rather than lowering the bar.
+**Three kinds of statement.** There are the consistent directions: a measure that sat on the same
+side of the top parses in every run that judged it. There are the repeated judgements: a judgement
+the per-run analysis made in at least half the loaded runs, and in at least three. And, on its own
+Group tab, there is a ledger of the four group comparisons every run carries, counted and given no
+verdict. `mplus-analysis`, "Reading a character page", says what each one licenses. Fewer than six
+loaded runs withholds the directions, and the file says so in a finding rather than lowering the
+bar.
 
-**The narrative.** This page does not open on a note yet: it takes plain prose, in two steps.
+**The Summary.** It opens on three counts of the runs — read, timed, dungeons left out — and on
+the note where the command was given one. Under them the runs are set side by side: one table for
+each of casts on bosses, casts on trash, buffs and debuffs, a row per ability a direction or a
+repeated judgement names, and a column per run holding ours against that run's median. A direction
+and a repeated judgement about one ability are one row, and a finding a row carries is not a card
+as well. What no table holds stays a card under the tables: a stat's direction, the withheld
+directions, and the repeats about gear, potions, the route, trash overage, or a spell no run cast.
 
-1. Run the command once without `--narrative`, then read `<out>/<region>-<realm>-<name>/character.json`
+**The note.** The page opens on a note as a key's does, in the same two steps.
+
+1. Run the command once without `--note`, then read `<out>/<region>-<realm>-<name>/character.json`
    and `mplus-analysis`.
-2. Write the narrative with no digits to `<out>/<region>-<realm>-<name>/character.narrative.md`, then
-   repeat the same command with the same `--zone` and `--spec` if you used them, and add only
-   `--narrative`. A narrative containing a digit is refused before anything is fetched. Name an
-   aggregate finding by its `quantifier` and its subject, never by the "N of M" in its title.
+2. Write the note to `<out>/<region>-<realm>-<name>/character.note.toml` with `status = "draft"`,
+   then repeat the same command with the same `--zone` and `--spec` if you used them, and add only
+   `--note`. Change `status` to `"validated"` only once the person has agreed to the note, in their
+   own words, as for a key.
 
-It states no quantity, in digits or in words: every figure sits in a section of the page that
-owns it, badged and sourced. Three to six sentences: what repeats, what kind of habit it is,
-what to change, hedged where a finding is inferred. It renders as plain text, escaped and
-pre-wrapped, so asterisks arrive as asterisks. The four things a run's note must never do hold
-for it too.
+```toml
+status = "draft"
+headline = "The same buttons are short in every key, on bosses and on trash"
+summary = "Of {runs.read} runs read, {runs.timed} were timed. The gap to the top parses is the same one each time."
+
+[[work]]
+title = "Cast Marrowrend more often on bosses"
+why = "Under the top parses in {cast.boss.195182}, by {cast.boss.195182:gap}."
+measure = "cast.boss.195182"
+
+[[work]]
+title = "Read the route of the key that was not timed"
+why = "Its own page, linked on the Runs tab, says where its time went."
+```
+
+**What a character's note may name** is in `character.json`, under `figures`. Each has its `key`,
+its `label`, `ours`, its `gap`, its `confidence`, the `finding_id` of the first finding its row
+carries, the `side` of the top parses the row sits on, and `marked`, in how many of the runs that
+run's own comparison judged it there. A `gap` of `null` means the figure has none.
+
+| Key | What it is |
+| --- | --- |
+| `runs.read`, `runs.timed`, `dungeons.left_out` | counts of the runs: read, timed among them, and dungeons of the zone with no run to read; none has a gap |
+| `cast.boss.<ability id>`, `cast.trash.<ability id>` | a row of the tables: in how many of the runs that count the subject's casts a minute sat on the row's side of the top parses' median |
+| `buff.<ability id>`, `debuff.<ability id>` | the same count for a buff's uptime, or a debuff's coverage of the enemies |
+
+`{key}` writes the count: a bare number for a count of the runs, and for a row the runs on its
+side of those that count, as a whole phrase that says "runs" itself. `{key:gap}` writes the row's
+median gap over the runs on its side: a share of the top parses' rate for casts, and points of
+uptime for a buff or a debuff. Neither says which side, so the sentence does: "under the top
+parses in {cast.boss.195182}". A key is the one a run's findings file gives the same ability, but
+the figure is not the same: a run's is a rate or a share, and this one counts runs. Only an
+ability a row carries has a figure.
+
+The rules a key's note is held to hold here, `:gap` standing where a key's note has `:median`, and
+so do the four things it must never do. The command checks the same three: a digit outside braces
+and braces in a headline or a title are refused before anything is fetched; a key that is not
+among `figures`, or the `gap` of a figure whose `gap` is `null`, is refused once the runs are
+read. Neither `character.json` nor `character.html` is then written, though each run's own two
+files are, as each run was read. Give a point one `measure`: the page writes its count under the
+point, with its median gap, its side and a link to its row.
 
 The second run is served from the cache: each run's own data is kept for good and the run list and
 reference runs live a day.
