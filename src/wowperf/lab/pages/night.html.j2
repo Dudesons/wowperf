@@ -1,6 +1,7 @@
 {% import "kit.html.j2" as kit %}
 {% import "opening.html.j2" as start %}
 {% import "contacts.html.j2" as contact %}
+{% import "peaks.html.j2" as peak %}
 {% import "deaths.html.j2" as death %}
 {% import "boss_life.html.j2" as boss_life %}
 {% import "last_pull.html.j2" as last_pull %}
@@ -15,6 +16,7 @@
 {% include "theme.css" %}
 {% include "opening.css" %}
 {% include "contacts.css" %}
+{% include "peaks.css" %}
 {% include "deaths.css" %}
 {% include "boss_life.css" %}
 {% for mechanic in mechanics %}
@@ -91,6 +93,7 @@
 </section>
 {{ boss_life.section(life) }}
 {{ contact.section(page.contacts, page.spells, opening, deaths) }}
+{{ peak.section(peaks, page.spells, deaths) }}
 <section class="band" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
@@ -171,6 +174,7 @@
 {{ boss_life.method(life) }}
 {% if page.contacts.rows %}
 {{ contact.method(page.contacts, opening) }}
+{{ peak.method(peaks) }}
 {% endif %}
 {{ kit.tooltips_method(page.reviewed, mobs=life.mobs) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
@@ -207,6 +211,7 @@
 {{ kit.class_tips(page.classes | map(attribute="death_class")) }}
 {{ kit.spell_tips(page.spells, "cette soirée") }}
 {{ contact.tips(page.contacts) }}
+{{ peak.tips(peaks) }}
 {{ boss_life.tips(life) }}
 {% if deaths %}
 {{ death.tips(deaths, page) }}

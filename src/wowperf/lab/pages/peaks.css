@@ -1,0 +1,6 @@
+.pk{display:inline-block;border-radius:6px;padding:0 6px;white-space:normal}
+.pk-active,.pk-unknown{color:var(--ink2)}
+.pk-ready,.pk-untouched{background:color-mix(in srgb,var(--bad) 16%,transparent);font-weight:700}
+.pk-used{background:var(--line)}
+.pm th,.pm td{padding-inline:4px}
+.pd{display:block;color:var(--bad-text);font-weight:700}

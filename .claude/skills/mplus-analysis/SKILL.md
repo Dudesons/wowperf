@@ -38,11 +38,12 @@ combine into a total at all. The report labels every nested row "Already counted
 exactly this reason, and a test holds that label set and the warning above in step, so neither can
 drift from the other.
 
-## The quantifier is the narrative's only count
+## The quantifier is the only count the prose may write
 
-The narrative states no numbers at all — `analyze --narrative` refuses a file that contains a
-single digit. An aggregate finding carries a `quantifier` for exactly this: one of `every`,
-`most`, `about half`, `some`, `none`, or empty, already computed from the sample so the narrative
+A run's note states no figure of its own — `analyze --note` refuses a file that holds a digit
+outside the braces that name a figure — and a character page's narrative states no number at all.
+An aggregate finding carries a `quantifier` for exactly this: one of `every`,
+`most`, `about half`, `some`, `none`, or empty, already computed from the sample so the prose
 can echo it rather than calculate one of its own.
 
 Use only the quantifier a finding was given, and only on that finding. Reaching for "most" because
@@ -58,7 +59,7 @@ own figure, say — and there is no "how many agreed" to have an opinion about. 
 On a night page each boss's Summary leads with up to four rollups, each only where it fires. A
 rollup counts findings the boss's pulls already carry and reads the log nowhere. It takes the
 confidence of what it counts, the least certain where they differ, and its `quantifier` is the only
-count a narrative may echo: the title and evidence carry the digits, so name a rollup by its
+count prose about it may echo: the title and evidence carry the digits, so name a rollup by its
 quantifier and its subject, and never carry its word onto another finding, the other rollups
 included.
 
@@ -613,7 +614,7 @@ the speed family — `compare.speed.unavailable` included — carries no suffix 
 
 The `title` is prose written for a reader. The `id` is a machine identifier. When you want to
 point a reader at a finding, echo its title — they can find it on the page. An id means nothing to
-them. An aggregate title carries its denominator, and so carries digits the narrative may not
+them. An aggregate title carries its denominator, and so carries digits a note may not
 write; name such a finding by its `quantifier` and its subject instead of echoing the title.
 
 The page groups the findings under six tabs, so when you point a reader at one, you can also say

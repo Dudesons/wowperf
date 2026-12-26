@@ -240,6 +240,13 @@ def test_the_shipped_reductions_agree_with_what_their_sentences_say() -> None:
     }
 
 
+def test_ice_cold_has_its_sentence_and_its_reduction_is_measured() -> None:
+    found = load_defensive_sentences()
+
+    assert found.spell(414658) is not None
+    assert found.reductions[414658] is Covers.ALL
+
+
 def test_the_effects_the_measure_leaves_out_are_on_neither_list_of_the_project() -> None:
     """One the project lists is left out already."""
     listed = {

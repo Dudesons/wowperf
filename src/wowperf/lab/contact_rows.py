@@ -151,7 +151,7 @@ def _read_deaths(con: Connection, scope: Sequence[object]) -> dict[Killer, list[
     return found
 
 
-def _read_lived(
+def read_lived(
     con: Connection, scope: Sequence[object]
 ) -> dict[int | None, dict[PullKey, int]]:
     """How long each pull lived in each phase, or with no phase in all of it."""
@@ -200,7 +200,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
     )
     scope = compared_scope(encounter_id, difficulty, nights[-1:], kills)
     contacts = _read_contacts(con, scope, ids, on_ticks)
-    lived, deaths = _read_lived(con, scope), _read_deaths(con, scope)
+    lived, deaths = read_lived(con, scope), _read_deaths(con, scope)
     blows = _read_blows(con, scope)
     rosters, names = _read_players(con, scope)
     return NightContacts(

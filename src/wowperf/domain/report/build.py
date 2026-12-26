@@ -10,6 +10,7 @@ from wowperf.domain.comparison.sample import SpeedSample
 from wowperf.domain.findings import Finding
 from wowperf.domain.model import LoadedRun, Player
 from wowperf.domain.report.deaths import HEALTH_METHOD, build_deaths
+from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.finding_tooltip import tooltips_by_finding_id
 from wowperf.domain.report.frame import (
     NO_COMPARISON_RAN,
@@ -27,6 +28,8 @@ from wowperf.domain.report.ledger import (
     placed_finding_ids,
 )
 from wowperf.domain.report.model import Provenance, ReferenceRecord, Report, SectionState
+from wowperf.domain.report.note import Note
+from wowperf.domain.report.opening import build_opening
 from wowperf.domain.report.players import NO_MEASURES, build_players
 from wowperf.domain.report.timeline import build_timeline
 from wowperf.domain.season import (
@@ -80,7 +83,7 @@ def build_report(
     speed: SpeedSample | None,
     compared_slugs: frozenset[str] | None,
     subject: Player,
-    narrative: str | None,
+    note: Note | None,
     fetched_at: str,
     defensives: Defensives,
     consumables: Consumables,
@@ -90,6 +93,7 @@ def build_report(
     reference_records: tuple[ReferenceRecord, ...] = (),
     comparison_measures: Mapping[str, PlayerMeasures] = NO_MEASURES,
     roles: Roles | None = None,
+    figures: Sequence[Figure] = (),
 ) -> Report:
     """Everything the page shows, decided here so the template decides nothing.
 
@@ -117,6 +121,9 @@ def build_report(
     never reaches back into the comparison for a figure it was already handed.
     `roles` draws the Healers group on every death card, together with
     `throughput`: left at `None`, the default, no card carries one.
+    `figures` are the run's, and `note` what was written about them, already
+    checked against them: the Summary tab opens on both. With no figure and no
+    note, the default, it opens on its first section as it would without either.
     """
     compared_speed = sampled(speed)
     timeline_section = section_for(findings, SPEED_UNAVAILABLE_ID, compared_speed)
@@ -186,7 +193,7 @@ def build_report(
 
     return Report(
         header=build_header(loaded),
-        narrative=narrative,
+        opening=build_opening(figures, note),
         ledger_decomposition=ledger_decomposition,
         summary_pointers=summary_pointers,
         timeline=build_timeline(loaded.run, speed, timeline_section),

@@ -16,6 +16,7 @@ from wowperf.lab.figures import is_zero
 from wowperf.lab.last_pull import LastPull
 from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
+from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
 from wowperf.lab.reductions import REDUCTION_RULES
 
 PAGES_DIR = Path(__file__).parent
@@ -53,20 +54,22 @@ def environment() -> Environment:
     made.globals["reduction_rules"] = REDUCTION_RULES
     made.globals["card_rules"] = CARD_RULES
     made.globals["life_rules"] = LIFE_RULES
+    made.globals["peak_rules"] = PEAK_RULES
     made.tests["zero"] = is_zero
     return made
 
 
 def render_night_page(
     page: NightPage, opening: Opening, deaths: DeathsView | None, life: BossLifeView,
-    last: LastPull | None = None,
+    last: LastPull | None = None, peaks: PeaksView = NO_PEAKS,
 ) -> str:
     """One self-contained page: one inline script that only shows, hides and places what is on
     it. `deaths` is its second view, None on a night with no death to show, and `life` its
     section on the boss's life. `last` is the pull that just ended, None unless the night is
-    being followed: the page then opens on it, and its script also reads the page again."""
+    being followed: the page then opens on it, and its script also reads the page again.
+    `peaks` is its section on who was ready, drawn where the night has a peak."""
     return environment().get_template("night.html.j2").render(
-        page=page, opening=opening, deaths=deaths, life=life, last=last
+        page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks
     )
 
 

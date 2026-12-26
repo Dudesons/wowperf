@@ -177,13 +177,25 @@ def test_the_tab_bar_sticks_and_the_pinned_curve_sits_under_it() -> None:
     assert "position: sticky; top: 50px;" in rules[".hp-pinned"]
 
 
+def test_a_followed_link_lands_clear_of_the_tab_bar() -> None:
+    """A browser puts a link's target at the top of the window, which is where the bar
+    sticks: the title of the card one asked for would be the part it covers. The curve
+    pins right under the bar, so its offset is the height to clear."""
+    rules = own_rules()
+    bar = re.search(r"top: (\d+)px;", rules[".hp-pinned"])
+    cleared = re.fullmatch(r"scroll-padding-top: (\d+)px;", rules[".js"])
+
+    assert bar is not None and cleared is not None
+    assert int(cleared.group(1)) > int(bar.group(1))
+
+
 def test_on_a_narrow_screen_the_tab_bar_scrolls_away_and_the_curve_pins_to_the_top() -> None:
     sheet = re.sub(r"/\*.*?\*/", "", the_sheet(), flags=re.S)
     narrow = re.search(r"@media \(max-width: 760px\) \{(.*?)\n\}", sheet, flags=re.S)
 
     assert narrow is not None
     assert " ".join(narrow.group(1).split()) == (
-        ".js .tabs { position: static; } .hp-pinned { top: 0; }"
+        ".js { scroll-padding-top: 0; } .js .tabs { position: static; } .hp-pinned { top: 0; }"
     )
 
 
