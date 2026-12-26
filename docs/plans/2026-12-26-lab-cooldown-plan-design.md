@@ -2,7 +2,8 @@
 
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights. Written the
 same day with a preview on real figures, `out/lab/apercu-plan.html`, which stays out of git. Planned in
-`docs/plans/2026-12-26-lab-cooldown-plan-plan.md`, whose « Conflicts found » says what the plan changed here. Not built.
+`docs/plans/2026-12-26-lab-cooldown-plan-plan.md`, whose « Conflicts found » says what the plan changed here. Built
+the same day; §12 is its outcome.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-26-lab-raid-cooldowns-design.md`, whose section it adds to and whose §9 says that the log does not
@@ -102,6 +103,11 @@ A draft asks nothing of anyone. It is never in force, and an earlier validated p
 
 A plan named after the night itself is the next one, draft or validated. Its page shows it apart (§5.2).
 
+**Two plans that ask for the same are one plan.** The raid leader changes a plan by copying it under a later night's
+name (§7), and often adds nothing but a `measure`. Where the copy asks the same players for the same cooldowns at the
+same moments, the nights held to the plan it copies are held to it too, and its figures go on. A line moved, added or
+taken away makes another plan, whose figures start afresh.
+
 ## 4. The rules
 
 They read what « Cooldowns de raid » already reads: our presses, phases and deaths up to each pull's loss.
@@ -192,9 +198,11 @@ A card in « Cooldowns de raid », before « Quand ils partent »:
    the night before. A line in a phase that no kill and no pull of ours has reached shows its phase, and the time from
    its opening alone;
 3. one sentence naming the moments the kills cover, among those our pulls reached, where the plan has no line, or
-   saying that there is none. It is what the raid leader looks at to change the plan.
+   saying that there is none. It is what the raid leader looks at to change the plan, so each also gives its time from
+   its phase's opening, which is what `at` counts from.
 
-The night before is read with tonight's plan, which it may never have had. The page says so.
+The night before is read with tonight's plan, which it may never have had. The page says so, and where the plan was
+written after that very night, that a line drawn from what it did well is at its advantage there (§6).
 
 With a plan, in force or for the next night, the section is drawn even where nobody pressed a raid cooldown, and then
 without a time line where no kill gives it one. Without a plan the page is what it is today.
@@ -204,7 +212,8 @@ without a time line where no kill gives it one. Without a plan the page is what 
 A second card, « Plan de la prochaine soirée », after the first, when a plan is named after the night itself. It has
 the same rows, read on this night alone, and the same third sentence. It has no share, no mark and no night before: the
 night was not held to it, though many of its lines may come from the plan that was in force. A draft carries «
-Proposition, à valider », as a note does.
+Proposition, à valider », as a note does. The card says whether the night was held to a plan, that of the card
+above, or to none.
 
 It answers what the raid leader needs in order to validate: was this button free at that moment, and was its player
 there?
@@ -239,8 +248,8 @@ that night and on the next:
 | 21 December | 23 December | 89.8 to 89.4 %, `unclear` | no line |
 
 **One line's**, `plan.<name>`, where the line asks for it: « Rallying Cry à 2:10 en P1 », without the player's name,
-since the measures file holds none. It is read on every night compared, whatever plan they had: the raid leader
-names a line to see it change, and the night before is where it changes from. A line chosen because it never goes
+since the measures file holds none. In the plan in force, it is read on every night compared, whatever plan they had: the raid
+leader names a line to see it change, and the night before is where it changes from. A line chosen because it never goes
 can only rise, so a `better` on it says that the raid now does it, not that it plays better.
 
 It is asked for by name because a measure for each of sixteen lines would have some come out clear by luck. Nine
@@ -248,9 +257,11 @@ lines of the example share the first phase, so one of them moves the phase's fig
 again with nothing changed but the 2:10 line, a clear verdict would take 9 of its 16 pulls on the phase's figure,
 and 4 on the line's own.
 
-On the page of the night a plan is named after, its named lines are measured too, unless the plan in force has a
-line of that name. So the note written the same evening can follow one, and says where it starts from. The next
-night's page then finds the same name in the plan in force.
+On the page of the night a plan is named after, its named lines are measured too, on that night alone, unless the
+plan in force has a line of that name which the night's pulls reached. So the note written the same evening can follow
+one, and says where it starts from. It has no verdict there: nobody was asked for it, and a line drawn from that
+night's habits would read better than the night before by construction. The next night's page then finds the same name
+in the plan in force.
 
 Both kinds are read by `measures.judge`, unchanged. One to which no pull of the night gives a part, such as that of a
 phase none reached, is left out of the page and of the measures file.
@@ -285,7 +296,7 @@ keeps one. No line kept on our five nights is in that case.
 The comments are in French, as the pages are: the raid leader reads and corrects this file.
 
 The command writes over no file. Where a plan is already in force it writes nothing and says which: the raid leader
-changes a copy of that one, not a fresh reading of habits.
+changes a copy of that one, not a fresh reading of habits. The copy goes back to `draft` until they agree to it.
 
 The skill `drafting-a-lab-note` gains the step. An agent may propose to add or move a line, at a moment the draft's
 comments give or at a time the raid leader gave, and says why. It never sets `validated`: only the raid leader's
@@ -354,3 +365,31 @@ The kills are not read against the plan. The boss page and the raiders' pages ar
 - **A raider's own lines** on their page.
 - **Presses the plan does not ask for.** The time lines already show them.
 - **A plan proposed by the lab** from what the kills do. It is the raid leader's to write.
+
+## 12. Outcome
+
+Built on 2026-12-26 on the branch `lab-cooldown-plan`, and run the same day on a copy of the database: our four Mythic
+Ula'tek nights, and Coiled Altar's.
+
+**Every state occurred, but one.** The example plan of §4.1 gives its counts again on the built code: 741 on time, 11
+early, 81 late, 126 ready, 16 on cooldown, 2 dead, 15 absent. Another specialisation never occurs on our nights, nor
+does a second visit to a phase: tests alone hold those two. Coiled Altar's own habits, 26 lines, read 287 on time, 23
+early, 16 late, 16 ready and 6 on cooldown.
+
+**23 December, held to the example plan:** 235 cooldowns of 267 on time, 88.0 %; one line marked, the Rallying Cry of
+2:10, 0 of 16; 16 cells read « gardé ». Followed, its last pull reads 2 of 2, and nothing is marked.
+
+**The same night held to a plan written after 17 December:** 75.4 %, against 78.7 % on 21 December. With that plan
+copied under 21 December and one `measure` added, the figures and the verdict stay the same. With one second changed in
+the copy, 21 December is no longer said to have had it, and the phases have no verdict.
+
+The last review, of the whole branch, is what brought that rule (§3.2). It also took away the verdict a line had on
+the very night its plan was written, and added the sentence on the night a plan was drawn from, and the time from the
+phase's opening beside a moment the plan leaves bare.
+
+**Not shown yet.** No night was ever asked to follow a plan: these are plans made for the check, on nights that never
+had them. The first real one is the next Ula'tek night after the raid leader validates a draft. The live test is
+written and was not run.
+
+**Left to the owner.** A plan in which one line changes is another plan for every phase, so the first phase loses its
+verdict where only the second changed. Comparing phase by phase would keep it.

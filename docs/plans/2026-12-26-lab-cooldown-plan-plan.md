@@ -6081,8 +6081,9 @@ Its lab section, after the paragraph on the moments:
 > the database: who presses which raid cooldown, and when. Once validated it is asked from the night after the one it
 > is named after, until a later one replaces it. « Cooldowns de raid » says of each line how many pulls pressed it
 > within five seconds, and what the others did; a button the plan keeps for later reads « gardé », never on red.
-> `plan.<phase>` is measured on the nights held to the same plan alone, and `plan.<name>` on every night compared, for a
-> line that asks for a measure. `lab plan` drafts one from a night's habits, and only the raid leader validates it.
+> `plan.<phase>` is measured on the nights held to the same plan alone, a copy that asks for the same being the same
+> plan, and `plan.<name>`, for a line that asks for a measure, on every night compared, or on its own night alone while
+> its plan is the next one. `lab plan` drafts one from a night's habits, and only the raid leader validates it.
 
 Its command table, a row after that of `lab night`:
 

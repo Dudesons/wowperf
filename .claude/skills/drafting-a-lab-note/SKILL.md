@@ -172,7 +172,7 @@ removes a line starts its phases' measures afresh.
 - **You may propose to add, move or remove a line**, and say why. Its time is one the draft's comments
   give or one the raid leader gave, never one read off a page. Where a plan is in force there is no new
   draft to read times from: the page gives the raid leader, beside each moment the plan leaves bare, its
-  time from the phase's opening. Ask them for it.
+  time from the phase's opening, and where it gives none, the page's clock is that time. Ask them for it.
 - **`at` is counted from the opening of the line's phase**, or from the start of the pull on a boss that
   names none, and `phase` is the log's own number. Where there are phases, the raid leader usually gives
   a time of the pull: ask which phase it falls in and when that phase opens, and never write that time
@@ -181,16 +181,19 @@ removes a line starts its phases' measures afresh.
 - **Give a line a `measure`** when a point follows it: a name in lower-case letters and underscores,
   such as `rallying`, and the point's `measure` is then `plan.rallying`. Run `lab night` again before
   you name it in the note: the measures file has it only once the plan does. Where the plan in force
-  has a line of that name which this night's pulls reached, the file keeps that one's figure until the
-  next night. A line no pull of the night had the time for has no measure yet, and a note that follows
-  it is refused.
+  has a line of that name which this night's pulls reached, its player there to press, the file keeps
+  that one's figure until the next night. A line no pull of the night had the time for, or whose player
+  was away, has no measure yet, and a note that follows it is refused.
 - **`status` stays `"draft"` until the raid leader has agreed to the plan, in their own words**, as for
   the note. Never write over a plan that is `validated`, or that you did not write yourself in this
   session, without their word. A point that follows a line is only followed the next night if the plan
   was validated too: say so when you hand both over.
 - A `plan.` measure says that the raid did what was asked of it, not that it was right to ask. **On the
   night a plan is written, `plan.<name>` is where the line starts from**: it is read on that night alone
-  and has no verdict.
+  and has no verdict. On the night after, the first it is asked for, a line the draft took from habits
+  tends to read lower by itself, since it was kept for having held: do not call that a loss, not even on
+  a `worse`, and say why where you give both figures. A line the night before was asked for already is
+  not concerned.
 - Hand the plan over with the note: its path, the lines you changed, and why.
 
 ## Ordering the points
