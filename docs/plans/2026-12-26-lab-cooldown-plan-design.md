@@ -387,9 +387,12 @@ The last review, of the whole branch, is what brought that rule (§3.2). It also
 the very night its plan was written, and added the sentence on the night a plan was drawn from, and the time from the
 phase's opening beside a moment the plan leaves bare.
 
+**The live test** passed the same day, for 80.99 points of the hourly 3,600. It writes a plan from the presses of fight
+21 of `jMB8vZQWh7N6PyD1`, 18 lines, nine in each phase, and the page reads all 18 back on time. It reads one night, so
+no plan is in force on it.
+
 **Not shown yet.** No night was ever asked to follow a plan: these are plans made for the check, on nights that never
-had them. The first real one is the next Ula'tek night after the raid leader validates a draft. The live test is
-written and was not run.
+had them. The first real one is the next Ula'tek night after the raid leader validates a draft.
 
 **Left to the owner.** A plan in which one line changes is another plan for every phase, so the first phase loses its
 verdict where only the second changed. Comparing phase by phase would keep it.
