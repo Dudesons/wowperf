@@ -1,8 +1,8 @@
 # ABOUTME: The view model of a raider's cycle, in French: spells, cooldowns, silences and upkeep.
 # ABOUTME: Pure. Each figure stands beside every peer's, whatever they received; nothing is judged.
 
-from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
@@ -11,18 +11,17 @@ from wowperf.lab.cycle import (
     ECHO_MS,
     SILENCE_MS,
     Copy,
+    Presses,
     allowed,
     in_phase,
     lives_of,
-    only_as_listed,
     pressed,
-    presses,
     shared,
     silence,
     time_lived,
     time_up,
     types_that_die,
-    without_echoes,
+    usual,
 )
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import length_text
@@ -30,7 +29,6 @@ from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import SCALE, Part, Unit
 from wowperf.lab.nights import Night
 from wowperf.lab.player_measures import (
-    MIN_PEERS,
     PHASE_FLOOR_MS,
     Alive,
     Seat,
@@ -44,6 +42,7 @@ from wowperf.lab.readings import (
     NAMELESS,
     PhaseName,
     Reading,
+    SpellName,
     TargetKind,
     key_of,
     measure_of,
@@ -59,11 +58,6 @@ The others are folded under it."""
 UPKEEP_FLOOR = 10
 """A debuff or a buff has its row where it is up this share of the time, in percent, tonight or
 in the peers' median: the core's floor (`domain/comparison/uptime.py`)."""
-
-
-class SpellName(Frozen):
-    name: str
-    icon: str | None
 
 
 class SpellRow(Frozen):
@@ -147,15 +141,6 @@ class _Side:
         self.tonight = [each for each in ours if each.seat[0] == nights[-1].report_code]
         self.cut = cut_at(each.alive_ms for each in self.tonight)
 
-    def usual(self, holders: Iterable[str]) -> set[str]:
-        """The names given by at least half the peers, one name each time a peer has it. Too few
-        of them for a figure have no habit to read."""
-        if len(self.peers) < MIN_PEERS:
-            return set()
-        return {
-            name for name, count in Counter(holders).items() if 2 * count >= len(self.peers)
-        }
-
     def read(
         self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut | None = None
     ) -> Reading:
@@ -179,21 +164,27 @@ def _lived(each: Alive, cut: Cut | None) -> float:
 
 
 class _Casts:
-    """Who pressed what, and when."""
+    """Who pressed what, and when, the spells named `elsewhere` on the page aside."""
 
-    def __init__(self, rows: CycleRows, side: _Side, listed: Mapping[str, int]) -> None:
-        self.side = side
-        self.by_seat = presses(without_echoes(only_as_listed(rows.casts, listed)))
+    def __init__(
+        self, rows: CycleRows, side: _Side, by_seat: Presses, elsewhere: Collection[str]
+    ) -> None:
+        self.side, self.by_seat = side, by_seat
         self.signs: dict[Seat, list[int]] = defaultdict(list)
         for row in rows.casts:
             self.signs[row.seat].append(row.at_ms)
         self.tonight = {
             name for each in side.tonight for name in self.by_seat.get(each.seat, {})
         }
-        self.names = self.tonight | side.usual(
-            name for each in side.peers for name, moments in self.by_seat.get(each.seat, {}).items()
-            if pressed(moments, side.cut) > 0
+        self.pressed = self.tonight | usual(
+            (
+                name for each in side.peers
+                for name, moments in self.by_seat.get(each.seat, {}).items()
+                if pressed(moments, side.cut) > 0
+            ),
+            len(side.peers),
         )
+        self.names = self.pressed - set(elsewhere)
 
     def moments(self, each: Alive, name: str) -> Sequence[int]:
         return self.by_seat.get(each.seat, {}).get(name, ())
@@ -257,8 +248,8 @@ class _Upkeep:
             self.kept[own.seat, own.name].append((own.start_ms, own.end_ms))
         tonight = {each.seat for each in side.tonight}
         peers = {each.seat for each in side.peers}
-        self.on_themselves = {name for seat, name in self.kept if seat in tonight} | side.usual(
-            name for seat, name in self.kept if seat in peers
+        self.on_themselves = {name for seat, name in self.kept if seat in tonight} | usual(
+            (name for seat, name in self.kept if seat in peers), len(peers)
         )
         self.on: dict[tuple[Seat, str, int], dict[Copy, list[Span]]] = defaultdict(dict)
         for band in rows.on_enemies:
@@ -333,10 +324,13 @@ class _Upkeep:
 
 
 def build_cycle(
-    rows: PlayerRows, cycle: CycleRows, cooldowns: Sequence[CooldownAbility],
+    rows: PlayerRows, cycle: CycleRows, by_seat: Presses,
+    cooldowns: Mapping[str, CooldownAbility], defensives: Collection[str],
     nights: Sequence[Night], phases: Mapping[int, str],
 ) -> CycleBlock:
-    """The block, `nights` being the page's own columns, its night last."""
+    """The block, `nights` being the page's own columns, its night last, `by_seat` when each
+    player pressed each spell, and `cooldowns` the damage ones by the name they are pressed
+    under. The `defensives` have their rows in the block on survival."""
     icons = CdnIcons({
         spell.ability_id: spell.icon for spell in cycle.spells.values() if spell.icon
     })
@@ -347,12 +341,8 @@ def build_cycle(
     def key(kind: str, name: str, *where: object) -> str:
         return key_of(kind, *where, cycle.spells[name].ability_id)
 
-    listed = {cycle.names.get(each.ability_id, each.name): each for each in cooldowns}
-    casts = _Casts(
-        cycle, _Side(rows.ours, rows.peers, nights),
-        {name: ability.ability_id for name, ability in listed.items()},
-    )
-    timed = {name: ability for name, ability in listed.items() if name in casts.names}
+    casts = _Casts(cycle, _Side(rows.ours, rows.peers, nights), by_seat, defensives)
+    timed = {name: ability for name, ability in cooldowns.items() if name in casts.names}
     spells = sorted(
         (
             SpellRow(
@@ -438,10 +428,10 @@ def build_cycle(
             for name, ability in timed.items()
         ),
         silent=casts.silent(),
-        dots=tuple(group for group in groups if group.spell.name in casts.names),
-        other_dots=tuple(group for group in groups if group.spell.name not in casts.names),
-        own=tuple(row for row in own if row.spell.name in casts.names),
-        other_own=tuple(row for row in own if row.spell.name not in casts.names),
+        dots=tuple(group for group in groups if group.spell.name in casts.pressed),
+        other_dots=tuple(group for group in groups if group.spell.name not in casts.pressed),
+        own=tuple(row for row in own if row.spell.name in casts.pressed),
+        other_own=tuple(row for row in own if row.spell.name not in casts.pressed),
         not_read=tuple(sorted({
             enemy.name for game_id, enemy in cycle.enemies.items()
             if game_id in hit and enemy.name is not None

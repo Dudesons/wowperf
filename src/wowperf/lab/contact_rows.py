@@ -25,7 +25,7 @@ from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope
 from wowperf.lab.views import TOOK_SOMETHING
 
 
-def _killing_over_time(
+def killing_over_time(
     con: Connection, scope: Sequence[object], ability_ids: Sequence[int]
 ) -> set[int]:
     """The abilities read on their ticks, over every death the page counts to each: those of
@@ -51,7 +51,7 @@ GROUP BY d.ability_id
     return {ability for ability, deaths, followed in rows if is_read_on_ticks(deaths, followed)}
 
 
-def _read_contacts(
+def read_ability_contacts(
     con: Connection, scope: Sequence[object], ability_ids: Sequence[int], on_ticks: Collection[int]
 ) -> dict[Killer, list[Contact]]:
     """The contacts of each ability with a player up to each pull's loss, by the phase they open
@@ -195,11 +195,11 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
     ids = sorted({ability.ability_id for ability in measures.abilities})
     if not ids:
         return NightContacts(kills=len(kills), abilities=(), players={})
-    on_ticks = _killing_over_time(
+    on_ticks = killing_over_time(
         con, compared_scope(encounter_id, difficulty, nights, kills), ids
     )
     scope = compared_scope(encounter_id, difficulty, nights[-1:], kills)
-    contacts = _read_contacts(con, scope, ids, on_ticks)
+    contacts = read_ability_contacts(con, scope, ids, on_ticks)
     lived, deaths = read_lived(con, scope), _read_deaths(con, scope)
     blows = _read_blows(con, scope)
     rosters, names = _read_players(con, scope)

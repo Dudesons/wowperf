@@ -216,7 +216,7 @@ def _peer_seats(
     return [_Played((code, fight, actor), *rest) for code, fight, actor, *rest in rows]
 
 
-def _alive(con: Connection, seats: Sequence[Seat]) -> tuple[Alive, ...]:
+def alive_of(con: Connection, seats: Sequence[Seat]) -> tuple[Alive, ...]:
     """How long each player was alive, in the pull and in each phase, up to their first death or
     the pull's loss: a player brought back is not read again."""
     rows = con.execute(
@@ -351,7 +351,7 @@ def _read_seats(con: Connection, alive: Sequence[Alive]) -> frozenset[Seat]:
     return frozenset((code, fight, actor) for code, fight, actor in rows)
 
 
-def _abilities(con: Connection, ability_ids: Iterable[int]) -> dict[int, str]:
+def ability_names(con: Connection, ability_ids: Iterable[int]) -> dict[int, str]:
     rows = con.execute(
         "SELECT ability_id, min(name) FROM abilities "
         "WHERE name IS NOT NULL AND ability_id IN (SELECT unnest(?)) GROUP BY ability_id",
@@ -403,8 +403,8 @@ def read_player(
     present = {each.seat[0] for each in played}
     kills = kills_near(con, choice.report_code, choice.encounter_id, choice.difficulty)
     peers = _peer_seats(con, kills, class_name, spec)
-    ours_alive = _alive(con, [each.seat for each in own])
-    peers_alive = _alive(con, [each.seat for each in peers])
+    ours_alive = alive_of(con, [each.seat for each in own])
+    peers_alive = alive_of(con, [each.seat for each in peers])
     everyone = (*ours_alive, *peers_alive)
     held = _held(con, everyone, raid_wide)
     damage = _dealt(con, everyone)
@@ -427,6 +427,6 @@ def read_player(
         read=_read_seats(con, everyone),
         dealt=damage,
         held=held,
-        abilities=_abilities(con, (band.ability_id for band in held)),
+        abilities=ability_names(con, (band.ability_id for band in held)),
         enemies=enemies_of(con, everyone, (hit.game_id for hit in damage)),
     )

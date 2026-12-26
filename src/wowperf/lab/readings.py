@@ -1,9 +1,10 @@
-# ABOUTME: One figure of a raider's page: theirs on each night, beside the band their peers make.
+# ABOUTME: One figure of a raider's page: theirs on each night, beside their peers or the raid.
 # ABOUTME: Pure. Where each stands on its drawing, and how each is written; it judges nothing.
 
 from collections.abc import Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
+from wowperf.lab.contacts import is_enough
 from wowperf.lab.figures import Badge
 from wowperf.lab.measures import Better, Measure, Part, PullKey, Unit, pooled, value_text
 from wowperf.lab.nights import Night
@@ -47,6 +48,42 @@ class Reading(Frozen):
     weight: float
 
 
+class Crowd(Frozen):
+    """The middle of the raid's others of a role, and where it stands on the drawing. Their range
+    is a player's own figure, so nothing holds it."""
+
+    median: str
+    low_half: str
+    high_half: str
+    count: int
+    left: float
+    width: float
+    middle: float
+
+
+class Together(Frozen):
+    """The one figure so many players of the kills make, added up."""
+
+    text: str
+    count: int
+    left: float
+
+
+class AmongReading(Frozen):
+    """One figure: the raider's on each night, the page's own last, beside the raid's others and
+    beside the kills' players, each None where there is too little of them. `weight` is the
+    higher of tonight's figure and the kills', by which rows are ordered."""
+
+    key: str
+    label: str
+    unit: Unit
+    badge: Badge
+    marks: tuple[Mark, ...]
+    raid: Crowd | None
+    kills: Together | None
+    weight: float
+
+
 NAMELESS = "PNJ sans nom"
 """An enemy the log does not name, in a row's label."""
 
@@ -83,6 +120,11 @@ def phase_names(
     ]
 
 
+class SpellName(Frozen):
+    name: str
+    icon: str | None
+
+
 class TargetKind(Frozen):
     """A type of enemy, or with no `game_id` the rest of them together."""
 
@@ -100,19 +142,40 @@ def _place(value: float, top: float) -> float:
     return round(100 * value / top, 2) if top > 0 else 0.0
 
 
+def _figures(measure: Measure, nights: Sequence[Night], least: int = 0) -> list[float | None]:
+    """The raider's figure on each night, None on one that says nothing, or whose parts are out
+    of less than `least` together."""
+    by_night = [
+        [part for (code, _), part in measure.parts.items() if code == night.report_code]
+        for night in nights
+    ]
+    return [
+        pooled(measure.unit, parts)
+        if is_enough(sum(part.out_of for part in parts), least) else None
+        for parts in by_night
+    ]
+
+
+def _marks(
+    figures: Sequence[float | None], nights: Sequence[Night], unit: Unit, top: float
+) -> tuple[Mark, ...]:
+    return tuple(
+        Mark(
+            night=night,
+            text=None if figure is None else value_text(unit, figure),
+            left=None if figure is None else max(_place(figure, top), 0.0),
+        )
+        for night, figure in zip(nights, figures, strict=True)
+    )
+
+
 def read_beside(
     measure: Measure, nights: Sequence[Night], peers: Iterable[float]
 ) -> Reading:
     """A measure of the raider's on each night, beside what each peer's own figure is, in the
     measure's unit. The drawing starts at zero and ends at the highest of what it shows: the
     marks and the middle half. The range past it is written, not drawn."""
-    figures = [
-        pooled(
-            measure.unit,
-            [part for (code, _), part in measure.parts.items() if code == night.report_code],
-        )
-        for night in nights
-    ]
+    figures = _figures(measure, nights)
     found = peer_band(list(peers))
     top = max(
         [figure for figure in figures if figure is not None]
@@ -121,14 +184,7 @@ def read_beside(
     )
     return Reading(
         key=measure.key, label=measure.label, unit=measure.unit, badge=measure.badge,
-        marks=tuple(
-            Mark(
-                night=night,
-                text=None if figure is None else value_text(measure.unit, figure),
-                left=None if figure is None else max(_place(figure, top), 0.0),
-            )
-            for night, figure in zip(nights, figures, strict=True)
-        ),
+        marks=_marks(figures, nights, measure.unit, top),
         band=None if found is None else _band(found, measure.unit, top),
         weight=max(figures[-1] or 0.0, 0.0 if found is None else found.median),
     )
@@ -142,6 +198,43 @@ def _band(found: PeerBand, unit: Unit, top: float) -> Band:
         low=value_text(unit, found.low), high=value_text(unit, found.high), count=found.count,
         left=left, width=round(max(_place(found.high_half, top) - left, 0.0), 2),
         middle=max(_place(found.median, top), 0.0),
+    )
+
+
+def read_among(
+    measure: Measure,
+    nights: Sequence[Night],
+    others: Sequence[float],
+    kills: tuple[Part, int] | None,
+    least: int = 0,
+) -> AmongReading:
+    """A measure of the raider's on each night, beside what each of the raid's `others` makes, in
+    the measure's unit, and beside the `kills`' players added up, with how many they are. A
+    figure out of less than `least` is none, theirs as the raider's. Drawn as `read_beside`."""
+    figures = _figures(measure, nights, least)
+    found = peer_band(others)
+    theirs = None
+    if kills is not None and is_enough(kills[0].out_of, least):
+        theirs = pooled(measure.unit, [kills[0]])
+    top = max(
+        [figure for figure in (*figures, theirs) if figure is not None]
+        + ([] if found is None else [found.high_half]),
+        default=0.0,
+    )
+    crowd = None
+    if found is not None:
+        drawn = _band(found, measure.unit, top)
+        crowd = Crowd(
+            median=drawn.median, low_half=drawn.low_half, high_half=drawn.high_half,
+            count=drawn.count, left=drawn.left, width=drawn.width, middle=drawn.middle,
+        )
+    return AmongReading(
+        key=measure.key, label=measure.label, unit=measure.unit, badge=measure.badge,
+        marks=_marks(figures, nights, measure.unit, top), raid=crowd,
+        kills=None if kills is None or theirs is None else Together(
+            text=value_text(measure.unit, theirs), count=kills[1], left=_place(theirs, top)
+        ),
+        weight=max(figures[-1] or 0.0, theirs or 0.0),
     )
 
 
