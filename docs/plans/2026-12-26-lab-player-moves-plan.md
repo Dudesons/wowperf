@@ -85,8 +85,9 @@ verdict is the lab's own (`measures.py`, `judge`).
 
 ## The one piece of new arithmetic
 
-Tried outside the repository on 2026-12-26: seven tests, `mypy` and `ruff` clean. The verdict stays fair: the
-usual is made from every night together, so dealing the pulls at random leaves it as it is.
+Tried outside the repository on 2026-12-26: seven tests, `mypy` and `ruff` clean. The usual
+is made from every night together, so dealing the pulls at random leaves it as it is. The verdict is then fair
+where the nights' pulls last alike, and only nearly so where they do not: see « What the review found ».
 
 `src/wowperf/lab/moments.py`:
 
@@ -125,8 +126,8 @@ def at_tonights_moments(
 ) -> dict[PullKey, Part]:
     """The parts of a rate, each pull's `out_of` made what is usual in the moments it lived, on
     a scale that leaves tonight's own figure as it is. An earlier night then reads as what it
-    would have given over tonight's moments. A night for which nothing is usual keeps its parts,
-    and so does every night where nothing is usual tonight."""
+    would have given over tonight's moments: nothing, where nothing ever happens in them. A
+    night over before anything ever happens gives no part, since it says nothing of what follows."""
     usual = usual_by(stays, happened)
     whole: dict[str, float] = {}
     spent: dict[str, float] = {}
@@ -134,17 +135,17 @@ def at_tonights_moments(
         whole[pull[0]] = whole.get(pull[0], 0.0) + usual[pull]
         spent[pull[0]] = spent.get(pull[0], 0.0) + part.out_of
     if not whole.get(tonight):
-        return dict(parts)
+        return {pull: Part(0, part.out_of) for pull, part in parts.items()}
     scale = spent[tonight] / whole[tonight]
     return {
-        pull: Part(part.amount, scale * usual[pull]) if whole[pull[0]] else part
-        for pull, part in parts.items()
+        pull: Part(part.amount, scale * usual[pull])
+        for pull, part in parts.items() if whole[pull[0]]
     }
 ```
 
 Its tests: the same play over longer pulls reads the same; tonight's figure does not move; a night twice as
-strong reads twice as strong; equal stays change nothing; nothing anywhere keeps its zeros; a night gone before
-anything happens keeps its zero; what happens as a pull ends counts for it.
+strong reads twice as strong; equal stays change nothing; nothing anywhere keeps its zeros; what an earlier
+night saw past tonight's last moment is left out; a night gone before anything happens has no figure; what happens as a pull ends counts for it.
 
 ## Files
 
@@ -179,12 +180,33 @@ Each one test first, and the lab's suite, `ruff` and `mypy` green at its end.
 - [x] 8. The command and what it prints; `lab purge` says that a raider's note quoting the kills is refused too
 - [x] 9. The skill, and the tests that hold it to the file's fields, the command and an example the lab takes;
       `CLAUDE.md`, which counts five skills; the end-to-end test; what the build changes in the design
-- [ ] 10. Every raider of every night, on a copy: how often each state occurs, tonight's figures the same as
+- [x] 10. Every raider of every night, on a copy: how often each state occurs, tonight's figures the same as
       before the slice, and the verdicts worked out a second way. The clear share between the halves of one
       night must stay near one in ten
-- [ ] 11. A review by someone who did not write it, and its fixes
+- [x] 11. A review by someone who did not write it, and its fixes
 - [ ] 12. One real raider, chosen by the owner: a draft, which he corrects and validates. The slice is done
       when that page opens on it (design §9)
+
+## What the review found
+
+By an agent that had not written it, on 2026-12-26. Each is fixed, with a test that fails without the fix.
+
+- **An effect or a cooldown given up left the page**, under the floor of a row, while the same change the
+  other way read as `mieux`. What the raider kept up half the time or more the night before, and a damage
+  cooldown they pressed then, keep their row and are judged.
+- **Two verdicts were firm and wrong where nothing is usual**: an earlier night's deaths past tonight's last
+  moment counted, and an earlier night over before anything ever happens read as a zero. The first now counts
+  for nothing, and the second has no figure.
+- **A spell's key can change**: it is the lowest id any report lists for the name, and a report read since can
+  lower it. A note's keys are read as they stand today.
+- **The note of the night before is held to the names in its titles alone**, the only words of it drawn.
+
+One thing is said and not fixed. Rule 1 leaves the deaths' verdict less fair where the pulls of one night last
+two or three times those of the other: simulated, 12 to 16 % come out clear by luck, against 4 to 7 % on
+pulls that last alike. The page and the skill say so. Without rule 1 it is worse.
+
+One is left as it is. The day two of our raiders share a name, the server joins their files' names, and the
+notes written before are no longer found.
 
 ## Confirmed by the owner
 

@@ -40,9 +40,11 @@ from tests.lab.player_page import (
     touches,
 )
 from wowperf.lab.measures import Better, Verdict
+from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Seat
 from wowperf.lab.player_model import PlayerPage, as_json, readings_of
 from wowperf.lab.player_moves import build_player_opening, read_moves
+from wowperf.lab.survival import Fell
 
 PULLS = 6
 NOW = [ours(n) for n in range(1, PULLS + 1)]
@@ -106,7 +108,7 @@ def a_full_page() -> PlayerPage:
         survival(
             abilities=[measured()], contacts={(1, 900): touches(ours(1), 3)},
             mates=[lived((TONIGHT, n, actor)) for actor in (12, 13, 14) for n in (1, 2, 3)],
-            role_peers=[lived(seat) for seat in PEERS],
+            role_peers=[lived(seat) for seat in PEERS], deaths=[Fell(PEERS[0], 20_000, 900)],
         ),
     )
 
@@ -170,6 +172,52 @@ def test_with_no_band_it_is_one_the_raider_kept_up_on_either_night(
     ))
 
     assert ("player.own.2818" in read_moves(page).judged) is is_judged
+
+
+@pytest.mark.parametrize("now_ms", [20_000, 5_000, 0])
+def test_an_effect_given_up_is_judged_however_little_is_left_of_it(now_ms: int) -> None:
+    """Under the floor of a row and no longer pressed, it would else leave the page unsaid, while
+    the same change the other way reads as better."""
+    lengths = ((THEN, 90_000), (NOW, now_ms))
+    page = page_of(facts(NIGHTS), cycle(
+        casts=[press(seat, 1_000, name) for seat in THEN for name in (POISON, RUPTURE)],
+        kept=[kept(seat, 0, ms, POISON) for seats, ms in lengths if ms for seat in seats],
+        on_enemies=[on(seat, 0, ms) for seats, ms in lengths if ms for seat in seats],
+        visits=stage_one([*THEN, *NOW]), hit=hit_whole([*THEN, *NOW]),
+    ))
+
+    assert verdict(page, "player.own.2818") is Verdict.WORSE
+    assert verdict(page, f"player.on.{BOSS}.1.1943") is Verdict.WORSE
+
+
+def test_an_effect_nobody_pressed_leaves_the_page_when_it_is_over() -> None:
+    """A potion's or a meal's of the night before."""
+    page = page_of(facts(NIGHTS), cycle(kept=[kept(seat, 0, 90_000, POISON) for seat in THEN]))
+
+    assert page.cycle.own == () and page.cycle.other_own == ()
+
+
+def test_a_cooldown_given_up_is_judged() -> None:
+    page = page_of(facts(NIGHTS), cycle(casts=[press(seat, 1_000, KINGSBANE) for seat in THEN]))
+
+    assert [row.is_unpressed for row in page.cycle.cooldowns] == [True]
+    assert verdict(page, "player.cooldown.385627") is Verdict.WORSE
+
+
+def test_what_was_given_up_two_nights_ago_has_no_row() -> None:
+    older = [ours(n, "older") for n in range(1, PULLS + 1)]
+    nights = tuple(
+        NightFacts(report_code=code, report_start_ms=day)
+        for day, code in enumerate(("older", BEFORE, TONIGHT))
+    )
+    everyone = [lived(seat) for seat in (*older, *THEN, *NOW)]
+    page = page_of(facts(everyone, nights=nights), cycle(
+        casts=[press(seat, 1_000, name) for seat in older for name in (POISON, KINGSBANE)],
+        kept=[kept(seat, 0, 90_000, POISON) for seat in older],
+    ))
+
+    assert len(page.nights) == 3
+    assert page.cycle.cooldowns == () and page.cycle.own == () and page.cycle.other_own == ()
 
 
 def test_what_no_spell_pressed_bears_the_name_of_is_not_judged() -> None:
@@ -246,7 +294,8 @@ def test_a_figure_too_thin_to_be_shown_gives_no_verdict() -> None:
 
 
 def test_a_followed_measure_keeps_its_row() -> None:
-    """Each was there the night before and has all but gone tonight."""
+    """Each was there the night before, the effects for too short a time to be kept up, and has
+    all but gone tonight."""
     was, now = ours(1, BEFORE), ours(1)
     rows = facts(
         [lived(was), lived(now)], [lived(seat) for seat in PEERS],
@@ -254,12 +303,12 @@ def test_a_followed_measure_keeps_its_row() -> None:
         [buff(was, 0, 90_000, SHOUT, WARRIOR)],
     )
     played = cycle(
-        casts=[press(was, 1_000, name) for name in (GARROTE, KINGSBANE, BLOCK, RUPTURE)],
-        on_enemies=[on(was, 0, 90_000)], kept=[kept(was, 0, 90_000, POISON)],
+        casts=[press(was, 1_000, name) for name in (GARROTE, BLOCK, RUPTURE)],
+        on_enemies=[on(was, 0, 40_000)], kept=[kept(was, 0, 40_000, POISON)],
         visits=stage_one([was, now]), hit=hit_whole([was, now]),
     )
     keys = {
-        "player.casts.703", "player.cooldown.385627", "player.defensive.45438",
+        "player.casts.703", "player.defensive.45438",
         f"player.on.{BOSS}.1.1943", "player.own.2818", f"player.share.1.{RAWLING}",
         f"player.received.{SHOUT}",
     }
@@ -272,13 +321,11 @@ def test_a_followed_measure_keeps_its_row() -> None:
 
     assert there() == {}
     assert there(*keys) == {
-        "player.casts.703": "0,0", "player.cooldown.385627": "0,0 %",
-        "player.defensive.45438": "0,0", f"player.on.{BOSS}.1.1943": "0,0 %",
-        "player.own.2818": "0,0 %", f"player.share.1.{RAWLING}": "0,1 %",
-        f"player.received.{SHOUT}": "0,0 %",
+        "player.casts.703": "0,0", "player.defensive.45438": "0,0",
+        f"player.on.{BOSS}.1.1943": "0,0 %", "player.own.2818": "0,0 %",
+        f"player.share.1.{RAWLING}": "0,1 %", f"player.received.{SHOUT}": "0,0 %",
     }
-    # The first press of a cooldown, and the damage on a target, keep the row they are half of.
-    assert "player.cooldown.385627" in there("player.first.385627")
+    # The damage on a target keeps the row it is half of.
     assert f"player.share.1.{RAWLING}" in there(f"player.rate.1.{RAWLING}")
 
 

@@ -7,9 +7,10 @@ import pytest
 
 from tests.lab.page_rules import assert_self_contained
 from tests.lab.player_page import BOSS, buff, facts, hit, html_of, lived, ours, page_of
-from tests.lab.test_player_moves import NIGHTS, NOW, THEN, two_nights
+from tests.lab.test_player_moves import NIGHTS, NOW, THEN, a_full_page, two_nights
 from tests.lab.test_player_page import read
 from wowperf.lab.notes import Note, NoteStatus, WorkPoint
+from wowperf.lab.player_moves import read_moves
 
 DAMAGE, RATE = "player.damage.1", f"player.rate.1.{BOSS}"
 TONIGHT_S = Note(
@@ -74,6 +75,37 @@ def test_the_page_opens_on_the_note_its_points_and_what_was_worked_on() -> None:
     assert "sur un chiffre qui n'a pas de bon sens" in found
 
 
+def test_what_a_figure_stands_beside_is_named_for_what_it_is() -> None:
+    """Every side of a figure, beside a point, in the table and in its tooltip."""
+    full = a_full_page()
+    points = (
+        WorkPoint(title="Le silence", why="-", measure="player.silent"),
+        WorkPoint(title="Les morts", why="-", measure="player.deaths"),
+    )
+    html = drawn(html_of(full, TONIGHT_S.model_copy(update={"summary": "-", "work": points})))
+    figures = read_moves(full).figures
+    silent, deaths = figures["player.silent"], figures["player.deaths"]
+    # Told apart by what they say, never by chance.
+    told = {"raid": "raid : 0,0 kills : 25,0", "point": ", 0,0 chez les autres de ton rôle, 25,0 "}
+    assert (deaths.raid, deaths.kills) == ("0,0", "25,0")
+
+    found = opening(html)
+    assert f", {silent.peers} chez les pairs" in found
+    assert told["point"] + "sur les kills proches" in found
+    assert f"pairs : {silent.peers}" in row(html, "Temps en vie sans lancer de sort")
+    assert told["raid"] in row(html, "Morts avant la perte")
+    [tip] = re.findall(r'id="tip-m-player-deaths"[^>]*>(.*?)</div>', html, re.S)
+    assert "dans le raid, médiane : 0,0 Kills proches, ensemble : 25,0" in read(tip)
+
+
+def test_the_page_warns_that_a_bad_figure_gets_better_by_itself() -> None:
+    """Only where points were followed: nothing was chosen for being bad otherwise."""
+    warning = "un mauvais chiffre s'améliore souvent tout seul"
+
+    assert warning in read(html_of(CLEAR, None, BEFORE_S))
+    assert warning not in read(html_of(CLEAR))
+
+
 def test_a_draft_says_that_it_is_one() -> None:
     html = drawn(html_of(CLEAR, TONIGHT_S.model_copy(update={"status": NoteStatus.DRAFT})))
 
@@ -124,7 +156,8 @@ def test_a_healer_is_told_nothing_of_a_damage_that_is_not_read() -> None:
 
     assert "dégâts par seconde" not in opening(html)
     assert "Tes gros temps de recharge et ce que tu maintiens" in read(html)
-    assert "Tes dégâts par seconde n'ont pas de verdict" not in read(html)
+    assert "Tes dégâts par seconde" not in read(html)
+    assert "Tes appuis par minute" in read(html)
 
 
 def test_a_figure_s_tooltip_says_which_way_is_better_and_what_luck_does() -> None:

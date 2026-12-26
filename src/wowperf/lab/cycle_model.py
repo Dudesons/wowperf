@@ -61,6 +61,11 @@ UPKEEP_FLOOR = 10
 """A debuff or a buff has its row where it is up this share of the time, in percent, tonight or
 in the peers' median: the core's floor (`domain/comparison/uptime.py`)."""
 
+KEPT_UP = 50
+"""An effect is one to keep up where the peers' median has it on for this share of the time, in
+percent. Below, it is a cooldown's window or a potion's, and longer is not better. What the
+raider had on as long the night before keeps its row too, however little is left of it."""
+
 
 class SpellRow(Frozen):
     """How often a spell is pressed. `is_unpressed` says the raider never did tonight."""
@@ -142,6 +147,9 @@ class _Side:
         self.ours, self.peers, self.nights = ours, peers, nights
         self.tonight = [each for each in ours if each.seat[0] == nights[-1].report_code]
         self.cut = cut_at(each.alive_ms for each in self.tonight)
+        last = {night.report_code for night in nights[-2:]}
+        self.lately = [each for each in ours if each.seat[0] in last]
+        """Their pulls of tonight and of the night before."""
 
     def read(
         self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut | None = None,
@@ -192,6 +200,10 @@ class _Casts:
             len(side.peers),
         )
         self.names = (self.pressed | set(asked)) - set(elsewhere)
+        self.known = self.pressed | {
+            name for each in side.lately for name in self.by_seat.get(each.seat, {})
+        }
+        """What the raider pressed the night before too: a cooldown or an effect they gave up."""
 
     def moments(self, each: Alive, name: str) -> Sequence[int]:
         return self.by_seat.get(each.seat, {}).get(name, ())
@@ -261,9 +273,9 @@ class _Upkeep:
         self.kept: dict[tuple[Seat, str], list[Span]] = defaultdict(list)
         for own in rows.kept:
             self.kept[own.seat, own.name].append((own.start_ms, own.end_ms))
-        tonight = {each.seat for each in side.tonight}
+        lately = {each.seat for each in side.lately}
         peers = {each.seat for each in side.peers}
-        self.on_themselves = {name for seat, name in self.kept if seat in tonight} | usual(
+        self.on_themselves = {name for seat, name in self.kept if seat in lately} | usual(
             (name for seat, name in self.kept if seat in peers), len(peers)
         ) | set(asked)
         self.on: dict[tuple[Seat, str, int], dict[Copy, list[Span]]] = defaultdict(dict)
@@ -340,6 +352,16 @@ class _Upkeep:
         return self.side.read(key, f"Part du temps avec {name} sur toi", Unit.PERCENT, figure)
 
 
+def _has_row(reading: Reading, asked: Collection[str], is_theirs: bool) -> bool:
+    """Whether an effect is on long enough for a row: tonight, for the peers, or the night before
+    where the raider presses it themself, unless a note asks for it anyway."""
+    before = reading.values[-2] if is_theirs and len(reading.values) > 1 else None
+    return (
+        reading.weight >= UPKEEP_FLOOR or reading.key in asked
+        or (before is not None and before >= KEPT_UP)
+    )
+
+
 def build_cycle(
     rows: PlayerRows, cycle: CycleRows, by_seat: Presses,
     cooldowns: Mapping[str, CooldownAbility], defensives: Collection[str],
@@ -366,7 +388,10 @@ def build_cycle(
         cycle, _Side(rows.ours, rows.peers, nights), by_seat, defensives,
         followed("casts", "cooldown", "first"),
     )
-    timed = {name: ability for name, ability in cooldowns.items() if name in casts.names}
+    timed = {
+        name: ability for name, ability in cooldowns.items()
+        if name in casts.names or name in casts.known - set(defensives)
+    }
     spells = sorted(
         (
             SpellRow(
@@ -423,7 +448,7 @@ def build_cycle(
                 row for row in found
                 # An enemy the raider did not meet tonight is nothing to keep a debuff on.
                 if row.time.marks[-1].text is not None
-                and (row.time.weight >= UPKEEP_FLOOR or row.time.key in asked)
+                and _has_row(row.time, asked, name in casts.known)
             ),
             key=lambda row: -row.time.weight,
         )
@@ -436,7 +461,7 @@ def build_cycle(
             row for row in (
                 OwnRow(spell=spell(name), time=upkeep.on_self(key("own", name), name))
                 for name in upkeep.on_themselves
-            ) if row.time.weight >= UPKEEP_FLOOR or row.time.key in asked
+            ) if _has_row(row.time, asked, row.spell.name in casts.known)
         ),
         key=lambda row: (-row.time.weight, row.spell.name),
     )
@@ -453,10 +478,10 @@ def build_cycle(
             for name, ability in timed.items()
         ),
         silent=casts.silent(),
-        dots=tuple(group for group in groups if group.spell.name in casts.pressed),
-        other_dots=tuple(group for group in groups if group.spell.name not in casts.pressed),
-        own=tuple(row for row in own if row.spell.name in casts.pressed),
-        other_own=tuple(row for row in own if row.spell.name not in casts.pressed),
+        dots=tuple(group for group in groups if group.spell.name in casts.known),
+        other_dots=tuple(group for group in groups if group.spell.name not in casts.known),
+        own=tuple(row for row in own if row.spell.name in casts.known),
+        other_own=tuple(row for row in own if row.spell.name not in casts.known),
         not_read=tuple(sorted({
             enemy.name for game_id, enemy in cycle.enemies.items()
             if game_id in hit and enemy.name is not None

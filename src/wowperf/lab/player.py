@@ -11,7 +11,7 @@ import duckdb
 from wowperf.adapters.config.toml import load_defensives, load_throughput_cooldowns
 from wowperf.domain.season import Defensives, ThroughputCooldowns
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
-from wowperf.lab.cycle_rows import read_cycle
+from wowperf.lab.cycle_rows import key_as_read, read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
 from wowperf.lab.night import NOTES, OURS, put_page, read_phases
@@ -19,7 +19,14 @@ from wowperf.lab.notes import Note, NoteStatus, read_note
 from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player_model import PlayerPage, as_json, build_player_page, played_nights
 from wowperf.lab.player_moves import Moves, build_player_opening, read_moves
-from wowperf.lab.player_notes import GRAMMAR, check_figures, check_names, player_note_path
+from wowperf.lab.player_notes import (
+    GRAMMAR,
+    check_figures,
+    check_names,
+    player_note_path,
+    prose_of,
+    with_keys,
+)
 from wowperf.lab.player_rows import (
     PlayerChoice,
     choose_player,
@@ -59,12 +66,14 @@ def file_name(label: str) -> str:
 
 class PlayerFindings(NamedTuple):
     """A page as read, what moved on it, the validated note of the raider's night before, and
-    the names of the raiders no note of theirs may hold."""
+    the names of the raiders no note of theirs may hold. `renamed` gives the key a measure has
+    today for the one a note was written with."""
 
     page: PlayerPage
     moves: Moves
     previous: Note | None
     others: tuple[str, ...]
+    renamed: Callable[[str], str]
 
 
 def player_page(
@@ -82,12 +91,19 @@ def player_page(
     rows = read_player(con, choice, received.raid_wide.ability_ids)
     before = played_nights(rows)[:-1]
     note = note_of(before[-1].report_code) if before else None
+    cycle = read_cycle(con, (*rows.ours, *rows.peers), received.raid_wide.ability_ids)
+
+    def renamed(key: str) -> str:
+        return key_as_read(key, cycle)
+
     # A draft asked nothing of anyone.
-    previous = note if note is not None and note.status is NoteStatus.VALIDATED else None
+    previous = (
+        with_keys(note, renamed)
+        if note is not None and note.status is NoteStatus.VALIDATED else None
+    )
     asked = () if previous is None else tuple(
         point.measure for point in previous.work if point.measure is not None
     )
-    cycle = read_cycle(con, (*rows.ours, *rows.peers), received.raid_wide.ability_ids)
     scope = [choice.report_code, choice.encounter_id, choice.difficulty]
     mobs = mob_tips(
         {game_id: enemy.name for game_id, enemy in {**cycle.enemies, **rows.enemies}.items()},
@@ -119,6 +135,7 @@ def player_page(
     return PlayerFindings(
         page, read_moves(page, asked), previous,
         others_of_ours(con, choice.raider, [night.report_code for night in page.nights]),
+        renamed,
     )
 
 
@@ -153,12 +170,16 @@ def write_player_page(
         def source(code: str) -> Path:
             return player_note_path(database.parent / NOTES, name, code, choice.encounter_id)
 
-        page, moves, previous, others = player_page(
+        page, moves, previous, others, renamed = player_page(
             con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives(),
             lambda code: read_note(source(code), GRAMMAR),
         )
         if previous is not None:
-            check_names(source(page.nights[-2].report_code), previous, others)
+            # Its titles are all that this page says of it.
+            check_names(
+                source(page.nights[-2].report_code),
+                [point.title for point in previous.work], others,
+            )
     except duckdb.Error as error:
         raise StoreError(f"Reading {asked} from {database} failed: {error}") from error
     finally:
@@ -171,8 +192,9 @@ def write_player_page(
     note_path = source(choice.report_code)
     note = read_note(note_path, GRAMMAR)
     if note is not None:
+        note = with_keys(note, renamed)
         check_figures(note_path, note, moves.figures)
-        check_names(note_path, note, others)
+        check_names(note_path, prose_of(note), others)
     put_page(
         path, render_player_page(page, build_player_opening(page, moves, note, previous))
     )

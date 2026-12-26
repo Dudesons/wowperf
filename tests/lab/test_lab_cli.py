@@ -882,7 +882,7 @@ def test_a_raider_s_draft_of_the_night_before_asked_nothing(tmp_path: Path) -> N
     [
         (SECOND, "validated", "Tu fais {player.casts.1}.", "names no measure of this page"),
         (SECOND, "validated", "Regarde Stonewake.", "names Stonewake: the page is handed to one"),
-        (CODE, "validated", "Regarde Stonewake.", "names Stonewake: the page is handed to one"),
+        (CODE, "validated", "Tu meurs 3 fois.", "a note states no figure of its own"),
         (SECOND, "validated", "Tu meurs 3 fois.", "a note states no figure of its own"),
     ],
 )

@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
 from wowperf.lab import player_notes
+from wowperf.lab.cycle_model import KEPT_UP
 from wowperf.lab.measures import (
     CHANCE_PERCENT,
     DEALS,
@@ -31,10 +32,6 @@ from wowperf.lab.player_model import PlayerPage, readings_of
 from wowperf.lab.player_notes import OwnFigure
 from wowperf.lab.readings import AmongReading, OwnReading
 from wowperf.lab.readings import Reading as PeerReading
-
-KEPT_UP = 50
-"""An effect is one to keep up where the peers' median has it on for this share of the time, in
-percent. Below, it is a cooldown's window or a potion's, and longer is not better."""
 
 
 class Moves(NamedTuple):

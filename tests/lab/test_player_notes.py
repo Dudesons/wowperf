@@ -15,6 +15,8 @@ from wowperf.lab.player_notes import (
     check_names,
     pieces,
     player_note_path,
+    prose_of,
+    with_keys,
 )
 
 HERE = Path("note.toml")
@@ -88,14 +90,30 @@ def test_a_note_states_no_figure_of_its_own_and_may_say_a_phase(tmp_path: Path) 
 )
 def test_a_note_that_names_another_of_our_raiders_is_refused(said: Note) -> None:
     with pytest.raises(NoteError, match=r"note\.toml names Stonewake: the page is handed to one"):
-        check_names(HERE, said, ["Stonewake", "Bríala"])
+        check_names(HERE, prose_of(said), ["Stonewake", "Bríala"])
 
 
 def test_a_name_is_told_whatever_way_its_accent_is_written() -> None:
     with pytest.raises(NoteError, match="names Bríala"):
-        check_names(HERE, note("Demande à Bri\u0301ala."), ["Bríala"])
+        check_names(HERE, prose_of(note("Demande à Bri\u0301ala.")), ["Bríala"])
 
 
 @pytest.mark.parametrize("text", ["Le stonewake.", "Stonewakes", "Briala"])
 def test_a_word_that_is_not_the_whole_name_passes(text: str) -> None:
-    check_names(HERE, note(text), ["Stonewake", "Bríala"])
+    check_names(HERE, prose_of(note(text)), ["Stonewake", "Bríala"])
+
+
+def test_a_note_names_a_measure_under_the_key_it_has_today() -> None:
+    """The words, the titles and the sides stay as they are."""
+    said = note(
+        "player.casts.500 : {player.casts.500}", title="{player.casts.500}",
+        why="{player.casts.500:before} en P1", measure="player.casts.500",
+    )
+
+    found = with_keys(said, lambda key: key.replace("500", "499"))
+
+    assert found == note(
+        "player.casts.500 : {player.casts.499}", title="{player.casts.500}",
+        why="{player.casts.499:before} en P1", measure="player.casts.499",
+    )
+    assert with_keys(note(), str.upper) == note()

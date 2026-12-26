@@ -60,6 +60,20 @@ class CycleRows(NamedTuple):
     enemies: Mapping[int, Enemy]
 
 
+BY_NAME = ("casts", "cooldown", "first", "on", "own")
+"""The kinds of measure keyed by the id that stands for a spell's name."""
+
+
+def key_as_read(key: str, cycle: CycleRows) -> str:
+    """The key a measure has with the reports held today. A name is told by the lowest of its
+    ids any report lists, which a report read since can lower: a note keeps the older one."""
+    head, _, last = key.rpartition(".")
+    name = cycle.names.get(int(last)) if last.isdigit() else None
+    if name is None or head.split(".")[1:2] not in [[kind] for kind in BY_NAME]:
+        return key
+    return f"{head}.{cycle.spells[name].ability_id}"
+
+
 def _spells(con: Connection) -> tuple[dict[str, Spell], dict[int, str]]:
     """Every ability the reports name: each name with its lowest id, and each id's name. A
     report's list is the game's, so it is one for our reports and another guild's."""

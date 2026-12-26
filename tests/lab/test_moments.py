@@ -76,10 +76,19 @@ def test_nothing_anywhere_keeps_the_zeros() -> None:
     assert found == raw
 
 
-def test_a_night_gone_before_anything_happens_keeps_its_zero() -> None:
+def test_a_night_gone_before_anything_happens_says_nothing() -> None:
+    """It never saw the moments tonight's blow came in: a zero would read as doing better."""
     raw, found = read({A1: 1_000, B1: 9_000}, {B1: [(8_000, 1.0)]})
 
-    assert found[A1] == raw[A1] == Part(0, 1_000)
+    assert rate(found, "a") is None
+    assert rate(found, "b") == pytest.approx(rate(raw, "b"))
+
+
+def test_what_an_earlier_night_saw_past_tonight_s_last_moment_is_left_out() -> None:
+    """Tonight's pull was over by then, so that nothing is what both nights gave in its time."""
+    _, found = read({A1: 9_000, B1: 1_000}, {A1: [(8_000, 1.0)]})
+
+    assert (rate(found, "a"), rate(found, "b")) == (0, 0)
 
 
 def test_what_happens_as_a_pull_ends_or_a_moment_later_counts_for_it() -> None:

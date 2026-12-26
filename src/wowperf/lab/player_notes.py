@@ -3,7 +3,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from wowperf.domain.report import note as rules
@@ -64,13 +64,36 @@ def pieces(text: str, readings: Mapping[str, OwnFigure]) -> tuple[Piece, ...]:
     return rules.pieces(text, _figures(readings), GRAMMAR)
 
 
-def check_names(path: Path, note: Note, others: Iterable[str]) -> None:
-    """Refuse a note that names one of the `others`, our raiders whom the page is not for. A name
-    counts whole and with its capitals, so that a word it is part of passes."""
-    said = unicodedata.normalize("NFC", "\n".join((
-        note.headline, note.summary, *(text for point in note.work
-                                       for text in (point.title, point.why)),
-    )))
+def with_keys(note: Note, renamed: Callable[[str], str]) -> Note:
+    """The note, each measure it names under the key `renamed` gives it."""
+
+    def prose(text: str) -> str:
+        return re.sub(r"(?<=\{)[a-z0-9_.]+", lambda found: renamed(found.group()), text)
+
+    return note.model_copy(update={
+        "summary": prose(note.summary),
+        "work": tuple(
+            point.model_copy(update={
+                "why": prose(point.why),
+                "measure": None if point.measure is None else renamed(point.measure),
+            })
+            for point in note.work
+        ),
+    })
+
+
+def prose_of(note: Note) -> tuple[str, ...]:
+    """All that a note says."""
+    return (
+        note.headline, note.summary,
+        *(text for point in note.work for text in (point.title, point.why)),
+    )
+
+
+def check_names(path: Path, texts: Iterable[str], others: Iterable[str]) -> None:
+    """Refuse a note whose `texts` name one of the `others`, our raiders whom the page is not
+    for. A name counts whole and with its capitals, so that a word it is part of passes."""
+    said = unicodedata.normalize("NFC", "\n".join(texts))
     named = sorted(
         name for name in set(others)
         if re.search(rf"(?<!\w){re.escape(unicodedata.normalize('NFC', name))}(?!\w)", said)

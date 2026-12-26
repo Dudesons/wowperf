@@ -40,8 +40,8 @@ def at_tonights_moments(
 ) -> dict[PullKey, Part]:
     """The parts of a rate, each pull's `out_of` made what is usual in the moments it lived, on
     a scale that leaves tonight's own figure as it is. An earlier night then reads as what it
-    would have given over tonight's moments. A night for which nothing is usual keeps its parts,
-    and so does every night where nothing is usual tonight."""
+    would have given over tonight's moments: nothing, where nothing ever happens in them. A
+    night over before anything ever happens gives no part, since it says nothing of what follows."""
     usual = usual_by(stays, happened)
     whole: dict[str, float] = {}
     spent: dict[str, float] = {}
@@ -49,11 +49,11 @@ def at_tonights_moments(
         whole[pull[0]] = whole.get(pull[0], 0.0) + usual[pull]
         spent[pull[0]] = spent.get(pull[0], 0.0) + part.out_of
     if not whole.get(tonight):
-        return dict(parts)
+        return {pull: Part(0, part.out_of) for pull, part in parts.items()}
     scale = spent[tonight] / whole[tonight]
     return {
-        pull: Part(part.amount, scale * usual[pull]) if whole[pull[0]] else part
-        for pull, part in parts.items()
+        pull: Part(part.amount, scale * usual[pull])
+        for pull, part in parts.items() if whole[pull[0]]
     }
 
 

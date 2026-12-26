@@ -25,8 +25,9 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
    note, `lab-data/notes/players/<name>-<code>-<encounter>.toml`, and says whether one is there.
 
 2. **Read the measures file, never the HTML.** The file holds every figure a note may state. The page
-   shows three things more, when each cooldown was pressed, what was left at each death and which hits
-   found the raider hurt: read those with the raid leader, and write no figure from them.
+   shows more of the deaths: what killed the raider on each night, and for each death of this one the
+   ability, the phase, how it came and what was left to press. Ask the raid leader to read those with you,
+   and write no figure from them.
 
 3. **Read the raider's note of the night before**, if there is one, at the same path under that night's
    report code, which `nights` gives. Where its `status` is `validated`, its points are what they were
@@ -68,7 +69,8 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
   the `chance` behind it, and what it stands beside. A value of `null` means that there is none.
   - `peers`, for damage, spells and upkeep: the `median` of the peers, the middle half between `low_half`
     and `high_half`, the extremes `low` and `high`, and `count`, how many of them.
-  - `raid`, for deaths and hits: the same of the others of the raider's role in their own pulls.
+  - `raid`, for deaths and hits: the others of the raider's role in their own pulls, with the same `median`,
+    middle half and `count`, and no extremes.
   - `kills`, for deaths, hits and defensives: one figure, `text`, all the kills' players of that role added
     up; for a defensive, the peers alone. `count` is what it is read over, players, or hits for a share of
     hits.
@@ -100,7 +102,9 @@ own: they are not the same ones from night to night, so no point follows it.
 **What a verdict licenses.** Only the few measures with a good way to move have a `better` and a verdict:
 some eight on a page. `better` and `worse`: chance alone rarely makes a gap this wide. `unclear`: chance
 is enough to make it. Call it neither a gain nor a loss, and do not call it stable either. About one
-verdict in ten comes out by luck, so one alone among eight is weak. `more` and `less` are for a measure
+verdict in ten comes out by luck, so one alone among eight is weak. Where
+the pulls of one night lasted two or three times those of the other, it is up to one in six for
+`player.deaths`: hold such a verdict for a hint. `more` and `less` are for a measure
 the note of the night before followed though it has no good way to move: say which way it went, and let
 the raid leader say whether that is what was asked.
 
