@@ -144,6 +144,25 @@ def dealt(
     }
 
 
+def buff_band(
+    fight_id: int, source: int, target: int, ability_id: int, start_ms: int, end_ms: int,
+    **changes: Any,
+) -> Row:
+    """A stretch a buff sat on a player, its times given from the pull's start and stored
+    report-relative."""
+    start = fight_id * PULL_MS
+    return {
+        "report_code": CODE, "fight_id": fight_id, "source_id": source, "target_id": target,
+        "ability_id": ability_id, "start_ms": start + start_ms, "end_ms": start + end_ms,
+        **changes,
+    }
+
+
+def upkeep(fight_id: int, **changes: Any) -> Row:
+    """A pull whose buffs, and debuffs on enemies, were read."""
+    return {"report_code": CODE, "fight_id": fight_id, "version": 1, **changes}
+
+
 def life(
     fight_id: int, actor_id: int, instance: int, arrival_ms: int, death_ms: int | None,
     wave: int = 1, state_at_loss: str = "alive", **changes: Any,
