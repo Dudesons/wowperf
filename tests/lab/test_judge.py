@@ -10,6 +10,7 @@ import pytest
 
 from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.speeds import core_speeds, view_speeds
 from tests.lab.test_store import loaded_reference, loaded_rows, rewrite
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.events import Death
@@ -144,10 +145,16 @@ def test_the_time_a_death_took_agrees_with_its_stored_kind_at_the_window_s_edge(
     try:
         load_report(con, store, "ours", CODE)
         rows = con.execute("SELECT kind, took_ms FROM death_detail").fetchall()
+        view, core = view_speeds(con), core_speeds(con)
     finally:
         con.close()
 
     assert rows == [expected]
+    # The core's rule times the loaded pull as the view does, hit for hit.
+    assert view == core
+    assert [(fight, actor, took_ms) for _, fight, actor, took_ms, _ in view] == [
+        (22, 11, expected[1])
+    ]
 
 
 def test_a_killing_blow_of_most_of_a_life_is_stored_as_a_one_shot(tmp_path: Path) -> None:
