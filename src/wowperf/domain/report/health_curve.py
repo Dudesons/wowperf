@@ -63,14 +63,16 @@ reading of its own -- a row lights its marker, and a press its cover window, eit
 so it closes both `LINE_LEGEND` and `UNANCHORED_LINE_LEGEND`."""
 
 LINE_LEGEND = (
-    f"Between dots the line is arithmetic: each hit subtracted, each heal added. "
+    f"Between dots the line is arithmetic: each hit subtracted, each heal added, never under "
+    f"nothing, and nothing at the death. "
     f"{INTERACTION_LEGEND}"
 )
 """What joins the dots, and the claim the derived badge grades."""
 
 UNANCHORED_LINE_LEGEND = (
     f"The log stated this player's health at no moment this axis covers, so the whole "
-    f"line is arithmetic from the last reading before it. {INTERACTION_LEGEND}"
+    f"line is arithmetic from the last reading before it, never under nothing, and nothing at "
+    f"the death. {INTERACTION_LEGEND}"
 )
 """Said instead of the two sentences above when the run-up carried no reading.
 
@@ -111,7 +113,10 @@ def _step(plotted: list[tuple[int, int]], start_ms: int, span_ms: int) -> tuple[
     event's moment and only there to its value, and a slope — which would claim
     a gradual drain nothing measured — never appears. Events sharing a moment
     add the drop alone, having no time between them to run level for. The last
-    value carries on to the death for the same reason every other one is held.
+    value carries on to the death for the same reason every other one is held,
+    and drops to nothing there: the player died, which is the one thing known
+    about their health at that moment. A line already at nothing since the
+    killing blow has no drop left to draw.
 
     Only a change earns a corner. Most events of a run-up move nothing — a cast,
     a hit a shield swallowed whole — and a vertex apiece would land in the page
@@ -130,6 +135,8 @@ def _step(plotted: list[tuple[int, int]], start_ms: int, span_ms: int) -> tuple[
         points.append(CurvePoint(x=x, y=y))
     if points[-1].x != PLOT_X1:
         points.append(CurvePoint(x=PLOT_X1, y=points[-1].y))
+    if points[-1].y != PLOT_BOTTOM:
+        points.append(CurvePoint(x=PLOT_X1, y=PLOT_BOTTOM))
     return tuple(points)
 
 
@@ -167,10 +174,10 @@ def build_health_curve(
     than at the axis's edge: before that there is no reading to anchor the
     arithmetic, and a line drawn there would be invention.
 
-    A line of one point is no line: a polyline paints nothing for it, and the
-    legend beside it would grade a mark that is not on the page. That card gets
-    None and falls back to its table, the same as one the log reported nothing
-    for.
+    A line that begins at the death is no line: it has no time to run over, only
+    the drop on the plot's own edge, and the legend beside it would grade
+    arithmetic between moments that are not there. That card gets None and falls
+    back to its table, the same as one the log reported nothing for.
     """
     start_ms = window_start(death)
     span_ms = death.timestamp_ms - start_ms
@@ -192,7 +199,7 @@ def build_health_curve(
             )
         )
     points = _step(plotted, start_ms, span_ms)
-    if len(points) < 2:
+    if points[0].x == PLOT_X1:
         return None
     return HealthCurve(
         width=CURVE_WIDTH,

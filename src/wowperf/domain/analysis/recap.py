@@ -69,15 +69,18 @@ class RecapEvent(Frozen):
     overkill: int = 0
     is_area: bool = False
     is_tick: bool = False
+    # The one hit the death names as what killed the player, where the log carries it.
+    is_killing_blow: bool = False
+    # The life the log states after this hit and its maximum, where it states one.
+    hit_points: int | None = None
+    max_hit_points: int | None = None
 
 
 def health_percent(hit_points: int, max_hit_points: int) -> int | None:
     """A health figure as a share of the maximum, or None when the maximum is unusable.
 
-    Clamped to nought and a hundred. The arithmetic between two readings can
-    overshoot either end — a hit landing after the log stopped reporting, a heal
-    the reconstruction double-counts — and a figure outside the range would be a
-    claim the log never made.
+    Clamped to nought and a hundred: a figure outside the range would be a claim
+    the log never made, whichever caller's arithmetic or reading it came from.
     """
     if max_hit_points <= 0:
         return None
@@ -165,6 +168,19 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
                 )
             )
     events.sort(key=lambda event: (event.timestamp_ms, KIND_ORDER[event.kind]))
+    lethal = lethal_hit(loaded.damage_taken, death)
+    if lethal is not None:
+        blows = [
+            index
+            for index, event in enumerate(events)
+            if event.kind == HIT and event.ability_id == lethal.ability_id
+        ]
+        # None where the blow landed before the window opened. Otherwise the last hit
+        # of its ability is the blow: the window ends at the death, and `lethal_hit`
+        # takes the latest at or before it. Where several share its moment, what the
+        # others took came off first.
+        if blows:
+            events[blows[-1]] = events[blows[-1]].model_copy(update={"is_killing_blow": True})
     samples = tuple(
         sorted(
             (sample for sample in loaded.health_samples if sample.actor_id == actor),
@@ -183,16 +199,23 @@ def with_health(
 
     The anchor is the latest reading at or before the window opens, or failing
     that the first reading inside it; rows before any anchor carry no value.
-    Walking forward, a hit subtracts what reached health, a heal adds its
-    amount capped at the sampled maximum, an absorb changes nothing because the
-    shield took it, a cast changes nothing because it is there for what the
-    player was doing, and a reading replaces the running value outright. When a
-    reading disagrees with the arithmetic the reading wins and nothing is said:
-    the drift came from an event the log did not carry, and the reading is the
-    only fact available. `samples` must be sorted by time.
+    Walking forward, a hit subtracts what reached health and never takes the
+    life under nothing, a heal adds its amount capped at the sampled maximum, an
+    absorb changes nothing because the shield took it, a cast changes nothing
+    because it is there for what the player was doing, and a reading replaces the
+    running value outright. When a reading disagrees with the arithmetic the
+    reading wins and nothing is said: the drift came from an event the log did
+    not carry, and the reading is the only fact available. A hit that states the
+    life it left is such a reading, taken after it: it stands in place of the
+    arithmetic for that hit, and anchors a walk that had none.
+
+    The death is a reading too. From the killing blow on the life is nothing,
+    whatever heal or reading the log carries after it; a walk with no anchor
+    still states no life there. `samples` must be sorted by time.
     """
     running: int | None = None
     maximum = 0
+    dead = False
     pending = list(samples)
     while pending and pending[0].timestamp_ms <= window_start_ms:
         sample = pending.pop(0)
@@ -203,11 +226,20 @@ def with_health(
         while pending and pending[0].timestamp_ms <= event.timestamp_ms:
             sample = pending.pop(0)
             running, maximum = sample.hit_points, sample.max_hit_points
-        if running is not None:
+        if (
+            event.kind == HIT
+            and event.hit_points is not None
+            and event.max_hit_points is not None
+        ):
+            running, maximum = event.hit_points, event.max_hit_points
+        elif running is not None:
             if event.kind == HIT:
-                running -= event.amount
+                running = max(running - event.amount, 0)
             elif event.kind == HEAL:
                 running = min(running + event.amount, maximum)
+        dead = dead or event.is_killing_blow
+        if dead and running is not None:
+            running = 0
         percent = None if running is None else health_percent(running, maximum)
         rows.append(event.model_copy(update={"health_percent": percent}))
     return tuple(rows)

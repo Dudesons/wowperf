@@ -86,10 +86,29 @@ def test_events_sharing_a_moment_add_no_level_run() -> None:
     assert corners(curve)[:2] == [(x_at(0.5), y_at(90)), (x_at(0.5), y_at(30))]
 
 
-def test_the_line_runs_on_to_the_death_at_its_last_value() -> None:
+def test_the_line_runs_on_to_the_death_at_its_last_value_and_drops_there() -> None:
+    # No row is the killing blow, so nothing says when the life went: it is held to
+    # the death, which is the one moment known to have ended it.
     curve = build_health_curve((an_event(55_000, 30),), (), a_death())
     assert curve is not None
-    assert corners(curve)[-1] == (PLOT_X1, y_at(30))
+    assert corners(curve)[1:] == [(PLOT_X1, y_at(30)), (PLOT_X1, PLOT_BOTTOM)]
+
+
+def test_the_line_runs_along_nothing_from_the_killing_blow_to_the_death() -> None:
+    blow = an_event(59_000, 0).model_copy(update={"is_killing_blow": True})
+    curve = build_health_curve((an_event(55_000, 30), blow), (), a_death())
+    assert curve is not None
+    assert corners(curve)[1:] == [
+        (x_at(0.9), y_at(30)),
+        (x_at(0.9), PLOT_BOTTOM),
+        (PLOT_X1, PLOT_BOTTOM),
+    ]
+
+
+def test_both_line_legends_say_the_life_stops_at_nothing_and_ends_there() -> None:
+    for legend in (LINE_LEGEND, UNANCHORED_LINE_LEGEND):
+        assert "never under nothing" in legend
+        assert "nothing at the death" in legend
 
 
 def test_events_before_the_first_reading_are_not_drawn() -> None:
@@ -168,13 +187,15 @@ def test_an_event_that_moves_nothing_adds_no_corner() -> None:
     held = (an_event(51_000, 90), an_event(53_000, 90), an_event(55_000, 90))
     curve = build_health_curve(held, (), a_death())
     assert curve is not None
-    assert corners(curve) == [(x_at(0.1), y_at(90)), (PLOT_X1, y_at(90))]
+    assert corners(curve) == [
+        (x_at(0.1), y_at(90)), (PLOT_X1, y_at(90)), (PLOT_X1, PLOT_BOTTOM)
+    ]
 
 
 def test_there_is_no_curve_when_the_line_would_have_no_length() -> None:
     # The one event carrying health lands at the instant of death, so the line has
-    # nowhere to run. A polyline of one point paints nothing, and the legend beside
-    # it would grade a line that is not on the page.
+    # nowhere to run: only the drop to nothing is left, a stroke on the plot's own
+    # edge, and the legend beside it would grade arithmetic that is not on the page.
     assert build_health_curve((an_event(60_000, 40),), (), a_death()) is None
 
 
