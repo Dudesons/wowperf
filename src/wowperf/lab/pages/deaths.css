@@ -40,7 +40,7 @@ a.dt,a.sg{text-decoration:none}
 .mort h3{font-size:22px;margin-bottom:8px}
 .mort h3 small{font-size:15px;font-weight:400;color:var(--ink2)}
 .mort h4{margin:0 0 10px;font-size:15px}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;margin:18px 0}
+.two{display:grid;grid-template-columns:minmax(min-content,1fr) minmax(0,1.1fr);gap:28px;margin:18px 0}
 .mort>h4,.two h4~h4{margin-top:22px}
 .vie{position:sticky;top:50px;z-index:4;background:var(--bg);padding:14px 0 4px;box-shadow:-3px 0 var(--bg),3px 0 var(--bg)}
 .lf{display:block;width:100%;height:auto;overflow:visible}
