@@ -8,35 +8,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from markupsafe import escape
 from typer.testing import CliRunner
 
 from tests.adapters.render.placement import places_of
-from wowperf.adapters.config.toml import (
-    load_consumables,
-    load_defensives,
-    load_externals,
-    load_season_data,
-    load_self_resurrections,
-    load_throughput_cooldowns,
-)
-from wowperf.adapters.render.html import render
-from wowperf.cli import (
-    RequestedPlayer,
-    _auras,
-    _resolve_player,
-    _samples,
-    app,
-    build_reference_repositories,
-    build_repository,
-)
+from tests.adapters.render.test_html_invariants import ICON_HOST
+from wowperf.cli import analyse_run, app, build_repository, run_report, write_page
 from wowperf.domain.analysis.defensives import CEILING_WITHHELD_ID
-from wowperf.domain.analysis.roster import display_names
-from wowperf.domain.analysis.service import analyse
-from wowperf.domain.comparison.service import ComparisonSubject, compare, find_player
-from wowperf.domain.comparison.tables import comparison_measures
-from wowperf.domain.findings import rank_findings
-from wowperf.domain.report.build import build_report
-from wowperf.domain.report.players import COMPARISON_PREFIXES, slugs_by_actor
+from wowperf.domain.report.players import COMPARISON_PREFIXES
 from wowperf.urls import parse_report_url
 
 REPORT = os.environ.get("WOWPERF_E2E_REPORT", "")
@@ -49,80 +28,21 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
             "Set WOWPERF_E2E_REPORT to a public Warcraft Logs Mythic+ report URL to run this"
         )
 
+    # The command's own path, down to the file it writes: `analyze` adds only its
+    # messages and its quota readings. A copy of these steps here would test itself.
     code, fight = parse_report_url(REPORT)
-    repository = build_repository(tmp_path)
-    loaded = repository.load(code, fight)
-    defensives = load_defensives()
-    findings = analyse(
-        loaded, load_season_data(), defensives, load_consumables(),
-        load_throughput_cooldowns(),
-    )
-
-    # Mirrors `analyze`'s own resolution (cli.py), so this is the only place
-    # `--compare`'s default path -- both reference runs, spell/talent/uptime
-    # comparison, and the routing of their findings onto one player's card --
-    # is exercised against real data instead of only offline fixtures.
-    names = display_names(loaded.run.players)
-    subject = _resolve_player(loaded.run.players, loaded.run.owner_name, None, names)
-    rankings, references = build_reference_repositories(repository.client, tmp_path)
-    subject_slug = slugs_by_actor(loaded.run.players)[subject.actor_id]
-    subject_name = names[subject.actor_id]
-    speed_sample, parse_samples, reference_records = _samples(
-        rankings,
-        references,
-        loaded.run,
-        (RequestedPlayer(player=subject, slug=subject_slug, name=subject_name),),
-    )
-    parse_sample = parse_samples[subject.actor_id]
-    assert reference_records, "no candidate was weighed at all"
-
-    our_auras = None
-    if parse_sample.members:
-        top = parse_sample.members[0]
-        their_player = find_player(top.players, top.character_name)
-        if their_player is not None:
-            our_auras = _auras(
-                repository, loaded.run.report_code, loaded.run.fight_id, subject.actor_id
-            )
-            top = top.model_copy(
-                update={
-                    "auras": _auras(
-                        references, top.report_code, top.fight_id, their_player.actor_id
-                    )
-                }
-            )
-            parse_sample = parse_sample.model_copy(
-                update={"members": (top, *parse_sample.members[1:])}
-            )
-
-    subjects = (
-        ComparisonSubject(
-            player=subject,
-            slug=subject_slug,
-            display_name=subject_name,
-            parse=parse_sample,
-            our_auras=our_auras,
-        ),
-    )
-    findings += compare(ours=loaded, speed=speed_sample, subjects=subjects)
-    findings = rank_findings(findings)
+    analysis = analyse_run(build_repository(tmp_path), tmp_path, code, fight)
+    findings = analysis.findings
+    assert analysis.reference_records, "no candidate was weighed at all"
 
     # A misconfigured WOWPERF_E2E_REPORT pointing at an empty or mismatched
     # fight must fail loudly here, not render a report with nothing to show
     # and pass vacuously.
     assert findings, "The analysis produced no findings at all"
 
-    report = build_report(
-        loaded, findings, speed_sample, frozenset({subject_slug}), subject, None,
-        "2026-09-05 00:00",
-        defensives,
-        load_consumables(),
-        externals=load_externals(),
-        self_resurrections=load_self_resurrections(),
-        reference_records=reference_records,
-        comparison_measures=comparison_measures(ours=loaded, subjects=subjects),
-    )
-    html = render(report)
+    fetched_at = "2026-09-05 00:00"
+    report = run_report(analysis, None, fetched_at)
+    html = write_page(analysis, tmp_path, None, fetched_at).read_text(encoding="utf-8")
 
     # Every death on a real run renders a recap: a timeline, three availability
     # groups, and one return line with its badge.
@@ -133,9 +53,9 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         ]
         assert recap.came_back and recap.came_back_badge is not None
 
-    # The report's one hard promise: it opens from disk, offline, forever. Checked by
-    # what the page can execute or load, not by whether a URL string appears at all —
-    # a link the reader may click and the SVG's own namespace both fetch nothing.
+    # The report's one hard promise: it loads its icons, from one host, and nothing else.
+    # Checked by what the page can execute or load, not by whether a URL string appears at
+    # all: a link the reader may click and the SVG's own namespace both fetch nothing.
     # One inline script is allowed — the tab toggle — and only one; its text is
     # checked in `test_html_invariants.py`.
     scripts = re.findall(r"<script\b([^>]*)>", html, flags=re.I)
@@ -145,14 +65,13 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
     for src in re.findall(r'src="([^"]*)"', html, flags=re.IGNORECASE):
         assert not src.startswith(("http://", "https://", "//")), src
     for href in re.findall(r'href="([^"]*)"', html):
-        assert href.startswith("#") or href.startswith(
-            "https://www.warcraftlogs.com/reports/"
+        assert href.startswith(
+            ("#", "https://www.warcraftlogs.com/reports/", ICON_HOST)
         ), href
 
     # Real rosters carry non-ASCII names; the file must hold them.
-    written = tmp_path / "report.html"
-    written.write_text(html, encoding="utf-8")
-    assert written.read_text(encoding="utf-8") == html
+    for player in analysis.loaded.run.players:
+        assert str(escape(player.name)) in html
 
     # Every finding the analysis produced reaches the page exactly once: as its
     # card, or as the anchor of the comparison row that carries it, never both and
@@ -172,7 +91,8 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
     # player's own card, never a namesake's card. The code matches by actor id,
     # not by name, to avoid routing comparison rows to the wrong player when
     # names collide.
-    if parse_sample.members:
+    [subject] = analysis.subjects
+    if subject.parse is not None and subject.parse.members:
         comparison_ids = {
             finding.id
             for finding in findings
@@ -181,11 +101,9 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         }
         assert comparison_ids, "No compare.* findings were produced to test the routing"
         # A player card's `name` is the roster's disambiguated display name, which
-        # only differs from the raw `subject.name` when another player shares it.
-        subject_display_name = display_names(loaded.run.players)[subject.actor_id]
-        subject_card = next(card for card in report.players if card.name == subject_display_name)
+        # only differs from the raw `player.name` when another player shares it.
+        subject_card = next(card for card in report.players if card.name == subject.display_name)
         assert subject_card.spell_and_talent.state.value == "present"
-        assert subject_card.comparison_tables, "a compared subject drew no table"
         # A finding about an ability a table's row measures is carried by that
         # row, and every other one is a card: between them, each exactly once.
         as_cards = {row.finding_id for row in subject_card.spell_and_talent_rows}
@@ -201,16 +119,38 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
             if card is not subject_card:
                 assert card.spell_and_talent_rows == ()
 
+        # Both uptimes are read off the whole sample, so each needs our side and
+        # enough references carrying it. A key that offers fewer would leave the
+        # tables below unread and pass; it says so instead.
+        members = subject.parse.members
+        assert subject.our_auras is not None, "our own buffs were not read"
+        assert subject.our_debuffs is not None, "our own debuffs were not read"
+        for kind, carrying in (
+            ("buffs", [one for one in members if one.auras is not None]),
+            ("debuffs", [one for one in members if one.debuffs is not None]),
+        ):
+            assert subject.parse.can_aggregate(carrying), (
+                f"only {len(carrying)} references carry their {kind}: "
+                "point WOWPERF_E2E_REPORT at another key"
+            )
+        measured = analysis.tables[subject.slug]
+        assert measured.auras, "three references or more carry buffs, and none was measured"
+        # A specialisation with no debuff of its own has no debuff table; one whose
+        # debuffs were measured has both, a row for each.
+        rows_of = {table.heading: len(table.rows) for table in subject_card.comparison_tables}
+        assert rows_of["Buff uptime"] == len(measured.auras)
+        assert rows_of.get("Debuff coverage", 0) == len(measured.debuffs.rows)
+        assert rows_of.get("Debuff reach", 0) == len(measured.debuffs.rows)
+
 
 @pytest.mark.e2e
 def test_all_players_compares_everyone_and_collides_no_ids(tmp_path: Path) -> None:
     r"""`--all-players` end to end: the real command, a cold cache, the real API.
 
-    Driven as the command rather than reassembled from its parts, unlike the
-    test above. Who is compared is decided in `analyze` and nowhere else --
-    the flag, the roster it sweeps up, the slug stamped on every finding it
-    mints and the cards the report then fills -- so a reassembly here would
-    exercise the reassembly.
+    Driven as the command itself, where the test above calls the functions the
+    command calls. The flag is read in `analyze` and nowhere else, so only the
+    command shows that it reaches the roster it sweeps up, the slug stamped on
+    every finding and the cards the report then fills.
 
     A parse sample is drawn per player, so this is also the run that prices
     the flag. What `analyze` says about its own spend goes to stderr, which
