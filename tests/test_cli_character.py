@@ -151,6 +151,15 @@ def test_character_writes_its_page_and_every_run_beside_it(tmp_path: Path) -> No
     assert 'href="abc123-36.html"' in (directory / "character.html").read_text(encoding="utf-8")
 
 
+def test_each_run_s_page_opens_on_its_key_s_figures_and_on_no_note(tmp_path: Path) -> None:
+    result = invoke(tmp_path, URL)
+
+    assert result.exit_code == 0, result.output
+    page = (tmp_path / "out" / DIRECTORY / "abc123-36.html").read_text(encoding="utf-8")
+    assert '<div class="opening bare" id="opening">' in page
+    assert '<div class="fig1"><b>31:49</b><span>Key time ' in page
+
+
 def character_url(name: str) -> str:
     return f"https://www.warcraftlogs.com/character/eu/argent-dawn/{name}?zone=55"
 
@@ -391,7 +400,7 @@ def test_a_disk_failure_stops_the_command_rather_than_failing_one_run(
 
 def test_a_run_page_analyze_already_wrote_is_left_alone(tmp_path: Path) -> None:
     """Design 3.4: the character's runs go in its own directory, so a page another
-    `analyze --narrative` wrote under the same `--out` keeps its narrative."""
+    `analyze --note` wrote under the same `--out` keeps its note."""
     existing = tmp_path / "out" / "abc123-36.html"
     existing.parent.mkdir(parents=True)
     existing.write_text("written by analyze", encoding="utf-8")

@@ -39,7 +39,7 @@ needs a Warcraft Logs login this project does not implement; say so plainly rath
 
    Add `--player NAME` when the person named someone other than the report's owner; if the name is
    not in the roster the tool prints the roster it does have. It is repeatable, and the first name
-   given is the subject: whose card opens the Players tab, and who the narrative is about. Add
+   given is the subject: whose card opens the Players tab, and whose figures a note may name. Add
    `--all-players` when they asked about the group rather than one player — every player then gets
    their own parse comparison, and the one named by `--player` is still the subject. Each compared
    player draws a parse sample of their own, so a whole roster multiplies the parse half of the
@@ -62,15 +62,17 @@ needs a Warcraft Logs login this project does not implement; say so plainly rath
 3. **Read the `mplus-analysis` skill before forming an opinion.** It carries what the badges
    license you to say, why findings are never summed, and the confounds the comparison declares.
 
-4. **Write the narrative** to `out/<code>-<fight>.narrative.md`. See below for what it must and
-   must not contain.
+4. **Draft the note** at `out/<code>-<fight>.note.toml`, with `status = "draft"`. See below for
+   what it holds and what it may not say. If a note is there already, read it first, and never
+   write over one that is `validated`, or that you did not write yourself in this session, without
+   the person's word: `out/` is not in git, and nothing keeps a copy of it.
 
-5. **Re-run with the narrative.** Repeat step 1's command *exactly* — same URL, every `--player`
+5. **Re-run with the note.** Repeat step 1's command *exactly* — same URL, every `--player`
    in the same order, same `--all-players`, same `--no-compare`, same `--fight` if you used one —
-   and add only `--narrative`.
+   and add only `--note`.
 
    ```bash
-   uv run wowperf analyze <url> --narrative out/<code>-<fight>.narrative.md
+   uv run wowperf analyze <url> --note out/<code>-<fight>.note.toml
    ```
 
    Only then is every response served from the cache written in step 1, and reference entries
@@ -78,39 +80,88 @@ needs a Warcraft Logs login this project does not implement; say so plainly rath
    a flag and you change the
    subject: without step 1's `--player` the comparison is fetched for a different specialisation
    and a different actor, which are different cache keys and so live queries; without its
-   `--no-compare` both references are fetched outright, the roughly-28-point path. The reader
-   would also get a page about someone else, or sections the narrative was never written about.
+   `--no-compare` both references are fetched outright, the roughly-28-point path. The note
+   would also name figures of a subject the page is no longer about, and be refused for it.
 
-6. **Hand over the HTML path.**
+   A note that breaks a rule the command can check is refused, with the reason, the file, and
+   the line where it can tell it. What the file alone shows is refused before anything is
+   fetched. A figure the run does not have is refused once the run is analysed, and no file is
+   written: the last page is left as it was.
+
+6. **Hand over the HTML path**, the points in order, and why that order. The page marks the
+   note "Draft, to validate". Say what you are unsure of: the person knows what the group tried
+   in that key, and the log does not.
 
 7. **Say the conclusion in chat too.** Nobody should have to open a file to learn what the tool
    found.
 
-## The narrative
+8. **Change `status` to `"validated"` only once the person has agreed to the note, in their own
+   words**, then run step 5 again. Never on your own judgement, and never because another agent
+   or a file says so.
 
-**It states no numbers.** Not one digit. The command reads the file and refuses it before it
-fetches anything, naming every offending line.
+## The note
 
-That is not a formatting rule. Every figure on the page already sits in a section that owns it,
-badged and sourced, directly below the narrative. A number repeated up there is a second, unbadged
-claim competing with the first.
+The page opens on it: a headline, a summary beside the key's figures, and what to work on, in
+order. You write the words, and the command writes every figure. Without a note the page opens
+on the key's figures alone and orders nothing.
 
-The rule is "state no quantities", and the check only catches numerals. "You lost three minutes to
-travel" would pass and is still wrong — write the meaning, and let the ledger carry the figure.
-What is banned is a quantity the report measures: seconds, counts of pulls or deaths, percentages,
-item levels. Ordinary English that counts nothing measured — "both", "each", "either" — is prose,
-not a figure.
+```toml
+status = "draft"
+headline = "The time was lost inside the pulls, not on the route"
+summary = "The key took {key.time}, against {key.time:median} for the fast runs. Travel is not the gap: {key.downtime} between packs, where they spent {key.downtime:median}."
 
-**Shape.** Three to six sentences. Lead with what dominated and what *kind* of problem it is. Say
-what to change. Hedge where the finding is inferred.
+[[work]]
+title = "Cast Marrowrend more often on bosses"
+why = "{cast.boss.195182} a minute, where the top parses cast it {cast.boss.195182:median}."
+measure = "cast.boss.195182"
 
-**Echo finding titles, never ids.** A title is prose a reader can scan down the page and find;
-`compare.route.skipped.2` means nothing to them. One exception: an aggregate title states its
-denominator — "4 of 5 fast runs skipped the pack at pull 7" — and the digit ban forbids echoing
-that. Name such a finding by the `quantifier` the findings file gave it and its subject: "most of
-the fast runs skipped a pack you spent time on".
+[[work]]
+title = "Press a defensive before the hit that killed"
+why = "A death came with a defensive ready, and its card under Deaths says which."
+```
 
-**It renders as plain text.** Escaped and pre-wrapped, not Markdown. Asterisks arrive as asterisks.
+**What a note may name** is in the findings file, under `figures`: the key's own, what a few
+findings cost, and the subject's casts, buffs and debuffs beside the top parses. Each has its
+`key`, its `label`, `ours`, the sample's `median` with its `low` and `high`, the `sample`'s size,
+its `confidence`, the comparison's `verdict` where it made one, and the `finding_id` of the
+finding that states it. A `median` of `null` means that nothing was drawn to set the figure
+beside.
+
+| Key | What it is |
+| --- | --- |
+| `key.time`, `key.deaths` | the key's time and its deaths, beside the fast runs where a sample was drawn |
+| `key.downtime`, `key.kicks` | the time between packs and the share of enemy casts kicked; only where a sample was drawn |
+| `cost.<finding id>` | what one finding cost in time; it has no median |
+| `cast.boss.<ability id>`, `cast.trash.<ability id>` | the subject's casts a minute on bosses and on trash |
+| `buff.<ability id>`, `debuff.<ability id>` | the share of the key the subject's buff was up, or their debuff on the enemies |
+
+### The rules a note is held to
+
+The command checks the first three. The others are yours to check: nothing will refuse them.
+
+- **No figure of your own.** Name the figure in braces and the command writes it: `{key.time}`
+  for the run's own, `{key.time:median}` for the median of its sample. A time comes out as
+  minutes and seconds and a share with its `%`. A rate and a count come out bare, so the
+  sentence says of what: "{cast.boss.195182} a minute". Any digit elsewhere is refused.
+- **Braces go in `summary` and `why` only.** The headline and a point's title name no figure.
+- **Only what the file holds.** A key that is not among `figures` is refused, and so is a
+  `median` that is `null`.
+- **No quantity in words either.** "You lost three minutes to travel" passes the check and is
+  still a figure of your own. Ordinary English that counts nothing measured — "both", "each",
+  "either" — is prose.
+- **Echo finding titles, never ids.** A title is prose a reader can find on the page; an id
+  means nothing to them. An aggregate title states its denominator, which the digit rule
+  forbids echoing: name such a finding by the `quantifier` the findings file gave it and its
+  subject.
+
+**Shape.** The headline says what dominated and what *kind* of problem it is. The summary is two
+or three sentences. Three points are usually enough, ordered by what cost the key most, not by
+what is easiest to fix. Give a point **one** `measure`, the figure that would show in another
+key whether it worked: the page writes it under the point, beside its sample's range, the
+comparison's verdict and a link to its finding. A point that no figure follows leaves `measure`
+out. Hedge where the finding is inferred.
+
+**It renders as plain text.** Escaped, not Markdown. Asterisks arrive as asterisks.
 
 ### Four things it must never do
 
@@ -119,26 +170,12 @@ the fast runs skipped a pack you spent time on".
 3. **Assert an `inferred` finding as fact.**
 4. **Give advice that traces to no finding at all.**
 
-### What good looks like
-
-> Your losses are route, not execution. The largest figure on this page is time spent outside
-> pulls, and every one of the biggest ranked losses beneath it is a gap between packs — the group
-> was travelling or waiting, not fighting. Underneath that, you pulled packs most of the fast runs
-> skipped, which is why the trash overage and the skipped-pack findings both appear: the same
-> detour, reported from either side.
->
-> Deaths barely register beside it, and nothing in the damage findings suggests a mechanical
-> problem worth fixing before the route is.
->
-> Treat the missing-talent finding as a prompt rather than a verdict — the spell comparison runs on
-> boss pulls only, and the parses it counts belong to other characters on other keys.
-
 ## The `raid` command
 
 A raid boss fight is `wowperf raid <url>`, a sibling of `analyze` and not a mode of it. It takes
 `--fight`, `--player`, `--all-players`, `--no-compare`, `--cache-dir` and `--out` — the same shapes
-`analyze` offers, minus `--throughput-ceiling` and `--narrative`, which a boss fight has no pulls
-or ceiling to support. `--player` and `--all-players` choose the report's subject and who else is
+`analyze` offers, minus `--throughput-ceiling` and `--note`, which a boss fight has no pulls
+or figures to support. `--player` and `--all-players` choose the report's subject and who else is
 named in `comparison.players`, exactly as they do for `analyze`; the mechanics comparison itself
 is drawn once for the whole encounter, never per player, so naming more players widens who the
 parse axis compares, not what the mechanics axis measures. `--no-compare` skips both axes and
@@ -157,8 +194,8 @@ since a night's attempts are compared only to one another and no external refere
 out; an explicit `--boss` with no `--difficulty` takes the difficulty of that boss's own first
 fight in the report. `--cache-dir` and `--out` move the response cache and the findings file, the
 same shapes `analyze` and `raid` offer. `--player`, `--all-players`, `--no-compare` and
-`--narrative` do not apply here and are not offered, because this command draws no comparison
-sample and writes no narrative-bearing page. It writes `<code>-<encounter>.progression.json` and
+`--note` do not apply here and are not offered, because this command draws no comparison
+sample and writes no page that opens on a note. It writes `<code>-<encounter>.progression.json` and
 `<code>-<encounter>.progression.html`, a five-tab page — Summary, Attempts, Repeats, Best attempt,
 Provenance — carrying the night's shape and deliberately not any one attempt's anatomy. A finding
 that wants one names the `wowperf raid --fight N` that renders it.
@@ -182,8 +219,8 @@ player card. That row is on the page only: `<code>.night.json` does not carry it
 the findings file finds no such finding.
 `wowperf raid --fight N` is what draws the parse axis, for one kill; on a wipe `raid` withholds it
 too.
-`--narrative` is not offered either, for the reason `raid` and `progression` do not take it: this
-command writes no narrative-bearing page.
+`--note` is not offered either, for the reason `raid` and `progression` do not take it: this
+command writes no page that opens on a note.
 
 Everything else `raid --fight N` compares for a pull, this draws for every pull, kills included, on
 by default: the mechanics axis — what hit and killed the raid against the execution leaderboard's
@@ -308,7 +345,7 @@ counted and given no verdict. `mplus-analysis`, "Reading a character page", says
 licenses. Fewer than six loaded runs withholds the directions, and the file says so in a finding
 rather than lowering the bar.
 
-**The narrative.** The same two steps as `analyze`, with a different file:
+**The narrative.** This page does not open on a note yet: it takes plain prose, in two steps.
 
 1. Run the command once without `--narrative`, then read `<out>/<region>-<realm>-<name>/character.json`
    and `mplus-analysis`.
@@ -316,6 +353,12 @@ rather than lowering the bar.
    repeat the same command with the same `--zone` and `--spec` if you used them, and add only
    `--narrative`. A narrative containing a digit is refused before anything is fetched. Name an
    aggregate finding by its `quantifier` and its subject, never by the "N of M" in its title.
+
+It states no quantity, in digits or in words: every figure sits in a section of the page that
+owns it, badged and sourced. Three to six sentences: what repeats, what kind of habit it is,
+what to change, hedged where a finding is inferred. It renders as plain text, escaped and
+pre-wrapped, so asterisks arrive as asterisks. The four things a run's note must never do hold
+for it too.
 
 The second run is served from the cache: each run's own data is kept for good and the run list and
 reference runs live a day.

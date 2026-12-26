@@ -1,0 +1,36 @@
+{# ABOUTME: What the Summary tab opens on: what the run's note says, beside the key's figures. #}
+{# ABOUTME: A figure in the note's prose is a host of its own panel; the tiles need no note. #}
+{% macro said(parts) %}{% for part in parts %}{% if part.tooltip %}<span class="fg" tabindex="0" data-tip="{{ panels.id_of(part.tooltip, part.heading) }}">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endmacro %}
+{% if report.opening.tiles or report.opening.headline %}
+<div class="opening{% if not report.opening.headline %} bare{% endif %}" id="opening">
+{% if report.opening.headline %}
+<div>
+{% if report.opening.is_draft %}
+<p class="draft">Draft, to validate</p>
+{% endif %}
+<h2 id="headline">{{ report.opening.headline }}</h2>
+<p class="lede">{{ said(report.opening.summary) }}</p>
+</div>
+{% endif %}
+{% if report.opening.tiles %}
+<div class="figs">
+{% for tile in report.opening.tiles %}
+<div class="fig1"><b>{{ tile.value }}</b><span>{{ tile.label }} <a class="badge {{ tile.badge.tint }}" href="#provenance">{{ tile.badge.label }}</a></span>{% if tile.median %}<small>{{ tile.median }}</small><small>{{ tile.spread }}</small>{% endif %}</div>
+{% endfor %}
+</div>
+{% endif %}
+</div>
+{% endif %}
+{% if report.opening.work %}
+<h2 id="work">Work on, in order</h2>
+<ol class="work">
+{% for point in report.opening.work %}
+<li class="card"><h3>{{ point.title }}</h3>
+<p>{{ said(point.why) }}</p>
+{% if point.follows %}
+<p class="follows">{{ point.follows.label }} <a class="badge {{ point.follows.badge.tint }}" href="#provenance">{{ point.follows.badge.label }}</a> <b>{{ point.follows.ours }}</b> · {{ point.follows.reference }}{% if point.follows.spread %} · {{ point.follows.spread }}{% endif %}{% if point.follows.verdict %} · {{ point.follows.verdict }}{% endif %}{% if point.follows.finding_id %} · <a href="#finding-{{ point.follows.finding_id }}">its finding</a>{% endif %}</p>
+{% endif %}
+</li>
+{% endfor %}
+</ol>
+{% endif %}

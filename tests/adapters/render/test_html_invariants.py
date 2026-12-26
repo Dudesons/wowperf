@@ -64,6 +64,7 @@ from wowperf.domain.report.model import (
     TimelineTrack,
     all_ledger_rows,
 )
+from wowperf.domain.report.opening import parse_run_note
 from wowperf.domain.report.raid_frame import RaidHeader
 from wowperf.domain.report.raid_model import (
     AliveChart,
@@ -796,23 +797,29 @@ def test_every_section_appears_in_the_order_the_design_fixes() -> None:
     assert positions == sorted(positions)
 
 
-def test_a_report_without_a_narrative_renders_one_heading_per_section() -> None:
+def test_a_report_without_a_note_renders_one_heading_per_section() -> None:
     # Header (h1) plus the always-present h2 sections in SECTION_ORDER.
     html = minimal_html()
-    assert 'id="narrative"' not in html
+    assert 'id="headline"' not in html
     assert len(re.findall(r"<h2 ", html)) == len(SECTION_ORDER)
 
 
-def test_a_narrative_adds_exactly_one_heading() -> None:
-    # Header (h1) plus the always-present h2 sections plus narrative.
+def test_a_note_adds_its_headline_and_one_heading_over_its_points() -> None:
+    # Header (h1) plus the always-present h2 sections, the headline and the points' heading.
+    note = parse_run_note(
+        "run.toml",
+        'status = "draft"\nheadline = "A sentence"\nsummary = "Another."\n'
+        '[[work]]\ntitle = "A point"\nwhy = "A reason."\n',
+    )
     html = render(
         build_report(
-            minimal_loaded(), minimal_findings(), None, COMPARED, SUBJECT, "A sentence.",
+            minimal_loaded(), minimal_findings(), None, COMPARED, SUBJECT, note,
             FETCHED, NO_DEFENSIVES, NO_CONSUMABLES,
         )
     )
-    assert 'id="narrative"' in html
-    assert len(re.findall(r"<h2 ", html)) == len(SECTION_ORDER) + 1
+    assert '<h2 id="headline">A sentence</h2>' in html
+    assert '<h2 id="work">' in html
+    assert len(re.findall(r"<h2 ", html)) == len(SECTION_ORDER) + 2
 
 
 def test_every_finding_reaches_the_page() -> None:

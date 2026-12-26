@@ -65,6 +65,9 @@ h2 { margin-top: 48px; }
 .js .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 14px 0 0;
   border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6;
   background: var(--page); }
+/* A link to a card stops short of the top of the window, where the bar would
+   cover the card's title: the bar's height, and room to breathe. */
+.js { scroll-padding-top: 64px; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-dim);
   font: inherit; font-weight: 600; padding: 12px 0 10px; cursor: pointer; }
 .tab.active { color: var(--ink); border-bottom-color: var(--ink); }
@@ -124,6 +127,7 @@ h2 { margin-top: 48px; }
    keep a good part of the screen: there it scrolls away with the page, and the
    curve pins to the top of the screen, where the bar no longer is. */
 @media (max-width: 760px) {
+  .js { scroll-padding-top: 0; }
   .js .tabs { position: static; }
   .hp-pinned { top: 0; }
 }

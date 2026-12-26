@@ -45,7 +45,6 @@ def a_report(**overrides: object) -> Report:
             affixes=("Tyrannical",),
             result="Timed by 2:14",
         ),
-        "narrative": None,
         "ledger_decomposition": (),
         "summary_pointers": (),
         "timeline": Timeline(section=Section(state=SectionState.WITHHELD, reason="no reference")),
@@ -89,24 +88,6 @@ def test_affixes_are_labeled_since_no_name_source_exists() -> None:
         )
     )
     assert "Affixes 9, 10, 147" in html
-
-
-def test_a_run_with_no_narrative_renders_no_narrative_section() -> None:
-    assert "id=\"narrative\"" not in render(a_report())
-
-
-def test_a_narrative_is_rendered_when_present() -> None:
-    # Escaped on comparison: a hand-written narrative is free text and can
-    # carry an apostrophe or ampersand, which autoescape would transform.
-    narrative = "Both losses were travel, not damage."
-    html = render(a_report(narrative=narrative))
-    assert str(escape(narrative)) in html
-
-
-def test_a_narrative_cannot_smuggle_markup_into_the_page() -> None:
-    html = render(a_report(narrative="<script>alert(1)</script>"))
-    assert "<script>alert(1)</script>" not in html
-    assert "&lt;script&gt;" in html
 
 
 def test_a_pack_name_from_the_api_cannot_smuggle_markup_either() -> None:

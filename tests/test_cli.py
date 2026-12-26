@@ -9,7 +9,6 @@ from typing import Any, cast
 
 import httpx
 import pytest
-from markupsafe import escape
 from typer.testing import CliRunner
 
 from tests.adapters.render.test_html_invariants import player_cards
@@ -5139,88 +5138,172 @@ def test_no_compare_still_writes_a_report(tmp_path: Path) -> None:
     assert (tmp_path / "out" / "abc123-36.html").exists()
 
 
-def test_a_narrative_file_reaches_the_report(tmp_path: Path) -> None:
-    # Escaped on comparison: a hand-written narrative file is free text and
-    # can carry an apostrophe or ampersand, which autoescape would transform.
-    text = "Both of your largest losses were travel."
-    notes = tmp_path / "notes.md"
-    notes.write_text(text, encoding="utf-8")
-    result = run_analyze(tmp_path, "--narrative", str(notes))
+def test_without_a_note_the_report_opens_on_the_key_s_figures(tmp_path: Path) -> None:
+    result = run_analyze(tmp_path)
+
     assert result.exit_code == 0, result.output
     html = (tmp_path / "out" / "abc123-36.html").read_text(encoding="utf-8")
-    assert str(escape(text)) in html
+    assert '<div class="opening bare" id="opening">' in html
+    assert '<div class="fig1"><b>31:49</b><span>Key time ' in html
+    assert 'id="headline"' not in html
 
 
-def test_a_missing_narrative_file_fails_before_anything_is_fetched(tmp_path: Path) -> None:
+A_NOTE = """\
+status = "draft"
+headline = "Both of your largest losses were travel"
+summary = "The key took {key.time}."
+
+[[work]]
+title = "Plan the route before the key"
+why = "{cost.time.residual} were spent outside pulls."
+measure = "cost.time.residual"
+"""
+"""A note about the mock run, which draws one fast run: its figures have no median."""
+
+
+def a_note_file(tmp_path: Path, text: str = A_NOTE) -> Path:
+    note = tmp_path / "abc123-36.note.toml"
+    note.write_text(text, encoding="utf-8")
+    return note
+
+
+def test_a_note_file_reaches_the_report_its_figures_written_out(tmp_path: Path) -> None:
+    result = run_analyze(tmp_path, "--note", str(a_note_file(tmp_path)))
+
+    assert result.exit_code == 0, result.output
+    html = (tmp_path / "out" / "abc123-36.html").read_text(encoding="utf-8")
+    assert '<h2 id="headline">Both of your largest losses were travel</h2>' in html
+    assert '<p class="draft">Draft, to validate</p>' in html
+    assert re.search(r'The key took <span class="fg"[^>]*>31:49</span>\.', html)
+    assert "<h3>Plan the route before the key</h3>" in html
+    assert '<a href="#finding-time.residual">its finding</a>' in html
+
+
+def test_a_note_saved_with_a_byte_order_mark_is_read(tmp_path: Path) -> None:
+    # What Notepad writes on Windows, where the reader who validates a note edits it.
+    note = tmp_path / "abc123-36.note.toml"
+    note.write_text(A_NOTE, encoding="utf-8-sig")
+
+    result = run_analyze(tmp_path, "--note", str(note))
+
+    assert result.exit_code == 0, result.output
+
+
+def test_a_missing_note_file_fails_before_anything_is_fetched(tmp_path: Path) -> None:
     calls: list[str] = []
-    result = run_analyze(
-        tmp_path, "--narrative", str(tmp_path / "absent.md"), calls=calls
-    )
+    result = run_analyze(tmp_path, "--note", str(tmp_path / "absent.toml"), calls=calls)
     assert result.exit_code == 1
-    assert "absent.md" in result.output
+    assert "absent.toml" in result.output
     # The whole point: a typo must not cost an API round trip.
     assert calls == []
 
 
-def test_an_undecodable_narrative_file_names_the_path_before_anything_is_fetched(
+def test_an_undecodable_note_file_names_the_path_before_anything_is_fetched(
     tmp_path: Path,
 ) -> None:
     """`UnicodeDecodeError`'s own message never names the file it came from — without
-    the wrapping in `cli.analyze`, a bad-encoding narrative would print only a codec
+    the wrapping in `cli._read_note`, a bad-encoding note would print only a codec
     complaint, leaving the reader no way to tell which path caused it."""
-    notes = tmp_path / "notes.md"
-    notes.write_bytes(b"\xff\xfe not valid utf-8")
+    note = tmp_path / "abc123-36.note.toml"
+    note.write_bytes(b"\xff\xfe not valid utf-8")
     calls: list[str] = []
-    result = run_analyze(tmp_path, "--narrative", str(notes), calls=calls)
+    result = run_analyze(tmp_path, "--note", str(note), calls=calls)
     assert result.exit_code == 1
-    assert "notes.md" in result.output
+    assert "abc123-36.note.toml" in result.output
     assert calls == []
 
 
-def test_a_narrative_with_markup_is_escaped_in_the_report(tmp_path: Path) -> None:
-    """A narrative file containing markup must be escaped before rendering, or a
-    malicious narrative could inject scripts or break the page structure. This test
-    asserts both that the raw tag does not appear and that the escaped form does."""
-    notes = tmp_path / "notes.md"
-    notes.write_text(
-        "<script>alert('x')</script> and <b>bold</b> text", encoding="utf-8"
-    )
-    result = run_analyze(tmp_path, "--narrative", str(notes))
+def test_a_note_that_is_not_toml_fails_before_anything_is_fetched(tmp_path: Path) -> None:
+    calls: list[str] = []
+    note = a_note_file(tmp_path, "Your losses are route, not execution.")
+    result = run_analyze(tmp_path, "--note", str(note), calls=calls)
+    assert result.exit_code == 1
+    assert "abc123-36.note.toml is not valid TOML" in result.output
+    assert calls == []
+
+
+def test_a_note_with_markup_is_escaped_in_the_report(tmp_path: Path) -> None:
+    """A note is free text a session or a reader wrote: its markup must be escaped, or
+    it could inject a script or break the page. Both halves are asserted, that the raw
+    tag is not on the page and that the escaped form is."""
+    note = a_note_file(tmp_path, A_NOTE.replace("The key took", "<script>alert('x')</script> took"))
+    result = run_analyze(tmp_path, "--note", str(note))
     assert result.exit_code == 0, result.output
     html = (tmp_path / "out" / "abc123-36.html").read_text(encoding="utf-8")
-    # Assert the raw tags do NOT appear
     assert "<script>alert('x')</script>" not in html
-    assert "<b>bold</b>" not in html
-    # Assert the escaped forms DO appear
-    assert "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;" in html
-    assert "&lt;b&gt;bold&lt;/b&gt;" in html
+    assert "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; took" in html
 
 
-def test_a_narrative_with_numbers_fails_before_anything_is_fetched(tmp_path: Path) -> None:
-    """Every figure lives in a section that owns it, so a number in the narrative is a
-    second unbadged claim. The refusal must cost no API quota, exactly as an unreadable
-    narrative path does."""
-    notes = tmp_path / "notes.md"
-    notes.write_text("Fine.\nTravel cost 3:13.\nAlso fine.\nYou died 4 times.", encoding="utf-8")
+def test_a_note_stating_a_figure_of_its_own_fails_before_anything_is_fetched(
+    tmp_path: Path,
+) -> None:
+    """Every figure is written by the code from the run's own, so a number typed into a
+    note is a second, unbadged claim. The refusal must cost no API quota, exactly as an
+    unreadable path does."""
+    note = a_note_file(
+        tmp_path,
+        A_NOTE.replace("The key took {key.time}.", "Travel cost 3:13.").replace(
+            "were spent outside pulls", "were spent outside 4 pulls"
+        ),
+    )
     calls: list[str] = []
-    result = run_analyze(tmp_path, "--narrative", str(notes), calls=calls)
+    result = run_analyze(tmp_path, "--note", str(note), calls=calls)
     assert result.exit_code == 1
     assert calls == []
-    assert "notes.md" in result.output
-    # Every offending line, not only the first.
-    assert "line 2" in result.output
-    assert "line 4" in result.output
+    # Every offending line, not only the first, each with its file and its line.
+    assert "abc123-36.note.toml, line 3: a note states no figure of its own" in result.output
     assert "Travel cost 3:13." in result.output
-    assert "You died 4 times." in result.output
+    assert "abc123-36.note.toml, line 7: a note states no figure of its own" in result.output
 
 
-def test_a_narrative_without_numbers_is_accepted(tmp_path: Path) -> None:
+def test_a_note_naming_a_figure_the_run_does_not_have_writes_nothing(tmp_path: Path) -> None:
+    """Refused once the run is analysed, since only then are its figures known, and
+    before any file is written: a page that opens on half a sentence is worse than none,
+    and a findings file beside no page would say the run was reported."""
+    note = a_note_file(tmp_path, A_NOTE.replace("{key.time}", "{cast.boss.2001}"))
+
+    result = run_analyze(tmp_path, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "{cast.boss.2001} names no measure of this run" in result.output
+    assert "Traceback" not in result.output
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_note_naming_a_median_the_run_was_not_given_writes_nothing(tmp_path: Path) -> None:
+    # The mock run draws one fast run, below the sample's floor: no figure has a median.
+    note = a_note_file(tmp_path, A_NOTE.replace("{key.time}", "{key.time:median}"))
+
+    result = run_analyze(tmp_path, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "{key.time:median} has no figure as a sample's median" in result.output
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_point_following_a_figure_the_run_does_not_have_writes_nothing(tmp_path: Path) -> None:
+    note = a_note_file(
+        tmp_path, A_NOTE.replace('measure = "cost.time.residual"', 'measure = "key.kicks"')
+    )
+
+    result = run_analyze(tmp_path, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "follows key.kicks, no measure of this run" in result.output
+    assert not (tmp_path / "out").exists()
+
+
+def test_analyze_takes_no_narrative(tmp_path: Path) -> None:
+    # The note replaced it: a session that still passes the old flag is told at once.
     notes = tmp_path / "notes.md"
     notes.write_text("Your losses are route, not execution.", encoding="utf-8")
-    result = run_analyze(tmp_path, "--narrative", str(notes))
-    assert result.exit_code == 0, result.output
-    html = (tmp_path / "out" / "abc123-36.html").read_text(encoding="utf-8")
-    assert "Your losses are route, not execution." in html
+    calls: list[str] = []
+
+    result = run_analyze(tmp_path, "--narrative", str(notes), calls=calls)
+
+    assert result.exit_code == 2
+    assert "No such option" in plain(result.output)
+    assert calls == []
 
 
 def test_no_compare_report_contains_the_withheld_reason(tmp_path: Path) -> None:

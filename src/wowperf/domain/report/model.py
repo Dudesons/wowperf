@@ -754,9 +754,78 @@ class Provenance(Frozen):
     methods: tuple[str, ...] = ()
 
 
+class Tile(Frozen):
+    """One of the key's figures at the head of the Summary tab.
+
+    `median` and `spread` are the sample's, each a whole phrase, and both are
+    empty where the run was not compared or its sample is withheld: the tile
+    then shows ours alone.
+    """
+
+    value: str
+    label: str
+    badge: Badge
+    median: str = ""
+    spread: str = ""
+
+
+class Said(Frozen):
+    """A stretch of a note's prose: words, or one figure written out.
+
+    A figure carries the panel that says what it is and what stands beside it,
+    under `heading`, its label. Words carry neither.
+    """
+
+    text: str
+    tooltip: Tooltip | None = None
+    heading: str = ""
+
+
+class Followed(Frozen):
+    """The figure a point to work on follows, as one line under it.
+
+    `reference` is a whole phrase: the sample's median and whose it is, or that
+    the figure has none beside it. `spread` and `verdict` are empty where the
+    sample or the comparison gave none, and `finding_id` where no finding states
+    the figure.
+    """
+
+    label: str
+    badge: Badge
+    ours: str
+    reference: str
+    spread: str = ""
+    verdict: str = ""
+    finding_id: str = ""
+
+
+class Point(Frozen):
+    """One thing to work on, in the order its note gave it."""
+
+    title: str
+    why: tuple[Said, ...]
+    follows: Followed | None = None
+
+
+class Opening(Frozen):
+    """What the Summary tab opens on: the key's figures, and what the note says.
+
+    The tiles are there with or without a note. Without one `headline` is empty,
+    `summary` and `work` hold nothing, and the page opens on its tiles under the
+    dungeon's name: a page orders no priority by itself.
+    """
+
+    tiles: tuple[Tile, ...] = ()
+    headline: str = ""
+    is_draft: bool = False
+    summary: tuple[Said, ...] = ()
+    work: tuple[Point, ...] = ()
+
+
 class Report(Frozen):
     header: Header
-    narrative: str | None
+    # What the Summary tab opens on. Empty where the caller gave no figures.
+    opening: Opening = Opening()
     ledger_decomposition: tuple[LedgerRow, ...]
     # The biggest timed losses, in the order the findings arrived. Each equals its
     # card on another tab; the Summary renders it as a link to that card, never as
