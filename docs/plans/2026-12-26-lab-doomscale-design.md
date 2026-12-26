@@ -202,8 +202,12 @@ merged, the night pages only have to be written again.
 ## 11. Outcome, 2026-12-26
 
 The block is built, and was run on a copy of the lab's database, reloaded that day: no report reloaded for it, no
-point spent. The live test is written and was not run: it waits for the owner's word. The owner has not read the
-trial pages yet, and their own pages are as they were.
+point spent. The owner has said nothing of the trial pages yet, and their own pages are as they were.
+
+The live test ran the same day on the owner's word, and passed: 48 s, and about 80 points of the hour's 3600 for the
+one Mythic pull it fetches. Read afresh into an empty database, that pull gives what §9 expects of it. Two eggs were
+delivered and one was lost with its carrier, all three past the loss, and the fourth hatched on the ground with one
+player beside it.
 
 ### What it says of the real nights
 
