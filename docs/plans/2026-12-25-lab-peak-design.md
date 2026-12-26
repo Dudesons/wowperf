@@ -264,7 +264,7 @@ an issue.
 
 The block is built, and was run on a copy of the lab's database for our five nights: no report reloaded, no
 point spent. The owner has not read the trial pages yet, and their own pages are as they were. The live
-test is written and has not been run.
+test was run on 26 December and passes.
 
 ### What it says of the real nights
 
@@ -289,6 +289,16 @@ the verdict `worse`.
 
 Reading the peaks takes 1 to 5 s a page, most on the 17th. The contacts beside them take 3 to 12 s. A
 night being followed pays it once for each look that read a pull.
+
+### Against the live log
+
+The three tests of `tests/e2e/test_lab_e2e.py` pass, run on 26 December. In the Mythic pull Blight Vein strikes
+18 players at 3:37: 13 with a defensive up, 1 with one ready, 3 with theirs used, 1 not known. No player there
+had one left untouched all pull, a state only the nights' pages show.
+
+This piece adds no request: the tests kept the same 174 answers as on 24 December, when they cost 196.85
+points. What they cost this time is not known. The hour's counter moved by 300.51, but another session was
+fetching kills with the same client at that moment.
 
 ### In a browser
 
