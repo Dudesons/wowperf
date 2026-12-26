@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.mechanics.eggs.shipped import ulatek_eggs
+from tests.lab.mechanics.eggs.shipped import eggs_of, ulatek_eggs
 from tests.lab.rows import (
     CODE,
     ENCOUNTER,
@@ -154,7 +154,9 @@ def test_an_egg_hatched_after_stage_one_is_read_as_such_on_its_report_alone(
         {"report_code": CODE, "fight_id": 1, "carrier_id": 11, "applied_ms": 10_000},
     )
 
-    [read] = read_boss(con, BossChoice(ENCOUNTER, "Ula'tek", 5), load_boss_rules()).mechanics
+    read = eggs_of(
+        read_boss(con, BossChoice(ENCOUNTER, "Ula'tek", 5), load_boss_rules()).mechanics
+    )
 
     assert [
         (egg.report_code, egg.fight_id, egg.carrier)
@@ -219,7 +221,7 @@ def test_a_pull_opening_in_another_phase_counts_its_vipers_from_stage_one(
 def test_the_night_reads_its_eggs_under_the_boss_file_it_is_given(con: Connection) -> None:
     boss = BossPulls(ENCOUNTER, "Ula'tek", 2)
 
-    [read] = read_night(con, CODE, boss, load_boss_rules()).mechanics
+    read = eggs_of(read_night(con, CODE, boss, load_boss_rules()).mechanics)
 
     assert (read.mechanic, read.read, read.other_version, read.never) == ("eggs", 2, 0, 0)
     assert len(read.facts.eggs) == 3
@@ -231,7 +233,7 @@ def test_the_boss_reads_the_eggs_of_every_night_of_ours_at_its_difficulty(
 ) -> None:
     choice = BossChoice(ENCOUNTER, "Ula'tek", 5)
 
-    [read] = read_boss(con, choice, load_boss_rules()).mechanics
+    read = eggs_of(read_boss(con, choice, load_boss_rules()).mechanics)
 
     assert (read.read, read.other_version, read.never) == (3, 0, 0)
     assert [(egg.report_code, egg.fight_id, egg.carrier) for egg in read.facts.eggs] == [

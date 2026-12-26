@@ -22,9 +22,12 @@ from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.falls import positions_of
+from wowperf.lab.mechanics.doomscale.judge import Fate
+from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
+from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.rules import EggRule
-from wowperf.lab.night import write_night_page
+from wowperf.lab.night import BossPulls, read_night, write_night_page
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.peak_rows import read_peaks
@@ -294,7 +297,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert page.note_status is None
     measures = measures_in(page.measures)
     assert {"pull.best", "pull.loss", "death.first", "death.own_ready"} <= measures.keys()
-    assert [key for key in measures if key.startswith("eggs.")] == []
+    assert [key for key in measures if key.startswith(("eggs.", "doomscale."))] == []
     assert None not in measures["pull.loss"]["nights"] + measures["death.first"]["nights"]
     assert {measure["verdict"] for measure in measures.values()} == {None}
     first = "Les mesures de la soirée" in html
@@ -393,6 +396,10 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         peaks = read_peaks(
             con, measures, load_defensives(), [peak_key(each) for each in measures.abilities]
         )
+        read = read_night(
+            con, MYTHIC_REPORT, BossPulls(3492, "Ula'tek", 1), load_boss_rules()
+        ).mechanics
+        [doomscale] = [each.facts for each in read if each.mechanic == DOOMSCALE.name]
         [(placed,)] = con.execute(
             "SELECT count(*) FROM damage_taken t JOIN players p "
             "ON p.report_code = t.report_code AND p.fight_id = t.fight_id "
@@ -444,8 +451,11 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert buff_bands == [(12_335, 0)]
     assert debuff_bands == [(3_143, 0)]
     # Only the abilities the eggs' table names come back: the filter works on the server.
-    [reading] = load_boss_rules().readings_for(3492, 5)
-    egg_rule = reading.rule
+    [egg_rule] = [
+        reading.rule
+        for reading in load_boss_rules().readings_for(3492, 5)
+        if reading.mechanic is EGGS
+    ]
     assert isinstance(egg_rule, EggRule)
     assert debuff_abilities <= {egg_rule.shell, egg_rule.hatch, *egg_rule.causes}
     assert {egg_rule.shell, egg_rule.hatch} <= debuff_abilities
@@ -456,7 +466,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert outcomes <= {str(value) for value in EggOutcome}
     assert causes <= {str(value) for value in EggCause}
     # Read as booleans, so that a failure prints no page, and no name with it.
-    drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
+    drawn, planned = "Les œufs de la P1" in html, "Porteurs du plan" in html
     assert drawn and planned
     # One pull is too short for a figure, but the live log gives what one is made of: hits with
     # a defensive up beside hits with none, and the overkill of the blows that killed.
@@ -470,6 +480,19 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert 210_000 < peak.at_ms < 225_000
     assert len(states) >= 10 and {Readiness.ACTIVE, Readiness.READY, Readiness.USED} <= set(states)
     assert vein.night.shields is not None and vein.night.hurt is not None
+    # Four Doomscale eggs, one per corner: three were taken before those left on the ground
+    # hatched, and the fourth hatched with one player beside it. The pull was lost a second later,
+    # before any was delivered.
+    [saw] = doomscale.pulls
+    assert Counter(egg.fate for egg in saw.eggs) == {
+        Fate.DELIVERED: 2, Fate.CARRIER_DIED: 1, Fate.HATCHED: 1
+    }
+    assert {egg.corner for egg in saw.eggs} == {corner.name for corner in doomscale.rule.corners}
+    assert [len(egg.beside or ()) for egg in saw.eggs if egg.fate is Fate.HATCHED] == [1]
+    assert all(egg.player in saw.names for egg in saw.eggs if egg.player is not None)
+    assert (saw.taken, saw.delivered, doomscale.saw_the_hatch(saw)) == (3, 0, True)
+    section, ended_late = 'id="doomscale"' in html, html.count("après la perte</small>")
+    assert section and ended_late == 3
     # Each ability that killed has hit before, in its phase, and hits on players carry the place
     # the maps are drawn from. No kill of another guild is loaded here, so nothing is marked.
     unhit = [

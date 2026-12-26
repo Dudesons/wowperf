@@ -229,7 +229,7 @@ class CarrierRow(Frozen):
 
 
 class NightEggs(Frozen):
-    """The night page's « Les œufs » section."""
+    """The night page's « Les œufs de la P1 » section."""
 
     series: tuple[int, ...]
     causes: tuple[EggCause, ...]
@@ -452,7 +452,7 @@ class BossEggSeries(Frozen):
 
 
 class BossEggs(Frozen):
-    """The boss page's « Les œufs » section."""
+    """The boss page's « Les œufs de la P1 » section."""
 
     causes: tuple[EggCause, ...]
     series: tuple[BossEggSeries, ...]

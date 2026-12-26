@@ -218,7 +218,10 @@ def read_night(
         pooled=tuple(PooledFacts(**row) for row in pooled),
         left_out=tuple(int(row["fight_id"]) for row in left_out),
         suicide=suicide, lead_ms=lead_ms,
-        mechanics=read_mechanics(con, rules, boss.encounter_id, difficulty, OURS, scope),
+        mechanics=read_mechanics(
+            con, rules, boss.encounter_id, difficulty, OURS, scope,
+            kills_near(con, report_code, boss.encounter_id, difficulty),
+        ),
         spells=read_spells(con, OURS, scope),
         glossary=rules.glossary_for(boss.encounter_id),
         base_defensives=base_defensives, defensive_sentences=defensive_sentences,

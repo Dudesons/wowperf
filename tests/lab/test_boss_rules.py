@@ -10,6 +10,8 @@ from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
 from wowperf.lab.glossary import NO_GLOSSARY
 from wowperf.lab.judge import load_catalogue
+from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
+from wowperf.lab.mechanics.doomscale.rules import DoomscaleRule
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.rules import EggRule
 from wowperf.lab.wipe_calls import Suicide, WipeCallRule
@@ -17,14 +19,15 @@ from wowperf.lab.wipe_calls import Suicide, WipeCallRule
 WIPE_CALL = '[wipe_call]\nsuicide = "fall"\nlead_seconds = 15\nverified = "2026-12-20"\n'
 
 
-def test_the_shipped_files_read_falls_at_the_coiled_altar_and_eggs_at_ula_tek() -> None:
+def test_the_shipped_files_read_falls_at_the_coiled_altar_and_both_eggs_at_ula_tek() -> None:
     rules = load_boss_rules()
 
     assert rules.wipe_call_for(3429) == WipeCallRule(suicide=Suicide.FALL, lead_ms=15_000)
     assert rules.wipe_call_for(3492) is None
-    [eggs] = rules.readings_for(3492, 5)
-    assert eggs.mechanic is EGGS
+    [eggs, doomscale] = rules.readings_for(3492, 5)
+    assert (eggs.mechanic, doomscale.mechanic) == (EGGS, DOOMSCALE)
     assert isinstance(eggs.rule, EggRule)
+    assert isinstance(doomscale.rule, DoomscaleRule)
     assert rules.readings_for(3429, 5) == ()
 
 

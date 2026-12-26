@@ -1,0 +1,17 @@
+{#- The Doomscale eggs' section of the boss page, under the title the base draws. -#}
+{% set eggs = section.view %}
+{% macro out_of(count, whole) %}{% if whole %}{{ kit.value(count) }} <small>sur {{ whole }}</small>{% else %}—{% endif %}{% endmacro %}
+{% macro line(name, count, whole) %}
+<tr><th scope="row">{{ name }} {{ kit.badge("derived") }}</th>{% for night in eggs.nights %}<td class="num" data-l="{{ page.nights[loop.index0].label }}">{{ out_of(night[count], night[whole]) }}</td>{% endfor %}{% if eggs.kills %}<td class="num" data-l="Kills proches">{{ out_of(eggs.kills[count], eggs.kills[whole]) }}</td>{% endif %}</tr>
+{% endmacro %}
+<p class="note">Les gros œufs de la phase 2, soirée par soirée, sur les pulls pas encore perdus quand ceux restés au sol éclosent. Qui a pris chaque œuf, et qui était à côté, est sur la page de la soirée.{% if not eggs.kills %} <b>Aucun kill de référence à côté</b> : il en faut au moins {{ eggs.least_kills }}, près de notre niveau d'objet.{% endif %}</p>
+<div class="card scroll">
+<table class="stack">
+<thead><tr><th></th>{% for night in page.nights %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}{% if eggs.kills %}<th class="num"><span class="nl nt-kills"><i class="sw"></i>Kills proches</span></th>{% endif %}</tr></thead>
+<tbody>
+{{ line("Pulls encore en jeu à l'éclosion, sur ceux qui ont vu les œufs", "hatched", "saw") }}
+{{ line("Œufs ramassés", "taken", "eggs") }}
+{{ line("Œufs livrés avant la perte", "delivered", "eggs") }}
+</tbody>
+</table>
+</div>
