@@ -293,10 +293,10 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .tip-label { color: var(--ink-dim); }
 .tip-value { font-variant-numeric: tabular-nums; }
 .tip-note { display: block; margin-top: 6px; color: var(--ink-faint); }
-/* Collapsed by default and opened by the reader: `<details>` is native, so the
-   page's one script stays the only script and learns nothing for it. */
+/* A comparison table is a plain block, open on the page and ruled off from
+   what stands above it: nothing folds it, so the page's one script stays the
+   only script and learns nothing for it. */
 .compared { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
-.compared > summary { cursor: pointer; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
 .compared-rows { margin-top: 6px; }
 /* The verdict is a word in its own column and a tint here, never a colour alone:
    a reader who cannot separate the tints, or who printed the page, still has

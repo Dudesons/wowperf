@@ -616,13 +616,18 @@ The `title` is prose written for a reader. The `id` is a machine identifier. Whe
 point a reader at a finding, echo its title — they can find it on the page. An id means nothing to
 them. An aggregate title carries its denominator, and so carries digits a note may not
 write; name such a finding by its `quantifier` and its subject instead of echoing the title.
+A cast-rate or uptime finding about an ability one of the player's comparison tables measures
+has no card on a key's page: the ability's row of that table is its place, and its title is not
+drawn, so name the ability and the table.
 
 The page groups the findings under six tabs, so when you point a reader at one, you can also say
 where to look. Summary holds the three decomposition rows, up to five pointers at the biggest
 losses, the aligned timeline and anything no tab claimed. Route & tempo holds the gaps, the
 downtime, the skipped and extra packs, the trash rates and the confounds. Deaths holds each death
 card and the death costs, defensives and consumables beneath them. Interrupts holds the kicks.
-Players holds the cards — spells, talents, uptime, gear, stats and consumables sit together
-beneath each one, alongside the per-player defensive and throughput rates. Provenance holds the
+Players holds the cards — under each player's timeline their comparison tables stand open, a
+finding about a cast rate or an uptime being its ability's row there, and the spell findings no
+row holds, talents, gear, stats and consumables sit together beneath, alongside the per-player
+defensive and throughput rates. Provenance holds the
 sources, everything withheld, and the badge legend. Without scripting, the same sections stack in
 that order.
