@@ -77,6 +77,14 @@ class PlayerRows(NamedTuple):
     enemies: Mapping[int, Enemy]
 
 
+class Teammate(NamedTuple):
+    """Another raider's pulls of one night, and the players of their specialisation in the
+    kills. Who they are is not kept."""
+
+    ours: tuple[Alive, ...]
+    peers: tuple[Alive, ...]
+
+
 class _Played(NamedTuple):
     seat: Seat
     class_name: str
@@ -388,6 +396,45 @@ def enemies_of(
     return {int(game_id): Enemy(name, bool(is_boss)) for game_id, name, is_boss in rows}
 
 
+def _most_played(pulls: Sequence[_Played]) -> tuple[str, str] | None:
+    """The class and specialisation played on most of `pulls`, in their order, the later of two
+    played as much. None where the log gives none."""
+    counts = Counter((each.class_name, each.spec) for each in pulls if each.spec is not None)
+    last = {(each.class_name, each.spec): at for at, each in enumerate(pulls)}
+    return max(counts, key=lambda kind: (counts[kind], last[kind]), default=None)
+
+
+def read_teammates(con: Connection, choice: PlayerChoice) -> list[Teammate]:
+    """The raid's others at the boss on the page's night, each as a page of theirs would read
+    them: on the specialisation they played most, up to their first death or the loss, beside
+    the players of it in the same kills."""
+    at = choice.encounter_id, choice.difficulty
+    rows = con.execute(
+        "SELECT p.name, p.server, p.report_code, p.fight_id, p.actor_id, p.class_name, p.spec, "
+        "p.role, p.item_level FROM players p "
+        "JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
+        "WHERE f.side = 'ours' AND f.encounter_id = ? AND f.difficulty = ? "
+        "AND f.report_code = ? AND NOT (p.name = ? AND p.server IS NOT DISTINCT FROM ?) "
+        "ORDER BY f.start_ms, p.fight_id, p.actor_id",
+        [*at, choice.report_code, choice.raider.name, choice.raider.server],
+    ).fetchall()
+    played: dict[tuple[str, str | None], list[_Played]] = {}
+    for name, server, code, fight, actor, *rest in rows:
+        played.setdefault((name, server), []).append(_Played((code, fight, actor), *rest))
+    kills = kills_near(con, choice.report_code, *at)
+    peers: dict[tuple[str, str], tuple[Alive, ...]] = {}
+    found = []
+    for pulls in played.values():
+        kind = _most_played(pulls)
+        if kind is None:
+            continue
+        if kind not in peers:
+            peers[kind] = alive_of(con, [each.seat for each in _peer_seats(con, kills, *kind)])
+        own = [each.seat for each in pulls if (each.class_name, each.spec) == kind]
+        found.append(Teammate(alive_of(con, own), peers[kind]))
+    return found
+
+
 def read_player(
     con: Connection, choice: PlayerChoice, raid_wide: Iterable[int]
 ) -> PlayerRows:
@@ -398,15 +445,13 @@ def read_player(
     )[-COMPARED:]
     played = _our_seats(con, choice, nights)
     tonight = [each for each in played if each.seat[0] == choice.report_code]
-    counts = Counter((each.class_name, each.spec) for each in tonight if each.spec is not None)
-    if not counts:
+    kind = _most_played(tonight)
+    if kind is None:
         raise ValueError(
             f"The log gives {choice.raider.label} no specialisation on report "
             f"{choice.report_code}: there is nobody to read them beside"
         )
-    last = {(each.class_name, each.spec): at for at, each in enumerate(tonight)}
-    class_name, spec = max(counts, key=lambda kind: (counts[kind], last[kind]))
-    assert spec is not None
+    class_name, spec = kind
     own = [each for each in played if (each.class_name, each.spec) == (class_name, spec)]
     others = Counter(
         (each.seat[0], each.spec) for each in played

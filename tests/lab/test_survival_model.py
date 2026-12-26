@@ -407,7 +407,7 @@ def test_the_survival_s_figures_are_in_the_file_each_under_its_own_key() -> None
 
     keys = [reading.key for reading in readings_of(page)]
     assert len(keys) == len(set(keys))
-    assert keys[-6:] == [
+    assert keys[-8:-2] == [
         "player.deaths", "player.defensive.45438", "player.hits.1.900", "player.hurt.1.900",
         "player.hits.2.900", "player.hurt.2.900",
     ]

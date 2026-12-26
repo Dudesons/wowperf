@@ -1,6 +1,7 @@
 # ABOUTME: One raider's nights, their peers and the raid as facts, for the tests of the page.
 # ABOUTME: Each builder fills what a test leaves out; no database, and the sanctioned names only.
 
+import math
 from collections.abc import Collection, Sequence
 from typing import Any
 
@@ -19,6 +20,8 @@ from wowperf.lab.measures import MeasuredAbility
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import Note
 from wowperf.lab.pages.render import render_player_page
+from wowperf.lab.placement import WINDOW_MS, Run
+from wowperf.lab.placement_rows import PlacementRows, Step
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
 from wowperf.lab.player_moves import build_player_opening, read_moves
@@ -224,13 +227,31 @@ def survival(**given: Any) -> SurvivalRows:
     )
 
 
+def track(seat: Seat, places: Sequence[tuple[float, float]]) -> list[Step]:
+    """Where a player was, one place a second from the pull's start, and their yards since the
+    last one."""
+    return [
+        Step(at, x, y, None if not at else math.dist((x, y), places[at - 1]))
+        for at, (x, y) in enumerate(places)
+    ]
+
+
+def run(seat: Seat, yards: float, window: int = 0, phase_id: int | None = 1) -> Run:
+    return Run(seat, phase_id, window, window * WINDOW_MS, yards)
+
+
+def placement(**given: Any) -> PlacementRows:
+    """How everyone moves, nothing but what `given` says."""
+    return PlacementRows(**{"steps": {}, "runs": (), "others": (), **given})
+
+
 def page_of(
     rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
-    asked: Collection[str] = (),
+    asked: Collection[str] = (), placed: PlacementRows | None = None,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
-        survived or survival(), DEFENSIVES, {}, asked,
+        survived or survival(), placed or placement(), DEFENSIVES, {}, asked,
     )
 
 

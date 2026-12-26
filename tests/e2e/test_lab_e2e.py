@@ -525,6 +525,11 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         if key.startswith("player.defensive.")
     ]
     assert any(figure not in (None, "0,0") for figure in defensives)
+    # How they move: the log places them often enough to say what their silence was spent on, and
+    # with no kill nobody can be said to run more than the others.
+    halves = [measured[f"player.silent.{way}"]["nights"][0] for way in ("running", "standing")]
+    assert None not in halves
+    assert "où tu cours plus que les autres" in theirs_html
     # What the page opens on: a first night has its judged measures and no verdict, and a note
     # drafted from the figures it holds is taken.
     ways = {key: each["better"] for key, each in measured.items() if each["better"]}

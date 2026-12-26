@@ -147,6 +147,14 @@ def allowed(alive_ms: int, cooldown_ms: float, charges: int, cut: Cut | None = N
     return sum(within(min(length, alive_ms)) for length in cut.lengths) / len(cut.lengths)
 
 
+def signs_of(rows: Iterable[Row]) -> dict[Seat, list[int]]:
+    """When the log shows each player casting: every row of theirs, a press or not."""
+    found: dict[Seat, list[int]] = defaultdict(list)
+    for row in rows:
+        found[row.seat].append(row.at_ms)
+    return found
+
+
 def silences(moments: Iterable[int], alive_ms: int) -> list[Span]:
     """The gaps of more than `SILENCE_MS` between two rows, the pull's start and the end of what
     is read counted as one each."""

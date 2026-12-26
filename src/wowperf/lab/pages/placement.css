@@ -1,0 +1,7 @@
+.rm{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px;align-items:end}
+.rm figure{margin:0;width:100%}
+.rm svg{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.rm polyline{fill:none;stroke:var(--n1);stroke-width:.7;stroke-linejoin:round;stroke-linecap:round}
+.rm .rp{fill:var(--kr);fill-opacity:.7}
+.rm .re{fill:var(--n1);stroke:var(--bg);stroke-width:.3}
+.sw.rd{border-radius:50%}
