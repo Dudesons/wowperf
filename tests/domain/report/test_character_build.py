@@ -6,7 +6,7 @@ from collections.abc import Sequence
 import pytest
 from pydantic import ValidationError
 
-from tests.domain.character.builders import a_finding, a_run, a_tempo
+from tests.domain.character.builders import a_finding, a_rate, a_run, a_tempo, measures_of
 from wowperf.domain.character.ledger import group_ledger
 from wowperf.domain.character.model import (
     CharacterRun,
@@ -22,6 +22,7 @@ from wowperf.domain.character.patterns import (
     DIRECTION_RULE,
     DIRECTIONS_WITHHELD_ID,
     REPEAT_RULE,
+    consistent_directions,
 )
 from wowperf.domain.character.selection import SELECTION_RULE
 from wowperf.domain.comparison.tempo import DURATION_WITHHELD_REASON
@@ -36,10 +37,16 @@ from wowperf.domain.report.character_model import (
     CharacterReport,
     all_character_ledger_rows,
 )
+from wowperf.domain.report.character_opening import parse_character_note
+from wowperf.domain.report.note import Note
 
 SUBJECT = CharacterSubject(name="Emberkin", realm="argent-dawn", region="eu",
                            zone_name="Mythic+ Season 2")
-NARRATIVE = "Your losses are route, not rotation."
+NOTE = """\
+status = "draft"
+headline = "Your losses are route, not rotation"
+summary = "Of {runs.read} runs read, {runs.timed} were timed."
+"""
 FINDINGS = (
     a_finding("character.direction.boss.433895", slug="", title="Direction title"),
     a_finding("character.repeat.compare.talents", slug="", title="Repeat title"),
@@ -53,7 +60,7 @@ def two_runs() -> list[CharacterRun]:
 
 
 def a_report(*, findings: Sequence[Finding] = FINDINGS,
-             narrative: str | None = NARRATIVE,
+             note: Note | None = None,
              runs: Sequence[CharacterRun] | None = None) -> CharacterReport:
     """Two runs read (one timed with a ledger, one not), one failed, one dungeon left out."""
     read = two_runs() if runs is None else list(runs)
@@ -66,7 +73,7 @@ def a_report(*, findings: Sequence[Finding] = FINDINGS,
                    reason="Report zzz999 was not found")],
         findings,
         group_ledger(read),
-        narrative,
+        note,
         "2026-10-14 09:30",
     )
 
@@ -226,6 +233,35 @@ def test_a_page_that_withheld_nothing_lists_nothing_withheld() -> None:
     assert report.provenance.withheld == ()
 
 
-def test_the_narrative_is_carried_as_given() -> None:
-    assert a_report().narrative == "Your losses are route, not rotation."
-    assert a_report(narrative=None).narrative is None
+def test_the_page_opens_on_the_three_counts_of_its_own_runs() -> None:
+    # Two runs read, one of them timed, and one dungeon left out.
+    opening = a_report().opening
+
+    assert [(tile.value, tile.label) for tile in opening.tiles] == [
+        ("2", "Runs read"), ("1", "Runs timed"), ("1", "Dungeons left out"),
+    ]
+    assert (opening.headline, opening.summary, opening.work) == ("", (), ())
+
+
+def test_a_note_opens_the_page_its_figures_written_from_the_page_s_own() -> None:
+    opening = a_report(note=parse_character_note("character.note.toml", NOTE)).opening
+
+    assert opening.headline == "Your losses are route, not rotation"
+    assert opening.is_draft is True
+    assert "".join(part.text for part in opening.summary) == "Of 2 runs read, 1 were timed."
+
+
+def test_a_note_may_follow_a_row_of_the_page_s_tables_and_lands_on_it() -> None:
+    runs = [a_run(i, measures=measures_of(boss=(a_rate(433895, 7.0, 9.0),))) for i in range(6)]
+    note = parse_character_note("character.note.toml", NOTE + (
+        '\n[[work]]\ntitle = "Cast it more often"\n'
+        'why = "Under the top parses in {cast.boss.433895}."\nmeasure = "cast.boss.433895"\n'
+    ))
+
+    report = a_report(runs=runs, findings=consistent_directions(runs), note=note)
+
+    [point] = report.opening.work
+    assert point.follows is not None
+    assert point.follows.ours == "6 of 6 runs"
+    [table] = report.tables
+    assert point.follows.finding_id == table.rows[0].finding_id

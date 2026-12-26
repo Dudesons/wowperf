@@ -2,6 +2,7 @@
 # ABOUTME: Six runs load, one fails to load, one dungeon is left out, and every file lands together.
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from wowperf.domain.character.patterns import (
 )
 from wowperf.domain.character.selection import LEVELS_BELOW_TOP
 from wowperf.domain.findings import Confidence, Finding
+from wowperf.domain.report.character_figures import CharacterFigure
 
 URL = "https://www.warcraftlogs.com/character/eu/argent-dawn/Emberkin?zone=55"
 DIRECTORY = "eu-argent-dawn-emberkin"
@@ -271,6 +273,19 @@ def an_aura(seconds: int) -> dict[str, Any]:
             "totalUses": 1, "bands": [{"startTime": 0, "endTime": seconds * 1000}]}
 
 
+def a_buffed_transport() -> httpx.MockTransport:
+    """Each loaded run with Power Infusion up half the key against all of it for three
+    top parses, three fast runs to take a median of, and the subject dying once."""
+    parse_codes = ("topParseA1", "topParseB2", "topParseC3")
+    return build_character_transport(
+        aura_rows_by_code={"abc123": {"onSelf": [an_aura(960)]},
+                           **{code: {"onSelf": [an_aura(1920)]} for code in parse_codes}},
+        death_events=[{"type": "death", "targetID": 693, "timestamp": 4000}],
+        speed_codes=("fastRunA1", "fastRunB2", "fastRunC3"),
+        parse_codes=parse_codes,
+    )
+
+
 def test_each_run_is_read_on_the_character_it_names(tmp_path: Path) -> None:
     """The join from one run's analysis to the cross-run reading: the subject's
     slug picks their judgements and their comparison table, the fast runs give
@@ -282,16 +297,7 @@ def test_each_run_is_read_on_the_character_it_names(tmp_path: Path) -> None:
     repeated judgement and a direction; three fast runs make a median; and the
     subject dies once a run.
     """
-    parse_codes = ("topParseA1", "topParseB2", "topParseC3")
-    transport = build_character_transport(
-        aura_rows_by_code={"abc123": {"onSelf": [an_aura(960)]},
-                           **{code: {"onSelf": [an_aura(1920)]} for code in parse_codes}},
-        death_events=[{"type": "death", "targetID": 693, "timestamp": 4000}],
-        speed_codes=("fastRunA1", "fastRunB2", "fastRunC3"),
-        parse_codes=parse_codes,
-    )
-
-    result = invoke(tmp_path, URL, transport=transport)
+    result = invoke(tmp_path, URL, transport=a_buffed_transport())
 
     assert result.exit_code == 0, result.output
     payload = read_payload(tmp_path)
@@ -334,17 +340,195 @@ def test_the_zone_flag_stands_in_for_the_urls_own(tmp_path: Path) -> None:
     assert read_payload(tmp_path)["character"]["zone_id"] == 55
 
 
-def test_a_narrative_stating_a_number_is_refused_before_any_request(tmp_path: Path) -> None:
+A_NOTE = """\
+status = "draft"
+headline = "Every key was timed"
+summary = "Of {runs.read} runs read, {runs.timed} were timed."
+
+[[work]]
+title = "Play the dungeon that was left out"
+why = "{dungeons.left_out} has no run to read."
+measure = "dungeons.left_out"
+"""
+"""A note about the mock character: six runs load, each of them timed, and one dungeon
+is left out."""
+
+
+def a_note_file(tmp_path: Path, text: str = A_NOTE) -> Path:
+    note = tmp_path / "character.note.toml"
+    note.write_text(text, encoding="utf-8")
+    return note
+
+
+def test_a_note_stating_a_figure_of_its_own_is_refused_before_any_request(
+    tmp_path: Path,
+) -> None:
+    note = a_note_file(tmp_path, A_NOTE.replace("Of {runs.read} runs", "Of 6 runs"))
+    calls: list[str] = []
+
+    result = invoke(tmp_path, URL, "--note", str(note),
+                    transport=build_character_transport(calls=calls))
+
+    assert result.exit_code == 1
+    assert "character.note.toml, line 3: a note states no figure of its own" in result.stderr
+    assert calls == []
+
+
+def test_a_missing_note_file_fails_before_any_request(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    result = invoke(tmp_path, URL, "--note", str(tmp_path / "absent.toml"),
+                    transport=build_character_transport(calls=calls))
+
+    assert result.exit_code == 1
+    assert "absent.toml" in result.stderr
+    assert calls == []
+
+
+def test_a_run_s_note_is_not_a_character_s(tmp_path: Path) -> None:
+    """`{key:median}` is a run's side: across runs there is no one sample to take it of."""
+    note = a_note_file(tmp_path, A_NOTE.replace("{runs.timed}", "{runs.timed:median}"))
+    calls: list[str] = []
+
+    result = invoke(tmp_path, URL, "--note", str(note),
+                    transport=build_character_transport(calls=calls))
+
+    assert result.exit_code == 1
+    assert "braces hold a measure's key, as {runs.read} or {cast.boss.12345:gap}" in (
+        result.stderr
+    )
+    assert calls == []
+
+
+def test_a_note_file_reaches_the_page_its_figures_written_out(tmp_path: Path) -> None:
+    result = invoke(tmp_path, URL, "--note", str(a_note_file(tmp_path)))
+
+    assert result.exit_code == 0, result.output
+    page = (tmp_path / "out" / DIRECTORY / "character.html").read_text(encoding="utf-8")
+    assert '<h2 id="headline">Every key was timed</h2>' in page
+    assert '<p class="draft">Draft, to validate</p>' in page
+    assert re.search(
+        r'Of <span class="fg"[^>]*>6</span> runs read, <span class="fg"[^>]*>6</span> were timed\.',
+        page,
+    )
+    assert "<h3>Play the dungeon that was left out</h3>" in page
+
+
+def test_without_a_note_the_page_opens_on_its_three_counts(tmp_path: Path) -> None:
+    result = invoke(tmp_path, URL)
+
+    assert result.exit_code == 0, result.output
+    page = (tmp_path / "out" / DIRECTORY / "character.html").read_text(encoding="utf-8")
+    assert '<div class="opening bare" id="opening">' in page
+    assert re.findall(r'<div class="fig1"><b>([^<]+)</b><span>([^<]+) <a', page) == [
+        ("6", "Runs read"), ("6", "Runs timed"), ("1", "Dungeons left out"),
+    ]
+    assert 'id="headline"' not in page
+
+
+def character_files(tmp_path: Path) -> list[str]:
+    """Which of the character's own two files were written."""
+    directory = tmp_path / "out" / DIRECTORY
+    return [name for name in ("character.json", "character.html") if (directory / name).exists()]
+
+
+def test_a_note_naming_a_figure_these_runs_do_not_have_writes_neither_character_file(
+    tmp_path: Path,
+) -> None:
+    """Refused once the runs are analysed, since only then are the figures known, and
+    before either of the character's files is written: a page that opens on half a
+    sentence is worse than none. Each run's own files were written as it was read."""
+    note = a_note_file(tmp_path, A_NOTE.replace("{runs.timed}", "{cast.boss.2001}"))
+
+    result = invoke(tmp_path, URL, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "{cast.boss.2001} names no measure of these runs" in result.stderr
+    assert "Traceback" not in result.output
+    assert character_files(tmp_path) == []
+    assert (tmp_path / "out" / DIRECTORY / "abc123-36.html").is_file()
+
+
+def test_a_gap_named_on_a_count_of_the_runs_writes_neither_character_file(
+    tmp_path: Path,
+) -> None:
+    note = a_note_file(tmp_path, A_NOTE.replace("{runs.timed}", "{runs.timed:gap}"))
+
+    result = invoke(tmp_path, URL, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "{runs.timed:gap} has no figure as a median gap" in result.stderr
+    assert character_files(tmp_path) == []
+
+
+def test_a_point_following_a_figure_these_runs_do_not_have_writes_neither_character_file(
+    tmp_path: Path,
+) -> None:
+    note = a_note_file(
+        tmp_path, A_NOTE.replace('measure = "dungeons.left_out"', 'measure = "buff.999"')
+    )
+
+    result = invoke(tmp_path, URL, "--note", str(note))
+
+    assert result.exit_code == 1
+    assert "follows buff.999, no measure of these runs" in result.stderr
+    assert character_files(tmp_path) == []
+
+
+def test_character_takes_no_narrative(tmp_path: Path) -> None:
+    # The note replaced it: a session that still passes the old flag is told at once.
     notes = tmp_path / "notes.txt"
-    notes.write_text("Died to the 3rd boss.\n", encoding="utf-8")
+    notes.write_text("Your losses are route, not rotation.", encoding="utf-8")
     calls: list[str] = []
 
     result = invoke(tmp_path, URL, "--narrative", str(notes),
                     transport=build_character_transport(calls=calls))
 
-    assert result.exit_code == 1
-    assert "states no numbers" in result.stderr
+    assert result.exit_code == 2
+    assert "No such option" in plain(result.output)
     assert calls == []
+
+
+def test_the_character_file_lists_the_figures_a_note_may_name(tmp_path: Path) -> None:
+    invoke(tmp_path, URL)
+    figures = read_payload(tmp_path)["figures"]
+
+    assert [(one["key"], one["ours"]) for one in figures] == [
+        ("runs.read", "6"), ("runs.timed", "6"), ("dungeons.left_out", "1"),
+    ]
+    assert all(set(one) == set(CharacterFigure.model_fields) for one in figures)
+    assert all(one["confidence"] == "measured" and one["gap"] is None for one in figures)
+
+
+def test_a_row_of_the_page_s_tables_is_a_figure_a_note_may_follow(tmp_path: Path) -> None:
+    """The join from the cross-run findings to the page and its file: Power Infusion up
+    half the key against all of it in every run is a direction and a repeated judgement,
+    one row carrying both, and one figure a note names by the key a run gives it."""
+    note = a_note_file(tmp_path, A_NOTE + (
+        '\n[[work]]\ntitle = "Ask for the buff"\n'
+        f'why = "Under the top parses in {{buff.{POWER_INFUSION}}}, '
+        f'by {{buff.{POWER_INFUSION}:gap}}."\n'
+        f'measure = "buff.{POWER_INFUSION}"\n'
+    ))
+
+    result = invoke(tmp_path, URL, "--note", str(note), transport=a_buffed_transport())
+
+    assert result.exit_code == 0, result.output
+    [figure] = [one for one in read_payload(tmp_path)["figures"]
+                if one["key"] == f"buff.{POWER_INFUSION}"]
+    assert figure == {
+        "key": f"buff.{POWER_INFUSION}",
+        "label": "Power Infusion, uptime: runs below top parses",
+        "ours": "6 of 6 runs", "gap": "50 points", "confidence": "derived",
+        "finding_id": f"character.direction.buff.{POWER_INFUSION}",
+        "side": "below", "marked": "6 of 6 runs",
+    }
+    page = (tmp_path / "out" / DIRECTORY / "character.html").read_text(encoding="utf-8")
+    anchor = f'id="finding-character.direction.buff.{POWER_INFUSION}"'
+    also = f'id="finding-character.repeat.compare.uptime.self.{POWER_INFUSION}"'
+    assert f'<a href="#finding-character.direction.buff.{POWER_INFUSION}">its finding</a>' in page
+    assert page.count(anchor) == 1 and page.count(also) == 1
+    assert f"<tr {anchor}>" in page
 
 
 def test_a_raid_zone_is_refused_before_the_runs_are_listed(tmp_path: Path) -> None:
@@ -421,7 +605,7 @@ def test_the_command_closes_with_what_it_spent(tmp_path: Path) -> None:
 
 def test_the_character_flags_are_offered_and_the_run_flags_are_not() -> None:
     options = plain(CliRunner().invoke(app, ["character", "--help"]).output).partition("Options")[2]
-    for flag in ("--zone", "--spec", "--narrative", "--cache-dir", "--out"):
+    for flag in ("--zone", "--spec", "--note", "--cache-dir", "--out"):
         assert flag in options, flag
     for flag in ("--player", "--all-players", "--no-compare", "--fight", "--throughput-ceiling"):
         assert flag not in options, flag

@@ -1,7 +1,8 @@
-# ABOUTME: A run page's opening: the key's figures as tiles, and what the run's note says.
-# ABOUTME: Pure: every value is one the figures already hold, and the note orders the points.
+# ABOUTME: A run page's opening: the key's figures as tiles, and what the run's note says; and
+# ABOUTME: the assembly of tiles and a note every page shares. Pure: the figures hold each value.
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Protocol
 
 from wowperf.domain.comparison.measures import Verdict
 from wowperf.domain.findings import Confidence
@@ -21,7 +22,6 @@ from wowperf.domain.report.note import (
     Note,
     NoteGrammar,
     NoteStatus,
-    Piece,
     check_figures,
     parse_note,
     pieces,
@@ -104,14 +104,62 @@ def _tooltip(figure: Figure) -> Tooltip:
     return Tooltip(lines=tuple(lines))
 
 
-def _said(found: Sequence[Piece], by_key: dict[str, Figure]) -> tuple[Said, ...]:
-    return tuple(
-        Said(text=piece.text)
-        if piece.key is None
-        else Said(
-            text=piece.text, tooltip=_tooltip(by_key[piece.key]), heading=by_key[piece.key].label
+class Named(Protocol):
+    """A figure a note may name, whichever page it is of: its key, and the label its panel
+    is headed by."""
+
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def label(self) -> str: ...
+
+
+def opening_of[F: Named](
+    tiles: Sequence[Tile],
+    note: Note | None,
+    figures: Sequence[F],
+    named: Figures,
+    grammar: NoteGrammar,
+    tooltip: Callable[[F], Tooltip],
+    followed: Callable[[F], Followed],
+) -> Opening:
+    """A page's opening, from its tiles and its note: the one assembly every page that opens
+    on a note shares.
+
+    `figures` are the page's, `named` the same figures as the note's grammar reads them, and
+    `tooltip` and `followed` what the page says of one figure in a panel and under a point.
+    The note has been let through by `check_figures`; without one the opening is the tiles
+    alone.
+    """
+    if note is None:
+        return Opening(tiles=tuple(tiles))
+    by_key = {figure.key: figure for figure in figures}
+
+    def said(text: str) -> tuple[Said, ...]:
+        return tuple(
+            Said(text=piece.text)
+            if piece.key is None
+            else Said(
+                text=piece.text, tooltip=tooltip(by_key[piece.key]),
+                heading=by_key[piece.key].label,
+            )
+            for piece in pieces(text, named, grammar)
         )
-        for piece in found
+
+    return Opening(
+        tiles=tuple(tiles),
+        headline=note.headline,
+        is_draft=note.status is NoteStatus.DRAFT,
+        summary=said(note.summary),
+        work=tuple(
+            Point(
+                title=point.title,
+                why=said(point.why),
+                follows=None if point.measure is None else followed(by_key[point.measure]),
+            )
+            for point in note.work
+        ),
     )
 
 
@@ -138,20 +186,4 @@ def build_opening(figures: Sequence[Figure], note: Note | None) -> Opening:
     which `check_note` has let through; without one the opening is the tiles alone."""
     by_key = {figure.key: figure for figure in figures}
     tiles = tuple(_tile(by_key[key]) for key in TILES if key in by_key)
-    if note is None:
-        return Opening(tiles=tiles)
-    named = _named(figures)
-    return Opening(
-        tiles=tiles,
-        headline=note.headline,
-        is_draft=note.status is NoteStatus.DRAFT,
-        summary=_said(pieces(note.summary, named, RUN_GRAMMAR), by_key),
-        work=tuple(
-            Point(
-                title=point.title,
-                why=_said(pieces(point.why, named, RUN_GRAMMAR), by_key),
-                follows=None if point.measure is None else _followed(by_key[point.measure]),
-            )
-            for point in note.work
-        ),
-    )
+    return opening_of(tiles, note, figures, _named(figures), RUN_GRAMMAR, _tooltip, _followed)

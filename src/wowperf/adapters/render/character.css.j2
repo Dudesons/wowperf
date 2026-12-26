@@ -1,0 +1,26 @@
+{# ABOUTME: What only the character page draws: its three tiles, and in its tables a run's column, #}
+{# ABOUTME: its cell and an ability's id. The block, the badge and the mark are the run page's. #}
+/* The page has three tiles where a run has four: set three abreast, beside a note
+   and without one, they leave no empty cell in their row. */
+.opening .figs, .opening.bare .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* A row is one ability and a column one run, so a table is as wide as the runs
+   are many. The first column takes the width of a name, which wraps in it as
+   it does in a run's own table, and a run's heading, a dungeon and a level, is
+   set lighter than the three counts that close the row. */
+.run-rows { margin-top: 6px; }
+.run-rows th:first-child { width: 210px; }
+.run-rows .ability { white-space: normal; }
+/* A name on two lines takes every pixel its cell has, and the icon beside it
+   would give up its own width to it. */
+.run-rows .icon { flex: none; }
+.run-rows th.run { font-weight: 400; font-size: 13px; }
+/* A cell that run's own comparison judged is written in the hue of the side it
+   sat on, as the row of that run's table is: the references' where we sat under
+   them, ours where we sat over. The mark before it is the tables' sheet's, so
+   the direction reads without the hue. */
+.run-rows .vd.v-below { color: var(--theirs-text); font-weight: 500; }
+.run-rows .vd.v-above { color: var(--ours-text); font-weight: 500; }
+/* A run that does not count for the row keeps its figure and loses its ink. */
+.run-rows td.out { color: var(--ink-faint); }
+/* The id beside a name that two rows of one table share. */
+.aid { color: var(--ink-dim); font-size: 12px; white-space: nowrap; }

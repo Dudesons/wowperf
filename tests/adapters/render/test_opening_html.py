@@ -287,15 +287,16 @@ def test_the_run_page_carries_the_opening_s_rules_once() -> None:
     assert ".opening {" in the_opening_s_sheet()
 
 
-def test_the_run_page_alone_includes_the_opening_s_rules() -> None:
-    # The night page is held to a byte budget: what only a run page draws stays off it.
+def test_only_the_two_pages_that_open_on_a_note_include_the_opening_s_rules() -> None:
+    # The night page is held to a byte budget: what only a run's page and a character's
+    # draw stays off it.
     including = sorted(
         template.name
         for template in TEMPLATES.rglob("*.j2")
         if '"opening.css.j2"' in template.read_text(encoding="utf-8")
     )
 
-    assert including == ["report.html.j2"]
+    assert including == ["character.html.j2", "report.html.j2"]
 
 
 @pytest.mark.parametrize("name", ["raid.html", "night.html", "progression.html"])
