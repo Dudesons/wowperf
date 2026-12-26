@@ -33,8 +33,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     section 11.6). A second draw right after adds the zone and the first draw's board pages
     again: 92.80 points for the whole test, measured cold on 2026-12-21, 4.41 above the 88.39
     without it, where the three readings above spread over 1.15 (design
-    `2026-12-21-lab-references-earlier-draws-design.md` section 9). The report's players are
-    real people: nothing here prints a name."""
+    `2026-12-21-lab-references-earlier-draws-design.md` section 9). All of these are from before
+    each pull was asked for its buffs and its debuffs on enemies: on 2026-12-26 this file and
+    `test_lab_e2e.py` spent 323 points together, cold, against 287 before. The report's players
+    are real people: nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"

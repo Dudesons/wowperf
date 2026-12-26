@@ -331,6 +331,10 @@ About 2,100 points once, which the 20 % reserve spreads over two hours. The firs
 on the real store and writes the figure in the `wcl-api` skill. Each run that spends waits for the
 owner's yes.
 
+**Measured on 2026-12-26.** Our 137 pulls cost 698 points, at 4.9 pages a pull. The draw of the kills
+cost 2,714: it follows the item level of our latest night, so 44 of its 50 kills were new to the lab
+and were fetched whole, and 6 were completed. 57 of the 107 kills now held have no bands (§7.3).
+
 ## 8. The page and its command
 
 `wowperf lab player <name> [--boss ID] [--night URL] [--data-dir DIR] [--out DIR]`. The night
@@ -385,9 +389,12 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
 
 ## 12. Not known yet
 
-- **The real cost** of the two streams over the store (§7.5).
-- **How the pairing of §7.4 holds on every pull.** It was tried on one pull of ours. The first slice
-  counts what does not pair on all of them, and on the kills.
+- **How a Power Infusion that outlasts the buff is read.** The pairing of §7.4 was counted on 2026-12-26
+  over our 137 pulls and 50 kills (`wcl-api` skill, "The buff stream and the enemy-debuff stream on a
+  20-player pull"). It holds, but for two bands of 158 and 166 seconds on the kills' side, where two
+  priests gave it to one holder and the log wrote one removal. The pairing is unchanged for two bands in
+  2.2 million: the second slice, which reads the Power Infusions received, must not count a band's
+  time past what the buff can last.
 - **Whether a filter can narrow the buff stream** to the buffs a player gave themself. The lab filters
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's

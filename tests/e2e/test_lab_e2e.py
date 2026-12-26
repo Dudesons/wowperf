@@ -1,5 +1,5 @@
 # ABOUTME: End-to-end: the canonical wipe and kill and one Mythic pull of ours, provisioned live.
-# ABOUTME: All three spent 194.39 points cold on 2026-12-22; pages are drawn offline. Marked e2e.
+# ABOUTME: With the references' file, 323 points cold on 2026-12-26; pages offline. Marked e2e.
 
 import json
 from collections import Counter
@@ -406,7 +406,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         [hurt] = read_totals(con, 3492, 5)
         tallies = con.execute(
             "SELECT version, buff_from_before, buff_orphans, buff_closed_at_end, "
-            "debuff_orphans >= 0, debuff_closed_at_end >= 0, debuff_unresolved >= 0 "
+            "debuff_orphans, debuff_closed_at_end, debuff_unresolved "
             "FROM upkeep_pulls"
         ).fetchall()
         # A band of either table lies within its pull and never ends before it starts.
@@ -436,13 +436,13 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert fight == [(3492, 5)]
     # The pull the pairing was measured on (wcl-api skill, "The buff stream and the enemy-debuff
     # stream on a 20-player pull", 2026-12-25): 50,739 rows of buffs pair into 12,335 bands,
-    # 346 of them on before the pull and 72 closed at its end, 208 removals dropped. Exact on
+    # 346 of them on before the pull and 72 closed at its end, 208 removals dropped. Its debuffs
+    # on enemies give 3,143 bands, 468 closed at its end, with 77 removals dropped. Exact on
     # purpose: a log does not change, so a drift of one is the pairing's.
     assert summary.without_upkeep == ()
-    assert tallies == [(UPKEEP_VERSION, 346, 208, 72, True, True, True)]
+    assert tallies == [(UPKEEP_VERSION, 346, 208, 72, 77, 468, 0)]
     assert buff_bands == [(12_335, 0)]
-    [(debuffs_paired, debuffs_misdated)] = debuff_bands
-    assert debuffs_paired > 0 and debuffs_misdated == 0
+    assert debuff_bands == [(3_143, 0)]
     # Only the abilities the eggs' table names come back: the filter works on the server.
     [reading] = load_boss_rules().readings_for(3492, 5)
     egg_rule = reading.rule
