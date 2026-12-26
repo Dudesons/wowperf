@@ -6,12 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from tests.adapters.render.test_compared_html import rules_of, the_tables_sheet
 from tests.adapters.render.test_html import a_report
 from tests.adapters.render.tooltips import panel_of
 from tests.domain.report.test_build_observations import SUBJECT, a_finding, a_loaded
-from tests.domain.report.test_opening import FIGURES, NOTE
+from tests.domain.report.test_opening import FIGURES, NOTE, SHIELD
 from wowperf.adapters.render import html
 from wowperf.adapters.render.html import _environment, render
+from wowperf.domain.comparison.measures import Verdict
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.model import Opening
 from wowperf.domain.report.opening import build_opening, parse_run_note
@@ -146,6 +148,49 @@ def test_a_point_writes_the_figure_that_follows_it_and_links_to_its_finding() ->
     assert '<a class="badge badge-derived" href="#provenance">derived</a> <b>1.4</b>' in follows
 
 
+def test_a_point_s_line_draws_its_figure_on_the_strip_right_after_the_range() -> None:
+    """At the coordinates the figure carries: the template prints them and places nothing."""
+    first = points(page())[0]
+    follows = first[first.index('<p class="follows">'):]
+
+    assert (
+        ' · range 1.9 to 3.7<span class="strip" aria-hidden="true">'
+        '<i class="strip-band" style="left:51.4%;width:48.6%"></i>'
+        '<i class="strip-median" style="left:70.3%"></i>'
+        '<i class="strip-ours" style="left:37.8%"></i></span> · '
+    ) in follows
+
+
+@pytest.mark.parametrize("verdict", [Verdict.BELOW, Verdict.ABOVE])
+def test_a_point_s_verdict_that_says_a_direction_is_marked_with_its_word(
+    verdict: Verdict,
+) -> None:
+    judged = SHIELD.model_copy(update={"verdict": verdict})
+    note = parse_run_note("run.toml", NOTE)
+    html = render(a_report(opening=build_opening((judged, *FIGURES[1:]), note)))
+    first = points(html)[0]
+
+    word = verdict.value
+    assert f' · <span class="vd v-{word}">{word}</span> · <a href=' in first
+
+
+@pytest.mark.parametrize(
+    ("verdict", "word"),
+    [(Verdict.LEVEL, "level"), (Verdict.UNJUDGED, "not judged"),
+     (Verdict.BOSSES_ONLY, "not judged")],
+)
+def test_a_point_s_verdict_that_says_no_direction_is_its_word_alone(
+    verdict: Verdict, word: str
+) -> None:
+    judged = SHIELD.model_copy(update={"verdict": verdict})
+    note = parse_run_note("run.toml", NOTE)
+    html = render(a_report(opening=build_opening((judged, *FIGURES[1:]), note)))
+    first = points(html)[0]
+
+    assert f"</span> · {word} · <a href=" in first
+    assert 'class="vd' not in first
+
+
 def test_a_point_followed_by_a_cost_says_that_nothing_stands_beside_it() -> None:
     second = points(page())[1]
     follows = second[second.index('<p class="follows">'):]
@@ -154,6 +199,21 @@ def test_a_point_followed_by_a_cost_says_that_nothing_stands_beside_it() -> None
         "Time the group played without a dead player measured 0:22 · no reference beside it "
         "· its finding"
     )
+    # Nothing was drawn to set it beside, so there is no range to draw it on.
+    assert 'class="strip"' not in follows
+    assert 'class="vd' not in follows
+
+
+def test_the_mark_of_a_point_s_verdict_is_the_one_a_table_s_verdict_has() -> None:
+    """One mark for one meaning: down in the references' hue, up in ours, and the word
+    held on its mark's line."""
+    rules = rules_of(the_tables_sheet())
+
+    assert "border-top-color: var(--theirs-text);" in rules[".vd.v-below::before"]
+    assert "border-bottom-color: var(--ours-text);" in rules[".vd.v-above::before"]
+    assert rules[".vd.v-below::before"] == rules[".compared-rows tr.v-below .vd::before"]
+    assert rules[".vd.v-above::before"] == rules[".compared-rows tr.v-above .vd::before"]
+    assert rules[".follows .vd"] == "white-space: nowrap;"
 
 
 def test_a_point_that_names_no_figure_writes_no_line_under_it() -> None:

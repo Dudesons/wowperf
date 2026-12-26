@@ -88,6 +88,29 @@ def finding_by_id(findings: Sequence[Finding], finding_id: str) -> Finding | Non
     return next((finding for finding in findings if finding.id == finding_id), None)
 
 
+def finding_about(
+    findings: Sequence[Finding], prefix: str, ability_id: int, slug: str, apart: str = ""
+) -> Finding | None:
+    """One player's finding about one ability in the family `prefix` names, where there is
+    one; `apart` is a family inside it that is not meant.
+
+    `slug` is the player's, by which their finding is told from a teammate's about the
+    same ability. A figure and a table's row both ask this, so that the two name one
+    finding.
+    """
+    return next(
+        (
+            finding
+            for finding in findings
+            if finding.ability_id == ability_id
+            and finding.player_slug == slug
+            and finding.id.startswith(prefix)
+            and not (apart and finding.id.startswith(apart))
+        ),
+        None,
+    )
+
+
 def sampled(sample: SpeedSample | ParseSample | None) -> bool:
     """Whether a comparison actually had a reference to run against.
 

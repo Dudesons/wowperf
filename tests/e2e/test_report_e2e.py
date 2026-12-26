@@ -154,14 +154,18 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
     written.write_text(html, encoding="utf-8")
     assert written.read_text(encoding="utf-8") == html
 
-    # Every finding the analysis produced reaches the page exactly once. Anchored to
-    # the row heading: a nested row quotes its parent's title in "Already counted
-    # inside ...", which is a cross-reference, not a second copy of the parent's row.
+    # Every finding the analysis produced reaches the page exactly once: as its
+    # card's heading, or as the anchor of the comparison row that carries it, never
+    # both and never neither. Anchored to the row heading: a nested row quotes its
+    # parent's title in "Already counted inside ...", which is a cross-reference,
+    # not a second copy of the parent's row.
     # Compared against the escaped title, since the template renders it through
     # Jinja's autoescape (markupsafe.escape) and a real ability name commonly
     # carries an apostrophe that autoescape turns into `&#39;`.
     for finding in findings:
-        assert html.count(f"<h3>{escape(finding.title)}</h3>") == 1, finding.id
+        as_card = html.count(f"<h3>{escape(finding.title)}</h3>")
+        anchor = rf'<tr class="v-[^"]*" id="finding-{re.escape(finding.id)}">'
+        assert as_card + len(re.findall(anchor, html)) == 1, finding.id
 
     # The timeline heading always renders, whether present or withheld.
     assert "Aligned timeline" in html
@@ -183,7 +187,17 @@ def test_a_real_run_renders_a_self_contained_report(tmp_path: Path) -> None:
         subject_display_name = display_names(loaded.run.players)[subject.actor_id]
         subject_card = next(card for card in report.players if card.name == subject_display_name)
         assert subject_card.spell_and_talent.state.value == "present"
-        assert {row.finding_id for row in subject_card.spell_and_talent_rows} == comparison_ids
+        # A finding about an ability a table's row measures is carried by that
+        # row, and every other one is a card: between them, each exactly once.
+        as_cards = {row.finding_id for row in subject_card.spell_and_talent_rows}
+        in_a_row = {
+            row.finding_id
+            for table in subject_card.comparison_tables
+            for row in table.rows
+            if row.finding_id
+        }
+        assert as_cards.isdisjoint(in_a_row)
+        assert as_cards | in_a_row == comparison_ids
         for card in report.players:
             if card is not subject_card:
                 assert card.spell_and_talent_rows == ()

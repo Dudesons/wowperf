@@ -254,7 +254,11 @@ def test_every_field_a_figure_carries_is_named_where_the_workflow_describes_one(
         for block in the_run_note_s_section().split("\n\n")
         if "**What a note may name**" in block
     ]
-    missing = [name for name in Figure.model_fields if f"`{name}`" not in paragraph]
+    # What a figure's dump leaves out is the page's and never reaches the findings
+    # file, so the workflow has nothing to say of it.
+    written = [name for name, field in Figure.model_fields.items() if not field.exclude]
+    assert "ours" in written and "strip" not in written
+    missing = [name for name in written if f"`{name}`" not in paragraph]
     assert missing == [], f"carried by every figure but never named: {missing}"
 
 

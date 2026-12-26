@@ -6,7 +6,7 @@ import pytest
 from wowperf.domain.comparison.measures import Verdict
 from wowperf.domain.findings import Confidence
 from wowperf.domain.report.figures import Figure
-from wowperf.domain.report.model import Badge, Opening, Said, Tile, TooltipLine
+from wowperf.domain.report.model import Badge, Opening, Said, Strip, Tile, TooltipLine
 from wowperf.domain.report.note import NoteError
 from wowperf.domain.report.opening import NO_REFERENCE, build_opening, check_note, parse_run_note
 
@@ -31,6 +31,7 @@ KICKS = compared("key.kicks", "Share of enemy casts kicked", "46%", "44%", "42%"
 SHIELD = compared(
     "cast.boss.2001", "Shield Slam, casts a minute on bosses", "1.4", "2.6", "1.9", "3.7",
     verdict=Verdict.BELOW, finding_id="compare.spells.2001.emberkin-0",
+    strip=Strip(low="51.4", width="48.6", median="70.3", ours="37.8"),
 )
 COST = Figure(
     key="cost.deaths.total", label="Time the group played without a dead player", ours="0:22",
@@ -175,7 +176,37 @@ def test_a_point_is_followed_by_its_figure_beside_the_sample() -> None:
         "spread": "range 1.9 to 3.7",
         "verdict": "below",
         "finding_id": "compare.spells.2001.emberkin-0",
+        "strip": {"low": "51.4", "width": "48.6", "median": "70.3", "ours": "37.8"},
+        "mark": "below",
     }
+
+
+MARKS = {
+    Verdict.BELOW: "below",
+    Verdict.ABOVE: "above",
+    Verdict.LEVEL: "",
+    Verdict.UNJUDGED: "",
+    Verdict.BOSSES_ONLY: "",
+}
+
+
+@pytest.mark.parametrize("verdict", Verdict)
+def test_a_point_s_figure_is_marked_only_where_it_sits_below_or_above(verdict: Verdict) -> None:
+    """The mark says a direction: a figure inside the range, or one not judged, has none."""
+    judged = SHIELD.model_copy(update={"verdict": verdict})
+
+    point = build_opening((judged, COST, TIME), parse_run_note("run.toml", NOTE)).work[0]
+
+    assert point.follows is not None
+    assert point.follows.mark == MARKS[verdict]
+    assert point.follows.strip == SHIELD.strip
+
+
+def test_a_point_followed_by_a_figure_with_no_sample_has_no_strip_and_no_mark() -> None:
+    follows = opening().work[1].follows
+
+    assert follows is not None
+    assert (follows.strip, follows.mark) == (None, "")
 
 
 VERDICTS = {
