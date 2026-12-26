@@ -89,7 +89,7 @@ kills at least must have reached the phase.
 - it is kept when at least half of the kills that reached the phase press one in it, five seconds either
   side included, and while at least half of them are still in the phase.
 
-The block shows the moments at least one of our pulls reached, and says how many come after.
+The block shows the moments at least one of our pulls reached, and says how many none of them did.
 
 On our nights, each with the 50 kills nearest it, the rule finds the same moments every time:
 
@@ -304,5 +304,16 @@ nothing and says why. The longest tooltip of a bar names 13 cooldowns and fits o
   whole kills, « jamais posé chez nous » of what one night shows, and « encore en jeu » of pulls still in the phase. §5
   says what they became. A fourth had the mark's threshold typed in words; it now comes from the rule's constant.
 
-**Not run:** the end-to-end test of §10, which spends about 80 points and waits for the owner's word. Its new figures
-were checked against the stored rows of that pull.
+- *The method says whose clock the page shows*, and that the kills' share of a measure is read at our own losses; the
+  measure's tooltip says that the nights before are read at this night's moments. So one night may give two figures on
+  two pages: 21 December's P2 reads 83.3 % on its own page and 100 % on 23 December's.
+- *A pull whose phases all open after its loss counts for no moment.* It would have stopped the whole page. None of the
+  pulls held is in that case.
+- *Five rules had tests that a wrong rule passed*: the 40 % itself, the half of the kills that reached the phase, how many
+  cooldowns reduce damage, a phase the pull comes back to, and the widest gap. Each is now held.
+
+**Not done yet**, each waiting for the owner's word:
+
+- the end-to-end test of §10, which spends about 80 points. Its new figures were checked against the stored rows of that
+  pull;
+- `CLAUDE.md`, which §8 lists. The text to add is at the end of the plan.
