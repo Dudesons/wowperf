@@ -148,15 +148,19 @@ def lives_of(lives: Iterable[Life], alive_ms: int) -> dict[Copy, list[Span]]:
     return {copy: joined(spans) for copy, spans in found.items()}
 
 
-def up_on_copies(
+def time_lived(
+    game_id: int, lives: Mapping[Copy, Sequence[Span]], cut: Cut | None = None
+) -> float:
+    """How long the copies of one type lived, summed over them."""
+    return sum(time_over(spans, cut) for copy, spans in lives.items() if copy.game_id == game_id)
+
+
+def time_up(
     game_id: int, bands: Mapping[Copy, Sequence[Span]], lives: Mapping[Copy, Sequence[Span]],
     cut: Cut | None = None,
-) -> tuple[float, float]:
-    """How long a debuff was up on the copies of one type, and how long they lived, both summed
-    over the copies."""
-    up = lived = 0.0
-    for copy, spans in lives.items():
-        if copy.game_id == game_id:
-            lived += time_over(spans, cut)
-            up += time_over(_shared(joined(bands.get(copy, ())), spans), cut)
-    return up, lived
+) -> float:
+    """How long a debuff was up on the copies of one type while they lived, summed over them."""
+    return sum(
+        time_over(_shared(joined(spans), lives.get(copy, ())), cut)
+        for copy, spans in bands.items() if copy.game_id == game_id
+    )

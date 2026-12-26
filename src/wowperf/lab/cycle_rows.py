@@ -1,0 +1,190 @@
+# ABOUTME: Reads what a raider's cycle is made of, and their peers': casts, buffs and debuffs kept.
+# ABOUTME: And what they are read against: the adds' lives and the windows of the phases.
+
+from collections.abc import Iterable, Mapping, Sequence
+from typing import NamedTuple
+
+from wowperf.lab.cycle import Life, PullId, Row, Visit
+from wowperf.lab.database import Connection
+from wowperf.lab.player_measures import Alive, Seat
+from wowperf.lab.player_rows import SEATS, Enemy, enemies_of, seats_of
+
+UNNAMED = 0
+"""The report's own row for an ability it could not name, which it calls "Unknown Ability"."""
+
+
+class Kept(NamedTuple):
+    """One stretch of a buff a player, or their pet, gave that player while alive."""
+
+    seat: Seat
+    name: str
+    start_ms: int
+    end_ms: int
+
+
+class OnEnemy(NamedTuple):
+    """One stretch of a debuff a player, or their pet, put on one copy of an enemy while the
+    player was alive."""
+
+    seat: Seat
+    name: str
+    game_id: int
+    instance: int
+    start_ms: int
+    end_ms: int
+
+
+class Spell(NamedTuple):
+    """A name the page writes: the lowest of its ids, and that one's art."""
+
+    ability_id: int
+    icon: str | None
+
+
+class CycleRows(NamedTuple):
+    casts: Sequence[Row]
+    kept: Sequence[Kept]
+    on_enemies: Sequence[OnEnemy]
+    lives: Sequence[Life]
+    visits: Mapping[PullId, Sequence[Visit]]
+    spells: Mapping[str, Spell]
+    names: Mapping[int, str]
+    enemies: Mapping[int, Enemy]
+
+
+def _spells(con: Connection) -> tuple[dict[str, Spell], dict[int, str]]:
+    """Every ability the reports name: each name with its lowest id, and each id's name. A
+    report's list is the game's, so it is one for our reports and another guild's."""
+    rows = con.execute(
+        "SELECT ability_id, min(name), min(icon) FROM abilities "
+        "WHERE name IS NOT NULL AND ability_id <> ? GROUP BY ability_id ORDER BY ability_id",
+        [UNNAMED],
+    ).fetchall()
+    spells: dict[str, Spell] = {}
+    for ability_id, name, icon in rows:
+        spells.setdefault(str(name), Spell(int(ability_id), icon))
+    return spells, {int(ability_id): str(name) for ability_id, name, _ in rows}
+
+
+def _casts(con: Connection, alive: Sequence[Alive], names: Mapping[int, str]) -> list[Row]:
+    """Every row of each player's casts while alive. One of an ability nobody names is a sign of
+    life under no name, and is no press."""
+    rows = con.execute(
+        f"""
+WITH {SEATS}
+SELECT c.report_code, c.fight_id, c.source_id, c.ts - f.start_ms AS at_ms, c.ability_id,
+       c.event_type = 'cast' AS is_press
+FROM casts c
+JOIN seats s
+  ON s.report_code = c.report_code AND s.fight_id = c.fight_id AND s.actor_id = c.source_id
+JOIN fights f
+  ON f.report_code = c.report_code AND f.fight_id = c.fight_id
+ AND c.ts <= f.start_ms + s.alive_ms
+ORDER BY c.report_code, c.fight_id, c.source_id, c.ts, c.seq
+""",
+        seats_of(alive),
+    ).fetchall()
+    return [
+        Row((code, fight, actor), at_ms, names.get(ability, ""), is_press and ability in names)
+        for code, fight, actor, at_ms, ability, is_press in rows
+    ]
+
+
+def _kept(
+    con: Connection, alive: Sequence[Alive], raid_wide: Iterable[int], names: Mapping[int, str]
+) -> list[Kept]:
+    """The buffs each player gave themself, a pet's as its owner's, the `raid_wide` ones aside."""
+    rows = con.execute(
+        f"""
+WITH {SEATS}
+SELECT b.report_code, b.fight_id, b.target_id, b.ability_id,
+       greatest(b.start_ms - f.start_ms, 0) AS from_ms,
+       least(b.end_ms - f.start_ms, s.alive_ms) AS to_ms
+FROM buff_bands b
+JOIN seats s
+  ON s.report_code = b.report_code AND s.fight_id = b.fight_id AND s.actor_id = b.target_id
+JOIN fights f ON f.report_code = b.report_code AND f.fight_id = b.fight_id
+LEFT JOIN actors a
+  ON a.report_code = b.report_code AND a.fight_id = b.fight_id AND a.actor_id = b.source_id
+WHERE coalesce(a.pet_owner, b.source_id) = b.target_id
+  AND b.ability_id NOT IN (SELECT unnest(?))
+  AND least(b.end_ms - f.start_ms, s.alive_ms) > greatest(b.start_ms - f.start_ms, 0)
+ORDER BY ALL
+""",
+        [*seats_of(alive), sorted(raid_wide)],
+    ).fetchall()
+    return [
+        Kept((code, fight, actor), names[ability], start, end)
+        for code, fight, actor, ability, start, end in rows if ability in names
+    ]
+
+
+def _on_enemies(
+    con: Connection, alive: Sequence[Alive], names: Mapping[int, str]
+) -> list[OnEnemy]:
+    rows = con.execute(
+        f"""
+WITH {SEATS}
+SELECT b.report_code, b.fight_id, b.owner_id, b.ability_id, b.target_game_id, b.target_instance,
+       greatest(b.start_ms - f.start_ms, 0) AS from_ms,
+       least(b.end_ms - f.start_ms, s.alive_ms) AS to_ms
+FROM enemy_debuff_bands b
+JOIN seats s
+  ON s.report_code = b.report_code AND s.fight_id = b.fight_id AND s.actor_id = b.owner_id
+JOIN fights f ON f.report_code = b.report_code AND f.fight_id = b.fight_id
+WHERE least(b.end_ms - f.start_ms, s.alive_ms) > greatest(b.start_ms - f.start_ms, 0)
+ORDER BY ALL
+""",
+        seats_of(alive),
+    ).fetchall()
+    return [
+        OnEnemy((code, fight, actor), names[ability], game_id, instance, start, end)
+        for code, fight, actor, ability, game_id, instance, start, end in rows
+        if ability in names
+    ]
+
+
+def _lives(con: Connection, alive: Sequence[Alive]) -> list[Life]:
+    rows = con.execute(
+        f"WITH {SEATS} SELECT l.report_code, l.fight_id, l.game_id, l.instance, l.arrival_ms, "
+        "l.death_ms FROM add_lives l "
+        "WHERE (l.report_code, l.fight_id) IN (SELECT (report_code, fight_id) FROM seats) "
+        "ORDER BY ALL",
+        seats_of(alive),
+    ).fetchall()
+    return [Life((code, fight), *rest) for code, fight, *rest in rows]
+
+
+def _visits(con: Connection, alive: Sequence[Alive]) -> dict[PullId, list[Visit]]:
+    rows = con.execute(
+        f"WITH {SEATS} SELECT w.report_code, w.fight_id, w.phase_id, w.start_ms - f.start_ms, "
+        "w.end_ms - f.start_ms, v.lived_ms FROM phase_windows w "
+        "JOIN phase_visits v ON v.report_code = w.report_code AND v.fight_id = w.fight_id "
+        "AND v.seq = w.seq "
+        "JOIN fights f ON f.report_code = w.report_code AND f.fight_id = w.fight_id "
+        "WHERE (w.report_code, w.fight_id) IN (SELECT (report_code, fight_id) FROM seats) "
+        "ORDER BY w.report_code, w.fight_id, w.seq",
+        seats_of(alive),
+    ).fetchall()
+    found: dict[PullId, list[Visit]] = {}
+    for code, fight, *rest in rows:
+        found.setdefault((code, fight), []).append(Visit(*rest))
+    return found
+
+
+def read_cycle(
+    con: Connection, alive: Sequence[Alive], raid_wide: Iterable[int]
+) -> CycleRows:
+    """What each of these players did and kept up while alive, ours and their peers alike."""
+    spells, names = _spells(con)
+    on_enemies = _on_enemies(con, alive, names)
+    return CycleRows(
+        casts=_casts(con, alive, names),
+        kept=_kept(con, alive, raid_wide, names),
+        on_enemies=on_enemies,
+        lives=_lives(con, alive),
+        visits=_visits(con, alive),
+        spells=spells,
+        names=names,
+        enemies=enemies_of(con, alive, (band.game_id for band in on_enemies)),
+    )

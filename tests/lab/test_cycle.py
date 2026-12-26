@@ -15,7 +15,8 @@ from wowperf.lab.cycle import (
     presses,
     silence,
     types_that_die,
-    up_on_copies,
+    time_lived,
+    time_up,
 )
 from wowperf.lab.kill_cut import cut_at
 from wowperf.lab.player_measures import Seat, time_over
@@ -137,6 +138,7 @@ def test_upkeep_on_a_type_is_the_time_covered_over_the_time_its_copies_lived() -
         Copy(701, 7): [(0, 10_000)],
     }
 
-    assert up_on_copies(701, bands, lives) == (15_000, 50_000)
+    assert (time_up(701, bands, lives), time_lived(701, lives)) == (15_000, 50_000)
     # From 10 s on a moment counts half: 5 s, then 10 s of half; 10 s, 10 s of half, 20 of half.
-    assert up_on_copies(701, bands, lives, TWO_PULLS) == (10_000, 25_000)
+    assert time_up(701, bands, lives, TWO_PULLS) == 10_000
+    assert time_lived(701, lives, TWO_PULLS) == 25_000
