@@ -7,7 +7,7 @@
 {% macro spell(each) %}<span class="q" tabindex="0" data-tip="{{ each.tip_id }}">{{ kit.icon(each.icon) }}{{ each.name }}</span>{% endmacro %}
 {% macro state_word(state) %}{% if state == "pressed" %}posé{% elif state == "ready" %}prêt{% elif state == "recharging" %}en recharge{% else %}mort{% endif %}{% endmacro %}
 {% macro state_class(state, is_bare) %}{% if state == "pressed" %}pk-used{% elif state == "ready" and is_bare %}pk-ready{% else %}pk-active{% endif %}{% endmacro %}
-{% macro later(cooldowns, after_others) %}{% if cooldowns.later == 1 %}Les kills en ont un{{ " autre" if after_others }} plus loin, qu'aucun de nos pulls n'a atteint cette soirée.{% elif cooldowns.later %}Les kills en ont {{ cooldowns.later }}{{ " autres" if after_others }} plus loin, qu'aucun de nos pulls n'a atteints cette soirée.{% endif %}{% endmacro %}
+{% macro later(cooldowns, after_others) %}{% if cooldowns.later == 1 %}Les kills en ont un{{ " autre" if after_others }}, qu'aucun de nos pulls n'a atteint cette soirée.{% elif cooldowns.later %}Les kills en ont {{ cooldowns.later }}{{ " autres" if after_others }}, qu'aucun de nos pulls n'a atteints cette soirée.{% endif %}{% endmacro %}
 {% macro lead(cooldowns) %}
 {% set gap = cooldowns.widest %}
 {% if not cooldowns.kills %}
@@ -94,6 +94,7 @@
 <li><b>Cooldowns de raid.</b> Personne n'en a posé avant la perte d'un pull de cette soirée : la page n'a pas de bloc « Cooldowns de raid ».</li>
 {% else %}
 <li><b>Cooldowns de raid : lesquels.</b> Ceux que le projet liste comme une réponse pour tout le groupe, et ceux que le lab y ajoute pour un raid. Ceux de soin ne comptent que chez un soigneur, sauf quand la liste dit autrement. Chacun compte pour un, quelle que soit sa force, et où qu'il soit posé : le journal ne dit pas qui en a profité.</li>
+<li><b>Cooldowns de raid : l'heure.</b> Les heures affichées partent de l'ouverture médiane de la phase : celle des kills proches, ou la nôtre là où aucun kill n'y arrive. Un pull qui y entre plus tôt ou plus tard est décalé d'autant.</li>
 {% if cooldowns.kills %}
 <li><b>Cooldowns de raid : les moments.</b> Lus sur les kills proches, dans chaque phase, depuis son ouverture. Une seconde est couverte quand au moins {{ cooldown_rules.answered_percent }} % des kills encore dans la phase posent un cooldown de raid à {{ cooldown_rules.near_seconds }} s près. Des secondes couvertes à {{ cooldown_rules.join_seconds }} s au plus les unes des autres font un moment. Il est gardé quand au moins {{ cooldown_rules.most_percent }} % des kills passés par la phase en posent un dedans, à {{ cooldown_rules.near_seconds }} s près, et tant qu'au moins {{ cooldown_rules.most_percent }} % d'entre eux y sont encore. Une phase que moins de {{ cooldown_rules.most_percent }} % des kills proches atteignent n'en a pas. Ces seuils ont été choisis sur un seul boss.</li>
 <li><b>Cooldowns de raid : couvrir un moment.</b> Un pull le couvre s'il pose un cooldown de raid dedans, à {{ cooldown_rules.near_seconds }} s près, avant sa perte ; il compte s'il était encore dans la phase quand le moment s'ouvre. Pour les kills passés par la phase, chacun de ces pulls repose la question : combien en avaient posé un à l'instant où ce pull a été perdu ? La part est la moyenne de ces réponses.{% if cooldowns.is_over %} Un moment est peu couvert quand au moins {{ cooldown_rules.least_pulls }} de nos pulls l'ont atteint et que la part qui le couvre fait moins de {{ cooldown_rules.bare_percent }} % de celle des kills.{% endif %}</li>
@@ -111,8 +112,8 @@
 {% macro tips(cooldowns) %}
 {% if cooldowns.moments %}
 {% call kit.tip("tip-h-raid-covered") %}Kills : la part{% if cooldowns.moments | selectattr("phase") | list %}, parmi ceux passés par la phase,{% endif %} qui pose au moins un cooldown de raid dans le moment, à {{ cooldown_rules.near_seconds }} s près, lue aux instants où nos pulls ont été perdus. Nous : les pulls qui en posent un avant leur perte, sur ceux {{ there(cooldowns.moments | selectattr("phase") | list) }} quand le moment s'ouvre.{% endcall %}
-{% call kit.tip("tip-h-raid-spent") %}Tous les cooldowns de raid posés dans le moment, en moyenne. Dessous, ceux qui réduisent les dégâts ; les autres soignent.{% endcall %}
-{% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills posent dans le moment, lus aux instants où nos pulls ont été perdus, et la part des kills qui les posent. « Pas posé cette soirée » : par aucun de nos joueurs chez qui il compte, avant la perte d'un pull. Ceux de soin ne comptent en général que chez un soigneur.{% endcall %}
+{% call kit.tip("tip-h-raid-spent") %}Tous les cooldowns de raid posés dans le moment, à {{ cooldown_rules.near_seconds }} s près, en moyenne. Dessous, ceux qui réduisent les dégâts ; les autres soignent.{% endcall %}
+{% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills posent dans le moment, à {{ cooldown_rules.near_seconds }} s près, lus aux instants où nos pulls ont été perdus, et la part des kills qui les posent. « Pas posé cette soirée » : par aucun de nos joueurs chez qui il compte, avant la perte d'un pull. Ceux de soin ne comptent en général que chez un soigneur.{% endcall %}
 {% call kit.tip("tip-h-raid-times") %}Sur toute la soirée, avant la perte de chaque pull.{% endcall %}
 {% endif %}
 {% for each in cooldowns.tips %}

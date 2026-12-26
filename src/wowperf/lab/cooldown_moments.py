@@ -139,8 +139,8 @@ class Chart(Frozen):
 class MomentReading(Frozen):
     """One moment on one night of ours. `covered` of the `pulls` that reached it pressed in it.
     Every figure of the kills is read at the moments those pulls were lost: `kills_share` and
-    `kills_press`, by cooldown, are in percent of the kills. `states` counts the pulls each of our
-    cooldowns was in each state at, by player and ability."""
+    `kills_press`, by cooldown, are in percent of the kills that reached its phase. `states`
+    counts the pulls each of our cooldowns was in each state at, by player and ability."""
 
     moment: Moment
     opens_ms: int
@@ -169,7 +169,8 @@ def stretches_of(
     openings: Sequence[tuple[int, int]], reach_ms: int, presses: Sequence[Press]
 ) -> dict[Stage, Stretch]:
     """A pull cut at its phases' `openings`, each a phase and when it opened, in time order. One
-    that opened no earlier than the loss is none. A pull with no phase is one stretch."""
+    that opened no earlier than the loss is none, so a pull lost before any opened reached no
+    phase and has no stretch. A pull with no phase is one stretch."""
     opened: list[tuple[Stage, int]] = []
     turns: Counter[int] = Counter()
     for phase_id, at_ms in openings:
@@ -178,6 +179,8 @@ def stretches_of(
             opened.append((Stage(phase_id, turns[phase_id]), at_ms))
     if not openings:
         opened = [(Stage(None), 0)]
+    if not opened:
+        return {}
     closings = [at_ms for _, at_ms in opened[1:]] + [reach_ms]
     return {
         stage: Stretch(

@@ -174,8 +174,8 @@ class Holder(Frozen):
 
 class CooldownsView(Frozen):
     """The section. `kills` counts the kills near us. `widest` is the marked moment where the gap
-    is widest, None where none is marked. `later` counts the kills' moments after our longest
-    pull. A night that is not over has no mark."""
+    is widest, None where none is marked. `later` counts the kills' moments that none of our
+    pulls reached. A night that is not over has no mark."""
 
     night: Night | None
     kills: int

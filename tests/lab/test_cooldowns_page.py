@@ -160,16 +160,16 @@ def test_with_no_kill_it_shows_our_lines_and_says_what_is_missing() -> None:
     [
         (0, None, None),
         (
-            1, "Les kills en ont un autre plus loin, qu'aucun de nos pulls n'a atteint",
-            "Les kills en ont un plus loin, qu'aucun de nos pulls n'a atteint",
+            1, "Les kills en ont un autre, qu'aucun de nos pulls n'a atteint cette soirée.",
+            "Les kills en ont un, qu'aucun de nos pulls n'a atteint cette soirée.",
         ),
         (
-            2, "Les kills en ont 2 autres plus loin, qu'aucun de nos pulls n'a atteints",
-            "Les kills en ont 2 plus loin, qu'aucun de nos pulls n'a atteints",
+            2, "Les kills en ont 2 autres, qu'aucun de nos pulls n'a atteints cette soirée.",
+            "Les kills en ont 2, qu'aucun de nos pulls n'a atteints cette soirée.",
         ),
     ],
 )
-def test_the_moments_further_than_our_pulls_are_counted(
+def test_the_moments_our_pulls_never_reached_are_counted(
     later: int, beside: str | None, alone: str | None
 ) -> None:
     reaching = said(section(page(cooldowns_of(later=later))))
@@ -177,7 +177,25 @@ def test_the_moments_further_than_our_pulls_are_counted(
 
     assert "Nos pulls n'ont atteint aucun moment que la plupart des kills proches" in short
     for text, words in ((reaching, beside), (short, alone)):
-        assert (words in text) if words else ("plus loin" not in text)
+        assert (words in text) if words else ("Les kills en ont" not in text)
+
+
+@pytest.mark.parametrize(
+    "night", [rich_cooldowns(), lone_cooldowns()], ids=["kills", "none"]
+)
+def test_the_method_says_whose_clock_the_times_are_on(night: NightCooldowns) -> None:
+    assert (
+        "Cooldowns de raid : l'heure. Les heures affichées partent de l'ouverture médiane de la "
+        "phase : celle des kills proches, ou la nôtre là où aucun kill n'y arrive. Un pull qui y "
+        "entre plus tôt ou plus tard est décalé d'autant."
+    ) in method(page(night))
+
+
+@pytest.mark.parametrize("tip", ["tip-h-raid-spent", "tip-h-raid-favourites"])
+def test_a_column_s_tooltip_says_how_close_a_press_is_in_a_moment(tip: str) -> None:
+    text = said(tip_text(page(rich_cooldowns()), tip))
+
+    assert f"dans le moment, à {NEAR_MS // 1000} s près" in text
 
 
 def test_a_moment_s_zone_is_never_drawn_without_a_width() -> None:

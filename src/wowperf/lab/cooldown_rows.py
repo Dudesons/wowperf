@@ -139,7 +139,7 @@ def _read_players(con: Connection, night: str) -> dict[int, Player]:
 
 
 def _read_icons(con: Connection, ids: Collection[int]) -> dict[int, str]:
-    """The art of each cooldown, from any log that casts it: an ability is no one's name."""
+    """The art of each cooldown, from any log that names it: an ability is no one's name."""
     return {
         int(ability_id): str(icon) for ability_id, icon in con.execute(
             "SELECT ability_id, min(icon) FROM abilities "

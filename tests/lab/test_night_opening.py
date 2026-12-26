@@ -3,6 +3,7 @@
 
 import json
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -293,6 +294,8 @@ def test_the_raid_s_cooldowns_are_on_the_page_in_the_file_and_in_the_note(lab: P
     assert re.search(r"On y arrive à\s+50,0 %\s*, les kills à\s+100,0 %", visible_text(work))
     tip = visible_text(tip_text(html, "tip-m-covered-1"))
     assert "Un moment est un passage que la plupart des kills proches couvrent" in tip
+    said = " ".join(unescape(tip).split())
+    assert "Les soirées d'avant sont lues aux moments de celle-ci." in said
 
 
 def test_while_a_night_is_followed_its_cooldowns_are_drawn_and_not_judged(lab: Path) -> None:

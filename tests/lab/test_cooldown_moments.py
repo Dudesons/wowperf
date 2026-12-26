@@ -106,6 +106,13 @@ def test_a_moment_is_kept_where_half_of_the_kills_press_in_it() -> None:
     assert len(moments_of(kills(*[[10.0]] * 50, *[[]] * 49, lasts=20))) == 1
 
 
+def test_a_second_is_answered_from_forty_kills_in_a_hundred_and_not_from_thirty_nine() -> None:
+    # Within five seconds of 10 s and of 17 s are the fifty; elsewhere 39 of them, or 11.
+    theirs = kills(*[[10.0]] * 39, *[[17.0]] * 11, *[[]] * 50, lasts=30)
+
+    assert seconds(moments_of(theirs)) == [(12, 15)]
+
+
 @pytest.mark.parametrize(
     ("second", "found"),
     [(118.0, [(95, 123)]), (119.0, [(95, 105), (114, 124)])],
@@ -164,6 +171,17 @@ def test_a_phase_that_few_kills_reach_has_no_moment() -> None:
     assert Stage(2) not in {each.stage for each in moments_of(reaching(1))}
 
 
+def test_a_moment_asks_half_of_the_kills_that_reached_its_phase_not_of_them_all() -> None:
+    """Six of the ten kills are in the second phase since 100 s, and three of them press in it."""
+    theirs = [
+        pull(n, 300, *([150] if n < 3 else []), code=f"k{n}",
+             opens=((1, 0), (2, 100)) if n < 6 else ((1, 0),))
+        for n in range(10)
+    ]
+
+    assert moments_of(theirs) == [Moment(Stage(2), 45_000, 55_000)]
+
+
 def test_each_visit_to_a_phase_is_a_stage_of_its_own_with_its_own_clock() -> None:
     presses = [Press(at, HOLDER, 1) for at in (99_999, 100_000, 160_000, 200_000)]
 
@@ -179,6 +197,22 @@ def test_a_pull_with_no_phase_is_one_stage() -> None:
     press = Press(5_000, HOLDER, 1)
 
     assert stretches_of([], 10_000, [press]) == {Stage(None): Stretch(0, 10_000, (press,))}
+
+
+def test_a_pull_lost_as_every_phase_opens_or_before_has_no_stretch() -> None:
+    assert stretches_of([(1, 5_000)], 4_000, [Press(3_000, HOLDER, 1)]) == {}
+    assert stretches_of([(1, 4_000), (2, 6_000)], 4_000, []) == {}
+
+
+def test_a_pull_that_reached_no_phase_counts_for_no_moment_and_keeps_its_presses() -> None:
+    unreached = pull(2, 4, 3, opens=((1, 5),), held={HOLDER: (HYMN,)})
+
+    found = read([pull(1, 200, 100), unreached], kills([100.0], [100.0], [100.0]))
+
+    assert (only(found).pulls, only(found).covered) == (1, 1)
+    assert found.pressed == {(HOLDER, 1): 2}
+    [measure] = found.measures
+    assert ("n1", 2) not in measure.parts
 
 
 @pytest.mark.parametrize(

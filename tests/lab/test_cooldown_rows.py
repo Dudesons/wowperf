@@ -21,7 +21,16 @@ from tests.lab.rows import (
 )
 from tests.lab.test_night_measures import DAY, reading
 from wowperf.domain.season import CooldownAbility
-from wowperf.lab.cooldown_moments import Absence, Moment, Press, Pull, Stage, State
+from wowperf.lab.cooldown_moments import (
+    Absence,
+    Moment,
+    Press,
+    Pull,
+    Spent,
+    Stage,
+    State,
+    Stretch,
+)
 from wowperf.lab.cooldown_rows import NightCooldowns, read_cooldowns, read_pulls, with_cooldowns
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
@@ -194,6 +203,44 @@ def test_the_kills_near_us_give_the_moments_and_no_one_in_them_is_named(con: Con
     assert moment.states == {(PRIEST, 1): {State.PRESSED: 1, State.READY: 1}}
     assert found.players == {
         PRIEST: ("Emberkin", "Hyjal"), MAGE: ("Stonewake", "Hyjal"), ROGUE: ("Bríala", "Hyjal")
+    }
+
+
+def test_what_reduces_damage_is_counted_apart_for_the_kills_and_for_us(con: Connection) -> None:
+    our_night(con)
+    their_kills(con, "k1", "k2", "k3")
+    for code in ("k1", "k2", "k3"):
+        put(con, "players", player(1, MAGE, "Stonewake", report_code=code, class_name="Mage",
+                                   spec="Frost"))
+        casts(con, code, 1, MAGE, DOME.ability_id, 52_000)
+    casts(con, "n1", 1, PRIEST, HYMN.ability_id, 50_000)
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 51_000)
+
+    [moment] = read(con).reading.moments
+
+    assert moment.kills_spent == Spent(presses=2, reducing=1)
+    assert moment.spent == Spent(presses=1, reducing=0.5)
+
+
+def test_a_phase_the_pull_comes_back_to_is_a_stage_with_its_own_presses(con: Connection) -> None:
+    pull(con, "n1", 1, "Emberkin", phased=False)
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 100_000, report_code="n1"),
+        window(1, 1, 2, 100_000, 130_000, report_code="n1"),
+        window(1, 2, 1, 130_000, 240_000, report_code="n1"),
+    )
+    casts(con, "n1", 1, PRIEST, HYMN.ability_id, 30_000, 110_000, 150_000)
+
+    [mine] = pulls(con)
+
+    def pressed(at_ms: int) -> tuple[Press, ...]:
+        return (Press(at_ms, PRIEST, HYMN.ability_id),)
+
+    assert mine.stretches == {
+        Stage(1): Stretch(0, 100_000, pressed(30_000)),
+        Stage(2): Stretch(100_000, 130_000, pressed(10_000)),
+        Stage(1, 2): Stretch(130_000, 160_000, pressed(20_000)),
     }
 
 

@@ -34,7 +34,8 @@ of who was ready at its peak, as `lab/peaks.py` does."""
 
 COVERED_SENTENCE = (
     "Un moment est un passage que la plupart des kills proches couvrent avec un cooldown de raid. "
-    "Sur ceux que nos pulls ont atteints, la part où nous en posons un aussi, avant la perte."
+    "Sur ceux que nos pulls ont atteints, la part où nous en posons un aussi, avant la perte. "
+    "Les soirées d'avant sont lues aux moments de celle-ci."
 )
 """What the measure of `lab/cooldown_moments.py` counts, which its label cannot say."""
 

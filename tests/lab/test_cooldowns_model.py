@@ -15,7 +15,7 @@ from tests.lab.cooldown_nights import (
     rich_cooldowns,
     silent_cooldowns,
 )
-from wowperf.lab.cooldown_moments import Bar, Chart, Moment, Stage, State
+from wowperf.lab.cooldown_moments import Bar, Chart, Moment, MomentReading, Stage, State
 from wowperf.lab.cooldown_rows import NightCooldowns
 from wowperf.lab.cooldowns_model import (
     NAMED,
@@ -75,13 +75,18 @@ def test_no_more_than_five_favourites_are_named() -> None:
 
 
 def test_the_sentence_is_the_marked_moment_with_the_widest_gap() -> None:
-    wider = BARE.model_copy(update={
-        "moment": Moment(Stage(2), 30_000, 40_000), "covered": 0, "kills_share": 60,
-    })
+    def marked(from_ms: int, covered: int, kills_share: float) -> MomentReading:
+        return BARE.model_copy(update={
+            "moment": Moment(Stage(2), from_ms, from_ms + 5_000), "pulls": 20,
+            "covered": covered, "kills_share": kills_share,
+        })
+
     # 100 % against none, but nothing marks it: the leader is among the marked alone.
     unmarked = COVERED.model_copy(update={"covered": 0})
+    # Gaps of 60, 70 and 55: the first is the least covered by us, the third the most by them.
+    moments = (unmarked, marked(20_000, 0, 60), marked(30_000, 5, 95), marked(40_000, 9, 100))
 
-    found = view(cooldowns_of(moments=(unmarked, BARE, wider)))
+    found = view(cooldowns_of(moments=moments))
 
     assert found.widest == found.moments[2]
     assert view(covered_cooldowns()).widest is None
