@@ -187,7 +187,8 @@
     deaths.addEventListener(kind, function () { light(null); });
   });
   // A point of the curve opens the folded list at the first of its rows. It does not follow its
-  // own address: go() would read a row's as a part of the night, and leave the card.
+  // own address: go() would read a row's as a part of the night, and leave the card. It gives the
+  // focus back, which hides its panels: they would sit at the foot of the window, over the rows.
   var marked = null;
   deaths.addEventListener("click", function (event) {
     var point = event.target.closest("a.at");
@@ -198,6 +199,7 @@
     marked.closest("details").open = true;
     marked.scrollIntoView();
     marked.classList.add("ici");
+    point.blur();
   });
   byId("f-avant").addEventListener("click", function () { step(-1); });
   byId("f-apres").addEventListener("click", function () { step(1); });
