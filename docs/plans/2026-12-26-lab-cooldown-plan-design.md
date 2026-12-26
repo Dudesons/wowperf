@@ -1,7 +1,8 @@
 # The raid lab's plan of raid cooldowns: what the raid leader asked for, and what our pulls did
 
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights. Written the
-same day with a preview on real figures, `out/lab/apercu-plan.html`, which stays out of git. Not built.
+same day with a preview on real figures, `out/lab/apercu-plan.html`, which stays out of git. Planned in
+`docs/plans/2026-12-26-lab-cooldown-plan-plan.md`, whose « Conflicts found » says what the plan changed here. Not built.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-26-lab-raid-cooldowns-design.md`, whose section it adds to and whose §9 says that the log does not
@@ -77,10 +78,16 @@ lines, a measure's name that is not lower-case letters and underscores or that c
 from the file and the project's own lists, so a plan that was accepted once stays so whatever the database comes to
 hold, in the middle of a raid night included. The database keeps no plan: the file is read each time.
 
-**Said, not refused**, by the command and on the line itself: a player seen in none of our pulls at this boss; a
-phase that no pull held has reached, or none given where the boss names some; a name that two players of one pull
-share. A recruit, or the third phase of a
-boss just out, looks like a typing error.
+**Said, not refused**, by `lab night` and on the line itself: a player seen in none of our pulls at this boss; a phase
+that no pull held has reached at this difficulty, or none given where the boss names some; a name that two players of
+one pull share. A recruit, or the third phase of a boss just out, looks like a typing error. `lab follow` leaves it to
+the page, which it writes after every pull.
+
+Taking either of two players who share a name would be a guess: the line then says nothing of that pull, takes no
+press from another line, and keeps no button.
+
+**Not seen**: the same player asked for the same thing twice, once with their server and once without. Only a pull's
+roster tells that the two are one, and the second line then reads « en recharge » wherever the first went on time.
 
 ### 3.2 Which plan a night is held to
 
@@ -127,8 +134,10 @@ The pulls that fail the third condition alone are counted apart, as « absent »
 says that a talent not taken reads the same: the log's rows we keep do not hold talents. On each of our four nights
 two raid cooldowns are in that case. The pulls still count, since the plan did ask for it.
 
-**A press belongs to one line**, the nearest of those that ask that player for that button in a phase the pull
-opened, and the earlier of two at equal distance.
+**A press belongs to one line**, the nearest of those that ask that player for that button, and the earlier of two at
+equal distance. A line asks in a phase the pull opened, and had not left for the next by that moment: on a boss whose
+phases follow its health, the second phase may open well before a line of the first comes, and its press is not that
+line's. A line the pull was lost too soon for still takes its press.
 
 The counts are those of an example plan of sixteen lines: our own habits of 23 December, with one of the two
 Rallying Cries of the second phase moved to 2:10. It is the plan of the preview. No night was ever asked to follow
@@ -180,20 +189,22 @@ A card in « Cooldowns de raid », before « Quand ils partent »:
 2. one row per line, in the order of the fight: the moment on the page's clock, with the time from its phase's
    opening beneath it from the second phase on; the cooldown; the player; how many of the pulls that count pressed
    it on time, `derived`; what the others did, `inferred` as those states are in the block today; and the count of
-   the night before;
+   the night before. A line in a phase that no kill and no pull of ours has reached shows its phase, and the time from
+   its opening alone;
 3. one sentence naming the moments the kills cover, among those our pulls reached, where the plan has no line, or
    saying that there is none. It is what the raid leader looks at to change the plan.
 
 The night before is read with tonight's plan, which it may never have had. The page says so.
 
-When a plan is in force the section is drawn even where nobody pressed a raid cooldown. Without one the page is what
-it is today.
+With a plan, in force or for the next night, the section is drawn even where nobody pressed a raid cooldown, and then
+without a time line where no kill gives it one. Without a plan the page is what it is today.
 
 ### 5.2 The next plan
 
 A second card, « Plan de la prochaine soirée », after the first, when a plan is named after the night itself. It has
-the same rows, read on this night alone, and the same third sentence. It has no share, no mark and no night before:
-nobody had been asked for it. A draft carries « Proposition, à valider », as a note does.
+the same rows, read on this night alone, and the same third sentence. It has no share, no mark and no night before: the
+night was not held to it, though many of its lines may come from the plan that was in force. A draft carries «
+Proposition, à valider », as a note does.
 
 It answers what the raid leader needs in order to validate: was this button free at that moment, and was its player
 there?
@@ -201,7 +212,8 @@ there?
 ### 5.3 A night being followed
 
 « Le dernier pull » gains one card: of the lines that pull counts for, how many went on time, then the others, each
-with its player, its time and what happened. It states facts about one pull and gives no verdict.
+with its player, its time and what happened. The time is on that pull's own clock, not on the page's, since the card
+speaks of that pull alone. It states facts about one pull and gives no verdict.
 
 A plan that is refused stops the page, as a note does: the follow tries again at each look and says why once.
 
@@ -240,7 +252,8 @@ On the page of the night a plan is named after, its named lines are measured too
 line of that name. So the note written the same evening can follow one, and says where it starts from. The next
 night's page then finds the same name in the plan in force.
 
-Both kinds are read by `measures.judge`, unchanged.
+Both kinds are read by `measures.judge`, unchanged. One to which no pull of the night gives a part, such as that of a
+phase none reached, is left out of the page and of the measures file.
 
 ## 7. Drafting one
 
@@ -265,6 +278,12 @@ night's own pulls did. It is a night's habits, not a recommendation.
 At ten, fifteen, twenty-five, thirty and forty seconds instead of twenty, each night keeps the same lines, three of
 them a second apart.
 
+A habit that falls on either side of a phase's opening, from one pull to the next, comes out as two lines, each on
+time in the pulls that were in its phase. Read back as a plan, each misses the pulls of the other: the raid leader
+keeps one. No line kept on our five nights is in that case.
+
+The comments are in French, as the pages are: the raid leader reads and corrects this file.
+
 The command writes over no file. Where a plan is already in force it writes nothing and says which: the raid leader
 changes a copy of that one, not a fresh reading of habits.
 
@@ -278,10 +297,14 @@ words do.
 | --- | --- |
 | `cooldown_plan.py` | the file: where it is, what is refused, which one is in force |
 | `plan_lines.py` | pure: what became of each line, the measures, what a button is kept for |
+| `plan_rows.py` | reads what the rules need beside the pulls: the nights before, the rosters, our raiders at the boss |
 | `plan_draft.py` | pure: a night's habits as lines, and the draft's text |
+| `plan.py` | what `lab plan` calls: when it may write, and where |
+| `raid_words.py` | the names, the phases and the art the section is written with, taken out of `cooldowns_model.py` |
 | `plan_model.py`, `pages/plan.html.j2` | the card, every figure written out; both cards and the last pull use it |
 | `cooldown_rows.py` | hands on the pulls it already reads |
-| `cooldown_moments.py` | the state of a button at an instant, taken out of `state_of` so that both read it alike |
+| `cooldown_moments.py` | the state of a button at an instant, taken out of `state_of` so that both read it alike; when each phase opens |
+| `raid_cooldowns.py`, `player_rows.py` | the names a line may ask for; whom a name calls, as `lab player` tells it |
 | `cooldowns_model.py`, `pages/cooldowns.html.j2` | « gardé », and where the cards go |
 | `last_pull.py`, `pages/last_pull.html.j2` | the last pull's card |
 | `night.py`, `opening_model.py` | read the plans, add the measures after `covered`, and their tooltips |
@@ -309,9 +332,9 @@ The kills are not read against the plan. The boss page and the raiders' pages ar
 - **Unit**: each condition of a pull that counts; each state of §4.1 and their order; five and thirty seconds, each
   side, at the limit and just past it; a pull lost at the end of the five seconds and just after; one that left the
   phase before the moment; two lines asking for one button, a press between them and one half-way; a line in a phase
-  the pull never opened; a second visit to a phase; a boss with no phase; a button never pressed all night; the mark
-  at five pulls and four, and at half; « gardé » at each of its limits; the measures' parts, and which nights have
-  one; the draft's groups, its limits and its comments.
+  the pull never opened, and in one it had left; a second visit to a phase; a boss with no phase; a button never
+  pressed all night; the mark at five pulls and four, and at half; « gardé » at each of its limits; the measures'
+  parts, and which nights have one; the draft's groups, its limits and its comments.
 - **The file**: each refusal, with its line; each thing said and not refused; the plan in force across several
   nights, past a draft, past a night with none and past another difficulty.
 - **Integration**: a database made in the test, through to the page: both cards, one, none; a draft; a followed
