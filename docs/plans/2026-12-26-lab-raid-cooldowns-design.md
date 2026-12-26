@@ -2,7 +2,9 @@
 
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights.
 Written the same day with a preview of the block on real figures, `out/lab/apercu-cooldowns.html`, which
-stays out of git. Waiting for their reading: no plan and no code before it.
+stays out of git. The owner asked for its plan the same day,
+`docs/plans/2026-12-26-lab-raid-cooldowns-plan.md`, which was first built whole in a throwaway copy: the
+sections below say what that build settled. No code in the repository yet.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout and whose §3 lists
 "group cooldowns at the moments that kill", the one part of that line never built;
@@ -77,7 +79,9 @@ presses in ten at least. Anti-Magic Zone and Rallying Cry covered 13, Spirit Lin
 
 ### 4.1 A moment
 
-Read on the kills beside us, in each phase, from its opening:
+Read on the kills beside us, in each phase, from its opening. A phase a pull comes back to counts afresh, each
+visit from its own opening, and a boss that names no phase is one stretch from the pull's start. Half of the
+kills at least must have reached the phase.
 
 - a second is **answered** when at least 40 % of the kills still in the phase press a raid cooldown within
   five seconds of it;
@@ -146,13 +150,15 @@ A section « Cooldowns de raid », after « Prêts au pic ? », since one asks a
 the other about the raid's. It holds:
 
 1. **One sentence**: the moment where the gap is widest, among those marked. With none marked, it says that
-   our pulls cover the kills' moments.
+   none is. It does not say that our pulls cover them: with fewer than five pulls there, no moment can be
+   marked, whatever they did. While a night is being followed the page says that it gives no mark yet.
 2. **« Quand ils partent »**: one time line per phase, five seconds a bar, the kills above and ours below, in
    cooldowns pressed for each pull still going. The moments lie behind, marked ones in red. A bar's tooltip
    says which cooldowns and out of how many pulls. A bar needs three pulls still going.
 3. **« Moment par moment »**: a row per moment, with the share of the kills that cover it, how many of ours
    do, how many cooldowns a pull spends there on each side and how many of them reduce damage, then the five
-   the kills press most. One that nobody pressed all night among us says « personne chez nous ».
+   the kills press most. One that nobody pressed all night among us says « jamais posé chez nous », which is
+   true of a specialisation we lack and of a button we kept.
 4. **« Nos cooldowns, un par un »**: a row per cooldown under its holder's name, given once, and a column per
    moment, with how many pulls found it in each state. In a marked moment « prêt » is on red. Those left ready
    most often in the marked moments come first.
@@ -201,13 +207,12 @@ spending more in one already covered does not raise it.
 | Night | P1, ours | P1, kills | Verdict | P2, ours | P2, kills |
 | --- | --- | --- | --- | --- | --- |
 | 16 December | 76 % (50 of 66) | 93 % | none: no night before | 7 of 7 | 96 % |
-| 17 December | 71 % (46 of 65) | 96 % | `unclear`, chance 29 % | 12 of 12 | 100 % |
-| 21 December | 73 % (49 of 67) | 93 % | `unclear`, 87 % | 5 of 6 | 85 % |
+| 17 December | 71 % (46 of 65) | 96 % | `unclear`, chance 27 % | 12 of 12 | 100 % |
+| 21 December | 73 % (49 of 67) | 93 % | `unclear`, 88 % | 5 of 6 | 85 % |
 | 23 December | 72 % (55 of 76) | 91 % | `unclear`, 85 % | 9 of 9 | 100 % |
 
-These verdicts come from a throwaway script that deals the pulls as `measures.judge` does; the real ones may
-differ by a point or two. One moment never covered costs about a quarter of the figure, which is what a note would
-follow.
+These are `measures.judge`'s own verdicts, by the code of the plan. One moment never covered costs about a quarter
+of the figure, which is what a note would follow.
 
 ## 8. How it is built
 
@@ -217,14 +222,15 @@ follow.
 | `cooldown_moments.py` | pure: moments, what a pull covers, the kills at our own losses, the states, the measure |
 | `cooldown_rows.py` | reads the presses, the phases, the losses, the rosters and the deaths, on both sides |
 | `cooldowns_model.py`, `pages/cooldowns.html.j2`, `pages/cooldowns.css` | the section, every figure written out |
-| `night.py` | reads the cooldowns once, and adds the measure after the peaks' |
+| `night_measures.py` | reads a measure made apart from the base's, for the peaks and for this one |
+| `night.py`, `pages/render.py` | read the cooldowns once, add the measure after the peaks', and draw the section |
 | `opening_model.py` | the measure's tooltip |
 | `.claude/skills/drafting-a-lab-note/SKILL.md`, `CLAUDE.md` | the measure's key, and the section in the command's row |
 
 Every press is already in the `casts` table, ours and the kills', so no table or column is added, no report is
 loaded again and no request is made. The moments and the measure come from one reading and cannot disagree.
 
-The rule was run on 50 kills in well under a second, the reading of the presses aside.
+One night's reading takes about a tenth of a second, the 50 kills included.
 
 The boss page has no such block in this piece. The measure's three nights answer for the trend.
 
