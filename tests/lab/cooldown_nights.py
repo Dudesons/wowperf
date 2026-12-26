@@ -61,7 +61,7 @@ READING = Reading(
     pressed={
         (EMBERKIN, HYMN): 7, (EMBERKIN, DOME): 2, (BRIALA, DOME): 4, (NAMESAKE, HYMN): 1,
     },
-    measures=(),
+    measures=(), opens={Stage(1): 0, Stage(2): 95_000},
 )
 PHASES = {1: "P1", 2: "P2"}
 

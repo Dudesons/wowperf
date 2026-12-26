@@ -52,6 +52,20 @@ class Stage(NamedTuple):
     turn: int = 1
 
 
+def phase_name(phase_id: int, phases: Mapping[int, str]) -> str:
+    """A phase as the raid calls it."""
+    return phases.get(phase_id, "phase inconnue")
+
+
+def stage_name(stage: Stage, phases: Mapping[int, str]) -> str:
+    """A stage as the raid calls it, "P1" or "P1, 2e passage", and "" on a boss that names no
+    phase."""
+    if stage.phase_id is None:
+        return ""
+    name = phase_name(stage.phase_id, phases)
+    return name if stage.turn == 1 else f"{name}, {stage.turn}e passage"
+
+
 class Press(NamedTuple):
     """One raid cooldown pressed."""
 
@@ -156,13 +170,16 @@ class MomentReading(Frozen):
 
 class Reading(Frozen):
     """The raid's cooldowns on one night. `later` counts the moments of the kills that none of its
-    pulls reached, and `pressed` how often each of our cooldowns was pressed all night."""
+    pulls reached, and `pressed` how often each of our cooldowns was pressed all night. `opens`
+    is when each stage opens on the page's clock, those that a kill near us or a pull of the
+    night reached."""
 
     moments: tuple[MomentReading, ...]
     later: int
     charts: tuple[Chart, ...]
     pressed: Mapping[tuple[int, int], int]
     measures: tuple[Measure, ...]
+    opens: Mapping[Stage, int] = {}
 
 
 def stretches_of(
@@ -205,6 +222,15 @@ def _in_order(pulls: Iterable[Pull]) -> dict[Stage, list[Pull]]:
 
 def _opens(pulls: Sequence[Pull], stage: Stage) -> int:
     return round(median(pull.stretches[stage].opened_ms for pull in pulls))
+
+
+def _openings(tonight: Sequence[Pull], kills: Sequence[Pull]) -> dict[Stage, int]:
+    """When each stage opens: over the kills near us, or over our own pulls where no kill
+    reached it."""
+    return {
+        stage: _opens(pulls, stage)
+        for stage, pulls in {**_in_order(tonight), **_in_order(kills)}.items()
+    }
 
 
 def _is_most(part: int, whole: int) -> bool:
@@ -267,27 +293,33 @@ def lost_after(pull: Pull, moment: Moment) -> int:
     return pull.reach_ms - pull.stretches[moment.stage].opened_ms
 
 
-def state_of(pull: Pull, moment: Moment, player: int, ability: CooldownAbility) -> State:
-    """What a player's cooldown was doing at a moment. One not pressed yet in the pull is ready:
-    the game gives these cooldowns back between two pulls (design section 4.3)."""
-    stretch = pull.stretches[moment.stage]
+def standing_at(pull: Pull, at_ms: int, player: int, ability: CooldownAbility) -> State:
+    """What a player's cooldown was doing at an instant of the pull, any press of it aside: dead
+    with them, ready or recharging. One not pressed yet in the pull is ready: the game gives
+    these cooldowns back between two pulls (design section 4.3)."""
     if any(
-        (press.player, press.ability_id) == (player, ability.ability_id)
-        for press in presses_in(stretch, moment)
-    ):
-        return State.PRESSED
-    opens_ms = stretch.opened_ms + moment.from_ms
-    if any(
-        out.from_ms <= opens_ms and (out.until_ms is None or out.until_ms > opens_ms)
+        out.from_ms <= at_ms and (out.until_ms is None or out.until_ms > at_ms)
         for out in pull.absences.get(player, ())
     ):
         return State.DEAD
     recent = [
         press for press in pull.presses
         if (press.player, press.ability_id) == (player, ability.ability_id)
-        and opens_ms - 1_000 * ability.cooldown_seconds < press.at_ms <= opens_ms
+        and at_ms - 1_000 * ability.cooldown_seconds < press.at_ms <= at_ms
     ]
     return State.READY if len(recent) < ability.charges else State.RECHARGING
+
+
+def state_of(pull: Pull, moment: Moment, player: int, ability: CooldownAbility) -> State:
+    """What a player's cooldown was doing at a moment: pressed in it, or else what it was as the
+    moment opened."""
+    stretch = pull.stretches[moment.stage]
+    if any(
+        (press.player, press.ability_id) == (player, ability.ability_id)
+        for press in presses_in(stretch, moment)
+    ):
+        return State.PRESSED
+    return standing_at(pull, stretch.opened_ms + moment.from_ms, player, ability)
 
 
 def _spent(pressed: Collection[Sequence[Press]], reduces: Collection[int]) -> Spent:
@@ -377,13 +409,13 @@ def _bars(pulls: Sequence[Pull], stage: Stage) -> list[Bar]:
 
 
 def _charts(
-    tonight: Sequence[Pull], kills: Sequence[Pull], moments: Sequence[Moment]
+    tonight: Sequence[Pull], kills: Sequence[Pull], moments: Sequence[Moment],
+    opens: Mapping[Stage, int],
 ) -> list[Chart]:
     """A time line for each stage enough of our pulls reached, or one of them reached a moment of.
     It ends with our own bars, or with the last of those moments."""
-    theirs = _in_order(kills)
     found = []
-    for stage, pulls in _in_order(tonight).items():
+    for stage in _in_order(tonight):
         ours = _bars(tonight, stage)
         ends = [
             *(bar.from_ms + BAR_MS for bar in ours),
@@ -394,8 +426,7 @@ def _charts(
         length_ms = -(-max(ends) // BAR_MS) * BAR_MS
         found.append(
             Chart(
-                stage=stage, opens_ms=_opens(theirs.get(stage, pulls), stage),
-                length_ms=length_ms,
+                stage=stage, opens_ms=opens[stage], length_ms=length_ms,
                 kills=tuple(bar for bar in _bars(kills, stage) if bar.from_ms < length_ms),
                 ours=tuple(ours),
             )
@@ -449,24 +480,24 @@ def read_cooldowns_of(
     moments = [each for each in every if any(reached(pull, each) for pull in tonight)]
     there = {each: [pull for pull in tonight if reached(pull, each)] for each in moments}
     theirs = {each: _at_our_losses(each, there[each], kills) for each in moments}
-    by_stage = _in_order(kills)
+    opens = _openings(tonight, kills)
     phase_ids = dict.fromkeys(each.stage.phase_id for each in moments)
     return Reading(
         moments=tuple(
             _read_moment(
-                each, there[each], theirs[each], _opens(by_stage[each.stage], each.stage),
-                pressed, reduces,
+                each, there[each], theirs[each], opens[each.stage], pressed, reduces,
             )
             for each in moments
         ),
         later=len(every) - len(moments),
-        charts=tuple(_charts(tonight, kills, moments)),
+        charts=tuple(_charts(tonight, kills, moments, opens)),
         pressed=pressed,
         measures=tuple(
             _measure(
-                phase_id, None if phase_id is None else phases.get(phase_id, "phase inconnue"),
+                phase_id, None if phase_id is None else phase_name(phase_id, phases),
                 [each for each in moments if each.stage.phase_id == phase_id], ours, theirs,
             )
             for phase_id in phase_ids
         ),
+        opens=opens,
     )
