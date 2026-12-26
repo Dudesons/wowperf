@@ -61,7 +61,7 @@ READING = Reading(
     pressed={
         (EMBERKIN, HYMN): 7, (EMBERKIN, DOME): 2, (BRIALA, DOME): 4, (NAMESAKE, HYMN): 1,
     },
-    measures=(),
+    measures=(), opens={Stage(1): 0, Stage(2): 95_000},
 )
 PHASES = {1: "P1", 2: "P2"}
 
@@ -76,7 +76,7 @@ def cooldowns_of(kills: int = 50, **changes: Any) -> NightCooldowns:
         },
         names={HYMN: "Long Hymn", DOME: "Grand Dome", WINGS: "Wings"},
         cooldowns={HYMN: (90, 120), DOME: (240,), WINGS: (120,)},
-        reduces=frozenset({DOME}), icons={HYMN: "spell_x.jpg"},
+        reduces=frozenset({DOME}), icons={HYMN: "spell_x.jpg"}, pulls=(),
     )
 
 

@@ -19,4 +19,5 @@
 .cdk{display:inline-block;width:16px;height:10px;border-radius:3px;margin-right:6px;background:var(--line)}
 .cdk.bare{background:color-mix(in srgb,var(--bad) 20%,transparent)}
 .cdw{white-space:nowrap}
+.cdn{margin-top:14px}
 #raid-joueurs tbody th{vertical-align:middle;border-top:1px solid var(--rule)}

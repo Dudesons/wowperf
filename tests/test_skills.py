@@ -25,11 +25,13 @@ from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.cooldown_moments import covered_key
+from wowperf.lab.cooldown_plan import PLANS, plan_path
 from wowperf.lab.measures import MeasuredAbility, NightMeasures
 from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.notes import NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.peaks import peak_key
+from wowperf.lab.plan_lines import plan_key
 from wowperf.lab.player_measures import Footing
 from wowperf.lab.player_model import as_json as player_json
 from wowperf.lab.player_moves import read_moves
@@ -379,9 +381,11 @@ def test_the_note_skill_names_every_measure_any_boss_has(tmp_path: Path) -> None
     keys |= {unphased.key, *(peak_key(each) for each in (*measures.abilities, unphased))}
     # Nobody here has a raid cooldown to press.
     keys |= {covered_key(2), covered_key(None)}
+    # Nor a plan to follow. A line's own measure is named by who wrote the plan.
+    keys |= {plan_key(2), plan_key(None), plan_key("<name>")}
     keys = {re.sub(r"\.2\b", ".N", key).replace("900", "<ability id>") for key in keys}
 
-    assert len(keys) == 13
+    assert len(keys) == 16
     assert sorted(key for key in keys if f"| `{key}` |" not in text) == []
 
 
@@ -392,6 +396,14 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
     note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
     assert f"`{note.replace('-0.', '-<encounter>.')}`" in text
+    assert "uv run wowperf lab plan <url>" in text
+    assert "--boss" in _offered_flags("lab plan")
+    plan = plan_path(DEFAULT_LAB_DIR / PLANS, "<code>", 0).as_posix()
+    assert f"`{plan.replace('-0.', '-<encounter>.')}`" in text
+    planning = text.split("## The plan of raid cooldowns")[1].split("\n## ")[0]
+    said = " ".join(planning.split())
+    assert "`--boss ID`" in said
+    assert 'Set `status = "draft"` in the copy before you change anything in it' in said
 
 
 def test_the_note_the_player_skill_gives_as_an_example_is_one_the_lab_takes(

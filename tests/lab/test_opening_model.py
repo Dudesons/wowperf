@@ -8,7 +8,12 @@ from wowperf.lab.figures import Spread
 from wowperf.lab.measures import Verdict
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.notes import NoteStatus, Piece, WorkPoint
-from wowperf.lab.opening_model import COVERED_SENTENCE, build_opening
+from wowperf.lab.opening_model import (
+    COVERED_SENTENCE,
+    LINE_SENTENCE,
+    PLAN_SENTENCE,
+    build_opening,
+)
 
 BEST = reading("pull.best", "50,0 %", "40,0 %", "30,0 %")
 LOSS = reading("pull.loss", "2:00", "2:10", "2:20", verdict=Verdict.UNCLEAR, chance=40)
@@ -166,6 +171,23 @@ def test_what_a_moment_is_opens_on_its_measure_whatever_the_phase() -> None:
 
     assert opening.sentences == {"covered.1": COVERED_SENTENCE, "covered": COVERED_SENTENCE}
     assert not any(letter.isdigit() for letter in COVERED_SENTENCE)
+
+
+def test_a_measure_of_the_plan_says_what_it_counts_and_a_line_s_what_it_was_read_with() -> None:
+    keys = ("plan.1", "plan.12", "plan", "plan.rallying", "plan.dome_two")
+    opening = build_opening(measures(*(reading(key, "70,0 %") for key in keys)), (), None, None)
+
+    assert opening.sentences == {
+        "plan.1": PLAN_SENTENCE, "plan.12": PLAN_SENTENCE, "plan": PLAN_SENTENCE,
+        "plan.rallying": LINE_SENTENCE, "plan.dome_two": LINE_SENTENCE,
+    }
+    assert not any(letter.isdigit() for letter in PLAN_SENTENCE + LINE_SENTENCE)
+    # The key does not say which of the two plans names the line, and the two are read apart.
+    assert LINE_SENTENCE.endswith(
+        "Pour une ligne du plan de la soirée, les soirées d'avant sont lues avec le même plan, "
+        "qu'elles l'aient eu ou non. Une ligne du plan de la prochaine n'est lue que sur celle-ci "
+        ": c'est d'où elle part."
+    )
 
 
 def test_the_best_wipe_has_a_tooltip_only_where_a_note_names_it() -> None:

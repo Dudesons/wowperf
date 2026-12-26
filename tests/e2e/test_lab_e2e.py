@@ -30,6 +30,7 @@ from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
 from wowperf.lab.cooldown_rows import read_pulls
 from wowperf.lab.falls import positions_of
+from wowperf.lab.figures import clock
 from wowperf.lab.mechanics.doomscale.judge import Fate
 from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
@@ -40,6 +41,8 @@ from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.peak_rows import read_peaks
 from wowperf.lab.peaks import Readiness, peak_key
+from wowperf.lab.plan import write_plan_draft
+from wowperf.lab.plan_rows import read_rosters
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
@@ -410,6 +413,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             load_externals(), load_throughput_cooldowns(), load_roles()
         )
         [[raid], _] = read_pulls(con, measures, (), raid_cooldowns)
+        roster = read_rosters(con, measures)[MYTHIC_REPORT, MYTHIC_PULL]
         read = read_night(
             con, MYTHIC_REPORT, BossPulls(3492, "Ula'tek", 1), load_boss_rules()
         ).mechanics
@@ -580,6 +584,24 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     asked_of = html.split('id="cooldowns-raid"')[1].split("</section>")[0]
     assert "Aucun kill de référence" in asked_of
     assert [key for key in measures_in(page.measures) if key.startswith("covered")] == []
+    # A plan named after this night, written from its own presses, each a line of its player's: the
+    # page reads them back, all on time, none being too close to the loss to be told. One pull is
+    # under the five a habit needs, so the lab's own draft has no line. The names stay in the files.
+    drafted = write_plan_draft(tmp_path / "lab.duckdb", MYTHIC_REPORT, None)
+    assert (drafted.lines, drafted.left_out) == (0, len(raid.presses))
+    drafted.path.write_text('status = "draft"\n' + "".join(
+        f'[[line]]\nphase = {stage.phase_id}\nat = "{clock(press.at_ms)}"\n'
+        f"player = {json.dumps(roster[press.player].label, ensure_ascii=False)}\n"
+        f'cooldown = "{named[press.ability_id]}"\n'
+        for stage, stretch in raid.stretches.items() for press in stretch.presses
+    ), encoding="utf-8")
+    planned_page = write_night_page(tmp_path / "lab.duckdb", MYTHIC_REPORT, None, tmp_path / "out")
+    planned_html = planned_page.path.read_text(encoding="utf-8")
+    assert_self_contained(planned_html)
+    card = planned_html.split('id="raid-plan-suivant"')[1].split("</table>")[0]
+    counted_lines = re.findall(r"(\d+)(?:</span>)? <small>sur (\d+)</small>", card)
+    assert Counter(counted_lines) == {("1", "1"): len(raid.presses)}
+    assert len(planned_page.plans) == 1 and 'id="raid-plan"' not in planned_html
 
     # Four Doomscale eggs, one per corner: three were taken before those left on the ground
     # hatched, and the fourth hatched with one player beside it. The pull was lost a second later,

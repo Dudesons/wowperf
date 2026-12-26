@@ -98,6 +98,24 @@ def test_a_raider_is_found_by_name_whatever_the_capitals_and_by_server(con: Conn
     assert find_raider(con, "BRÍALA-azjol-nerub") == Raider("Bríala", "Azjol-Nerub")
 
 
+@pytest.mark.parametrize(
+    ("asked", "is_called"),
+    [
+        ("BRÍALA", True), (" bríala ", True), ("Bríala-AZJOL-nerub", True),
+        ("Bríala-Azjol", False), ("Briala", False), ("", False),
+    ],
+)
+def test_a_raider_is_called_by_their_name_alone_or_with_their_server(
+    asked: str, is_called: bool
+) -> None:
+    assert Raider("Bríala", "Azjol-Nerub").is_called(asked) is is_called
+
+
+def test_a_raider_whose_server_the_log_does_not_give_is_called_by_no_server() -> None:
+    assert Raider("Bríala", None).is_called("bríala")
+    assert not Raider("Bríala", None).is_called("Bríala-Hyjal")
+
+
 def test_a_name_two_servers_share_is_refused_with_the_choices(con: Connection) -> None:
     put(con, "fights", fight(1))
     put(

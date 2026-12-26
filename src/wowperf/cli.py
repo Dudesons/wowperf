@@ -142,6 +142,7 @@ from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
 from wowperf.lab.notes import NoteStatus
+from wowperf.lab.plan import write_plan_draft
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
@@ -3232,7 +3233,7 @@ def lab_night(
     nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    # A note refused is quoted on stderr, in its own French.
+    # A note or a plan refused is quoted on stderr, in its own French.
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
 
@@ -3251,7 +3252,40 @@ def lab_night(
         )
     typer.echo(f"measures written to {written.measures}")
     _echo_note(written.note, written.note_status)
+    for notice in written.plans:
+        typer.echo(notice)
     typer.echo(f"page written to {written.path}")
+
+
+@lab_app.command("plan")
+def lab_plan(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the boss to plan for; required when the report holds "
+        "several"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
+    correct and validate. Writes over no file. Offline: spends nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    # A plan refused is quoted on stderr, with the names it holds.
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    try:
+        code, _ = parse_report_url(report)
+        written = write_plan_draft(data_dir / LAB_DATABASE, code, boss)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    lines = f"{written.lines} line{'' if written.lines == 1 else 's'}"
+    left_out = f"{written.left_out} habit{'' if written.left_out == 1 else 's'}"
+    typer.echo(f"draft written to {written.path}: {lines}, and {left_out} left as comments")
 
 
 @lab_app.command("boss")
@@ -3476,7 +3510,7 @@ def lab_purge(
     ),
 ) -> None:
     """Remove what the lab holds of other guilds: their kills, the draws of the kill boards and
-    every row made from them. Our nights, the notes and the pages already written stay.
+    every row made from them. Our nights, the notes, the plans and the pages already written stay.
 
     Offline. No guild, report or player is named.
     """

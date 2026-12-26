@@ -15,6 +15,7 @@ from wowperf.lab.notes import Note, NoteStatus, WorkPoint
 from wowperf.lab.opening_model import Opening, build_opening
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.peaks_model import NO_PEAKS, PeaksView
+from wowperf.lab.plan_model import PullPlan
 
 DAY = 86_400_000
 FIRST_NIGHT = 1_765_800_000_000
@@ -95,8 +96,9 @@ def night_html(
     life: BossLifeView = NO_LIFE,
     peaks: PeaksView = NO_PEAKS,
     cooldowns: CooldownsView = NO_COOLDOWNS,
+    plan: PullPlan | None = None,
 ) -> str:
     page = build_night_page(rows, contacts)
     deaths = build_deaths(rows, page)
-    last = None if opening.is_over else last_pull(page, deaths)
+    last = None if opening.is_over else last_pull(page, deaths, plan)
     return render_night_page(page, opening, deaths, life, last, peaks, cooldowns)

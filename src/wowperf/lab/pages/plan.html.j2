@@ -1,0 +1,83 @@
+{#- The plan of raid cooldowns on a night page: its cards, the last pull's, its method and tooltips, in French. -#}
+{% import "kit.html.j2" as kit %}
+{% import "deaths.html.j2" as death %}
+{% macro outcome_word(outcome, never, is_over) %}{% if outcome == "late" %}plus tard{% elif outcome == "early" %}plus tôt{% elif outcome == "ready" and never %}{{ kit.ask("pas posé " ~ ("de la soirée" if is_over else "jusqu'ici"), "tip-h-plan-never") }}{% elif outcome == "ready" %}prêt, pas posé{% elif outcome == "recharging" %}en recharge{% elif outcome == "dead" %}mort{% elif outcome == "absent" %}absent{% elif outcome == "other_spec" %}dans une autre spécialisation{% endif %}{% endmacro %}
+{% macro cooldowns(count) %}{{ count }} cooldown{{ "s" if count > 1 else " de raid" }}{% endmacro %}
+{% macro moment(asked) %}{% if asked.phase %}{{ kit.stage(asked) }}{% if asked.clock %}, {% endif %}{% endif %}{% if asked.clock %}<b class="cdw">{{ asked.clock }}</b>{% endif %}{% if asked.since %}<br><small class="cdw">{{ asked.since }} après son ouverture</small>{% endif %}{% endmacro %}
+{% macro player(asked, deaths) %}{{ death.player_link(deaths, asked.player, asked.server) }}{% if asked.with_server %}-{{ asked.server }}{% endif %}{% endmacro %}
+{% macro doubt_word(doubt, asked) %}{% if doubt == "unknown_player" %}aucun de nos pulls sur ce boss n'a ce joueur{% elif doubt == "shared_name" %}deux joueurs portent ce nom : écrire Nom-Serveur{% elif doubt == "unknown_phase" %}aucun pull du lab n'a vu la phase {{ asked.phase_id }} à cette difficulté{% elif doubt == "no_phase" %}ce boss a des phases : dire laquelle{% endif %}{% endmacro %}
+{% macro count(each) %}{% if each.pulls %}{{ kit.value(each.on_time) }} <small>sur {{ each.pulls }}</small>{% else %}<span class="z">—</span>{% endif %}{% endmacro %}
+{% macro missed(row, is_over) %}{% for each in row.missed %}<span class="pk {{ 'pk-ready' if row.is_rare and each.outcome == 'ready' else 'pk-active' }}">{{ outcome_word(each.outcome, row.never, is_over) }} {{ each.pulls }}×</span>{% if each.off %} <small>({{ each.off }} s{{ ", médiane" if each.pulls > 1 }})</small>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="z">—</span>{% endfor %}{% endmacro %}
+{% macro lines(plan, deaths) %}
+{% if plan.rows %}
+<table class="stack pm">
+<thead><tr><th rowspan="2">Moment prévu</th><th rowspan="2">Cooldown de raid</th><th rowspan="2">Joueur</th><th colspan="2">{{ kit.night_label(plan.night) }}</th>{% if plan.before %}<th class="num">{{ kit.night_label(plan.before) }}</th>{% endif %}</tr>
+<tr><th class="num">À l'heure</th><th>Sinon {{ kit.badge("inferred") }}</th>{% if plan.before %}<th class="num">À l'heure</th>{% endif %}</tr></thead>
+<tbody>
+{% for row in plan.rows %}
+<tr><td data-l="Moment prévu">{{ moment(row.asked) }}{% if row.is_rare %}<br><span class="pk pk-ready cdw">rarement à l'heure</span>{% endif %}</td><td data-l="Cooldown de raid">{{ kit.raid_spell(row.asked.spell) }}</td><td data-l="Joueur">{{ player(row.asked, deaths) }}{% for doubt in row.doubts %}<br><small>{{ doubt_word(doubt, row.asked) }}</small>{% endfor %}</td><td class="num" data-l="À l'heure, {{ plan.night.label }}">{{ count(row.count) }}</td><td data-l="Sinon, {{ plan.night.label }}">{{ missed(row, plan.is_over) }}</td>{% if plan.before %}<td class="num" data-l="À l'heure, {{ plan.before.label }}">{{ count(row.before) }}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Ce plan n'a pas encore de ligne.</p>
+{% endif %}
+{% if plan.bare %}
+<p class="note cdn">Le plan ne met rien à {{ "ces moments" if plan.bare | length > 1 else "ce moment" }} que les kills couvrent : {% for each in plan.bare %}{% if each.phase %}{{ kit.stage(each) }}, {% endif %}<b class="cdw">{{ each.start }} à {{ each.end }}</b>{% if each.since %} ({{ each.since | join(" à ") }} après son ouverture){% endif %}{{ " ; " if not loop.last }}{% endfor %}.</p>
+{% elif plan.bare is not none %}
+<p class="note cdn">Les moments que les kills couvrent et que nous atteignons ont tous une ligne au plan.</p>
+{% endif %}
+{% endmacro %}
+{% macro in_force(plan, deaths) %}
+<div class="card scroll" id="raid-plan">
+<h3>Le plan, ligne par ligne {{ kit.badge("derived") }}</h3>
+{% if plan.share %}
+<p>{{ cooldowns(plan.total.on_time) }} sur {{ plan.total.pulls }} à l'heure, soit <b>{{ plan.share }} %</b>{% if plan.share_before %}, contre {{ plan.share_before }} % le {{ plan.before.label }} avec le même plan{% endif %}.</p>
+{% elif plan.rows %}
+<p>Aucun pull ne compte pour une ligne du plan.</p>
+{% endif %}
+<p class="note">À l'heure : à {{ plan_rules.on_time_seconds }} s près. Un pull compte pour une ligne s'il était encore dans la phase à ce moment-là, s'il a duré assez pour qu'on voie le bouton partir, et si le joueur était là.{% if plan.before and not plan.is_same_before %} Le {{ plan.before.label }} est lu avec ce plan-ci, qu'il n'avait pas.{% endif %}{% if plan.flatters_before %} Le plan a été écrit après cette soirée-là : une ligne tirée de ce qu'elle faisait déjà bien y est à son avantage.{% endif %}{% if plan.is_over %} « Rarement à l'heure » : au moins {{ plan_rules.least_pulls }} pulls comptés, et moins de {{ plan_rules.rare_percent }} % à l'heure.{% endif %}</p>
+{{ lines(plan, deaths) }}
+</div>
+{% endmacro %}
+{% macro following(cooldowns, deaths) %}
+{% set plan = cooldowns.following %}
+<div class="card scroll" id="raid-plan-suivant">
+<h3>Plan de la prochaine soirée {{ kit.badge("derived") }}</h3>
+{% if plan.is_draft %}
+<p class="draft">Proposition, à valider</p>
+{% endif %}
+<p class="note">Lu sur les pulls de cette soirée, {% if cooldowns.plan %}qui était tenue au plan ci-dessus{% else %}à qui aucun plan n'était demandé{% endif %} : le bouton était-il libre à ce moment-là, et son joueur présent ? À l'heure : à {{ plan_rules.on_time_seconds }} s près.</p>
+{{ lines(plan, deaths) }}
+</div>
+{% endmacro %}
+{% macro last(plan) %}
+<div class="card" id="dernier-plan">
+<h3>Au plan {{ kit.badge("derived") }}</h3>
+{% if plan.count.pulls %}
+<p>{{ cooldowns(plan.count.on_time) }} sur {{ plan.count.pulls }} à l'heure.{% if plan.missed %} Pas à l'heure {{ kit.badge("inferred") }} :{% endif %}</p>
+{% if plan.missed %}
+<ul>
+{% for each in plan.missed %}
+<li>{{ kit.raid_spell(each.asked.spell) }}, {{ each.asked.player }}{% if each.asked.with_server %}-{{ each.asked.server }}{% endif %}, prévu à {{ each.asked.clock }} : {% if each.off %}{{ each.off }} s {% endif %}{{ outcome_word(each.outcome, each.never, is_over=false) }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% else %}
+<p>Ce pull ne compte pour aucune ligne du plan.</p>
+{% endif %}
+</div>
+{% endmacro %}
+{% macro method(cooldowns) %}
+{% if cooldowns.plan or cooldowns.following %}
+<li><b>Plan de cooldowns.</b> Écrit par le raid leader dans un fichier à côté de la base, il vaut à partir de la soirée qui suit celle dont il porte le nom. Un pull compte pour une ligne quand il était encore dans la phase au moment prévu, qu'il a été perdu plus de {{ plan_rules.on_time_seconds }} s après, et que le joueur y était, dans une spécialisation qui a ce bouton. Un bouton pressé est à la ligne la plus proche qui le demande à ce joueur. À l'heure : à {{ plan_rules.on_time_seconds }} s près. Plus tôt ou plus tard : à {{ plan_rules.close_seconds }} s près ; au-delà, c'est un autre usage du bouton. Sinon, au moment prévu : {% if cooldowns.holders %}mort, prêt ou en recharge, lus comme dans « Nos cooldowns, un par un ».{% else %}{{ kit.standing() }}{% endif %} Absent, ou dans une autre spécialisation : le pull ne compte pas pour la ligne.</li>
+{% endif %}
+{% if cooldowns.keeps %}
+<li><b>Gardé.</b> Un bouton prêt à un moment est gardé quand le plan ne le met pas dans ce moment, à {{ cooldown_rules.near_seconds }} s près, mais plus tard, et avant que sa recharge de base ne le rende si on le posait à la fin du moment. L'heure écrite est celle du plan, sur l'horloge de la page. C'est ce que le plan veut du bouton, pas ce que le pull en a fait ensuite.</li>
+{% endif %}
+{% endmacro %}
+{% macro tips(cooldowns) %}
+{% if (cooldowns.plan and cooldowns.plan.names_never) or (cooldowns.following and cooldowns.following.names_never) %}
+{% call kit.tip("tip-h-plan-never") %}Son joueur ne l'a pressé dans aucun pull de la soirée, avant la perte. Un talent pas pris se lit pareil : le journal gardé par le lab ne dit pas les talents.{% endcall %}
+{% endif %}
+{% endmacro %}

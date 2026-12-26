@@ -24,6 +24,7 @@ from wowperf.lab.card_rows import read_card_rows
 from wowperf.lab.cards import build_deaths
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.cooldown_plan import PLANS
 from wowperf.lab.cooldown_rows import read_cooldowns, with_cooldowns
 from wowperf.lab.cooldowns_model import build_cooldowns
 from wowperf.lab.database import Connection, records
@@ -49,7 +50,10 @@ from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.peak_rows import read_peaks, with_peaks
 from wowperf.lab.peaks import deaths_behind
 from wowperf.lab.peaks_model import build_peaks
+from wowperf.lab.plan_model import build_pull_plan
+from wowperf.lab.plan_rows import plan_notices, read_night_plans, read_plan_lines, with_plan
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
+from wowperf.lab.raid_words import Words
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
@@ -270,13 +274,15 @@ def _followed_note(
 
 class NightPageFile(NamedTuple):
     """What was written, the pulls left out, and the note the page opens on: where it is read
-    from, and its status, None where there is no such file."""
+    from, and its status, None where there is no such file. `plans` is what there is to say of the
+    night's plans of raid cooldowns, a line each."""
 
     path: Path
     measures: Path
     note: Path
     note_status: NoteStatus | None
     left_out: tuple[int, ...]
+    plans: tuple[str, ...] = ()
 
 
 def put_page(path: Path, html: str, sleep: Callable[[float], None] = time.sleep) -> None:
@@ -304,7 +310,8 @@ def write_night_page(
     The page opens on the night's note, read under `notes/` beside the database. The measures
     are written first: a note refused for naming none of them is mended from that file.
     The note of the night before is read before the measures, because it asks for its own,
-    so that one it refuses stops the page before anything is written.
+    so that one it refuses stops the page before anything is written. So are the plans of raid
+    cooldowns, read under `plans/` beside the notes.
 
     A night that is not over opens on its last pull, gives no verdict, and has its page read
     itself again (design `2026-12-25-lab-follow-design.md` section 5).
@@ -334,6 +341,10 @@ def write_night_page(
         previous = _followed_note(
             con, notes, report_code, chosen.encounter_id, rows.difficulty
         )
+        plans = read_night_plans(
+            con, database.parent / PLANS, report_code, chosen.encounter_id, rows.difficulty,
+            raid_cooldowns.names,
+        )
         asked = () if previous is None else tuple(
             point.measure for point in previous.work if point.measure is not None
         )
@@ -345,6 +356,8 @@ def write_night_page(
         measures = with_peaks(measures, peaks)
         cooldowns = read_cooldowns(con, measures, raid_cooldowns, rows.phases)
         measures = with_cooldowns(measures, cooldowns)
+        planned = read_plan_lines(con, measures, cooldowns, plans, rows.phases)
+        measures = with_plan(measures, planned, rows.phases)
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         earlier = [
@@ -370,14 +383,19 @@ def write_night_page(
     page = build_night_page(rows, contacts)
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
     deaths = build_deaths(rows, page)
-    last = None if is_over else last_pull(page, deaths)
+    on_plan = None if planned.in_force is None else build_pull_plan(
+        planned.in_force, Words(cooldowns, rows.phases), (report_code, page.pulls[-1].fight_id)
+    )
+    last = None if is_over else last_pull(page, deaths, on_plan)
     ready = build_peaks(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    raid = build_cooldowns(cooldowns, rows.phases, is_over=is_over)
+    before = measures.nights[-2] if len(measures.nights) > 1 else None
+    raid = build_cooldowns(cooldowns, rows.phases, planned, before, is_over=is_over)
     put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,
+        plans=plan_notices(planned, database.parent / PLANS, chosen.encounter_id),
     )
