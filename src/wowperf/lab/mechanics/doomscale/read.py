@@ -2,7 +2,8 @@
 # ABOUTME: Everything comes from the lab's own tables; no player of another guild is named.
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from operator import itemgetter
 from typing import Any
 
 from wowperf.lab.database import Connection, records
@@ -15,20 +16,16 @@ ByPull = dict[PullKey, dict[int, list[Any]]]
 """What each pull holds under an id: moments, or places."""
 
 
-def _by_pull(rows: Sequence[dict[str, Any]], value: str) -> ByPull:
+def _by_pull(rows: Sequence[dict[str, Any]], value: Callable[[dict[str, Any]], Any]) -> ByPull:
+    """Each row's `value`, grouped by its pull and by its id, in the order the rows come."""
     found: ByPull = defaultdict(lambda: defaultdict(list))
     for row in rows:
-        found[row["report_code"], row["fight_id"]][row["id"]].append(row[value])
+        found[row["report_code"], row["fight_id"]][row["id"]].append(value(row))
     return found
 
 
-def _standings(rows: Sequence[dict[str, Any]]) -> ByPull:
-    found: ByPull = defaultdict(lambda: defaultdict(list))
-    for row in rows:
-        found[row["report_code"], row["fight_id"]][row["id"]].append(
-            Standing(row["at_ms"], row["x"], row["y"])
-        )
-    return found
+def _standing(row: dict[str, Any]) -> Standing:
+    return Standing(row["at_ms"], row["x"], row["y"])
 
 
 def read_doomscale(
@@ -56,21 +53,21 @@ def read_doomscale(
         "FROM seen JOIN add_lives a USING (report_code, fight_id) "
         "WHERE a.game_id IN (?, ?, ?)",
         [*asked, rule.egg, rule.weakened, rule.ravenous],
-    ), "at_ms")
+    ), itemgetter("at_ms"))
     strikes = _by_pull(records(
         con,
         f"WITH {seen} SELECT report_code, fight_id, d.target_id AS id, "
         "d.ts - s.start_ms AS at_ms FROM seen s "
         "JOIN damage_taken d USING (report_code, fight_id) WHERE d.ability_id = ?",
         [*asked, rule.shell],
-    ), "at_ms")
+    ), itemgetter("at_ms"))
     deaths = _by_pull(records(
         con,
         f"WITH {seen} SELECT report_code, fight_id, d.target_id AS id, "
         "d.ts - s.start_ms AS at_ms FROM seen s JOIN deaths d USING (report_code, fight_id)",
         asked,
-    ), "at_ms")
-    pickups = _standings(records(
+    ), itemgetter("at_ms"))
+    pickups = _by_pull(records(
         con,
         f"""
 WITH {seen}, struck AS (
@@ -85,8 +82,8 @@ FROM struck s JOIN positions p USING (report_code, fight_id, actor_id)
 WHERE p.ts BETWEEN s.from_ts AND s.to_ts ORDER BY p.ts, x, y
 """,
         [*asked, rule.corner_before_ms, rule.corner_after_ms, rule.shell],
-    ))
-    roster = _standings(records(
+    ), _standing)
+    roster = _by_pull(records(
         con,
         f"""
 WITH {seen}, hatched AS (
@@ -101,7 +98,7 @@ JOIN positions p USING (report_code, fight_id, actor_id)
 WHERE p.ts - h.start_ms BETWEEN h.appeared_ms AND h.last_ms ORDER BY p.ts, x, y
 """,
         [*asked, rule.ravenous],
-    ))
+    ), _standing)
     # A name is read on our side alone: the page never names another guild's player, and this
     # reader never holds one.
     players: dict[PullKey, list[dict[str, Any]]] = defaultdict(list)

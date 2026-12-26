@@ -160,3 +160,30 @@ def test_who_stood_beside_an_egg_of_a_kill_is_not_read(con: Connection) -> None:
     stands(con, 1, EMBERKIN, HATCH - 1_000, HIGH_LEFT.x, HIGH_LEFT.y, code="k1")
 
     assert set(beside(only(con)).values()) == {None}
+
+
+def test_a_places_read_from_a_cast_and_a_hit_are_judged_in_time_order(con: Connection) -> None:
+    """The newest place is a cast and the older one a hit, so the view yields them the wrong way
+    round unless the places are sorted by time: the walk back would then count two seconds too
+    few."""
+    put_pull(con, 1)
+    adds(con, 1, RAVENOUS, *[HATCH] * 4)
+    stands(con, 1, EMBERKIN, HATCH - 1_000, HIGH_LEFT.x, HIGH_LEFT.y)
+    put(con, "damage_taken", taken(
+        1, next(SEQ), HATCH - 3_000, EMBERKIN, 90, report_code=CODE, resource_actor=2,
+        x=round(100 * HIGH_LEFT.x), y=round(100 * HIGH_LEFT.y),
+    ))
+
+    assert beside(only(con))["haut gauche"] == (
+        Bystander(player=EMBERKIN, yards=0, stood_ms=3_000),
+    )
+
+
+def test_a_pull_is_as_long_as_its_end_less_its_start_so_its_eggs_lie_on_the_ground(
+    con: Connection,
+) -> None:
+    """Pull 3 starts 3 000 s into the report and is lost before its eggs hatch: its eggs are on
+    the ground, not hatched by the report's clock."""
+    put_pull(con, 3, end_ms=APPEARED + 6_000, reach_ms=APPEARED + 6_000)
+
+    assert [egg.fate for egg in only(con).eggs] == [Fate.GROUND] * 4
