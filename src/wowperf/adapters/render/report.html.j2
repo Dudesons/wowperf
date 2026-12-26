@@ -10,6 +10,7 @@
 {% include "report.css.j2" %}
 {% include "opening.css.j2" %}
 {% include "compared.css.j2" %}
+{% include "deaths.css.j2" %}
 {% for ability_id, uri in icons_by_id.items() %}
 .i-{{ ability_id }} { background-image: url({{ uri }}); }
 {% endfor %}
@@ -56,6 +57,7 @@
 </main>
 {% include "_tips.html.j2" %}
 <script>
+{% include "deaths.js.j2" %}
 {% include "report.js.j2" %}
 {% include "base/tips.js" %}
 </script>

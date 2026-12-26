@@ -28,9 +28,9 @@ from wowperf.domain.model import Player
 from wowperf.domain.report.alive_chart import build_alive_chart
 from wowperf.domain.report.build import _check_unique_finding_ids, ceiling_withheld_line
 from wowperf.domain.report.deaths import (
-    HEALTH_METHOD,
     NO_CARDS_ASKED,
     build_deaths,
+    death_methods,
     folded_deaths_line,
 )
 from wowperf.domain.report.finding_tooltip import tooltips_by_finding_id
@@ -504,7 +504,7 @@ def build_raid_report(
         if death_cards
         else ()
     )
-    methods = (HEALTH_METHOD,) if any(card.health_badge for card in deaths) else ()
+    methods = death_methods(deaths, trimmed=trimmed)
 
     # `reading` is the one computation the pace finding's own sentence and the
     # chart's own coordinates both read, so the two can never disagree about

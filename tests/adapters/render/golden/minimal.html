@@ -46,9 +46,10 @@ td.num{white-space:nowrap}
 tbody tr[data-tip]:hover td{background:var(--line)}
 .ch{display:inline-block;border:1px solid var(--rule);border-radius:6px;padding:1px 8px;margin:2px 2px 2px 0;font-size:13px;white-space:nowrap}
 tfoot{border-top:2px solid var(--ink2);font-weight:700}
-.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
+.tips{position:fixed;left:0;top:0;pointer-events:none;z-index:9;display:grid;gap:4px;width:max-content;max-width:300px}
+.tipc{background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px}
 .tipc[hidden]{display:none}
-.tipc.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
+.tips.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
 @media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig1 b{font-size:24px}table{font-size:13px}th,td{padding:6px 4px}}
 /* A role says what a colour is for, where the base's palette names a hue: a
    drawing asks for `--ours` and need not know which hue that is. Ours is the
@@ -186,13 +187,12 @@ h2 { margin-top: 48px; }
 .hp-axis { fill: var(--ink-faint); font-size: 11px; }
 .hp-health { text-anchor: end; dominant-baseline: middle; }
 .hp-time { text-anchor: middle; }
-/* The line takes the derived tint and a dashed stroke, because it is
-   arithmetic between readings rather than anything the log stated. The
-   readings take the measured tint and a ring against the page colour, so a
-   stated figure reads as a mark on the drawing rather than as a kink in the
-   line it happens to sit on. */
+/* The line takes the derived tint, because it is arithmetic between readings
+   rather than anything the log stated. The readings take the measured tint
+   and a ring against the page colour, so a stated figure reads as a mark on
+   the drawing rather than as a kink in the line it happens to sit on. */
 .hp-line { fill: none; stroke: var(--badge-derived); stroke-width: 1.5;
-  stroke-linejoin: round; stroke-dasharray: 5 3; }
+  stroke-linejoin: round; }
 .hp-reading { fill: var(--badge-measured); stroke: var(--page); stroke-width: 1.5; }
 /* Placed by the builder, hidden until the row it belongs to is hovered or
    focused. Hidden by opacity rather than by display so the browser has no
@@ -416,6 +416,59 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
   border-top-color: var(--theirs-text); }
 .compared-rows tr.v-above .vd::before, .vd.v-above::before { border-top-width: 0;
   border-bottom-color: var(--ours-text); }
+/* One hue per class of death, the lab's own, so that a class reads alike on
+   every page. The class names the hue; what draws it says where it goes. */
+.k-scripted { --kind: var(--k7); }
+.k-one_shot { --kind: var(--k2); }
+.k-under_one { --kind: var(--k1); }
+.k-one_to_three { --kind: var(--k5); }
+.k-over_three { --kind: var(--k3); }
+.k-unjudged { --kind: var(--ink2); }
+.death-crumb { color: var(--ink-dim); font-size: 14px; margin: 0 0 6px; }
+.death-kind { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.death-kind .swatch { background: var(--kind); margin-right: 6px; }
+/* A death on a key's aligned timeline, which links to its card. */
+.death-mark circle { fill: var(--kind); }
+.death-mark:hover circle, .death-mark:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
+.death-mark:focus-visible { outline: none; }
+.death-card > h3 { font-size: 22px; margin: 0 0 8px; }
+.death-card > h3 small { color: var(--ink-dim); font-size: 15px; font-weight: 400; margin: 0 6px; }
+.death-card h4 { font-size: 15px; margin: 22px 0 10px; }
+.death-card h5 { font-size: 13px; margin: 14px 0 4px; }
+.death-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 8px 32px; align-items: start; }
+@media (max-width: 1000px) { .death-grid { grid-template-columns: minmax(0, 1fr); } }
+/* An icon lifted over its neighbours can stand above the drawing: the box leaves it room. */
+/* The shadow covers the outline of a focused row, which is wider than the box it scrolls under. */
+.death-card .hp-pinned { padding: 20px 0 4px; box-shadow: -3px 0 var(--card), 3px 0 var(--card); }
+.death-card .hp-curve { margin: 0; overflow: visible; }
+.hp-zone { fill: var(--k2); opacity: 0.14; }
+.hp-bar-under { fill: var(--badge-measured); }
+/* The points are drawn over everything: an icon must not take the pointer from the one below it. */
+.hp-icon { pointer-events: none; }
+.hp-at { cursor: pointer; }
+.hp-at rect { fill: transparent; }
+.hp-at:hover rect, .hp-at:focus-visible rect { fill: var(--ink); fill-opacity: 0.16; }
+.hp-at:focus-visible { outline: none; }
+.hp-keys { display: flex; flex-wrap: wrap; gap: 2px 18px; max-width: none; margin: 4px 0 0;
+  color: var(--ink-dim); font-size: 13px; }
+.hp-keys .sw { background: var(--k2); opacity: 0.5; }
+.hp-pinned ~ .legend { margin: 6px 0 0; font-size: 13px; }
+/* A row reached by a link stops below the tab bar and the pinned curve, whose
+   height follows the page's width. The page's own scroll padding covers the bar. */
+.death-card tr[id] { scroll-margin-top: calc(min(1240px, 90vw) * 0.218 + 72px); }
+.death-card tr:target td { background: color-mix(in srgb, var(--k4) 24%, transparent); }
+.taken-bar { display: inline-block; width: 90px; height: 8px; margin-right: 8px;
+  background: var(--line); border-radius: 3px; vertical-align: middle; }
+.taken-bar span { display: block; height: 100%; border-radius: 3px; background: var(--k1); }
+.death-state { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px;
+  padding: 6px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.state-word { color: var(--ink-dim); padding-top: 3px; }
+.death-state .ch { white-space: normal; margin-right: 4px; }
+/* A name with an icon stands on the icon's foot: its owner and its detail are centred beside it. */
+.death-state .ch > span { vertical-align: middle; }
+.chip-detail { color: var(--ink-dim); }
+.death-card .healer-line { font-size: 14px; }
 </style>
 </head>
 <body>
@@ -492,45 +545,41 @@ never be summed.</p>
 <section class="panel" data-tab-panel="main" id="tab-deaths">
 
 <h2 id="deaths">Deaths</h2>
-<div class="card">
-  <div class="row-head">
-    <h3><span class="ability"><span class="ability-name">Frigid Roar</span></span> — Emberkin</h3>
-    <span class="death-when">0:50, pull 0</span>
-  </div>
-  <p class="detail">Mage</p>
-  <div class="recap">
-    <div class="recap-timeline">
-      <details class="events">
-      <summary>1 event</summary>
-      <table class="timeline">
-        <thead><tr><th>Before</th><th>Event</th><th>Detail</th><th>Health</th></tr></thead>
-        <tbody>
-        <tr class="hit" id="death-0-e0" tabindex="0">
-          <td>5.0 s</td>
-          <td><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Snowdrift</span></span></td>
-          <td>82,410 to health</td>
-          <td class="hp"></td>
-        </tr>
-        </tbody>
-      </table>
-      </details>
-      <p class="nests">The log carries no health reading for this player before the death, so this card draws no health curve and the health column of its recap is empty.</p>
-      <p class="detail">Not seen acting again this run. <a class="badge badge-measured"
-           href="#provenance">measured</a></p>
-    </div>
-    <div class="recap-availability">
-      <div class="avail">
-        <p class="avail-title">Defensives</p>
-        <p class="nests">No data file covers Mage Arcane.</p>
-      </div>
-      <div class="avail">
-        <p class="avail-title">Consumables</p>
-        <p class="nests">No consumable can be judged here: either none is listed for this run, or the death came too early for the log to show one&#39;s cooldown.</p>
-      </div>
-      <div class="avail">
-        <p class="avail-title">Teammates&#39; externals</p>
-        <p class="nests">No teammate&#39;s specialisation has externals listed.</p>
-      </div>
+<div class="card death-card" id="death-0">
+<p class="death-crumb">0:50, pull 0 &middot; <span class="death-kind"><span class="swatch k-unjudged"></span>Not judged</span> <a class="badge badge-derived" href="#provenance">derived</a></p>
+<h3>Emberkin <small>Mage</small> died to <span class="ability"><span class="ability-name">Frigid Roar</span></span></h3>
+<div class="death-grid">
+<div>
+<h4>Events</h4>
+<details class="events">
+<summary>Event by event, 1 event</summary>
+<table class="timeline">
+  <thead><tr><th>Before</th><th>Event</th><th>Life</th><th>Detail</th><th>Health after</th></tr></thead>
+  <tbody>
+  <tr class="hit" id="death-0-e0" tabindex="0">
+    <td>5.0 s</td>
+    <td><span class="ability" tabindex="0" data-tip="tip-1"><span class="ability-name">Snowdrift</span></span></td>
+    <td></td>
+    <td>82,410 to health</td>
+    <td class="hp"></td>
+  </tr>
+  </tbody>
+</table>
+</details>
+<p class="nests">The log carries no health reading for this player before the death, so this card draws no health curve and the health column of its recap is empty.</p>
+<p class="detail">Not seen acting again this run. <a class="badge badge-measured" href="#provenance">measured</a></p>
+
+</div>
+<div>
+<h4>Their defensives</h4>
+<p class="nests">No data file covers Mage Arcane.</p>
+
+<h5>Consumables</h5>
+<p class="nests">No consumable can be judged here: either none is listed for this run, or the death came too early for the log to show one&#39;s cooldown.</p>
+
+<h4>What the others could give</h4>
+<p class="nests">No teammate&#39;s specialisation has externals listed.</p>
+
       <div class="avail healers">
         <p class="avail-title">Healers <a class="badge badge-measured"
              href="#provenance">measured</a></p>
@@ -538,9 +587,11 @@ never be summed.</p>
         <p class="nests">None of their group healing cooldowns was pressed in the log read for this run.</p>
         <p class="nests">Casts are counted where they were aimed, not by whom they healed: a smart heal or a heal over time can reach this player with no cast aimed at them, and a cast at an enemy can still heal, as Discipline&#39;s Atonement does. The heals that landed on this player are in this card&#39;s timeline, named by caster. A group healing cooldown reads as ready only when it was pressed somewhere in the log read for this run, not within its base cooldown before the damage began, and that base cooldown reaches back no further than the run&#39;s first second. Talents that shorten a cooldown are not modelled, a second charge reads as not ready, and a cooldown never pressed is not listed, so ready is understated, never invented. The log cannot show the healers&#39; plan: a ready cooldown is a fact about the log, not a verdict on a healer.</p>
       </div>
-    </div>
-  </div>
+
 </div>
+</div>
+</div>
+
 
 <p class="sub">Not additive — every figure below can already contain another, so they must
 never be summed.</p>
@@ -679,6 +730,7 @@ never be summed.</p>
 fetched 2026-09-05 14:02.</p>
 <p class="withheld">Aligned timeline: No reference was fetched for this analysis, so there is nothing to compare against.</p>
 <p class="withheld">Route and tempo: No reference was fetched for this analysis, so there is nothing to compare against.</p>
+<p class="sub">How a death came is read from the hits on the player, by fixed shares of their maximum life, and the first line that holds wins. A killing blow with a whole life of overkill is a lethal mechanic. One that took 80% of a life or more, absorbed and overkill included, is a one-shot. Otherwise, 70% of a life or more taken in the last 3 seconds, shields included and overkill left out, is a burst, and anything slower is over 3 s. The speed is how long the last 70% of a life took to go and in how many hits, read back 60 seconds at most and never past the player&#39;s previous death; a burst is under 1 s when its time, rounded to a tenth, is. Not judged means the log names no killing blow, does not carry it, or never read the player&#39;s health.</p>
 <p class="legend">
 <span class="badge badge-measured">measured</span> read from the log, or arithmetic over logged facts.
 <span class="badge badge-derived">derived</span> reconstructed by a documented rule, or a modelling choice that could be wrong.
@@ -688,8 +740,21 @@ fetched 2026-09-05 14:02.</p>
 </section>
 
 </main>
-<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Struck for</span><span class="tip-value">82,410</span></span><span class="tip-line"><span class="tip-label">Mitigated</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">82,410</span></span><span class="tip-note">The log does not attribute what reduced this hit: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure.</span></div>
+<div class="tips">
+<div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-head">Snowdrift</span><span class="tip-line"><span class="tip-label">Before the death</span><span class="tip-value">5.0 s</span></span><span class="tip-line"><span class="tip-label">Struck for</span><span class="tip-value">82,410</span></span><span class="tip-line"><span class="tip-label">Mitigated</span><span class="tip-value">0</span></span><span class="tip-line"><span class="tip-label">Reached health</span><span class="tip-value">82,410</span></span><span class="tip-note">The log does not attribute what reduced this hit: armour, Versatility, spec passives, a defensive and a teammate&#39;s external all land in one figure.</span></div>
+</div>
 <script>
+(function () {
+  function unfold() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var row = id ? document.getElementById(id) : null;
+    var list = row ? row.closest("details") : null;
+    if (list) { list.open = true; }
+  }
+  window.addEventListener("hashchange", unfold);
+  window.addEventListener("load", unfold);
+  unfold();
+})();
 (function () {
   document.documentElement.classList.add("js");
 
@@ -780,23 +845,32 @@ fetched 2026-09-05 14:02.</p>
   }
 })();
 (function () {
-  var shown = null;
+  var box = document.querySelector(".tips");
+  var shown = [];
+  var named = null;
   function hide() {
-    if (shown) {
-      shown.hidden = true;
-      shown = null;
-    }
+    shown.forEach(function (tip) {
+      tip.hidden = true;
+    });
+    shown = [];
+    named = null;
   }
+  // A host names one panel or several, which the box stacks in the order named.
   function show(host) {
-    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
-    if (tip !== shown) {
+    var names = host ? host.getAttribute("data-tip") : null;
+    if (names !== named) {
       hide();
-      if (tip) {
-        tip.hidden = false;
-        shown = tip;
-      }
+      named = names;
+      (names || "").split(" ").forEach(function (name, place) {
+        var tip = document.getElementById(name);
+        if (tip) {
+          tip.hidden = false;
+          tip.style.order = place;
+          shown.push(tip);
+        }
+      });
     }
-    return tip;
+    return shown.length > 0;
   }
   function hostOf(target) {
     return target && target.closest ? target.closest("[data-tip]") : null;
@@ -809,29 +883,27 @@ fetched 2026-09-05 14:02.</p>
       : "min(0px,100" + side + " - " + at + "px - 100%)";
   }
   document.addEventListener("pointermove", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
     var leftward = event.clientX > window.innerWidth / 2;
     var upward = event.clientY > window.innerHeight / 2;
-    tip.classList.remove("foot");
+    box.classList.remove("foot");
     var x = event.clientX + (leftward ? -14 : 14);
     var y = event.clientY + (upward ? -14 : 14);
-    tip.style.left = x + "px";
-    tip.style.top = y + "px";
-    tip.style.transform =
+    box.style.left = x + "px";
+    box.style.top = y + "px";
+    box.style.transform =
       "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
   });
   document.addEventListener("focusin", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
-    tip.style.left = "";
-    tip.style.top = "";
-    tip.style.transform = "";
-    tip.classList.add("foot");
+    box.style.left = "";
+    box.style.top = "";
+    box.style.transform = "";
+    box.classList.add("foot");
   });
   document.addEventListener("focusout", hide);
   document.addEventListener("keydown", function (event) {

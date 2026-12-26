@@ -45,10 +45,14 @@ from wowperf.domain.report.model import (
     ComparisonRow,
     ComparisonTable,
     CooldownRow,
+    CurveCover,
     CurveGuide,
+    CurveMark,
+    CurveMoment,
     CurvePoint,
     CurveReading,
     CurveTick,
+    CurveZone,
     DamageBar,
     DamageTrack,
     DeathCard,
@@ -64,7 +68,9 @@ from wowperf.domain.report.model import (
     Span,
     Timeline,
     TimelineBlock,
+    TimelineDeath,
     TimelineTrack,
+    WhatHitRow,
     all_ledger_rows,
 )
 from wowperf.domain.report.note import Note
@@ -793,6 +799,8 @@ def test_an_ability_only_a_comparison_table_names_still_draws_its_icon() -> None
     drawn_anyway = {row.ability_id for row in all_ledger_rows(report)}
     for card in report.deaths:
         drawn_anyway.add(card.killing_blow_id)
+        if card.what_hit is not None:
+            drawn_anyway.update(row.ability_id for row in card.what_hit.rows)
         drawn_anyway.update(row.ability_id for row in card.timeline)
         for group in card.availability:
             drawn_anyway.update(row.ability_id for row in group.rows)
@@ -1121,13 +1129,20 @@ NUMBERS_THAT_ARE_NOT_TOTALS = {
     (Timeline, "caption_x"),
     (Timeline, "caption_dy"),
     (Timeline, "block_height"),
+    (Timeline, "death_radius"),
     (TimelineBlock, "x"),
     (TimelineBlock, "width"),
     (TimelineTrack, "baseline_y"),
+    (TimelineTrack, "caption_y"),
+    (TimelineDeath, "x"),
+    (TimelineDeath, "y"),
     (RecapRow, "health_percent"),  # a share of the player's own health, not a duration
     (RecapRow, "ability_id"),  # a spell's identity, not a duration
     (AvailabilityRow, "ability_id"),  # a spell's identity, not a duration
     (DeathCard, "killing_blow_id"),  # a spell's identity, not a duration
+    (WhatHitRow, "ability_id"),  # a spell's identity, not a duration
+    (WhatHitRow, "hits"),  # how many times one ability hit, not a duration
+    (WhatHitRow, "width"),  # a bar's share of the widest bar, not a duration
     (LedgerRow, "ability_id"),  # a spell's identity, not a duration
     (ComparisonRow, "ability_id"),  # a spell's identity, not a duration
     (GridColumn, "ability_id"),  # a spell's identity, not a duration
@@ -1145,6 +1160,19 @@ NUMBERS_THAT_ARE_NOT_TOTALS = {
     (HealthCurve, "label_x"),
     (HealthCurve, "tick_label_y"),
     (HealthCurve, "plot_height"),   # a viewBox coordinate, not a quantity
+    # What the curve carries beside its line, all of it placed in the viewBox.
+    (HealthCurve, "mark_size"),
+    (HealthCurve, "cover_y"),
+    (HealthCurve, "cover_height"),
+    (HealthCurve, "moment_width"),
+    (CurveZone, "x"),
+    (CurveZone, "width"),
+    (CurveMark, "x"),
+    (CurveMark, "y"),
+    (CurveMark, "ability_id"),  # a spell's identity, not a duration
+    (CurveCover, "x"),
+    (CurveCover, "width"),
+    (CurveMoment, "x"),
     (RecapRow, "marker_x"),         # a viewBox coordinate, not a quantity
     (RecapRow, "cover_x"),          # a viewBox coordinate, not a quantity
     (RecapRow, "cover_width"),      # a viewBox coordinate, not a quantity
@@ -1377,9 +1405,8 @@ def a_page_with(cast: CastEvent) -> str:
     )
 
 
-AVAILABILITY_ROW = r'<li class="(pressed|held|faded|ready|cooldown|unseen)">'
-"""One row of an availability group. An evidence bullet is also an `<li>` and carries no
-class, so matching on the class is what tells a judged tool from a finding's evidence.
+AVAILABILITY_ROW = r'<div class="death-state (pressed|held|faded|ready|cooldown|unseen|unjudged)">'
+"""One line of an availability group, holding a chip per tool that stood in that state.
 
 Every state a judged tool can carry, because the assertions below read "this section shows no
 judged tool at all". A state left out of the alternation would let one through and the
@@ -1390,13 +1417,13 @@ def test_a_death_card_names_the_defensives_it_judged() -> None:
     # Cast at 10s, its 25s cooldown elapsed before the window opens at 40s.
     section = deaths_section(a_page_with(owns_barrier(10_000)))
     assert "Prismatic Barrier" in section
-    assert '<li class="ready">' in section
+    assert '<div class="death-state ready">' in section
 
 
 def test_a_defensive_pressed_inside_the_run_up_reads_as_pressed() -> None:
     # Cast at 45s, inside the window that ends at the death at 50s.
     section = deaths_section(a_page_with(owns_barrier(45_000)))
-    assert '<li class="pressed">' in section
+    assert '<div class="death-state pressed">' in section
     assert "5.0 s before death" in section
 
 
@@ -1414,7 +1441,7 @@ def test_the_defensives_group_carries_its_confidence_badge() -> None:
     # Scoped to the group's own heading: the finding card in the same section
     # carries an inferred badge too, and would answer for a missing one here.
     section = deaths_section(a_page_with(owns_barrier(10_000)))
-    heading = re.search(r'<p class="avail-title">Defensives.*?</p>', section, re.S)
+    heading = re.search(r"<h4>Their defensives.*?</h4>", section, re.S)
     assert heading is not None
     assert "badge-inferred" in heading.group()
     assert 'href="#provenance"' in heading.group()
@@ -1441,7 +1468,7 @@ def test_a_death_card_names_a_consumable_whose_cooldown_was_clear() -> None:
                             timestamp_ms=10_000, pull_index=0)
     section = deaths_section(a_page_with_consumables(drunk_early))
     assert "health potion" in section
-    assert '<li class="ready">' in section
+    assert '<div class="death-state ready">' in section
 
 
 def test_the_consumable_group_carries_its_caveat_beside_it() -> None:
@@ -1465,7 +1492,7 @@ def test_a_consumable_still_on_cooldown_shows_its_upper_bound() -> None:
     drunk = CastEvent(actor_id=1, ability_id=1234768, ability_name="Health Potion",
                       timestamp_ms=200_000, pull_index=0)
     section = deaths_section(a_page_with_consumables(drunk))
-    assert '<li class="cooldown">' in section
+    assert '<div class="death-state cooldown">' in section
     assert "at most 100 s left" in section
 
 

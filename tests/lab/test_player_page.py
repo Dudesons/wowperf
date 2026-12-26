@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.player_page import (
     BEFORE,
     GARROTE,
@@ -191,9 +191,7 @@ def test_a_raider_alive_in_no_phase_long_enough_is_told_so() -> None:
 def test_every_drawing_has_its_tooltip_with_the_range_and_the_nights() -> None:
     html = drawn(beside(5, given=1))
 
-    asked = set(re.findall(r'data-tip="([^"]+)"', html))
-    written = set(re.findall(r'class="tipc" id="([^"]+)"', html))
-    assert asked and asked <= written
+    assert_every_tooltip_is_named(html)
     [tip] = re.findall(r'id="tip-player\.damage\.1"[^>]*>(.*?)</div>', html, re.S)
     assert "02/01 : 50,0 k" in tip
     assert "Mages Givre dans ta situation : médiane 40,0 k" in tip
@@ -383,8 +381,7 @@ def test_the_cycle_s_tables_state_the_raider_beside_every_peer() -> None:
     assert "Une amélioration posée avant le pull et jamais touchée pendant" in text
     for figure in ("casts.703", "cooldown.385627", "first.385627", "silent", "own.1943"):
         assert f'data-tip="tip-player.{figure}"' in html
-    asked = set(re.findall(r'data-tip="([^"]+)"', html))
-    assert asked <= set(re.findall(r'class="tipc" id="([^"]+)"', html))
+    assert_every_tooltip_is_named(html)
 
 
 def test_a_spell_s_art_stands_beside_its_name() -> None:

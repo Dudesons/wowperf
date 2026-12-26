@@ -4,6 +4,20 @@
 from collections.abc import Sequence
 
 from wowperf.domain.analysis.cooldown_reading import Reading
+from wowperf.domain.analysis.death_kinds import (
+    FAST_TENTHS,
+    ONE_HIT_SHARE,
+    SPEED_LOOK_BACK_MS,
+    WINDOW_MS,
+    WINDOW_SHARE,
+    DeathClass,
+    DeathKind,
+    LastOfLife,
+    death_class,
+    judge_death,
+    last_of_life,
+    tenths,
+)
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.analysis.healer_side import HealerCooldown, HealerSide, healer_side
 from wowperf.domain.analysis.recap import (
@@ -32,17 +46,25 @@ from wowperf.domain.analysis.recap import (
     window_start,
 )
 from wowperf.domain.analysis.roster import display_names
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
 from wowperf.domain.analysis.wipe_call import CALL_ORDINAL, death_order, deaths_after
 from wowperf.domain.auras import PlayerAuras, band_holding, resolve_aura
 from wowperf.domain.comparison.pace import clock_text
 from wowperf.domain.comparison.pace_player import pair_label
-from wowperf.domain.events import Death
+from wowperf.domain.events import Death, HealthSample
 from wowperf.domain.fight import LoadedFight
 from wowperf.domain.findings import Confidence, quantity
 from wowperf.domain.report.frame import badge_for, format_seconds
-from wowperf.domain.report.health_curve import PRECISION, build_health_curve, curve_x
+from wowperf.domain.report.health_curve import (
+    PRECISION,
+    before_text,
+    build_health_curve,
+    curve_x,
+    with_rows,
+)
 from wowperf.domain.report.model import (
     AvailabilityGroup,
+    AvailabilityLine,
     AvailabilityRow,
     Badge,
     DeathCard,
@@ -50,11 +72,15 @@ from wowperf.domain.report.model import (
     HealerLine,
     RecapRow,
     Tooltip,
+    WhatHitRow,
+    WhatHitTable,
 )
 from wowperf.domain.report.tooltip import (
     absorb_tooltip,
+    at_moment,
     caster_name,
     heal_tooltip,
+    healing_run_tooltip,
     hit_tooltip,
     press_tooltip,
     run_ability_tooltip,
@@ -112,10 +138,49 @@ qualifies rather than several screens below it.
 
 HEALTH_METHOD = (
     "Health on a death card is reconstructed: the log states a player's health only on their "
-    "own casts, so between readings each hit is subtracted and each heal added, and the next "
-    "reading replaces the running value. The curve's line and the recap's health column are "
+    "own casts, so between readings each hit is subtracted and each heal added, never under "
+    "nothing, and the next reading replaces the running value. A killing blow with overkill took "
+    "all the health that was left, so the curve is set to that where it lands; from the killing "
+    "blow on it is nothing. The curve's line and the recap's health column are "
     "badged derived for that reason, and the dots on the curve are the readings themselves."
 )
+
+DEATH_CLASS_METHOD = (
+    "How a death came is read from the hits on the player, by fixed shares of their maximum "
+    "life, and the first line that holds wins. A killing blow with a whole life of overkill is a "
+    f"lethal mechanic. One that took {ONE_HIT_SHARE:.0%} of a life or more, absorbed and overkill "
+    f"included, is a one-shot. Otherwise, {WINDOW_SHARE:.0%} of a life or more taken in the last "
+    f"{WINDOW_MS / 1000:g} seconds, shields included and overkill left out, is a burst, and "
+    f"anything slower is over {WINDOW_MS / 1000:g} s. The speed is how long the "
+    f"last {WINDOW_SHARE:.0%} of a life took to go and in how many hits, read back "
+    f"{SPEED_LOOK_BACK_MS / 1000:g} seconds at most and never past the player's previous death; "
+    f"a burst is under {FAST_TENTHS / 10:g} s when its time, rounded to a tenth, is. Not judged "
+    "means the log names no killing blow, does not carry it, or never read the player's health."
+)
+
+
+def death_methods(cards: Sequence[DeathCard], *, trimmed: bool = False) -> tuple[str, ...]:
+    """The paragraphs of method a page's death cards call for, for its Provenance.
+
+    A trimmed card draws neither its health nor its class, so a page of them
+    explains neither.
+    """
+    methods = []
+    if any(card.health_badge for card in cards):
+        methods.append(HEALTH_METHOD)
+    if not trimmed and any(card.class_badge for card in cards):
+        methods.append(DEATH_CLASS_METHOD)
+    return tuple(methods)
+
+
+CLASS_LABELS = {
+    DeathClass.SCRIPTED: "Lethal mechanic",
+    DeathClass.ONE_SHOT: "One-shot",
+    DeathClass.UNDER_ONE: "In under 1 s",
+    DeathClass.ONE_TO_THREE: "In 1 to 3 s",
+    DeathClass.OVER_THREE: "In over 3 s",
+    DeathClass.UNJUDGED: "Not judged",
+}
 
 NO_HEALTH_READING = (
     "The log carries no health reading for this player before the death, so this card "
@@ -182,7 +247,12 @@ def not_judged_detail(setting: str) -> str:
     One sentence for every group on the card -- a defensive, an external, a
     group healing cooldown -- so the rows beside each other say it one way.
     """
-    return f"not judged, its base cooldown reaches before the {setting}'s first second"
+    return f"not judged, {not_judged_reason(setting)}"
+
+
+def not_judged_reason(setting: str) -> str:
+    """The same sentence's reason alone, for a chip whose line already says it was not judged."""
+    return f"its base cooldown reaches before the {setting}'s first second"
 
 
 NO_OTHER_HEALER = "No other healer was in the group."
@@ -255,13 +325,133 @@ def _cover_of(
     return (start_x, round(curve_x(band[1], death) - start_x, PRECISION))
 
 
+RUN = "heals"
+"""The row class of a run: several heals and soaks between two listed hits or presses."""
+
+RUN_ABILITIES = 3
+"""How many abilities a run's row names. Its panel lists every heal and every soak."""
+
+
+def _lands_nothing(event: RecapEvent) -> bool:
+    """A heal that healed nothing, or a shield that soaked nothing."""
+    return event.kind in (HEAL, ABSORB) and event.amount <= 0
+
+
+def _listed(
+    events: Sequence[RecapEvent], death: Death, auras: PlayerAuras | None
+) -> tuple[tuple[RecapEvent, ...], ...]:
+    """The events each row of the table stands for, in time order.
+
+    A hit is a row, and so is a press whose band the aura table states: any
+    other press has no window and no figure to give a row. The heals and the
+    soaks between two of those are one row together. What gets no row, a heal
+    of nothing included, does not cut a run either.
+    """
+    rows: list[list[RecapEvent]] = []
+    in_a_run = False
+    for event in events:
+        if event.kind in (HEAL, ABSORB):
+            if _lands_nothing(event):
+                continue
+            if in_a_run:
+                rows[-1].append(event)
+            else:
+                rows.append([event])
+            in_a_run = True
+        elif event.kind == HIT or _press_band(event, death, auras) is not None:
+            rows.append([event])
+            in_a_run = False
+    return tuple(tuple(row) for row in rows)
+
+
+def _unlisted_text(events: Sequence[RecapEvent]) -> str:
+    """The line counting the heals and soaks of nothing, or "" where there is none."""
+    count = sum(1 for event in events if _lands_nothing(event))
+    if not count:
+        return ""
+    heals = quantity(count, "heal", "heals")
+    return f"{heals} that healed nothing {'is' if count == 1 else 'are'} not listed."
+
+
+def _health_text(event: RecapEvent) -> str:
+    """The life left after an event, or "" where it is unknown."""
+    return "" if event.health_percent is None else f"{event.health_percent}%"
+
+
+def _tenths_share(part: int, life: int) -> str:
+    """A share of a life with one decimal, finer than `_share`: one event is often a few percent."""
+    return f"{100 * part / life:.1f}%"
+
+
+def _row_share(row: Sequence[RecapEvent], life: int | None) -> str:
+    """What a row took or gave as a signed share of a life, or "" where it did neither."""
+    if life is None:
+        return ""
+    if row[0].kind == HIT:
+        took = _took(row[0])
+        return f"{'\N{MINUS SIGN}' if took else ''}{_tenths_share(took, life)}"
+    healed = sum(event.amount for event in row if event.kind == HEAL)
+    return f"+{_tenths_share(healed, life)}" if healed else ""
+
+
+def _run_detail(run: Sequence[RecapEvent], names: dict[int, str], life: int | None) -> str:
+    """How many heals a run holds, from how many players, its largest abilities, and its soaks.
+
+    A caster the roster does not hold is no player, and is said as
+    `caster_name` says it.
+    """
+    heals = [event for event in run if event.kind == HEAL]
+    soaked = sum(event.amount for event in run if event.kind == ABSORB)
+    if not heals:
+        return f"{soaked:,} soaked"
+    known = {event.source_id for event in heals if event.source_id in names}
+    casters = [quantity(len(known), "player", "players")] if known else []
+    if any(event.source_id not in names for event in heals):
+        casters.append(caster_name(None, names))
+    healed: dict[str, int] = {}
+    for event in heals:
+        healed[event.ability_name] = healed.get(event.ability_name, 0) + event.amount
+    largest = sorted(healed.items(), key=lambda item: item[1], reverse=True)[:RUN_ABILITIES]
+    abilities = ", ".join(
+        f"{name} +{f'{amount:,}' if life is None else _tenths_share(amount, life)}"
+        for name, amount in largest
+    )
+    detail = f"{quantity(len(heals), 'heal', 'heals')} from {' and '.join(casters)}: {abilities}"
+    return f"{detail} · shields soaked {soaked:,}" if soaked else detail
+
+
+def _run_row(
+    run: Sequence[RecapEvent], death: Death, names: dict[int, str], marker_id: str,
+    has_curve: bool, life: int | None,
+) -> RecapRow:
+    """The one row of several heals and soaks, placed at the last of them."""
+    last = run[-1]
+    start, end = before_text(run[0].timestamp_ms, death), before_text(last.timestamp_ms, death)
+    before = f"{end} s" if start == end else f"{start} \N{EN DASH} {end} s"
+    health = _health_text(last)
+    ability = "Healing received" if any(event.kind == HEAL for event in run) else "Shields"
+    return RecapRow(
+        seconds_before=before,
+        kind=RUN,
+        ability=ability,
+        heading=ability,
+        share=_row_share(run, life),
+        detail=_run_detail(run, names, life),
+        health=health,
+        health_percent=last.health_percent,
+        tooltip=at_moment(healing_run_tooltip(run, names), before, health),
+        marker_id=marker_id,
+        marker_x=curve_x(last.timestamp_ms, death) if has_curve else None,
+    )
+
+
 def _recap_row(
     event: RecapEvent, death: Death, names: dict[int, str], marker_id: str, has_curve: bool,
-    auras: PlayerAuras | None, events: tuple[RecapEvent, ...],
+    auras: PlayerAuras | None, events: tuple[RecapEvent, ...], life: int | None,
 ) -> RecapRow:
-    """One row of the recap table.
+    """One row of the recap table that stands for a single event.
 
-    `events` is every row of the same run-up, which a press reads to sum what
+    `events` is every event of the same run-up, which a press reads to sum what
     arrived while its buff was up. A row that is not a press ignores it.
     """
     if event.kind == HIT:
@@ -286,15 +476,19 @@ def _recap_row(
     if band is not None:
         tooltip = press_tooltip(band, death.timestamp_ms, events)
     cover_x, cover_width = _cover_of(band, death)
+    before = f"{before_text(event.timestamp_ms, death)} s"
+    health = _health_text(event)
     return RecapRow(
-        seconds_before=f"{(death.timestamp_ms - event.timestamp_ms) / 1000:.1f} s",
+        seconds_before=before,
         kind=event.kind,
         ability=event.ability_name,
+        heading=event.ability_name,
+        share=_row_share((event,), life),
         detail=detail,
-        health="" if event.health_percent is None else f"{event.health_percent}%",
+        health=health,
         health_percent=event.health_percent,
         ability_id=event.ability_id or None,
-        tooltip=tooltip,
+        tooltip=None if tooltip is None else at_moment(tooltip, before, health),
         marker_id=marker_id,
         # `curve_x` does not clamp its input to the run-up window: it trusts
         # that `recap_timeline` already filtered events to
@@ -345,28 +539,47 @@ def _availability_tooltips(
     return tooltips
 
 
+LINE_LABELS = {
+    READY: "Ready",
+    UNSEEN: "Not seen this {setting}",
+    HELD: "Pressed, still up",
+    FADED: "Pressed, over by then",
+    PRESSED: "Pressed",
+    COOLDOWN: "On cooldown",
+    UNJUDGED: "Not judged",
+}
+"""The lines a full card draws a group's chips under, in their order: what could still be
+pressed first, then what had been, then what the log cannot say."""
+
+
+def _chip_detail(state: AbilityState, setting: str) -> str:
+    """What a tool's state leaves to say once its line has named the state."""
+    if state.state in (HELD, FADED, PRESSED):
+        return f"{state.seconds:.1f} s before death"
+    if state.state == COOLDOWN:
+        return f"at most {state.seconds:.0f} s left"
+    if state.state == READY and state.seconds is not None:
+        return f"for at least {state.seconds:.1f} s"
+    if state.state == UNJUDGED:
+        return not_judged_reason(setting)
+    return ""
+
+
 def _availability_row(
     state: AbilityState, names: dict[int, str], tooltips: dict[tuple[int | None, int], Tooltip],
     setting: str,
 ) -> AvailabilityRow:
+    detail = _chip_detail(state, setting)
     if state.state == HELD:
-        detail = f"{state.seconds:.1f} s before death, still up"
+        detail += ", still up"
     elif state.state == FADED:
-        detail = f"{state.seconds:.1f} s before death, over by then"
-    elif state.state == PRESSED:
-        detail = f"{state.seconds:.1f} s before death"
-    elif state.state == COOLDOWN:
-        detail = f"at most {state.seconds:.0f} s left"
-    elif state.state == READY and state.seconds is not None:
-        detail = f"ready, for at least {state.seconds:.1f} s"
+        detail += ", over by then"
     elif state.state == READY:
-        detail = "ready"
+        detail = f"ready, {detail}" if detail else "ready"
     elif state.state == UNSEEN:
         detail = f"not seen this {setting}"
     elif state.state == UNJUDGED:
         detail = not_judged_detail(setting)
-    else:
-        detail = ""
     tooltip = tooltips.get((state.owner_id, state.ability_id)) if state.ability_id is not None \
         else None
     return AvailabilityRow(
@@ -388,13 +601,27 @@ def _group(
     caveat: str = "",
     *,
     setting: str,
+    heading: str = "",
 ) -> AvailabilityGroup:
     """A group with rows carries the badge and any caveat; an empty one says why it is empty."""
     if not states:
-        return AvailabilityGroup(title=title, note=empty_note)
+        return AvailabilityGroup(title=title, heading=heading, note=empty_note)
+    rows = tuple(_availability_row(state, names, tooltips, setting) for state in states)
     return AvailabilityGroup(
         title=title,
-        rows=tuple(_availability_row(state, names, tooltips, setting) for state in states),
+        heading=heading,
+        rows=rows,
+        lines=tuple(
+            AvailabilityLine(state=name, label=label.format(setting=setting), rows=chips)
+            for name, label in LINE_LABELS.items()
+            if (
+                chips := tuple(
+                    row.model_copy(update={"detail": _chip_detail(state, setting)})
+                    for state, row in zip(states, rows, strict=True)
+                    if state.state == name
+                )
+            )
+        ),
         badge=badge_for(Confidence.INFERRED),
         note=caveat,
     )
@@ -547,6 +774,137 @@ def _healers(
     )
 
 
+def _speed_text(speed: LastOfLife | None) -> str:
+    """In how many hits the last of the life went, and over how long where there are several."""
+    if speed is None:
+        return ""
+    hits = quantity(speed.hits, "hit", "hits")
+    if speed.hits == 1:
+        return hits
+    took = tenths(speed.took_ms)
+    return f"{hits} in {took / 10:.1f} s" if took else f"{hits} at the same instant"
+
+
+def _share(part: int, life: int) -> str:
+    """A share of a life, as a whole percent. One under a hundredth is not written as none."""
+    percent = 100 * part / life
+    return "under 1%" if 0 < percent < 1 else f"{percent:.0f}%"
+
+
+def _took(event: RecapEvent) -> int:
+    """What a hit took, in health and shields together."""
+    return event.amount + event.absorbed
+
+
+def _sentence(
+    events: Sequence[RecapEvent], readings: Sequence[HealthSample], death: Death,
+    life: int | None, previous_ms: int | None,
+) -> str:
+    """The run-up's figures in a line, each part only where its figures exist.
+
+    `readings` are those of `readings_in_window`, oldest first. What was healed
+    is stated, a nought included, wherever a hit or a heal says the player was
+    in anything at all.
+
+    `previous_ms` is the player's previous death. Where it falls inside the
+    run-up, `events` and `readings` start after it, and the sentence says over
+    how long they run.
+    """
+    parts = []
+    if readings:
+        first = readings[0]
+        before = (death.timestamp_ms - first.timestamp_ms) / 1000
+        parts.append(
+            f"Health was at {_share(first.hit_points, first.max_hit_points)} {before:.1f} s "
+            "before the death."
+        )
+    if life is None:
+        return " ".join(parts)
+    blow = next((event for event in events if event.is_killing_blow), None)
+    if blow is not None and blow.amount:
+        parts.append(f"The killing blow took what was left: {_share(blow.amount, life)}.")
+    taken = sum(_took(event) for event in events if event.kind == HIT)
+    healed = sum(event.amount for event in events if event.kind == HEAL)
+    shielded = sum(event.amount for event in events if event.kind == ABSORB)
+    if taken:
+        span = f"In {RUN_UP_SECONDS:g} seconds"
+        if previous_ms is not None and previous_ms > window_start(death):
+            since = (death.timestamp_ms - previous_ms) / 1000
+            span = f"In the {since:.1f} seconds since the previous death"
+        parts.append(f"{span}: {_share(taken, life)} of a life taken, shields included.")
+    if taken or healed or shielded:
+        parts.append(
+            f"Healing received: {_share(healed, life)}, shields: {_share(shielded, life)}."
+        )
+    return " ".join(parts)
+
+
+def _what_hit_table(
+    events: Sequence[RecapEvent], death: Death, kind: DeathKind, speed: LastOfLife | None,
+    life: int | None, previous_ms: int | None,
+) -> WhatHitTable | None:
+    """What each ability took over the run-up, or None where a table would say nothing more.
+
+    `events` come in time order, hits of one instant as the stream gives them,
+    which is the order `last_of_life` counts them back in. One ability alone
+    would repeat the card's heading, and abilities that all took too little to
+    be listed leave no row to draw. `previous_ms` is the player's previous death,
+    which `events` start after where it falls inside the run-up.
+    """
+    hits = [event for event in events if event.kind == HIT and _took(event)]
+    if life is None:
+        return None
+    blows = [Blow(ability_id=hit.ability_id, took=_took(hit)) for hit in hits]
+    if kind in (DeathKind.ONE_SHOT, DeathKind.SCRIPTED):
+        # The blow the class was read from, by its mark: another hit of its ability
+        # can share its instant, and the blow itself can have taken nothing.
+        last = frozenset(at for at, hit in enumerate(hits) if hit.is_killing_blow) or None
+    else:
+        last = last_blows(blows, speed.hits if speed else None, False, None)
+    found = what_hit(blows, last, life)
+    if not found.rows or len(found.rows) + found.small == 1:
+        return None
+    ability_names = {hit.ability_id: hit.ability_name for hit in hits}
+    widest = max(row.taken for row in found.rows)
+    small_note = ""
+    if found.small:
+        small_note = (
+            f"{quantity(found.small, 'other ability', 'other abilities')} took under "
+            f"{LISTED_PERCENT}% of a life{'' if found.small == 1 else ' each'}."
+        )
+    return WhatHitTable(
+        rows=tuple(
+            WhatHitRow(
+                ability=ability_names[row.ability_id],
+                ability_id=row.ability_id or None,
+                hits=row.hits,
+                largest=_share(row.biggest, life),
+                taken=_share(row.taken, life),
+                width=round(100 * row.taken / widest, 1),
+                last=_share(row.last, life) if row.last else "",
+            )
+            for row in found.rows
+        ),
+        taken_heading=(
+            "Life taken since the previous death"
+            if previous_ms is not None and previous_ms > window_start(death)
+            else f"Life taken in {RUN_UP_SECONDS:g} s"
+        ),
+        has_last=last is not None,
+        small_note=small_note,
+        badge=badge_for(Confidence.DERIVED),
+    )
+
+
+def carded_deaths(deaths: Sequence[Death], stop_after: Death | None = None) -> tuple[Death, ...]:
+    """The deaths a page draws a card of, in the order of its cards."""
+    return tuple(
+        death
+        for death in sorted(deaths, key=lambda d: d.timestamp_ms)
+        if stop_after is None or death_order(death) <= death_order(stop_after)
+    )
+
+
 def build_deaths(
     loaded: LoadedFight,
     defensives: Defensives,
@@ -566,12 +924,13 @@ def build_deaths(
     exists at all. The same run-up window decides the timeline and the
     availability, so the card shows the damage and the answers side by side.
 
-    `trimmed` drops the timeline and the health curve, and nothing else: the
-    seven availability states below still come from `availability_at`, which
-    reads the cast stream and the aura table directly rather than through the
-    timeline this flag skips building. Skipping means what it says -- the
-    timeline is never assembled and then discarded, which is the whole point
-    of a tier that exists to avoid the work.
+    `trimmed` drops the timeline, the health curve, and the sentence and the
+    table read from the same run-up, and nothing else: the class and the speed
+    are read from the hits themselves, and the seven availability states below
+    still come from `availability_at`, which reads the cast stream and the aura
+    table directly rather than through the timeline this flag skips building.
+    Skipping means what it says -- the timeline is never assembled and then
+    discarded, which is the whole point of a tier that exists to avoid the work.
 
     `roles` draws the Healers group: without it nothing says who heals, so no
     card carries the group. `throughput` names each healer's group healing
@@ -587,40 +946,65 @@ def build_deaths(
     start_ms = loaded.window_ms[0]
     setting = "run" if loaded.has_pulls else "fight"
     cards = []
-    carded = [
-        death
-        for death in sorted(loaded.deaths, key=lambda d: d.timestamp_ms)
-        if stop_after is None or death_order(death) <= death_order(stop_after)
-    ]
-    for index, death in enumerate(carded):
+    for index, death in enumerate(carded_deaths(loaded.deaths, stop_after)):
         player = players_by_id.get(death.actor_id)
         slug = f"death-{index}"
         auras = loaded.auras_by_actor.get(death.actor_id)
+        judged = judge_death(loaded.damage_taken, loaded.health_samples, death)
+        life = judged.max_hit_points
+        previous_ms = max(
+            (
+                earlier.timestamp_ms
+                for earlier in loaded.deaths
+                if earlier.actor_id == death.actor_id
+                and earlier.timestamp_ms < death.timestamp_ms
+            ),
+            default=None,
+        )
+        speed = last_of_life(loaded.damage_taken, death, judged.kind, life, previous_ms)
+        came = death_class(judged.kind, speed.took_ms if speed else None)
         if trimmed:
             # Not computed and discarded: the tier exists to skip this work.
             curve = None
             timeline: tuple[RecapRow, ...] = ()
+            unlisted = ""
             has_health = False
+            sentence = ""
+            hit_table = None
         else:
             events = recap_timeline(loaded, death)
+            readings = readings_in_window(loaded.health_samples, death)
             curve = build_health_curve(
-                events, readings_in_window(loaded.health_samples, death), death
+                events, readings, death, life=life, speed=speed, speed_text=_speed_text(speed)
             )
+            # A player who died a few seconds earlier had another life in this
+            # run-up: what took that one says nothing of how this one went.
+            since = window_start(death) if previous_ms is None else previous_ms + 1
+            lived = tuple(event for event in events if event.timestamp_ms >= since)
+            sentence = _sentence(
+                lived, tuple(one for one in readings if one.timestamp_ms >= since), death, life,
+                previous_ms,
+            )
+            hit_table = _what_hit_table(lived, death, judged.kind, speed, life, previous_ms)
             # Every event still reaches the curve and the press tooltips below:
             # health is reconstructed from the whole run-up, and a press sums what
             # arrived inside its cover from the same unfiltered list. Only which
             # rows a reader is shown narrows here -- see design section 4.1.
-            drawn = tuple(
-                event
-                for event in events
-                if event.kind != CAST or _press_band(event, death, auras) is not None
-            )
+            has_curve = curve is not None
+            listed = _listed(events, death, auras)
             timeline = tuple(
-                _recap_row(event, death, names, f"{slug}-e{position}", curve is not None, auras,
-                           events)
-                for position, event in enumerate(drawn)
+                _recap_row(row[0], death, names, f"{slug}-e{position}", has_curve, auras, events,
+                           life)
+                if len(row) == 1
+                else _run_row(row, death, names, f"{slug}-e{position}", has_curve, life)
+                for position, row in enumerate(listed)
             )
-            has_health = any(row.health_percent is not None for row in timeline)
+            if curve is not None:
+                curve = with_rows(curve, timeline, [row[-1].timestamp_ms for row in listed], death)
+            unlisted = _unlisted_text(events)
+            # Read off every event, as the curve is: a life known only at an event
+            # with no row still draws a line, which the card must not deny.
+            has_health = any(event.health_percent is not None for event in events)
         at = availability_at(
             loaded.players, loaded.casts, death, defensives, consumables, externals,
             visible_from_ms=start_ms,
@@ -637,6 +1021,7 @@ def build_deaths(
         tooltips = _availability_tooltips(loaded, death, defensives, externals)
         cards.append(
             DeathCard(
+                is_trimmed=trimmed,
                 # Falls back to the raw event name only for an actor id that is not
                 # on the roster at all, which `display_names` cannot disambiguate.
                 player=names.get(death.actor_id, death.player_name),
@@ -644,13 +1029,25 @@ def build_deaths(
                 when=_when(death, start_ms, loaded.has_pulls),
                 killing_blow=death.killing_blow,
                 killing_blow_id=death.killing_blow_id or None,
+                death_class=came.value,
+                class_label=CLASS_LABELS[came],
+                speed=_speed_text(speed),
+                class_badge=badge_for(Confidence.DERIVED),
+                sentence=sentence,
+                sentence_badge=badge_for(Confidence.DERIVED) if sentence else None,
+                what_hit=hit_table,
                 timeline=timeline,
-                # Every other fact on this card is read straight from the log.
+                share_badge=(
+                    badge_for(Confidence.DERIVED) if any(row.share for row in timeline) else None
+                ),
                 # The health column is reconstructed, and says so in the same
                 # words the ledger uses.
                 health_badge=badge_for(Confidence.DERIVED) if has_health else None,
                 health_curve=curve,
-                timeline_summary=quantity(len(timeline), "event", "events"),
+                timeline_summary=(
+                    f"Event by event, {quantity(len(timeline), 'event', 'events')}"
+                ),
+                timeline_unlisted=unlisted,
                 timeline_note=(
                     TRIMMED_CARD_NOTE if trimmed else ("" if timeline else NO_TIMELINE_EVENT)
                 ),
@@ -659,12 +1056,12 @@ def build_deaths(
                 came_back_badge=came_back_badge,
                 availability=(
                     _group("Defensives", at.own, names, f"No data file covers {spec}.", tooltips,
-                           setting=setting),
+                           setting=setting, heading="Their defensives"),
                     _group("Consumables", at.consumables, names,
                            NO_CONSUMABLE_DATA.format(setting=setting), tooltips,
                            CONSUMABLE_CAVEAT, setting=setting),
                     _group("Teammates' externals", at.externals, names, NO_TEAMMATE_EXTERNALS,
-                           tooltips, setting=setting),
+                           tooltips, setting=setting, heading="What the others could give"),
                 ),
                 healers=(
                     None

@@ -57,3 +57,21 @@ def assert_self_contained(html: str, *, followed: bool = False) -> None:
     assert ids, "a page with no element ids would pass the uniqueness rule vacuously"
     duplicates = sorted({value for value in ids if ids.count(value) > 1})
     assert duplicates == [], f"duplicate id: {duplicates}"
+
+
+def assert_every_tooltip_is_named(html: str) -> None:
+    """Every name a host gives is a panel's id, and every panel is named by a host.
+
+    A host names one panel or several, separated by a space. Every panel starts hidden,
+    in the one box the script places, which the page writes just before its script.
+    """
+    names = {name for host in re.findall(r'data-tip="([^"]*)"', html) for name in host.split(" ")}
+    panels = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
+    assert names, "a page with no tooltip would pass the rules below vacuously"
+    assert names <= set(panels), f"named and not written: {sorted(names - set(panels))}"
+    assert set(panels) <= names, f"written and not named: {sorted(set(panels) - names)}"
+    assert len(panels) == len(set(panels)), "a panel written twice"
+    assert html.count('class="tipc"') == len(panels), "a panel that does not start hidden"
+    assert html.count('<div class="tips">') == 1, "not one box of panels"
+    box = html[html.index('<div class="tips">'):html.index("<script>")]
+    assert box.count('class="tipc"') == len(panels), "a panel outside the box"

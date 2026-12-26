@@ -9,7 +9,7 @@ import pytest
 from tests.lab.card_nights import external, hit
 from tests.lab.contact_nights import contacts, night
 from tests.lab.openings import night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pull_facts, tool
 from tests.lab.test_night_page import (
     BADGES,
@@ -529,11 +529,10 @@ def test_a_night_nobody_died_on_has_no_second_view() -> None:
 def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightRows) -> None:
     html = night_html(rows, contacts=build_contacts(night(contacts(900, 1), contacts(901, 1))))
     ids = set(re.findall(r'\bid="([^"]+)"', html))
-    targets = set(re.findall(r'data-tip="([^"]+)"', html))
 
     assert_self_contained(html)
     assert set(re.findall(r'href="#([^"]+)"', html)) <= ids
-    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+    assert_every_tooltip_is_named(html)
 
 
 def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> None:

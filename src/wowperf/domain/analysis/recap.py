@@ -69,15 +69,20 @@ class RecapEvent(Frozen):
     overkill: int = 0
     is_area: bool = False
     is_tick: bool = False
+    # The one hit the death names as what killed the player, where the log carries it.
+    is_killing_blow: bool = False
+    # The life that was left when the killing blow landed, in percent, where the blow says it.
+    life_left: int | None = None
+    # The life the log states after this hit and its maximum, where it states one.
+    hit_points: int | None = None
+    max_hit_points: int | None = None
 
 
 def health_percent(hit_points: int, max_hit_points: int) -> int | None:
     """A health figure as a share of the maximum, or None when the maximum is unusable.
 
-    Clamped to nought and a hundred. The arithmetic between two readings can
-    overshoot either end — a hit landing after the log stopped reporting, a heal
-    the reconstruction double-counts — and a figure outside the range would be a
-    claim the log never made.
+    Clamped to nought and a hundred: a figure outside the range would be a claim
+    the log never made, whichever caller's arithmetic or reading it came from.
     """
     if max_hit_points <= 0:
         return None
@@ -126,6 +131,9 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
     samples.
     """
     start, end, actor = window_start(death), death.timestamp_ms, death.actor_id
+    # None marked where the blow landed before the window opened. By identity: two
+    # hits of one instant can be equal in every field, and one of them is the blow.
+    lethal = lethal_hit(loaded.damage_taken, death)
     events: list[RecapEvent] = []
     for hit in loaded.damage_taken:
         if hit.actor_id == actor and start <= hit.timestamp_ms <= end:
@@ -142,6 +150,7 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
                     overkill=hit.overkill,
                     is_area=hit.is_area,
                     is_tick=hit.is_tick,
+                    is_killing_blow=hit is lethal,
                 )
             )
     for heal in loaded.healing:
@@ -183,16 +192,26 @@ def with_health(
 
     The anchor is the latest reading at or before the window opens, or failing
     that the first reading inside it; rows before any anchor carry no value.
-    Walking forward, a hit subtracts what reached health, a heal adds its
-    amount capped at the sampled maximum, an absorb changes nothing because the
-    shield took it, a cast changes nothing because it is there for what the
-    player was doing, and a reading replaces the running value outright. When a
-    reading disagrees with the arithmetic the reading wins and nothing is said:
-    the drift came from an event the log did not carry, and the reading is the
-    only fact available. `samples` must be sorted by time.
+    Walking forward, a hit subtracts what reached health and never takes the
+    life under nothing, a heal adds its amount capped at the sampled maximum, an
+    absorb changes nothing because the shield took it, a cast changes nothing
+    because it is there for what the player was doing, and a reading replaces the
+    running value outright. When a reading disagrees with the arithmetic the
+    reading wins and nothing is said: the drift came from an event the log did
+    not carry, and the reading is the only fact available. A hit that states the
+    life it left is such a reading, taken after it: it stands in place of the
+    arithmetic for that hit, and anchors a walk that had none.
+
+    The death is a reading too. A killing blow with overkill went past nothing,
+    so what it took from health is the life that was left: `life_left` states it
+    on that event, and it corrects a running value that had drifted. From the
+    killing blow on the life is nothing, whatever heal or reading the log carries
+    after it; a walk with no anchor still states no life there. `samples` must be
+    sorted by time.
     """
     running: int | None = None
     maximum = 0
+    dead = False
     pending = list(samples)
     while pending and pending[0].timestamp_ms <= window_start_ms:
         sample = pending.pop(0)
@@ -203,13 +222,27 @@ def with_health(
         while pending and pending[0].timestamp_ms <= event.timestamp_ms:
             sample = pending.pop(0)
             running, maximum = sample.hit_points, sample.max_hit_points
-        if running is not None:
+        if (
+            event.kind == HIT
+            and event.hit_points is not None
+            and event.max_hit_points is not None
+        ):
+            running, maximum = event.hit_points, event.max_hit_points
+        elif running is not None:
             if event.kind == HIT:
-                running -= event.amount
+                running = max(running - event.amount, 0)
             elif event.kind == HEAL:
                 running = min(running + event.amount, maximum)
+        life_left = None
+        if event.is_killing_blow and event.overkill and running is not None:
+            life_left = health_percent(event.amount, maximum)
+        dead = dead or event.is_killing_blow
+        if dead and running is not None:
+            running = 0
         percent = None if running is None else health_percent(running, maximum)
-        rows.append(event.model_copy(update={"health_percent": percent}))
+        rows.append(
+            event.model_copy(update={"health_percent": percent, "life_left": life_left})
+        )
     return tuple(rows)
 
 
@@ -256,7 +289,9 @@ def lethal_hit(
 
     The one definition of "the hit that killed this player": the latest hit on
     the dying player carrying the death's own `killing_blow_id`, at or before
-    the death. `killing_blow_ms` reads its moment and a progression finding
+    the death. Where several share that moment, it is the first of those that
+    went past nothing, which the log states as an overkill, or the first of all
+    where none did. `killing_blow_ms` reads its moment and a progression finding
     reads its source, so both answer from the same row. A `killing_blow_id` of
     zero is the log naming no ability, and matches nothing.
     """
@@ -269,7 +304,7 @@ def lethal_hit(
         and hit.ability_id == death.killing_blow_id
         and hit.timestamp_ms <= death.timestamp_ms
     ]
-    return max(hits, key=lambda hit: hit.timestamp_ms) if hits else None
+    return max(hits, key=lambda hit: (hit.timestamp_ms, hit.overkill > 0)) if hits else None
 
 
 def killing_blow_ms(damage_taken: tuple[DamageTakenEvent, ...], death: Death) -> int | None:

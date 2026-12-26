@@ -387,6 +387,22 @@ def test_the_script_only_shows_hides_and_places() -> None:
     assert "style.left" in script and "style.top" in script
 
 
+def test_the_script_shows_every_panel_a_host_names_in_the_order_named() -> None:
+    script = (BASE_DIR / "tips.js").read_text(encoding="utf-8")
+
+    assert '.split(" ").forEach(function (name, place)' in script
+    assert "tip.style.order = place" in script
+
+
+def test_the_script_places_the_box_and_never_a_panel() -> None:
+    script = (BASE_DIR / "tips.js").read_text(encoding="utf-8")
+
+    assert 'document.querySelector(".tips")' in script
+    for placed in ("style.left", "style.top", "style.transform", "classList"):
+        owners = set(re.findall(rf"(\w+)\.{re.escape(placed)}", script))
+        assert owners == {"box"}, placed
+
+
 def test_a_tooltip_too_big_for_its_side_of_the_pointer_slides_back_into_the_window() -> None:
     """A percentage in translate() is the tooltip's own size, so the browser holds its four
     edges inside the window and the script measures nothing."""
@@ -401,9 +417,21 @@ def test_a_tooltip_keeps_its_width_beside_the_window_s_edge() -> None:
     """A fixed box left to itself shrinks to the room on its right: at the right edge, a column
     one word wide and taller than the window."""
     base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    [box] = re.findall(r"^\.tips\{(.*?)\}", base, flags=re.M)
+
+    assert {"width:max-content", "max-width:300px"} <= set(box.split(";"))
+
+
+def test_the_box_is_what_is_placed_and_a_panel_is_in_the_flow_inside_it() -> None:
+    base = (BASE_DIR / "base.css").read_text(encoding="utf-8")
+    [box] = re.findall(r"^\.tips\{(.*?)\}", base, flags=re.M)
     [tip] = re.findall(r"^\.tipc\{(.*?)\}", base, flags=re.M)
 
-    assert {"width:max-content", "max-width:300px"} <= set(tip.split(";"))
+    assert {"position:fixed", "pointer-events:none", "display:grid", "gap:4px"} <= set(
+        box.split(";")
+    )
+    assert not re.search(r"(?:^|;)(?:position|left|top|z-index|width|max-width):", tip)
+    assert "\n.tips.foot{" in base and ".tipc.foot" not in base
 
 
 def test_a_tooltip_is_a_panel_of_the_page_s_colour_with_a_border_and_a_shadow() -> None:

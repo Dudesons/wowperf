@@ -315,5 +315,5 @@ def test_the_death_card_heading_still_carries_no_panel() -> None:
         killing_blow="Frigid Roar", killing_blow_id=45438,
     ),)))
     head = html[html.index('<h2 id="deaths">'):html.index('<h2 id="interrupts">')]
-    assert 'class="row-head"' in head
+    assert '<div class="card death-card">' in head
     assert "data-tip=" not in head

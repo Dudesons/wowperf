@@ -4,7 +4,7 @@
 import re
 
 from tests.lab.openings import FIRST, LIVE, night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.test_deaths_page import said
 from tests.lab.test_night_model import a_night, death_facts, night_rows, pull_facts, tool
 from tests.lab.test_night_page import BADGES, ENGLISH, falls_rows, rich_rows, visible_text
@@ -166,9 +166,7 @@ def test_a_followed_page_keeps_every_rule_of_the_lab_s_pages() -> None:
         html = night_html(rows, LIVE)
         assert_self_contained(html, followed=True)
         assert ENGLISH.findall(visible_text(html)) == []
-        targets = set(re.findall(r'data-tip="([^"]+)"', html))
-        tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
-        assert targets == set(tips) and len(tips) == len(set(tips))
+        assert_every_tooltip_is_named(html)
         badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
         assert badges
         assert badges <= BADGES
