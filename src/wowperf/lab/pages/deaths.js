@@ -94,16 +94,30 @@
   }
   // A click with one of these keys opens another tab, and changes nothing in this one.
   function elsewhere(event) { return event.ctrlKey || event.metaKey || event.shiftKey; }
-  // The address says what is on screen: a card, the deaths, or the night.
+  // Open the folded list of a card at one of its rows, and mark that row alone. An address that
+  // names a row gives it the focus, which is given back: its panels would sit over the rows.
+  var marked = null;
+  function mark(row) {
+    if (marked) { marked.classList.remove("ici"); }
+    marked = row;
+    marked.closest("details").open = true;
+    marked.scrollIntoView();
+    marked.classList.add("ici");
+    marked.blur();
+  }
+  // The address says what is on screen: a card, a row of its events, the deaths, or the night.
   function go() {
     var id = location.hash.slice(1);
-    var row = rows.filter(function (each) { return card(each).id === id; })[0];
+    var named = byId(id);
+    var row = rows.filter(function (each) { return card(each).contains(named); })[0];
     if (row || id === "les-morts") {
       view(deaths);
       if (row && row.hidden) { only = {}; apply(); }
       pick(row || open);
-      // On a narrow screen the card is under the list, not beside it.
-      if (row && window.matchMedia("(max-width:860px)").matches) {
+      if (row && named.closest("details")) {
+        mark(named);
+      } else if (row && window.matchMedia("(max-width:860px)").matches) {
+        // On a narrow screen the card is under the list, not beside it.
         byId("f-avant").scrollIntoView();
       } else {
         window.scrollTo(0, 0);
@@ -115,7 +129,6 @@
         from.classList.add("vu");
       } else {
         // The address may name a part of the night, which could not be scrolled to while hidden.
-        var named = byId(id);
         if (named && named !== night && night.contains(named)) {
           named.scrollIntoView();
         } else {
@@ -187,18 +200,14 @@
     deaths.addEventListener(kind, function () { light(null); });
   });
   // A point of the curve opens the folded list at the first of its rows. It does not follow its
-  // own address: go() would read a row's as a part of the night, and leave the card. It gives the
+  // own address: what the page names stays the card, in a tab opened on a row too. It gives the
   // focus back, which hides its panels: they would sit at the foot of the window, over the rows.
-  var marked = null;
   deaths.addEventListener("click", function (event) {
     var point = event.target.closest("a.at");
     if (!point || elsewhere(event)) { return; }
     event.preventDefault();
-    if (marked) { marked.classList.remove("ici"); }
-    marked = byId(point.getAttribute("href").slice(1));
-    marked.closest("details").open = true;
-    marked.scrollIntoView();
-    marked.classList.add("ici");
+    mark(byId(point.getAttribute("href").slice(1)));
+    address(open);
     point.blur();
   });
   byId("f-avant").addEventListener("click", function () { step(-1); });
@@ -215,6 +224,10 @@
   window.addEventListener("hashchange", function () {
     go();
     if (!deaths.hidden) { address(open); }
+  });
+  // While the page loads, the browser gives the row its focus after go() has run.
+  window.addEventListener("load", function () {
+    if (marked) { marked.blur(); }
   });
   all(".mort").forEach(function (each) { each.hidden = true; });
   view(night);
