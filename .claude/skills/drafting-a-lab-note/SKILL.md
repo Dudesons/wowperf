@@ -81,9 +81,9 @@ never writes a note itself.
 | `ready.<ability id>` | the same on a boss that names no phase |
 | `covered.N` | of the moments of the phase that most of the kills near us answer with a raid cooldown, the share our pulls answer too, before their loss; a pull counts for the moments it reached, the kills' are read at the moments our pulls were lost, and the nights before at this night's moments; measured where one of our pulls reached such a moment |
 | `covered` | the same on a boss that names no phase |
-| `plan.N` | of the lines of the raid's plan of cooldowns in that phase, the share pressed on time, over the pulls that had the time for them and the player there to press; a night that was not held to the same plan has `null`, so the first night of a plan has no verdict |
+| `plan.N` | of the lines of the raid's plan of cooldowns in that phase, the share pressed on time, over the pulls that had the time for them and the player there to press; a night that was not asked for the same lines has `null`, so the first night of a plan has no verdict, unless it is a copy that asks for the same |
 | `plan` | the same on a boss that names no phase |
-| `plan.<name>` | the share of the pulls that press on time the one line of the plan which asks for a `measure` of that name; every night is read with the plan of this one, whether it had it or not |
+| `plan.<name>` | the share of the pulls that press on time the one line which asks for a `measure` of that name; every night is read with that line, whether it had it or not, where it is of the plan in force, and this night alone where it is of the plan named after it |
 
 `N` is the log's own number for a phase, not always the raid's: the `label` says whether it is P1,
 P2 or an intermission, and the note says what the label says. A mechanic adds its own measures,
@@ -165,25 +165,32 @@ is a line, and the comments give the habits that did not, then the moments that 
 and no line does, with who had a button ready there. They are habits, not advice. It writes over no
 file. Where the night was held to a plan already, it writes nothing and names the one to copy. **Set
 `status = "draft"` in the copy before you change anything in it**: a plan in force says `validated`, and
-a changed copy that still said so would be asked of the raid without anyone having agreed to it.
+a changed copy that still said so would be asked of the raid without anyone having agreed to it. A copy
+that asks for the same lines goes on with the figures of the plan it copies. One that moves, adds or
+removes a line starts its phases' measures afresh.
 
 - **You may propose to add, move or remove a line**, and say why. Its time is one the draft's comments
-  give or one the raid leader gave, never one read off a page. `at` is counted from the opening of the
-  line's phase, never from the pull, and `phase` is the log's own number. The raid leader usually gives
+  give or one the raid leader gave, never one read off a page. Where a plan is in force there is no new
+  draft to read times from: the page gives the raid leader, beside each moment the plan leaves bare, its
+  time from the phase's opening. Ask them for it.
+- **`at` is counted from the opening of the line's phase**, or from the start of the pull on a boss that
+  names none, and `phase` is the log's own number. Where there are phases, the raid leader usually gives
   a time of the pull: ask which phase it falls in and when that phase opens, and never write that time
-  as it is.
+  as it is. `visit` says which time the raid is in that phase, from the second on; without it, the line
+  is for the first.
 - **Give a line a `measure`** when a point follows it: a name in lower-case letters and underscores,
   such as `rallying`, and the point's `measure` is then `plan.rallying`. Run `lab night` again before
   you name it in the note: the measures file has it only once the plan does. Where the plan in force
-  already has a line of that name, the measures file keeps that one's figure until the next night.
+  has a line of that name which this night's pulls reached, the file keeps that one's figure until the
+  next night. A line no pull of the night had the time for has no measure yet, and a note that follows
+  it is refused.
 - **`status` stays `"draft"` until the raid leader has agreed to the plan, in their own words**, as for
   the note. Never write over a plan that is `validated`, or that you did not write yourself in this
   session, without their word. A point that follows a line is only followed the next night if the plan
   was validated too: say so when you hand both over.
 - A `plan.` measure says that the raid did what was asked of it, not that it was right to ask. **On the
-  night a plan is written, `plan.<name>` is only where the line starts from**: nobody was asked for it
-  yet, and a line taken from that night's habits reads high on that night by construction. Do not call
-  its verdict a gain.
+  night a plan is written, `plan.<name>` is where the line starts from**: it is read on that night alone
+  and has no verdict.
 - Hand the plan over with the note: its path, the lines you changed, and why.
 
 ## Ordering the points

@@ -1,7 +1,7 @@
 # ABOUTME: A first plan of raid cooldowns drawn from habits: groups, what is kept, the file's text.
 # ABOUTME: Every text written is read back by the plan's own reader, which refuses nothing in it.
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import pytest
 
@@ -37,9 +37,11 @@ def read_back(text: str) -> Plan:
     return parse_plan("plan.toml", "n1", text, frozenset(NAMES.values()))
 
 
-def drafted(found: Sequence[Habit], **changes: object) -> str:
+def drafted(
+    found: Sequence[Habit], phases: Mapping[int, str] = PHASES, **changes: object
+) -> str:
     """The text of a night with these habits, whose moments are those of `cooldown_nights`."""
-    return draft_text(found, cooldowns_of(**changes), PHASES)  # type: ignore[arg-type]
+    return draft_text(found, cooldowns_of(**changes), phases)  # type: ignore[arg-type]
 
 
 def test_presses_that_follow_within_twenty_seconds_are_one_habit_at_their_median() -> None:
@@ -145,6 +147,9 @@ def test_the_file_is_a_draft_whose_lines_are_the_habits_kept() -> None:
         night="n1", status=NoteStatus.DRAFT, lines=(HELD.line, AGAIN.line)
     )
     assert text.startswith("# Plan de cooldowns de raid, tiré de ce que le raid a fait le ")
+    assert (
+        "\n# « at » part de l'ouverture de la phase, comme toutes les heures de ce fichier.\n"
+    ) in text
     assert '''
 status = "draft"
 
@@ -212,8 +217,10 @@ def test_a_boss_that_names_no_phase_has_none_in_its_lines() -> None:
     line = PlanLine(stage=Stage(None), at_ms=30_000, player="Bríala", cooldown="Grand Dome")
     moment = COVERED.model_copy(update={"moment": Moment(Stage(None), 5_000, 25_000)})
 
-    text = drafted((habit(line, 5, 5), habit(line, 1, 5)), moments=(moment,))
+    text = drafted((habit(line, 5, 5), habit(line, 1, 5)), phases={}, moments=(moment,))
 
+    assert "\n# « at » part du début du pull, comme toutes les heures de ce fichier.\n" in text
+    assert "l'ouverture de la phase" not in text
     assert "[[line]]  # à l'heure dans 5 pulls sur 5\nat = " in text
     assert "\n# 0:30, Grand Dome de Bríala : à l'heure" in text
     assert read_back(text).lines == (line,)

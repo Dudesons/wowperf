@@ -46,7 +46,10 @@ def write_plan_draft(database: Path, report_code: str, boss: int | None) -> Plan
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         path = plan_path(directory, report_code, chosen.encounter_id)
         if path.exists():
-            raise ValueError(f"There is a plan at {path} already: change that one")
+            raise ValueError(
+                f'There is a plan at {path} already: change that one, with status = "draft" until '
+                "it is agreed to"
+            )
         difficulty = read_difficulties(con, chosen.encounter_id)[report_code]
         in_force = read_night_plans(
             con, directory, report_code, chosen.encounter_id, difficulty, listed.names

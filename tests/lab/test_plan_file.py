@@ -63,16 +63,21 @@ def test_the_draft_holds_the_night_s_habits_and_where_the_kills_press_and_we_do_
     assert "Кириллица" not in text and "\r" not in text
 
 
-def test_a_file_already_there_is_never_written_over(lab: Path) -> None:
+@pytest.mark.parametrize("text", ['status = "draft"', 'status = "validated"', "status = nonsense"])
+def test_a_file_already_there_is_never_written_over(lab: Path, text: str) -> None:
     draft(lab)
     path = plan_at(lab, "n2")
-    path.write_text("status = nonsense", encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="There is a plan at") as refused:
+    with pytest.raises(ValueError) as refused:
         draft(lab)
 
-    assert str(path) in str(refused.value)
-    assert path.read_text(encoding="utf-8") == "status = nonsense"
+    # A plan already agreed to that is changed as it stands would be asked of the raid.
+    assert str(refused.value) == (
+        f'There is a plan at {path} already: change that one, with status = "draft" until it is '
+        "agreed to"
+    )
+    assert path.read_text(encoding="utf-8") == text
 
 
 def test_a_night_held_to_a_plan_is_told_which_one_to_copy(lab: Path) -> None:

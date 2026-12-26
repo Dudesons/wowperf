@@ -153,11 +153,12 @@ def draft_text(
     """The file of a first plan: a line for each habit that is kept, and as comments the others
     and the moments the kills near us cover where none of these lines asks for anything."""
     kept = [habit for habit in habits if habit.is_kept]
+    start = "de l'ouverture de la phase" if phases else "du début du pull"
     lines = [
         f"# Plan de cooldowns de raid, tiré de ce que le raid a fait le {night.night.label}.",
         "# Une habitude n'est pas un conseil : à corriger, puis à valider par le raid leader.",
         '# "draft" : il ne demande rien à personne. "validated" : il vaut dès la soirée suivante.',
-        "# « at » part de l'ouverture de la phase, comme toutes les heures de ce fichier.",
+        f"# « at » part {start}, comme toutes les heures de ce fichier.",
         'status = "draft"',
     ]
     for habit in kept:
