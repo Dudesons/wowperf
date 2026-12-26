@@ -169,10 +169,12 @@ def _lived(each: Alive, cut: Cut | None) -> float:
 
 
 class _Casts:
-    """Who pressed what, and when, the spells named `elsewhere` on the page aside."""
+    """Who pressed what, and when, the spells named `elsewhere` on the page aside. Those `asked`
+    for by name have their row, pressed or not."""
 
     def __init__(
-        self, rows: CycleRows, side: _Side, by_seat: Presses, elsewhere: Collection[str]
+        self, rows: CycleRows, side: _Side, by_seat: Presses, elsewhere: Collection[str],
+        asked: Collection[str],
     ) -> None:
         self.side, self.by_seat = side, by_seat
         self.signs: dict[Seat, list[int]] = defaultdict(list)
@@ -189,7 +191,7 @@ class _Casts:
             ),
             len(side.peers),
         )
-        self.names = self.pressed - set(elsewhere)
+        self.names = (self.pressed | set(asked)) - set(elsewhere)
 
     def moments(self, each: Alive, name: str) -> Sequence[int]:
         return self.by_seat.get(each.seat, {}).get(name, ())
@@ -243,10 +245,11 @@ class _Casts:
 
 
 class _Upkeep:
-    """What each player kept up, on the pulls whose bands were read alone."""
+    """What each player kept up, on the pulls whose bands were read alone. The buffs `asked` for
+    by name have their row, seen or not."""
 
     def __init__(
-        self, rows: CycleRows, side: _Side, phases: Mapping[int, str]
+        self, rows: CycleRows, side: _Side, phases: Mapping[int, str], asked: Collection[str]
     ) -> None:
         self.rows, self.side = rows, side
         self.cuts = phase_cuts(side.tonight)
@@ -262,7 +265,7 @@ class _Upkeep:
         peers = {each.seat for each in side.peers}
         self.on_themselves = {name for seat, name in self.kept if seat in tonight} | usual(
             (name for seat, name in self.kept if seat in peers), len(peers)
-        )
+        ) | set(asked)
         self.on: dict[tuple[Seat, str, int], dict[Copy, list[Span]]] = defaultdict(dict)
         for band in rows.on_enemies:
             self.on[band.seat, band.name, band.game_id].setdefault(
@@ -304,8 +307,8 @@ class _Upkeep:
             return Part(time_over(up, cut), time_over(there, cut))
 
         return self.side.read(
-            key, f"{name} sur {target.name or NAMELESS}{phase.where}", Unit.PERCENT, figure,
-            self.cuts[phase_id],
+            key, f"Part du temps avec {name} sur {target.name or NAMELESS}{phase.where}",
+            Unit.PERCENT, figure, self.cuts[phase_id],
         )
 
     def on_adds(self, key: str, name: str, target: TargetKind) -> Reading:
@@ -319,7 +322,9 @@ class _Upkeep:
             bands = self.on.get((each.seat, name, game_id), {})
             return Part(time_up(game_id, bands, self.lives[each.seat], cut), self.lived[asked])
 
-        return self.side.read(key, f"{name} sur {target.name or NAMELESS}", Unit.PERCENT, figure)
+        return self.side.read(
+            key, f"Part du temps avec {name} sur {target.name or NAMELESS}", Unit.PERCENT, figure
+        )
 
     def on_self(self, key: str, name: str) -> Reading:
         """The share of the time alive it was up for. One put on before the pull and never
@@ -332,17 +337,18 @@ class _Upkeep:
                 return None
             return Part(time_over(spans, cut), _lived(each, cut))
 
-        return self.side.read(key, f"{name} sur toi", Unit.PERCENT, figure)
+        return self.side.read(key, f"Part du temps avec {name} sur toi", Unit.PERCENT, figure)
 
 
 def build_cycle(
     rows: PlayerRows, cycle: CycleRows, by_seat: Presses,
     cooldowns: Mapping[str, CooldownAbility], defensives: Collection[str],
-    nights: Sequence[Night], phases: Mapping[int, str],
+    nights: Sequence[Night], phases: Mapping[int, str], asked: Collection[str] = (),
 ) -> CycleBlock:
     """The block, `nights` being the page's own columns, its night last, `by_seat` when each
     player pressed each spell, and `cooldowns` the damage ones by the name they are pressed
-    under. The `defensives` have their rows in the block on survival."""
+    under. The `defensives` have their rows in the block on survival. A measure whose key is
+    `asked` keeps its row, under a floor or at zero."""
     icons = CdnIcons({
         spell.ability_id: spell.icon for spell in cycle.spells.values() if spell.icon
     })
@@ -353,7 +359,13 @@ def build_cycle(
     def key(kind: str, name: str, *where: object) -> str:
         return key_of(kind, *where, cycle.spells[name].ability_id)
 
-    casts = _Casts(cycle, _Side(rows.ours, rows.peers, nights), by_seat, defensives)
+    def followed(*kinds: str) -> set[str]:
+        return {name for name in cycle.spells if any(key(kind, name) in asked for kind in kinds)}
+
+    casts = _Casts(
+        cycle, _Side(rows.ours, rows.peers, nights), by_seat, defensives,
+        followed("casts", "cooldown", "first"),
+    )
     timed = {name: ability for name, ability in cooldowns.items() if name in casts.names}
     spells = sorted(
         (
@@ -372,7 +384,7 @@ def build_cycle(
             [each for each in rows.ours if each.seat in rows.read],
             [each for each in rows.peers if each.seat in rows.read], nights,
         ),
-        phases,
+        phases, followed("own"),
     )
     read_on = types_that_die(cycle.lives)
     shared_by_two = shared_names(cycle.enemies)
@@ -410,7 +422,8 @@ def build_cycle(
             (
                 row for row in found
                 # An enemy the raider did not meet tonight is nothing to keep a debuff on.
-                if row.time.marks[-1].text is not None and row.time.weight >= UPKEEP_FLOOR
+                if row.time.marks[-1].text is not None
+                and (row.time.weight >= UPKEEP_FLOOR or row.time.key in asked)
             ),
             key=lambda row: -row.time.weight,
         )
@@ -423,7 +436,7 @@ def build_cycle(
             row for row in (
                 OwnRow(spell=spell(name), time=upkeep.on_self(key("own", name), name))
                 for name in upkeep.on_themselves
-            ) if row.time.weight >= UPKEEP_FLOOR
+            ) if row.time.weight >= UPKEEP_FLOOR or row.time.key in asked
         ),
         key=lambda row: (-row.time.weight, row.spell.name),
     )

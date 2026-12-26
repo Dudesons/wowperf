@@ -2,7 +2,7 @@
 # ABOUTME: Pure. Each figure stands beside the raid's others of their role and the kills' players.
 
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.analysis.recap import READY
@@ -201,9 +201,10 @@ def _listed(
 def _defensives(
     rows: PlayerRows, cycle: CycleRows, by_seat: Presses,
     listed: Mapping[str, CooldownAbility], tonight: Sequence[Alive], nights: Sequence[Night],
+    asked: Collection[str],
 ) -> tuple[DefensiveRow, ...]:
     """Each defensive of the specialisation pressed tonight, or by half the peers at the moments
-    the raider was alive."""
+    the raider was alive, and those whose key is `asked`."""
     cut = cut_at(each.alive_ms for each in tonight)
     beside = _Beside(rows.ours, (), rows.peers, nights)
     icons = CdnIcons({
@@ -219,8 +220,9 @@ def _defensives(
     usually = usual(pressers.elements(), len(rows.peers))
     found = []
     for name, ability in listed.items():
+        key = key_of("defensive", ability.ability_id)
         presses = sum(len(moments(each, name)) for each in tonight)
-        if not presses and name not in usually:
+        if not presses and name not in usually and key not in asked:
             continue
 
         def figure(each: Alive, cut: Cut | None, name: str = name) -> Part:
@@ -236,9 +238,8 @@ def _defensives(
                 lasts=cooldown_text(ability.cooldown_seconds, ability.charges),
                 presses=presses, pressers=pressers[name], is_unpressed=not presses,
                 rate=beside.read(
-                    key_of("defensive", ability.ability_id),
-                    f"{name} : appuis pour 10 minutes en vie", Unit.PER_TEN_MINUTES, figure, cut,
-                    seen=seen,
+                    key, f"{name} : appuis pour 10 minutes en vie", Unit.PER_TEN_MINUTES,
+                    figure, cut, seen=seen,
                 ),
             )
         )
@@ -253,10 +254,11 @@ def build_survival(
     defensives: Mapping[str, CooldownAbility],
     nights: Sequence[Night],
     phases: Mapping[int, str],
+    asked: Collection[str] = (),
 ) -> SurvivalBlock:
     """The block, `nights` being the page's own columns, its night last, `by_seat` when each
     player pressed each spell, and `defensives` the specialisation's by the name they are
-    pressed under."""
+    pressed under. A defensive whose key is `asked` has its row, pressed or not."""
     code = nights[-1].report_code
     tonight = [each for each in rows.ours if each.seat[0] == code]
     others = companions(survival.mates, len(tonight))
@@ -350,6 +352,6 @@ def build_survival(
         ),
         listed=listed,
         classes=tuple(dict.fromkeys(row.death_class for row in listed)),
-        defensives=_defensives(rows, cycle, by_seat, defensives, tonight, nights),
+        defensives=_defensives(rows, cycle, by_seat, defensives, tonight, nights, asked),
         hits=tuple(hit_row(ability) for ability in survival.abilities),
     )

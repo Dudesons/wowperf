@@ -12,7 +12,8 @@ from wowperf.lab.cycle_model import CycleBlock, build_cycle
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import cut_at
-from wowperf.lab.measures import Part, PullKey, Unit
+from wowperf.lab.measures import Better, Part, PullKey, Unit
+from wowperf.lab.measures import Reading as Judged
 from wowperf.lab.moments import Happened, at_tonights_moments
 from wowperf.lab.nights import Night, name_nights
 from wowperf.lab.player_measures import (
@@ -187,8 +188,9 @@ class _Phase:
     def __init__(
         self, name: PhaseName, nights: Sequence[Night], ours: Mapping[Seat, PhaseDamage],
         peers: Mapping[Seat, PhaseDamage], alike: frozenset[Seat], dealt: Iterable[Dealt],
+        asked: Collection[str],
     ) -> None:
-        self.name, self.nights, self.ours = name, nights, ours
+        self.name, self.nights, self.ours, self.asked = name, nights, ours, asked
         self.on: dict[int, dict[PullKey, list[tuple[int, float]]]] = defaultdict(
             lambda: defaultdict(list)
         )
@@ -249,8 +251,9 @@ class _Phase:
         )
 
     def targets(self, enemies: Mapping[int, Enemy], shared: frozenset[str | None]) -> PhaseTargets:
-        """A row for each type that takes enough of the damage, the most first, and one for the
-        rest of them, those met on an earlier night alone included."""
+        """A row for each type that takes enough of the damage or whose measure is `asked` for,
+        the most first, and one for the rest of them, those met on an earlier night alone
+        included."""
         met = sorted({
             game_id for found in (*self.ours.values(), *self.peers) for game_id in found.by_target
         })
@@ -265,7 +268,10 @@ class _Phase:
             for game_id in met
         ]
         kept = sorted(
-            (row for row in rows if row.share.weight >= SHARE_FLOOR),
+            (
+                row for row in rows
+                if row.share.weight >= SHARE_FLOOR or {row.share.key, row.rate.key} & {*self.asked}
+            ),
             key=lambda row: -row.share.weight,
         )
         left = [game_id for game_id in met if game_id not in {row.target.game_id for row in kept}]
@@ -276,7 +282,7 @@ class _Phase:
 
 def _damage_block(
     rows: PlayerRows, nights: Sequence[Night], alike: frozenset[Seat],
-    phases: Mapping[int, str],
+    phases: Mapping[int, str], asked: Collection[str],
 ) -> DamageBlock:
     """The raider's damage a second alive by phase, then by type of enemy in each."""
     cuts = phase_cuts(
@@ -306,6 +312,7 @@ def _damage_block(
                 hit for hit in dealt[name.phase_id]
                 if name.phase_id in ours.get(hit.seat, {})
             ],
+            asked,
         )
         for name in phase_names(cuts, phases)
     ]
@@ -367,10 +374,11 @@ def _by_seat(bands: Iterable[Held]) -> dict[Seat, list[Held]]:
 
 def _received(
     rows: PlayerRows, rules: ReceivedRules, names: SpecNames, nights: Sequence[Night],
-    buffs: _Buffs,
+    buffs: _Buffs, asked: Collection[str],
 ) -> tuple[ReceivedRow, ...]:
     """The buffs other players gave: those that change the comparison first, on or not, then the
-    others by how long they are on. The haste of the whole raid has a line of its own."""
+    others by how long they are on, those whose key is `asked` included. The haste of the whole
+    raid has a line of its own."""
     tonight = nights[-1].report_code
     peers = {each.seat for each in rows.peers}
     counting = {given.ability_id: given.name for given in rules.gives}
@@ -389,7 +397,8 @@ def _received(
         reading = buffs.read(
             key_of("received", ability_id), f"Temps en vie sous {name}", nights, _by_seat(bands)
         )
-        if ability_id not in counting and reading.weight < RECEIVED_FLOOR:
+        is_seldom = reading.weight < RECEIVED_FLOOR and reading.key not in asked
+        if ability_id not in counting and is_seldom:
             continue
         mine = [band for band in bands if band.seat[0] == tonight]
         theirs = [band for band in bands if band.seat in peers]
@@ -439,6 +448,15 @@ def _middle(levels: Sequence[int]) -> float | None:
     return None if band is None else band.median
 
 
+def played_nights(rows: PlayerRows) -> tuple[Night, ...]:
+    """The nights the page has a column for, its own last: one the raider did not play, or played
+    on another specialisation alone, has none."""
+    with_pulls = {each.seat[0] for each in rows.ours}
+    return tuple(
+        night for night in name_nights(rows.nights) if night.report_code in with_pulls
+    )
+
+
 def build_player_page(
     rows: PlayerRows,
     rules: ReceivedRules,
@@ -450,11 +468,12 @@ def build_player_page(
     survival: SurvivalRows,
     defensives: Defensives,
     spells: Mapping[int, Spell],
+    asked: Collection[str] = (),
 ) -> PlayerPage:
+    """The page's own view model. A measure whose key is `asked`, since a note follows it, keeps
+    its row where it would have been too small for one."""
     named = {night.report_code: night for night in name_nights(rows.nights)}
-    # A night the raider did not play, or played on another specialisation alone, has no column.
-    with_pulls = {each.seat[0] for each in rows.ours}
-    nights = [night for night in named.values() if night.report_code in with_pulls]
+    nights = played_nights(rows)
     tonight = nights[-1].report_code
     mine = [each for each in rows.ours if each.seat[0] == tonight]
     buffs = _Buffs(rows, rules, tonight)
@@ -499,7 +518,7 @@ def build_player_page(
         difficulty=rows.choice.difficulty,
         encounter_id=rows.choice.encounter_id,
         night=nights[-1],
-        nights=tuple(nights),
+        nights=nights,
         pulls=len(mine),
         pulls_read=read,
         absent=tuple(named[code] for code in rows.absent),
@@ -533,10 +552,12 @@ def build_player_page(
             key_of("raid_wide"), f"Temps en vie sous {rules.raid_wide.name}", nights,
             _by_seat(raid_wide),
         ),
-        received=_received(rows, rules, names, nights, buffs),
-        damage=None if is_healer else _damage_block(rows, nights, alike, phases),
-        cycle=build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases),
-        survival=build_survival(rows, survival, cycle, by_seat, guarding, nights, phases),
+        received=_received(rows, rules, names, nights, buffs, asked),
+        damage=None if is_healer else _damage_block(rows, nights, alike, phases, asked),
+        cycle=build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases, asked),
+        survival=build_survival(
+            rows, survival, cycle, by_seat, guarding, nights, phases, asked
+        ),
         mobs=dict(mobs),
         spells=dict(spells),
     )
@@ -572,10 +593,12 @@ def _beside(reading: Reading | AmongReading) -> dict[str, object]:
     }
 
 
-def as_json(page: PlayerPage) -> str:
+def as_json(page: PlayerPage, judged: Mapping[str, Judged]) -> str:
     """The page's measures, each figure as the page writes it: the raider's on each night, in
     the order of `nights`, the page's own last, and what it is beside: the peers' band, or for
-    their survival the raid's others of their role and the kills' players added up."""
+    their survival the raid's others of their role and the kills' players added up. `judged` is
+    each measure as it moved: `better` is null where it has no good way to, and `verdict` and
+    `chance` where nothing judges it."""
     return json.dumps(
         {
             "player": page.name,
@@ -595,8 +618,12 @@ def as_json(page: PlayerPage) -> str:
             "measures": [
                 {
                     "key": reading.key, "label": reading.label, "badge": reading.badge.value,
+                    "better": None if judged[reading.key].better is Better.NEITHER
+                    else judged[reading.key].better.value,
                     "nights": [mark.text for mark in reading.marks],
                     **_beside(reading),
+                    "verdict": judged[reading.key].verdict,
+                    "chance": judged[reading.key].chance,
                 }
                 for reading in readings_of(page)
             ],

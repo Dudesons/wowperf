@@ -27,6 +27,7 @@ from tests.lab.player_page import (
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Footing
 from wowperf.lab.player_model import DamageBlock, PlayerPage, as_json, readings_of
+from wowperf.lab.player_moves import read_moves
 from wowperf.lab.player_rows import OtherSpec
 from wowperf.lab.readings import Reading
 
@@ -342,7 +343,7 @@ def test_the_measures_file_states_each_figure_as_the_page_writes_it() -> None:
         )
     )
 
-    written = json.loads(as_json(page))
+    written = json.loads(as_json(page, read_moves(page).figures))
 
     assert (written["player"], written["report"], written["encounter_id"]) == (
         "Emberkin", TONIGHT, 3492

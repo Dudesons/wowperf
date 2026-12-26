@@ -192,7 +192,7 @@ def test_upkeep_on_a_boss_is_read_by_phase_and_on_an_add_over_its_copies_lives()
     assert block.not_read == ()
     first = block.dots[0].rows[0].time
     assert first.band is not None and first.band.median == "60,0 %"
-    assert first.label == "Rupture sur Ula'tek, P1"
+    assert first.label == "Part du temps avec Rupture sur Ula'tek, P1"
 
 
 def test_a_boss_is_read_while_the_raid_hits_it() -> None:
@@ -495,4 +495,4 @@ def test_an_enemy_the_log_does_not_name_is_said_to_have_no_name() -> None:
         enemies={RAWLING: Enemy(None, False)},
     ))
 
-    assert block.dots[0].rows[0].time.label == "Rupture sur PNJ sans nom"
+    assert block.dots[0].rows[0].time.label == "Part du temps avec Rupture sur PNJ sans nom"

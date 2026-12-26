@@ -1,4 +1,5 @@
 {% import "kit.html.j2" as kit %}
+{% import "opening.html.j2" as start %}
 {%- macro s(count) %}{% if count > 1 %}s{% endif %}{% endmacro %}
 {%- macro givers(row) %}{% if row.is_peers_own %}chez les pairs : {% endif %}{{ row.givers|join(", ") or "—" }}{% if row.more %} et {{ row.more }} autre{{ s(row.more) }}{% endif %}{% endmacro %}
 {%- macro situation(received) %}{% for name in page.given %}{% if not loop.first %}, {% endif %}{{ "avec" if name in received else "sans" }} {{ name }}{% endfor %}{% endmacro %}
@@ -19,6 +20,8 @@
 <style>
 {% include "base/base.css" %}
 {% include "theme.css" %}
+{% include "opening.css" %}
+{% include "moves.css" %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
@@ -28,9 +31,17 @@
 <header class="band" id="haut">
 <div class="wrap top">
 <div>
-<p class="sub">{{ page.label }} · {{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · <a href="{{ page.night.link }}">{{ page.night.label }}</a></p>
+<p class="sub">{% if opening.headline %}{{ page.name }} · {% endif %}{{ page.label }} · {{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · <a href="{{ page.night.link }}">{{ page.night.label }}</a></p>
+{% if opening.headline %}
+{% if opening.status == "draft" %}
+<p class="draft">Proposition, à valider</p>
+{% endif %}
+<h1>{{ opening.headline }}</h1>
+<p class="lede">{{ start.prose(opening.summary) }}</p>
+{% else %}
 <h1>{{ page.name }}</h1>
-<p class="lede">{% if page.peers.count >= page.min_peers %}Ta soirée à côté de {{ page.peers.count }} {{ page.peers.label }} d'autres guildes, pris dans les {{ page.peers.kills }} kills les plus proches de notre niveau d'objet. La page décrit, elle ne juge pas.{% elif page.nights|length > 1 %}Ta soirée, et {{ "ta précédente" if page.nights|length == 2 else "tes deux précédentes" }}.{% else %}Ta soirée.{% endif %}</p>
+{% endif %}
+<p class="{{ "note" if opening.headline else "lede" }}">{% if page.peers.count >= page.min_peers %}Ta soirée à côté de {{ page.peers.count }} {{ page.peers.label }} d'autres guildes, pris dans les {{ page.peers.kills }} kills les plus proches de notre niveau d'objet. La page décrit, elle ne te note pas{% if page.nights|length > 1 %} : ses verdicts te comparent à ta soirée d'avant{% endif %}.{% elif page.nights|length > 1 %}Ta soirée, et {{ "ta précédente" if page.nights|length == 2 else "tes deux précédentes" }}.{% else %}Ta soirée.{% endif %}</p>
 <p class="legend">{% for night in page.nights|reverse %}{{ kit.night_label(night) }}{% endfor %}{% if page.peers.count >= page.min_peers %}<span><i class="sw bh-k"></i>la moitié du milieu des pairs, et leur médiane</span>{% endif %}</p>
 </div>
 <div class="figs">
@@ -40,6 +51,7 @@
 </div>
 </div>
 </header>
+{% include "moves.html.j2" %}
 <section class="band alt" id="situation">
 <div class="wrap">
 <h2>Ce que tu as reçu</h2>
@@ -139,6 +151,13 @@
 <ul class="meth">
 <li><b>Les pairs.</b> Les joueurs de ta spécialisation dans les kills que la page de la soirée lit déjà : même boss, même difficulté, même taille de raid, même patch, au plus près de notre niveau d'objet. Aucun n'est nommé. Sous {{ page.min_peers }}, il n'y a pas de bande.</li>
 <li><b>Les mêmes moments.</b> Nos pulls finissent plus tôt qu'un kill. Ce que fait un pair à un moment du combat compte pour la part de tes pulls de cette soirée où tu étais encore en vie à ce moment-là{% if page.damage is not none %}, phase par phase{% endif %}. Tu es lu jusqu'à ta première mort ou à la perte du pull, un pair jusqu'à sa première mort.{% if page.damage is not none %} Une phase compte dans un pull à partir de {{ page.phase_floor }} secondes en vie.{% endif %}</li>
+{% if page.nights|length > 1 %}
+<li><b>Tes soirées d'avant.</b> Un chiffre par seconde, par minute ou par pull dépend du moment où les pulls s'arrêtent, et tes soirées n'ont pas toutes duré pareil. Tes dégâts par seconde, tes appuis par minute, les coups que tu prends, ton temps sans lancer et tes morts d'une soirée d'avant sont donc lus aux moments de celle-ci : le temps d'un pull y compte pour ce que tes pulls donnent d'habitude dans les moments qu'il a vécus. C'est ce que cette soirée-là aurait donné sur des pulls comme ceux de maintenant. Les parts, ce que tu maintiens et les gros temps de recharge n'en ont pas besoin.</li>
+{% endif %}
+<li><b>Ce qui a un bon sens.</b> {% if page.damage is not none %}Tes dégâts par seconde de chaque phase, {% endif %}{{ "tes" if page.damage is not none else "Tes" }} gros temps de recharge et ce que tu maintiens : plus haut, c'est mieux. Ton temps sans lancer et tes morts : plus bas, c'est mieux. Un effet n'est à maintenir que si les pairs, en médiane, le gardent au moins {{ opening.kept_up }} % du temps ; faute de pairs, si tu l'as fait toi-même. Le reste est décrit sans verdict : lancer un sort plus souvent, presser un défensif ou prendre un coup n'est ni bien ni mal en soi.</li>
+{% if page.nights|length > 1 %}
+<li><b>Verdict.</b> {{ start.luck(opening) }} Tu joues dans un raid : ses progrès et ses ratés bougent aussi tes chiffres.{% if page.damage is not none %} Tes dégâts par seconde n'ont pas de verdict quand tu n'as pas reçu la même chose sur les deux soirées.{% endif %}{% if opening.followed %}{{ start.chosen_for_being_bad() }}{% endif %}</li>
+{% endif %}
 <li><b>La même situation.</b> {{ page.given|join(", ") }} : tu la reçois si tu l'as eue dans au moins la moitié de tes pulls de la soirée, un pair s'il l'a eue une fois dans son kill. Celle qu'un prêtre se donne à lui-même ne compte pas comme reçue.{% if page.damage is not none %} Tes dégâts par seconde ne sont mis à côté que des pairs dans le même cas.{% endif %}</li>
 {% if page.damage is not none %}
 <li><b>Les dégâts.</b> Ceux de tes familiers sont les tiens. Ce qu'un Évocateur Augmentation ajoute aux tiens est à lui, chez toi comme chez les pairs. Une cible a sa ligne à partir de {{ page.share_floor }} % des dégâts, chez toi ou en médiane chez les pairs ; les autres sont dans « le reste ».</li>
@@ -169,6 +188,7 @@
 </div>
 </section>
 <div class="tips">
+{% include "moves_tips.html.j2" %}
 {{ kit.beside_tip(page.after_death, all_peers) }}
 {% if tonight.received is not none %}
 {{ kit.beside_tip(page.raid_wide, all_peers) }}

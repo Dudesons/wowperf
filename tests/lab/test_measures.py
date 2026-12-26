@@ -109,6 +109,18 @@ def test_a_gap_no_deal_makes_again_has_a_verdict_by_the_better_side(
     assert found.chance <= 1
 
 
+@pytest.mark.parametrize(
+    ("before", "now", "verdict"),
+    [(EARLY, LATE, Verdict.MORE), (LATE, EARLY, Verdict.LESS), (EARLY, EARLY, Verdict.UNCLEAR)],
+)
+def test_a_measure_with_no_good_way_to_move_goes_up_or_down(
+    before: list[int], now: list[int], verdict: Verdict
+) -> None:
+    found = judge(measure(clocks(before, now), better=Better.NEITHER), BEFORE, NOW)
+
+    assert found is not None and found.verdict is verdict
+
+
 def test_a_gap_luck_makes_is_unclear() -> None:
     parts = clocks([60 + 10 * n for n in range(12)], [65 + 10 * n for n in range(12)])
 

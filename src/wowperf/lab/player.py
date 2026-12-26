@@ -2,6 +2,7 @@
 # ABOUTME: Offline, from the lab's database; the names and buffs it reads by are data files.
 
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,10 +14,19 @@ from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.cycle_rows import read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
-from wowperf.lab.night import OURS, put_page, read_phases
+from wowperf.lab.night import NOTES, OURS, put_page, read_phases
+from wowperf.lab.notes import Note, NoteStatus, read_note
 from wowperf.lab.pages.render import render_player_page
-from wowperf.lab.player_model import PlayerPage, as_json, build_player_page
-from wowperf.lab.player_rows import PlayerChoice, choose_player, read_player, shares_name
+from wowperf.lab.player_model import PlayerPage, as_json, build_player_page, played_nights
+from wowperf.lab.player_moves import Moves, build_player_opening, read_moves
+from wowperf.lab.player_notes import GRAMMAR, check_figures, check_names, player_note_path
+from wowperf.lab.player_rows import (
+    PlayerChoice,
+    choose_player,
+    others_of_ours,
+    read_player,
+    shares_name,
+)
 from wowperf.lab.received import ReceivedRules, load_received_rules
 from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
 from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
@@ -28,9 +38,14 @@ PLAYERS = "players"
 
 
 class PlayerPageFile(NamedTuple):
+    """What was written, and the note the page opens on: where it is read from, and its status,
+    None where there is no such file."""
+
     choice: PlayerChoice
     path: Path
     measures: Path
+    note: Path
+    note_status: NoteStatus | None
 
 
 def file_name(label: str) -> str:
@@ -42,6 +57,16 @@ def file_name(label: str) -> str:
     return "-".join(kept.split())
 
 
+class PlayerFindings(NamedTuple):
+    """A page as read, what moved on it, the validated note of the raider's night before, and
+    the names of the raiders no note of theirs may hold."""
+
+    page: PlayerPage
+    moves: Moves
+    previous: Note | None
+    others: tuple[str, ...]
+
+
 def player_page(
     con: Connection,
     choice: PlayerChoice,
@@ -50,9 +75,18 @@ def player_page(
     rules: BossRules = NO_BOSS_RULES,
     cooldowns: ThroughputCooldowns | None = None,
     defensives: Defensives | None = None,
-) -> PlayerPage:
-    """The page of one raider's night, read and built."""
+    note_of: Callable[[str], Note | None] = lambda report_code: None,
+) -> PlayerFindings:
+    """One raider's night, read and built. `note_of` gives the raider's note of one of their
+    nights: what the one of the night before follows keeps its row."""
     rows = read_player(con, choice, received.raid_wide.ability_ids)
+    before = played_nights(rows)[:-1]
+    note = note_of(before[-1].report_code) if before else None
+    # A draft asked nothing of anyone.
+    previous = note if note is not None and note.status is NoteStatus.VALIDATED else None
+    asked = () if previous is None else tuple(
+        point.measure for point in previous.work if point.measure is not None
+    )
     cycle = read_cycle(con, (*rows.ours, *rows.peers), received.raid_wide.ability_ids)
     scope = [choice.report_code, choice.encounter_id, choice.difficulty]
     mobs = mob_tips(
@@ -60,7 +94,7 @@ def player_page(
         read_mobs(con, OURS, scope),
         rules.glossary_for(choice.encounter_id),
     )
-    survival = read_survival(con, rows)
+    survival = read_survival(con, rows, asked)
     seats = {each.seat for each in rows.ours}
     spells = spell_tips(
         {
@@ -78,9 +112,13 @@ def player_page(
         rules.glossary_for(choice.encounter_id),
     )
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
-    return build_player_page(
+    page = build_player_page(
         rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
-        survival, defensives or Defensives(), spells,
+        survival, defensives or Defensives(), spells, asked,
+    )
+    return PlayerFindings(
+        page, read_moves(page, asked), previous,
+        others_of_ours(con, choice.raider, [night.report_code for night in page.nights]),
     )
 
 
@@ -90,6 +128,10 @@ def write_player_page(
     """Read one raider's night and write its page as `players/<player>-<encounter>.html`, and
     its measures beside it as `players/<player>-<encounter>.measures.json`. The server joins the
     file's name where two of ours share theirs.
+
+    The page opens on the raider's note, read under `notes/players/` beside the database. The
+    measures are written first: a note refused for naming none of them is mended from that file.
+    The note of the night before is read before them, because what it follows keeps its row.
 
     A missing database is refused rather than created: `connect` would make an empty one.
     """
@@ -105,11 +147,18 @@ def write_player_page(
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         choice = choose_player(con, asked, boss, report_code)
-        page = player_page(
-            con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives()
-        )
         raider = choice.raider
         name = file_name(raider.label if shares_name(con, raider) else raider.name)
+
+        def source(code: str) -> Path:
+            return player_note_path(database.parent / NOTES, name, code, choice.encounter_id)
+
+        page, moves, previous, others = player_page(
+            con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives(),
+            lambda code: read_note(source(code), GRAMMAR),
+        )
+        if previous is not None:
+            check_names(source(page.nights[-2].report_code), previous, others)
     except duckdb.Error as error:
         raise StoreError(f"Reading {asked} from {database} failed: {error}") from error
     finally:
@@ -118,6 +167,15 @@ def write_player_page(
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}-{choice.encounter_id}.html"
     measures = directory / f"{name}-{choice.encounter_id}.measures.json"
-    measures.write_text(as_json(page), encoding="utf-8")
-    put_page(path, render_player_page(page))
-    return PlayerPageFile(choice, path, measures)
+    measures.write_text(as_json(page, moves.figures), encoding="utf-8")
+    note_path = source(choice.report_code)
+    note = read_note(note_path, GRAMMAR)
+    if note is not None:
+        check_figures(note_path, note, moves.figures)
+        check_names(note_path, note, others)
+    put_page(
+        path, render_player_page(page, build_player_opening(page, moves, note, previous))
+    )
+    return PlayerPageFile(
+        choice, path, measures, note_path, None if note is None else note.status
+    )
