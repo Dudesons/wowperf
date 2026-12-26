@@ -1,4 +1,4 @@
-# ABOUTME: How each roster death of a raid pull happened, read from the hits on the dying player.
+# ABOUTME: How a death happened, read from the hits on the dying player.
 # ABOUTME: Scripted, one-shot, burst or attrition, by fixed shares of one life; no boss knowledge.
 
 from enum import StrEnum
@@ -38,6 +38,20 @@ class DeathKind(StrEnum):
     BURST = "burst"
     ATTRITION = "attrition"
     UNJUDGED = "unjudged"
+
+
+class Judgement(Frozen):
+    """How one death happened, and the figures it was judged from.
+
+    Where the kind is UNJUDGED, `killing_hit` and `window_damage` are None.
+    `max_hit_points` is None only when the log never read the player's health;
+    with only the killing hit missing it is kept.
+    """
+
+    kind: DeathKind
+    max_hit_points: int | None = None
+    killing_hit: int | None = None
+    window_damage: int | None = None
 
 
 class DeathReading(Frozen):
@@ -117,25 +131,41 @@ def read_deaths(loaded: LoadedEncounter) -> tuple[DeathReading, ...]:
     lost = lost_at(loaded)
     readings: list[DeathReading] = []
     for order, death in enumerate(roster_deaths_in_order(loaded), start=1):
-        before_loss = lost is None or death_order(death) <= death_order(lost)
-        is_loss = lost is not None and death_order(death) == death_order(lost)
-        lethal = lethal_hit(loaded.damage_taken, death)
-        maximum = max_hit_points_at(loaded.health_samples, death.actor_id, death.timestamp_ms)
-        if lethal is None or maximum is None:
-            readings.append(
-                DeathReading(
-                    death=death, order=order, before_loss=before_loss, is_loss=is_loss,
-                    kind=DeathKind.UNJUDGED, max_hit_points=maximum,
-                )
-            )
-            continue
-        window = damage_in_window(loaded.damage_taken, death)
+        judged = judge_death(loaded.damage_taken, loaded.health_samples, death)
         readings.append(
             DeathReading(
-                death=death, order=order, before_loss=before_loss, is_loss=is_loss,
-                kind=kind_of(lethal, window, maximum), max_hit_points=maximum,
-                killing_hit=lethal.health_damage + lethal.absorbed + lethal.overkill,
-                window_damage=window,
+                death=death,
+                order=order,
+                before_loss=lost is None or death_order(death) <= death_order(lost),
+                is_loss=lost is not None and death_order(death) == death_order(lost),
+                kind=judged.kind,
+                max_hit_points=judged.max_hit_points,
+                killing_hit=judged.killing_hit,
+                window_damage=judged.window_damage,
             )
         )
     return tuple(readings)
+
+
+def judge_death(
+    damage_taken: tuple[DamageTakenEvent, ...],
+    samples: tuple[HealthSample, ...],
+    death: Death,
+) -> Judgement:
+    """How one death happened, on a raid pull or on a key.
+
+    The killing blow is `lethal_hit`'s, the one definition the death cards also
+    read. Where it finds none, or the log never read the player's health, the
+    death is UNJUDGED rather than guessed.
+    """
+    lethal = lethal_hit(damage_taken, death)
+    maximum = max_hit_points_at(samples, death.actor_id, death.timestamp_ms)
+    if lethal is None or maximum is None:
+        return Judgement(kind=DeathKind.UNJUDGED, max_hit_points=maximum)
+    window = damage_in_window(damage_taken, death)
+    return Judgement(
+        kind=kind_of(lethal, window, maximum),
+        max_hit_points=maximum,
+        killing_hit=lethal.health_damage + lethal.absorbed + lethal.overkill,
+        window_damage=window,
+    )

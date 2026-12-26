@@ -8,6 +8,8 @@ from wowperf.domain.analysis.death_kinds import (
     WINDOW_MS,
     WINDOW_SHARE,
     DeathKind,
+    Judgement,
+    judge_death,
     read_deaths,
 )
 from wowperf.domain.encounter import Encounter, LoadedEncounter
@@ -237,3 +239,26 @@ def test_a_wipe_short_of_the_call_counts_every_death() -> None:
 def test_a_death_off_the_roster_is_not_read() -> None:
     readings = read_deaths(a_pull([died(actor=99), died()], [hit(800_000)]))
     assert [r.death.actor_id for r in readings] == [1]
+
+
+def test_one_death_is_judged_from_its_hits_and_readings_with_no_pull_around_it() -> None:
+    """A key has no roster order and no loss: the same lines judge its deaths."""
+    hits = (hit(100_000, at_ms=DIES_AT - 1_000), hit(200_000, absorbed=50_000, overkill=30_000))
+
+    assert judge_death(hits, ONE_READING, died()) == Judgement(
+        kind=DeathKind.ATTRITION, max_hit_points=LIFE, killing_hit=280_000, window_damage=350_000
+    )
+    assert judge_death(hits, (), died()) == Judgement(kind=DeathKind.UNJUDGED)
+    assert judge_death((), ONE_READING, died()) == Judgement(
+        kind=DeathKind.UNJUDGED, max_hit_points=LIFE
+    )
+
+
+def test_a_pull_s_reading_of_a_death_is_that_one_death_s_judgement() -> None:
+    hits = [hit(400_000, at_ms=DIES_AT - 2_000), hit(300_000)]
+    (only,) = read_deaths(a_pull([died()], hits))
+    judged = judge_death(tuple(hits), ONE_READING, died())
+
+    assert (only.kind, only.max_hit_points, only.killing_hit, only.window_damage) == (
+        judged.kind, judged.max_hit_points, judged.killing_hit, judged.window_damage
+    )
