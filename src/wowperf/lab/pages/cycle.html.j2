@@ -113,9 +113,12 @@
 {% endif %}
 {% if block.other_own %}
 <details><summary>Les autres améliorations que tu te donnes, toi ou les pairs : {{ block.other_own|length }}</summary>
-<p class="note">Aucune ne porte le nom d'un sort lancé : elles viennent d'un autre sort, d'un talent, d'un bijou ou d'un consommable. Une amélioration posée avant le pull et jamais touchée pendant n'est pas dans le journal : un « 0 % » peut vouloir dire qu'elle a tenu tout le pull.</p>
+<p class="note">Aucune ne porte le nom d'un sort lancé : elles viennent d'un autre sort, d'un talent, d'un bijou ou d'un consommable.</p>
 {{ own_rows(block.other_own) }}
 </details>
+{% endif %}
+{% if block.own or block.other_own %}
+<p class="note">Une amélioration posée avant le pull et jamais touchée pendant n'est pas dans le journal : un « 0 % » peut vouloir dire qu'elle a tenu tout le pull.</p>
 {% endif %}
 </div>
 {% endif %}

@@ -380,6 +380,7 @@ def test_the_cycle_s_tables_state_the_raider_beside_every_peer() -> None:
     assert "Deadly Poison Ula'tek, P1 90,0 % 0,0 %" in text
     assert "Les autres améliorations que tu te donnes, toi ou les pairs : 1" in text
     assert "Pas lu sur Blightscale Rawling" in text
+    assert "un « 0 % » peut vouloir dire qu'elle a tenu tout le pull" in text
     for figure in ("casts.703", "cooldown.385627", "first.385627", "silent", "own.1943"):
         assert f'data-tip="tip-player.{figure}"' in html
     asked = set(re.findall(r'data-tip="([^"]+)"', html))

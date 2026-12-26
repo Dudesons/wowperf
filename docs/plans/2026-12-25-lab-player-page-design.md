@@ -4,7 +4,8 @@
 repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
 choices taken while writing among them ("Oui, passe au plan"). The first slice is built and was run
 live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The second, the command, the
-page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`.
+page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`. The third,
+the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -187,6 +188,21 @@ A healer's page has no damage block.
 
 An upkeep row is shown where the peers' median is a tenth of the time or more, or where the raider's
 own figure is. That is the core's floor (`uptime.py`).
+
+*Amended while building it (2026-12-26), each on a measure of the lab's own rows:*
+
+- *A boss's time is read from the raid's first hit to its last in each phase. A boss that comes and goes
+  inside a phase, such as Ula'tek's tail, has no life in the log, which does not always say when a debuff
+  left it either.*
+- *A type of add is read where the log gives the death of at least half its copies. The page names the
+  others: their time alive is not known.*
+- *What bears the name of a spell pressed is in the tables, and the rest, procs and trinkets for the
+  most part, is folded under them: 25 of a raider's own buffs pass the floor on an average page, against
+  6 that they press.*
+- *Where a listed cooldown is cast under its own id, only that id counts as a press: the log writes each
+  pulse of a Divine Hymn as a cast of its own.*
+- *A cooldown's band is that of the peers who pressed it at all, since talents are not read.*
+- *An enemy the raider did not meet that night has no row.*
 
 ### 5.3 Survival
 

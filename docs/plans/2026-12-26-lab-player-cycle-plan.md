@@ -32,7 +32,7 @@ On a copy of the lab's database, over the latest Ula'tek night and the kills:
 
 1. **Beside whom.** Every figure of the block is read beside all the peers, whatever they received
    (design §4.3), at the raider's own moments (`kill_cut.py`).
-2. **A press** is a `cast` row, while alive. Rows of one name less than 50 ms after the one before
+2. **A press** is a `cast` row, while alive. Rows of one name within 50 ms of the one before
    are one press. A spell is its name, so two ids of one name are one spell.
 3. **A spell has its row** where the raider pressed it tonight, or at least half the peers did. One
    pressed a minute or more, on either side, is in the table; the others are folded under it.
