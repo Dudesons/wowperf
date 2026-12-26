@@ -7,7 +7,9 @@ from typing import Any
 from wowperf.domain.base import Frozen
 from wowperf.lab.boss_data import (
     BossDataError,
+    check_ids,
     check_verified,
+    difficulties_of,
     is_number,
     is_whole,
     milliseconds,
@@ -155,22 +157,8 @@ def egg_rule(where: str, table: dict[str, Any]) -> EggRule:
     a broken one would store eggs judged by the wrong rule."""
     require(where, table, FIELDS)
     check_verified(where, table)
-    difficulties = table["difficulties"]
-    if (
-        not isinstance(difficulties, list)
-        or not difficulties
-        or not all(map(is_whole, difficulties))
-        or len(set(difficulties)) != len(difficulties)
-    ):
-        raise BossDataError(
-            f"{where}: difficulties must be a list of one or more whole numbers, each once, "
-            f"not {difficulties!r}"
-        )
-    for field in IDS:
-        if not is_whole(table[field]) or table[field] <= 0:
-            raise BossDataError(
-                f"{where}: {field} must be a positive whole number, not {table[field]!r}"
-            )
+    difficulties = difficulties_of(where, table)
+    check_ids(where, table, IDS)
     windows = {field: milliseconds(where, table, field) for field in WINDOWS}
     minimum = table["hatch_min_players"]
     if not is_whole(minimum) or minimum < 1:
@@ -207,7 +195,7 @@ def egg_rule(where: str, table: dict[str, Any]) -> EggRule:
             f"not {difficulty}"
         )
     return EggRule(
-        difficulties=tuple(difficulties),
+        difficulties=difficulties,
         shell=table["shell"],
         hatch=table["hatch"],
         contact=table["contact"],
