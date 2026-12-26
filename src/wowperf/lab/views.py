@@ -262,11 +262,11 @@ WHERE a.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
 GROUP BY p.report_code, p.fight_id, f.side, f.encounter_id, f.difficulty, p.phase_id,
          a.game_id
 """,
-    # Each player's damage to each enemy type in each phase, over each report's pulls, each
-    # cut at its loss, as Warcraft Logs attributes it: their own hits and their pets',
-    # folded by `pet_owner`, plus the support they gave, less the support given them or
-    # their pets. A hit on a friendly target counts for no one. Keyed by name and server.
-    "player_damage": """
+    # Every hit we dealt, and whose damage it is as Warcraft Logs attributes it: a player's own
+    # and their pets', folded by `pet_owner`, plus the support they gave, less the support given
+    # them or their pets, which is a row of its own with a negative amount. Neither cut at a
+    # loss nor kept to the enemies: whatever reads it does both.
+    "player_hits": """
 WITH credited AS (
   SELECT d.report_code, d.fight_id, d.ts, d.target_id, d.source_id AS actor_id,
          coalesce(d.amount, 0) + coalesce(d.absorbed, 0) AS damage
@@ -276,17 +276,20 @@ WITH credited AS (
          -(coalesce(d.amount, 0) + coalesce(d.absorbed, 0))
   FROM damage_done d
   WHERE d.subtracts IS TRUE
-),
-owned AS (
-  SELECT c.report_code, c.fight_id, c.ts, c.target_id,
-         coalesce(o.pet_owner, c.actor_id) AS actor_id, c.damage
-  FROM credited c
-  LEFT JOIN actors o
-    ON o.report_code = c.report_code AND o.fight_id = c.fight_id AND o.actor_id = c.actor_id
-),
-phased AS (
+)
+SELECT c.report_code, c.fight_id, c.ts, c.target_id,
+       coalesce(o.pet_owner, c.actor_id) AS actor_id, c.damage
+FROM credited c
+LEFT JOIN actors o
+  ON o.report_code = c.report_code AND o.fight_id = c.fight_id AND o.actor_id = c.actor_id
+""",
+    # Each player's damage to each enemy type in each phase, over each report's pulls, each
+    # cut at its loss, as `player_hits` attributes it. A hit on a friendly target counts for no
+    # one. Keyed by name and server.
+    "player_damage": """
+WITH phased AS (
   SELECT o.report_code, o.fight_id, o.ts, o.target_id, o.actor_id, o.damage, w.phase_id
-  FROM owned o
+  FROM player_hits o
   ASOF LEFT JOIN phase_windows w
     ON w.report_code = o.report_code AND w.fight_id = o.fight_id AND o.ts >= w.start_ms
 )
