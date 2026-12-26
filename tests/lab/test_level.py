@@ -123,7 +123,10 @@ def their_kills(con: Connection, codes: tuple[str, ...] = KILL_CODES) -> None:
             window(1, 0, 1, 0, 100_000, report_code=code),
             window(1, 1, 2, 100_000, length, report_code=code),
         )
-        put(con, "death_kinds", death(1, 11, 1, 50_000, report_code=code))
+        put(
+            con, "death_kinds",
+            death(1, 11, 1, 50_000, report_code=code, took_ms=500, hits=1),
+        )
         put(con, "damage_taken", taken(1, 0, 49_500, 11, 800_000, report_code=code))
         put(
             con, "actors",

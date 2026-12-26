@@ -349,7 +349,7 @@ table says otherwise:
 | Page language | English | French |
 | Boss knowledge | none | in the component's own data files, one per boss, under `data/lab/bosses/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
-| The page's script | shows, hides and highlights, and shows, hides and positions pre-rendered tooltips, which start hidden; the page hides nothing else before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); on a night page it also shows one of two views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), and on the page of a night being followed reads that page's own file again; `tests/lab/page_rules.py` holds the lab's pages to the rest |
+| The page's script | shows, hides and highlights, and shows, hides and positions pre-rendered tooltips, which start hidden; the page hides nothing else before it runs | shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); on a night page it also shows one of two views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), on a death card lights the point and the bar a row names and, on a click on the curve, opens the folded list, scrolls to the row and marks it, the address staying the card's, and on the page of a night being followed reads that page's own file again; `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
 outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
@@ -409,9 +409,15 @@ The log states the boss's life only where a pull ends. `boss_life.py` rebuilds i
 that statement is its check: a pull that ends more than a point away is left out, and a night most of whose
 pulls do, such as on a boss that states its life afresh in each phase, has no curve and the page says why.
 
-A **death card** (`cards.py`) shows the ten seconds before one counted death: the life the log states,
-what each ability took, what the player still had, and what the others could have given. It describes
-and never judges: `ready` does not say that it would have saved them, nor that they were within reach.
+A **death card** (`cards.py`) shows the ten seconds before one counted death: the life, as the core walks it
+between the lives the log states on the hits (`with_health`), what each ability took, what the player still
+had, and what the others could have given. Its events (`card_events.py`) are one row per hit and per press,
+the heals and shields between two of those folded into one, each row a point on the curve, rows of one
+tenth of a second sharing one, and the curve stays pinned above them. The other healers have one row each
+(`card_healers.py`), read at load by the core's `healer_side` into `death_healers` and
+`death_healer_cooldowns`. How fast a death came is stored at load too, in
+`death_kinds`, by the core's `last_of_life`. A card describes and never judges: `ready` does not say that it
+would have saved them, nor that they were within reach.
 
 A **peak** (`peaks.py`) is one ability's blow on half the raid or more at once that would take most of a
 life before any reduction. « Prêts au pic ? » says who had a defensive of their own up at it, told by the

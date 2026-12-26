@@ -1,5 +1,5 @@
-# ABOUTME: What a death card reads from the database: the hits and healing of the last seconds,
-# ABOUTME: and what the other players could give, told apart from what a dead one could not.
+# ABOUTME: What a death card reads from the database: the hits, heals and presses of the last
+# ABOUTME: seconds, what the others could give, a dead one told apart, and the other healers.
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,14 +24,18 @@ from wowperf.lab.card_rows import (
     RUN_UP_MS,
     CardRows,
     ExternalFacts,
-    HealedFacts,
+    HealerCooldownFacts,
+    HealerFacts,
+    HealFacts,
     HitFacts,
+    PressFacts,
     read_card_rows,
 )
 from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
 
 DIES = 60_000
+BARRIER = 11426
 OURS = "report_code = ? AND side = 'ours'"
 
 
@@ -63,18 +67,53 @@ def stated(seq: int, at_ms: int, amount: int, life: int, **changes: Any) -> Row:
     )
 
 
-def healing(seq: int, at_ms: int, amount: int, event_type: str = "heal", target: int = 11) -> Row:
+def healing(
+    seq: int, at_ms: int, amount: int, event_type: str = "heal", target: int = 11, **changes: Any
+) -> Row:
     return {
         "report_code": CODE, "fight_id": 1, "seq": seq, "ts": PULL_MS + at_ms,
         "event_type": event_type, "source_id": 12, "target_id": target, "ability_id": 139,
-        "amount": amount, "soaked_ability_id": None, "attacker_id": None,
+        "amount": amount, "soaked_ability_id": None, "attacker_id": None, **changes,
     }
 
 
-def cast(seq: int, at_ms: int, source: int, event_type: str = "cast") -> Row:
+def cast(
+    seq: int, at_ms: int, source: int, event_type: str = "cast", ability_id: int = 139
+) -> Row:
     return {
         "report_code": CODE, "fight_id": 1, "seq": seq, "ts": PULL_MS + at_ms,
-        "event_type": event_type, "source_id": source, "target_id": 11, "ability_id": 139,
+        "event_type": event_type, "source_id": source, "target_id": 11, "ability_id": ability_id,
+    }
+
+
+def barrier(at_ms: int = DIES, **changes: Any) -> Row:
+    """Emberkin's own Ice Barrier, judged at the death of `at_ms`."""
+    return state(1, 11, at_ms, "Ice Barrier", "held", owner_id=11, ability_id=BARRIER, **changes)
+
+
+def aura(ability_id: int, name: str, start_ms: int, end_ms: int, actor_id: int = 11) -> Row:
+    """A stretch a buff was up, its times given from the pull's start."""
+    return {
+        "report_code": CODE, "fight_id": 1, "actor_id": actor_id, "ability_id": ability_id,
+        "name": name, "start_ms": PULL_MS + start_ms, "end_ms": PULL_MS + end_ms,
+    }
+
+
+def other_healer(healer_id: int, at_ms: int = DIES, **changes: Any) -> Row:
+    """Another healer at Emberkin's death of `at_ms`, alive and casting nothing."""
+    return {
+        "report_code": CODE, "fight_id": 1, "actor_id": 11, "ts": PULL_MS + at_ms,
+        "healer_id": healer_id, "died_ts": None, "at_player": 0, "at_self": 0,
+        "at_other_players": 0, "at_non_players": 0, "untargeted": 0, "last_at_player_ts": None,
+        "listed": 0, **changes,
+    }
+
+
+def healer_cooldown(healer_id: int, at_ms: int = DIES, **changes: Any) -> Row:
+    return {
+        "report_code": CODE, "fight_id": 1, "actor_id": 11, "ts": PULL_MS + at_ms,
+        "healer_id": healer_id, "ability_id": 64843, "name": "Divine Hymn",
+        "cooldown_seconds": 180.0, "state": "ready", "press_ts": PULL_MS + 1_000, **changes,
     }
 
 
@@ -98,9 +137,24 @@ def test_a_hit_is_read_with_what_it_took_and_the_life_it_left(con: Connection) -
     assert read(con).hits == (
         HitFacts(
             fight_id=1, order=1, ago_ms=500, ability_id=900, ability="Venom Bolt", took=350,
-            lost=300, life=200, max_life=1_000,
+            lost=300, life=200, max_life=1_000, struck=300, mitigated=0, absorbed=50, overkill=0,
+            is_area=False, is_tick=False,
         ),
     )
+
+
+def test_a_hit_carries_its_own_figures_and_its_two_flags(con: Connection) -> None:
+    put(
+        con, "damage_taken",
+        stated(1, DIES - 500, 300, 0, unmitigated_amount=900, mitigated=400, absorbed=50,
+               overkill=150, is_aoe=True),
+        stated(2, DIES - 400, 300, 0, tick=True, is_aoe=None),
+    )
+
+    assert [
+        (hit.struck, hit.mitigated, hit.absorbed, hit.overkill, hit.is_area, hit.is_tick)
+        for hit in read(con).hits
+    ] == [(900, 400, 50, 150, True, False), (300, 0, 0, 0, False, True)]
 
 
 @pytest.mark.parametrize("step", [1, -1])
@@ -154,7 +208,7 @@ def test_a_player_brought_back_is_read_over_their_last_life_alone(con: Connectio
     rows = read(con)
 
     assert [(hit.order, hit.took) for hit in rows.hits] == [(1, 100), (3, 40), (3, 960)]
-    assert [(each.order, each.healed) for each in rows.healed] == [(1, 70), (3, 30)]
+    assert [(each.order, each.amount) for each in rows.heals] == [(1, 70), (3, 30)]
 
 
 def test_a_death_after_the_loss_and_another_guild_s_have_no_card(con: Connection) -> None:
@@ -167,22 +221,267 @@ def test_a_death_after_the_loss_and_another_guild_s_have_no_card(con: Connection
         con, "death_defensives",
         state(1, 12, DIES, "Pain Suppression", "ready", grp="external", owner_id=13),
         state(2, 11, DIES, "Pain Suppression", "ready", grp="external", owner_id=11),
+        state(1, 12, DIES, "Ice Barrier", "held", ability_id=BARRIER),
     )
+    put(con, "casts", cast(1, DIES - 500, 12, ability_id=BARRIER))
+    put(con, "death_healers", other_healer(13, actor_id=12))
+    put(con, "death_healer_cooldowns", healer_cooldown(13, actor_id=12))
 
     assert read(con) == CardRows()
 
 
-def test_healing_is_parted_between_what_was_given_back_and_what_a_shield_took(
-    con: Connection,
-) -> None:
+def test_a_heal_and_a_soak_are_read_with_their_spell_and_who_cast_it(con: Connection) -> None:
+    put(con, "abilities", ability(139, "Renew"), ability(17, "Power Word: Shield"))
     put(
         con, "healing",
-        healing(1, DIES - RUN_UP_MS - 1, 999), healing(2, DIES - 9_000, 40),
-        healing(3, DIES - 100, 20), healing(4, DIES - 100, 5, "absorbed"),
-        healing(5, DIES - 100, 888, target=12),
+        healing(1, DIES - 900, 40),
+        healing(2, DIES - 100, 5, "absorbed", ability_id=17, source_id=13, soaked_ability_id=900),
     )
 
-    assert read(con).healed == (HealedFacts(fight_id=1, order=1, healed=60, shielded=5),)
+    assert read(con).heals == (
+        HealFacts(fight_id=1, order=1, ago_ms=900, is_soak=False, ability_id=139, ability="Renew",
+                  amount=40, caster_id=12, caster="Stonewake"),
+        HealFacts(fight_id=1, order=1, ago_ms=100, is_soak=True, ability_id=17,
+                  ability="Power Word: Shield", amount=5, caster_id=13, caster="Bríala"),
+    )
+
+
+def test_a_heal_is_read_once_though_its_caster_is_on_the_roster_of_two_pulls(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(2))
+    put(con, "players", player(2, 12, "Stonewake"))
+    put(con, "healing", healing(1, DIES - 900, 40))
+
+    assert [(heal.amount, heal.caster) for heal in read(con).heals] == [(40, "Stonewake")]
+
+
+def test_two_casters_of_one_name_are_told_apart_by_their_id(con: Connection) -> None:
+    put(con, "players", player(1, 14, "Stonewake", server="Dalaran"))
+    put(con, "healing", healing(1, DIES - 900, 40), healing(2, DIES - 100, 5, source_id=14))
+
+    assert [(heal.caster_id, heal.caster) for heal in read(con).heals] == [
+        (12, "Stonewake"), (14, "Stonewake")
+    ]
+
+
+@pytest.mark.parametrize("step", [1, -1])
+def test_the_heals_are_those_of_the_last_ten_seconds_on_the_dying_player(
+    con: Connection, step: int
+) -> None:
+    """In the order of the log, two at the same instant too, whatever order they are stored in."""
+    put(con, "healing", *[
+        healing(1, DIES - RUN_UP_MS - 1, 999), healing(2, DIES - RUN_UP_MS, 40),
+        healing(3, DIES, 20), healing(4, DIES, 5, "absorbed"), healing(5, DIES + 1, 999),
+        healing(6, DIES - 100, 888, target=12),
+    ][::step])
+
+    assert [(heal.ago_ms, heal.amount) for heal in read(con).heals] == [
+        (10_000, 40), (0, 20), (0, 5)
+    ]
+
+
+def test_a_row_that_only_says_a_buff_ended_is_no_heal(con: Connection) -> None:
+    put(con, "healing", healing(1, DIES - 100, 0, "removebuff"), healing(2, DIES - 100, 0))
+
+    assert [(heal.is_soak, heal.amount) for heal in read(con).heals] == [(False, 0)]
+
+
+def test_a_heal_of_a_caster_who_is_no_player_names_no_one(con: Connection) -> None:
+    put(
+        con, "healing",
+        healing(1, DIES - 100, 7, source_id=55), healing(2, DIES, 8, source_id=None),
+    )
+
+    assert [(heal.amount, heal.caster_id, heal.caster) for heal in read(con).heals] == [
+        (7, None, None), (8, None, None)
+    ]
+
+
+def test_a_press_of_an_own_defensive_is_read_with_the_window_its_buff_covered(
+    con: Connection,
+) -> None:
+    put(con, "abilities", ability(BARRIER, "Ice Barrier"))
+    put(con, "death_defensives", barrier())
+    put(con, "casts", cast(1, DIES - 4_000, 11, ability_id=BARRIER))
+    put(con, "auras", aura(BARRIER, "Ice Barrier", DIES - 4_000, DIES - 1_500))
+
+    assert read(con).presses == (
+        PressFacts(fight_id=1, order=1, ago_ms=4_000, ability_id=BARRIER, ability="Ice Barrier",
+                   covered_ago_ms=(4_000, 1_500)),
+    )
+
+
+def test_two_defensives_pressed_at_one_instant_are_two_presses(con: Connection) -> None:
+    put(
+        con, "death_defensives",
+        barrier(), state(1, 11, DIES, "Ice Block", "held", owner_id=11, ability_id=45438),
+    )
+    put(
+        con, "casts",
+        cast(1, DIES - 4_000, 11, ability_id=BARRIER), cast(2, DIES - 4_000, 11, ability_id=45438),
+    )
+
+    assert [(press.ago_ms, press.ability) for press in read(con).presses] == [
+        (4_000, "Ice Barrier"), (4_000, "Ice Block")
+    ]
+
+
+def test_only_a_cast_of_the_player_s_own_listed_defensive_is_a_press(con: Connection) -> None:
+    """Not one begun, nor another spell, nor another player's, nor an external's id."""
+    put(con, "death_defensives", barrier(), external("ready"))
+    put(
+        con, "casts",
+        cast(1, DIES - 900, 11, "begincast", BARRIER), cast(2, DIES - 800, 11),
+        cast(3, DIES - 700, 12, ability_id=BARRIER), cast(4, DIES - 600, 11, ability_id=33206),
+        cast(5, DIES - 500, 11, ability_id=BARRIER),
+    )
+
+    assert [press.ago_ms for press in read(con).presses] == [500]
+
+
+def test_a_press_is_read_over_the_card_s_seconds_alone(con: Connection) -> None:
+    put(con, "death_defensives", barrier())
+    put(con, "casts", *[
+        cast(seq, at_ms, 11, ability_id=BARRIER)
+        for seq, at_ms in enumerate((DIES - RUN_UP_MS - 1, DIES - RUN_UP_MS, DIES, DIES + 1))
+    ])
+
+    assert [press.ago_ms for press in read(con).presses] == [10_000, 0]
+
+
+def test_a_press_with_no_band_is_still_a_press_and_has_no_window(con: Connection) -> None:
+    """The aura is known, but its one band is another press's; so is another player's."""
+    put(con, "death_defensives", barrier())
+    put(con, "casts", cast(1, DIES - 4_000, 11, ability_id=BARRIER))
+    put(
+        con, "auras",
+        aura(BARRIER, "Ice Barrier", DIES - 9_000, DIES - 6_000),
+        aura(BARRIER, "Ice Barrier", DIES - 5_000, DIES, actor_id=12),
+    )
+
+    [press] = read(con).presses
+    assert (press.ability, press.covered_ago_ms) == ("Ice Barrier", None)
+
+
+def test_a_buff_whose_id_is_not_its_cast_s_is_found_by_the_log_s_name(con: Connection) -> None:
+    put(con, "abilities", ability(BARRIER, "Alter Time"))
+    put(con, "death_defensives", barrier())
+    put(con, "casts", cast(1, DIES - 4_000, 11, ability_id=BARRIER))
+    put(con, "auras", aura(BARRIER + 1, "Alter Time", DIES - 4_000, DIES - 100))
+
+    assert [press.covered_ago_ms for press in read(con).presses] == [(4_000, 100)]
+
+
+def test_a_buff_found_by_its_id_is_never_looked_for_by_its_name(con: Connection) -> None:
+    """The core's order: the id's own aura answers, even with no band at the press."""
+    put(con, "abilities", ability(BARRIER, "Ice Barrier"))
+    put(con, "death_defensives", barrier())
+    put(con, "casts", cast(1, DIES - 4_000, 11, ability_id=BARRIER))
+    put(
+        con, "auras",
+        aura(BARRIER, "Ice Barrier", DIES - 50_000, DIES - 45_000),
+        aura(BARRIER - 1, "Ice Barrier", DIES - 4_000, DIES - 100),
+    )
+
+    assert [press.covered_ago_ms for press in read(con).presses] == [None]
+
+
+def test_a_window_is_clipped_to_the_card_s_seconds(con: Connection) -> None:
+    """At the first second of the card, at the death, and, for a player brought back, at their
+    previous death."""
+    again = DIES + 5_000
+    put(con, "death_kinds", death(1, 11, 2, again))
+    put(con, "death_defensives", barrier(), barrier(again))
+    put(
+        con, "casts",
+        cast(1, DIES - RUN_UP_MS, 11, ability_id=BARRIER),
+        cast(2, DIES + 1_000, 11, ability_id=BARRIER),
+    )
+    put(
+        con, "auras",
+        aura(BARRIER, "Ice Barrier", DIES - 12_000, DIES - 8_000),
+        aura(BARRIER, "Ice Barrier", DIES - 1_000, again + 3_000),
+    )
+
+    assert [(press.order, press.ago_ms, press.covered_ago_ms) for press in read(con).presses] == [
+        (1, 10_000, (10_000, 8_000)), (2, 4_000, (4_999, 0))
+    ]
+
+
+def test_another_healer_is_read_with_where_their_casts_went(con: Connection) -> None:
+    put(con, "players", player(1, 14, "Кириллица", class_name="Priest", spec="Holy"))
+    put(
+        con, "death_healers",
+        other_healer(14, at_player=2, at_self=1, at_other_players=4, at_non_players=3,
+                     untargeted=5, last_at_player_ts=PULL_MS + DIES - 1_200, listed=2),
+    )
+
+    assert read(con).healers == (
+        HealerFacts(
+            fight_id=1, order=1, healer_id=14, healer="Кириллица", class_name="Priest",
+            spec="Holy", died_ago_ms=None, at_player=2, at_self=1, at_other_players=4,
+            at_non_players=3, untargeted=5, last_at_player_ago_ms=1_200, listed=2,
+        ),
+    )
+
+
+def test_another_healer_is_read_once_though_on_the_roster_of_two_pulls(con: Connection) -> None:
+    put(con, "fights", fight(2))
+    put(con, "players", player(2, 12, "Stonewake"))
+    put(con, "death_healers", other_healer(12))
+
+    assert [(each.order, each.healer) for each in read(con).healers] == [(1, "Stonewake")]
+
+
+def test_a_healer_dead_at_the_death_says_since_when(con: Connection) -> None:
+    put(con, "death_healers", other_healer(12, died_ts=PULL_MS + DIES - 8_000), other_healer(13))
+
+    assert [
+        (each.healer, each.died_ago_ms, each.last_at_player_ago_ms) for each in read(con).healers
+    ] == [("Bríala", None, None), ("Stonewake", 8_000, None)]
+
+
+def test_a_healer_s_cooldown_is_read_with_its_state_and_its_press(con: Connection) -> None:
+    put(con, "death_healers", other_healer(12), other_healer(13))
+    put(
+        con, "death_healer_cooldowns",
+        healer_cooldown(12, state="unjudged", press_ts=None),
+        healer_cooldown(13, state="pressed", press_ts=PULL_MS + DIES - 3_000),
+        healer_cooldown(13, ability_id=47788, name="Apotheosis", state="within"),
+    )
+
+    cooldowns = read(con).healer_cooldowns
+    assert cooldowns[1] == HealerCooldownFacts(
+        fight_id=1, order=1, healer_id=13, ability_id=64843, ability="Divine Hymn",
+        state="pressed", press_ago_ms=3_000, cooldown_seconds=180.0,
+    )
+    assert [(each.healer_id, each.ability, each.press_ago_ms) for each in cooldowns] == [
+        (13, "Apotheosis", 59_000), (13, "Divine Hymn", 3_000), (12, "Divine Hymn", None)
+    ]
+
+
+def test_a_healer_s_cooldown_is_read_once_though_they_are_on_the_roster_of_two_pulls(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(2))
+    put(con, "players", player(2, 12, "Stonewake"))
+    put(con, "death_healer_cooldowns", healer_cooldown(12))
+
+    assert [(each.order, each.ability) for each in read(con).healer_cooldowns] == [
+        (1, "Divine Hymn")
+    ]
+
+
+def test_each_death_has_its_own_healers_and_may_have_none(con: Connection) -> None:
+    again = DIES + 5_000
+    put(con, "death_kinds", death(1, 11, 2, again))
+    put(con, "death_healers", other_healer(12, again))
+    put(con, "death_healer_cooldowns", healer_cooldown(12, again))
+    rows = read(con)
+
+    assert [each.order for each in rows.healers] == [2]
+    assert [each.order for each in rows.healer_cooldowns] == [2]
 
 
 def test_an_external_is_read_with_who_could_give_it(con: Connection) -> None:
@@ -256,6 +555,14 @@ def test_the_defensives_the_deaths_name_come_with_their_art(con: Connection) -> 
     )
 
     assert read(con).icons == {33206: "spell_x.jpg"}
+
+
+def test_the_healers_cooldowns_come_with_their_art_too(con: Connection) -> None:
+    put(con, "abilities", ability(64843, "Divine Hymn"))
+    put(con, "death_healers", other_healer(13))
+    put(con, "death_healer_cooldowns", healer_cooldown(13))
+
+    assert read(con).icons == {64843: "spell_x.jpg"}
 
 
 def test_the_rows_name_the_encounter_s_pulls_alone(con: Connection) -> None:

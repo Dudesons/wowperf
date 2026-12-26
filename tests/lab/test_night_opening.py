@@ -301,6 +301,37 @@ def test_the_raid_s_cooldowns_are_on_the_page_in_the_file_and_in_the_note(lab: P
     assert "Les soirées d'avant sont lues aux moments de celle-ci." in said
 
 
+def test_a_card_opens_the_raid_cooldown_s_own_tooltip_on_another_healer_s(lab: Path) -> None:
+    a_healer_and_their_hymn(lab, ("n4",))
+    con = connect(lab / "lab.duckdb")
+    try:
+        dead = con.execute(
+            "SELECT fight_id, actor_id, ts FROM death_kinds "
+            "WHERE report_code = 'n4' AND before_loss ORDER BY fight_id LIMIT 1"
+        ).fetchone()
+        assert dead is not None
+        at_death = {
+            "report_code": "n4", "fight_id": dead[0], "actor_id": dead[1], "ts": dead[2],
+            "healer_id": 11,
+        }
+        put(con, "death_healers", {
+            **at_death, "died_ts": None, "at_player": 0, "at_self": 0, "at_other_players": 0,
+            "at_non_players": 0, "untargeted": 0, "last_at_player_ts": None, "listed": 1,
+        })
+        put(con, "death_healer_cooldowns", {
+            **at_death, "ability_id": HYMN, "name": "Divine Hymn", "cooldown_seconds": 180.0,
+            "state": "ready", "press_ts": None,
+        })
+    finally:
+        con.close()
+
+    html = html_of(write(lab))
+
+    assert_self_contained(html)
+    block = html.split("Les autres soigneurs")[1].split("</table>")[0]
+    assert f'data-tip="tip-raid-{HYMN}"' in block
+
+
 def test_while_a_night_is_followed_its_cooldowns_are_drawn_and_not_judged(lab: Path) -> None:
     a_healer_and_their_hymn(lab, ("n4",))
 

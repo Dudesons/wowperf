@@ -42,12 +42,12 @@ from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
 ENGLISH = re.compile(
-    r"\b(the|and|with|died|deaths|ready|cooldown(?! de raid)|pressed|held|faded|unseen|unjudged"
-    r"|attrition|scripted|one_shot|median|mean|average)\b",
+    r"\b(the|and|with|died|deaths|ready|cooldown(?! de raid| jamais pressé)|pressed|held|faded"
+    r"|unseen|unjudged|attrition|scripted|one_shot|median|mean|average)\b",
     re.IGNORECASE,
 )
-"""English left on a page. The raid says « un cooldown de raid » and « des cooldowns », so of that
-word the bare singular alone is caught."""
+"""English left on a page. The raid says « un cooldown de raid », « un cooldown jamais pressé » and
+« des cooldowns », so of that word any other singular is caught."""
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}
@@ -756,9 +756,8 @@ def test_the_closing_note_sends_the_reader_to_the_boss_page_for_earlier_nights()
 def test_a_spell_s_name_opens_what_it_does_wherever_the_page_draws_it() -> None:
     html = page_html()
     name = (
-        '<span class="q" tabindex="0" data-tip="tip-spell-900"><i class="ic" '
-        'style="background-image:url(https://wow.zamimg.com/images/wow/icons/medium/spell_x.jpg)">'
-        "</i>Venom Bolt</span>"
+        '<span class="q" tabindex="0" data-tip="tip-spell-900"><i class="ic i-spell_x"></i>'
+        "Venom Bolt</span>"
     )
 
     killers = html[html.index('id="tueurs"'):html.index('id="pulls"')]

@@ -40,6 +40,8 @@ from wowperf.domain.analysis.recap import (
     RecapEvent,
     availability_at,
     killing_blow_ms,
+    lands_nothing,
+    listed_events,
     readings_in_window,
     recap_timeline,
     return_of,
@@ -332,41 +334,20 @@ RUN_ABILITIES = 3
 """How many abilities a run's row names. Its panel lists every heal and every soak."""
 
 
-def _lands_nothing(event: RecapEvent) -> bool:
-    """A heal that healed nothing, or a shield that soaked nothing."""
-    return event.kind in (HEAL, ABSORB) and event.amount <= 0
-
-
 def _listed(
     events: Sequence[RecapEvent], death: Death, auras: PlayerAuras | None
 ) -> tuple[tuple[RecapEvent, ...], ...]:
     """The events each row of the table stands for, in time order.
 
-    A hit is a row, and so is a press whose band the aura table states: any
-    other press has no window and no figure to give a row. The heals and the
-    soaks between two of those are one row together. What gets no row, a heal
-    of nothing included, does not cut a run either.
+    Of the presses, a row is one whose band the aura table states: any other
+    has no window and no figure to give a row.
     """
-    rows: list[list[RecapEvent]] = []
-    in_a_run = False
-    for event in events:
-        if event.kind in (HEAL, ABSORB):
-            if _lands_nothing(event):
-                continue
-            if in_a_run:
-                rows[-1].append(event)
-            else:
-                rows.append([event])
-            in_a_run = True
-        elif event.kind == HIT or _press_band(event, death, auras) is not None:
-            rows.append([event])
-            in_a_run = False
-    return tuple(tuple(row) for row in rows)
+    return listed_events(events, lambda press: _press_band(press, death, auras) is not None)
 
 
 def _unlisted_text(events: Sequence[RecapEvent]) -> str:
     """The line counting the heals and soaks of nothing, or "" where there is none."""
-    count = sum(1 for event in events if _lands_nothing(event))
+    count = sum(1 for event in events if lands_nothing(event))
     if not count:
         return ""
     heals = quantity(count, "heal", "heals")
@@ -860,7 +841,7 @@ def _what_hit_table(
         # can share its instant, and the blow itself can have taken nothing.
         last = frozenset(at for at, hit in enumerate(hits) if hit.is_killing_blow) or None
     else:
-        last = last_blows(blows, speed.hits if speed else None, False, None)
+        last = last_blows(blows, speed.hits if speed else None)
     found = what_hit(blows, last, life)
     if not found.rows or len(found.rows) + found.small == 1:
         return None

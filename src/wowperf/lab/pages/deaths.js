@@ -168,6 +168,37 @@
     only = {};
     settle();
   });
+  // A row lights the point of its moment on the curve, and a press the bar of its window: both
+  // are drawn already.
+  var lit = [];
+  function light(row) {
+    lit.forEach(function (each) { each.classList.remove("lu"); });
+    lit = !row ? [] : [
+      byId(row.getAttribute("data-moment")), byId(row.getAttribute("data-window"))
+    ].filter(Boolean);
+    lit.forEach(function (each) { each.classList.add("lu"); });
+  }
+  ["pointerover", "focusin"].forEach(function (kind) {
+    deaths.addEventListener(kind, function (event) {
+      light(event.target.closest("tr[data-moment]"));
+    });
+  });
+  ["pointerleave", "focusout"].forEach(function (kind) {
+    deaths.addEventListener(kind, function () { light(null); });
+  });
+  // A point of the curve opens the folded list at the first of its rows. It does not follow its
+  // own address: go() would read a row's as a part of the night, and leave the card.
+  var marked = null;
+  deaths.addEventListener("click", function (event) {
+    var point = event.target.closest("a.at");
+    if (!point || elsewhere(event)) { return; }
+    event.preventDefault();
+    if (marked) { marked.classList.remove("ici"); }
+    marked = byId(point.getAttribute("href").slice(1));
+    marked.closest("details").open = true;
+    marked.scrollIntoView();
+    marked.classList.add("ici");
+  });
   byId("f-avant").addEventListener("click", function () { step(-1); });
   byId("f-apres").addEventListener("click", function () { step(1); });
   document.addEventListener("keydown", function (event) {

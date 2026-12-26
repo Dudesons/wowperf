@@ -1,14 +1,28 @@
-# ABOUTME: Hits, healing and externals built by hand, for the tests of the death cards.
+# ABOUTME: Hits, heals, presses, externals and healers built by hand, for the death cards' tests.
 # ABOUTME: `RICH_CARDS` reaches every branch a card words, on the deaths of `rich_rows`.
 
 from typing import Any
 
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
+from wowperf.lab.card_rows import (
+    CardRows,
+    ExternalFacts,
+    HealerCooldownFacts,
+    HealerFacts,
+    HealFacts,
+    HitFacts,
+    PressFacts,
+)
 
 LIFE = 1_000_000
 """The life `death_facts` gives a player: ten thousand is a hundredth of it."""
 
 IRONBARK = 102342
+BARRIER = 11426
+TRANQUILITY = 740
+HYMN = 64843
+
+CASTERS = {"Stonewake": 12, "Bríala": 13}
+"""The actor id of each player who heals."""
 
 
 def hit(
@@ -20,9 +34,32 @@ def hit(
         "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": ability_id,
         "ability": f"Bolt {ability_id}", "took": took * LIFE // 100, "lost": took * LIFE // 100,
         "life": None if left is None else left * LIFE // 100,
-        "max_life": None if left is None else LIFE, **changes,
+        "max_life": None if left is None else LIFE, "struck": took * LIFE // 100, "mitigated": 0,
+        "absorbed": 0, "overkill": 0, "is_area": False, "is_tick": False, **changes,
     }
     return HitFacts(**values)
+
+
+def heal(ago_ms: int, amount: int, *, soak: bool = False, **changes: Any) -> HealFacts:
+    """A heal of Stonewake's before the first death of pull 1, or what their shield took, in
+    points of life. `caster` among the `changes` is one of `CASTERS`, or None."""
+    caster = changes.get("caster", "Stonewake")
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "is_soak": soak,
+        "ability_id": 17 if soak else 139, "ability": "Power Word: Shield" if soak else "Renew",
+        "amount": amount, "caster_id": None if caster is None else CASTERS[caster],
+        "caster": caster, **changes,
+    }
+    return HealFacts(**values)
+
+
+def press(ago_ms: int, **changes: Any) -> PressFacts:
+    """A press of Ice Barrier before the first death of pull 1, with no window."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": BARRIER,
+        "ability": "Ice Barrier", "covered_ago_ms": None, **changes,
+    }
+    return PressFacts(**values)
 
 
 def external(
@@ -38,7 +75,31 @@ def external(
     return ExternalFacts(**values)
 
 
-SMALL = hit(5_000, 0, None, 902).model_copy(update={"took": LIFE // 200})
+def healer(name: str = "Stonewake", healer_id: int = 12, **changes: Any) -> HealerFacts:
+    """Another healer at the first death of pull 1: alive, a Restoration Druid who cast nothing
+    and has two group healing cooldowns listed."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "healer_id": healer_id, "healer": name, "class_name": "Druid",
+        "spec": "Restoration", "died_ago_ms": None, "at_player": 0, "at_self": 0,
+        "at_other_players": 0, "at_non_players": 0, "untargeted": 0,
+        "last_at_player_ago_ms": None, "listed": 2, **changes,
+    }
+    return HealerFacts(**values)
+
+
+def healer_cooldown(state: str, healer_id: int = 12, **changes: Any) -> HealerCooldownFacts:
+    """Where the Tranquility of a healer stood at the first death of pull 1."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "healer_id": healer_id, "ability_id": TRANQUILITY,
+        "ability": "Tranquility", "state": state, "press_ago_ms": None, "cooldown_seconds": 180.0,
+        **changes,
+    }
+    return HealerCooldownFacts(**values)
+
+
+SMALL = hit(5_000, 0, None, 902).model_copy(
+    update={"took": LIFE // 200, "absorbed": LIFE // 200}
+)
 """A shield took it all, and half a hundredth of a life."""
 
 RICH_CARDS = CardRows(
@@ -55,7 +116,13 @@ RICH_CARDS = CardRows(
         hit(0, 10, None, 901, fight_id=4), hit(2_000, 30, 70, 901, fight_id=5),
         hit(1_000, 30, 40, 901, fight_id=5),
     ),
-    healed=(HealedFacts(fight_id=1, order=1, healed=50_000, shielded=310_000),),
+    heals=(
+        # Two that gave something and a soak, then one of no player's that gave nothing.
+        heal(4_500, 310_000, soak=True), heal(4_000, 30_000), heal(3_000, 20_000),
+        heal(2_500, 0, caster=None),
+    ),
+    # A window over before the end, then a press the log shows no buff of.
+    presses=(press(2_000, covered_ago_ms=(2_000, 500)), press(3_000, order=4)),
     externals=(
         external("ready"), external("ready", "Bríala"), external("pressed", "Emberkin", seconds=2),
         external("unseen", ability="Life Cocoon", ability_id=116849),
@@ -64,6 +131,24 @@ RICH_CARDS = CardRows(
         external("cooldown", order=2, ability="Life Cocoon", ability_id=116849, seconds=61),
         external("ready", order=4, dead=True), external("unjudged", fight_id=3),
     ),
-    icons={IRONBARK: "spell_druid_ironbark.jpg"},
+    # At the first death, a healer who aimed everywhere, one dead, one who cast at others alone and
+    # one whose specialisation has no cooldown listed. The other deaths have no other healer.
+    healers=(
+        healer(at_player=2, at_self=1, at_other_players=3, at_non_players=1, untargeted=1,
+               last_at_player_ago_ms=1_200),
+        healer("Bríala", 13, class_name="Priest", spec="Holy", died_ago_ms=8_000),
+        healer("Кириллица", 14, class_name=None, spec=None, at_other_players=1),
+        healer("Emberkin", 15, listed=0),
+    ),
+    healer_cooldowns=(
+        healer_cooldown("ready"), healer_cooldown("within", ability="Convoke", ability_id=1),
+        healer_cooldown("unjudged", ability="Flourish", ability_id=2),
+        healer_cooldown("pressed", ability="Divine Hymn", ability_id=HYMN, press_ago_ms=3_000),
+        healer_cooldown("dead", 13, ability="Divine Hymn", ability_id=HYMN),
+    ),
+    icons={
+        IRONBARK: "spell_druid_ironbark.jpg", BARRIER: "spell_ice_lament.jpg",
+        TRANQUILITY: "spell_nature_tranquility.jpg",
+    },
 )
 """Each death takes one of the three shapes of the line that counts the rest, or has none."""

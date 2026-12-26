@@ -27,7 +27,8 @@ def assert_self_contained(html: str, *, followed: bool = False) -> None:
     Exactly one inline script, with none of `FORBIDDEN_IN_SCRIPT` and none of
     `MEASURING`, that finds its elements by id; no `@import`; no `<link>`; no
     remote `src`; every `url(` on the icon host; every `href` into the page, at
-    a Warcraft Logs report, or at the icon host; no `data:image`; unique ids.
+    a Warcraft Logs report, or at the icon host; no `data:image`; unique ids; the
+    rules of `assert_every_icon_is_written_once`.
     The page of a `followed` night reads itself again, in one place, and no other does.
 
     The core's `test_the_page_hides_nothing_before_the_script_runs` is not held
@@ -57,6 +58,27 @@ def assert_self_contained(html: str, *, followed: bool = False) -> None:
     assert ids, "a page with no element ids would pass the uniqueness rule vacuously"
     duplicates = sorted({value for value in ids if ids.count(value) > 1})
     assert duplicates == [], f"duplicate id: {duplicates}"
+    assert_every_icon_is_written_once(html)
+
+
+def assert_every_icon_is_written_once(html: str) -> None:
+    """A page draws one icon hundreds of times and holds its address once.
+
+    An icon is drawn by a class, `i-` and its name, and one rule of the page's style gives
+    that class its address. Every such class has its rule, and every rule has an icon.
+    """
+    addresses = re.findall(re.escape(ICON_HOST) + r"[^)\"'\s]+", html)
+    twice = sorted({address for address in addresses if addresses.count(address) > 1})
+    assert twice == [], f"icon address written twice: {twice}"
+    drawn = {
+        name
+        for classes in re.findall(r'\sclass="([^"]*)"', html)
+        for name in classes.split()
+        if name.startswith("i-")
+    }
+    ruled = set(re.findall(r"\.(i-[\w-]+)\{background-image:url\(", html))
+    assert drawn <= ruled, f"icon with no rule: {sorted(drawn - ruled)}"
+    assert ruled <= drawn, f"rule of no icon: {sorted(ruled - drawn)}"
 
 
 def assert_every_tooltip_is_named(html: str) -> None:

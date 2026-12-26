@@ -1,4 +1,4 @@
-# ABOUTME: The lab's `death_speed` view beside the core's rule, read on the same database.
+# ABOUTME: The speed a load stored of each death beside the core's rule, on the same database.
 # ABOUTME: A test that reads a death's time through here fails where the two would disagree.
 
 from wowperf.domain.analysis.death_kinds import DeathKind, last_of_life
@@ -11,10 +11,11 @@ Speed = tuple[str, int, int, int, int]
 ORDER = "ORDER BY report_code, fight_id, ts, actor_id"
 
 
-def view_speeds(con: Connection) -> list[Speed]:
-    """What the view holds, a row per death it timed."""
+def stored_speeds(con: Connection) -> list[Speed]:
+    """What the load stored, a row per death it timed."""
     return con.execute(
-        f"SELECT report_code, fight_id, actor_id, took_ms, hits FROM death_speed {ORDER}"
+        "SELECT report_code, fight_id, actor_id, took_ms, hits FROM death_kinds "
+        f"WHERE took_ms IS NOT NULL OR hits IS NOT NULL {ORDER}"
     ).fetchall()
 
 

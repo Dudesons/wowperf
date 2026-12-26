@@ -8,7 +8,9 @@ from wowperf.domain.analysis.recap import (
     HEAL,
     HIT,
     RecapEvent,
+    lands_nothing,
     lethal_hit,
+    listed_events,
     readings_in_window,
     recap_timeline,
     with_health,
@@ -370,3 +372,42 @@ def test_each_timeline_row_carries_the_ability_it_names() -> None:
     )
     rows = recap_timeline(run, a_death())
     assert [(row.kind, row.ability_id) for row in rows] == [(HIT, 1), (HEAL, 7), (CAST, 9)]
+
+
+def an_event(kind: str, at_ms: int, amount: int = 10) -> RecapEvent:
+    return RecapEvent(kind=kind, timestamp_ms=at_ms, ability_name="Renew", amount=amount)
+
+
+def test_the_heals_and_the_soaks_between_two_hits_are_listed_as_one_row() -> None:
+    events = [
+        an_event(HIT, 1), an_event(HEAL, 2), an_event(ABSORB, 3), an_event(HIT, 4),
+        an_event(HEAL, 5),
+    ]
+
+    rows = listed_events(events, lambda press: True)
+
+    assert [[event.timestamp_ms for event in row] for row in rows] == [[1], [2, 3], [4], [5]]
+
+
+def test_a_press_is_a_row_and_cuts_a_run_only_where_the_caller_says_so() -> None:
+    events = [
+        an_event(HEAL, 1), an_event(CAST, 2, 0), an_event(HEAL, 3), an_event(CAST, 4, 0),
+        an_event(HEAL, 5),
+    ]
+
+    rows = listed_events(events, lambda press: press.timestamp_ms == 4)
+
+    assert [[event.timestamp_ms for event in row] for row in rows] == [[1, 3], [4], [5]]
+
+
+def test_a_heal_or_a_soak_of_nothing_has_no_row_and_cuts_no_run() -> None:
+    events = [an_event(HEAL, 1), an_event(HEAL, 2, 0), an_event(ABSORB, 3, 0), an_event(HEAL, 4)]
+
+    rows = listed_events(events, lambda press: True)
+
+    assert [[event.timestamp_ms for event in row] for row in rows] == [[1, 4]]
+    assert [lands_nothing(event) for event in events] == [False, True, True, False]
+
+
+def test_a_hit_or_a_press_of_no_amount_is_not_a_heal_of_nothing() -> None:
+    assert not lands_nothing(an_event(HIT, 1, 0)) and not lands_nothing(an_event(CAST, 1, 0))

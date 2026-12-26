@@ -382,7 +382,9 @@ def write_night_page(
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
-    deaths = build_deaths(rows, page)
+    before = measures.nights[-2] if len(measures.nights) > 1 else None
+    raid = build_cooldowns(cooldowns, rows.phases, planned, before, is_over=is_over)
+    deaths = build_deaths(rows, page, raid)
     on_plan = None if planned.in_force is None else build_pull_plan(
         planned.in_force, Words(cooldowns, rows.phases), (report_code, page.pulls[-1].fight_id)
     )
@@ -391,8 +393,6 @@ def write_night_page(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    before = measures.nights[-2] if len(measures.nights) > 1 else None
-    raid = build_cooldowns(cooldowns, rows.phases, planned, before, is_over=is_over)
     put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid))
     return NightPageFile(
         path=path, measures=figures, note=source,

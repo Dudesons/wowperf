@@ -66,7 +66,7 @@ def a_night(con: Connection) -> None:
     put(con, "abilities", ability(900, "Venom Bolt"))
     put(
         con, "death_kinds",
-        death(1, 11, 1, 30_000), death(1, 12, 2, 41_000, "one_shot"),
+        death(1, 11, 1, 30_000, took_ms=1_200, hits=2), death(1, 12, 2, 41_000, "one_shot"),
         death(1, 11, 3, 70_000, before_loss=False), death(5, 11, 1, 20_000),
     )
     put(
@@ -142,11 +142,6 @@ def test_a_death_is_read_with_the_time_it_took_and_the_hits_that_took_it(
     con: Connection,
 ) -> None:
     a_night(con)
-    put(
-        con, "damage_taken",
-        taken(1, 1, 28_800, 11, 400_000), taken(1, 2, 30_000, 11, 400_000),
-        taken(1, 3, 41_000, 12, 900_000),
-    )
     burst, one_shot = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 3)).deaths
 
     assert (burst.took_ms, burst.hits, burst.death_class) == (1_200, 2, DeathClass.ONE_TO_THREE)
@@ -163,11 +158,10 @@ def test_two_killers_alike_in_count_and_name_keep_the_order_of_their_ids(
     put(con, "fights", fight(1))
     put(con, "players", player(1, 11, "Emberkin"), player(1, 12, "Stonewake"))
     put(con, "abilities", ability(901, "Venom Bolt"), ability(902, "Venom Bolt"))
-    by_burst = death(1, 11, 1, 30_000, "burst", killing_ability_id=901)
+    by_burst = death(1, 11, 1, 30_000, "burst", killing_ability_id=901, took_ms=0, hits=1)
     by_one_shot = death(1, 12, 2, 41_000, "one_shot", killing_ability_id=902)
     deaths = (by_burst, by_one_shot) if burst_first else (by_one_shot, by_burst)
     put(con, "death_kinds", *deaths)
-    put(con, "damage_taken", taken(1, 1, 30_000, 11, 900_000))
     rows = read_night(con, CODE, BossPulls(ENCOUNTER, "Ula'tek", 1))
     page = build_night_page(rows)
 

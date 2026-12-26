@@ -6,14 +6,23 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from wowperf.adapters.render.icons import CdnIcons
+from wowperf.domain.analysis.death_kinds import LastOfLife
 from wowperf.domain.analysis.recap import (
+    ABSORB,
+    CAST,
     COOLDOWN,
     FADED,
+    HEAL,
     HELD,
+    HIT,
+    KIND_ORDER,
     PRESSED,
     READY,
     UNJUDGED,
     UNSEEN,
+    RecapEvent,
+    latest_blow,
+    with_health,
 )
 from wowperf.domain.analysis.what_hit import (
     LISTED_PERCENT,
@@ -23,21 +32,28 @@ from wowperf.domain.analysis.what_hit import (
     what_hit,
 )
 from wowperf.domain.base import Frozen
+from wowperf.domain.events import Death, HealthSample
+from wowperf.domain.report.health_curve import build_health_curve
+from wowperf.domain.report.model import HealthCurve
 from wowperf.lab.base_measures import death_key
-from wowperf.lab.card_rows import RUN_UP_MS, ExternalFacts, HealedFacts, HitFacts
+from wowperf.lab.card_events import CardEvents, SpellArt, build_events
+from wowperf.lab.card_healers import HealerRow, build_healers
+from wowperf.lab.card_rows import (
+    RUN_UP_MS,
+    ExternalFacts,
+    HealerCooldownFacts,
+    HealerFacts,
+    HealFacts,
+    HitFacts,
+    LastSecondsFact,
+    PressFacts,
+)
+from wowperf.lab.cooldowns_model import NO_COOLDOWNS, CooldownsView
 from wowperf.lab.death_classes import DeathClass, DeathSpeed, death_speed
 from wowperf.lab.death_tools import Player
 from wowperf.lab.falls import LabKind
-from wowperf.lab.figures import clock, length_text, percent_text, tenths_text
+from wowperf.lab.figures import clock, length_text, percent_text
 from wowperf.lab.night_model import DeathFacts, NightPage, NightRows, ToolFacts, killer_key
-from wowperf.lab.spell_facts import Spell
-
-ICON_WIDTH = 2.6
-"""Two icons nearer than this, in percent of the curve's width, would cover each other."""
-
-ICON_LIFT_PX = 24
-MOST_LIFTS = 3
-"""The later of the two is then drawn that much higher, and at most so many times."""
 
 OWN_STATES = (READY, UNSEEN, HELD, FADED, PRESSED, COOLDOWN, UNJUDGED)
 """The lines of the player's own defensives, in the order a card draws them."""
@@ -53,30 +69,10 @@ class CardRules(Frozen):
     """The lines the cards are drawn at, as the page states them."""
 
     listed_percent: int
+    marked_percent: int
 
 
-CARD_RULES = CardRules(listed_percent=LISTED_PERCENT)
-
-
-class CurveMark(Frozen):
-    """A hit's icon on the curve, `lift` pixels above the life the hit found."""
-
-    left: float
-    top: float
-    lift: int
-    ability_id: int
-    icon: str
-
-
-class LifeCurve(Frozen):
-    """The life over a card's seconds, in percent of the player's own at each reading, as the
-    points of an SVG a hundred by a hundred: `line`, and the `area` under it. `fall_left` is
-    where the last of the life starts to go, None where a single blow took it or none is known."""
-
-    line: str
-    area: str
-    marks: tuple[CurveMark, ...]
-    fall_left: float | None
+CARD_RULES = CardRules(listed_percent=LISTED_PERCENT, marked_percent=MARKED_PERCENT)
 
 
 class HitRow(Frozen):
@@ -91,17 +87,6 @@ class HitRow(Frozen):
     taken: str
     width: float
     last: str | None
-
-
-class EachHit(Frozen):
-    """One hit: how long before the death, what it took and the life left after it, None where
-    the log does not state the player's."""
-
-    before: str
-    ability: str | None
-    ability_id: int
-    taken: str
-    life: str | None
 
 
 class CardTool(Frozen):
@@ -133,9 +118,9 @@ class Card(Frozen):
     """One death. `key` is its pull's number on the page then its own, and its address in it.
 
     `first_life` and `first_at` are the first reading of the life and how long before the death
-    it was, both None where the log states none. `fatal` is what the last blow took, None unless
-    it is the ability the death names, cost some health and leaves the player's stated life at
-    none. `taken`, `healed` and `shielded` are None, and `rows` and `each` empty, where the log
+    it was, both None where the log states none. `fatal` is what the killing blow took, None
+    unless the log gives that blow, it cost some health and it leaves the player's stated life at
+    none. `taken`, `healed` and `shielded` are None, and `rows` empty, where the log
     gives no hit, or no life to set one against. `has_last` is whether the hits that took the last
     of the life are known, and `small` counts the abilities left out of `rows`."""
 
@@ -158,14 +143,15 @@ class Card(Frozen):
     taken: str | None
     healed: str | None
     shielded: str | None
-    curve: LifeCurve | None
+    curve: HealthCurve | None
     has_last: bool
     rows: tuple[HitRow, ...]
     small: int
-    each: tuple[EachHit, ...]
+    events: CardEvents
     own: tuple[ToolLine, ...]
     given: tuple[ToolLine, ...]
     rest: Rest
+    healers: tuple[HealerRow, ...]
 
 
 class PullCards(Frozen):
@@ -209,71 +195,102 @@ def percent(value: float) -> str:
     return "moins de 1" if 0 < value < 1 else str(round(value))
 
 
-def _last_hits(death: DeathFacts, hits: Sequence[HitFacts]) -> frozenset[int] | None:
+def _blow(death: DeathFacts, hits: Sequence[HitFacts]) -> HitFacts | None:
+    """The killing blow among a card's hits, by the core's rule. None where the death names no
+    ability, where none of `hits` is one of its, or where the one found states that it left the
+    player some life: it did not kill, and the log does not show the hit that did."""
+    blow = latest_blow([hit for hit in hits if hit.ability_id == death.ability_id])
+    return None if blow is None or blow.life else blow
+
+
+def _last_hits(
+    death: DeathFacts, hits: Sequence[HitFacts], blow: HitFacts | None
+) -> frozenset[int] | None:
     """Which of `hits` took the last of the life, by position: those the death's class counts,
-    or the killing blow of a death judged on it alone. None where neither is known, or where
-    `hits` holds none. They are the ones `death_speed` counts back from, in its order."""
-    return last_blows(
-        _blows(hits),
-        death.hits,
-        death.kind in (LabKind.ONE_SHOT, LabKind.SCRIPTED),
-        death.ability_id,
-    )
+    or `blow` for a death judged on it alone. None where neither is known, or where `hits` holds
+    none. The count is the one the core's `last_of_life` made at load, in its order."""
+    if death.kind in (LabKind.ONE_SHOT, LabKind.SCRIPTED):
+        return frozenset(at for at, hit in enumerate(hits) if hit is blow) or None
+    return last_blows(_blows(hits), death.hits)
 
 
 def _blows(hits: Sequence[HitFacts]) -> list[Blow]:
     return [Blow(ability_id=hit.ability_id, took=hit.took) for hit in hits]
 
 
-def _left(ago_ms: int) -> float:
-    return round(100 * (RUN_UP_MS - min(ago_ms, RUN_UP_MS)) / RUN_UP_MS, 2)
-
-
-def _life(hit: HitFacts) -> tuple[float, float] | None:
-    """The life a hit found and the life it left, in percent, one above its maximum read at the
-    maximum. None where the log states none."""
+def _life_found(hit: HitFacts) -> str | None:
+    """The life a hit found, as written, one above its maximum read at the maximum. None where
+    the log states none."""
     if hit.life is None or hit.max_life is None:
         return None
-    found, after = hit.life + hit.lost, hit.life
-    return min(100.0, 100 * found / hit.max_life), min(100.0, 100 * after / hit.max_life)
+    return percent(min(100.0, 100 * (hit.life + hit.lost) / hit.max_life))
+
+
+def _walk(
+    hits: Sequence[HitFacts], blow: HitFacts | None, heals: Sequence[HealFacts],
+    presses: Sequence[PressFacts],
+) -> tuple[RecapEvent, ...]:
+    """A card's events in the order the core's recap gives them, each with the life after it as
+    the core walks it. A hit that states the player's life is a reading taken after it, and the
+    only kind the lab gives: before the first of them the walk states no life. A heal's source is
+    its caster, None where no player cast it."""
+    events = [
+        RecapEvent(
+            kind=HIT, timestamp_ms=hit.timestamp_ms, ability_name=hit.ability or "",
+            ability_id=hit.ability_id, amount=hit.lost, absorbed=hit.absorbed,
+            unmitigated=hit.struck, mitigated=hit.mitigated, overkill=hit.overkill,
+            is_area=hit.is_area, is_tick=hit.is_tick, is_killing_blow=hit is blow,
+            hit_points=hit.life, max_hit_points=hit.max_life,
+        )
+        for hit in hits
+    ]
+    events += [
+        RecapEvent(
+            kind=ABSORB if heal.is_soak else HEAL, timestamp_ms=heal.timestamp_ms,
+            ability_name=heal.ability or "", ability_id=heal.ability_id, amount=heal.amount,
+            source_id=heal.caster_id,
+        )
+        for heal in heals
+    ]
+    events += [
+        RecapEvent(
+            kind=CAST, timestamp_ms=press.timestamp_ms, ability_name=press.ability,
+            ability_id=press.ability_id,
+        )
+        for press in presses
+    ]
+    events.sort(key=lambda event: (event.timestamp_ms, KIND_ORDER[event.kind]))
+    return with_health(tuple(events), (), 0)
+
+
+def _at_death(death: DeathFacts) -> Death:
+    """The death as the core reads one, on the card's own clock."""
+    return Death(
+        player_name=death.player, actor_id=0, timestamp_ms=RUN_UP_MS,
+        killing_blow=death.ability or "",
+    )
 
 
 def _curve(
-    death: DeathFacts, hits: Sequence[HitFacts], spells: Mapping[int, Spell]
-) -> LifeCurve | None:
-    """Two points for each hit that states the player's life: what it found and what it left.
-    None with fewer than two readings."""
-    points: list[tuple[float, float]] = []
-    marks: list[CurveMark] = []
-    readings = 0
-    for hit in hits:
-        life = _life(hit)
-        if life is None:
-            continue
-        readings += 1
-        left = _left(hit.ago_ms)
-        found, after = life
-        points += [(left, round(100 - found, 2)), (left, round(100 - after, 2))]
-        spell = spells.get(hit.ability_id)
-        if found - after < MARKED_PERCENT or spell is None or spell.icon is None:
-            continue
-        near = bool(marks) and left - marks[-1].left < ICON_WIDTH
-        lift = min(marks[-1].lift + ICON_LIFT_PX, MOST_LIFTS * ICON_LIFT_PX) if near else 0
-        marks.append(
-            CurveMark(
-                left=left, top=round(100 - found, 2), lift=lift, ability_id=hit.ability_id,
-                icon=spell.icon,
-            )
+    death: DeathFacts, hits: Sequence[HitFacts], events: tuple[RecapEvent, ...], life: int | None
+) -> HealthCurve | None:
+    """The core's drawing of the walk, its dots the lives the hits state. None where the log
+    states none before the death. Its legends are English, and the page prints none of them."""
+    at_death = _at_death(death)
+    readings = tuple(
+        HealthSample(
+            actor_id=at_death.actor_id, timestamp_ms=hit.timestamp_ms, hit_points=hit.life,
+            max_hit_points=hit.max_life,
         )
-    if readings < 2:
-        return None
-    line = " ".join(f"{left:g},{top:g}" for left, top in points)
-    return LifeCurve(
-        line=line,
-        area=f"{points[0][0]:g},100 {line} {points[-1][0]:g},100",
-        marks=tuple(marks),
-        fall_left=None if not death.took_ms else _left(death.took_ms),
+        for hit in hits
+        if hit.life is not None and hit.max_life is not None
     )
+    speed = (
+        None
+        if death.took_ms is None or death.hits is None
+        else LastOfLife(took_ms=death.took_ms, hits=death.hits)
+    )
+    return build_health_curve(events, readings, at_death, life=life, speed=speed)
 
 
 def _rows(
@@ -405,9 +422,9 @@ DeathKey = tuple[int, int]
 """A death by its pull's fight and its rank in it."""
 
 
-def _by_death[Fact: HitFacts | ToolFacts | ExternalFacts](
-    facts: Iterable[Fact],
-) -> dict[DeathKey, list[Fact]]:
+def _by_death[
+    Fact: LastSecondsFact | ToolFacts | ExternalFacts | HealerFacts | HealerCooldownFacts
+](facts: Iterable[Fact]) -> dict[DeathKey, list[Fact]]:
     found: dict[DeathKey, list[Fact]] = {}
     for fact in facts:
         found.setdefault((fact.fight_id, fact.order), []).append(fact)
@@ -415,69 +432,96 @@ def _by_death[Fact: HitFacts | ToolFacts | ExternalFacts](
 
 
 class _Night(NamedTuple):
-    """What every card of a night is drawn from, by death where it is a death's."""
+    """What every card of a night is drawn from, by death where it is a death's. `raid_tips` is
+    the page's tooltip of each raid cooldown it has one for, by ability id."""
 
     page: NightPage
     phases: Mapping[int, str]
     hits: Mapping[DeathKey, list[HitFacts]]
-    healed: Mapping[DeathKey, HealedFacts]
+    heals: Mapping[DeathKey, list[HealFacts]]
+    presses: Mapping[DeathKey, list[PressFacts]]
     tools: Mapping[DeathKey, list[ToolFacts]]
     externals: Mapping[DeathKey, list[ExternalFacts]]
     pressed: frozenset[ExternalKey]
+    healers: Mapping[DeathKey, list[HealerFacts]]
+    healer_cooldowns: Mapping[DeathKey, list[HealerCooldownFacts]]
+    raid_tips: Mapping[int, str]
     icons: CdnIcons
     player_keys: Mapping[Player, str]
 
-
-def _life_left(hit: HitFacts, *, before: bool = False) -> str | None:
-    """The life a hit left, or found when `before`, as written; None where the log states none."""
-    life = _life(hit)
-    if life is None:
-        return None
-    found, after = life
-    return percent(found if before else after)
+    def raid_art(self, ability_id: int) -> SpellArt:
+        return SpellArt(icon=self.icons.url(ability_id), tip_id=self.raid_tips.get(ability_id))
 
 
-def _each(hits: Sequence[HitFacts], life: int | None) -> tuple[EachHit, ...]:
-    if life is None:
-        return ()
-    return tuple(
-        EachHit(
-            before=percent_text(hit.ago_ms / 1000),
-            ability=hit.ability,
-            ability_id=hit.ability_id,
-            taken=tenths_text(100 * hit.took / life),
-            life=_life_left(hit),
-        )
-        for hit in hits
+def _drawn(
+    night: _Night, key: str, death: DeathFacts, blow: HitFacts | None, life: int | None
+) -> tuple[HealthCurve | None, CardEvents]:
+    """The curve of the card `key` and the list of its events, both read from one walk."""
+    at = (death.fight_id, death.order)
+    hits, heals = night.hits.get(at, []), night.heals.get(at, [])
+    presses = night.presses.get(at, [])
+    events = _walk(hits, blow, heals, presses)
+    curve = _curve(death, hits, events, life)
+    return curve, build_events(
+        key, events, curve, _at_death(death), life,
+        casters={
+            heal.caster_id: heal.caster
+            for heal in heals
+            if heal.caster_id is not None and heal.caster is not None
+        },
+        held=frozenset(
+            tool.ability_id
+            for tool in night.tools.get(at, [])
+            if tool.group == "own" and tool.state == HELD and tool.ability_id is not None
+        ),
+        covered={
+            (press.timestamp_ms, press.ability_id): (
+                RUN_UP_MS - press.covered_ago_ms[0], RUN_UP_MS - press.covered_ago_ms[1]
+            )
+            for press in presses
+            if press.covered_ago_ms is not None
+        },
+        art={
+            **{
+                press.ability_id: SpellArt(icon=night.icons.url(press.ability_id))
+                for press in presses
+            },
+            **{
+                hit.ability_id: SpellArt(icon=known.icon, tip_id=known.tip_id)
+                for hit in hits
+                if (known := night.page.spells.get(hit.ability_id)) is not None
+            },
+        },
     )
 
 
-def _fatal(death: DeathFacts, hits: Sequence[HitFacts]) -> str | None:
-    if not hits:
+def _fatal(blow: HitFacts | None) -> str | None:
+    if blow is None or blow.life != 0 or not blow.lost:
         return None
-    last = hits[-1]
-    if last.ability_id != death.ability_id or last.life != 0 or not last.lost:
-        return None
-    return _life_left(last, before=True)
+    return _life_found(blow)
 
 
 def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
     at = (death.fight_id, death.order)
     hits = night.hits.get(at, [])
-    healed = night.healed.get(at)
+    heals = night.heals.get(at, [])
     first = next((hit for hit in hits if hit.life is not None), None)
     life = death.max_hit_points or max(
         (hit.max_life for hit in hits if hit.max_life is not None), default=None
     )
-    last = _last_hits(death, hits)
+    blow = _blow(death, hits)
+    last = _last_hits(death, hits, blow)
     rows, small = ((), 0) if life is None else _rows(hits, last, life)
     given, rest = _given_lines(night.externals.get(at, []), night.pressed, night.icons)
+
+    key = f"{attempt}-{death.order}"
+    curve, events = _drawn(night, key, death, blow, life)
 
     def share(part: int) -> str | None:
         return None if life is None or not hits else percent(100 * part / life)
 
     return Card(
-        key=f"{attempt}-{death.order}",
+        key=key,
         order=death.order,
         clock=clock(death.at_ms),
         phase_key=_phase_key(death.phase_id),
@@ -490,26 +534,31 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
         ability=death.ability,
         ability_id=death.ability_id,
         killer_key=killer_key(death.kind is LabKind.FALL, death.ability_id),
-        first_life=None if first is None else _life_left(first, before=True),
+        first_life=None if first is None else _life_found(first),
         first_at=None if first is None else percent_text(first.ago_ms / 1000),
-        fatal=_fatal(death, hits),
+        fatal=_fatal(blow),
         taken=share(sum(hit.took for hit in hits)),
-        healed=share(0 if healed is None else healed.healed),
-        shielded=share(0 if healed is None else healed.shielded),
-        curve=_curve(death, hits, night.page.spells),
+        healed=share(sum(heal.amount for heal in heals if not heal.is_soak)),
+        shielded=share(sum(heal.amount for heal in heals if heal.is_soak)),
+        curve=curve,
         has_last=last is not None,
         rows=rows,
         small=small,
-        each=_each(hits, life),
+        events=events,
         own=_own_lines(death, night.tools.get(at, []), night.page, night.icons),
         given=given,
         rest=rest,
+        healers=build_healers(
+            night.healers.get(at, []), night.healer_cooldowns.get(at, []), night.raid_art
+        ),
     )
 
 
-def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
-    """The night's deaths as `page` numbers its pulls and names its spells and defensives. None
-    on a night where nobody died before a loss."""
+def build_deaths(
+    rows: NightRows, page: NightPage, raid: CooldownsView = NO_COOLDOWNS
+) -> DeathsView | None:
+    """The night's deaths as `page` numbers its pulls and names its spells and defensives, and as
+    `raid` names the raid's cooldowns. None on a night where nobody died before a loss."""
     if not rows.deaths:
         return None
     players, player_keys = _player_choices(rows.deaths)
@@ -517,12 +566,16 @@ def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
         page=page,
         phases=rows.phases,
         hits=_by_death(rows.cards.hits),
-        healed={(each.fight_id, each.order): each for each in rows.cards.healed},
+        heals=_by_death(rows.cards.heals),
+        presses=_by_death(rows.cards.presses),
         tools=_by_death(rows.tools),
         externals=_by_death(rows.cards.externals),
         pressed=frozenset(
             _external_key(each) for each in rows.cards.externals if each.state != UNSEEN
         ),
+        healers=_by_death(rows.cards.healers),
+        healer_cooldowns=_by_death(rows.cards.healer_cooldowns),
+        raid_tips={tip.spell.ability_id: tip.spell.tip_id for tip in raid.tips},
         icons=CdnIcons(rows.cards.icons),
         player_keys=player_keys,
     )

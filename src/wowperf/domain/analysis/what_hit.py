@@ -41,25 +41,16 @@ class WhatHit(Frozen):
     small: int = 0
 
 
-def last_blows(
-    blows: Sequence[Blow],
-    counted: int | None,
-    one_blow: bool,
-    killing_ability_id: int | None,
-) -> frozenset[int] | None:
+def last_blows(blows: Sequence[Blow], counted: int | None) -> frozenset[int] | None:
     """Which of `blows` took the last of the life, by position.
 
-    Those the death's speed counts, `counted` of them from the end, or the
-    killing blow alone for a death judged on it, `one_blow`. None where neither
-    is known, or where `blows` holds none. A speed that counts more hits than
-    the card holds takes all of them.
+    Those the death's speed counts, `counted` of them from the end. None where
+    the death has no speed, or where `blows` holds none. A speed that counts
+    more hits than the card holds takes all of them.
     """
-    if counted is not None:
-        return frozenset(range(max(0, len(blows) - counted), len(blows))) or None
-    if one_blow:
-        killing = [at for at, blow in enumerate(blows) if blow.ability_id == killing_ability_id]
-        return frozenset(killing[-1:]) or None
-    return None
+    if counted is None:
+        return None
+    return frozenset(range(max(0, len(blows) - counted), len(blows))) or None
 
 
 def what_hit(blows: Sequence[Blow], last: frozenset[int] | None, life: int) -> WhatHit:

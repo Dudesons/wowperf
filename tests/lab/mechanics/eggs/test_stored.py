@@ -388,14 +388,15 @@ def another_version_made_the_eggs(database: Path) -> None:
 def test_a_database_made_before_the_eggs_had_a_version_opens_and_keeps_them(
     tmp_path: Path,
 ) -> None:
-    """The lab's schema stays at version 8, so the owner's own file opens as it is: it gains
-    the table saying which pulls were read, empty, until a load fills it."""
+    """A mechanic's tables raise the lab's schema no more, so a file of its version, 9, that
+    lacks the table saying which pulls were read opens and gains it, empty, until a load
+    fills it."""
     database = two_nights(tmp_path)[1]
     con = connect(database)
     con.execute("DROP TABLE mechanic_pulls")
     con.close()
 
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION == 9
     assert rows_of(database, "SELECT count(*) FROM mechanic_pulls") == [(0,)]
     assert rows_of(database, "SELECT count(*) FROM eggs") == [(8,)]
 

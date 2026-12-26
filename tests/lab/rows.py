@@ -61,11 +61,13 @@ def ability(ability_id: int, name: str) -> Row:
 def death(
     fight_id: int, actor_id: int, order: int, at_ms: int, kind: str = "burst", **changes: Any
 ) -> Row:
+    """A roster death, with no speed unless `changes` gives its `took_ms` and its `hits`."""
     return {
         "report_code": CODE, "fight_id": fight_id, "actor_id": actor_id,
         "ts": fight_id * PULL_MS + at_ms, "death_order": order, "before_loss": True,
         "is_loss": False, "kind": kind, "max_hit_points": 1_000_000, "killing_hit": 400_000,
-        "window_damage": 800_000, "killing_ability_id": 900, **changes,
+        "window_damage": 800_000, "killing_ability_id": 900, "took_ms": None, "hits": None,
+        **changes,
     }
 
 

@@ -910,8 +910,17 @@ does every `resourceActor: 1` row, 942 of 942. This reads against the 2026-09-06
 event stream, probed for a death recap" above, where 21 of 22 hits in a twelve-second window of
 a Mythic+ run carried no hit points. Both readings are recorded; nothing here reconciles them.
 That the health on a `resourceActor: 2` row is the victim's is what the field and the matched
-positions imply, not something checked on its own against the victim's health on their own
-casts. Once it is, a health curve can take a sample at every hit taken, not only at every cast.
+positions implied that day; the next paragraph checks it against the victim's own casts.
+
+**On a raid pull, the health on a `resourceActor: 2` hit is the victim's, read after the hit.**
+Measured 2026-12-26, offline, on the 137 pulls of our own the raid lab's raw store held
+(`docs/plans/2026-12-26-common-death-card-design.md` §2.2). Every hit that took something states
+a life: 824,846 of 824,846. Beside the same player's own cast within 100 ms, with no other hit
+between, `maxHitPoints` is the same in 90,812 of 91,404 pairs. Of 11,767 pairs of consecutive
+hits with the healing stored and none between, 11,186 fit a life read after the hit alone, and 15
+one read before it. Of the 2,222 hits that state an `overkill`, 2,193 state a `hitPoints` of
+zero. A raid pull's health curve can therefore take a sample at every hit taken, not only at
+every cast. Whether a Mythic+ key's hits state a life was not measured.
 
 **The flag cost nothing this reading can see on damage taken.** `ProbeDamageTakenResources`,
 with the flag, cost 1.35 points for its one page. `DamageTaken`, the core's query without it,

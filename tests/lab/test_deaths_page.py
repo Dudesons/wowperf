@@ -2,11 +2,12 @@
 # ABOUTME: Each link of the night names as many deaths as it opens, and a card says what it knows.
 
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
 
-from tests.lab.card_nights import external, hit
+from tests.lab.card_nights import external, heal, hit
 from tests.lab.contact_nights import contacts, night
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
@@ -19,8 +20,8 @@ from tests.lab.test_night_page import (
     tip_text,
     visible_text,
 )
-from wowperf.domain.analysis.what_hit import LISTED_PERCENT
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HealedFacts, HitFacts
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
+from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.night_model import NightRows, ToolFacts
 from wowperf.lab.pages import render
@@ -73,11 +74,11 @@ def lines(html: str) -> list[str]:
 def one_death(
     *hits: HitFacts,
     externals: tuple[ExternalFacts, ...] = (),
-    healed: tuple[HealedFacts, ...] = (),
+    heals: tuple[HealFacts, ...] = (),
 ) -> str:
     """The card of a night of one death."""
     rows = night_rows(deaths=[death_facts(1, 1, 30)])
-    cards = CardRows(hits=hits, externals=externals, healed=healed)
+    cards = CardRows(hits=hits, externals=externals, heals=heals)
     return card(night_html(rows.model_copy(update={"cards": cards})), "1-1")
 
 
@@ -244,7 +245,7 @@ def test_the_sentence_reads_the_same_with_none_one_or_less_than_one(
 ) -> None:
     drawn = one_death(
         hit(0, 0, 0).model_copy(update={"took": took, "lost": took}),
-        healed=(HealedFacts(fight_id=1, order=1, healed=healed, shielded=shielded),),
+        heals=(heal(900, healed), heal(800, shielded, soak=True)),
     )
 
     assert words in said(drawn)
@@ -261,13 +262,36 @@ def test_the_sentence_leaves_out_what_the_log_does_not_say() -> None:
 def test_the_curve_is_drawn_with_its_marks_and_its_end_shaded() -> None:
     drawn = card(PAGE, "1-1")
 
-    assert '<span class="fz" style="left:97.0%"></span>' in drawn
-    assert "La fin : 4 coups en 0,3 s" in said(drawn)
-    assert 'class="hm" style="left:100.0%;top:calc(70.0% - ' in drawn
-    assert re.findall(r'<div class="ax">(.*?)</div>', drawn) == [
-        '<span style="left:0">−10 s</span><span style="left:50%">−5 s</span>'
-        '<span style="left:100%">mort</span>'
+    assert re.findall(r'<rect class="fz" x="([^"]+)"', drawn) == ["629.8"]
+    # The unnamed ability took a fifth of a life too, but the page has no art of it.
+    icons = re.findall(r'<foreignObject [^>]*><i class="ic ([^"]+)"></i></foreignObject>', drawn)
+    assert icons == ["i-spell_x"] * 3
+    assert re.findall(r"<text [^>]*>([^<]+)</text>", drawn) == [
+        "100 %", "0 %", "−10 s", "−8 s", "−6 s", "−4 s", "−2 s", "mort"
     ]
+
+
+def test_an_icon_of_the_curve_fills_its_place_and_takes_no_pointer() -> None:
+    """The class sizes an icon for a line of text; on the curve its box does."""
+    assert ".lf foreignObject{pointer-events:none}" in STYLE
+    assert ".lf .ic{display:block;width:100%;height:100%;margin:0}" in STYLE
+
+
+def test_the_curve_tells_the_life_the_log_writes_from_what_is_computed() -> None:
+    drawn = card(PAGE, "1-1")
+
+    # One dot for each hit that states a life: not the shielded one, nor any heal.
+    assert len(re.findall(r"<circle ", drawn)) == 5
+    assert (
+        "Un point : la vie que le journal écrit mesuré Entre deux points, c'est du calcul : "
+        "chaque coup retiré, chaque soin ajouté dérivé"
+    ) in said(drawn)
+
+
+def test_the_line_is_solid_and_the_dots_are_ringed() -> None:
+    assert "dasharray" not in STYLE and "dasharray" not in card(PAGE, "1-1")
+    [ring] = re.findall(r"\.lf circle{([^}]+)}", STYLE)
+    assert "stroke:var(--bg)" in ring and "fill:" in ring
 
 
 def test_a_death_in_one_blow_has_a_curve_and_no_shaded_end() -> None:
@@ -278,11 +302,12 @@ def test_a_death_in_one_blow_has_a_curve_and_no_shaded_end() -> None:
 
 
 @pytest.mark.parametrize("key", ["1-2", "1-3", "3-1", "4-1"])
-def test_a_life_read_once_or_never_is_not_drawn(key: str) -> None:
+def test_a_life_first_read_at_the_death_or_never_is_not_drawn(key: str) -> None:
     drawn = card(PAGE, key)
 
     assert "<polyline" not in drawn
     assert "Le journal ne donne pas assez souvent sa vie pour la tracer." in drawn
+    assert "Un point :" not in drawn
 
 
 def test_what_hit_is_a_row_an_ability_with_its_part_of_the_end() -> None:
@@ -327,7 +352,7 @@ def test_an_end_that_is_not_known_has_no_column() -> None:
 def test_a_death_with_no_hit_or_no_life_says_the_log_does_not_say(key: str) -> None:
     drawn = card(PAGE, key)
 
-    assert "<table" not in drawn
+    assert "<table" not in drawn.split("Ce qui a touché")[1].split("<h4>")[0]
     assert (
         "Le journal n'en dit pas assez : aucun coup sur ces 10 secondes, ou pas la vie du joueur."
     ) in drawn
@@ -379,9 +404,11 @@ def test_a_defensive_not_touched_in_the_only_pull_died_in_is_not_said_unused_all
 
 @pytest.mark.parametrize("html", [PAGE, FALLS], ids=["rich", "falls"])
 def test_no_card_gives_a_player_a_gender(html: str) -> None:
-    """« il y a 2,0 s » is about time, and is put aside."""
+    """« il y a 2,0 s » is about time, and three words of the healers' note about a spell or a
+    cooldown: they are put aside."""
+    aside = r"\bil y a\b|là où il était visé|là où il a soigné|s'il était pris en talent"
     for row in listed(html):
-        text = re.sub(r"\bil y a\b", "", said(card(html, row["mort"])), flags=re.I)
+        text = re.sub(aside, "", said(card(html, row["mort"])), flags=re.I)
         assert not re.findall(r"\b(?:il|elle)\b", text, flags=re.I), row["mort"]
 
 
@@ -403,7 +430,7 @@ def test_a_death_with_nothing_to_press_and_nothing_to_give_says_so() -> None:
     assert (
         "Le journal ne montre aucun défensif utilisé dans les pulls de ses morts comptées."
     ) in drawn
-    assert drawn.endswith("Ce que les autres pouvaient donner déduit Le journal n'en montre aucun.")
+    assert "Ce que les autres pouvaient donner déduit Le journal n'en montre aucun." in drawn
 
 
 def test_what_one_gave_is_enough_to_say_nothing_more() -> None:
@@ -412,33 +439,244 @@ def test_what_one_gave_is_enough_to_say_nothing_more() -> None:
     assert "Le reste" not in drawn and "n'en montre aucun.</p>" not in drawn
 
 
-def test_each_hit_is_folded_with_the_life_it_left() -> None:
+def test_the_events_are_folded_in_the_order_they_came() -> None:
     folded = card(PAGE, "1-1").split("<details>")[1]
+    heads = [said(head) for head in re.findall(r"<th\b[^>]*>(.*?)</th>", folded)]
     rows = [
-        [said(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
-        for row in re.findall(r"<tr>(.*?)</tr>", folded, re.S)[1:]
+        [said(cell).replace("\u202f", " ") for cell in re.findall(r"<td[^>]*>(.*?)</td>", row)]
+        for row in re.findall(r"<tr id=[^>]*>(.*?)</tr>", folded)
     ]
 
-    assert said(folded).startswith("Coup par coup, 6 coups")
-    assert rows[:2] == [
-        ["9,4 s", "Capacité non nommée", "20,0 %", "80 %"], ["5,0 s", "Bolt 902", "0,5 %", "—"]
+    assert heads == ["Avant la mort", "Événement", "Viedérivé", "Détail", "Vie aprèsdérivé"]
+    assert rows[:4] == [
+        ["9,4 s", "Capacité non nommée", "−20,0 %", "200 000 sur la vie", "80 %"],
+        ["5,0 s", "Bolt 902", "−0,5 %", "5 000 absorbés", "80 %"],
+        ["4,5 à 3,0 s", "Soins reçus", "+5,0 %",
+         "2 soins de 1 joueur : Renew +5,0 % · boucliers : 310 000 absorbés", "85 %"],
+        ["2,0 s", "Ice Barrier", "—", "actif 1,5 s", "85 %"],
     ]
-    assert rows[-1] == ["0,0 s", "Venom Bolt", "30,0 %", "0 %"]
-    assert "Coup par coup, 1 coup dérivé" in said(card(PAGE, "3-1"))
-    assert "<details>" not in card(PAGE, "4-1")
+    assert rows[-1] == ["0,0 s", "Venom Bolt", "−30,0 %", "300 000 sur la vie", "0 %"]
+
+
+@pytest.mark.parametrize(
+    ("key", "words"),
+    [
+        ("1-1", "Événement par événement : 6 coups, 3 soins et boucliers, 1 défensif"),
+        ("1-4", "Événement par événement : 2 coups, 1 défensif"),
+        ("3-1", "Événement par événement : 1 coup"),
+    ],
+)
+def test_the_folded_list_says_what_it_holds(key: str, words: str) -> None:
+    [summary] = re.findall(r"<summary>(.*?)</summary>", card(PAGE, key))
+
+    assert said(summary) == words
+
+
+def test_one_heal_or_one_shield_alone_is_counted_as_either() -> None:
+    drawn = one_death(hit(0, 50, 0), heals=(heal(900, 0), heal(800, 5_000)))
+
+    assert "Événement par événement : 1 coup, 1 soin ou bouclier" in said(drawn)
+    assert "Un soin ou un bouclier qui n'a rien donné n'est pas listé." in said(drawn)
+
+
+def test_the_heals_and_the_shields_of_nothing_are_counted_under_the_list() -> None:
+    drawn = one_death(hit(0, 50, 0), heals=(heal(900, 0), heal(800, 0, soak=True)))
+
+    assert said(drawn).endswith("2 soins ou boucliers qui n'ont rien donné ne sont pas listés.")
+    assert "pas listé" not in card(PAGE, "3-1")
+
+
+def test_a_death_with_no_event_has_no_list() -> None:
+    assert "Événements" not in card(PAGE, "1-3") and "<details>" not in card(PAGE, "1-3")
+
+
+def hosts(html: str) -> list[tuple[str, str]]:
+    """Each row of a card's events: its id, and the panels it opens."""
+    return re.findall(r'<tr id="(e[^"]+)" tabindex="0" data-tip="([^"]+)"', html)
+
+
+def test_each_row_opens_its_own_panel_then_its_spell_s_which_is_written_once() -> None:
+    rows = hosts(card(PAGE, "1-1"))
+
+    assert [row for row, _ in rows] == [f"e1-1-{at}" for at in range(8)]
+    assert [tips for _, tips in rows] == [
+        *(f"t1-1-{at}" for at in range(4)),
+        *(f"t1-1-{at} tip-spell-900" for at in range(4, 8)),
+    ]
+    assert PAGE.count('id="tip-spell-900"') == 1
+    # The row is the host: nothing in it asks for a panel of its own.
+    assert "data-tip" not in card(PAGE, "1-1").split("<tbody>")[-1].replace(
+        'tabindex="0" data-tip', ""
+    )
+
+
+def test_a_row_s_panel_is_its_name_and_its_lines() -> None:
+    assert tip_text(PAGE, "t1-1-7").replace("\u202f", " ") == (
+        "<b>Venom Bolt</b><br>Coup brut : 300 000<br>Pris sur la vie : 300 000"
+        "<br>0,0 s avant la mort<br>Vie après : 0 %"
+    )
+    assert tip_text(PAGE, "t1-1-3").startswith("<b>Ice Barrier</b><br>Actif 1,5 s<br>Terminé 0,5 s")
+
+
+def points(html: str) -> list[dict[str, str]]:
+    """The points of a card's curve, each with its attributes."""
+    return [
+        dict(re.findall(r'([a-z-]+)="([^"]*)"', each))
+        for each in re.findall(r'<a class="at" ([^>]*)>', html)
+    ]
+
+
+def test_each_row_has_a_point_that_leads_to_it_and_shows_its_panels() -> None:
+    drawn = card(PAGE, "1-1")
+    rows = dict(hosts(drawn))
+    lights = dict(re.findall(r'<tr id="([^"]+)"[^>]* data-moment="([^"]+)"', drawn))
+    found = points(drawn)
+
+    assert [point["aria-label"] for point in found] == [
+        f"{at} s avant la mort" for at in ("9,4", "5,0", "3,0", "2,0", "0,3", "0,2", "0,1", "0,0")
+    ]
+    assert [(point["href"][1:], point["data-tip"]) for point in found] == list(rows.items())
+    assert lights == {point["href"][1:]: point["id"] for point in found}
+
+
+def test_a_press_lights_its_window_drawn_under_the_curve() -> None:
+    drawn = card(PAGE, "1-1")
+    [(bar, name)] = re.findall(
+        r'<rect class="wd" id="([^"]+)"[^>]*><title>([^<]+)</title></rect>', drawn
+    )
+
+    assert name == "Ice Barrier"
+    assert re.findall(r'<tr id="([^"]+)"[^>]* data-window="([^"]+)"', drawn) == [("e1-1-3", bar)]
+
+
+LEGENDS = (
+    "La fin :",
+    f"Une icône : un coup qui a pris au moins {MARKED_PERCENT} % d'une vie, boucliers à part",
+    "Une barre sous la courbe : un de ses défensifs était actif",
+    "Survole la courbe pour un moment, clique pour aller à ses événements",
+)
+
+
+@pytest.mark.parametrize(
+    ("drawn", "legends"),
+    [
+        (card(PAGE, "1-1"), LEGENDS),
+        # One blow, by an ability the page has art of; and a press with no window.
+        (card(PAGE, "1-4"), (LEGENDS[1], LEGENDS[3])),
+        # Heavy hits of an ability the page has no art of.
+        (card(FALLS, "5-1"), (LEGENDS[3],)),
+        (card(PAGE, "3-1"), ()),
+    ],
+    ids=["all", "one blow", "no art", "no curve"],
+)
+def test_the_legend_says_only_what_the_curve_draws(drawn: str, legends: tuple[str, ...]) -> None:
+    assert tuple(each for each in LEGENDS if each in said(drawn)) == legends
+    assert ("La fin : 4 coups en 0,3 s" in said(drawn)) == (LEGENDS[0] in legends)
+
+
+def test_an_end_too_short_for_a_tenth_has_no_band_and_no_legend_of_one() -> None:
+    rows = night_rows(deaths=[death_facts(1, 1, 30, speed=(40, 2))])
+    cards = CardRows(hits=(hit(4_000, 20, 80), hit(40, 40, 40), hit(0, 40, 0)))
+    drawn = card(night_html(rows.model_copy(update={"cards": cards})), "1-1")
+
+    assert "<polyline" in drawn
+    assert 'class="fz"' not in drawn and "La fin :" not in said(drawn)
+
+
+def test_a_card_reads_from_the_life_to_the_events_with_the_curve_pinned_across_it() -> None:
+    drawn = card(PAGE, "1-1")
+    titles = [said(title) for title in re.findall(r"<h4>(.*?)<span", drawn)]
+
+    assert titles == [
+        "Sa vie", "Ce qui a touché", "Ses défensifs", "Ce que les autres pouvaient donner",
+        "Les autres soigneurs", "Événements",
+    ]
+    # The life is above the two columns, and the events are under them.
+    assert drawn.index('<div class="vie">') < drawn.index('<div class="two">')
+    assert drawn.count('<div class="two">') == 1
+    left, right = drawn.split('<div class="two">')[1].split("Ses défensifs")
+    assert "Ce qui a touché" in left and "Ce que les autres" in right
+
+
+def test_the_curve_stays_under_the_page_s_bar_and_a_linked_row_stops_below_it() -> None:
+    [pinned] = re.findall(r"^\.vie{([^}]+)}", STYLE, re.M)
+    [row] = re.findall(r"^\.mort tr\[id\]{([^}]+)}", STYLE, re.M)
+
+    assert "position:sticky" in pinned and "background:var(--bg)" in pinned
+    assert "scroll-margin-top:calc(" in row
+
+
+def healers_of(html: str) -> str:
+    """The block of the other healers, from its title to the next one."""
+    return html.split("Les autres soigneurs")[1].split("<h4>")[0]
+
+
+def test_the_other_healers_are_a_table_with_one_row_each() -> None:
+    block = healers_of(card(PAGE, "1-1"))
+    heads = [said(head) for head in re.findall(r"<th\b[^>]*>(.*?)</th>", block)]
+    rows = [
+        [unescape(said(cell)) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        for row in block.split("<tbody>")[1].split("</tr>") if "<td" in row
+    ]
+
+    assert heads == [
+        "Soigneur", "À sa mort", "Sorts en 10 s", "Sur ce joueur", "Ailleurs",
+        "Ses cooldowns de soin de groupedérivé",
+    ]
+    assert rows == [
+        [
+            "Stonewake Restoration Druid", "En vie", "8", "2, le dernier 1,2 s avant sa mort",
+            "1 sur soi, 3 sur d'autres joueurs, 1 sur un ennemi ou un familier, 1 sans cible",
+            "Tranquility · prêt Divine Hymn · pressé 3,0 s avant la mort "
+            "Le reste : 1 dans sa recharge de base, 1 dont on ne sait rien",
+        ],
+        [
+            "Bríala Holy Priest", "Mort 8,0 s avant, pas vu agir depuis", "aucun", "—", "—",
+            "Le reste : 1 dont le porteur était mort",
+        ],
+        [
+            "Кириллица", "En vie", "1", "aucun", "1 sur d'autres joueurs",
+            "aucun pressé dans ce pull",
+        ],
+        [
+            "Emberkin Restoration Druid", "En vie", "aucun", "—", "—",
+            "aucun listé pour cette spécialisation",
+        ],
+    ]
+    assert "<b>2</b>" in block
+    assert '<i class="ic i-spell_nature_tranquility"></i>' in block
+
+
+def test_the_healers_table_says_what_it_cannot_tell() -> None:
+    assert said(healers_of(card(PAGE, "1-1"))).endswith(
+        "Un sort est compté là où il était visé, pas là où il a soigné : un soin sur la durée ou "
+        "un soin qui choisit seul sa cible peut atteindre ce joueur sans le viser. Les soins qui "
+        "l'ont atteint sont dans les événements. « Prêt » ne dit pas que le soigneur était à "
+        "portée, ni que le sort l'aurait sauvé. Les cooldowns sont lus au début de ces "
+        "10 secondes, avant que les dégâts ne commencent. Un cooldown jamais pressé du pull n'est "
+        "pas listé : on ne sait pas s'il était pris en talent."
+    )
+
+
+def test_a_death_with_no_other_healer_says_so_in_place_of_the_table() -> None:
+    block = healers_of(card(PAGE, "1-2"))
+
+    assert "<table" not in block
+    assert said(block).endswith("Le journal ne montre aucun autre soigneur dans le groupe.")
 
 
 def test_every_figure_of_a_card_stands_under_a_badge() -> None:
-    """Under its title's, or, for the sentence and the hits one by one, under its own."""
+    """Under its title's, or, for the sentence, under its own."""
     for key in ("1-1", "4-1"):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
         badges = [re.findall(r'class="badge badge-[a-z]+">([^<]+)<', title) for title in titles]
-        assert badges == [["mesuré"], ["dérivé"], ["déduit"], ["déduit"]]
+        assert badges == [
+            ["dérivé"], ["dérivé"], ["déduit"], ["déduit"], ["mesuré"], ["dérivé"]
+        ]
         assert {badge for each in badges for badge in each} <= BADGES
     for key in ("1-1", "3-1"):
         [sentence] = re.findall(r"<p>(.*?)</p>", card(PAGE, key), re.S)
-        [fold] = re.findall(r"<summary>(.*?)</summary>", card(PAGE, key))
-        assert sentence.endswith(DERIVED) and fold.endswith(DERIVED)
+        assert sentence.endswith(DERIVED)
 
 
 def test_the_choices_are_what_the_night_s_deaths_hold() -> None:
@@ -500,6 +738,41 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', SCRIPT))
     read |= {f"data-{field}" for field in FIELDS} | {f"data-only-{field}" for field in FIELDS}
     assert read <= attributes
+    assert {"data-moment", "data-window"} <= read
+
+
+def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card() -> None:
+    """An address that names a row would send the script back to the night."""
+    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+
+    assert 'closest("a.at")' in click and 'class="at"' in PAGE
+    for step in ("preventDefault()", ".open = true", "scrollIntoView()", 'classList.add("ici")'):
+        assert step in click
+    assert "address(" not in click and "location" not in click
+    assert ".mort tr.ici td" in STYLE
+
+
+def test_a_click_that_opens_another_tab_is_left_to_the_browser() -> None:
+    """On every link the script answers, and before it changes anything."""
+    links = [
+        body
+        for body in re.findall(r'addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+        if 'closest("a' in body or "forget()" in body
+    ]
+
+    assert len(links) == 3
+    for body in links:
+        [guard] = re.findall(r"if \([^\n]*elsewhere\(event\)\) { return; }", body)
+        assert "preventDefault" not in body.split(guard)[0]
+        assert "forget()" not in body.split(guard)[0]
+
+
+def test_a_row_under_the_pointer_or_the_focus_lights_what_it_names() -> None:
+    assert 'closest("tr[data-moment]")' in SCRIPT
+    for event in ("pointerover", "focusin", "pointerleave", "focusout"):
+        assert f'"{event}"' in SCRIPT
+    assert 'classList.add("lu")' in SCRIPT
+    assert ".at.lu" in STYLE and ".wd.lu" in STYLE
 
 
 def test_the_browser_fills_back_no_list() -> None:
@@ -535,6 +808,23 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
     assert_every_tooltip_is_named(html)
 
 
+RICH_NIGHT_BUDGET_BYTES = 99_500
+"""What `PAGE` may weigh, under two percent above the 97,903 bytes measured on 2026-12-26.
+
+A card costs about 50 KB on a real night, and a night has over a hundred. No test can read a real
+night, so the fixture that reaches every branch of a card stands for it. The budget is close to the
+real figure because one with room to spare fails once the harm is done."""
+
+
+def test_the_night_that_reaches_every_branch_of_a_card_stays_inside_its_byte_budget() -> None:
+    weight = len(PAGE.encode("utf-8"))
+
+    assert weight <= RICH_NIGHT_BUDGET_BYTES, (
+        f"The page weighs {weight} bytes, past its budget of {RICH_NIGHT_BUDGET_BYTES}. Look at "
+        "what grew: a card repeats it at each death of a night. Raise the number only on purpose."
+    )
+
+
 def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> None:
     method = " ".join(visible_text(PAGE).split()).split("Les fiches des morts.")[1]
 
@@ -542,6 +832,13 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "Une fiche lit les 10 secondes d'avant la mort",
         "les coups qui ont pris les derniers 70 % de la vie",
         "celle que le journal écrit sur les coups reçus",
+        "Entre deux points, la courbe est calculée : chaque coup retire ce qu'il a pris à la vie, "
+        "chaque soin ajoute ce qu'il a rendu, jamais sous zéro, et, jusqu'au coup fatal, la vie "
+        "écrite l'emporte partout où il y en a une",
+        "À partir de ce coup, la courbe est à zéro, même si le journal écrit encore une vie sur un "
+        "coup suivant ; quand le coup fatal a dépassé ce qu'il fallait pour tuer, elle est mise, à "
+        "cet instant, à la vie qu'il a prise",
+        "Sans coup fatal connu, elle tombe à zéro à la mort",
         "Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand "
         "il tombe, puis encore à mesure qu'il se paie",
         "le journal ne donne pas la distance",
@@ -550,5 +847,15 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et "
         "aucun sort lancé depuis",
         "jamais ce qui aurait sauvé",
+        "Les soins et les boucliers qui tombent entre deux coups ou deux défensifs pressés font "
+        "une seule ligne",
+        "« Réduit » est un seul chiffre du journal, qui n'en dit pas la cause",
+        "Un soin est ce qu'il a rendu : le journal n'écrit pas ici ce qui était en trop",
+        "« Coups bruts pendant » ajoute, avant toute réduction, les coups qui ont pris de la vie "
+        "ou un bouclier tant qu'un défensif était actif : un coup esquivé, paré ou annulé n'y est "
+        "pas, et le chiffre ne dit pas ce que le défensif a évité",
+        "« dans sa recharge de base » ne dit donc pas qu'il manquait",
+        "qu'on ne voit pas pressé quand sa recharge remonte avant le début du pull",
     ):
         assert words in method
+    assert "rien n'est calculé" not in method

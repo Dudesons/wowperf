@@ -208,7 +208,9 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
     # to; every death is kept. `loss_reason` is set on the death the pull is lost at:
     # `fourth_death`, or `wipe_call` where the call came first, and that death is then
-    # not counted.
+    # not counted. `took_ms` and `hits` are the core's `last_of_life`: over how long the last of
+    # the life went and in how many hits, NULL on a death it does not time and on every death
+    # after the loss.
     "death_kinds": (
         *PULL_KEY,
         ("actor_id", "INTEGER"),
@@ -220,6 +222,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("max_hit_points", "BIGINT"),
         ("killing_hit", "BIGINT"),
         ("window_damage", "BIGINT"),
+        ("took_ms", "BIGINT"),
+        ("hits", "INTEGER"),
         ("killing_ability_id", "BIGINT"),
         ("loss_reason", "VARCHAR"),
     ),
@@ -235,6 +239,40 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("name", "VARCHAR"),
         ("state", "VARCHAR"),
         ("seconds", "DOUBLE"),
+    ),
+    # At each roster death of a pull of ours, every other healer, as the core reads them
+    # (`domain/analysis/healer_side.py`): `died_ts` where they were dead at it, their casts of
+    # the run-up counted by where each was aimed, the last one at the dying player, and how many
+    # group healing cooldowns their specialisation lists. A death is (pull, actor_id, ts), as in
+    # `death_defensives`, and every `_ts` is in the log's own milliseconds, as `ts` is.
+    "death_healers": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("healer_id", "INTEGER"),
+        ("died_ts", "BIGINT"),
+        ("at_player", "INTEGER"),
+        ("at_self", "INTEGER"),
+        ("at_other_players", "INTEGER"),
+        ("at_non_players", "INTEGER"),
+        ("untargeted", "INTEGER"),
+        ("last_at_player_ts", "BIGINT"),
+        ("listed", "INTEGER"),
+    ),
+    # Where each of those healers' group healing cooldowns stood as the run-up opened. A table
+    # of its own, since one healer has several: one row per death, healer and cooldown read.
+    # `state` is the core's `Reading`, and `press_ts` the press it rests on, where there is one.
+    # A cooldown never pressed in the pull has no row, and `listed` counts it.
+    "death_healer_cooldowns": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("healer_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("name", "VARCHAR"),
+        ("cooldown_seconds", "DOUBLE"),
+        ("state", "VARCHAR"),
+        ("press_ts", "BIGINT"),
     ),
     # A pull cut into the phases its log names (`lab/reach.py`, by the core's `phase_at`
     # rule), report-relative as `ts` is. A boss whose log names no phase has no row; a
@@ -437,7 +475,7 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 """Raised whenever a table of the base changes shape. A database of another version is
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
 spends nothing. The exception is a pull fetched before a request the base now makes existed:
@@ -453,7 +491,8 @@ name. Version 8 added the eggs' tables, before a mechanic had a version of its o
 (`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
 while empty raises no version either: `connect()` adds it, so a file of the same version may
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
-without raising it from 8."""
+without raising it from 8. Version 9 added to each death over how long the last of its life went
+and in how many hits, and the other healers at it."""
 
 
 class StoreError(Exception):

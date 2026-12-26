@@ -10,12 +10,14 @@ import pytest
 
 from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
-from tests.lab.speeds import core_speeds, view_speeds
+from tests.lab.speeds import Speed, core_speeds, stored_speeds
 from tests.lab.test_store import loaded_reference, loaded_rows, rewrite
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
-from wowperf.domain.events import Death
+from wowperf.domain.events import DamageTakenEvent, Death
 from wowperf.lab.falls import LabKind, LabReading, LossReason
 from wowperf.lab.judge import death_kind_rows
+from wowperf.lab.provision import provision_report
+from wowperf.lab.raw_store import RawStore, Side
 from wowperf.lab.store import connect, load_report
 
 Change = Callable[[dict[str, Any]], None]
@@ -124,37 +126,161 @@ def test_each_roster_death_is_stored_with_its_kind_and_what_it_was_judged_from(
     assert rows == [(22, 11, 5_000, 1, True, False, "attrition", 1_000_000, 500, 500, 900)]
 
 
+def blow(at_ms: int, amount: int, **changes: Any) -> dict[str, Any]:
+    """A hit of the fixture's killing ability on its dying player, as the log gives it."""
+    return {
+        "type": "damage", "sourceID": 701, "targetID": 11, "abilityGameID": 900,
+        "amount": amount, "timestamp": at_ms, **changes,
+    }
+
+
+def timed(
+    tmp_path: Path, hits: list[dict[str, Any]], side: Side = "ours"
+) -> tuple[list[tuple[object, ...]], list[Speed], list[Speed]]:
+    """Load the fixture's pull 22 with `hits` for its hits taken: each death's kind and time,
+    what the load stored, and what the core's rule gives on the rows of `damage_taken`.
+
+    The judgement reads one copy of the stream and the table is filled from the other, so
+    both are given the same rows.
+    """
+    store = RawStore(tmp_path / "raw")
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side=side, sleep=lambda _: None
+    )
+
+    def replaced(document: dict[str, Any]) -> None:
+        events_of(document)[:] = hits
+
+    for stream in ("DamageTaken", "DamageTakenPositions"):
+        rewrite(tmp_path / "raw" / side / CODE / "22" / f"{stream}.json", replaced)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        load_report(con, store, side, CODE)
+        rows = con.execute("SELECT kind, took_ms FROM death_detail").fetchall()
+        return rows, stored_speeds(con), core_speeds(con)
+    finally:
+        con.close()
+
+
 @pytest.mark.parametrize(
     ("hit_at_ms", "expected"), [(2_000, ("burst", 3_000)), (1_999, ("attrition", 3_001))]
 )
 def test_the_time_a_death_took_agrees_with_its_stored_kind_at_the_window_s_edge(
     tmp_path: Path, hit_at_ms: int, expected: tuple[str, int]
 ) -> None:
-    """The load judges a burst over its own window and the view times the same damage after
-    it: a burst timed past that window, or an attrition within it, would be two rules."""
-
-    def most_of_a_life(document: dict[str, Any]) -> None:
-        rows = events_of(document)
-        rows.insert(0, {**rows[0], "timestamp": hit_at_ms, "amount": 700_000, "absorbed": 0})
-
-    store = provisioned(tmp_path / "raw")
-    # The judgement reads one copy of the stream, and the table is filled from the other.
-    for stream in ("DamageTaken", "DamageTakenPositions"):
-        rewrite(tmp_path / "raw" / "ours" / CODE / "22" / f"{stream}.json", most_of_a_life)
-    con = connect(tmp_path / "lab.duckdb")
-    try:
-        load_report(con, store, "ours", CODE)
-        rows = con.execute("SELECT kind, took_ms FROM death_detail").fetchall()
-        view, core = view_speeds(con), core_speeds(con)
-    finally:
-        con.close()
+    """A burst timed past the window it is judged over, or an attrition within it, would be
+    two rules."""
+    rows, stored, core = timed(tmp_path, [blow(hit_at_ms, 700_000), blow(5_000, 500)])
 
     assert rows == [expected]
-    # The core's rule times the loaded pull as the view does, hit for hit.
-    assert view == core
-    assert [(fight, actor, took_ms) for _, fight, actor, took_ms, _ in view] == [
-        (22, 11, expected[1])
+    assert stored == core == [(CODE, 22, 11, expected[1], 2)]
+
+
+@pytest.mark.parametrize("side", ["ours", "others"])
+def test_a_load_stores_the_speed_the_core_gives_on_our_pulls_and_on_the_kills(
+    tmp_path: Path, side: Side
+) -> None:
+    """On a life of a million, read back from the death: the killing blow without its overkill,
+    not the hit that took nothing, the one a shield took whole, and of the two at one instant
+    the later of the stream, which makes the seventy percent."""
+    rows, stored, core = timed(
+        tmp_path,
+        [
+            blow(2_500, 100_000),
+            blow(2_500, 200_000),
+            blow(3_000, 0, absorbed=300_000),
+            blow(3_500, 0),
+            blow(3_600, 900_000, targetID=12),
+            blow(5_000, 200_000, overkill=500_000),
+        ],
+        side,
+    )
+
+    assert rows == [("burst", 2_500)]
+    assert stored == core == [(CODE, 22, 11, 2_500, 3)]
+
+
+def read_as(
+    order: int, at_ms: int, kind: DeathKind = DeathKind.BURST, *, actor_id: int = 11,
+    before_loss: bool = True, lab_kind: LabKind | None = None,
+) -> LabReading:
+    """One roster death on a life of a million, read as `kind`."""
+    return LabReading(
+        reading=DeathReading(
+            death=Death(
+                player_name="Emberkin", actor_id=actor_id, timestamp_ms=at_ms, killing_blow=""
+            ),
+            order=order, before_loss=before_loss, is_loss=False, kind=kind,
+            max_hit_points=1_000_000,
+        ),
+        kind=lab_kind or LabKind(kind.value), before_loss=before_loss, is_loss=False,
+    )
+
+
+def struck(at_ms: int, health: int, actor_id: int = 11) -> DamageTakenEvent:
+    return DamageTakenEvent(
+        actor_id=actor_id, ability_id=900, ability_name="Venom Bolt", amount=health,
+        timestamp_ms=at_ms, health_damage=health,
+    )
+
+
+def speeds_of(
+    readings: tuple[LabReading, ...], *hits: DamageTakenEvent
+) -> list[tuple[int | None, int | None]]:
+    rows = death_kind_rows(readings, hits, {"report_code": CODE, "fight_id": 30})
+    return [(row["took_ms"], row["hits"]) for row in rows]
+
+
+def test_a_death_after_the_loss_has_no_speed() -> None:
+    """The cut is the lab's, which a wipe call moves before the core's: the core still counts
+    the second death here."""
+    first, second = read_as(1, 30_000), read_as(2, 40_000, actor_id=12)
+    past_the_call = second.model_copy(update={"before_loss": False})
+    hits = (struck(30_000, 750_000), struck(40_000, 750_000, 12))
+
+    assert speeds_of((first, second), *hits) == [(0, 1), (0, 1)]
+    assert speeds_of((first, past_the_call), *hits) == [(0, 1), (None, None)]
+
+
+def test_only_a_death_judged_on_its_window_is_stored_with_a_speed() -> None:
+    """A single blow says how it killed by itself, and a fall is unjudged to the core."""
+    readings = (
+        *(read_as(order, 30_000, kind, actor_id=10 + order)
+          for order, kind in enumerate(DeathKind, start=1)),
+        read_as(6, 30_000, DeathKind.UNJUDGED, actor_id=16, lab_kind=LabKind.FALL),
+    )
+    hits = [struck(30_000, 750_000, 10 + order) for order in range(1, 7)]
+
+    timed_kinds = [
+        reading.kind
+        for reading, speed in zip(readings, speeds_of(readings, *hits), strict=True)
+        if speed != (None, None)
     ]
+    assert timed_kinds == [LabKind.BURST, LabKind.ATTRITION]
+
+
+@pytest.mark.parametrize("first", [DeathKind.BURST, DeathKind.ONE_SHOT])
+def test_a_second_death_s_speed_is_read_over_the_hits_of_its_own_life(first: DeathKind) -> None:
+    """The first death ends the life before it, whether or not it has a speed itself, and
+    another player's death ends nothing."""
+    readings = (
+        read_as(1, 10_000, first),
+        read_as(2, 39_500, DeathKind.ONE_SHOT, actor_id=12),
+        read_as(3, 40_000),
+    )
+    of_the_first_life = struck(10_000, 900_000)
+
+    assert speeds_of(readings, of_the_first_life, struck(40_000, 500_000))[2] == (None, None)
+    assert speeds_of(
+        readings, of_the_first_life, struck(39_000, 400_000), struck(40_000, 400_000)
+    )[2] == (1_000, 2)
+
+
+def test_a_third_death_s_speed_leaves_out_the_hits_of_the_second_life() -> None:
+    readings = (read_as(1, 10_000), read_as(2, 25_000), read_as(3, 30_000))
+    of_the_second_life = struck(25_000, 900_000)
+
+    assert speeds_of(readings, of_the_second_life, struck(30_000, 500_000))[2] == (None, None)
 
 
 def test_a_killing_blow_of_most_of_a_life_is_stored_as_a_one_shot(tmp_path: Path) -> None:
@@ -276,7 +402,7 @@ def test_the_loss_reason_is_written_on_the_loss_s_death_alone() -> None:
         )
 
     rows = death_kind_rows(
-        (lab(1), lab(2, LossReason.WIPE_CALL)), {"report_code": CODE, "fight_id": 30}
+        (lab(1), lab(2, LossReason.WIPE_CALL)), (), {"report_code": CODE, "fight_id": 30}
     )
 
     assert [
@@ -445,3 +571,146 @@ def test_a_reference_kill_stores_no_finding_and_no_defensive_state(tmp_path: Pat
     )
 
     assert rows == [(0, 0, 4)]
+
+
+class HealedApi(LabApi):
+    """The fixture's report with two healers in its raid: the second player as a Restoration
+    Druid, and a Holy Priest beside them."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        if name == "Fights":
+            report = payload["reportData"]["report"]
+            actors = report["masterData"]["actors"]
+            actors[1]["subType"] = "Druid"
+            actors.append({"id": 14, "name": "Bríala", "subType": "Priest", "server": "Hyjal"})
+            for fight in report["fights"]:
+                if fight["encounterID"]:
+                    fight["friendlyPlayers"] = [11, 12, 14]
+                    fight["friendlySpecs"] = ["Arcane", "Restoration", "Holy"]
+                    fight["friendlyItemLevels"] = [700, 702, 701]
+        return payload
+
+
+REJUVENATION, INCARNATION, CONVOKE, TRANQUILITY, HYMN = 774, 33891, 391528, 740, 64843
+
+
+def healed_api() -> LabApi:
+    """In fight 22 the Priest dies at 250 000 and the Mage at 300 000, whose run-up opens at
+    290 000."""
+
+    def cast(source: int, at_ms: int, ability_id: int, target: int = -1) -> dict[str, Any]:
+        return {"type": "cast", "sourceID": source, "targetID": target,
+                "abilityGameID": ability_id, "timestamp": at_ms}
+
+    def died(target: int, at_ms: int) -> dict[str, Any]:
+        return {"type": "death", "sourceID": -1, "targetID": target, "timestamp": at_ms,
+                "killerID": 701, "killingAbilityGameID": 900}
+
+    return HealedApi(
+        casts=[
+            cast(12, 20_000, TRANQUILITY),
+            cast(14, 30_000, HYMN),
+            cast(12, 200_000, INCARNATION),
+            cast(12, 289_000, REJUVENATION, 11),
+            cast(12, 292_000, REJUVENATION, 11),
+            cast(12, 293_000, REJUVENATION, 12),
+            cast(12, 294_000, REJUVENATION, 14),
+            cast(12, 294_500, REJUVENATION, 702),
+            cast(12, 295_000, CONVOKE),
+            cast(12, 297_000, REJUVENATION, 11),
+        ],
+        deaths=[died(14, 250_000), died(11, 300_000)],
+    )
+
+
+def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, ...]]:
+    """Load `healed_api`'s pull 22 as ours, `loads` times over."""
+    store = provisioned(tmp_path / "raw", api=healed_api())
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        for _ in range(loads):
+            assert load_report(con, store, "ours", CODE).loaded == (22,)
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def test_at_each_death_every_other_healer_is_stored_with_where_their_casts_were_aimed(
+    tmp_path: Path,
+) -> None:
+    """The Druid's cast before the run-up is not counted. The Priest is dead at the Mage's
+    death, and no other healer at their own."""
+    rows = healed_rows(
+        tmp_path,
+        "SELECT fight_id, actor_id, ts, healer_id, died_ts, at_player, at_self, "
+        "at_other_players, at_non_players, untargeted, last_at_player_ts, listed "
+        "FROM death_healers ORDER BY ts, healer_id",
+    )
+
+    assert rows == [
+        (22, 14, 250_000, 12, None, 0, 0, 0, 0, 0, None, 3),
+        (22, 11, 300_000, 12, None, 2, 1, 1, 1, 1, 297_000, 3),
+        (22, 11, 300_000, 14, 250_000, 0, 0, 0, 0, 0, None, 2),
+    ]
+
+
+def test_at_each_death_every_other_healer_s_group_cooldowns_are_stored_as_the_core_reads_them(
+    tmp_path: Path,
+) -> None:
+    """The Priest never presses their other group cooldown: it has no row, and `listed` counts
+    it."""
+    rows = healed_rows(
+        tmp_path,
+        "SELECT healer_id, ability_id, name, cooldown_seconds, state, press_ts "
+        "FROM death_healer_cooldowns WHERE actor_id = 11 AND ts = 300000 "
+        "ORDER BY healer_id, ability_id",
+    )
+
+    assert rows == [
+        (12, TRANQUILITY, "Tranquility", 180.0, "ready", None),
+        (12, INCARNATION, "Incarnation: Tree of Life", 180.0, "within", 200_000),
+        (12, CONVOKE, "Convoke the Spirits", 120.0, "pressed", 295_000),
+        (14, HYMN, "Divine Hymn", 180.0, "dead", None),
+    ]
+
+
+def test_a_healer_s_cooldown_that_reaches_before_a_late_pull_s_start_is_not_judged(
+    tmp_path: Path,
+) -> None:
+    """Fight 30 starts 400 s into the report: a press before it would not show, so the Druid's
+    cooldown, first pressed after the death, is not called ready 20 s in."""
+    api = HealedApi(
+        casts=[{"type": "cast", "sourceID": 12, "targetID": -1, "abilityGameID": TRANQUILITY,
+                "timestamp": 500_000}],
+        deaths=[{"type": "death", "sourceID": -1, "targetID": 11, "timestamp": 430_000,
+                 "killerID": 701, "killingAbilityGameID": 900}],
+    )
+    rows = loaded_pulls(
+        tmp_path, api,
+        "SELECT healer_id, ability_id, state, press_ts FROM death_healer_cooldowns "
+        "WHERE fight_id = 30",
+    )
+
+    assert rows == [(12, TRANQUILITY, "unjudged", None)]
+
+
+HEALER_COUNTS = (
+    "SELECT (SELECT count(*) FROM death_kinds), (SELECT count(*) FROM death_healers), "
+    "(SELECT count(*) FROM death_healer_cooldowns)"
+)
+
+
+def test_loading_again_replaces_the_healers_and_their_cooldowns(tmp_path: Path) -> None:
+    """Three cooldowns of the Druid at each death, and one of the Priest at the Mage's."""
+    assert healed_rows(tmp_path, HEALER_COUNTS, loads=2) == [(2, 3, 7)]
+
+
+def test_a_death_in_a_group_with_no_other_healer_stores_none(tmp_path: Path) -> None:
+    assert loaded_rows(tmp_path, HEALER_COUNTS) == [(1, 0, 0)]
+
+
+def test_a_reference_kill_stores_none_of_its_healers(tmp_path: Path) -> None:
+    """No page draws a card of another guild's death. The same pull loaded as ours stores
+    them (the tests above)."""
+    assert loaded_reference(tmp_path, HEALER_COUNTS, healed_api()) == [(2, 0, 0)]
