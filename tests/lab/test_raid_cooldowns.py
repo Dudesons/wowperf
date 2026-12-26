@@ -60,19 +60,15 @@ def test_a_specialisation_has_the_core_s_group_cooldowns_and_the_lab_s(tmp_path:
     assert found.reduces == {1, 4}
 
 
-def test_the_shipped_file_adds_four_cooldowns_that_are_on_no_list_of_the_core() -> None:
-    core = {
-        ability.ability_id
-        for _, abilities in (*load_externals().entries, *load_throughput_cooldowns().entries)
-        for ability in abilities if ability.group
-    }
-    added = {
+def test_the_cooldowns_of_those_who_do_not_heal_are_raid_cooldowns_too() -> None:
+    """Aura Mastery beside them: a healer's, and on the list of what is given to others."""
+    held = {
         (ability.ability_id, ability.name, ability.cooldown_seconds, spec)
         for spec, abilities in shipped().entries for ability in abilities
-        if ability.ability_id not in core
+        if ability.ability_id in {51052, 196718, 31821, 15286}
     }
 
-    assert added == {
+    assert held == {
         *((51052, "Anti-Magic Zone", 240, f"DeathKnight/{spec}")
           for spec in ("Blood", "Frost", "Unholy")),
         *((196718, "Darkness", 300, f"DemonHunter/{spec}")

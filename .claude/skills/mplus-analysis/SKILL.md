@@ -211,6 +211,12 @@ and the notice that no moment ranked says none ranked before that death.
   cannot tell whether it was up, and says so. "Unanswered, no answer shown ready" is stated as
   fact, with a reason per answer -- holder dead, pressed within its base cooldown (at a clock, or
   before a key's first pull), or not judged -- and is not held against the group.
+- **Anti-Magic Zone answers, and is never missing.** It reduces magic damage only, and the finding
+  does not tell magic damage from physical. Pressed, it counts as an answer. Off its cooldown and
+  left unpressed, it is never among the ready ones, so a moment where it alone was available is not
+  `unanswered`: that moment gives "not judged, it reduces magic damage only" as its reason. Never
+  say that it should have been pressed. A death card still lists it as ready where it was: a card
+  describes, and holds nothing against anyone.
 - **The 10-second lead and the floor of twice the median are chosen numbers**, not measured
   ones. A window below the floor never ranks, so a gentle fight shows a notice rather than a
   crisis.

@@ -39,6 +39,9 @@ RALLYING = ExternalAbility(
     ability_id=97462, name="Rallying Cry", cooldown_seconds=180.0, group=True
 )
 IRONBARK = ExternalAbility(ability_id=102342, name="Ironbark", cooldown_seconds=90.0)
+ZONE = ExternalAbility(
+    ability_id=51052, name="Anti-Magic Zone", cooldown_seconds=100.0, group=True, magic_only=True
+)
 
 THROUGHPUT = ThroughputCooldowns(
     entries=(("Druid/Restoration", (TRANQUILITY, SWIFTNESS)), ("Mage/Frost", (TRANQUILITY,)))
@@ -226,6 +229,73 @@ def test_a_cooldown_ready_and_unpressed_is_held_against_the_group() -> None:
     )
 
 
+def with_the_zone(
+    casts: list[CastEvent], *, second: int = 200, deaths: tuple[Death, ...] = ()
+) -> list[Finding]:
+    """One heavy moment at `second`, for a group whose Mage also holds the magic-only answer."""
+    zone = Answer(actor_id=MAGE.actor_id, holder=f"Frost Mage, {MAGE.name}", ability=ZONE)
+    return spikes(
+        [*steady(300), *burst(second)], [FILLER, *casts], answers=(*ANSWERS, zone), deaths=deaths
+    )
+
+
+def test_an_answer_to_magic_alone_pressed_for_the_moment_answers_it() -> None:
+    findings = with_the_zone([cast(MAGE, ZONE, 195)])
+    assert UNANSWERED_ID not in [one.id for one in findings]
+    assert the(findings, SPIKES_ID).evidence == (
+        "3:20 to 3:25, the heaviest (11.0 times the median): answered by Anti-Magic Zone "
+        "(Frost Mage, Bríala)",
+    )
+
+
+def test_an_answer_to_magic_alone_left_unpressed_is_never_held_against_the_group() -> None:
+    """The log read here does not tell the damage's school, so it may have had nothing to stop."""
+    findings = with_the_zone([cast(MAGE, ZONE, 5)])
+    assert UNANSWERED_ID not in [one.id for one in findings]
+    assert the(findings, SPIKES_ID).title == (
+        "1 heaviest moment: 1 unanswered with no answer shown ready"
+    )
+    assert the(findings, SPIKES_ID).evidence == (
+        "3:20 to 3:25, the heaviest (11.0 times the median): nothing pressed, and no answer was "
+        "shown ready; Anti-Magic Zone (Frost Mage, Bríala): not judged, it reduces magic damage "
+        "only",
+    )
+
+
+def test_an_answer_to_magic_alone_does_not_excuse_another_that_sat_ready() -> None:
+    findings = with_the_zone([cast(MAGE, ZONE, 5), cast(DRUID, TRANQUILITY, 5)])
+    assert the(findings, UNANSWERED_ID).evidence == (
+        "3:20 to 3:25, the heaviest (11.0 times the median): nothing pressed; ready: Tranquility "
+        "(Restoration Druid, Emberkin)",
+    )
+
+
+def test_an_answer_to_magic_alone_on_cooldown_still_states_its_press() -> None:
+    findings = with_the_zone([cast(MAGE, ZONE, 150)])
+    assert the(findings, SPIKES_ID).evidence == (
+        "3:20 to 3:25, the heaviest (11.0 times the median): nothing pressed, and no answer was "
+        "shown ready; Anti-Magic Zone (Frost Mage, Bríala): pressed at 2:30, within its base "
+        "cooldown of 1:40",
+    )
+
+
+def test_an_answer_to_magic_alone_whose_holder_is_dead_still_says_so() -> None:
+    died = Death(player_name=MAGE.name, actor_id=MAGE.actor_id, timestamp_ms=at(190),
+                 killing_blow="Venom Bolt")
+    findings = with_the_zone([cast(MAGE, ZONE, 5)], deaths=(died,))
+    assert the(findings, SPIKES_ID).evidence[0].endswith(
+        "Anti-Magic Zone (Frost Mage, Bríala): its holder was dead"
+    )
+
+
+def test_an_answer_to_magic_alone_too_early_to_judge_still_says_so() -> None:
+    findings = with_the_zone([cast(MAGE, ZONE, 250)], second=42)
+    assert the(findings, SPIKES_ID).evidence[0].endswith(
+        "Anti-Magic Zone (Frost Mage, Bríala): not judged, its base cooldown reaches before the "
+        "fight's first second"
+    )
+
+
 def test_a_cooldown_whose_window_reaches_before_the_fight_is_not_judged() -> None:
     findings = spikes([*steady(300), *burst(42)], [FILLER, cast(DRUID, TRANQUILITY, 250)])
     assert UNANSWERED_ID not in [one.id for one in findings]
@@ -370,8 +440,10 @@ def test_exact_detail_text_of_spikes_findings() -> None:
         "window opened, was alive, and that base cooldown reached back no further than the "
         "fight's first second. Talents that shorten a cooldown are not modelled, a second charge "
         "reads as not ready, and a cooldown never pressed in the log read for the fight is not "
-        "seen at all, so ready is understated, never invented. The 10-second lead and the floor "
-        "of 2 times the median are chosen numbers, not measured ones."
+        "seen at all, so ready is understated, never invented. One that reduces magic damage "
+        "only, such as Anti-Magic Zone, answers a moment it was pressed for and is never counted "
+        "as ready here, because this reading does not tell magic damage from physical. The "
+        "10-second lead and the floor of 2 times the median are chosen numbers, not measured ones."
     )
     findings = spikes([*steady(300), *burst(100, per_second=90)], [FILLER])
     assert the(findings, UNAVAILABLE_ID).detail == (

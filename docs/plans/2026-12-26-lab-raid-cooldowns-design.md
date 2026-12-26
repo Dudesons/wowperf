@@ -36,7 +36,13 @@ Taken while writing, for the owner to confirm by reading:
   time to press. The first figure given to the owner, 88 % of the kills against 4 % of our pulls, did not
   allow for that and used a window picked by hand. By the rules below it is 69 % against none of 21.
 - **Four cooldowns join the list, in the lab's own file** (§3.2). They do not join the core's lists, since
-  that would also change every death card and the Mythic+ and raid reports.
+  that would also change every death card and the Mythic+ and raid reports. (Amended the same day, once
+  that change was measured and the owner took it: they are in the core's `data/externals.toml`, and the
+  lab's file no longer lists them. What this document says of them elsewhere holds, but for the file they
+  are in. The block reads the same list and does not change. Two other parts of the night page do: its
+  death cards list the four among what the others had, for the pulls loaded since, so our nights need
+  `lab load`; and the measure of what each defensive takes off leaves out the hits that landed under one
+  of the four, which moved at most three figures of a page, by one point each, on our four Ula'tek nights.)
 - **Zephyr stays out.** It covers five players, not the raid (§3.2).
 - **The block describes.** A moment is marked « peu couvert », never « à couvrir »: the raid may have kept its
   cooldowns on purpose.

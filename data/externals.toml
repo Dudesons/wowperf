@@ -16,6 +16,8 @@
 # intended. An id that matches nothing fails silently forever, so recall is not enough.
 #
 # group = true marks an ability that answers the whole group's damage (healing-cooldowns design, 2026-09-29).
+# magic_only = true marks one that reduces magic damage and no other: it answers a heavy moment it
+# was pressed for, and is never held against the group, since the damage read there has no school.
 #
 # Amended 2026-09-30: an id is the one real logs cast when the ability is pressed, not
 # only one the spell data names correctly. An id can resolve to the right name and
@@ -25,6 +27,15 @@
 # here was corrected by it. Measured 2026-09-30, it lists two entries never cast,
 # under their own or any other id of that name: Pain Suppression and Power Word:
 # Barrier.
+#
+# Added 2026-12-26, with a source of their own: Anti-Magic Zone, Darkness, Aura Mastery and
+# Vampiric Embrace. Their ids are the ones real logs cast, and their cooldowns the Warcraft
+# Wiki's, both read that day (docs/plans/2026-12-26-lab-raid-cooldowns-design.md, section 3.2),
+# not the game's spell data. The shortest gaps seen between two presses: Anti-Magic Zone 181 s
+# and Darkness 180 s, so both are pressed again before their base cooldown, Aura Mastery 180 s
+# and Vampiric Embrace 121 s. Zephyr (374227) is left out: it covered five players at the median
+# of 313 presses on raid bosses, which is not the raid. Whether it answers for a keystone's group
+# of five was not looked at.
 verified = "2026-09-07"
 
 
@@ -64,6 +75,7 @@ abilities = [
   { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
   { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0 },
+  { ability_id = 31821, name = "Aura Mastery", cooldown_seconds = 180.0, group = true },
 ]
 
 ["Paladin/Protection"]
@@ -93,4 +105,39 @@ abilities = [
 ["Warrior/Protection"]
 abilities = [
   { ability_id = 97462, name = "Rallying Cry", cooldown_seconds = 180.0, group = true },
+]
+
+["DeathKnight/Blood"]
+abilities = [
+  { ability_id = 51052, name = "Anti-Magic Zone", cooldown_seconds = 240.0, group = true, magic_only = true },
+]
+
+["DeathKnight/Frost"]
+abilities = [
+  { ability_id = 51052, name = "Anti-Magic Zone", cooldown_seconds = 240.0, group = true, magic_only = true },
+]
+
+["DeathKnight/Unholy"]
+abilities = [
+  { ability_id = 51052, name = "Anti-Magic Zone", cooldown_seconds = 240.0, group = true, magic_only = true },
+]
+
+["DemonHunter/Devourer"]
+abilities = [
+  { ability_id = 196718, name = "Darkness", cooldown_seconds = 300.0, group = true },
+]
+
+["DemonHunter/Havoc"]
+abilities = [
+  { ability_id = 196718, name = "Darkness", cooldown_seconds = 300.0, group = true },
+]
+
+["DemonHunter/Vengeance"]
+abilities = [
+  { ability_id = 196718, name = "Darkness", cooldown_seconds = 300.0, group = true },
+]
+
+["Priest/Shadow"]
+abilities = [
+  { ability_id = 15286, name = "Vampiric Embrace", cooldown_seconds = 120.0, group = true },
 ]

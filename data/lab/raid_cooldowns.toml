@@ -1,4 +1,4 @@
-# ABOUTME: The raid's cooldowns the core's lists leave out, and what every cooldown of a raid does.
+# ABOUTME: What every cooldown of a raid does, and those the core's lists leave out, if any.
 # ABOUTME: Read by src/wowperf/lab/raid_cooldowns.py, for the night page's « Cooldowns de raid ».
 #
 # - verified: the day the entries were last checked;
@@ -8,14 +8,9 @@
 # - [more], by ability id: a raid cooldown on no list of the core's. `held_by` are the
 #   specialisations seen casting it, as "Class/Spec", and `cooldown_seconds` its base cooldown,
 #   without talents: one that shortens it makes the page say « en recharge » where it was back, and
-#   never « prêt » where it was not.
+#   never « prêt » where it was not. It is empty while the core's lists hold every one.
 #
-# The ids are those the logs held cast, and the cooldowns the Warcraft Wiki's, both read on
-# 2026-12-26 (docs/plans/2026-12-26-lab-raid-cooldowns-design.md, section 3.2). The shortest gaps
-# seen between two presses: Anti-Magic Zone 181 s, Darkness 180 s, Aura Mastery 180 s, Vampiric
-# Embrace 121 s.
-#
-# Zephyr (374227) is left out: it covered five players at the median of 313 presses, not the raid.
+# Zephyr (374227) is on neither: data/externals.toml says why.
 
 verified = "2026-12-26"
 
@@ -46,22 +41,4 @@ heals = [
     472433,  # Evangelism
 ]
 
-[more.51052]
-name = "Anti-Magic Zone"
-cooldown_seconds = 240
-held_by = ["DeathKnight/Blood", "DeathKnight/Frost", "DeathKnight/Unholy"]
-
-[more.196718]
-name = "Darkness"
-cooldown_seconds = 300
-held_by = ["DemonHunter/Devourer", "DemonHunter/Havoc", "DemonHunter/Vengeance"]
-
-[more.31821]
-name = "Aura Mastery"
-cooldown_seconds = 180
-held_by = ["Paladin/Holy"]
-
-[more.15286]
-name = "Vampiric Embrace"
-cooldown_seconds = 120
-held_by = ["Priest/Shadow"]
+[more]

@@ -554,7 +554,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     assert 210_000 < peak.at_ms < 225_000
     assert len(states) >= 10 and {Readiness.ACTIVE, Readiness.READY, Readiness.USED} <= set(states)
     assert vein.night.shields is not None and vein.night.hurt is not None
-    # Its raid cooldowns up to the loss: two of the ids the core does not list are cast.
+    # Its raid cooldowns up to the loss, those of players who do not heal among them.
     named = {
         ability.ability_id: ability.name
         for _, abilities in raid_cooldowns.entries for ability in abilities

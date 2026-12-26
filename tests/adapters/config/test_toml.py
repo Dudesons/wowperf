@@ -456,6 +456,25 @@ def test_a_group_marker_is_read_and_its_absence_reads_false(tmp_path: Path) -> N
     assert (intervene.name, intervene.group) == ("Intervene", False)
 
 
+def test_a_magic_only_marker_is_read_and_its_absence_reads_false(tmp_path: Path) -> None:
+    from wowperf.adapters.config.toml import load_externals
+
+    path = tmp_path / "externals.toml"
+    path.write_text(
+        'verified = "2026-12-26"\n\n'
+        '["DeathKnight/Blood"]\n'
+        "abilities = [\n"
+        '  { ability_id = 51052, name = "Anti-Magic Zone", cooldown_seconds = 240.0, '
+        "group = true, magic_only = true },\n"
+        '  { ability_id = 97462, name = "Rallying Cry", cooldown_seconds = 180.0, group = true },\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    [zone, rallying] = load_externals(path).for_spec("DeathKnight", "Blood")
+    assert (zone.name, zone.magic_only) == ("Anti-Magic Zone", True)
+    assert (rallying.name, rallying.magic_only) == ("Rallying Cry", False)
+
+
 GROUP_THROUGHPUT = {
     ("Druid/Restoration", "Incarnation: Tree of Life"),
     ("Druid/Restoration", "Convoke the Spirits"),
@@ -477,7 +496,15 @@ GROUP_THROUGHPUT = {
 Holy Word: Chastise and the rest of the healer blocks answer nobody's damage, or one target's."""
 
 GROUP_EXTERNALS = {
+    ("DeathKnight/Blood", "Anti-Magic Zone"),
+    ("DeathKnight/Frost", "Anti-Magic Zone"),
+    ("DeathKnight/Unholy", "Anti-Magic Zone"),
+    ("DemonHunter/Devourer", "Darkness"),
+    ("DemonHunter/Havoc", "Darkness"),
+    ("DemonHunter/Vengeance", "Darkness"),
+    ("Paladin/Holy", "Aura Mastery"),
     ("Priest/Discipline", "Power Word: Barrier"),
+    ("Priest/Shadow", "Vampiric Embrace"),
     ("Shaman/Restoration", "Spirit Link Totem"),
     ("Warrior/Arms", "Rallying Cry"),
     ("Warrior/Fury", "Rallying Cry"),
@@ -495,6 +522,56 @@ def test_the_committed_group_markers_are_exactly_the_reviewed_set() -> None:
 
     assert marked(load_throughput_cooldowns().entries) == GROUP_THROUGHPUT
     assert marked(load_externals().entries) == GROUP_EXTERNALS
+
+
+def test_anti_magic_zone_alone_is_marked_as_reducing_magic_damage_only() -> None:
+    from wowperf.adapters.config.toml import (
+        load_defensives,
+        load_externals,
+        load_throughput_cooldowns,
+    )
+
+    marked = {
+        ability.name
+        for loaded in (load_defensives(), load_externals(), load_throughput_cooldowns())
+        for _, abilities in loaded.entries
+        for ability in abilities
+        if ability.magic_only
+    }
+    assert marked == {"Anti-Magic Zone"}
+
+
+def test_the_committed_lists_give_a_raids_answers_to_those_who_hold_them() -> None:
+    """The lists, the roles and the rule together: a Shadow Priest is no healer, and Vampiric
+    Embrace still answers for the raid."""
+    from wowperf.adapters.config.toml import (
+        load_externals,
+        load_roles,
+        load_throughput_cooldowns,
+    )
+    from wowperf.domain.analysis.spikes import answers_for
+    from wowperf.domain.model import Player
+
+    roster = tuple(
+        Player(actor_id=index, name="Emberkin", class_name=class_name, spec=spec, item_level=690)
+        for index, (class_name, spec) in enumerate(
+            (("DeathKnight", "Blood"), ("DemonHunter", "Havoc"), ("Paladin", "Holy"),
+             ("Priest", "Shadow"), ("Paladin", "Retribution"))
+        )
+    )
+    held = [
+        (one.actor_id, one.ability.name, one.ability.cooldown_seconds)
+        for one in answers_for(
+            roster, load_throughput_cooldowns(), load_externals(), load_roles()
+        )
+    ]
+    assert held == [
+        (0, "Anti-Magic Zone", 240.0),
+        (1, "Darkness", 300.0),
+        (2, "Avenging Wrath", 120.0),
+        (2, "Aura Mastery", 180.0),
+        (3, "Vampiric Embrace", 120.0),
+    ]
 
 
 def test_every_marked_throughput_cooldown_sits_under_a_healer_spec() -> None:
