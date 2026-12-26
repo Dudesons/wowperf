@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from wowperf.lab.kill_cut import Cut
 from wowperf.lab.measures import PullKey
-from wowperf.lab.player_measures import Seat, Span, joined, time_over
+from wowperf.lab.player_measures import MIN_PEERS, Seat, Span, joined, time_over
 
 ECHO_MS = 50
 """Rows of one spell this near the one before are one press: the log writes a Mutilate three
@@ -25,6 +25,10 @@ presses, or a channel's pulses, less than 80."""
 SILENCE_MS = 3_000
 """Two rows further apart than this have a time without a cast between them (design
 `2026-12-25-lab-player-page-design.md` section 5.2)."""
+
+
+Presses = Mapping[Seat, Mapping[str, Sequence[int]]]
+"""When each player pressed each spell, by its name."""
 
 
 class Row(NamedTuple):
@@ -107,6 +111,14 @@ def without_echoes(rows: Iterable[Row]) -> list[Row]:
         row for row in held
         if not (row.is_press and row.name in told and (row.name, row.ability_id) in echoes)
     ]
+
+
+def usual(holders: Iterable[str], players: int) -> set[str]:
+    """The names given by at least half of so many `players`, one name each time a player has
+    it. Too few of them for a figure have no habit to read."""
+    if players < MIN_PEERS:
+        return set()
+    return {name for name, count in Counter(holders).items() if 2 * count >= players}
 
 
 def pressed(moments: Sequence[int], cut: Cut | None = None) -> float:

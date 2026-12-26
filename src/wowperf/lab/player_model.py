@@ -1,12 +1,13 @@
-# ABOUTME: The view model of a raider's page, in French: their situation, damage and cycle.
-# ABOUTME: Pure. It sets a night beside the peers' median and middle half, and judges nothing.
+# ABOUTME: The view model of a raider's page, in French: situation, damage, cycle and survival.
+# ABOUTME: Pure. It sets a night beside the peers and the raid's others, and judges nothing.
 
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
-from wowperf.domain.season import ThroughputCooldowns
+from wowperf.domain.season import CooldownAbility, Defensives, ThroughputCooldowns
+from wowperf.lab.cycle import only_as_listed, presses, without_echoes
 from wowperf.lab.cycle_model import CycleBlock, build_cycle
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import clock
@@ -31,6 +32,7 @@ from wowperf.lab.player_measures import (
 from wowperf.lab.player_rows import Enemy, PlayerRows, shared_names
 from wowperf.lab.readings import (
     NAMELESS,
+    AmongReading,
     PhaseName,
     Reading,
     TargetKind,
@@ -44,7 +46,9 @@ from wowperf.lab.readings import (
 )
 from wowperf.lab.received import ReceivedRules
 from wowperf.lab.specs import SpecNames
-from wowperf.lab.spell_facts import Mob
+from wowperf.lab.spell_facts import Mob, Spell
+from wowperf.lab.survival_model import SurvivalBlock, build_survival
+from wowperf.lab.survival_rows import SurvivalRows
 
 SHARE_FLOOR = 2
 """A type of enemy has its row where it takes this share of the damage, in percent, tonight or
@@ -154,7 +158,9 @@ class PlayerPage(Frozen):
     received: tuple[ReceivedRow, ...]
     damage: DamageBlock | None
     cycle: CycleBlock
+    survival: SurvivalBlock
     mobs: dict[int, Mob]
+    spells: dict[int, Spell]
     min_peers: int = MIN_PEERS
     phase_floor: int = PHASE_FLOOR_MS // 1000
     share_floor: int = SHARE_FLOOR
@@ -414,6 +420,9 @@ def build_player_page(
     mobs: Mapping[int, Mob],
     cycle: CycleRows,
     cooldowns: ThroughputCooldowns,
+    survival: SurvivalRows,
+    defensives: Defensives,
+    spells: Mapping[int, Spell],
 ) -> PlayerPage:
     named = {night.report_code: night for night in name_nights(rows.nights)}
     # A night the raider did not play, or played on another specialisation alone, has no column.
@@ -437,6 +446,20 @@ def build_player_page(
         if held is None:
             return None
         return tuple(given.name for given in rules.gives if given.ability_id in held)
+
+    def as_pressed(listed: Iterable[CooldownAbility]) -> dict[str, CooldownAbility]:
+        return {cycle.names.get(each.ability_id, each.name): each for each in listed}
+
+    timed = as_pressed(cooldowns.for_spec(rows.class_name, rows.spec))
+    guarding = as_pressed(defensives.for_spec(rows.class_name, rows.spec))
+    by_seat = presses(
+        without_echoes(
+            only_as_listed(
+                cycle.casts,
+                {name: each.ability_id for name, each in {**guarding, **timed}.items()},
+            )
+        )
+    )
 
     levels = [rows.item_levels[each.seat] for each in mine if each.seat in rows.item_levels]
     raid_wide = [band for band in rows.held if band.ability_id in rules.raid_wide.ability_ids]
@@ -485,14 +508,14 @@ def build_player_page(
         ),
         received=_received(rows, rules, names, nights, buffs),
         damage=None if is_healer else _damage_block(rows, nights, alike, phases),
-        cycle=build_cycle(
-            rows, cycle, cooldowns.for_spec(rows.class_name, rows.spec), nights, phases
-        ),
+        cycle=build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases),
+        survival=build_survival(rows, survival, cycle, by_seat, guarding, nights, phases),
         mobs=dict(mobs),
+        spells=dict(spells),
     )
 
 
-def readings_of(page: PlayerPage) -> list[Reading]:
+def readings_of(page: PlayerPage) -> list[Reading | AmongReading]:
     """Every figure of the page, in its order."""
     damage = page.damage or DamageBlock(phases=(), targets=())
     return [
@@ -505,13 +528,27 @@ def readings_of(page: PlayerPage) -> list[Reading]:
             for reading in (row.share, row.rate)
         ),
         *page.cycle.readings,
+        *page.survival.readings,
     ]
+
+
+def _beside(reading: Reading | AmongReading) -> dict[str, object]:
+    """What a figure is set beside, as the page writes it."""
+    drawn = {"left", "width", "middle"}
+    sides = (
+        {"peers": reading.band} if isinstance(reading, Reading)
+        else {"raid": reading.raid, "kills": reading.kills}
+    )
+    return {
+        name: None if side is None else side.model_dump(mode="json", exclude=drawn)
+        for name, side in sides.items()
+    }
 
 
 def as_json(page: PlayerPage) -> str:
     """The page's measures, each figure as the page writes it: the raider's on each night, in
-    the order of `nights`, the page's own last, and the peers' band."""
-    drawn = {"left", "width", "middle"}
+    the order of `nights`, the page's own last, and what it is beside: the peers' band, or for
+    their survival the raid's others of their role and the kills' players added up."""
     return json.dumps(
         {
             "player": page.name,
@@ -532,8 +569,7 @@ def as_json(page: PlayerPage) -> str:
                 {
                     "key": reading.key, "label": reading.label, "badge": reading.badge.value,
                     "nights": [mark.text for mark in reading.marks],
-                    "peers": None if reading.band is None
-                    else reading.band.model_dump(mode="json", exclude=drawn),
+                    **_beside(reading),
                 }
                 for reading in readings_of(page)
             ],

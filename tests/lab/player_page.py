@@ -1,18 +1,28 @@
-# ABOUTME: One raider's nights and their peers as facts, for the tests of the page and its model.
+# ABOUTME: One raider's nights, their peers and the raid as facts, for the tests of the page.
 # ABOUTME: Each builder fills what a test leaves out; no database, and the sanctioned names only.
 
 from collections.abc import Sequence
 from typing import Any
 
-from wowperf.domain.season import CooldownAbility, ThroughputCooldowns
+from wowperf.domain.season import (
+    CooldownAbility,
+    DefensiveAbility,
+    Defensives,
+    ThroughputCooldowns,
+)
+from wowperf.lab.contacts import Contact
 from wowperf.lab.cycle import Life, Row, Visit
 from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, Spell
+from wowperf.lab.death_tools import Tool
+from wowperf.lab.falls import LabKind
+from wowperf.lab.measures import MeasuredAbility
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
+from wowperf.lab.survival_rows import OwnDeath, SurvivalRows
 
 BEFORE, TONIGHT = "before", "tonight"
 DAY = 86_400_000
@@ -23,7 +33,8 @@ PHASES = {1: "P1", 2: "P2"}
 RUPTURE, GARROTE, KINGSBANE, POISON = "Rupture", "Garrote", "Kingsbane", "Deadly Poison"
 SHIV = "Shiv"
 """A cooldown of two charges."""
-SPELLS = {RUPTURE: 1943, GARROTE: 703, KINGSBANE: 385627, POISON: 2818, SHIV: 5938}
+SPELLS = {RUPTURE: 1943, GARROTE: 703, KINGSBANE: 385627, POISON: 2818, SHIV: 5938,
+          "Ice Block": 45438, "Ice Barrier": 11426}
 COOLDOWNS = ThroughputCooldowns(
     entries=(
         ("Mage/Frost", (
@@ -32,6 +43,18 @@ COOLDOWNS = ThroughputCooldowns(
         )),
         ("Mage/Fire", (
             CooldownAbility(ability_id=703, name="Garrote", cooldown_seconds=60.0),
+        )),
+    )
+)
+BLOCK, BARRIER = "Ice Block", "Ice Barrier"
+"""Defensives, the second without a listing for another specialisation."""
+VENOM, WAVES = 900, 901
+"""Abilities the night's page measures, each in its phase."""
+DEFENSIVES = Defensives(
+    entries=(
+        ("Mage/Frost", (
+            DefensiveAbility(ability_id=45438, name=BLOCK, cooldown_seconds=240.0),
+            DefensiveAbility(ability_id=11426, name=BARRIER, cooldown_seconds=25.0),
         )),
     )
 )
@@ -139,7 +162,69 @@ def hit_whole(
     return {((seat[0], seat[1]), BOSS): [(0, ms)] for seat in seats}
 
 
-def page_of(rows: PlayerRows, played: CycleRows | None = None) -> PlayerPage:
+def mate(actor: int, fight_id: int = 1) -> Seat:
+    """Another of the raid, in the raider's pull of tonight."""
+    return (TONIGHT, fight_id, actor)
+
+
+def other(index: int) -> Seat:
+    """A player of the raider's role in another guild's kill, of any specialisation."""
+    return (f"ref{index}", 1, 31)
+
+
+def measured(ability_id: int = VENOM, phase_id: int | None = 1) -> MeasuredAbility:
+    return MeasuredAbility(
+        key=f"death.{phase_id}.{ability_id}", ability_id=ability_id,
+        name={VENOM: "Venom Bolt", WAVES: "Caustic Waves"}[ability_id], phase_id=phase_id,
+        phase=None if phase_id is None else PHASES[phase_id],
+    )
+
+
+def touches(
+    seat: Seat, count: int, phase_id: int | None = 1, before: float | None = 90.0,
+    at_ms: int = 1_000,
+) -> list[Contact]:
+    """So many contacts, a second apart from `at_ms` into the pull and into the phase."""
+    return [
+        Contact(
+            pull=(seat[0], seat[1]), player=seat[2], phase_id=phase_id,
+            at_ms=at_ms + 1_000 * at, in_phase_ms=at_ms + 1_000 * at, x=None, y=None, hits=1,
+            whole=None, taken=None, before=before,
+        )
+        for at in range(count)
+    ]
+
+
+def own_death(fight_id: int = 1, at_ms: int = 50_000, **changes: Any) -> OwnDeath:
+    """One of the raider's deaths of tonight, whose place `changes` says, with nothing left."""
+    return OwnDeath(
+        **{
+            "fight_id": fight_id, "attempt": fight_id, "at_ms": at_ms, "phase_id": 1,
+            "ability_id": VENOM, "kind": LabKind.BURST, "took_ms": 800, "hits": 3,
+            "defensives": (), "consumables": (), **changes,
+        }
+    )
+
+
+def tool(name: str, state: str, ability_id: int | None = None) -> Tool:
+    return Tool(ability_id=SPELLS.get(name, ability_id), ability=name, state=state)
+
+
+def survival(**given: Any) -> SurvivalRows:
+    """How the raider survives, nothing but what `given` says."""
+    return SurvivalRows(
+        **{
+            "mates": (), "role_peers": (), "deaths": (), "own": (), "abilities": (),
+            "contacts": {}, "names": {VENOM: "Venom Bolt", WAVES: "Caustic Waves"},
+            "spells": (), **given,
+        }
+    )
+
+
+def page_of(
+    rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None
+) -> PlayerPage:
     return build_player_page(
-        rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS
+        rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
+        survived or survival(), DEFENSIVES, {},
     )

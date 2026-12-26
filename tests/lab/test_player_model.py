@@ -153,7 +153,11 @@ def test_with_too_few_peers_the_nights_still_stand_side_by_side(
     )
 
     assert page.footing is footing
-    assert all(reading.band is None for reading in readings_of(page))
+    for reading in readings_of(page):
+        beside = (
+            (reading.band,) if isinstance(reading, Reading) else (reading.raid, reading.kills)
+        )
+        assert not any(beside)
     assert texts(damage(page).phases[0].rate) == ["40,0 k", "50,0 k"]
 
 
@@ -303,7 +307,8 @@ def test_a_healer_has_no_damage_block() -> None:
 
     assert page.is_healer and page.damage is None
     assert [reading.key for reading in readings_of(page)] == [
-        "player.after_death", "player.raid_wide", f"player.received.{INFUSION}", "player.silent"
+        "player.after_death", "player.raid_wide", f"player.received.{INFUSION}", "player.silent",
+            "player.deaths",
     ]
 
 

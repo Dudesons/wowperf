@@ -132,7 +132,8 @@
 </div>
 </section>
 {% include "cycle.html.j2" %}
-<section class="band" id="methode">
+{% include "survival.html.j2" %}
+<section class="band alt" id="methode">
 <div class="wrap">
 <h2>Comment c'est lu</h2>
 <ul class="meth">
@@ -146,6 +147,13 @@
 <li><b>Les gros temps de recharge.</b> Ce que la recharge permettait est compté sur sa durée de base. Des talents la raccourcissent, donc le chiffre peut dépasser 100 %, chez les pairs aussi. Un pair qui ne l'a jamais lancé n'est pas compté : il ne l'a peut-être pas dans ses talents, et toi non plus si ta ligne dit « jamais lancé ».</li>
 <li><b>Le temps sans lancer.</b> Un trou va d'un sort au suivant, lancé ou commencé ; le début du pull et la fin de ce qui est lu en bornent un aussi. Un effet automatique que le journal écrit comme un sort coupe un trou, donc le vrai chiffre peut être plus haut. Un sort canalisé fait un trou, comme un déplacement ou une mécanique : c'est l'écart avec les pairs qui parle, pas le chiffre seul.</li>
 <li><b>Ce que tu maintiens.</b> La part du temps où l'effet est là, posé par toi : ce qu'un autre joueur pose à ta place, comme le cri d'un second guerrier, n'est pas compté ici. Sur un boss, le temps va, dans chaque phase, du premier au dernier coup que le raid lui porte. Sur un add, c'est la vie de tous ses exemplaires, que tu les aies visés ou non. Une ligne à partir de {{ page.cycle.upkeep_floor }} % du temps, chez toi ou en médiane chez les pairs, et sur un ennemi que tu as croisé cette soirée.</li>
+<li><b>À côté du raid.</b> Les joueurs de ton rôle qui ont joué au moins la moitié de tes pulls de cette soirée. Chacun donne un chiffre ; la page montre leur médiane et leur moitié du milieu, jamais un joueur. Les coups reçus dans une phase ne sont lus que chez ceux qui y ont vécu au moins {{ page.phase_floor }} secondes, toi compris.</li>
+<li><b>Les kills, ensemble.</b> Un pair ne joue qu'un kill, où presque tout ce qui est rare lui arrive zéro fois. Les joueurs des kills sont donc additionnés en un seul chiffre, chacun à tes moments.</li>
+<li><b>Tes morts.</b> Toutes celles d'avant la perte du pull, même après avoir été relevé. Le reste de la page s'arrête à ta première mort. Un kill compte ici jusqu'au moment où tes pulls étaient perdus, et non jusqu'à celui de ta mort.</li>
+<li><b>Comment une mort arrive.</b> Lu sur les derniers coups reçus : la vitesse à laquelle ta vie est partie, pas si la mort pouvait être évitée.</li>
+<li><b>Ce qu'il te restait.</b> Tes défensifs et tes consommables que le journal montre prêts. « Pas touché du pull » : jamais pressé dans ce pull, donc sans doute disponible. Un défensif que tu n'as pressé dans aucun pull où tu es mort cette soirée n'est pas listé : ce peut être un talent que tu n'as pas pris. Le journal ne montre un consommable que quand il est bu.</li>
+<li><b>Tes défensifs.</b> Les appuis sont lus comme ceux de ton cycle. La recharge est celle de base, sans talents. Un pair qui n'a jamais pressé un défensif compte quand même : il ne l'a peut-être pas.</li>
+<li><b>Un coup.</b> Les coups d'une même capacité à moins d'une demi-seconde les uns des autres n'en font qu'un, et un coup qui n'a rien pris, sous une immunité par exemple, ne compte pas. Le pourcentage des coups reçus déjà blessé n'est donné qu'à partir de {{ page.survival.least_contacts }} coups dont le journal donne ta vie ; il en est de même pour chaque joueur du raid et pour les kills. Les morts comptées dans l'infobulle d'une capacité sont les tiennes.</li>
 <li><b>La bande.</b> Chaque pair donne un chiffre. Le trait est leur médiane, la bande leur moitié du milieu ; l'étendue et leur nombre sont dans l'infobulle. Chaque dessin part de zéro et a sa propre échelle.</li>
 <li><b>Ce qui n'est pas lu.</b> Les talents, l'équipement et la nourriture. Un écart peut venir de là.</li>
 {% if page.absent %}
@@ -182,6 +190,11 @@
 {% for reading in page.cycle.readings %}
 {{ kit.beside_tip(reading, all_peers) }}
 {% endfor %}
+{% for reading in page.survival.readings %}
+{{ kit.among_tip(reading, "Les autres du raid", "Les joueurs des kills") }}
+{% endfor %}
+{{ kit.class_tips(page.survival.classes) }}
+{{ kit.spell_tips(page.spells, "nos pulls de la soirée") }}
 {{ kit.mob_tips(page.mobs, "nos pulls de la soirée") }}
 </div>
 <script>

@@ -7,19 +7,21 @@ from typing import NamedTuple
 
 import duckdb
 
-from wowperf.adapters.config.toml import load_throughput_cooldowns
-from wowperf.domain.season import ThroughputCooldowns
+from wowperf.adapters.config.toml import load_defensives, load_throughput_cooldowns
+from wowperf.domain.season import Defensives, ThroughputCooldowns
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.cycle_rows import read_cycle
 from wowperf.lab.database import Connection
+from wowperf.lab.death_classes import death_class
 from wowperf.lab.night import OURS, put_page, read_phases
 from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player_model import PlayerPage, as_json, build_player_page
 from wowperf.lab.player_rows import PlayerChoice, choose_player, read_player, shares_name
 from wowperf.lab.received import ReceivedRules, load_received_rules
 from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
-from wowperf.lab.spell_facts import mob_tips, read_mobs
+from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
 from wowperf.lab.store import StoreError, connect
+from wowperf.lab.survival_rows import read_survival
 
 PLAYERS = "players"
 """The directory of the raiders' pages, under the nights' and the bosses'."""
@@ -47,6 +49,7 @@ def player_page(
     names: SpecNames = NO_SPEC_NAMES,
     rules: BossRules = NO_BOSS_RULES,
     cooldowns: ThroughputCooldowns | None = None,
+    defensives: Defensives | None = None,
 ) -> PlayerPage:
     """The page of one raider's night, read and built."""
     rows = read_player(con, choice, received.raid_wide.ability_ids)
@@ -57,9 +60,23 @@ def player_page(
         read_mobs(con, OURS, scope),
         rules.glossary_for(choice.encounter_id),
     )
+    survival = read_survival(con, rows)
+    spells = spell_tips(
+        {
+            ability_id: survival.names.get(ability_id)
+            for ability_id in (
+                *(death.ability_id for death in survival.own if death.ability_id is not None),
+                *(ability.ability_id for ability in survival.abilities),
+            )
+        },
+        survival.spells,
+        ((death.ability_id, death_class(death.kind, death.took_ms)) for death in survival.own),
+        rules.glossary_for(choice.encounter_id),
+    )
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
     return build_player_page(
-        rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns()
+        rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
+        survival, defensives or Defensives(), spells,
     )
 
 
@@ -85,7 +102,7 @@ def write_player_page(
     try:
         choice = choose_player(con, asked, boss, report_code)
         page = player_page(
-            con, choice, received, names, rules, load_throughput_cooldowns()
+            con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives()
         )
         raider = choice.raider
         name = file_name(raider.label if shares_name(con, raider) else raider.name)

@@ -94,6 +94,9 @@ details>summary{cursor:pointer;margin:12px 0 8px;font-weight:600}
 .bm{position:absolute;top:1px;height:20px;width:0;margin-left:-1px;border-left:2px solid var(--kr)}
 .bs .nd{top:6px}
 .bh-k{background:var(--kr2)}
+.bh-r{background:var(--line)}
+.bm-r{border-left-color:var(--ink2)}
+.bh-t{background:var(--kr)}
 td.bc{min-width:180px}
 .bs:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}

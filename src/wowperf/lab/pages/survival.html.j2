@@ -1,0 +1,98 @@
+{#- The survival's section of a raider's page, in French. The page that includes it lends its macros. -#}
+{%- set block = page.survival %}
+{%- macro role(count) %}{% if block.role == "tank" %}tank{{ s(count) }}{% elif block.role == "healer" %}soigneur{{ s(count) }}{% else %}DPS{% endif %}{% endmacro %}
+{%- set with_raid = block.others >= page.min_peers %}
+{%- set with_kills = block.role_peers >= page.min_peers %}
+{%- macro among(reading) %}<td class="num">{% if reading.raid %}{{ reading.raid.median }}{% else %}—{% endif %}</td><td class="num">{% if reading.kills %}{{ reading.kills.text }}{% else %}—{% endif %}</td>{% endmacro %}
+{%- macro side_heads(badged=true) %}<th class="num">Raid, médiane{% if badged %} {{ kit.badge("derived") }}{% endif %}</th><th class="num">Kills, ensemble{% if badged %} {{ kit.badge("derived") }}{% endif %}</th>{% endmacro %}
+{%- macro kill_of(name, ability_id) %}{% if name %}{{ kit.spell(name, ability_id, page.spells) }}{% elif ability_id is none %}aucun coup fatal nommé{% else %}capacité non nommée{% endif %}{% endmacro %}
+<section class="band" id="survie">
+<div class="wrap">
+<h2>Ta survie</h2>
+{% if block.role is none %}
+<p>Le journal ne donne pas ton rôle : il n'y a personne à mettre à côté de toi.</p>
+{% else %}
+<p>{% if with_raid %}À côté des <b>{{ block.others }} autres {{ role(block.others) }}</b> du raid, qui ont joué au moins la moitié de tes pulls de cette soirée.{% else %}Pas de comparaison avec le raid : {% if not block.others %}aucun autre {{ role(1) }} n'a{% elif block.others == 1 %}un seul autre {{ role(1) }} a{% else %}seulement {{ block.others }} autres {{ role(block.others) }} ont{% endif %} joué au moins la moitié de tes pulls de cette soirée, et il en faut {{ page.min_peers }}.{% endif %} {% if with_kills %}À côté aussi des <b>{{ block.role_peers }} {{ role(block.role_peers) }}</b> des {{ page.peers.kills }} kills les plus proches, additionnés.{% elif not page.peers.kills %}Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée.{% else %}Pas de comparaison avec les kills : {{ "aucun" if not block.role_peers else block.role_peers }} {{ role(block.role_peers) }} dans les {{ page.peers.kills }} les plus proches, et il en faut {{ page.min_peers }}.{% endif %}</p>
+{% endif %}
+{% if with_raid or with_kills %}
+<p class="legend">{% if with_raid %}<span><i class="sw bh-r"></i>la moitié du milieu des autres {{ role(block.others) }} du raid, et leur médiane</span>{% endif %}{% if with_kills %}<span><i class="sw bh-t"></i>les {{ role(block.role_peers) }} des kills, ensemble</span>{% endif %}</p>
+{% endif %}
+<div class="card scroll" id="morts">
+<h3>Tes morts avant la perte du pull</h3>
+<table>
+<thead><tr><th>Cette soirée</th><th class="num">Toi {{ kit.badge("derived") }}</th>{{ side_heads() }}<th>Pour 100 pulls</th></tr></thead>
+<tbody>
+<tr><td>{{ block.died or "aucune" }} mort{{ s(block.died) }} en {{ page.pulls }} pull{{ s(page.pulls) }}</td><td class="num">{{ block.deaths.marks[-1].text or "—" }}</td>{{ among(block.deaths) }}<td class="bc">{{ kit.among(block.deaths) }}</td></tr>
+</tbody>
+</table>
+{% if with_kills %}
+<p class="note">Un kill est un pull où peu de joueurs meurent : son chiffre dit à quoi ressemble un kill, pas une moyenne.</p>
+{% endif %}
+</div>
+{% if block.causes %}
+<div class="card scroll" id="causes">
+<h3>De quoi tu meurs</h3>
+<table>
+<thead><tr><th>Capacité</th>{% for each in block.nights|reverse %}<th class="num">{{ kit.night_label(each.night) }}<br><small>{{ each.pulls }} pull{{ s(each.pulls) }}</small></th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in block.causes %}
+<tr><td>{{ kill_of(row.ability, row.ability_id) }}</td>{% for count in row.deaths|reverse %}<td class="num">{{ kit.value(count) }}</td>{% endfor %}</tr>
+{% endfor %}
+<tr><td><b>Toutes tes morts</b> {{ kit.badge("measured") }}</td>{% for each in block.nights|reverse %}<td class="num"><b>{{ kit.value(each.deaths) }}</b></td>{% endfor %}</tr>
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if block.listed %}
+<div class="card scroll" id="chaque-mort">
+<h3>Chaque mort de la soirée</h3>
+<table>
+<thead><tr><th class="num">Pull</th><th class="num">À</th><th>Phase</th><th>Capacité {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Ce qu'il te restait {{ kit.badge("derived") }}</th></tr></thead>
+<tbody>
+{% for row in block.listed %}
+<tr><td class="num"><a href="{{ row.link }}">{{ row.attempt }}</a></td><td class="num">{{ row.clock }}</td><td>{{ row.phase or "—" }}</td><td>{{ kill_of(row.ability, row.ability_id) }}</td><td>{{ kit.class_name(row.death_class) }}{% if row.speed %}, {{ kit.hits(row.speed) }}{% endif %}</td><td>{% if row.defensives.ready %}<b>prêt{{ s(row.defensives.ready|length) }}</b> : {{ row.defensives.ready|join(", ") }}{% endif %}{% if row.defensives.untouched %}{% if row.defensives.ready %}<br>{% endif %}pas touché{{ s(row.defensives.untouched|length) }} du pull : {{ row.defensives.untouched|join(", ") }}{% endif %}{% if not row.defensives.ready and not row.defensives.untouched %}{% if row.defensives.is_known %}aucun défensif{% else %}défensifs : le journal ne permet pas de le dire{% endif %}{% endif %}{% if row.consumables %}<br><b>prête{{ s(row.consumables|length) }}</b> : {% for name in row.consumables %}{{ kit.consumable_label(name) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="note">Prêt ne veut pas dire que cela t'aurait sauvé.</p>
+</div>
+{% endif %}
+<div class="card scroll" id="defensifs">
+<h3>Tes défensifs</h3>
+{% if page.peers.count >= page.min_peers %}
+<p>À côté des {{ page.peers.count }} {{ page.peers.label }} des kills proches, additionnés : un défensif est celui d'une classe, pas d'un rôle.</p>
+{% else %}
+<p>{{ no_peers() }}</p>
+{% endif %}
+{% if block.defensives %}
+<table>
+<thead><tr><th>Défensif</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, ensemble {{ kit.badge("derived") }}</th><th>Appuis pour 10 minutes en vie</th></tr></thead>
+<tbody>
+{% for row in block.defensives %}
+<tr><td>{{ kit.icon(row.spell.icon) }}{{ row.spell.name }}<br><small class="note">recharge {{ row.lasts }}{% if page.peers.count >= page.min_peers %}, pressé par {{ row.pressers or "aucun" }} des {{ page.peers.count }} pairs{% endif %}</small></td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_unpressed %}jamais pressé dans ce qui est lu{% else %}{{ row.presses }} appui{{ s(row.presses) }}{% endif %}</small></td><td class="num">{% if row.rate.kills %}{{ row.rate.kills.text }}{% else %}—{% endif %}</td><td class="bc">{{ kit.among(row.rate) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucun des défensifs que l'outil connaît pour ta spécialisation n'a été pressé de ton vivant, ni par toi, ni par la moitié des pairs.</p>
+{% endif %}
+</div>
+<div class="card scroll" id="coups">
+<h3>Ce qui te touche</h3>
+{% if block.hits %}
+<p>Les capacités qui tuent le plus le raid, chacune dans la phase où elle tue. Être touché peut être ton travail, comme pour un tank ; et au corps à corps on ne prend pas toujours les mêmes coups qu'à distance.</p>
+<table>
+<thead><tr><th rowspan="2">Capacité</th><th colspan="4">Coups pour 10 minutes en vie dans la phase {{ kit.badge("derived") }}</th><th colspan="3">Reçus déjà blessé, sous {{ block.hurt_percent }} % de vie {{ kit.badge("derived") }}</th></tr>
+<tr><th class="num">Toi</th>{{ side_heads(false) }}<th>Côte à côte</th><th class="num">Toi</th>{{ side_heads(false) }}</tr></thead>
+<tbody>
+{% for row in block.hits %}
+<tr><td>{{ kill_of(row.ability, row.ability_id) }}{{ row.phase.where }}</td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_reached %}{{ row.contacts or "aucun" }} coup{{ s(row.contacts) }}{% else %}phase jamais atteinte en vie{% endif %}</small></td>{{ among(row.rate) }}<td class="bc">{{ kit.among(row.rate) }}</td><td class="num">{% if row.known %}{{ kit.ask(row.hurt ~ " sur " ~ row.known, "tip-" ~ row.hurt_share.key) }}{% if row.hurt_share.marks[-1].text %}<br><small class="note">{{ row.hurt_share.marks[-1].text }}</small>{% endif %}{% else %}—{% endif %}</td>{{ among(row.hurt_share) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucune capacité n'a tué assez souvent le raid, sur cette soirée et la précédente, pour que ses coups soient comptés.</p>
+{% endif %}
+</div>
+</div>
+</section>
