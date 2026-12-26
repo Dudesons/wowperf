@@ -362,9 +362,9 @@ of the core a template of the lab can name, as `base/…`, and it holds those tw
 stays in its own `theme.css`, and what only the core draws in `report.css.j2`
 (`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
 which the engine places, and a host names one panel or several, shown in the order named. What
-only a full death card draws is in `deaths.css.j2` and `deaths.js.j2`, which a night page whose
-cards are all trimmed leaves out: that page is held to a byte budget
-(`tests/adapters/render/test_night_html_invariants.py`).
+a full death card draws beyond the curve and the event rows of `report.css.j2` is in
+`deaths.css.j2` and `deaths.js.j2`, which a night page whose cards are all trimmed leaves out: that
+page is held to a byte budget (`tests/adapters/render/test_night_html_invariants.py`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
