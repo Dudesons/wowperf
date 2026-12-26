@@ -1,8 +1,8 @@
 # The raider's page: placement, read from how they move
 
 **Status:** asked for by the repository owner on 2026-12-26, after a first reading of the positions, and
-written the same day for them to review. Nothing is built. The plan comes after their word on this
-document.
+written the same day for them to review. They confirmed it that day by asking for the plan,
+`2026-12-26-lab-player-placement-plan.md`, which amends §4 and §5 where they say so. Nothing is built.
 
 **Extends:** `2026-12-25-lab-player-page-design.md`, whose rules hold throughout and whose §5.4 left this
 block to a design of its own; `2026-12-26-lab-player-cycle-plan.md`, whose silences it cuts in two; and
@@ -47,7 +47,7 @@ luck. On another night of the same raider, 78 of 111 are there again.
 Agreed by the owner on 2026-12-26, before this document: silences cut in two; the moments where a raider moves
 unlike their peers; a small map for those and no general one; no verdict on a place.
 
-Changed since by the measures, for the owner to confirm by reading:
+Changed since by the measures, and confirmed by the owner:
 
 - **Standing elsewhere does not make a moment.** The first proposal had « or stand where they do not go ». It
   is no more frequent for us than for a peer (§2), so it would fill the page with the raid's plan. The map of
@@ -56,7 +56,7 @@ Changed since by the measures, for the owner to confirm by reading:
   is already judged, and judging the same seconds twice would add chances of a lucky verdict and no
   knowledge. The two halves have no good way to move: a note that follows one reads `plus` or `moins`.
 
-Taken while writing, for the owner to confirm too:
+Taken while writing, and confirmed by the owner:
 
 - **A moment says how many teammates run apart then as well**, as a count and without a name. It is what tells
   a raider's habit from the raid's plan: 42 of the 116 moments are the raider's alone, and up to
@@ -70,6 +70,7 @@ Taken while writing, for the owner to confirm too:
    the speed a character runs at, and **standing** below. With no position within 3 seconds it is
    **unplaced**, and counted so: 1 % of the time alive, a tenth of the silence. The threshold hardly matters
    to the running half: at 2, 3.5 or 5 yards its figures of §2 move by 0.04 at most.
+   *Amended by the plan (its rule 3):* a night with more than a third of its silence unplaced has neither half.
 2. **The three add up** to the time without a cast already on the page. They are read up to the same end, at
    the same moments for the peers, and the earlier nights at tonight's, as that figure is.
 3. **A window** is five seconds, counted from the start of the phase, or of the pull on a boss that names no
@@ -78,6 +79,8 @@ Taken while writing, for the owner to confirm too:
 5. **A window sets them apart** when that is beyond nine peers in ten, and at least 10 yards more than the
    peers' median, over all their pulls, over the even ones and over the odd ones, three pulls at least in
    each half. Ten peers at least must stand in the window.
+   *Amended by the plan (its rule 4):* the halves are every other pull of the raider's, not the odd and the even
+   fight ids, which the figures below were read with. The plan gives the table again.
 6. **A moment** is a run of such windows in a row.
 
 Without the halves, rule 5 keeps 218 windows and three moments on the median page; 91 of the windows do not
@@ -127,6 +130,7 @@ then theirs and the raid leader's to answer.
 | Three to nine peers | the first table with its band; the second says ten are needed |
 | Fewer than three peers | the first table without a band, as the rest of the page does |
 | No moment | « Aucun moment où tu cours nettement plus que tes pairs », a result and not a gap |
+| More than a third of tonight's silence unplaced (added by the plan) | no figure for the two halves, and why |
 
 ## 6. Measures and the note
 
