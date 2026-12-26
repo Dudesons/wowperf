@@ -1,0 +1,175 @@
+{% import "kit.html.j2" as kit %}
+{%- macro s(count) %}{% if count > 1 %}s{% endif %}{% endmacro %}
+{%- macro givers(row) %}{% if row.is_peers_own %}chez les pairs : {% endif %}{{ row.givers|join(", ") or "—" }}{% if row.more %} et {{ row.more }} autre{{ s(row.more) }}{% endif %}{% endmacro %}
+{%- macro situation(received) %}{% for name in page.given %}{% if not loop.first %}, {% endif %}{{ "avec" if name in received else "sans" }} {{ name }}{% endfor %}{% endmacro %}
+{%- macro phase(name) %}{% if name.is_whole %}Tout le combat{% elif name.phase_id is none %}Hors phase{% else %}{{ name.name or "phase inconnue" }}{% endif %}{% endmacro %}
+{%- macro cells(reading) %}<td class="num">{{ reading.marks[-1].text or "—" }}</td><td class="num">{% if reading.band %}{{ reading.band.median }}{% else %}—{% endif %}</td><td class="bc">{{ kit.beside(reading) }}</td>{% endmacro %}
+{%- set tonight = page.situations[-1] %}
+{%- set all_peers = page.peers.label ~ " des kills proches" %}
+{%- set even_peers = page.peers.alike_label ~ " dans ta situation" %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.name }} · {{ page.boss }} · {{ page.night.label }}</title>
+<style>
+{% include "base/base.css" %}
+{% include "theme.css" %}
+{% for mechanic in mechanics %}
+{% include mechanic.name ~ "/style.css" %}
+{% endfor %}
+</style>
+</head>
+<body>
+<header class="band" id="haut">
+<div class="wrap top">
+<div>
+<p class="sub">{{ page.label }} · {{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · <a href="{{ page.night.link }}">{{ page.night.label }}</a></p>
+<h1>{{ page.name }}</h1>
+<p class="lede">{% if page.peers.count >= page.min_peers %}Ta soirée à côté de {{ page.peers.count }} {{ page.peers.label }} d'autres guildes, pris dans les {{ page.peers.kills }} kills les plus proches de notre niveau d'objet. La page décrit, elle ne juge pas.{% elif page.nights|length > 1 %}Ta soirée, et {{ "celle" if page.nights|length == 2 else "les deux" }} d'avant.{% else %}Ta soirée.{% endif %}</p>
+<p class="legend">{% for night in page.nights|reverse %}{{ kit.night_label(night) }}{% endfor %}{% if page.peers.count >= page.min_peers %}<span><i class="sw bh-k"></i>la moitié du milieu des pairs, et leur médiane</span>{% endif %}</p>
+</div>
+<div class="figs">
+{{ kit.figure(page.pulls, "pull" ~ s(page.pulls) ~ " cette soirée", "measured") }}
+{{ kit.figure(page.item_level or "—", "ton niveau d'objet", "measured", "pairs : médiane " ~ page.peers_item_level|round|int if page.peers_item_level is not none else "") }}
+{{ kit.figure(page.dead.marks[-1].text or "—", kit.ask("du temps passé mort", "tip-" ~ page.dead.key), "derived", "pairs : médiane " ~ page.dead.band.median if page.dead.band else "") }}
+</div>
+</div>
+</header>
+<section class="band alt" id="situation">
+<div class="wrap">
+<h2>Ce que tu as reçu</h2>
+{% if tonight.received is none %}
+<p>Les améliorations de tes pulls de cette soirée n'ont pas été lues : la page ne sait pas ce que tu as reçu.</p>
+{% else %}
+<p>Cette soirée, tu as joué <b>{{ situation(tonight.received) }}</b>.{% if page.pulls_read < page.pulls %} Lu sur {{ page.pulls_read }} de tes {{ page.pulls }} pulls.{% endif %}{% if page.peers.read %} C'est aussi le cas {% if page.peers.alike %}de {{ page.peers.alike }}{% else %}d'aucun{% endif %} des {{ page.peers.read }} pairs dont les améliorations sont lues.{% endif %}</p>
+{% endif %}
+{% for each in page.situations[:-1] if each.received is not none and tonight.received is not none and each.received != tonight.received %}
+<p class="note">Le {{ each.night.label }}, tu jouais {{ situation(each.received) }} : les dégâts de cette soirée-là ne se lisent pas à côté des mêmes pairs.</p>
+{% endfor %}
+{% if tonight.received is not none %}
+<div class="card scroll">
+<table>
+<thead><tr><th>Reçu</th><th>Donné par</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>Part de ton temps en vie</th></tr></thead>
+<tbody>
+<tr><td>{{ page.raid_wide_name }}</td><td>tout le raid à la fois</td>{{ cells(page.raid_wide) }}</tr>
+{% for row in page.received if row.counts %}
+<tr><td><b>{{ row.name }}</b></td><td>{{ givers(row) }}</td>{{ cells(row.time) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% set rest = page.received|rejectattr("counts")|list %}
+{% if rest %}
+<details><summary>Le reste de ce que les autres t'ont donné, {{ rest|length }} amélioration{{ s(rest|length) }}</summary>
+<p class="note">Ne change pas la comparaison. Une ligne quand l'amélioration est là au moins {{ page.received_floor }} % du temps, chez toi ou en médiane chez les pairs. Une amélioration posée avant le pull et jamais touchée pendant n'est pas dans le journal : un « 0 % » peut vouloir dire qu'elle a tenu tout le pull.</p>
+<div class="card scroll">
+<table>
+<thead><tr><th>Reçu</th><th>Donné par</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>Part de ton temps en vie</th></tr></thead>
+<tbody>
+{% for row in rest %}
+<tr><td>{{ row.name }}</td><td>{{ givers(row) }}</td>{{ cells(row.time) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</details>
+{% endif %}
+{% endif %}
+</div>
+</section>
+<section class="band" id="degats">
+<div class="wrap">
+<h2>Tes dégâts</h2>
+{% if page.damage is none %}
+<p>Les dégâts d'un soigneur ne sont pas lus ici : ils dépendent d'abord de ce que le raid lui laisse le temps de faire.</p>
+{% else %}
+{% if page.footing == "even" %}
+<p>Comparé à <b>{{ page.peers.alike }} {{ page.peers.alike_label }}</b> d'autres guildes, {{ situation(tonight.received) }}.</p>
+{% elif page.footing == "uneven" %}
+<p>Pas de comparaison de tes dégâts par seconde : {% if page.peers.alike %}seulement {{ page.peers.alike }}{% else %}aucun{% endif %} des {{ page.peers.read }} pairs dont les améliorations sont lues {{ "ont" if page.peers.alike > 1 else "a" }} joué comme toi, {{ situation(tonight.received) }}, et il en faut {{ page.min_peers }}. Les parts par cible restent lues à côté de tous les pairs.</p>
+{% elif page.footing == "unread" %}
+<p>Pas de comparaison de tes dégâts par seconde : les améliorations de tes pulls n'ont pas été lues, donc la page ne sait pas quels pairs ont joué comme toi. Les parts par cible restent lues à côté de tous les pairs.</p>
+{% elif page.footing == "few" %}
+<p>Pas de comparaison : {{ "un seul joueur" if page.peers.count == 1 else page.peers.count ~ " joueurs" if page.peers.count else "aucun joueur" }} de ta spécialisation dans les {{ page.peers.kills }} kills les plus proches, et il en faut {{ page.min_peers }}. Tes soirées restent côte à côte.</p>
+{% else %}
+<p>Pas de comparaison : le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée. Tes soirées restent côte à côte.</p>
+{% endif %}
+{% if page.damage.phases %}
+<div class="card scroll" id="phases">
+<h3>Par seconde en vie, phase par phase</h3>
+<table>
+<thead><tr><th>Phase</th><th class="num">Ton temps en vie {{ kit.badge("derived") }}</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>Dégâts par seconde</th></tr></thead>
+<tbody>
+{% for row in page.damage.phases %}
+<tr><td>{{ phase(row.phase) }}</td><td class="num">{{ row.lived }}<br><small class="note">sur {{ row.pulls }} pull{{ s(row.pulls) }}</small></td>{{ cells(row.rate) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% for table in page.damage.targets %}
+<div class="card scroll" id="cibles-{{ loop.index }}">
+<h3>Sur qui, {{ phase(table.phase) }}</h3>
+<table>
+<thead><tr><th rowspan="2">Cible</th><th colspan="3">Part de tes dégâts {{ kit.badge("derived") }}</th><th colspan="3">Dégâts par seconde en vie {{ kit.badge("derived") }}</th></tr>
+<tr><th class="num">Toi</th><th class="num">Pairs</th><th></th><th class="num">Toi</th><th class="num">Pairs</th><th></th></tr></thead>
+<tbody>
+{% for row in table.rows %}
+<tr><td>{% if row.target.game_id is none %}le reste{% else %}{{ kit.mob(row.target, page.mobs) }}{% endif %}</td>{{ cells(row.share) }}{{ cells(row.rate) }}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endfor %}
+{% else %}
+<p class="note">Aucune phase où tu aies été en vie au moins {{ page.phase_floor }} secondes : rien à lire.</p>
+{% endif %}
+{% endif %}
+</div>
+</section>
+<section class="band alt" id="methode">
+<div class="wrap">
+<h2>Comment c'est lu</h2>
+<ul class="meth">
+<li><b>Les pairs.</b> Les joueurs de ta spécialisation dans les kills que la page de la soirée lit déjà : même boss, même difficulté, même taille de raid, même patch, au plus près de notre niveau d'objet. Aucun n'est nommé. Sous {{ page.min_peers }}, il n'y a pas de bande.</li>
+<li><b>Les mêmes moments.</b> Nos pulls finissent plus tôt qu'un kill. Ce que fait un pair à un moment du combat compte pour la part de tes pulls de cette soirée où tu étais encore en vie à ce moment-là, phase par phase. Tu es lu jusqu'à ta première mort ou à la perte du pull, un pair jusqu'à sa première mort. Une phase compte dans un pull à partir de {{ page.phase_floor }} secondes en vie.</li>
+<li><b>La même situation.</b> {{ page.given|join(", ") }} : tu la reçois si tu l'as eue dans au moins la moitié de tes pulls de la soirée, un pair s'il l'a eue une fois dans son kill. Celle qu'un prêtre se donne à lui-même ne compte pas comme reçue. Tes dégâts par seconde ne sont mis à côté que des pairs dans le même cas.</li>
+<li><b>Les dégâts.</b> Ceux de tes familiers sont les tiens. Ce qu'un Évocateur Augmentation ajoute aux tiens est à lui, chez toi comme chez les pairs. Une cible a sa ligne à partir de {{ page.share_floor }} % des dégâts, chez toi ou en médiane chez les pairs ; les autres sont dans « le reste ».</li>
+<li><b>La bande.</b> Chaque pair donne un chiffre. Le trait est leur médiane, la bande leur moitié du milieu ; l'étendue et leur nombre sont dans l'infobulle. Chaque dessin part de zéro et a sa propre échelle.</li>
+<li><b>Ce qui n'est pas lu.</b> Les talents, l'équipement et la nourriture. Un écart peut venir de là.</li>
+{% if page.absent %}
+<li><b>Soirée sans toi.</b> {% for night in page.absent %}{{ night.label }}{% if not loop.last %}, {% endif %}{% endfor %}.</li>
+{% endif %}
+{% for other in page.other_specs %}
+<li><b>Autre spécialisation.</b> Le {{ other.night.label }}, {{ other.pulls }} pull{{ s(other.pulls) }} en {{ other.label }}, laissé{{ s(other.pulls) }} de côté.</li>
+{% endfor %}
+</ul>
+</div>
+</section>
+<div class="tips">
+{{ kit.beside_tip(page.dead, all_peers) }}
+{% if tonight.received is not none %}
+{{ kit.beside_tip(page.raid_wide, all_peers) }}
+{% for row in page.received %}
+{{ kit.beside_tip(row.time, all_peers) }}
+{% endfor %}
+{% endif %}
+{% if page.damage is not none %}
+{% for row in page.damage.phases %}
+{{ kit.beside_tip(row.rate, even_peers) }}
+{% endfor %}
+{% for table in page.damage.targets %}
+{% for row in table.rows %}
+{{ kit.beside_tip(row.share, all_peers) }}
+{{ kit.beside_tip(row.rate, even_peers) }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{{ kit.mob_tips(page.mobs, "nos pulls de la soirée") }}
+</div>
+<script>
+{% include "base/tips.js" %}
+</script>
+</body>
+</html>
