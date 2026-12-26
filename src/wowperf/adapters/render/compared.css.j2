@@ -5,6 +5,9 @@
    column takes the width of a name, so the columns after it start in line from
    one table of a card to the next. */
 .compared-rows td.num, .compared-rows .ability { white-space: normal; }
+/* A name on two lines takes every pixel its cell has, and the icon beside it
+   would give up its own width to it. */
+.compared-rows .icon { flex: none; }
 .compared-rows th:first-child { width: 230px; }
 /* A table is read where it stands, under a heading that carries its badge, and
    the method its rows share is said once above them, under the verdict it is
