@@ -68,6 +68,7 @@ from wowperf.domain.report.model import (
     Span,
     Timeline,
     TimelineBlock,
+    TimelineDeath,
     TimelineTrack,
     WhatHitRow,
     all_ledger_rows,
@@ -1128,9 +1129,13 @@ NUMBERS_THAT_ARE_NOT_TOTALS = {
     (Timeline, "caption_x"),
     (Timeline, "caption_dy"),
     (Timeline, "block_height"),
+    (Timeline, "death_radius"),
     (TimelineBlock, "x"),
     (TimelineBlock, "width"),
     (TimelineTrack, "baseline_y"),
+    (TimelineTrack, "caption_y"),
+    (TimelineDeath, "x"),
+    (TimelineDeath, "y"),
     (RecapRow, "health_percent"),  # a share of the player's own health, not a duration
     (RecapRow, "ability_id"),  # a spell's identity, not a duration
     (AvailabilityRow, "ability_id"),  # a spell's identity, not a duration

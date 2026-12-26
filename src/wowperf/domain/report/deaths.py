@@ -893,6 +893,15 @@ def _what_hit_table(
     )
 
 
+def carded_deaths(deaths: Sequence[Death], stop_after: Death | None = None) -> tuple[Death, ...]:
+    """The deaths a page draws a card of, in the order of its cards."""
+    return tuple(
+        death
+        for death in sorted(deaths, key=lambda d: d.timestamp_ms)
+        if stop_after is None or death_order(death) <= death_order(stop_after)
+    )
+
+
 def build_deaths(
     loaded: LoadedFight,
     defensives: Defensives,
@@ -934,12 +943,7 @@ def build_deaths(
     start_ms = loaded.window_ms[0]
     setting = "run" if loaded.has_pulls else "fight"
     cards = []
-    carded = [
-        death
-        for death in sorted(loaded.deaths, key=lambda d: d.timestamp_ms)
-        if stop_after is None or death_order(death) <= death_order(stop_after)
-    ]
-    for index, death in enumerate(carded):
+    for index, death in enumerate(carded_deaths(loaded.deaths, stop_after)):
         player = players_by_id.get(death.actor_id)
         slug = f"death-{index}"
         auras = loaded.auras_by_actor.get(death.actor_id)

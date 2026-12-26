@@ -427,6 +427,10 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .death-crumb { color: var(--ink-dim); font-size: 14px; margin: 0 0 6px; }
 .death-kind { color: var(--ink); font-weight: 700; white-space: nowrap; }
 .death-kind .swatch { background: var(--kind); margin-right: 6px; }
+/* A death on a key's aligned timeline, which links to its card. */
+.death-mark circle { fill: var(--kind); }
+.death-mark:hover circle, .death-mark:focus-visible circle { stroke: var(--ink); stroke-width: 1.5; }
+.death-mark:focus-visible { outline: none; }
 .death-card > h3 { font-size: 22px; margin: 0 0 8px; }
 .death-card > h3 small { color: var(--ink-dim); font-size: 15px; font-weight: 400; margin: 0 6px; }
 .death-card h4 { font-size: 15px; margin: 22px 0 10px; }

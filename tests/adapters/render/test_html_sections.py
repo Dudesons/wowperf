@@ -65,6 +65,7 @@ def a_timeline() -> Timeline:
         ours=TimelineTrack(
             caption="Ours — 31:48",
             baseline_y=58.0,
+            caption_y=58.0,
             blocks=(
                 TimelineBlock(label="Loa Speaker Nanea", x=46.0, width=50.0, is_boss=True,
                               kind="matched", css_class="block block-boss"),
@@ -75,6 +76,7 @@ def a_timeline() -> Timeline:
         theirs=TimelineTrack(
             caption="Reference — 27:30",
             baseline_y=132.0,
+            caption_y=132.0,
             blocks=(
                 TimelineBlock(label="Shale Prowlers", x=60.0, width=15.0, is_boss=False,
                               kind="skipped", css_class="block-skipped"),

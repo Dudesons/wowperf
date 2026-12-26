@@ -40,7 +40,7 @@ never be summed.</p>
   {% endfor %}
   {% for track in [report.timeline.ours, report.timeline.theirs] %}
   {% if track %}
-  <text class="track-label" x="{{ report.timeline.caption_x }}" y="{{ track.baseline_y }}"
+  <text class="track-label" x="{{ report.timeline.caption_x }}" y="{{ track.caption_y }}"
         dy="{{ report.timeline.caption_dy }}">{{ track.caption }}</text>
   {% for block in track.blocks %}
   <rect x="{{ block.x }}" y="{{ track.baseline_y }}" width="{{ block.width }}"
@@ -49,6 +49,9 @@ never be summed.</p>
   </rect>
   {% endfor %}
   {% endif %}
+  {% endfor %}
+  {% for death in report.timeline.deaths %}
+  <a class="death-mark {{ death.css_class }}" href="#{{ death.href }}"><title>{{ death.hover }}</title><circle cx="{{ death.x }}" cy="{{ death.y }}" r="{{ report.timeline.death_radius }}"></circle></a>
   {% endfor %}
 </svg>
 {% endif %}

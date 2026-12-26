@@ -121,25 +121,42 @@ class TimelineBlock(Frozen):
 
 
 class TimelineTrack(Frozen):
-    """One run's blocks, and the y at which they and their caption sit."""
+    """One run's blocks, the y at which they sit, and the y their caption is placed from."""
 
     caption: str
     baseline_y: float = 0.0
+    caption_y: float = 0.0
     blocks: tuple[TimelineBlock, ...] = ()
+
+
+class TimelineDeath(Frozen):
+    """One death of our run, as a mark over our track that links to its card.
+
+    `x` and `y` are the mark's centre. `css_class` names the class of the death,
+    which gives the mark its colour, and `href` is the card's slug.
+    """
+
+    x: float
+    y: float
+    css_class: str
+    href: str
+    hover: str
 
 
 class Timeline(Frozen):
     """Both runs on one elapsed-time axis. Empty tracks when the section is withheld.
 
-    Every coordinate the SVG needs lives here or on `TimelineTrack.baseline_y`
-    so the template never computes one: `tick_y1`/`tick_y2` bound the tick
-    lines, `tick_label_y` positions their text, `caption_x`/`caption_dy` place
-    each track's caption, and `block_height` is shared by every block.
+    Every coordinate the SVG needs lives here, on `TimelineTrack` or on
+    `TimelineDeath`, so the template never computes one: `tick_y1`/`tick_y2`
+    bound the tick lines, `tick_label_y` positions their text,
+    `caption_x`/`caption_dy` place each track's caption, `block_height` is
+    shared by every block and `death_radius` by every death's mark.
     """
 
     section: Section
     ours: TimelineTrack | None = None
     theirs: TimelineTrack | None = None
+    deaths: tuple[TimelineDeath, ...] = ()
     # What the marks on the blocks mean, or why only one track is drawn. Written
     # here rather than in the template because it depends on whether a reference
     # was drawable, which is a judgement the renderer must not make.
@@ -153,6 +170,7 @@ class Timeline(Frozen):
     caption_x: float = 0.0
     caption_dy: float = 0.0
     block_height: float = 0.0
+    death_radius: float = 0.0
 
 
 class DamageBar(Frozen):

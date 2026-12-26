@@ -9,7 +9,7 @@ from wowperf.domain.comparison.measures import PlayerMeasures
 from wowperf.domain.comparison.sample import SpeedSample
 from wowperf.domain.findings import Finding
 from wowperf.domain.model import LoadedRun, Player
-from wowperf.domain.report.deaths import build_deaths, death_methods
+from wowperf.domain.report.deaths import build_deaths, carded_deaths, death_methods
 from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.finding_tooltip import tooltips_by_finding_id
 from wowperf.domain.report.frame import (
@@ -196,7 +196,10 @@ def build_report(
         opening=build_opening(figures, note),
         ledger_decomposition=ledger_decomposition,
         summary_pointers=summary_pointers,
-        timeline=build_timeline(loaded.run, speed, timeline_section),
+        timeline=build_timeline(
+            loaded.run, speed, timeline_section,
+            tuple(zip(carded_deaths(loaded.deaths), deaths, strict=True)),
+        ),
         route=route_section,
         route_rows=placed_rows["route_rows"],
         deaths=deaths,
