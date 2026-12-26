@@ -1,6 +1,7 @@
 # ABOUTME: Reads how a raider survives: their deaths, what they had left, and what touches them.
 # ABOUTME: And the same of the raid's others and the kills' players of their role, none named.
 
+import re
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import NamedTuple
@@ -18,6 +19,10 @@ from wowperf.lab.player_measures import Alive, Seat
 from wowperf.lab.player_rows import SEATS, PlayerRows, ability_names, alive_of, seats_of
 from wowperf.lab.spell_facts import SpellFacts, read_spells
 from wowperf.lab.survival import Fell
+
+HIT_KEY = re.compile(r"player\.(?:hits|hurt)\.(.+)")
+"""The key of what one ability's hits do to the raider, as `lab/survival_model.py` writes it: in
+a phase or none, as its deaths' key is on the night's page."""
 
 
 class OwnDeath(NamedTuple):
@@ -139,8 +144,17 @@ ORDER BY d.fight_id, d.ts
     return sorted(found, key=lambda death: (death.attempt, death.at_ms))
 
 
-def read_survival(con: Connection, rows: PlayerRows) -> SurvivalRows:
-    """What the block on `rows`' raider is made of, over the nights and the kills of their page."""
+def _deaths_behind(asked: Iterable[str]) -> list[str]:
+    """The deaths' measures of the abilities whose hits `asked` names: an ability's hits are
+    read only where its deaths are measured."""
+    return [f"death.{found[1]}" for key in asked if (found := HIT_KEY.fullmatch(key))]
+
+
+def read_survival(
+    con: Connection, rows: PlayerRows, asked: Collection[str] = ()
+) -> SurvivalRows:
+    """What the block on `rows`' raider is made of, over the nights and the kills of their page.
+    The hits that `asked` names by their measure's key are read too, where they still kill."""
     choice = rows.choice
     at = choice.encounter_id, choice.difficulty
     nights = [night.report_code for night in rows.nights]
@@ -155,7 +169,7 @@ def read_survival(con: Connection, rows: PlayerRows) -> SurvivalRows:
     )
     role_peers = alive_of(con, _seats_of_role(con, rows.role, kills))
     deaths = _deaths(con, (*rows.ours, *mates, *role_peers))
-    abilities = read_measured_abilities(con, *at, nights, kills)
+    abilities = read_measured_abilities(con, *at, nights, kills, _deaths_behind(asked))
     ids = sorted({each.ability_id for each in abilities})
     scope = compared_scope(*at, nights, kills)
     contacts = (

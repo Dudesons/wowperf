@@ -12,6 +12,7 @@ from tests.lab.player_page import (
     VENOM,
     cycle,
     facts,
+    html_of,
     lived,
     mate,
     measured,
@@ -29,7 +30,6 @@ from tests.lab.rows import ability, death, put, state, taken
 from tests.lab.test_player_page import drawn, read
 from tests.lab.test_survival_rows import EARLIER, KILL, TONIGHT, deadly, kills, night
 from wowperf.domain.analysis.recap import COOLDOWN, READY, UNJUDGED, UNSEEN
-from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player import write_player_page
 from wowperf.lab.store import connect
 from wowperf.lab.survival import Fell
@@ -45,7 +45,7 @@ def beside(others: int, crowd: int, kills: int = 50, **changes: Any) -> str:
             role_peers=[lived(other(n)) for n in range(crowd)],
         ),
     )
-    return read(render_player_page(page))
+    return read(html_of(page))
 
 
 @pytest.mark.parametrize(
@@ -90,7 +90,7 @@ def test_a_defensive_s_tooltip_is_of_the_specialisation_and_a_hit_s_of_the_role(
         cycle(casts=presses_of(ours(1), 1, BLOCK)),
         survival(role_peers=[lived(other(n)) for n in range(5)]),
     )
-    text = read(render_player_page(page))
+    text = read(html_of(page))
 
     assert "Mages Givre des kills proches, 4 ensemble : 0,0" in text
     assert "Les DPS des kills, 5 ensemble : 0,0" in text
@@ -114,7 +114,7 @@ def test_each_death_is_a_line_with_what_was_left() -> None:
             own_death(4, ability_id=None, defensives=(tool(BLOCK, UNJUDGED),)),
         ],
     )
-    html = render_player_page(page_of(facts([lived(ours(n)) for n in range(1, 5)]), None, survived))
+    html = html_of(page_of(facts([lived(ours(n)) for n in range(1, 5)]), None, survived))
     text = read(html)
 
     assert 'href="https://www.warcraftlogs.com/reports/tonight#fight=2">2</a>' in html
@@ -134,7 +134,7 @@ def test_a_defensive_says_how_often_it_is_pressed_and_by_how_many_peers() -> Non
             *(row for n in range(2) for row in presses_of(peer(n), 1, BARRIER)),
         ]),
     )
-    text = read(render_player_page(page))
+    text = read(html_of(page))
 
     assert "À côté des 4 Mages Givre des kills proches, additionnés" in text
     assert "Ice Block recharge 4 min, pressé par aucun des 4 pairs 12,0 2 appuis 0,0" in text
@@ -163,7 +163,7 @@ def test_what_touches_the_raider_is_counted_and_a_phase_too_short_is_said() -> N
             ]},
         ),
     )
-    text = read(render_player_page(page))
+    text = read(html_of(page))
 
     assert "Venom Bolt, P1 24,0 4 coups — — 2 sur 3 — —" in text
     assert "Venom Bolt, P2 — moins de 10 secondes en vie dans la phase — — — — —" in text

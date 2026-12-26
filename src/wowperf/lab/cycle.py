@@ -147,17 +147,19 @@ def allowed(alive_ms: int, cooldown_ms: float, charges: int, cut: Cut | None = N
     return sum(within(min(length, alive_ms)) for length in cut.lengths) / len(cut.lengths)
 
 
-def silence(moments: Iterable[int], alive_ms: int, cut: Cut | None = None) -> float:
-    """The time, in ms, spent in gaps of more than `SILENCE_MS` between two rows, the pull's start
-    and the end of what is read counted as one each."""
+def silences(moments: Iterable[int], alive_ms: int) -> list[Span]:
+    """The gaps of more than `SILENCE_MS` between two rows, the pull's start and the end of what
+    is read counted as one each."""
     in_order = [0, *sorted(moments), alive_ms]
-    return time_over(
-        [
-            (before, after) for before, after in zip(in_order, in_order[1:], strict=False)
-            if after - before > SILENCE_MS
-        ],
-        cut,
-    )
+    return [
+        (before, after) for before, after in zip(in_order, in_order[1:], strict=False)
+        if after - before > SILENCE_MS
+    ]
+
+
+def silence(moments: Iterable[int], alive_ms: int, cut: Cut | None = None) -> float:
+    """The time, in ms, spent in those gaps."""
+    return time_over(silences(moments, alive_ms), cut)
 
 
 def shared(spans: Iterable[Span], windows: Iterable[Span]) -> list[Span]:

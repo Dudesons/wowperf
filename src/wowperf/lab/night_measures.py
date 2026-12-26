@@ -146,11 +146,13 @@ def read_measured_abilities(
     difficulty: int,
     nights: Sequence[str],
     kills: Collection[PullKey],
+    asked: Collection[str] = (),
 ) -> tuple[MeasuredAbility, ...]:
-    """The abilities the page of the last of `nights` measures, those a note follows aside.
-    `nights` are the ones that page compares, and `kills` those near its own."""
+    """The abilities the page of the last of `nights` measures, those the raid's own note follows
+    aside. `nights` are the ones that page compares, `kills` those near its own, and `asked` the
+    keys of the deaths to measure however few they are."""
     rows = _read_rows(con, encounter_id, difficulty, nights, kills)
-    return measured_abilities(rows, _pulls_by_night(rows, nights))
+    return measured_abilities(rows, _pulls_by_night(rows, nights), asked)
 
 
 def _best_wipe(

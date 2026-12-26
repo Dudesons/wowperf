@@ -1,7 +1,7 @@
 # ABOUTME: One raider's nights, their peers and the raid as facts, for the tests of the page.
 # ABOUTME: Each builder fills what a test leaves out; no database, and the sanctioned names only.
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from wowperf.domain.season import (
@@ -17,8 +17,11 @@ from wowperf.lab.death_tools import Tool
 from wowperf.lab.falls import LabKind
 from wowperf.lab.measures import MeasuredAbility
 from wowperf.lab.nights import NightFacts
+from wowperf.lab.notes import Note
+from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
+from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
@@ -222,9 +225,18 @@ def survival(**given: Any) -> SurvivalRows:
 
 
 def page_of(
-    rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None
+    rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
+    asked: Collection[str] = (),
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
-        survived or survival(), DEFENSIVES, {},
+        survived or survival(), DEFENSIVES, {}, asked,
+    )
+
+
+def html_of(page: PlayerPage, note: Note | None = None, previous: Note | None = None) -> str:
+    """The page as drawn, on its note and the validated one before where they are given."""
+    asked = [] if previous is None else [point.measure or "" for point in previous.work]
+    return render_player_page(
+        page, build_player_opening(page, read_moves(page, asked), note, previous)
     )

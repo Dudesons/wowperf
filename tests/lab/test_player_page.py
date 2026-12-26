@@ -21,6 +21,7 @@ from tests.lab.player_page import (
     facts,
     hit,
     hit_whole,
+    html_of,
     kept,
     lived,
     on,
@@ -33,13 +34,12 @@ from tests.lab.player_page import (
 )
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.nights import NightFacts
-from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player import file_name
 from wowperf.lab.player_rows import OtherSpec, PlayerRows
 
 
 def drawn(rows: PlayerRows, played: CycleRows | None = None) -> str:
-    html = render_player_page(page_of(rows, played))
+    html = html_of(page_of(rows, played))
     assert_self_contained(html)
     return html
 

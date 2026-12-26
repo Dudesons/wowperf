@@ -32,6 +32,7 @@ from wowperf.lab.contacts import Contact
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.player_measures import Seat
 from wowperf.lab.player_model import as_json, readings_of
+from wowperf.lab.player_moves import read_moves
 from wowperf.lab.readings import AmongReading
 from wowperf.lab.survival import Fell
 from wowperf.lab.survival_model import HitRow, SurvivalBlock
@@ -410,6 +411,6 @@ def test_the_survival_s_figures_are_in_the_file_each_under_its_own_key() -> None
         "player.deaths", "player.defensive.45438", "player.hits.1.900", "player.hurt.1.900",
         "player.hits.2.900", "player.hurt.2.900",
     ]
-    written = as_json(page)
+    written = as_json(page, read_moves(page).figures)
     assert '"raid": {' in written and '"kills": {' in written
     assert TONIGHT in written

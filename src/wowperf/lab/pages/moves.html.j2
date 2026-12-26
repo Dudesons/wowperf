@@ -1,0 +1,39 @@
+{#- What a raider's page opens on, in French: the note, then what moved. The page that includes it lends its macros. -#}
+{%- set before = opening.nights[-2] if opening.nights|length > 1 else none %}
+{%- macro verdict_rule() %}{{ start.verdict_legend(undirected=opening.followed|selectattr("reading")|selectattr("reading.better", "equalto", "neither")|list|length > 0) }}{% if opening.is_apart and page.damage is not none %}<p class="note"><b>Pas de verdict sur tes dégâts par seconde.</b> {% if page.situations[-2].received is none or page.situations[-1].received is none %}Ce que tu as reçu des autres n'est pas connu sur une des deux soirées.{% else %}{{ before.label }}, tu jouais {{ situation(page.situations[-2].received) }} ; cette soirée, {{ situation(page.situations[-1].received) }}.{% endif %}</p>
+{% endif %}{% endmacro %}
+{%- macro sides(reading) %}{% if reading.peers %}<small>pairs : {{ reading.peers }}</small>{% endif %}{% if reading.raid %}<small>raid : {{ reading.raid }}</small>{% endif %}{% if reading.kills %}<small>kills : {{ reading.kills }}</small>{% endif %}{% if not (reading.peers or reading.raid or reading.kills) %}—{% endif %}{% endmacro %}
+<section class="band" id="ouverture">
+<div class="wrap">
+{% if opening.work %}
+{% call(reading) start.work(opening.work) %}{% if reading.peers %}, {{ reading.peers }} chez les pairs{% endif %}{% if reading.raid %}, {{ reading.raid }} chez les autres de ton rôle{% endif %}{% if reading.kills %}, {{ reading.kills }} sur les kills proches{% endif %}{% endcall %}
+{% endif %}
+{% if opening.followed %}
+{% call start.followed(opening) %}{{ verdict_rule() }}{% endcall %}
+{% endif %}
+<h2>{% if before %}Ce qui bouge{% else %}Tes repères{% endif %}</h2>
+{% if before %}
+<p class="note">Les quelques chiffres de la page qui ont un bon sens, sur cette soirée et {{ "les deux" if opening.nights|length > 2 else "celle" }} d'avant. Le verdict te compare à toi, le {{ before.label }}, et jamais aux autres.</p>
+{% if not opening.followed %}
+{{ verdict_rule() }}
+{% endif %}
+{% else %}
+<p class="note">Le labo n'a pas de soirée juste avant où te lire sur ce boss, à cette difficulté et dans cette spécialisation : il n'y a rien à quoi te comparer, donc aucun verdict.</p>
+{% endif %}
+<div class="card scroll" id="mesures">
+<table class="stack moves">
+<thead><tr><th>Mesure</th>{% for night in opening.nights %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}<th class="num">À côté</th>{% if before %}<th>Verdict {{ kit.badge("derived") }}</th>{% endif %}</tr></thead>
+{% for group in opening.groups %}
+<tbody>
+{% if before %}
+<tr class="rg"><th colspan="{{ opening.nights|length + 3 }}">{{ start.group_name(group.verdict) }}</th></tr>
+{% endif %}
+{% for reading in group.readings %}
+<tr data-tip="{{ start.tip_id(reading.key) }}"><td data-l="Mesure">{{ reading.label }}{{ kit.badge(reading.badge) }}</td>{% for value in reading.nights %}<td class="num{% if loop.last %} now{% endif %}" data-l="{{ opening.nights[loop.index0].label }}">{{ kit.value(value or "—") }}</td>{% endfor %}<td class="num sides" data-l="À côté">{{ sides(reading) }}</td>{% if before %}<td data-l="Verdict, {{ kit.badge_word("derived") }}">{{ start.verdict(reading.verdict) }}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+{% endfor %}
+</table>
+</div>
+</div>
+</section>

@@ -137,6 +137,18 @@ def shares_name(con: Connection, raider: Raider) -> bool:
     return int(count) > 1
 
 
+def others_of_ours(con: Connection, raider: Raider, nights: Iterable[str]) -> tuple[str, ...]:
+    """The names of the raiders who played with `raider` on those nights, theirs left out."""
+    rows = con.execute(
+        "SELECT DISTINCT p.name FROM players p JOIN fights f "
+        "ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
+        "WHERE f.side = 'ours' AND f.report_code IN (SELECT unnest(?)) AND p.name <> ? "
+        "ORDER BY p.name",
+        [list(nights), raider.name],
+    ).fetchall()
+    return tuple(str(name) for (name,) in rows)
+
+
 def choose_player(
     con: Connection, asked: str, boss: int | None, report_code: str | None
 ) -> PlayerChoice:

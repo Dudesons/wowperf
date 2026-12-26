@@ -12,6 +12,7 @@ from tests.lab.contact_nights import rich_contacts
 from tests.lab.life_nights import hurt, steady
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
+from tests.lab.test_player_moves import a_full_page
 from tests.test_cli import plain
 from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
@@ -29,6 +30,12 @@ from wowperf.lab.night import NOTES
 from wowperf.lab.night_measures import as_json, read_night_measures
 from wowperf.lab.notes import NoteStatus, check_figures, note_path, read_note
 from wowperf.lab.peaks import peak_key
+from wowperf.lab.player_measures import Footing
+from wowperf.lab.player_model import as_json as player_json
+from wowperf.lab.player_moves import read_moves
+from wowperf.lab.player_notes import GRAMMAR as PLAYER_GRAMMAR
+from wowperf.lab.player_notes import check_figures as check_player_figures
+from wowperf.lab.player_notes import player_note_path
 from wowperf.lab.store import connect
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +44,7 @@ QUERIES = REPO_ROOT / "src" / "wowperf" / "adapters" / "wcl" / "queries.py"
 ANALYZING_SKILL = REPO_ROOT / ".claude" / "skills" / "analyzing-a-run" / "SKILL.md"
 MPLUS_SKILL = REPO_ROOT / ".claude" / "skills" / "mplus-analysis" / "SKILL.md"
 NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-lab-note" / "SKILL.md"
+PLAYER_NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-player-note" / "SKILL.md"
 
 FIELD_ROW = re.compile(
     r"^\|\s*`(?P<field>[^`]+)`\s*\|[^|]*\|\s*(?P<verified>\d{4}-\d{2}-\d{2})\s*\|"
@@ -384,3 +392,67 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
     note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
     assert f"`{note.replace('-0.', '-<encounter>.')}`" in text
+
+
+def test_the_note_the_player_skill_gives_as_an_example_is_one_the_lab_takes(
+    tmp_path: Path,
+) -> None:
+    text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
+    [example] = re.findall(r"```toml\n(.*?)```", text, re.S)
+    path = tmp_path / "example.toml"
+    path.write_text(example, encoding="utf-8")
+
+    note = read_note(path, PLAYER_GRAMMAR)
+
+    assert note is not None and note.status is NoteStatus.DRAFT
+    assert [point.measure is None for point in note.work] == [False, True]
+    check_player_figures(path, note, read_moves(a_full_page()).figures)
+
+
+def test_the_player_note_skill_names_every_field_of_the_measures_file() -> None:
+    text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
+    page = a_full_page()
+    written = json.loads(player_json(page, read_moves(page).figures))
+    sides = [
+        each[side] for each in written["measures"]
+        for side in ("peers", "raid", "kills") if each.get(side)
+    ]
+
+    assert {frozenset(side) for side in sides} >= {
+        frozenset({"text", "count"}), frozenset({"median", "low_half", "high_half", "count"})
+    }
+    fields = {
+        *written, *written["peers"], *(field for night in written["nights"] for field in night),
+        *(field for each in written["measures"] for field in each),
+        *(field for side in sides for field in side),
+    }
+    assert sorted(field for field in fields if f"`{field}`" not in text) == []
+    assert [value.value for value in Footing if f"`{value.value}`" not in text] == []
+    assert [side for side in PLAYER_GRAMMAR.sides if f":{side}}}`" not in text] == []
+
+
+def test_the_player_note_skill_names_every_measure_a_page_has() -> None:
+    text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
+    listed = {
+        re.escape(key).replace(r"\.N", r"\.\d").replace("<spell\\ id>", r"\d+")
+        .replace("<enemy\\ id>", r"(\d+|rest)").replace("<ability\\ id>", r"\d+")
+        for key in re.findall(r"^\| `([^`]+)` \|", text, re.M)
+    }
+    keys = set(read_moves(a_full_page()).figures)
+
+    assert len(listed) == 17
+    assert sorted(
+        key for key in keys if not any(re.fullmatch(family, key) for family in listed)
+    ) == []
+    assert sorted(
+        family for family in listed if not any(re.fullmatch(family, key) for key in keys)
+    ) == []
+
+
+def test_the_player_note_skill_s_command_and_paths_are_the_lab_s() -> None:
+    text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
+
+    assert "uv run wowperf lab player <name>" in text
+    assert set(FLAG.findall(text)) == {"--boss", "--night"} <= _offered_flags("lab player")
+    path = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).as_posix()
+    assert f"`{path.replace('-0.', '-<encounter>.')}`" in text

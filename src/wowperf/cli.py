@@ -141,6 +141,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
+from wowperf.lab.notes import NoteStatus
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
@@ -3207,6 +3208,13 @@ def lab_load(
         raise typer.Exit(1)
 
 
+def _echo_note(note: Path, status: NoteStatus | None) -> None:
+    if status is None:
+        typer.echo(f"no note at {note}: the page opens without one")
+    else:
+        typer.echo(f"the page opens on the {status} note at {note}")
+
+
 @lab_app.command("night")
 def lab_night(
     report: str = typer.Argument(..., help="Report URL or code"),
@@ -3242,10 +3250,7 @@ def lab_night(
             err=True, fg="yellow",
         )
     typer.echo(f"measures written to {written.measures}")
-    if written.note_status is None:
-        typer.echo(f"no note at {written.note}: the page opens without one")
-    else:
-        typer.echo(f"the page opens on the {written.note_status} note at {written.note}")
+    _echo_note(written.note, written.note_status)
     typer.echo(f"page written to {written.path}")
 
 
@@ -3299,8 +3304,10 @@ def lab_player(
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Write one raider's page at a boss, in French, from the lab's database, and its measures
-    as JSON beside it: what others gave them, and their damage, beside the players of their
-    specialisation in the kills near the night. Offline: spends nothing."""
+    as JSON beside it: what others gave them, their damage, their cycle and their survival,
+    beside the players of their specialisation in the kills near the night, and what moved
+    since their night before. The page opens on the raider's note when there is one. Offline:
+    spends nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A refusal lists our raiders, whose names the console's own encoding may not hold.
@@ -3322,6 +3329,7 @@ def lab_player(
         )
     typer.echo(f"{written.choice.boss_name}, report {written.choice.report_code}")
     typer.echo(f"measures written to {written.measures}")
+    _echo_note(written.note, written.note_status)
     typer.echo(f"page written to {written.path}")
 
 
@@ -3518,8 +3526,8 @@ def lab_purge(
         if not yes:
             typer.echo(
                 "Nothing was removed. Add --yes to remove this for good: a kill fetched again "
-                "spends quota, and a night page written again has no kills beside our nights, so "
-                "a note that quotes one of their figures is refused."
+                "spends quota, and a page written again has no kills beside our nights, so a "
+                "night's or a raider's note that quotes one of their figures is refused."
             )
             return
         freed, unloaded = purge(store, database, boss)

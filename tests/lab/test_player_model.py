@@ -27,6 +27,7 @@ from tests.lab.player_page import (
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Footing
 from wowperf.lab.player_model import DamageBlock, PlayerPage, as_json, readings_of
+from wowperf.lab.player_moves import read_moves
 from wowperf.lab.player_rows import OtherSpec
 from wowperf.lab.readings import Reading
 
@@ -54,8 +55,9 @@ def test_a_night_s_damage_is_one_rate_over_its_pulls_beside_the_peers_middle() -
 
     [row] = damage(page).phases
     assert (row.phase.name, row.pulls, row.lived) == ("P1", 2, "6:40")
-    # 16 million in 400 s, and not the mean of 100 k and 20 k.
-    assert texts(row.rate) == ["25,0 k", "40,0 k"]
+    # 16 million in 400 s, and not the mean of 100 k and 20 k. The night before did its 2.5
+    # million in the first second, and tonight's pulls last 200 s each on average.
+    assert texts(row.rate) == ["12,5 k", "40,0 k"]
     # A peer's 300 s count for the 100 s both pulls had and half of the 200 s one had.
     assert row.rate.band is not None
     assert (row.rate.band.median, row.rate.band.count) == ("30,0 k", 5)
@@ -341,7 +343,7 @@ def test_the_measures_file_states_each_figure_as_the_page_writes_it() -> None:
         )
     )
 
-    written = json.loads(as_json(page))
+    written = json.loads(as_json(page, read_moves(page).figures))
 
     assert (written["player"], written["report"], written["encounter_id"]) == (
         "Emberkin", TONIGHT, 3492

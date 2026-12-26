@@ -28,7 +28,7 @@ from tests.lab.test_store import rewrite
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.database import Connection
-from wowperf.lab.measures import NightMeasures, Reading, Verdict
+from wowperf.lab.measures import Better, NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.night import read_key_figures
 from wowperf.lab.night_measures import as_json, read_measured_abilities, read_night_measures
@@ -365,6 +365,15 @@ def read_with_eggs(con: Connection, night: str) -> NightMeasures:
     return read_night_measures(
         con, night, ENCOUNTER, "Ula'tek", 5, rules=load_boss_rules()
     )
+
+
+def test_every_measure_of_a_night_has_a_good_way_to_move(con: Connection) -> None:
+    our_nights(con)
+    eggs_read(con)
+
+    found = {reading.better for reading in read_with_eggs(con, "n4").readings}
+
+    assert found == {Better.HIGHER, Better.LOWER}
 
 
 def test_nothing_is_unread_where_this_version_read_every_pull(con: Connection) -> None:
