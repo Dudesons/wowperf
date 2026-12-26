@@ -58,7 +58,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_follow_load_night_boss_player_and_purge() -> None:
+def test_the_lab_offers_provision_follow_load_night_plan_boss_player_and_purge() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -70,6 +70,7 @@ def test_the_lab_offers_provision_follow_load_night_boss_player_and_purge() -> N
     assert re.search(r"^\W*follow\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*load\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*night\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*plan\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*player\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*purge\s{2,}", offered, re.MULTILINE), offered
@@ -430,6 +431,39 @@ def test_night_refuses_a_plan_it_cannot_read_with_its_path_and_line(tmp_path: Pa
     assert result.exit_code == 1
     assert f"{path}, line 8: " in plain(result.stderr).replace("\n", "")
     assert not (tmp_path / "o").exists()
+
+
+def test_plan_writes_a_draft_once_without_touching_the_network(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+    path = tmp_path / "plans" / f"{CODE}-3421.toml"
+
+    first = runner.invoke(app, ["lab", "plan", CODE, "--data-dir", str(tmp_path)])
+    written = path.read_bytes()
+    again = runner.invoke(app, ["lab", "plan", CODE, "--data-dir", str(tmp_path)])
+
+    assert first.exit_code == 0, first.stderr
+    assert f"draft written to {path}: 0 lines, and " in plain(first.stdout).replace("\n", "")
+    assert 'status = "draft"' in written.decode("utf-8")
+    assert again.exit_code == 1
+    assert f"There is a plan at {path} already" in plain(again.stderr).replace("\n", "")
+    assert path.read_bytes() == written
+    assert lab_api.calls == []
+
+
+def test_plan_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:
+    loaded_lab(tmp_path, (22, 30))
+
+    refused = runner.invoke(app, ["lab", "plan", CODE, "--data-dir", str(tmp_path)])
+    named = runner.invoke(
+        app, ["lab", "plan", CODE, "--boss", "3492", "--data-dir", str(tmp_path)]
+    )
+
+    assert refused.exit_code == 1 and "--boss" in plain(refused.stderr)
+    assert named.exit_code == 0, named.stderr
+    assert [path.name for path in (tmp_path / "plans").iterdir()] == [f"{CODE}-3492.toml"]
 
 
 def test_night_asks_for_a_boss_when_the_report_holds_several(tmp_path: Path) -> None:
