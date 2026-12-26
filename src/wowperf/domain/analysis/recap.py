@@ -2,7 +2,7 @@
 # ABOUTME: the state of every saving tool at the killing blow, and how the player came back. Pure.
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from wowperf.domain.analysis.consumables import consumable_window_start
@@ -246,6 +246,38 @@ def with_health(
             event.model_copy(update={"health_percent": percent, "life_left": life_left})
         )
     return tuple(rows)
+
+
+def lands_nothing(event: RecapEvent) -> bool:
+    """A heal that healed nothing, or a shield that soaked nothing."""
+    return event.kind in (HEAL, ABSORB) and event.amount <= 0
+
+
+def listed_events(
+    events: Sequence[RecapEvent], is_listed: Callable[[RecapEvent], bool]
+) -> tuple[tuple[RecapEvent, ...], ...]:
+    """The events each row of a card's table stands for, in time order.
+
+    A hit is a row, and so is a press `is_listed` keeps: each stack has its own
+    rule for those. The heals and the soaks between two of those are one row
+    together. What gets no row, a heal of nothing included, does not cut a run
+    either.
+    """
+    rows: list[list[RecapEvent]] = []
+    in_a_run = False
+    for event in events:
+        if event.kind in (HEAL, ABSORB):
+            if lands_nothing(event):
+                continue
+            if in_a_run:
+                rows[-1].append(event)
+            else:
+                rows.append([event])
+            in_a_run = True
+        elif event.kind == HIT or is_listed(event):
+            rows.append([event])
+            in_a_run = False
+    return tuple(tuple(row) for row in rows)
 
 
 PRESSED = "pressed"

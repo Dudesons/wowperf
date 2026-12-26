@@ -41,7 +41,9 @@ a.dt,a.sg{text-decoration:none}
 .mort h3 small{font-size:15px;font-weight:400;color:var(--ink2)}
 .mort h4{margin:0 0 10px;font-size:15px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;margin:18px 0}
-.lf{display:block;width:100%;height:auto;margin:0 0 8px;overflow:visible}
+.mort>h4,.two h4~h4{margin-top:22px}
+.vie{position:sticky;top:50px;z-index:4;background:var(--bg);padding:14px 0 4px;box-shadow:-3px 0 var(--bg),3px 0 var(--bg)}
+.lf{display:block;width:100%;height:auto;overflow:visible}
 .lf line{stroke:var(--line)}
 .lf text{fill:var(--ink2);font-size:11px;text-anchor:middle}
 .lf .lh{text-anchor:end;dominant-baseline:middle}
@@ -49,6 +51,15 @@ a.dt,a.sg{text-decoration:none}
 .lf circle{fill:var(--good-text);stroke:var(--bg);stroke-width:1.5}
 .fz{background:var(--k2);opacity:.3}
 .lf .fz{fill:var(--k2);opacity:.14}
+.lf image{pointer-events:none}
+.wd{fill:var(--good-text)}
+.wd.lu{stroke:var(--good-text);stroke-width:3}
+.at{cursor:pointer;outline:0}
+.at rect{fill:transparent}
+.at:hover rect,.at:focus-visible rect,.at.lu rect{fill:var(--ink);fill-opacity:.16}
+.ky{display:flex;flex-wrap:wrap;gap:2px 18px;max-width:none;margin:4px 0 6px}
+.mort tr[id]{scroll-margin-top:calc((min(1240px,90vw) - 362px)*.218 + 20px)}
+.mort tr.ici td,.mort tr:target td{background:color-mix(in srgb,var(--k4) 24%,transparent)}
 .vp{white-space:nowrap}
 .vp>span{display:inline-block;width:45%;margin-right:8px}
 .vp i{display:block;height:10px;border-radius:3px;background:var(--k1)}
@@ -56,5 +67,5 @@ a.dt,a.sg{text-decoration:none}
 .st>span:first-child{color:var(--ink2)}
 .st .ch{white-space:normal}
 @media(max-width:1180px){.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:860px){.md{grid-template-columns:minmax(0,1fr)}.side{position:static}.li{max-height:34vh}}
+@media(max-width:860px){.md{grid-template-columns:minmax(0,1fr)}.side{position:static}.li{max-height:34vh}.mort tr[id]{scroll-margin-top:calc(90vw*.218 + 20px)}}
 @media(max-width:600px){.mort{scroll-margin-top:85px}.st{grid-template-columns:minmax(0,1fr);gap:4px}.fs select{max-width:none}.vp>span{width:30%}}

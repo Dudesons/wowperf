@@ -9,6 +9,7 @@ LIFE = 1_000_000
 """The life `death_facts` gives a player: ten thousand is a hundredth of it."""
 
 IRONBARK = 102342
+BARRIER = 11426
 
 CASTERS = {"Stonewake": 12, "Bríala": 13}
 """The actor id of each player who heals."""
@@ -45,8 +46,8 @@ def heal(ago_ms: int, amount: int, *, soak: bool = False, **changes: Any) -> Hea
 def press(ago_ms: int, **changes: Any) -> PressFacts:
     """A press of Ice Barrier before the first death of pull 1, with no window."""
     values: dict[str, Any] = {
-        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": 11426, "ability": "Ice Barrier",
-        "covered_ago_ms": None, **changes,
+        "fight_id": 1, "order": 1, "ago_ms": ago_ms, "ability_id": BARRIER,
+        "ability": "Ice Barrier", "covered_ago_ms": None, **changes,
     }
     return PressFacts(**values)
 
@@ -64,7 +65,9 @@ def external(
     return ExternalFacts(**values)
 
 
-SMALL = hit(5_000, 0, None, 902).model_copy(update={"took": LIFE // 200})
+SMALL = hit(5_000, 0, None, 902).model_copy(
+    update={"took": LIFE // 200, "absorbed": LIFE // 200}
+)
 """A shield took it all, and half a hundredth of a life."""
 
 RICH_CARDS = CardRows(
@@ -81,7 +84,13 @@ RICH_CARDS = CardRows(
         hit(0, 10, None, 901, fight_id=4), hit(2_000, 30, 70, 901, fight_id=5),
         hit(1_000, 30, 40, 901, fight_id=5),
     ),
-    heals=(heal(4_500, 310_000, soak=True), heal(4_000, 30_000), heal(3_000, 20_000)),
+    heals=(
+        # Two that gave something and a soak, then one of no player's that gave nothing.
+        heal(4_500, 310_000, soak=True), heal(4_000, 30_000), heal(3_000, 20_000),
+        heal(2_500, 0, caster=None),
+    ),
+    # A window over before the end, then a press the log shows no buff of.
+    presses=(press(2_000, covered_ago_ms=(2_000, 500)), press(3_000, order=4)),
     externals=(
         external("ready"), external("ready", "Bríala"), external("pressed", "Emberkin", seconds=2),
         external("unseen", ability="Life Cocoon", ability_id=116849),
@@ -90,6 +99,6 @@ RICH_CARDS = CardRows(
         external("cooldown", order=2, ability="Life Cocoon", ability_id=116849, seconds=61),
         external("ready", order=4, dead=True), external("unjudged", fight_id=3),
     ),
-    icons={IRONBARK: "spell_druid_ironbark.jpg"},
+    icons={IRONBARK: "spell_druid_ironbark.jpg", BARRIER: "spell_ice_lament.jpg"},
 )
 """Each death takes one of the three shapes of the line that counts the rest, or has none."""

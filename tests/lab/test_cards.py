@@ -6,20 +6,21 @@ from typing import Any
 
 import pytest
 
-from tests.lab.card_nights import LIFE, external, heal, hit, press
+from tests.lab.card_nights import BARRIER, LIFE, external, heal, hit, press
 from tests.lab.test_night_model import death_facts, night_rows, pooled, pull_facts, tool
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
 from wowperf.domain.report.health_curve import (
     MARK_GAP,
     MARK_LIFT,
     MARK_SIZE,
+    MOMENT_WIDTH,
     PLOT_BOTTOM,
     PLOT_TOP,
     PLOT_X0,
     PLOT_X1,
 )
 from wowperf.domain.report.model import HealthCurve
-from wowperf.lab.card_rows import RUN_UP_MS, CardRows, HitFacts
+from wowperf.lab.card_rows import RUN_UP_MS, CardRows, HealFacts, HitFacts
 from wowperf.lab.cards import (
     Card,
     Choice,
@@ -202,6 +203,7 @@ def test_a_hit_of_the_named_ability_that_left_some_life_is_not_the_blow() -> Non
         death=death_facts(1, 1, 30, LabKind.ONE_SHOT),
     )
 
+    assert [row.life for row in card.events.rows] == ["80 %", "60 %", "30 %"]
     assert line(card.curve) == [
         (6, 80), (4, 80), (4, 60), (2, 60), (2, 30), (0, 30), (0, 0)
     ]
@@ -371,7 +373,19 @@ def test_with_no_life_at_all_nothing_is_set_against_one() -> None:
     card = card_of(hit(0, 80, None), death=death_facts(1, 1, 30, life=None))
 
     assert (card.taken, card.healed, card.shielded) == (None, None, None)
-    assert (card.rows, card.each, card.first_life, card.curve) == ((), (), None, None)
+    assert (card.rows, card.first_life, card.curve) == ((), None, None)
+
+
+def test_with_no_life_at_all_the_events_give_their_amounts_and_no_share() -> None:
+    card = card_of(
+        hit(5_000, 80, None), death=death_facts(1, 1, 30, life=None),
+        heals=(heal(4_000, 30_000), heal(3_000, 20_000)),
+    )
+
+    assert told(card) == [
+        ("5,0 s", "Bolt 900", None, "800 000 sur la vie", None),
+        ("4,0 à 3,0 s", "Soins reçus", None, "2 soins de 1 joueur : Renew +50 000", None),
+    ]
 
 
 def test_with_no_hit_at_all_there_is_no_figure_though_the_life_is_known() -> None:
@@ -379,7 +393,8 @@ def test_with_no_hit_at_all_there_is_no_figure_though_the_life_is_known() -> Non
 
     assert (card.taken, card.healed, card.shielded) == (None, None, None)
     assert (card.first_life, card.first_at, card.fatal) == (None, None, None)
-    assert (card.rows, card.small, card.each, card.curve) == ((), 0, (), None)
+    assert (card.rows, card.small, card.curve) == ((), 0, None)
+    assert [row.name for row in card.events.rows] == ["Soins reçus"]
     assert not card.has_last
 
 
@@ -424,12 +439,325 @@ def test_the_fatal_blow_is_said_though_another_ability_lands_after_it() -> None:
     assert card_of(hit(40, 60, 0), hit(0, 1, 0, 901)).fatal == "60"
 
 
-def test_each_hit_is_listed_with_the_life_it_left() -> None:
-    card = card_of(hit(1_240, 12, 88), hit(0, 3, None, 901))
+def spaced(text: str) -> str:
+    """A text with plain spaces between its thousands."""
+    return text.replace("\u202f", " ")
 
-    assert [(each.before, each.ability_id, each.taken, each.life) for each in card.each] == [
-        ("1,2", 900, "12,0", "88"), ("0,0", 901, "3,0", None)
+
+def told(card: Card) -> list[tuple[str, str, str | None, str, str | None]]:
+    """What each row of a card's events says, column by column."""
+    return [
+        (row.before, row.name, row.share, spaced(row.detail), row.life)
+        for row in card.events.rows
     ]
+
+
+def test_each_hit_is_a_row_with_what_it_took_and_the_life_after_it() -> None:
+    card = card_of(
+        hit(1_240, 12, 88, 903), hit(900, 3, None, 901, absorbed=20_000),
+        hit(0, 0, 0, ability=None, absorbed=40_000),
+    )
+
+    assert told(card) == [
+        ("1,2 s", "Bolt 903", "−12,0 %", "120 000 sur la vie", "88 %"),
+        ("0,9 s", "Bolt 901", "−5,0 %", "30 000 sur la vie, 20 000 absorbés", "85 %"),
+        ("0,0 s", "Capacité non nommée", "−4,0 %", "40 000 absorbés", "0 %"),
+    ]
+
+
+def test_a_hit_too_small_for_a_tenth_is_not_written_as_none() -> None:
+    [row] = card_of(hit(0, 0, 50, lost=100)).events.rows
+
+    assert row.share == "moins de 0,1 %"
+
+
+def test_the_heals_and_soaks_between_two_hits_are_one_row_of_their_ends_and_their_sum() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(1_000, 5, 65), hit(0, 65, 0),
+        heals=(
+            heal(8_000, 30_000), heal(7_000, 20_000, caster="Bríala"),
+            heal(6_000, 12_000, ability="Holy Nova"), heal(5_000, 10_000, ability="Smite"),
+            heal(4_500, 1_000, ability="Leech", caster=None), heal(4_000, 310_000, soak=True),
+        ),
+    )
+
+    assert told(card)[1] == (
+        "8,0 à 4,0 s", "Soins reçus", "+7,3 %",
+        "5 soins de 2 joueurs et de lanceurs non joueurs : Renew +5,0 %, Holy Nova +1,2 %, "
+        "Smite +1,0 % · boucliers : 310 000 absorbés",
+        "67 %",
+    )
+    assert len(card.events.rows) == 4
+
+
+@pytest.mark.parametrize(
+    ("heals", "row"),
+    [
+        (
+            (heal(5_000, 30_000),),
+            ("5,0 s", "Renew", "+3,0 %", "+30 000, lancé par Stonewake", "63 %"),
+        ),
+        (
+            (heal(5_000, 30_000, caster=None),),
+            ("5,0 s", "Renew", "+3,0 %", "+30 000, lancé par un non-joueur", "63 %"),
+        ),
+        (
+            (heal(5_000, 30_000, soak=True),),
+            ("5,0 s", "Power Word: Shield", None, "30 000 absorbés, lancé par Stonewake", "60 %"),
+        ),
+        (
+            (heal(5_000, 30_000, soak=True), heal(4_990, 10_000, soak=True)),
+            ("5,0 s", "Boucliers", None, "40 000 absorbés", "60 %"),
+        ),
+        (
+            (heal(5_000, 30_000, ability=None),),
+            ("5,0 s", "Capacité non nommée", "+3,0 %", "+30 000, lancé par Stonewake", "63 %"),
+        ),
+        (
+            (heal(5_000, 30_000, caster=None), heal(4_000, 10_000, caster=None)),
+            ("5,0 à 4,0 s", "Soins reçus", "+4,0 %",
+             "2 soins de lanceurs non joueurs : Renew +4,0 %", "64 %"),
+        ),
+        (
+            (heal(5_000, 30_000), heal(4_000, 310_000, soak=True)),
+            ("5,0 à 4,0 s", "Soins reçus", "+3,0 %",
+             "1 soin de 1 joueur : Renew +3,0 % · boucliers : 310 000 absorbés", "63 %"),
+        ),
+    ],
+    ids=["heal", "no player", "soak", "soaks at one tenth", "unnamed", "no player at all", "mixed"],
+)
+def test_a_heal_a_soak_or_a_run_of_them_says_what_it_gave_and_who_cast_it(
+    heals: tuple[HealFacts, ...], row: tuple[str, str, str | None, str, str | None]
+) -> None:
+    assert told(card_of(hit(9_000, 40, 60), hit(0, 60, 0), heals=heals))[1] == row
+
+
+@pytest.mark.parametrize("shielder", ["Bríala", None], ids=["another player", "no player"])
+def test_who_only_shielded_is_not_counted_among_those_who_healed(shielder: str | None) -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0),
+        heals=(heal(5_000, 30_000), heal(4_000, 310_000, soak=True, caster=shielder)),
+    )
+
+    assert told(card)[1][3] == "1 soin de 1 joueur : Renew +3,0 % · boucliers : 310 000 absorbés"
+
+
+def test_two_casters_of_one_name_are_two_players() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0),
+        heals=(heal(5_000, 30_000), heal(4_000, 10_000, caster_id=99), heal(3_000, 10_000)),
+    )
+
+    assert told(card)[1][3] == "3 soins de 2 joueurs : Renew +5,0 %"
+
+
+def test_every_press_of_a_defensive_is_a_row_with_or_without_a_window() -> None:
+    """Either cuts a run of heals: it tells what the player did between them."""
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0),
+        heals=(heal(8_000, 10_000), heal(6_000, 10_000), heal(1_000, 10_000)),
+        presses=(press(7_000), press(4_000, covered_ago_ms=(4_000, 1_500))),
+    )
+
+    assert [(row.name, row.share, row.detail) for row in card.events.rows if row.share is None] == [
+        ("Ice Barrier", None, "le journal ne montre pas son effet"),
+        ("Ice Barrier", None, "actif 2,5 s"),
+    ]
+    assert [row.name for row in card.events.rows] == [
+        "Bolt 900", "Renew", "Ice Barrier", "Renew", "Ice Barrier", "Renew", "Bolt 900"
+    ]
+
+
+def test_a_heal_or_a_soak_of_nothing_is_counted_and_not_listed() -> None:
+    card = card_of(
+        hit(0, 60, 0),
+        heals=(heal(900, 0), heal(800, 0, soak=True), heal(700, 5_000)),
+    )
+
+    assert card.events.unlisted == 2
+    assert [row.name for row in card.events.rows] == ["Renew", "Bolt 900"]
+
+
+def test_the_events_are_counted_by_what_they_are_not_by_their_rows() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0), presses=(press(1_000),),
+        heals=(heal(8_000, 10_000), heal(7_000, 10_000, soak=True), heal(6_000, 0)),
+    )
+
+    assert card.events.held == "2 coups, 2 soins et boucliers, 1 défensif"
+
+
+def panels(card: Card) -> list[tuple[str, ...]]:
+    return [tuple(spaced(line) for line in row.panel) for row in card.events.rows]
+
+
+def test_a_hit_s_panel_gives_each_figure_it_has_then_its_moment_and_the_life_after() -> None:
+    card = card_of(
+        hit(1_240, 30, 40, struck=900_000, mitigated=400_000, absorbed=50_000),
+        hit(0, 40, 0, overkill=150_000, is_area=True, is_tick=True),
+    )
+
+    assert panels(card) == [
+        ("Coup brut : 900 000", "Réduit : 400 000", "Absorbé : 50 000",
+         "Pris sur la vie : 300 000", "1,2 s avant la mort", "Vie après : 40 %"),
+        ("Coup brut : 400 000", "Pris sur la vie : 400 000", "Excès : 150 000", "De zone",
+         "Périodique", "0,0 s avant la mort", "Vie après : 0 %"),
+    ]
+
+
+def test_a_hit_before_any_life_is_known_has_no_life_after_it() -> None:
+    card = card_of(hit(5_000, 10, None), hit(1_000, 40, 60))
+
+    assert panels(card)[0] == (
+        "Coup brut : 100 000", "Pris sur la vie : 100 000", "5,0 s avant la mort"
+    )
+    assert card.events.rows[0].life is None
+
+
+def test_a_run_s_panel_gives_each_heal_and_each_soak_with_who_cast_it() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0),
+        heals=(heal(8_000, 30_000), heal(7_000, 20_000, caster=None),
+               heal(6_000, 5_000, soak=True, caster="Bríala")),
+    )
+
+    assert panels(card)[1] == (
+        "Renew, Stonewake : +30 000", "Renew, non-joueur : +20 000",
+        "Power Word: Shield, Bríala : 5 000 absorbés", "8,0 à 6,0 s avant la mort",
+        "Vie après : 65 %",
+    )
+
+
+def test_a_press_s_panel_gives_its_window_and_what_arrived_in_it() -> None:
+    """A hit on either edge of the window arrived in it, and one past either did not."""
+    card = card_of(
+        hit(4_001, 1, 99), hit(4_000, 10, 89, struck=200_000, absorbed=50_000),
+        hit(1_500, 5, 84, struck=70_000), hit(1_499, 1, 83), hit(0, 83, 0),
+        presses=(press(4_000, covered_ago_ms=(4_000, 1_500)),),
+    )
+
+    assert panels(card)[2] == (
+        "Actif 2,5 s", "Terminé 1,5 s avant la mort", "Coups bruts pendant : 270 000",
+        "Absorbé : 50 000", "Pris sur la vie : 150 000", "4,0 s avant la mort",
+        "Vie après : 89 %",
+    )
+
+
+def test_a_press_still_up_at_the_death_says_so_and_one_with_no_window_gives_no_figure() -> None:
+    card = card_of(
+        hit(9_000, 10, 90, 901),
+        presses=(press(4_000, covered_ago_ms=(4_000, 0)), press(3_000)),
+    )
+
+    assert panels(card)[1:] == [
+        ("Actif 4,0 s", "Encore actif à la mort", "Coups bruts pendant : 0",
+         "Pris sur la vie : 0", "4,0 s avant la mort", "Vie après : 90 %"),
+        ("Le journal ne montre pas son effet", "3,0 s avant la mort", "Vie après : 90 %"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [("held", "Encore actif à la mort"), ("faded", "Terminé 0,0 s avant la mort")],
+)
+def test_a_press_the_death_cut_short_is_told_as_the_card_s_own_defensives_tell_it(
+    state: str, said: str
+) -> None:
+    """The log stamps the end of a buff the death strips a few milliseconds before the death."""
+    own = tool(1, 1, "Ice Barrier", state).model_copy(update={"ability_id": BARRIER})
+    card = card_of(tools=[own], presses=(press(2_500, covered_ago_ms=(2_500, 20)),))
+
+    assert [line.state for line in card.own] == [state]
+    assert panels(card)[0][1] == said
+
+
+def test_of_two_presses_of_a_defensive_still_up_the_last_window_alone_is() -> None:
+    own = tool(1, 1, "Ice Barrier", "held").model_copy(update={"ability_id": BARRIER})
+    card = card_of(tools=[own], presses=(
+        press(9_000, covered_ago_ms=(9_000, 6_000)), press(2_500, covered_ago_ms=(2_500, 20)),
+    ))
+
+    assert [panel[1] for panel in panels(card)] == [
+        "Terminé 6,0 s avant la mort", "Encore actif à la mort"
+    ]
+
+
+def test_a_row_opens_its_own_panel_then_its_spell_s() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(5_000, 10, 50, 901, ability=None), hit(0, 50, 0),
+        heals=(heal(8_000, 30_000),), presses=(press(7_000),),
+        icons={11426: "spell_ice_lament.jpg"},
+    )
+    rows = card.events.rows
+
+    # The page has a tooltip of the ability it can name, and none of a heal's or a press's.
+    assert [row.tips for row in rows] == [
+        "t1-1-0 tip-spell-900", "t1-1-1", "t1-1-2", "t1-1-3", "t1-1-4 tip-spell-900"
+    ]
+    assert [row.key for row in rows] == ["1-1-0", "1-1-1", "1-1-2", "1-1-3", "1-1-4"]
+    assert [None if row.icon is None else row.icon.rsplit("/", 1)[1] for row in rows] == [
+        "spell_x.jpg", None, "spell_ice_lament.jpg", None, "spell_x.jpg"
+    ]
+
+
+def test_rows_written_as_one_tenth_share_a_point_set_on_it() -> None:
+    card = card_of(
+        hit(9_000, 10, 90), hit(2_040, 10, 80, 901), hit(1_960, 10, 70), hit(1_940, 10, 60),
+        hit(0, 60, 0),
+    )
+    moments = card.events.moments
+
+    assert [
+        (each.before, seconds(each.x + MOMENT_WIDTH / 2), each.row, each.tips) for each in moments
+    ] == [
+        ("9,0", 9, "1-1-0", "t1-1-0 tip-spell-900"),
+        ("2,0", 2, "1-1-1", "t1-1-1 t1-1-2 tip-spell-900"),
+        ("1,9", 1.9, "1-1-3", "t1-1-3 tip-spell-900"),
+        ("0,0", 0, "1-1-4", "t1-1-4 tip-spell-900"),
+    ]
+    assert [row.moment for row in card.events.rows] == [
+        moments[0].key, moments[1].key, moments[1].key, moments[2].key, moments[3].key
+    ]
+    assert len({each.key for each in moments}) == 4
+
+
+def test_a_point_names_a_spell_s_panel_once() -> None:
+    card = card_of(hit(9_000, 10, 90), hit(10, 10, 80), hit(0, 80, 0))
+
+    assert card.events.moments[1].tips == "t1-1-1 tip-spell-900 t1-1-2"
+
+
+def test_a_run_s_point_is_at_its_last_heal() -> None:
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0), heals=(heal(8_000, 30_000), heal(6_000, 30_000)),
+    )
+
+    assert [
+        (each.before, seconds(each.x + MOMENT_WIDTH / 2)) for each in card.events.moments
+    ] == [("9,0", 9), ("6,0", 6), ("0,0", 0)]
+
+
+def test_a_press_s_window_is_a_bar_that_two_presses_of_one_window_share() -> None:
+    window = {"covered_ago_ms": (5_000, 2_000)}
+    card = card_of(
+        hit(9_000, 40, 60), hit(0, 60, 0),
+        presses=(press(5_000, **window), press(4_000, **window), press(1_000)),
+    )
+    [bar] = card.events.windows
+
+    assert (seconds(bar.x), seconds(bar.x + bar.width), bar.name) == (5, 2, "Ice Barrier")
+    assert [row.window for row in card.events.rows] == [None, bar.key, bar.key, None, None]
+
+
+def test_with_no_curve_the_rows_stay_and_nothing_is_placed() -> None:
+    card = card_of(
+        hit(1_000, 10, None), hit(0, 60, 0),
+        presses=(press(4_000, covered_ago_ms=(4_000, 0)),),
+    )
+
+    assert card.curve is None
+    assert (card.events.moments, card.events.windows) == ((), ())
+    assert [(row.moment, row.window) for row in card.events.rows] == [(None, None)] * 3
 
 
 def test_the_player_s_defensives_come_by_state_with_their_seconds() -> None:

@@ -13,8 +13,10 @@
 {% macro curve(card, page) %}
 <h4>Sa vie {{ kit.badge("derived") }}</h4>
 {% set drawn = card.curve %}
+{% set has = namespace(icon=false) %}
 {% if drawn %}
-<svg class="lf" viewBox="0 0 {{ drawn.width }} {{ drawn.height }}" aria-hidden="true">
+<div class="vie">
+<svg class="lf" viewBox="0 0 {{ drawn.width }} {{ drawn.height }}" role="group" aria-label="Sa vie avant la mort">
 {% if drawn.zone %}
 <rect class="fz" x="{{ drawn.zone.x }}" y="{{ drawn.plot_y0 }}" width="{{ drawn.zone.width }}" height="{{ drawn.plot_height }}"/>
 {% endif %}
@@ -24,11 +26,12 @@
 {% for tick in drawn.ticks %}<text x="{{ tick.x }}" y="{{ drawn.tick_label_y }}">{% if loop.last %}mort{% else %}−{{ tick.label }}{% endif %}</text>{% endfor %}
 <polyline points="{% for point in drawn.points %}{{ "%g,%g" | format(point.x, point.y) }}{{ " " if not loop.last }}{% endfor %}"/>
 {% for dot in drawn.readings %}<circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.5"/>{% endfor %}
-{% for mark in drawn.marks %}{% set known = page.spells.get(mark.ability_id) %}{% if known and known.icon %}<image href="{{ known.icon }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ drawn.mark_size }}" height="{{ drawn.mark_size }}" data-tip="{{ known.tip_id }}"/>{% endif %}{% endfor %}
+{% for bar in card.events.windows %}<rect class="wd" id="{{ bar.key }}" x="{{ bar.x }}" y="{{ drawn.cover_y }}" width="{{ bar.width }}" height="{{ drawn.cover_height }}"><title>{{ bar.name }}</title></rect>{% endfor %}
+{% for mark in drawn.marks %}{% set known = page.spells.get(mark.ability_id) %}{% if known and known.icon %}{% set has.icon = true %}<image href="{{ known.icon }}" x="{{ mark.x }}" y="{{ mark.y }}" width="{{ drawn.mark_size }}" height="{{ drawn.mark_size }}"/>{% endif %}{% endfor %}
+{% for moment in card.events.moments %}<a class="at" id="{{ moment.key }}" href="#e{{ moment.row }}" data-tip="{{ moment.tips }}" aria-label="{{ moment.before }} s avant la mort"><rect x="{{ moment.x }}" y="{{ drawn.plot_y0 }}" width="{{ drawn.moment_width }}" height="{{ drawn.plot_height }}"/></a>{% endfor %}
 </svg>
-{% if card.speed and drawn.zone %}
-<p class="note"><i class="sw fz"></i>La fin : {{ kit.hits(card.speed) }}</p>
-{% endif %}
+</div>
+<p class="note ky">{% if card.speed and drawn.zone %}<span><i class="sw fz"></i>La fin : {{ kit.hits(card.speed) }}</span>{% endif %}{% if has.icon %}<span>Une icône : un coup qui a pris au moins {{ card_rules.marked_percent }} % d'une vie, boucliers à part</span>{% endif %}{% if card.events.windows %}<span>Une barre sous la courbe : un de ses défensifs était actif</span>{% endif %}{% if card.events.moments %}<span>Survole la courbe pour un moment, clique pour aller à ses événements</span>{% endif %}</p>
 <p class="note">Un point : la vie que le journal écrit {{ kit.badge("measured") }} Entre deux points, c'est du calcul : chaque coup retiré, chaque soin ajouté {{ kit.badge("derived") }}</p>
 {% else %}
 <p class="note">Le journal ne donne pas assez souvent sa vie pour la tracer.</p>
@@ -52,6 +55,26 @@
 <p class="note">Le journal n'en dit pas assez : aucun coup sur ces {{ page.run_up_seconds }} secondes, ou pas la vie du joueur.</p>
 {% endif %}
 {% endmacro %}
+{% macro events(found) %}
+{% if found.rows or found.unlisted %}
+<h4>Événements {{ kit.badge("derived") }}</h4>
+{% endif %}
+{% if found.rows %}
+<details><summary>Événement par événement : {{ found.held }}</summary>
+<table>
+<thead><tr><th class="num">Avant la mort</th><th>Événement</th><th class="num">Vie{{ kit.badge("derived") }}</th><th>Détail</th><th class="num">Vie après{{ kit.badge("derived") }}</th></tr></thead>
+<tbody>
+{% for row in found.rows %}
+<tr id="e{{ row.key }}" tabindex="0" data-tip="{{ row.tips }}"{% if row.moment %} data-moment="{{ row.moment }}"{% endif %}{% if row.window %} data-window="{{ row.window }}"{% endif %}><td class="num">{{ row.before }}</td><td>{{ kit.icon(row.icon) }}{{ row.name }}</td><td class="num">{{ row.share or "—" }}</td><td>{{ row.detail }}</td><td class="num">{{ row.life or "—" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% endif %}
+{% if found.unlisted %}
+<p class="note">{% if found.unlisted == 1 %}Un soin ou un bouclier qui n'a rien donné n'est pas listé.{% else %}{{ found.unlisted }} soins ou boucliers qui n'ont rien donné ne sont pas listés.{% endif %}</p>
+{% endif %}
+{% endmacro %}
 {% macro sentence(card, page) %}
 {% if card.first_life %}La vie était à {{ card.first_life }} % à {{ card.first_at }} s de la mort. {% endif %}{% if card.fatal %}Le coup fatal a pris ce qui restait : {{ card.fatal }} %. {% endif %}{% if card.taken %}En {{ page.run_up_seconds }} secondes : {{ card.taken }} % d'une vie prise, boucliers compris. Soins reçus : {{ card.healed }} %, boucliers reçus : {{ card.shielded }} %.{% endif %}
 {% endmacro %}
@@ -63,11 +86,9 @@
 {% if said %}
 <p>{{ said }} {{ kit.badge("derived") }}</p>
 {% endif %}
+{{ curve(card, page) }}
 <div class="two">
-<div>{{ curve(card, page) }}</div>
 <div>{{ struck(card, page) }}</div>
-</div>
-<div class="two">
 <div>
 <h4>Ses défensifs {{ kit.badge("inferred") }}</h4>
 {% for line in card.own %}
@@ -75,8 +96,6 @@
 {% else %}
 <p class="note">Le journal ne montre aucun défensif utilisé dans les pulls de ses morts comptées.</p>
 {% endfor %}
-</div>
-<div>
 <h4>Ce que les autres pouvaient donner {{ kit.badge("inferred") }}</h4>
 {% for line in card.given %}
 {{ tool_line(line, false) }}
@@ -89,18 +108,7 @@
 {% endif %}
 </div>
 </div>
-{% if card.each %}
-<details><summary>Coup par coup, {{ card.each | length }} coup{{ "s" if card.each | length > 1 }} {{ kit.badge("derived") }}</summary>
-<table>
-<thead><tr><th class="num">Avant la mort</th><th>Sort</th><th class="num">Vie prise</th><th class="num">Vie après</th></tr></thead>
-<tbody>
-{% for hit in card.each %}
-<tr><td class="num">{{ hit.before }} s</td><td>{{ kit.spell(hit.ability or "Capacité non nommée", hit.ability_id, page.spells) }}</td><td class="num">{{ hit.taken }} %</td><td class="num">{% if hit.life %}{{ hit.life }} %{% else %}—{% endif %}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-</details>
-{% endif %}
+{{ events(card.events) }}
 </article>
 {% endmacro %}
 {% macro picker(label, id, every, choices) %}<label>{{ label }} <select id="{{ id }}" autocomplete="off"><option value="">{{ every }}</option>{% for choice in choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}</select></label>{% endmacro %}
@@ -140,9 +148,13 @@
 {% endmacro %}
 {% macro method(page) %}
 <li><b>Les fiches des morts.</b> Une fiche lit les {{ page.run_up_seconds }} secondes d'avant la mort, ou depuis la mort précédente du joueur si elle est plus proche. Sa vie est celle que le journal écrit sur les coups reçus : un point est la vie qu'un coup laisse. Entre deux points, la courbe est calculée : chaque coup retire ce qu'il a pris, chaque soin ajoute ce qu'il a rendu, jamais sous zéro, et la vie écrite l'emporte partout où il y en a une. À partir du coup fatal, elle est à zéro ; quand ce coup a dépassé ce qu'il fallait pour tuer, elle est mise, à cet instant, à la vie qu'il a prise. Un coup dont le journal ne dit pas la vie n'a pas de point, et la courbe commence au premier qui en a un. La vie du début, plus les soins, moins les coups, ne tombe pas toujours à zéro : des soins arrivent avant la première vie lue, et la vie maximale change en cours de route. Une part d'une vie compte ce que les boucliers ont pris, et pas l'excès du coup fatal. Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand il tombe, puis encore à mesure qu'il se paie, comme dans le compte de « La fin ». La fin, ce sont les coups qui ont pris les derniers {{ class_rules.window_percent }} % de la vie, ceux qui rangent la mort par sa vitesse ; pour une mécanique mortelle ou un one-shot, c'est le coup fatal seul. La première ligne du tableau est donc ce qui a le plus compté à la fin, et pas toujours le sort que la mort nomme.</li>
+<li><b>Les événements d'une fiche.</b> Les soins et les boucliers qui tombent entre deux coups ou deux défensifs pressés font une seule ligne, placée au dernier d'entre eux. « Réduit » est un seul chiffre du journal, qui n'en dit pas la cause : armure, Polyvalence, talents et défensifs y sont ensemble. Un soin est ce qu'il a rendu : le journal n'écrit pas ici ce qui était en trop. « Coups bruts pendant » ajoute les coups arrivés tant qu'un défensif était actif, avant toute réduction : il ne dit pas ce que le défensif a évité.</li>
 <li><b>Ce que les autres pouvaient donner.</b> Un défensif d'un autre joueur est « prêt » sans dire s'il était à portée : le journal ne donne pas la distance. « Pas touché du pull » n'est écrit que si le journal montre ce défensif utilisé par son porteur dans un autre pull de la soirée où une mort est comptée. Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et aucun sort lancé depuis. Une fiche dit ce qui était là, jamais ce qui aurait sauvé.</li>
 {% endmacro %}
 {% macro tips(deaths, page) %}
+{% for pull in deaths.pulls %}{% for card in pull.cards %}{% for row in card.events.rows %}
+{% call kit.tip("t" ~ row.key) %}<b>{{ row.name }}</b>{% for line in row.panel %}<br>{{ line }}{% endfor %}{% endcall %}
+{% endfor %}{% endfor %}{% endfor %}
 {% set cards = deaths.pulls | map(attribute="cards") | sum(start=()) | selectattr("rows") | list %}
 {% if cards %}
 {% call kit.tip("tip-m-taken") %}Tous ses coups sur ces {{ page.run_up_seconds }} secondes, boucliers compris, en part d'une vie. Des soins ont pu en rendre entre deux coups : le total peut dépasser 100 %.{% endcall %}
