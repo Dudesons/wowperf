@@ -240,6 +240,40 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("state", "VARCHAR"),
         ("seconds", "DOUBLE"),
     ),
+    # At each roster death of a pull of ours, every other healer, as the core reads them
+    # (`domain/analysis/healer_side.py`): `died_ts` where they were dead at it, their casts of
+    # the run-up counted by where each was aimed, the last one at the dying player, and how many
+    # group healing cooldowns their specialisation lists. A death is (pull, actor_id, ts), as in
+    # `death_defensives`, and every `_ts` is in the log's own milliseconds, as `ts` is.
+    "death_healers": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("healer_id", "INTEGER"),
+        ("died_ts", "BIGINT"),
+        ("at_player", "INTEGER"),
+        ("at_self", "INTEGER"),
+        ("at_other_players", "INTEGER"),
+        ("at_non_players", "INTEGER"),
+        ("untargeted", "INTEGER"),
+        ("last_at_player_ts", "BIGINT"),
+        ("listed", "INTEGER"),
+    ),
+    # Where each of those healers' group healing cooldowns stood as the run-up opened. A table
+    # of its own, since one healer has several: one row per death, healer and cooldown read.
+    # `state` is the core's `Reading`, and `press_ts` the press it rests on, where there is one.
+    # A cooldown never pressed in the pull has no row, and `listed` counts it.
+    "death_healer_cooldowns": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("healer_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("name", "VARCHAR"),
+        ("cooldown_seconds", "DOUBLE"),
+        ("state", "VARCHAR"),
+        ("press_ts", "BIGINT"),
+    ),
     # A pull cut into the phases its log names (`lab/reach.py`, by the core's `phase_at`
     # rule), report-relative as `ts` is. A boss whose log names no phase has no row; a
     # transition naming an id the encounter's list lacks has a row with no name.
@@ -458,7 +492,7 @@ name. Version 8 added the eggs' tables, before a mechanic had a version of its o
 while empty raises no version either: `connect()` adds it, so a file of the same version may
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
 without raising it from 8. Version 9 added to each death over how long the last of its life went
-and in how many hits."""
+and in how many hits, and the other healers at it."""
 
 
 class StoreError(Exception):

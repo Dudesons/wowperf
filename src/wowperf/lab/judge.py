@@ -23,6 +23,7 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.domain.analysis.death_kinds import DeathReading, LastOfLife, last_of_life
 from wowperf.domain.analysis.encounter_service import analyse_encounter
+from wowperf.domain.analysis.healer_side import healer_side
 from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
 from wowperf.domain.analysis.spikes import answers_for
 from wowperf.domain.encounter import Encounter, LoadedEncounter
@@ -205,6 +206,51 @@ def defensive_rows(
     return rows
 
 
+def healer_rows(
+    loaded: LoadedEncounter,
+    readings: tuple[DeathReading, ...],
+    catalogue: Catalogue,
+    key: Row,
+) -> dict[str, list[Row]]:
+    """Every other healer at every roster death, and where their group healing cooldowns stood,
+    by table, read exactly as the death card reads them."""
+    healers: list[Row] = []
+    cooldowns: list[Row] = []
+    for reading in readings:
+        death = reading.death
+        for side in healer_side(
+            death, loaded.players, loaded.casts, loaded.deaths, loaded.resurrections,
+            catalogue.roles, catalogue.throughput, visible_from_ms=loaded.window_ms[0],
+        ):
+            at_death: Row = {
+                **key,
+                "actor_id": death.actor_id,
+                "ts": death.timestamp_ms,
+                "healer_id": side.healer.actor_id,
+            }
+            healers.append(
+                {
+                    **at_death,
+                    "died_ts": side.died_ms,
+                    **side.casts.model_dump(),
+                    "last_at_player_ts": side.last_at_player_ms,
+                    "listed": side.listed,
+                }
+            )
+            cooldowns.extend(
+                {
+                    **at_death,
+                    "ability_id": held.ability.ability_id,
+                    "name": held.ability.name,
+                    "cooldown_seconds": held.ability.cooldown_seconds,
+                    "state": held.reading.reading.value,
+                    "press_ts": held.reading.press_ms,
+                }
+                for held in side.cooldowns
+            )
+    return {"death_healers": healers, "death_healer_cooldowns": cooldowns}
+
+
 def window_rows(encounter: Encounter, key: Row) -> list[Row]:
     """The pull's phase windows, in time order."""
     windows = phase_windows(encounter.phases, encounter.phase_transitions, encounter.end_ms)
@@ -289,7 +335,8 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
 
     A pull whose profile fetched no healing or no auras, another guild's kill, gets no
     findings and no defensive states: both read what it did not fetch (design
-    `2026-12-21-lab-references-design.md` section 5.4).
+    `2026-12-21-lab-references-design.md` section 5.4). Nor are its other healers read at
+    each death: only a card of ours says them.
     """
     loaded = with_auras(pull)
     findings: list[Finding] = []
@@ -312,16 +359,14 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     loss_ms = next(
         (lab.reading.death.timestamp_ms for lab in deaths if lab.is_loss), None
     )
+    carded = tuple(lab.reading for lab in deaths) if pull.profile.judged else ()
     reach = reach_row(loaded.encounter, loss_ms, key)
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
     rows: dict[str, list[Row]] = {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, loaded.damage_taken, key),
-        "death_defensives": (
-            defensive_rows(loaded, tuple(death.reading for death in deaths), catalogue, key)
-            if pull.profile.judged
-            else []
-        ),
+        "death_defensives": defensive_rows(loaded, carded, catalogue, key),
+        **healer_rows(loaded, carded, catalogue, key),
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],
         "add_lives": add_life_rows(pull, cut_ms, key),

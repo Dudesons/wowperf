@@ -571,3 +571,146 @@ def test_a_reference_kill_stores_no_finding_and_no_defensive_state(tmp_path: Pat
     )
 
     assert rows == [(0, 0, 4)]
+
+
+class HealedApi(LabApi):
+    """The fixture's report with two healers in its raid: the second player as a Restoration
+    Druid, and a Holy Priest beside them."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        if name == "Fights":
+            report = payload["reportData"]["report"]
+            actors = report["masterData"]["actors"]
+            actors[1]["subType"] = "Druid"
+            actors.append({"id": 14, "name": "Bríala", "subType": "Priest", "server": "Hyjal"})
+            for fight in report["fights"]:
+                if fight["encounterID"]:
+                    fight["friendlyPlayers"] = [11, 12, 14]
+                    fight["friendlySpecs"] = ["Arcane", "Restoration", "Holy"]
+                    fight["friendlyItemLevels"] = [700, 702, 701]
+        return payload
+
+
+REJUVENATION, INCARNATION, CONVOKE, TRANQUILITY, HYMN = 774, 33891, 391528, 740, 64843
+
+
+def healed_api() -> LabApi:
+    """In fight 22 the Priest dies at 250 000 and the Mage at 300 000, whose run-up opens at
+    290 000."""
+
+    def cast(source: int, at_ms: int, ability_id: int, target: int = -1) -> dict[str, Any]:
+        return {"type": "cast", "sourceID": source, "targetID": target,
+                "abilityGameID": ability_id, "timestamp": at_ms}
+
+    def died(target: int, at_ms: int) -> dict[str, Any]:
+        return {"type": "death", "sourceID": -1, "targetID": target, "timestamp": at_ms,
+                "killerID": 701, "killingAbilityGameID": 900}
+
+    return HealedApi(
+        casts=[
+            cast(12, 20_000, TRANQUILITY),
+            cast(14, 30_000, HYMN),
+            cast(12, 200_000, INCARNATION),
+            cast(12, 289_000, REJUVENATION, 11),
+            cast(12, 292_000, REJUVENATION, 11),
+            cast(12, 293_000, REJUVENATION, 12),
+            cast(12, 294_000, REJUVENATION, 14),
+            cast(12, 294_500, REJUVENATION, 702),
+            cast(12, 295_000, CONVOKE),
+            cast(12, 297_000, REJUVENATION, 11),
+        ],
+        deaths=[died(14, 250_000), died(11, 300_000)],
+    )
+
+
+def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, ...]]:
+    """Load `healed_api`'s pull 22 as ours, `loads` times over."""
+    store = provisioned(tmp_path / "raw", api=healed_api())
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        for _ in range(loads):
+            assert load_report(con, store, "ours", CODE).loaded == (22,)
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def test_at_each_death_every_other_healer_is_stored_with_where_their_casts_were_aimed(
+    tmp_path: Path,
+) -> None:
+    """The Druid's cast before the run-up is not counted. The Priest is dead at the Mage's
+    death, and no other healer at their own."""
+    rows = healed_rows(
+        tmp_path,
+        "SELECT fight_id, actor_id, ts, healer_id, died_ts, at_player, at_self, "
+        "at_other_players, at_non_players, untargeted, last_at_player_ts, listed "
+        "FROM death_healers ORDER BY ts, healer_id",
+    )
+
+    assert rows == [
+        (22, 14, 250_000, 12, None, 0, 0, 0, 0, 0, None, 3),
+        (22, 11, 300_000, 12, None, 2, 1, 1, 1, 1, 297_000, 3),
+        (22, 11, 300_000, 14, 250_000, 0, 0, 0, 0, 0, None, 2),
+    ]
+
+
+def test_at_each_death_every_other_healer_s_group_cooldowns_are_stored_as_the_core_reads_them(
+    tmp_path: Path,
+) -> None:
+    """The Priest never presses their other group cooldown: it has no row, and `listed` counts
+    it."""
+    rows = healed_rows(
+        tmp_path,
+        "SELECT healer_id, ability_id, name, cooldown_seconds, state, press_ts "
+        "FROM death_healer_cooldowns WHERE actor_id = 11 AND ts = 300000 "
+        "ORDER BY healer_id, ability_id",
+    )
+
+    assert rows == [
+        (12, TRANQUILITY, "Tranquility", 180.0, "ready", None),
+        (12, INCARNATION, "Incarnation: Tree of Life", 180.0, "within", 200_000),
+        (12, CONVOKE, "Convoke the Spirits", 120.0, "pressed", 295_000),
+        (14, HYMN, "Divine Hymn", 180.0, "dead", None),
+    ]
+
+
+def test_a_healer_s_cooldown_that_reaches_before_a_late_pull_s_start_is_not_judged(
+    tmp_path: Path,
+) -> None:
+    """Fight 30 starts 400 s into the report: a press before it would not show, so the Druid's
+    cooldown, first pressed after the death, is not called ready 20 s in."""
+    api = HealedApi(
+        casts=[{"type": "cast", "sourceID": 12, "targetID": -1, "abilityGameID": TRANQUILITY,
+                "timestamp": 500_000}],
+        deaths=[{"type": "death", "sourceID": -1, "targetID": 11, "timestamp": 430_000,
+                 "killerID": 701, "killingAbilityGameID": 900}],
+    )
+    rows = loaded_pulls(
+        tmp_path, api,
+        "SELECT healer_id, ability_id, state, press_ts FROM death_healer_cooldowns "
+        "WHERE fight_id = 30",
+    )
+
+    assert rows == [(12, TRANQUILITY, "unjudged", None)]
+
+
+HEALER_COUNTS = (
+    "SELECT (SELECT count(*) FROM death_kinds), (SELECT count(*) FROM death_healers), "
+    "(SELECT count(*) FROM death_healer_cooldowns)"
+)
+
+
+def test_loading_again_replaces_the_healers_and_their_cooldowns(tmp_path: Path) -> None:
+    """Three cooldowns of the Druid at each death, and one of the Priest at the Mage's."""
+    assert healed_rows(tmp_path, HEALER_COUNTS, loads=2) == [(2, 3, 7)]
+
+
+def test_a_death_in_a_group_with_no_other_healer_stores_none(tmp_path: Path) -> None:
+    assert loaded_rows(tmp_path, HEALER_COUNTS) == [(1, 0, 0)]
+
+
+def test_a_reference_kill_stores_none_of_its_healers(tmp_path: Path) -> None:
+    """No page draws a card of another guild's death. The same pull loaded as ours stores
+    them (the tests above)."""
+    assert loaded_reference(tmp_path, HEALER_COUNTS, healed_api()) == [(2, 0, 0)]

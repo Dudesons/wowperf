@@ -150,7 +150,7 @@ def test_a_database_of_another_version_is_refused(tmp_path: Path) -> None:
         "5: no reference kill",
         "6: no guild's oldest board kill and no partition's name",
         "7: no debuff and no egg",
-        "8: no speed of a death",
+        "8: no speed of a death and no other healer at it",
     ],
 )
 def test_a_database_of_an_earlier_version_is_refused_and_says_how_to_rebuild_it(
