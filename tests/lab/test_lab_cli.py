@@ -414,7 +414,7 @@ def test_night_says_which_plan_it_read_and_what_looks_wrong_in_it(tmp_path: Path
 
     assert result.exit_code == 0, result.stderr
     said = plain(result.stdout).replace("\n", "")
-    assert f"the next plan is the draft at {path}" in said
+    assert f"the next plan, a draft, is at {path}" in said
     assert "no pull the lab holds has reached this phase at this difficulty" in said
 
 

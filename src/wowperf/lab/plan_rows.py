@@ -11,6 +11,7 @@ from wowperf.lab.database import Connection
 from wowperf.lab.figures import clock
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import OURS_ON, nights_up_to, read_apart
+from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan_lines import (
     NO_PLAN,
     Doubt,
@@ -25,9 +26,15 @@ DOUBTS = {
     Doubt.UNKNOWN_PLAYER: "none of our pulls at this boss has this player",
     Doubt.SHARED_NAME: "two players of one pull share this name: write it Name-Server",
     Doubt.UNKNOWN_PHASE: "no pull the lab holds has reached this phase at this difficulty",
-    Doubt.NO_PHASE: "this boss has phases: say which, the line counts for no pull",
+    Doubt.NO_PHASE: "this boss has phases: say which",
 }
 """What a line may have wrong, as the command says it."""
+
+NEXT_PLAN = {
+    NoteStatus.DRAFT: "the next plan, a draft, is at",
+    NoteStatus.VALIDATED: "the next plan, validated, is at",
+}
+"""How the command names the plan after the night, by its status."""
 
 
 def read_difficulties(con: Connection, encounter_id: int) -> dict[str, int]:
@@ -125,13 +132,15 @@ def plan_notices(planned: NightPlan, directory: Path, encounter_id: int) -> tupl
     found: list[str] = []
     for reading, said in (
         (planned.in_force, "the night was held to the plan at"),
-        (planned.following, "the next plan is"),
+        (
+            planned.following,
+            None if planned.following is None else NEXT_PLAN[planned.following.plan.status],
+        ),
     ):
         if reading is None:
             continue
         path = plan_path(directory, reading.plan.night, encounter_id)
-        status = "" if reading is planned.in_force else f"the {reading.plan.status} at "
-        found.append(f"{said} {status}{path}")
+        found.append(f"{said} {path}")
         found += [
             f"{path}, {line.player}'s {line.cooldown} at {clock(line.at_ms)}: {DOUBTS[doubt]}"
             for rank, line in enumerate(reading.plan.lines)

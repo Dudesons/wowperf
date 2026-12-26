@@ -359,7 +359,7 @@ def test_a_plan_is_proposed_on_its_own_night_and_asks_from_the_next(lab: Path) -
 
     html = html_of(proposed)
     assert_self_contained(html)
-    assert proposed.plans == (f"the next plan is the draft at {path}",)
+    assert proposed.plans == (f"the next plan, a draft, is at {path}",)
     assert 'id="raid-plan"' not in html
     assert raid_card(html, "raid-plan-suivant").startswith(
         "Plan de la prochaine soirée dérivé Proposition, à valider"

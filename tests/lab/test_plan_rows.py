@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.lab.plan_nights import FOLLOWING, held_to
 from tests.lab.rows import ENCOUNTER, player, put
 from tests.lab.test_cooldown_rows import (
     DOME,
@@ -24,8 +25,10 @@ from wowperf.lab.cooldown_plan import Plans, plan_path
 from wowperf.lab.cooldown_rows import read_cooldowns
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import Verdict
-from wowperf.lab.plan_lines import NO_PLAN, Doubt, NightPlan, Outcome
+from wowperf.lab.notes import NoteStatus
+from wowperf.lab.plan_lines import NO_PLAN, Doubt, NightPlan, Outcome, PlanReading
 from wowperf.lab.plan_rows import (
+    plan_notices,
     read_difficulties,
     read_night_plans,
     read_plan_lines,
@@ -180,3 +183,39 @@ def test_the_plan_s_measures_come_last_and_a_phase_s_needs_two_nights_of_it(
     assert phase.kills is None
     # A line named to be followed is read on every night, whatever plan it had.
     assert (line.nights, line.verdict) == (("0,0 %", "0,0 %", "100,0 %"), Verdict.BETTER)
+
+
+@pytest.mark.parametrize(
+    ("status", "announced"),
+    [
+        (NoteStatus.DRAFT, "the next plan, a draft, is at"),
+        (NoteStatus.VALIDATED, "the next plan, validated, is at"),
+    ],
+)
+def test_what_is_said_of_a_night_s_plans_names_each_one_and_each_doubt(
+    tmp_path: Path, status: NoteStatus, announced: str
+) -> None:
+    following = PlanReading(
+        plan=FOLLOWING.plan.model_copy(update={"status": status}), given=FOLLOWING.given,
+        unpressed=FOLLOWING.unpressed, doubts={1: (Doubt.UNKNOWN_PHASE,)},
+    )
+    both = held_to().model_copy(update={"following": following})
+    held = plan_path(tmp_path, "n0", ENCOUNTER)
+    coming = plan_path(tmp_path, "n1", ENCOUNTER)
+
+    assert plan_notices(both, tmp_path, ENCOUNTER) == (
+        f"the night was held to the plan at {held}",
+        f"{held}, Кириллица's Wings at 0:05: none of our pulls at this boss has this player",
+        f"{held}, Кириллица's Wings at 0:05: no pull the lab holds has reached this phase at "
+        "this difficulty",
+        f"{held}, Emberkin's Long Hymn at 0:35: two players of one pull share this name: write "
+        "it Name-Server",
+        f"{held}, Bríala's Grand Dome at 1:00: this boss has phases: say which",
+        f"{announced} {coming}",
+        f"{coming}, Bríala's Grand Dome at 0:15: no pull the lab holds has reached this phase "
+        "at this difficulty",
+    )
+
+
+def test_nothing_is_said_of_a_night_with_no_plan(tmp_path: Path) -> None:
+    assert plan_notices(NO_PLAN, tmp_path, ENCOUNTER) == ()
