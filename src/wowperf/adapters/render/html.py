@@ -3,6 +3,7 @@
 
 from collections.abc import Iterable, Iterator, Sequence
 from functools import cache
+from itertools import chain
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
@@ -299,22 +300,34 @@ def _row_icon_addresses(rows: Iterable[LedgerRow], icons: CdnIcons | None) -> di
     """Every ability a page's ledger rows name, resolved once each, in the order met.
 
     The walk for a page whose only ability-naming surface is its ledger rows --
-    the progression and character pages. `_icon_addresses` is not reused: it
-    walks death cards and player cards, and these pages have neither, so each
-    would be a caller whose other two arguments were every time empty.
+    the progression page. `_icon_addresses` is not reused: it walks death cards
+    and player cards, and neither that page nor the character page has any, so
+    each would be a caller whose other two arguments were every time empty.
 
     Without an `icons` source nothing resolves, and the page draws exactly as
     the others do without one.
     """
+    return _ability_icon_addresses((row.ability_id for row in rows), icons)
+
+
+def _ability_icon_addresses(
+    ability_ids: Iterable[int | None], icons: CdnIcons | None
+) -> dict[int, str]:
+    """Every ability among `ability_ids`, resolved once each, in the order met.
+
+    What `_row_icon_addresses` does with its rows' abilities, for a page that
+    names an ability somewhere a ledger row is not: a row of the character
+    page's tables.
+    """
     addresses: dict[int, str] = {}
     if icons is None:
         return addresses
-    for row in rows:
-        if row.ability_id is None or row.ability_id in addresses:
+    for ability_id in ability_ids:
+        if ability_id is None or ability_id in addresses:
             continue
-        address = icons.url(row.ability_id)
+        address = icons.url(ability_id)
         if address is not None:
-            addresses[row.ability_id] = address
+            addresses[ability_id] = address
     return addresses
 
 
@@ -340,10 +353,17 @@ def render_progression(report: ProgressionReport, icons: CdnIcons | None = None)
 def render_character(report: CharacterReport, icons: CdnIcons | None = None) -> str:
     """The character page: four tabs over cross-run findings, a ledger and run links.
 
-    Only a ledger row can name an ability here, so the icon walk is
-    `_row_icon_addresses`, as `render_progression` does it.
+    A row of a table names an ability, and so does a ledger row: the tables are
+    walked first, as the page draws them first, then the rows as
+    `render_progression` walks its own.
     """
-    addresses = _row_icon_addresses(all_character_ledger_rows(report), icons)
+    addresses = _ability_icon_addresses(
+        chain(
+            (row.ability_id for table in report.tables for row in table.rows),
+            (row.ability_id for row in all_character_ledger_rows(report)),
+        ),
+        icons,
+    )
     return _environment().get_template(CHARACTER_TEMPLATE_NAME).render(
         report=report, icons_by_id=addresses, panels=Panels()
     )

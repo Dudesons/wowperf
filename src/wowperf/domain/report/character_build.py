@@ -14,10 +14,13 @@ from wowperf.domain.character.patterns import (
     ANALYSIS_FAMILIES_NOT_COUNTED,
     CHARACTER_FINDINGS_ARE_RANKED_NOT_ADDITIVE,
     COUNTED_NOT_SUMMED,
+    DIRECTION_DETAIL,
     DIRECTION_RULE,
     DIRECTIONS_WITHHELD_ID,
+    REPEAT_DETAIL,
     REPEAT_RULE,
 )
+from wowperf.domain.character.rows import measure_rows
 from wowperf.domain.character.selection import SELECTION_RULE
 from wowperf.domain.comparison.tempo import DURATION_WITHHELD_REASON
 from wowperf.domain.findings import Finding, quantity
@@ -28,7 +31,9 @@ from wowperf.domain.report.character_model import (
     GroupRow,
     RunRow,
 )
+from wowperf.domain.report.character_tables import run_tables
 from wowperf.domain.report.ledger import ledger_row
+from wowperf.domain.report.model import Method
 
 SELECTION_QUERIES = ("Zone", "CharacterRuns")
 """The two operations that chose the runs, named as the cost printout names them.
@@ -40,6 +45,14 @@ test beside the queries holds the two spellings together.
 _DIRECTION = "direction"
 _REPEAT = "repeat"
 _OTHER = "other"
+
+TABLE_METHODS = (
+    (_DIRECTION, "Every run, the same side", DIRECTION_DETAIL),
+    (_REPEAT, "Judged again and again", REPEAT_DETAIL),
+)
+"""What every finding of a kind says of its method, under the kind's name as the rules and
+the page's headings spell it. A card states it itself; the tables state it once for all the
+rows that carry a finding of the kind."""
 
 
 def run_file(report_code: str, fight_id: int) -> str:
@@ -117,7 +130,15 @@ def build_character_report(
     fetched_at: str,
 ) -> CharacterReport:
     titles = {finding.id: finding.title for finding in findings}
-    rows = [(_section(finding.id), ledger_row(finding, titles)) for finding in findings]
+    measured = measure_rows(runs, findings)
+    # A finding a table's row carries is drawn there, and is no card as well.
+    tabled = {finding_id for row in measured for finding_id in row.finding_ids}
+    tabled_kinds = {_section(finding_id) for finding_id in tabled}
+    rows = [
+        (_section(finding.id), ledger_row(finding, titles))
+        for finding in findings
+        if finding.id not in tabled
+    ]
     read_line = (
         f"{quantity(len(runs), 'run', 'runs')} read, {len(failed)} failed to load, "
         f"{quantity(len(selection.left_out), 'dungeon', 'dungeons')} left out"
@@ -131,6 +152,14 @@ def build_character_report(
             read_line=read_line,
         ),
         narrative=narrative,
+        tables=run_tables(measured),
+        table_methods=tuple(
+            Method(label=label, text=text)
+            for kind, label, text in TABLE_METHODS
+            if kind in tabled_kinds
+        ),
+        directions_tabled=_DIRECTION in tabled_kinds,
+        repeats_tabled=_REPEAT in tabled_kinds,
         direction_rows=tuple(row for section, row in rows if section == _DIRECTION),
         repeat_rows=tuple(row for section, row in rows if section == _REPEAT),
         other_rows=tuple(row for section, row in rows if section == _OTHER),
