@@ -177,7 +177,7 @@ def read_night_measures(
     measures = (
         *base_measures(rows, pulls, asked),
         *measures_of(
-            read_mechanics(con, rules, encounter_id, difficulty, OURS_ON, compared)
+            read_mechanics(con, rules, encounter_id, difficulty, OURS_ON, compared, kills)
         ),
     )
     return NightMeasures(

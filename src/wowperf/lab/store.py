@@ -348,8 +348,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("name", "VARCHAR"),
     ),
     # Which mechanic read each pull of ours, and at which version of it (design
-    # `2026-12-22-lab-any-boss-design.md` section 5.1). A pull a mechanic should have read
-    # and has no row for was not read, and its page says so.
+    # `2026-12-22-lab-any-boss-design.md` section 5.1). A pull a mechanic with tables of
+    # its own should have read and has no row for was not read, and its page says so.
     "mechanic_pulls": (
         *PULL_KEY,
         ("mechanic", "VARCHAR"),
@@ -918,7 +918,7 @@ def load_report(
     draw file that cannot be read stops the load by its name (`read_draws`).
 
     A load of ours first replaces the tables of a mechanic that another version of it made:
-    no mechanic reads another guild's kill, so a load of theirs replaces none.
+    no mechanic with tables reads another guild's kill, so a load of theirs replaces none.
     """
     source = ReplaySource(store, side)
     try:

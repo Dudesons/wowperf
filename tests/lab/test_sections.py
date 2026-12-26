@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.mechanics.eggs.shipped import every_pull_read
+from tests.lab.mechanics.eggs.shipped import eggs_of, every_pull_read
 from tests.lab.mechanics.eggs.test_model import NIGHT, RULE
 from tests.lab.openings import night_html
 from tests.lab.rows import CODE, ENCOUNTER, fight, mechanic_pull, player, put, stored_egg
@@ -42,8 +42,8 @@ def con(tmp_path: Path) -> Iterator[Connection]:
 
 
 def read(con: Connection) -> MechanicFacts:
-    [facts] = read_mechanics(con, load_boss_rules(), ENCOUNTER, 5, OURS, NIGHT_OF_OURS)
-    return facts
+    found = read_mechanics(con, load_boss_rules(), ENCOUNTER, 5, OURS, NIGHT_OF_OURS)
+    return eggs_of(found)
 
 
 def test_the_pulls_are_counted_by_who_read_them_and_only_this_version_s_are_drawn(
@@ -117,5 +117,5 @@ def test_a_section_that_read_no_pull_draws_the_note_and_nothing_else() -> None:
         part = html.split('id="oeufs"')[1].split("</section>")[0]
         assert "3 pulls n'ont pas été lus pour elle." in part
         assert "<table" not in part and "<figure" not in part
-        assert "<b>Œufs.</b>" not in html
-        assert "Les œufs n'y sont pas comparés" not in html
+        assert "<b>Œufs de la P1.</b>" not in html
+        assert "Les œufs de la P1 n'y sont pas comparés" not in html

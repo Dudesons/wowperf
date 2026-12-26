@@ -1,21 +1,21 @@
 # ABOUTME: Each mechanic's section of a page: which pulls it read, and what its section draws.
 # ABOUTME: The base counts the pulls a mechanic did not read, so that unread never reads as none.
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_rules import BossRules
 from wowperf.lab.database import Connection, records
-from wowperf.lab.measures import Measure, Unread
+from wowperf.lab.measures import Measure, PullKey, Unread
 from wowperf.lab.nights import Night
 
 
 class MechanicFacts(Frozen):
     """What a page reads of one mechanic, over its pulls: how many this version of the
     mechanic read, how many another version did, how many none did; and what it reads of the
-    first, None where there is no such pull."""
+    first, None where there is no such pull. A mechanic without tables reads every pull."""
 
     mechanic: str
     read: int
@@ -36,6 +36,13 @@ class MechanicSection(Frozen):
     view: Any
 
 
+OR_KILLS = (
+    "(({scope}) OR (side = 'others' AND encounter_id = ? AND difficulty = ? "
+    "AND report_code || '#' || fight_id IN (SELECT unnest(?))))"
+)
+"""A page's own pulls, and the kills of other guilds it is read beside."""
+
+
 def read_mechanics(
     con: Connection,
     rules: BossRules,
@@ -43,12 +50,33 @@ def read_mechanics(
     difficulty: int,
     scope_sql: str,
     scope: Sequence[object],
+    kills: Collection[PullKey] = (),
 ) -> tuple[MechanicFacts, ...]:
     """Each mechanic that reads this boss at this difficulty, over the pulls `scope_sql`
     keeps, under the boss's file as it is now. A mechanic reads its own tables only where
-    this version of it read a pull: made by another version, they may lack its columns."""
+    this version of it read a pull: made by another version, they may lack its columns.
+
+    One without tables reads every pull of ours, and `kills` beside them: no row of its own
+    could be missing. Those with tables are loaded on our pulls alone, and read on them alone."""
     found: list[MechanicFacts] = []
     for mechanic, rule in rules.readings_for(encounter_id, difficulty):
+        if not mechanic.tables:
+            [[pulls]] = con.execute(
+                f"SELECT count(*) FROM fights WHERE {scope_sql}", list(scope)
+            ).fetchall()
+            named = [f"{code}#{fight_id}" for code, fight_id in kills]
+            facts = None
+            if pulls:
+                facts = mechanic.read(
+                    con, rule, OR_KILLS.format(scope=scope_sql),
+                    [*scope, encounter_id, difficulty, named],
+                )
+            found.append(
+                MechanicFacts(
+                    mechanic=mechanic.name, read=pulls, other_version=0, never=0, facts=facts
+                )
+            )
+            continue
         [counted] = records(
             con,
             "SELECT count(*) FILTER (WHERE m.version = ?) AS read, "
@@ -84,9 +112,11 @@ def unread_pulls(
     """The pulls `scope_sql` keeps that the current version of a mechanic did not read, never
     read or read by another, counted for each mechanic reading this boss at this difficulty on
     each of `nights`. By mechanic, then in the nights' order; a night wholly read has no
-    count."""
+    count, and neither has a mechanic without tables, which reads every pull."""
     found: list[Unread] = []
     for mechanic, _ in rules.readings_for(encounter_id, difficulty):
+        if not mechanic.tables:
+            continue
         counted = {
             row["report_code"]: row["pulls"]
             for row in records(

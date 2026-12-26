@@ -18,6 +18,12 @@ def ulatek_eggs() -> EggRule:
     return rule
 
 
+def eggs_of(found: tuple[MechanicFacts, ...]) -> MechanicFacts:
+    """What a page read of the eggs, among every mechanic of its boss."""
+    [facts] = [each for each in found if each.mechanic == EGGS.name]
+    return facts
+
+
 def every_pull_read(rows: EggRows) -> tuple[MechanicFacts, ...]:
     """What a page reads of the eggs when this version of them read each of its pulls."""
     return (MechanicFacts(mechanic="eggs", read=2, other_version=0, never=0, facts=rows),)

@@ -66,7 +66,7 @@ def test_a_night_without_an_entry_has_no_eggs_section_and_no_eggs_method() -> No
     html = night_html(rich_rows())
 
     assert 'id="oeufs"' not in html
-    assert "<b>Œufs.</b>" not in html
+    assert "<b>Œufs de la P1.</b>" not in html
 
 
 def test_a_night_whose_pulls_hold_no_egg_says_so() -> None:

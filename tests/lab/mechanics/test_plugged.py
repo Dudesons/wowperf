@@ -200,7 +200,9 @@ def test_each_mechanic_adds_its_measures_to_the_night_s_under_its_own_name(
 
     keys = {facts.mechanic: [m.key for m in measures_of([facts])] for facts in found}
 
-    assert set(keys) == {"eggs", "marks"}
+    assert list(keys) == ["eggs", "doomscale", "marks"]
+    # The fixture's pull is lost before the Doomscale eggs appear, so they measure nothing.
+    assert keys.pop("doomscale") == []
     for name, own in keys.items():
         assert own and all(re.fullmatch(rf"{name}(\.[a-z0-9_]+)+", key) for key in own)
     assert list(measured(tmp_path)) == [*keys["eggs"], *keys["marks"]]
@@ -208,7 +210,7 @@ def test_each_mechanic_adds_its_measures_to_the_night_s_under_its_own_name(
     assert measured(tmp_path)["marks.taken"] == (f"{100 * len(DEBUFFS)},0",)
 
 
-def test_each_page_draws_both_mechanics_in_the_list_s_order_and_keeps_its_rules(
+def test_each_page_draws_every_mechanic_in_the_list_s_order_and_keeps_its_rules(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     read_marks(monkeypatch, tmp_path)
@@ -222,7 +224,8 @@ def test_each_page_draws_both_mechanics_in_the_list_s_order_and_keeps_its_rules(
         assert "Cette section est incomplète" not in html
     for html, after in ((by_night, 'id="methode"'), (by_boss, 'id="niveau"')):
         assert ENGLISH.findall(visible_text(html)) == []
-        assert html.index('id="oeufs"') < html.index('id="marques"') < html.index(after)
+        places = [html.index(f'id="{anchor}"') for anchor in ("oeufs", "doomscale", "marques")]
+        assert places == sorted(places) and places[-1] < html.index(after)
     assert f"pull 1 : {len(DEBUFFS)}" in part(by_night, "marques")
     assert f"soirée 1 : {len(DEBUFFS)}" in part(by_boss, "marques")
     assert "Comptées pull par pull" in by_night and "Une marque" in by_night

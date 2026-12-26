@@ -2,6 +2,7 @@
 # ABOUTME: deliveries, losses by cause and habit, and the sentence on why no guild is compared.
 
 import re
+from html import unescape
 from pathlib import Path
 
 from tests.lab.mechanics.eggs.shipped import every_pull_read
@@ -170,16 +171,19 @@ def test_the_kills_of_our_level_say_why_they_hold_no_eggs() -> None:
     level = re.search(r'id="niveau">(.*?)</section>', html, flags=re.S)
 
     assert level is not None
-    assert "le flux des débuffs des autres guildes n'est pas téléchargé" in level.group(1)
-    assert "<b>Œufs.</b>" in html
+    assert (
+        "Les œufs de la P1 n'y sont pas comparés : le lab ne télécharge pas les débuffs des "
+        "joueurs des autres guildes."
+    ) in unescape(level.group(1))
+    assert "<b>Œufs de la P1.</b>" in html
 
 
 def test_a_boss_without_an_entry_has_no_eggs_section_and_no_sentence() -> None:
     html = render_boss_page(build_boss_page(level_rows()))
 
     assert 'id="oeufs"' not in html
-    assert "débuffs des autres guildes" not in html
-    assert "<b>Œufs.</b>" not in html
+    assert "débuffs des joueurs des autres guildes" not in unescape(html)
+    assert "<b>Œufs de la P1.</b>" not in html
 
 
 def test_a_boss_whose_pulls_hold_no_egg_says_so() -> None:
@@ -201,7 +205,7 @@ def test_a_boss_page_at_a_difficulty_the_entry_does_not_list_draws_no_eggs(
     html = written.path.read_text(encoding="utf-8")
     assert written.difficulty == 4
     assert 'id="oeufs"' not in html
-    assert "<b>Œufs.</b>" not in html
+    assert "<b>Œufs de la P1.</b>" not in html
 
 
 def test_the_page_writes_from_the_loaded_eggs(tmp_path: Path) -> None:

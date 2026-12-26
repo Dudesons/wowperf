@@ -11,6 +11,7 @@ from wowperf.lab.boss_model import (
     AddLifeFacts,
     BossRows,
     CountedDeathFacts,
+    LevelState,
     OpeningFacts,
     PhaseTimeFacts,
     PlayerDamageFacts,
@@ -155,6 +156,12 @@ def read_boss(
         f"SELECT count(*) FROM fights WHERE {SCOPE} AND wipe_call_suicide = ?",
         [*scope, Suicide.FALL.value],
     ).fetchone()
+    level = read_level(con, choice.encounter_id, choice.difficulty)
+    kills = (
+        [(kill.report_code, kill.fight_id) for kill in level.kills]
+        if level.state is LevelState.DRAWN
+        else []
+    )
     return BossRows(
         encounter_id=choice.encounter_id,
         boss=choice.boss_name,
@@ -169,9 +176,9 @@ def read_boss(
         phase_time=tuple(PhaseTimeFacts(**row) for row in spent),
         targets=tuple(TargetDamageFacts(**row) for row in targets),
         player_damage=tuple(PlayerDamageFacts(**row) for row in damage),
-        level=read_level(con, choice.encounter_id, choice.difficulty),
+        level=level,
         mechanics=read_mechanics(
-            con, rules, choice.encounter_id, choice.difficulty, SCOPE, scope
+            con, rules, choice.encounter_id, choice.difficulty, SCOPE, scope, kills
         ),
         spells=read_spells(con, SCOPE, scope),
         mobs=read_mobs(con, SCOPE, scope),

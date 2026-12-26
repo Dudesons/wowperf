@@ -1,4 +1,4 @@
-# ABOUTME: The raid lab's knowledge of Ula'tek: its eggs, their room and plan, and its glossary.
+# ABOUTME: The raid lab's knowledge of Ula'tek: the eggs of both its phases, and its glossary.
 # ABOUTME: Read by src/wowperf/lab/boss_rules.py, one file per boss and one table per thing known.
 #
 # encounter_id is the boss, as Warcraft Logs numbers it.
@@ -19,6 +19,18 @@
 #   draws haut up and droite right;
 # - [eggs.plan]: the difficulty the raid plan is for, and its carriers in each quarter. Its
 #   difficulty is one of the table's difficulties.
+#
+# [doomscale] is what the four eggs of Stage Two are read by
+# (docs/plans/2026-12-26-lab-doomscale-design.md, sections 3 and 4);
+# src/wowperf/lab/mechanics/doomscale/ reads it, and keeps nothing in the database:
+# - verified and difficulties: as in [eggs];
+# - egg, weakened, ravenous: the game ids of the egg and of what comes out of it, delivered or
+#   hatched; shell: the ability that strikes the carrier;
+# - hatch_after_seconds: how long after the eggs appear those left on the ground hatch, and
+#   hatch_within_seconds how close to it they do;
+# - the other *_seconds windows and the *_yards reaches: the judgements' thresholds;
+# - [[doomscale.corners]]: where each egg appears, as the page names it, in yards in the log's
+#   frame, in the order the page lists them; haut is the boss's side, as in [eggs.room].
 #
 # [glossary] says in French what an ability or an add does, for the tooltips of the lab's pages
 # (docs/plans/2026-12-23-lab-readability-design.md, section 6.3); a boss without this table keeps
@@ -86,6 +98,40 @@ haut = 2
 droite = 1
 bas = 4
 gauche = 1
+
+[doomscale]
+verified = "2026-12-26"
+difficulties = [5]
+egg = 268164                    # Doomscale Egg
+weakened = 269200               # Weakened Doomscale: the egg was delivered
+ravenous = 263900               # Ravenous Doomscale: it hatched
+shell = 1300314                 # Doomscale Shell, on the carrier every two seconds
+hatch_after_seconds = 90.8      # from the eggs' appearing, 65 times out of 65...
+hatch_within_seconds = 0.2      # ...within this
+strikes_apart_seconds = 2.5     # two strikes this close are one carry
+delivered_within_seconds = 3.2  # a delivered egg's Doomscale appears this soon after the last strike
+dead_carrier_seconds = 0.5      # a dead carrier's egg hatches this close to the death
+corner_before_seconds = 5       # a carry's corner is the nearest approached from this before...
+corner_after_seconds = 0.5      # ...to this after the first strike
+corner_yards = 40               # farther than this from every corner, a carry names none
+near_yards = 15                 # beside an egg: the kills' carriers wait 6 to 14 yards away
+position_seconds = 3            # a position older than this says nothing of now
+
+[[doomscale.corners]]
+name = "haut gauche"
+at = [-66, 1631]
+
+[[doomscale.corners]]
+name = "haut droite"
+at = [67, 1630]
+
+[[doomscale.corners]]
+name = "bas gauche"
+at = [-65, 1474]
+
+[[doomscale.corners]]
+name = "bas droite"
+at = [67, 1477]
 
 [glossary]
 verified = "2026-12-23"

@@ -4,9 +4,10 @@
 from typing import Any
 
 from wowperf.lab.mechanics.base import Mechanic
+from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 
-MECHANICS: tuple[Mechanic[Any, Any], ...] = (EGGS,)
+MECHANICS: tuple[Mechanic[Any, Any], ...] = (EGGS, DOOMSCALE)
 """Read as `mechanics.MECHANICS` at each use, so that a test can plug one more in."""
 
 
