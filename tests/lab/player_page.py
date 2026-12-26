@@ -2,7 +2,7 @@
 # ABOUTME: Each builder fills what a test leaves out; no database, and the sanctioned names only.
 
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from wowperf.domain.season import (
@@ -20,7 +20,7 @@ from wowperf.lab.measures import MeasuredAbility
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import Note
 from wowperf.lab.pages.render import render_player_page
-from wowperf.lab.placement import WINDOW_MS, Run
+from wowperf.lab.placement import SECOND_MS, WINDOW_MS, Run
 from wowperf.lab.placement_rows import PlacementRows, Step
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
@@ -28,6 +28,7 @@ from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
+from wowperf.lab.spell_facts import Spell as SpellTip
 from wowperf.lab.survival_rows import OwnDeath, SurvivalRows
 
 BEFORE, TONIGHT = "before", "tonight"
@@ -236,22 +237,33 @@ def track(seat: Seat, places: Sequence[tuple[float, float]]) -> list[Step]:
     ]
 
 
-def run(seat: Seat, yards: float, window: int = 0, phase_id: int | None = 1) -> Run:
-    return Run(seat, phase_id, window, window * WINDOW_MS, yards)
+def run(
+    seat: Seat, yards: float, window: int = 0, phase_id: int | None = 1, fastest: float = 0,
+    held: int | None = None,
+) -> Run:
+    """A window whose fastest second is its second one."""
+    at_ms = window * WINDOW_MS
+    return Run(seat, phase_id, window, at_ms, yards, fastest, at_ms // SECOND_MS + 1, held)
 
 
 def placement(**given: Any) -> PlacementRows:
     """How everyone moves, nothing but what `given` says."""
-    return PlacementRows(**{"steps": {}, "runs": (), "others": (), **given})
+    return PlacementRows(
+        **{
+            "steps": {}, "runs": (), "others": (), "swings": {}, "enemies": {}, "strikes": {},
+            "casts": {}, "hits": {}, **given,
+        }
+    )
 
 
 def page_of(
     rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
     asked: Collection[str] = (), placed: PlacementRows | None = None,
+    spells: Mapping[int, SpellTip] | None = None,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
-        survived or survival(), placed or placement(), DEFENSIVES, {}, asked,
+        survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
     )
 
 

@@ -1,19 +1,42 @@
-# ABOUTME: Reads how players move: yards second by second, and window by window of each phase.
-# ABOUTME: From the positions the log puts on their casts and on the hits they take.
+# ABOUTME: Reads how players move, second by second and window by window, and what is around them:
+# ABOUTME: who strikes a tank, where the bosses strike, what is cast, and what hits the raider.
 
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from wowperf.lab.database import Connection
-from wowperf.lab.placement import SECOND_MS, WINDOW_MS, Moment, Run, moments_of
+from wowperf.lab.glossary import MELEE
+from wowperf.lab.measures import PullKey
+from wowperf.lab.placement import (
+    LEAP_YARDS,
+    SECOND_MS,
+    WINDOW_MS,
+    Moves,
+    Run,
+    Swing,
+    held_in,
+    moves_of,
+    seldom,
+)
 from wowperf.lab.player_measures import Alive, Seat
-from wowperf.lab.player_rows import SEATS, PlayerRows, read_teammates, seats_of
+from wowperf.lab.player_rows import (
+    SEATS,
+    Enemy,
+    PlayerRows,
+    enemies_of,
+    read_teammates,
+    seats_of,
+)
 
 PLACED_SECONDS = 3
 """A window is read where the log tells how far the player went in so many of its seconds."""
 
 LOST_SECONDS = 3
 """A place older than this says nothing of how far a player moved since."""
+
+HELD_MS = 10_000
+"""Who strikes a tank as a window opens is read on so long before it."""
 
 
 class Step(NamedTuple):
@@ -24,6 +47,23 @@ class Step(NamedTuple):
     x: float
     y: float
     yards: float | None
+
+
+class Strike(NamedTuple):
+    """A boss's melee hit on somebody, and where that player stood, in yards."""
+
+    game_id: int
+    at_ms: int
+    x: float
+    y: float
+
+
+class Seen(NamedTuple):
+    """When one ability came in each pull. Of several ids that share its name, the one seen
+    most."""
+
+    ability_id: int
+    at: Sequence[tuple[PullKey, int]]
 
 
 STEPS = f"""
@@ -74,9 +114,136 @@ def read_steps(con: Connection, alive: Sequence[Alive]) -> dict[Seat, list[Step]
     return found
 
 
-def read_runs(con: Connection, alive: Sequence[Alive]) -> list[Run]:
-    """Each player's yards in every window they lived whole, three seconds of it told at least.
-    A window counts from the phase's start, or the pull's on a boss that names no phase."""
+def read_swings(con: Connection, alive: Sequence[Alive]) -> dict[Seat, list[Swing]]:
+    """The melee hits each tank among the players took from an enemy while alive, in order."""
+    found: dict[Seat, list[Swing]] = {}
+    for code, fight, actor, *swing in con.execute(
+        f"""
+WITH {SEATS}
+SELECT s.report_code, s.fight_id, s.actor_id, t.ts - f.start_ms, a.game_id,
+       coalesce(a.sub_type = 'Boss', false)
+FROM seats s
+JOIN players p
+  ON p.report_code = s.report_code AND p.fight_id = s.fight_id AND p.actor_id = s.actor_id
+ AND p.role = 'tank'
+JOIN fights f ON f.report_code = s.report_code AND f.fight_id = s.fight_id
+JOIN damage_taken t
+  ON t.report_code = s.report_code AND t.fight_id = s.fight_id AND t.target_id = s.actor_id
+ AND t.ability_id = {MELEE} AND t.ts <= f.start_ms + s.alive_ms
+JOIN actors a
+  ON a.report_code = t.report_code AND a.fight_id = t.fight_id AND a.actor_id = t.source_id
+WHERE a.actor_type = 'NPC'
+ORDER BY s.report_code, s.fight_id, s.actor_id, t.ts, t.seq
+""",
+        seats_of(alive),
+    ).fetchall():
+        found.setdefault((code, fight, actor), []).append(Swing(*swing))
+    return found
+
+
+def read_strikes(con: Connection, pulls: Iterable[PullKey]) -> dict[PullKey, list[Strike]]:
+    """Where each boss of the pulls strikes somebody in melee, in order: the lab holds no place
+    of an enemy, and the player it hits stands at its feet."""
+    asked = sorted(set(pulls))
+    found: dict[PullKey, list[Strike]] = {}
+    for code, fight, *strike in con.execute(
+        f"""
+WITH pulls AS (SELECT unnest(?) AS report_code, unnest(?) AS fight_id)
+SELECT t.report_code, t.fight_id, a.game_id, t.ts - f.start_ms, t.x / 100, t.y / 100
+FROM pulls p
+JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
+JOIN damage_taken t
+  ON t.report_code = p.report_code AND t.fight_id = p.fight_id AND t.ability_id = {MELEE}
+JOIN actors a
+  ON a.report_code = t.report_code AND a.fight_id = t.fight_id AND a.actor_id = t.source_id
+WHERE a.actor_type = 'NPC' AND a.sub_type = 'Boss'
+  AND t.resource_actor = 2 AND t.x IS NOT NULL AND t.y IS NOT NULL
+ORDER BY t.report_code, t.fight_id, t.ts, t.seq
+""",
+        [[code for code, _ in asked], [fight for _, fight in asked]],
+    ).fetchall():
+        found.setdefault((code, fight), []).append(Strike(*strike))
+    return found
+
+
+def _seldom_seen(
+    rows: Sequence[tuple[str, int, str, int, int]], alive: Sequence[Alive]
+) -> dict[str, Seen]:
+    """What says something of the moment it comes in, by name: `rows` are the pull, the name,
+    the moment and the id."""
+    lengths = {(each.seat[0], each.seat[1]): each.alive_ms for each in alive}
+    kept = seldom((((code, fight), name, at_ms) for code, fight, name, at_ms, _ in rows), lengths)
+    found = {}
+    for name in sorted(kept):
+        here = [row for row in rows if row[2] == name]
+        ids = Counter(row[4] for row in here)
+        found[name] = Seen(
+            max(ids, key=lambda each: (ids[each], -each)),
+            [
+                ((code, fight), at_ms) for code, fight, _, at_ms, _ in here
+                if at_ms < lengths[code, fight]
+            ],
+        )
+    return found
+
+
+def read_casts(con: Connection, alive: Sequence[Alive]) -> dict[str, Seen]:
+    """What the enemies cast while the raider was alive, all through a cast's start aside, those
+    seen too often to say anything of a moment left out. One pull each. The log also files casts
+    under the environment, whose game id is nought: our own Anti-Magic Zones are among them."""
+    return _seldom_seen(
+        con.execute(
+            f"""
+WITH {SEATS}
+SELECT s.report_code, s.fight_id, b.name, c.ts - f.start_ms, c.ability_id
+FROM seats s
+JOIN fights f ON f.report_code = s.report_code AND f.fight_id = s.fight_id
+JOIN enemy_casts c ON c.report_code = s.report_code AND c.fight_id = s.fight_id
+JOIN actors a
+  ON a.report_code = c.report_code AND a.fight_id = c.fight_id AND a.actor_id = c.source_id
+ AND a.actor_type = 'NPC' AND a.game_id <> 0
+JOIN abilities b ON b.report_code = c.report_code AND b.ability_id = c.ability_id
+WHERE c.event_type = 'cast' AND b.name IS NOT NULL
+ORDER BY s.report_code, s.fight_id, c.ts, c.seq
+""",
+            seats_of(alive),
+        ).fetchall(),
+        alive,
+    )
+
+
+def read_hits(con: Connection, alive: Sequence[Alive]) -> dict[str, Seen]:
+    """The direct hits of an enemy on the raider while alive, those that come too often to say
+    anything of a moment left out. One pull each."""
+    return _seldom_seen(
+        con.execute(
+            f"""
+WITH {SEATS}
+SELECT s.report_code, s.fight_id, b.name, t.ts - f.start_ms, t.ability_id
+FROM seats s
+JOIN fights f ON f.report_code = s.report_code AND f.fight_id = s.fight_id
+JOIN damage_taken t
+  ON t.report_code = s.report_code AND t.fight_id = s.fight_id AND t.target_id = s.actor_id
+JOIN actors a
+  ON a.report_code = t.report_code AND a.fight_id = t.fight_id AND a.actor_id = t.source_id
+JOIN abilities b ON b.report_code = t.report_code AND b.ability_id = t.ability_id
+WHERE a.actor_type = 'NPC' AND NOT coalesce(t.tick, false) AND b.name IS NOT NULL
+ORDER BY s.report_code, s.fight_id, t.ts, t.seq
+""",
+            seats_of(alive),
+        ).fetchall(),
+        alive,
+    )
+
+
+def read_runs(
+    con: Connection, alive: Sequence[Alive],
+    swings: Mapping[Seat, Sequence[Swing]] | None = None,
+) -> list[Run]:
+    """Each player's yards in every window they lived whole, three seconds of it told at least
+    that are no leap. A window counts from the phase's start, or the pull's on a boss that names
+    no phase. `swings` are the players' own, where they are read already."""
+    struck = read_swings(con, alive) if swings is None else swings
     rows = con.execute(
         f"""
 WITH {STEPS},
@@ -99,29 +266,40 @@ placed AS (
 )
 SELECT report_code, fight_id, actor_id, phase_id, (in_phase_ms // {WINDOW_MS})::INTEGER AS win,
        (min(second * {SECOND_MS} - in_phase_ms) + win * {WINDOW_MS})::INTEGER AS at_ms,
-       {WINDOW_MS // SECOND_MS} * avg(yards) AS yards
+       {WINDOW_MS // SECOND_MS} * avg(yards) FILTER (yards < {LEAP_YARDS}) AS yards,
+       max(yards) AS fastest, arg_max(second, (yards, -second))::INTEGER AS fastest_at
 FROM placed
 GROUP BY report_code, fight_id, actor_id, phase_id, win
-HAVING count(yards) >= {PLACED_SECONDS} AND at_ms >= min(from_ms)
+HAVING count(*) FILTER (yards < {LEAP_YARDS}) >= {PLACED_SECONDS} AND at_ms >= min(from_ms)
    AND at_ms + {WINDOW_MS} <= min(least(alive_ms, coalesce(end_ms, alive_ms)))
 ORDER BY ALL
 """,
         seats_of(alive),
     ).fetchall()
     return [
-        Run((code, fight, actor), phase_id, window, at_ms, yards)
-        for code, fight, actor, phase_id, window, at_ms, yards in rows
+        Run(
+            (code, fight, actor), phase_id, window, at_ms, yards, fastest, fastest_at,
+            held_in(struck.get((code, fight, actor), ()), at_ms - HELD_MS, at_ms),
+        )
+        for code, fight, actor, phase_id, window, at_ms, yards, fastest, fastest_at in rows
     ]
 
 
 class PlacementRows(NamedTuple):
     """How the raider and their peers move, on every night and kill of the page, and the moments
     of each of the raid's others on the page's night. `others` is empty where no kill says who
-    runs more than whom."""
+    moves more than whom. `swings` are the raider's and their peers', where they are tanks. The
+    last three are of the page's night, but `strikes`, of its kills too; `casts` and `hits`
+    are by name, and `hits` those the raider takes."""
 
     steps: Mapping[Seat, Sequence[Step]]
     runs: Sequence[Run]
-    others: Sequence[Sequence[Moment]]
+    others: Sequence[Moves]
+    swings: Mapping[Seat, Sequence[Swing]]
+    enemies: Mapping[int, Enemy]
+    strikes: Mapping[PullKey, Sequence[Strike]]
+    casts: Mapping[str, Seen]
+    hits: Mapping[str, Seen]
 
 
 def read_placement(con: Connection, rows: PlayerRows) -> PlacementRows:
@@ -135,7 +313,14 @@ def read_placement(con: Connection, rows: PlayerRows) -> PlacementRows:
     def of(players: Sequence[Alive]) -> list[Run]:
         return [run for each in players for run in by_seat.get(each.seat, ())]
 
+    tonight = [each for each in rows.ours if each.seat[0] == rows.choice.report_code]
+    swings = read_swings(con, alive)
+    strikes = read_strikes(con, ((each.seat[0], each.seat[1]) for each in (*tonight, *rows.peers)))
+    met = {swing.game_id for each in swings.values() for swing in each}
+    met |= {strike.game_id for each in strikes.values() for strike in each}
     return PlacementRows(
-        steps=read_steps(con, alive), runs=read_runs(con, alive),
-        others=[moments_of(of(mate.ours), of(mate.peers)) for mate in mates],
+        steps=read_steps(con, alive), runs=read_runs(con, alive, swings),
+        others=[moves_of(of(mate.ours), of(mate.peers)) for mate in mates],
+        swings=swings, enemies=enemies_of(con, alive, met), strikes=strikes,
+        casts=read_casts(con, tonight), hits=read_hits(con, tonight),
     )

@@ -83,6 +83,15 @@ def taken(
     }
 
 
+def enemy_cast(fight_id: int, seq: int, at_ms: int, ability_id: int, **changes: Any) -> Row:
+    """What an enemy, actor 701, casts `at_ms` into the pull."""
+    return {
+        "report_code": CODE, "fight_id": fight_id, "seq": seq,
+        "ts": fight_id * PULL_MS + at_ms, "event_type": "cast", "source_id": 701,
+        "source_instance": 0, "target_id": None, "ability_id": ability_id, **changes,
+    }
+
+
 def state(
     fight_id: int, actor_id: int, at_ms: int, name: str, value: str, **changes: Any
 ) -> Row:

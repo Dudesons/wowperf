@@ -1,7 +1,14 @@
-.rm{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px;align-items:end}
+.rm{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:20px;align-items:start}
 .rm figure{margin:0;width:100%}
+.rmap{position:relative}
 .rm svg{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px}
-.rm polyline{fill:none;stroke:var(--n1);stroke-width:.7;stroke-linejoin:round;stroke-linecap:round}
+.rm line{stroke:var(--n1);stroke-linecap:round}
 .rm .rp{fill:var(--kr);fill-opacity:.7}
-.rm .re{fill:var(--n1);stroke:var(--bg);stroke-width:.3}
+.rm .re{fill:var(--n1)}
+.rm .rs{fill:var(--panel);stroke:var(--n1)}
+.rb{position:absolute;transform:translate(-5px,-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;font-weight:600;text-shadow:0 0 3px var(--panel),0 0 3px var(--panel);pointer-events:none}
+.rb::before,.way-b{content:"";width:10px;height:10px;background:var(--ink);border-radius:0;transform:rotate(45deg)}
+.rb-l{flex-direction:row-reverse;transform:translate(calc(-100% + 5px),-50%)}
 .sw.rd{border-radius:50%}
+.sw.way-s{background:var(--n1)}
+.sw.way-l{width:22px;height:0;background:none;border-top:3px dotted var(--n1);border-radius:0}

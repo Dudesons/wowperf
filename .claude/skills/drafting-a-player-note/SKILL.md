@@ -26,8 +26,9 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
 
 2. **Read the measures file, never the HTML.** The file holds every figure a note may state. The page
    shows more of the deaths: what killed the raider on each night, and for each death of this one the
-   ability, the phase, how it came and what was left to press. It also shows « Où tu cours plus que tes
-   pairs », the moments where the raider runs well beyond their peers. Ask the raid leader to read those
+   ability, the phase, how it came and what was left to press. It also shows « Où tu bouges plus que tes
+   pairs », the moments where the raider runs well beyond their peers, or is thrown or leaps where few of
+   those are, with what is cast then and whom they fight. Ask the raid leader to read those
    with you, and write no figure from them.
 
 3. **Read the raider's note of the night before**, if there is one, at the same path under that night's
@@ -129,7 +130,7 @@ Order them by what the raid loses, not by what moved most.
    far outside the middle half. A spell pressed more or less can be another build: the file knows no
    talents, so ask. `player.silent.running` and `player.silent.standing` say what a silence was spent
    on: running calls for an instant spell or an earlier start, standing for a cast. The rest of the
-   silence, where the log gives no place, is in neither. **Never call a run a fault, nor one of the page's
+   silence, where the log gives no place, is in neither. **Never call a run or a throw a fault, nor one of the page's
    moments, before the raid leader has said whether they asked for it**: the log holds where the raider
    went, not where they were sent. A moment has no key: a point can speak of it in words.
 4. **Damage last.** It is the outcome of the three above, and it depends on what they were given. Beside the
