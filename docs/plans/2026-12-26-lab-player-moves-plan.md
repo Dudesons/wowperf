@@ -186,7 +186,9 @@ Each one test first, and the lab's suite, `ruff` and `mypy` green at its end.
 - [ ] 12. One real raider, chosen by the owner: a draft, which he corrects and validates. The slice is done
       when that page opens on it (design §9)
 
-## For the owner to confirm
+## Confirmed by the owner
+
+All five on 2026-12-26.
 
 1. **Eight judged figures and not 160.** The design gave a verdict to every measure of the page. That would
    print some fifteen lucky verdicts on each.

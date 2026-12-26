@@ -2,8 +2,8 @@
 # ABOUTME: Pure. It sets a night beside the peers and the raid's others, and judges nothing.
 
 import json
-from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility, Defensives, ThroughputCooldowns
@@ -12,11 +12,13 @@ from wowperf.lab.cycle_model import CycleBlock, build_cycle
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import cut_at
-from wowperf.lab.measures import Part, Unit
+from wowperf.lab.measures import Part, PullKey, Unit
+from wowperf.lab.moments import Happened, at_tonights_moments
 from wowperf.lab.nights import Night, name_nights
 from wowperf.lab.player_measures import (
     MIN_PEERS,
     PHASE_FLOOR_MS,
+    Dealt,
     Footing,
     Held,
     PhaseDamage,
@@ -167,41 +169,67 @@ class PlayerPage(Frozen):
     received_floor: int = RECEIVED_FLOOR
 
 
-Amount = Callable[[PhaseDamage], float]
-"""What a row counts of a player's damage in a phase: all of it, or what one type took."""
+Targets = Collection[int] | None
+"""The types of enemy a row counts the damage on, by game id: with None, all of them."""
+
+
+def _amount(found: PhaseDamage, targets: Targets) -> float:
+    if targets is None:
+        return found.total
+    return sum(found.by_target.get(game_id, 0) for game_id in targets)
 
 
 class _Phase:
     """One phase's damage: ours by pull, and the peers' at our moments. A rate is read beside
-    the peers in the raider's situation, `alike`, and a share beside them all."""
+    the peers in the raider's situation, `alike`, and a share beside them all. `dealt` is the
+    raider's own hits there."""
 
     def __init__(
         self, name: PhaseName, nights: Sequence[Night], ours: Mapping[Seat, PhaseDamage],
-        peers: Mapping[Seat, PhaseDamage], alike: frozenset[Seat],
+        peers: Mapping[Seat, PhaseDamage], alike: frozenset[Seat], dealt: Iterable[Dealt],
     ) -> None:
         self.name, self.nights, self.ours = name, nights, ours
+        self.on: dict[int, dict[PullKey, list[tuple[int, float]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        for hit in dealt:
+            self.on[hit.game_id][pull_of(hit.seat)].append((hit.in_phase_ms, hit.damage))
         self.peers = list(peers.values())
         self.alike = [found for seat, found in peers.items() if seat in alike]
         self.tonight = [
             found for seat, found in ours.items() if seat[0] == nights[-1].report_code
         ]
 
-    def rate(self, key: str, label: str, amount: Amount, *names: object) -> Reading:
-        parts = {
-            pull_of(seat): Part(amount(found), found.lived_ms) for seat, found in self.ours.items()
-        }
+    def happened(self, targets: Targets) -> Happened:
+        found: dict[PullKey, list[tuple[int, float]]] = defaultdict(list)
+        for game_id in self.on if targets is None else targets:
+            for pull, hits in self.on.get(game_id, {}).items():
+                found[pull] += hits
+        return found
+
+    def rate(self, key: str, label: str, targets: Targets, *names: object) -> Reading:
+        """Every night is read at tonight's moments (`moments.py`)."""
+        parts = at_tonights_moments(
+            {
+                pull_of(seat): Part(_amount(found, targets), found.lived_ms)
+                for seat, found in self.ours.items()
+            },
+            {pull_of(seat): int(found.lived_ms) for seat, found in self.ours.items()},
+            self.happened(targets), self.nights[-1].report_code,
+        )
         return read_beside(
             measure_of(
                 key_of(key, self.name.phase_id, *names), f"{label}{self.name.where}",
                 Unit.PER_SECOND, parts,
             ),
             self.nights,
-            [1000 * amount(found) / found.lived_ms for found in self.alike],
+            [1000 * _amount(found, targets) / found.lived_ms for found in self.alike],
         )
 
-    def share(self, key: str, label: str, amount: Amount, *names: object) -> Reading:
+    def share(self, key: str, label: str, targets: Targets, *names: object) -> Reading:
         parts = {
-            pull_of(seat): Part(amount(found), found.total) for seat, found in self.ours.items()
+            pull_of(seat): Part(_amount(found, targets), found.total)
+            for seat, found in self.ours.items()
         }
         return read_beside(
             measure_of(
@@ -209,15 +237,15 @@ class _Phase:
                 Unit.PERCENT, parts,
             ),
             self.nights,
-            known(percent_of(amount(found), found.total) for found in self.peers),
+            known(percent_of(_amount(found, targets), found.total) for found in self.peers),
         )
 
-    def target(self, target: TargetKind, name: str, amount: Amount) -> TargetRow:
+    def target(self, target: TargetKind, name: str, targets: Targets) -> TargetRow:
         key = "rest" if target.game_id is None else target.game_id
         return TargetRow(
             target=target,
-            share=self.share("share", f"Part des dégâts sur {name}", amount, key),
-            rate=self.rate("rate", f"Dégâts par seconde sur {name}", amount, key),
+            share=self.share("share", f"Part des dégâts sur {name}", targets, key),
+            rate=self.rate("rate", f"Dégâts par seconde sur {name}", targets, key),
         )
 
     def targets(self, enemies: Mapping[int, Enemy], shared: frozenset[str | None]) -> PhaseTargets:
@@ -226,17 +254,13 @@ class _Phase:
         met = sorted({
             game_id for found in (*self.ours.values(), *self.peers) for game_id in found.by_target
         })
-
-        def on(game_id: int) -> Amount:
-            return lambda found: found.by_target.get(game_id, 0)
-
         rows = [
             self.target(
                 TargetKind(
                     game_id=game_id, name=enemies[game_id].name,
                     is_boss=enemies[game_id].is_boss, shares_name=enemies[game_id].name in shared,
                 ),
-                enemies[game_id].name or NAMELESS, on(game_id),
+                enemies[game_id].name or NAMELESS, [game_id],
             )
             for game_id in met
         ]
@@ -244,15 +268,9 @@ class _Phase:
             (row for row in rows if row.share.weight >= SHARE_FLOOR),
             key=lambda row: -row.share.weight,
         )
-        left = [on(game_id) for game_id in met
-                if game_id not in {row.target.game_id for row in kept}]
+        left = [game_id for game_id in met if game_id not in {row.target.game_id for row in kept}]
         if left:
-            kept.append(
-                self.target(
-                    TargetKind(game_id=None, name=None), "le reste",
-                    lambda found: sum(amount(found) for amount in left),
-                )
-            )
+            kept.append(self.target(TargetKind(game_id=None, name=None), "le reste", left))
         return PhaseTargets(phase=self.name, rows=tuple(kept))
 
 
@@ -267,6 +285,11 @@ def _damage_block(
     ours = damage_by_seat(rows.ours, rows.dealt)
     peers = damage_by_seat(rows.peers, rows.dealt, cuts)
     shared = shared_names(rows.enemies)
+    mine = {each.seat for each in rows.ours}
+    dealt: dict[int | None, list[Dealt]] = defaultdict(list)
+    for hit in rows.dealt:
+        if hit.seat in mine:
+            dealt[hit.phase_id].append(hit)
     read = [
         _Phase(
             name, nights,
@@ -279,6 +302,10 @@ def _damage_block(
                 if name.phase_id in found
             },
             alike,
+            [
+                hit for hit in dealt[name.phase_id]
+                if name.phase_id in ours.get(hit.seat, {})
+            ],
         )
         for name in phase_names(cuts, phases)
     ]
@@ -287,7 +314,7 @@ def _damage_block(
             PhaseRow(
                 phase=phase.name, pulls=len(phase.tonight),
                 lived=clock(sum(found.lived_ms for found in phase.tonight)),
-                rate=phase.rate("damage", "Dégâts par seconde en vie", lambda found: found.total),
+                rate=phase.rate("damage", "Dégâts par seconde en vie", None),
             )
             for phase in read
         ),

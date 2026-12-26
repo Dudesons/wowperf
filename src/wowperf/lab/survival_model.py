@@ -17,6 +17,7 @@ from wowperf.lab.defensive_tips import cooldown_text
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import SCALE, MeasuredAbility, Part, Unit
+from wowperf.lab.moments import Seen, parts_of
 from wowperf.lab.nights import REPORT_URL, Night
 from wowperf.lab.player_measures import Alive, Seat, phase_cuts
 from wowperf.lab.player_rows import PlayerRows
@@ -27,7 +28,6 @@ from wowperf.lab.readings import (
     key_of,
     measure_of,
     phase_names,
-    pull_of,
     read_among,
 )
 from wowperf.lab.survival import (
@@ -147,18 +147,22 @@ class _Beside:
         self.ours, self.others, self.kills, self.nights = ours, others, kills, nights
 
     def read(
-        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut, least: int = 0
+        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut, least: int = 0,
+        seen: Seen | None = None,
     ) -> AmongReading:
+        """`seen` is what the figure counts as it happens, where it does (`moments.py`)."""
+
         def together(pulls: Sequence[Alive]) -> Part:
             parts = [part for each in pulls if (part := figure(each, None)) is not None]
             return Part(sum(part.amount for part in parts), sum(part.out_of for part in parts))
 
-        ours = {pull_of(each.seat): figure(each, None) for each in self.ours}
         theirs = [together(pulls) for pulls in self.others]
         return read_among(
             measure_of(
                 key, label, unit,
-                {pull: part for pull, part in ours.items() if part is not None},
+                parts_of(
+                    self.ours, lambda each: figure(each, None), self.nights[-1].report_code, seen
+                ),
             ),
             self.nights,
             [
@@ -223,6 +227,9 @@ def _defensives(
             lived = each.alive_ms if cut is None else cut.lived(each.alive_ms)
             return Part(pressed(moments(each, name), cut), lived)
 
+        def seen(each: Alive, name: str = name) -> tuple[int, list[tuple[int, float]]]:
+            return each.alive_ms, [(at_ms, 1) for at_ms in moments(each, name)]
+
         found.append(
             DefensiveRow(
                 spell=SpellName(name=name, icon=icons.url(cycle.spells[name].ability_id)),
@@ -231,6 +238,7 @@ def _defensives(
                 rate=beside.read(
                     key_of("defensive", ability.ability_id),
                     f"{name} : appuis pour 10 minutes en vie", Unit.PER_TEN_MINUTES, figure, cut,
+                    seen=seen,
                 ),
             )
         )
@@ -297,6 +305,10 @@ def build_survival(
                 key_of("hits", phase_id, ability_id),
                 f"{name}{phase.where} : coups pour 10 minutes en vie", Unit.PER_TEN_MINUTES,
                 rate, cut,
+                seen=lambda each: (
+                    each.phases.get(phase_id, 0),
+                    [(contact.in_phase_ms, 1) for contact in of(each)],
+                ),
             ),
             hurt=int(sum(toll.amount for toll in tolls)),
             known=int(sum(toll.out_of for toll in tolls)),
@@ -315,6 +327,9 @@ def build_survival(
             lambda each, cut: Part(pressed(died.get(each.seat, ()), cut), 1),
             # What is counted ends the raider's own time: the pulls' ends cut a kill.
             cut_at(each.reach_ms for each in tonight),
+            seen=lambda each: (
+                each.reach_ms, [(at_ms, 1) for at_ms in died.get(each.seat, ())]
+            ),
         ),
         nights=tuple(
             NightDeaths(

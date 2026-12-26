@@ -255,7 +255,7 @@ the raid's, and issue #91 already counts three verdicts in four unclear at the r
 will read `flou`, and the page says what that word means.
 
 > **Amended 2026-12-26**, while planning the slice (`2026-12-26-lab-player-moves-plan.md`), from what the
-> database holds. It waits for the owner's word.
+> database holds. The owner confirmed it the same day.
 >
 > - *A verdict is given to the few measures with a good way to move*, eight on the middle page, and not to
 >   each of about 160: luck alone would make some fifteen clear.
@@ -275,7 +275,7 @@ The roadmap's Mythic+ opening moves the note's module to where a run page can re
 comes after that move, or makes the same one.
 
 > **Amended 2026-12-26.** The move is done (`domain/report/note.py`). A note that names another raider of ours
-> is refused, since the page is handed to one person. It waits for the owner's word.
+> is refused, since the page is handed to one person. The owner confirmed it the same day.
 
 ## 6. Measures
 

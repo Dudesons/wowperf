@@ -62,7 +62,8 @@ def up(groups: tuple[UpkeepGroup, ...]) -> list[tuple[str, str | None, str, str 
 
 
 def test_a_spell_is_counted_by_the_minute_alive_beside_every_peer() -> None:
-    """A 100 s pull and one of 200 s: 10 presses in 300 s are 2 a minute."""
+    """A 100 s pull and one of 200 s: 10 presses in 300 s are 2 a minute. So are the 5 the night
+    before opened with, over pulls of 150 s."""
     mine = [lived(ours(1)), lived(ours(2), p1=200_000), lived(ours(1, BEFORE))]
     block = played(
         cycle(casts=[
@@ -75,7 +76,7 @@ def test_a_spell_is_counted_by_the_minute_alive_beside_every_peer() -> None:
     [row] = block.spells
     assert (row.spell.name, row.is_unpressed) == (RUPTURE, False)
     assert row.spell.icon is not None and row.spell.icon.endswith("/art.jpg")
-    assert [mark.text for mark in row.rate.marks] == ["3,0", "2,0"]
+    assert [mark.text for mark in row.rate.marks] == ["2,0", "2,0"]
     # A peer's 100 s all count: both our pulls lasted at least that.
     assert row.rate.band is not None
     assert (row.rate.band.low, row.rate.band.median, row.rate.band.high) == ("3,0", "7,5", "12,0")

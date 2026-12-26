@@ -18,6 +18,7 @@ from wowperf.lab.cycle import (
     pressed,
     shared,
     silence,
+    silences,
     time_lived,
     time_up,
     types_that_die,
@@ -27,6 +28,7 @@ from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import length_text
 from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import SCALE, Part, Unit
+from wowperf.lab.moments import Seen, in_steps, parts_of
 from wowperf.lab.nights import Night
 from wowperf.lab.player_measures import (
     PHASE_FLOOR_MS,
@@ -142,14 +144,17 @@ class _Side:
         self.cut = cut_at(each.alive_ms for each in self.tonight)
 
     def read(
-        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut | None = None
+        self, key: str, label: str, unit: Unit, figure: Figure, cut: Cut | None = None,
+        seen: Seen | None = None,
     ) -> Reading:
-        ours = {pull_of(each.seat): figure(each, None) for each in self.ours}
+        """`seen` is what the figure counts as it happens, where it does (`moments.py`)."""
         theirs = [figure(each, self.cut if cut is None else cut) for each in self.peers]
         return read_beside(
             measure_of(
                 key, label, unit,
-                {pull: part for pull, part in ours.items() if part is not None},
+                parts_of(
+                    self.ours, lambda each: figure(each, None), self.nights[-1].report_code, seen
+                ),
             ),
             self.nights,
             [
@@ -193,6 +198,9 @@ class _Casts:
         return self.side.read(
             key, f"{name} par minute en vie", Unit.PER_MINUTE,
             lambda each, cut: Part(pressed(self.moments(each, name), cut), _lived(each, cut)),
+            seen=lambda each: (
+                each.alive_ms, [(at_ms, 1) for at_ms in self.moments(each, name)]
+            ),
         )
 
     def used(self, key: str, name: str, ability: CooldownAbility) -> Reading:
@@ -226,6 +234,10 @@ class _Casts:
             key_of("silent"), "Temps en vie sans lancer de sort", Unit.PERCENT,
             lambda each, cut: Part(
                 silence(self.signs.get(each.seat, ()), each.alive_ms, cut), _lived(each, cut)
+            ),
+            seen=lambda each: (
+                each.alive_ms,
+                in_steps(silences(self.signs.get(each.seat, ()), each.alive_ms)),
             ),
         )
 
