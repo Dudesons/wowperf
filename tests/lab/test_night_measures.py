@@ -31,7 +31,7 @@ from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Reading, Verdict
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.night import read_key_figures
-from wowperf.lab.night_measures import as_json, read_night_measures
+from wowperf.lab.night_measures import as_json, read_measured_abilities, read_night_measures
 from wowperf.lab.nights import Tone
 from wowperf.lab.store import connect, load_report
 
@@ -140,6 +140,22 @@ def test_the_abilities_measured_are_those_of_the_deaths_read(con: Connection) ->
 
     assert (found.key, found.name, found.phase) == ("death.2.900", "Venom Bolt", "P2")
     assert read(con, "n2").abilities == ()
+
+
+def test_another_page_reads_the_same_measured_abilities(con: Connection) -> None:
+    our_nights(con)
+    their_kills(con)
+    # Enough deaths on the last two nights for the ability to be measured with nothing asked.
+    for code in ("n3", "n4"):
+        put(
+            con, "death_kinds",
+            *(death(2, 11, order, 120_000 + order, report_code=code) for order in (1, 2, 3)),
+        )
+
+    kills = frozenset((code, 1) for code in ("k1", "k2", "k3"))
+    found = read_measured_abilities(con, ENCOUNTER, 5, ["n2", "n3", "n4"], kills)
+    assert [each.name for each in found] == ["Venom Bolt"]
+    assert found == read(con, "n4").abilities
 
 
 def test_the_kills_near_us_give_their_figure_and_no_name(con: Connection) -> None:
