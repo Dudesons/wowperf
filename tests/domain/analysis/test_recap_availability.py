@@ -1089,3 +1089,32 @@ def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judge
     assert at.own is not None
     assert [(one.name, one.state) for one in at.own] == [("Icebound Fortitude", UNJUDGED)]
     assert [(one.name, one.state) for one in at.externals] == [("Ironbark", UNJUDGED)]
+
+
+def test_of_hits_sharing_the_blows_moment_the_one_that_went_past_nothing_is_the_blow() -> None:
+    # The log states an overkill on the hit that ended the life, wherever it lists it.
+    plain = a_hit_from(BLOW_MS, BLOW_ID, 1)
+    lethal = a_hit_from(BLOW_MS, BLOW_ID, 2).model_copy(update={"overkill": 500})
+
+    for stream in ((lethal, plain), (plain, lethal), (plain, lethal, plain)):
+        assert lethal_hit(stream, a_death_by(BLOW_ID)) is lethal
+
+
+def test_of_hits_sharing_the_blows_moment_the_first_is_the_blow_where_overkill_settles_nothing(
+) -> None:
+    for overkill, other in ((0, 0), (500, 900)):
+        first = a_hit_from(BLOW_MS, BLOW_ID, 1).model_copy(update={"overkill": overkill})
+        second = a_hit_from(BLOW_MS, BLOW_ID, 2).model_copy(update={"overkill": other})
+        assert lethal_hit((first, second), a_death_by(BLOW_ID)) is first
+
+    plain = a_hit_from(BLOW_MS, BLOW_ID, 1)
+    past = [plain.model_copy(update={"source_id": 2 + at, "overkill": 500}) for at in range(2)]
+    assert lethal_hit((plain, *past), a_death_by(BLOW_ID)) is past[0]
+
+
+def test_an_overkill_on_an_earlier_hit_does_not_make_it_the_blow() -> None:
+    # A player saved from one hit and killed by a later one of the same ability.
+    saved = a_hit_from(9_989_000, BLOW_ID, 1).model_copy(update={"overkill": 500})
+    blow = a_hit_from(BLOW_MS, BLOW_ID, 2)
+
+    assert lethal_hit((saved, blow), a_death_by(BLOW_ID)) is blow
