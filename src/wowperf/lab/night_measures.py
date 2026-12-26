@@ -22,12 +22,13 @@ from wowperf.lab.level import kills_near
 from wowperf.lab.measures import (
     BEST,
     Better,
+    Measure,
     NightMeasures,
     PullKey,
     Reading,
     read_measure,
 )
-from wowperf.lab.nights import NightFacts, in_order, name_nights
+from wowperf.lab.nights import Night, NightFacts, in_order, name_nights
 from wowperf.lab.sections import measures_of, read_mechanics, unread_pulls
 
 COMPARED = 3
@@ -54,6 +55,15 @@ def compared_scope(
 ) -> list[object]:
     chosen = sorted(f"{code}#{fight_id}" for code, fight_id in kills)
     return [encounter_id, difficulty, list(nights), chosen]
+
+
+def read_apart(measure: Measure, nights: Sequence[Night]) -> Reading:
+    """A measure made apart from the base's and the mechanics', over the pulls it was found on:
+    ours night by night, and every other as a kill near us."""
+    pulls = sorted(measure.parts)
+    ours = [[pull for pull in pulls if pull[0] == night.report_code] for night in nights]
+    own = {pull for night in ours for pull in night}
+    return read_measure(measure, ours, [pull for pull in pulls if pull not in own])
 
 
 def nights_up_to(
