@@ -2,7 +2,7 @@
 
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights.
 Written the same day with a preview of the block on real figures, `out/lab/apercu-doomscale.html`, which
-stays out of git. It waits for their reading; no plan and no code before it.
+stays out of git. The owner asked for the plan and its building the same day; §11 says what came of it.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose mechanics it adds one to and whose contract it
@@ -71,8 +71,8 @@ took the four corners; in the last, the log shows three carries for four deliver
 | delivered | a Weakened Doomscale appears within 3.2 s of the carry's last strike |
 | hatched, carrier dead | a Ravenous Doomscale appears within 0.5 s of the carrier's death |
 | hatched on the ground | a Ravenous Doomscale that no carry explains |
-| still on the ground | none of these before the pull ends |
-| not known | a carry whose end the log does not show |
+| still on the ground | none of these, in a pull that ends before the hatch |
+| not known | a carry whose end the log does not show, or an egg that nothing is said of past the hatch |
 
 A hatched egg on the ground names no corner in the log. It takes one of the corners no carry left from.
 They all share one state, so which is which does not matter, unless some hatched and some did not: the
@@ -198,3 +198,71 @@ script to the page, and its style names only its own classes.
 
 After the owner's reading: the plan, then the construction by subagents, as for « Prêts au pic ? ». Once
 merged, the night pages only have to be written again.
+
+## 11. Outcome, 2026-12-26
+
+The block is built, and was run on a copy of the lab's database, reloaded that day: no report reloaded for it, no
+point spent. The live test is written and was not run: it waits for the owner's word. The owner has not read the
+trial pages yet, and their own pages are as they were.
+
+### What it says of the real nights
+
+Every pull held was read, 49 of ours and 107 kills, in 0.4 s. Our side gives §4.2's counts one for one.
+
+| State | Ours, by the loss | Ours, after it | Kills |
+| --- | --- | --- | --- |
+| delivered | 0 | 8 | 428, one of them with no carry in the log |
+| hatched, carrier dead | 0 | 10 | 0 |
+| hatched on the ground | 8 | 57 | 0 |
+| still on the ground | 113, in pulls that ended before the hatch | | 0 |
+| not known | 0 | 0 | 0 |
+
+| Night | Pulls that saw the eggs | Drawn | Not lost yet at the hatch: eggs taken, delivered by the loss |
+| --- | --- | --- | --- |
+| 16 December | 11 | 13, 16 | none |
+| 17 December | 15 | 12, 18, 21 | pull 21: 3 and 0 of 4 |
+| 21 December | 8 | none | none |
+| 23 December | 15 | 5, 18 | pull 5: 0 and 0 of 4; pull 18: 1 and 0 of 4 |
+
+No kill lost an egg. Eleven of our eggs were taken before a loss, and all were still in hand at it.
+
+**What no real log reaches**, and tests alone hold: an end not known, a corner not known, an egg of ours delivered
+with no carry in the log, and an egg of ours delivered before the loss.
+
+### What it costs
+
+The page of 23 December, written twice with the block and twice without, took 7.3 and 8.4 s against 7.1 and 7.4 s.
+
+### In a browser
+
+By hand, on the pages of 17 and 23 December and on the boss page: light and dark, wide and at 1,000 pixels. No
+sideways scroll and no error. On the 17th each of the section's 19 tooltips opens, one at a time. Beside the
+owner's own pages of the same nights, nothing that was there changed but the name of the P1 eggs' section and its
+item of the method, and on the boss page the sentence that says why those are not compared.
+
+### What changed on the way
+
+- **The hatch reads 4:25**, where this document and its preview say 4:24: it comes at 4:24.8, and the lab's clock
+  rounds.
+- **Two rows of §4.2** are written more exactly. A pull that ends before the hatch leaves its eggs on the ground;
+  past the hatch, an egg nothing is said of is not known.
+- **The figures of the opening sentences carry their badge**, as those of the table do.
+- **An egg delivered with no carry in the log** has no mark on its track. The code first gave it the mark of an egg
+  that hatched on the ground.
+- **How long a player had stood by an egg** starts at their last return from the dead, never before it.
+- **A kill whose carriers the log does not show** has no say in who usually carries, and « 1er », « 2e » keep their
+  number when no kill delivered the one before.
+- **A pull not yet lost at the hatch always has its lines**, so that the page shows every pull the measures count.
+- **Only a lost pull has the line of a loss**: a reset that saw the eggs has none.
+- **The boss page names the eggs of P1** where it says that they are not set beside the kills, since the next
+  sentence says that these are. The reason is now stated of the players' debuffs: since #118 the lab does fetch
+  those on enemies for other guilds.
+
+### What it leaves
+
+- **A carrier who delivers, then dies within half a second of another egg's hatch**, reads as dead with their egg.
+  The rule that would tell the two apart breaks a likelier case: four eggs are delivered within seconds of each
+  other, and the delivery that fell between could be a neighbour's. No pull held shows either: none of the ten
+  carriers who died with their egg saw a delivery between its last strike and their death.
+- **An egg whose end the log does not show counts as taken** in the measure, which asks only that it did not
+  hatch on the ground (§6). No pull held has one.
