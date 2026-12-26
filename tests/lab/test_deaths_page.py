@@ -745,11 +745,13 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "Une fiche lit les 10 secondes d'avant la mort",
         "les coups qui ont pris les derniers 70 % de la vie",
         "celle que le journal écrit sur les coups reçus",
-        "Entre deux points, la courbe est calculée : chaque coup retire ce qu'il a pris, chaque "
-        "soin ajoute ce qu'il a rendu, jamais sous zéro, et la vie écrite l'emporte partout où il "
-        "y en a une",
-        "À partir du coup fatal, elle est à zéro ; quand ce coup a dépassé ce qu'il fallait pour "
-        "tuer, elle est mise, à cet instant, à la vie qu'il a prise",
+        "Entre deux points, la courbe est calculée : chaque coup retire ce qu'il a pris à la vie, "
+        "chaque soin ajoute ce qu'il a rendu, jamais sous zéro, et, jusqu'au coup fatal, la vie "
+        "écrite l'emporte partout où il y en a une",
+        "À partir de ce coup, la courbe est à zéro, même si le journal écrit encore une vie sur un "
+        "coup suivant ; quand le coup fatal a dépassé ce qu'il fallait pour tuer, elle est mise, à "
+        "cet instant, à la vie qu'il a prise",
+        "Sans coup fatal connu, elle tombe à zéro à la mort",
         "Un coup qu'un défensif étale dans le temps, comme Stagger ou Time Dilation, compte quand "
         "il tombe, puis encore à mesure qu'il se paie",
         "le journal ne donne pas la distance",
@@ -762,7 +764,9 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "une seule ligne",
         "« Réduit » est un seul chiffre du journal, qui n'en dit pas la cause",
         "Un soin est ce qu'il a rendu : le journal n'écrit pas ici ce qui était en trop",
-        "ne dit pas ce que le défensif a évité",
+        "« Coups bruts pendant » ajoute, avant toute réduction, les coups qui ont pris de la vie "
+        "ou un bouclier tant qu'un défensif était actif : un coup esquivé, paré ou annulé n'y est "
+        "pas, et le chiffre ne dit pas ce que le défensif a évité",
     ):
         assert words in method
     assert "rien n'est calculé" not in method

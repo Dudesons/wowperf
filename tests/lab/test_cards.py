@@ -178,6 +178,17 @@ def test_from_the_killing_blow_on_the_life_is_nothing() -> None:
     assert line(curve) == [(8, 50), (2, 50), (2, 0), (0, 0)]
 
 
+def test_a_life_stated_after_the_killing_blow_leaves_the_line_at_nothing() -> None:
+    """The log writes a life on a hit that lands after the killing blow: the line stays at nothing
+    from the blow to the death, and that hit's own dot keeps the life it states."""
+    curve = card_of(hit(4_000, 60, 0), hit(2_000, 5, 20, 901)).curve
+
+    assert curve is not None
+    at_or_before_blow = [pair for pair in line(curve) if pair[0] <= 4]
+    assert at_or_before_blow and all(percent == 0 for _, percent in at_or_before_blow)
+    assert (2, 20) in dots(curve)
+
+
 def test_a_blow_that_goes_past_nothing_sets_the_line_to_the_life_it_took() -> None:
     curve = card_of(hit(8_000, 50, 50), hit(2_000, 30, 0, overkill=70_000)).curve
 
@@ -463,6 +474,15 @@ def test_each_hit_is_a_row_with_what_it_took_and_the_life_after_it() -> None:
         ("0,9 s", "Bolt 901", "−5,0 %", "30 000 sur la vie, 20 000 absorbés", "85 %"),
         ("0,0 s", "Capacité non nommée", "−4,0 %", "40 000 absorbés", "0 %"),
     ]
+
+
+def test_a_life_above_nothing_under_a_hundredth_is_not_written_as_none() -> None:
+    card = card_of(hit(5_000, 97, 3).model_copy(update={"life": 3_000}), hit(0, 3, 0))
+    above, blow = card.events.rows
+
+    assert (above.life, blow.life) == ("moins de 1 %", "0 %")
+    assert above.panel[-1] == "Vie après : moins de 1 %"
+    assert blow.panel[-1] == "Vie après : 0 %"
 
 
 def test_a_hit_too_small_for_a_tenth_is_not_written_as_none() -> None:

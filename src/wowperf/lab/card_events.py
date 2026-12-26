@@ -250,11 +250,21 @@ def _caster(event: RecapEvent, card: _Card, no_player: str) -> str:
     return no_player if event.source_id is None else card.casters[event.source_id]
 
 
+def _life_after(event: RecapEvent) -> str | None:
+    """The life an event leaves, in whole percent. A player who is still alive under a hundredth
+    of a life is not written as none: the figure rounds to nothing, but the life is above it."""
+    if event.health_percent is None:
+        return None
+    if event.health_percent == 0 and event.hit_points is not None and event.hit_points > 0:
+        return "moins de 1 %"
+    return f"{event.health_percent} %"
+
+
 def _row(at: int, row: Sequence[RecapEvent], card: _Card) -> EventRow:
     """One row, not yet placed on the curve. A run stands at its last event."""
     start, end = card.before(row[0].timestamp_ms), card.before(row[-1].timestamp_ms)
     before = f"{end} s" if start == end else f"{start} à {end} s"
-    life = None if row[-1].health_percent is None else f"{row[-1].health_percent} %"
+    life = _life_after(row[-1])
     name, detail, lines = _said(row, card)
     art = card.art.get(row[0].ability_id, NO_ART) if len(row) == 1 else NO_ART
     key = f"{card.key}-{at}"
