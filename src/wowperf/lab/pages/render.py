@@ -23,6 +23,7 @@ from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
 from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
+from wowperf.lab.plan_model import PLAN_RULES
 from wowperf.lab.player_model import PlayerPage
 from wowperf.lab.player_moves import PlayerOpening
 from wowperf.lab.reductions import REDUCTION_RULES
@@ -92,6 +93,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["life_rules"] = LIFE_RULES
     made.globals["peak_rules"] = PEAK_RULES
     made.globals["cooldown_rules"] = COOLDOWN_RULES
+    made.globals["plan_rules"] = PLAN_RULES
     made.tests["zero"] = is_zero
     made.filters["icon_name"] = icon_name
     return made
@@ -107,7 +109,7 @@ def render_night_page(
     section on the boss's life. `last` is the pull that just ended, None unless the night is
     being followed: the page then opens on it, and its script also reads the page again.
     `peaks` is its section on who was ready, drawn where the night has a peak, and `cooldowns` the
-    one on the raid's cooldowns, drawn where one was pressed."""
+    one on the raid's cooldowns, drawn where one was pressed or a plan asks for one."""
     return with_icon_rules(environment().get_template("night.html.j2").render(
         page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks,
         cooldowns=cooldowns,

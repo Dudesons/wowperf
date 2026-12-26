@@ -24,6 +24,7 @@ from wowperf.lab.cooldown_moments import (
     presses_in,
     reached,
     read_cooldowns_of,
+    stage_name,
     state_of,
     stretches_of,
 )
@@ -191,6 +192,15 @@ def test_each_visit_to_a_phase_is_a_stage_of_its_own_with_its_own_clock() -> Non
         # The last opened as the pull was lost: it is no stage, nor is a press then read.
         Stage(1, 2): Stretch(150_000, 200_000, (Press(10_000, HOLDER, 1),)),
     }
+
+
+def test_a_stage_is_named_as_the_raid_calls_it() -> None:
+    phases = {1: "P1", 4: "Intermission"}
+
+    assert stage_name(Stage(1), phases) == "P1"
+    assert stage_name(Stage(4, 2), phases) == "Intermission, 2e passage"
+    assert stage_name(Stage(3), phases) == "phase inconnue"
+    assert stage_name(Stage(None), phases) == ""
 
 
 def test_a_pull_with_no_phase_is_one_stage() -> None:
@@ -466,3 +476,20 @@ def test_a_time_line_goes_to_the_last_moment_we_reached_and_the_kills_stop_there
     assert (chart.length_ms, chart.ours) == (110_000, ())
     assert chart.kills[-1].from_ms == 105_000
     assert [bar.from_ms for bar in chart.kills if bar.pressed] == [100_000]
+
+
+def test_a_stage_opens_with_the_kills_and_with_our_own_pulls_where_no_kill_reached_it() -> None:
+    ours = [
+        pull(1, 300, opens=((1, 0), (2, 100), (3, 200))),
+        # The night before is no part of tonight's clock.
+        pull(1, 300, code="n0", opens=((1, 0), (5, 50))),
+    ]
+    theirs = [
+        pull(n, 300, code=f"k{n}", opens=((1, 0), (2, at), (4, 250)))
+        for n, at in enumerate((120, 130, 150))
+    ]
+
+    assert read(ours, theirs).opens == {
+        ONE: 0, Stage(2): 130_000, Stage(3): 200_000, Stage(4): 250_000
+    }
+    assert read(ours, []).opens == {ONE: 0, Stage(2): 100_000, Stage(3): 200_000}

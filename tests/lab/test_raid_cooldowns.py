@@ -60,6 +60,12 @@ def test_a_specialisation_has_the_core_s_group_cooldowns_and_the_lab_s(tmp_path:
     assert found.reduces == {1, 4}
 
 
+def test_every_raid_cooldown_is_named_once(tmp_path: Path) -> None:
+    """A plan asks for one by its name. One given to a single player is no raid cooldown."""
+    assert load(tmp_path).names == {"Grand Dome", "Long Hymn", "Wings", "War Cry"}
+    assert {"Rallying Cry", "Anti-Magic Zone", "Divine Hymn"} <= shipped().names
+
+
 def test_the_cooldowns_of_those_who_do_not_heal_are_raid_cooldowns_too() -> None:
     """Aura Mastery beside them: a healer's, and on the list of what is given to others."""
     held = {

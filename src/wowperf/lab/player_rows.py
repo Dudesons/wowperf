@@ -22,6 +22,14 @@ class Raider(NamedTuple):
     def label(self) -> str:
         return self.name if self.server is None else f"{self.name}-{self.server}"
 
+    def is_called(self, asked: str) -> bool:
+        """Whether `asked` names them, as "Name" or "Name-Server", capitals aside: a character's
+        name holds no hyphen, a server's may."""
+        name, _, server = asked.strip().partition("-")
+        return self.name.casefold() == name.casefold() and (
+            not server or (self.server or "").casefold() == server.casefold()
+        )
+
 
 class PlayerChoice(NamedTuple):
     """Whose page it is, and its night: the pulls of one boss at one difficulty. `left_out` are
@@ -110,8 +118,7 @@ def seats_of(alive: Sequence[Alive]) -> list[object]:
 
 def find_raider(con: Connection, asked: str) -> Raider:
     """The raider of ours `asked` names, as "Name" or "Name-Server", capitals aside. A name two
-    servers share is refused with both; a character's name holds no hyphen, a server's may."""
-    name, _, server = asked.strip().partition("-")
+    servers share is refused with both."""
     ours = [
         Raider(str(found), None if of is None else str(of))
         for found, of in con.execute(
@@ -120,17 +127,15 @@ def find_raider(con: Connection, asked: str) -> Raider:
             "WHERE f.side = 'ours' ORDER BY p.name, p.server"
         ).fetchall()
     ]
-    fits = [
-        raider for raider in ours
-        if raider.name.casefold() == name.casefold()
-        and (not server or (raider.server or "").casefold() == server.casefold())
-    ]
+    fits = [raider for raider in ours if raider.is_called(asked)]
     if not fits:
         listing = ", ".join(raider.label for raider in ours) or "nobody yet"
         raise ValueError(f"No raider of ours is named {asked}; the lab's pulls hold: {listing}")
     if len(fits) > 1:
         listing = ", ".join(raider.label for raider in fits)
-        raise ValueError(f"Several raiders of ours are named {name}; say which: {listing}")
+        raise ValueError(
+            f"Several raiders of ours are named {fits[0].name}; say which: {listing}"
+        )
     return fits[0]
 
 

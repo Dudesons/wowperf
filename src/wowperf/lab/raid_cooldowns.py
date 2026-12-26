@@ -37,6 +37,11 @@ class RaidCooldowns(Frozen):
         """The raid cooldowns a specialisation has, or `()` where it has none."""
         return dict(self.entries).get(f"{class_name}/{spec}", ())
 
+    @property
+    def names(self) -> frozenset[str]:
+        """Every raid cooldown by its name, as the pages give it."""
+        return frozenset(ability.name for _, abilities in self.entries for ability in abilities)
+
 
 def _core_list(externals: Externals, throughput: ThroughputCooldowns, roles: Roles) -> Held:
     """The core's group cooldowns, held by the rule the heavy moments of a report read."""

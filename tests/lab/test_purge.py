@@ -182,6 +182,23 @@ def test_a_purge_removes_all_that_is_theirs_and_nothing_of_ours(
     assert sorted(path.name for path in database.parent.iterdir()) == ["lab.duckdb", "raw"]
 
 
+def test_a_purge_leaves_the_notes_and_the_plans_beside_the_database(
+    lab: tuple[RawStore, Path],
+) -> None:
+    store, database = lab
+    for folder in ("notes", "plans"):
+        path = database.parent / folder / f"{CODE}-{TWINS}.toml"
+        path.parent.mkdir()
+        path.write_text(f"# {folder}\n", encoding="utf-8")
+
+    purge(store, database)
+
+    assert [
+        (database.parent / folder / f"{CODE}-{TWINS}.toml").read_text("utf-8")
+        for folder in ("notes", "plans")
+    ] == ["# notes\n", "# plans\n"]
+
+
 def test_a_purge_takes_their_bands_and_their_tallies_and_keeps_ours(
     lab: tuple[RawStore, Path],
 ) -> None:
