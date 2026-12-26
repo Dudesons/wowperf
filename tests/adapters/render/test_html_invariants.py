@@ -10,6 +10,7 @@ from typing import Union, get_args, get_origin
 import pytest
 from markupsafe import escape
 
+from tests.adapters.render.placement import places_of
 from tests.adapters.render.test_html import a_report
 from tests.adapters.render.test_html_sections import a_drawn_timeline, a_player_card
 from tests.domain.analysis.test_spikes import (
@@ -911,18 +912,28 @@ def test_a_note_adds_its_headline_and_one_heading_over_its_points() -> None:
     assert len(re.findall(r"<h2 ", html)) == len(SECTION_ORDER) + 2
 
 
-def places_of(html: str, finding: Finding) -> tuple[int, int]:
-    """How often a finding is on the page as a card's heading, and as a row's anchor.
+def test_a_card_whose_heading_marks_its_ability_is_found_as_one_card() -> None:
+    """A real run's titles name abilities, and the heading then holds markup inside the
+    sentence: a reader of the raw title would find such a card nowhere."""
+    finding = Finding(
+        id="interrupts.ability.0",
+        title="Guardian's Ward landed 3 times",
+        detail="d",
+        confidence=Confidence.DERIVED,
+        ability_id=2,
+        ability_name="Guardian's Ward",
+    )
+    html = render(
+        build_report(
+            rich_loaded(), (finding,), None, None, SUBJECT, None, FETCHED, NO_DEFENSIVES,
+            NO_CONSUMABLES,
+        )
+    )
 
-    The heading is anchored to its `<h3>`, not to the bare title text: a nested
-    row legitimately quotes its parent's title in "Already counted inside ...",
-    which is a cross-reference, not a second copy of the parent's own row. It is
-    compared against the escaped title: the template renders it through Jinja's
-    autoescape (markupsafe.escape), which turns an apostrophe into `&#39;`.
-    """
-    as_card = html.count(f"<h3>{escape(finding.title)}</h3>")
-    anchor = rf'<tr class="v-[^"]*" id="finding-{re.escape(finding.id)}">'
-    return as_card, len(re.findall(anchor, html))
+    assert '<span class="ability-name">Guardian&#39;s Ward</span></span> landed 3 times' in html
+    assert places_of(html, finding) == (1, 0)
+    other = finding.model_copy(update={"title": "Another sentence"})
+    assert places_of(html, other) == (0, 0)
 
 
 FINDINGS_AND_THEIR_PAGE = {

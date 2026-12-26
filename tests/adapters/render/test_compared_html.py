@@ -339,6 +339,12 @@ def test_a_table_s_cells_wrap_and_its_first_column_is_given_its_width() -> None:
     assert rules[".compared-rows th:first-child"] == "width: 230px;"
 
 
+def test_an_ability_s_icon_keeps_its_width_beside_a_name_that_wraps() -> None:
+    """The pair is a flex row, and a name on two lines takes all the width its cell has: an
+    icon that could shrink would be squashed to make room for it."""
+    assert rules_of(the_tables_sheet())[".compared-rows .icon"] == "flex: none;"
+
+
 def test_the_tables_rules_type_no_colour() -> None:
     sheet = re.sub(r"/\*.*?\*/", "", the_tables_sheet(), flags=re.S)
 

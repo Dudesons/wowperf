@@ -122,7 +122,7 @@ from wowperf.domain.model import LoadedRun, Player, Run
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.character_build import build_character_report, run_file
 from wowperf.domain.report.figures import Figure, run_figures
-from wowperf.domain.report.model import ReferenceRecord
+from wowperf.domain.report.model import ReferenceRecord, Report
 from wowperf.domain.report.narrative import lines_with_digits
 from wowperf.domain.report.night_build import build_night_report
 from wowperf.domain.report.note import Note
@@ -1873,34 +1873,39 @@ def write_findings(analysis: RunAnalysis, out: Path) -> Path:
     return written
 
 
+def run_report(analysis: RunAnalysis, note: Note | None, fetched_at: str) -> Report:
+    """One analysed run's page, before it is rendered. `note` is the run's, already checked
+    against its figures, or None for a page that opens on its tiles."""
+    return build_report(
+        analysis.loaded,
+        analysis.findings,
+        analysis.speed_sample,
+        analysis.compared_slugs,
+        analysis.subject,
+        note,
+        fetched_at,
+        analysis.defensives,
+        analysis.consumables,
+        externals=analysis.externals,
+        self_resurrections=load_self_resurrections(),
+        throughput=analysis.throughput,
+        reference_records=analysis.reference_records,
+        comparison_measures=analysis.tables,
+        roles=analysis.roles,
+        figures=analysis_figures(analysis),
+    )
+
+
 def write_page(analysis: RunAnalysis, out: Path, note: Note | None, fetched_at: str) -> Path:
     """Write the run's report page under `out` and return its path. `note` is the run's,
     already checked against its figures, or None for a page that opens on its tiles."""
-    loaded = analysis.loaded
-    run = loaded.run
+    run = analysis.loaded.run
     report_file = out / f"{run.report_code}-{run.fight_id}.html"
     report_file.write_text(
         render(
-            build_report(
-                loaded,
-                analysis.findings,
-                analysis.speed_sample,
-                analysis.compared_slugs,
-                analysis.subject,
-                note,
-                fetched_at,
-                analysis.defensives,
-                analysis.consumables,
-                externals=analysis.externals,
-                self_resurrections=load_self_resurrections(),
-                throughput=analysis.throughput,
-                reference_records=analysis.reference_records,
-                comparison_measures=analysis.tables,
-                roles=analysis.roles,
-                figures=analysis_figures(analysis),
-            ),
+            run_report(analysis, note, fetched_at),
             icons=build_icons(
-                loaded,
+                analysis.loaded,
                 tuple(one.parse for one in analysis.subjects if one.parse is not None),
                 tuple(one.our_auras for one in analysis.subjects),
             ),
