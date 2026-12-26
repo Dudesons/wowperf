@@ -80,6 +80,20 @@ def test_the_lines_are_in_the_order_of_the_fight_and_an_unknown_phase_s_last() -
     ]
 
 
+def test_the_phases_nobody_reached_are_each_kept_whole_by_visit_and_no_phase_s_last() -> None:
+    def line(stage: Stage, at_ms: int) -> PlanLine:
+        return PlanLine(stage=stage, at_ms=at_ms, player="Bríala", cooldown="Grand Dome")
+
+    found = card(held_to(asking(
+        line(Stage(None), 1_000), line(Stage(3, 2), 5_000), line(Stage(4), 10_000),
+        line(Stage(3), 90_000), line(Stage(3), 30_000),
+    ))).rows
+
+    assert [(row.asked.phase_id, row.asked.turn, row.asked.since) for row in found] == [
+        (3, 1, "0:30"), (3, 1, "1:30"), (4, 1, "0:10"), (3, 2, "0:05"), (None, 1, "0:01"),
+    ]
+
+
 def test_a_line_names_its_player_as_the_log_does_and_their_server_where_the_plan_does() -> None:
     found = [
         (row.asked.player, row.asked.server, row.asked.with_server)

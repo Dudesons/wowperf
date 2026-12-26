@@ -163,16 +163,19 @@ def _all_asked(
     reading: PlanReading, words: Words, opens: Mapping[Stage, int]
 ) -> list[tuple[int, Asked]]:
     """The lines by their rank in the plan, in the order of the fight, on the clock where each
-    phase `opens`, those of a phase that does not last."""
+    phase `opens`. The lines of the phases that do not open come last, each phase kept whole: by
+    visit, then by the log's number, then by each line's own time. A line with no phase is the
+    very last."""
     ids = {name: ability_id for ability_id, name in words.night.names.items()}
     players = tuple(words.night.players.values())
 
-    def when(each: tuple[int, PlanLine]) -> tuple[bool, int, int, int, int]:
+    def when(each: tuple[int, PlanLine]) -> tuple[bool, int, bool, int, int, int, int]:
         rank, line = each
         phase_id, turn = line.stage
+        asks_ms = opens[line.stage] + line.at_ms if line.stage in opens else 0
         return (
-            line.stage not in opens, opens.get(line.stage, 0) + line.at_ms, phase_id or 0, turn,
-            rank,
+            line.stage not in opens, asks_ms, phase_id is None, turn, phase_id or 0,
+            line.at_ms, rank,
         )
 
     return [
