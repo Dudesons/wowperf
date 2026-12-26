@@ -1,6 +1,7 @@
-# ABOUTME: How a death happened, read from the hits on the dying player.
+# ABOUTME: How a death happened and how fast it came, read from the hits on the dying player.
 # ABOUTME: Scripted, one-shot, burst or attrition, by fixed shares of one life; no boss knowledge.
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 from wowperf.domain.analysis.recap import lethal_hit
@@ -29,6 +30,15 @@ and 80 % the 108 deaths counted up to each pull's loss split 93/6, 87/12 and 83/
 between the two.
 """
 
+SPEED_LOOK_BACK_MS = 60_000
+"""How long before a death the hits that took its life are looked for. Ten seconds misses a few
+slow deaths of the lab's base (read 2026-12-23, over every counted death of it)."""
+
+FAST_TENTHS = 10
+"""A burst is under a second when its time, as the page writes it, is under this many tenths.
+Damage that lands once a second gathers deaths at one second, which a line at 1 000 ms would
+cut in two (design `2026-12-23-lab-readability-design.md` section 4.1)."""
+
 
 class DeathKind(StrEnum):
     """How a death happened. UNJUDGED is the explicit unknown, never a fifth way to die."""
@@ -37,6 +47,17 @@ class DeathKind(StrEnum):
     ONE_SHOT = "one_shot"
     BURST = "burst"
     ATTRITION = "attrition"
+    UNJUDGED = "unjudged"
+
+
+class DeathClass(StrEnum):
+    """What a page says of a death. A burst is one of two classes, by its time."""
+
+    SCRIPTED = "scripted"
+    ONE_SHOT = "one_shot"
+    UNDER_ONE = "under_one"
+    ONE_TO_THREE = "one_to_three"
+    OVER_THREE = "over_three"
     UNJUDGED = "unjudged"
 
 
@@ -52,6 +73,13 @@ class Judgement(Frozen):
     max_hit_points: int | None = None
     killing_hit: int | None = None
     window_damage: int | None = None
+
+
+class LastOfLife(Frozen):
+    """Over how long the last of a life went, and in how many hits."""
+
+    took_ms: int
+    hits: int
 
 
 class DeathReading(Frozen):
@@ -169,3 +197,66 @@ def judge_death(
         killing_hit=lethal.health_damage + lethal.absorbed + lethal.overkill,
         window_damage=window,
     )
+
+
+def last_of_life(
+    damage_taken: Sequence[DamageTakenEvent],
+    death: Death,
+    kind: DeathKind,
+    max_hit_points: int | None,
+    previous_death_ms: int | None = None,
+) -> LastOfLife | None:
+    """How long the last `WINDOW_SHARE` of a life took to go, and how many hits took it.
+
+    Read back from the death, the hits run to the one that makes the share,
+    shields counted and overkill left out, as the burst test counts them. A
+    life is read back `SPEED_LOOK_BACK_MS` at most, and never past
+    `previous_death_ms`, the player's previous death of any kind. A hit that
+    took neither health nor a shield is not one of them: a blow dodged, parried
+    or met while immune is in the log too. Of two hits at one instant, the
+    later in `damage_taken` is the nearer the death.
+
+    None for a death judged on its killing blow alone, which says how it killed
+    by itself, for an unjudged one, and where the hits read never make the
+    share.
+    """
+    if kind not in (DeathKind.BURST, DeathKind.ATTRITION) or max_hit_points is None:
+        return None
+    since = death.timestamp_ms - SPEED_LOOK_BACK_MS
+    own = sorted(
+        (
+            hit
+            for hit in damage_taken
+            if hit.actor_id == death.actor_id
+            and since <= hit.timestamp_ms <= death.timestamp_ms
+            and (previous_death_ms is None or hit.timestamp_ms > previous_death_ms)
+            and hit.health_damage + hit.absorbed > 0
+        ),
+        key=lambda hit: hit.timestamp_ms,
+    )
+    lost = 0
+    for hits, hit in enumerate(reversed(own), start=1):
+        lost += hit.health_damage + hit.absorbed
+        if lost >= WINDOW_SHARE * max_hit_points:
+            return LastOfLife(took_ms=death.timestamp_ms - hit.timestamp_ms, hits=hits)
+    return None
+
+
+def tenths(took_ms: int) -> int:
+    """A time in tenths of a second, a half rounded up."""
+    return (took_ms + 50) // 100
+
+
+def death_class(kind: DeathKind, took_ms: int | None) -> DeathClass:
+    """The class of a death of `kind` whose last of a life took `took_ms`.
+
+    The line at a second is drawn on the figure the page writes. A burst with
+    no time is unknown, never guessed.
+    """
+    if kind is DeathKind.BURST:
+        if took_ms is None:
+            return DeathClass.UNJUDGED
+        return DeathClass.UNDER_ONE if tenths(took_ms) < FAST_TENTHS else DeathClass.ONE_TO_THREE
+    if kind is DeathKind.ATTRITION:
+        return DeathClass.OVER_THREE
+    return DeathClass(kind.value)

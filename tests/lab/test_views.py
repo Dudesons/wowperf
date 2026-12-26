@@ -24,6 +24,7 @@ from tests.lab.rows import (
     taken,
     window,
 )
+from tests.lab.speeds import core_speeds, view_speeds
 from wowperf.lab import mechanics
 from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
@@ -185,10 +186,12 @@ def test_falls_before_the_loss_are_counted_apart_in_the_row_that_names_no_abilit
     assert rows == [(None, 2, 1, 1, 0), ("Venom Bolt", 1, 0, 0, 1)]
 
 
-def speeds(con: Connection) -> list[tuple[object, ...]]:
-    return con.execute(
-        "SELECT actor_id, took_ms, hits FROM death_speed ORDER BY actor_id"
-    ).fetchall()
+def speeds(con: Connection) -> list[tuple[int, int, int]]:
+    """The view's rows, a player, a time and its hits. The core's rule reads the same base
+    and must give the same."""
+    rows = view_speeds(con)
+    assert rows == core_speeds(con)
+    return [(actor, took_ms, hits) for _, _, actor, took_ms, hits in rows]
 
 
 def test_a_death_took_as_long_as_the_last_seventy_percent_of_its_life_did(
@@ -285,6 +288,7 @@ def test_a_second_death_has_no_time_when_its_own_life_does_not_make_the_share(
     assert con.execute(
         "SELECT ts FROM death_speed WHERE ts = ?", [PULL_MS + 40_000]
     ).fetchall() == []
+    assert speeds(con) == ([(11, 0, 1)] if first == "burst" else [])
 
 
 def test_a_second_death_reads_only_the_hits_of_its_own_life(con: Connection) -> None:
