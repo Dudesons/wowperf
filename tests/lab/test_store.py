@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from tests.adapters.wcl.test_repository import raid_events
@@ -614,6 +615,27 @@ def test_a_connect_that_fails_lets_go_of_the_file(tmp_path: Path) -> None:
 
     assert probe.returncode == 0
     assert "positions" in str(refused.value)
+
+
+def test_a_setup_cut_short_leaves_nothing_of_it_in_the_database(tmp_path: Path) -> None:
+    """The tables and their version are written together or not at all: a database made in
+    part would say it is at this version while lacking what the setup had not reached."""
+    database = tmp_path / "lab.duckdb"
+    con = duckdb.connect(str(database))
+    con.execute("CREATE TABLE positions (actor_id INTEGER)")
+    con.close()
+
+    with pytest.raises(duckdb.Error, match="positions"):
+        connect(database)
+
+    con = duckdb.connect(str(database))
+    try:
+        left = con.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+        ).fetchall()
+    finally:
+        con.close()
+    assert left == [("positions",)]
 
 
 def test_a_report_never_provisioned_says_how_to_fetch_it(tmp_path: Path) -> None:

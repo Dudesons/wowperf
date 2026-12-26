@@ -666,6 +666,9 @@ def connect(path: Path) -> Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
     try:
+        # One transaction for the whole setup: each statement left to commit alone waits for the
+        # disk, some fifty times, and a setup cut short would leave a database made in part.
+        con.execute("BEGIN TRANSACTION")
         found = _schema_version(con)
         if found is not None and found != SCHEMA_VERSION:
             raise SchemaOutdated(
@@ -689,6 +692,7 @@ def connect(path: Path) -> Connection:
             # them, since no pull is recorded as read at this version.
             if holds(con, mechanic.tables):
                 create_views(con, mechanic.views)
+        con.execute("COMMIT")
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
         # setup would lock every other process out for as long as it lived.

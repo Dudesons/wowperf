@@ -1,7 +1,9 @@
 # ABOUTME: The lab's page environment: Jinja over the lab's own and each mechanic's templates.
 # ABOUTME: Escaping on; one theme, one tooltip script, and the kit's French macros.
 
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, StrictUndefined
 
@@ -14,6 +16,7 @@ from wowperf.lab.contacts_model import CONTACT_RULES
 from wowperf.lab.death_classes import CLASS_RULES
 from wowperf.lab.figures import is_zero
 from wowperf.lab.last_pull import LastPull
+from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
 from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
@@ -23,6 +26,12 @@ PAGES_DIR = Path(__file__).parent
 
 
 def environment() -> Environment:
+    """The environment for the mechanics plugged in now, made once for each list of them."""
+    return _environment(mechanics.MECHANICS)
+
+
+@cache
+def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     """Autoescaping on, as in the core: names and ability names come from an external API.
 
     Undefined is strict, so that a template naming a field the view model does not
@@ -34,7 +43,7 @@ def environment() -> Environment:
     include: the one folder of the core a page of the lab can name.
     """
     own = {
-        mechanic.name: FileSystemLoader(mechanic.pages) for mechanic in mechanics.MECHANICS
+        mechanic.name: FileSystemLoader(mechanic.pages) for mechanic in plugged
     }
     shared = {"base": FileSystemLoader(BASE_DIR)}
     made = Environment(
@@ -48,7 +57,7 @@ def environment() -> Environment:
         undefined=StrictUndefined,
     )
     # Every page carries every mechanic's style: a page's theme does not depend on its boss.
-    made.globals["mechanics"] = mechanics.MECHANICS
+    made.globals["mechanics"] = plugged
     made.globals["class_rules"] = CLASS_RULES
     made.globals["contact_rules"] = CONTACT_RULES
     made.globals["reduction_rules"] = REDUCTION_RULES
