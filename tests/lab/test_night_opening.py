@@ -5,6 +5,7 @@ import json
 import re
 from html import unescape
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -348,6 +349,12 @@ def raid_card(html: str, name: str) -> str:
     return re.sub(r" ([,.])", r"\1", " ".join(unescape(visible_text(card)).split()))
 
 
+def measures_of(written: NightPageFile) -> dict[str, dict[str, Any]]:
+    """The measures file's, by key."""
+    found = json.loads(written.measures.read_text(encoding="utf-8"))["measures"]
+    return {each["key"]: each for each in found}
+
+
 def test_a_plan_is_proposed_on_its_own_night_and_asks_from_the_next(lab: Path) -> None:
     """The note and the plan are drafted the same evening, and one follows the other. The hymn
     is pressed in one pull of two on each night."""
@@ -366,6 +373,9 @@ def test_a_plan_is_proposed_on_its_own_night_and_asks_from_the_next(lab: Path) -
     )
     [work] = re.findall(r'<ol class="work">(.*?)</ol>', html, re.S)
     assert re.search(r"à l'heure dans\s+50,0 %\s*des pulls", unescape(visible_text(work)))
+    # It was asked of nobody yet: this night is where it starts from, and nothing judges it.
+    line = measures_of(proposed)["plan.hymn"]
+    assert (line["nights"], line["verdict"]) == ([None, None, "50,0 %"], None)
 
     write_plan(lab, "n3")
     held = write(lab)
@@ -376,15 +386,12 @@ def test_a_plan_is_proposed_on_its_own_night_and_asks_from_the_next(lab: Path) -
     assert 'id="raid-plan-suivant"' not in html
     assert "1 cooldown de raid sur 2 à l'heure, soit 50,0 %." in raid_card(html, "raid-plan")
     # Beside the night before, n3, where the hymn was pressed once, and not n2, where it never was.
-    [line] = rows(html, "raid-plan")
-    assert (line[3], line[-1]) == ("1 sur 2", "1 sur 2")
+    [row] = rows(html, "raid-plan")
+    assert (row[3], row[-1]) == ("1 sur 2", "1 sur 2")
     assert rows_of(html, "suivi")[1].startswith(
         "Le premier hymne Divine Hymn à 0:50 en P1 dérivé 50,0 % 50,0 %"
     )
-    found = {
-        line["key"]: line
-        for line in json.loads(held.measures.read_text(encoding="utf-8"))["measures"]
-    }
+    found = measures_of(held)
     # Nobody pressed it on n2, which is read with the plan as well. The phase's is not: the
     # night before had no plan.
     assert found["plan.hymn"]["nights"] == ["0,0 %", "50,0 %", "50,0 %"]

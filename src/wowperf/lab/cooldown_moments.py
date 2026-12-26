@@ -179,7 +179,7 @@ class Reading(Frozen):
     charts: tuple[Chart, ...]
     pressed: Mapping[tuple[int, int], int]
     measures: tuple[Measure, ...]
-    opens: Mapping[Stage, int] = {}
+    opens: Mapping[Stage, int]
 
 
 def stretches_of(

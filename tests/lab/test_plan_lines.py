@@ -335,6 +335,16 @@ def test_a_name_two_players_share_is_said_where_one_pull_holds_both() -> None:
     }
 
 
+def test_a_name_shared_in_a_pull_of_an_earlier_night_is_a_doubt_too() -> None:
+    """That night is read with the plan as well, and the line says nothing of the pull."""
+    twins = (Raider("Emberkin", "Hyjal"), Raider("Emberkin", "Ysondre"))
+    rosters = {("n0", 1): dict(enumerate(twins)), ("n1", 1): {11: twins[0]}}
+
+    assert reading(line(100), pulls=[], rosters=rosters, raiders=twins).doubts == {
+        0: (Doubt.SHARED_NAME,)
+    }
+
+
 def two_nights() -> list[Pull]:
     """The hymn at 100 s goes in one pull of two on each night, and on time in P2 on n1 alone."""
     phases = ((1, 0), (2, 150))
@@ -415,6 +425,46 @@ def test_a_line_of_the_next_plan_is_measured_unless_tonight_s_has_its_name() -> 
         ("plan.1", "Cooldowns posés à l'heure en P1"), ("plan.hymn", "Long Hymn à 1:40 en P1"),
         ("plan.earlier", "Long Hymn à 1:00 en P1"),
     ]
+
+
+def test_a_line_of_the_next_plan_is_measured_on_this_night_alone() -> None:
+    """Nobody was asked for it, on this night or before: it is where the line starts from."""
+    pulls = two_nights()
+    lines = (line(100, measure="hymn"),)
+
+    [following] = plan_measures(NightPlan(following=reading(*lines, pulls=pulls)), "n1", PHASES)
+    [_, in_force] = plan_measures(
+        NightPlan(in_force=reading(*lines, pulls=pulls), held=frozenset({"n1"})), "n1", PHASES
+    )
+
+    assert following.parts == {("n1", 1): Part(1, 1), ("n1", 2): Part(0, 1)}
+    assert {night for night, _ in in_force.parts} == {"n0", "n1"}
+
+
+def late_on_n0_alone() -> list[Pull]:
+    """The hymn at 200 s: the pull of n0 lived to see it, and that of n1 did not."""
+    return [played(1, 150, 100), played(1, 300, 200, code="n0")]
+
+
+@pytest.mark.parametrize("name", ["in_force", "following"])
+def test_a_line_only_an_earlier_night_reached_gives_no_measure_on_this_one(name: str) -> None:
+    late = reading(line(200, measure="hymn"), pulls=late_on_n0_alone())
+
+    assert late.tally(0, "n0").pulls == 1
+    assert plan_measures(NightPlan().model_copy(update={name: late}), "n1", PHASES) == ()
+
+
+def test_a_measure_with_no_part_this_night_leaves_its_name_to_the_next_plan() -> None:
+    pulls = late_on_n0_alone()
+    planned = NightPlan(
+        in_force=reading(line(200, measure="hymn"), pulls=pulls), held=frozenset({"n0", "n1"}),
+        following=reading(line(100, measure="hymn"), pulls=pulls),
+    )
+
+    [own] = plan_measures(planned, "n1", PHASES)
+
+    assert (own.key, own.label) == ("plan.hymn", "Long Hymn à 1:40 en P1")
+    assert own.parts == {("n1", 1): Part(1, 1)}
 
 
 def test_a_night_without_a_plan_has_no_measure() -> None:

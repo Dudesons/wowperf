@@ -28,7 +28,12 @@ HEADER = re.compile(r"\s*\[\[\s*line\s*\]\]")
 
 class PlanError(ValueError):
     """A plan says what it may not. The message names the file, and the line where it can be
-    told, once for each thing refused."""
+    told, once for each thing refused. A line that repeats an earlier one is told only where no
+    line has another fault."""
+
+
+Asks = tuple[Stage, int, str, str]
+"""What a line asks for: when, from the opening of its stage, whose button, and which."""
 
 
 class PlanLine(Frozen):
@@ -41,6 +46,11 @@ class PlanLine(Frozen):
     cooldown: str
     measure: str | None = None
 
+    @property
+    def asks(self) -> Asks:
+        """What the line asks for, its measure aside."""
+        return self.stage, self.at_ms, self.player.casefold(), self.cooldown
+
 
 class Plan(Frozen):
     """A plan, its lines in the file's order. `night` is the report it is named after: it asks
@@ -50,11 +60,17 @@ class Plan(Frozen):
     status: NoteStatus
     lines: tuple[PlanLine, ...] = ()
 
+    @property
+    def asks(self) -> frozenset[Asks]:
+        """What the plan asks for, whatever the order of its lines and their measures."""
+        return frozenset(line.asks for line in self.lines)
+
 
 class Plans(Frozen):
     """The plans one night's page reads. `in_force` is what the night was asked for, and `held`
-    the nights that were asked for the same, this one among them. `following` is the plan named
-    after the night itself, a draft or not."""
+    the nights that were asked for the same, this one among them, by this plan or by those just
+    before it that ask for the same. `following` is the plan named after the night itself, a
+    draft or not."""
 
     in_force: Plan | None = None
     held: frozenset[str] = frozenset()
@@ -132,13 +148,12 @@ def _place(text: str, total: int, number: int, field: str | None) -> int | None:
 def _repeats(lines: Sequence[PlanLine]) -> Iterator[tuple[int, _Fault]]:
     """The lines that ask again for what an earlier one does, and those that take its measure's
     name, each by its number."""
-    asked: Counter[tuple[Stage, int, str, str]] = Counter()
+    asked: Counter[Asks] = Counter()
     named: Counter[str] = Counter()
     for number, line in enumerate(lines, start=1):
-        asks = (line.stage, line.at_ms, line.player.casefold(), line.cooldown)
-        if asked[asks]:
+        if asked[line.asks]:
             yield number, _Fault(None, "an earlier line asks for the same thing")
-        asked[asks] += 1
+        asked[line.asks] += 1
         if line.measure is not None:
             if named[line.measure]:
                 yield number, _Fault(
@@ -201,14 +216,22 @@ def plans_of(
     at another has its plan there.
 
     The plan in force is the validated one named after the latest of the nights before. Every
-    night since that one was held to it, for a later plan would be in force instead."""
+    night since that one was held to it, for a later plan would be in force instead. A validated
+    plan before it that asks for the same extends that to the nights after its own, for a plan is
+    often copied only to name a measure in it. The first that asks for something else ends the
+    walk back; a draft or a night with no plan is passed over."""
     following = read_plan(directory, nights[-1], encounter_id, cooldowns)
+    in_force: Plan | None = None
+    held: frozenset[str] = frozenset()
     for rank in reversed(range(len(nights) - 1)):
         if nights[rank] not in named:
             continue
         plan = read_plan(directory, nights[rank], encounter_id, cooldowns)
-        if plan is not None and plan.status is NoteStatus.VALIDATED:
-            return Plans(
-                in_force=plan, held=frozenset(nights[rank + 1:]), following=following
-            )
-    return Plans(following=following)
+        if plan is None or plan.status is not NoteStatus.VALIDATED:
+            continue
+        if in_force is None:
+            in_force = plan
+        elif plan.asks != in_force.asks:
+            break
+        held = frozenset(nights[rank + 1:])
+    return Plans(in_force=in_force, held=held, following=following)

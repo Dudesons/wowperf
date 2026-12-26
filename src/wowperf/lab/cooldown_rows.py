@@ -50,7 +50,7 @@ class NightCooldowns(Frozen):
     cooldowns: dict[int, tuple[float, ...]]
     reduces: frozenset[int]
     icons: dict[int, str]
-    pulls: tuple[Pull, ...] = ()
+    pulls: tuple[Pull, ...]
 
 
 def _read_held(

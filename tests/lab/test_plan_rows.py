@@ -160,16 +160,26 @@ def test_a_night_with_no_plan_reads_nothing_and_keeps_its_measures(
     assert with_plan(measures, NO_PLAN, PHASES) == measures
 
 
-@pytest.mark.parametrize("held", [False, True], ids=["first night of the plan", "second"])
+@pytest.mark.parametrize(
+    ("written", "held"),
+    [
+        ({"n2": ASKED}, False),
+        ({"n1": ASKED}, True),
+        # The copy of the plan in force, whose second line has gained a measure.
+        ({"n1": ASKED.replace('measure = "dome"\n', ""), "n2": ASKED}, True),
+    ],
+    ids=["first night of the plan", "second", "a copy that asks for the same"],
+)
 def test_the_plan_s_measures_come_last_and_a_phase_s_needs_two_nights_of_it(
-    con: Connection, tmp_path: Path, held: bool
+    con: Connection, tmp_path: Path, written: dict[str, str], held: bool
 ) -> None:
     for day, code in enumerate(("n1", "n2", "n3"), start=1):
         our_night(con, code, pulls=6, day=day)
     for n in range(1, 7):
         casts(con, "n3", n, PRIEST, HYMN.ability_id, 50_000)
         casts(con, "n3", n, MAGE, DOME.ability_id, 120_000)
-    write(tmp_path, "n1" if held else "n2")
+    for night, text in written.items():
+        write(tmp_path, night, text=text)
     measures = measured(con, "n3")
 
     read = with_plan(measures, planned(con, tmp_path, "n3"), PHASES)
@@ -183,6 +193,23 @@ def test_the_plan_s_measures_come_last_and_a_phase_s_needs_two_nights_of_it(
     assert phase.kills is None
     # A line named to be followed is read on every night, whatever plan it had.
     assert (line.nights, line.verdict) == (("0,0 %", "0,0 %", "100,0 %"), Verdict.BETTER)
+
+
+def test_a_line_of_the_next_plan_has_this_night_s_figure_alone_and_no_verdict(
+    con: Connection, tmp_path: Path
+) -> None:
+    """The dome goes on time in every pull of this night and in none of the one before, which
+    would read as a gain, and nobody was asked for it yet."""
+    for day, code in enumerate(("n1", "n2"), start=1):
+        our_night(con, code, pulls=6, day=day)
+    for n in range(1, 7):
+        casts(con, "n2", n, MAGE, DOME.ability_id, 120_000)
+    write(tmp_path, "n2", status="draft")
+
+    read = with_plan(measured(con, "n2"), planned(con, tmp_path, "n2"), PHASES)
+
+    line = reading(read, "plan.dome")
+    assert (line.nights, line.verdict, line.chance) == ((None, "100,0 %"), None, None)
 
 
 @pytest.mark.parametrize(

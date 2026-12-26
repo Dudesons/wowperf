@@ -35,6 +35,8 @@ player = "Bríala-Hyjal"
 cooldown = "Grand Dome"
 measure = "the_dome"
 '''
+LATER = HYMN.replace("2:10", "2:11")
+"""The hymn asked for a second later."""
 
 
 def parsed(*lines: str, status: str = "validated") -> Plan:
@@ -202,15 +204,79 @@ def test_a_plan_asks_from_the_night_after_the_one_it_is_named_after(tmp_path: Pa
 
 def test_the_latest_validated_plan_is_in_force_and_a_draft_never_is(tmp_path: Path) -> None:
     write(tmp_path, "n1")
-    write(tmp_path, "n2")
-    write(tmp_path, "n3", status="draft")
-    write(tmp_path, "n4", status="draft")
+    write(tmp_path, "n2", text=DOME)
+    write(tmp_path, "n3", status="draft", text=HYMN + DOME)
+    write(tmp_path, "n4", status="draft", text=LATER)
 
     found = of(tmp_path, "n1", "n2", "n3", "n4")
 
     assert found.in_force is not None and found.in_force.night == "n2"
     assert found.held == {"n3", "n4"}
     assert found.following is not None and found.following.status is NoteStatus.DRAFT
+
+
+@pytest.mark.parametrize(
+    ("copy", "held"),
+    [
+        (HYMN + DOME, {"n2", "n3"}),
+        (HYMN + 'measure = "hymn"\n' + DOME.replace('measure = "the_dome"\n', ""), {"n2", "n3"}),
+        (DOME + HYMN, {"n2", "n3"}),
+        (HYMN.replace("Emberkin", "EMBERKIN") + DOME, {"n2", "n3"}),
+        (LATER + DOME, {"n3"}),
+        (HYMN.replace("Emberkin", "Stonewake") + DOME, {"n3"}),
+        (HYMN.replace("Long Hymn", "Grand Dome") + DOME, {"n3"}),
+        (HYMN.replace("phase = 1", "phase = 2") + DOME, {"n3"}),
+        (HYMN, {"n3"}),
+        (HYMN + DOME + LATER, {"n3"}),
+    ],
+    ids=[
+        "the same", "its measures aside", "its lines in another order", "a name in capitals",
+        "a second later", "another player", "another cooldown", "another phase", "a line less",
+        "a line more",
+    ],
+)
+def test_a_copy_that_asks_for_the_same_keeps_the_nights_of_the_plan_it_copies(
+    tmp_path: Path, copy: str, held: set[str]
+) -> None:
+    write(tmp_path, "n1", text=HYMN + DOME)
+    write(tmp_path, "n2", text=copy)
+
+    found = of(tmp_path, "n1", "n2", "n3")
+
+    # The copy is the plan in force either way: it is the latest, and its measures are read.
+    assert found.in_force is not None and found.in_force.night == "n2"
+    assert found.held == held
+
+
+@pytest.mark.parametrize(
+    ("texts", "held"),
+    [
+        ((HYMN, HYMN, LATER), {"n4"}),
+        ((LATER, HYMN, HYMN), {"n3", "n4"}),
+        ((HYMN, HYMN, HYMN), {"n2", "n3", "n4"}),
+        ((HYMN, LATER, HYMN), {"n4"}),
+    ],
+    ids=["the last apart", "the first apart", "all alike", "the middle one apart"],
+)
+def test_the_first_plan_that_asks_for_something_else_ends_the_nights_held(
+    tmp_path: Path, texts: tuple[str, ...], held: set[str]
+) -> None:
+    for night, text in zip(("n1", "n2", "n3"), texts, strict=True):
+        write(tmp_path, night, text=text)
+
+    assert of(tmp_path, "n1", "n2", "n3", "n4").held == held
+
+
+def test_a_draft_or_a_night_with_no_plan_between_two_alike_is_passed_over(tmp_path: Path) -> None:
+    nights = ("n1", "n2", "n3", "n4", "n5")
+    write(tmp_path, "n1")
+    write(tmp_path, "n2", status="draft", text=DOME)
+    write(tmp_path, "n4")
+
+    found = of(tmp_path, *nights, named=nights)
+
+    assert found.in_force is not None and found.in_force.night == "n4"
+    assert found.held == {"n2", "n3", "n4", "n5"}
 
 
 def test_a_plan_named_after_a_night_of_another_difficulty_is_passed_over(tmp_path: Path) -> None:

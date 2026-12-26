@@ -76,7 +76,7 @@ def cooldowns_of(kills: int = 50, **changes: Any) -> NightCooldowns:
         },
         names={HYMN: "Long Hymn", DOME: "Grand Dome", WINGS: "Wings"},
         cooldowns={HYMN: (90, 120), DOME: (240,), WINGS: (120,)},
-        reduces=frozenset({DOME}), icons={HYMN: "spell_x.jpg"},
+        reduces=frozenset({DOME}), icons={HYMN: "spell_x.jpg"}, pulls=(),
     )
 
 

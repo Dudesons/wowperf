@@ -149,7 +149,7 @@ class PlanReading(Frozen):
 
 class NightPlan(Frozen):
     """The plans of one night against its pulls: the one it was held to, and the one named after
-    it. `held` are the nights compared that were held to the first."""
+    it. `held` are the nights that were asked for the same as the first asks."""
 
     in_force: PlanReading | None = None
     held: frozenset[str] = frozenset()
@@ -317,11 +317,13 @@ def _line_label(line: PlanLine, phases: Mapping[int, str]) -> str:
     return f"{label} en {stage}" if stage else label
 
 
-def _named(reading: PlanReading, phases: Mapping[int, str]) -> list[Measure]:
-    """The measure of each line that asks for one, on every night compared, whatever plan it
-    had."""
+def _named(
+    reading: PlanReading, phases: Mapping[int, str], nights: Collection[str] | None = None
+) -> list[Measure]:
+    """The measure of each line that asks for one, on `nights`, or on every night compared,
+    whatever plan it had."""
     return [
-        _measure(plan_key(line.measure), _line_label(line, phases), reading, [rank])
+        _measure(plan_key(line.measure), _line_label(line, phases), reading, [rank], nights)
         for rank, line in enumerate(reading.plan.lines) if line.measure is not None
     ]
 
@@ -330,9 +332,15 @@ def plan_measures(
     planned: NightPlan, night: str, phases: Mapping[int, str]
 ) -> tuple[Measure, ...]:
     """The measures of a night's plans: one per phase of the plan in force, on the nights held to
-    it, and one per line that names its own. A line of the plan named after the night is measured
-    too, so that a note written the same evening may follow it, unless the plan in force has a
-    line of that name. A measure no pull of the night gives a part to is none."""
+    it, and one per line of it that names its own, on every night compared. A line of the plan
+    named after the night is measured too, so that a note written the same evening may follow it,
+    and on this night alone, which is where it starts from: drawn from this night's habits, it
+    would read as a gain on the one before. A measure no pull of the night gives a part to is
+    none, and leaves its name to a line of the next plan."""
+
+    def on_this_night(measures: Iterable[Measure]) -> list[Measure]:
+        return [each for each in measures if any(pull[0] == night for pull in each.parts)]
+
     found: list[Measure] = []
     if planned.in_force is not None:
         lines = planned.in_force.plan.lines
@@ -347,10 +355,13 @@ def plan_measures(
                 _measure(plan_key(phase_id), label, planned.in_force, ranks, planned.held)
             )
         found += _named(planned.in_force, phases)
+    kept = on_this_night(found)
     if planned.following is not None:
-        known = {measure.key for measure in found}
-        found += [each for each in _named(planned.following, phases) if each.key not in known]
-    return tuple(each for each in found if any(pull[0] == night for pull in each.parts))
+        known = {measure.key for measure in kept}
+        kept += on_this_night(
+            each for each in _named(planned.following, phases, {night}) if each.key not in known
+        )
+    return tuple(kept)
 
 
 def is_in(line: PlanLine, moment: Moment) -> bool:
