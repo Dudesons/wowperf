@@ -22,7 +22,7 @@
 
 ## Conflicts found
 
-Each is a place where the design and the code disagree, where the design leaves a choice open, or where the real page showed something the design did not foresee. The plan picks one side and says why. The first three are the owner's to confirm before the build.
+Each is a place where the design and the code disagree, where the design leaves a choice open, or where the real page showed something the design did not foresee. The plan picks one side and says why. The first three were the owner's to confirm before the build, and he confirmed all three on 2026-12-26, told what each costs on the real page: a row for each ability a finding names and for no other, a cell marked by the run's own verdict, and a note's figures checked before the character's two files and after the runs' own.
 
 1. **Which abilities have a row.** Design §4.3 says « a row is one ability » and does not say which. The plan gives a row to each ability a cross-run finding names in one of the four families, and to no other: on the real page that is 16 rows, where a row for every ability the eight runs measured would be 113, nearly all of them a run of `Level` cells that no finding is about. The other reading is one filter in `rows.measure_rows`.
 2. **A cell is marked by the run's own verdict, and `Marked` counts those.** A repeated judgement counts the findings a run wrote, and a run writes one for the five widest gaps of a family only; a run's page marks every row its comparison judged below or above (slice 2). The cell follows the run's page, so that the two pages agree on one run. A row's `Marked` can therefore be higher than the count its repeat's title gave. On the real page the six rows that carry a repeat have the same count both ways.
