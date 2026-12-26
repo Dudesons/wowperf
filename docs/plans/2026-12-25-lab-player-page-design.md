@@ -2,9 +2,9 @@
 
 **Status:** the page's reader, its blocks and the two streams it needs were decided with the
 repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
-choices taken while writing among them ("Oui, passe au plan"). The first slice's code is built and
-its live run is still to come; nothing reads the bands yet. The plan of the first slice is
-`docs/plans/2026-12-25-lab-player-streams-plan.md`.
+choices taken while writing among them ("Oui, passe au plan"). The first slice is built and was run
+live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The second, the command, the
+page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -394,7 +394,8 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
   20-player pull"). It holds, but for two bands of 158 and 166 seconds on the kills' side, where two
   priests gave it to one holder and the log wrote one removal. The pairing is unchanged for two bands in
   2.2 million: the second slice, which reads the Power Infusions received, must not count a band's
-  time past what the buff can last.
+  time past what the buff can last. It does not: `data/lab/received.toml` says how long each entry
+  lasts, and a band counts for no more.
 - **Whether a filter can narrow the buff stream** to the buffs a player gave themself. The lab filters
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's

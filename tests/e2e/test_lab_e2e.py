@@ -2,6 +2,7 @@
 # ABOUTME: With the references' file, 323 points cold on 2026-12-26; pages offline. Marked e2e.
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -29,6 +30,7 @@ from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.peak_rows import read_peaks
 from wowperf.lab.peaks import Readiness, peak_key
+from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
@@ -404,6 +406,15 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         ).fetchall()
         left = [float(share) for (share,) in con.execute(BALANCE_QUERY).fetchall()]
         [hurt] = read_totals(con, 3492, 5)
+        # The page of the damage dealer with the lowest actor id; the test never prints them.
+        [(name, server)] = con.execute(
+            "SELECT name, server FROM players WHERE role = 'damage' ORDER BY actor_id LIMIT 1"
+        ).fetchall()
+        raiders = [
+            str(other) for (other,) in con.execute(
+                "SELECT name FROM players WHERE name <> ?", [name]
+            ).fetchall()
+        ]
         tallies = con.execute(
             "SELECT version, buff_from_before, buff_orphans, buff_closed_at_end, "
             "debuff_orphans, debuff_closed_at_end, debuff_unresolved "
@@ -458,6 +469,23 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # Read as booleans, so that a failure prints no page, and no name with it.
     drawn, planned = "Les œufs" in html, "Porteurs du plan" in html
     assert drawn and planned
+    # The raider's page: their buffs were read, the kills are missing, and no one else is named.
+    theirs = write_player_page(
+        tmp_path / "lab.duckdb", f"{name}-{server}", None, None, tmp_path / "out"
+    )
+    theirs_html = theirs.path.read_text(encoding="utf-8")
+    assert_self_contained(theirs_html)
+    others_named = any(re.search(rf"\b{re.escape(other)}\b", theirs_html) for other in raiders)
+    assert not others_named
+    written = json.loads(theirs.measures.read_text(encoding="utf-8"))
+    received = [night["received"] for night in written["nights"]]
+    assert written["footing"] == "no_kill"
+    assert len(received) == 1 and received[0] is not None
+    measured = {each["key"]: each for each in written["measures"]}
+    # The pull reached Stage Two: both phases are drawn, and neither rate is empty.
+    for key in ("player.damage.1", "player.damage.2"):
+        [rate] = measured[key]["nights"]
+        assert rate not in (None, "0,0 k") and measured[key]["peers"] is None
     # One pull is too short for a figure, but the live log gives what one is made of: hits with
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)
