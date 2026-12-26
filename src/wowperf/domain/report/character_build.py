@@ -24,6 +24,7 @@ from wowperf.domain.character.rows import measure_rows
 from wowperf.domain.character.selection import SELECTION_RULE
 from wowperf.domain.comparison.tempo import DURATION_WITHHELD_REASON
 from wowperf.domain.findings import Finding, quantity
+from wowperf.domain.report.character_figures import CharacterFigure, character_figures
 from wowperf.domain.report.character_model import (
     CharacterHeader,
     CharacterProvenance,
@@ -31,9 +32,11 @@ from wowperf.domain.report.character_model import (
     GroupRow,
     RunRow,
 )
+from wowperf.domain.report.character_opening import build_character_opening
 from wowperf.domain.report.character_tables import run_tables
 from wowperf.domain.report.ledger import ledger_row
 from wowperf.domain.report.model import Method
+from wowperf.domain.report.note import Note
 
 SELECTION_QUERIES = ("Zone", "CharacterRuns")
 """The two operations that chose the runs, named as the cost printout names them.
@@ -58,6 +61,14 @@ rows that carry a finding of the kind."""
 def run_file(report_code: str, fight_id: int) -> str:
     """The run report's file name, beside the character page in the same directory."""
     return f"{report_code}-{fight_id}.html"
+
+
+def page_figures(
+    runs: Sequence[CharacterRun], selection: Selection, findings: Sequence[Finding]
+) -> tuple[CharacterFigure, ...]:
+    """Every figure a note of these runs may name: what `character.json` lists, what the
+    note is checked against, and what the page's opening is written from."""
+    return character_figures(runs, selection, measure_rows(runs, findings))
 
 
 def _figure(value: float) -> str:
@@ -126,9 +137,12 @@ def build_character_report(
     failed: Sequence[FailedRun],
     findings: Sequence[Finding],
     ledger: GroupLedger,
-    narrative: str | None,
+    note: Note | None,
     fetched_at: str,
 ) -> CharacterReport:
+    """The character page. `note` is the character's, which `check_character_note` has let
+    through against `page_figures` of the same runs, or None for a page that opens on its
+    tiles."""
     titles = {finding.id: finding.title for finding in findings}
     measured = measure_rows(runs, findings)
     # A finding a table's row carries is drawn there, and is no card as well.
@@ -151,7 +165,7 @@ def build_character_report(
             spec=selection.spec,
             read_line=read_line,
         ),
-        narrative=narrative,
+        opening=build_character_opening(character_figures(runs, selection, measured), note),
         tables=run_tables(measured),
         table_methods=tuple(
             Method(label=label, text=text)

@@ -120,10 +120,14 @@ from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.findings import Finding, rank_findings
 from wowperf.domain.model import LoadedRun, Player, Run
 from wowperf.domain.report.build import build_report
-from wowperf.domain.report.character_build import build_character_report, run_file
+from wowperf.domain.report.character_build import (
+    build_character_report,
+    page_figures,
+    run_file,
+)
+from wowperf.domain.report.character_opening import check_character_note, parse_character_note
 from wowperf.domain.report.figures import Figure, run_figures
 from wowperf.domain.report.model import ReferenceRecord, Report
-from wowperf.domain.report.narrative import lines_with_digits
 from wowperf.domain.report.night_build import build_night_report
 from wowperf.domain.report.note import Note
 from wowperf.domain.report.opening import check_note, parse_run_note
@@ -156,7 +160,7 @@ REFERENCE_CACHE_SECONDS = 24 * 3600.0
 """How long a leaderboard row or a reference run's responses are kept.
 
 Long enough for the second run the analyzing-a-run skill relies on, the one that
-adds a run's note or a character's narrative, to be served from cache; short
+adds a run's note or a character's, to be served from cache; short
 enough that no standing store of other players' logs
 accumulates (RPGLogs terms §5d). Our own run's responses never expire. A
 character's list of ranked runs is kept the same day: it changes with every key
@@ -1557,15 +1561,6 @@ def _parse_sample_size(subject: ComparisonSubject) -> int:
     return len(subject.parse.members) if subject.parse else 0
 
 
-def _narrative_digits_message(path: Path, offending: tuple[tuple[int, str], ...]) -> str:
-    """Explain the rule once, then list every line that breaks it."""
-    lines = "\n".join(f"  line {number}: {line}" for number, line in offending)
-    return (
-        f"{path}: the narrative states no numbers — the figures live in the "
-        f"report's own sections, directly below it.\n{lines}"
-    )
-
-
 class RunAnalysis(NamedTuple):
     """Everything one Mythic+ run's analysis produced, before anything is written.
 
@@ -1589,33 +1584,14 @@ class RunAnalysis(NamedTuple):
     roles: Roles
 
 
-def _read_narrative(narrative: Path | None) -> str | None:
-    """The narrative's text, refused before anything is fetched if it states a number.
+def _read_note(
+    path: Path | None, parse: Callable[[str, str], Note] = parse_run_note
+) -> Note | None:
+    """A page's note, refused before anything is fetched if it says what a note may not.
 
-    Read before anything is fetched: a typo in the path must cost nothing, and
-    must never quietly produce a report with no narrative.
-    """
-    if narrative is None:
-        return None
-    try:
-        narrative_text = narrative.read_text(encoding="utf-8")
-    except UnicodeDecodeError as error:
-        # UnicodeDecodeError's own message never names the file it came
-        # from, so a bad-encoding narrative would otherwise print a
-        # codec complaint with no way to tell which path caused it.
-        raise ValueError(f"{narrative}: {error}") from error
-
-    offending = lines_with_digits(narrative_text)
-    if offending:
-        raise ValueError(_narrative_digits_message(narrative, offending))
-    return narrative_text
-
-
-def _read_note(path: Path | None) -> Note | None:
-    """The run's note, refused before anything is fetched if it says what a note may not.
-
-    Read before anything is fetched: a typo in the path must cost nothing, and
-    must never quietly produce a report that opens on no note.
+    `parse` is the page's own reading of a note: a run's unless a command names
+    another. Read before anything is fetched: a typo in the path must cost
+    nothing, and must never quietly produce a report that opens on no note.
     """
     if path is None:
         return None
@@ -1624,7 +1600,7 @@ def _read_note(path: Path | None) -> Note | None:
     except UnicodeDecodeError as error:
         # UnicodeDecodeError's own message never names the file it came from.
         raise ValueError(f"{path}: {error}") from error
-    return parse_run_note(str(path), text)
+    return parse(str(path), text)
 
 
 def analyse_run(
@@ -2044,8 +2020,10 @@ def character(
     spec: str | None = typer.Option(
         None, help="Specialisation to read; defaults to the one with the most ranked runs"
     ),
-    narrative: Path | None = typer.Option(
-        None, help="Plain text notes to render as the page's interpretation section"
+    note: Path | None = typer.Option(
+        None,
+        help="A note to open the page on: a TOML file holding a headline, a summary "
+        "and points to work on, each figure named in braces by its key in character.json",
     ),
     cache_dir: Path = typer.Option(DEFAULT_CACHE_DIR, help="Where to cache API responses"),
     out: Path = typer.Option(Path("out"), help="Where to write the character's directory"),
@@ -2058,7 +2036,7 @@ def character(
 
     fetched_at = datetime.now().strftime("%Y-%m-%d %H:%M")
     try:
-        narrative_text = _read_narrative(narrative)
+        written_note = _read_note(note, parse_character_note)
         ref = _character_parts(parse_character_url(url))
         zone_id = zone if zone is not None else ref.zone_id
         if zone_id is None:
@@ -2124,6 +2102,16 @@ def character(
         raise typer.Exit(1) from error
 
     findings = consistent_directions(runs) + repeated_judgements(runs)
+    figures = page_figures(runs, selection, findings)
+    if written_note is not None:
+        # Before either of the character's own files is written: a note that names a
+        # figure these runs do not have must leave no page behind that opens on half
+        # a sentence. Each run's own files were written as it was read, and stay.
+        try:
+            check_character_note(str(note), written_note, figures)
+        except ValueError as error:
+            typer.secho(str(error), err=True, fg="red")
+            raise typer.Exit(1) from error
     ledger = group_ledger(runs)
     subject = CharacterSubject(
         name=ref.name, realm=ref.realm, region=ref.region, zone_name=found_zone.name
@@ -2160,6 +2148,8 @@ def character(
         # `time_withheld_reason` rides along: it says why a run is missing from
         # the time column when its completion time was withheld.
         "group_ledger": ledger.model_dump(mode="json"),
+        # Every value a note of these runs may name, by the key it names it with.
+        "figures": [figure.model_dump(mode="json") for figure in figures],
     }
     try:
         written = directory / "character.json"
@@ -2168,7 +2158,7 @@ def character(
         page.write_text(
             render_character(
                 build_character_report(
-                    subject, selection, runs, failed, findings, ledger, narrative_text, fetched_at
+                    subject, selection, runs, failed, findings, ledger, written_note, fetched_at
                 ),
                 icons=CdnIcons(icons),
             ),

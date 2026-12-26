@@ -4,7 +4,7 @@
 from collections.abc import Iterator
 
 from wowperf.domain.base import Frozen
-from wowperf.domain.report.model import Badge, LedgerRow, Method
+from wowperf.domain.report.model import Badge, LedgerRow, Method, Opening
 
 
 class CharacterHeader(Frozen):
@@ -109,7 +109,9 @@ class CharacterProvenance(Frozen):
 
 class CharacterReport(Frozen):
     header: CharacterHeader
-    narrative: str | None
+    # What the Summary opens on: three counts of the runs as tiles, and what the
+    # character's note says where the command was given one.
+    opening: Opening
     # One table per family that has a row, in the page's order. A finding a row
     # carries is drawn there and in none of the three lists of cards below.
     tables: tuple[RunsTable, ...] = ()

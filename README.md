@@ -130,8 +130,9 @@ carries no verdict. Nothing is summed across runs.
 The zone comes from `?zone=` in the URL or from `--zone`; with neither the command stops and says
 where to find the id, since it never guesses the season. The runs are all of one specialisation,
 the one with the most ranked runs unless `--spec NAME` names another. `--out DIR` and
-`--cache-dir DIR` work as on `analyze`, and `--narrative FILE` writes a few sentences of plain
-prose, which state no number, at the head of the page. `--player`, `--all-players`, `--no-compare`, `--fight`
+`--cache-dir DIR` work as on `analyze`, and `--note FILE` opens the page on a note as it does
+there: a headline, a summary and what to work on, each figure written by the tool from the keys
+under `figures` in `character.json`. `--player`, `--all-players`, `--no-compare`, `--fight`
 and `--throughput-ceiling` are not offered: the subject is the character, the comparison is what
 the patterns read, and the runs are chosen by rule.
 
@@ -173,6 +174,8 @@ the night's shape rather than any one pull's anatomy, which stays `raid --fight 
 report is one page behind two dropdowns, a boss and then a pull, with a summary for each boss and
 the raid page's seven tabs for each pull.
 A character is four tabs — Summary, Group, Runs, Provenance — with each run's own report beside it.
+Its Summary sets the runs side by side: a table for each of casts on bosses, casts on trash, buffs
+and debuffs, one row per ability and one column per run.
 
 Each death gets a recap: a health curve, a timeline of what hit you, how you came back, and every
 defensive, consumable and teammate external it lists placed in one of seven states at the moment

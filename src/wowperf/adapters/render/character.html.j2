@@ -38,10 +38,7 @@
 </nav>
 
 <section class="panel" data-tab-panel="main" id="tab-summary">
-{% if report.narrative %}
-<h2 id="narrative">What these runs say</h2>
-<div class="narrative">{{ report.narrative }}</div>
-{% endif %}
+{% include "_opening.html.j2" %}
 {% if report.tables %}
 <h2 id="run-by-run">Run by run</h2>
 <p class="sub">A row is one ability and a column one run. A cell sets ours against the median of that run's top parses: it is marked where that run's own comparison judged it below or above, dimmed where the run does not count for the row, and a dash where the run measured nothing for it. Same side counts the runs that sat on the row's side of their median, of those that count; Marked how many of them their own comparison marked on that side; Median gap is taken over the runs on that side.</p>

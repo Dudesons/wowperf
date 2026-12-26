@@ -357,8 +357,9 @@ One approximation and three measurements:
   `DamageDoneGraph`, `EnemyDeaths` and `Resurrects` 1.00 each, `RateLimit` 2 for 1.00. **This
   widens the recorded spread for one shape to 66 through 94.69** across 2026-09-08, 2026-09-13
   and today, against the same five-reference sample design. The spread is the API's own pricing
-  under load; none of the three is a budget. **Re-run with `--narrative` against the now-warm
-  cache: 1.00 point**, the two `RateLimit` reads and nothing else.
+  under load; none of the three is a budget. **Re-run against the now-warm cache to add the
+  page's prose, the flag `--note` has since replaced: 1.00 point**, the two `RateLimit` reads
+  and nothing else.
 - **`wowperf progression` on a night whose attempts are all deepened: 26.30, 8.59 and 13.85
   points of 3600** (2026-09-23, report `Kw1fCtq4VJ7W8rQA`, a Mythic 20-player night holding
   three bosses across 20 fights -- encounter 3445 with 12 attempts and no kill, 3470 with 2, and
