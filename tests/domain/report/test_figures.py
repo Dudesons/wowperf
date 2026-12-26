@@ -14,6 +14,7 @@ from wowperf.domain.events import Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import LoadedRun, Run
 from wowperf.domain.report.figures import Figure, run_figures
+from wowperf.domain.report.model import Strip
 
 SLUG = "emberkin-0"
 
@@ -85,19 +86,23 @@ def test_a_compared_run_has_the_four_figures_of_the_key_beside_the_fast_runs() -
     assert figures["key.time"] == Figure(
         key="key.time", label="Key time", ours="31:04", median="28:20", low="27:20",
         high="29:50", sample=4, confidence=Confidence.DERIVED, finding_id="compare.duration",
+        strip=Strip(low="88.0", width="8.0", median="91.2", ours="100.0"),
     )
     assert figures["key.deaths"] == Figure(
         key="key.deaths", label="Deaths", ours="2", median="1", low="0", high="3", sample=5,
         confidence=Confidence.DERIVED, finding_id="compare.deaths",
+        strip=Strip(low="0.0", width="100.0", median="33.3", ours="66.7"),
     )
     assert figures["key.downtime"] == Figure(
         key="key.downtime", label="Time between packs", ours="1:30", median="1:40", low="1:20",
         high="2:20", sample=5, confidence=Confidence.DERIVED, finding_id=None,
+        strip=Strip(low="57.1", width="42.9", median="71.4", ours="64.3"),
     )
     assert figures["key.kicks"] == Figure(
         key="key.kicks", label="Share of enemy casts kicked", ours="30%", median="30%",
         low="20%", high="50%", sample=5, confidence=Confidence.DERIVED,
         finding_id="compare.interrupts",
+        strip=Strip(low="40.0", width="60.0", median="60.0", ours="60.0"),
     )
 
 
@@ -190,11 +195,13 @@ def test_the_subject_s_casts_are_figures_by_stretch_and_by_ability() -> None:
         key="cast.boss.195182", label="Marrowrend, casts a minute on bosses", ours="6.2",
         median="9.0", low="9.0", high="9.0", sample=1, confidence=Confidence.DERIVED,
         verdict=Verdict.BELOW, finding_id="compare.spells.rate.0.emberkin-0",
+        strip=Strip(low="100.0", width="0.0", median="100.0", ours="69.3"),
     )
     assert figures["cast.trash.195182"] == Figure(
         key="cast.trash.195182", label="Marrowrend, casts a minute on trash", ours="4.0",
         median="4.1", low="4.1", high="4.1", sample=1, confidence=Confidence.DERIVED,
         verdict=Verdict.LEVEL, finding_id=None,
+        strip=Strip(low="100.0", width="0.0", median="100.0", ours="97.6"),
     )
 
 
@@ -227,11 +234,13 @@ def test_buffs_and_debuffs_are_figures_as_shares_of_time() -> None:
         key="buff.77535", label="Blood Shield, uptime", ours="62%", median="91%", low="91%",
         high="91%", sample=1, confidence=Confidence.DERIVED, verdict=Verdict.BELOW,
         finding_id="compare.uptime.self.0.emberkin-0",
+        strip=Strip(low="100.0", width="0.0", median="100.0", ours="68.6"),
     )
     assert figures["debuff.55078"] == Figure(
         key="debuff.55078", label="Blood Plague, uptime on enemies", ours="80%", median="95%",
         low="95%", high="95%", sample=1, confidence=Confidence.DERIVED, verdict=Verdict.LEVEL,
         finding_id="compare.uptime.debuff.0.emberkin-0",
+        strip=Strip(low="100.0", width="0.0", median="100.0", ours="84.2"),
     )
 
 
@@ -286,3 +295,21 @@ def test_a_figure_s_key_is_one_a_note_can_write_in_braces() -> None:
     assert len(figures) == 13
     assert all(set(figure.key) <= set("abcdefghijklmnopqrstuvwxyz0123456789_.")
                for figure in figures)
+
+
+def test_a_figure_s_strip_is_the_page_s_and_never_reaches_the_findings_file() -> None:
+    """The findings file is written from each figure's dump: a strip is where the page
+    draws the figure, and no value a reader of that file is given."""
+    compared, alone = (
+        by_key(run_figures(a_loaded(), tempo, (), None, ""))["key.deaths"]
+        for tempo in (a_tempo(deaths=2), None)
+    )
+
+    assert compared.strip == Strip(low="0.0", width="100.0", median="33.3", ours="66.7")
+    assert alone.strip is None
+    assert "strip" not in compared.model_dump(mode="json")
+    assert "strip" not in compared.model_dump()
+    assert set(compared.model_dump(mode="json")) == {
+        "key", "label", "ours", "median", "low", "high", "sample", "confidence", "verdict",
+        "finding_id",
+    }

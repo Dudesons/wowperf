@@ -576,6 +576,35 @@ class DeathCard(Frozen):
     """
 
 
+class Strip(Frozen):
+    """Where ours sits against a sample, as percentages of the strip's width.
+
+    The strip runs from zero to the larger of ours and the sample's highest
+    value. Each field is a position on it written out, "12.5" for 12.5%, so the
+    template prints a coordinate and computes none.
+    """
+
+    low: str
+    """The band's left edge: the sample's lowest value."""
+    width: str
+    """The band's width, from the sample's lowest value to its highest."""
+    median: str
+    """The tick: the sample's median."""
+    ours: str
+    """The dot: our own figure."""
+
+
+class Method(Frozen):
+    """A paragraph of method a table states once, for every row that would have repeated it.
+
+    `label` is the verdict the paragraph is about, as the row's own column
+    spells it, and `text` what the findings of that verdict all said.
+    """
+
+    label: str
+    text: str
+
+
 class ComparisonRow(Frozen):
     """One thing the comparison measured, formatted for a table cell.
 
@@ -595,6 +624,12 @@ class ComparisonRow(Frozen):
     A row of a table that draws no figure columns, or no verdict, leaves those
     strings empty. The uptime tables state their judged figure, its range and
     its sample in cells, and the reach table judges nothing.
+
+    A row one of the player's findings is about is that finding's place on the
+    page: `finding_id` is its anchor and `tooltip` its panel, with what its
+    evidence lines said as the panel's note. Both are empty on a row no finding
+    is about, whatever its verdict. `strip` places the row's figure against the
+    sample's range, and is None on a row with no figure to place.
     """
 
     ability_id: int | None
@@ -608,6 +643,9 @@ class ComparisonRow(Frozen):
     # One string per column `ComparisonTable.cell_headings` names, in its order.
     # Descriptive only: the row's verdict is the judgement, never a cell.
     cells: tuple[str, ...] = ()
+    finding_id: str = ""
+    tooltip: Tooltip | None = None
+    strip: Strip | None = None
 
 
 class ComparisonTable(Frozen):
@@ -620,16 +658,21 @@ class ComparisonTable(Frozen):
 
     heading: str
     caption: str
+    # Drawn beside the heading: every figure of a table is a division, so derived.
+    badge: Badge
+    # Drawn under the caption: what the findings its rows carry all said of their
+    # method, once for each distinct paragraph. Empty where no row carries one.
+    methods: tuple[Method, ...] = ()
     # Whether the row's own Ours, Median, Range and Sample columns are drawn. The
     # uptime tables draw their judged figure, its range and its sample as their
     # first three cells instead, then a cell per stretch.
     figures: bool = True
     # Whether the Verdict column is drawn. The reach table judges nothing.
     judged: bool = True
-    # Extra column headings after Verdict, or after Ability where no Verdict
-    # column is drawn: on the uptime tables, Overall, Range and Sample, then a
-    # stretch or a boss each. Empty for every other table,
-    # which then renders exactly as it always has.
+    # Extra column headings after the strip's column, which itself follows
+    # Verdict, or Ability where no Verdict column is drawn: on the uptime
+    # tables, Overall, Range and Sample, then a stretch or a boss each. Empty
+    # for every other table, whose rows then end on the strip's cell.
     cell_headings: tuple[str, ...] = ()
     rows: tuple[ComparisonRow, ...] = ()
     # Drawn under the table: what its figures mean.
@@ -683,8 +726,9 @@ class PlayerCard(Frozen):
     timeline, withheld when it has nothing to draw.
     """
     comparison_tables: tuple[ComparisonTable, ...] = ()
-    """Every figure this player's comparison measured, as the evidence for the
-    rows above. Empty for a player nobody compared."""
+    """Every figure this player's comparison measured. A row one of the player's
+    findings is about carries that finding, which `spell_and_talent_rows` then
+    leaves out. Empty for a player nobody compared."""
 
 
 class Header(Frozen):
@@ -787,7 +831,9 @@ class Followed(Frozen):
     `reference` is a whole phrase: the sample's median and whose it is, or that
     the figure has none beside it. `spread` and `verdict` are empty where the
     sample or the comparison gave none, and `finding_id` where no finding states
-    the figure.
+    the figure. `strip` places the figure against its sample's range, where it
+    has one, and `mark` is the direction a verdict of below or above gives it:
+    "below", "above", or empty for every other verdict and for none.
     """
 
     label: str
@@ -797,6 +843,8 @@ class Followed(Frozen):
     spread: str = ""
     verdict: str = ""
     finding_id: str = ""
+    strip: Strip | None = None
+    mark: str = ""
 
 
 class Point(Frozen):

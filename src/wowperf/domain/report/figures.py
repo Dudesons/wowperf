@@ -3,13 +3,17 @@
 
 from collections.abc import Callable, Iterator, Sequence
 
+from pydantic import Field
+
 from wowperf.domain.base import Frozen
 from wowperf.domain.comparison.measures import AbilityRate, AuraUptime, PlayerMeasures, Verdict
 from wowperf.domain.comparison.statistics import observed_range
 from wowperf.domain.comparison.tempo import TempoMeasures
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import LoadedRun
-from wowperf.domain.report.frame import format_seconds
+from wowperf.domain.report.frame import finding_about, format_seconds
+from wowperf.domain.report.model import Strip
+from wowperf.domain.report.strip import strip_of
 
 
 class Figure(Frozen):
@@ -21,6 +25,10 @@ class Figure(Frozen):
     was not compared, or where the sample is withheld. `verdict` is the branch the comparison
     took, where it takes one, and `finding_id` the finding that states this figure, where one
     does.
+
+    `strip` is where the page draws ours against the sample's range, on a figure that has a
+    sample. It is the page's alone: a dump of the figure leaves it out, so the findings file
+    holds the values and no coordinate.
     """
 
     key: str
@@ -33,6 +41,7 @@ class Figure(Frozen):
     confidence: Confidence
     verdict: Verdict | None = None
     finding_id: str | None = None
+    strip: Strip | None = Field(default=None, exclude=True)
 
 
 COSTS = (
@@ -109,11 +118,14 @@ def _compared(
     finding_id: str | None,
     verdict: Verdict | None = None,
 ) -> Figure:
-    """A figure beside its sample: every comparison is derived, whatever ours alone is."""
+    """A figure beside its sample: every comparison is derived, whatever ours alone is.
+
+    The strip is placed from the sample's two ends, which is all a range is drawn from."""
     return Figure(
         key=key, label=label, ours=show(ours), median=show(median),
         low=show(spread[0]), high=show(spread[1]), sample=sample,
         confidence=Confidence.DERIVED, verdict=verdict, finding_id=finding_id,
+        strip=strip_of(ours, median, spread),
     )
 
 
@@ -173,22 +185,13 @@ def _cost_figures(findings: Sequence[Finding]) -> Iterator[Figure]:
             )
 
 
-def _finding_about(
+def _stated_about(
     findings: Sequence[Finding], prefix: str, ability_id: int, slug: str, apart: str = ""
 ) -> str | None:
-    """The subject's finding about one ability in the family `prefix` names, where there is
-    one; `apart` is a family inside it that is not meant."""
-    return next(
-        (
-            finding.id
-            for finding in findings
-            if finding.ability_id == ability_id
-            and finding.player_slug == slug
-            and finding.id.startswith(prefix)
-            and not (apart and finding.id.startswith(apart))
-        ),
-        None,
-    )
+    """The id of the subject's finding about one ability in the family `prefix` names, where
+    there is one; `apart` is a family inside it that is not meant."""
+    finding = finding_about(findings, prefix, ability_id, slug, apart)
+    return None if finding is None else finding.id
 
 
 def _rate_figures(
@@ -201,7 +204,7 @@ def _rate_figures(
             f"cast.{stretch}.{rate.ability_id}", f"{rate.name}, casts a minute {where}",
             rate.ours, rate.their_median, observed_range(rate.their_rates),
             len(rate.their_rates), _rate,
-            _finding_about(findings, prefix, rate.ability_id, slug, apart), rate.verdict,
+            _stated_about(findings, prefix, rate.ability_id, slug, apart), rate.verdict,
         )
         for rate in rates
     ]
@@ -215,5 +218,5 @@ def _uptime_figure(
         f"{family}.{uptime.ability_id}", f"{uptime.name}, {what}", uptime.ours,
         uptime.their_median, observed_range(uptime.their_fractions),
         len(uptime.their_fractions), _share,
-        _finding_about(findings, prefix, uptime.ability_id, slug), uptime.verdict,
+        _stated_about(findings, prefix, uptime.ability_id, slug), uptime.verdict,
     )

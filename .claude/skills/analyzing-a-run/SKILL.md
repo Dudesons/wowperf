@@ -152,7 +152,8 @@ The command checks the first three. The others are yours to check: nothing will 
 - **Echo finding titles, never ids.** A title is prose a reader can find on the page; an id
   means nothing to them. An aggregate title states its denominator, which the digit rule
   forbids echoing: name such a finding by the `quantifier` the findings file gave it and its
-  subject.
+  subject. A finding about an ability one of a player's comparison tables measures is that
+  table's row on a key's page, and its title is not drawn there: name the ability and the table.
 
 **Shape.** The headline says what dominated and what *kind* of problem it is. The summary is two
 or three sentences. Three points are usually enough, ordered by what cost the key most, not by

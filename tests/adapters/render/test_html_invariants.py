@@ -2,6 +2,7 @@
 # ABOUTME: The golden fixture is tiny on purpose — a 2000-line diff is a test nobody reads.
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from types import UnionType
 from typing import Union, get_args, get_origin
@@ -33,10 +34,11 @@ from wowperf.domain.comparison.measures import AbilityRate, PlayerMeasures, Stre
 from wowperf.domain.comparison.sample import SpeedSample
 from wowperf.domain.comparison.service import ComparisonSubject, compare
 from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
-from wowperf.domain.findings import Confidence, Finding
+from wowperf.domain.findings import Confidence, Finding, FindingFact
 from wowperf.domain.model import DamageDoneSeries, LoadedRun, Player
 from wowperf.domain.report.build import build_report
-from wowperf.domain.report.frame import NOT_REQUESTED
+from wowperf.domain.report.figures import Figure
+from wowperf.domain.report.frame import NOT_REQUESTED, badge_for
 from wowperf.domain.report.model import (
     AvailabilityRow,
     ComparisonRow,
@@ -64,6 +66,7 @@ from wowperf.domain.report.model import (
     TimelineTrack,
     all_ledger_rows,
 )
+from wowperf.domain.report.note import Note
 from wowperf.domain.report.opening import parse_run_note
 from wowperf.domain.report.raid_frame import RaidHeader
 from wowperf.domain.report.raid_model import (
@@ -87,6 +90,9 @@ report is allowed to load from, so a silent change of host is exactly the break
 these tests exist to catch."""
 
 GOLDEN = Path(__file__).parent / "golden" / "minimal.html"
+
+DERIVED = badge_for(Confidence.DERIVED)
+"""The badge of every comparison table, for the tables a test writes out by hand."""
 
 # The player being analysed, from our own roster -- never a reference run's top
 # parser, which names a different character in a different log (item 1).
@@ -344,6 +350,67 @@ def rich_html() -> str:
     return render(rich_report())
 
 
+BELOW_ROW = "compare.spells.rate.0.emberkin-0"
+ABOVE_ROW = "compare.spells.above.0.emberkin-0"
+"""The two findings of `compared_findings()` that a row of Emberkin's boss table carries."""
+
+
+def compared_findings() -> tuple[Finding, ...]:
+    """The richer fixture's findings and the subject's comparison findings: two that a
+    row of `rich_comparison_measures()` is about, one in each direction, and one about no
+    ability, which stays a card. The first has facts and evidence, so its row hosts a
+    panel; the second has neither, so its row is an anchor and nothing to hover."""
+    return (
+        *rich_findings(),
+        Finding(
+            id=BELOW_ROW,
+            title="Emberkin casts Guardian's Ward less often than the top parses",
+            detail="Both rates are casts a minute of boss pulls.",
+            confidence=Confidence.DERIVED,
+            evidence=("ability 2", "ours over 90s of boss pulls"),
+            facts=(
+                FindingFact(label="This run", value="0.5 a minute"),
+                FindingFact(label="Median of 3 top parses", value="1.0 a minute"),
+            ),
+            ability_id=2,
+            ability_name="Guardian's Ward",
+            player_slug="emberkin-0",
+        ),
+        Finding(
+            id=ABOVE_ROW,
+            title="Emberkin casts Arcane Blast more often than the top parses",
+            detail="This states a difference and passes no verdict on it.",
+            confidence=Confidence.DERIVED,
+            ability_id=1,
+            ability_name="Arcane Blast",
+            player_slug="emberkin-0",
+        ),
+        Finding(
+            id="compare.talents.emberkin-0",
+            title="Emberkin's talents differ from the top parse's in two nodes",
+            detail="Both differences sit in the class tree.",
+            confidence=Confidence.DERIVED,
+            player_slug="emberkin-0",
+        ),
+    )
+
+
+def compared_report(note: Note | None = None, figures: tuple[Figure, ...] = ()) -> Report:
+    """The richer fixture with the subject compared: a page where a finding's place is a
+    row of a table, beside findings whose place is a card."""
+    return build_report(
+        rich_loaded(), compared_findings(), rich_speed_sample(), frozenset({"emberkin-0"}),
+        SUBJECT, note, FETCHED, NO_DEFENSIVES, NO_CONSUMABLES,
+        reference_records=rich_reference_records(),
+        comparison_measures=rich_comparison_measures(),
+        figures=figures,
+    )
+
+
+def compared_html() -> str:
+    return render(compared_report())
+
+
 def rich_html_with_icon() -> str:
     # `rich_html()` above is built with no `icons` argument, so it can never
     # contain a resolved press icon -- the href-scoping test that follows
@@ -373,7 +440,7 @@ def test_the_richer_fixture_actually_exercises_what_it_claims_to() -> None:
 
     # Proves this fixture actually carries a comparison table -- without this,
     # a loop over zero tables in the test below would pass and assert nothing.
-    assert '<details class="compared"' in html
+    assert '<div class="compared">' in html
 
     # Same guard, for the fixture above: proves it actually resolves an icon
     # rather than passing the scoping test below by never drawing an icon
@@ -382,14 +449,28 @@ def test_the_richer_fixture_actually_exercises_what_it_claims_to() -> None:
     assert any(href.startswith(ICON_HOST) for href in icon_hrefs)
 
 
-def test_a_comparison_table_renders_collapsed_and_adds_no_script() -> None:
-    """`<details>` is native HTML. The page is allowed exactly one inline script
-    and that script may only show, hide, highlight and place what is there, so a
-    collapsible built from a second script would break the invariant above."""
+def test_a_comparison_table_is_open_on_the_page_and_adds_no_script() -> None:
+    """A table is where its rows' findings are read, so nothing folds it away: it
+    is a plain block under its own heading, and the page keeps its one script."""
     html = rich_html()
+    players = html[html.index('id="tab-players"'):html.index('id="tab-provenance"')]
 
-    assert '<details class="compared"' in html
+    assert '<div class="compared">' in players
+    assert "<details" not in players
+    assert "<summary" not in players
     assert html.count("<script") == 1
+
+
+def test_the_compared_fixture_places_findings_on_rows_and_on_cards() -> None:
+    """Guards the once-only invariants below against a fixture that stops reaching one
+    of the two places a finding can have: they would then prove the other alone."""
+    [card] = [card for card in compared_report().players if card.comparison_tables]
+
+    in_a_row = [row.finding_id for table in card.comparison_tables for row in table.rows]
+    assert in_a_row == [ABOVE_ROW, BELOW_ROW]
+    assert [row.finding_id for row in card.spell_and_talent_rows] == [
+        "compare.talents.emberkin-0"
+    ]
 
 
 def test_every_compared_row_reaches_the_page() -> None:
@@ -416,7 +497,7 @@ def test_every_compared_row_reaches_the_page() -> None:
 
 COMPARED_TABLE = re.compile(r'<table class="compared-rows">(.*?)</table>', re.DOTALL)
 COMPARED_HEADING = re.compile(r"<th[^>]*>(.*?)</th>", re.DOTALL)
-COMPARED_ROW = re.compile(r'<tr class="(v-[^"]*)">(.*?)</tr>', re.DOTALL)
+COMPARED_ROW = re.compile(r'<tr class="(v-[^"]*)"[^>]*>(.*?)</tr>', re.DOTALL)
 COMPARED_CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 MARKUP = re.compile(r"<[^>]*>")
 
@@ -454,14 +535,19 @@ def test_every_compared_cell_lands_under_the_heading_it_claims() -> None:
     with the whole suite green. Every cell is checked against the heading over
     it, against the very `Report` the page was rendered from.
     """
-    report = rich_report()
+    # The compared fixture, so that a row with an `id` of its own is read as
+    # every other row is: a row the reader missed would leave its cells unchecked.
+    report = compared_report()
     rendered = compared_tables(render(report))
     built = [table for card in report.players for table in card.comparison_tables]
     assert built, "the fixture drew no comparison table, so this guard checks nothing"
     assert len(rendered) == len(built)
+    assert any(row.finding_id for table in built for row in table.rows)
 
     for (headings, rows), table in zip(rendered, built, strict=True):
-        assert headings == ["Ability", "Ours", "Median", "Range", "Sample", "Verdict"]
+        assert headings == [
+            "Ability", "Ours", "Median", "Range", "Sample", "Verdict", "Against the range"
+        ]
         assert len(rows) == len(table.rows)
         for (row_class, cells), row in zip(rows, table.rows, strict=True):
             # The class is what the stylesheet tints by; the Verdict cell is what
@@ -479,6 +565,9 @@ def test_every_compared_cell_lands_under_the_heading_it_claims() -> None:
             assert MARKUP.sub("", under["Range"]) == escape(row.spread)
             assert MARKUP.sub("", under["Sample"]) == escape(row.sample)
             assert MARKUP.sub("", under["Verdict"]) == escape(row.verdict_label)
+            # The strip is a drawing: its cell holds marks and not one word.
+            assert MARKUP.sub("", under["Against the range"]) == ""
+            assert ('class="strip"' in under["Against the range"]) == (row.strip is not None)
 
 
 # The whitespace is required: `<th([^>]*)>` matches `<thead>` as well, which
@@ -822,30 +911,59 @@ def test_a_note_adds_its_headline_and_one_heading_over_its_points() -> None:
     assert len(re.findall(r"<h2 ", html)) == len(SECTION_ORDER) + 2
 
 
-def test_every_finding_reaches_the_page() -> None:
-    # Compared against the escaped title: the template renders it through Jinja's
-    # autoescape (markupsafe.escape), which turns an apostrophe into `&#39;`.
-    html = minimal_html()
-    for finding in minimal_findings():
-        assert str(escape(finding.title)) in html, finding.id
+def places_of(html: str, finding: Finding) -> tuple[int, int]:
+    """How often a finding is on the page as a card's heading, and as a row's anchor.
+
+    The heading is anchored to its `<h3>`, not to the bare title text: a nested
+    row legitimately quotes its parent's title in "Already counted inside ...",
+    which is a cross-reference, not a second copy of the parent's own row. It is
+    compared against the escaped title: the template renders it through Jinja's
+    autoescape (markupsafe.escape), which turns an apostrophe into `&#39;`.
+    """
+    as_card = html.count(f"<h3>{escape(finding.title)}</h3>")
+    anchor = rf'<tr class="v-[^"]*" id="finding-{re.escape(finding.id)}">'
+    return as_card, len(re.findall(anchor, html))
 
 
-def test_no_finding_reaches_the_page_twice() -> None:
-    # Anchored to the row heading, not to the bare title text: a nested row
-    # legitimately quotes its parent's title in "Already counted inside ...",
-    # which is a cross-reference, not a second copy of the parent's own row.
-    # Compared against the escaped title for the same reason as the test above.
-    html = minimal_html()
-    for finding in minimal_findings():
-        assert html.count(f"<h3>{escape(finding.title)}</h3>") == 1, finding.id
+FINDINGS_AND_THEIR_PAGE = {
+    "minimal": (minimal_findings, minimal_html),
+    "compared": (compared_findings, compared_html),
+}
+"""The findings a page was built from, beside that page: the golden fixture, whose
+findings are all cards, and the one where a table's rows carry two of them."""
 
 
-def test_no_element_id_appears_twice() -> None:
+@pytest.mark.parametrize("page", sorted(FINDINGS_AND_THEIR_PAGE))
+def test_every_finding_reaches_the_page(page: str) -> None:
+    """As its card's heading or as its row's anchor: a finding that is neither was
+    dropped between the builder and the page."""
+    findings, html_of = FINDINGS_AND_THEIR_PAGE[page]
+    html = html_of()
+    for finding in findings():
+        as_card, as_row = places_of(html, finding)
+        assert as_card or as_row, finding.id
+        # A card states its finding's sentence; a row is the finding's place
+        # without it, since the row's own figures say what the sentence said.
+        assert (str(escape(finding.title)) in html) == bool(as_card), finding.id
+
+
+@pytest.mark.parametrize("page", sorted(FINDINGS_AND_THEIR_PAGE))
+def test_no_finding_reaches_the_page_twice(page: str) -> None:
+    """Exactly one place each: never two cards, never two rows, never a card and a row."""
+    findings, html_of = FINDINGS_AND_THEIR_PAGE[page]
+    html = html_of()
+    for finding in findings():
+        assert places_of(html, finding) in {(1, 0), (0, 1)}, finding.id
+        assert html.count(f'id="finding-{finding.id}"') == 1, finding.id
+
+
+@pytest.mark.parametrize("html_of", [minimal_html, compared_html])
+def test_no_element_id_appears_twice(html_of: Callable[[], str]) -> None:
     # The companion to test_no_finding_reaches_the_page_twice, which compares
     # titles and so cannot see two findings that share an id. A duplicate
     # element id is invalid HTML and sends the page's own pointer to whichever
     # of the two the browser happens to pick.
-    html = minimal_html()
+    html = html_of()
     element_ids = re.findall(r'\sid="([^"]+)"', html)
     assert element_ids, "a page with no element ids would pass this vacuously"
     duplicates = {value for value in element_ids if element_ids.count(value) > 1}
@@ -1466,16 +1584,18 @@ def test_a_tooltip_is_markup_the_builder_wrote_and_never_names_a_mitigation_sour
     assert "damage reduction" not in html.lower()
 
 
-def test_a_comparison_row_without_cells_ends_as_it_always_has() -> None:
-    """A table with no boss columns must render byte for byte as it did before they
-    existed. The row's own line ends in a loop over its cells, and the environment
-    trims the newline after a block tag, so an empty loop is where a byte goes
-    missing: the row's closing tag would glue itself to the Verdict cell. The
-    heading checks above read cells, never the whitespace between them."""
+def test_a_comparison_row_without_cells_ends_on_its_strip_s_cell() -> None:
+    """A table with no boss columns ends each row on the strip's cell, empty here
+    since the row was given no strip. The row's own line ends in a loop over its
+    cells, and the environment trims the newline after a block tag, so an empty
+    loop is where a byte goes missing: the row's closing tag would glue itself to
+    the cell before it. The heading checks above read cells, never the whitespace
+    between them."""
     report = rich_report()
     table = ComparisonTable(
         heading="Buff uptime without boss columns",
-        caption="Derived.",
+        caption="A caption.",
+        badge=DERIVED,
         rows=(
             ComparisonRow(
                 ability_id=55078, name="Blood Plague", ours="70%", theirs="90%",
@@ -1489,18 +1609,22 @@ def test_a_comparison_row_without_cells_ends_as_it_always_has() -> None:
 
     html = render(report)
 
-    assert "<td>Below</td>\n    </tr>\n" in html
-    assert '<th scope="col">Verdict</th></tr></thead>\n    <tbody>' in html
+    assert '<td class="vd">Below</td><td></td>\n    </tr>\n' in html
+    assert (
+        '<th scope="col">Verdict</th><th scope="col">Against the range</th></tr></thead>\n'
+        "    <tbody>"
+    ) in html
 
 
 def test_a_boss_column_lands_under_its_own_heading() -> None:
     """The per-boss cells are extra columns. Each must sit under the boss it names,
-    and a table without them must render exactly as before, which
-    `test_a_comparison_row_without_cells_ends_as_it_always_has` pins."""
+    and a table without them must end each row where
+    `test_a_comparison_row_without_cells_ends_on_its_strip_s_cell` pins it."""
     report = rich_report()
     table = ComparisonTable(
         heading="Debuff coverage",
-        caption="Derived.",
+        caption="A caption.",
+        badge=DERIVED,
         cell_headings=("The Test Colossus", "The Fixture Hall"),
         rows=(
             ComparisonRow(
@@ -1527,12 +1651,13 @@ def test_a_boss_column_lands_under_its_own_heading() -> None:
 
 def test_a_table_with_no_figure_columns_and_no_verdict_draws_only_its_cells() -> None:
     """The reach table judges nothing and states Overall, its Range and Sample, and
-    each stretch in a cell, so its headings are Ability and the cells' own, in
-    that order, and its note and warning follow it."""
+    each stretch in a cell, so its headings are Ability, the strip's and the cells'
+    own, in that order, and its note and warning follow it."""
     report = rich_report()
     table = ComparisonTable(
         heading="Debuff reach",
-        caption="Derived.",
+        caption="A caption.",
+        badge=DERIVED,
         figures=False,
         judged=False,
         cell_headings=("Overall", "Range", "Sample", "Trash", "Bosses"),
@@ -1556,11 +1681,13 @@ def test_a_table_with_no_figure_columns_and_no_verdict_draws_only_its_cells() ->
     [(headings, rows)] = [
         rendered for rendered in compared_tables(html) if "Trash" in rendered[0]
     ]
-    assert headings == ["Ability", "Overall", "Range", "Sample", "Trash", "Bosses"]
+    assert headings == [
+        "Ability", "Against the range", "Overall", "Range", "Sample", "Trash", "Bosses"
+    ]
     [(row_class, cells)] = rows
     assert row_class == "v-described"
     assert [MARKUP.sub("", cell) for cell in cells[1:]] == [
-        "40% against 100%", "88% to 100%", "3 top parses", "25% against 100%",
+        "", "40% against 100%", "88% to 100%", "3 top parses", "25% against 100%",
         "100% against 100%",
     ]
     [body] = [body for body in COMPARED_TABLE.findall(html) if ">Trash<" in body]
@@ -1575,7 +1702,8 @@ def test_a_judged_table_with_no_figure_columns_keeps_its_verdict() -> None:
     report = rich_report()
     table = ComparisonTable(
         heading="Buff uptime",
-        caption="Derived.",
+        caption="A caption.",
+        badge=DERIVED,
         figures=False,
         cell_headings=("Overall", "Range", "Sample", "Without bosses", "Bosses"),
         rows=(
@@ -1598,10 +1726,11 @@ def test_a_judged_table_with_no_figure_columns_keeps_its_verdict() -> None:
     ]
 
     assert headings == [
-        "Ability", "Verdict", "Overall", "Range", "Sample", "Without bosses", "Bosses"
+        "Ability", "Verdict", "Against the range", "Overall", "Range", "Sample",
+        "Without bosses", "Bosses",
     ]
     [(_, cells)] = rows
     assert [MARKUP.sub("", cell) for cell in cells[1:]] == [
-        "Below", "62% against 98%", "95% to 99%", "3 top parses", "55% against 97%",
+        "Below", "", "62% against 98%", "95% to 99%", "3 top parses", "55% against 97%",
         "90%; too few references",
     ]
