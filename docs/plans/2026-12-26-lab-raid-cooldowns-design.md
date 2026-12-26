@@ -312,8 +312,7 @@ nothing and says why. The longest tooltip of a bar names 13 cooldowns and fits o
 - *Five rules had tests that a wrong rule passed*: the 40 % itself, the half of the kills that reached the phase, how many
   cooldowns reduce damage, a phase the pull comes back to, and the widest gap. Each is now held.
 
-**Not done yet**, each waiting for the owner's word:
+`CLAUDE.md` holds the text at the end of the plan, on the owner's yes.
 
-- the end-to-end test of §10, which spends about 80 points. Its new figures were checked against the stored rows of that
-  pull;
-- `CLAUDE.md`, which §8 lists. The text to add is at the end of the plan.
+**Not run yet:** the end-to-end test of §10, which spends about 80 points and waits for the owner's word. Its new figures
+were checked against the stored rows of that pull.
