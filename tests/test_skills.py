@@ -15,7 +15,9 @@ from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.test_cli import plain
 from wowperf.cli import DEFAULT_LAB_DIR, app
 from wowperf.domain.findings import Finding
+from wowperf.domain.report.figures import Figure
 from wowperf.domain.report.model import ReferenceRecord
+from wowperf.domain.report.opening import parse_run_note
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.contacts_model import build_contacts
@@ -50,18 +52,18 @@ FLAG = re.compile(r"--[a-z][a-z-]+")
 COMMANDS = ("analyze", "raid", "progression", "night", "character")
 
 # Flags a section names while talking about a sibling command rather than its
-# own -- "the same shapes `analyze` offers, minus `--narrative`", or the
+# own -- "the same shapes `analyze` offers, minus `--note`", or the
 # `wowperf raid --fight N` that `progression` sends a reader to for one
 # attempt's anatomy. A regex can't tell either from an offer, so these are
 # carved out of "does this flag exist" and checked the other way in the same
 # test: that the command's own Options block really doesn't have them.
 EXPLICITLY_UNSUPPORTED: dict[str, frozenset[str]] = {
-    "raid": frozenset({"--throughput-ceiling", "--narrative"}),
+    "raid": frozenset({"--throughput-ceiling", "--note"}),
     "progression": frozenset({
-        "--player", "--all-players", "--no-compare", "--narrative", "--fight",
+        "--player", "--all-players", "--no-compare", "--note", "--fight",
     }),
     "night": frozenset({
-        "--player", "--all-players", "--narrative", "--fight",
+        "--player", "--all-players", "--note", "--fight",
     }),
     "character": frozenset({
         "--player", "--all-players", "--no-compare", "--fight", "--throughput-ceiling",
@@ -139,7 +141,7 @@ def test_every_field_the_table_says_we_do_not_query_is_absent() -> None:
 @pytest.mark.parametrize("command", COMMANDS)
 def test_every_flag_the_workflow_tells_you_to_type_exists(command: str) -> None:
     # Asserted against the command's own help rather than against cli.py's text:
-    # typer infers `--player` and `--narrative` from their parameter names, so
+    # typer infers `--player` and `--note` from their parameter names, so
     # neither string appears in the source at all.
     offered = _offered_flags(command)
     unsupported = EXPLICITLY_UNSUPPORTED.get(command, frozenset())
@@ -197,7 +199,7 @@ def paragraph_naming(marker: str) -> str:
 def test_every_field_a_finding_carries_is_enumerated_by_the_interpretation_skill() -> None:
     # "Reading the file" enumerates a finding's fields for a reader who will never
     # open the model. A field the findings JSON emits and that enumeration never
-    # names is one the narrative writer cannot know is there to be read.
+    # names is one the note's writer cannot know is there to be read.
     enumeration = paragraph_naming("the findings themselves")
     missing = [name for name in Finding.model_fields if f"`{name}`" not in enumeration]
     assert missing == [], f"carried by every finding but never enumerated: {missing}"
@@ -209,6 +211,51 @@ def test_every_field_a_reference_carries_is_enumerated_by_the_interpretation_ski
     enumeration = paragraph_naming("`comparison.references` lists")
     missing = [name for name in ReferenceRecord.model_fields if f"`{name}`" not in enumeration]
     assert missing == [], f"carried by every reference but never enumerated: {missing}"
+
+
+def the_run_note_s_section() -> str:
+    """What the workflow says of a run's note, from its heading to the next command's."""
+    return _section_text("analyze").split("\n## The note\n")[1].split("\n## ")[0]
+
+
+def test_the_note_the_workflow_gives_as_an_example_is_one_analyze_takes() -> None:
+    [example] = re.findall(r"```toml\n(.*?)```", the_run_note_s_section(), re.S)
+
+    note = parse_run_note("example.toml", example)
+
+    assert note.status is NoteStatus.DRAFT
+    assert [point.measure is None for point in note.work] == [False, True]
+
+
+def test_every_figure_the_example_names_is_of_a_family_the_workflow_lists() -> None:
+    section = the_run_note_s_section()
+    [example] = re.findall(r"```toml\n(.*?)```", section, re.S)
+    listed = {
+        re.escape(key).replace(re.escape("<ability id>"), r"\d+").replace(
+            re.escape("<finding id>"), r"[a-z0-9_.]+"
+        )
+        for row in re.findall(r"^\| (`[^|]+) \|", section, re.M)
+        for key in re.findall(r"`([^`]+)`", row)
+    }
+    named = set(re.findall(r"\{([a-z0-9_.]+)(?::median)?\}", example)) | set(
+        re.findall(r'^measure = "([^"]+)"$', example, re.M)
+    )
+
+    assert len(listed) == 9
+    assert named, "the example names no figure, so this proves nothing"
+    assert sorted(
+        key for key in named if not any(re.fullmatch(family, key) for family in listed)
+    ) == []
+
+
+def test_every_field_a_figure_carries_is_named_where_the_workflow_describes_one() -> None:
+    [paragraph] = [
+        block
+        for block in the_run_note_s_section().split("\n\n")
+        if "**What a note may name**" in block
+    ]
+    missing = [name for name in Figure.model_fields if f"`{name}`" not in paragraph]
+    assert missing == [], f"carried by every figure but never named: {missing}"
 
 
 def night_measures(

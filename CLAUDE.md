@@ -277,8 +277,8 @@ Ability icons are addressed on Wowhead's CDN and fetched by the reader's browser
 build makes no request for art and the page carries no image bytes of its own.
 
 The inference layer of design §8 is the three skills under `.claude/skills/` and a guardrail
-with tested Python behind it: `analyze --narrative` refuses a narrative file containing any
-digit, before it fetches anything.
+with tested Python behind it: `analyze --note` refuses a note that states a figure of its own,
+before it fetches anything, and writes each figure the note names in braces from the run's own.
 
 The approved design lives at `docs/plans/2026-09-03-mplus-postmortem-design.md` and remains
 the authority on architecture, analyzers, and comparison rules. Later designs in the same
@@ -296,8 +296,9 @@ lines are unreliable, so the code is the record.
   every import under `src/wowperf/domain/` and fails on a crossing.
 - **The LLM never computes a number.** Every metric comes from tested Python. Claude reads
   the findings JSON and interprets it; it does not calculate, and it does not parse the HTML.
-  The narrative it writes states **no numbers at all** — `analyze --narrative` refuses a file
-  containing any digit, before fetching anything.
+  The note it drafts for a run states **no figure of its own**: it names figures in braces,
+  and `analyze --note` refuses a digit anywhere else, before fetching anything. A character
+  page's narrative states no number at all, and `character --narrative` refuses one the same way.
 - **Every finding carries a confidence badge** — `measured`, `derived`, or `inferred`. A
   finding without one is a bug. This is what keeps the tool from confidently lying.
 - **A new judgement is not done until a live run has exercised it.** Run it against a real
@@ -374,7 +375,7 @@ bare difference: `better`, `worse` or `unclear`, in French on the page, and none
 nothing to compare. The headline and the points come from a
 **note**, `notes/<code>-<encounter>.toml` beside the database: a session drafts it by the
 `drafting-a-lab-note` skill, the raid leader alone validates it, and the lab never writes one. A
-note names a measure in braces and states no figure itself, as the narrative of a run does not.
+note names a measure in braces and states no figure itself, as the note of a run does not.
 The rules are the core's, `domain/report/note.py`, which refuses one that does; `lab/notes.py`
 gives them the sides a night has, and reads the file.
 
@@ -412,7 +413,7 @@ the night before follows is kept from its first pull on. It describes, as a deat
 | `uv run ruff check .` | Lint |
 | `uv run mypy` | Type check (paths come from `pyproject.toml`; pass none) |
 | `uv run wowperf fetch <url> [--fight N] [--cache-dir DIR]` | Fetch a Mythic+ run and print it as JSON |
-| `uv run wowperf analyze <url> [--fight N] [--player NAME]... [--all-players] [--no-compare] [--narrative FILE] [--throughput-ceiling] [--cache-dir DIR] [--out DIR]` | Analyse a run against its reference samples and write `<code>-<fight>.findings.json` and `<code>-<fight>.html` under `--out` |
+| `uv run wowperf analyze <url> [--fight N] [--player NAME]... [--all-players] [--no-compare] [--note FILE] [--throughput-ceiling] [--cache-dir DIR] [--out DIR]` | Analyse a run against its reference samples and write `<code>-<fight>.findings.json` and `<code>-<fight>.html` under `--out`; the page opens on the key's figures, and on the note where `--note` names one |
 | `uv run wowperf raid <url> [--fight N] [--player NAME]... [--all-players] [--no-compare] [--cache-dir DIR] [--out DIR]` | Analyse a raid boss fight against reference kills and write `<code>-<fight>.findings.json` and `<code>-<fight>.html` under `--out` |
 | `uv run wowperf progression <url> [--boss ID] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Read every attempt at one boss from one report and write `<code>-<encounter>.progression.json` and `<code>-<encounter>.progression.html` under `--out` |
 | `uv run wowperf night <url> [--deep FIGHT]... [--no-deaths] [--no-compare] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Analyse every boss and every pull one report holds and write `<code>.night.json` and `<code>.night.html` under `--out` |

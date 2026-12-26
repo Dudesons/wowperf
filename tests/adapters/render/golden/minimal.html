@@ -114,6 +114,9 @@ h2 { margin-top: 48px; }
 .js .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 14px 0 0;
   border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6;
   background: var(--page); }
+/* A link to a card stops short of the top of the window, where the bar would
+   cover the card's title: the bar's height, and room to breathe. */
+.js { scroll-padding-top: 64px; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-dim);
   font: inherit; font-weight: 600; padding: 12px 0 10px; cursor: pointer; }
 .tab.active { color: var(--ink); border-bottom-color: var(--ink); }
@@ -173,6 +176,7 @@ h2 { margin-top: 48px; }
    keep a good part of the screen: there it scrolls away with the page, and the
    curve pins to the top of the screen, where the bar no longer is. */
 @media (max-width: 760px) {
+  .js { scroll-padding-top: 0; }
   .js .tabs { position: static; }
   .hp-pinned { top: 0; }
 }
@@ -336,6 +340,31 @@ details.events > summary { cursor: pointer; color: var(--ink-faint); font-size: 
 .pace-chart .pace-ours { stroke: var(--ours); stroke-width: 2; }
 .pace-chart .pace-mark { stroke: var(--hit); stroke-width: 1; stroke-dasharray: 4 3; }
 .pace-chart .pace-cut { stroke: var(--ink-faint); stroke-width: 1; stroke-dasharray: 1 3; }
+/* What the note says takes the wider column and the tiles the other; with no
+   note the tiles are the whole opening, in one row. */
+.opening { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px;
+  align-items: end; margin: 28px 0 0; }
+.opening .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opening.bare { display: block; }
+.opening.bare .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.opening h2 { margin-top: 0; }
+.lede { font-size: 17px; max-width: 62ch; }
+.draft { display: inline-block; font-size: 14px; font-weight: 700; border: 2px solid var(--extra);
+  border-radius: 999px; padding: 2px 12px; margin: 0 0 10px; }
+/* A figure the note names: written by the code, and a host of its own panel. */
+.fg { font-weight: 700; white-space: nowrap; border-bottom: 1px dotted var(--ink-dim); }
+.fg:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.work { list-style: none; counter-reset: point; margin: 12px 0 0; padding: 0; }
+.work li { position: relative; counter-increment: point; margin: 0 0 12px; padding-left: 64px; }
+.work li::before { content: counter(point); position: absolute; left: 20px; top: 10px;
+  font-size: 28px; font-weight: 800; line-height: 1.2; }
+.work p { margin: 0 0 6px; }
+.follows { color: var(--ink-dim); font-size: 14px; }
+.follows b { color: var(--ink); }
+@media (max-width: 900px) {
+  .opening { grid-template-columns: 1fr; }
+  .opening.bare .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 </style>
 </head>
 <body>
