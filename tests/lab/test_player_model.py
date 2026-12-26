@@ -26,8 +26,9 @@ from tests.lab.player_page import (
 )
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Footing
-from wowperf.lab.player_model import DamageBlock, PlayerPage, Reading, as_json, readings_of
+from wowperf.lab.player_model import DamageBlock, PlayerPage, as_json, readings_of
 from wowperf.lab.player_rows import OtherSpec
+from wowperf.lab.readings import Reading
 
 
 def damage(page: PlayerPage) -> DamageBlock:

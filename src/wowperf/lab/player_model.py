@@ -6,16 +6,15 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.figures import Badge, clock
+from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import cut_at
-from wowperf.lab.measures import Better, Measure, Part, PullKey, Unit, pooled, value_text
+from wowperf.lab.measures import Part, Unit
 from wowperf.lab.nights import Night, name_nights
 from wowperf.lab.player_measures import (
     MIN_PEERS,
     PHASE_FLOOR_MS,
     Footing,
     Held,
-    PeerBand,
     PhaseDamage,
     Seat,
     damage_by_seat,
@@ -27,6 +26,17 @@ from wowperf.lab.player_measures import (
     time_under,
 )
 from wowperf.lab.player_rows import Enemy, PlayerRows
+from wowperf.lab.readings import (
+    PhaseName,
+    Reading,
+    TargetKind,
+    key_of,
+    known,
+    measure_of,
+    percent_of,
+    pull_of,
+    read_beside,
+)
 from wowperf.lab.received import ReceivedRules
 from wowperf.lab.specs import SpecNames
 from wowperf.lab.spell_facts import Mob
@@ -48,52 +58,6 @@ GIVERS = 3
 """How many kinds of giver a buff's row names, those that gave it most."""
 
 
-class Mark(Frozen):
-    """The raider's figure on one night, and where it stands on its row's drawing, in percent of
-    the width. `text` and `left` are None on a night that has none."""
-
-    night: Night
-    text: str | None
-    left: float | None
-
-
-class Band(Frozen):
-    """The peers' figures as the page writes them, and where they stand on the drawing."""
-
-    median: str
-    low_half: str
-    high_half: str
-    low: str
-    high: str
-    count: int
-    left: float
-    width: float
-    middle: float
-
-
-class Reading(Frozen):
-    """One figure: the raider's on each night, the page's own last, beside the peers' band, None
-    where too few of them have it. `weight` is the higher of tonight's figure and the peers'
-    median, by which rows are kept and ordered."""
-
-    key: str
-    label: str
-    unit: Unit
-    badge: Badge
-    marks: tuple[Mark, ...]
-    band: Band | None
-    weight: float
-
-
-class PhaseName(Frozen):
-    """A phase as the raid calls it. `phase_id` is None for what no phase covers, and `is_whole`
-    says that nothing is covered: the boss names no phase."""
-
-    phase_id: int | None
-    name: str | None
-    is_whole: bool
-
-
 class PhaseRow(Frozen):
     """The raider's damage in one phase: over how many pulls of the night, and how long alive."""
 
@@ -101,15 +65,6 @@ class PhaseRow(Frozen):
     pulls: int
     lived: str
     rate: Reading
-
-
-class TargetKind(Frozen):
-    """A type of enemy, or with no `game_id` the rest of them together."""
-
-    game_id: int | None
-    name: str | None
-    is_boss: bool = False
-    shares_name: bool = False
 
 
 class TargetRow(Frozen):
@@ -202,78 +157,6 @@ class PlayerPage(Frozen):
     received_floor: int = RECEIVED_FLOOR
 
 
-def _pull(seat: Seat) -> PullKey:
-    return seat[0], seat[1]
-
-
-def _place(value: float, top: float) -> float:
-    return round(100 * value / top, 2) if top > 0 else 0.0
-
-
-def read_beside(
-    measure: Measure, nights: Sequence[Night], peers: Iterable[float]
-) -> Reading:
-    """A measure of the raider's on each night, beside what each peer's own figure is, in the
-    measure's unit. The drawing starts at zero and ends at the highest of what it shows: the
-    marks and the middle half. The range past it is written, not drawn."""
-    figures = [
-        pooled(
-            measure.unit,
-            [part for (code, _), part in measure.parts.items() if code == night.report_code],
-        )
-        for night in nights
-    ]
-    found = peer_band(list(peers))
-    top = max(
-        [figure for figure in figures if figure is not None]
-        + ([] if found is None else [found.high_half]),
-        default=0.0,
-    )
-    return Reading(
-        key=measure.key, label=measure.label, unit=measure.unit, badge=measure.badge,
-        marks=tuple(
-            Mark(
-                night=night,
-                text=None if figure is None else value_text(measure.unit, figure),
-                left=None if figure is None else max(_place(figure, top), 0.0),
-            )
-            for night, figure in zip(nights, figures, strict=True)
-        ),
-        band=None if found is None else _band(found, measure.unit, top),
-        weight=max(figures[-1] or 0.0, 0.0 if found is None else found.median),
-    )
-
-
-def _band(found: PeerBand, unit: Unit, top: float) -> Band:
-    left = max(_place(found.low_half, top), 0.0)
-    return Band(
-        median=value_text(unit, found.median),
-        low_half=value_text(unit, found.low_half), high_half=value_text(unit, found.high_half),
-        low=value_text(unit, found.low), high=value_text(unit, found.high), count=found.count,
-        left=left, width=round(max(_place(found.high_half, top) - left, 0.0), 2),
-        middle=max(_place(found.median, top), 0.0),
-    )
-
-
-def _key(*names: object) -> str:
-    return ".".join(["player", *(str(name) for name in names if name is not None)])
-
-
-def _measure(key: str, label: str, unit: Unit, parts: Mapping[PullKey, Part]) -> Measure:
-    # No verdict is read from it yet, so which way is better is never asked of it.
-    return Measure(
-        key=key, label=label, unit=unit, better=Better.HIGHER, badge=Badge.DERIVED, parts=parts
-    )
-
-
-def _percent(part: float, whole: float) -> float | None:
-    return 100 * part / whole if whole > 0 else None
-
-
-def _known(values: Iterable[float | None]) -> list[float]:
-    return [value for value in values if value is not None]
-
-
 Amount = Callable[[PhaseDamage], float]
 """What a row counts of a player's damage in a phase: all of it, or what one type took."""
 
@@ -292,21 +175,15 @@ class _Phase:
         self.tonight = [
             found for seat, found in ours.items() if seat[0] == nights[-1].report_code
         ]
-        if name.is_whole:
-            self.where = ""
-        elif name.phase_id is None:
-            self.where = ", hors phase"
-        else:
-            self.where = f", {name.name or 'phase inconnue'}"
 
     def rate(self, key: str, label: str, amount: Amount, *names: object) -> Reading:
         parts = {
-            _pull(seat): Part(amount(found), found.lived_ms) for seat, found in self.ours.items()
+            pull_of(seat): Part(amount(found), found.lived_ms) for seat, found in self.ours.items()
         }
         return read_beside(
-            _measure(
-                _key(key, self.name.phase_id, *names), f"{label}{self.where}", Unit.PER_SECOND,
-                parts,
+            measure_of(
+                key_of(key, self.name.phase_id, *names), f"{label}{self.name.where}",
+                Unit.PER_SECOND, parts,
             ),
             self.nights,
             [1000 * amount(found) / found.lived_ms for found in self.alike],
@@ -314,14 +191,15 @@ class _Phase:
 
     def share(self, key: str, label: str, amount: Amount, *names: object) -> Reading:
         parts = {
-            _pull(seat): Part(amount(found), found.total) for seat, found in self.ours.items()
+            pull_of(seat): Part(amount(found), found.total) for seat, found in self.ours.items()
         }
         return read_beside(
-            _measure(
-                _key(key, self.name.phase_id, *names), f"{label}{self.where}", Unit.PERCENT, parts
+            measure_of(
+                key_of(key, self.name.phase_id, *names), f"{label}{self.name.where}",
+                Unit.PERCENT, parts,
             ),
             self.nights,
-            _known(_percent(amount(found), found.total) for found in self.peers),
+            known(percent_of(amount(found), found.total) for found in self.peers),
         )
 
     def target(self, target: TargetKind, name: str, amount: Amount) -> TargetRow:
@@ -423,18 +301,18 @@ class _Buffs:
         bands: Mapping[Seat, Sequence[Held]],
     ) -> Reading:
         return read_beside(
-            _measure(
+            measure_of(
                 key, label, Unit.PERCENT,
                 {
-                    _pull(each.seat): Part(
+                    pull_of(each.seat): Part(
                         time_under(bands.get(each.seat, ()), lasts=self.lasts), each.alive_ms
                     )
                     for each in self.ours
                 },
             ),
             nights,
-            _known(
-                _percent(
+            known(
+                percent_of(
                     time_under(bands.get(each.seat, ()), self.cut, self.lasts),
                     self.cut.lived(each.alive_ms),
                 )
@@ -472,7 +350,7 @@ def _received(
         if name is None:
             continue
         reading = buffs.read(
-            _key("received", ability_id), f"Temps en vie sous {name}", nights, _by_seat(bands)
+            key_of("received", ability_id), f"Temps en vie sous {name}", nights, _by_seat(bands)
         )
         if ability_id not in counting and reading.weight < RECEIVED_FLOOR:
             continue
@@ -502,16 +380,16 @@ def _after_death(rows: PlayerRows, nights: Sequence[Night]) -> Reading:
         [each.reach_ms for each in rows.ours if each.seat[0] == nights[-1].report_code]
     )
     return read_beside(
-        _measure(
-            _key("after_death"), "Part du pull après la première mort", Unit.PERCENT,
+        measure_of(
+            key_of("after_death"), "Part du pull après la première mort", Unit.PERCENT,
             {
-                _pull(each.seat): Part(each.reach_ms - each.alive_ms, each.reach_ms)
+                pull_of(each.seat): Part(each.reach_ms - each.alive_ms, each.reach_ms)
                 for each in rows.ours
             },
         ),
         nights,
-        _known(
-            _percent(
+        known(
+            percent_of(
                 cut.lived(each.reach_ms) - cut.lived(each.alive_ms), cut.lived(each.reach_ms)
             )
             for each in rows.peers
@@ -596,7 +474,7 @@ def build_player_page(
         ),
         raid_wide_name=rules.raid_wide.name,
         raid_wide=buffs.read(
-            _key("raid_wide"), f"Temps en vie sous {rules.raid_wide.name}", nights,
+            key_of("raid_wide"), f"Temps en vie sous {rules.raid_wide.name}", nights,
             _by_seat(raid_wide),
         ),
         received=_received(rows, rules, names, nights, buffs),
