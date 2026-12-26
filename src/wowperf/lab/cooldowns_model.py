@@ -2,9 +2,7 @@
 # ABOUTME: Pure: every figure written out; the template words them, in French.
 
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple
 
-from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
 from wowperf.lab.cooldown_moments import (
     ANSWERED_PERCENT,
@@ -17,13 +15,17 @@ from wowperf.lab.cooldown_moments import (
     NEAR_MS,
     Bar,
     Chart,
+    Moment,
     MomentReading,
-    Stage,
     State,
 )
 from wowperf.lab.cooldown_rows import NightCooldowns
 from wowperf.lab.figures import clock, length_text, tenths_text
 from wowperf.lab.nights import Night
+from wowperf.lab.plan_lines import NO_PLAN, NightPlan, kept_for
+from wowperf.lab.plan_model import PlanCard, build_plan_card
+from wowperf.lab.player_rows import Raider
+from wowperf.lab.raid_words import Spell, Words
 
 NAMED = 5
 """How many of the cooldowns the kills press in a moment are named. A bar names all it holds."""
@@ -57,15 +59,6 @@ COOLDOWN_RULES = CooldownRules(
     bar_pulls=BAR_PULLS,
     named=NAMED,
 )
-
-
-class Spell(Frozen):
-    """A raid cooldown as the page names it, over its tooltip."""
-
-    ability_id: int
-    name: str
-    icon: str | None
-    tip_id: str
 
 
 class SpellTip(Frozen):
@@ -151,8 +144,12 @@ class MomentRow(Frozen):
 
 
 class StateCount(Frozen):
+    """`kept` is when the plan in force asks for a button left ready, where it asks for it later
+    and before it would be back: the button is then kept, not left."""
+
     state: State
     pulls: int
+    kept: str | None = None
 
 
 class CooldownRow(Frozen):
@@ -175,7 +172,8 @@ class Holder(Frozen):
 class CooldownsView(Frozen):
     """The section. `kills` counts the kills near us. `widest` is the marked moment where the gap
     is widest, None where none is marked. `later` counts the kills' moments that none of our
-    pulls reached. A night that is not over has no mark."""
+    pulls reached. A night that is not over has no mark. `plan` is the plan the night was held to,
+    and `following` the one named after it."""
 
     night: Night | None
     kills: int
@@ -186,51 +184,37 @@ class CooldownsView(Frozen):
     later: int
     holders: tuple[Holder, ...]
     tips: tuple[SpellTip, ...]
+    plan: PlanCard | None = None
+    following: PlanCard | None = None
 
     @property
     def is_drawn(self) -> bool:
-        """Whether the page has the section: one of our raid cooldowns was pressed that night."""
+        """Whether the page has the section: one of our raid cooldowns was pressed that night, or
+        a plan asks for one."""
         return self.night is not None
+
+    @property
+    def keeps(self) -> bool:
+        """Whether the plan keeps a button for later at one of the moments."""
+        return any(
+            each.kept for holder in self.holders for row in holder.cooldowns
+            for cell in row.cells for each in cell
+        )
 
 
 NO_COOLDOWNS = CooldownsView(
     night=None, kills=0, is_over=True, widest=None, charts=(), moments=(), later=0, holders=(),
     tips=(),
 )
-"""The section of a night where nobody pressed a raid cooldown: the page then has none."""
+"""The section of a night where nobody pressed a raid cooldown and no plan asks for one: the page
+then has none."""
 
 
 def _percent(share: float) -> str:
     return f"{round(share)} %"
 
 
-class _Words(NamedTuple):
-    """What the section's figures are written with: the night's names, what the raid calls each
-    phase, and the cooldowns' art."""
-
-    night: NightCooldowns
-    phases: Mapping[int, str]
-    icons: CdnIcons
-
-    def spell(self, ability_id: int) -> Spell:
-        return Spell(
-            ability_id=ability_id, name=self.night.names[ability_id],
-            icon=self.icons.url(ability_id), tip_id=f"tip-raid-{ability_id}",
-        )
-
-    def phase(self, stage: Stage) -> str | None:
-        if stage.phase_id is None:
-            return None
-        return self.phases.get(stage.phase_id, "phase inconnue")
-
-    def most_first(self, by_ability: Mapping[int, float]) -> list[tuple[int, float]]:
-        """Every cooldown in the mapping, the highest figure first, then by name."""
-        return sorted(
-            by_ability.items(), key=lambda each: (-each[1], self.night.names[each[0]])
-        )
-
-
-def _moment(found: MomentReading, words: _Words, is_over: bool) -> MomentRow:
+def _moment(found: MomentReading, words: Words, is_over: bool) -> MomentRow:
     owned = {ability_id for _, ability_id in words.night.reading.pressed}
     return MomentRow(
         phase=words.phase(found.moment.stage), turn=found.moment.stage.turn,
@@ -252,7 +236,7 @@ def _moment(found: MomentReading, words: _Words, is_over: bool) -> MomentRow:
 
 
 def _bars(
-    bars: Sequence[Bar], chart: Chart, tallest: float, name: str, words: _Words
+    bars: Sequence[Bar], chart: Chart, tallest: float, name: str, words: Words
 ) -> tuple[BarView, ...]:
     """The bars that hold a press: an empty one is the line itself."""
     drawn = []
@@ -278,7 +262,7 @@ def _bars(
 
 
 def _chart(
-    index: int, chart: Chart, moments: Sequence[MomentReading], tallest: float, words: _Words,
+    index: int, chart: Chart, moments: Sequence[MomentReading], tallest: float, words: Words,
     is_over: bool,
 ) -> ChartView:
     def place(ms: int) -> str:
@@ -305,14 +289,52 @@ def _chart(
     )
 
 
-def _holders(night: NightCooldowns, words: _Words, is_over: bool) -> tuple[Holder, ...]:
-    """Our players and their cooldowns, those most often ready at a marked moment first."""
+Kept = Mapping[tuple[Moment, int, int], int]
+"""When the plan asks for a player's button after a moment, on the page's clock, where it keeps it
+for that: by the moment, the player and the cooldown."""
+
+
+def _kept(night: NightCooldowns, planned: NightPlan) -> Kept:
+    if planned.in_force is None:
+        return {}
+    held = {
+        (player, ability.ability_id): ability
+        for pull in night.pulls if pull.key[0] == night.night.report_code
+        for player, abilities in pull.held.items() for ability in abilities
+    }
+    lines, found = planned.in_force.telling, {}
+    for each in night.reading.moments:
+        for player, ability_id in night.reading.pressed:
+            at_ms = kept_for(
+                lines, night.reading.opens, each, Raider(*night.players[player]),
+                held[player, ability_id],
+            )
+            if at_ms is not None:
+                found[each.moment, player, ability_id] = at_ms
+    return found
+
+
+def _holders(
+    night: NightCooldowns, words: Words, kept: Kept, is_over: bool
+) -> tuple[Holder, ...]:
+    """Our players and their cooldowns, those most often left ready at a marked moment first."""
     moments = night.reading.moments
 
     def left(key: tuple[int, int]) -> int:
         return sum(
             each.states.get(key, {}).get(State.READY, 0)
-            for each in moments if is_over and each.is_bare
+            for each in moments if is_over and each.is_bare and (each.moment, *key) not in kept
+        )
+
+    def cell(each: MomentReading, key: tuple[int, int]) -> tuple[StateCount, ...]:
+        at_ms = kept.get((each.moment, *key))
+        return tuple(
+            StateCount(
+                state=state, pulls=count,
+                kept=clock(at_ms) if at_ms is not None and state is State.READY else None,
+            )
+            for state in (State.PRESSED, State.READY, State.RECHARGING, State.DEAD)
+            if (count := each.states.get(key, {}).get(state, 0))
         )
 
     def in_order(key: tuple[int, int]) -> tuple[int, str]:
@@ -331,14 +353,7 @@ def _holders(night: NightCooldowns, words: _Words, is_over: bool) -> tuple[Holde
             cooldowns=tuple(
                 CooldownRow(
                     spell=words.spell(key[1]),
-                    cells=tuple(
-                        tuple(
-                            StateCount(state=state, pulls=count)
-                            for state in (State.PRESSED, State.READY, State.RECHARGING, State.DEAD)
-                            if (count := each.states.get(key, {}).get(state, 0))
-                        )
-                        for each in moments
-                    ),
+                    cells=tuple(cell(each, key) for each in moments),
                     times=night.reading.pressed[key],
                 )
                 for key in keys
@@ -349,13 +364,15 @@ def _holders(night: NightCooldowns, words: _Words, is_over: bool) -> tuple[Holde
 
 
 def _tips(
-    moments: Sequence[MomentRow], holders: Sequence[Holder], night: NightCooldowns
+    moments: Sequence[MomentRow], holders: Sequence[Holder], plans: Sequence[PlanCard],
+    night: NightCooldowns,
 ) -> tuple[SpellTip, ...]:
-    """A tooltip for each cooldown the two tables name, by its name."""
+    """A tooltip for each cooldown the tables and the plans name, by its name."""
     drawn = {
         spell.ability_id: spell for spell in (
             *(each.spell for row in moments for each in row.favourites),
             *(each.spell for holder in holders for each in holder.cooldowns),
+            *(row.asked.spell for plan in plans for row in plan.rows),
         )
     }
     return tuple(
@@ -368,14 +385,22 @@ def _tips(
 
 
 def build_cooldowns(
-    night: NightCooldowns, phases: Mapping[int, str], *, is_over: bool = True
+    night: NightCooldowns, phases: Mapping[int, str], planned: NightPlan = NO_PLAN,
+    before: Night | None = None, *, is_over: bool = True,
 ) -> CooldownsView:
-    """The section of a night's raid cooldowns. `phases` is what the raid calls each phase. A
-    night that is not over gives no mark, a mark being a verdict."""
+    """The section of a night's raid cooldowns. `phases` is what the raid calls each phase,
+    `planned` the night's plans and `before` the night before it, which the plan in force is read
+    on too. A night that is not over gives no mark, a mark being a verdict."""
     reading = night.reading
-    if not reading.pressed:
+    if not reading.pressed and planned == NO_PLAN:
         return NO_COOLDOWNS
-    words = _Words(night, phases, CdnIcons(night.icons))
+    words = Words(night, phases)
+    plan = None if planned.in_force is None else build_plan_card(
+        planned.in_force, words, before, planned.held, is_over=is_over
+    )
+    following = None if planned.following is None else build_plan_card(
+        planned.following, words, is_over=is_over, is_next=True
+    )
     moments = tuple(_moment(each, words, is_over) for each in reading.moments)
     marked = [
         (each.kills_share - 100 * each.covered / each.pulls, row)
@@ -388,14 +413,16 @@ def build_cooldowns(
         ),
         default=0,
     ) or 1
-    holders = _holders(night, words, is_over) if moments else ()
+    holders = _holders(night, words, _kept(night, planned), is_over) if moments else ()
+    plans = [each for each in (plan, following) if each is not None]
     return CooldownsView(
         night=night.night, kills=night.kills, is_over=is_over,
         widest=max(marked, key=lambda each: each[0])[1] if marked else None,
         charts=tuple(
             _chart(index, chart, reading.moments, tallest, words, is_over)
             for index, chart in enumerate(reading.charts)
-        ),
+        ) if reading.pressed or night.kills else (),
         moments=moments, later=reading.later,
-        holders=holders, tips=_tips(moments, holders, night),
+        holders=holders, tips=_tips(moments, holders, plans, night),
+        plan=plan, following=following,
     )
