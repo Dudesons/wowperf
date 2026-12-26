@@ -42,10 +42,12 @@ from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
 
 ENGLISH = re.compile(
-    r"\b(the|and|with|died|deaths|ready|cooldown|pressed|held|faded|unseen|unjudged"
+    r"\b(the|and|with|died|deaths|ready|cooldown(?! de raid)|pressed|held|faded|unseen|unjudged"
     r"|attrition|scripted|one_shot|median|mean|average)\b",
     re.IGNORECASE,
 )
+"""English left on a page. The raid says « un cooldown de raid » and « des cooldowns », so of that
+word the bare singular alone is caught."""
 
 
 BADGES = {"mesuré", "dérivé", "déduit", "exploratoire"}

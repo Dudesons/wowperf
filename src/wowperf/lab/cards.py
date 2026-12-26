@@ -15,6 +15,7 @@ from wowperf.domain.analysis.recap import (
     UNJUDGED,
     UNSEEN,
 )
+from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.card_rows import RUN_UP_MS, ExternalFacts, HealedFacts, HitFacts
@@ -24,9 +25,6 @@ from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import clock, length_text, percent_text, tenths_text
 from wowperf.lab.night_model import DeathFacts, NightPage, NightRows, ToolFacts, killer_key
 from wowperf.lab.spell_facts import Spell
-
-LISTED_PERCENT = 1
-"""An ability that took less of a life than this over a card's seconds is counted, not listed."""
 
 MARKED_PERCENT = 8
 """A hit that cost at least this much of a life in health, shields aside, carries its ability's
@@ -213,12 +211,16 @@ def _last_hits(death: DeathFacts, hits: Sequence[HitFacts]) -> frozenset[int] | 
     """Which of `hits` took the last of the life, by position: those the death's class counts,
     or the killing blow of a death judged on it alone. None where neither is known, or where
     `hits` holds none. They are the ones `death_speed` counts back from, in its order."""
-    if death.hits is not None:
-        return frozenset(range(max(0, len(hits) - death.hits), len(hits))) or None
-    if death.kind in (LabKind.ONE_SHOT, LabKind.SCRIPTED):
-        blows = [at for at, hit in enumerate(hits) if hit.ability_id == death.ability_id]
-        return frozenset(blows[-1:]) or None
-    return None
+    return last_blows(
+        _blows(hits),
+        death.hits,
+        death.kind in (LabKind.ONE_SHOT, LabKind.SCRIPTED),
+        death.ability_id,
+    )
+
+
+def _blows(hits: Sequence[HitFacts]) -> list[Blow]:
+    return [Blow(ability_id=hit.ability_id, took=hit.took) for hit in hits]
 
 
 def _left(ago_ms: int) -> float:
@@ -277,32 +279,23 @@ def _rows(
 ) -> tuple[tuple[HitRow, ...], int]:
     """One row for each ability, the one that took the most of the last of the life first, then
     by what each took over the card's seconds; and how many took too little to be listed."""
-    found: dict[int, list[tuple[int, HitFacts]]] = {}
-    for at, hit in enumerate(hits):
-        found.setdefault(hit.ability_id, []).append((at, hit))
-    totals = {ability: sum(hit.took for _, hit in each) for ability, each in found.items()}
-    lasts = {
-        ability: sum(hit.took for at, hit in each if at in (last or ()))
-        for ability, each in found.items()
-    }
-    listed = [
-        ability for ability in found if 100 * totals[ability] / life >= LISTED_PERCENT
-    ]
-    widest = max((totals[ability] for ability in listed), default=1)
+    found = what_hit(_blows(hits), last, life)
+    names: dict[int, str | None] = {}
+    for hit in hits:
+        names.setdefault(hit.ability_id, hit.ability)
+    widest = max((row.taken for row in found.rows), default=1)
     return tuple(
         HitRow(
-            ability=found[ability][0][1].ability,
-            ability_id=ability,
-            hits=len(found[ability]),
-            biggest=percent(100 * max(hit.took for _, hit in found[ability]) / life),
-            taken=percent(100 * totals[ability] / life),
-            width=round(100 * totals[ability] / widest, 1),
-            last=percent(100 * lasts[ability] / life) if lasts[ability] else None,
+            ability=names[row.ability_id],
+            ability_id=row.ability_id,
+            hits=row.hits,
+            biggest=percent(100 * row.biggest / life),
+            taken=percent(100 * row.taken / life),
+            width=round(100 * row.taken / widest, 1),
+            last=percent(100 * row.last / life) if row.last else None,
         )
-        for ability in sorted(
-            listed, key=lambda ability: (-lasts[ability], -totals[ability], ability)
-        )
-    ), len(found) - len(listed)
+        for row in found.rows
+    ), found.small
 
 
 def _seconds(state: str, seconds: float | None) -> str | None:

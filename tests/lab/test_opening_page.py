@@ -484,8 +484,8 @@ def test_on_a_first_night_the_method_speaks_of_one_night_and_no_verdict() -> Non
 def test_the_method_speaks_of_the_near_kills_only_where_there_are_some() -> None:
     assert "Les kills proches sont ceux" in visible_text(drawn())
     assert (
-        "sauf leurs morts à chaque capacité et leurs défensifs à chaque pic, lus aux moments "
-        "où nos pulls étaient encore là"
+        "sauf leurs morts à chaque capacité, leurs défensifs à chaque pic et leurs cooldowns "
+        "de raid, lus aux moments où nos pulls étaient encore là"
     ) in visible_text(drawn())
     assert "Les kills proches sont ceux" not in visible_text(
         drawn(night=NIGHT.model_copy(update={"kills": 0}))

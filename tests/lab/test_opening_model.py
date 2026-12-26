@@ -8,7 +8,7 @@ from wowperf.lab.figures import Spread
 from wowperf.lab.measures import Verdict
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.notes import NoteStatus, Piece, WorkPoint
-from wowperf.lab.opening_model import build_opening
+from wowperf.lab.opening_model import COVERED_SENTENCE, build_opening
 
 BEST = reading("pull.best", "50,0 %", "40,0 %", "30,0 %")
 LOSS = reading("pull.loss", "2:00", "2:10", "2:20", verdict=Verdict.UNCLEAR, chance=40)
@@ -154,6 +154,18 @@ def test_a_followed_time_the_raid_now_passes_is_told_from_a_missing_one(
     [point] = build_opening(night, EARLIER, None, before).followed
 
     assert point.is_passed is is_passed
+
+
+def test_what_a_moment_is_opens_on_its_measure_whatever_the_phase() -> None:
+    """Its label cannot say it, and no other measure has the words."""
+    covered = (reading("covered.1", "70,0 %"), reading("covered", "70,0 %"))
+    opening = build_opening(
+        measures(*covered, reading("pull.loss", "2:20"), reading("eggs.lost.1", "3,0 %")),
+        (), None, None,
+    )
+
+    assert opening.sentences == {"covered.1": COVERED_SENTENCE, "covered": COVERED_SENTENCE}
+    assert not any(letter.isdigit() for letter in COVERED_SENTENCE)
 
 
 def test_the_best_wipe_has_a_tooltip_only_where_a_note_names_it() -> None:

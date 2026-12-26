@@ -5,6 +5,7 @@ from wowperf.lab.boss_life import LifeState
 from wowperf.lab.boss_life_model import BossLifeView
 from wowperf.lab.cards import build_deaths
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
+from wowperf.lab.cooldowns_model import NO_COOLDOWNS, CooldownsView
 from wowperf.lab.figures import Badge
 from wowperf.lab.last_pull import last_pull
 from wowperf.lab.measures import Better, NightMeasures, Reading, Unread, Verdict
@@ -93,8 +94,9 @@ def night_html(
     contacts: ContactsView = NO_CONTACTS,
     life: BossLifeView = NO_LIFE,
     peaks: PeaksView = NO_PEAKS,
+    cooldowns: CooldownsView = NO_COOLDOWNS,
 ) -> str:
     page = build_night_page(rows, contacts)
     deaths = build_deaths(rows, page)
     last = None if opening.is_over else last_pull(page, deaths)
-    return render_night_page(page, opening, deaths, life, last, peaks)
+    return render_night_page(page, opening, deaths, life, last, peaks, cooldowns)

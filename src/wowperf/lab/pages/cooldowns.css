@@ -1,0 +1,22 @@
+.cdl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 8px;font-size:13px;color:var(--ink2);margin-bottom:14px}
+.cds{display:flex;flex-direction:column;justify-content:space-evenly;font-weight:600}
+.cdc{position:relative;height:150px;border-left:1px solid var(--line)}
+.cdc::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--ink2)}
+.cdb{position:absolute;height:50%;padding:0 1px;display:flex}
+.cdb i{display:block;width:100%}
+.cdb.up{top:0;align-items:flex-end}
+.cdb.up i{background:var(--kr);border-radius:3px 3px 0 0}
+.cdb.down{top:50%;align-items:flex-start}
+.cdb.down i{background:var(--n1);border-radius:0 0 3px 3px}
+.cdb:hover i{opacity:.75}
+.cdc.lone{height:75px}
+.cdc.lone::after{top:0}
+.cdc.lone .cdb.down{top:0;height:100%}
+.cdz{position:absolute;top:0;bottom:0;min-width:2px;background:var(--line);opacity:.7}
+.cdz.bare{background:color-mix(in srgb,var(--bad) 20%,transparent);opacity:1}
+.cdx{position:relative;height:20px;grid-column:2}
+.cdx span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}
+.cdk{display:inline-block;width:16px;height:10px;border-radius:3px;margin-right:6px;background:var(--line)}
+.cdk.bare{background:color-mix(in srgb,var(--bad) 20%,transparent)}
+.cdw{white-space:nowrap}
+#raid-joueurs tbody th{vertical-align:middle;border-top:1px solid var(--rule)}

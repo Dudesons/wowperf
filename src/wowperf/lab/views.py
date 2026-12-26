@@ -1,11 +1,7 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
 # ABOUTME: Deaths, killers, defensives, adds and damage at the loss; reach, phases, players.
 
-from wowperf.domain.analysis.death_kinds import WINDOW_SHARE
-
-SPEED_LOOK_BACK_MS = 60_000
-"""How long before a death the hits that took its life are looked for. Ten seconds misses a few
-slow deaths of the base (read 2026-12-23, over every counted death of it)."""
+from wowperf.domain.analysis.death_kinds import SPEED_LOOK_BACK_MS, WINDOW_SHARE
 
 TOOK_SOMETHING = "coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0"
 """What makes a row `t` of `damage_taken` a hit: it cost the player health or a shield. A blow

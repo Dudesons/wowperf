@@ -2,6 +2,7 @@
 {% import "opening.html.j2" as start %}
 {% import "contacts.html.j2" as contact %}
 {% import "peaks.html.j2" as peak %}
+{% import "cooldowns.html.j2" as raid %}
 {% import "deaths.html.j2" as death %}
 {% import "boss_life.html.j2" as boss_life %}
 {% import "last_pull.html.j2" as last_pull %}
@@ -17,6 +18,7 @@
 {% include "opening.css" %}
 {% include "contacts.css" %}
 {% include "peaks.css" %}
+{% include "cooldowns.css" %}
 {% include "deaths.css" %}
 {% include "boss_life.css" %}
 {% for mechanic in mechanics %}
@@ -94,6 +96,7 @@
 {{ boss_life.section(life) }}
 {{ contact.section(page.contacts, page.spells, opening, deaths) }}
 {{ peak.section(peaks, page.spells, deaths) }}
+{{ raid.section(cooldowns, deaths) }}
 <section class="band" id="defensifs">
 <div class="wrap">
 <h2>Défensifs à chaque mort</h2>
@@ -176,12 +179,13 @@
 {{ contact.method(page.contacts, opening) }}
 {{ peak.method(peaks) }}
 {% endif %}
+{{ raid.method(cooldowns) }}
 {{ kit.tooltips_method(page.reviewed, mobs=life.mobs) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
 {% include section.name ~ "/night_method.html.j2" %}
 {% endfor %}
-<li><b>Ce qui n'est pas ici.</b> Toutes nos soirées côte à côte, et leur détail face aux kills d'autres guildes, sont sur la page du boss, que <code>wowperf lab boss</code> écrit. Les recharges de groupe aux moments les plus lourds viendront avec les prochaines étapes du lab.</li>
+<li><b>Ce qui n'est pas ici.</b> Toutes nos soirées côte à côte, et leur détail face aux kills d'autres guildes, sont sur la page du boss, que <code>wowperf lab boss</code> écrit.</li>
 </ul>
 </div>
 </section>
@@ -212,6 +216,7 @@
 {{ kit.spell_tips(page.spells, "cette soirée") }}
 {{ contact.tips(page.contacts) }}
 {{ peak.tips(peaks) }}
+{{ raid.tips(cooldowns) }}
 {{ boss_life.tips(life) }}
 {% if deaths %}
 {{ death.tips(deaths, page) }}

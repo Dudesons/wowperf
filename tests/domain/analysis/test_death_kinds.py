@@ -4,11 +4,19 @@
 from collections.abc import Sequence
 
 from wowperf.domain.analysis.death_kinds import (
+    FAST_TENTHS,
     ONE_HIT_SHARE,
+    SPEED_LOOK_BACK_MS,
     WINDOW_MS,
     WINDOW_SHARE,
+    DeathClass,
     DeathKind,
+    Judgement,
+    death_class,
+    judge_death,
+    last_of_life,
     read_deaths,
+    tenths,
 )
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.events import DamageTakenEvent, Death, HealthSample
@@ -237,3 +245,131 @@ def test_a_wipe_short_of_the_call_counts_every_death() -> None:
 def test_a_death_off_the_roster_is_not_read() -> None:
     readings = read_deaths(a_pull([died(actor=99), died()], [hit(800_000)]))
     assert [r.death.actor_id for r in readings] == [1]
+
+
+def test_one_death_is_judged_from_its_hits_and_readings_with_no_pull_around_it() -> None:
+    """A key has no roster order and no loss: the same lines judge its deaths."""
+    hits = (hit(100_000, at_ms=DIES_AT - 1_000), hit(200_000, absorbed=50_000, overkill=30_000))
+
+    assert judge_death(hits, ONE_READING, died()) == Judgement(
+        kind=DeathKind.ATTRITION, max_hit_points=LIFE, killing_hit=280_000, window_damage=350_000
+    )
+    assert judge_death(hits, (), died()) == Judgement(kind=DeathKind.UNJUDGED)
+    assert judge_death((), ONE_READING, died()) == Judgement(
+        kind=DeathKind.UNJUDGED, max_hit_points=LIFE
+    )
+
+
+def test_a_pull_s_reading_of_a_death_is_that_one_death_s_judgement() -> None:
+    hits = [hit(400_000, at_ms=DIES_AT - 2_000), hit(300_000)]
+    (only,) = read_deaths(a_pull([died()], hits))
+    judged = judge_death(tuple(hits), ONE_READING, died())
+
+    assert (only.kind, only.max_hit_points, only.killing_hit, only.window_damage) == (
+        judged.kind, judged.max_hit_points, judged.killing_hit, judged.window_damage
+    )
+
+
+def speed(
+    hits: Sequence[DamageTakenEvent],
+    kind: DeathKind = DeathKind.BURST,
+    *,
+    life: int | None = LIFE,
+    previous: int | None = None,
+) -> tuple[int, int] | None:
+    found = last_of_life(tuple(hits), died(), kind, life, previous)
+    return None if found is None else (found.took_ms, found.hits)
+
+
+def test_the_last_of_a_life_runs_back_to_the_hit_that_makes_seventy_percent() -> None:
+    """Design `2026-12-23-lab-readability-design.md` section 4.1, on a life of a million: read
+    back from the death, the hits are those it takes to reach 700 000, the first left out."""
+    hits = [
+        hit(900_000, at_ms=DIES_AT - 10_000),
+        hit(300_000, at_ms=DIES_AT - 1_200),
+        hit(200_000, at_ms=DIES_AT - 500),
+        hit(200_000),
+        # After the death, and on another player: neither counts.
+        hit(900_000, at_ms=DIES_AT + 1),
+        hit(900_000, at_ms=DIES_AT - 100, actor=2),
+    ]
+
+    assert speed(hits) == (1_200, 3)
+
+
+def test_the_share_is_reached_at_seventy_percent_and_not_just_under() -> None:
+    assert speed([hit(400_000, at_ms=DIES_AT - 2_000), hit(300_000)]) == (2_000, 2)
+    assert speed([hit(400_000, at_ms=DIES_AT - 2_000), hit(299_999)]) is None
+
+
+def test_the_last_of_a_life_counts_shields_and_leaves_overkill_out() -> None:
+    absorbed = [hit(0, at_ms=DIES_AT - 1_000, absorbed=500_000), hit(200_000)]
+    overkill = [hit(600_000, at_ms=DIES_AT - 3_000), hit(100_000, overkill=900_000)]
+
+    assert speed(absorbed) == (1_000, 2)
+    assert speed(overkill) == (3_000, 2)
+
+
+def test_a_hit_that_took_nothing_is_not_one_of_the_hits_counted() -> None:
+    """A blow dodged, parried or met while immune is in the log too."""
+    hits = [hit(400_000, at_ms=DIES_AT - 1_000), hit(0, at_ms=DIES_AT - 500), hit(400_000)]
+
+    assert speed(hits) == (1_000, 2)
+
+
+def test_of_two_hits_at_one_instant_the_later_in_the_stream_is_the_nearer_the_death() -> None:
+    assert speed([hit(100_000), hit(800_000)]) == (0, 1)
+    assert speed([hit(800_000), hit(100_000)]) == (0, 2)
+
+
+def test_a_life_is_read_back_a_minute_and_no_further() -> None:
+    at_the_line = [hit(600_000, at_ms=DIES_AT - SPEED_LOOK_BACK_MS), hit(100_000)]
+    past_it = [hit(600_000, at_ms=DIES_AT - SPEED_LOOK_BACK_MS - 1), hit(100_000)]
+
+    assert SPEED_LOOK_BACK_MS == 60_000
+    assert speed(at_the_line, DeathKind.ATTRITION) == (60_000, 2)
+    assert speed(past_it, DeathKind.ATTRITION) is None
+
+
+def test_a_life_is_never_read_back_past_the_player_s_previous_death() -> None:
+    hits = [hit(900_000, at_ms=DIES_AT - 30_000), hit(400_000, at_ms=DIES_AT - 1_000),
+            hit(400_000)]
+
+    assert speed(hits[:1] + hits[2:], previous=DIES_AT - 30_000) is None
+    assert speed(hits, previous=DIES_AT - 30_000) == (1_000, 2)
+    assert speed(hits[:1] + hits[2:], previous=DIES_AT - 30_001) == (30_000, 2)
+
+
+def test_only_a_death_judged_on_its_window_has_a_speed() -> None:
+    """A single blow says how it killed by itself, and an unjudged death has no blow to read."""
+    hits = [hit(900_000)]
+
+    assert [speed(hits, kind) for kind in DeathKind] == [None, None, (0, 1), (0, 1), None]
+    assert speed(hits, life=None) is None
+
+
+def test_a_time_is_rounded_to_the_tenth_a_half_upwards() -> None:
+    assert [tenths(ms) for ms in (0, 49, 50, 949, 950, 3_250)] == [0, 0, 1, 9, 10, 33]
+
+
+def test_each_kind_has_its_class_and_a_burst_is_cut_at_a_second_as_written() -> None:
+    """« 1.0 s » is never filed under a second."""
+    assert FAST_TENTHS == 10
+    assert [
+        death_class(kind, took_ms)
+        for kind, took_ms in (
+            (DeathKind.SCRIPTED, None),
+            (DeathKind.ONE_SHOT, None),
+            (DeathKind.BURST, 949),
+            (DeathKind.BURST, 950),
+            (DeathKind.BURST, 3_000),
+            (DeathKind.BURST, None),
+            (DeathKind.ATTRITION, 3_001),
+            (DeathKind.ATTRITION, None),
+            (DeathKind.UNJUDGED, None),
+        )
+    ] == [
+        DeathClass.SCRIPTED, DeathClass.ONE_SHOT, DeathClass.UNDER_ONE, DeathClass.ONE_TO_THREE,
+        DeathClass.ONE_TO_THREE, DeathClass.UNJUDGED, DeathClass.OVER_THREE,
+        DeathClass.OVER_THREE, DeathClass.UNJUDGED,
+    ]

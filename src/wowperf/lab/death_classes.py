@@ -4,14 +4,17 @@
 from collections.abc import Iterable
 from enum import StrEnum
 
-from wowperf.domain.analysis.death_kinds import ONE_HIT_SHARE, WINDOW_MS, WINDOW_SHARE
+from wowperf.domain.analysis import death_kinds
+from wowperf.domain.analysis.death_kinds import (
+    FAST_TENTHS,
+    ONE_HIT_SHARE,
+    WINDOW_MS,
+    WINDOW_SHARE,
+    DeathKind,
+    tenths,
+)
 from wowperf.domain.base import Frozen
 from wowperf.lab.falls import LabKind
-
-FAST_TENTHS = 10
-"""A burst is under a second when its time, as the page writes it, is under this many tenths.
-Damage that lands once a second gathers deaths at one second, which a line at 1 000 ms would
-cut in two (design `2026-12-23-lab-readability-design.md` section 4.1)."""
 
 
 class DeathClass(StrEnum):
@@ -30,19 +33,6 @@ CLASS_ORDER = tuple(DeathClass)
 """The order the pages draw the classes in: from what leaves no time to what leaves the most,
 then the fall, then the unknown."""
 
-BY_KIND = {
-    LabKind.SCRIPTED: DeathClass.SCRIPTED,
-    LabKind.ONE_SHOT: DeathClass.ONE_SHOT,
-    LabKind.ATTRITION: DeathClass.OVER_THREE,
-    LabKind.FALL: DeathClass.FALL,
-    LabKind.UNJUDGED: DeathClass.UNJUDGED,
-}
-
-
-def _tenths(took_ms: int) -> int:
-    """A time in tenths of a second, a half rounded up."""
-    return (took_ms + 50) // 100
-
 
 class DeathSpeed(Frozen):
     """How the last of a life went: in how many hits, and over how many seconds, to a tenth.
@@ -57,18 +47,17 @@ def death_speed(took_ms: int | None, hits: int | None) -> DeathSpeed | None:
     on its killing blow alone."""
     if took_ms is None or hits is None:
         return None
-    whole, tenth = divmod(_tenths(took_ms), 10)
+    whole, tenth = divmod(tenths(took_ms), 10)
     return DeathSpeed(hits=hits, took=f"{whole},{tenth}" if whole or tenth else None)
 
 
 def death_class(kind: LabKind, took_ms: int | None) -> DeathClass:
     """The class of a death of the stored `kind` that took `took_ms`. The line at a second is
-    drawn on the figure the page writes. A burst with no time is unknown, never guessed."""
-    if kind is not LabKind.BURST:
-        return BY_KIND[kind]
-    if took_ms is None:
-        return DeathClass.UNJUDGED
-    return DeathClass.UNDER_ONE if _tenths(took_ms) < FAST_TENTHS else DeathClass.ONE_TO_THREE
+    drawn on the figure the page writes. A burst with no time is unknown, never guessed. The
+    rule is the core's, for every kind the core has; the fall is the lab's own."""
+    if kind is LabKind.FALL:
+        return DeathClass.FALL
+    return DeathClass(death_kinds.death_class(DeathKind(kind.value), took_ms).value)
 
 
 class ClassCount(Frozen):

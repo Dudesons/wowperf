@@ -9,7 +9,12 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.adapters.cache.disk import write_atomically
-from wowperf.adapters.config.toml import load_defensives, load_externals
+from wowperf.adapters.config.toml import (
+    load_defensives,
+    load_externals,
+    load_roles,
+    load_throughput_cooldowns,
+)
 from wowperf.domain.season import Defensives, Externals
 from wowperf.lab.base_measures import PhaseFacts, phase_names
 from wowperf.lab.boss_life_model import LifeRows, build_boss_life
@@ -19,6 +24,8 @@ from wowperf.lab.card_rows import read_card_rows
 from wowperf.lab.cards import build_deaths
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.cooldown_rows import read_cooldowns, with_cooldowns
+from wowperf.lab.cooldowns_model import build_cooldowns
 from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
@@ -42,6 +49,7 @@ from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.peak_rows import read_peaks, with_peaks
 from wowperf.lab.peaks import deaths_behind
 from wowperf.lab.peaks_model import build_peaks
+from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
@@ -312,6 +320,7 @@ def write_night_page(
     rules = load_boss_rules()
     base_defensives, externals = load_defensives(), load_externals()
     defensive_sentences = load_defensive_sentences()
+    raid_cooldowns = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
     notes = database.parent / NOTES
     try:
         con = connect(database)
@@ -334,6 +343,8 @@ def write_night_page(
         )
         peaks = read_peaks(con, measures, base_defensives, asked)
         measures = with_peaks(measures, peaks)
+        cooldowns = read_cooldowns(con, measures, raid_cooldowns, rows.phases)
+        measures = with_cooldowns(measures, cooldowns)
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         earlier = [
@@ -364,7 +375,8 @@ def write_night_page(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    put_page(path, render_night_page(page, opening, deaths, life, last, ready))
+    raid = build_cooldowns(cooldowns, rows.phases, is_over=is_over)
+    put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,
