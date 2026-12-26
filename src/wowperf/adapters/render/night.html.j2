@@ -11,6 +11,9 @@
 <style>
 {% include "report.css.j2" %}
 {% include "night.css.j2" %}
+{% if report.draws_full_cards %}
+{% include "deaths.css.j2" %}
+{% endif %}
 {% for ability_id, uri in icons_by_id.items() %}
 .i-{{ ability_id }} { background-image: url({{ uri }}); }
 {% endfor %}
@@ -77,6 +80,9 @@
 </main>
 {% include "_tips.html.j2" %}
 <script>
+{% if report.draws_full_cards %}
+{% include "deaths.js.j2" %}
+{% endif %}
 {% include "report.js.j2" %}
 {% include "night.js.j2" %}
 {% include "base/tips.js" %}

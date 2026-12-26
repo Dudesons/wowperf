@@ -2,6 +2,9 @@
 {%- set block = page.placement %}
 {%- set with_peers = page.peers.count >= page.min_peers %}
 {%- macro when(row) %}{{ row.clock }}{% if not row.phase.is_whole %}, {{ phase(row.phase) }}{% endif %}{% endmacro %}
+{%- macro spells(names) %}{% for each in names %}{{ kit.spell(each.name, each.ability_id, page.spells) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+{%- macro foe(target) %}{{ kit.mob(target, page.mobs) }}{% endmacro %}
+{%- macro tied(row) %}{% set around = row.around %}{% set verb = "Tu tiens" if block.is_tank else "Tu frappes surtout" %}{% if around.cast %}<br>Lancé alors : {{ spells(around.cast) }}{% endif %}{% if around.before and around.after %}<br>{{ verb }} {{ foe(around.before) }}{% if around.before == around.after %} avant et après{% else %} avant, {{ foe(around.after) }} après{% endif %}{% elif around.before %}<br>{{ verb }} {{ foe(around.before) }} avant{% elif around.after %}<br>{{ verb }} {{ foe(around.after) }} après{% endif %}{% endmacro %}
 <section class="band alt" id="deplacements">
 <div class="wrap">
 <h2>Tes déplacements</h2>
@@ -27,36 +30,53 @@
 {% endif %}
 </div>
 <div class="card scroll" id="courses">
-<h3>Où tu cours plus que tes pairs</h3>
+<h3>Où tu bouges plus que tes pairs</h3>
 {% if block.footing == "no_kill" %}
-<p>Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée : la page ne peut pas dire où tu cours plus que les autres.</p>
+<p>Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée : la page ne peut pas dire où tu bouges plus que les autres.</p>
 {% elif block.footing == "few_peers" %}
 <p>Il faut {{ block.least_peers }} pairs pour le dire, et les {{ page.peers.kills }} kills les plus proches {% if page.peers.count %}n'en ont que {{ page.peers.count }}{% else %}n'en ont aucun{% endif %}.</p>
 {% elif block.footing == "few_pulls" %}
 <p>Il faut {{ 2 * block.least_half }} pulls de la soirée pour le dire, et tu en as {{ page.pulls }}.</p>
 {% elif block.footing == "untold" %}
-<p>La page ne peut pas le dire : il faut un moment du combat où le journal donne les déplacements dans {{ 2 * block.least_half }} de tes pulls et chez {{ block.least_peers }} pairs.</p>
-{% elif not block.moments %}
-<p>Aucun moment où tu cours nettement plus que tes pairs.</p>
+<p>La page ne peut pas le dire : il faut un moment du combat où le journal donne les déplacements dans {{ 2 * block.least_half }} de tes pulls et chez {{ block.least_peers }} pairs{% if block.is_tank %} que frappe le même ennemi que toi{% endif %}.</p>
+{% elif not block.moments and not block.leaps %}
+<p>Aucun moment où tu cours nettement plus que tes pairs, ni où tu es projeté ou bondis bien plus souvent qu'eux.</p>
 {% else %}
+{% if block.is_tank %}<p>Chaque moment te compare aux seuls tanks que le même ennemi frappe juste avant. Celui qui tient le boss n'a pas à bouger comme celui qui tient autre chose.</p>{% endif %}
+{% if block.moments %}
+<h4>Tu cours plus loin</h4>
 <table>
 <thead><tr><th rowspan="2">Moment</th><th colspan="{{ page.nights|length }}">Toi, en yards {{ kit.badge("derived") }}</th><th colspan="2">Pairs, en yards {{ kit.badge("derived") }}</th><th colspan="2">Secondes sans lancer {{ kit.badge("derived") }}</th><th class="num" rowspan="2">Coéquipiers dans ce cas {{ kit.badge("derived") }}</th></tr>
 <tr>{% for night in page.nights|reverse %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}<th class="num">Médiane</th><th class="num">9 sur 10 sous</th><th class="num">Toi</th><th class="num">Pairs</th></tr></thead>
 <tbody>
 {% for row in block.moments %}
-<tr><td><b>{{ when(row) }}</b><br><small class="note">pendant {{ row.seconds }} secondes</small></td>{% for yards in row.yards|reverse %}<td class="num">{% if loop.first %}<b>{{ yards }}</b>{% else %}{{ yards or "—" }}{% endif %}</td>{% endfor %}<td class="num">{{ row.peers_middle }}</td><td class="num">{{ row.peers_most }}</td><td class="num">{{ row.silent }}</td><td class="num">{{ row.peers_silent }}</td><td class="num">{{ row.mates or "aucun" }}</td></tr>
+<tr><td><b>{{ when(row) }}</b>, pendant {{ row.seconds }} secondes{{ tied(row) }}</td>{% for yards in row.yards|reverse %}<td class="num">{% if loop.first %}<b>{{ yards }}</b>{% else %}{{ yards or "—" }}{% endif %}</td>{% endfor %}<td class="num">{{ row.peers_middle }}</td><td class="num">{{ row.peers_most }}</td><td class="num">{{ row.silent }}</td><td class="num">{{ row.peers_silent }}</td><td class="num">{{ row.mates or "aucun" }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
-<p><b>Une consigne, ou une habitude ?</b> Le journal ne le dit pas : à voir avec ton raid leader. Quand des coéquipiers courent eux aussi plus que leurs pairs à ce moment-là, le plan du raid peut l'expliquer.</p>
-{% if block.moments|selectattr("map")|list %}
-<p class="legend"><span><i class="sw rd" style="background:var(--n1)"></i>ton passage habituel, le point marque la fin</span><span><i class="sw rd bh-t"></i>un pair, où il est à la fin du moment</span></p>
+{% endif %}
+{% if block.leaps %}
+<h4>Tu es projeté, ou tu bondis</h4>
+<table>
+<thead><tr><th rowspan="2">Moment</th><th colspan="{{ page.nights|length }}">Dans combien de tes pulls {{ kit.badge("derived") }}</th><th class="num" rowspan="2">Chez combien de pairs {{ kit.badge("derived") }}</th><th class="num" rowspan="2">Yards en une seconde {{ kit.badge("derived") }}</th><th class="num" rowspan="2">Coéquipiers dans ce cas {{ kit.badge("derived") }}</th></tr>
+<tr>{% for night in page.nights|reverse %}<th class="num">{{ kit.night_label(night) }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in block.leaps %}
+<tr><td><b>{{ when(row) }}</b>{% if row.hits %}<br>Au même instant, tu es touché par {{ spells(row.hits) }}{% endif %}{{ tied(row) }}</td>{% for leaps in row.leaps|reverse %}<td class="num">{% if loop.first %}<b>{{ leaps }}</b>{% else %}{{ leaps or "—" }}{% endif %}</td>{% endfor %}<td class="num">{{ row.peers_leaps }}</td><td class="num">{{ row.yards }}</td><td class="num">{{ row.mates or "aucun" }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="note">À {{ block.leap_yards }} yards ou plus en une seconde, personne ne court : un coup te projette, ou tu utilises un bond, une charge ou un portail. Le journal ne dit pas lequel.</p>
+{% endif %}
+<p><b>Une consigne, ou une habitude ?</b> Le journal ne le dit pas : à voir avec ton raid leader. Quand des coéquipiers sont eux aussi dans ce cas à ce moment-là, le plan du raid peut l'expliquer.</p>
+{% if block.drawn %}
+<p class="legend"><span><i class="sw rd way-s"></i>ton passage habituel : l'anneau au départ, le point à la fin</span>{% if block.drawn|map(attribute="map")|map(attribute="way")|sum(start=())|selectattr("by_leap")|list %}<span><i class="sw way-l"></i>projeté, ou un bond</span>{% endif %}<span><i class="sw rd bh-t"></i>un pair, où il est à la fin du moment</span>{% if block.drawn|map(attribute="map")|map(attribute="bosses")|sum(start=())|list %}<span><i class="sw way-b"></i>là où un boss frappe au corps à corps</span>{% endif %}</p>
 <div class="rm">
-{% for row in block.moments if row.map %}
-<figure style="max-width:{{ row.map.width_px }}px"><figcaption>{{ when(row) }} {{ kit.badge("derived") }}</figcaption><svg viewBox="0 0 {{ row.map.width }} {{ row.map.height }}" role="img" aria-label="{{ when(row) }} : ton passage habituel, et où sont les pairs à la fin">{% for spot in row.map.peers %}<circle class="rp" cx="{{ spot.left }}" cy="{{ spot.top }}" r=".7"/>{% endfor %}<polyline points="{% for spot in row.map.way %}{{ spot.left }},{{ spot.top }}{% if not loop.last %} {% endif %}{% endfor %}"/><circle class="re" cx="{{ row.map.way[-1].left }}" cy="{{ row.map.way[-1].top }}" r="1.1"/></svg><span class="yd" style="width:{{ row.map.scale }}%">{{ row.map.scale_yards }} yards</span></figure>
+{% for row in block.drawn %}
+<figure style="max-width:{{ row.map.width_px }}px"><figcaption><b>{{ when(row) }}</b> {{ kit.badge("derived") }}</figcaption><div class="rmap"><svg viewBox="0 0 {{ row.map.width }} {{ row.map.height }}" role="img" aria-label="{{ when(row) }} : ton passage habituel, où sont les pairs à la fin, et où frappent les boss">{% for spot in row.map.peers %}<circle class="rp" cx="{{ spot.left }}" cy="{{ spot.top }}" r="{{ row.map.dot }}"/>{% endfor %}{% for start, end in row.map.steps %}<line{% if end.by_leap %} class="leapt" stroke-dasharray="{{ row.map.dot * 0.4 }} {{ row.map.dot * 1.8 }}"{% endif %} stroke-width="{{ row.map.dot * 0.8 }}" x1="{{ start.left }}" y1="{{ start.top }}" x2="{{ end.left }}" y2="{{ end.top }}"/>{% endfor %}<circle class="rs" stroke-width="{{ row.map.dot * 0.6 }}" cx="{{ row.map.way[0].left }}" cy="{{ row.map.way[0].top }}" r="{{ row.map.dot * 1.5 }}"/><circle class="re" cx="{{ row.map.way[-1].left }}" cy="{{ row.map.way[-1].top }}" r="{{ row.map.dot * 1.5 }}"/></svg>{% for boss in row.map.bosses %}<span class="rb{% if boss.left > 60 %} rb-l{% endif %}" style="left:{{ boss.left }}%;top:{{ boss.top }}%">{{ boss.name or "boss sans nom" }}</span>{% endfor %}</div><span class="yd" style="width:{{ row.map.scale }}%">{{ row.map.scale_yards }} yards</span>{% if row.map.pulls < row.map.of_pulls or row.map.far %}<p class="note">{% if row.map.pulls < row.map.of_pulls %}Sur les {{ row.map.pulls }} pulls, de {{ row.map.of_pulls }}, où les boss sont à cette place.{% endif %}{% if row.map.far %} {{ row.map.far }} pair{{ "s" if row.map.far > 1 }} hors de la carte, plus loin.{% endif %}</p>{% endif %}</figure>
 {% endfor %}
 </div>
-<p class="note">Dans les axes du journal, chaque carte à sa propre échelle. La salle n'est pas dessinée : la base n'en connaît aucune.</p>
+<p class="note">Dans les axes du journal, chaque carte à sa propre échelle. La salle n'est pas dessinée : la base n'en connaît aucune. Le journal ne place pas les boss non plus : la page les met là où se tient celui qu'ils frappent, donc à leur bord.</p>
 {% endif %}
 {% endif %}
 </div>

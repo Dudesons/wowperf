@@ -65,6 +65,11 @@ def hosts_of(html: str) -> list[str]:
     return re.findall(r'\sdata-tip="([^"]*)"', html.split("</style>")[1])
 
 
+def names_of(html: str) -> set[str]:
+    """Every panel a host names: a host names one, or several separated by a space."""
+    return {name for host in hosts_of(html) for name in host.split(" ")}
+
+
 def panels_of(html: str) -> list[str]:
     return re.findall(r'<div class="tipc" id="([^"]*)" role="tooltip" hidden>', html)
 
@@ -81,11 +86,11 @@ PANELLED: dict[str, Callable[[], str]] = {
 def test_every_host_names_a_panel_and_every_panel_is_named(page: str) -> None:
     html = PANELLED[page]()
 
-    hosts, panels = hosts_of(html), panels_of(html)
+    names, panels = names_of(html), panels_of(html)
 
-    assert hosts, "a page with no tooltip would pass every line below"
+    assert names, "a page with no tooltip would pass every line below"
     assert len(panels) == len(set(panels))
-    assert set(hosts) == set(panels)
+    assert names == set(panels)
     assert html.count('class="tipc"') == len(panels)
     assert panels == [f"tip-{number}" for number in range(1, len(panels) + 1)]
 
@@ -100,7 +105,19 @@ def test_the_panels_sit_between_the_page_s_content_and_its_script(page: str) -> 
 
     assert foot.count('class="tipc"') == html.count('class="tipc"')
     assert re.sub(r'<div class="tipc" id="tip-\d+" role="tooltip" hidden>.*?</div>\n', "",
-                  foot, flags=re.S) == "</main>\n"
+                  foot, flags=re.S) == '</main>\n<div class="tips">\n</div>\n'
+
+
+def test_a_host_that_names_two_panels_has_both_on_the_page_in_the_one_box() -> None:
+    page = _environment().from_string(
+        '<style></style><i data-tip="{{ panels.id_of(first) }} {{ panels.id_of(second) }}"></i>\n'
+        '{% include "_tips.html.j2" %}'
+    ).render(panels=Panels(), first=PRESSES, second=COVER)
+
+    assert hosts_of(page) == ["tip-1 tip-2"]
+    assert panels_of(page) == ["tip-1", "tip-2"]
+    box = page[page.index('<div class="tips">'):]
+    assert box.count('class="tipc"') == page.count('class="tipc"') == 2
 
 
 def test_a_night_s_pulls_share_the_panel_of_what_they_state_alike() -> None:
@@ -112,11 +129,12 @@ def test_a_night_s_pulls_share_the_panel_of_what_they_state_alike() -> None:
 
 
 @pytest.mark.parametrize("page", [rich_html, a_progression_page, a_character_page])
-def test_a_page_that_draws_no_tooltip_writes_no_panel(page: Callable[[], str]) -> None:
+def test_a_page_that_draws_no_tooltip_writes_no_panel_and_no_box(page: Callable[[], str]) -> None:
     html = page()
 
     assert hosts_of(html) == []
     assert 'class="tipc"' not in html
+    assert 'class="tips"' not in html
     assert html.split("</main>")[1].startswith("\n<script>")
 
 
@@ -144,6 +162,7 @@ def test_every_page_of_the_core_writes_at_its_foot_what_was_named(
     foot = html[html.index("</main>"):html.index("<script>")]
     assert foot.count('<div class="tipc" id="tip-1" role="tooltip" hidden>') == 1
     assert "Named before the page" in foot
+    assert foot.count('<div class="tips">') == html.count('class="tips"') == 1
 
 
 @pytest.mark.parametrize("page", ALL_PAGES)

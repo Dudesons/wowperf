@@ -8,7 +8,7 @@ import pytest
 from tests.contrast import READS_AT, contrast, drawn
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.openings import FIRST, night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.peak_nights import (
     LISTED,
     VEIN,
@@ -74,8 +74,7 @@ def test_the_section_keeps_the_page_rules_and_speaks_french() -> None:
         html = page(night, {**ATTEMPTS, **{n: n for n in range(1, 12)}})
         assert_self_contained(html)
         assert ENGLISH.findall(visible_text(html)) == []
-        targets = set(re.findall(r'data-tip="([^"]+)"', html))
-        assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+        assert_every_tooltip_is_named(html)
 
 
 def test_the_section_follows_the_contacts() -> None:

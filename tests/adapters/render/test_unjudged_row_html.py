@@ -15,8 +15,10 @@ def test_an_unjudged_row_is_drawn_with_its_state_and_its_sentence() -> None:
         update={"casts": owns_icebound(70_000)}
     )
     card = build_deaths(loaded, BLOOD, NO_CONSUMABLES)[0]
-    [row] = card.availability[0].rows
+    [line] = card.availability[0].lines
+    [row] = line.rows
     deaths = _panel(mplus_html(card), "tab-deaths")
-    assert '<li class="unjudged">' in deaths
-    assert str(escape(row.detail)) in deaths
+    assert '<div class="death-state unjudged">' in deaths
+    assert f'<span class="state-word">{line.label}</span>' in deaths
+    assert f'<span class="chip-detail">{escape(row.detail)}</span>' in deaths
     assert ">None<" not in deaths

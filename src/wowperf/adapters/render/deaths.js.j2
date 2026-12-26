@@ -1,0 +1,13 @@
+{# ABOUTME: The death cards' part of the one script: the folded list that holds a linked row opens. #}
+{# ABOUTME: It runs before the part that scrolls to the row, which has no place while the list is shut. #}
+(function () {
+  function unfold() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var row = id ? document.getElementById(id) : null;
+    var list = row ? row.closest("details") : null;
+    if (list) { list.open = true; }
+  }
+  window.addEventListener("hashchange", unfold);
+  window.addEventListener("load", unfold);
+  unfold();
+})();

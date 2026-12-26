@@ -105,9 +105,13 @@ def player_page(
     asked = () if previous is None else tuple(
         point.measure for point in previous.work if point.measure is not None
     )
+    placed = read_placement(con, rows)
     scope = [choice.report_code, choice.encounter_id, choice.difficulty]
     mobs = mob_tips(
-        {game_id: enemy.name for game_id, enemy in {**cycle.enemies, **rows.enemies}.items()},
+        {
+            game_id: enemy.name
+            for game_id, enemy in {**cycle.enemies, **rows.enemies, **placed.enemies}.items()
+        },
         read_mobs(con, OURS, scope),
         rules.glossary_for(choice.encounter_id),
     )
@@ -123,6 +127,9 @@ def player_page(
                 ),
                 *(ability.ability_id for ability in survival.abilities),
             )
+        } | {
+            seen.ability_id: name
+            for name, seen in (*placed.casts.items(), *placed.hits.items())
         },
         survival.spells,
         ((death.ability_id, death_class(death.kind, death.took_ms)) for death in survival.own),
@@ -131,7 +138,7 @@ def player_page(
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
     page = build_player_page(
         rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
-        survival, read_placement(con, rows), defensives or Defensives(), spells, asked,
+        survival, placed, defensives or Defensives(), spells, asked,
     )
     return PlayerFindings(
         page, read_moves(page, asked), previous,

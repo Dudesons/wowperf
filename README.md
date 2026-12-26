@@ -177,7 +177,8 @@ A character is four tabs — Summary, Group, Runs, Provenance — with each run'
 Its Summary sets the runs side by side: a table for each of casts on bosses, casts on trash, buffs
 and debuffs, one row per ability and one column per run.
 
-Each death gets a recap: a health curve, a timeline of what hit you, how you came back, and every
+Each death gets a recap: how it came, from a lethal mechanic or a one-shot to over three seconds, a
+health curve, what each ability took, a timeline of what hit you, how you came back, and every
 defensive, consumable and teammate external it lists placed in one of seven states at the moment
 you died — pressed, ready, on cooldown, or never seen all run, and one of your own defensives you
 pressed refined to held or faded by whether its aura was still up when the killing blow landed. A

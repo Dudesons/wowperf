@@ -6,7 +6,7 @@ import re
 import pytest
 
 from tests.lab.openings import measures, night_html, note, reading
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.test_night_model import a_night, night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, tip_text, visible_text
 from wowperf.adapters.render.html import BASE_DIR
@@ -90,9 +90,7 @@ def test_every_opening_keeps_the_page_s_rules_and_is_in_french() -> None:
         assert_self_contained(html)
         assert ENGLISH.findall(visible_text(html)) == []
         assert "moyenne" not in visible_text(html).lower()
-        targets = set(re.findall(r'data-tip="([^"]+)"', html))
-        tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
-        assert targets == set(tips) and len(tips) == len(set(tips))
+        assert_every_tooltip_is_named(html)
         badges = set(re.findall(r'<span class="badge badge-[a-z]+">(.*?)</span>', html))
         assert badges
         assert badges <= BADGES

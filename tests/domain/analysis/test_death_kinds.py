@@ -92,6 +92,14 @@ def kind_of_one(
     return only.kind
 
 
+def test_two_hits_at_one_instant_are_judged_on_the_one_that_went_past_nothing() -> None:
+    # Taken alone, the first is under eighty percent of a life; the second is a
+    # whole life past nothing.
+    hits = [hit(400_000), hit(300_000, overkill=LIFE)]
+    (only,) = read_deaths(a_pull([died()], hits))
+    assert (only.kind, only.killing_hit) == (DeathKind.SCRIPTED, 300_000 + LIFE)
+
+
 def test_the_lines_are_the_ones_the_owner_kept() -> None:
     assert ONE_HIT_SHARE == 0.8
     assert WINDOW_MS == 3_000
