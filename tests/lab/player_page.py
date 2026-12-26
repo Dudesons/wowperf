@@ -20,7 +20,7 @@ from wowperf.lab.measures import MeasuredAbility
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import Note
 from wowperf.lab.pages.render import render_player_page
-from wowperf.lab.placement import WINDOW_MS, Run
+from wowperf.lab.placement import SECOND_MS, WINDOW_MS, Run
 from wowperf.lab.placement_rows import PlacementRows, Step
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
@@ -236,13 +236,23 @@ def track(seat: Seat, places: Sequence[tuple[float, float]]) -> list[Step]:
     ]
 
 
-def run(seat: Seat, yards: float, window: int = 0, phase_id: int | None = 1) -> Run:
-    return Run(seat, phase_id, window, window * WINDOW_MS, yards)
+def run(
+    seat: Seat, yards: float, window: int = 0, phase_id: int | None = 1, fastest: float = 0,
+    held: int | None = None,
+) -> Run:
+    """A window whose fastest second is its second one."""
+    at_ms = window * WINDOW_MS
+    return Run(seat, phase_id, window, at_ms, yards, fastest, at_ms // SECOND_MS + 1, held)
 
 
 def placement(**given: Any) -> PlacementRows:
     """How everyone moves, nothing but what `given` says."""
-    return PlacementRows(**{"steps": {}, "runs": (), "others": (), **given})
+    return PlacementRows(
+        **{
+            "steps": {}, "runs": (), "others": (), "swings": {}, "enemies": {}, "strikes": {},
+            "casts": {}, "hits": {}, **given,
+        }
+    )
 
 
 def page_of(

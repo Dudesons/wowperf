@@ -183,3 +183,18 @@ measured, in those words. When a later measure reopens a choice already made, sa
 was made and what has changed since, and only then ask.
 
 **Scope:** any preview or list of options whose cost depends on the size of the page or the data.
+
+## 2026-12-26 — A figure is named after what it can physically be, beside people who do the same job
+
+**What happened:** A raider's page told a tank that they « ran » 58 yards at a moment where their peers
+moved by six. A boss had thrown them: 28 yards in one second, which nobody runs. The six yards were
+those of tanks who held another enemy. And the page said neither what was cast, nor whom they fought,
+nor where the bosses stood, so the raid leader could not tell what the moment was. The design had
+written the doubt down, as a limit, and shipped the word all the same.
+
+**The rule:** Before a figure gets a verb, look at its size second by second and ask whether a player
+can do that at all. Before it is set beside others, ask whether they had the same job at that moment.
+And a moment of a fight is shown with what happens in it: a clock alone says nothing to the person
+who lived it. A limit written in a design is a check to run on real rows, not a sentence to keep.
+
+**Scope:** any figure on a page that describes what a player did, and any peer it is set beside.

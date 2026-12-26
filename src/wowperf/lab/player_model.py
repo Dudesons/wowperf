@@ -514,6 +514,7 @@ def build_player_page(
     levels = [rows.item_levels[each.seat] for each in mine if each.seat in rows.item_levels]
     raid_wide = [band for band in rows.held if band.ability_id in rules.raid_wide.ability_ids]
     is_healer = rows.role == HEALER
+    placement = build_placement(rows, placed, cycle, nights, phases)
     return PlayerPage(
         name=rows.choice.raider.name,
         label=names.label(rows.class_name, rows.spec),
@@ -562,9 +563,12 @@ def build_player_page(
         survival=build_survival(
             rows, survival, cycle, by_seat, guarding, nights, phases, asked
         ),
-        placement=build_placement(rows, placed, cycle, nights, phases),
+        placement=placement,
         mobs=dict(mobs),
-        spells=dict(spells),
+        spells={
+            ability_id: spell for ability_id, spell in spells.items()
+            if ability_id in survival.names or ability_id in placement.ability_ids
+        },
     )
 
 

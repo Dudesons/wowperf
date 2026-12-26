@@ -31,22 +31,25 @@ too. It does not when the peers have walked away from it.
    the two halves of the night, and on a quarter at most of ten peers or more. Each window stands alone. What
    moves everybody, as the first second of Stage Two does, sets nobody apart.
 3. **A tank is read beside the tanks the same enemy strikes**, both for a run and for a throw: the one whose melee
-   hits they took most in the ten seconds before the window. The pulls and the peers struck by another are left
-   out of that window.
+   hits they took most in the ten seconds before the window, a boss before the adds that strike with it. The
+   pulls and the peers struck by another are left out of that window.
 4. **What is cast** in a moment is what the enemies cast in it on half at least of the raider's pulls that lived it.
    A spell cast in more than one in five of the night's stretches of five seconds is left out: it says nothing of
    the moment. **What touches the raider** as they leap is read by the same two rules on the direct hits they take
-   from an enemy, from a second before to a second after.
+   from an enemy, from two seconds before that second to its end.
 5. **Whom they fight** before and after is, for a tank, the enemy that strikes them most in the ten seconds
-   before and after, and for the others but the healers, the one that takes most of their damage then. It is said
+   before and after, and for the others but the healers, the one that takes most of their damage then. Around a leap,
+   the ten seconds count from its own second. It is said
    where half at least of the pulls agree.
 6. **The map shows where each boss strikes**, since the log gives the lab no place of an enemy: the place of the
    player it hits in melee, at the nearest hit within ten seconds of the moment. Only what the log calls a boss is
    drawn, the tail being one.
 7. **A map is drawn on the pulls where the bosses stand alike.** Ula'tek is not on the same side of the room on
-   every pull, and a way that is the middle of two sides is nobody's. Each boss is drawn where it strikes on most of the
-   pulls, within 15 yards; the pulls and the kills where it strikes elsewhere are left out, and the page says on
+   every pull, and a way that is the middle of two sides is nobody's. Each boss is drawn where it strikes on most
+   of the pulls, within 15 yards; the pulls and the kills where it strikes elsewhere are left out, and the page says on
    how many the map is drawn.
+8. **A peer more than 20 yards beyond the way and the bosses is counted and not drawn.** Drawn, they stretched some
+   maps of Stage Two over 200 yards, and left nothing to see of the way.
 
 ## 3. The block
 

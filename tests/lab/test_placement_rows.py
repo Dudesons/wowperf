@@ -7,10 +7,34 @@ from typing import Any
 
 import pytest
 
-from tests.lab.rows import PULL_MS, death, fight, player, put, reach, reference, window
+from tests.lab.rows import (
+    PULL_MS,
+    ability,
+    actor,
+    death,
+    enemy_cast,
+    fight,
+    player,
+    put,
+    reach,
+    reference,
+    taken,
+    window,
+)
 from wowperf.lab.database import Connection
-from wowperf.lab.placement import Moment
-from wowperf.lab.placement_rows import Step, paces_of, read_placement, read_runs, read_steps
+from wowperf.lab.placement import Moment, Moves, Swing
+from wowperf.lab.placement_rows import (
+    Step,
+    Strike,
+    paces_of,
+    read_casts,
+    read_hits,
+    read_placement,
+    read_runs,
+    read_steps,
+    read_strikes,
+    read_swings,
+)
 from wowperf.lab.player_measures import Alive
 from wowperf.lab.player_rows import choose_player, read_player, read_teammates
 from wowperf.lab.store import connect
@@ -171,8 +195,8 @@ def a_night(con: Connection, pulls: int = 6, **changes: Any) -> None:
             player(n, SWITCHED, "Bríala", report_code=NIGHT, class_name="Warrior", spec="Arms"),
         )
         fast = [*steady(0, 5, 0), *steady(5, 10, 7), *[(s, 28.0) for s in range(10, 20)]]
-        for actor, places in ((ME, fast), (MATE, fast), (SWITCHED, steady(0, 20, 0))):
-            put(con, "casts", *stood(NIGHT, n, actor, places))
+        for who, places in ((ME, fast), (MATE, fast), (SWITCHED, steady(0, 20, 0))):
+            put(con, "casts", *stood(NIGHT, n, who, places))
 
 
 def kills(con: Connection, count: int = 10) -> None:
@@ -188,8 +212,8 @@ def kills(con: Connection, count: int = 10) -> None:
             player(1, 22, "Кириллица", report_code=code, class_name="Rogue", spec="Outlaw"),
             player(1, 23, "Кириллица", report_code=code, class_name="Warrior", spec="Arms"),
         )
-        for actor in (21, 22, 23):
-            put(con, "casts", *stood(code, 1, actor, steady(0, 20, 0)))
+        for who in (21, 22, 23):
+            put(con, "casts", *stood(code, 1, who, steady(0, 20, 0)))
 
 
 def test_the_raid_s_other_raiders_have_the_moments_their_own_page_would_show(
@@ -202,7 +226,7 @@ def test_the_raid_s_other_raiders_have_the_moments_their_own_page_would_show(
     found = read_placement(con, rows)
 
     # One who runs as the raider does, beside their own peers, and one who does not.
-    assert sorted(map(list, found.others)) == [[], [Moment(1, 1, 1)]]
+    assert sorted(found.others) == [Moves([], []), Moves([Moment(1, 1, 1)], [])]
     assert {run.seat for run in found.runs} == {each.seat for each in (*rows.ours, *rows.peers)}
     assert set(found.steps) == {each.seat for each in (*rows.ours, *rows.peers)}
 
@@ -249,3 +273,140 @@ def test_with_no_kill_nobody_has_a_moment(con: Connection) -> None:
 
     assert found.others == []
     assert {run.seat[2] for run in found.runs} == {ME}
+
+
+def test_a_leap_is_no_part_of_a_window_s_yards_and_says_when_it_came(con: Connection) -> None:
+    """Two yards a second, but fourteen in the seventh second of the pull."""
+    one_pull(con, *steady(0, 7, 2), *((s, 26 + 2 * (s - 7)) for s in range(7, 15)))
+
+    found = read_runs(con, [ALIVE])
+
+    assert [(run.yards, run.fastest, run.has_leap) for run in found] == [
+        (10, 2, False), (10, 14, True), (10, 2, False)
+    ]
+    assert found[1].fastest_at == 7
+
+
+def test_the_first_of_two_seconds_as_fast_is_the_leap_s(con: Connection) -> None:
+    one_pull(con, (4, 0), (5, 1), (6, 21), (7, 41), (8, 42), (9, 43))
+
+    assert [run.fastest_at for run in read_runs(con, [ALIVE])] == [6]
+
+
+def test_a_window_of_leaps_is_no_window(con: Connection) -> None:
+    """Three seconds of it are leaps, and two are too few to say how far they ran."""
+    one_pull(con, (0, 0), (1, 1), (2, 2), (3, 30), (4, 60), (5, 90), (6, 91), (7, 92), (8, 93))
+
+    assert [run.window for run in read_runs(con, [ALIVE])] == [1]
+
+
+TAIL, BOSS, ADD = 71, 72, 73
+
+
+def a_tank(con: Connection, role: str = "tank") -> None:
+    """A tank whom the tail strikes, then the boss, and once something the log does not list."""
+    one_pull(con, *steady(0, 21, 1))
+    put(con, "players", player(1, ME, "Emberkin", report_code=NIGHT, role=role))
+    put(
+        con, "actors",
+        actor(1, TAIL, "Gore Rattle", report_code=NIGHT, game_id=701, sub_type="Boss"),
+        actor(1, BOSS, "Ula'tek", report_code=NIGHT, game_id=702, sub_type="Boss"),
+        actor(1, ADD, "Blightscale Rawling", report_code=NIGHT, game_id=703),
+    )
+    swings = [(1_000, TAIL, 1), (2_000, TAIL, 1), (6_000, BOSS, 1), (12_000, BOSS, 1),
+              (13_000, ADD, 1), (14_000, TAIL, 900), (15_000, 79, 1), (150_000, BOSS, 1)]
+    put(con, "damage_taken", *(
+        taken(
+            1, seq, at_ms, ME, 10, report_code=NIGHT, source_id=source, ability_id=ability_id,
+            resource_actor=2, x=100 * seq, y=200,
+        )
+        for seq, (at_ms, source, ability_id) in enumerate(swings)
+    ))
+
+
+def test_who_strikes_a_tank_is_read_from_the_melee_hits_they_take(con: Connection) -> None:
+    a_tank(con)
+
+    assert read_swings(con, [ALIVE]) == {
+        SEAT: [Swing(1_000, 701, True), Swing(2_000, 701, True), Swing(6_000, 702, True),
+               Swing(12_000, 702, True), Swing(13_000, 703, False)]
+    }
+    # Nobody before the pull; then the tail, then the boss, over the ten seconds before each.
+    assert [run.held for run in read_runs(con, [ALIVE._replace(alive_ms=20_000)])] == [
+        None, 701, 701, 702
+    ]
+
+
+def test_only_a_tank_is_read_by_who_strikes_them(con: Connection) -> None:
+    a_tank(con, role="damage")
+
+    assert read_swings(con, [ALIVE]) == {}
+    assert {run.held for run in read_runs(con, [ALIVE])} == {None}
+
+
+def test_where_a_boss_strikes_is_where_the_player_it_hits_stands(con: Connection) -> None:
+    """Whoever it is, and the bosses alone."""
+    a_tank(con)
+    put(con, "damage_taken", taken(
+        1, 50, 7_000, MATE, 10, report_code=NIGHT, source_id=BOSS, ability_id=1,
+        resource_actor=2, x=900, y=-300,
+    ), taken(1, 51, 8_000, MATE, 10, report_code=NIGHT, source_id=BOSS, ability_id=1))
+
+    assert read_strikes(con, [(NIGHT, 1), (NIGHT, 2)]) == {
+        (NIGHT, 1): [
+            Strike(701, 1_000, 0, 2), Strike(701, 2_000, 1, 2), Strike(702, 6_000, 2, 2),
+            Strike(702, 7_000, 9, -3), Strike(702, 12_000, 3, 2), Strike(702, 150_000, 7, 2),
+        ]
+    }
+
+
+def test_what_the_enemies_cast_is_kept_where_it_is_seldom_and_named(con: Connection) -> None:
+    """A pull read for a hundred seconds, so twenty windows: four are a fifth of them."""
+    one_pull(con)
+    put(con, "abilities", *(
+        {**ability(at, name), "report_code": NIGHT}
+        for at, name in ((801, "Mephitic Thrash"), (802, "Spit"), (803, "Spit"))
+    ))
+    put(
+        con, "enemy_casts",
+        enemy_cast(1, 0, 45_900, 801, report_code=NIGHT),
+        enemy_cast(1, 1, 44_000, 801, report_code=NIGHT, event_type="begincast"),
+        enemy_cast(1, 2, 46_000, 804, report_code=NIGHT),
+        enemy_cast(1, 3, 100_000, 801, report_code=NIGHT),
+        *(enemy_cast(1, 10 + at, 5_000 * at, 802 + at % 2, report_code=NIGHT)
+          for at in range(5)),
+    )
+
+    assert read_casts(con, [ALIVE]) == {
+        "Mephitic Thrash": (801, [((NIGHT, 1), 45_900)]),
+    }
+
+
+def test_what_touches_the_raider_is_an_enemy_s_direct_hit_on_them(con: Connection) -> None:
+    a_tank(con)
+    put(con, "abilities", *(
+        {**ability(at, name), "report_code": NIGHT}
+        for at, name in ((801, "Mephitic Thrash"), (802, "Poison"), (803, "Blessing"))
+    ))
+    put(
+        con, "damage_taken",
+        taken(1, 60, 45_900, ME, 10, report_code=NIGHT, source_id=TAIL, ability_id=801),
+        taken(1, 61, 45_900, MATE, 10, report_code=NIGHT, source_id=TAIL, ability_id=801),
+        taken(1, 62, 46_000, ME, 10, report_code=NIGHT, source_id=TAIL, ability_id=802, tick=True),
+        taken(1, 63, 46_000, ME, 10, report_code=NIGHT, source_id=MATE, ability_id=803),
+    )
+
+    assert read_hits(con, [ALIVE]) == {"Mephitic Thrash": (801, [((NIGHT, 1), 45_900)])}
+
+
+def test_the_enemies_the_block_speaks_of_have_their_names(con: Connection) -> None:
+    a_tank(con)
+    put(con, "pull_reach", reach(1, "lost", 100_000, 1, report_code=NIGHT))
+    rows = read_player(con, choose_player(con, "Emberkin", None, None), set())
+
+    found = read_placement(con, rows)
+
+    assert {at: (each.name, each.is_boss) for at, each in found.enemies.items()} == {
+        701: ("Gore Rattle", True), 702: ("Ula'tek", True), 703: ("Blightscale Rawling", False),
+    }
+    assert set(found.swings) == {SEAT} and set(found.strikes) == {(NIGHT, 1)}
