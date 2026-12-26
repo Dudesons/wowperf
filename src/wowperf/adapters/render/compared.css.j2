@@ -35,12 +35,15 @@
    separate the tints: down in the references' hue where we sit under them, up
    in ours where we sit over. It is drawn here and is no part of the cell's
    text. Level and the rows that judge nothing point nowhere and have none.
-   A marked word keeps to one line, or it would wrap under its own mark. */
+   A marked word keeps to one line, or it would wrap under its own mark. The
+   figure under a point of the opening is marked the same way, on the word. */
 .compared-rows tr.v-below .vd, .compared-rows tr.v-above .vd { white-space: nowrap; }
-.compared-rows tr.v-below .vd::before, .compared-rows tr.v-above .vd::before {
+.follows .vd { white-space: nowrap; }
+.compared-rows tr.v-below .vd::before, .compared-rows tr.v-above .vd::before,
+.vd.v-below::before, .vd.v-above::before {
   content: ""; display: inline-block; margin-right: 6px; vertical-align: middle;
   border: 5px solid transparent; }
-.compared-rows tr.v-below .vd::before { border-bottom-width: 0;
+.compared-rows tr.v-below .vd::before, .vd.v-below::before { border-bottom-width: 0;
   border-top-color: var(--theirs-text); }
-.compared-rows tr.v-above .vd::before { border-top-width: 0;
+.compared-rows tr.v-above .vd::before, .vd.v-above::before { border-top-width: 0;
   border-bottom-color: var(--ours-text); }
