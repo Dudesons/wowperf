@@ -2,6 +2,7 @@
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from wowperf.adapters.config.toml import (
@@ -20,11 +21,12 @@ from wowperf.adapters.wcl.queries import (
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
 )
-from wowperf.domain.analysis.death_kinds import DeathReading
+from wowperf.domain.analysis.death_kinds import DeathReading, LastOfLife, last_of_life
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.recap import AbilityState, availability_at, killing_blow_ms
 from wowperf.domain.analysis.spikes import answers_for
 from wowperf.domain.encounter import Encounter, LoadedEncounter
+from wowperf.domain.events import DamageTakenEvent
 from wowperf.domain.findings import Finding
 from wowperf.domain.season import (
     Consumables,
@@ -107,7 +109,34 @@ def finding_rows(findings: list[Finding], key: Row) -> list[Row]:
     return rows
 
 
-def death_kind_rows(readings: tuple[LabReading, ...], key: Row) -> list[Row]:
+def _speed_of(
+    lab: LabReading, readings: tuple[LabReading, ...], damage_taken: Sequence[DamageTakenEvent]
+) -> LastOfLife | None:
+    """The core's speed of a death counted before the loss, over the hits since the player's
+    previous death among `readings`; None for a death after the loss."""
+    if not lab.before_loss:
+        return None
+    death = lab.reading.death
+    previous_ms = max(
+        (
+            earlier.reading.death.timestamp_ms
+            for earlier in readings
+            if earlier.reading.death.actor_id == death.actor_id
+            and earlier.reading.death.timestamp_ms < death.timestamp_ms
+        ),
+        default=None,
+    )
+    return last_of_life(
+        damage_taken, death, lab.reading.kind, lab.reading.max_hit_points, previous_ms
+    )
+
+
+def death_kind_rows(
+    readings: tuple[LabReading, ...], damage_taken: Sequence[DamageTakenEvent], key: Row
+) -> list[Row]:
+    """One row per roster death of the pull, all of them in `readings`, with the speed the hits
+    of `damage_taken` give those counted before the loss."""
+    speeds = [_speed_of(lab, readings, damage_taken) for lab in readings]
     return [
         {
             **key,
@@ -120,11 +149,13 @@ def death_kind_rows(readings: tuple[LabReading, ...], key: Row) -> list[Row]:
             "max_hit_points": lab.reading.max_hit_points,
             "killing_hit": lab.reading.killing_hit,
             "window_damage": lab.reading.window_damage,
+            "took_ms": None if speed is None else speed.took_ms,
+            "hits": None if speed is None else speed.hits,
             # Zero is the log naming no ability: absent, not an id.
             "killing_ability_id": lab.reading.death.killing_blow_id or None,
             "loss_reason": None if lab.loss_reason is None else lab.loss_reason.value,
         }
-        for lab in readings
+        for lab, speed in zip(readings, speeds, strict=True)
     ]
 
 
@@ -244,7 +275,8 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     draws none. `wowperf night` passes no self-resurrections.
 
     The death kinds are the lab's (`falls.py`): the core's, with a fall read on a boss
-    whose file says so, and the loss moved to the wipe call where it comes first.
+    whose file says so, and the loss moved to the wipe call where it comes first. The speed of
+    those counted before it is the core's, on our pulls and on another guild's kill alike.
 
     The phase windows and the reach are the lab's (`reach.py`): the pull is reached at
     the death it is lost at, the one `death_kinds.is_loss` marks.
@@ -284,7 +316,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
     rows: dict[str, list[Row]] = {
         "findings": finding_rows(findings, key),
-        "death_kinds": death_kind_rows(deaths, key),
+        "death_kinds": death_kind_rows(deaths, loaded.damage_taken, key),
         "death_defensives": (
             defensive_rows(loaded, tuple(death.reading for death in deaths), catalogue, key)
             if pull.profile.judged

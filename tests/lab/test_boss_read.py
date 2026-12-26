@@ -110,14 +110,10 @@ def test_the_boss_is_read_over_every_report_of_ours_at_one_difficulty(con: Conne
     )
     put(
         con, "death_kinds",
-        death(3, 11, 1, 30_000, report_code=OTHER, is_loss=True), death(4, 11, 1, 20_000),
+        death(3, 11, 1, 30_000, report_code=OTHER, is_loss=True, took_ms=1_400, hits=2),
+        death(4, 11, 1, 20_000),
     )
     put(con, "death_defensives", state(3, 11, 30_000, "Ice Block", "ready", report_code=OTHER))
-    put(
-        con, "damage_taken",
-        taken(3, 1, 28_600, 11, 500_000, report_code=OTHER),
-        taken(3, 2, 30_000, 11, 500_000, report_code=OTHER),
-    )
 
     rows = read_boss(con, BossChoice(3492, "Ula'tek", 5))
 

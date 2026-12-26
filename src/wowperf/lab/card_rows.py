@@ -68,7 +68,7 @@ NO_CARD_ROWS = CardRows()
 
 LAST_SECONDS = f"BETWEEN greatest(d.ts - {RUN_UP_MS}, coalesce(d.previous_ts + 1, 0)) AND d.ts"
 """The moments a card of the death `d` covers: a player brought back a few seconds before dying
-again is read over their last life alone, as `death_speed` reads it."""
+again is read over their last life alone, as the core's `last_of_life` reads it."""
 
 
 def _counted(scope_sql: str) -> str:

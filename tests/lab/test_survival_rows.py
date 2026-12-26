@@ -165,7 +165,7 @@ def test_a_death_of_the_night_carries_its_place_and_what_was_left(con: Connectio
     put(con, "fights", fight(0, report_code=TONIGHT, report_start_ms=2 * DAY, difficulty=4))
     put(
         con, "death_kinds",
-        death(2, 11, 1, 130_000, report_code=TONIGHT),
+        death(2, 11, 1, 130_000, report_code=TONIGHT, took_ms=700, hits=3),
         death(1, 11, 1, 130_000, report_code=EARLIER),
     )
     put(

@@ -212,7 +212,8 @@ def percent(value: float) -> str:
 def _last_hits(death: DeathFacts, hits: Sequence[HitFacts]) -> frozenset[int] | None:
     """Which of `hits` took the last of the life, by position: those the death's class counts,
     or the killing blow of a death judged on it alone. None where neither is known, or where
-    `hits` holds none. They are the ones `death_speed` counts back from, in its order."""
+    `hits` holds none. They are the ones the core's `last_of_life` counted at load, in
+    its order."""
     return last_blows(
         _blows(hits),
         death.hits,

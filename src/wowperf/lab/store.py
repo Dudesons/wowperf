@@ -208,7 +208,9 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # reads falls (`lab/falls.py`). `before_loss` is the cut the night page counts up
     # to; every death is kept. `loss_reason` is set on the death the pull is lost at:
     # `fourth_death`, or `wipe_call` where the call came first, and that death is then
-    # not counted.
+    # not counted. `took_ms` and `hits` are the core's `last_of_life`: over how long the last of
+    # the life went and in how many hits, NULL on a death it does not time and on every death
+    # after the loss.
     "death_kinds": (
         *PULL_KEY,
         ("actor_id", "INTEGER"),
@@ -220,6 +222,8 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("max_hit_points", "BIGINT"),
         ("killing_hit", "BIGINT"),
         ("window_damage", "BIGINT"),
+        ("took_ms", "BIGINT"),
+        ("hits", "INTEGER"),
         ("killing_ability_id", "BIGINT"),
         ("loss_reason", "VARCHAR"),
     ),
@@ -437,7 +441,7 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 """Raised whenever a table of the base changes shape. A database of another version is
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
 spends nothing. The exception is a pull fetched before a request the base now makes existed:
@@ -453,7 +457,8 @@ name. Version 8 added the eggs' tables, before a mechanic had a version of its o
 (`mechanics/base.py`): a mechanic's tables no longer raise this one. A table that is accurate
 while empty raises no version either: `connect()` adds it, so a file of the same version may
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
-without raising it from 8."""
+without raising it from 8. Version 9 added to each death over how long the last of its life went
+and in how many hits."""
 
 
 class StoreError(Exception):
