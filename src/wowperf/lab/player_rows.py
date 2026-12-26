@@ -24,13 +24,15 @@ class Raider(NamedTuple):
 
 
 class PlayerChoice(NamedTuple):
-    """Whose page it is, and its night: the pulls of one boss at one difficulty."""
+    """Whose page it is, and its night: the pulls of one boss at one difficulty. `left_out` are
+    the raider's pulls of that boss and night at another."""
 
     raider: Raider
     report_code: str
     encounter_id: int
     boss_name: str
     difficulty: int
+    left_out: tuple[int, ...] = ()
 
 
 class OtherSpec(NamedTuple):
@@ -137,8 +139,8 @@ def choose_player(
     raider = find_raider(con, asked)
     pulls = records(
         con,
-        "SELECT f.report_code, f.encounter_id, f.boss_name, f.difficulty FROM players p "
-        "JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
+        "SELECT f.report_code, f.fight_id, f.encounter_id, f.boss_name, f.difficulty "
+        "FROM players p JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
         "WHERE f.side = 'ours' AND p.name = ? AND p.server IS NOT DISTINCT FROM ? "
         "ORDER BY coalesce(f.report_start_ms, 0) + f.start_ms",
         [raider.name, raider.server],
@@ -164,10 +166,14 @@ def choose_player(
         if (pull["report_code"], pull["encounter_id"])
         == (latest["report_code"], latest["encounter_id"])
     ]
+    difficulty = int(night[0]["difficulty"])
     return PlayerChoice(
         raider=raider, report_code=str(latest["report_code"]),
         encounter_id=int(latest["encounter_id"]), boss_name=str(latest["boss_name"]),
-        difficulty=int(night[0]["difficulty"]),
+        difficulty=difficulty,
+        left_out=tuple(
+            int(pull["fight_id"]) for pull in night if pull["difficulty"] != difficulty
+        ),
     )
 
 
@@ -348,14 +354,18 @@ def _abilities(con: Connection, ability_ids: Iterable[int]) -> dict[int, str]:
     return {int(ability_id): str(name) for ability_id, name in rows}
 
 
-def _enemies(con: Connection, alive: Sequence[Alive]) -> dict[int, Enemy]:
+def _enemies(
+    con: Connection, alive: Sequence[Alive], game_ids: Iterable[int]
+) -> dict[int, Enemy]:
+    """The types of enemy among `game_ids`, those that were hit: a report lists others, some of
+    them of the same name."""
     rows = con.execute(
         f"WITH {SEATS} SELECT a.game_id, min(a.name), "
         "coalesce(bool_or(a.sub_type = 'Boss'), false) FROM actors a "
-        "WHERE a.actor_type = 'NPC' "
+        "WHERE a.actor_type = 'NPC' AND a.game_id IN (SELECT unnest(?)) "
         "AND (a.report_code, a.fight_id) IN (SELECT (report_code, fight_id) FROM seats) "
         "GROUP BY a.game_id",
-        _seats(alive),
+        [*_seats(alive), sorted(set(game_ids))],
     ).fetchall()
     return {int(game_id): Enemy(name, bool(is_boss)) for game_id, name, is_boss in rows}
 
@@ -391,6 +401,7 @@ def read_player(
     peers_alive = _alive(con, [each.seat for each in peers])
     everyone = (*ours_alive, *peers_alive)
     held = _held(con, everyone, raid_wide)
+    damage = _dealt(con, everyone)
     return PlayerRows(
         choice=choice, class_name=class_name, spec=spec,
         role=next(each.role for each in reversed(own)),
@@ -408,8 +419,8 @@ def read_player(
             each.seat: each.item_level for each in (*own, *peers) if each.item_level is not None
         },
         read=_read_seats(con, everyone),
-        dealt=_dealt(con, everyone),
+        dealt=damage,
         held=held,
         abilities=_abilities(con, (band.ability_id for band in held)),
-        enemies=_enemies(con, everyone),
+        enemies=_enemies(con, everyone, (hit.game_id for hit in damage)),
     )

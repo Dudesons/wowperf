@@ -140,9 +140,9 @@ def test_the_page_is_that_of_the_latest_pull_unless_a_boss_or_a_night_is_named(
     )
     who = Raider("Emberkin", "Hyjal")
 
-    # The difficulty is that of the night's first pull at the boss.
+    # The difficulty is that of the night's first pull at the boss, and the rest are told.
     assert choose_player(con, "Emberkin", None, None) == PlayerChoice(
-        who, LATER, 3492, "Ula'tek", 4
+        who, LATER, 3492, "Ula'tek", 4, left_out=(2,)
     )
     assert choose_player(con, "Emberkin", 3429, None) == PlayerChoice(
         who, CODE, 3429, "The Coiled Altar", 5
@@ -367,3 +367,84 @@ def test_with_fewer_than_three_kills_near_nobody_is_read_beside_the_raider(
 
     assert (rows.kills, rows.peers) == (0, ())
     assert len(rows.ours) == 1
+
+
+def test_each_pull_is_read_with_its_own_rows_and_no_one_else_s(con: Connection) -> None:
+    """The log gives a player one actor id for the whole report: what happened in one pull must
+    not reach another. Beside them, everything that is not this raider's page: a pull at another
+    difficulty, one at another boss, and their namesake of another server."""
+    put(
+        con, "fights",
+        fight(1), fight(2), fight(3, difficulty=4),
+        fight(4, encounter_id=3429, boss_name="The Coiled Altar"),
+    )
+    put(con, "pull_reach", *(reach(n, "lost", 200_000) for n in (1, 2, 3, 4)))
+    put(
+        con, "players", *(player(n, 11, "Emberkin") for n in (1, 2, 3, 4)),
+        *(player(n, 15, "Emberkin", server="Archimonde") for n in (1, 2)),
+        *(player(n, 12, "Stonewake", class_name="Priest", spec="Holy") for n in (1, 2)),
+    )
+    put(
+        con, "actors",
+        *(actor(n, seat, "Emberkin", "Player") for n in (1, 2, 3, 4) for seat in (11, 15)),
+        *(actor(n, 12, "Stonewake", "Player") for n in (1, 2)),
+        *(actor(n, 702, "Ula'tek", sub_type="Boss") for n in (1, 2, 3, 4)),
+    )
+    put(con, "death_kinds", death(1, 11, 1, 50_000))
+    put(con, "upkeep_pulls", upkeep(2))
+    put(con, "buff_bands", buff_band(2, 12, 11, INFUSION, 10_000, 25_000))
+    put(
+        con, "damage_done",
+        dealt(1, 0, 10_000, 11, 702, 100), dealt(2, 1, 20_000, 11, 702, 200),
+        dealt(2, 2, 20_000, 15, 702, 9), dealt(3, 3, 20_000, 11, 702, 9),
+        dealt(4, 4, 20_000, 11, 702, 9),
+    )
+
+    rows = read_player(con, choose_player(con, "Emberkin-Hyjal", 3492, None), {LUST})
+
+    first, second = (CODE, 1, 11), (CODE, 2, 11)
+    assert [(each.seat, each.alive_ms) for each in rows.ours] == [
+        (first, 50_000), (second, 200_000)
+    ]
+    # On a boss that names no phase, a moment is told from the pull's start.
+    assert rows.dealt == [
+        Dealt(first, None, 10_000, 900_702, 100), Dealt(second, None, 20_000, 900_702, 200),
+    ]
+    assert rows.held == [Held(second, INFUSION, ("Priest", "Holy"), 10_000, 25_000)]
+    assert rows.read == {second}
+    assert rows.choice.left_out == (3,)
+
+
+def test_the_latest_night_is_that_of_the_raider_named_and_not_of_their_namesake(
+    con: Connection,
+) -> None:
+    put(con, "fights", fight(1), fight(1, report_code=LATER, report_start_ms=DAY))
+    put(
+        con, "players",
+        player(1, 11, "Emberkin"),
+        player(1, 11, "Emberkin", report_code=LATER, server="Archimonde"),
+    )
+
+    assert choose_player(con, "Emberkin-Hyjal", None, None).report_code == CODE
+
+
+def test_what_an_evoker_added_to_a_hit_is_not_the_raider_s(con: Connection) -> None:
+    one_pull(con)
+    put(con, "actors", actor(1, 16, "Bríala", "Player"))
+    put(
+        con, "damage_done",
+        dealt(1, 0, 10_000, 11, 702, 1_000),
+        dealt(1, 1, 10_000, 11, 702, -300, support_id=16, subtracts=True),
+    )
+
+    [mine] = rows_of(con).dealt
+    assert (mine.seat, mine.damage) == ((CODE, 1, 11), 700)
+
+
+def test_only_the_enemies_that_were_hit_are_listed(con: Connection) -> None:
+    """A second actor of the boss's name that nobody hits would have the page tell them apart."""
+    one_pull(con)
+    put(con, "actors", actor(1, 703, "Ula'tek"))
+    put(con, "damage_done", dealt(1, 0, 10_000, 11, 702, 1_000))
+
+    assert rows_of(con).enemies == {900_702: Enemy("Ula'tek", True)}

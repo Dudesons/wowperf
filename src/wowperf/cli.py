@@ -3319,6 +3319,12 @@ def lab_player(
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
+    if written.choice.left_out:
+        fights = ", ".join(str(fight_id) for fight_id in written.choice.left_out)
+        typer.secho(
+            f"fights {fights} left out: at another difficulty than their first pull of the boss",
+            err=True, fg="yellow",
+        )
     typer.echo(f"{written.choice.boss_name}, report {written.choice.report_code}")
     typer.echo(f"measures written to {written.measures}")
     typer.echo(f"page written to {written.path}")

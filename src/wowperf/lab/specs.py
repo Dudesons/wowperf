@@ -25,11 +25,13 @@ class SpecNames(Frozen):
     classes: dict[str, ClassName] = {}
 
     def label(self, class_name: str, spec: str, count: int = 1) -> str:
-        """« Mage Arcanes », or « Mages Arcanes » for several."""
+        """« Mage Arcanes », or « Mages Arcanes » for several. A player the log gives no
+        specialisation, an empty `spec`, is their class alone."""
         known = self.classes.get(class_name)
         if known is None:
-            return f"{class_name} {spec}"
-        return f"{known.one if count == 1 else known.many} {known.specs.get(spec, spec)}"
+            return f"{class_name} {spec}".rstrip()
+        name = known.one if count == 1 else known.many
+        return f"{name} {known.specs.get(spec, spec)}".rstrip()
 
 
 NO_SPEC_NAMES = SpecNames()

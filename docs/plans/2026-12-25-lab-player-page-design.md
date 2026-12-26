@@ -146,8 +146,13 @@ Windwalker Monks first, most often five a kill.
 
 ### 4.4 What the page states and does not use
 
-Stated beside the peers', and used for no choice: the raider's item level, and the time they spent
-dead, which the survival block reads.
+Stated beside the peers', and used for no choice: the raider's item level, and the share of their
+pulls that came after their first death.
+
+> **Amended 2026-12-26.** This said "the time they spent dead". A player brought back is alive again,
+> and the damage block reads nobody past their first death, so what it states is how much of the pulls
+> it does not read, under that name. The time spent dead belongs to the survival block, which has the
+> resurrections to read it from.
 
 Not read at all: talents, hero talents and gear. The lab fetches none of them for a kill (§12).
 

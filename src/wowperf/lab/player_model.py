@@ -151,8 +151,10 @@ class NightSituation(Frozen):
 
 
 class OtherSpecPulls(Frozen):
+    """`label` is None where the log gives those pulls no specialisation."""
+
     night: Night
-    label: str
+    label: str | None
     pulls: int
 
 
@@ -181,9 +183,10 @@ class PlayerPage(Frozen):
     pulls_read: int
     absent: tuple[Night, ...]
     other_specs: tuple[OtherSpecPulls, ...]
+    left_out: int
     item_level: int | None
     peers_item_level: float | None
-    dead: Reading
+    after_death: Reading
     peers: PeerGroup
     footing: Footing
     given: tuple[str, ...]
@@ -289,7 +292,12 @@ class _Phase:
         self.tonight = [
             found for seat, found in ours.items() if seat[0] == nights[-1].report_code
         ]
-        self.where = "" if name.name is None else f", {name.name}"
+        if name.is_whole:
+            self.where = ""
+        elif name.phase_id is None:
+            self.where = ", hors phase"
+        else:
+            self.where = f", {name.name or 'phase inconnue'}"
 
     def rate(self, key: str, label: str, amount: Amount, *names: object) -> Reading:
         parts = {
@@ -326,9 +334,9 @@ class _Phase:
 
     def targets(self, enemies: Mapping[int, Enemy], shared: frozenset[str | None]) -> PhaseTargets:
         """A row for each type that takes enough of the damage, the most first, and one for the
-        rest of them."""
+        rest of them, those met on an earlier night alone included."""
         met = sorted({
-            game_id for found in (*self.tonight, *self.peers) for game_id in found.by_target
+            game_id for found in (*self.ours.values(), *self.peers) for game_id in found.by_target
         })
 
         def on(game_id: int) -> Amount:
@@ -449,6 +457,7 @@ def _received(
     """The buffs other players gave: those that change the comparison first, on or not, then the
     others by how long they are on. The haste of the whole raid has a line of its own."""
     tonight = nights[-1].report_code
+    peers = {each.seat for each in rows.peers}
     counting = {given.ability_id: given.name for given in rules.gives}
     by_ability: dict[int, list[Held]] = {ability_id: [] for ability_id in counting}
     for band in rows.held:
@@ -468,8 +477,9 @@ def _received(
         if ability_id not in counting and reading.weight < RECEIVED_FLOOR:
             continue
         mine = [band for band in bands if band.seat[0] == tonight]
+        theirs = [band for band in bands if band.seat in peers]
         givers = Counter(
-            names.label(*band.giver) for band in (mine or bands) if band.giver is not None
+            names.label(*band.giver) for band in (mine or theirs) if band.giver is not None
         )
         ranked = [label for label, _ in sorted(givers.items(), key=lambda g: (-g[1], g[0]))]
         found.append(
@@ -485,14 +495,15 @@ def _received(
     return tuple(row for _, row in sorted(found, key=lambda each: each[0]))
 
 
-def _dead(rows: PlayerRows, nights: Sequence[Night]) -> Reading:
-    """The share of each pull, up to its loss, the raider spent dead."""
+def _after_death(rows: PlayerRows, nights: Sequence[Night]) -> Reading:
+    """The share of each pull, up to its loss, that came after the raider's first death: what the
+    page does not read. It is not the time spent dead, since a player may be brought back."""
     cut = cut_at(
         [each.reach_ms for each in rows.ours if each.seat[0] == nights[-1].report_code]
     )
     return read_beside(
         _measure(
-            _key("dead"), "Temps passé mort avant la perte", Unit.PERCENT,
+            _key("after_death"), "Part du pull après la première mort", Unit.PERCENT,
             {
                 _pull(each.seat): Part(each.reach_ms - each.alive_ms, each.reach_ms)
                 for each in rows.ours
@@ -561,16 +572,17 @@ def build_player_page(
         other_specs=tuple(
             OtherSpecPulls(
                 night=named[other.report_code], pulls=other.pulls,
-                label="une spécialisation que le journal ne donne pas" if other.spec is None
+                label=None if other.spec is None
                 else names.label(rows.class_name, other.spec),
             )
             for other in rows.other_specs
         ),
+        left_out=len(rows.choice.left_out),
         item_level=levels[-1] if levels else None,
         peers_item_level=_middle(
             [rows.item_levels[each.seat] for each in rows.peers if each.seat in rows.item_levels]
         ),
-        dead=_dead(rows, nights),
+        after_death=_after_death(rows, nights),
         peers=PeerGroup(
             kills=rows.kills, count=count, read=len(buffs.peers), alike=len(alike),
             label=names.label(rows.class_name, rows.spec, count),
@@ -597,7 +609,7 @@ def readings_of(page: PlayerPage) -> list[Reading]:
     """Every figure of the page, in its order."""
     damage = page.damage or DamageBlock(phases=(), targets=())
     return [
-        page.dead,
+        page.after_death,
         page.raid_wide,
         *(row.time for row in page.received),
         *(row.rate for row in damage.phases),

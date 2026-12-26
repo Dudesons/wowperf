@@ -4763,6 +4763,28 @@ adds no request to either.
   drawing; and a night wholly on another specialisation could be called an absence. The tests above are
   the corrected ones.
 
+## What the review changed
+
+The eight tasks were built as written, then two reviewers who had not written them read the whole. Their
+findings are fixed in a commit of their own, so the code blocks above are not the last word where this
+section differs:
+
+- **"Time spent dead" was false for a player brought back.** Our pulls of these nights hold 100
+  resurrections. The page now names what it measures, the share of the pulls after the first death, and
+  design §4.4 says so. The time spent dead is left to the survival block.
+- **Two raiders one accent apart shared a file.** The file's name keeps accents and other alphabets.
+- **Pulls of the same boss and night at another difficulty were dropped in silence.** The page and the
+  command say how many.
+- **Sentences that were false in some state**: the reason given when few peers had their buffs read, the
+  raider's own giver of an earlier night shown as the peers', a comparison mentioned on a page that makes
+  none, and an earlier night whose buffs were not read.
+- **The reader's filters had no test that could fail.** They have one; 20 further defects made on
+  purpose, among them the eleven the review found unnoticed, are all noticed.
+
+Drawn again on the copy, the 100 pages keep the footings of Task 9. Four sentences occur on none of them
+and are held by the offline tests alone: an earlier night in another situation, an earlier night whose
+buffs were not read, figures outside a named phase, and pulls at another difficulty.
+
 ## For the owner to confirm
 
 Each has a default, already in the code above, and is cheap to change before or after the build.

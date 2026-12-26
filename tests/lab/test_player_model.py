@@ -25,7 +25,7 @@ from tests.lab.player_page import (
     peer,
 )
 from wowperf.lab.nights import NightFacts
-from wowperf.lab.player_measures import Footing
+from wowperf.lab.player_measures import Alive, Footing
 from wowperf.lab.player_model import DamageBlock, PlayerPage, Reading, as_json, readings_of
 from wowperf.lab.player_rows import OtherSpec
 
@@ -283,7 +283,7 @@ def test_each_night_says_its_own_situation() -> None:
     ]
 
 
-def test_the_time_spent_dead_stops_at_the_loss_and_is_read_at_our_moments() -> None:
+def test_what_follows_a_first_death_stops_at_the_loss_and_is_read_at_our_moments() -> None:
     """Both our pulls were lost at 100 s: a peer dead from 50 s on was dead for half of them,
     whatever the 300 s of their kill."""
     page = page_of(
@@ -293,8 +293,8 @@ def test_the_time_spent_dead_stops_at_the_loss_and_is_read_at_our_moments() -> N
         )
     )
 
-    assert page.dead.marks[-1].text == "10,0 %"
-    assert page.dead.band is not None and page.dead.band.median == "50,0 %"
+    assert page.after_death.marks[-1].text == "10,0 %"
+    assert page.after_death.band is not None and page.after_death.band.median == "50,0 %"
 
 
 def test_a_healer_has_no_damage_block() -> None:
@@ -302,7 +302,7 @@ def test_a_healer_has_no_damage_block() -> None:
 
     assert page.is_healer and page.damage is None
     assert [reading.key for reading in readings_of(page)] == [
-        "player.dead", "player.raid_wide", f"player.received.{INFUSION}"
+        "player.after_death", "player.raid_wide", f"player.received.{INFUSION}"
     ]
 
 
@@ -322,7 +322,7 @@ def test_a_night_without_the_raider_or_on_another_specialisation_has_no_column()
     assert [night.report_code for night in page.absent] == ["gone"]
     assert [(each.night.report_code, each.label, each.pulls) for each in page.other_specs] == [
         (BEFORE, "Mage Feu", 4),
-        (TONIGHT, "une spécialisation que le journal ne donne pas", 1),
+        (TONIGHT, None, 1),
     ]
 
 
@@ -353,3 +353,46 @@ def test_the_measures_file_states_each_figure_as_the_page_writes_it() -> None:
         "median": "100,0 %", "low_half": "100,0 %", "high_half": "100,0 %", "low": "100,0 %",
         "high": "100,0 %", "count": 3,
     }
+
+
+def test_the_givers_of_an_earlier_night_are_not_the_peers_own() -> None:
+    mine = [lived(ours(1)), lived(ours(1, BEFORE))]
+    held = [buff(ours(1, BEFORE), 0, 15_000)]
+
+    alone = page_of(facts(mine, held=held)).received[0]
+    beside = page_of(
+        facts(mine, [lived(peer(1))], held=[*held, buff(peer(1), 0, 15_000, giver=WARRIOR)])
+    ).received[0]
+
+    assert (alone.givers, alone.is_peers_own) == ((), False)
+    assert (beside.givers, beside.is_peers_own) == (("Guerrier Armes",), True)
+
+
+def test_a_figure_outside_the_named_phases_says_so() -> None:
+    whole = page_of(facts([Alive(ours(1), 100_000, 100_000, {None: 100_000})]))
+    parted = page_of(
+        facts([Alive(ours(1), 300_000, 300_000, {None: 100_000, 1: 100_000, 9: 100_000})])
+    )
+
+    assert [row.rate.label for row in damage(whole).phases] == ["Dégâts par seconde en vie"]
+    assert [row.rate.label for row in damage(parted).phases] == [
+        "Dégâts par seconde en vie, P1", "Dégâts par seconde en vie, phase inconnue",
+        "Dégâts par seconde en vie, hors phase",
+    ]
+
+
+def test_an_enemy_hit_on_an_earlier_night_alone_is_in_the_rest() -> None:
+    page = page_of(
+        facts(
+            [lived(ours(1)), lived(ours(1, BEFORE))],
+            dealt=[
+                hit(ours(1), 100), hit(ours(1, BEFORE), 50),
+                hit(ours(1, BEFORE), 50, target=RAWLING),
+            ],
+        )
+    )
+
+    [table] = damage(page).targets
+    assert [(row.target.game_id, texts(row.share)) for row in table.rows] == [
+        (BOSS, ["50,0 %", "100,0 %"]), (None, ["50,0 %", "0,0 %"])
+    ]

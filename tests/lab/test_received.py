@@ -85,6 +85,9 @@ def test_a_name_the_file_lacks_keeps_the_log_s_own_words() -> None:
     assert load_spec_names().label("Mage", "Chrono") == "Mage Chrono"
     assert load_spec_names().label("Tinker", "Mech", 3) == "Tinker Mech"
     assert NO_SPEC_NAMES.label("Mage", "Arcane") == "Mage Arcane"
+    # A giver the log names no specialisation for.
+    assert load_spec_names().label("Priest", "") == "Prêtre"
+    assert load_spec_names().label("Tinker", "") == "Tinker"
 
 
 def test_every_specialisation_the_project_gives_a_role_has_a_french_name() -> None:

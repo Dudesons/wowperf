@@ -117,6 +117,8 @@ def test_two_givers_at_once_hold_a_buff_on_a_player_once() -> None:
     bands = [held(seat(1), 0, 10_000), held(seat(1), 5_000, 12_000), held(seat(1), 20_000, 21_000)]
 
     assert time_under(bands) == 13_000
+    # A short stretch within a longer one ends nothing.
+    assert time_under([held(seat(1), 0, 10_000), held(seat(1), 2_000, 4_000)]) == 10_000
 
 
 def test_a_band_counts_for_no_more_than_its_ability_lasts() -> None:

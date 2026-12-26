@@ -23,7 +23,7 @@ from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.cli import app
-from wowperf.domain.slug import player_slug
+from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.store import connect, load_into
@@ -819,7 +819,8 @@ def test_player_writes_one_raider_s_page_without_touching_the_network(
     html = (out / "players" / "emberkin-3492.html").read_text(encoding="utf-8")
     assert_self_contained(html)
     assert "<h1>Emberkin</h1>" in html
-    assert "pas assez de kills d'autres guildes" in html
+    # The fixture has them dead within seconds: the page says there is nothing to read.
+    assert "Aucune phase où tu aies été en vie" in html
     written = json.loads(
         (out / "players" / "emberkin-3492.measures.json").read_text(encoding="utf-8")
     )
@@ -862,7 +863,37 @@ def test_player_refuses_a_name_two_servers_share_and_takes_the_one_named(tmp_pat
     assert drawn.exit_code == 0, drawn.stderr
     # Two pages of one name would write over each other: the server joins the file's name.
     written = [path.name for path in (tmp_path / "out" / "players").glob("*.html")]
-    assert written == [f"emberkin-{player_slug(server)}-3492.html"]
+    assert written == [f"emberkin-{file_name(server)}-3492.html"]
+
+
+def test_player_says_which_pulls_it_left_out_and_keeps_two_raiders_apart(tmp_path: Path) -> None:
+    """Two names one accent apart, and a pull of the night at another difficulty."""
+    two_nights_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        con.execute("UPDATE players SET name = 'Bríala' WHERE name = 'Emberkin'")
+        con.execute("UPDATE players SET name = 'Briala' WHERE name = 'Stonewake'")
+        for table in ("fights", "players"):
+            con.execute(
+                f"INSERT INTO {table} SELECT * REPLACE (99 AS fight_id"
+                + (", 5 AS difficulty, start_ms + 9000000 AS start_ms" if table == "fights" else "")
+                + f") FROM {table} WHERE report_code = ? AND fight_id = 30", [CODE],
+            )
+    finally:
+        con.close()
+    command = ["lab", "player", "--data-dir", str(tmp_path), "--out", str(tmp_path / "out")]
+
+    drawn = [
+        runner.invoke(app, [*command, name, "--night", CODE]) for name in ("Bríala", "Briala")
+    ]
+
+    for each in drawn:
+        assert each.exit_code == 0, each.stderr
+        assert "fights 99 left out: at another difficulty than their first pull" in plain(
+            each.stderr
+        )
+    written = sorted(path.name for path in (tmp_path / "out" / "players").glob("*.html"))
+    assert written == ["briala-3492.html", "bríala-3492.html"]
 
 
 def test_player_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
