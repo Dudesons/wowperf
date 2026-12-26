@@ -265,9 +265,13 @@ Summary, Route & tempo, Deaths, Interrupts, Players, Provenance. The raid page c
 Summary, Damage, Mechanics, Deaths, Interrupts, Players, Provenance — Route & tempo replaced
 by the two axes a boss fight has in its place. The progression page carries five —
 Summary, Attempts, Repeats, Best attempt, Provenance — the night's shape rather than any one
-attempt's anatomy, which stays `raid --fight N`'s work. Each death is a recap: a
-health curve reconstructed between the player's own readings, a timeline of what hit them,
-how they came back, and every defensive, consumable and teammate external placed in one of
+attempt's anatomy, which stays `raid --fight N`'s work. Each death is a recap: how it came —
+a lethal mechanic, a one-shot, in under a second, in one to three, in over three, or not
+judged, by the rules the lab's cards read (`domain/analysis/death_kinds.py`) — a
+health curve reconstructed between the player's own readings, which never goes under nothing
+and is nothing from the killing blow on, what each ability took, a timeline of what hit them
+in which a run of heals is one row, each row a point on the curve that shows it and leads to
+it, how they came back, and every defensive, consumable and teammate external placed in one of
 seven states at the moment of death — pressed, ready, on cooldown, not judged in place of a
 ready whose base cooldown reaches before the log's first second, or never seen all run, with a
 consumable whose window reaches that far left off the card instead, and a press on the dying
@@ -356,7 +360,11 @@ the palette and the parts any page draws, and `tips.js`, the tooltip engine. It 
 of the core a template of the lab can name, as `base/…`, and it holds those two files only;
 `tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
 stays in its own `theme.css`, and what only the core draws in `report.css.j2`
-(`docs/plans/2026-12-25-common-page-base-design.md`).
+(`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
+which the engine places, and a host names one panel or several, shown in the order named. What
+a full death card draws beyond the curve and the event rows of `report.css.j2` is in
+`deaths.css.j2` and `deaths.js.j2`, which a night page whose cards are all trimmed leaves out: that
+page is held to a byte budget (`tests/adapters/render/test_night_html_invariants.py`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides

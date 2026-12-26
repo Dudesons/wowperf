@@ -22,6 +22,7 @@ from wowperf.domain.model import LoadedRun, Player
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.deaths import (
     CONSUMABLE_CAVEAT,
+    HEALTH_METHOD,
     NO_CONSUMABLE_DATA,
     NO_TIMELINE_EVENT,
     TRIMMED_CARD_NOTE,
@@ -567,6 +568,12 @@ def test_the_provenance_states_the_health_method_only_when_a_card_has_a_health_c
     assert bare.provenance.methods == ()
 
 
+def test_the_health_method_says_the_life_stops_at_nothing_and_ends_at_the_killing_blow() -> None:
+    assert "never under nothing" in HEALTH_METHOD
+    assert "from the killing blow on it is nothing" in HEALTH_METHOD
+    assert "overkill" in HEALTH_METHOD
+
+
 def a_loaded_with_a_healer(deaths: tuple[Death, ...]) -> LoadedRun:
     return LoadedRun(
         run=a_run(players=(a_player(), a_healer()), pulls=(a_pull(0, 0, 120_000),)),
@@ -633,6 +640,26 @@ def test_a_death_card_carries_a_health_curve_when_the_run_up_reported_health() -
     assert [reading.percent for reading in curve.readings] == [100]
 
 
+def test_a_card_reads_nothing_from_the_killing_blow_on_whatever_heal_follows() -> None:
+    # The blow takes less than the arithmetic says was left, and a heal is logged
+    # between it and the death.
+    death = a_death(1, 60_000).model_copy(update={"killing_blow_id": 1})
+    loaded = a_loaded_with((death,), (a_hit(1, 59_900, "Frigid Roar", 10_000),)).model_copy(
+        update={
+            "health_samples": (a_reading(50_000, 50_000),),
+            "healing": (
+                HealingEvent(actor_id=1, source_id=2, ability_id=7, ability_name="Rejuvenation",
+                             amount=30_000, timestamp_ms=59_950),
+            ),
+        }
+    )
+    card = build_deaths(loaded, NO_DEFENSIVES, NO_CONSUMABLES)[0]
+    assert [row.health for row in card.timeline] == ["0%", "0%"]
+    assert card.health_curve is not None
+    end = card.health_curve.points[-1]
+    assert (end.x, end.y) == (card.health_curve.plot_x1, card.health_curve.plot_y1)
+
+
 def test_a_death_card_carries_no_curve_when_nothing_reported_health() -> None:
     loaded = a_loaded_with((a_death(1, 60_000),), (a_hit(1, 54_200, "Snowdrift", 82_410),))
     assert build_deaths(loaded, NO_DEFENSIVES, NO_CONSUMABLES)[0].health_curve is None
@@ -655,7 +682,7 @@ def test_the_recap_table_is_labelled_with_how_many_events_it_holds() -> None:
     card = build_deaths(
         a_loaded_with((a_death(1, 60_000),), hits), NO_DEFENSIVES, NO_CONSUMABLES
     )[0]
-    assert card.timeline_summary == "2 events"
+    assert card.timeline_summary == "Event by event, 2 events"
 
 
 def test_a_recap_table_holding_one_event_is_labelled_in_the_singular() -> None:
@@ -663,7 +690,7 @@ def test_a_recap_table_holding_one_event_is_labelled_in_the_singular() -> None:
     card = build_deaths(
         a_loaded_with((a_death(1, 60_000),), hits), NO_DEFENSIVES, NO_CONSUMABLES
     )[0]
-    assert card.timeline_summary == "1 event"
+    assert card.timeline_summary == "Event by event, 1 event"
 
 
 def test_a_recap_row_carries_the_ability_id_the_page_draws_an_icon_from() -> None:
@@ -1184,10 +1211,12 @@ def test_a_cast_whose_buff_the_card_can_draw_stays() -> None:
     assert [row.ability for row in card.timeline] == ["Whirlwind"]
 
 
-def test_a_heal_that_landed_for_nothing_still_gets_a_row() -> None:
-    """Overheal is a fact about who was healing; only casts are filtered."""
+def test_a_heal_that_landed_for_nothing_is_counted_under_the_list_and_gets_no_row() -> None:
+    """It moved nothing, and the line under the list keeps it from vanishing in silence."""
+    assert [row.detail for row in a_card_with_heal(amount=1).timeline] == ["+1 from Emberkin"]
     card = a_card_with_heal(amount=0)
-    assert [row.detail for row in card.timeline] == ["+0 from Emberkin"]
+    assert card.timeline == ()
+    assert card.timeline_unlisted == "1 heal that healed nothing is not listed."
 
 
 def test_a_card_withholds_a_defensive_whose_base_cooldown_reaches_before_the_first_pull() -> None:

@@ -15,7 +15,13 @@ from wowperf.domain.analysis.recap import (
     UNJUDGED,
     UNSEEN,
 )
-from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
+from wowperf.domain.analysis.what_hit import (
+    LISTED_PERCENT,
+    MARKED_PERCENT,
+    Blow,
+    last_blows,
+    what_hit,
+)
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.card_rows import RUN_UP_MS, ExternalFacts, HealedFacts, HitFacts
@@ -25,10 +31,6 @@ from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import clock, length_text, percent_text, tenths_text
 from wowperf.lab.night_model import DeathFacts, NightPage, NightRows, ToolFacts, killer_key
 from wowperf.lab.spell_facts import Spell
-
-MARKED_PERCENT = 8
-"""A hit that cost at least this much of a life in health, shields aside, carries its ability's
-icon on the curve, which draws the health alone."""
 
 ICON_WIDTH = 2.6
 """Two icons nearer than this, in percent of the curve's width, would cover each other."""

@@ -741,7 +741,7 @@ def test_a_fragment_link_inside_a_pull_lands_inside_that_same_pull() -> None:
 def test_a_trimmed_card_says_it_was_trimmed_instead_of_claiming_no_events() -> None:
     """`_deaths.html.j2` guards its timeline block on the timeline being there.
 
-    A trimmed card's `timeline_summary` reads "0 events" and its
+    A trimmed card's `timeline_summary` ends on "0 events" and its
     `timeline_note` explains that the run-up was never built. Composing the
     partial in a way that dropped the guard would print the label beside the
     note -- a page claiming the log was quiet in the seconds before a death it

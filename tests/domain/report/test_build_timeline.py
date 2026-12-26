@@ -13,13 +13,19 @@ from tests.domain.report.test_build_frame import (
 from wowperf.domain.comparison.alignment import Alignment, align_pulls
 from wowperf.domain.comparison.reference import Comparability, SpeedRow
 from wowperf.domain.comparison.sample import SpeedMember, SpeedSample
-from wowperf.domain.model import Run
+from wowperf.domain.events import Death
+from wowperf.domain.model import LoadedRun, Run
 from wowperf.domain.report.build import build_report
-from wowperf.domain.report.model import Section, SectionState
+from wowperf.domain.report.model import DeathCard, Section, SectionState
 from wowperf.domain.report.timeline import (
     CAPTION_UNITS_PER_CHARACTER,
     COMPARED_TIMELINE_LEGEND,
+    DEATH_LIFT,
+    DEATH_RADIUS,
+    DEATHS_LEGEND,
     LONE_TIMELINE_LEGEND,
+    MOST_DEATH_LIFTS,
+    OURS_BASELINE_Y,
     TRACK_X0,
     TRACK_X1,
     build_timeline,
@@ -387,3 +393,152 @@ def test_a_reference_artefact_pull_is_not_drawn_as_a_pack_we_skipped() -> None:
         "matched",
         "skipped",
     ]
+
+
+# The deaths on our own track.
+
+
+def a_death(at_ms: int, slug: str = "death-0") -> tuple[Death, DeathCard]:
+    """A death and its card, the pair the timeline is handed."""
+    return (
+        Death(player_name="Emberkin", actor_id=1, timestamp_ms=at_ms, killing_blow="Roar"),
+        DeathCard(
+            player="Emberkin", class_name="Mage", when="", killing_blow="Roar",
+            death_class="one_shot", class_label="One-shot", slug=slug,
+        ),
+    )
+
+
+THOUSAND_SECONDS = a_run(pulls=(a_pull(0, 50_000, 1_050_000),))
+"""Its first pull starts fifty seconds into the report, so a mark set from the report's zero
+stands apart from one set from the key's."""
+
+
+def test_a_death_is_marked_at_its_moment_on_our_track_and_names_its_card() -> None:
+    sample = a_sample(a_member(THOUSAND_SECONDS, THOUSAND_SECONDS))
+    timeline = build_timeline(
+        THOUSAND_SECONDS, sample, PRESENT, (a_death(804_000, "death-3"),)
+    )
+
+    (mark,) = timeline.deaths
+    assert round(mark.x, 6) == round(TRACK_X0 + (TRACK_X1 - TRACK_X0) * 0.754, 6)
+    assert mark.css_class == "k-one_shot"
+    assert mark.href == "death-3"
+    assert mark.hover == "Emberkin, 12:34, One-shot"
+
+
+def test_a_longer_reference_moves_a_death_as_it_moves_our_blocks() -> None:
+    twice = a_run(pulls=(a_pull(0, 0, 2_000_000),))
+    timeline = build_timeline(
+        THOUSAND_SECONDS, a_sample(a_member(THOUSAND_SECONDS, twice)), PRESENT,
+        (a_death(1_050_000),),
+    )
+
+    assert timeline.ours is not None
+    (block,) = timeline.ours.blocks
+    assert round(timeline.deaths[0].x, 6) == round(block.x + block.width, 6)
+
+
+def test_a_mark_stands_above_the_blocks_and_clear_of_them() -> None:
+    timeline = build_timeline(THOUSAND_SECONDS, None, PRESENT, (a_death(804_000),))
+
+    assert timeline.death_radius == DEATH_RADIUS
+    assert timeline.deaths[0].y + DEATH_RADIUS <= OURS_BASELINE_Y
+
+
+def test_a_death_outside_the_pulls_stays_on_the_track() -> None:
+    timeline = build_timeline(
+        THOUSAND_SECONDS, None, PRESENT, (a_death(10_000), a_death(1_090_000))
+    )
+
+    assert [mark.x for mark in timeline.deaths] == [TRACK_X0, TRACK_X1]
+    # The card of a death before the first pull says the same.
+    assert timeline.deaths[0].hover == "Emberkin, 0:00, One-shot"
+
+
+def test_two_deaths_of_one_instant_are_two_marks_one_over_the_other() -> None:
+    timeline = build_timeline(
+        THOUSAND_SECONDS, None, PRESENT,
+        (a_death(804_000, "death-0"), a_death(804_000, "death-1")),
+    )
+
+    first, second = timeline.deaths
+    assert (first.href, second.href) == ("death-0", "death-1")
+    assert first.x == second.x
+    assert first.y - second.y == DEATH_LIFT > 2 * DEATH_RADIUS
+
+
+def test_a_mark_is_lifted_only_where_it_would_touch_the_one_before() -> None:
+    # A second is 0.61 of a unit on this axis: thirteen of them are just under a
+    # lift, and fourteen just over.
+    def levels(*at: int) -> list[float]:
+        timeline = build_timeline(
+            THOUSAND_SECONDS, None, PRESENT, tuple(a_death(one) for one in at)
+        )
+        foot = timeline.deaths[0].y
+        return [(foot - mark.y) / DEATH_LIFT for mark in timeline.deaths]
+
+    assert levels(800_000, 813_000) == [0, 1]
+    assert levels(800_000, 814_000) == [0, 0]
+
+
+def test_marks_that_would_touch_are_lifted_and_never_out_of_the_drawing() -> None:
+    # Six deaths in five seconds, then one a minute later: under a second apart
+    # is about half a unit on this axis.
+    at = [*range(800_000, 806_000, 1_000), 866_000]
+    timeline = build_timeline(
+        THOUSAND_SECONDS, None, PRESENT, tuple(a_death(one) for one in at)
+    )
+
+    foot = timeline.deaths[0].y
+    assert [(foot - mark.y) / DEATH_LIFT for mark in timeline.deaths] == [0, 1, 2, 3, 4, 4, 0]
+    assert MOST_DEATH_LIFTS == 4
+    assert min(mark.y for mark in timeline.deaths) - DEATH_RADIUS > 0
+
+
+def test_our_caption_rises_over_lifted_marks_and_the_reference_s_stays() -> None:
+    def captions(*deaths: tuple[Death, DeathCard]) -> tuple[float, float]:
+        sample = a_sample(a_member(THOUSAND_SECONDS, THOUSAND_SECONDS))
+        timeline = build_timeline(THOUSAND_SECONDS, sample, PRESENT, deaths)
+        assert timeline.ours is not None and timeline.theirs is not None
+        return timeline.ours.caption_y, timeline.theirs.caption_y
+
+    ours, theirs = captions()
+    assert ours == OURS_BASELINE_Y
+    assert captions(a_death(804_000)) == (ours, theirs)
+    assert captions(a_death(60_000), a_death(60_000)) == (ours - DEATH_LIFT, theirs)
+
+
+def test_the_legend_explains_the_marks_only_where_there_are_some() -> None:
+    with_one = build_timeline(THOUSAND_SECONDS, None, PRESENT, (a_death(804_000),))
+
+    assert with_one.legend == f"{LONE_TIMELINE_LEGEND} {DEATHS_LEGEND}"
+    assert build_timeline(THOUSAND_SECONDS, None, PRESENT).legend == LONE_TIMELINE_LEGEND
+
+
+def test_a_withheld_timeline_marks_no_death() -> None:
+    assert build_timeline(THOUSAND_SECONDS, None, WITHHELD, (a_death(804_000),)).deaths == ()
+
+
+def test_the_report_marks_each_death_with_its_own_card() -> None:
+    """Listed out of order, as a stream may list them: a mark that took the card of its
+    place in the list would open another player's death."""
+    run = THOUSAND_SECONDS.model_copy(update={"players": (a_player(),)})
+    deaths = tuple(
+        Death(player_name=name, actor_id=actor, timestamp_ms=at_ms, killing_blow="Roar")
+        for name, actor, at_ms in (("Emberkin", 8, 804_000), ("Bríala", 9, 110_000))
+    )
+    report = build_report(
+        LoadedRun(run=run, deaths=deaths), (), a_sample(a_member(run, run)), None, a_player(),
+        None, FETCHED, NO_DEFENSIVES, NO_CONSUMABLES,
+    )
+
+    assert [(mark.href, mark.hover) for mark in report.timeline.deaths] == [
+        ("death-0", "Bríala, 1:00, Not judged"),
+        ("death-1", "Emberkin, 12:34, Not judged"),
+    ]
+    for mark, card in zip(report.timeline.deaths, report.deaths, strict=True):
+        assert mark.href == card.slug
+        assert mark.hover.startswith(card.player)
+        assert mark.hover.split(", ")[1] == card.when.split(", ")[0]
+        assert mark.css_class == f"k-{card.death_class}"

@@ -14,6 +14,7 @@ from wowperf.domain.report.model import (
     DeathCard,
     LedgerRow,
     PlayerCard,
+    RecapRow,
     Report,
     Tooltip,
     all_ledger_rows,
@@ -71,6 +72,19 @@ class Panels:
         """The id of the panel that says `tooltip` under `heading`, made on its first use."""
         return self._ids.setdefault((tooltip, heading, ability_id), f"tip-{len(self._ids) + 1}")
 
+    def ids_of(self, rows: Iterable[RecapRow]) -> str:
+        """The panels of `rows`, for a host that stands for several: each id once, in their order.
+
+        A row of the table names its own panel under its heading, so the host
+        and the row share one. Two rows that say the same share it too.
+        """
+        named = [
+            self.id_of(row.tooltip, row.heading, row.ability_id if row.heading else None)
+            for row in rows
+            if row.tooltip is not None
+        ]
+        return " ".join(dict.fromkeys(named))
+
     def __iter__(self) -> Iterator[tuple[str, Tooltip, str, int | None]]:
         for (tooltip, heading, ability_id), panel_id in self._ids.items():
             yield panel_id, tooltip, heading, ability_id
@@ -126,6 +140,8 @@ def _icon_addresses(
     asked: set[int] = set()
     for card in deaths:
         candidates = [card.killing_blow_id]
+        if card.what_hit is not None:
+            candidates.extend(row.ability_id for row in card.what_hit.rows)
         candidates.extend(row.ability_id for row in card.timeline)
         for group in card.availability:
             candidates.extend(row.ability_id for row in group.rows)

@@ -1,14 +1,19 @@
 # ABOUTME: Both runs on one elapsed-time axis, in viewBox units the template only prints.
 # ABOUTME: Every coordinate is computed here, so the SVG on the page decides nothing.
 
+from collections.abc import Sequence
+
 from wowperf.domain.comparison.sample import SpeedSample
+from wowperf.domain.events import Death
 from wowperf.domain.model import Run
 from wowperf.domain.report.frame import format_seconds, run_seconds, run_start_ms
 from wowperf.domain.report.model import (
+    DeathCard,
     Section,
     SectionState,
     Timeline,
     TimelineBlock,
+    TimelineDeath,
     TimelineTrack,
 )
 
@@ -59,6 +64,23 @@ OURS_BASELINE_Y = 58.0
 
 THEIRS_BASELINE_Y = 132.0
 """The y at which the reference track's blocks and caption sit."""
+
+DEATH_RADIUS = 3.5
+"""A death's mark: small enough to stand between our caption and our blocks."""
+
+DEATH_Y = OURS_BASELINE_Y - 4.0
+"""Where a mark's centre sits: over our blocks and just clear of them."""
+
+DEATH_LIFT = 8.0
+"""How much higher a mark is drawn that would touch an earlier one: a little over its width."""
+
+MOST_DEATH_LIFTS = 4
+"""Five marks one over the other, for a group of five that died together."""
+
+DEATHS_LEGEND = (
+    "A dot over our blocks is a death, in the colour of how it came: a click opens its card."
+)
+"""What the marks over our track are, said only where there is one."""
 
 COMPARED_TIMELINE_LEGEND = (
     "A thin outline marks a boss pull. A heavier outline marks a pack we pulled that the "
@@ -185,7 +207,45 @@ def _timeline_caption(label: str, seconds: float, suffix: str = "") -> str:
     return f"{base}, {suffix}" if suffix else base
 
 
-def build_timeline(ours: Run, sample: SpeedSample | None, section: Section) -> Timeline:
+def _death_marks(
+    deaths: Sequence[tuple[Death, DeathCard]], scale: float, origin_ms: int
+) -> tuple[TimelineDeath, ...]:
+    """One mark per death over our track, lifted where it would touch an earlier one.
+
+    A death is set on the axis our blocks are set on, and the hover states its
+    moment as its card does. One logged before the first pull or after the last
+    is held at that end of the track, which is where the drawing stops.
+
+    A group that dies together dies within a few units of this axis, and a mark
+    lying under another could not be pointed at: each takes the lowest level
+    free at its moment, and the highest where none is.
+    """
+    marks: list[TimelineDeath] = []
+    ends: list[float] = []
+    for death, card in deaths:
+        elapsed = max(death.timestamp_ms - origin_ms, 0) / 1000
+        x = min(TRACK_X0 + elapsed * scale, TRACK_X1)
+        free = (level for level, last in enumerate(ends) if abs(x - last) >= DEATH_LIFT)
+        level = min(next(free, len(ends)), MOST_DEATH_LIFTS)
+        ends[level:level + 1] = [x]
+        marks.append(
+            TimelineDeath(
+                x=x,
+                y=DEATH_Y - level * DEATH_LIFT,
+                css_class=f"k-{card.death_class}",
+                href=card.slug,
+                hover=f"{card.player}, {format_seconds(elapsed)}, {card.class_label}",
+            )
+        )
+    return tuple(marks)
+
+
+def build_timeline(
+    ours: Run,
+    sample: SpeedSample | None,
+    section: Section,
+    deaths: Sequence[tuple[Death, DeathCard]] = (),
+) -> Timeline:
     """Both runs on one elapsed-time axis, scaled so the longer one fills the width.
 
     The space between blocks is travel. That is why this layout exists: a
@@ -205,6 +265,10 @@ def build_timeline(ours: Run, sample: SpeedSample | None, section: Section) -> T
     else ran this keystone level; withholding them because no reference was
     comparable would hide a fact to protect a comparison that was never needed
     to state it. `legend` then says why the second track is missing.
+
+    `deaths` are our run's, each with the card the page draws of it, oldest
+    first: this function places them and reads nothing else of them. Our
+    caption rises over the marks where some are lifted into its line.
     """
     if section.state is SectionState.WITHHELD:
         return Timeline(section=section, width=TIMELINE_WIDTH, height=TIMELINE_HEIGHT)
@@ -244,6 +308,7 @@ def build_timeline(ours: Run, sample: SpeedSample | None, section: Section) -> T
                 ),
             ),
             baseline_y=THEIRS_BASELINE_Y,
+            caption_y=THEIRS_BASELINE_Y,
             blocks=_blocks(
                 member.run,
                 _unmatched_packs(member.run, member.alignment.only_theirs, "skipped"),
@@ -253,15 +318,22 @@ def build_timeline(ours: Run, sample: SpeedSample | None, section: Section) -> T
             ),
         )
 
+    marks = _death_marks(deaths, scale, run_start_ms(ours))
+    highest_lift = DEATH_Y - min((mark.y for mark in marks), default=DEATH_Y)
+    legend = COMPARED_TIMELINE_LEGEND if theirs_track else LONE_TIMELINE_LEGEND
+
     return Timeline(
         section=section,
         ours=TimelineTrack(
             caption=_timeline_caption("Ours", our_seconds),
             baseline_y=OURS_BASELINE_Y,
+            caption_y=OURS_BASELINE_Y - highest_lift,
             blocks=_blocks(ours, our_kinds, scale, run_start_ms(ours)),
         ),
         theirs=theirs_track,
-        legend=COMPARED_TIMELINE_LEGEND if theirs_track else LONE_TIMELINE_LEGEND,
+        deaths=marks,
+        death_radius=DEATH_RADIUS,
+        legend=f"{legend} {DEATHS_LEGEND}" if marks else legend,
         ticks=axis_ticks(longest, scale),
         width=TIMELINE_WIDTH,
         height=TIMELINE_HEIGHT,

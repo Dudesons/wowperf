@@ -17,7 +17,7 @@ from tests.lab.cooldown_nights import (
     silent_cooldowns,
 )
 from tests.lab.openings import FIRST, LIVE, night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.peak_nights import LISTED, rich_peaks
 from tests.lab.test_night_page import ENGLISH, rich_rows, tip_text, visible_text
 from tests.lab.test_peaks_model import ATTEMPTS, WORDS
@@ -85,8 +85,7 @@ def test_the_section_keeps_the_page_rules_and_speaks_french(
 
     assert_self_contained(html, followed=not is_over)
     assert ENGLISH.findall(visible_text(html)) == []
-    targets = set(re.findall(r'data-tip="([^"]+)"', html))
-    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+    assert_every_tooltip_is_named(html)
 
 
 def test_the_section_follows_the_peaks() -> None:

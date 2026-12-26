@@ -121,25 +121,42 @@ class TimelineBlock(Frozen):
 
 
 class TimelineTrack(Frozen):
-    """One run's blocks, and the y at which they and their caption sit."""
+    """One run's blocks, the y at which they sit, and the y their caption is placed from."""
 
     caption: str
     baseline_y: float = 0.0
+    caption_y: float = 0.0
     blocks: tuple[TimelineBlock, ...] = ()
+
+
+class TimelineDeath(Frozen):
+    """One death of our run, as a mark over our track that links to its card.
+
+    `x` and `y` are the mark's centre. `css_class` names the class of the death,
+    which gives the mark its colour, and `href` is the card's slug.
+    """
+
+    x: float
+    y: float
+    css_class: str
+    href: str
+    hover: str
 
 
 class Timeline(Frozen):
     """Both runs on one elapsed-time axis. Empty tracks when the section is withheld.
 
-    Every coordinate the SVG needs lives here or on `TimelineTrack.baseline_y`
-    so the template never computes one: `tick_y1`/`tick_y2` bound the tick
-    lines, `tick_label_y` positions their text, `caption_x`/`caption_dy` place
-    each track's caption, and `block_height` is shared by every block.
+    Every coordinate the SVG needs lives here, on `TimelineTrack` or on
+    `TimelineDeath`, so the template never computes one: `tick_y1`/`tick_y2`
+    bound the tick lines, `tick_label_y` positions their text,
+    `caption_x`/`caption_dy` place each track's caption, `block_height` is
+    shared by every block and `death_radius` by every death's mark.
     """
 
     section: Section
     ours: TimelineTrack | None = None
     theirs: TimelineTrack | None = None
+    deaths: tuple[TimelineDeath, ...] = ()
     # What the marks on the blocks mean, or why only one track is drawn. Written
     # here rather than in the template because it depends on whether a reference
     # was drawable, which is a judgement the renderer must not make.
@@ -153,6 +170,7 @@ class Timeline(Frozen):
     caption_x: float = 0.0
     caption_dy: float = 0.0
     block_height: float = 0.0
+    death_radius: float = 0.0
 
 
 class DamageBar(Frozen):
@@ -354,26 +372,32 @@ class PlayerTimeline(Frozen):
 
 
 class RecapRow(Frozen):
-    """One event of a death's last seconds, formatted.
+    """One event of a death's last seconds, or one run of heals and soaks, formatted.
 
-    `kind` is one of "hit", "absorb", "heal", "cast": a row class the template
-    maps to colour and to nothing else. `health` is the reconstructed health
-    after the event as "62%", or "" before the first reading; `health_percent`
-    is the same figure as a number, so the template can draw a bar without
-    computing one. A share of the player's own health, never a duration.
+    `kind` is one of "hit", "absorb", "heal", "cast", or "heals" for a run: a
+    row class the template maps to colour and to nothing else. `health` is the
+    reconstructed health after the event, or after a run's last one, as "62%",
+    or "" before the first reading; `health_percent` is the same figure as a
+    number, so the template can draw a bar without computing one. A share of the
+    player's own health, never a duration.
 
-    `ability_id` names the ability for an icon, or is None where the log named
-    none. Zero is never used: the ability dictionary maps zero to "Unknown
-    Ability" with a real icon file, so a zero would draw art beside a row
-    nobody identified.
+    `ability_id` names the ability for an icon, or is None on a run and where
+    the log named none. Zero is never used: the ability dictionary maps zero to
+    "Unknown Ability" with a real icon file, so a zero would draw art beside a
+    row nobody identified.
 
-    `tooltip` is what the log recorded about this one event, or None on a
-    cast, which carries no figures of its own to show.
+    `tooltip` is when the row happened, the life after it, and what the log
+    recorded about it.
     """
 
     seconds_before: str
     kind: str
     ability: str
+    heading: str = ""
+    """What this row's panel is about, for a panel shown away from the row."""
+    share: str = ""
+    """What a hit took or heals gave, signed, as a share of the maximum life. "" on
+    a row that did neither, and where that life is unknown."""
     detail: str = ""
     health: str = ""
     health_percent: int | None = None
@@ -433,11 +457,51 @@ class CurveGuide(Frozen):
     label: str
 
 
+class CurveZone(Frozen):
+    """The seconds over which the last of the life went, and the sentence that says so."""
+
+    x: float
+    width: float
+    legend: str
+
+
+class CurveMark(Frozen):
+    """The icon of a hit that took a fair share of a life: its top left corner, in viewBox units."""
+
+    x: float
+    y: float
+    ability_id: int
+
+
+class CurveCover(Frozen):
+    """One window a press covered, as a bar under the plot. `hover` names the press."""
+
+    x: float
+    width: float
+    hover: str
+
+
+class CurveMoment(Frozen):
+    """One instant that holds a listed row: a point to hover, and to follow to its first row.
+
+    `x` is the point's left edge. `rows` are the rows of the table at that
+    instant, in the table's own order, and each lends the point its panel.
+    `label` says when it was, for a reader who hears the page.
+    """
+
+    x: float
+    label: str
+    rows: tuple[RecapRow, ...]
+
+
 class HealthCurve(Frozen):
     """A death's health across the run-up, as coordinates the template only prints.
 
     A card carries None rather than an empty curve when no event of the run-up
     reported health: an axis with no line on it reads as a flat line at zero.
+
+    `mark_legend`, `cover_legend` and `moment_legend` say what an icon, a bar
+    and a point are, each "" where the curve draws none.
     """
 
     width: float
@@ -459,6 +523,17 @@ class HealthCurve(Frozen):
     line_legend: str = ""
     line_badge: Badge | None = None
     reading_badge: Badge | None = None
+    zone: CurveZone | None = None
+    marks: tuple[CurveMark, ...] = ()
+    mark_size: float = 0.0
+    mark_legend: str = ""
+    covers: tuple[CurveCover, ...] = ()
+    cover_y: float = 0.0
+    cover_height: float = 0.0
+    cover_legend: str = ""
+    moments: tuple[CurveMoment, ...] = ()
+    moment_width: float = 0.0
+    moment_legend: str = ""
 
 
 class AvailabilityRow(Frozen):
@@ -482,8 +557,23 @@ class AvailabilityRow(Frozen):
     tooltip: Tooltip | None = None
 
 
+class AvailabilityLine(Frozen):
+    """The tools of one group that stood in one state, under that state's words.
+
+    `rows` are the group's own, their detail cut of what `label` already says.
+    """
+
+    state: str
+    label: str
+    rows: tuple[AvailabilityRow, ...]
+
+
 class AvailabilityGroup(Frozen):
     """One of the three availability groups: own defensives, consumables, teammates' externals.
+
+    A trimmed card lists `rows`; a full card draws `lines`, the same tools by
+    state. `heading` is the title of the part of a full card the group opens,
+    or "" where it continues the part before it under its own `title`.
 
     A group with rows carries the inferred badge. A group with none and a
     `note` is empty for one of two reasons: a spec absent from a file, which
@@ -495,7 +585,9 @@ class AvailabilityGroup(Frozen):
     """
 
     title: str
+    heading: str = ""
     rows: tuple[AvailabilityRow, ...] = ()
+    lines: tuple[AvailabilityLine, ...] = ()
     badge: Badge | None = None
     note: str = ""
 
@@ -532,31 +624,89 @@ class HealerGroup(Frozen):
     note: str = ""
 
 
+class WhatHitRow(Frozen):
+    """What one ability did to the dying player over the card's seconds.
+
+    `largest`, `taken` and `last` are shares of a life, shields included: its
+    largest hit, all its hits, and those among the last of the life, "" where it
+    had no part in it. `width` is how wide its bar is beside the widest row's, in
+    percent. `ability_id` is None where the log named no ability, as on a
+    `RecapRow`.
+    """
+
+    ability: str
+    ability_id: int | None = None
+    hits: int
+    largest: str
+    taken: str
+    width: float
+    last: str = ""
+
+
+class WhatHitTable(Frozen):
+    """What hit the dying player, the ability that took the most of the end first.
+
+    `has_last` is whether the hits that took the last of the life are known, so
+    whether the column has anything to say. `small_note` counts the abilities
+    that took too little to be a row, or is "" where there is none.
+    `taken_heading` heads the column of what each took and says over how long.
+    """
+
+    rows: tuple[WhatHitRow, ...] = ()
+    taken_heading: str = ""
+    has_last: bool = False
+    small_note: str = ""
+    badge: Badge | None = None
+
+
 class DeathCard(Frozen):
     """One death as a recap: what killed the player, what was up, how they came back.
 
     Every string is formatted by the builder. `timeline_summary` labels the table
     with what it holds and `timeline_note` says why it is empty when it is.
-    `health_badge` is None when no row carries health and `health_note` then says
-    why. `health_curve` is None then too, and on the rarer condition that the
-    line would have no length to draw, so a card never carries an axis with
-    nothing on it. `came_back` is one of the four return lines and always
-    carries its badge.
+    `timeline_unlisted` counts the heals and soaks of nothing the table leaves
+    out, "" where there is none. `share_badge` qualifies the rows' shares of a
+    life, and is None where no row states one.
+    `health_badge` is None when no event of the run-up, listed or not, carries
+    health, and `health_note` then says why. `health_curve` is None then too,
+    and on the rarer condition that the line would have no length to draw, so a
+    card never carries an axis with nothing on it. `came_back` is one of the
+    four return lines and always carries its badge.
 
     `killing_blow_id` names the ability in the heading for an icon, or is None
     where the log named none. Zero is never used: the ability dictionary maps
     zero to "Unknown Ability" with a real icon file, so a zero would draw art
     beside a killing blow nobody identified.
+
+    `death_class` is a `DeathClass` value and `class_label` its words; `speed`
+    says in how many hits and over how long the last of the life went, "" where
+    no speed is known. The builder always sets `class_badge`. `sentence` states
+    the figures of the run-up, "" with no badge where there is none to state.
+    `what_hit` is None where the table would add nothing to the heading or has
+    no life to set a hit against, and on a trimmed card.
+
+    `is_trimmed` says the run-up was not read for this card, which the page
+    then draws in its shorter form.
     """
 
+    is_trimmed: bool = False
     player: str
     class_name: str
     when: str
     killing_blow: str
     killing_blow_id: int | None = None
+    death_class: str = ""
+    class_label: str = ""
+    speed: str = ""
+    class_badge: Badge | None = None
+    sentence: str = ""
+    sentence_badge: Badge | None = None
+    what_hit: WhatHitTable | None = None
     timeline: tuple[RecapRow, ...] = ()
     timeline_summary: str = ""
     timeline_note: str = ""
+    timeline_unlisted: str = ""
+    share_badge: Badge | None = None
     health_badge: Badge | None = None
     health_curve: HealthCurve | None = None
     health_note: str = ""
@@ -567,12 +717,11 @@ class DeathCard(Frozen):
     """The other healers' side of this death, or None where the card was built without the
     roles that say who heals."""
     slug: str = ""
-    """The stem every marker id on this card is built from, unique within the report.
+    """A full card's own element id, unique within the report, so that a link can open it.
 
-    Not a fragment id: nothing on the page renders `id="{{ slug }}"` or links
-    to it, unlike `PlayerCard.slug`, which is one. This is only a prefix a
-    recap row and the mark it lights on the curve share, so the script can
-    resolve one from the other.
+    Every marker id on the card is built from it too: a recap row and the mark
+    it lights on the curve share that prefix, so the script can resolve one
+    from the other. A trimmed card writes neither.
     """
 
 
