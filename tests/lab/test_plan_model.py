@@ -72,11 +72,12 @@ def test_the_lines_are_in_the_order_of_the_fight_and_an_unknown_phase_s_last() -
         for row in card(held_to()).rows
     ]
 
-    # The second phase opens at 1:35. A phase nobody reached has no clock, only its own time.
+    # The second phase opens at 1:35. A phase nobody reached has no clock, only its own time, and
+    # a line with no phase has no opening to count from.
     assert found == [
         ("P1", 1, "0:10", None), ("P1", 1, "0:20", None), ("P1", 1, "0:35", None),
         ("P2", 1, "1:37", "0:02"), ("P2", 1, "2:15", "0:40"),
-        ("phase inconnue", 2, None, "0:05"), (None, 1, None, "1:00"),
+        ("phase inconnue", 2, None, "0:05"), (None, 1, "1:00", None),
     ]
 
 
@@ -89,7 +90,9 @@ def test_the_phases_nobody_reached_are_each_kept_whole_by_visit_and_no_phase_s_l
         line(Stage(3), 90_000), line(Stage(3), 30_000),
     ))).rows
 
-    assert [(row.asked.phase_id, row.asked.turn, row.asked.since) for row in found] == [
+    assert [
+        (row.asked.phase_id, row.asked.turn, row.asked.since or row.asked.clock) for row in found
+    ] == [
         (3, 1, "0:30"), (3, 1, "1:30"), (4, 1, "0:10"), (3, 2, "0:05"), (None, 1, "0:01"),
     ]
 
@@ -178,6 +181,34 @@ def test_a_first_night_has_nothing_before_it() -> None:
     assert [row.before for row in found.rows] == [None] * len(LINES)
 
 
+def written_after(night: str) -> PlanReading:
+    """The plan in force, named after another night."""
+    return IN_FORCE.model_copy(
+        update={"plan": IN_FORCE.plan.model_copy(update={"night": night})}
+    )
+
+
+@pytest.mark.parametrize(
+    ("planned", "flatters"),
+    [
+        (held_to(), True),
+        (held_to(written_after("older"), "n0"), False),
+        (held_to(IN_FORCE, "n0"), False),
+        (held_to(written_after("older")), False),
+    ],
+    ids=[
+        "the plan's first night", "its second", "a copy that asks for the same",
+        "named after an older night",
+    ],
+)
+def test_a_plan_flatters_the_night_it_was_written_after_unless_it_was_asked_the_same(
+    planned: NightPlan, flatters: bool
+) -> None:
+    assert BEFORE.report_code == IN_FORCE.plan.night == "n0"
+    assert card(planned).flatters_before is flatters
+    assert not card(planned, None).flatters_before
+
+
 def test_a_plan_no_pull_had_the_time_for_has_no_share() -> None:
     found = card(held_to(asking(LINES[0])))
 
@@ -187,8 +218,13 @@ def test_a_plan_no_pull_had_the_time_for_has_no_share() -> None:
 
 
 def test_the_moments_with_no_line_are_named_on_the_page_s_clock() -> None:
-    # The hymn at 0:10 is in the first moment; nothing is in the second, 1:45 to 1:55.
-    assert card(held_to()).bare == (Passage(phase="P2", turn=1, start="1:45", end="1:55"),)
+    # The hymn at 0:10 is in the first moment; nothing is in the second, 1:45 to 1:55. Its phase
+    # opens at 1:35, and a line there counts from that.
+    second = Passage(phase="P2", turn=1, start="1:45", end="1:55", since=("0:10", "0:20"))
+    assert card(held_to()).bare == (second,)
+    # The first phase opens with the pull: the page's clock is its own.
+    first = Passage(phase="P1", turn=1, start="0:05", end="0:25", since=None)
+    assert card(held_to(asking())).bare == (first, second)
     inside = PlanLine(stage=Stage(2), at_ms=15_000, player="Bríala", cooldown="Grand Dome")
     assert card(held_to(asking(LINES[1], inside))).bare == ()
     quiet = build_cooldowns(planned_cooldowns(moments=(), later=0), PHASES, held_to())
@@ -203,6 +239,8 @@ def test_the_next_plan_is_read_on_this_night_alone_and_marks_nothing() -> None:
     assert (first.count, second.count) == (Count(on_time=0, pulls=6), Count(on_time=1, pulls=2))
     assert not first.is_rare and first.before is None
     assert (found.following.is_draft, found.following.before) == (True, None)
+    # The night was not held to it: how much of it went on time is no figure of the raid's.
+    assert (found.following.total, found.following.share) == (Count(on_time=1, pulls=8), None)
     assert found.following.bare == ()
     both = view(held_to().model_copy(update={"following": FOLLOWING}))
     assert both.plan == card(held_to()) and both.following == found.following

@@ -421,7 +421,7 @@ def test_a_followed_night_s_last_pull_is_set_against_the_plan(lab: Path) -> None
     assert_self_contained(html, followed=True)
     # The second pull is the last, and leaves the hymn.
     assert raid_card(html, "dernier-plan") == (
-        "Au plan dérivé 0 cooldown de raid sur 1 à l'heure. L'autre déduit : Divine Hymn, "
+        "Au plan dérivé 0 cooldown de raid sur 1 à l'heure. Pas à l'heure déduit : Divine Hymn, "
         "Emberkin, prévu à 0:50 : prêt, pas posé"
     )
 

@@ -50,9 +50,10 @@ PLAN_RULES = PlanRules(
 class Asked(Frozen):
     """What a line asks for: a cooldown, of a player, at a moment. `clock` is the moment on the
     clock of its card, the page's or the last pull's own, None in a phase that has no opening on
-    it, and `since` the time from that opening, None where the two are the same. `phase_id` is the
-    log's number of a phase whose name nobody knows. `server` is None for a player tonight's
-    report does not hold, or holds twice, and `with_server` says that the line names it."""
+    it, and `since` the time from that opening, None where the two are the same, as they are for a
+    line that names no phase. `phase_id` is the log's number of a phase whose name nobody knows.
+    `server` is None for a player tonight's report does not hold, or holds twice, and
+    `with_server` says that the line names it."""
 
     phase_id: int | None
     phase: str | None
@@ -95,23 +96,28 @@ class LineRow(Frozen):
 
 
 class Passage(Frozen):
-    """A moment of the kills, on the page's clock."""
+    """A moment of the kills, on the page's clock. `since` is when it starts and ends from its
+    phase's opening, which a line of a plan counts from, None where that is the page's clock."""
 
     phase: str | None
     turn: int
     start: str
     end: str
+    since: tuple[str, str] | None
 
 
 class PlanCard(Frozen):
     """A plan on a night's page. `share` is that of its lines pressed on time, None where no pull
-    counted for one, and `share_before` the same the night before, None unless it was held to the
-    same plan. `bare` are the kills' moments our pulls reached where no line asks for anything,
-    None where they reached none."""
+    counted for one and on the card of the next plan, which the night was not held to, and
+    `share_before` the same the night before, None unless it was held to the same plan.
+    `flatters_before` says that the plan was written after that night, which was not: a line drawn
+    from what it did well is then to its advantage. `bare` are the kills' moments our pulls reached
+    where no line asks for anything, None where they reached none."""
 
     night: Night
     before: Night | None
     is_same_before: bool
+    flatters_before: bool
     is_draft: bool
     is_over: bool
     rows: tuple[LineRow, ...]
@@ -146,10 +152,11 @@ class PullPlan(Frozen):
 
 def _asked(
     line: PlanLine, words: Words, ids: Mapping[str, int], players: Sequence[Player],
-    opens_ms: int | None,
+    opens: Mapping[Stage, int],
 ) -> Asked:
     called = [Raider(*player) for player in players if Raider(*player).is_called(line.player)]
     name, server = called[0] if len(called) == 1 else (line.player, None)
+    opens_ms = 0 if line.stage.phase_id is None else opens.get(line.stage)
     since, shown = clock(line.at_ms), None if opens_ms is None else clock(opens_ms + line.at_ms)
     return Asked(
         phase_id=line.stage.phase_id, phase=words.phase(line.stage), turn=line.stage.turn,
@@ -179,7 +186,7 @@ def _all_asked(
         )
 
     return [
-        (rank, _asked(line, words, ids, players, opens.get(line.stage)))
+        (rank, _asked(line, words, ids, players, opens))
         for rank, line in sorted(enumerate(reading.plan.lines), key=when)
     ]
 
@@ -204,14 +211,13 @@ def _share(count: Count) -> str | None:
     return percent_text(100 * count.on_time / count.pulls) if count.pulls else None
 
 
-def _passages(moments: Sequence[MomentReading], words: Words) -> tuple[Passage, ...]:
-    return tuple(
-        Passage(
-            phase=words.phase(each.moment.stage), turn=each.moment.stage.turn,
-            start=clock(each.opens_ms + each.moment.from_ms),
-            end=clock(each.opens_ms + each.moment.to_ms),
-        )
-        for each in moments
+def _passage(found: MomentReading, words: Words) -> Passage:
+    stage, from_ms, to_ms = found.moment
+    since = clock(from_ms), clock(to_ms)
+    start, end = clock(found.opens_ms + from_ms), clock(found.opens_ms + to_ms)
+    return Passage(
+        phase=words.phase(stage), turn=stage.turn, start=start, end=end,
+        since=None if since == (start, end) else since,
     )
 
 
@@ -221,8 +227,8 @@ def build_plan_card(
 ) -> PlanCard:
     """The card of one plan over the night's pulls. `before` is the night before, read with the
     same plan, and `held` the nights that were asked for it. A night that is not over gives no
-    mark, a mark being a verdict, and neither does the next plan, `is_next`, which the night was
-    not held to."""
+    mark, a mark being a verdict. The next plan, `is_next`, gives none either, nor a share: the
+    night was not held to it."""
     night = words.night.night
     rows = []
     for rank, asked in _all_asked(reading, words, words.night.reading.opens):
@@ -250,15 +256,18 @@ def build_plan_card(
     moments = words.night.reading.moments
     return PlanCard(
         night=night, before=before, is_same_before=is_same,
+        flatters_before=(
+            before is not None and not is_same and reading.plan.night == before.report_code
+        ),
         is_draft=reading.plan.status is NoteStatus.DRAFT, is_over=is_over, rows=tuple(rows),
-        total=total, share=_share(total),
+        total=total, share=None if is_next else _share(total),
         share_before=(
             _share(_total([row.before for row in rows if row.before is not None]))
             if is_same else None
         ),
-        bare=(
-            _passages(without_line(moments, reading.plan.lines), words) if moments else None
-        ),
+        bare=tuple(
+            _passage(each, words) for each in without_line(moments, reading.plan.lines)
+        ) if moments else None,
     )
 
 

@@ -47,8 +47,9 @@ PLAN_SENTENCE = (
 )
 LINE_SENTENCE = (
     "Les pulls où ce cooldown part à l'heure du plan, à quelques secondes près, sur ceux qui ont "
-    "eu le temps de le voir partir. Les soirées d'avant sont lues avec le même plan, qu'elles "
-    "l'aient eu ou non."
+    "eu le temps de le voir partir. Pour une ligne du plan de la soirée, les soirées d'avant sont "
+    "lues avec le même plan, qu'elles l'aient eu ou non. Une ligne du plan de la prochaine n'est "
+    "lue que sur celle-ci : c'est d'où elle part."
 )
 """What the measures of `lab/plan_lines.py` count: those of a phase, or of a whole pull, and those
 a line of the plan asks for by a name of its own."""

@@ -182,6 +182,12 @@ def test_a_measure_of_the_plan_says_what_it_counts_and_a_line_s_what_it_was_read
         "plan.rallying": LINE_SENTENCE, "plan.dome_two": LINE_SENTENCE,
     }
     assert not any(letter.isdigit() for letter in PLAN_SENTENCE + LINE_SENTENCE)
+    # The key does not say which of the two plans names the line, and the two are read apart.
+    assert LINE_SENTENCE.endswith(
+        "Pour une ligne du plan de la soirée, les soirées d'avant sont lues avec le même plan, "
+        "qu'elles l'aient eu ou non. Une ligne du plan de la prochaine n'est lue que sur celle-ci "
+        ": c'est d'où elle part."
+    )
 
 
 def test_the_best_wipe_has_a_tooltip_only_where_a_note_names_it() -> None:

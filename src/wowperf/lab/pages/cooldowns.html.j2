@@ -81,7 +81,7 @@
 {{ planned.in_force(cooldowns.plan, deaths) }}
 {% endif %}
 {% if cooldowns.following %}
-{{ planned.following(cooldowns.following, deaths) }}
+{{ planned.following(cooldowns, deaths) }}
 {% endif %}
 {% if cooldowns.charts %}
 {{ charts(cooldowns) }}
