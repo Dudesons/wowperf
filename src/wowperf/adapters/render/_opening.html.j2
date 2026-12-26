@@ -28,7 +28,7 @@
 <li class="card"><h3>{{ point.title }}</h3>
 <p>{{ said(point.why) }}</p>
 {% if point.follows %}
-<p class="follows">{{ point.follows.label }} <a class="badge {{ point.follows.badge.tint }}" href="#provenance">{{ point.follows.badge.label }}</a> <b>{{ point.follows.ours }}</b> · {{ point.follows.reference }}{% if point.follows.spread %} · {{ point.follows.spread }}{% endif %}{% if point.follows.verdict %} · {{ point.follows.verdict }}{% endif %}{% if point.follows.finding_id %} · <a href="#finding-{{ point.follows.finding_id }}">its finding</a>{% endif %}</p>
+<p class="follows">{{ point.follows.label }} <a class="badge {{ point.follows.badge.tint }}" href="#provenance">{{ point.follows.badge.label }}</a> <b>{{ point.follows.ours }}</b> · {{ point.follows.reference }}{% if point.follows.spread %} · {{ point.follows.spread }}{% endif %}{% if point.follows.strip %}<span class="strip" aria-hidden="true"><i class="strip-band" style="left:{{ point.follows.strip.low }}%;width:{{ point.follows.strip.width }}%"></i><i class="strip-median" style="left:{{ point.follows.strip.median }}%"></i><i class="strip-ours" style="left:{{ point.follows.strip.ours }}%"></i></span>{% endif %}{% if point.follows.verdict %} · {% if point.follows.mark %}<span class="vd v-{{ point.follows.mark }}">{{ point.follows.verdict }}</span>{% else %}{{ point.follows.verdict }}{% endif %}{% endif %}{% if point.follows.finding_id %} · <a href="#finding-{{ point.follows.finding_id }}">its finding</a>{% endif %}</p>
 {% endif %}
 </li>
 {% endfor %}

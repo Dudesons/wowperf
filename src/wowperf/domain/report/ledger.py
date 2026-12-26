@@ -240,6 +240,9 @@ def placed_finding_ids(
     Read back off the fields themselves rather than recomputed from a prefix
     list: this is what keeps `build_observations` a structural partition
     instead of a second whitelist someone has to remember to update.
+
+    A row of a card's comparison tables claims the finding it carries: that row
+    is the finding's place on the page, and the card draws no card for it.
     """
     ids = {row.finding_id for row in ledger_decomposition}
     for rows in placed_rows.values():
@@ -248,6 +251,12 @@ def placed_finding_ids(
         ids |= {row.finding_id for row in card.damage_rows}
         ids |= {row.finding_id for row in card.spell_and_talent_rows}
         ids |= {row.finding_id for row in card.pace_rows}
+        ids |= {
+            row.finding_id
+            for table in card.comparison_tables
+            for row in table.rows
+            if row.finding_id
+        }
     return ids
 
 

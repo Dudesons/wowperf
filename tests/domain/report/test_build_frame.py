@@ -11,7 +11,13 @@ from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import EnemyNpc, LoadedRun, Player, Pull, Run
 from wowperf.domain.report.build import build_report, ceiling_withheld_line
 from wowperf.domain.report.figures import Figure
-from wowperf.domain.report.frame import NO_COMPARISON_RAN, badge_for, format_seconds, run_seconds
+from wowperf.domain.report.frame import (
+    NO_COMPARISON_RAN,
+    badge_for,
+    finding_about,
+    format_seconds,
+    run_seconds,
+)
 from wowperf.domain.report.model import Opening, ReferenceRecord, SectionState
 from wowperf.domain.report.opening import parse_run_note
 from wowperf.domain.season import Consumables, CooldownAbility, Defensives, ThroughputCooldowns
@@ -527,3 +533,40 @@ def test_the_no_comparison_notice_names_no_kind_of_reference() -> None:
     # says which comparison it stands for.
     assert NO_COMPARISON_RAN.startswith("No reference was fetched for this analysis")
     assert not re.search(r"\b(run|kill)s?\b", NO_COMPARISON_RAN), NO_COMPARISON_RAN
+
+
+def about(finding_id: str, ability_id: int, slug: str = "emberkin-0") -> Finding:
+    return Finding(
+        id=finding_id, title="x", detail="d", confidence=Confidence.DERIVED,
+        ability_id=ability_id, player_slug=slug,
+    )
+
+
+def test_a_finding_about_an_ability_is_the_player_s_own_in_the_family_named() -> None:
+    wanted = about("compare.uptime.self.0.emberkin-0", 77535)
+    findings = (
+        about("compare.uptime.self.1.emberkin-0", 195181),
+        about("compare.uptime.debuff.0.emberkin-0", 77535),
+        about("compare.uptime.self.0.stonewake-1", 77535, slug="stonewake-1"),
+        wanted,
+    )
+
+    assert finding_about(findings, "compare.uptime.self.", 77535, "emberkin-0") is wanted
+
+
+def test_a_family_set_apart_is_not_the_family_meant() -> None:
+    """A trash finding's id starts as a boss finding's does: `apart` tells the two."""
+    boss = about("compare.spells.rate.0.emberkin-0", 2001)
+    trash = about("compare.spells.trash.rate.0.emberkin-0", 2001)
+    spells, apart = "compare.spells.", "compare.spells.trash."
+
+    assert finding_about((trash, boss), spells, 2001, "emberkin-0", apart) is boss
+    assert finding_about((trash, boss), apart, 2001, "emberkin-0") is trash
+    assert finding_about((trash,), spells, 2001, "emberkin-0", apart) is None
+
+
+def test_an_ability_no_finding_is_about_has_none() -> None:
+    findings = (about("compare.spells.rate.0.emberkin-0", 2001),)
+
+    assert finding_about(findings, "compare.spells.", 2002, "emberkin-0") is None
+    assert finding_about((), "compare.spells.", 2001, "emberkin-0") is None

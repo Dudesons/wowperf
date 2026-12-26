@@ -4,6 +4,7 @@
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
+from typing import NamedTuple
 
 from wowperf.domain.analysis.players import summarise_players
 from wowperf.domain.analysis.roster import display_names
@@ -13,6 +14,7 @@ from wowperf.domain.comparison.measures import (
     AuraRow,
     AuraUptime,
     BossCell,
+    DebuffReach,
     DebuffRow,
     DebuffTable,
     PlayerMeasures,
@@ -23,11 +25,13 @@ from wowperf.domain.comparison.measures import (
 from wowperf.domain.comparison.pace_player import pair_label
 from wowperf.domain.comparison.statistics import observed_range
 from wowperf.domain.comparison.uptime import MIN_UPTIME_FRACTION
-from wowperf.domain.findings import Finding, quantity
+from wowperf.domain.findings import Confidence, Finding, quantity
 from wowperf.domain.model import LoadedRun, Player
 from wowperf.domain.report.frame import (
     NO_COMPARISON_RAN,
     NOT_REQUESTED,
+    badge_for,
+    finding_about,
     finding_by_id,
     format_seconds,
     parse_unavailable_id,
@@ -38,12 +42,15 @@ from wowperf.domain.report.ledger import NO_TOOLTIPS, collapse_repeated_details,
 from wowperf.domain.report.model import (
     ComparisonRow,
     ComparisonTable,
+    Method,
     PlayerCard,
     Section,
     SectionState,
+    Strip,
     Tooltip,
 )
 from wowperf.domain.report.player_timeline import build_player_timeline
+from wowperf.domain.report.strip import strip_of
 from wowperf.domain.season import Defensives, ThroughputCooldowns
 from wowperf.domain.slug import player_slug
 
@@ -261,6 +268,8 @@ def build_players(
     for summary in summaries:
         display_name = names_by_actor[summary.actor_id]
         slug = slugs[summary.actor_id]
+        tables = _tables(measures.get(slug), specs, _Findings(findings, slug, tooltips))
+        in_a_row = {row.finding_id for table in tables for row in table.rows}
         mine = collapse_repeated_details(
             [
                 ledger_row(finding, titles_by_id, tooltips)
@@ -287,7 +296,7 @@ def build_players(
                     [
                         ledger_row(finding, titles_by_id, tooltips)
                         for finding in comparison
-                        if finding.player_slug == slug
+                        if finding.player_slug == slug and finding.id not in in_a_row
                     ]
                 ),
                 slug=slug,
@@ -295,19 +304,78 @@ def build_players(
                     loaded, summary.actor_id, summary.class_name, summary.spec,
                     defensives, throughput,
                 ),
-                comparison_tables=_tables(measures.get(slug), specs),
+                comparison_tables=tables,
             )
         )
     return tuple(cards)
 
 
+class _Findings(NamedTuple):
+    """One player's side of the findings: what a row of their tables may carry.
+
+    `findings` are the run's, `slug` tells this player's from a teammate's, and
+    `tooltips` holds the panel of each finding that earned one.
+    """
+
+    findings: Sequence[Finding]
+    slug: str
+    tooltips: Mapping[str, Tooltip]
+
+
+SPELLS = "compare.spells."
+TRASH_SPELLS = "compare.spells.trash."
+BUFFS = "compare.uptime.self."
+DEBUFFS = "compare.uptime.debuff."
+"""The family of findings each judged table's rows may carry. A trash finding's id
+starts as a boss finding's does, so the boss table sets the trash family apart."""
+
+
+def _carried(
+    mine: _Findings, prefix: str, ability_id: int, apart: str = ""
+) -> tuple[str, Tooltip | None]:
+    """The id and the panel of the finding a row is about, or neither where there is none.
+
+    A row that carries a finding is that finding's place on the page, so what
+    its card's evidence lines said goes with it, as the note of its panel. A
+    finding that earned no panel gives its row an anchor and nothing to hover.
+    """
+    finding = finding_about(mine.findings, prefix, ability_id, mine.slug, apart)
+    if finding is None:
+        return "", None
+    panel = mine.tooltips.get(finding.id)
+    if panel is not None and finding.evidence:
+        panel = panel.model_copy(update={"note": " · ".join(finding.evidence)})
+    return finding.id, panel
+
+
+def _methods(rows: Sequence[ComparisonRow], findings: Sequence[Finding]) -> tuple[Method, ...]:
+    """What the findings these rows carry say of their method, each paragraph once.
+
+    Every finding of one family and one verdict gives the same paragraph, so it
+    is stated under the verdict of the first row that gave it, in the rows'
+    order.
+    """
+    labels: dict[str, str] = {}
+    for row in rows:
+        finding = finding_by_id(findings, row.finding_id) if row.finding_id else None
+        if finding is not None and finding.detail:
+            labels.setdefault(finding.detail, row.verdict_label)
+    return tuple(Method(label=label, text=text) for text, label in labels.items())
+
+
+TABLE_BADGE = badge_for(Confidence.DERIVED)
+"""Every table's badge: each figure in one is a division, whatever it divides."""
+
+
 def _tables(
-    measures: PlayerMeasures | None, specs: Mapping[int, tuple[str, str]]
+    measures: PlayerMeasures | None, specs: Mapping[int, tuple[str, str]], mine: _Findings
 ) -> tuple[ComparisonTable, ...]:
-    """The three tables, each dropped when it has no rows to show.
+    """The tables, each dropped when it has no rows to show.
 
     `specs` holds each of the run's players' (class, specialisation), keyed by
-    actor id, to name the teammates a debuff row was shared with.
+    actor id, to name the teammates a debuff row was shared with. `mine` is the
+    player's side of the findings: a row one of them is about carries it, and
+    its table states their method once.
     """
     if measures is None:
         return ()
@@ -318,9 +386,10 @@ def _tables(
                 heading="Casts on boss pulls",
                 caption=(
                     f"Casts a minute over {measures.boss_seconds:.0f}s of boss pulls, "
-                    "against the median of the parses that cast each. Derived."
+                    "against the median of the parses that cast each."
                 ),
-                rows=_rate_rows(measures.boss),
+                badge=TABLE_BADGE,
+                rows=_rate_rows(measures.boss, mine, SPELLS, TRASH_SPELLS),
             )
         )
     if measures.trash:
@@ -330,9 +399,10 @@ def _tables(
                 caption=(
                     f"Casts a minute over {measures.trash_seconds:.0f}s of trash across "
                     f"{quantity(measures.pack_count, 'pack', 'packs')} both routes "
-                    "fought, against the median of the parses that cast each. Derived."
+                    "fought, against the median of the parses that cast each."
                 ),
-                rows=_rate_rows(measures.trash),
+                badge=TABLE_BADGE,
+                rows=_rate_rows(measures.trash, mine, TRASH_SPELLS),
             )
         )
     if measures.auras:
@@ -347,11 +417,12 @@ def _tables(
                     "Bosses the boss pulls; each reads ours against the median and carries no "
                     "verdict. A buff only up in combat reads lower over the whole key the more "
                     "of it was spent between pulls, so a reference that walked less reads "
-                    "higher whatever either player did. Derived."
+                    "higher whatever either player did."
                 ),
+                badge=TABLE_BADGE,
                 figures=False,
                 cell_headings=("Overall", "Range", "Sample", "Without bosses", "Bosses"),
-                rows=_aura_rows(measures.auras),
+                rows=_aura_rows(measures.auras, mine),
             )
         )
     debuffs = measures.debuffs
@@ -359,9 +430,9 @@ def _tables(
         tally = debuffs.tally
         assert tally is not None  # rows are built only from a stream that was read
         deathless = (
-            f"{quantity(debuffs.deathless, 'council boss', 'council bosses')} of a kill pull "
+            f" {quantity(debuffs.deathless, 'council boss', 'council bosses')} of a kill pull "
             "had no death in the log and "
-            f"{'was' if debuffs.deathless == 1 else 'were'} measured to the pull's end. "
+            f"{'was' if debuffs.deathless == 1 else 'were'} measured to the pull's end."
             if debuffs.deathless
             else ""
         )
@@ -385,13 +456,14 @@ def _tables(
                     f"{quantity(tally.closed_at_end, 'application', 'applications')} still "
                     "open at the fight's end, closed there; and "
                     f"{quantity(tally.unresolved_targets, 'row', 'rows')} on an enemy with no "
-                    f"game id, skipped. {deathless}Derived."
+                    f"game id, skipped.{deathless}"
                 ),
+                badge=TABLE_BADGE,
                 figures=False,
                 cell_headings=(
                     "Overall", "Range", "Sample", "Trash", "Bosses", *debuffs.bosses
                 ),
-                rows=_debuff_rows(debuffs.rows, specs),
+                rows=_debuff_rows(debuffs.rows, specs, mine),
                 note=KEPT_FOR_BOSSES if _has_kept_row(debuffs.rows) else "",
             )
         )
@@ -402,8 +474,9 @@ def _tables(
                     "Share of the enemies measured that carried each debuff from this player "
                     "or their pets at least once, against the median of the parses that "
                     "applied each. Range and Sample are Overall's. A boss counts as one "
-                    "enemy. Reach describes and is never judged. Derived."
+                    "enemy. Reach describes and is never judged."
                 ),
+                badge=TABLE_BADGE,
                 figures=False,
                 judged=False,
                 cell_headings=("Overall", "Range", "Sample", "Trash", "Bosses"),
@@ -421,20 +494,31 @@ def _tables(
                     "the median of the sample's, with the rating itself in brackets. Level "
                     "means the share sits inside the range every reference sat in. The "
                     "ratings are not compared directly: a top parse out-gears this run and "
-                    "so holds more of every stat at once. Derived."
+                    "so holds more of every stat at once."
                 ),
+                badge=TABLE_BADGE,
                 rows=_stat_rows(measures.stats),
             )
         )
-    return tuple(built)
+    return tuple(
+        table.model_copy(update={"methods": _methods(table.rows, mine.findings)})
+        for table in built
+    )
 
 
-def _rate_rows(measures: Sequence[AbilityRate]) -> tuple[ComparisonRow, ...]:
-    """Cast rates, widest difference first, whichever direction it runs in."""
+def _rate_rows(
+    measures: Sequence[AbilityRate], mine: _Findings, prefix: str, apart: str = ""
+) -> tuple[ComparisonRow, ...]:
+    """Cast rates, widest difference first, whichever direction it runs in.
+
+    `prefix` names the family of findings these rates are judged in, and
+    `apart` a family inside it that is another table's.
+    """
     ordered = sorted(measures, key=lambda m: abs(m.ours - m.their_median), reverse=True)
     rows = []
     for m in ordered:
         low, high = observed_range(m.their_rates)
+        finding_id, tooltip = _carried(mine, prefix, m.ability_id, apart)
         rows.append(
             ComparisonRow(
                 ability_id=m.ability_id,
@@ -445,6 +529,9 @@ def _rate_rows(measures: Sequence[AbilityRate]) -> tuple[ComparisonRow, ...]:
                 sample=f"{len(m.their_rates)} top parses",
                 verdict=m.verdict.value,
                 verdict_label=VERDICT_LABELS[m.verdict],
+                finding_id=finding_id,
+                tooltip=tooltip,
+                strip=strip_of(m.ours, m.their_median, m.their_rates),
             )
         )
     return tuple(rows)
@@ -472,12 +559,13 @@ def _stat_rows(measures: Sequence[StatShare]) -> tuple[ComparisonRow, ...]:
                 sample=f"{len(m.their_shares)} top parses",
                 verdict=m.verdict.value,
                 verdict_label=VERDICT_LABELS[m.verdict],
+                strip=strip_of(m.ours, m.their_median, m.their_shares),
             )
         )
     return tuple(rows)
 
 
-def _aura_rows(rows: Sequence[AuraRow]) -> tuple[ComparisonRow, ...]:
+def _aura_rows(rows: Sequence[AuraRow], mine: _Findings) -> tuple[ComparisonRow, ...]:
     """Aura uptimes, our own highest first, as shares not seconds.
 
     The two cast tables lead with the widest gap. This one does not, because it
@@ -489,22 +577,28 @@ def _aura_rows(rows: Sequence[AuraRow]) -> tuple[ComparisonRow, ...]:
     Its cells read Overall, Overall's range and sample, then Without bosses and
     Bosses.
     """
-    ordered = sorted(rows, key=lambda row: row.uptime.ours, reverse=True)
-    return tuple(
-        ComparisonRow(
-            ability_id=row.uptime.ability_id,
-            name=row.uptime.name,
-            verdict=row.uptime.verdict.value,
-            verdict_label=VERDICT_LABELS[row.uptime.verdict],
-            cells=(
-                _overall(row.uptime),
-                *_spread_and_sample(row.uptime.their_fractions),
-                _cell(row.without_bosses),
-                _cell(row.bosses),
-            ),
+    built = []
+    for row in sorted(rows, key=lambda row: row.uptime.ours, reverse=True):
+        m = row.uptime
+        finding_id, tooltip = _carried(mine, BUFFS, m.ability_id)
+        built.append(
+            ComparisonRow(
+                ability_id=m.ability_id,
+                name=m.name,
+                verdict=m.verdict.value,
+                verdict_label=VERDICT_LABELS[m.verdict],
+                cells=(
+                    _overall(m),
+                    *_spread_and_sample(m.their_fractions),
+                    _cell(row.without_bosses),
+                    _cell(row.bosses),
+                ),
+                finding_id=finding_id,
+                tooltip=tooltip,
+                strip=strip_of(m.ours, m.their_median, m.their_fractions),
+            )
         )
-        for row in ordered
-    )
+    return tuple(built)
 
 
 WITHHELD_LABELS = {
@@ -546,7 +640,7 @@ def _in_table_order(rows: Sequence[DebuffRow]) -> list[DebuffRow]:
 
 
 def _debuff_rows(
-    rows: Sequence[DebuffRow], specs: Mapping[int, tuple[str, str]]
+    rows: Sequence[DebuffRow], specs: Mapping[int, tuple[str, str]], mine: _Findings
 ) -> tuple[ComparisonRow, ...]:
     """Debuff uptimes, our own highest first, for the reason `_aura_rows` gives.
 
@@ -555,7 +649,8 @@ def _debuff_rows(
 
     A shared row keeps its figures and names who it was shared with in place
     of a verdict. It takes the `unjudged` tint, because like that row it says
-    nothing about this player's play.
+    nothing about this player's play, and for the same reason it carries no
+    finding.
 
     Its cells read Overall, Overall's range and sample, Trash and Bosses, then
     each boss.
@@ -564,9 +659,11 @@ def _debuff_rows(
     for row in _in_table_order(rows):
         m = row.uptime
         verdict, label = m.verdict, VERDICT_LABELS[m.verdict]
+        finding_id, tooltip = _carried(mine, DEBUFFS, m.ability_id)
         if row.shared_with:
             verdict = Verdict.UNJUDGED
             label = _shared_label(row.shared_with, specs)
+            finding_id, tooltip = "", None
         built.append(
             ComparisonRow(
                 ability_id=m.ability_id,
@@ -580,6 +677,9 @@ def _debuff_rows(
                     _cell(row.bosses),
                     *(_cell(cell) for cell in row.cells),
                 ),
+                finding_id=finding_id,
+                tooltip=tooltip,
+                strip=strip_of(m.ours, m.their_median, m.their_fractions),
             )
         )
     return tuple(built)
@@ -627,9 +727,18 @@ def _reach_rows(rows: Sequence[DebuffRow]) -> tuple[ComparisonRow, ...]:
                 _cell(row.reach.trash),
                 _cell(row.reach.bosses),
             ),
+            strip=_reach_strip(row.reach),
         )
         for row in _in_table_order(rows)
     )
+
+
+def _reach_strip(reach: DebuffReach) -> Strip | None:
+    """Overall reach against the references', where both sides measured it."""
+    overall = reach.overall
+    if overall.ours is None or overall.their_median is None:
+        return None
+    return strip_of(overall.ours, overall.their_median, reach.overall_fractions)
 
 
 def _unmeasured(debuffs: DebuffTable) -> str:

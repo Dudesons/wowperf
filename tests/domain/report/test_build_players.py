@@ -869,18 +869,19 @@ def test_the_table_captions_are_not_interchangeable() -> None:
     `test_build_player_timeline.test_the_badge_captions_are_not_interchangeable`
     pins each of those against its own badge.
 
-    The word "Derived." is part of every one of them: the table is a page of
-    divisions, and the project badges every claim it makes.
+    No caption says "Derived": the table is a page of divisions, the project
+    badges every claim it makes, and the table's badge is where it says so.
     """
     boss, trash, auras = a_card_with_all_three_tables().comparison_tables
 
+    assert {table.badge.label for table in (boss, trash, auras)} == {"derived"}
     assert boss.caption == (
         "Casts a minute over 648s of boss pulls, against the median of the "
-        "parses that cast each. Derived."
+        "parses that cast each."
     )
     assert trash.caption == (
         "Casts a minute over 950s of trash across 8 packs both routes fought, "
-        "against the median of the parses that cast each. Derived."
+        "against the median of the parses that cast each."
     )
     assert auras.caption == (
         "Share of 1834s of key time, from the key's start to its end with the walking "
@@ -889,7 +890,7 @@ def test_the_table_captions_are_not_interchangeable() -> None:
         "less its boss pulls and Bosses the boss pulls; each reads ours against the median "
         "and carries no verdict. A buff only up in combat reads lower over the whole key the "
         "more of it was spent between pulls, so a reference that walked less reads higher "
-        "whatever either player did. Derived."
+        "whatever either player did."
     )
     assert len({boss.caption, trash.caption, auras.caption}) == 3
 
@@ -1172,7 +1173,7 @@ def test_the_debuff_tables_follow_the_buff_table_with_a_column_per_stretch_and_b
         "shared, not judged. The group's log for the whole fight held 1 removal with no "
         "application, dropped (a pet copy's second removal counts here); 2 applications "
         "still open at the fight's end, closed there; and 0 rows on an enemy with no game "
-        "id, skipped. Derived."
+        "id, skipped."
     )
     # This row sets no reach, so every reach cell is empty, Range and Sample too.
     [unreached] = card.comparison_tables[2].rows
@@ -1251,8 +1252,9 @@ def test_a_council_boss_with_no_death_is_stated_only_when_there_is_one(
 
     if stated is None:
         assert "had no death" not in caption
+        assert caption.endswith("game id, skipped.")
     else:
-        assert caption.endswith(f"skipped. {stated} Derived.")
+        assert caption.endswith(f"skipped. {stated}")
 
 
 def test_a_shared_debuff_is_labelled_with_who_it_was_shared_with_and_not_judged() -> None:
@@ -1486,7 +1488,7 @@ def test_the_reach_table_follows_the_coverage_table_and_judges_nothing() -> None
         "Share of the enemies measured that carried each debuff from this player or their "
         "pets at least once, against the median of the parses that applied each. Range and "
         "Sample are Overall's. A boss counts as one enemy. Reach describes and is never "
-        "judged. Derived."
+        "judged."
     )
 
 

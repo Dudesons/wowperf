@@ -1,0 +1,49 @@
+{# ABOUTME: The rules of a player's comparison tables: the open block, the range strip and the mark. #}
+{# ABOUTME: Only a page that draws those tables includes it, so no other page carries its weight. #}
+/* A table's cells wrap: a cell of an uptime table holds a whole phrase, and a
+   column that cannot break pushes the last ones off the screen. The first
+   column takes the width of a name, so the columns after it start in line from
+   one table of a card to the next. */
+.compared-rows td.num, .compared-rows .ability { white-space: normal; }
+.compared-rows th:first-child { width: 230px; }
+/* A table is read where it stands, under a heading that carries its badge, and
+   the method its rows share is said once above them, under the verdict it is
+   about. The cards that follow the last table keep clear of its last row. */
+.compared { margin-bottom: 20px; }
+.compared h4 { font-size: 16px; font-weight: 700; line-height: 1.25; margin: 0 0 4px; }
+.compared .sub b { color: var(--ink); }
+/* The strip: one scale from zero, with the sample's range as a band on it, its
+   median as a tick and our own figure as a dot. Each position is a percentage
+   the builder wrote; nothing here and nothing in the script places a mark. The
+   three differ in shape as well as in hue, so the strip reads without colour. */
+.strip { display: inline-block; position: relative; width: 120px; height: 14px; margin: 0 4px;
+  vertical-align: middle;
+  background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+.strip i { position: absolute; }
+.strip-band { background: var(--theirs); opacity: 0.45; border-radius: 1px; }
+.strip-median { background: var(--theirs-text); }
+.strip-ours { background: var(--ours); border-radius: 50%; }
+.strip .strip-band { top: 4px; height: 6px; min-width: 2px; }
+.strip .strip-median { top: 1px; height: 12px; width: 2px; margin-left: -1px; }
+.strip .strip-ours { top: 3px; width: 8px; height: 8px; margin-left: -4px; }
+/* The same three marks, standing in the sentence that explains them. */
+.strip-key i { display: inline-block; vertical-align: middle; margin: 0 2px 0 4px; }
+.strip-key .strip-band { width: 18px; height: 6px; }
+.strip-key .strip-median { width: 2px; height: 12px; }
+.strip-key .strip-ours { width: 8px; height: 8px; }
+/* The mark before a verdict's word says its direction to a reader who cannot
+   separate the tints: down in the references' hue where we sit under them, up
+   in ours where we sit over. It is drawn here and is no part of the cell's
+   text. Level and the rows that judge nothing point nowhere and have none.
+   A marked word keeps to one line, or it would wrap under its own mark. The
+   figure under a point of the opening is marked the same way, on the word. */
+.compared-rows tr.v-below .vd, .compared-rows tr.v-above .vd { white-space: nowrap; }
+.follows .vd { white-space: nowrap; }
+.compared-rows tr.v-below .vd::before, .compared-rows tr.v-above .vd::before,
+.vd.v-below::before, .vd.v-above::before {
+  content: ""; display: inline-block; margin-right: 6px; vertical-align: middle;
+  border: 5px solid transparent; }
+.compared-rows tr.v-below .vd::before, .vd.v-below::before { border-bottom-width: 0;
+  border-top-color: var(--theirs-text); }
+.compared-rows tr.v-above .vd::before, .vd.v-above::before { border-top-width: 0;
+  border-bottom-color: var(--ours-text); }
