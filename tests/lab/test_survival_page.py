@@ -25,9 +25,9 @@ from tests.lab.player_page import (
     tool,
     touches,
 )
-from tests.lab.rows import death, put, state, taken
+from tests.lab.rows import ability, death, put, state, taken
 from tests.lab.test_player_page import drawn, read
-from tests.lab.test_survival_rows import KILL, TONIGHT, deadly, kills, night
+from tests.lab.test_survival_rows import EARLIER, KILL, TONIGHT, deadly, kills, night
 from wowperf.domain.analysis.recap import COOLDOWN, READY, UNJUDGED, UNSEEN
 from wowperf.lab.pages.render import render_player_page
 from wowperf.lab.player import write_player_page
@@ -80,6 +80,22 @@ def test_with_no_kill_the_raid_stays_beside_the_raider() -> None:
     assert "Un kill est un pull où peu de joueurs meurent" not in text
 
 
+def test_beside_the_kills_alone_nothing_is_said_to_be_beside_them_too() -> None:
+    assert "il en faut 3. À côté des 9 tanks des 50 kills" in beside(1, 9, role="tank")
+
+
+def test_a_defensive_s_tooltip_is_of_the_specialisation_and_a_hit_s_of_the_role() -> None:
+    page = page_of(
+        facts([lived(ours(1))], [lived(peer(n)) for n in range(4)]),
+        cycle(casts=presses_of(ours(1), 1, BLOCK)),
+        survival(role_peers=[lived(other(n)) for n in range(5)]),
+    )
+    text = read(render_player_page(page))
+
+    assert "Mages Givre des kills proches, 4 ensemble : 0,0" in text
+    assert "Les DPS des kills, 5 ensemble : 0,0" in text
+
+
 def test_a_night_without_a_death_says_so_and_lists_none() -> None:
     text = read(drawn(facts([lived(ours(1)), lived(ours(2))])))
 
@@ -129,10 +145,14 @@ def test_no_defensive_and_no_hit_are_said_in_their_place() -> None:
     text = read(drawn(facts([lived(ours(1))])))
 
     assert "Aucun des défensifs que l'outil connaît pour ta spécialisation n'a été pressé" in text
+    assert "de ton vivant, ni par toi, ni par la moitié des pairs" not in text
+    assert "de ton vivant, ni par toi, ni par la moitié des pairs" in read(
+        drawn(facts([lived(ours(1))], [lived(peer(n)) for n in range(4)]))
+    )
     assert "Aucune capacité n'a tué assez souvent le raid" in text
 
 
-def test_what_touches_the_raider_is_counted_and_a_phase_not_reached_is_said() -> None:
+def test_what_touches_the_raider_is_counted_and_a_phase_too_short_is_said() -> None:
     page = page_of(
         facts([lived(ours(1))]),
         survived=survival(
@@ -146,7 +166,7 @@ def test_what_touches_the_raider_is_counted_and_a_phase_not_reached_is_said() ->
     text = read(render_player_page(page))
 
     assert "Venom Bolt, P1 24,0 4 coups — — 2 sur 3 — —" in text
-    assert "Venom Bolt, P2 — phase jamais atteinte en vie — — — — —" in text
+    assert "Venom Bolt, P2 — moins de 10 secondes en vie dans la phase — — — — —" in text
 
 
 def test_the_page_and_its_file_name_no_one_else(tmp_path: Path) -> None:
@@ -175,6 +195,29 @@ def test_the_page_and_its_file_name_no_one_else(tmp_path: Path) -> None:
     written = write_player_page(database, "Emberkin", None, None, tmp_path / "out")
 
     html = written.path.read_text(encoding="utf-8")
-    assert "Venom Bolt, P1" in read(html) and "À côté des" not in read(html)
+    assert "Venom Bolt, P1" in read(html) and "À côté des 3 DPS des 3 kills" in read(html)
     for name in ("Stonewake", "Bríala", "Кириллица"):
         assert name not in html and name not in written.measures.read_text(encoding="utf-8")
+
+
+def test_what_killed_on_an_earlier_night_has_its_tooltip_too(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    try:
+        for day, code in enumerate((EARLIER, TONIGHT), start=1):
+            night(con, code, day)
+            put(con, "abilities", {**ability(77, "Ember Rain"), "report_code": code})
+        put(
+            con, "death_kinds",
+            {**death(1, 11, 1, 9_000, report_code=EARLIER), "killing_ability_id": 77},
+        )
+        put(con, "damage_taken", {**taken(1, 1, 10_000, 12, 100, report_code=TONIGHT),
+                                  "ability_id": 77})
+    finally:
+        con.close()
+
+    html = write_player_page(database, "Emberkin", None, None, tmp_path / "out").path.read_text(
+        encoding="utf-8"
+    )
+
+    assert 'data-tip="tip-spell-77"' in html and 'id="tip-spell-77"' in html

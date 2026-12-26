@@ -65,7 +65,7 @@
 </tbody>
 </table>
 {% else %}
-<p class="note">Aucun des gros temps de recharge que l'outil connaît pour ta spécialisation n'a été lancé, ni par toi, ni par la moitié des pairs.</p>
+<p class="note">Aucun des gros temps de recharge que l'outil connaît pour ta spécialisation n'a été lancé{% if page.peers.count >= page.min_peers %}, ni par toi, ni par la moitié des pairs{% endif %}.</p>
 {% endif %}
 </div>
 <div class="card scroll" id="silences">

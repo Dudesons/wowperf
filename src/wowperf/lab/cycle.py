@@ -81,12 +81,17 @@ def presses(rows: Iterable[Row]) -> dict[Seat, dict[str, list[int]]]:
 
 def only_as_listed(rows: Iterable[Row], listed: Mapping[str, int]) -> list[Row]:
     """The rows, less those of a `listed` name under another id than the one it is listed with:
-    the log writes each pulse of a channel as a cast. A name never cast under its own is left
-    as it is."""
+    the log writes each pulse of a channel as a cast. Told player by player: one who never casts
+    a name under its own id has another, by a talent or a specialisation, and keeps it."""
     held = list(rows)
-    cast = {(row.name, row.ability_id) for row in held if row.is_press}
-    own = {name: at for name, at in listed.items() if (name, at) in cast}
-    return [row for row in held if own.get(row.name, row.ability_id) == row.ability_id]
+    own = {
+        (row.seat, row.name) for row in held
+        if row.is_press and listed.get(row.name) == row.ability_id
+    }
+    return [
+        row for row in held
+        if (row.seat, row.name) not in own or listed[row.name] == row.ability_id
+    ]
 
 
 def without_echoes(rows: Iterable[Row]) -> list[Row]:

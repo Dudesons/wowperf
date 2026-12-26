@@ -12,7 +12,7 @@
 {% if block.role is none %}
 <p>Le journal ne donne pas ton rôle : il n'y a personne à mettre à côté de toi.</p>
 {% else %}
-<p>{% if with_raid %}À côté des <b>{{ block.others }} autres {{ role(block.others) }}</b> du raid, qui ont joué au moins la moitié de tes pulls de cette soirée.{% else %}Pas de comparaison avec le raid : {% if not block.others %}aucun autre {{ role(1) }} n'a{% elif block.others == 1 %}un seul autre {{ role(1) }} a{% else %}seulement {{ block.others }} autres {{ role(block.others) }} ont{% endif %} joué au moins la moitié de tes pulls de cette soirée, et il en faut {{ page.min_peers }}.{% endif %} {% if with_kills %}À côté aussi des <b>{{ block.role_peers }} {{ role(block.role_peers) }}</b> des {{ page.peers.kills }} kills les plus proches, additionnés.{% elif not page.peers.kills %}Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée.{% else %}Pas de comparaison avec les kills : {{ "aucun" if not block.role_peers else block.role_peers }} {{ role(block.role_peers) }} dans les {{ page.peers.kills }} les plus proches, et il en faut {{ page.min_peers }}.{% endif %}</p>
+<p>{% if with_raid %}À côté des <b>{{ block.others }} autres {{ role(block.others) }}</b> du raid, qui ont joué au moins la moitié de tes pulls de cette soirée.{% else %}Pas de comparaison avec le raid : {% if not block.others %}aucun autre {{ role(1) }} n'a{% elif block.others == 1 %}un seul autre {{ role(1) }} a{% else %}seulement {{ block.others }} autres {{ role(block.others) }} ont{% endif %} joué au moins la moitié de tes pulls de cette soirée, et il en faut {{ page.min_peers }}.{% endif %} {% if with_kills %}À côté {% if with_raid %}aussi {% endif %}des <b>{{ block.role_peers }} {{ role(block.role_peers) }}</b> des {{ page.peers.kills }} kills les plus proches, additionnés.{% elif not page.peers.kills %}Le labo n'a pas assez de kills d'autres guildes à mettre à côté de cette soirée.{% else %}Pas de comparaison avec les kills : {{ "aucun" if not block.role_peers else block.role_peers }} {{ role(block.role_peers) }} dans les {{ page.peers.kills }} les plus proches, et il en faut {{ page.min_peers }}.{% endif %}</p>
 {% endif %}
 {% if with_raid or with_kills %}
 <p class="legend">{% if with_raid %}<span><i class="sw bh-r"></i>la moitié du milieu des autres {{ role(block.others) }} du raid, et leur médiane</span>{% endif %}{% if with_kills %}<span><i class="sw bh-t"></i>les {{ role(block.role_peers) }} des kills, ensemble</span>{% endif %}</p>
@@ -74,7 +74,7 @@
 </tbody>
 </table>
 {% else %}
-<p class="note">Aucun des défensifs que l'outil connaît pour ta spécialisation n'a été pressé de ton vivant, ni par toi, ni par la moitié des pairs.</p>
+<p class="note">Aucun des défensifs que l'outil connaît pour ta spécialisation n'a été pressé de ton vivant{% if page.peers.count >= page.min_peers %}, ni par toi, ni par la moitié des pairs{% endif %}.</p>
 {% endif %}
 </div>
 <div class="card scroll" id="coups">
@@ -86,7 +86,7 @@
 <tr><th class="num">Toi</th>{{ side_heads(false) }}<th>Côte à côte</th><th class="num">Toi</th>{{ side_heads(false) }}</tr></thead>
 <tbody>
 {% for row in block.hits %}
-<tr><td>{{ kill_of(row.ability, row.ability_id) }}{{ row.phase.where }}</td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_reached %}{{ row.contacts or "aucun" }} coup{{ s(row.contacts) }}{% else %}phase jamais atteinte en vie{% endif %}</small></td>{{ among(row.rate) }}<td class="bc">{{ kit.among(row.rate) }}</td><td class="num">{% if row.known %}{{ kit.ask(row.hurt ~ " sur " ~ row.known, "tip-" ~ row.hurt_share.key) }}{% if row.hurt_share.marks[-1].text %}<br><small class="note">{{ row.hurt_share.marks[-1].text }}</small>{% endif %}{% else %}—{% endif %}</td>{{ among(row.hurt_share) }}</tr>
+<tr><td>{{ kill_of(row.ability, row.ability_id) }}{{ row.phase.where }}</td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_counted %}{{ row.contacts or "aucun" }} coup{{ s(row.contacts) }}{% else %}moins de {{ page.phase_floor }} secondes en vie dans la phase{% endif %}</small></td>{{ among(row.rate) }}<td class="bc">{{ kit.among(row.rate) }}</td><td class="num">{% if row.known %}{{ kit.ask(row.hurt ~ " sur " ~ row.known, "tip-" ~ row.hurt_share.key) }}{% if row.hurt_share.marks[-1].text %}<br><small class="note">{{ row.hurt_share.marks[-1].text }}</small>{% endif %}{% else %}—{% endif %}</td>{{ among(row.hurt_share) }}</tr>
 {% endfor %}
 </tbody>
 </table>

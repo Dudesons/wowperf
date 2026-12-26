@@ -90,13 +90,13 @@ class DefensiveRow(Frozen):
 
 class HitRow(Frozen):
     """How often an ability touches the raider in a phase, and how often it finds them already
-    hurt: `hurt` of the `known` contacts whose victim's life the log gives. `is_reached` is
-    False where they lived in the phase on no pull tonight."""
+    hurt: `hurt` of the `known` contacts whose victim's life the log gives. `is_counted` is
+    False where no pull tonight has them alive in the phase for long enough to count."""
 
     ability_id: int
     ability: str | None
     phase: PhaseName
-    is_reached: bool
+    is_counted: bool
     contacts: int
     rate: AmongReading
     hurt: int
@@ -291,7 +291,7 @@ def build_survival(
         counted = [each for each in tonight if rate(each, None) is not None]
         tolls = [hurt_among(of(each)) for each in counted]
         return HitRow(
-            ability_id=ability_id, ability=ability.name, phase=phase, is_reached=bool(counted),
+            ability_id=ability_id, ability=ability.name, phase=phase, is_counted=bool(counted),
             contacts=sum(len(of(each)) for each in counted),
             rate=beside.read(
                 key_of("hits", phase_id, ability_id),

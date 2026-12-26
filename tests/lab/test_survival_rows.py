@@ -225,6 +225,30 @@ def test_the_hits_of_the_abilities_the_night_page_measures_are_read(con: Connect
     }
 
 
+def test_the_abilities_and_how_they_are_read_are_told_over_every_night(con: Connection) -> None:
+    """The fifth death comes the night before, and most of the five follow no direct hit: the
+    ability kills by its ticks, though tonight's death alone says it does not."""
+    night(con, EARLIER, 1)
+    night(con, TONIGHT, 2)
+    put(con, "death_kinds", death(1, 14, 1, 20_000, report_code=TONIGHT), *(
+        death(1, 14, order, 20_000 + order, report_code=EARLIER) for order in range(1, 5)
+    ))
+    put(
+        con, "damage_taken", taken(1, 0, 19_999, 14, 100, report_code=TONIGHT),
+        taken(1, 1, 30_000, 11, 100, report_code=TONIGHT, tick=True),
+        taken(1, 2, 30_000, 11, 100, report_code=EARLIER, ability_id=OTHER),
+    )
+
+    _, found = rows_of(con)
+
+    assert [each.ability_id for each in found.abilities] == [VENOM]
+    assert (TONIGHT, 11, 30_000) in {
+        (each.pull[0], each.player, each.at_ms) for each in found.contacts[1, VENOM]
+    }
+    # A tooltip speaks of the page's own night: what met nobody then has no facts to give.
+    assert {each.ability_id for each in found.spells} == {VENOM}
+
+
 def test_a_night_that_measures_no_ability_has_no_hit(con: Connection) -> None:
     night(con, TONIGHT, 1)
 

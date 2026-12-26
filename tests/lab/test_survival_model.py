@@ -195,6 +195,27 @@ def test_a_peer_s_press_counts_at_the_moments_the_raider_was_alive() -> None:
     assert shown(page.survival.defensives[0].rate)[2] == "4,0"
 
 
+def test_a_defensive_the_peers_press_only_past_the_raider_s_time_has_no_row() -> None:
+    mine, peers = [lived(ours(1), p1=50_000)], [lived(peer(n)) for n in range(1, 5)]
+    page = page_of(
+        facts(mine, peers), cycle(casts=[press(peer(n), 60_000, BLOCK) for n in range(1, 5)])
+    )
+
+    assert page.survival.defensives == ()
+
+
+def test_a_defensive_counts_under_its_listed_id_where_that_one_is_pressed() -> None:
+    # The log gives the press again, seconds later, under another id of the same name.
+    page = page_of(
+        facts([lived(ours(1))]),
+        cycle(casts=[
+            press(ours(1), 1_000, BLOCK), press(ours(1), 9_000, BLOCK)._replace(ability_id=7),
+        ]),
+    )
+
+    assert page.survival.defensives[0].presses == 1
+
+
 def hits(*contacts: list[Contact]) -> dict[tuple[int | None, int], list[Contact]]:
     return {(1, VENOM): [each for found in contacts for each in found]}
 
@@ -234,7 +255,36 @@ def test_what_hits_a_player_after_their_death_is_not_counted() -> None:
     assert shown(only(page.survival).rate)[:2] == ("10,0", "10,0")
 
 
-def test_a_phase_the_raider_never_lived_in_has_its_row_and_no_figure() -> None:
+def test_already_hurt_reads_the_pulls_of_the_night_whose_phase_counts() -> None:
+    page = page_of(
+        facts([lived(ours(1)), lived(ours(2), p1=5_000), lived(ours(1, BEFORE))]),
+        survived=survival(
+            abilities=[measured()],
+            contacts=hits(
+                touches(ours(1), 2, before=50.0), touches(ours(2), 3, before=50.0),
+                touches(ours(1, BEFORE), 25, before=50.0),
+            ),
+        ),
+    )
+
+    row = only(page.survival)
+    # The second pull ended five seconds into the phase, and the third is another night's.
+    assert (row.contacts, row.hurt, row.known) == (2, 2, 2)
+
+
+def test_a_stay_too_short_to_count_gives_a_percentage_nothing() -> None:
+    page = page_of(
+        facts([lived(ours(1)), lived(ours(2), p1=5_000)]),
+        survived=survival(
+            abilities=[measured()],
+            contacts=hits(touches(ours(1), 20, before=50.0), touches(ours(2), 4)),
+        ),
+    )
+
+    assert shown(only(page.survival).hurt_share)[0] == "100,0 %"
+
+
+def test_a_phase_the_raider_did_not_live_long_enough_in_has_its_row_and_no_figure() -> None:
     page = page_of(
         facts([lived(ours(1))]),
         survived=survival(
@@ -246,7 +296,7 @@ def test_a_phase_the_raider_never_lived_in_has_its_row_and_no_figure() -> None:
     )
 
     row = only(page.survival)
-    assert not row.is_reached and shown(row.rate) == (None, "0,0", None)
+    assert not row.is_counted and shown(row.rate) == (None, "0,0", None)
 
 
 @pytest.mark.parametrize(("count", "percent"), [(19, None), (20, "100,0 %")])
@@ -296,6 +346,52 @@ def test_those_who_played_under_half_of_the_raider_s_pulls_are_not_beside_them()
         ]),
     )
     assert (page.survival.others, page.survival.deaths.raid) == (2, None)
+
+
+def test_the_kills_are_cut_at_this_night_s_moments_and_not_at_an_earlier_one_s() -> None:
+    """Tonight's pull ends 20 s into Stage Two, and the earlier night's 100 s into it."""
+    crowd = [other(n) for n in range(1, 5)]
+    page = page_of(
+        facts(
+            [lived(ours(1), p2=20_000), lived(ours(1, BEFORE), p2=100_000)],
+            [lived(peer(n), p2=100_000) for n in range(1, 5)],
+        ),
+        cycle(casts=[
+            press(ours(1), 0, BLOCK), *(press(peer(n), 150_000, BLOCK) for n in range(1, 5)),
+        ]),
+        survival(
+            role_peers=[lived(seat, p2=100_000) for seat in crowd],
+            deaths=[fell(seat, 150_000) for seat in crowd], abilities=[measured(phase_id=2)],
+            contacts={(2, VENOM): [
+                *touches(crowd[0], 1, phase_id=2, at_ms=10_000),
+                # 50 s into the phase: past tonight's stay in it, and not past tonight's pull.
+                *touches(crowd[1], 1, phase_id=2, at_ms=50_000),
+            ]},
+        ),
+    )
+
+    assert shown(page.survival.deaths)[2] == "0,0"
+    assert shown(page.survival.defensives[0].rate)[2] == "0,0"
+    # One in the 20 s of each of the four.
+    assert shown(only(page.survival).rate)[2] == "7,5"
+
+
+def test_half_of_the_pulls_is_of_this_night_s_alone() -> None:
+    page = page_of(
+        facts([lived(ours(1)), *(lived(ours(n, BEFORE)) for n in range(1, 4))]),
+        survived=survival(mates=[lived(mate(actor)) for actor in (12, 13, 14)]),
+    )
+    assert page.survival.others == 3
+
+
+def test_the_hits_of_an_earlier_night_are_read_too() -> None:
+    page = page_of(
+        facts([lived(ours(1)), lived(ours(1, BEFORE))]),
+        survived=survival(
+            abilities=[measured()], contacts=hits(touches(ours(1, BEFORE), 2)),
+        ),
+    )
+    assert [mark.text for mark in only(page.survival).rate.marks] == ["12,0", "0,0"]
 
 
 def test_the_survival_s_figures_are_in_the_file_each_under_its_own_key() -> None:

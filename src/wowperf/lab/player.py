@@ -61,11 +61,15 @@ def player_page(
         rules.glossary_for(choice.encounter_id),
     )
     survival = read_survival(con, rows)
+    seats = {each.seat for each in rows.ours}
     spells = spell_tips(
         {
             ability_id: survival.names.get(ability_id)
             for ability_id in (
-                *(death.ability_id for death in survival.own if death.ability_id is not None),
+                *(
+                    death.ability_id for death in survival.deaths
+                    if death.seat in seats and death.ability_id is not None
+                ),
                 *(ability.ability_id for ability in survival.abilities),
             )
         },

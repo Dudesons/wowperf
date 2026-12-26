@@ -148,7 +148,7 @@
 <li><b>Le temps sans lancer.</b> Un trou va d'un sort au suivant, lancé ou commencé ; le début du pull et la fin de ce qui est lu en bornent un aussi. Un effet automatique que le journal écrit comme un sort coupe un trou, donc le vrai chiffre peut être plus haut. Un sort canalisé fait un trou, comme un déplacement ou une mécanique : c'est l'écart avec les pairs qui parle, pas le chiffre seul.</li>
 <li><b>Ce que tu maintiens.</b> La part du temps où l'effet est là, posé par toi : ce qu'un autre joueur pose à ta place, comme le cri d'un second guerrier, n'est pas compté ici. Sur un boss, le temps va, dans chaque phase, du premier au dernier coup que le raid lui porte. Sur un add, c'est la vie de tous ses exemplaires, que tu les aies visés ou non. Une ligne à partir de {{ page.cycle.upkeep_floor }} % du temps, chez toi ou en médiane chez les pairs, et sur un ennemi que tu as croisé cette soirée.</li>
 <li><b>À côté du raid.</b> Les joueurs de ton rôle qui ont joué au moins la moitié de tes pulls de cette soirée. Chacun donne un chiffre ; la page montre leur médiane et leur moitié du milieu, jamais un joueur. Les coups reçus dans une phase ne sont lus que chez ceux qui y ont vécu au moins {{ page.phase_floor }} secondes, toi compris.</li>
-<li><b>Les kills, ensemble.</b> Un pair ne joue qu'un kill, où presque tout ce qui est rare lui arrive zéro fois. Les joueurs des kills sont donc additionnés en un seul chiffre, chacun à tes moments.</li>
+<li><b>Les kills, ensemble.</b> Un pair ne joue qu'un kill, où presque tout ce qui est rare lui arrive zéro fois. Les joueurs des kills sont donc additionnés en un seul chiffre, chacun à tes moments : ceux de la phase pour les coups, ceux du pull pour les défensifs.</li>
 <li><b>Tes morts.</b> Toutes celles d'avant la perte du pull, même après avoir été relevé. Le reste de la page s'arrête à ta première mort. Un kill compte ici jusqu'au moment où tes pulls étaient perdus, et non jusqu'à celui de ta mort.</li>
 <li><b>Comment une mort arrive.</b> Lu sur les derniers coups reçus : la vitesse à laquelle ta vie est partie, pas si la mort pouvait être évitée.</li>
 <li><b>Ce qu'il te restait.</b> Tes défensifs et tes consommables que le journal montre prêts. « Pas touché du pull » : jamais pressé dans ce pull, donc sans doute disponible. Un défensif que tu n'as pressé dans aucun pull où tu es mort cette soirée n'est pas listé : ce peut être un talent que tu n'as pas pris. Le journal ne montre un consommable que quand il est bu.</li>
@@ -190,8 +190,14 @@
 {% for reading in page.cycle.readings %}
 {{ kit.beside_tip(reading, all_peers) }}
 {% endfor %}
-{% for reading in page.survival.readings %}
-{{ kit.among_tip(reading, "Les autres du raid", "Les joueurs des kills") }}
+{% set role_peers = "Les " ~ ("tanks" if page.survival.role == "tank" else "soigneurs" if page.survival.role == "healer" else "DPS") ~ " des kills" %}
+{{ kit.among_tip(page.survival.deaths, "Les autres du raid", role_peers) }}
+{% for row in page.survival.defensives %}
+{{ kit.among_tip(row.rate, "", all_peers) }}
+{% endfor %}
+{% for row in page.survival.hits %}
+{{ kit.among_tip(row.rate, "Les autres du raid", role_peers) }}
+{{ kit.among_tip(row.hurt_share, "Les autres du raid", role_peers) }}
 {% endfor %}
 {{ kit.class_tips(page.survival.classes) }}
 {{ kit.spell_tips(page.spells, "nos pulls de la soirée") }}
