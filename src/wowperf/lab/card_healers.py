@@ -11,11 +11,13 @@ from wowperf.lab.card_rows import HealerCooldownFacts, HealerFacts
 from wowperf.lab.figures import percent_text
 
 COUNTED = (
-    (Reading.WITHIN, "dans sa recharge de base"),
-    (Reading.DEAD, "dont le porteur était mort"),
-    (Reading.NOT_JUDGED, "dont on ne sait rien"),
+    (Reading.WITHIN, "dans sa recharge de base", "dans leur recharge de base"),
+    (Reading.DEAD, "dont le porteur était mort", "dont le porteur était mort"),
+    (Reading.NOT_JUDGED, "dont on ne sait rien", "dont on ne sait rien"),
 )
-"""The states a row counts and names no cooldown of, in the order it says them."""
+"""The states a row counts and names no cooldown of, in the order it says them: each with its
+wording for one cooldown and its wording for several. Where the wording does not change with the
+count, the two are the same."""
 
 
 class HealerChip(Frozen):
@@ -81,7 +83,10 @@ def _row(
     )
     casts = facts.at_player + sum(count for count, _ in elsewhere)
     states = Counter(cooldown.state for cooldown in cooldowns)
-    rest = ", ".join(f"{states[state]} {words}" for state, words in COUNTED if states[state])
+    rest = ", ".join(
+        f"{states[state]} {one if states[state] == 1 else many}"
+        for state, one, many in COUNTED if states[state]
+    )
     return HealerRow(
         healer=facts.healer,
         spec=" ".join(part for part in (facts.spec, facts.class_name) if part) or None,

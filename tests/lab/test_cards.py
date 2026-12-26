@@ -1030,7 +1030,7 @@ def test_a_healer_s_cooldown_ready_or_pressed_is_named_and_the_rest_counted() ->
     assert [(chip.ability, chip.said) for chip in row.chips] == [
         ("Divine Hymn", "pressé 3,0 s avant la mort"), ("Tranquility", "prêt")
     ]
-    assert row.rest == "Le reste : 2 dans sa recharge de base, 1 dont on ne sait rien"
+    assert row.rest == "Le reste : 2 dans leur recharge de base, 1 dont on ne sait rien"
     assert row.none is None
 
 

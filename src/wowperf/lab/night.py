@@ -385,7 +385,7 @@ def write_night_page(
     before = measures.nights[-2] if len(measures.nights) > 1 else None
     raid = build_cooldowns(cooldowns, rows.phases, planned, before, is_over=is_over)
     deaths = build_deaths(rows, page, raid)
-    on_plan =None if planned.in_force is None else build_pull_plan(
+    on_plan = None if planned.in_force is None else build_pull_plan(
         planned.in_force, Words(cooldowns, rows.phases), (report_code, page.pulls[-1].fight_id)
     )
     last = None if is_over else last_pull(page, deaths, on_plan)

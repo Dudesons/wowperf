@@ -412,9 +412,10 @@ pulls do, such as on a boss that states its life afresh in each phase, has no cu
 A **death card** (`cards.py`) shows the ten seconds before one counted death: the life, as the core walks it
 between the lives the log states on the hits (`with_health`), what each ability took, what the player still
 had, and what the others could have given. Its events (`card_events.py`) are one row per hit and per press,
-the heals and shields between two of those folded into one, each row a point on the curve, which stays pinned
-above them. The other healers have one row each (`card_healers.py`), read at load by the core's `healer_side`
-into `death_healers` and `death_healer_cooldowns`. How fast a death came is stored at load too, in
+the heals and shields between two of those folded into one, each row a point on the curve, rows of one
+tenth of a second sharing one, and the curve stays pinned above them. The other healers have one row each
+(`card_healers.py`), read at load by the core's `healer_side` into `death_healers` and
+`death_healer_cooldowns`. How fast a death came is stored at load too, in
 `death_kinds`, by the core's `last_of_life`. A card describes and never judges: `ready` does not say that it
 would have saved them, nor that they were within reach.
 

@@ -809,12 +809,11 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
 
 
 RICH_NIGHT_BUDGET_BYTES = 99_500
-"""What `PAGE` may weigh, two percent above the 97,601 bytes measured on 2026-12-26.
+"""What `PAGE` may weigh, under two percent above the 97,903 bytes measured on 2026-12-26.
 
-A card costs about 50 KB on a real night, and a night of 120 deaths weighed 6 MB before each
-icon's address was written once. No test can read a real night, so the fixture that reaches every
-branch of a card stands for it. The budget is close to the real figure because one with room to
-spare fails once the harm is done."""
+A card costs about 50 KB on a real night, and a night has over a hundred. No test can read a real
+night, so the fixture that reaches every branch of a card stands for it. The budget is close to the
+real figure because one with room to spare fails once the harm is done."""
 
 
 def test_the_night_that_reaches_every_branch_of_a_card_stays_inside_its_byte_budget() -> None:
@@ -856,7 +855,7 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "ou un bouclier tant qu'un défensif était actif : un coup esquivé, paré ou annulé n'y est "
         "pas, et le chiffre ne dit pas ce que le défensif a évité",
         "« dans sa recharge de base » ne dit donc pas qu'il manquait",
-        "dont la recharge remonte avant le début du pull",
+        "qu'on ne voit pas pressé quand sa recharge remonte avant le début du pull",
     ):
         assert words in method
     assert "rien n'est calculé" not in method
