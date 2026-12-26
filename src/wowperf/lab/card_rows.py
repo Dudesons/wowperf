@@ -126,8 +126,9 @@ class ExternalFacts(Frozen):
 
 
 class CardRows(Frozen):
-    """What the cards read beside the night's own rows. `icons` holds the art of the defensives,
-    by ability id: of every one judged at a death of any report, so of more than the cards name."""
+    """What the cards read beside the night's own rows. `icons` holds the art of the defensives and
+    of the healers' cooldowns, by ability id: of every one judged at a death of any report, so of
+    more than the cards name."""
 
     hits: tuple[HitFacts, ...] = ()
     heals: tuple[HealFacts, ...] = ()
@@ -390,7 +391,9 @@ def read_card_rows(con: Connection, scope_sql: str, scope: Sequence[object]) -> 
 SELECT DISTINCT a.ability_id, a.icon
 FROM (SELECT DISTINCT report_code FROM fights WHERE {scope_sql}) f
 JOIN abilities a ON a.report_code = f.report_code
-WHERE a.icon IS NOT NULL AND a.ability_id IN (SELECT ability_id FROM death_defensives)
+WHERE a.icon IS NOT NULL AND a.ability_id IN (
+  SELECT ability_id FROM death_defensives UNION SELECT ability_id FROM death_healer_cooldowns
+)
 ORDER BY a.ability_id
 """,
         list(scope),

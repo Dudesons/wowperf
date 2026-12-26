@@ -1,15 +1,25 @@
-# ABOUTME: Hits, heals, presses and externals built by hand, for the tests of the death cards.
+# ABOUTME: Hits, heals, presses, externals and healers built by hand, for the death cards' tests.
 # ABOUTME: `RICH_CARDS` reaches every branch a card words, on the deaths of `rich_rows`.
 
 from typing import Any
 
-from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts, PressFacts
+from wowperf.lab.card_rows import (
+    CardRows,
+    ExternalFacts,
+    HealerCooldownFacts,
+    HealerFacts,
+    HealFacts,
+    HitFacts,
+    PressFacts,
+)
 
 LIFE = 1_000_000
 """The life `death_facts` gives a player: ten thousand is a hundredth of it."""
 
 IRONBARK = 102342
 BARRIER = 11426
+TRANQUILITY = 740
+HYMN = 64843
 
 CASTERS = {"Stonewake": 12, "Bríala": 13}
 """The actor id of each player who heals."""
@@ -65,6 +75,28 @@ def external(
     return ExternalFacts(**values)
 
 
+def healer(name: str = "Stonewake", healer_id: int = 12, **changes: Any) -> HealerFacts:
+    """Another healer at the first death of pull 1: alive, a Restoration Druid who cast nothing
+    and has two group healing cooldowns listed."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "healer_id": healer_id, "healer": name, "class_name": "Druid",
+        "spec": "Restoration", "died_ago_ms": None, "at_player": 0, "at_self": 0,
+        "at_other_players": 0, "at_non_players": 0, "untargeted": 0,
+        "last_at_player_ago_ms": None, "listed": 2, **changes,
+    }
+    return HealerFacts(**values)
+
+
+def healer_cooldown(state: str, healer_id: int = 12, **changes: Any) -> HealerCooldownFacts:
+    """Where the Tranquility of a healer stood at the first death of pull 1."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "healer_id": healer_id, "ability_id": TRANQUILITY,
+        "ability": "Tranquility", "state": state, "press_ago_ms": None, "cooldown_seconds": 180.0,
+        **changes,
+    }
+    return HealerCooldownFacts(**values)
+
+
 SMALL = hit(5_000, 0, None, 902).model_copy(
     update={"took": LIFE // 200, "absorbed": LIFE // 200}
 )
@@ -99,6 +131,24 @@ RICH_CARDS = CardRows(
         external("cooldown", order=2, ability="Life Cocoon", ability_id=116849, seconds=61),
         external("ready", order=4, dead=True), external("unjudged", fight_id=3),
     ),
-    icons={IRONBARK: "spell_druid_ironbark.jpg", BARRIER: "spell_ice_lament.jpg"},
+    # At the first death, a healer who aimed everywhere, one dead, one who cast at others alone and
+    # one whose specialisation has no cooldown listed. The other deaths have no other healer.
+    healers=(
+        healer(at_player=2, at_self=1, at_other_players=3, at_non_players=1, untargeted=1,
+               last_at_player_ago_ms=1_200),
+        healer("Bríala", 13, class_name="Priest", spec="Holy", died_ago_ms=8_000),
+        healer("Кириллица", 14, class_name=None, spec=None, at_other_players=1),
+        healer("Emberkin", 15, listed=0),
+    ),
+    healer_cooldowns=(
+        healer_cooldown("ready"), healer_cooldown("within", ability="Convoke", ability_id=1),
+        healer_cooldown("unjudged", ability="Flourish", ability_id=2),
+        healer_cooldown("pressed", ability="Divine Hymn", ability_id=HYMN, press_ago_ms=3_000),
+        healer_cooldown("dead", 13, ability="Divine Hymn", ability_id=HYMN),
+    ),
+    icons={
+        IRONBARK: "spell_druid_ironbark.jpg", BARRIER: "spell_ice_lament.jpg",
+        TRANQUILITY: "spell_nature_tranquility.jpg",
+    },
 )
 """Each death takes one of the three shapes of the line that counts the rest, or has none."""

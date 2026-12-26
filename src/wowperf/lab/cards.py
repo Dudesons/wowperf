@@ -37,14 +37,18 @@ from wowperf.domain.report.health_curve import build_health_curve
 from wowperf.domain.report.model import HealthCurve
 from wowperf.lab.base_measures import death_key
 from wowperf.lab.card_events import CardEvents, SpellArt, build_events
+from wowperf.lab.card_healers import HealerRow, build_healers
 from wowperf.lab.card_rows import (
     RUN_UP_MS,
     ExternalFacts,
+    HealerCooldownFacts,
+    HealerFacts,
     HealFacts,
     HitFacts,
     LastSecondsFact,
     PressFacts,
 )
+from wowperf.lab.cooldowns_model import NO_COOLDOWNS, CooldownsView
 from wowperf.lab.death_classes import DeathClass, DeathSpeed, death_speed
 from wowperf.lab.death_tools import Player
 from wowperf.lab.falls import LabKind
@@ -147,6 +151,7 @@ class Card(Frozen):
     own: tuple[ToolLine, ...]
     given: tuple[ToolLine, ...]
     rest: Rest
+    healers: tuple[HealerRow, ...]
 
 
 class PullCards(Frozen):
@@ -417,9 +422,9 @@ DeathKey = tuple[int, int]
 """A death by its pull's fight and its rank in it."""
 
 
-def _by_death[Fact: LastSecondsFact | ToolFacts | ExternalFacts](
-    facts: Iterable[Fact],
-) -> dict[DeathKey, list[Fact]]:
+def _by_death[
+    Fact: LastSecondsFact | ToolFacts | ExternalFacts | HealerFacts | HealerCooldownFacts
+](facts: Iterable[Fact]) -> dict[DeathKey, list[Fact]]:
     found: dict[DeathKey, list[Fact]] = {}
     for fact in facts:
         found.setdefault((fact.fight_id, fact.order), []).append(fact)
@@ -427,7 +432,8 @@ def _by_death[Fact: LastSecondsFact | ToolFacts | ExternalFacts](
 
 
 class _Night(NamedTuple):
-    """What every card of a night is drawn from, by death where it is a death's."""
+    """What every card of a night is drawn from, by death where it is a death's. `raid_tips` is
+    the page's tooltip of each raid cooldown it has one for, by ability id."""
 
     page: NightPage
     phases: Mapping[int, str]
@@ -437,8 +443,14 @@ class _Night(NamedTuple):
     tools: Mapping[DeathKey, list[ToolFacts]]
     externals: Mapping[DeathKey, list[ExternalFacts]]
     pressed: frozenset[ExternalKey]
+    healers: Mapping[DeathKey, list[HealerFacts]]
+    healer_cooldowns: Mapping[DeathKey, list[HealerCooldownFacts]]
+    raid_tips: Mapping[int, str]
     icons: CdnIcons
     player_keys: Mapping[Player, str]
+
+    def raid_art(self, ability_id: int) -> SpellArt:
+        return SpellArt(icon=self.icons.url(ability_id), tip_id=self.raid_tips.get(ability_id))
 
 
 def _drawn(
@@ -536,12 +548,17 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
         own=_own_lines(death, night.tools.get(at, []), night.page, night.icons),
         given=given,
         rest=rest,
+        healers=build_healers(
+            night.healers.get(at, []), night.healer_cooldowns.get(at, []), night.raid_art
+        ),
     )
 
 
-def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
-    """The night's deaths as `page` numbers its pulls and names its spells and defensives. None
-    on a night where nobody died before a loss."""
+def build_deaths(
+    rows: NightRows, page: NightPage, raid: CooldownsView = NO_COOLDOWNS
+) -> DeathsView | None:
+    """The night's deaths as `page` numbers its pulls and names its spells and defensives, and as
+    `raid` names the raid's cooldowns. None on a night where nobody died before a loss."""
     if not rows.deaths:
         return None
     players, player_keys = _player_choices(rows.deaths)
@@ -556,6 +573,9 @@ def build_deaths(rows: NightRows, page: NightPage) -> DeathsView | None:
         pressed=frozenset(
             _external_key(each) for each in rows.cards.externals if each.state != UNSEEN
         ),
+        healers=_by_death(rows.cards.healers),
+        healer_cooldowns=_by_death(rows.cards.healer_cooldowns),
+        raid_tips={tip.spell.ability_id: tip.spell.tip_id for tip in raid.tips},
         icons=CdnIcons(rows.cards.icons),
         player_keys=player_keys,
     )

@@ -557,6 +557,14 @@ def test_the_defensives_the_deaths_name_come_with_their_art(con: Connection) -> 
     assert read(con).icons == {33206: "spell_x.jpg"}
 
 
+def test_the_healers_cooldowns_come_with_their_art_too(con: Connection) -> None:
+    put(con, "abilities", ability(64843, "Divine Hymn"))
+    put(con, "death_healers", other_healer(13))
+    put(con, "death_healer_cooldowns", healer_cooldown(13))
+
+    assert read(con).icons == {64843: "spell_x.jpg"}
+
+
 def test_the_rows_name_the_encounter_s_pulls_alone(con: Connection) -> None:
     put(con, "damage_taken", stated(1, DIES, 300, 0))
 

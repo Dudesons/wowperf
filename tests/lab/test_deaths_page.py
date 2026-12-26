@@ -2,6 +2,7 @@
 # ABOUTME: Each link of the night names as many deaths as it opens, and a card says what it knows.
 
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -397,9 +398,11 @@ def test_a_defensive_not_touched_in_the_only_pull_died_in_is_not_said_unused_all
 
 @pytest.mark.parametrize("html", [PAGE, FALLS], ids=["rich", "falls"])
 def test_no_card_gives_a_player_a_gender(html: str) -> None:
-    """« il y a 2,0 s » is about time, and is put aside."""
+    """« il y a 2,0 s » is about time, and three words of the healers' note about a spell or a
+    cooldown: they are put aside."""
+    aside = r"\bil y a\b|là où il était visé|là où il a soigné|s'il était pris en talent"
     for row in listed(html):
-        text = re.sub(r"\bil y a\b", "", said(card(html, row["mort"])), flags=re.I)
+        text = re.sub(aside, "", said(card(html, row["mort"])), flags=re.I)
         assert not re.findall(r"\b(?:il|elle)\b", text, flags=re.I), row["mort"]
 
 
@@ -580,7 +583,7 @@ def test_a_card_reads_from_the_life_to_the_events_with_the_curve_pinned_across_i
 
     assert titles == [
         "Sa vie", "Ce qui a touché", "Ses défensifs", "Ce que les autres pouvaient donner",
-        "Événements",
+        "Les autres soigneurs", "Événements",
     ]
     # The life is above the two columns, and the events are under them.
     assert drawn.index('<div class="vie">') < drawn.index('<div class="two">')
@@ -597,12 +600,73 @@ def test_the_curve_stays_under_the_page_s_bar_and_a_linked_row_stops_below_it() 
     assert "scroll-margin-top:calc(" in row
 
 
+def healers_of(html: str) -> str:
+    """The block of the other healers, from its title to the next one."""
+    return html.split("Les autres soigneurs")[1].split("<h4>")[0]
+
+
+def test_the_other_healers_are_a_table_with_one_row_each() -> None:
+    block = healers_of(card(PAGE, "1-1"))
+    heads = [said(head) for head in re.findall(r"<th\b[^>]*>(.*?)</th>", block)]
+    rows = [
+        [unescape(said(cell)) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        for row in block.split("<tbody>")[1].split("</tr>") if "<td" in row
+    ]
+
+    assert heads == [
+        "Soigneur", "À sa mort", "Sorts en 10 s", "Sur ce joueur", "Ailleurs",
+        "Ses cooldowns de soin de groupedérivé",
+    ]
+    assert rows == [
+        [
+            "Stonewake Restoration Druid", "En vie", "8", "2, le dernier 1,2 s avant sa mort",
+            "1 sur soi, 3 sur d'autres joueurs, 1 sur un ennemi ou un familier, 1 sans cible",
+            "Tranquility · prêt Divine Hymn · pressé 3,0 s avant la mort "
+            "Le reste : 1 dans sa recharge de base, 1 dont on ne sait rien",
+        ],
+        [
+            "Bríala Holy Priest", "Mort 8,0 s avant, pas vu agir depuis", "aucun", "—", "—",
+            "Le reste : 1 dont le porteur était mort",
+        ],
+        [
+            "Кириллица", "En vie", "1", "aucun", "1 sur d'autres joueurs",
+            "aucun pressé dans ce pull",
+        ],
+        [
+            "Emberkin Restoration Druid", "En vie", "aucun", "—", "—",
+            "aucun listé pour cette spécialisation",
+        ],
+    ]
+    assert "<b>2</b>" in block
+    assert "spell_nature_tranquility.jpg" in block
+
+
+def test_the_healers_table_says_what_it_cannot_tell() -> None:
+    assert said(healers_of(card(PAGE, "1-1"))).endswith(
+        "Un sort est compté là où il était visé, pas là où il a soigné : un soin sur la durée ou "
+        "un soin qui choisit seul sa cible peut atteindre ce joueur sans le viser. Les soins qui "
+        "l'ont atteint sont dans les événements. « Prêt » ne dit pas que le soigneur était à "
+        "portée, ni que le sort l'aurait sauvé. Les cooldowns sont lus au début de ces "
+        "10 secondes, avant que les dégâts ne commencent. Un cooldown jamais pressé du pull n'est "
+        "pas listé : on ne sait pas s'il était pris en talent."
+    )
+
+
+def test_a_death_with_no_other_healer_says_so_in_place_of_the_table() -> None:
+    block = healers_of(card(PAGE, "1-2"))
+
+    assert "<table" not in block
+    assert said(block).endswith("Le journal ne montre aucun autre soigneur dans le groupe.")
+
+
 def test_every_figure_of_a_card_stands_under_a_badge() -> None:
     """Under its title's, or, for the sentence, under its own."""
     for key in ("1-1", "4-1"):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
         badges = [re.findall(r'class="badge badge-[a-z]+">([^<]+)<', title) for title in titles]
-        assert badges == [["dérivé"], ["dérivé"], ["déduit"], ["déduit"], ["dérivé"]]
+        assert badges == [
+            ["dérivé"], ["dérivé"], ["déduit"], ["déduit"], ["mesuré"], ["dérivé"]
+        ]
         assert {badge for each in badges for badge in each} <= BADGES
     for key in ("1-1", "3-1"):
         [sentence] = re.findall(r"<p>(.*?)</p>", card(PAGE, key), re.S)
@@ -767,6 +831,8 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "« Coups bruts pendant » ajoute, avant toute réduction, les coups qui ont pris de la vie "
         "ou un bouclier tant qu'un défensif était actif : un coup esquivé, paré ou annulé n'y est "
         "pas, et le chiffre ne dit pas ce que le défensif a évité",
+        "« dans sa recharge de base » ne dit donc pas qu'il manquait",
+        "dont la recharge remonte avant le début du pull",
     ):
         assert words in method
     assert "rien n'est calculé" not in method

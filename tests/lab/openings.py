@@ -97,6 +97,6 @@ def night_html(
     cooldowns: CooldownsView = NO_COOLDOWNS,
 ) -> str:
     page = build_night_page(rows, contacts)
-    deaths = build_deaths(rows, page)
+    deaths = build_deaths(rows, page, cooldowns)
     last = None if opening.is_over else last_pull(page, deaths)
     return render_night_page(page, opening, deaths, life, last, peaks, cooldowns)

@@ -6,7 +6,19 @@ from typing import Any
 
 import pytest
 
-from tests.lab.card_nights import BARRIER, LIFE, external, heal, hit, press
+from tests.lab.card_nights import (
+    BARRIER,
+    HYMN,
+    LIFE,
+    TRANQUILITY,
+    external,
+    heal,
+    healer,
+    healer_cooldown,
+    hit,
+    press,
+)
+from tests.lab.cooldown_nights import rich_cooldowns
 from tests.lab.test_night_model import death_facts, night_rows, pooled, pull_facts, tool
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
 from wowperf.domain.report.health_curve import (
@@ -20,7 +32,15 @@ from wowperf.domain.report.health_curve import (
     PLOT_X1,
 )
 from wowperf.domain.report.model import HealthCurve
-from wowperf.lab.card_rows import RUN_UP_MS, CardRows, HealFacts, HitFacts
+from wowperf.lab.card_healers import HealerRow
+from wowperf.lab.card_rows import (
+    RUN_UP_MS,
+    CardRows,
+    HealerCooldownFacts,
+    HealerFacts,
+    HealFacts,
+    HitFacts,
+)
 from wowperf.lab.cards import (
     Card,
     Choice,
@@ -31,6 +51,7 @@ from wowperf.lab.cards import (
     build_deaths,
     percent,
 )
+from wowperf.lab.cooldowns_model import build_cooldowns
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.falls import LabKind
 from wowperf.lab.night_model import DeathFacts, NightRows, ToolFacts, build_night_page
@@ -937,3 +958,125 @@ def test_the_page_s_own_defensives_name_the_tooltip_of_a_card() -> None:
     assert view is not None
     [line] = view.pulls[0].cards[0].own
     assert line.tools[0].tip_id in {tip.tip_id for tip in page.defensive_tips.values()}
+
+
+def healer_row(facts: HealerFacts, *cooldowns: HealerCooldownFacts) -> HealerRow:
+    """The row of the one other healer at a death."""
+    [row] = card_of(healers=(facts,), healer_cooldowns=cooldowns).healers
+    return row
+
+
+@pytest.mark.parametrize(
+    ("class_name", "spec", "said"),
+    [("Druid", "Restoration", "Restoration Druid"), ("Druid", None, "Druid"),
+     (None, "Holy", "Holy"), (None, None, None)],
+)
+def test_another_healer_is_named_with_their_specialisation_and_class(
+    class_name: str | None, spec: str | None, said: str | None
+) -> None:
+    row = healer_row(healer(class_name=class_name, spec=spec))
+
+    assert (row.healer, row.spec) == ("Stonewake", said)
+
+
+@pytest.mark.parametrize(
+    ("died_ago_ms", "said"),
+    [(None, "En vie"), (8_040, "Mort 8,0 s avant, pas vu agir depuis"),
+     (0, "Mort 0,0 s avant, pas vu agir depuis")],
+)
+def test_another_healer_is_alive_or_dead_since_a_moment(
+    died_ago_ms: int | None, said: str
+) -> None:
+    assert healer_row(healer(died_ago_ms=died_ago_ms)).at_death == said
+
+
+def test_the_casts_of_another_healer_are_counted_by_where_they_were_aimed() -> None:
+    row = healer_row(healer(
+        at_player=2, at_self=1, at_other_players=4, at_non_players=3, untargeted=5,
+        last_at_player_ago_ms=1_240,
+    ))
+
+    assert (row.casts, row.at_player, row.last_at_player) == (
+        "15", "2", "le dernier 1,2 s avant sa mort"
+    )
+    assert row.elsewhere == (
+        "1 sur soi", "4 sur d'autres joueurs", "3 sur un ennemi ou un familier", "5 sans cible"
+    )
+
+
+def test_a_healer_who_cast_at_others_alone_aimed_none_at_the_player() -> None:
+    row = healer_row(healer(at_other_players=1))
+
+    assert (row.casts, row.at_player, row.last_at_player) == ("1", None, "aucun")
+    assert row.elsewhere == ("1 sur d'autres joueurs",)
+
+
+def test_a_healer_who_cast_nothing_has_no_aim_to_tell() -> None:
+    row = healer_row(healer())
+
+    assert (row.casts, row.at_player, row.last_at_player, row.elsewhere) == (
+        "aucun", None, None, ()
+    )
+
+
+def test_a_healer_s_cooldown_ready_or_pressed_is_named_and_the_rest_counted() -> None:
+    row = healer_row(
+        healer(),
+        healer_cooldown("within", ability_id=1), healer_cooldown("within", ability_id=2),
+        healer_cooldown("pressed", ability="Divine Hymn", ability_id=HYMN, press_ago_ms=3_000),
+        healer_cooldown("ready", press_ago_ms=200_000), healer_cooldown("unjudged", ability_id=3),
+    )
+
+    assert [(chip.ability, chip.said) for chip in row.chips] == [
+        ("Divine Hymn", "pressé 3,0 s avant la mort"), ("Tranquility", "prêt")
+    ]
+    assert row.rest == "Le reste : 2 dans sa recharge de base, 1 dont on ne sait rien"
+    assert row.none is None
+
+
+def test_a_dead_healer_s_cooldowns_are_counted_as_theirs() -> None:
+    row = healer_row(healer(died_ago_ms=5_000), healer_cooldown("dead"))
+
+    assert (row.chips, row.rest, row.none) == (
+        (), "Le reste : 1 dont le porteur était mort", None
+    )
+
+
+@pytest.mark.parametrize(
+    ("listed", "said"),
+    [(2, "aucun pressé dans ce pull"), (1, "aucun pressé dans ce pull"),
+     (0, "aucun listé pour cette spécialisation")],
+)
+def test_a_healer_with_no_cooldown_read_says_why(listed: int, said: str) -> None:
+    row = healer_row(healer(listed=listed))
+
+    assert (row.chips, row.rest, row.none) == ((), None, said)
+
+
+def test_a_healer_s_cooldown_is_theirs_alone_and_of_that_death_alone() -> None:
+    rows = card_of(
+        healers=(healer(), healer("Bríala", 13)),
+        healer_cooldowns=(healer_cooldown("ready", 13), healer_cooldown("ready", order=2)),
+    ).healers
+
+    assert [(row.healer, len(row.chips)) for row in rows] == [("Stonewake", 0), ("Bríala", 1)]
+
+
+def test_a_healer_s_cooldown_has_its_art_and_the_page_s_own_tooltip_where_there_is_one() -> None:
+    raid = build_cooldowns(rich_cooldowns(), {1: "P1"}, is_over=True)
+    known = raid.tips[0].spell
+    rows = night_rows(deaths=[death_facts(1, 1, 30)]).model_copy(update={"cards": CardRows(
+        healers=(healer(),),
+        healer_cooldowns=(
+            healer_cooldown("ready", ability_id=known.ability_id), healer_cooldown("ready"),
+        ),
+        icons={TRANQUILITY: "spell_nature_tranquility.jpg"},
+    )})
+    view = build_deaths(rows, build_night_page(rows), raid)
+
+    assert view is not None
+    [row] = view.pulls[0].cards[0].healers
+    assert [(chip.tip_id, chip.icon) for chip in row.chips] == [
+        (known.tip_id, None),
+        (None, "https://wow.zamimg.com/images/wow/icons/medium/spell_nature_tranquility.jpg"),
+    ]

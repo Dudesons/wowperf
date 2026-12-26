@@ -369,13 +369,13 @@ def write_night_page(
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
-    deaths = build_deaths(rows, page)
+    raid = build_cooldowns(cooldowns, rows.phases, is_over=is_over)
+    deaths = build_deaths(rows, page, raid)
     last = None if is_over else last_pull(page, deaths)
     ready = build_peaks(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    raid = build_cooldowns(cooldowns, rows.phases, is_over=is_over)
     put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid))
     return NightPageFile(
         path=path, measures=figures, note=source,
