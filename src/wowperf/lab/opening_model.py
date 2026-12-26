@@ -2,7 +2,7 @@
 # ABOUTME: Pure: it sets the measures, the earlier nights and the two notes in the page's order.
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.base_measures import ABILITY_DEATHS, ABILITY_ROWS
@@ -22,7 +22,8 @@ from wowperf.lab.nights import Night
 from wowperf.lab.notes import Note, NoteStatus, Piece, pieces
 
 VERDICTS = (Verdict.BETTER, Verdict.WORSE, Verdict.UNCLEAR, None)
-"""The order the measures are grouped in, those with no verdict last."""
+"""The order the measures are grouped in, those with no verdict last. One with no good way to
+move is in no group."""
 
 PHASE_TIME = re.compile(r"phase\.(\d+)\.time")
 """The key of the time held in a phase, as `lab/base_measures.py` writes it."""
@@ -139,6 +140,57 @@ def _earlier(night: Night, figures: KeyFigures) -> Earlier:
     )
 
 
+def summary_of(note: Note | None, cut: Callable[[str], tuple[Piece, ...]]) -> tuple[Piece, ...]:
+    """What the page opens on under the note's headline, `cut` writing out a note's figures."""
+    return () if note is None else cut(note.summary)
+
+
+def points_of(
+    note: Note | None, readings: Mapping[str, Reading], cut: Callable[[str], tuple[Piece, ...]]
+) -> tuple[Point, ...]:
+    """The points of the page's own note, each with its measure."""
+    return () if note is None else tuple(
+        Point(
+            title=point.title,
+            why=cut(point.why),
+            reading=None if point.measure is None else readings[point.measure],
+        )
+        for point in note.work
+    )
+
+
+def followed_of(previous: Note | None, readings: Mapping[str, Reading]) -> tuple[Followed, ...]:
+    """The points of the note before, each with what its measure has become."""
+    return () if previous is None else tuple(
+        Followed(
+            title=point.title,
+            is_measured=point.measure is not None,
+            reading=None if point.measure is None else readings.get(point.measure),
+            is_passed=_is_passed(point.measure, readings),
+        )
+        for point in previous.work
+    )
+
+
+def grouped(readings: Sequence[Reading]) -> tuple[Group, ...]:
+    """The measures by verdict, those that moved first."""
+    return tuple(
+        Group(verdict=verdict, readings=found)
+        for verdict in VERDICTS
+        if (found := tuple(r for r in readings if r.verdict is verdict))
+    )
+
+
+def named_by(
+    summary: Sequence[Piece], work: Sequence[Point], followed: Sequence[Followed]
+) -> set[str]:
+    """The measures the two notes name, by key: each needs its tooltip."""
+    named = {piece.key for text in (summary, *(point.why for point in work)) for piece in text}
+    named |= {point.reading.key for point in work if point.reading is not None}
+    named |= {point.reading.key for point in followed if point.reading is not None}
+    return {key for key in named if key is not None}
+
+
 def build_opening(
     measures: NightMeasures,
     earlier: Sequence[KeyFigures],
@@ -161,27 +213,13 @@ def build_opening(
     )
     readings = {reading.key: reading for reading in shown}
     judged = [reading for reading in shown if reading.key != BEST]
-    summary = () if note is None else pieces(note.summary, readings)
-    work = () if note is None else tuple(
-        Point(
-            title=point.title,
-            why=pieces(point.why, readings),
-            reading=None if point.measure is None else readings[point.measure],
-        )
-        for point in note.work
-    )
-    followed = () if previous is None else tuple(
-        Followed(
-            title=point.title,
-            is_measured=point.measure is not None,
-            reading=None if point.measure is None else readings.get(point.measure),
-            is_passed=_is_passed(point.measure, readings),
-        )
-        for point in previous.work
-    )
-    named = {piece.key for text in (summary, *(point.why for point in work)) for piece in text}
-    named |= {point.reading.key for point in work if point.reading is not None}
-    named |= {point.reading.key for point in followed if point.reading is not None}
+
+    def cut(text: str) -> tuple[Piece, ...]:
+        return pieces(text, readings)
+
+    summary, work = summary_of(note, cut), points_of(note, readings, cut)
+    followed = followed_of(previous, readings)
+    named = named_by(summary, work, followed)
     tips = tuple(r for r in shown if r.key != BEST or r.key in named)
     return Opening(
         nights=measures.nights,
@@ -196,11 +234,7 @@ def build_opening(
         summary=summary,
         work=work,
         followed=followed,
-        groups=tuple(
-            Group(verdict=verdict, readings=found)
-            for verdict in VERDICTS
-            if (found := tuple(r for r in judged if r.verdict is verdict))
-        ),
+        groups=grouped(judged),
         tips=tips,
         sentences=_sentences(tips, glossary),
         unread=measures.unread,

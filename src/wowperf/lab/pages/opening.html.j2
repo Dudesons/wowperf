@@ -2,11 +2,14 @@
 {% import "kit.html.j2" as kit %}
 {% macro tip_id(key) %}tip-m-{{ key|replace(".", "-") }}{% endmacro %}
 {% macro prose(pieces) %}{% for piece in pieces %}{% if piece.key %}<span class="fg" tabindex="0" data-tip="{{ tip_id(piece.key) }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}{% endmacro %}
-{% macro verdict(name) %}{% if name %}<span class="vd {{ name }}"><i class="sw"></i>{% if name == "better" %}mieux{% elif name == "worse" %}moins bien{% elif name == "unclear" %}pas net{% endif %}</span>{% else %}—{% endif %}{% endmacro %}
-{% macro verdict_legend() %}<ul class="legend" id="verdicts">
+{% macro verdict(name) %}{% if name %}<span class="vd {{ name }}"><i class="sw"></i>{% if name == "better" %}mieux{% elif name == "worse" %}moins bien{% elif name == "unclear" %}pas net{% elif name == "more" %}plus{% elif name == "less" %}moins{% endif %}</span>{% else %}—{% endif %}{% endmacro %}
+{% macro verdict_legend(undirected=false) %}<ul class="legend" id="verdicts">
 <li>{{ verdict("better") }} : un écart dans le bon sens, que le hasard fait rarement.</li>
 <li>{{ verdict("unclear") }} : le hasard suffit à faire cet écart, ce qui ne dit pas que rien n'a changé.</li>
 <li>{{ verdict("worse") }} : un écart dans le mauvais sens, que le hasard fait rarement.</li>
+{% if undirected %}
+<li>{{ verdict("more") }} ou {{ verdict("less") }} : un écart que le hasard fait rarement, sur un chiffre qui n'a pas de bon sens.</li>
+{% endif %}
 <li>— : une des deux soirées n'a pas de valeur.</li>
 </ul>{% endmacro %}
 {% macro outcome(reading, opening) %}{% if reading.before and not opening.is_over %}en cours{% else %}{{ verdict(reading.verdict) }}{% endif %}{% endmacro %}
@@ -25,34 +28,29 @@
 {{ kit.spread_figure(figures.first_death, "première mort", "measured", "aucune mort", past("first_death")) }}
 {{ kit.spread_figure(figures.lost_at, "moment de la perte", "derived", "aucun pull perdu", past("lost_at")) }}
 {% endmacro %}
-{% macro measures_title(opening) %}{% if opening.nights|length > 1 %}Ce qui bouge{% else %}Les mesures de la soirée{% endif %}{% endmacro %}
-{% macro body(opening) %}
-{% set own = opening.nights[-1] %}
-{% set before = opening.nights[-2] if opening.nights|length > 1 else none %}
-<section class="band" id="ouverture">
-<div class="wrap">
-{% if opening.work %}
+{#- The points of the page's note, in order. The caller says what stands beside each measure. -#}
+{% macro work(points) %}
 <h2>À travailler, dans l'ordre</h2>
 <ol class="work">
-{% for point in opening.work %}
+{% for point in points %}
 <li class="card"><h3>{{ point.title }}{% if not point.reading %}{{ kit.badge("exploratory") }}{% endif %}</h3>
 <p>{{ prose(point.why) }}</p>
 {% if point.reading %}
-<p class="note">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }} <span class="fg" tabindex="0" data-tip="{{ tip_id(point.reading.key) }}">{{ point.reading.now or "—" }}</span> cette soirée{% if point.reading.kills %}, {{ point.reading.kills }} sur les kills proches{% endif %}</p>
+<p class="note">{{ point.reading.label }}{{ kit.badge(point.reading.badge) }} <span class="fg" tabindex="0" data-tip="{{ tip_id(point.reading.key) }}">{{ point.reading.now or "—" }}</span> cette soirée{{ caller(point.reading) }}</p>
 {% else %}
 <p class="note">Aucune mesure ne suit ce point : rien ne dira s'il a bougé.</p>
 {% endif %}
 </li>
 {% endfor %}
 </ol>
-{% endif %}
-{% if opening.unread %}
-<p class="note"><b>Des pulls manquent à ces mesures.</b>{% for entry in opening.unread %} {{ entry.title }}, {{ kit.night_label(entry.night) }} : {{ entry.pulls }} {% if entry.pulls > 1 %}pulls non lus{% else %}pull non lu{% endif %} par cette version du lab (à relire : <code>wowperf lab load {{ entry.night.report_code }}</code>).{% endfor %} Aucun pull non lu ne compte dans les mesures de sa mécanique. <code>lab load</code> lit depuis le disque, sans dépenser de point ; s'il en laisse sans cette lecture, il nomme la commande qui va chercher ce qui manque.</p>
-{% endif %}
-{% if opening.followed %}
+{% endmacro %}
+{#- The points of the note before, and what became of each. The caller says what a verdict is. -#}
+{% macro followed(opening) %}
+{% set own = opening.nights[-1] %}
+{% set before = opening.nights[-2] %}
 <h2>Ce qu'on travaillait</h2>
 <p class="note">Les points validés après la soirée du {{ before.label }}, et ce que leur mesure est devenue.</p>
-{{ verdict_rule(opening) }}
+{{ caller() }}
 <div class="card scroll" id="suivi">
 <table class="stack">
 <thead><tr><th>Point</th><th>Mesure</th><th class="num">{{ kit.night_label(before) }}</th><th class="num">{{ kit.night_label(own) }}</th><th>Verdict {{ kit.badge("derived") }}</th></tr></thead>
@@ -67,6 +65,24 @@
 </tbody>
 </table>
 </div>
+{% endmacro %}
+{#- How a verdict is reached, and what luck does to it: the method's own words, on both pages. -#}
+{% macro luck(opening) %}Pour chaque mesure, les pulls des deux soirées qui en ont une valeur sont redistribués au hasard entre elles, {{ opening.deals }} fois, chaque soirée en gardant autant. Un écart qui ne sort que dans {{ opening.chance_percent }} % de ces tirages au plus n'est pas mis sur le compte de la chance : la mesure va mieux, ou moins bien. Sinon elle est « pas net ». La règle suppose que les pulls d'une soirée se valent, du premier au dernier, et à ce seuil environ une mesure sur dix peut sortir par chance seule. Pas de verdict quand une des deux soirées n'a pas de valeur.{% endmacro %}
+{% macro chosen_for_being_bad() %} Un point est souvent choisi parce que son chiffre était mauvais, et un mauvais chiffre s'améliore souvent tout seul : dans « Ce qu'on travaillait », « mieux » sort par chance plus d'une fois sur dix.{% endmacro %}
+{% macro chance_of(reading) %}{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endmacro %}
+{% macro measures_title(opening) %}{% if opening.nights|length > 1 %}Ce qui bouge{% else %}Les mesures de la soirée{% endif %}{% endmacro %}
+{% macro body(opening) %}
+{% set before = opening.nights[-2] if opening.nights|length > 1 else none %}
+<section class="band" id="ouverture">
+<div class="wrap">
+{% if opening.work %}
+{%- call(reading) work(opening.work) %}{% if reading.kills %}, {{ reading.kills }} sur les kills proches{% endif %}{% endcall %}
+{% endif %}
+{% if opening.unread %}
+<p class="note"><b>Des pulls manquent à ces mesures.</b>{% for entry in opening.unread %} {{ entry.title }}, {{ kit.night_label(entry.night) }} : {{ entry.pulls }} {% if entry.pulls > 1 %}pulls non lus{% else %}pull non lu{% endif %} par cette version du lab (à relire : <code>wowperf lab load {{ entry.night.report_code }}</code>).{% endfor %} Aucun pull non lu ne compte dans les mesures de sa mécanique. <code>lab load</code> lit depuis le disque, sans dépenser de point ; s'il en laisse sans cette lecture, il nomme la commande qui va chercher ce qui manque.</p>
+{% endif %}
+{% if opening.followed %}
+{%- call followed(opening) %}{{ verdict_rule(opening) }}{% endcall %}
 {% endif %}
 <h2>{{ measures_title(opening) }}</h2>
 {% if before %}
@@ -99,11 +115,11 @@
 {% set before = opening.nights|length > 1 %}
 <li><b>Mesures.</b> Chacune est lue pull par pull jusqu'à la perte, puis mise en commun : une médiane pour un moment, une durée ou la vie du boss, un taux pour le reste. Une capacité est comptée dans une phase quand elle y a tué au moins {{ opening.ability_deaths }} fois sur {{ "les deux soirées comparées" if before else "la soirée" }} ; les {{ opening.ability_rows }} plus fréquentes sont gardées, avec celles à égalité avec la dernière. Une capacité qu'un point validé suit est gardée, si peu qu'elle ait tué. Le temps tenu dans une phase n'est plus mesuré dès que la moitié des pulls qui y arrivent en sortent{{ ", sur les deux soirées comparées" if before }} : il ne dirait plus que la durée de la phase.{% if opening.kills %} Les kills proches sont ceux que la page du boss choisit, au plus près du niveau d'objet de cette soirée, mis en commun de la même façon, sauf leurs morts à chaque capacité et leurs défensifs à chaque pic, lus aux moments où nos pulls étaient encore là ; un tiret là où il n'y a rien à mettre en face.{% endif %}</li>
 {% if before and opening.is_over %}
-<li><b>Verdict.</b> Pour chaque mesure, les pulls des deux soirées qui en ont une valeur sont redistribués au hasard entre elles, {{ opening.deals }} fois, chaque soirée en gardant autant. Un écart qui ne sort que dans {{ opening.chance_percent }} % de ces tirages au plus n'est pas mis sur le compte de la chance : la mesure va mieux, ou moins bien. Sinon elle est « pas net ». La règle suppose que les pulls d'une soirée se valent, du premier au dernier, et à ce seuil environ une mesure sur dix peut sortir par chance seule. Pas de verdict quand une des deux soirées n'a pas de valeur. Le meilleur wipe n'en a pas : c'est un record, battu ou non.{% if opening.followed %} Un point est souvent choisi parce que son chiffre était mauvais, et un mauvais chiffre s'améliore souvent tout seul : dans « Ce qu'on travaillait », « mieux » sort par chance plus d'une fois sur dix.{% endif %}</li>
+<li><b>Verdict.</b> {{ luck(opening) }} Le meilleur wipe n'en a pas : c'est un record, battu ou non.{% if opening.followed %}{{ chosen_for_being_bad() }}{% endif %}</li>
 {% endif %}
 {% endmacro %}
 {% macro tips(opening) %}
 {% for reading in opening.tips %}
-{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }} · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% if reading.key in opening.sentences %}<br>{{ opening.sentences[reading.key] }}{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{% if reading.chance %}Un écart aussi grand sort dans {{ reading.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endif %}{% endcall %}
+{% call kit.tip(tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }} · {% if reading.better == "higher" %}mieux quand ça monte{% else %}mieux quand ça baisse{% endif %}{% if reading.key in opening.sentences %}<br>{{ opening.sentences[reading.key] }}{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.kills %}<br>{{ opening.kills }} kills proches : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{{ chance_of(reading) }}{% endif %}{% endcall %}
 {% endfor %}
 {% endmacro %}
