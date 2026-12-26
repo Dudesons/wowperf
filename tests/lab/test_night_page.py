@@ -11,7 +11,7 @@ import pytest
 from tests.lab.card_nights import RICH_CARDS
 from tests.lab.contact_nights import lone_contacts, rich_contacts
 from tests.lab.openings import night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.rows import CODE, ability, death, fight, player, put, state
 from tests.lab.test_night_model import (
     a_night,
@@ -225,13 +225,7 @@ def test_figures_are_medians_and_ranges_never_means() -> None:
 
 
 def test_every_hover_target_has_its_tooltip_and_every_tooltip_starts_hidden() -> None:
-    html = page_html()
-    targets = set(re.findall(r'data-tip="([^"]+)"', html))
-    tips = re.findall(r'<div class="tipc" id="([^"]+)" role="tooltip" hidden>', html)
-
-    assert targets
-    assert targets == set(tips)
-    assert html.count('class="tipc"') == len(tips)
+    assert_every_tooltip_is_named(page_html())
 
 
 def test_each_death_mark_can_be_reached_from_the_keyboard() -> None:

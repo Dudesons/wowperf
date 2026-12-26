@@ -12,7 +12,7 @@ from tests.lab.contact_nights import (
     rich_contacts,
 )
 from tests.lab.openings import FIRST, LIVE, measures, night_html, reading
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.test_night_model import night_rows
 from tests.lab.test_night_page import BADGES, ENGLISH, rich_rows, tip_text, visible_text
 from wowperf.lab.contacts import (
@@ -80,8 +80,7 @@ def test_the_section_keeps_the_page_rules_and_speaks_french() -> None:
     for html in (page(rich_contacts()), page(lone_contacts()), page(night())):
         assert_self_contained(html)
         assert ENGLISH.findall(visible_text(html)) == []
-        targets = set(re.findall(r'data-tip="([^"]+)"', html))
-        assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+        assert_every_tooltip_is_named(html)
 
 
 def test_the_section_sits_between_the_boss_s_life_and_the_defensives() -> None:
@@ -554,8 +553,7 @@ def test_a_followed_night_marks_nothing_and_keeps_every_figure() -> None:
         assert gone in over and gone not in html, gone
     assert table_rows(html) == table_rows(over)
     assert_self_contained(html, followed=True)
-    targets = set(re.findall(r'data-tip="([^"]+)"', html))
-    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+    assert_every_tooltip_is_named(html)
     # A map shows where, and judges nothing.
     assert section(html).count("<svg") == section(over).count("<svg") > 0
 

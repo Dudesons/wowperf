@@ -46,9 +46,10 @@ td.num{white-space:nowrap}
 tbody tr[data-tip]:hover td{background:var(--line)}
 .ch{display:inline-block;border:1px solid var(--rule);border-radius:6px;padding:1px 8px;margin:2px 2px 2px 0;font-size:13px;white-space:nowrap}
 tfoot{border-top:2px solid var(--ink2);font-weight:700}
-.tipc{position:fixed;left:0;top:0;pointer-events:none;z-index:9;background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;width:max-content;max-width:300px}
+.tips{position:fixed;left:0;top:0;pointer-events:none;z-index:9;display:grid;gap:4px;width:max-content;max-width:300px}
+.tipc{background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px}
 .tipc[hidden]{display:none}
-.tipc.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
+.tips.foot{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}
 @media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig1 b{font-size:24px}table{font-size:13px}th,td{padding:6px 4px}}
 /* A role says what a colour is for, where the base's palette names a hue: a
    drawing asks for `--ours` and need not know which hue that is. Ours is the
@@ -784,11 +785,13 @@ fetched 2026-09-15T08:00:00Z.</p>
 </section>
 
 </main>
+<div class="tips">
 <div class="tipc" id="tip-1" role="tooltip" hidden><span class="tip-line"><span class="tip-label">This raid <span class="badge badge-derived">derived</span></span><span class="tip-value">2.8 a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">1.4 a minute</span></span><span class="tip-line"><span class="tip-label">Range</span><span class="tip-value">1.2 to 1.6</span></span><span class="tip-line"><span class="tip-label">Landings</span><span class="tip-value">14</span></span></div>
 <div class="tipc" id="tip-2" role="tooltip" hidden><span class="tip-line"><span class="tip-label">This player</span><span class="tip-value">420,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Group median</span><span class="tip-value">110,000 unmitigated</span></span><span class="tip-line"><span class="tip-label">Multiple <span class="badge badge-derived">derived</span></span><span class="tip-value">3.8x</span></span><span class="tip-line"><span class="tip-label">Median over</span><span class="tip-value">3 players who took it</span></span></div>
 <div class="tipc" id="tip-3" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Interruptible</span><span class="tip-value">unknown; never kicked this fight</span></span></div>
 <div class="tipc" id="tip-4" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">2.0 casts a minute</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">3.5 casts a minute</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">3.0 to 4.0</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></div>
 <div class="tipc" id="tip-5" role="tooltip" hidden><span class="tip-line"><span class="tip-label">Ours <span class="badge badge-derived">derived</span></span><span class="tip-value">20% of fight time</span></span><span class="tip-line"><span class="tip-label">Reference median <span class="badge badge-derived">derived</span></span><span class="tip-value">83% of fight time</span></span><span class="tip-line"><span class="tip-label">Observed range <span class="badge badge-derived">derived</span></span><span class="tip-value">79% to 88%</span></span><span class="tip-line"><span class="tip-label">Sample</span><span class="tip-value">5 top parses</span></span></div>
+</div>
 <script>
 (function () {
   document.documentElement.classList.add("js");
@@ -880,23 +883,32 @@ fetched 2026-09-15T08:00:00Z.</p>
   }
 })();
 (function () {
-  var shown = null;
+  var box = document.querySelector(".tips");
+  var shown = [];
+  var named = null;
   function hide() {
-    if (shown) {
-      shown.hidden = true;
-      shown = null;
-    }
+    shown.forEach(function (tip) {
+      tip.hidden = true;
+    });
+    shown = [];
+    named = null;
   }
+  // A host names one panel or several, which the box stacks in the order named.
   function show(host) {
-    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
-    if (tip !== shown) {
+    var names = host ? host.getAttribute("data-tip") : null;
+    if (names !== named) {
       hide();
-      if (tip) {
-        tip.hidden = false;
-        shown = tip;
-      }
+      named = names;
+      (names || "").split(" ").forEach(function (name, place) {
+        var tip = document.getElementById(name);
+        if (tip) {
+          tip.hidden = false;
+          tip.style.order = place;
+          shown.push(tip);
+        }
+      });
     }
-    return tip;
+    return shown.length > 0;
   }
   function hostOf(target) {
     return target && target.closest ? target.closest("[data-tip]") : null;
@@ -909,29 +921,27 @@ fetched 2026-09-15T08:00:00Z.</p>
       : "min(0px,100" + side + " - " + at + "px - 100%)";
   }
   document.addEventListener("pointermove", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
     var leftward = event.clientX > window.innerWidth / 2;
     var upward = event.clientY > window.innerHeight / 2;
-    tip.classList.remove("foot");
+    box.classList.remove("foot");
     var x = event.clientX + (leftward ? -14 : 14);
     var y = event.clientY + (upward ? -14 : 14);
-    tip.style.left = x + "px";
-    tip.style.top = y + "px";
-    tip.style.transform =
+    box.style.left = x + "px";
+    box.style.top = y + "px";
+    box.style.transform =
       "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
   });
   document.addEventListener("focusin", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
-    tip.style.left = "";
-    tip.style.top = "";
-    tip.style.transform = "";
-    tip.classList.add("foot");
+    box.style.left = "";
+    box.style.top = "";
+    box.style.transform = "";
+    box.classList.add("foot");
   });
   document.addEventListener("focusout", hide);
   document.addEventListener("keydown", function (event) {

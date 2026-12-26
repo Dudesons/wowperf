@@ -1,21 +1,30 @@
 (function () {
-  var shown = null;
+  var box = document.querySelector(".tips");
+  var shown = [];
+  var named = null;
   function hide() {
-    if (shown) {
-      shown.hidden = true;
-      shown = null;
-    }
+    shown.forEach(function (tip) {
+      tip.hidden = true;
+    });
+    shown = [];
+    named = null;
   }
+  // A host names one panel or several, which the box stacks in the order named.
   function show(host) {
-    var tip = host ? document.getElementById(host.getAttribute("data-tip")) : null;
-    if (tip !== shown) {
+    var names = host ? host.getAttribute("data-tip") : null;
+    if (names !== named) {
       hide();
-      if (tip) {
-        tip.hidden = false;
-        shown = tip;
-      }
+      named = names;
+      (names || "").split(" ").forEach(function (name, place) {
+        var tip = document.getElementById(name);
+        if (tip) {
+          tip.hidden = false;
+          tip.style.order = place;
+          shown.push(tip);
+        }
+      });
     }
-    return tip;
+    return shown.length > 0;
   }
   function hostOf(target) {
     return target && target.closest ? target.closest("[data-tip]") : null;
@@ -28,29 +37,27 @@
       : "min(0px,100" + side + " - " + at + "px - 100%)";
   }
   document.addEventListener("pointermove", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
     var leftward = event.clientX > window.innerWidth / 2;
     var upward = event.clientY > window.innerHeight / 2;
-    tip.classList.remove("foot");
+    box.classList.remove("foot");
     var x = event.clientX + (leftward ? -14 : 14);
     var y = event.clientY + (upward ? -14 : 14);
-    tip.style.left = x + "px";
-    tip.style.top = y + "px";
-    tip.style.transform =
+    box.style.left = x + "px";
+    box.style.top = y + "px";
+    box.style.transform =
       "translate(" + slide(x, leftward, "vw") + "," + slide(y, upward, "vh") + ")";
   });
   document.addEventListener("focusin", function (event) {
-    var tip = show(hostOf(event.target));
-    if (!tip) {
+    if (!show(hostOf(event.target))) {
       return;
     }
-    tip.style.left = "";
-    tip.style.top = "";
-    tip.style.transform = "";
-    tip.classList.add("foot");
+    box.style.left = "";
+    box.style.top = "";
+    box.style.transform = "";
+    box.classList.add("foot");
   });
   document.addEventListener("focusout", hide);
   document.addEventListener("keydown", function (event) {

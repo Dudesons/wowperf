@@ -25,7 +25,7 @@ from tests.lab.life_views import (
     view,
 )
 from tests.lab.openings import FIRST, night_html
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.rows import ENCOUNTER, actor, dealt, life, player, put, reference
 from tests.lab.test_night_model import a_night
 from tests.lab.test_night_page import ENGLISH, tip_text, visible_text
@@ -83,8 +83,7 @@ def test_the_section_keeps_the_page_rules_and_speaks_french(drawn: BossLifeView)
 
     assert_self_contained(html)
     assert ENGLISH.findall(visible_text(html)) == []
-    targets = set(re.findall(r'data-tip="([^"]+)"', html))
-    assert targets == set(re.findall(r'<div class="tipc" id="([^"]+)"', html))
+    assert_every_tooltip_is_named(html)
 
 
 def test_the_section_sits_between_the_wipes_and_the_contacts() -> None:

@@ -141,7 +141,8 @@ def test_a_colour_typed_in_is_a_class_s_or_the_cooldown_s_grey() -> None:
 
 
 @pytest.mark.parametrize(
-    "selector", ["*", "a", "h1", "h3", "p", ".card", "table", "th", "td", "thead", ".q", ".tipc"]
+    "selector", ["*", "a", "h1", "h3", "p", ".card", "table", "th", "td", "thead", ".q", ".tipc",
+                 ".tips"]
 )
 def test_what_the_base_draws_the_core_does_not_draw_again(selector: str) -> None:
     assert selector in {" ".join(one.split()) for one in re.findall(r"([^{},]+)[{,]", the_base())}
