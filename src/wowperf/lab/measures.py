@@ -31,14 +31,16 @@ class Unit(StrEnum):
     """What a measure's figure is, which says how its parts pool.
 
     CLOCK is a moment or a length in ms and LEVEL a share in percent, one per pull, pooled as a
-    median. The four others are an amount and what it is out of, pooled as a rate: a PERCENT,
-    a count PER_HUNDRED, a count PER_TEN_MINUTES of so many ms, or an amount PER_SECOND of them.
+    median. The five others are an amount and what it is out of, pooled as a rate: a PERCENT,
+    a count PER_HUNDRED, a count PER_MINUTE or PER_TEN_MINUTES of so many ms, or an amount
+    PER_SECOND of them.
     """
 
     CLOCK = "clock"
     LEVEL = "level"
     PERCENT = "percent"
     PER_HUNDRED = "per_hundred"
+    PER_MINUTE = "per_minute"
     PER_TEN_MINUTES = "per_ten_minutes"
     PER_SECOND = "per_second"
 
@@ -47,7 +49,8 @@ MEDIANS = frozenset({Unit.CLOCK, Unit.LEVEL})
 """The units whose figure is the median of the pulls', and not a rate."""
 
 SCALE = {
-    Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_TEN_MINUTES: 600_000, Unit.PER_SECOND: 1_000
+    Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_MINUTE: 60_000,
+    Unit.PER_TEN_MINUTES: 600_000, Unit.PER_SECOND: 1_000,
 }
 """What a rate is multiplied by to be read in its unit."""
 

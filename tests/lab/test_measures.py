@@ -65,7 +65,7 @@ def test_one_value_a_pull_pools_as_a_median(unit: Unit) -> None:
     ("unit", "figure"),
     [
         (Unit.PERCENT, 25), (Unit.PER_HUNDRED, 25), (Unit.PER_TEN_MINUTES, 150_000),
-        (Unit.PER_SECOND, 250),
+        (Unit.PER_SECOND, 250), (Unit.PER_MINUTE, 15_000),
     ],
 )
 def test_amounts_pool_as_one_rate_over_all_they_are_out_of(unit: Unit, figure: float) -> None:
@@ -89,6 +89,7 @@ def test_no_part_or_nothing_to_be_out_of_makes_no_figure(unit: Unit) -> None:
         (Unit.PER_HUNDRED, 2.68, "2,7"),
         (Unit.PER_TEN_MINUTES, 4.8, "4,8"),
         (Unit.PER_SECOND, 98_412.0, "98,4 k"),
+        (Unit.PER_MINUTE, 12.34, "12,3"),
     ],
 )
 def test_a_figure_is_written_in_its_unit(unit: Unit, value: float, text: str) -> None:

@@ -48,6 +48,12 @@ class Enemy(NamedTuple):
     is_boss: bool
 
 
+def shared_names(enemies: Mapping[int, Enemy]) -> frozenset[str | None]:
+    """The names that two types bear, which the page tells apart by their game id."""
+    counts = Counter(enemy.name for enemy in enemies.values())
+    return frozenset(name for name, count in counts.items() if count > 1)
+
+
 class PlayerRows(NamedTuple):
     """What the page is made of. `ours` holds the raider's pulls on the page's specialisation,
     on every night of `nights`, the page's own last, and `peers` the players of that
@@ -84,10 +90,10 @@ seats AS (
   SELECT unnest(?) AS report_code, unnest(?) AS fight_id, unnest(?) AS actor_id,
          unnest(?) AS alive_ms
 )"""
-"""The players read, each with how long they were alive; `_seats` fills it."""
+"""The players read, each with how long they were alive; `seats_of` fills it."""
 
 
-def _seats(alive: Sequence[Alive]) -> list[object]:
+def seats_of(alive: Sequence[Alive]) -> list[object]:
     return [
         [each.seat[0] for each in alive], [each.seat[1] for each in alive],
         [each.seat[2] for each in alive], [each.alive_ms for each in alive],
@@ -286,7 +292,7 @@ ASOF LEFT JOIN phase_visits v
 GROUP BY ALL
 ORDER BY ALL
 """,
-        _seats(alive),
+        seats_of(alive),
     ).fetchall()
     return [
         Dealt((code, fight, actor), phase, at_ms, game_id, damage)
@@ -323,7 +329,7 @@ WHERE g.end_ms > g.start_ms
        OR (p.actor_id IS NOT NULL AND g.giver_id <> g.target_id))
 ORDER BY ALL
 """,
-        [*_seats(alive), sorted(raid_wide)],
+        [*seats_of(alive), sorted(raid_wide)],
     ).fetchall()
     return [
         Held(
@@ -340,7 +346,7 @@ def _read_seats(con: Connection, alive: Sequence[Alive]) -> frozenset[Seat]:
     rows = con.execute(
         f"WITH {SEATS} SELECT s.report_code, s.fight_id, s.actor_id FROM seats s "
         "JOIN upkeep_pulls u ON u.report_code = s.report_code AND u.fight_id = s.fight_id",
-        _seats(alive),
+        seats_of(alive),
     ).fetchall()
     return frozenset((code, fight, actor) for code, fight, actor in rows)
 
@@ -354,18 +360,18 @@ def _abilities(con: Connection, ability_ids: Iterable[int]) -> dict[int, str]:
     return {int(ability_id): str(name) for ability_id, name in rows}
 
 
-def _enemies(
+def enemies_of(
     con: Connection, alive: Sequence[Alive], game_ids: Iterable[int]
 ) -> dict[int, Enemy]:
-    """The types of enemy among `game_ids`, those that were hit: a report lists others, some of
-    them of the same name."""
+    """The types of enemy among `game_ids`, those that the page speaks of: a report lists
+    others, some of them of the same name."""
     rows = con.execute(
         f"WITH {SEATS} SELECT a.game_id, min(a.name), "
         "coalesce(bool_or(a.sub_type = 'Boss'), false) FROM actors a "
         "WHERE a.actor_type = 'NPC' AND a.game_id IN (SELECT unnest(?)) "
         "AND (a.report_code, a.fight_id) IN (SELECT (report_code, fight_id) FROM seats) "
         "GROUP BY a.game_id",
-        [*_seats(alive), sorted(set(game_ids))],
+        [*seats_of(alive), sorted(set(game_ids))],
     ).fetchall()
     return {int(game_id): Enemy(name, bool(is_boss)) for game_id, name, is_boss in rows}
 
@@ -422,5 +428,5 @@ def read_player(
         dealt=damage,
         held=held,
         abilities=_abilities(con, (band.ability_id for band in held)),
-        enemies=_enemies(con, everyone, (hit.game_id for hit in damage)),
+        enemies=enemies_of(con, everyone, (hit.game_id for hit in damage)),
     )
