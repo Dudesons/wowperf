@@ -135,14 +135,14 @@ def test_a_player_is_unknown_only_where_no_pull_of_ours_at_the_boss_holds_them(
     con: Connection, tmp_path: Path
 ) -> None:
     pull(con, "n0", 1, "Emberkin", "Stonewake", "Bríala", day=1, difficulty=4)
-    our_night(con, "n1", day=2)
+    pull(con, "n1", 1, "Emberkin", day=2)
     pull(con, "n2", 1, "Emberkin", day=3)
     their_kills(con, "k1", "k2", "k3")
     write(tmp_path, "n1", text=ASKED.replace("Emberkin", "Кириллица").replace("phase = 2", ""))
 
     found = planned(con, tmp_path, "n2")
 
-    # The mage was there the night before; the priest is another guild's, whom nobody names.
+    # Stonewake was seen on Heroic alone; Кириллица is another guild's, whom nobody names.
     assert found.in_force is not None
     assert found.in_force.doubts == {0: (Doubt.UNKNOWN_PLAYER,), 1: (Doubt.NO_PHASE,)}
 
