@@ -169,6 +169,18 @@ def test_a_player_is_back_at_their_first_cast_after_a_death(con: Connection) -> 
     }
 
 
+def test_rows_within_the_border_after_a_death_are_not_a_return(con: Connection) -> None:
+    our_night(con, pulls=1)
+    dies(con, "n1", 1, PRIEST, 50_000)
+    # A Demon Hunter's spell is still written 1,023 ms after the death, and the border is 1,200 ms:
+    # a row exactly at the border is not a return, and the first row one millisecond past it is.
+    casts(con, "n1", 1, PRIEST, 77, 51_023, 51_200, 51_201)
+
+    [mine] = pulls(con)
+
+    assert mine.absences == {PRIEST: (Absence(50_000, 51_201),)}
+
+
 def test_the_kills_near_us_give_the_moments_and_no_one_in_them_is_named(con: Connection) -> None:
     our_night(con)
     their_kills(con, "k1", "k2", "k3")

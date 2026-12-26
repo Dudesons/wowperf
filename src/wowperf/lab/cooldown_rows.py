@@ -22,8 +22,11 @@ from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope, read_apar
 from wowperf.lab.nights import Night
 from wowperf.lab.raid_cooldowns import RaidCooldowns
 
-BACK_MS = 500
-"""A cast this close after a death was on its way: it does not say that the player is back."""
+BACK_MS = 1_200
+"""The window after a death in which a cast does not say that the player is back: a cast that was
+on its way, and a spell the log still writes for a player who has just died, up to 1,023 ms after
+it. No real return in our logs came sooner: the first, a Shaman's Reincarnation, came at 1,390 ms
+(measured 2026-12-26 over our own deaths)."""
 
 PULLS = (
     "SELECT f.report_code, f.fight_id, f.side, f.start_ms, f.start_ms + r.reach_ms AS cut_ms, "
