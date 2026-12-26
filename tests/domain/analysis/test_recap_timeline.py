@@ -8,6 +8,7 @@ from wowperf.domain.analysis.recap import (
     HEAL,
     HIT,
     RecapEvent,
+    lethal_hit,
     readings_in_window,
     recap_timeline,
     with_health,
@@ -277,11 +278,19 @@ def test_the_timeline_marks_the_killing_blow_and_no_other_hit() -> None:
     assert marks == [(55_000, False), (59_900, True), (59_950, False)]
 
 
-def test_of_two_rows_sharing_the_killing_blows_moment_the_last_is_marked() -> None:
+def test_of_two_rows_sharing_the_killing_blows_moment_the_one_the_class_reads_is_marked() -> None:
     run = loaded(damage_taken=(a_hit(59_900, 10), a_hit(59_900, 20)))
     death = a_death().model_copy(update={"killing_blow_id": 1})
+    lethal = lethal_hit(run.damage_taken, death)
+    assert lethal is not None and lethal.health_damage == 10
     marks = [(e.amount, e.is_killing_blow) for e in recap_timeline(run, death)]
-    assert marks == [(10, False), (20, True)]
+    assert marks == [(10, True), (20, False)]
+
+
+def test_two_equal_rows_sharing_the_killing_blows_moment_are_one_mark() -> None:
+    run = loaded(damage_taken=(a_hit(59_900, 10), a_hit(59_900, 10)))
+    death = a_death().model_copy(update={"killing_blow_id": 1})
+    assert [e.is_killing_blow for e in recap_timeline(run, death)] == [True, False]
 
 
 def test_no_row_is_marked_where_the_killing_blow_is_unknown_or_before_the_window() -> None:

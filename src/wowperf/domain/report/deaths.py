@@ -854,10 +854,12 @@ def _what_hit_table(
     if life is None:
         return None
     blows = [Blow(ability_id=hit.ability_id, took=_took(hit)) for hit in hits]
-    last = last_blows(
-        blows, speed.hits if speed else None, kind in (DeathKind.ONE_SHOT, DeathKind.SCRIPTED),
-        death.killing_blow_id,
-    )
+    if kind in (DeathKind.ONE_SHOT, DeathKind.SCRIPTED):
+        # The blow the class was read from, by its mark: another hit of its ability
+        # can share its instant, and the blow itself can have taken nothing.
+        last = frozenset(at for at, hit in enumerate(hits) if hit.is_killing_blow) or None
+    else:
+        last = last_blows(blows, speed.hits if speed else None, False, None)
     found = what_hit(blows, last, life)
     if not found.rows or len(found.rows) + found.small == 1:
         return None

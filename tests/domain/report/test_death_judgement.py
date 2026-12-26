@@ -228,6 +228,45 @@ def test_the_end_of_a_one_shot_is_its_killing_blow_alone() -> None:
     ]
 
 
+def test_the_end_of_a_one_shot_and_its_sentence_are_the_blow_the_class_was_read_from() -> None:
+    # Two hits of the killing ability at one instant. Only the first, with its
+    # overkill, is a one-shot: the second alone would not be.
+    card = card_of(a_run_of(
+        hit(55_000, 20_000, ACID), hit(DIES_AT, 30_000, overkill=60_000), hit(DIES_AT, 40_000)
+    ))
+
+    assert card.death_class == "one_shot"
+    assert "The killing blow took what was left: 30%." in card.sentence
+    assert card.what_hit is not None
+    assert [(row.ability, row.taken, row.last) for row in card.what_hit.rows] == [
+        ("Venom Bolt", "70%", "30%"), ("Acid Pool", "20%", ""),
+    ]
+
+
+def test_the_end_of_a_lethal_mechanic_is_its_killing_blow_alone() -> None:
+    card = card_of(a_run_of(
+        hit(52_000, 30_000), hit(55_000, 20_000, ACID), hit(DIES_AT, 10_000, overkill=LIFE)
+    ))
+
+    assert card.death_class == "scripted"
+    assert card.what_hit is not None
+    assert [(row.ability, row.last) for row in card.what_hit.rows] == [
+        ("Venom Bolt", "10%"), ("Acid Pool", ""),
+    ]
+
+
+def test_a_killing_blow_that_took_nothing_leaves_what_hit_no_end() -> None:
+    # A life of overkill and no health taken: an earlier hit of the same ability
+    # is not the blow, and must not be written as the end.
+    table = card_of(a_run_of(
+        hit(52_000, 30_000), hit(55_000, 20_000, ACID), hit(DIES_AT, 0, overkill=LIFE)
+    )).what_hit
+
+    assert table is not None
+    assert not table.has_last
+    assert [row.last for row in table.rows] == ["", ""]
+
+
 def test_what_hit_has_no_end_where_the_death_has_no_speed() -> None:
     table = card_of(a_run_of(hit(52_000, 20_000, ACID), hit(DIES_AT, 10_000))).what_hit
 

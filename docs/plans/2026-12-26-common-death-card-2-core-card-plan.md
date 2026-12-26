@@ -894,6 +894,8 @@ Design §5.2. Two rules change how the life is walked between readings, and a th
 **Interfaces:**
 - Produces: `RecapEvent.is_killing_blow: bool = False`, `RecapEvent.hit_points: int | None = None`, `RecapEvent.max_hit_points: int | None = None`.
 - Produces: `recap_timeline` marks one event as the killing blow: the last hit, among the card's events, of the ability `lethal_hit(loaded.damage_taken, death)` returns. None where `lethal_hit` finds none or its hit is before the window.
+
+  > **Amended 2026-12-26**, on the owner's word: the event marked is `lethal_hit`'s own row. Two rows can share the blow's instant, and the class is read from the first of them.
 - Produces: `with_health` never gives a life under nothing; a hit whose `hit_points` and `max_hit_points` are both set replaces the arithmetic for that hit and anchors a walk that had no reading; from the killing blow on every row reads 0, whatever follows. With no anchor at all the rows keep `None`.
 - Produces: `build_health_curve`'s line ends at `PLOT_BOTTOM` at `PLOT_X1`, always; a line that would begin at the death is no curve.
 

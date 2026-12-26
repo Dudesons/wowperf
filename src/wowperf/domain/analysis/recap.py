@@ -129,6 +129,9 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
     samples.
     """
     start, end, actor = window_start(death), death.timestamp_ms, death.actor_id
+    # None marked where the blow landed before the window opened. By identity: two
+    # hits of one instant can be equal in every field, and one of them is the blow.
+    lethal = lethal_hit(loaded.damage_taken, death)
     events: list[RecapEvent] = []
     for hit in loaded.damage_taken:
         if hit.actor_id == actor and start <= hit.timestamp_ms <= end:
@@ -145,6 +148,7 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
                     overkill=hit.overkill,
                     is_area=hit.is_area,
                     is_tick=hit.is_tick,
+                    is_killing_blow=hit is lethal,
                 )
             )
     for heal in loaded.healing:
@@ -168,19 +172,6 @@ def recap_timeline(loaded: LoadedFight, death: Death) -> tuple[RecapEvent, ...]:
                 )
             )
     events.sort(key=lambda event: (event.timestamp_ms, KIND_ORDER[event.kind]))
-    lethal = lethal_hit(loaded.damage_taken, death)
-    if lethal is not None:
-        blows = [
-            index
-            for index, event in enumerate(events)
-            if event.kind == HIT and event.ability_id == lethal.ability_id
-        ]
-        # None where the blow landed before the window opened. Otherwise the last hit
-        # of its ability is the blow: the window ends at the death, and `lethal_hit`
-        # takes the latest at or before it. Where several share its moment, what the
-        # others took came off first.
-        if blows:
-            events[blows[-1]] = events[blows[-1]].model_copy(update={"is_killing_blow": True})
     samples = tuple(
         sorted(
             (sample for sample in loaded.health_samples if sample.actor_id == actor),
