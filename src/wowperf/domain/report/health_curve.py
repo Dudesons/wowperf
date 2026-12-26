@@ -73,15 +73,15 @@ so it closes both `LINE_LEGEND` and `UNANCHORED_LINE_LEGEND`."""
 
 LINE_LEGEND = (
     f"Between dots the line is arithmetic: each hit subtracted, each heal added, never under "
-    f"nothing, and nothing at the death. "
+    f"nothing, set at a killing blow with overkill to what it took, and nothing at the death. "
     f"{INTERACTION_LEGEND}"
 )
 """What joins the dots, and the claim the derived badge grades."""
 
 UNANCHORED_LINE_LEGEND = (
     f"The log stated this player's health at no moment this axis covers, so the whole "
-    f"line is arithmetic from the last reading before it, never under nothing, and nothing at "
-    f"the death. {INTERACTION_LEGEND}"
+    f"line is arithmetic from the last reading before it, never under nothing, set at a killing "
+    f"blow with overkill to what it took, and nothing at the death. {INTERACTION_LEGEND}"
 )
 """Said instead of the two sentences above when the run-up carried no reading.
 

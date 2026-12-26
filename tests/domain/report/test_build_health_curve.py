@@ -124,6 +124,7 @@ def test_both_line_legends_say_the_life_stops_at_nothing_and_ends_there() -> Non
     for legend in (LINE_LEGEND, UNANCHORED_LINE_LEGEND):
         assert "never under nothing" in legend
         assert "nothing at the death" in legend
+        assert "set at a killing blow with overkill to what it took" in legend
 
 
 def test_events_before_the_first_reading_are_not_drawn() -> None:
