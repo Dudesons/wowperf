@@ -20,6 +20,7 @@ from tests.lab.player_page import (
     TONIGHT,
     WARRIOR,
     WAVES,
+    add,
     buff,
     cycle,
     facts,
@@ -80,10 +81,10 @@ def upkeep(peers_ms: int, mine_ms: int = 100_000, name: str = RUPTURE) -> Player
     )
 
 
-def test_the_judged_measures_are_those_with_a_good_way_to_move() -> None:
-    """Spells, targets, hits, defensives, first presses and what others gave have none."""
+def a_full_page() -> PlayerPage:
+    """A page with every kind of measure one can have, and something beside each."""
     everyone = [*THEN, *NOW, *PEERS]
-    page = page_of(
+    return page_of(
         facts(
             NIGHTS, [lived(seat) for seat in PEERS], [hit(seat, 100) for seat in everyone],
             [buff(ours(1), 0, 90_000, SHOUT, WARRIOR)],
@@ -94,14 +95,25 @@ def test_the_judged_measures_are_those_with_a_good_way_to_move() -> None:
                 for at, name in ((1_000, RUPTURE), (2_000, KINGSBANE), (3_000, BARRIER),
                                  (4_000, POISON))
             ],
-            on_enemies=[on(seat, 0, 80_000) for seat in everyone],
+            on_enemies=[
+                *(on(seat, 0, 80_000) for seat in everyone),
+                *(on(seat, 0, 10_000, target=RAWLING) for seat in everyone),
+            ],
             kept=[kept(seat, 0, 60_000, POISON) for seat in everyone],
             visits=stage_one(everyone), hit=hit_whole(everyone),
+            lives=[add(seat, 0, 0, 30_000) for seat in everyone],
         ),
-        survival(abilities=[measured()], contacts={(1, 900): touches(ours(1), 3)}),
+        survival(
+            abilities=[measured()], contacts={(1, 900): touches(ours(1), 3)},
+            mates=[lived((TONIGHT, n, actor)) for actor in (12, 13, 14) for n in (1, 2, 3)],
+            role_peers=[lived(seat) for seat in PEERS],
+        ),
     )
 
-    moves = read_moves(page)
+
+def test_the_judged_measures_are_those_with_a_good_way_to_move() -> None:
+    """Spells, targets, hits, defensives, first presses and what others gave have none."""
+    moves = read_moves(a_full_page())
 
     assert {key: moves.figures[key].better for key in moves.judged} == {
         "player.damage.1": Better.HIGHER, "player.cooldown.385627": Better.HIGHER,

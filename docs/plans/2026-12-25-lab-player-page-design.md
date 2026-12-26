@@ -7,7 +7,7 @@ live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The sec
 page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`. The third,
 the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`. The fourth, the survival block, is
 `docs/plans/2026-12-26-lab-player-survival-plan.md`. The four are merged. The fifth, what moved and the note, is
-planned in `docs/plans/2026-12-26-lab-player-moves-plan.md`.
+`docs/plans/2026-12-26-lab-player-moves-plan.md`.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -263,6 +263,11 @@ will read `flou`, and the page says what that word means.
 >   lives longer in P2 would read as one who does less damage.
 > - *The word is `pas net`*, as on the night page, and not `flou`.
 > - *A point can follow a measure with no good way to move*, which then reads `plus` or `moins`.
+>
+> Built, over the 53 pages with a night before: five to 21 judged rows, eight on the middle page; one
+> verdict in four clear between two nights, one in ten within a single night; nine pages with none clear.
+> No raider's situation differed between two nights, so the refusal of a verdict on damage has run on made-up
+> nights alone.
 
 ### 5.6 The opening
 
@@ -459,7 +464,7 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's
   talents, so the page cannot say. Its method section says so.
-- **How many verdicts will be clear** for one raider (§5.5).
+- ~~How many verdicts will be clear for one raider~~: one in four of those given (§5.5).
 - **Whether three coarse roles are enough** for the survival peers: a melee and a ranged damage dealer
   are not hit by the same things. Measured on 2026-12-26: the widest
   gap is on Caustic Waves, of which the kills' melee players take a third more than an even share, and

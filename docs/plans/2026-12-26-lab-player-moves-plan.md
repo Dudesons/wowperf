@@ -166,18 +166,18 @@ anything happens keeps its zero; what happens as a pull ends counts for it.
 
 Each one test first, and the lab's suite, `ruff` and `mypy` green at its end.
 
-- [ ] 1. `moments.py`, then every rate of the page through it; the tests that state an earlier night's figure are
+- [x] 1. `moments.py`, then every rate of the page through it; the tests that state an earlier night's figure are
       worked out again by hand, never copied from the output
-- [ ] 2. `NEITHER`, `MORE` and `LESS`; a test that no measure of a night page uses them
-- [ ] 3. The judged list and its verdicts, the situation's refusal included; the measures file gains `better`,
+- [x] 2. `NEITHER`, `MORE` and `LESS`; a test that no measure of a night page uses them
+- [x] 3. The judged list and its verdicts, the situation's refusal included; the measures file gains `better`,
       `verdict` and `chance`, null where a measure is not judged
-- [ ] 4. The night's opening cut into its parts, a refactoring: the pages of `lab night` stay the same to the byte
-- [ ] 5. The player's note: its path, its sides, its refusals, and the note of the night before
-- [ ] 6. The followed measures kept on the page: a spell no longer cast, an upkeep under the floor, a hit whose
+- [x] 4. The night's opening cut into its parts, a refactoring: the pages of `lab night` stay the same to the byte
+- [x] 5. The player's note: its path, its sides, its refusals, and the note of the night before
+- [x] 6. The followed measures kept on the page: a spell no longer cast, an upkeep under the floor, a hit whose
       ability the night page no longer measures
-- [ ] 7. The page: header, points, what was worked on, the table, the method, and the words of each state
-- [ ] 8. The command and what it prints; `lab purge` says that a raider's note quoting the kills is refused too
-- [ ] 9. The skill, and the tests that hold it to the file's fields, the command and an example the lab takes;
+- [x] 7. The page: header, points, what was worked on, the table, the method, and the words of each state
+- [x] 8. The command and what it prints; `lab purge` says that a raider's note quoting the kills is refused too
+- [x] 9. The skill, and the tests that hold it to the file's fields, the command and an example the lab takes;
       `CLAUDE.md`, which counts five skills; the end-to-end test; what the build changes in the design
 - [ ] 10. Every raider of every night, on a copy: how often each state occurs, tonight's figures the same as
       before the slice, and the verdicts worked out a second way. The clear share between the halves of one

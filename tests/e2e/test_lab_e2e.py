@@ -513,6 +513,23 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         if key.startswith("player.defensive.")
     ]
     assert any(figure not in (None, "0,0") for figure in defensives)
+    # What the page opens on: a first night has its judged measures and no verdict, and a note
+    # drafted from the figures it holds is taken.
+    ways = {key: each["better"] for key, each in measured.items() if each["better"]}
+    assert ways["player.damage.1"] == "higher" and ways["player.deaths"] == "lower"
+    assert not any(each["verdict"] for each in measured.values())
+    assert theirs.note_status is None
+    theirs.note.parent.mkdir(parents=True)
+    theirs.note.write_text(
+        'status = "draft"\nheadline = "Une ouverture"\n'
+        'summary = "{player.damage.1} en P1, {player.deaths:raid} chez les autres."\n',
+        encoding="utf-8",
+    )
+    noted = write_player_page(
+        tmp_path / "lab.duckdb", f"{name}-{server}", None, None, tmp_path / "out"
+    )
+    assert noted.note_status is NoteStatus.DRAFT
+    assert "<h1>Une ouverture</h1>" in noted.path.read_text(encoding="utf-8")
     # One pull is too short for a figure, but the live log gives what one is made of: hits with
     # a defensive up beside hits with none, and the overkill of the blows that killed.
     assert shares and all(share < 1 for share in shares)
