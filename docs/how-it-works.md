@@ -660,7 +660,7 @@ must say when a human last checked it.
 | Command | Role |
 | --- | --- |
 | `uv sync` | install from `pyproject.toml` |
-| `uv run pytest` | offline suite — 2,022 tests, no credentials, ~20 seconds |
+| `uv run pytest -n auto --dist worksteal` | the whole offline suite, over every core; no credentials |
 | `uv run pytest -m e2e` | 18 tests against the real API; needs credentials, spends quota |
 | `uv run ruff check .` | lint — `E, F, I, UP, B`, no ignore list |
 | `uv run mypy` | `strict = true`, over **`src` and `tests` both** |
@@ -674,7 +674,7 @@ flowchart LR
     UV --> SYNC["uv sync --locked<br/><i>fails rather than re-resolving</i>"]
     SYNC --> L["ruff check ."]
     L --> M["mypy"]
-    M --> T["pytest<br/><i>-m 'not e2e'</i>"]
+    M --> T["pytest<br/><i>-m 'not e2e', skipped where<br/>only docs/ changed</i>"]
     T --> WH["<b>build the wheel and check<br/>it carries every template</b>"]
 
     style WH fill:#e8f0fe,stroke:#4285f4

@@ -5,7 +5,7 @@
 # The end-to-end tests are not here and should not be: they hit the real
 # Warcraft Logs API, need credentials, and spend an hourly quota of 3600 points
 # shared with real work. `-m 'not e2e'` in pyproject.toml already excludes them,
-# so `uv run pytest` is the offline suite and this workflow needs no secrets.
+# so pytest without a marker is the offline suite and this workflow needs no secrets.
 name: gate
 
 on:
@@ -23,6 +23,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A pull request is checked out as its merge into the base branch. The
+          # second commit is that base, which the next step compares it with.
+          fetch-depth: 2
+
+      - name: See whether the pull request changes docs/ alone
+        # No test reads docs/, so such a pull request has nothing to test. The skip
+        # is a step's and not the workflow's: main requires this job, and a job
+        # that never ran would leave the pull request waiting for it for ever.
+        # --no-renames lists a file moved into docs/ under its old path too.
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          echo "$changed"
+          if [ -n "$changed" ] && ! grep -qv '^docs/' <<< "$changed"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install uv
         # Pinned to a full version on purpose: setup-uv published floating major
@@ -45,7 +63,11 @@ jobs:
         run: uv run mypy
 
       - name: Test
-        run: uv run pytest
+        # One worker per core of the runner; a worker with nothing left to do takes
+        # tests from another. The slowest tests are listed, so that one that grows
+        # is seen before the whole suite is slow.
+        if: steps.changes.outputs.docs_only != 'true'
+        run: uv run pytest -n auto --dist worksteal --durations=15
 
       - name: Build the wheel and check it carries every template
         # None of the report's templates is a .py file, and every test runs from
