@@ -3,8 +3,8 @@
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights.
 Written the same day with a preview of the block on real figures, `out/lab/apercu-cooldowns.html`, which
 stays out of git. The owner asked for its plan the same day,
-`docs/plans/2026-12-26-lab-raid-cooldowns-plan.md`, which was first built whole in a throwaway copy: the
-sections below say what that build settled. No code in the repository yet.
+`docs/plans/2026-12-26-lab-raid-cooldowns-plan.md`, first built whole in a throwaway copy, then built in the
+repository on the same day. The sections below say what the code does, and §12 what our nights gave.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout and whose §3 lists
 "group cooldowns at the moments that kill", the one part of that line never built;
@@ -111,7 +111,8 @@ These thresholds were chosen on one boss. The page states them in its method.
 ### 4.2 Covered
 
 A pull **covers** a moment when one raid cooldown at least is pressed in it, five seconds either side
-included, before the pull's loss. A pull counts for a moment when it was still going as the moment opened.
+included, before the pull's loss. A pull counts for a moment when it was still in the moment's phase as the moment
+opened: one gone to the next phase early is still going, and does not count.
 
 For the kills, each of our pulls that counts asks the question again: how many of them had pressed by the
 instant at which that pull was lost? The figure is the average over our pulls. It is what the kills would
@@ -130,10 +131,13 @@ at this boss and difficulty:
 | posé | pressed in the moment | 1,060 |
 | prêt | not pressed, and either not yet pressed in the pull, or its base cooldown was over | 1,799 |
 | en recharge | pressed earlier in the pull, less than its base cooldown before | 1,042 |
-| mort | its holder was dead as the moment opened, with no cast since the death | 18 |
+| mort | its holder was dead as the moment opened, with no cast later than 1.2 s after the death | 18 |
 
 They are tried in this order: posé, mort, prêt, en recharge. A cooldown its holder never pressed all night is
 left out, since a talent not taken looks like a button not used.
+
+The 1.2 s are there because the log writes some casts after their caster's death: on our nights the latest of
+those comes at 1,023 ms, and the first true return at 1,390 ms.
 
 **« prêt » from the first second** rests on the game giving these cooldowns back between two pulls. The core
 does not assume it (`2026-09-29-healing-cooldowns-design.md` §5), and found no sign of it on another
@@ -149,16 +153,19 @@ nobody presses everything at once.
 A section « Cooldowns de raid », after « Prêts au pic ? », since one asks about each player's own button and
 the other about the raid's. It holds:
 
-1. **One sentence**: the moment where the gap is widest, among those marked. With none marked, it says that
-   none is. It does not say that our pulls cover them: with fewer than five pulls there, no moment can be
-   marked, whatever they did. While a night is being followed the page says that it gives no mark yet.
+1. **One sentence**: the moment where the gap is widest, among those marked, with the kills' share said for what
+   it is: what they had pressed there by the instants our pulls were lost, not what a whole kill presses. On 23
+   December those are 69 % and 43 of 50. With none marked, it says that none is. It does not say that our pulls
+   cover them: with fewer than five pulls there, no moment can be marked, whatever they did. While a night is
+   being followed the page says that it gives no mark yet.
 2. **« Quand ils partent »**: one time line per phase, five seconds a bar, the kills above and ours below, in
-   cooldowns pressed for each pull still going. The moments lie behind, marked ones in red. A bar's tooltip
-   says which cooldowns and out of how many pulls. A bar needs three pulls still going.
+   cooldowns pressed for each pull still in the phase. The moments lie behind, marked ones in red. A bar's tooltip
+   names every cooldown pressed in it and says out of how many pulls. A bar needs three pulls still there.
 3. **« Moment par moment »**: a row per moment, with the share of the kills that cover it, how many of ours
    do, how many cooldowns a pull spends there on each side and how many of them reduce damage, then the five
-   the kills press most. One that nobody pressed all night among us says « jamais posé chez nous », which is
-   true of a specialisation we lack and of a button we kept.
+   the kills press most. One that none of us pressed says « pas posé cette soirée », which is true of a
+   specialisation we lack and of a button we kept. Its tooltip says what that leaves out: a press after the loss,
+   and a healing cooldown pressed by a damage dealer.
 4. **« Nos cooldowns, un par un »**: a row per cooldown under its holder's name, given once, and a column per
    moment, with how many pulls found it in each state. In a marked moment « prêt » is on red. Those left ready
    most often in the marked moments come first.
@@ -272,3 +279,30 @@ none of these files but `CLAUDE.md`.
 
 **Not in this piece:** the four cooldowns in the core's lists; the healing done under a cooldown, which the
 kills are stored without; a proposed rotation, which is the raid leader's to write.
+
+## 12. Outcome
+
+Built on 2026-12-26 on the branch `lab-raid-cooldowns`, one task at a time, each read by a reviewer before the next.
+
+**Our five nights**, read on a copy of the database, give the counts of §4.3, §6 and §7 one for one: 1,799 prêt, 1,060
+posé, 1,042 en recharge and 18 mort. Each of the four states occurs. The same moment is the only one marked on each of
+the four nights at Ula'tek, and Coiled Altar, with no kill beside it, shows our own time lines and no moment. No press
+within five seconds of a moment falls on the other side of a phase change, on either side.
+
+**In the browser**, at 1180 pixels: 23 December in the light theme, Coiled Altar in the dark one, and 23 December as
+while it is followed, in the dark one. Nothing scrolls sideways, the console is empty, and the followed page marks
+nothing and says why. The longest tooltip of a bar names 13 cooldowns and fits on the screen.
+
+**What the reviews changed**, beyond the plan:
+
+- *The mark is computed in whole numbers.* Rounded shares marked some moments at exactly half of the kills' share,
+  where §4.2 says under half.
+- *A cast up to 1.2 s after a death is not a return* (§4.3). The plan had 0.5 s, and a Demon Hunter's Shattered Souls
+  comes later than that.
+- *A bar names every cooldown it holds.* The plan cut the list at five without saying so.
+- *Three sentences of the page were untrue on our nights*, and the plan had written them: the kills' share said of
+  whole kills, « jamais posé chez nous » of what one night shows, and « encore en jeu » of pulls still in the phase. §5
+  says what they became. A fourth had the mark's threshold typed in words; it now comes from the rule's constant.
+
+**Not run:** the end-to-end test of §10, which spends about 80 points and waits for the owner's word. Its new figures
+were checked against the stored rows of that pull.
