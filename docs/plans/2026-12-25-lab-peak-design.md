@@ -329,4 +329,5 @@ with eight columns, no error, every tooltip there, and every « mort » that is 
   kills' half may fail our own. That night's own note, if it follows the peak, is then refused.
 - **An ability that killed nobody** in the pulls read is not measured, even where a note follows it, and
   neither is its peak. That is older than this piece, and would show the day a wall is passed for good.
-- **Ice Cold's sentence** waits for the owner to read it, and their pages for `lab load --all` (§7).
+- **Ice Cold's sentence** was read and kept by the owner on 26 December. Their pages list Ice Cold at each death
+  only after `lab load --all` (§7).
