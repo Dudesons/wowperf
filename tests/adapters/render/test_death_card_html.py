@@ -296,6 +296,18 @@ def test_the_column_of_the_end_goes_where_the_end_is_not_known() -> None:
     assert '<p class="nests">2 more took little.</p>' in drawn
 
 
+@pytest.mark.parametrize("page", sorted(PAGES))
+def test_the_two_computed_columns_of_the_events_carry_their_badge(page: str) -> None:
+    html = card_on(PAGES[page]())
+    heads = re.findall(r"<th>(.*?)</th>", html[html.index('<table class="timeline">'):])
+
+    assert [text_of(head) for head in heads] == [
+        "Before", "Event", "Life derived", "Detail", "Health after derived",
+    ]
+    bare = the_card().model_copy(update={"share_badge": None})
+    assert "<th>Life</th>" in card_on(mplus_html(bare))
+
+
 def test_a_card_with_nothing_to_say_of_what_hit_draws_no_table_of_it() -> None:
     html = card_on(mplus_html(the_card().model_copy(update={"what_hit": None})))
 

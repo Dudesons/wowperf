@@ -9,7 +9,7 @@ from wowperf.domain.events import CastEvent, DamageTakenEvent, HealingEvent, Hea
 from wowperf.domain.model import LoadedRun
 from wowperf.domain.report.deaths import NO_TIMELINE_EVENT, build_deaths
 from wowperf.domain.report.health_curve import curve_x
-from wowperf.domain.report.model import DeathCard, RecapRow, Tooltip
+from wowperf.domain.report.model import Badge, DeathCard, RecapRow, Tooltip
 from wowperf.domain.report.tooltip import NO_OVERHEAL_FIELD
 
 EMBERKIN = 2
@@ -303,3 +303,16 @@ def test_a_card_whose_only_known_life_is_on_an_unlisted_event_does_not_deny_its_
     assert card.health_curve is not None
     assert card.health_note == ""
     assert card.health_badge is not None
+
+
+def test_the_shares_of_a_life_carry_a_badge_where_a_row_states_one() -> None:
+    # The amount is the log's and the maximum it is set against is read off another
+    # event, so a share is derived.
+    stated = a_card(hits=(hit(52_000, 60_000),))
+    no_life = a_card(hits=(hit(52_000, 60_000),), readings=())
+    a_press_alone = a_card(casts=(press(57_000),))
+
+    assert stated.share_badge == Badge(label="derived", tint="badge-derived")
+    assert [row.share for row in no_life.timeline] == [""]
+    assert no_life.share_badge is None
+    assert a_press_alone.share_badge is None

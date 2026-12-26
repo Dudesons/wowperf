@@ -145,7 +145,7 @@
 <details class="events">
 <summary>{{ death.timeline_summary }}</summary>
 <table class="timeline">
-  <thead><tr><th>Before</th><th>Event</th><th>Life</th><th>Detail</th><th>Health after{{ badge_link(death.health_badge) }}</th></tr></thead>
+  <thead><tr><th>Before</th><th>Event</th><th>Life{{ badge_link(death.share_badge) }}</th><th>Detail</th><th>Health after{{ badge_link(death.health_badge) }}</th></tr></thead>
   <tbody>
   {% for row in death.timeline %}
   <tr class="{{ row.kind }}"{% if row.marker_id %} id="{{ scope }}{{ row.marker_id }}" tabindex="0"{% endif %}>

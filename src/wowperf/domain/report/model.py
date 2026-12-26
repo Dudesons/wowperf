@@ -665,7 +665,8 @@ class DeathCard(Frozen):
     Every string is formatted by the builder. `timeline_summary` labels the table
     with what it holds and `timeline_note` says why it is empty when it is.
     `timeline_unlisted` counts the heals and soaks of nothing the table leaves
-    out, "" where there is none.
+    out, "" where there is none. `share_badge` qualifies the rows' shares of a
+    life, and is None where no row states one.
     `health_badge` is None when no event of the run-up, listed or not, carries
     health, and `health_note` then says why. `health_curve` is None then too,
     and on the rarer condition that the line would have no length to draw, so a
@@ -705,6 +706,7 @@ class DeathCard(Frozen):
     timeline_summary: str = ""
     timeline_note: str = ""
     timeline_unlisted: str = ""
+    share_badge: Badge | None = None
     health_badge: Badge | None = None
     health_curve: HealthCurve | None = None
     health_note: str = ""

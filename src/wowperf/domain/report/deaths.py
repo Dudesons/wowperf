@@ -1037,6 +1037,9 @@ def build_deaths(
                 sentence_badge=badge_for(Confidence.DERIVED) if sentence else None,
                 what_hit=hit_table,
                 timeline=timeline,
+                share_badge=(
+                    badge_for(Confidence.DERIVED) if any(row.share for row in timeline) else None
+                ),
                 # The health column is reconstructed, and says so in the same
                 # words the ledger uses.
                 health_badge=badge_for(Confidence.DERIVED) if has_health else None,
