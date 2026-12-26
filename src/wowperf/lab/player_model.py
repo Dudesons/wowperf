@@ -1,4 +1,4 @@
-# ABOUTME: The view model of a raider's page, in French: their situation, then their damage.
+# ABOUTME: The view model of a raider's page, in French: their situation, damage and cycle.
 # ABOUTME: Pure. It sets a night beside the peers' median and middle half, and judges nothing.
 
 import json
@@ -6,6 +6,9 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
+from wowperf.domain.season import ThroughputCooldowns
+from wowperf.lab.cycle_model import CycleBlock, build_cycle, cycle_readings
+from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import clock
 from wowperf.lab.kill_cut import cut_at
 from wowperf.lab.measures import Part, Unit
@@ -150,6 +153,7 @@ class PlayerPage(Frozen):
     raid_wide: Reading
     received: tuple[ReceivedRow, ...]
     damage: DamageBlock | None
+    cycle: CycleBlock
     mobs: dict[int, Mob]
     min_peers: int = MIN_PEERS
     phase_floor: int = PHASE_FLOOR_MS // 1000
@@ -408,6 +412,8 @@ def build_player_page(
     names: SpecNames,
     phases: Mapping[int, str],
     mobs: Mapping[int, Mob],
+    cycle: CycleRows,
+    cooldowns: ThroughputCooldowns,
 ) -> PlayerPage:
     named = {night.report_code: night for night in name_nights(rows.nights)}
     # A night the raider did not play, or played on another specialisation alone, has no column.
@@ -479,6 +485,9 @@ def build_player_page(
         ),
         received=_received(rows, rules, names, nights, buffs),
         damage=None if is_healer else _damage_block(rows, nights, alike, phases),
+        cycle=build_cycle(
+            rows, cycle, cooldowns.for_spec(rows.class_name, rows.spec), nights, phases
+        ),
         mobs=dict(mobs),
     )
 
@@ -495,6 +504,7 @@ def readings_of(page: PlayerPage) -> list[Reading]:
             reading for table in damage.targets for row in table.rows
             for reading in (row.share, row.rate)
         ),
+        *cycle_readings(page.cycle),
     ]
 
 

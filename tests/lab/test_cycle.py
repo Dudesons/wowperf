@@ -11,12 +11,13 @@ from wowperf.lab.cycle import (
     allowed,
     in_phase,
     lives_of,
+    only_as_listed,
     pressed,
     presses,
     silence,
-    types_that_die,
     time_lived,
     time_up,
+    types_that_die,
 )
 from wowperf.lab.kill_cut import cut_at
 from wowperf.lab.player_measures import Seat, time_over
@@ -27,8 +28,10 @@ TWO_PULLS = cut_at([10_000, 30_000])
 """Two pulls of ours, one over at 10 s: from then on a kill's moment counts half."""
 
 
-def cast(at_ms: int, name: str = "Mutilate", seat: Seat = SEAT, is_press: bool = True) -> Row:
-    return Row(seat, at_ms, name, is_press)
+def cast(
+    at_ms: int, name: str = "Mutilate", seat: Seat = SEAT, is_press: bool = True, at: int = 1329
+) -> Row:
+    return Row(seat, at_ms, name, is_press, at)
 
 
 def test_the_rows_of_one_press_are_one_press_whatever_their_number() -> None:
@@ -49,6 +52,21 @@ def test_two_spells_or_two_players_at_once_are_two_presses() -> None:
 
 def test_the_start_of_a_cast_is_no_press() -> None:
     assert presses([cast(1_000, is_press=False), cast(2_500)]) == {SEAT: {"Mutilate": [2_500]}}
+
+
+def test_the_pulses_of_a_channel_are_no_press_of_a_cooldown() -> None:
+    """The log writes each pulse of a Divine Hymn as a cast, under an id of its own."""
+    hymn, pulse = 64843, 64844
+    rows = [
+        cast(1_000, "Divine Hymn", at=hymn), cast(1_000, "Divine Hymn", at=pulse),
+        cast(3_000, "Divine Hymn", at=pulse), cast(5_000, "Divine Hymn", at=pulse),
+        cast(9_000, "Doom Winds", at=469270),
+    ]
+
+    assert presses(only_as_listed(rows, {"Divine Hymn": hymn, "Doom Winds": 384352})) == {
+        # Doom Winds is never cast under the id listed: its rows are all there is to read.
+        SEAT: {"Divine Hymn": [1_000], "Doom Winds": [9_000]}
+    }
 
 
 def test_a_kill_s_press_counts_for_the_share_of_our_pulls_still_there() -> None:

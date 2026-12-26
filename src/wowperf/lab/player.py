@@ -7,7 +7,10 @@ from typing import NamedTuple
 
 import duckdb
 
+from wowperf.adapters.config.toml import load_throughput_cooldowns
+from wowperf.domain.season import ThroughputCooldowns
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.cycle_rows import read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.night import OURS, put_page, read_phases
 from wowperf.lab.pages.render import render_player_page
@@ -43,17 +46,21 @@ def player_page(
     received: ReceivedRules,
     names: SpecNames = NO_SPEC_NAMES,
     rules: BossRules = NO_BOSS_RULES,
+    cooldowns: ThroughputCooldowns | None = None,
 ) -> PlayerPage:
     """The page of one raider's night, read and built."""
     rows = read_player(con, choice, received.raid_wide.ability_ids)
+    cycle = read_cycle(con, (*rows.ours, *rows.peers), received.raid_wide.ability_ids)
     scope = [choice.report_code, choice.encounter_id, choice.difficulty]
     mobs = mob_tips(
-        {game_id: enemy.name for game_id, enemy in rows.enemies.items()},
+        {game_id: enemy.name for game_id, enemy in {**cycle.enemies, **rows.enemies}.items()},
         read_mobs(con, OURS, scope),
         rules.glossary_for(choice.encounter_id),
     )
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
-    return build_player_page(rows, received, names, phases, mobs)
+    return build_player_page(
+        rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns()
+    )
 
 
 def write_player_page(
@@ -77,7 +84,9 @@ def write_player_page(
         raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
     try:
         choice = choose_player(con, asked, boss, report_code)
-        page = player_page(con, choice, received, names, rules)
+        page = player_page(
+            con, choice, received, names, rules, load_throughput_cooldowns()
+        )
         raider = choice.raider
         name = file_name(raider.label if shares_name(con, raider) else raider.name)
     except duckdb.Error as error:

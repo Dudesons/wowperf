@@ -4,6 +4,9 @@
 from collections.abc import Sequence
 from typing import Any
 
+from wowperf.domain.season import CooldownAbility, ThroughputCooldowns
+from wowperf.lab.cycle import Life, Row, Visit
+from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, Spell
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
@@ -17,6 +20,18 @@ INFUSION, LUST, SHOUT = 10060, 2825, 6673
 RAWLING, BOSS, CLUTCH = 701, 702, 703
 PRIEST, WARRIOR = ("Priest", "Holy"), ("Warrior", "Arms")
 PHASES = {1: "P1", 2: "P2"}
+RUPTURE, GARROTE, KINGSBANE, POISON = "Rupture", "Garrote", "Kingsbane", "Deadly Poison"
+SPELLS = {RUPTURE: 1943, GARROTE: 703, KINGSBANE: 385627, POISON: 2818}
+COOLDOWNS = ThroughputCooldowns(
+    entries=(
+        ("Mage/Frost", (
+            CooldownAbility(ability_id=385627, name="Kingsbane", cooldown_seconds=60.0),
+        )),
+        ("Mage/Fire", (
+            CooldownAbility(ability_id=703, name="Garrote", cooldown_seconds=60.0),
+        )),
+    )
+)
 RULES = ReceivedRules(
     gives=(Given(ability_id=INFUSION, name="Infusion de puissance", lasts_ms=15_000),),
     raid_wide=RaidWide(name="Bloodlust ou équivalent", ability_ids=frozenset({LUST})),
@@ -70,5 +85,57 @@ def facts(
     )
 
 
-def page_of(rows: PlayerRows) -> PlayerPage:
-    return build_player_page(rows, RULES, load_spec_names(), PHASES, {})
+def press(seat: Seat, at_ms: int, name: str = RUPTURE) -> Row:
+    return Row(seat, at_ms, name, True, SPELLS[name])
+
+
+def presses_of(seat: Seat, count: int, name: str = RUPTURE) -> list[Row]:
+    """So many presses, a second apart from the pull's start."""
+    return [press(seat, 1_000 * at, name) for at in range(count)]
+
+
+def kept(seat: Seat, start_ms: int, end_ms: int, name: str = RUPTURE) -> Kept:
+    return Kept(seat, name, start_ms, end_ms)
+
+
+def on(
+    seat: Seat, start_ms: int, end_ms: int, name: str = RUPTURE, target: int = BOSS,
+    instance: int = 0,
+) -> OnEnemy:
+    return OnEnemy(seat, name, target, instance, start_ms, end_ms)
+
+
+def add(seat: Seat, instance: int, arrival_ms: int, death_ms: int | None) -> Life:
+    return Life((seat[0], seat[1]), RAWLING, instance, arrival_ms, death_ms)
+
+
+def cycle(**given: Any) -> CycleRows:
+    """What the cycle is made of, nothing but what `given` says. The spells are those above."""
+    return CycleRows(
+        **{
+            "casts": (), "kept": (), "on_enemies": (), "lives": (), "visits": {}, "hit": {},
+            "spells": {name: Spell(at, "art.jpg") for name, at in SPELLS.items()},
+            "names": {at: name for name, at in SPELLS.items()},
+            "enemies": {RAWLING: Enemy("Blightscale Rawling", False),
+                        BOSS: Enemy("Ula'tek", True), CLUTCH: Enemy(None, False)},
+            **given,
+        }
+    )
+
+
+def stage_one(seats: Sequence[Seat], ms: int = 1_000_000) -> dict[tuple[str, int], list[Visit]]:
+    """Each pull in Stage One from its start."""
+    return {(seat[0], seat[1]): [Visit(1, 0, ms, 0)] for seat in seats}
+
+
+def hit_whole(
+    seats: Sequence[Seat], ms: int = 1_000_000
+) -> dict[tuple[tuple[str, int], int], list[tuple[int, int]]]:
+    """The boss of each pull, hit from the pull's start on."""
+    return {((seat[0], seat[1]), BOSS): [(0, ms)] for seat in seats}
+
+
+def page_of(rows: PlayerRows, played: CycleRows | None = None) -> PlayerPage:
+    return build_player_page(
+        rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS
+    )

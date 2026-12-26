@@ -12,6 +12,7 @@ from tests.lab.rows import (
     ability,
     actor,
     buff_band,
+    dealt,
     fight,
     life,
     player,
@@ -92,9 +93,9 @@ def test_a_player_s_casts_are_read_while_alive_the_starts_of_casts_as_such(
 
     # The one ability nobody names is a sign of life all the same, under no spell's name.
     assert read(con).casts == [
-        Row(SEAT, 1_000, "Envenom", False), Row(SEAT, 2_000, "Envenom", True),
-        Row(SEAT, 4_000, "", False), Row(SEAT, 5_000, "Rupture", False),
-        Row(SEAT, 100_000, "Rupture", True),
+        Row(SEAT, 1_000, "Envenom", False, ENVENOM), Row(SEAT, 2_000, "Envenom", True, ENVENOM),
+        Row(SEAT, 4_000, "", False, 99), Row(SEAT, 5_000, "Rupture", False, RUPTURE),
+        Row(SEAT, 100_000, "Rupture", True, RUPTURE),
     ]
 
 
@@ -164,6 +165,27 @@ def test_each_window_of_a_phase_says_how_long_the_pull_had_lived_in_it(con: Conn
             Visit(1, 70_000, 200_000, 50_000),
         ]
     }
+
+
+def test_a_boss_is_there_in_each_window_from_the_raid_s_first_hit_to_its_last(
+    con: Connection,
+) -> None:
+    one_pull(con)
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 50_000), window(1, 1, 2, 50_000, 70_000),
+        window(1, 2, 1, 70_000, 200_000),
+    )
+    put(
+        con, "damage_done",
+        dealt(1, 0, 10_000, 11, 702, 5), dealt(1, 1, 30_000, 12, 702, 5),
+        dealt(1, 2, 20_000, 12, 702, 5), dealt(1, 3, 80_000, 12, 702, 5),
+        dealt(1, 4, 90_000, 14, 702, 5),
+        # An add's life is told by its own table.
+        dealt(1, 5, 10_000, 11, 701, 5),
+    )
+
+    assert read(con).hit == {((CODE, 1), BOSS): [(10_000, 30_000), (80_000, 90_000)]}
 
 
 def test_a_spell_has_the_art_of_its_lowest_id(con: Connection) -> None:

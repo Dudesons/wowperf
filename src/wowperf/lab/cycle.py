@@ -30,6 +30,7 @@ class Row(NamedTuple):
     at_ms: int
     name: str
     is_press: bool
+    ability_id: int
 
 
 class Visit(NamedTuple):
@@ -69,6 +70,16 @@ def presses(rows: Iterable[Row]) -> dict[Seat, dict[str, list[int]]]:
     return found
 
 
+def only_as_listed(rows: Iterable[Row], listed: Mapping[str, int]) -> list[Row]:
+    """The rows, less those of a `listed` name under another id than the one it is listed with:
+    the log writes each pulse of a channel as a cast. A name never cast under its own is left
+    as it is."""
+    held = list(rows)
+    cast = {(row.name, row.ability_id) for row in held if row.is_press}
+    own = {name: at for name, at in listed.items() if (name, at) in cast}
+    return [row for row in held if own.get(row.name, row.ability_id) == row.ability_id]
+
+
 def pressed(moments: Sequence[int], cut: Cut | None = None) -> float:
     """How many presses. With `cut`, one counts for the share of the raider's pulls in which they
     were still alive then."""
@@ -102,7 +113,7 @@ def silence(moments: Iterable[int], cut: Cut | None = None) -> float:
     )
 
 
-def _shared(spans: Iterable[Span], windows: Iterable[Span]) -> list[Span]:
+def shared(spans: Iterable[Span], windows: Iterable[Span]) -> list[Span]:
     """What two lists of stretches have in common."""
     held = list(windows)
     return [
@@ -121,7 +132,7 @@ def in_phase(spans: Iterable[Span], visits: Iterable[Visit], phase_id: int) -> l
             into = visit.lived_ms - visit.start_ms
             found += [
                 (start + into, end + into)
-                for start, end in _shared(held, [(visit.start_ms, visit.end_ms)])
+                for start, end in shared(held, [(visit.start_ms, visit.end_ms)])
             ]
     return sorted(found)
 
@@ -161,6 +172,6 @@ def time_up(
 ) -> float:
     """How long a debuff was up on the copies of one type while they lived, summed over them."""
     return sum(
-        time_over(_shared(joined(spans), lives.get(copy, ())), cut)
+        time_over(shared(joined(spans), lives.get(copy, ())), cut)
         for copy, spans in bands.items() if copy.game_id == game_id
     )

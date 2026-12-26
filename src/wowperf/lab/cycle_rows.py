@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from wowperf.lab.cycle import Life, PullId, Row, Visit
 from wowperf.lab.database import Connection
-from wowperf.lab.player_measures import Alive, Seat
+from wowperf.lab.player_measures import Alive, Seat, Span
 from wowperf.lab.player_rows import SEATS, Enemy, enemies_of, seats_of
 
 UNNAMED = 0
@@ -42,11 +42,15 @@ class Spell(NamedTuple):
 
 
 class CycleRows(NamedTuple):
+    """`hit` is when the raid hit each boss, from its first hit to its last in each window of a
+    phase: the log gives a boss no life, and does not always say when a debuff left it."""
+
     casts: Sequence[Row]
     kept: Sequence[Kept]
     on_enemies: Sequence[OnEnemy]
     lives: Sequence[Life]
     visits: Mapping[PullId, Sequence[Visit]]
+    hit: Mapping[tuple[PullId, int], Sequence[Span]]
     spells: Mapping[str, Spell]
     names: Mapping[int, str]
     enemies: Mapping[int, Enemy]
@@ -85,7 +89,8 @@ ORDER BY c.report_code, c.fight_id, c.source_id, c.ts, c.seq
         seats_of(alive),
     ).fetchall()
     return [
-        Row((code, fight, actor), at_ms, names.get(ability, ""), is_press and ability in names)
+        Row((code, fight, actor), at_ms, names.get(ability, ""), is_press and ability in names,
+            ability)
         for code, fight, actor, at_ms, ability, is_press in rows
     ]
 
@@ -172,6 +177,34 @@ def _visits(con: Connection, alive: Sequence[Alive]) -> dict[PullId, list[Visit]
     return found
 
 
+def _hit(con: Connection, alive: Sequence[Alive]) -> dict[tuple[PullId, int], list[Span]]:
+    rows = con.execute(
+        f"""
+WITH {SEATS},
+hits AS (
+  SELECT d.report_code, d.fight_id, a.game_id, d.ts, f.start_ms
+  FROM damage_done d
+  JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
+  JOIN actors a
+    ON a.report_code = d.report_code AND a.fight_id = d.fight_id AND a.actor_id = d.target_id
+   AND a.actor_type = 'NPC' AND a.sub_type = 'Boss'
+  WHERE (d.report_code, d.fight_id) IN (SELECT (report_code, fight_id) FROM seats)
+)
+SELECT h.report_code, h.fight_id, h.game_id, min(h.ts) - h.start_ms, max(h.ts) - h.start_ms
+FROM hits h
+ASOF LEFT JOIN phase_windows w
+  ON w.report_code = h.report_code AND w.fight_id = h.fight_id AND h.ts >= w.start_ms
+GROUP BY h.report_code, h.fight_id, h.game_id, w.seq, h.start_ms
+ORDER BY h.report_code, h.fight_id, h.game_id, min(h.ts)
+""",
+        seats_of(alive),
+    ).fetchall()
+    found: dict[tuple[PullId, int], list[Span]] = {}
+    for code, fight, game_id, first_ms, last_ms in rows:
+        found.setdefault(((code, fight), game_id), []).append((first_ms, last_ms))
+    return found
+
+
 def read_cycle(
     con: Connection, alive: Sequence[Alive], raid_wide: Iterable[int]
 ) -> CycleRows:
@@ -184,6 +217,7 @@ def read_cycle(
         on_enemies=on_enemies,
         lives=_lives(con, alive),
         visits=_visits(con, alive),
+        hit=_hit(con, alive),
         spells=spells,
         names=names,
         enemies=enemies_of(con, alive, (band.game_id for band in on_enemies)),
