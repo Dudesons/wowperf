@@ -148,7 +148,7 @@ from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
-from wowperf.lab.store import LoadSummary, StoreError, load_into
+from wowperf.lab.store import LoadSummary, StoreError, load_into, windows_held
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -2975,6 +2975,9 @@ def lab_provision(
         # Every pull is loaded under the lab's data files, so one the lab cannot apply is
         # refused before any request, the token's included.
         load_catalogue()
+        # Read for its refusal alone, for the same reason: a database of another schema would
+        # refuse the load once the night is paid for. One not made yet is not made here.
+        windows_held(database, code)
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
         store = RawStore(data_dir / LAB_RAW_SUBDIR)

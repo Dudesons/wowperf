@@ -1251,6 +1251,28 @@ def test_the_commands_that_spend_refuse_a_boss_file_before_any_request(
     assert paths == []
 
 
+@pytest.mark.parametrize("command", [("provision", CODE), ("references", "3421")])
+def test_the_commands_that_spend_refuse_another_schema_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: tuple[str, str]
+) -> None:
+    """What they fetch is loaded into that database, so its refusal must not come after a night
+    is paid for."""
+    loaded_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+    paths = wire_recording_every_request(monkeypatch)
+
+    result = runner.invoke(app, ["lab", *command, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    refusal = plain(result.stderr)
+    assert "schema version 1" in refusal
+    assert "wowperf lab load --all" in refusal
+    assert paths == []
+
+
 def reference_kill(tmp_path: Path, code: str = "refkillA") -> None:
     """The fixture's kill, fight 22, provisioned as another guild's and not loaded."""
     provision_report(
