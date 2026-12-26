@@ -453,8 +453,8 @@ added up too. The French names of the classes and specialisations are in `data/l
 
 Its **placement** (`placement.py`, `placement_rows.py`, `placement_model.py`) says how they move, never where to
 stand, which is the raid's plan and nowhere in the log. The time without a cast is cut in what was spent running and
-standing, `player.silent.running` and `player.silent.standing`, and a night most of whose silence has no place near
-it has neither. A **run of their own** is a stretch of a phase where their usual yards are beyond nine peers in ten
+standing, `player.silent.running` and `player.silent.standing`, and a night with no place near more than a third of
+that silence has neither. A **run of their own** is a stretch of a phase where their usual yards are beyond nine peers in ten
 on both halves of the night's pulls; the page counts the teammates who run apart from their own peers then, and asks
 whether it was an assignment.
 

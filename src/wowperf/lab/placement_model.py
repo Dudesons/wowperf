@@ -26,12 +26,13 @@ from wowperf.lab.placement import (
     Moment,
     Way,
     by_way,
+    can_tell,
     is_shared,
     moments_of,
     tenth_from_the_top,
     yards_over,
 )
-from wowperf.lab.placement_rows import LOST_SECONDS, PlacementRows, Step, paces_of
+from wowperf.lab.placement_rows import LOST_SECONDS, PLACED_SECONDS, PlacementRows, Step, paces_of
 from wowperf.lab.player_measures import Alive, Seat, Span, time_over
 from wowperf.lab.player_rows import PlayerRows
 from wowperf.lab.readings import PhaseName, Reading, key_of
@@ -96,6 +97,8 @@ class RunFooting(StrEnum):
     NO_KILL = "no_kill"
     FEW_PEERS = "few_peers"
     FEW_PULLS = "few_pulls"
+    UNTOLD = "untold"
+    """Enough of both on the night, and no window with enough of both."""
 
 
 class PlacementBlock(Frozen):
@@ -110,6 +113,7 @@ class PlacementBlock(Frozen):
     moments: tuple[MomentRow, ...]
     running_yards: str = f"{RUNNING_YARDS:g}".replace(".", ",")
     lost_seconds: int = LOST_SECONDS
+    placed_seconds: int = PLACED_SECONDS
     window_seconds: int = WINDOW_MS // SECOND_MS
     further_yards: int = FURTHER_YARDS
     least_peers: int = LEAST_PEERS
@@ -208,26 +212,19 @@ class _Moments:
         self.mine = [run for run in self.ours if run.seat[0] == nights[-1].report_code]
         self.starts = {(run.seat, run.phase_id, run.window): run.at_ms for run in placed.runs}
 
-    def _start(self, seat: Seat, moment: Moment) -> int:
-        return self.starts[seat, moment.phase_id, moment.first]
+    def _span(self, seat: Seat, moment: Moment) -> Span:
+        """When it is in the pull of a player who lived it whole, and so in one go."""
+        start_ms = self.starts[seat, moment.phase_id, moment.first]
+        return start_ms, start_ms + (moment.last - moment.first + 1) * WINDOW_MS
 
     def _quiet(self, seat: Seat, moment: Moment) -> float:
-        """Seconds without a cast, window by window: a phase may have been left in between."""
-        starts = [
-            self.starts[seat, moment.phase_id, window]
-            for window in range(moment.first, moment.last + 1)
-        ]
-        return time_over(
-            shared(self.silent[seat], [(at_ms, at_ms + WINDOW_MS) for at_ms in starts])
-        ) / SECOND_MS
+        """Seconds of it without a cast."""
+        return time_over(shared(self.silent[seat], [self._span(seat, moment)])) / SECOND_MS
 
-    def _seconds(self, seat: Seat, moment: Moment) -> list[int]:
-        """The seconds of the pull the moment is made of, the first that starts in it first."""
-        return [
-            -(-self.starts[seat, moment.phase_id, window] // SECOND_MS) + second
-            for window in range(moment.first, moment.last + 1)
-            for second in range(WINDOW_MS // SECOND_MS)
-        ]
+    def _seconds(self, seat: Seat, moment: Moment) -> range:
+        """The seconds of the pull that start in it."""
+        start_ms, end_ms = self._span(seat, moment)
+        return range(-(-start_ms // SECOND_MS), -(-end_ms // SECOND_MS))
 
     def _map(
         self, moment: Moment, mine: Sequence[Seat], peers: Sequence[Seat]
@@ -266,7 +263,7 @@ class _Moments:
         ]
         peers = list(theirs.values())
         return MomentRow(
-            clock=clock(median(self._start(seat, moment) for seat in mine)),
+            clock=clock(median(self._span(seat, moment)[0] for seat in mine)),
             seconds=(moment.last - moment.first + 1) * WINDOW_MS // SECOND_MS,
             phase=name(moment.phase_id),
             yards=tuple(
@@ -283,12 +280,14 @@ class _Moments:
         )
 
 
-def _footing(rows: PlayerRows, pulls: int) -> RunFooting:
+def _footing(rows: PlayerRows, pulls: int, is_told: bool) -> RunFooting:
     if not rows.kills:
         return RunFooting.NO_KILL
     if len(rows.peers) < LEAST_PEERS:
         return RunFooting.FEW_PEERS
-    return RunFooting.FEW_PULLS if pulls < 2 * LEAST_HALF else RunFooting.READ
+    if pulls < 2 * LEAST_HALF:
+        return RunFooting.FEW_PULLS
+    return RunFooting.READ if is_told else RunFooting.UNTOLD
 
 
 def build_placement(
@@ -313,7 +312,7 @@ def build_placement(
         standing=cut.reading(side, Way.STANDING, "Temps en vie sans lancer, à l'arrêt"),
         is_split=cut.is_split(tonight),
         unplaced=None if unplaced is None else f"{percent_text(100 * unplaced)} %",
-        footing=_footing(rows, len(tonight)),
+        footing=_footing(rows, len(tonight), can_tell(moments.mine, moments.peers)),
         moments=tuple(
             moments.row(moment, name) for moment in moments_of(moments.mine, moments.peers)
         ),

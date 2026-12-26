@@ -21,9 +21,15 @@ from tests.lab.player_page import (
 )
 from wowperf.lab.cycle import Row
 from wowperf.lab.placement import Moment
-from wowperf.lab.placement_model import PlacementBlock, RunFooting, Spot
+from wowperf.lab.placement_model import (
+    PlacementBlock,
+    RunFooting,
+    Spot,
+    build_placement,
+)
 from wowperf.lab.placement_rows import PlacementRows, Step
 from wowperf.lab.player_measures import Seat
+from wowperf.lab.player_model import played_nights as nights_of
 from wowperf.lab.player_rows import PlayerRows
 from wowperf.lab.readings import Reading
 
@@ -114,6 +120,23 @@ def test_a_peer_whose_silence_mostly_has_no_place_is_left_out_of_the_band() -> N
     assert (found.running.band.count, found.running.band.median) == (3, "10,0 %")
 
 
+def test_a_peer_counts_at_the_moments_the_raider_was_alive() -> None:
+    """The raider's pulls end at 15 s and at 100 s: half of them are there for the peers' last
+    five seconds of running, and for what they live past the first one's end."""
+    peers = [peer(n) for n in range(3)]
+    found = block(
+        facts(
+            [lived(ours(1), p1=15_000), lived(ours(2))], [lived(seat) for seat in peers]
+        ),
+        placement(steps={seat: moving(seat) for seat in peers}),
+        [cast for seat in peers for cast in casting(seat)],
+    )
+
+    assert found.running.band is not None
+    # 5 s whole and 5 s for half, out of 15 s whole and 85 s for half.
+    assert found.running.band.median == "13,0 %"
+
+
 def test_with_no_silence_both_halves_are_nought() -> None:
     found = block(
         facts([lived(ours(1))]), placement(), casting(ours(1), silent_until=11)
@@ -136,13 +159,13 @@ def night(
     peer from 0 to 9."""
     return block(
         facts([lived(seat) for seat in (*old, *mine)], [lived(seat) for seat in crowd]),
-        placement(
-            runs=[
+        placement(**{
+            "runs": [
                 *(run(seat, yards, 1) for seat in (*old, *mine)),
                 *(run(seat, at, 1) for at, seat in enumerate(crowd)),
             ],
             **placed,
-        ),
+        }),
         [cast for seat in (*old, *mine) for cast in casting(seat)],
     )
 
@@ -178,6 +201,28 @@ def test_the_silence_of_a_moment_is_the_part_of_it_that_falls_inside() -> None:
     assert row.yards == ("60",)
 
 
+def test_a_moment_s_clock_is_the_middle_of_when_it_came() -> None:
+    late = [run(seat, 30, 1)._replace(at_ms=5_000 + 2_000 * at) for at, seat in enumerate(MINE)]
+    [row] = block(
+        facts([lived(seat) for seat in MINE], [lived(seat) for seat in CROWD]),
+        placement(runs=[*late, *(run(seat, 0, 1) for seat in CROWD)]),
+    ).moments
+
+    # From 0:05 to 0:15 by two seconds.
+    assert row.clock == "0:10"
+
+
+def test_a_boss_that_names_no_phase_has_moments_of_the_whole_fight() -> None:
+    rows = facts([lived(seat) for seat in MINE], [lived(seat) for seat in CROWD])
+    runs = [
+        *(run(seat, 30, 1, None) for seat in MINE), *(run(seat, 0, 1, None) for seat in CROWD)
+    ]
+
+    placed = build_placement(rows, placement(runs=runs), cycle(), nights_of(rows), {})
+
+    assert placed.moments[0].phase.is_whole
+
+
 def test_an_earlier_night_with_too_few_pulls_has_no_yards() -> None:
     [row] = night(old=OLD[:4]).moments
 
@@ -192,6 +237,7 @@ def test_an_earlier_night_with_too_few_pulls_has_no_yards() -> None:
         ({"crowd": CROWD[:9]}, RunFooting.FEW_PEERS, 0),
         ({"crowd": ()}, RunFooting.NO_KILL, 0),
         ({"mine": MINE[:5]}, RunFooting.FEW_PULLS, 0),
+        ({"runs": []}, RunFooting.UNTOLD, 0),
     ],
 )
 def test_the_block_says_whether_it_can_look_for_moments(
@@ -236,6 +282,26 @@ def test_a_way_of_one_place_has_a_frame_wide_enough_for_the_bar() -> None:
 
     assert row.map is not None
     assert (row.map.width, row.map.height, row.map.way) == (24, 24, (Spot(left=12, top=12),))
+
+
+def test_the_way_is_that_of_the_seconds_that_start_in_the_moment() -> None:
+    """A moment that opens at 5.4 s is made of the sixth second to the tenth. A peer the log last
+    places two seconds before its end is drawn there, and one three seconds before is not."""
+    steps = {seat: track(seat, [(10.0 * at, 0.0) for at in range(12)]) for seat in MINE}
+    for seat, last in ((CROWD[0], 8), (CROWD[1], 7)):
+        steps[seat] = track(seat, [(10.0 * at, 0.0) for at in range(last + 1)])
+    runs = [
+        each._replace(at_ms=5_400) for each in (
+            *(run(seat, 50, 1) for seat in MINE), *(run(seat, 0, 1) for seat in CROWD)
+        )
+    ]
+
+    [row] = night(old=(), runs=runs, steps=steps).moments
+
+    assert row.map is not None
+    # From 60 yards to 100, two yards inside the frame.
+    assert [spot.left for spot in row.map.way] == [2, 12, 22, 32, 42]
+    assert [spot.left for spot in row.map.peers] == [22]
 
 
 def test_a_moment_the_log_hardly_places_has_no_map() -> None:

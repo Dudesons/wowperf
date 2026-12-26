@@ -79,61 +79,91 @@ def tenth_from_the_top(values: Sequence[float]) -> float:
     return quantiles(values, n=10, method="inclusive")[-1]
 
 
-def _by_window(runs: Iterable[Run]) -> dict[tuple[int | None, int], dict[Seat, float]]:
-    found: dict[tuple[int | None, int], dict[Seat, float]] = defaultdict(dict)
+def _by_window(runs: Iterable[Run]) -> dict[tuple[int | None, int], dict[Seat, Run]]:
+    found: dict[tuple[int | None, int], dict[Seat, Run]] = defaultdict(dict)
     for run in runs:
-        found[run.phase_id, run.window][run.seat] = run.yards
+        found[run.phase_id, run.window][run.seat] = run
     return found
 
 
-def _is_apart(mine: Mapping[Seat, float], peers: Collection[float]) -> bool:
-    """Whether the raider's usual yards are beyond nine peers in ten, and by enough, over all
-    their pulls and over each half of them. A half is every other pull of the night, so that a
-    plan that changed in its middle stands in both."""
-    pulls = [mine[seat] for seat in sorted(mine)]
-    halves = pulls[::2], pulls[1::2]
-    if min(map(len, halves)) < LEAST_HALF or len(peers) < LEAST_PEERS:
+def _is_told(pulls: int, peers: int) -> bool:
+    """Whether enough of both sides lived a window whole for it to set the raider apart."""
+    return pulls >= 2 * LEAST_HALF and peers >= LEAST_PEERS
+
+
+def can_tell(mine: Iterable[Run], peers: Iterable[Run]) -> bool:
+    """Whether a moment can be looked for at all: with no such window, that the page shows none
+    says nothing of the raider."""
+    beside = _by_window(peers)
+    return any(
+        _is_told(len(own), len(beside.get(key, ()))) for key, own in _by_window(mine).items()
+    )
+
+
+def _is_apart(mine: Mapping[Seat, Run], peers: Collection[Run]) -> bool:
+    """Whether the raider's usual yards are beyond nine peers in ten, and by enough, over each
+    half of their pulls, and so over all of them. A half is every other pull of the night, so
+    that a plan that changed in its middle stands in both."""
+    if not _is_told(len(mine), len(peers)):
         return False
-    values = list(peers)
+    pulls = [mine[seat].yards for seat in sorted(mine)]
+    values = [run.yards for run in peers]
     least = max(tenth_from_the_top(values), median(values) + FURTHER_YARDS)
-    return all(median(each) >= least for each in (pulls, *halves))
+    return all(median(each) >= least for each in (pulls[::2], pulls[1::2]))
+
+
+def _going_on(
+    seats: Collection[Seat], before: Mapping[Seat, Run], now: Mapping[Seat, Run]
+) -> set[Seat]:
+    """Those of `seats` whose window `now` follows the one before at once. The phase may have
+    been left between the two."""
+    return {
+        seat for seat in seats
+        if seat in now and now[seat].at_ms == before[seat].at_ms + WINDOW_MS
+    }
 
 
 def moments_of(mine: Iterable[Run], peers: Iterable[Run]) -> list[Moment]:
-    """The raider's moments on one night, in the fight's order. `mine` are their runs of that
-    night alone, on the page's specialisation, as the peers'. Two windows in a row are one
-    moment as long as enough of both sides lived it whole to say how far they went."""
-    beside = _by_window(peers)
-    own = _by_window(mine)
+    """The raider's moments on one night, by when they come in the fight. `mine` are their runs
+    of that night alone, on the page's specialisation, as the peers'. Two windows in a row are
+    one moment as long as enough of both sides went through it whole and in one go."""
+    own, beside = _by_window(mine), _by_window(peers)
     apart = [
-        key for key, yards in own.items() if _is_apart(yards, beside.get(key, {}).values())
+        key for key, runs in own.items() if _is_apart(runs, beside.get(key, {}).values())
     ]
-    found: list[Moment] = []
-    pulls: set[Seat] = set()
-    others: set[Seat] = set()
-    for key in sorted(apart, key=lambda key: (key[0] is None, key[0] or 0, key[1])):
-        phase_id, window = key
-        lived, crowd = pulls & own[key].keys(), others & beside[key].keys()
-        if (
-            found and found[-1].phase_id == phase_id and found[-1].last == window - 1
-            and len(lived) >= LEAST_PULLS and len(crowd) >= LEAST_PEERS
-        ):
-            found[-1] = found[-1]._replace(last=window)
-            pulls, others = lived, crowd
-        else:
-            found.append(Moment(phase_id, window, window))
-            pulls, others = set(own[key]), set(beside[key])
-    return found
+    found: list[tuple[Moment, set[Seat], set[Seat]]] = []
+    for phase_id, window in sorted(apart, key=lambda key: (key[0] is None, key[0] or 0, key[1])):
+        here = phase_id, window
+        if found and found[-1][0][::2] == (phase_id, window - 1):
+            before = phase_id, window - 1
+            moment, pulls, others = found[-1]
+            lived = _going_on(pulls, own[before], own[here])
+            crowd = _going_on(others, beside[before], beside[here])
+            if len(lived) >= LEAST_PULLS and len(crowd) >= LEAST_PEERS:
+                found[-1] = moment._replace(last=window), lived, crowd
+                continue
+        found.append((Moment(phase_id, window, window), set(own[here]), set(beside[here])))
+
+    def when(each: tuple[Moment, set[Seat], set[Seat]]) -> float:
+        moment, pulls, _ = each
+        return median(own[moment.phase_id, moment.first][seat].at_ms for seat in pulls)
+
+    return [moment for moment, _, _ in sorted(found, key=when)]
 
 
 def yards_over(runs: Iterable[Run], moment: Moment) -> dict[Seat, float]:
-    """How far each player moved over a whole moment, those who did not live all of it aside."""
-    found: dict[Seat, list[float]] = defaultdict(list)
+    """How far each player moved over a moment, those who did not live all of it in one go
+    aside."""
+    found: dict[Seat, list[Run]] = defaultdict(list)
     for run in runs:
         if run.phase_id == moment.phase_id and moment.first <= run.window <= moment.last:
-            found[run.seat].append(run.yards)
-    whole = moment.last - moment.first + 1
-    return {seat: sum(yards) for seat, yards in found.items() if len(yards) == whole}
+            found[run.seat].append(run)
+    more = moment.last - moment.first
+    return {
+        seat: sum(run.yards for run in each) for seat, each in found.items()
+        if len(each) == more + 1
+        and max(run.at_ms for run in each) - min(run.at_ms for run in each) == more * WINDOW_MS
+    }
 
 
 def is_shared(one: Moment, others: Iterable[Moment]) -> bool:

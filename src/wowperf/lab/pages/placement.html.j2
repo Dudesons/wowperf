@@ -13,6 +13,8 @@
 {% else %}
 {% if not with_peers %}
 <p>{{ no_peers() }}</p>
+{% elif block.running.band is none %}
+<p>Le journal place trop peu de tes pairs quand ils ne lancent rien : il en faut {{ page.min_peers }} pour une comparaison.</p>
 {% endif %}
 <table>
 <thead><tr><th>Dans les trous de plus de {{ page.cycle.silence_seconds }} secondes</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>Part de ton temps en vie</th></tr></thead>
@@ -32,6 +34,8 @@
 <p>Il faut {{ block.least_peers }} pairs pour le dire, et les {{ page.peers.kills }} kills les plus proches {% if page.peers.count %}n'en ont que {{ page.peers.count }}{% else %}n'en ont aucun{% endif %}.</p>
 {% elif block.footing == "few_pulls" %}
 <p>Il faut {{ 2 * block.least_half }} pulls de la soirée pour le dire, et tu en as {{ page.pulls }}.</p>
+{% elif block.footing == "untold" %}
+<p>La page ne peut pas le dire : il faut un moment du combat où le journal donne les déplacements dans {{ 2 * block.least_half }} de tes pulls et chez {{ block.least_peers }} pairs.</p>
 {% elif not block.moments %}
 <p>Aucun moment où tu cours nettement plus que tes pairs.</p>
 {% else %}

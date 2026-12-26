@@ -10,6 +10,7 @@ from wowperf.lab.placement import (
     Run,
     Way,
     by_way,
+    can_tell,
     is_shared,
     moments_of,
     tenth_from_the_top,
@@ -20,14 +21,15 @@ ME, REF = "tonight", "ref"
 
 
 def runs(
-    who: str, yards: Sequence[float], window: int = 0, phase: int | None = 1, step: int = 1
+    who: str, yards: Sequence[float], window: int = 0, phase: int | None = 1, step: int = 1,
+    late: int = 0,
 ) -> list[Run]:
     """One player a pull, whose fight ids are `step` apart: the raider's in one report, each
-    peer's in one of their own."""
+    peer's in one of their own. The window starts `late` ms after its place in the phase."""
     return [
         Run(
             (who if who == ME else f"{who}{at:02}", 1 + step * at, 11), phase, window,
-            5_000 * window, each,
+            5_000 * window + late, each,
         )
         for at, each in enumerate(yards)
     ]
@@ -56,7 +58,8 @@ def test_a_run_beyond_the_peers_on_both_halves_of_the_pulls_is_a_moment() -> Non
 
 
 @pytest.mark.parametrize(
-    "yards", [[30, 5] * 4, [30] * 5, [14.4] * 6], ids=["one half", "five pulls", "too near"]
+    "yards", [[30, 5] * 4, [5, 30] * 4, [30] * 5, [14.4] * 6],
+    ids=["one half", "the other half", "five pulls", "too near"],
 )
 def test_what_is_less_than_that_is_none(yards: list[float]) -> None:
     assert moments_of(runs(ME, yards), PEERS) == []
@@ -81,9 +84,11 @@ def test_nine_peers_tell_nothing() -> None:
 
 
 def test_windows_in_a_row_are_one_moment_and_a_gap_or_a_phase_ends_it() -> None:
-    at = ((3, 1), (4, 1), (6, 1), (5, 2), (6, None))
-    mine = [run for window, phase in at for run in runs(ME, [30] * 6, window, phase)]
-    peers = [run for window, phase in at for run in runs(REF, range(10), window, phase)]
+    at = ((3, 1, 0), (4, 1, 0), (6, 1, 0), (5, 2, 10_000), (6, None, 10_000))
+    mine = [run for window, phase, late in at for run in runs(ME, [30] * 6, window, phase, 1, late)]
+    peers = [
+        run for window, phase, late in at for run in runs(REF, range(10), window, phase, 1, late)
+    ]
 
     assert moments_of(mine, peers) == [
         Moment(1, 3, 4), Moment(1, 6, 6), Moment(2, 5, 5), Moment(None, 6, 6)
@@ -104,6 +109,35 @@ def test_two_windows_too_few_lived_together_are_two_moments(who: str) -> None:
     peers = [run for window in (0, 1) for run in seats(REF, range(10), window)]
 
     assert moments_of(mine, peers) == [Moment(1, 0, 0), Moment(1, 1, 1)]
+
+
+def test_two_stays_in_a_phase_are_two_moments_and_the_fight_s_order_is_the_clock_s() -> None:
+    """The phase is left after its fourth window and comes back a minute later, and an
+    intermission of a higher number comes in between."""
+    at = ((3, 1, 0), (4, 1, 60_000), (5, 1, 60_000), (0, 3, 30_000))
+    mine = [run for window, phase, late in at for run in runs(ME, [30] * 6, window, phase, 1, late)]
+    peers = [
+        run for window, phase, late in at for run in runs(REF, range(10), window, phase, 1, late)
+    ]
+
+    assert moments_of(mine, peers) == [Moment(1, 3, 3), Moment(3, 0, 0), Moment(1, 4, 5)]
+    # And a player whose pull left the phase in the middle of a moment did not live it whole.
+    assert yards_over(
+        [*runs(ME, [1, 1], 3), *runs(ME, [2], 4), *runs(ME, [0, 2], 4, late=9)[1:]],
+        Moment(1, 3, 4),
+    ) == {(ME, 1, 11): 3}
+
+
+@pytest.mark.parametrize(
+    ("pulls", "peers", "is_told"), [(6, 10, True), (5, 10, False), (6, 9, False), (0, 0, False)]
+)
+def test_a_moment_can_be_looked_for_where_enough_of_both_sides_share_a_window(
+    pulls: int, peers: int, is_told: bool
+) -> None:
+    mine = [*runs(ME, [0] * pulls, 2), *runs(ME, [0] * 9, 3)]
+    theirs = [*runs(REF, [0] * peers, 2), *runs(REF, [0] * 20, 4)]
+
+    assert can_tell(mine, theirs) is is_told
 
 
 def test_the_yards_of_a_moment_are_those_of_who_lived_it_whole() -> None:

@@ -8,8 +8,26 @@ from pathlib import Path
 import pytest
 
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.player_page import BEFORE, facts, html_of, lived, ours, page_of, peer
-from tests.lab.test_placement_model import CROWD, MINE, night, places, split
+from tests.lab.player_page import (
+    BEFORE,
+    facts,
+    html_of,
+    lived,
+    ours,
+    page_of,
+    peer,
+    placement,
+    press,
+)
+from tests.lab.test_placement_model import (
+    CROWD,
+    MINE,
+    block,
+    casting,
+    night,
+    places,
+    split,
+)
 from tests.lab.test_placement_rows import NIGHT, a_night, kills
 from tests.lab.test_player_page import read
 from wowperf.lab.placement_model import PlacementBlock
@@ -50,7 +68,7 @@ def test_a_night_without_enough_places_says_so_and_draws_no_half() -> None:
 
 
 @pytest.mark.parametrize(
-    ("block", "peers", "kills", "said"),
+    ("drawn", "peers", "kills", "said"),
     [
         (night(), 12, 50, "Une consigne, ou une habitude ? Le journal ne le dit pas"),
         (night(yards=5), 12, 50, "Aucun moment où tu cours nettement plus que tes pairs."),
@@ -60,25 +78,33 @@ def test_a_night_without_enough_places_says_so_and_draws_no_half() -> None:
         (night(crowd=()), 0, 0, "la page ne peut pas dire où tu cours plus que les autres."),
         (night(mine=MINE[:5]), 12, 50,
          "Il faut 6 pulls de la soirée pour le dire, et tu en as 1."),
+        (night(runs=[]), 12, 50,
+         "La page ne peut pas le dire : il faut un moment du combat où le journal donne les "
+         "déplacements dans 6 de tes pulls et chez 10 pairs."),
+        (block(facts([lived(ours(1))], [lived(peer(n)) for n in range(3)]), placement(),
+               [*casting(ours(1), 11), *(press(peer(n), 0) for n in range(3))]), 3, 50,
+         "Le journal place trop peu de tes pairs quand ils ne lancent rien : il en faut 3 pour "
+         "une comparaison."),
     ],
-    ids=["a moment", "none", "few peers", "no peer", "no kill", "few pulls"],
+    ids=["a moment", "none", "few peers", "no peer", "no kill", "few pulls",
+         "untold", "peers without a place"],
 )
 def test_each_state_says_what_it_can_and_why_not_the_rest(
-    block: PlacementBlock, peers: int, kills: int, said: str
+    drawn: PlacementBlock, peers: int, kills: int, said: str
 ) -> None:
-    text = section(block, peers, kills=kills)
+    text = section(drawn, peers, kills=kills)
 
     assert said in text
-    assert ("Une consigne, ou une habitude" in text) == bool(block.moments)
+    assert ("Une consigne, ou une habitude" in text) == bool(drawn.moments)
 
 
 def test_a_moment_has_its_line_and_its_map() -> None:
-    block = night(steps=places(WAY, [(0.0, 30.0)]), others=[[], []])
+    found = night(steps=places(WAY, [(0.0, 30.0)]), others=[[], []])
 
-    text = section(block, 12)
+    text = section(found, 12)
     html = html_of(
         page_of(facts([lived(ours(1, BEFORE)), lived(ours(1))])).model_copy(
-            update={"placement": block}
+            update={"placement": found}
         )
     )
 

@@ -12,7 +12,7 @@ from wowperf.lab.database import Connection
 from wowperf.lab.placement import Moment
 from wowperf.lab.placement_rows import Step, paces_of, read_placement, read_runs, read_steps
 from wowperf.lab.player_measures import Alive
-from wowperf.lab.player_rows import choose_player, read_player
+from wowperf.lab.player_rows import choose_player, read_player, read_teammates
 from wowperf.lab.store import connect
 
 NIGHT = "n1"
@@ -102,6 +102,44 @@ def test_a_window_counts_from_the_phase_s_start_and_goes_on_when_the_phase_comes
     assert [run[1] for run in found if run[0] == 2] == [0, 1, 2]
 
 
+def test_a_window_cut_by_the_end_of_a_stay_or_by_a_death_is_not_lived_whole(
+    con: Connection,
+) -> None:
+    """Two stays of eight seconds: the second window holds the end of one and the start of the
+    other. The third is whole, and they die in the fourth."""
+    one_pull(con, *steady(0, 60, 2))
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 8_000, report_code=NIGHT),
+        window(1, 1, 2, 8_000, 30_000, report_code=NIGHT),
+        window(1, 2, 1, 30_000, 60_000, report_code=NIGHT),
+    )
+
+    found = read_runs(con, [ALIVE._replace(alive_ms=41_000)])
+
+    assert [(run.window, run.at_ms) for run in found if run.phase_id == 1] == [
+        (0, 0), (2, 32_000)
+    ]
+
+
+def test_a_window_started_in_a_stay_the_log_lost_them_in_is_not_lived_whole(
+    con: Connection,
+) -> None:
+    """The second window opens on the last second of the first stay, where nothing places them,
+    and four of its seconds, three with a pace, come thirty seconds into the pull."""
+    one_pull(con, *steady(0, 5, 2), *steady(30, 60, 2))
+    put(
+        con, "phase_windows",
+        window(1, 0, 1, 0, 6_000, report_code=NIGHT),
+        window(1, 1, 2, 6_000, 30_000, report_code=NIGHT),
+        window(1, 2, 1, 30_000, 60_000, report_code=NIGHT),
+    )
+
+    found = [run for run in read_runs(con, [ALIVE]) if run.phase_id == 1]
+
+    assert [(run.window, run.at_ms) for run in found[:2]] == [(0, 0), (2, 34_000)]
+
+
 def test_a_boss_that_names_no_phase_is_read_from_the_pull_s_start(con: Connection) -> None:
     one_pull(con, *steady(0, 12, 3))
 
@@ -169,9 +207,42 @@ def test_the_raid_s_other_raiders_have_the_moments_their_own_page_would_show(
     assert set(found.steps) == {each.seat for each in (*rows.ours, *rows.peers)}
 
 
+def test_a_teammate_is_read_as_their_own_page_would_read_them(con: Connection) -> None:
+    """On the specialisation they played most, up to their first death, at the page's own
+    difficulty, and apart from another raider of the same name."""
+    a_night(con)
+    kills(con)
+    for n in range(7, 10):
+        # A pull on another specialisation, and the raider's namesake of another server.
+        put(con, "fights", fight(n, report_code=NIGHT))
+        put(con, "pull_reach", reach(n, "lost", 20_000, 1, report_code=NIGHT))
+        put(
+            con, "players",
+            player(n, SWITCHED, "Bríala", report_code=NIGHT, class_name="Warrior", spec="Fury"),
+            player(n, ME, "Emberkin", report_code=NIGHT, server="Dalaran"),
+            player(n, 14, "Emberkin", report_code=NIGHT, server="Kazzak"),
+        )
+    put(con, "fights", fight(10, report_code=NIGHT, difficulty=4))
+    put(con, "pull_reach", reach(10, "lost", 20_000, 1, report_code=NIGHT))
+    put(con, "players", player(10, MATE, "Stonewake", report_code=NIGHT, class_name="Rogue",
+                               spec="Outlaw"))
+    put(con, "death_kinds", death(1, MATE, 1, 9_000, report_code=NIGHT))
+    choice = choose_player(con, "Emberkin-Hyjal", None, None)
+
+    found = read_teammates(con, choice)
+
+    pulls = sorted([(at.seat[2], at.seat[1], at.alive_ms) for at in each.ours] for each in found)
+    assert pulls == [
+        [(ME, n, 20_000) for n in range(7, 10)],
+        [(MATE, 1, 9_000), *((MATE, n, 20_000) for n in range(2, 7))],
+        [(SWITCHED, n, 20_000) for n in range(1, 7)],
+        [(14, n, 20_000) for n in range(7, 10)],
+    ]
+    assert {len(each.peers) for each in found} == {10}
+
+
 def test_with_no_kill_nobody_has_a_moment(con: Connection) -> None:
     a_night(con)
-    put(con, "death_kinds", death(1, MATE, 1, 9_000, report_code=NIGHT))
     rows = read_player(con, choose_player(con, "Emberkin", None, None), set())
 
     found = read_placement(con, rows)
