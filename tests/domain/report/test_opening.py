@@ -178,6 +178,28 @@ def test_a_point_is_followed_by_its_figure_beside_the_sample() -> None:
     }
 
 
+VERDICTS = {
+    Verdict.BELOW: "Below",
+    Verdict.ABOVE: "Above",
+    Verdict.LEVEL: "Level",
+    Verdict.UNJUDGED: "Not judged",
+    Verdict.BOSSES_ONLY: "Not judged",
+}
+
+
+@pytest.mark.parametrize("verdict", Verdict)
+def test_a_point_and_its_figure_s_panel_say_the_comparison_s_verdict(verdict: Verdict) -> None:
+    judged = SHIELD.model_copy(update={"verdict": verdict})
+
+    point = build_opening((judged, COST, TIME), parse_run_note("run.toml", NOTE)).work[0]
+
+    assert point.follows is not None
+    assert point.follows.verdict == VERDICTS[verdict].lower()
+    panel = point.why[0].tooltip
+    assert panel is not None
+    assert panel.lines[-1] == TooltipLine(label="Against the sample", value=VERDICTS[verdict])
+
+
 def test_a_point_followed_by_a_cost_shows_it_alone_and_says_so() -> None:
     follows = opening().work[1].follows
 
