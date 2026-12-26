@@ -10,7 +10,7 @@ from statistics import median
 from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.figures import Badge, clock, percent_text
+from wowperf.lab.figures import Badge, clock, per_second_text, percent_text
 from wowperf.lab.nights import Night
 
 PullKey = tuple[str, int]
@@ -31,8 +31,8 @@ class Unit(StrEnum):
     """What a measure's figure is, which says how its parts pool.
 
     CLOCK is a moment or a length in ms and LEVEL a share in percent, one per pull, pooled as a
-    median. The three others are an amount and what it is out of, pooled as a rate: a PERCENT,
-    a count PER_HUNDRED, or a count PER_TEN_MINUTES of so many ms.
+    median. The four others are an amount and what it is out of, pooled as a rate: a PERCENT,
+    a count PER_HUNDRED, a count PER_TEN_MINUTES of so many ms, or an amount PER_SECOND of them.
     """
 
     CLOCK = "clock"
@@ -40,12 +40,15 @@ class Unit(StrEnum):
     PERCENT = "percent"
     PER_HUNDRED = "per_hundred"
     PER_TEN_MINUTES = "per_ten_minutes"
+    PER_SECOND = "per_second"
 
 
 MEDIANS = frozenset({Unit.CLOCK, Unit.LEVEL})
 """The units whose figure is the median of the pulls', and not a rate."""
 
-SCALE = {Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_TEN_MINUTES: 600_000}
+SCALE = {
+    Unit.PERCENT: 100, Unit.PER_HUNDRED: 100, Unit.PER_TEN_MINUTES: 600_000, Unit.PER_SECOND: 1_000
+}
 """What a rate is multiplied by to be read in its unit."""
 
 
@@ -105,10 +108,12 @@ def _figure(unit: Unit, parts: Sequence[Part]) -> float:
 
 
 def value_text(unit: Unit, value: float) -> str:
-    """A figure as the page and a note state it: "2:41", "16,8 %", or "4,8" for a count whose
-    label says what it is out of."""
+    """A figure as the page and a note state it: "2:41", "16,8 %", "98,4 k" for an amount a
+    second, or "4,8" for a count whose label says what it is out of."""
     if unit is Unit.CLOCK:
         return clock(value)
+    if unit is Unit.PER_SECOND:
+        return per_second_text(value)
     shown = percent_text(value)
     return f"{shown} %" if unit in (Unit.PERCENT, Unit.LEVEL) else shown
 
