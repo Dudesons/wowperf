@@ -2884,6 +2884,28 @@ def _check_reserve(reserve: float) -> None:
         )
 
 
+def _echo_without_upkeep(count: int, whose: str, remedy: str) -> None:
+    """Say in one line how many pulls were loaded without their buffs and their debuffs on
+    enemies, and which command fetches the two streams; nothing when every pull holds them.
+    `whose` names the pulls after their count, and never a report of another guild."""
+    if not count:
+        return
+    typer.secho(
+        f"{count} {whose} loaded without buffs and debuffs on enemies: the raw store does not "
+        f"hold both streams; {remedy}, and spends quota",
+        err=True, fg="yellow",
+    )
+
+
+def _echo_their_upkeep(count: int) -> None:
+    """The same line for the kills of other guilds, counted and never named."""
+    _echo_without_upkeep(
+        count,
+        f"kill{'' if count == 1 else 's'} of other guilds",
+        "`wowperf lab references <encounter>` fetches them for the kills it draws",
+    )
+
+
 def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     """Say which pulls were left out and why, then what was loaded.
 
@@ -2891,7 +2913,8 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     said why before it says so. Each command refuses such a load with exit 1
     once its own closing lines are out: "0 pulls loaded" would read as a success.
     A pull loaded without a mechanic is named with why, since its page will count it
-    as unread.
+    as unread. The pulls loaded without their buffs and their debuffs on enemies are
+    counted in one line, with the command that fetches them.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
@@ -2900,6 +2923,12 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
             f"fight {unread.fight_id} loaded without its {unread.mechanic}: {unread.reason}",
             err=True, fg="yellow",
         )
+    without = len(summary.without_upkeep)
+    _echo_without_upkeep(
+        without,
+        f"pull{'' if without == 1 else 's'} of {code}",
+        f"`wowperf lab provision {code}` fetches them",
+    )
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
@@ -2927,10 +2956,12 @@ def lab_provision(
 ) -> None:
     """Fetch one of our reports into the lab's raw store, then load it into the database.
 
-    A pull already on disk costs nothing to fetch again, unless it was fetched
-    before it ended, or nothing on disk says when it ended: it is then fetched
-    whole. The report's fight list, ability names and actors are read afresh, so
-    a pull logged since the last run is found.
+    A pull already on disk is asked only for what it lacks, as one fetched before
+    the lab read its buffs and its debuffs on enemies lacks those, and costs
+    nothing when it lacks nothing. One fetched before it ended, or with nothing on
+    disk saying when it ended, is fetched whole again. The report's fight list,
+    ability names and actors are read afresh, so a pull logged since the last run
+    is found.
     """
     # See the matching comment on `fetch`: Windows gives the process a
     # locale-dependent stdout encoding that cannot hold non-ASCII names.
@@ -3100,6 +3131,7 @@ def _load_all(database: Path, store: RawStore) -> int:
         read_draws(store)
     pulls = 0
     theirs_left_out = 0
+    theirs_without_upkeep = 0
     for number, (side, code) in enumerate(reports, start=1):
         try:
             summary = load_into(database, store, side, code)
@@ -3123,6 +3155,7 @@ def _load_all(database: Path, store: RawStore) -> int:
                 # nothing incomplete to count and is still a kill left out.
                 unnamed = len(summary.incomplete) - len(summary.malformed)
                 theirs_left_out += unnamed if summary.loaded or summary.incomplete else 1
+                theirs_without_upkeep += len(summary.without_upkeep)
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(
@@ -3132,6 +3165,7 @@ def _load_all(database: Path, store: RawStore) -> int:
             "and spends quota",
             err=True, fg="yellow",
         )
+    _echo_their_upkeep(theirs_without_upkeep)
     if pulls:
         typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
     else:
@@ -3300,6 +3334,7 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
             err=True,
             fg="yellow",
         )
+    _echo_their_upkeep(outcome.without_upkeep)
 
 
 @lab_app.command("references")
@@ -3325,8 +3360,11 @@ def lab_references(
     """Draw the kills of other guilds nearest our latest night at a boss from its kill board,
     and fetch them into the lab as another guild's, then load them.
 
-    A kill already on disk costs nothing. Nothing is fetched without a night of ours at the
-    boss in the lab's database. No guild, server or player is named.
+    A kill already on disk is asked only for what it lacks, as one fetched before the lab read
+    its buffs and its debuffs on enemies lacks those, and costs nothing when it lacks nothing.
+    One with nothing on disk saying when it ended is fetched whole again. Nothing is fetched
+    without a night of ours at the boss in the lab's database. No guild, server or player is
+    named.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

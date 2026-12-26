@@ -341,6 +341,8 @@ One plan and one pull request each, A first. Neither spends a point, except the 
 - The boss page's opening. It keeps « Les soirées ».
 - The night of 14 December, which is not in the lab. That of 17 December took about 1,460 points.
 - Measures read player by player.
+  *Amended 2026-12-25:* designed by `docs/plans/2026-12-25-lab-player-page-design.md`, whose §6
+  reads a measure for one raider without changing what a measure is.
 - A guess at an unknown boss's mechanics beyond what kills.
 
 ## Outcome of part A, 2026-12-22

@@ -1635,3 +1635,136 @@ def test_load_all_names_each_fight_list_that_lost_its_fights_or_players_and_load
     said = result.stderr.splitlines()
     assert named_ours(ours, missing) in said
     assert named_theirs(theirs, missing) in said
+
+
+UPKEEP_FILES = ("EnemyDebuffs.json.gz", "PlayerBuffs.json.gz")
+
+WITHOUT_UPKEEP = (
+    "loaded without buffs and debuffs on enemies: the raw store does not hold both streams; "
+)
+OURS_REMEDY = f"`wowperf lab provision {CODE}` fetches them, and spends quota"
+THEIRS_REMEDY = (
+    "`wowperf lab references <encounter>` fetches them for the kills it draws, and spends quota"
+)
+
+
+def forget_upkeep(tmp_path: Path, side: str, code: str, fight_id: int) -> None:
+    """Leave a pull as one fetched before the lab asked for its buffs and debuffs."""
+    for name in UPKEEP_FILES:
+        (tmp_path / "raw" / side / code / str(fight_id) / name).unlink()
+
+
+def test_load_counts_the_pulls_loaded_without_buffs_and_debuffs_and_says_what_fetches_them(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    forget_upkeep(tmp_path, "ours", CODE, 30)
+
+    one = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+    forget_upkeep(tmp_path, "ours", CODE, 22)
+    both = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert (one.exit_code, both.exit_code) == (0, 0), one.stderr + both.stderr
+    assert f"2 pulls of {CODE} loaded into" in one.stdout
+    assert f"1 pull of {CODE} {WITHOUT_UPKEEP}{OURS_REMEDY}" in plain(one.stderr)
+    assert f"2 pulls of {CODE} {WITHOUT_UPKEEP}{OURS_REMEDY}" in plain(both.stderr)
+    assert plain(both.stderr).count("loaded without buffs") == 1
+
+
+def test_load_says_nothing_of_buffs_and_debuffs_when_every_pull_holds_them(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+
+    result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert "without buffs" not in result.stdout + result.stderr
+
+
+def test_provision_of_one_fight_counts_the_others_still_without_until_all_are_provisioned(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """`lab provision --fight` fetches one pull and loads the whole report: the line counts
+    the pulls it did not fetch, and the command it names makes the line go away."""
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    for fight_id in (22, 30):
+        forget_upkeep(tmp_path, "ours", CODE, fight_id)
+
+    one = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+    lab_api.calls.clear()
+    every = runner.invoke(app, ["lab", "provision", CODE, "--data-dir", str(tmp_path)])
+
+    assert (one.exit_code, every.exit_code) == (0, 0), one.stderr + every.stderr
+    assert f"1 pull of {CODE} {WITHOUT_UPKEEP}{OURS_REMEDY}" in plain(one.stderr)
+    assert lab_api.operations_of(30) == ["EnemyDebuffs", "PlayerBuffs"]
+    assert lab_api.operations_of(22) == []
+    assert "without buffs" not in every.stdout + every.stderr
+
+
+def test_load_all_counts_the_kills_loaded_without_buffs_and_debuffs_and_names_no_report(
+    tmp_path: Path,
+) -> None:
+    loaded_lab(tmp_path)
+    forget_upkeep(tmp_path, "ours", CODE, 22)
+    for code in ("refkillA", "refkillB", "refkillC"):
+        reference_kill(tmp_path, code)
+    for code in ("refkillA", "refkillB"):
+        forget_upkeep(tmp_path, "others", code, 22)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stderr)
+    assert f"1 pull of {CODE} {WITHOUT_UPKEEP}{OURS_REMEDY}" in said
+    assert f"2 kills of other guilds {WITHOUT_UPKEEP}{THEIRS_REMEDY}" in said
+    assert said.count("loaded without buffs") == 2
+    assert "4 pulls loaded into" in result.stdout
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def test_load_all_says_one_kill_in_the_singular(tmp_path: Path) -> None:
+    reference_kill(tmp_path)
+    forget_upkeep(tmp_path, "others", "refkillA", 22)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 kill of other guilds {WITHOUT_UPKEEP}{THEIRS_REMEDY}" in plain(result.stderr)
+
+
+def test_references_counts_a_kill_it_loaded_and_did_not_draw_still_without_its_streams(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """A report of another guild can hold two kills, and a draw of one boss loads the whole
+    report: the other boss's kill, fetched before the lab asked for the two streams, is loaded
+    without them and counted, its report never named in that line."""
+    loaded_lab(tmp_path)
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), "refkillA", fight_ids=(30,),
+        side="others", sleep=lambda _: None,
+    )
+    forget_upkeep(tmp_path, "others", "refkillA", 30)
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 kill of other guilds {WITHOUT_UPKEEP}{THEIRS_REMEDY}" in plain(result.stderr)
+    assert "3 kills: 3 fetched, 0 already there, 0 refused." in plain(result.stdout)
+
+
+def test_a_draw_whose_every_kill_holds_its_streams_says_nothing_of_them(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "without buffs" not in result.stdout + result.stderr

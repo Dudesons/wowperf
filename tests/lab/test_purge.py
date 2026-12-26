@@ -20,7 +20,14 @@ from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
 from wowperf.lab.raw_store import RawEntry, RawStore
-from wowperf.lab.store import BOARD_TABLES, StoreError, connect, load_into, pull_tables
+from wowperf.lab.store import (
+    BOARD_TABLES,
+    UPKEEP_TABLES,
+    StoreError,
+    connect,
+    load_into,
+    pull_tables,
+)
 
 TWINS, ULATEK = 3421, 3492
 """The bosses of the fixture's fights 22 and 30."""
@@ -173,6 +180,21 @@ def test_a_purge_removes_all_that_is_theirs_and_nothing_of_ours(
     assert (freed, unloaded) == (held.size + size - database.stat().st_size, ())
     assert read_holdings(store, database) == ((), 0, 0)
     assert sorted(path.name for path in database.parent.iterdir()) == ["lab.duckdb", "raw"]
+
+
+def test_a_purge_takes_their_bands_and_their_tallies_and_keeps_ours(
+    lab: tuple[RawStore, Path],
+) -> None:
+    """Held before, so that their absence after is the purge's doing and not an empty load's."""
+    store, database = lab
+    held = {code: rows_of(database, code) for code in (CODE, BOTH, ONE)}
+
+    purge(store, database)
+
+    for table in UPKEEP_TABLES:
+        assert all(held[code][table] for code in (CODE, BOTH, ONE))
+        assert rows_of(database, CODE)[table] == held[CODE][table]
+        assert rows_of(database, BOTH)[table] == rows_of(database, ONE)[table] == []
 
 
 def test_a_purge_of_one_boss_keeps_the_others_even_in_the_same_report(

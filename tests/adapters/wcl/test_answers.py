@@ -15,6 +15,7 @@ from wowperf.adapters.wcl.queries import (
     FIGHTS_QUERY,
     LIVE_FIGHTS_QUERY,
     NPC_ACTORS_QUERY,
+    PLAYER_BUFFS_QUERY,
     PLAYER_DEBUFFS_QUERY,
     REFERENCE_FIGHT_QUERY,
 )
@@ -34,6 +35,7 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (CASTS_QUERY, {"events": None}, "events.data"),
         (CASTS_QUERY, {"events": {"data": None, "nextPageTimestamp": None}}, "events.data"),
         (PLAYER_DEBUFFS_QUERY, {"events": None}, "events.data"),
+        (PLAYER_BUFFS_QUERY, {"events": None}, "events.data"),
         (FIGHTS_QUERY, {"fights": None, "masterData": {"actors": []}}, "fights"),
         (FIGHTS_QUERY, {"fights": [], "masterData": None}, "masterData.actors"),
         (LIVE_FIGHTS_QUERY, {"fights": None}, "fights"),
@@ -43,7 +45,8 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (REFERENCE_FIGHT_QUERY, {"fights": None, "masterData": {"actors": []}}, "fights"),
         (REFERENCE_FIGHT_QUERY, {"fights": [], "masterData": None}, "masterData.actors"),
     ],
-    ids=["no page", "a page without events", "a mechanic's page", "fights", "players",
+    ids=["no page", "a page without events", "a mechanic's page", "the buffs' page", "fights",
+         "players",
          "live fights", "abilities", "actors", "enemies", "a reference kill's fight",
          "a reference kill's players"],
 )
