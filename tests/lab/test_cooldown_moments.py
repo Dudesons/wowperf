@@ -129,6 +129,18 @@ def test_a_moment_ends_where_fewer_than_half_of_the_kills_are_still_in_the_phase
     assert [each for each in moments_of(leaving(3)) if each.stage == ONE] == []
 
 
+def test_a_moment_does_not_go_on_with_the_one_kill_left_in_the_phase() -> None:
+    """Four kills press at 100 s; three leave phase 1 at 104 s. The fourth stays and presses again
+    at 112 s, and must not carry the moment past 104 s, where fewer than half of them are left."""
+    theirs = [
+        pull(n, 300, 100, *([112] if n == 3 else []), code=f"k{n}",
+             opens=((1, 0), (2, 104)) if n < 3 else ((1, 0),))
+        for n in range(4)
+    ]
+
+    assert seconds(moments_of(theirs)) == [(95, 104)]
+
+
 def test_a_second_is_asked_of_the_kills_still_in_the_phase_alone() -> None:
     """All ten press at 100 s. Four leave at 104 s, and three of the six left press again: half
     of those still there, and less than a third of them all."""
@@ -242,6 +254,34 @@ def test_a_moment_is_marked_under_half_of_the_kills_share_and_from_five_pulls(
     found = only(read(ours, kills([100.0], [100.0], [100.0])))
 
     assert (found.kills_share, found.covered, found.is_bare) == (100, covering, is_bare)
+
+
+@pytest.mark.parametrize(("covering", "is_bare"), [(4, False), (3, False), (2, True)])
+def test_a_moment_is_marked_only_under_half_of_a_kills_share_below_a_hundred(
+    covering: int, is_bare: bool
+) -> None:
+    """Three of the five kills press at 100 s, so the kills' share is 60 %: half of it is 30 %, and
+    3 of our 10 pulls is exactly that, which the rule does not mark."""
+    ours = [pull(n, 200, *([100] if n < covering else [])) for n in range(10)]
+
+    found = only(read(ours, kills([100.0], [100.0], [100.0], [], [])))
+
+    assert (found.kills_share, found.covered, found.is_bare) == (60, covering, is_bare)
+
+
+def test_a_moment_at_exactly_half_the_kills_share_is_not_bare() -> None:
+    """Our share and the kills' are compared in whole numbers: 4 of our 15 pulls against the
+    kills' 8 of 15 is exactly half, which the rule leaves alone, though rounded floats can read
+    it as under."""
+    ours = (
+        [pull(n, 97) for n in range(7)]
+        + [pull(n, 200, 100) for n in range(7, 11)]
+        + [pull(n, 200) for n in range(11, 15)]
+    )
+
+    found = only(read(ours, kills([100.0], [100.0], [100.0], [100.0], [100.0])))
+
+    assert (found.pulls, found.covered, found.is_bare) == (15, 4, False)
 
 
 MOMENT = Moment(ONE, 200_000, 220_000)

@@ -325,7 +325,8 @@ def _read_moment(
     pressed = [presses_in(pull.stretches[moment.stage], moment) for pull in ours]
     covered = sum(map(bool, pressed))
     every = theirs.every
-    share = 100 * sum(map(bool, every)) / len(every)
+    pressing = sum(map(bool, every))
+    share = 100 * pressing / len(every)
     favourites = Counter(
         ability_id for each in every for ability_id in {press.ability_id for press in each}
     )
@@ -345,7 +346,8 @@ def _read_moment(
             ability_id: 100 * times / len(every) for ability_id, times in favourites.items()
         },
         is_bare=(
-            len(ours) >= LEAST_PULLS and 100 * covered / len(ours) < BARE_PERCENT * share / 100
+            len(ours) >= LEAST_PULLS
+            and 100 * covered * len(every) < BARE_PERCENT * pressing * len(ours)
         ),
         states=states,
     )
