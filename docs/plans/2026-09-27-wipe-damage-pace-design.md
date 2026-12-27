@@ -78,6 +78,10 @@ Anything other than exactly one match withholds the comparison (§7). On this re
 both council encounters: Entombed Sentinels and The Coiled Altar each field two `Boss` actors,
 neither named after the fight. Councils are out of slice 1.
 
+**Amended 2026-10-01:** the boss is looked for among this fight's own boss-flagged `enemyNPCs`,
+its name only telling it from a boss-framed add, and a council's pace is its bosses' damage
+summed. See `2026-10-01-raid-leader-night-design.md` §4.2 and §4.3.
+
 **Each reference kill's boss.** Our boss's `gameID` looked up in that reference fight's
 `enemyNPCs`. Found on all four references measured. A reference where it is not found is dropped
 from the sample and Provenance says so.
@@ -175,6 +179,9 @@ share early in a pull (above). Damage on both sides is one measured quantity fro
   every reference; no second of the attempt could be compared against the references at all. The
   Damage tab then shows nothing, not an empty chart.
 - **On a kill:** no pace finding, no chart, no notice; the page is unchanged.
+  **Amended 2026-10-01:** a kill is compared too: its kill time against the kills', and from when
+  its boss damage sat behind their band, with no projection. `NO_SINGLE_BOSS` is left to a fight
+  with no boss-flagged enemy. See `2026-10-01-raid-leader-night-design.md` §4.3 and §4.4.
 - **The findings JSON** carries the findings like any other; no new top-level field.
 
 ## 8. Wiring
@@ -270,6 +277,9 @@ this design never measured for fights 26 and 8; the live run found the actual, e
 Every figure in the table above matches what `raid --fight N` produced live on 2026-09-28, so
 none of it needed correcting.
 
+**Amended 2026-10-01:** a council no longer withholds for want of a single boss: see
+`2026-10-01-raid-leader-night-design.md` §4.3.
+
 ## 12. Out of scope
 
 - Kills; they have the parse comparison.
@@ -279,6 +289,9 @@ none of it needed correcting.
 - Slice 3 beyond what §14 records.
 - Any change to `wipe.cause`.
 - A per-player projection (§13.3).
+
+**Amended 2026-10-01:** kills and councils are in, for the raid-wide comparison, by
+`2026-10-01-raid-leader-night-design.md` §4.3 and §4.4; per-player pace on a kill stays out (§8).
 
 ## 13. Slice 2: each player's pace against the same specialisation
 
@@ -449,6 +462,9 @@ possible follow-up once this has been read on the page.
   `raid` takes them from its mechanics sample, which also loads each kill's damage-taken table;
   `night` draws no mechanics comparison, so it takes the rows by the same rule without that table.
   The row selection moves out of `_mechanics_sample` into one helper both commands call.
+  **Amended 2026-10-01:** `night` draws the mechanics comparison on every pull and takes its pace
+  references from that sample first, as `raid` does (`2026-10-01-raid-leader-night-design.md`
+  §4.1); a kill pull gains kill speed (§4.4).
 - **Shared through the cache.** Each wipe pull runs `load_pace_sample` as `raid` does. The
   leaderboard and each reference's lookup and boss graph go through the one-day reference cache, so
   the first wipe pull at a boss and raid size pays for them and every later pull reads them back

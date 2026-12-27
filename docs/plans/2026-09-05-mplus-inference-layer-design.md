@@ -35,6 +35,10 @@ references, the ranked findings with their confidence badges and evidence, and a
 `analyze --narrative`, which renders it as the page's second section. Determinism survives,
 because the narrative is an input to rendering rather than something the template invents.
 
+*Amended 2026-12-24:* a note replaces the narrative, and `--note` replaces `--narrative`. The note
+names the run's figures in braces, the code writes them, and a digit outside braces is still
+refused before anything is fetched. See `2026-12-24-mplus-opening-design.md` §6 (built as #116).
+
 ## 3. The guardrail
 
 ### 3.1 The rule
@@ -171,6 +175,9 @@ It echoes finding **titles**, never ids. A title is prose a reader can scan down
 an id is a machine identifier that means nothing to them.
 
 It renders as escaped, pre-wrapped plain text — not Markdown. Asterisks arrive as asterisks.
+
+*Amended 2026-12-24:* the note is a TOML file of `status`, `headline`, `summary` and `[[work]]`
+points, a draft until its reader validates it. See `2026-12-24-mplus-opening-design.md` §6.
 
 Four anti-patterns the skill forbids by name:
 

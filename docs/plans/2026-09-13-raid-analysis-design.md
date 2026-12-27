@@ -1,7 +1,7 @@
 # Raid Analysis — Design
 
 - **Date:** 2026-09-13, amended 2026-09-14
-- **Status:** Approved; plan 1 merged, §14 resolved
+- **Status:** Approved and built: pull requests #1, #4, #5 and #6. §14 resolved
 - **Scope:** Second vertical slice of the `wow_perf` project
 
 **Reading the amendments.** §14's nine open items were resolved on 2026-09-14 by measurement
@@ -392,6 +392,11 @@ the fight's start rather than the first pull's.
 
 Never pressed, and pressed far below what the cooldown allowed. Exists; `alive_combat_seconds`
 becomes fight duration minus time dead.
+
+**Amended 2026-09-22: a death never followed by an outward action counts as dead until combat
+ended**, so a wiped player is judged and not dropped, and a fight too short to judge a pressed
+ability says so, as `defensives.ceiling.withheld`. See
+`2026-09-22-raid-defensive-ceiling-design.md` §5 and §6.
 
 ---
 

@@ -192,6 +192,9 @@ uses, so the timeline and the "available at death" judgement speak about the sam
 change to one is a change to both. Rows are sorted by time and labelled by seconds before death.
 The last row is the killing blow, which the death record already names.
 
+*Amended 2026-12-26:* the heals and shield soaks between two hits or presses are one row, naming
+its three largest. See `2026-12-26-common-death-card-design.md` §5.4.
+
 Overkill is not shown. It lives in the `Deaths` table, which this design does not fetch (§10).
 
 ### 4.2 The health column
@@ -213,6 +216,10 @@ and badged `derived`:
 The arithmetic is sound because the log's `amount` on a hit is what reached health and the
 healing stream reports absorbs as their own events. It drifts when an event is missing or the
 player's maximum changed between readings; the re-anchor bounds the drift to one interval.
+
+*Amended 2026-12-26:* the walk never goes under nothing and the death is a reading: from the
+killing blow on the life is nothing, and a life stated after a hit replaces the arithmetic for it.
+See `2026-12-26-common-death-card-design.md` §3 (1) and §5.2 (built as #138).
 
 ### 4.3 Availability
 

@@ -67,6 +67,9 @@ on every fight, and saves only a few lines of summing over events already held.
 - **Scope:** each raid boss fight on its own -- a `raid` fight, each `night` pull. A keystone
   across its whole run, since healers carry cooldowns from pull to pull; the quiet stretches
   between pulls never rank.
+  (Amended 2026-10-07: on a wipe that reaches a fourth roster death, the moments are read from the
+  pull's start to that death, the median, the ranking and their number included; a kill is read
+  whole. See `2026-10-07-wipe-call-design.md` §5.)
 
 ## 5. The answers, and each moment's state
 

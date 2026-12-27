@@ -171,6 +171,10 @@ on a real fight. Therefore:
 Section 12 requires an invariant test for this, because a rule living only in a docstring is a
 rule that gets broken.
 
+*Amended 2026-09-27:* for damage done only. Our boss damage may sit beside the kills' when both
+sides are the same boss-only `DamageDone` graph, and the page prints shares of their median, no
+raw figure. Damage taken is unchanged. See `2026-09-27-wipe-damage-pace-design.md` §3.
+
 ---
 
 ## 5. Data
@@ -255,6 +259,10 @@ nobody pressed all fight, with no idea whether pressing one would have mattered 
 reached 29 of 55 findings on a real Mythic report and drowned everything else. Tied to the moment
 of a lethal hit, the same data becomes specific and rankable.
 
+*Amended 2026-09-20:* the premise did not survive measurement: 248 of 278 lethal blows carried no
+listed defensive, so "nothing was mitigating it" would fire on nine deaths in ten. What was built
+is a press read as held or faded at a death. See `2026-09-20-defensives-at-a-hit-design.md` §2.3.
+
 ---
 
 ## 8. Component three — the verdict
@@ -305,6 +313,9 @@ point** from `Encounter.boss_percentage`, which is already ingested and costs no
 for 0.00 points, from which a depletion curve might be derived — but whether its points are rates
 or running totals was not established, and reading them wrongly would draw a confident, wrong
 curve. **That is a separate design question and this plan does not open it.**
+
+*Amended 2026-09-27:* that question was opened, and answered with damage rather than health, by
+`2026-09-27-wipe-damage-pace-design.md` §5 and §6.
 
 ---
 

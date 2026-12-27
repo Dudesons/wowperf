@@ -1,7 +1,7 @@
 # One look and one tooltip engine for the core's pages and the lab's
 
-**Status:** proposed on 2026-12-25, for the repository owner to read. Design only: nothing here is
-built and no plan is written. It is slice 5 of `2026-12-24-mplus-opening-design.md`, which every
+**Status:** proposed on 2026-12-25, for the repository owner to read. Built: pull requests #105
+and #111. It is slice 5 of `2026-12-24-mplus-opening-design.md`, which every
 template of that design's other slices waits on. It reopened the owner's choice of a tooltip
 engine with a measure he did not have when he made it; he took the engine proposed here on
 2026-12-25, after trying both on the preview. §11 lists what is still his to decide.

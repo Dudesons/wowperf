@@ -1,7 +1,7 @@
 # One death card for both stacks: its rules, the core's card, the lab's card
 
-Date: 2026-12-26. Status: the six choices of §3 were confirmed by the owner on 2026-12-26; the
-document itself waits for his reading.
+Date: 2026-12-26. Status: the six choices of §3 were confirmed by the owner on 2026-12-26. Built:
+pull requests #133 (the rules), #138 (the core's card) and #144 (the lab's card).
 
 This is slice 4 of `2026-12-24-mplus-opening-design.md`, which asked for it to be designed
 first (§10, item 4). That design's §4.4 says what the card holds and stays the authority on

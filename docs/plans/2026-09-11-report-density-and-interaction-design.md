@@ -118,6 +118,10 @@ tint. The complaint that the dots are unclear is fair: they read as kinks. Inste
 The shapes then carry the measured/derived distinction that the legend currently has to explain
 in words.
 
+*Amended 2026-12-26:* the line is solid again, stepped, and `derived`; the dots alone tell a
+stated life from a computed one, and the legend says so. See
+`2026-12-26-common-death-card-design.md` §5.2 (built as #138).
+
 ### 4.3 Death event tooltips
 
 Every event name in the recap table becomes a tooltip. A damage event is the richest thing on

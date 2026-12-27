@@ -1,7 +1,6 @@
 # One report, every pull: the `night` command
 
-**Status:** approved design, every open question settled, not yet planned or built. The next
-step is `superpowers:writing-plans`.
+**Status:** approved design, every open question settled, built: pull request #28.
 **Slice:** the first of two. This document is spec A — the container. Spec B, the cross-pull
 analysers, is deliberately out of scope here and is named in §12.
 
@@ -73,6 +72,9 @@ Not offered, each for a stated reason:
   nothing.
 - **`--no-compare`** — the only comparison drawn is the mechanics axis, which is per-encounter
   and cheap; there is no expensive half to switch off.
+  *Amended 2026-09-28:* `night` takes `--no-compare` since the pace comparison reached it
+  (`2026-09-27-wipe-damage-pace-design.md` §14.2); the mechanics axis and kill speed came after,
+  by `2026-10-01-raid-leader-night-design.md` §4.
 - **`--narrative`** — as `raid` and `progression` do not take it, and for the same reason.
 
 Outputs `<code>.night.json` and `<code>.night.html` under `--out`.
@@ -90,6 +92,10 @@ would dominate everything else by an order of magnitude.
 
 So the night page draws **no parse axis**. The mechanics axis stays: it is per-encounter, drawn
 once for the whole boss, and cost about 15 points on fight 26.
+
+*Amended 2026-10-01:* the command as shipped dropped the mechanics axis (`fe2da70`).
+`2026-10-01-raid-leader-night-design.md` §4 restores it on every pull, kills included, with
+`wipe.cause`, and adds a council's summed pace and kill speed on kills.
 
 Consequence for the page: every parse-fed family — damage against the board, damage by target,
 casts a minute, talents, buff uptime, the percentile — is absent from a night page, and must be

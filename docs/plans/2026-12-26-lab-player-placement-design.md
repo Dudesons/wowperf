@@ -1,8 +1,9 @@
 # The raider's page: placement, read from how they move
 
 **Status:** asked for by the repository owner on 2026-12-26, after a first reading of the positions, and
-written the same day for them to review. They confirmed it that day by asking for the plan,
-`2026-12-26-lab-player-placement-plan.md`, which amends §4 and §5 where they say so. Nothing is built.
+written the same day for them to review. They confirmed it that day by asking for its plan, which
+amends §4 and §5 where they say so. Built: pull request #137, and the clearer block of
+`2026-12-26-lab-player-moments-design.md` by #140.
 
 **Extends:** `2026-12-25-lab-player-page-design.md`, whose rules hold throughout and whose §5.4 left this
 block to a design of its own; `2026-12-26-lab-player-cycle-plan.md`, whose silences it cuts in two; and
@@ -82,6 +83,9 @@ Taken while writing, and confirmed by the owner:
    *Amended by the plan (its rule 4):* the halves are every other pull of the raider's, not the odd and the even
    fight ids, which the figures below were read with. The plan gives the table again.
 6. **A moment** is a run of such windows in a row.
+   *Amended 2026-12-26 by `2026-12-26-lab-player-moments-design.md` §2 (rules 1 to 3):* a second
+   of 14 yards or more is a leap or a throw, no part of a run, and sets a raider apart by a rule
+   of its own; a tank is read beside the tanks the same enemy strikes.
 
 Without the halves, rule 5 keeps 218 windows and three moments on the median page; 91 of the windows do not
 hold on both halves. With them:
@@ -117,10 +121,17 @@ Under each line, a map: the raider's usual way through the moment as a line, one
 each peer where they stand at its end. Same scale on both axes, x to the right and y up, the frame around what
 is drawn, a bar of 10 yards. It draws no room, which the log does not hold.
 
+*Amended 2026-12-26 by `2026-12-26-lab-player-moments-design.md` §2 (rules 4 to 9) and §3:* the
+block is « Où tu bouges plus que tes pairs », with a second table for leaps and throws; each
+moment says what is cast and whom the raider fights, and its map marks where each boss strikes.
+
 One Blood Death Knight of ours, on 23 December, would read: at 1:45 in P1, 58 yards where the median of 58
 peers is 6 and nine in ten stay under 28; 59 and 58 on the two nights before. Their silence is 8.0 % running
 and 5.7 % standing, where the peers' medians are 4.4 % and 3.1 %. The question « consigne ou habitude ? » is
 then theirs and the raid leader's to answer.
+
+*Amended 2026-12-26:* that example is the tail's throw and no run; see
+`2026-12-26-lab-player-moments-design.md` §1 and §5.
 
 **What the block says when it has less:**
 
@@ -168,6 +179,8 @@ the owner has read theirs.
   want it one day, it is a table in the boss's file and a design of its own.
 - **It does not tell a run from a push.** A knock-back or a grip moves a player as their legs do. One that
   strikes everybody moves the peers too, and sets nobody apart.
+  *Amended 2026-12-26 by `2026-12-26-lab-player-moments-design.md` §2 (rule 1):* a second of 14
+  yards or more is read apart, as a leap or a throw; the log still does not tell those two apart.
 - **It does not explain a silence.** A tank without a target stands silent, and rightly.
 - **It has been measured on one boss.** The thresholds of §4 were chosen on Ula'tek, by looking at these same
   nights. The next boss with kills is their first real trial.

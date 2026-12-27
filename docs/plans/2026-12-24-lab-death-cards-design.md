@@ -117,6 +117,10 @@ A curve over the ten seconds, from 0 to 100 % of the life the player had at each
 - The end is shaded, « La fin : 10 coups en 2,4 s ».
 - With fewer than two readings there is no line, and the card says that the log does not give enough.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.3: the line is
+> the core's walk between the stated lives, heals included, stepped and `dérivé`; the readings
+> are its dots and keep `mesuré`. Something is therefore computed between two readings.
+
 ### 4.3 What hit
 
 One row per ability. Badge: `dérivé`.
@@ -161,6 +165,10 @@ The same states, each with its owner's name. Badge: `déduit`.
 Folded: every hit, with its moment before the death, its ability, what it took and the life after it.
 Badge: `dérivé`.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.2 and §6.5:
+> the list also holds the heals and shields, a run of them folded into one row, and the player's
+> own presses; each row is a point on the curve, and a hit names its own panel and the spell's.
+
 ## 5. What is not there
 
 - **No verdict.** Ready does not mean that it would have saved them. The card says what was there.
@@ -169,10 +177,17 @@ Badge: `dérivé`.
 - **No figure sent to the measures file.** A note is about the raid, and cites no single death.
 - **No card for a death after the loss**: the raid had stopped playing.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.4: the card
+> has the other healers, one row each.
+
 ## 6. Where it is read
 
 Everything is in the lab's database: `death_detail`, `damage_taken`, `healing`, `death_defensives`,
 `players`, `casts`, `deaths`. No request, no table, no change of schema, no night to load again.
+
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.1: the schema
+> is 9. `death_kinds` holds the speed the view `death_speed` gave, a table holds the other healers
+> at each death, and every night is loaded again.
 
 | File | What it does |
 | --- | --- |

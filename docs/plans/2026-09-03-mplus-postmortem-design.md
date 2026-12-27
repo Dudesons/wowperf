@@ -566,6 +566,10 @@ Across trash, ability ratios are dominated by pull size and route. Comparing an 
 pull against a single-target pull says nothing about play. Boss pulls are a fixed, comparable
 encounter. Restricting to them costs coverage and buys validity.
 
+*Amended 2026-09-13:* trash is compared too, on the packs that aligned with a reference's route,
+as `compare.spells.trash.*` beside the boss-pull comparison and never merged with it. See
+`2026-09-13-trash-spell-comparison-design.md` §1 and §2.
+
 Compared, in descending order of signal:
 
 1. **Abilities they cast that we never cast.** A set difference. No modelling, no assumptions,
@@ -655,6 +659,8 @@ Sections, in order:
    carries — inventing one is exactly what this design forbids.
 2. **Narrative** — the written interpretation (see §8), visually distinct and marked as
    interpretation.
+   *Amended 2026-12-24:* the narrative is a note, and the Summary opens on it and on the key's
+   figures. See §8, and `2026-12-24-mplus-opening-design.md` §4.1.
 3. **Seconds ledger** — where the run's time went, and losses ranked, each with a confidence
    badge.
 4. **Aligned timeline** — our pulls beside the reference run's, with skipped and extra packs
@@ -711,6 +717,10 @@ where the underlying claim is inferred instead of asserting everything with equa
 The narrative returns to the report through `--narrative notes.md`, which renders it as section 2
 (§7), directly below the header. Determinism survives, because the narrative is an input to
 rendering rather than something the template invents.
+
+*Amended 2026-12-24:* a note replaces the narrative. `--narrative` is gone; `analyze --note` reads
+a headline, a summary and ordered points, which name the run's figures in braces and state no
+digit of their own. See `2026-12-24-mplus-opening-design.md` §3 and §6 (built as #116).
 
 ### 8.1 Skills
 

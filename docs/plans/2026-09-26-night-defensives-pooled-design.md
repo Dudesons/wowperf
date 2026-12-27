@@ -1,6 +1,6 @@
 # Defensives up at a player's deaths, pooled across a boss's pulls
 
-**Status:** approved design, planned in docs/plans/2026-09-26-night-defensives-pooled-plan.md.
+**Status:** approved design, built: pull request #31.
 **Slice:** the third piece of spec B, the family `docs/plans/2026-09-26-night-boss-summary-design.md`
 §2 left as "deaths per player across pulls; availability pooled across pulls". It lands in the
 night page's boss summary that design built, beside the first-death killing blow

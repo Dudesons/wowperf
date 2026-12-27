@@ -1,7 +1,7 @@
 # Loadout and Consumables — Design
 
 - **Date:** 2026-09-14
-- **Status:** Proposed
+- **Status:** Approved and built: pull request #3
 - **Scope:** A shared comparison layer serving both the Mythic+ slice and the raid slice
 
 **Authority.** `2026-09-03-mplus-postmortem-design.md` remains the authority on architecture,

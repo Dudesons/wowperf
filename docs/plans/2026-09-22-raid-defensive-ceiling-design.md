@@ -1,6 +1,6 @@
 # The defensive ceiling on raid
 
-**Status:** approved design, not yet planned or implemented.
+**Status:** approved design, built: pull request #22.
 
 **Amends** `2026-09-13-raid-analysis-design.md` section 6.12, which assumed the ceiling worked
 on raid once its denominator stopped being zero. It does not. Supersedes nothing.

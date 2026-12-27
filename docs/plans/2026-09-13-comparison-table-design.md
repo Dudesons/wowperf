@@ -137,6 +137,10 @@ Each table renders inside a native `<details>`, collapsed by default. `<details>
 which matters: the page is allowed exactly one inline script and that script may only show, hide
 and highlight what is already on the page. This adds none.
 
+*Amended 2026-12-24:* each table is open and comes before the cards. A row the comparison judged
+is its finding's place: it carries the finding's id, a mark and the verdict's word, and that
+finding is no card as well. See `2026-12-24-mplus-opening-design.md` §4.2 (built as #122).
+
 **Page size is an open cost.** The report is already about 1 MB for one compared player, almost
 all of it embedded icon data URIs. The level rows draw no icons today, so a table drawing them for
 sixty-odd abilities and auras could add meaningfully. §12 carries this as a question to measure
@@ -168,6 +172,10 @@ the property §11 pins with a test rather than trusting.
   row shape here.
 - **It does not let the narrative quote figures.** The digit ban is unchanged, and a table full of
   numbers is precisely what the narrative must not restate.
+
+*Amended 2026-12-24:* two lines above no longer hold: a judged row takes the place of its
+finding's card, and a note may name a row's figure in braces. See
+`2026-12-24-mplus-opening-design.md` §4.2 and §5.
 
 ## 10. Approaches rejected
 

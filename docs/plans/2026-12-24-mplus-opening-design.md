@@ -1,10 +1,10 @@
 # The Mythic+ pages open on what to work on, with the lab's widgets
 
 **Status:** proposed on 2026-12-24, written for a hand-over, and confirmed as a whole by the
-repository owner on 2026-12-25, after reading it. He asked for the
-analysis and the design only: nothing here is built, no plan is written, and §12 lists what he has
-answered and what he has still to decide. An agent taking this up starts at §10, one slice at a
-time, each with its own plan.
+repository owner on 2026-12-25, after reading it. Built one slice at a time: the note and the
+opening by pull requests #113, #114 and #116, the Players tab by #122, the character page by #127,
+the death card by #133, #138 and #144, and the page base by #105 and #111. §12 lists what he
+answered.
 
 **Extends:** `docs/plans/2026-09-03-mplus-postmortem-design.md` (the run report),
 `docs/plans/2026-09-05-mplus-inference-layer-design.md` (the narrative, which §6 replaces),
