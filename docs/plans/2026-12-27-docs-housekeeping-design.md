@@ -1,16 +1,18 @@
 # Documents that say where they stand: an index, a shorter `CLAUDE.md`, and plans that leave
 
-**Status:** proposed, 2026-12-27. The repository owner took its four pull requests in conversation
-that day, on the inventory of §2. He has not read this document yet, and nothing here is done.
-§8 holds the choices left to him; the fourth pull request deletes files and waits for his word.
+**Status:** proposed, 2026-12-27. The repository owner took its four parts in conversation that
+day, on the inventory of §2, then asked whether one pull request would not be simpler: it is, and
+§7 says why. He has not read this document yet, and nothing here is done. §8 holds the choices
+left to him; the last part deletes files and waits for his word.
 
 **Answers:** issue #95.
 
 **Amends:** `CLAUDE.md`, "Planning Workflow" (where a plan lives once it is built) and the closing
 paragraphs of "Repository Overview" (how a design's status is found).
 
-This design is its own plan. Each pull request of §3 to §6 is a list of edits to documents, and a
-task-by-task plan would be one more file of the kind §6 removes.
+**Plan:** `2026-12-27-docs-housekeeping-plan.md`, written the same day at the owner's request, by
+trying each part in a throwaway copy of `main` first. Where the trial changed what this design
+first said, the section says so. The plan is the last file §6 removes.
 
 ## 1. The question
 
@@ -77,12 +79,12 @@ No flag of the table differs from the code today, in either direction. Nothing c
 - `README.md` is mostly current. It never names the lab or `audit-data`, its roadmap stops at four
   slices, it names two skills of six, and it credits the icons' CDN to Blizzard.
 
-## 3. Pull request 1: an index of the designs
+## 3. An index of the designs
 
 `docs/plans/README.md`, which GitHub shows under the folder's listing. One table per area, in the
 order a contributor meets them: Mythic+ analysis and comparison, the report's pages, the death
 card and defensives, raid and wipes, night and progression, healers, character, hand-kept data,
-the page base, the lab. One row per design:
+the page base, the lab, the documents themselves. One row per design:
 
 | Column | Holds |
 | --- | --- |
@@ -93,37 +95,47 @@ the page base, the lab. One row per design:
 
 - The seven false status lines are corrected, and the six that stop at "planned in" say what
   built them.
-- Each of the 17 designs gets the inline note it lacks. The inventory marks some amendments as
-  its own reading of two texts that do not name each other: each of those is read again before a
-  note is written, and left out where the reading does not hold.
+- Each of the 17 designs gets the inline note it lacks. The inventory marked some amendments as
+  its own reading of two texts that do not name each other. Writing the plan, each of the 19
+  pairs was read again on both sides, and all 19 hold; the plan gives each note and its place.
+  Three more turned up on the way, one of which settles the design §2.1 calls unclear: it is
+  amended, twice.
 - The ten other documents (rulings, briefs, a spike, the roadmap) get a table of their own at the
   end, each with what it was for.
 - `CLAUDE.md` says where the index is, and that a pull request adding or amending a design
   changes its row.
 
-**Kept true by one check.** No test may read `docs/`, since the gate skips the suite for a pull
-request that changes `docs/` alone. So the check is a step of `gate.yml` that runs on every pull
-request: every `*-design.md` under `docs/plans/` has exactly one row in the index, and every row
-names a file that exists. It reads names and not statuses. A status is kept true as an inline
-note is: by whoever amends.
+**Kept true by two checks.** No test may read `docs/`, since the gate skips the suite for a pull
+request that changes `docs/` alone. So they are one step of `gate.yml` that runs on every pull
+request, `tests/design_index.py`:
 
-## 4. Pull request 2: a shorter `CLAUDE.md`
+- every `*-design.md` under `docs/plans/` has exactly one row in the index, and every row names
+  a file that exists. It reads names and not statuses: a status is kept true as an inline note
+  is, by whoever amends;
+- no tracked file names a dated document, `YYYY-MM-DD-name.md`, that the folder does not hold.
+  This one was added while writing the plan: it is what keeps a reference from dangling the next
+  time a plan leaves (§6). On `main` at `8e2dfadf` nothing dangles.
 
-Three changes, which take the file from 52 kB to about 31.
+## 4. A shorter `CLAUDE.md`
 
-**The table of commands, one line per command.** The command with its flags, and one sentence
-saying what it reads and what it writes. What a page shows is in the lab's own document and in
-the designs, and the table stops repeating it. The prose after the table, which says again what
-each command takes and spends, is cut to what the table cannot hold.
+Three changes, which take the file from 52 kB to about 34. The first draft of this design said
+31; the trial measured 33,298 bytes before the three passages that §3 and §6 add to it.
+
+**The table of commands, one line per command of the lab.** The seven rows of the core stay as
+they are: with the table's head they are 2.6 kB. Each of the lab's ten rows keeps its command and flags, and
+takes one sentence saying what it reads and what it writes; the row in full, 10 kB for the ten,
+moves to the lab's rule below. The prose after the table, which says again what each of the
+lab's commands takes and spends, becomes one sentence.
 
 **The table held to the code.** `tests/test_claude_md.py`, with the helper `tests/test_skills.py`
 already has, `_offered_flags`, moved where both can use it: every flag a row names is one the
 command offers, every flag a command offers is named by its row, and every command of the CLI has
-a row. The two rows of `lab load` are read as one.
+a row. The two rows of `lab load` are read as one. The rule's ten rows are held the same way,
+and so are its three `paths`.
 
 **The lab's detail, read when the lab is touched.** The table of invariants, core against lab,
 stays in the root file with the three paragraphs on the boundaries: it changes what the
-invariants above it mean. The rest, some 12 kB on the mechanics, the measures, the cards, the
+invariants above it mean. The rest, 11 kB on the mechanics, the measures, the cards, the
 peaks, the moments, the plan, the bands and the raider's page, moves to `.claude/rules/lab.md`,
 a rule whose `paths:` name `src/wowperf/lab/`, `tests/lab/` and `data/lab/`.
 
@@ -136,14 +148,14 @@ a rule whose `paths:` name `src/wowperf/lab/`, `tests/lab/` and `data/lab/`.
   matching file. So the root file names the rule in one line, and a brief to a subagent that
   touches the lab names it too.
 
-**The lessons.** `.claude/lessons.md` gains what was corrected between 30 September and
-23 December and still holds for any contributor. Candidates, each to be dated and worded as the
-file's entries are, and none naming a person: a test that cannot fail hides the defect a live run
-finds; a hand-over's diagnosis is a claim to verify in the file; a stacked pull request merges
-into its base branch and not into `main`; a cache is counted by page and not by file; which of
-two rules is the fix is measured on real logs before either is called one.
+**The lessons.** `.claude/lessons.md` gains four entries that still hold for any contributor,
+each dated and worded as the file's entries are, and none naming a person: a test is not written
+until removing its guard makes it fail; a hand-over's diagnosis is a claim to verify in the file;
+a stacked pull request merges into its base branch and not into `main`; which of two rules is the
+fix is measured on real logs before either is called one. A fifth candidate, that a cache is
+counted by page and not by file, is already the entry of 2026-09-11 on a measurement's method.
 
-## 5. Pull request 3: the two documents for people
+## 5. The two documents for people
 
 - `docs/how-it-works.md`: `--narrative` becomes the note and its braces; `night`, `audit-data` and
   the lab enter the command table, the directory map and the test table; the analysers' table
@@ -156,41 +168,60 @@ two rules is the fix is measured on real logs before either is called one.
 Neither document is held by a test. Without counts, what is left changes when a command or a
 boundary does, and `CLAUDE.md`'s table, which is held, is what a reviewer compares them with.
 
-## 6. Pull request 4: the plans leave `main`
+## 6. The plans leave `main`
 
-In two commits, so that the first can be reviewed and merged without the second.
+In two commits, so that the first can be read without the second.
 
-**First, what only a plan says goes to its design.** For each of the 40 plans of §2.2, each
-decision of its section is looked up in the design and in the code. One that the design already
-states, or that only repeats what the code does, is left. One that the design contradicts or
-lacks is written into the design, under "Where the build left the plan", the heading the any-boss
-design already uses. The commit's message counts how many decisions were moved, by design.
+**First, what only a plan says goes to its design, whole.** The first draft of this design had
+each decision of the 40 sections of §2.2, some 549 items, looked up in its design and in the
+code, and moved only where the design lacked it. That is forty documents of judgement, and a
+decision wrongly judged "already said" is lost without a trace. So each section is moved as it
+is, by a script, to the end of the design its plan names, under `## What its plans settled`, with
+the plan's name and the pull request that built it. Tried on a copy of `main`: 40 sections into
+25 designs, 1,278 lines, none lacking afterwards. A list keeps its numbers, so "item 3 of its
+deviations" still finds its item.
 
-**Then the plans are deleted, and the 67 references rewritten.** A reference that gave provenance
-names the pull request that built the feature. One that sent the reader for content names the
-design's section that now holds it; the two in `wcl-api/SKILL.md` that cite a plan's table of
-verified rows take the rows' dates and source into the skill itself. The index records the last
-commit of `main` that holds the plans, so that `git show <commit>:docs/plans/<plan>` still reads
-any of them.
+**Then the plans are deleted, and what named them rewritten.** A file that named a plan names
+its short name and what built it: "the `lab-follow` plan, pull request #110". The script changed
+66 lines in 33 files on the copy; eleven need a hand afterwards, which the plan lists: those
+that sent the reader to a plan for content now point to "What its plans settled", and the two in
+`wcl-api/SKILL.md` that cite a plan's table of verified rows name the commit that holds it. The
+index gives the two commands that read any plan from the history; they need no commit recorded,
+and still work once the pull request is squashed.
 
 **From then on,** a plan lives on `main` while its feature is being built. The pull request that
-builds its last task writes what the build changed into the design and deletes the plan.
-`CLAUDE.md`'s "Planning Workflow" says so.
+builds its last task moves what the build settled into the design, under the same heading, and
+deletes the plan. `CLAUDE.md`'s "Planning Workflow" says so, and the second check of §3 fails a
+pull request that deletes a plan and leaves its name somewhere.
 
-This is the one pull request that deletes, and the one whose first commit needs judgement on
-forty documents. It is done last, by a session that reads each plan's section in full, and it
-starts only on the owner's word.
+This is the part that deletes. It comes last, and it starts only on the owner's word.
 
-## 7. Order and spend
+## 7. One pull request
 
-1, 2 and 3 are independent and can be built at once; 2 changes tests, so its suite runs. 4 comes
-after 1, whose index it updates. None spends a request to Warcraft Logs.
+The first draft cut this into four pull requests, the first three to be built at once. The owner
+asked whether one would not be simpler. It is, for two reasons counted on `main`:
+
+- 32 of the 54 references to plans in the designs sit in a header line. The status-line fix of
+  §3 and the rewriting of §6 would each have edited those lines, in two pull requests.
+- `CLAUDE.md` is changed by §3 (where the index is), §4 (the cut) and §6 (where a plan lives):
+  three pull requests out of four on one file.
+
+What it costs: the quick parts wait for the slow one; the diff is large, though 90 of its files
+are deletions; a revert takes everything back; and the owner's answer on whether the plans leave
+(§8, 1) is needed before the last three commits, not after the first three pull requests. How
+long the build takes was not measured.
+
+One branch, eight commits in this order, each a task of the plan: the index and its check; the
+status lines and the notes; `CLAUDE.md`, the rule and the test; the lessons; the two documents
+for people; the plans' sections moved; the plans deleted; the plan itself closed. If the owner
+keeps the plans, the pull request stops after the fifth. None spends a request to Warcraft Logs.
 
 ## 8. Choices left to the owner
 
 1. **Do the plans leave `main`?** §6. Against: a plan is the only record of how a slice was cut
-   into tasks, and reading one from history takes a command. For: ten megabytes of stale code out
-   of every search, once their decisions are in the designs.
+   into tasks, and reading one from history takes two commands. For: ten megabytes of stale code
+   out of every search, once their decisions are in the designs. With one pull request (§7), this
+   answer is needed before the build starts.
 2. **Does a built plan leave with its last pull request, from now on?** §6's last rule. Without
    it the plans pile up again.
 3. **A byte budget for `CLAUDE.md`?** The file went from 32,956 bytes at the end of November to
