@@ -108,6 +108,37 @@ uncommitted changes silently and are the natural way to undo a scripted edit.
 
 **Scope:** any script that writes to tracked files.
 
+## 2026-09-13 — A test is not written until removing its guard makes it fail
+
+**What happened:** A floor on aligned trash seconds was tested with a half-second pull. Half a
+second is under the length a pack must have, so alignment dropped the pull before the floor was
+ever consulted: deleting the floor left the test green. The test came from the plan's own worked
+code, and so did the one beside it, which named a guard that an earlier threshold had already
+satisfied. Across that plan and the one before it, every defect a review found was a test of
+this kind, and none was wrong behaviour under a passing suite.
+
+**The rule:** For each guard a test names, remove the guard and run the test: it must fail, and
+for that reason. List the gates the fixture passes through on its way, and clear every other one
+on purpose. Assert a figure, not an absence; where an absence is the point, anchor it on a
+presence in the same test. A plan's worked test is held to this like any other.
+
+**Scope:** every test of a threshold, a guard or a branch, whoever wrote it.
+
+## 2026-09-18 — A hand-over's diagnosis is a claim, and is checked in the file it names
+
+**What happened:** A hand-over framed three decisions, each with a file and a line. All three
+rested on a wrong premise: one named the wrong function for a defect that sat in another module,
+one stated an API fact nobody had measured, and one blamed two failing end-to-end tests on a
+choice of subject when a merged pull request had broken them six pull requests earlier. Acting
+on any of them as written would have changed the wrong thing.
+
+**The rule:** Before acting on a hand-over, a summary or another session's report, open the file
+it names and read the expression, not the prose about it. Where it states an API fact, look for
+the dated row in `.claude/skills/wcl-api/SKILL.md`; with none, measure first. Where it explains a
+failing test, reproduce the failure under the conditions it blames.
+
+**Scope:** every hand-over, summary and report a session writes about its own work.
+
 ## 2026-09-28 — A replacement sentence is a claim; verify it before ruling it in
 
 **What happened:** A task review found the night page saying "No reference run was fetched"
@@ -142,6 +173,20 @@ and pin that case with a test.
 
 **Scope:** any analyser or builder that turns timestamps into clocks, cooldown windows or
 visibility cut-offs.
+
+## 2026-12-21 — A stacked pull request merges into its base branch, not into `main`
+
+**What happened:** Two pull requests were stacked, the second on the first's branch. The first
+was squash-merged into `main` and its branch kept. The second was merged seconds later, into
+that kept branch: `main` had the first part alone, and the second had to be carried over on a
+new branch. GitHub retargets a stacked pull request only when its base branch is deleted.
+
+**The rule:** Dependent parts go in one pull request. Where they must be stacked, retarget the
+upper one to `main` once the lower one is merged and before it is merged itself
+(`gh pr edit <number> --base main`), and say so in its description. After a merge, check that
+`main` holds the work: `git merge-base --is-ancestor`, or a diff of the trees after a squash.
+
+**Scope:** any pull request whose base is not `main`.
 
 ## 2026-12-24 — One thing is named once in a row, and a state is said in words
 
@@ -198,3 +243,17 @@ And a moment of a fight is shown with what happens in it: a clock alone says not
 who lived it. A limit written in a design is a check to run on real rows, not a sentence to keep.
 
 **Scope:** any figure on a page that describes what a player did, and any peer it is set beside.
+
+## 2026-12-27 — Which of two rules is right is measured on real logs before either is called the fix
+
+**What happened:** Two parts of the tool disagreed on when a player brought back to life counts
+as alive: one read the resurrection row, the other waited for the player's first cast. The
+disagreement was filed as a mechanical fix, the second rule to be aligned on the first, on a
+reading of the code alone. Once built, the nights already stored showed that six of the seven
+players the change turned alive never acted again in their pull. The change was undone.
+
+**The rule:** When two rules disagree, the code says that they do, not which is right. Count on
+real logs what each rule claims before the issue says which one to keep, and write the count in
+the issue. A fix is called mechanical only when no measurement could change it.
+
+**Scope:** any issue or review comment that proposes to align one rule on another.
