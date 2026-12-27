@@ -113,6 +113,13 @@ are one contact, and a hit that took nothing is none.
   and still are without the last seconds of each of our stays in the phase and the time few kills
   lived; its `chance` is the share of the draws that do as much. A wide gap with no mark may come
   from those moments alone.
+- `roles` shares the entry among the roles of the players hit: `tank`, `healer`, `damage`, then `null`
+  where a player the log gives no role was hit. Each has the `contacts` of all its players together
+  and their `deaths` for a hundred of them, beside `kills_contacts` and `kills_deaths`, so the roles'
+  contacts add up to the entry's own. A side's `deaths` is `null` under twenty contacts on the role.
+  `marked` and `chance` are the entry's rule, read on the role's contacts alone. `apart` says that
+  the role is marked and that its ratio to the kills is at least half as large again as that of the
+  other roles together; no role is `apart` on an ability the kills never take.
 - `players_uneven`: a few players, six at most, take clearly more than the others. The page names
   them; the file does not.
 - `places_differ`: we are not hit where the kills are. `null` where nothing could be compared.
@@ -132,6 +139,12 @@ often: set `deaths` beside `kills_deaths`. Nothing tests that gap against chance
 where few die, so ours is usually the higher: only a wide gap, on an ability that kills often, says that
 the point is about surviving the hit, by health, defensives and healing. Where the gap is small or the
 kills have no figure, the file does not say which it is, and neither does the note.
+
+**On whom.** Say which role takes the hit, « surtout les DPS », only where that role is `apart`. A
+role that is `marked` and not `apart` does not stand out from the others: say nothing of it. Where
+a role stands apart on an ability that is not marked, the point is that role's and not the raid's.
+Never call it a fault: a role of two players is close to naming them, and one of them may stand
+there on purpose. Ask the raid leader before you write that a role should take it less.
 
 `before` says what the players hit had just taken, hurt or not. The file does not say how many were
 already hurt when the hit landed; the page does, and that makes a hit deadlier. An ability that takes
