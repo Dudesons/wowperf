@@ -6,6 +6,7 @@ import re
 from tests.lab.contact_nights import (
     JUST_BEFORE,
     MOST_HIT,
+    PLACES,
     contacts,
     lone_contacts,
     night,
@@ -465,8 +466,14 @@ def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> No
     assert 'viewBox="0 0 3 3"' in ours and 'viewBox="0 0 3 3"' in theirs
     text = said(drawn)
     assert "On n'est pas touché aux mêmes endroits" in text and (
-        "Un cercle marque, chez nous, où a commencé la dernière fois qu'un joueur a été touché "
-        "avant d'en mourir, quand le journal le donne."
+        "Chaque cercle est une mort de chez nous par ce sort : la place du joueur la dernière "
+        "fois que le sort l'a touché. Une mort que le journal ne place pas n'a pas de cercle."
+    ) in text
+    assert (
+        "Comment la lire : une case vive chez nous et éteinte chez les kills est un endroit où "
+        "nous prenons ce sort et pas eux, donc le premier à revoir. Des cercles à cet endroit "
+        "disent qu'on en meurt aussi. Des cercles là où les kills sont touchés comme nous "
+        "disent que la place n'explique pas ces morts : regarder plutôt la vie et les défensifs."
     ) in text
     # Only the side that has some says how many it could not place.
     assert "prend 75,0 % · 4 fois sans position" in text and "prend 100,0 %" in text
@@ -474,6 +481,17 @@ def test_a_map_is_drawn_where_the_places_differ_and_a_sentence_where_not() -> No
     assert "Pas d'écart net avec les endroits" in said(found["Bolt 900, P1"])
     # Nothing could be compared: the block says nothing of places.
     assert "<h3>Où" not in found["Bolt 902, P2"]
+
+
+def test_a_map_with_no_death_to_place_says_nothing_of_circles() -> None:
+    unplaced = contacts(901, places=PLACES.model_copy(update={"deaths": ()}))
+
+    drawn = blocks(page(night(unplaced)))["Bolt 901, P1"]
+
+    assert "<rect" in drawn and "<circle" not in drawn
+    text = said(drawn)
+    assert "Comment la lire : une case vive chez nous" in text
+    assert "cercle" not in text
 
 
 def test_the_ticks_are_explained_where_an_ability_is_read_on_them() -> None:
