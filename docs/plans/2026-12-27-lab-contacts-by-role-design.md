@@ -2,8 +2,7 @@
 
 **Status:** approved by the repository owner on 2026-12-27, on two previews of the night page of
 23 December with the table added: the second drew §4's rule for standing apart, and he kept it.
-Not built: its plan is `docs/plans/2026-12-27-lab-contacts-by-role-plan.md`, which was built once
-in a throwaway copy and read on our seven nights before it was written.
+Built: pull request #159. §12 says what its plan settled and what our nights gave.
 
 **Extends:** `docs/plans/2026-12-23-lab-contacts-design.md`, called *the contacts design* below.
 Its contact (§3), its kills read at our moments (§4) and its mark (§5) are used as they are.
@@ -253,8 +252,10 @@ that role's contacts and the raid's own time in the phase.
 
 **No table changes.** `players.role` is already stored: no schema version, no `lab load`, no point
 spent. The section runs its chance test three more times for each ability. In the hand script
-the four readings, the three roles' and the raid's, took 4.6 s over the seven nights together;
-the build reports what the three add to `lab night` on a real night.
+the four readings, the three roles' and the raid's, took 4.6 s over the seven nights together.
+In the build, `lab night` wrote the seven pages in 119 s, on a machine other sessions shared. The
+plan's trial, on the same nights, took 107.0 s with the roles and 104.9 s without: 2 % more, which is
+within what a second run moves.
 
 ## 9. Tests
 
@@ -311,3 +312,77 @@ Test first, at the three levels. Players of the fixtures carry the sanctioned na
   tanks' own defensives during Caustic Waves; it is a question for the peaks and the death cards,
   and another design if the owner wants it.
 - A change in a role's contacts from one night to the next.
+
+## 12. What its plans settled
+
+Its plan, `lab-contacts-by-role`, was built whole in a throwaway copy before it was written, then
+built from its own blocks in the repository: pull request #159.
+
+**Where the design was silent or wrong.** The sections above were corrected with the plan; this is
+what changed and why.
+
+1. **No floor on a role's mark.** The owner chose it on 2026-12-27 (§2).
+2. **A role that takes the ability alone stands apart once marked** (§4): the rest holds no contact
+   on either side, and all of the excess is that role's.
+3. **The fourth row is drawn for a death too** (§3): a player with no role can die of the ability's
+   lasting damage with no contact of their own, and the rows' deaths would no longer add up.
+4. **A night that is not over marks no role and names none** (§5), as it marks no ability.
+5. **The badge `dérivé` is on each column of the roles' table** (§5), as on the section's table. The
+   heading « Sur qui » keeps none.
+6. **The three more chance tests cost nothing a reader would notice** (§8).
+7. **Two of §9's tests existed already**: that the measures file names no player, and that the same
+   page comes out twice. The first now reads the roles too, and the second's reading carries them.
+8. **No role stands apart on an ability the kills never take** (§4): as first written, the product
+   named the three at once. The owner confirmed the rule on 2026-12-27 (§2).
+9. **A fourth row that would hold nothing is not drawn** (§3): a kill's contact after our last pull
+   was over counts for nothing at our moments.
+10. **The page states the rule and no more.** A tooltip said that the other roles were nearly as far
+    above the kills, which the rule does not show, and « Sur qui » read as hit more than the other
+    roles, where our healers are named on Melee with a sixtieth of the tanks' contacts. Both now
+    compare the role's ratio to the kills with that of the other roles together.
+
+**Choices the design does not make.**
+
+- **`_read_players` reads every compared pull in one query**, and asks for a name only where the pull
+  is ours: a role is all that is read of another guild's player. No test can hold that, since nothing
+  shows it, so do not simplify the query back.
+- **The rule was built before the reader handed it a role**, so that every task ended green. Nothing
+  of that is left in the code.
+- **A tally's count is `times`**: `count` is a tuple's own method.
+- **A tooltip's id** is `tip-hot-<measure>-<role>`, `unknown` for the fourth row, and the mention's is
+  `tip-h-role-apart`, written only where a role stands apart.
+- **One rule of style**, `.ct table+.note`, keeps the sentence under the roles' table off it.
+
+**What our seven Mythic nights gave**, 9 to 23 December, written by the built command from a copy of
+the database, each beside its 50 kills. The figures are §7's again, night by night, and so are the
+states, over 47 rows of ability and night:
+
+| State | Times |
+| --- | --- |
+| The ability is marked, and a role stands apart | 8 |
+| The ability is marked, its three roles are too, none apart | 7 |
+| The ability is marked, fewer than three roles are, none apart | 0 |
+| The ability is not marked, and a role stands apart | 8 |
+| The ability is not marked, a role is, none apart | 2 |
+| The ability is not marked, and no role is | 22 |
+
+| Role | Rows | Marked | Apart | Our deaths for a hundred withheld | The kills' withheld |
+| --- | --- | --- | --- | --- | --- |
+| Tanks | 47 | 11 | 0 | 1 | 1 |
+| Soigneurs | 47 | 18 | 7 | 5 | 9 |
+| DPS | 47 | 21 | 14 | 0 | 0 |
+| Rôle inconnu | 0 | | | | |
+
+**Our three nights at two other bosses**, 7 to 10 December, reach a state the seven do not: no kill
+near us. Their 15 rows of ability and night give our side alone, with no role marked and none named.
+Neither boss needed anything of its own, and one of them names no phase.
+
+**Four states never occur on any of our ten nights, and tests alone reach them:**
+
+- **A tank apart.** Where our tanks take more than the kills' tanks, the rest of the raid does too.
+  Another boss may show one: its nights need kills beside them first.
+- **The fourth row.** The lab knows every specialisation in these logs, ours and the kills'.
+- **An ability the kills never take while our roles are marked on it.** The kills take every measured
+  ability of the seven nights at our moments.
+- **A night that is not over.** Each of them is. The page of a night being followed is the one place
+  it occurs, and the next raid is in January 2027.

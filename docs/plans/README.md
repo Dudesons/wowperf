@@ -139,7 +139,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-player-placement`](2026-12-26-lab-player-placement-design.md) | Placement on the raider's page is read from movement: silence while running, and runs unlike the peers'. | `amended` | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) (§4 rules 3 to 6, §5, §9) |
 | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) | A second moved 14 yards or more is a leap or throw, not a run; each moment shows casts, targets, a boss map. | `amended` | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) (§2 rule 6, its reason) |
 | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) | Where each enemy stood as its cast ended and which way it faced: a table of its own, and a view that places casters alone. | `in force` |  |
-| [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` | not built yet |
+| [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` |  |
 
 ## The documents themselves
 
