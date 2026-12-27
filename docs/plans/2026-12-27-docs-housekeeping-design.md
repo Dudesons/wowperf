@@ -1,18 +1,11 @@
 # Documents that say where they stand: an index, a shorter `CLAUDE.md`, and plans that leave
 
-**Status:** proposed, 2026-12-27. The repository owner took its four parts in conversation that
-day, on the inventory of §2, then asked whether one pull request would not be simpler: it is, and
-§7 says why. He has not read this document yet, and nothing here is done. §8 holds the choices
-left to him; the last part deletes files and waits for his word.
+**Status:** approved by the repository owner, and built: pull request #153.
 
 **Answers:** issue #95.
 
 **Amends:** `CLAUDE.md`, "Planning Workflow" (where a plan lives once it is built) and the closing
 paragraphs of "Repository Overview" (how a design's status is found).
-
-**Plan:** `2026-12-27-docs-housekeeping-plan.md`, written the same day at the owner's request, by
-trying each part in a throwaway copy of `main` first. Where the trial changed what this design
-first said, the section says so. The plan is the last file §6 removes.
 
 ## 1. The question
 
@@ -228,3 +221,23 @@ keeps the plans, the pull request stops after the fifth. None spends a request t
    52,173, without anyone deciding it. A test holding it under a budget, as a night page is held,
    would make growth a decision. This design does not include it.
 4. **`how-it-works.md`: kept, or folded into the README?** This design keeps it, without counts.
+
+## What its plans settled
+
+- **More goes to the designs than §6 counted: 74 sections of 50 plans into 30 designs, 1,785
+  lines.** The trial's 40 sections were those of six headings, one per plan, and its check looked
+  with the same search. The plans also settle things under "Decisions this plan makes", "Measured
+  facts", "Design discrepancies", "The rules", "Amendments to the spec", what a trial or a review
+  changed, and what the owner confirmed.
+- **A section ends where a task begins.** In one old plan the tasks sit under the section, and a
+  whole task was moved with its steps and its code.
+- **A moved section says what a report's code stands for** in place of the code, since the
+  repository is public.
+- **What stays in the history alone:** the instructions for a build, its self-review, the code
+  drafts, and what a plan left out of its scope. One is still to be read: "After the merge: the
+  night that proves it", in the `lab-follow` plan, when a real raid night is first followed.
+- **Five more lines sent their reader to a plan for content** than the plan of this work listed.
+  They point to the moved sections.
+- **`docs/how-it-works.md` needed two edits more than planned:** it quoted a sentence of
+  `CLAUDE.md` that §4 removes, and its picture of the gate lacked the documents check.
+- **`CLAUDE.md` is 34,145 bytes** with the passages §3 and §6 add to it.
