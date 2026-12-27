@@ -1,13 +1,15 @@
 # wowperf
 
-Two halves. A command-line tool that reads a Mythic+ run, a raid boss fight, or every attempt at
-one boss from Warcraft Logs and computes what happened, and a set of Claude skills
-that read those numbers back and tell you what they mean.
+Two halves. A command-line tool that reads a Mythic+ run, a raid boss fight, every attempt at one
+boss, a whole raid night or one character's recent keys from Warcraft Logs and computes what
+happened, and a set of Claude skills that read those numbers back and tell you what they mean.
+Beside them sits the [raid lab](#the-raid-lab), which keeps a guild's own raid nights in a local
+database.
 
 The line between them is the whole design: **Python produces facts, Claude produces meaning.**
-Every figure comes from tested code. The model never does arithmetic — the interpretation it
-writes is refused outright if it contains so much as a digit. The result is a coach that cannot
-invent a number at you.
+Every figure comes from tested code. The model never does arithmetic — the note it writes names
+each figure in braces for the tool to write in, and is refused outright if it holds a digit
+anywhere else. The result is a coach that cannot invent a number at you.
 
 It all runs on your machine. Point it at a key, and it works out where the time went, what each
 death cost, which interrupts were missed, which defensives sat off cooldown at a death and which
@@ -67,6 +69,11 @@ The flags worth knowing:
 `uv run wowperf fetch <url>` prints the raw run as JSON without analysing it, which is
 occasionally useful when something looks wrong.
 
+`uv run wowperf audit-data` is for whoever maintains the class data. It checks the ability ids in
+`data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids
+the cached logs cast, and prints the entries never cast with what their name was cast as instead.
+It reads only the cache, so it spends nothing.
+
 ## Analysing a raid
 
 ```bash
@@ -74,8 +81,9 @@ uv run wowperf raid https://www.warcraftlogs.com/reports/YOURCODE --fight 12
 ```
 
 A sibling of `analyze`, not a mode of it: one boss fight, kill or wipe, written as the same two
-files. It takes `--fight`, `--player`, `--all-players`, `--no-compare` and `--out`, and nothing
-else — a boss has no route and no pulls, so the flags that read those are not offered.
+files. It takes `--fight`, `--player`, `--all-players`, `--no-compare`, `--cache-dir` and `--out`,
+and nothing else — a boss has no pulls and no figures for a note to name, so
+`--throughput-ceiling` and `--note` are not offered.
 
 A kill is compared against kills of the same boss. A wipe is told what ended it and where the
 raid's damage went, and every comparison that needs a completed kill is withheld and says so:
@@ -142,6 +150,51 @@ load is listed with its reason and the page counts what loaded; a spent point bu
 command rather than writing a page the budget shrank. A page needs at least six loaded runs to state
 a consistent direction and says so when it has fewer.
 
+## The raid lab
+
+`wowperf lab` is a component apart, for a raid leader working on one guild's progression. The
+commands above read a report and keep nothing but a cache; the lab keeps whole raid nights in a
+local DuckDB database under `lab-data/`, beside the kills of other guilds nearest that guild's
+item level, and answers the recurring questions from it, offline. Its pages are in French.
+
+| Command | Reads | Writes |
+| --- | --- | --- |
+| `lab provision <url>` | every boss pull of one of your reports, from Warcraft Logs | the raw store, then the database |
+| `lab follow <url>` | a report while it is being logged, each pull once it is over | the same, and the night page again after each pull |
+| `lab references <encounter>` | the boss's kill board, then the kills nearest your latest night's item level | those kills, filed as another guild's |
+| `lab load <url>`, `lab load --all` | the raw store | one report's rows in the database, or every report's |
+| `lab night <url>` | the database, and the night's note and plan where there is one | one boss's night page, and its measures as JSON |
+| `lab boss <encounter>` | the database | one boss's page across your nights |
+| `lab player <name>` | the database, and the raider's note where there is one | one raider's page at a boss, and its measures as JSON |
+| `lab plan <url>` | the database | a draft plan of raid cooldowns, over no existing file |
+| `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds, and only counts it without `--yes` |
+
+Only the first three touch the network. They print what they spent, and `--reserve` leaves a
+share of the hourly budget unspent so that other commands can still run. The rest read the
+database and spend nothing. Every one takes `--data-dir` (default `lab-data/`), and those that
+write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at the
+boss in the database first.
+
+A night page says what killed and how fast, whether the raid is hit too often or does not survive
+the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
+cooldowns did, each beside the same kills, with one card per counted death. It opens on a note
+where `lab-data/notes/` holds one: drafted by the `drafting-a-lab-note` skill, validated by the
+raid leader alone, and held to the rule of a run's note — a figure is named in braces, never
+stated. A raider's page is written for that raider to read and names no one else. No page names
+another guild, its server or its players.
+
+The lab reads any boss with no file of its own. What only one boss has is kept in that boss's
+file under `data/lab/bosses/`.
+
+One invariant differs here, on purpose. The rest of the tool fetches a reference for one
+comparison and never keeps a collection of other players' logs. The lab does keep other guilds'
+kills, in a local store that never leaves the machine, by the repository owner's decision of
+2026-12-19, and `lab purge` removes them. One API client still serves everything.
+
+The design is `docs/plans/2026-12-19-raid-lab-design.md`. `CLAUDE.md`, under "The lab component",
+holds what the lab may and may not do, and `.claude/rules/lab.md` the rest: what each block of a
+page reads, and each command in full.
+
 ## Asking Claude to coach you
 
 The tool gives you a report. The skills give you someone to read it with.
@@ -156,8 +209,20 @@ folder and paste a log URL — *"have a look at this run"* is enough.
   instead.
 - **`mplus-analysis`** governs what may be said about those findings — which comparisons are
   sound, which must be withheld, what each confidence badge does and does not licence. It is the
-  half that stops coaching from turning into confident invention. It covers the Mythic+ families;
-  the raid ones have no counterpart yet.
+  half that stops coaching from turning into confident invention. It is written around a key and
+  a character page; of what only a raid has, it covers the rollups a night page leads each boss
+  with, and the raid's own comparison families have no section there yet.
+
+The other four are for other work:
+
+- **`drafting-a-lab-note`** and **`drafting-a-player-note`** draft the note a page of the
+  [raid lab](#the-raid-lab) opens on — a night's, and one raider's — for the raid leader to
+  validate.
+- **`wcl-api`** is read before changing any code that queries Warcraft Logs: the field names
+  verified against the live schema, each with the date it was checked, the terms of service, and
+  what the queries were measured to cost.
+- **`testing/test-driven-development`** is read before writing a test. It sits a level deeper
+  than the others, so Claude Code does not surface it by itself.
 
 You can also just ask: *why did we lose the key? Was the third death avoidable? What should I
 press earlier next week?* It answers from the findings file — never from the HTML, and never from
@@ -256,7 +321,8 @@ Warcraft Logs ranks kills alone, so an attempt that wiped carries no rankings ro
 per-player reference sample that dominates the last line is never drawn — `--all-players` on a
 wipe costs about what one player costs. Only that last line is worth a thought before you run
 it: naming every raider on a kill draws a sample for each of the twenty, and four such runs
-would spend the hour. Every command closes by printing what it spent, dearest operation first.
+would spend the hour. Every command that touches the network closes by printing what it spent,
+dearest operation first.
 
 **Running out mid-command costs a wait, not the run.** When Warcraft Logs refuses a request
 because the hour's points are spent, the command says so, waits for the reset — up to an hour —
@@ -265,8 +331,9 @@ what the first had not yet cached.
 
 ## Roadmap
 
-Mythic+ is the first of four slices. Each later one reuses the API client, cache, domain model,
-findings format, report renderer and skills layer, and adds analysers on top.
+The project was cut into four slices, and all four have shipped. Each later one reuses the API
+client, cache, domain model, findings format, report renderer and skills layer of the first, and
+adds analysers on top.
 
 | Slice | Status | What it covers |
 | --- | --- | --- |
@@ -283,9 +350,11 @@ class debuffs without encoding boss knowledge. So the tool states what happened 
 and uses no causal verb. What stays open is a descriptive reading, not a causal one: how far a
 passed debuff spread on one attempt against the night's best.
 
-`character` took up the personal run history the first design deferred: one run per dungeon, read
-as of now. Deliberately out of scope: trends over weeks, and raw combat-log ingestion.
-Everything arrives through the Warcraft Logs API.
+Three things stand beside the slices. `night` reads a whole report as one page. `character` took
+up the personal run history the first design deferred: one run per dungeon, read as of now. And
+the [raid lab](#the-raid-lab) keeps a guild's own nights in a local database, each read beside
+the nights before it. Deliberately out of scope: raw combat-log ingestion, since everything
+arrives through the Warcraft Logs API, and, outside the lab, trends over weeks.
 
 ## Feedback
 
@@ -304,6 +373,6 @@ That covers this code and nothing else. The combat log data belongs to Warcraft 
 use of it is governed by the RPGLogs API Terms of Service — §2c forbids holding several API
 clients to multiply your hourly budget, and §5d forbids building a standing collection of other
 people's logs. Fetching a run on demand and caching it locally is ordinary use; warehousing is
-not. Ability icons are Blizzard's artwork, addressed on their CDN and fetched by your browser when
-you open a report, so the page carries no image bytes of its own — and names every ability in text
-when you open it without a connection.
+not. Ability icons are Blizzard's artwork, addressed on Wowhead's CDN (`wow.zamimg.com`) and
+fetched by your browser when you open a report, so the page carries no image bytes of its own —
+and names every ability in text when you open it without a connection.

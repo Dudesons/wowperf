@@ -27,9 +27,10 @@ So this repository does not ask the model to be trustworthy. It removes the oppo
 
 Every figure — seconds lost, casts per minute, buff uptime, the median of a reference sample —
 comes from tested Python. The model never calculates. It reads a JSON file of computed findings
-and writes three to six sentences of interpretation, and the tool **refuses that interpretation if
-it contains a single digit**. Not "discourages". Refuses, with an exit code, before it spends a
-byte of network traffic.
+and writes a note — a headline, a summary and what to work on — in which every figure is a name
+in braces that the tool writes in from the run's own. The tool **refuses a note that states a
+figure itself**. Not "discourages". Refuses, with an exit code, before it spends a byte of
+network traffic.
 
 What remains for the model is the job it is actually good at: deciding what matters, in what
 order, and how to say it to a human being.
@@ -45,7 +46,7 @@ flowchart TB
         CLI["wowperf analyze"] --> WCL["Warcraft Logs GraphQL API"]
         WCL --> CACHE[("disk cache<br/>permanent + 24h tiers")]
         CACHE --> DOM["domain model<br/>frozen, validated"]
-        DOM --> AN["16 analysers<br/>deaths, interrupts,<br/>defensives, tempo..."]
+        DOM --> AN["the analysers<br/>deaths, interrupts,<br/>defensives, tempo..."]
         DOM --> CMP["comparison<br/>vs 5 reference runs"]
         AN --> RANK["findings, ranked by<br/>seconds lost"]
         CMP --> RANK
@@ -57,12 +58,12 @@ flowchart TB
     subgraph meaning["CLAUDE — produces meaning"]
         direction TB
         JSON --> SK["reads the mplus-analysis skill:<br/>what each badge licenses"]
-        SK --> NAR["narrative.md<br/>3-6 sentences, no digits"]
+        SK --> NAR["note.toml<br/>headline, summary, points to work on<br/>figures named in braces"]
     end
 
-    NAR -->|"re-run with --narrative"| GUARD{"contains<br/>a digit?"}
+    NAR -->|"re-run with --note"| GUARD{"a digit outside<br/>the braces?"}
     GUARD -->|yes| REJECT["exit 1<br/>nothing fetched"]
-    GUARD -->|no| HTML2["report.html<br/>with the reasoning in it"]
+    GUARD -->|no| HTML2["report.html<br/>opening on the note,<br/>its figures written by the tool"]
 
     style facts fill:#e8f0fe,stroke:#4285f4
     style meaning fill:#fef3e8,stroke:#f4a142
@@ -70,8 +71,8 @@ flowchart TB
 ```
 
 Read the loop at the bottom carefully. Claude's output is an **input to rendering**, not something
-the template invents. The page stays deterministic: the same findings plus the same narrative
-always produce the same HTML.
+the template invents. The page stays deterministic: the same findings plus the same note always
+produce the same HTML.
 
 ## Four mechanisms that hold the line
 
@@ -81,7 +82,7 @@ The split above is a promise. These four are what keep it.
 
 Three words, defined once as a `StrEnum` in `src/wowperf/domain/findings.py`:
 
-| Badge | Meaning | What a narrative may say |
+| Badge | Meaning | What a note may say |
 | --- | --- | --- |
 | `measured` | Read from the log, or plain arithmetic over logged facts and dated constants. No assumption that could be wrong. | "was", "cost" — plain assertion |
 | `derived` | Reconstructed by a documented rule, or computed with a modelling choice that could be wrong. | "works out to", "on this reckoning" |
@@ -99,12 +100,18 @@ more, would have helped. The badge is what turns *"you should have pressed Barks
 had Barkskin available"* — the second is true, the first is a guess wearing the clothes of a
 measurement.
 
-### 2. The digit ban
+### 2. The note states no figure of its own
 
-`analyze --narrative FILE` reads the file, scans it for any character where `isdigit()` is true,
-and exits non-zero listing every offending line by number. This happens **first** — before the URL
-is parsed, before credentials load, before a single HTTP call. A typo in the path costs nothing,
-and a narrative full of numbers can never quietly become a report.
+`analyze --note FILE` takes a TOML file: a `status`, a `headline`, a `summary`, and points to
+work on, each a `title`, a `why` and, where one figure would show whether it worked, a `measure`.
+The `summary` and each `why` name figures in braces by their key under `figures` in the findings
+file — `{key.time}` for the run's own, `{key.time:median}` for the median of its sample — and
+the command writes each one from the run's own. A digit anywhere else is refused, and so are
+braces in the headline or a title, with the file and the line where it can tell it. This happens
+**first** — before the URL is parsed, before credentials load, before a single HTTP call. A typo
+in the path costs nothing, and a note that states numbers of its own can never quietly become a
+report. A key the run does not have, or a median nothing was drawn for, is refused once the run
+is analysed, and no file is written.
 
 There is no `--allow-digits`. From the design:
 
@@ -116,6 +123,9 @@ design, the function's docstring, and a dedicated unit test named
 `test_spelled_out_quantities_pass_because_this_is_a_tripwire_not_a_proof` each say independently
 that it catches digits, not dishonesty. A model that writes "about forty seconds" walks straight
 through. The skills are what stop that; the tripwire only stops the careless version.
+
+A note is a `draft` until the person it is written for has agreed to it, and the page says which.
+`character --note` holds a character's note to the same rules, from the figures of its runs.
 
 ### 3. Findings are ranked, never summed
 
@@ -165,34 +175,38 @@ Three details worth naming:
 
 ## The skills
 
-Four skills ship in `.claude/skills/`, 2,114 lines in total. Three are surfaced to the harness and
-fire from their descriptions; one is nested deeper and read on demand.
+The skills ship in `.claude/skills/`. All but one sit at its top level, where the harness surfaces
+them and fires them from their descriptions; `testing/test-driven-development` is nested a level
+deeper and read on demand.
 
 ```mermaid
 flowchart LR
     U["a URL,<br/>pasted into Claude Code"] --> A
 
-    A["<b>analyzing-a-run</b><br/>183 lines<br/><i>the workflow</i>"]
-    M["<b>mplus-analysis</b><br/>355 lines<br/><i>the epistemics</i>"]
-    W["<b>wcl-api</b><br/>1,180 lines<br/><i>the verified schema</i>"]
-    T["<b>test-driven-development</b><br/>396 lines<br/><i>the method</i>"]
+    A["<b>analyzing-a-run</b><br/><i>the workflow</i>"]
+    M["<b>mplus-analysis</b><br/><i>the epistemics</i>"]
+    W["<b>wcl-api</b><br/><i>the verified schema</i>"]
+    T["<b>test-driven-development</b><br/><i>the method</i>"]
+    N["<b>drafting-a-lab-note</b><br/><b>drafting-a-player-note</b><br/><i>the raid lab's notes</i>"]
 
     A -->|"before forming<br/>an opinion"| M
     A --> OUT["a finished report,<br/>and the conclusion in chat"]
     W -->|"before touching<br/>a query"| CODE["adapters/wcl/"]
     T -->|"before writing<br/>a test"| TESTS["tests/"]
+    N -->|"a draft for the raid<br/>leader to validate"| LAB["what a lab page<br/>opens on"]
 
     style A fill:#e8f0fe,stroke:#4285f4
     style M fill:#e6f4ea,stroke:#137333
     style W fill:#fef7e0,stroke:#f9ab00
     style T fill:#f3e8fd,stroke:#8430ce
+    style N fill:#fdecea,stroke:#d93025
 ```
 
-**`analyzing-a-run`** is the seven-step loop: run the tool, read the JSON, read `mplus-analysis`,
-write the narrative, re-run with `--narrative`, hand over the HTML, say the conclusion in chat. Its
-sharpest instruction is about the re-run — repeat the first command *exactly* and add only
-`--narrative`, because dropping a flag silently changes the cache keys, and therefore both the
-quota cost and the subject of the page.
+**`analyzing-a-run`** is the loop: run the tool, read the JSON, read `mplus-analysis`, draft the
+note, re-run with `--note`, hand over the HTML, say the conclusion in chat, and mark the note
+validated only once the person has agreed to it. Its sharpest instruction is about the re-run —
+repeat the first command *exactly* and add only `--note`, because dropping a flag silently changes
+the cache keys, and therefore both the quota cost and the subject of the page.
 
 **`mplus-analysis`** governs what may honestly be said. It is deliberately separate from the
 workflow so it can answer "why doesn't this rank damage?" with nothing running. It holds the badge
@@ -200,8 +214,7 @@ table above, the full nesting list, the worked example of the two inferred defen
 and the section on confounds the comparison *declares rather than corrects* — "because adjusting
 would invent a number".
 
-**`wcl-api`** is the largest artefact in the repository at 1,180 lines, and it exists because of a
-specific scar:
+**`wcl-api`** is the longest of the skills by far, and it exists because of a specific scar:
 
 > This project shipped a half-feature that does nothing because a line said 'verified' and had
 > never been run.
@@ -217,6 +230,12 @@ people's logs.
 **`testing/test-driven-development`** is a vendored copy of the superpowers skill. Accurate on
 method; its references to an in-repo hook and a Dagger pipeline describe a toolchain this
 repository does not use.
+
+**`drafting-a-lab-note`** and **`drafting-a-player-note`** are the raid lab's side of the note
+above: the first drafts the note a night page opens on, the second the note one raider's page
+opens on. Each reads the measures file its command writes, never the HTML, names measures in
+braces and states no figure itself, and hands the draft to the raid leader, who alone validates
+it. The lab never writes a note.
 
 ## The skills are tested against the code
 
@@ -260,17 +279,19 @@ The separation exists to protect the context window: planning happens in one ses
 implementation in another, so the implementation session carries the plan rather than the whole
 argument that produced it.
 
-`docs/plans/` is the fossil record — **55 documents, 17 matched design/plan pairs sharing a date**.
-A fourth artefact type grew later: `-rulings.md`, written *after* execution, recording judgement
-rather than specification. There are also `-decision-brief` documents that explicitly decide
-nothing ("this document is input to a brainstorm; it decides nothing, approves nothing"), a spike,
-a quota measurement, and a defect note.
+`docs/plans/` is the fossil record: the designs, each named by its date and topic, and indexed in
+that folder's `README.md` with where each stands. A plan sits beside its design while it is being
+built and leaves `main` with its last pull request; the history keeps it. A fourth artefact type
+grew later: `-rulings.md`, written *after* execution,
+recording judgement rather than specification. There are also `-decision-brief` documents that
+explicitly decide nothing ("this document is input to a brainstorm; it decides nothing, approves
+nothing"), a spike, a quota measurement, and a defect note.
 
-The scale, for calibration: **580 commits across 14 days, 21 merged pull requests**, and a test
-suite of **2,040 tests over 39,000 lines — roughly twice the line count of the source it covers.**
+The scale, for calibration: the test suite holds about twice as many lines as the source it
+covers, on 2026-12-27.
 
-One caveat stated in `CLAUDE.md` and worth repeating: *the plans record intent, not outcome. Their
-checkboxes and status lines are unreliable, so the code is the record.*
+One caveat stated in `CLAUDE.md` and worth repeating: *where a design and the code disagree, the
+code is the record.*
 
 ## `.claude/lessons.md`
 
@@ -280,9 +301,9 @@ A short file with a strict format, written whenever a correction lands:
 > avoided it — not the story of the incident. A lesson that cannot be phrased as an imperative is
 > not one: it is an anecdote, and it does not belong here.
 
-Six lessons so far. The one that best captures the house style: **"A measurement's method is part
-of its claim."** It was written after wrong figures reached `.claude/skills/` and a reviewer caught
-them by re-measuring — and its stated scope is *anything written into `.claude/skills/`*.
+The one that best captures the house style: **"A measurement's method is part of its claim."** It
+was written after wrong figures reached `.claude/skills/` and a reviewer caught them by
+re-measuring — and its stated scope is *anything written into `.claude/skills/`*.
 
 ---
 
@@ -295,14 +316,14 @@ Hexagonal, enforced rather than aspired to. **Nothing under `src/wowperf/domain/
 
 ```mermaid
 flowchart TB
-    CLI["<b>cli.py</b> — 1,728 lines · Typer app · 4 commands<br/><i>the only place ports meet implementations</i>"]
+    CLI["<b>cli.py</b> — Typer app · every command<br/><i>the only place ports meet implementations</i>"]
 
-    subgraph domain["DOMAIN — 100 files, 20,071 lines, zero I/O"]
+    subgraph domain["DOMAIN — zero I/O"]
         direction TB
         MODEL["<b>model · events · encounter · findings</b><br/>frozen pydantic value objects"]
-        ANA["<b>analysis/</b> — 16 modules"]
-        CMP["<b>comparison/</b> — 22 modules"]
-        REP["<b>report/</b> — 19 modules<br/>view model + pure builder"]
+        ANA["<b>analysis/</b><br/>the findings"]
+        CMP["<b>comparison/</b><br/>the two axes"]
+        REP["<b>report/</b><br/>view model + pure builder"]
         PORTS["<b>ports.py</b> — 4 Protocols<br/><i>the seam</i>"]
         MODEL --> ANA
         MODEL --> CMP
@@ -311,10 +332,10 @@ flowchart TB
 
     subgraph driven["DRIVEN ADAPTERS — all the I/O lives here"]
         direction TB
-        WCL["<b>wcl/</b> — 17 modules<br/>OAuth · GraphQL · pagination · ingest"]
+        WCL["<b>wcl/</b><br/>OAuth · GraphQL · pagination · ingest"]
         CACHE["<b>cache/</b> — DiskCache"]
         CONF["<b>config/</b> — .env · data/*.toml"]
-        REND["<b>render/</b> — Jinja2, 14 templates"]
+        REND["<b>render/</b> — Jinja2 templates"]
         WCL --> CACHE
     end
 
@@ -328,7 +349,7 @@ flowchart TB
     style driven fill:#fef7e0,stroke:#f9ab00
 ```
 
-Four `Protocol` classes form the boundary, in a 52-line file that imports nothing capable of I/O:
+Four `Protocol` classes form the boundary, in a file that imports nothing capable of I/O:
 
 | Protocol | Method | Implemented by |
 | --- | --- | --- |
@@ -345,32 +366,58 @@ absent, instead of guarded at runtime.
 
 ```
 src/wowperf/
-├── cli.py                 driving adapter: wires ports, 7 commands
-├── urls.py                a pasted URL or bare code -> (report_code, fight_id)
+├── cli.py                 driving adapter: wires ports, registers every command, `lab` included
+├── urls.py                a pasted URL or bare code -> (report_code, fight_id), or a character
 ├── domain/
 │   ├── base.py            Frozen — pydantic BaseModel, frozen=True. Everything below inherits it.
 │   ├── model.py           the Mythic+ run as structure: Player, EnemyNpc, Pull, Run, LoadedRun
 │   ├── events.py          the run as a sequence: Death, CastEvent, DamageTakenEvent, HealthSample…
 │   ├── encounter.py       one raid boss fight: Encounter, LoadedEncounter — a sibling of Run
 │   ├── progression.py     every attempt on one boss
+│   ├── night.py           one report read whole: Night, LoadedNight, FailedPull
+│   ├── phases.py          the phases Warcraft Logs names for an encounter, and when each began
+│   ├── phase_windows.py   which named phase an instant of a boss fight fell in
 │   ├── fight.py           LoadedFight Protocol — what both a run and an encounter satisfy
 │   ├── findings.py        Finding, FindingFact, Confidence, rank_findings
 │   ├── loadout.py         EquippedItem, StatBlock, Loadout
 │   ├── auras.py           AuraBand, Aura, PlayerAuras, uptime_seconds_in
+│   ├── aura_groups.py     aura ids that are one cause, and the fold of auras by them
 │   ├── debuffs.py         DebuffEvent, DebuffLog, pair_debuffs — enemy-debuff events paired into intervals
 │   ├── season.py          value objects for every data/*.toml file
+│   ├── data_audit.py      the hand-kept ability ids against the ids real logs cast, for `audit-data`
 │   ├── slug.py            player_slug — the one place a slug is minted
 │   ├── ports.py           the boundary: 4 Protocols
-│   ├── analysis/          16 modules — the findings
+│   ├── analysis/          the findings
 │   ├── character/         selection and cross-run patterns for `character`
-│   ├── comparison/        22 modules — the two axes
-│   └── report/            19 modules — view model + pure builder
-└── adapters/
-    ├── wcl/               17 modules — the only code that knows WCL field names
-    ├── cache/disk.py      content-addressed JSON, one file per key
-    ├── config/            .env in any encoding; data/*.toml -> value objects
-    └── render/            html.py + icons.py + 14 Jinja templates
+│   ├── comparison/        the two axes
+│   └── report/            view models + pure builders, and the rules a note is held to
+├── adapters/
+│   ├── wcl/               the only code that knows WCL field names
+│   ├── cache/             disk.py: content-addressed JSON, one file per key; scan.py reads it for `audit-data`
+│   ├── config/            .env in any encoding; data/*.toml -> value objects
+│   └── render/            html.py + icons.py + the Jinja templates; base/ is what every page starts from
+└── lab/                   the raid lab, `wowperf lab …` — a component apart
+    ├── raw_store.py       every API response the lab fetched, one file per stream, replayed offline
+    ├── provision.py       fetches whole nights into the raw store — `lab provision`
+    ├── follow.py          reads a report while it is being logged — `lab follow`
+    ├── references.py      draws and fetches the kills of other guilds near our level — `lab references`
+    ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
+    ├── views.py           the stored judgements counted and joined, never re-judged
+    ├── night.py · boss.py · player.py · plan.py · purge.py    the command each is named after
+    ├── *_rows.py          what one block of a page reads from the database
+    ├── *_model.py         that block's pure view model, every figure written out
+    ├── notes.py · player_notes.py    where a note's file is, and what it may name
+    ├── mechanics/         what only one boss has: a folder per mechanic, behind base.py
+    └── pages/             the lab's own templates and theme, in French
 ```
+
+The lab is a separate component inside the repository
+(`docs/plans/2026-12-19-raid-lab-design.md`). The core never imports it: `cli.py`, the composition
+root, is the one module outside `lab/` that may, to register its commands, and DuckDB is imported
+under `lab/` alone. `tests/test_boundaries.py` enforces both. The one folder of the core a lab
+template can name is `adapters/render/base/`, the stylesheet and the tooltip script every page
+starts from. The lab's data files are under `data/lab/`; its raw store, its database, the notes
+and the plans are under `lab-data/`, which is git-ignored.
 
 ## `analyze`, traced
 
@@ -388,9 +435,9 @@ sequenceDiagram
     participant CM as comparison/service.py
     participant B as report/ then render/
 
-    U->>CLI: analyze <url> --narrative f.md
-    CLI->>CLI: lines_with_digits(text)
-    Note over CLI: BEFORE any fetch.<br/>A digit here exits 1<br/>having spent nothing.
+    U->>CLI: analyze <url> --note note.toml
+    CLI->>CLI: parse_run_note(path, text)
+    Note over CLI: BEFORE any fetch.<br/>A digit outside the braces exits 1<br/>having spent nothing.
     CLI->>R: rate_limit()  «opening quota reading»
     CLI->>R: load(code, fight_id)
     R->>C: get_or_fetch(key)
@@ -404,9 +451,11 @@ sequenceDiagram
     Note over CM: 5 references per axis,<br/>drawn from a 24h cache tier
     CM-->>CLI: comparison findings
     CLI->>CLI: rank_findings(all)
+    CLI->>CLI: check_note(note, figures)
+    Note over CLI: A figure the run does not have<br/>exits 1 with no file written.
     CLI->>R: rate_limit()  «closing quota reading»
     CLI->>CLI: write out/<code>-<fight>.findings.json
-    CLI->>B: build_report(…, narrative_text, fetched_at)
+    CLI->>B: build_report(…, note, fetched_at)
     Note over B: pure. fetched_at is a parameter,<br/>not a clock read — the domain<br/>performs no I/O, not even a clock.
     B->>B: write out/<code>-<fight>.html
     CLI->>U: quota sentence + cost breakdown (stderr)
@@ -417,10 +466,29 @@ The other commands are shorter variations:
 | Command | Loads | Analyses | Writes |
 | --- | --- | --- | --- |
 | `fetch` | `Run` | nothing | the run as JSON, to stdout |
-| `analyze` | `LoadedRun` + auras | 16 analysers + 2 comparison axes | findings JSON + 6-tab HTML |
+| `analyze` | `LoadedRun` + auras | the Mythic+ analysers + 2 comparison axes | findings JSON + 6-tab HTML |
 | `raid` | `LoadedEncounter` | the subset a boss fight supports | findings JSON + 7-tab HTML |
-| `progression` | `LoadedProgression` | one analyser | progression JSON only |
+| `progression` | `LoadedProgression` | where a night's attempts sat, what repeated, and what the deepest did differently | progression JSON + 5-tab HTML |
+| `night` | `LoadedNight`: every boss and every pull of one report | each pull as `raid` does, without the parse axis, and each boss as `progression` does, plus its rollups | `<code>.night.json` + one HTML page behind two dropdowns |
 | `character` | one `LoadedRun` per chosen dungeon | `analyze`'s own analysis for each run, then the cross-run counts | `character.json` + 4-tab HTML, plus each run's findings JSON and HTML |
+| `audit-data` | the response cache, offline | the ability ids in `defensives.toml`, `externals.toml` and `throughput_cooldowns.toml` against the ids the cached logs cast | the entries never cast, to stdout |
+
+The raid lab's commands sit under `wowperf lab`, and write their pages in French:
+
+| Command | Reads | Writes |
+| --- | --- | --- |
+| `lab provision` | every boss pull of one of our reports, from the API | the raw store, then the database |
+| `lab follow` | a report while it is being logged, each pull once it is over | the raw store, the database, and the night page again after each pull |
+| `lab references` | a boss's kill board, then the kills of other guilds nearest our item level | the raw store and the database, each kill filed as another guild's |
+| `lab load` | the raw store | one report's rows in the database, or every report's with `--all` |
+| `lab night` | the database, and the night's note and plan where there is one | one boss's night page + its measures as JSON |
+| `lab boss` | the database | one boss's page across our nights |
+| `lab player` | the database, and the raider's note where there is one | one raider's page at a boss + its measures as JSON |
+| `lab plan` | the database | a draft plan of raid cooldowns, over no existing file |
+| `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds |
+
+Only `lab provision`, `lab follow` and `lab references` touch the network. The others read the
+lab's own store and spend nothing.
 
 `raid` drops time decomposition, trash efficiency and the activity half of the player analysis — a
 boss fight has no keystone timer, no enemy-forces requirement, and no pull windows.
@@ -478,10 +546,11 @@ family and rank — `compare.route.skipped.0`, `deaths.single.2`, `interrupts.ab
  "5 of 5 references shared our keystone level"]
 ```
 
-The `quantifier` field deserves a note. Aggregate findings ship a precomputed word — `every`,
-`most`, `about half`, `some`, `none` — so a digit-free narrative can echo a count instead of
-deriving one. Reaching for "most" because a ratio in the evidence looks high is reading a number
-off the page and writing it back in words, which is the exact thing the digit ban exists to stop.
+The `quantifier` field deserves a word. Aggregate findings ship a precomputed one — `every`,
+`most`, `about half`, `some`, `none` — so prose that may state no figure of its own can echo a
+count instead of deriving one. Reaching for "most" because a ratio in the evidence looks high is
+reading a number off the page and writing it back in words, which is the exact thing the note's
+rule exists to stop.
 
 ## The analysers
 
@@ -490,16 +559,27 @@ off the page and writing it back in words, which is the exact thing the digit ba
 | `service.py` | the Mythic+ orchestrator; returns `rank_findings(...)` |
 | `encounter_service.py` | the raid orchestrator; returns `rank_raid_findings(...)` |
 | `progression_service.py` | where a night's attempts sat, and whether the night moved |
+| `progression_repeats.py` | what repeated across a night's attempts: the phase, the collapse, who fell first, to what |
+| `progression_best.py` | what the deepest attempt did differently, by internal comparison only |
+| `night_service.py` | the findings one boss earns on the night page's summary, read from its pulls together |
+| `night_rollups.py` | one boss's answers across its pulls: how fast it died, why wipes ended, what over-landed |
 | `timeline.py` | splits keystone time into pull time, death penalties, and a residual |
 | `deaths.py` | what each death cost in seconds not played, and which caused others |
+| `death_kinds.py` | how a death came and how fast: scripted, one-shot, burst or attrition, with no boss knowledge |
 | `interrupts.py` | reconstructs enemy casts as kicked / landed / unknowable, and prices the landings |
 | `defensives.py` | cast far below the cooldown ceiling, or off cooldown at a death |
+| `cooldown_reading.py` | where one holder's cooldown stood at a moment: pressed, ready, out of reach, not judged |
 | `consumables.py` | healing consumables available at a death, and ones never used at all |
 | `throughput.py` | did burst cooldowns land on the pulls worth spending them on |
+| `spikes.py` | the group's heaviest moments of damage taken, and whether a cooldown answered each |
 | `trash.py` | enemy forces killed against required, and which packs paid worst |
 | `players.py` | per-player facts inside pull windows only |
 | `damage_outliers.py` | who took far more than the group median |
+| `attempt_shape.py` | whether an attempt failed because the raid died or because it ran out of damage |
+| `wipe_call.py` | a pull is lost at its fourth roster death, and a kill past it is dirty |
 | `recap.py` | one death's last seconds: health curve, what hit, how they came back |
+| `what_hit.py` | what hit a dying player, ability by ability: its hits, the largest, what they took |
+| `healer_side.py` | what the other healers were doing in a dying player's last seconds: where their casts were aimed, where their group cooldowns stood |
 | `roster.py` | the display name per player, disambiguated when two share one |
 | `severity.py` | the raid ranking order when no seconds figure exists |
 
@@ -547,7 +627,7 @@ On a raid wipe, six families are withheld in **one sentence** rather than six se
 ```mermaid
 flowchart LR
     F["findings<br/>+ LoadedRun<br/>+ samples"] --> BUILD["<b>report/build.py</b><br/>pure builder<br/>every judgement<br/>happens here"]
-    BUILD --> VM["<b>Report</b><br/>frozen view model<br/>734 lines, <b>no methods</b>"]
+    BUILD --> VM["<b>Report</b><br/>frozen view model<br/><b>no methods</b>"]
     VM --> JINJA["<b>render/html.py</b><br/>Jinja2, autoescape=True"]
     JINJA --> TABS["one HTML file<br/>6 tabs (M+) / 7 tabs (raid)"]
 
@@ -566,10 +646,10 @@ external API and land in HTML. A `|safe` anywhere would let a character name exe
 
 **The report loads its icons and nothing else.** One HTML file, no stylesheet link, no `@import`,
 no remote `src`, exactly one inline script. That script may show, hide and highlight what is
-already on the page; it may not fetch, write text, or read storage. The single exception is ability
-art, addressed at `wow.zamimg.com` and fetched by the reader's browser. Both halves are enforced by
-`tests/adapters/render/test_html_invariants.py` — the script's limits, and that every address the
-page draws points at that one host.
+already on the page, and set a tooltip's panel at the pointer; it may not fetch, write text, or
+read storage. The single exception is ability art, addressed at `wow.zamimg.com` and fetched by
+the reader's browser. Both halves are enforced by `tests/adapters/render/test_html_invariants.py`
+— the script's limits, and that every address the page draws points at that one host.
 
 Tabs: **Summary, Route & tempo, Deaths, Interrupts, Players, Provenance** for Mythic+;
 **Summary, Damage, Mechanics, Deaths, Interrupts, Players, Provenance** for raid, with Route &
@@ -585,7 +665,7 @@ same templates in both.
 | Permanent | `cache/` | none | our own report's responses — a finished fight never changes |
 | Transient | `cache/references/` | 24 hours | leaderboard rows and reference runs |
 
-The 24-hour figure is chosen at both ends: long enough that the `--narrative` re-run is served from
+The 24-hour figure is chosen at both ends: long enough that the `--note` re-run is served from
 cache, short enough that no standing collection of other people's logs accumulates. That second
 half cites **RPGLogs terms §5d**, and `.gitignore` backs it up with an entry commented *"other
 players' logs, fetched for one comparison and never warehoused"*.
@@ -624,19 +704,19 @@ Three details that each encode a lesson:
   reading minus its own*, and the most recent query stays unpriced — which the closing output says
   out loud.
 
-Every command prints a quota sentence and a per-operation breakdown to stderr. Budget is 3,600
-points an hour; a full run fetch costs roughly six.
+Every command that touches the network prints a quota sentence and a per-operation breakdown to
+stderr. Budget is 3,600 points an hour; a full run fetch costs roughly six.
 
 ## `data/` — what no API exposes
 
-Ten TOML files, read only by `adapters/config/toml.py`. Every one carries a
-`verified = "YYYY-MM-DD"` date, because nothing here can be resolved at runtime.
+The TOML files at the top of `data/` are read only by `adapters/config/toml.py`. Every one carries
+a `verified = "YYYY-MM-DD"` date, because nothing here can be resolved at runtime.
 
 | File | Holds |
 | --- | --- |
 | `season.toml` | death penalty seconds, the high-key threshold, the raid rankings partition |
-| `defensives.toml` | per class/spec survival cooldowns (342 lines) |
-| `throughput_cooldowns.toml` | per class/spec burst cooldowns, 45s and above (324 lines) |
+| `defensives.toml` | per class/spec survival cooldowns |
+| `throughput_cooldowns.toml` | per class/spec burst cooldowns, 45s and above |
 | `externals.toml` | cooldowns cast on *someone else* to keep them alive |
 | `consumables.toml` | healing consumables by shared cooldown group |
 | `consumable_buffs.toml` | flask, food, and the rest |
@@ -644,6 +724,13 @@ Ten TOML files, read only by `adapters/config/toml.py`. Every one carries a
 | `roles.toml` | tank and healer specs; anything absent is damage |
 | `resurrections.toml` | abilities a dead player casts on themselves |
 | `slot_names.toml` | equipment slot index to name |
+
+`data/lab/` is the raid lab's own, read by the lab's modules and by nothing in the core: one file
+per boss under `bosses/`, which is the only place boss knowledge lives; `defensives.toml`, a
+French sentence per defensive and which of them reduce damage; `raid_cooldowns.toml`, which
+cooldowns answer for a whole raid and whether each reduces damage or heals; `received.toml`, the
+buffs one player gives another that change a comparison; and `specs.toml`, the French names of the
+classes and specialisations.
 
 Three invariants, held by tests: an ability may not appear in both `defensives.toml` and
 `throughput_cooldowns.toml` for one spec; nor in `externals.toml` and either of the others; and
@@ -661,12 +748,12 @@ must say when a human last checked it.
 | --- | --- |
 | `uv sync` | install from `pyproject.toml` |
 | `uv run pytest -n auto --dist worksteal` | the whole offline suite, over every core; no credentials |
-| `uv run pytest -m e2e` | 18 tests against the real API; needs credentials, spends quota |
+| `uv run pytest -m e2e` | the end-to-end tests, against the real API; needs credentials, spends quota |
 | `uv run ruff check .` | lint — `E, F, I, UP, B`, no ignore list |
 | `uv run mypy` | `strict = true`, over **`src` and `tests` both** |
 
-`.github/workflows/gate.yml` runs those four on every push and pull request, then does one more
-thing:
+`.github/workflows/gate.yml` runs those four on every push and pull request, and does two more
+things:
 
 ```mermaid
 flowchart LR
@@ -674,7 +761,8 @@ flowchart LR
     UV --> SYNC["uv sync --locked<br/><i>fails rather than re-resolving</i>"]
     SYNC --> L["ruff check ."]
     L --> M["mypy"]
-    M --> T["pytest<br/><i>-m 'not e2e', skipped where<br/>only docs/ changed</i>"]
+    M --> D["the documents check<br/><i>each design has its row, no named<br/>document is gone; never skipped</i>"]
+    D --> T["pytest<br/><i>-m 'not e2e', skipped where<br/>only docs/ changed</i>"]
     T --> WH["<b>build the wheel and check<br/>it carries every template</b>"]
 
     style WH fill:#e8f0fe,stroke:#4285f4
@@ -693,29 +781,31 @@ error, not a silent pass.
 
 ### The test suite
 
-| Area | Files | Tests collected |
-| --- | --- | --- |
-| `tests/domain/report/` | 24 | 485 |
-| `tests/domain/comparison/` | 20 | 455 |
-| `tests/domain/analysis/` | 17 | 279 |
-| `tests/adapters/wcl/` | 21 | 256 |
-| `tests/adapters/render/` | 6 | 214 |
-| `tests/` (CLI, skills, urls, ports) | 5 | 168 |
-| `tests/domain/` | 11 | 109 |
-| `tests/adapters/config` + `cache` | 3 | 56 |
-| `tests/e2e/` | 9 | 18 |
-| **Total** | **116** | **2,040** |
+| Area | Holds |
+| --- | --- |
+| `tests/domain/` | the model, the events and the other value objects, built in process |
+| `tests/domain/analysis/` | each analyser, over fights built by hand |
+| `tests/domain/comparison/` | the two axes: sampling, alignment, each family and what it withholds |
+| `tests/domain/report/` | the view models and their pure builders, and the rules a note is held to |
+| `tests/domain/character/` | which runs are chosen, and what is counted across them |
+| `tests/adapters/wcl/` | queries, pagination, ingest and the cost ledger |
+| `tests/adapters/render/` | the rendered pages: the HTML invariants, the golden files, the common base |
+| `tests/adapters/config` + `cache` | `.env`, the TOML loaders, the disk cache and its scan |
+| `tests/lab/` | the raid lab, offline: the raw store and the loader, each page's rows, model and rendered page, the notes and the plans, each boss mechanic under `mechanics/`, and `page_rules.py`, which holds the lab's pages to the core's rules |
+| `tests/` (CLI, skills, boundaries, urls, ports) | each command end to end over a mock transport, the skills against the code, the import boundaries |
+| `tests/e2e/` | the commands that touch the network, the lab's included, against the real API |
 
 There is no unit/integration marker split — the distinction is by directory and by what a test
 touches. Unit tests construct domain objects in process. Integration tests exercise real adapter
 code against `httpx.MockTransport`; there is no VCR, no cassettes, no recorded fixtures beyond one
 hand-written JSON payload copied from a live response *including the nulls a real report returns*.
 
-Two golden files, both kept small on purpose — *a 2,000-line diff is a test nobody reads.*
-Regenerating one needs an explicit `--golden-update` flag, because regenerating a golden file is a
-deliberate act. The raid golden carries a guard the Mythic+ one lacks: a test asserting the fixture
-actually contains a comparison, because a golden pinned only to itself stays green when a number
-inside a sentence goes wrong.
+Golden files pin whole rendered pages under `tests/adapters/render/golden/`, and what `analyze`
+writes for one mock run under `tests/golden/analyze/`. The Mythic+ fixture is kept small on
+purpose — *a 2,000-line diff is a test nobody reads.* Regenerating one needs an explicit
+`--golden-update` flag, because regenerating a golden file is a deliberate act. The raid golden
+carries a guard of its own: a test asserting the fixture actually contains a comparison, because a
+golden pinned only to itself stays green when a number inside a sentence goes wrong.
 
 `tests/fakes.py` holds exactly one port double, and `tests/test_ports.py` exists solely to prove it
 still satisfies the Protocol — *if the port changes, the fake breaks here first.*
@@ -749,9 +839,6 @@ Recorded honestly, because a map that hides them is worth less.
   on `RunRepository`, which declares only `get`.
 - **`data/` sits outside `src/`**, so it does not ship in the wheel. An installed `wowperf` would
   not find its TOML files.
-- **The README has drifted.** Its licence section still says icons are embedded for offline
-  reading; they are hotlinked from the CDN as of 2026-09-14. Its roadmap still lists the raid slice
-  as planned; it shipped.
 - **The vendored TDD skill references a toolchain this repo does not have** — an in-repo hook and a
   Dagger pipeline. Accurate on method, stale on infrastructure.
 
@@ -764,7 +851,7 @@ If you read one thing, read this.
 A language model is very good at deciding what matters and very bad at knowing whether it made a
 number up. So this repository gives it the first job and takes away the second — not by asking it
 nicely, but by computing every figure in tested Python, badging each one with how far it can be
-trusted, and rejecting any interpretation that contains a digit.
+trusted, and refusing any note that states a figure instead of naming one.
 
 Everything else — the frozen domain, the withheld comparisons, the dated field table, the tests
 that read prose, the CI step that opens the wheel — is that same move applied again at a smaller
