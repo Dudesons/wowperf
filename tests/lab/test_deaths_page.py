@@ -741,15 +741,51 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     assert {"data-moment", "data-window"} <= read
 
 
+def function(name: str) -> str:
+    """The body of one of the script's own functions."""
+    [body] = re.findall(rf"\n  function {name}\(\w*\) \{{\n(.*?)\n  \}}\n", SCRIPT, re.S)
+    return str(body)
+
+
 def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card() -> None:
-    """An address that names a row would send the script back to the night."""
+    """A tab opened on a row still names that row, so the click writes the card's address."""
     [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
 
     assert 'closest("a.at")' in click and 'class="at"' in PAGE
-    for step in ("preventDefault()", ".open = true", "scrollIntoView()", 'classList.add("ici")'):
-        assert step in click
-    assert "address(" not in click and "location" not in click
+    assert "preventDefault()" in click and "mark(byId(" in click
+    for step in (".open = true", "scrollIntoView()", 'classList.add("ici")'):
+        assert step in function("mark")
+    assert "address(open)" in click and "location" not in click
     assert ".mort tr.ici td" in STYLE
+
+
+def test_the_address_of_a_row_opens_its_card_and_marks_it_as_a_click_does() -> None:
+    """A point opened in another tab leaves its row's address there, and nothing else says which
+    card holds the row."""
+    go = function("go")
+
+    assert "card(each).contains(named)" in go
+    assert "mark(named)" in go
+    for drawn in re.findall(r'<article class="mort card".*?</article>', PAGE, re.S):
+        folded = "".join(re.findall(r"<details>.*?</details>", drawn, re.S))
+        for point in points(drawn):
+            assert f'<tr id="{point["href"][1:]}"' in folded
+
+
+def test_a_row_the_address_names_does_not_keep_the_focus() -> None:
+    """The browser gives it the focus, and the engine would then set its panels over the rows. It
+    does so before the script hears of a new address, and after the script while a page loads."""
+    [load] = re.findall(r'addEventListener\("load", (.*?)\n  \}\);', SCRIPT, re.S)
+
+    assert "marked.blur();" in function("mark")
+    assert "marked.blur();" in load
+
+
+def test_only_the_row_marked_last_is_lit() -> None:
+    """The browser keeps the row an address named as its target, whatever the script writes in the
+    address after it: the style lights that one only where the script marked none."""
+    assert "#les-morts:not(:has(.ici)) tr:target td" in STYLE
+    assert STYLE.count(":target") == 1
 
 
 def test_a_click_on_a_point_shuts_the_panels_that_would_cover_its_row() -> None:
@@ -865,7 +901,7 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "« Pas touché du pull » n'est écrit que si le journal montre ce défensif utilisé par son "
         "porteur dans un autre pull de la soirée où une mort est comptée",
         "Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et "
-        "aucun sort lancé depuis",
+        "depuis ni résurrection ni sort lancé",
         "jamais ce qui aurait sauvé",
         "Les soins et les boucliers qui tombent entre deux coups ou deux défensifs pressés font "
         "une seule ligne",

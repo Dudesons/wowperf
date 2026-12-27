@@ -124,6 +124,14 @@ def died(seq: int, at_ms: int, target: int) -> Row:
     }
 
 
+def brought_back(at_ms: int, target: int, **changes: Any) -> Row:
+    """Someone brings a player back: Emberkin does, unless `changes` says."""
+    return {
+        "report_code": CODE, "fight_id": 1, "seq": 1, "ts": PULL_MS + at_ms, "source_id": 11,
+        "target_id": target, "ability_id": 20484, **changes,
+    }
+
+
 def external(value: str, owner: int = 12, **changes: Any) -> Row:
     return state(
         1, 11, DIES, "Pain Suppression", value, grp="external", owner_id=owner,
@@ -528,6 +536,36 @@ def test_an_owner_is_dead_who_fell_earlier_and_has_cast_nothing_since(
     put(con, "death_defensives", external("ready"))
     put(con, "deaths", *deaths)
     put(con, "casts", *casts)
+
+    assert [each.owner_dead for each in read(con).externals] == [is_dead]
+
+
+@pytest.mark.parametrize(
+    ("deaths", "resurrections", "is_dead"),
+    [
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 12)], False),
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES, 12)], False),
+        # Too late, at the instant they fell, for another, given by them, or in another pull.
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES + 1, 12)], True),
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 5_000, 12)], True),
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 13)], True),
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 13, source_id=12)], True),
+        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 12, fight_id=2)], True),
+        # Brought back, then dead again.
+        (
+            [died(1, DIES - 9_000, 12), died(2, DIES - 2_000, 12)],
+            [brought_back(DIES - 5_000, 12)],
+            True,
+        ),
+    ],
+)
+def test_an_owner_brought_back_who_has_cast_nothing_since_is_alive(
+    con: Connection, deaths: list[Row], resurrections: list[Row], is_dead: bool
+) -> None:
+    """The bounds are those of the core's `dead_at`, which the other healers' rows read."""
+    put(con, "death_defensives", external("ready"))
+    put(con, "deaths", *deaths)
+    put(con, "resurrections", *resurrections)
 
     assert [each.owner_dead for each in read(con).externals] == [is_dead]
 

@@ -60,7 +60,7 @@ a.dt,a.sg{text-decoration:none}
 .at:hover rect,.at:focus-visible rect,.at.lu rect{fill:var(--ink);fill-opacity:.16}
 .ky{display:flex;flex-wrap:wrap;gap:2px 18px;max-width:none;margin:4px 0 6px}
 .mort tr[id]{scroll-margin-top:calc((min(1240px,90vw) - 362px)*.218 + 20px)}
-.mort tr.ici td,.mort tr:target td{background:color-mix(in srgb,var(--k4) 24%,transparent)}
+.mort tr.ici td,#les-morts:not(:has(.ici)) tr:target td{background:color-mix(in srgb,var(--k4) 24%,transparent)}
 .vp{white-space:nowrap}
 .vp>span{display:inline-block;width:45%;margin-right:8px}
 .vp i{display:block;height:10px;border-radius:3px;background:var(--k1)}
