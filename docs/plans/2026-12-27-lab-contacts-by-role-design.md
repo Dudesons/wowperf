@@ -2,7 +2,8 @@
 
 **Status:** approved by the repository owner on 2026-12-27, on two previews of the night page of
 23 December with the table added: the second drew §4's rule for standing apart, and he kept it.
-Not built.
+Not built: its plan is `docs/plans/2026-12-27-lab-contacts-by-role-plan.md`, which was built once
+in a throwaway copy and read on our seven nights before it was written.
 
 **Extends:** `docs/plans/2026-12-23-lab-contacts-design.md`, called *the contacts design* below.
 Its contact (§3), its kills read at our moments (§4) and its mark (§5) are used as they are.
@@ -41,6 +42,11 @@ It knows no boss, as the rest of the section.
   wherever it is marked. He kept that rule on a second preview, where it left Blight Vein and
   Putrid Membrane with no role named.
 - It describes and does not judge, as « Sur qui » already does.
+- **No floor on a role's mark.** A role hit fewer than 20 times in the night can be marked and
+  stand apart, wherever the chance test passes it. He chose it after this document was first
+  merged, on the case §10 gives: our healers on Melee, marked on three nights of seven with 7, 11
+  and 12 contacts. The other choice asked 20 of our contacts of a role before it could be marked,
+  as its deaths for a hundred do, and would have left those three unsaid.
 
 ## 3. A role's contacts
 
@@ -69,7 +75,9 @@ asks of the kills, asked here of both sides. Split in three, a row would otherwi
 The ability's own row keeps its figure however few, as today.
 
 **A player with no role** in the `players` table counts in a fourth row, « Rôle inconnu », drawn
-only where it holds a contact. There is none at this boss, ours or the kills'.
+only where it holds a contact or a death that counts, so that the rows' deaths add up as their
+contacts do: a kill's contact after our last pull was over counts for nothing, and draws no row.
+There is none at this boss, ours or the kills'.
 
 ## 4. The mark, and standing apart
 
@@ -85,7 +93,16 @@ again as the ratio of the two other roles together:
     ours(role) × kills(rest) ≥ 1.5 × ours(rest) × kills(role)
 
 The rest is the ability's row less the role. Written as a product, the rule needs no division: a
-role the kills never take a hit on stands apart as soon as it is marked.
+role the kills never take a hit on stands apart as soon as it is marked. So does a role that
+takes the ability alone, where the rest holds no contact on either side: both products are then
+nothing, and an ability one role alone takes is that role's.
+
+**No role stands apart on an ability the kills never take.** Both products are nothing there for
+every role, and the rule as written would name the three: every role of ours is above theirs in
+the same way, which is the case the rule exists to leave unsaid. So the left product must be
+more than nothing, unless the rest of our raid takes none of it either. This one was settled by
+the plan's first build and a review of it, without the owner: the other reading names the three
+roles. It does not occur on our seven nights, where the kills take every measured ability.
 
 **Why a second rule.** Three rows are three tests, and a mark alone says too little:
 
@@ -129,7 +146,9 @@ DPS ». Nothing is written where none does.
 apart. Without the third, the block of Melee would stay folded on the night it has most to say.
 
 **Without reference kills**, the roles' table keeps our side alone, nothing is marked and no role
-stands apart, as for the rest of the section.
+stands apart, as for the rest of the section. **A night that is not over** marks no role and
+names none either, as it marks no ability: the page of a night being followed gives the figures
+alone.
 
 **The method** under the section gains one line: what a role is, that the kills' roles are read at
 our moments like the rest, and the two rules of §4.
@@ -148,7 +167,7 @@ page writes them, `marked`, its `chance`, and `apart`. It names no player.
 A note still cannot quote these figures. The `drafting-a-lab-note` skill gains a paragraph:
 
 - say on whom, « surtout les DPS », only where the role stands `apart`;
-- a role that is marked and not apart is hit as the others are: say nothing of it;
+- a role that is marked and not apart does not stand out from the others: say nothing of it;
 - where one role stands apart on an ability that is not marked, the point is that role's and not
   the raid's;
 - never call it a fault. A role of two players is close to naming them, and one of them may stand
@@ -276,8 +295,9 @@ Test first, at the three levels. Players of the fixtures carry the sanctioned na
 - **That a small count means something.** A role hit a handful of times in a night can be marked
   and stand apart: our healers on Melee are, on three nights of seven, with 7, 11 and 12 contacts
   in the night where the kills' healers take 1.5 to 2.8 at our moments (§7). The chance test
-  passes them, at 1 or 2 %. Whether a role needs 20 of our contacts to be marked, the floor its
-  deaths have, is the owner's to decide before the plan; this document does not ask for it.
+  passes them, at 1 or 2 %. The owner chose to keep them (§2): a role's mark asks no floor of
+  20 contacts, which its deaths for a hundred do ask. Read such a mark as the test's word on a
+  handful of hits, not as a habit of the role.
 - **A cause of death.** A role's deaths for a hundred contacts carry no mark and no verdict.
 
 ## 11. Not in scope
