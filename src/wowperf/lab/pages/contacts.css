@@ -3,6 +3,7 @@
 .hot:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .ct>summary{margin:0;font-size:18px;font-weight:700}
 .ct h3{margin-top:20px}
+.ct table+.note{margin-top:16px}
 .cb{display:flex;height:150px;border-bottom:1px solid var(--line)}
 .cp{flex:1;display:flex;align-items:flex-end;gap:2px;padding:0 3px}
 .cp:hover{background:var(--panel)}

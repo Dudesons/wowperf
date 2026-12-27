@@ -22,6 +22,7 @@ from wowperf.lab.contacts import (
     MORE_PERCENT,
     MOST_BEFORE,
     MOST_HIT,
+    ROLE_APART_PERCENT,
     AbilityContacts,
     Bar,
     Before,
@@ -78,6 +79,7 @@ class ContactRules(Frozen):
     drawn_yards: int
     drawn_percent: str
     apart_percent: int
+    role_apart_times: str
     deals: int
     chance_percent: int
 
@@ -100,6 +102,7 @@ CONTACT_RULES = ContactRules(
     drawn_yards=DRAWN_YARDS,
     drawn_percent=percent_text(100 * DRAWN_SHARE),
     apart_percent=APART_PERCENT,
+    role_apart_times=tenths_text((100 + ROLE_APART_PERCENT) / 100),
     deals=DEALS,
     chance_percent=CHANCE_PERCENT,
 )
