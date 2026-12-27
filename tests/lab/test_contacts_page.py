@@ -7,10 +7,12 @@ from tests.lab.contact_nights import (
     JUST_BEFORE,
     MOST_HIT,
     PLACES,
+    UNEVEN_ROLES,
     contacts,
     lone_contacts,
     night,
     rich_contacts,
+    role,
 )
 from tests.lab.openings import FIRST, LIVE, measures, night_html, reading
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
@@ -30,6 +32,7 @@ from wowperf.lab.contacts import (
     LEAST_CONTACTS,
     MORE_PERCENT,
     MOST_BEFORE,
+    ROLE_APART_PERCENT,
     NightContacts,
     Rates,
 )
@@ -95,8 +98,8 @@ def test_every_figure_of_the_section_carries_a_badge() -> None:
 
     headers = re.findall(r'<th[^>]*class="num"[^>]*>(.*?)</th>', html, re.S)
     # The table, one kind of contact beside another then three alone, what came before three of
-    # them, and the players.
-    assert len(headers) == 5 + 4 + 3 * 2 + 3 * 2 + 3
+    # them, the roles of each of the four, and the players.
+    assert len(headers) == 5 + 4 + 3 * 2 + 3 * 2 + 4 * 4 + 3
     assert all('<span class="badge badge-derived">' in header for header in headers)
     for title in re.findall(r"<h3>(.*?)</h3>", html, re.S):
         assert title == "Sur qui" or '<span class="badge badge-derived">' in title
@@ -108,7 +111,7 @@ def test_a_line_sets_our_two_figures_beside_the_kills() -> None:
     rows = table_rows(page(rich_contacts()))
 
     assert rows == [
-        "Bolt 900 P1 4 80,0 48,0 2,0 0",
+        "Bolt 900 · trop sur : DPS P1 4 80,0 48,0 2,0 0",
         "Bolt 901 P1 4 50,0 48,0 2,0 0",
         "Bolt 902 ( tic par tic ) P2 4 50,0 — 2,0 —",
         "Bolt 903 P3 2 50,0 48,0 2,0 0",
@@ -118,7 +121,7 @@ def test_a_line_sets_our_two_figures_beside_the_kills() -> None:
 def test_a_mark_says_the_gap_and_how_often_chance_makes_it() -> None:
     html = page(rich_contacts())
 
-    assert section(html).count('class="hot"') == 1
+    assert section(html).split("<details")[0].count('class="hot"') == 1
     tip = said(tip_text(html, "tip-hot-death.1.900"))
     assert tip == (
         "Bolt 900, P1 · dérivé Nous : 80,0 · kills proches : 48,0, pour 10 min "
@@ -447,6 +450,119 @@ def test_the_players_hit_most_are_described_and_not_judged() -> None:
     assert "Aucun groupe de joueurs n'est nettement plus touché" in said(found["Bolt 901, P1"])
 
 
+def on_whom(block: str) -> str:
+    """What a block says of whom its ability hits, up to its next title."""
+    return said(block.split("<h3>Sur qui</h3>")[1].split("<h3>")[0])
+
+
+def test_on_whom_opens_on_the_roles_beside_the_kills() -> None:
+    found = blocks(page(rich_contacts()))
+
+    shown = on_whom(found["Bolt 900, P1"])
+    assert shown.startswith(
+        "Les mêmes fois touchés, selon le rôle du joueur touché : ces lignes font ensemble la "
+        "ligne du tableau du haut. Un point : ce rôle est nettement plus touché que le même rôle "
+        "dans les kills proches, par la règle du point du tableau du haut. Il y est nommé quand "
+        "son rapport aux kills fait au moins 1,5 fois celui des autres rôles ensemble. "
+        "Le tableau décrit, il ne juge pas : un tank est là où le boss frappe. "
+        f"Sous {LEAST_CONTACTS} fois touchés, les morts pour 100 ne sont pas données."
+    )
+    assert (
+        "Tanks 20,0 20,0 — — Soigneurs 12,0 9,0 — — DPS 48,0 19,0 3,2 moins de 0,1 "
+        "Les 2 joueurs les plus touchés"
+    ) in shown
+    assert "DPS 20,0 19,0 — — Aucun groupe de joueurs" in on_whom(found["Bolt 901, P1"])
+    # A phase the kills never had: their columns stay, with nothing in them.
+    assert "Tanks 20,0 — — — Soigneurs" in on_whom(found["Bolt 902, P2"])
+
+
+def test_a_marked_role_has_the_dot_and_says_why_in_its_own_tooltip() -> None:
+    html = page(rich_contacts())
+    block = blocks(html)["Bolt 900, P1"]
+
+    assert re.findall(r'class="hot" tabindex="0" data-tip="(tip-hot-[^"]+)">([^<]+)', block) == [
+        ("tip-hot-death.1.900-healer", "12,0"), ("tip-hot-death.1.900-damage", "48,0")
+    ]
+    assert said(tip_text(html, "tip-hot-death.1.900-healer")) == (
+        "Soigneurs · Bolt 900, P1 · dérivé Nous : 12,0 · kills proches : 9,0, pour 10 min "
+        "Un écart aussi grand sort dans 8 % des tirages au hasard "
+        "Son rapport aux kills ne fait pas 1,5 fois celui des autres rôles ensemble : ce rôle "
+        "n'est pas nommé dans le tableau du haut"
+    )
+    assert said(tip_text(html, "tip-hot-death.1.900-damage")) == (
+        "DPS · Bolt 900, P1 · dérivé Nous : 48,0 · kills proches : 19,0, pour 10 min "
+        "Aucun tirage au hasard ne fait un écart aussi grand "
+        "À part : son rapport aux kills fait au moins 1,5 fois celui des autres rôles ensemble"
+    )
+    assert 'class="hot"' not in blocks(html)["Bolt 901, P1"]
+
+
+def test_the_table_names_beside_an_ability_the_roles_that_stand_apart() -> None:
+    """A role that is marked and no more is not named, and neither is one of a line that names
+    none."""
+    both = (role("tank", 9, 2, chance=1, is_apart=True), *UNEVEN_ROLES[1:])
+    html = page(night(contacts(900, roles=both), contacts(901)))
+
+    first, second = table_rows(html)
+    assert first.startswith("Bolt 900 · trop sur : tanks, DPS P1")
+    assert second.startswith("Bolt 901 P1")
+    assert said(tip_text(html, "tip-h-role-apart")) == (
+        "Un rôle nommé ici est nettement plus touché que le même rôle dans les kills proches, "
+        "et son rapport aux kills fait au moins 1,5 fois celui des autres rôles ensemble. "
+        "Le détail est dans « Sur qui », sous le sort."
+    )
+    assert "tip-h-role-apart" not in page(night(contacts(901)))
+
+
+def test_a_role_that_stands_apart_opens_the_block_of_an_ability_that_is_not_marked() -> None:
+    html = section(page(night(contacts(900, roles=UNEVEN_ROLES), contacts(901))))
+
+    assert 'class="hot"' not in html.split("<details")[0]
+    assert re.findall(r'<details class="card ct" id="contact-([^"]+)"( open)?>', html) == [
+        ("death.1.900", " open"), ("death.1.901", "")
+    ]
+
+
+def test_without_a_kill_near_us_the_roles_are_ours_alone() -> None:
+    shown = on_whom(blocks(page(lone_contacts()))["Bolt 900, tout le pull"])
+
+    assert shown.startswith(
+        "Les mêmes fois touchés, selon le rôle du joueur touché : ces lignes font ensemble la "
+        "ligne du tableau du haut. Le tableau décrit, il ne juge pas"
+    )
+    assert "Tanks 20,0 — Soigneurs 10,0 — DPS 18,0 — Rôle inconnu 2,0 —" in shown
+
+
+def test_a_phone_says_of_each_role_s_figure_what_it_counts_and_whose_it_is() -> None:
+    block = blocks(page(rich_contacts()))["Bolt 901, P1"]
+
+    roles = block.split("<h3>Sur qui</h3>")[1].split("</table>")[0]
+    assert roles.count('data-l="Rôle"') == 3
+    for label in ("Fois touchés pour 10 min", "Morts pour 100 fois"):
+        for side in ("nous", "kills proches"):
+            assert roles.count(f'data-l="{label}, {side}"') == 3
+
+
+def test_the_method_states_how_the_roles_are_read() -> None:
+    method = said(page(rich_contacts()).split('id="methode"')[1])
+    alone = said(page(lone_contacts()).split('id="methode"')[1])
+    live = night_html(rich_rows(), LIVE, contacts=build_contacts(rich_contacts(), is_over=False))
+    followed = said(live.split('id="methode"')[1])
+    times = f"{1 + ROLE_APART_PERCENT // 100},{ROLE_APART_PERCENT % 100 // 10}"
+
+    for text in (method, alone, followed):
+        assert "Par rôle. Le rôle est celui de la spécialisation du joueur dans ce pull" in text
+        assert f"demandent {LEAST_CONTACTS} fois touchés de ce côté" in text
+    read_as_ours = "Les rôles des kills sont lus à nos moments, comme le reste."
+    assert read_as_ours in method and read_as_ours in followed and read_as_ours not in alone
+    rule = (
+        f"son rapport aux kills fait au moins {times} fois celui des autres rôles ensemble : "
+        "trois rôles au-dessus des kills de la même façon ne désignent personne. "
+        f"Le {times} est un choix, pas une mesure."
+    )
+    assert rule in method and rule not in followed and rule not in alone
+
+
 def test_a_player_hit_alone_is_named_in_the_singular() -> None:
     alone = night(contacts(900, most_hit=MOST_HIT[:1]))
 
@@ -567,9 +683,13 @@ def test_a_followed_night_marks_nothing_and_keeps_every_figure() -> None:
     over = page(rich_contacts())
     html = night_html(rich_rows(), LIVE, contacts=build_contacts(rich_contacts(), is_over=False))
 
-    for gone in ('class="hot"', 'data-tip="tip-hot-', 'id="tip-hot-', "Un écart aussi grand sort"):
+    for gone in (
+        'class="hot"', 'data-tip="tip-hot-', 'id="tip-hot-', "Un écart aussi grand sort",
+        "trop sur", "tip-h-role-apart", "Un point : ce rôle",
+    ):
         assert gone in over and gone not in html, gone
-    assert table_rows(html) == table_rows(over)
+    assert table_rows(html) == [row.replace(" · trop sur : DPS", "") for row in table_rows(over)]
+    assert "Soigneurs 12,0 9,0 — — DPS 48,0 19,0 3,2 moins de 0,1" in said(section(html))
     assert_self_contained(html, followed=True)
     assert_every_tooltip_is_named(html)
     # A map shows where, and judges nothing.

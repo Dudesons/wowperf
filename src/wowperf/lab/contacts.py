@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from wowperf.domain.base import Frozen
 from wowperf.lab.figures import Badge
-from wowperf.lab.kill_cut import cut_at
+from wowperf.lab.kill_cut import Cut, cut_at
 from wowperf.lab.measures import (
     DEALS,
     SEED,
@@ -79,6 +79,14 @@ LEAST_BEFORE_PERCENT = 1
 """How many of the abilities that came just before the page lists, and how much of a life one took
 on at least one side to be among them."""
 
+ROLES = ("tank", "healer", "damage")
+"""The roles the lab stores for a player, in the order the pages name them."""
+
+ROLE_APART_PERCENT = 50
+"""A marked role stands apart where its contacts are to the kills' at least this much more than
+those of the other roles together are to theirs (design
+`2026-12-27-lab-contacts-by-role-design.md` section 4)."""
+
 
 class Hit(NamedTuple):
     """One hit of an ability on a player, `at_ms` into the pull and `in_phase_ms` into the phase
@@ -142,7 +150,9 @@ class AbilityRows(NamedTuple):
     """One measured ability in its phase, over the pulls of our night and the kills near it.
     `lived` is how long each pull that reached the phase spent in it. `contacts` are
     `contacts_of` its hits, read on its ticks where `on_ticks`, and landed in the phase. `blows`
-    are those of every ability of the fight, by the pull and the player they landed on."""
+    are those of every ability of the fight, by the pull and the player they landed on. `roles`
+    gives the role of each player of each pull, ours and the kills': a player it does not hold,
+    or holds with none, has no role."""
 
     ability: MeasuredAbility
     on_ticks: bool
@@ -150,6 +160,7 @@ class AbilityRows(NamedTuple):
     contacts: Sequence[Contact]
     deaths: Sequence[AbilityDeath]
     blows: Mapping[tuple[PullKey, int], Sequence[Blows]]
+    roles: Mapping[tuple[PullKey, int], str | None]
 
 
 class Rates(Frozen):
@@ -228,6 +239,26 @@ class HitPlayer(Frozen):
     deaths: int
 
 
+class RoleContacts(Frozen):
+    """One role's part of an ability's contacts, ours beside the same role in the kills: the
+    contacts of its players together, so that the roles add up to the ability's own, and their
+    deaths for a hundred of them, None where the side took under `LEAST_CONTACTS` on the role.
+
+    `role` is None for the players the log gives none. `kills` is None where no kill is near us.
+    `chance` is the mark's, read on the role's contacts alone, None where the role is not marked.
+    `is_apart` where the role is marked and stands apart from the other roles together."""
+
+    role: str | None
+    ours: Rates
+    kills: Rates | None
+    chance: int | None
+    is_apart: bool
+
+    @property
+    def is_marked(self) -> bool:
+        return self.chance is not None
+
+
 class Cell(Frozen):
     """A square of the map, counted in cells from the log's own origin, and its share of the
     contacts that have a place."""
@@ -264,7 +295,9 @@ class AbilityContacts(Frozen):
     a gap as large as the one our contacts are marked for, None where they are not marked.
     `touches` counts our contacts, and `tolls` says what they did: all of them together, or
     those of one hit and of several apart; it is empty where nobody was touched. `before` says
-    what came just before them all, None where no contact can tell. `most_hit` is empty where the
+    what came just before them all, None where no contact can tell. `roles` shares the contacts
+    among the roles of the players hit, in the order of `ROLES` and then those with no role where
+    there are any; it is empty where no pull reached the phase. `most_hit` is empty where the
     contacts are spread evenly enough. `places` is None where the two sides are hit at the same
     places, and where they could not be compared, which `compared` tells apart.
     """
@@ -279,6 +312,7 @@ class AbilityContacts(Frozen):
     tolls: tuple[TollPair, ...]
     before: Before | None
     bars: tuple[Bar, ...]
+    roles: tuple[RoleContacts, ...]
     most_hit: tuple[HitPlayer, ...]
     compared: bool
     places: Places | None
@@ -664,6 +698,119 @@ def _spots(ended: Iterable[_Ended]) -> tuple[Spot, ...]:
     )
 
 
+class _Tally(NamedTuple):
+    """Some of an ability's contacts and deaths, pull by pull, a kill's counted by its cut: how
+    many times it was `taken`, how many deaths it `lost`, and how `often` it came over the
+    pull's time in the phase."""
+
+    taken: Mapping[PullKey, float]
+    lost: Mapping[PullKey, float]
+    often: Mapping[PullKey, Part]
+
+    @property
+    def is_empty(self) -> bool:
+        """Nothing in it counts: no contact and no death of ours, and none of a kill at a
+        moment one of our pulls was still there."""
+        return not any(self.taken.values()) and not any(self.lost.values())
+
+    def times(self, pulls: Sequence[PullKey]) -> float:
+        return sum(self.taken[pull] for pull in pulls)
+
+    def rates(self, pulls: Sequence[PullKey], least: int = 0) -> Rates:
+        """What `pulls` make of it, their deaths left unsaid under `least` contacts."""
+        return Rates(
+            contacts=pooled(Unit.PER_TEN_MINUTES, [self.often[pull] for pull in pulls]),
+            deaths=(
+                pooled(Unit.PER_HUNDRED, [Part(self.lost[p], self.taken[p]) for p in pulls])
+                if is_enough(self.times(pulls), least) else None
+            ),
+        )
+
+
+def _tally(
+    rows: AbilityRows,
+    kills: Collection[PullKey],
+    cut: Cut,
+    contacts: Iterable[Contact],
+    deaths: Iterable[AbilityDeath],
+) -> _Tally:
+    taken: dict[PullKey, float] = defaultdict(float)
+    for contact in contacts:
+        taken[contact.pull] += cut.share(contact.in_phase_ms) if contact.pull in kills else 1
+    lost: dict[PullKey, float] = defaultdict(float)
+    for death in deaths:
+        lost[death.pull] += cut.share(death.in_phase_ms) if death.pull in kills else 1
+    often = {
+        pull: Part(taken[pull], cut.lived(ms) if pull in kills else ms)
+        for pull, ms in rows.lived.items()
+    }
+    return _Tally(taken, lost, often)
+
+
+def _mark(
+    rows: AbilityRows,
+    kills: Collection[PullKey],
+    often: Mapping[PullKey, Part],
+    near: Sequence[PullKey],
+    ours: Sequence[PullKey],
+) -> Judgement | None:
+    """The mark of the contacts of `rows`, counted `often`: it must hold as the table reads them,
+    and again at the moments both sides shared."""
+    mark = _where_we_take_more(often, near, ours)
+    if mark is not None and not _where_we_take_more(_at_shared_moments(rows, kills), near, ours):
+        return None
+    return mark
+
+
+def _is_apart(ours: float, kills: float, rest_ours: float, rest_kills: float) -> bool:
+    """Whether a role's contacts are to the kills' at least `ROLE_APART_PERCENT` more than the
+    rest's are to theirs. Written as a product, it needs no division: a role the kills never
+    take a hit on stands apart, and so does one that takes the ability alone. Where the kills
+    take none of it at all, every role of ours is above theirs alike, and none stands apart."""
+    role, rest = 100 * ours * rest_kills, (100 + ROLE_APART_PERCENT) * rest_ours * kills
+    return role >= rest and (role > 0 or rest_ours == 0)
+
+
+def _roles(
+    rows: AbilityRows,
+    kills: Collection[PullKey],
+    cut: Cut,
+    near: Sequence[PullKey],
+    ours: Sequence[PullKey],
+) -> tuple[RoleContacts, ...]:
+    """The ability's contacts and deaths shared among the roles of the players they fell on.
+    The cut and the time in the phase are the raid's: no role has pulls of its own."""
+    contacts: dict[str | None, list[Contact]] = defaultdict(list)
+    deaths: dict[str | None, list[AbilityDeath]] = defaultdict(list)
+    for contact in rows.contacts:
+        contacts[rows.roles.get((contact.pull, contact.player))].append(contact)
+    for death in rows.deaths:
+        deaths[rows.roles.get((death.pull, death.player))].append(death)
+    tallies = {
+        role: _tally(rows, kills, cut, contacts[role], deaths[role]) for role in (*ROLES, None)
+    }
+    if tallies[None].is_empty:
+        del tallies[None]
+    found = []
+    for role, tally in tallies.items():
+        mark = _mark(rows._replace(contacts=contacts[role]), kills, tally.often, near, ours)
+        others = [other for name, other in tallies.items() if name != role]
+        rest_ours = sum(other.times(ours) for other in others)
+        rest_kills = sum(other.times(near) for other in others)
+        found.append(
+            RoleContacts(
+                role=role,
+                ours=tally.rates(ours, LEAST_CONTACTS),
+                kills=tally.rates(near, LEAST_CONTACTS) if kills else None,
+                chance=None if mark is None else mark.chance,
+                is_apart=mark is not None and _is_apart(
+                    tally.times(ours), tally.times(near), rest_ours, rest_kills
+                ),
+            )
+        )
+    return tuple(found)
+
+
 def read_ability(
     rows: AbilityRows,
     kills: Collection[PullKey],
@@ -690,28 +837,9 @@ def read_ability(
     our_ends = [end for death, end in ends if death.pull not in kills]
     their_ends = [end for death, end in ends if death.pull in kills]
 
-    taken: dict[PullKey, float] = defaultdict(float)
-    taken.update(Counter(contact.pull for contact in own))
-    for contact, weight in their:
-        taken[contact.pull] += weight
-    lost: dict[PullKey, float] = defaultdict(float)
-    for death, end in ends:
-        lost[death.pull] += end.weight
-    often = {
-        pull: Part(taken[pull], cut.lived(ms) if pull in kills else ms)
-        for pull, ms in rows.lived.items()
-    }
-
-    def rates(pulls: Sequence[PullKey]) -> Rates:
-        return Rates(
-            contacts=pooled(Unit.PER_TEN_MINUTES, [often[pull] for pull in pulls]),
-            deaths=pooled(Unit.PER_HUNDRED, [Part(lost[p], taken[p]) for p in pulls]),
-        )
-
-    we, they = rates(ours), rates(near)
-    mark = _where_we_take_more(often, near, ours)
-    if mark is not None and not _where_we_take_more(_at_shared_moments(rows, kills), near, ours):
-        mark = None
+    tally = _tally(rows, kills, cut, rows.contacts, rows.deaths)
+    we, they = tally.rates(ours), tally.rates(near)
+    mark = _mark(rows, kills, tally.often, near, ours)
     whole = [(contact, 1.0) for contact in own]
     our_cells, their_cells = _judged_pulls(whole), _judged_pulls(their)
     compared = bool(our_cells and their_cells)
@@ -736,6 +864,7 @@ def read_ability(
             _bar_rates(own, [rows.lived[pull] for pull in ours]),
             _bar_rates((contact for contact, _ in their), [rows.lived[pull] for pull in near]),
         ),
+        roles=_roles(rows, kills, cut, near, ours) if ours else (),
         most_hit=_most_hit(own, died, {pull: rosters[pull] for pull in ours}),
         compared=compared,
         places=(

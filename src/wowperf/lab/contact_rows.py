@@ -168,22 +168,28 @@ def read_lived(
 
 def _read_players(
     con: Connection, scope: Sequence[object]
-) -> tuple[dict[PullKey, list[int]], dict[int, str]]:
+) -> tuple[dict[PullKey, list[int]], dict[int, str], dict[tuple[PullKey, int], str | None]]:
     """The players of each of our pulls, and each one's name: an actor id holds over the whole
-    of a report, which a night is."""
+    of a report, which a night is. Then the role of every player in each pull, ours and the
+    kills': a role is all that is read of another guild's player."""
     rosters: dict[PullKey, list[int]] = defaultdict(list)
     names: dict[int, str] = {}
+    roles: dict[tuple[PullKey, int], str | None] = {}
     for row in records(
         con,
-        "SELECT p.report_code, p.fight_id, p.actor_id, p.name FROM players p "
+        "SELECT p.report_code, p.fight_id, p.actor_id, p.role, f.side, "
+        "CASE WHEN f.side = 'ours' THEN p.name END AS name FROM players p "
         f"JOIN (SELECT * FROM fights WHERE {COMPARED_PULLS}) f "
         "ON f.report_code = p.report_code AND f.fight_id = p.fight_id "
-        "WHERE f.side = 'ours' ORDER BY p.report_code, p.fight_id, p.actor_id",
+        "ORDER BY p.report_code, p.fight_id, p.actor_id",
         scope,
     ):
-        rosters[row["report_code"], row["fight_id"]].append(row["actor_id"])
-        names[row["actor_id"]] = row["name"]
-    return rosters, names
+        pull = row["report_code"], row["fight_id"]
+        roles[pull, row["actor_id"]] = row["role"]
+        if row["side"] == "ours":
+            rosters[pull].append(row["actor_id"])
+            names[row["actor_id"]] = row["name"]
+    return rosters, names, roles
 
 
 def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
@@ -202,7 +208,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
     contacts = read_ability_contacts(con, scope, ids, on_ticks)
     lived, deaths = read_lived(con, scope), _read_deaths(con, scope)
     blows = _read_blows(con, scope)
-    rosters, names = _read_players(con, scope)
+    rosters, names, roles = _read_players(con, scope)
     return NightContacts(
         kills=len(kills),
         abilities=tuple(
@@ -214,6 +220,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
                     contacts=contacts[ability.phase_id, ability.ability_id],
                     deaths=deaths[ability.phase_id, ability.ability_id],
                     blows=blows,
+                    roles=roles,
                 ),
                 kills, rosters,
             )

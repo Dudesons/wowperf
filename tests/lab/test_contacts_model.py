@@ -6,9 +6,13 @@ import pytest
 from tests.lab.contact_nights import (
     APART,
     BARS,
+    LONE_ROLES,
     MOST_HIT,
     OURS_BEFORE,
     PLACES,
+    ROLES,
+    UNEVEN_ROLES,
+    UNMET_ROLES,
     contacts,
     lone_contacts,
     night,
@@ -25,6 +29,7 @@ from wowperf.lab.contacts_model import (
     JustBefore,
     MapPair,
     PlayerRow,
+    RoleRow,
     Square,
     build_contacts,
 )
@@ -67,12 +72,63 @@ def test_a_line_says_whether_the_players_and_the_places_stand_out() -> None:
     assert [row.places_differ for row in rows] == [True, False, None]
 
 
-def test_a_block_is_open_where_a_line_is_marked_or_a_map_drawn() -> None:
-    blocks = build_contacts(
-        night(contacts(chance=1), contacts(901, places=PLACES), contacts(902, most_hit=MOST_HIT))
-    ).blocks
+def test_a_role_s_line_writes_its_figures_out() -> None:
+    [row] = build_contacts(night(contacts(roles=UNEVEN_ROLES))).rows
 
-    assert [block.is_open for block in blocks] == [True, True, False]
+    nothing = {"deaths": None, "kills_deaths": None}
+    assert row.roles == (
+        RoleRow(
+            role="tank", contacts="20,0", kills_contacts="20,0", marked=False, chance=None,
+            apart=False, **nothing,
+        ),
+        RoleRow(
+            role="healer", contacts="12,0", kills_contacts="9,0", marked=True, chance=8,
+            apart=False, **nothing,
+        ),
+        RoleRow(
+            role="damage", contacts="48,0", kills_contacts="19,0", deaths="3,2",
+            kills_deaths="moins de 0,1", marked=True, chance=0, apart=True,
+        ),
+    )
+
+
+def test_a_role_says_nothing_of_kills_that_are_not_there() -> None:
+    """A phase the kills left before our pulls came, then a night with no kill near it."""
+    unmet, lone = build_contacts(
+        night(contacts(roles=UNMET_ROLES), contacts(901, roles=LONE_ROLES))
+    ).rows
+
+    assert [each.contacts for each in unmet.roles] == ["20,0", "10,0", "20,0"]
+    assert [(each.role, each.contacts) for each in lone.roles] == [
+        ("tank", "20,0"), ("healer", "10,0"), ("damage", "18,0"), (None, "2,0")
+    ]
+    for each in (*unmet.roles, *lone.roles):
+        assert (each.kills_contacts, each.kills_deaths, each.marked) == (None, None, False)
+
+
+def test_a_night_that_is_not_over_marks_no_role_and_keeps_its_figures() -> None:
+    [row] = build_contacts(night(contacts(roles=UNEVEN_ROLES)), is_over=False).rows
+
+    assert [each.contacts for each in row.roles] == ["20,0", "12,0", "48,0"]
+    assert [(each.marked, each.chance, each.apart) for each in row.roles] == [
+        (False, None, False)
+    ] * 3
+
+
+def test_a_block_is_open_where_a_line_is_marked_a_map_drawn_or_a_role_apart() -> None:
+    """A role that is marked and no more opens nothing."""
+    marked = (*UNEVEN_ROLES[:2], ROLES[2])
+    night_ = night(
+        contacts(chance=1), contacts(901, places=PLACES), contacts(902, most_hit=MOST_HIT),
+        contacts(903, roles=UNEVEN_ROLES), contacts(904, roles=marked),
+    )
+
+    assert [block.is_open for block in build_contacts(night_).blocks] == [
+        True, True, False, True, False
+    ]
+    assert [block.is_open for block in build_contacts(night_, is_over=False).blocks] == [
+        False, True, False, False, False
+    ]
 
 
 def test_an_ability_none_of_our_pulls_met_has_a_line_and_no_block() -> None:

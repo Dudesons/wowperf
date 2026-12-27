@@ -7,6 +7,8 @@
 {% macro side(name, tone) %}<span class="nl nt-{{ tone }}"><i class="sw"></i>{{ name }}</span>{% endmacro %}
 {% macro ours() %}{{ side("Nous", "latest") }}{% endmacro %}
 {% macro kills() %}{{ side("Kills proches", "kills") }}{% endmacro %}
+{% macro role_name(role) %}{% if role == "tank" %}tanks{% elif role == "healer" %}soigneurs{% elif role == "damage" %}DPS{% else %}rôle inconnu{% endif %}{% endmacro %}
+{% macro apart(row) %}{% set named = row.roles | selectattr("apart") | list %}{% if named %} <small>· {% set words %}trop sur : {% for each in named %}{{ role_name(each.role) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}{{ kit.ask(words, "tip-h-role-apart") }}</small>{% endif %}{% endmacro %}
 {% macro ours_of(row) %}{% if row.marked %}<span class="hot" tabindex="0" data-tip="tip-hot-{{ row.measure }}">{{ row.contacts }}</span>{% else %}{{ kit.value(row.contacts or "—") }}{% endif %}{% endmacro %}
 {% macro table(contacts, spells) %}
 <div class="card scroll">
@@ -15,7 +17,7 @@
 <tr>{% for _ in range(2) %}<th class="num">{{ ours() }} {{ kit.badge("derived") }}</th>{% if contacts.kills %}<th class="num">{{ kills() }} {{ kit.badge("derived") }}</th>{% endif %}{% endfor %}</tr></thead>
 <tbody>
 {% for row in contacts.rows %}
-<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100 fois, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
+<tr><td data-l="Sort">{{ kit.spell(ability(row), row.ability_id, spells) }}{% if row.on_ticks %} <small>({{ kit.ask("tic par tic", "tip-h-ticks") }})</small>{% endif %}{{ apart(row) }}</td><td data-l="Phase">{{ phase(row) }}</td><td class="num" data-l="Pulls">{{ kit.value(row.pulls) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{{ ours_of(row) }}</td>{% if contacts.kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(row.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois, nous">{{ kit.value(row.deaths or "—") }}</td>{% if contacts.kills %}<td class="num" data-l="Morts pour 100 fois, kills proches">{{ kit.value(row.kills_deaths or "—") }}</td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table>
@@ -80,8 +82,21 @@
 <div class="cx">{% for bar in block.bars %}<span>{{ bar.label or "" }}</span>{% endfor %}</div>
 {% endif %}
 {% endmacro %}
-{% macro players(block) %}
+{% macro role_row(row, role, with_kills) %}
+<tr><td data-l="Rôle">{{ kit.role_label(role.role) }}</td><td class="num" data-l="Fois touchés pour 10 min, nous">{% if role.marked %}<span class="hot" tabindex="0" data-tip="tip-hot-{{ row.measure }}-{{ role.role or "unknown" }}">{{ role.contacts }}</span>{% else %}{{ kit.value(role.contacts or "—") }}{% endif %}</td>{% if with_kills %}<td class="num" data-l="Fois touchés pour 10 min, kills proches">{{ kit.value(role.kills_contacts or "—") }}</td>{% endif %}<td class="num" data-l="Morts pour 100 fois, nous">{{ kit.value(role.deaths or "—") }}</td>{% if with_kills %}<td class="num" data-l="Morts pour 100 fois, kills proches">{{ kit.value(role.kills_deaths or "—") }}</td>{% endif %}</tr>
+{% endmacro %}
+{% macro players(block, with_kills, is_over) %}
 <h3>Sur qui</h3>
+<p class="note">Les mêmes fois touchés, selon le rôle du joueur touché : ces lignes font ensemble la ligne du tableau du haut. {% if with_kills and is_over %}Un point : ce rôle est nettement plus touché que le même rôle dans les kills proches, par la règle du point du tableau du haut. Il y est nommé quand son rapport aux kills fait au moins {{ contact_rules.role_apart_times }} fois celui des autres rôles ensemble. {% endif %}Le tableau décrit, il ne juge pas : un tank est là où le boss frappe. Sous {{ contact_rules.least_contacts }} fois touchés, les morts pour 100 ne sont pas données.</p>
+<table class="stack why">
+<thead><tr><th rowspan="2">Rôle</th><th{% if with_kills %} colspan="2"{% endif %}>Fois touchés, pour 10 min</th><th{% if with_kills %} colspan="2"{% endif %}>Morts pour 100 fois touchés</th></tr>
+<tr>{% for _ in range(2) %}<th class="num">{{ ours() }} {{ kit.badge("derived") }}</th>{% if with_kills %}<th class="num">{{ kills() }} {{ kit.badge("derived") }}</th>{% endif %}{% endfor %}</tr></thead>
+<tbody>
+{% for role in block.row.roles %}
+{{ role_row(block.row, role, with_kills) }}
+{% endfor %}
+</tbody>
+</table>
 {% set played = "Pulls joués dans la phase" if block.row.phase else "Pulls joués" %}
 {% if block.players %}
 <p class="note">{% if block.players | length == 1 %}Le joueur le plus touché.{% else %}Les {{ block.players | length }} joueurs les plus touchés.{% endif %} Un joueur dont c'est le rôle d'être là est touché plus que les autres : le tableau décrit, il ne juge pas.</p>
@@ -130,7 +145,7 @@
 {{ before(block.row, spells, contacts.kills) }}
 {% endif %}
 {{ bars(block, contacts.kills) }}
-{{ players(block) }}
+{{ players(block, contacts.kills, opening.is_over) }}
 {% if block.row.places_differ is not none %}
 {{ places(block) }}
 {% endif %}
@@ -155,6 +170,7 @@
 <li><b>Pourquoi on en meurt.</b> « Plusieurs à la fois » : au moins deux coups du sort sur le même joueur, chacun {{ contact_rules.gap_seconds }} s au plus après le précédent. Ces fois-là ont leur colonne quand la soirée compte au moins {{ contact_rules.least_contacts }} de chaque sorte ; sinon tout est lu ensemble, comme pour un sort compté tic par tic. Vie enlevée : ce que prennent ensemble les coups d'une même fois, boucliers et dégâts en trop compris, en % de la vie maximale ; c'est une médiane, et elle peut dépasser 100 %. Les dégâts sur la durée d'un sort compté sur ses coups directs n'y sont pas, alors qu'une mort par eux compte. Déjà blessé : le joueur avait moins de {{ contact_rules.hurt_percent }} % de sa vie juste avant le premier coup. Un coup que les boucliers prennent en entier n'a pas de lecture de vie dans le journal, et peut donc manquer à ces deux lignes. Une mort compte pour la dernière fois où ce joueur a été touché avant elle.{% if contacts.kills %} Sous {{ contact_rules.least_contacts }} fois touchés côté kills, comptées à nos moments, une colonne ne donne que leur part, ou que leurs morts quand tout est lu ensemble.{% endif %} Les {{ contact_rules.hurt_percent }} % et les {{ contact_rules.least_contacts }} fois sont des choix, pas des mesures.</li>
 <li><b>Juste avant.</b> Tout ce que le joueur a pris dans les {{ contact_rules.before_seconds }} s avant d'être touché par le sort, tics et boucliers compris, de n'importe quel sort, celui-ci compris ; en moyenne, blessé ou non, sur toutes les fois où le journal donne sa vie maximale. Ce qu'un joueur s'inflige lui-même n'y est pas : un défensif qui étale un coup dans le temps le ferait compter deux fois. Au plus {{ contact_rules.most_before }} sorts, {% if contacts.kills %}ceux dont l'écart est le plus large, s'ils prennent au moins {{ contact_rules.least_before_percent }} % d'une vie d'un côté ou de l'autre.{% else %}ceux qui prennent le plus, s'ils prennent au moins {{ contact_rules.least_before_percent }} % d'une vie.{% endif %}{% if contacts.kills %} Sous {{ contact_rules.least_contacts }} fois touchés côté kills, les kills ne sont pas lus. Ils sont enregistrés sans leurs soins : la page ne dit pas si nous sommes moins bien soignés qu'eux.{% endif %} Les dégâts sont lus après réduction : moins de défensifs se lit comme plus de dégâts. Les {{ contact_rules.before_seconds }} s, les {{ contact_rules.most_before }} sorts et le {{ contact_rules.least_before_percent }} % sont des choix, pas des mesures.</li>
 <li><b>Quand et sur qui.</b> Une barre fait {{ contact_rules.bar_seconds }} s, et demande au moins {{ contact_rules.bar_pulls }} pulls qui y sont arrivés et {{ contact_rules.bar_least_seconds }} s passées dedans à eux tous. Les {{ contact_rules.most_hit }} joueurs les plus touchés sont montrés quand ils le sont au moins {{ contact_rules.more_percent }} % de plus qu'à parts égales, et que redistribuer {{ contact_rules.deals }} fois les fois touchés de chaque pull entre ses joueurs ne donne un partage aussi inégal que dans {{ contact_rules.chance_percent }} % des tirages au plus.</li>
+<li><b>Par rôle.</b> Le rôle est celui de la spécialisation du joueur dans ce pull : tank, soigneur ou DPS. Les fois touchés d'un rôle sont celles de tous ses joueurs ensemble, et les rôles font à eux tous la ligne du sort. {% if contacts.kills %}Les rôles des kills sont lus à nos moments, comme le reste. {% if opening.is_over %}Un rôle a un point par la règle du point, lue sur ses seules fois touchés. Il est nommé à côté du sort, « trop sur », quand il a un point et que son rapport aux kills fait au moins {{ contact_rules.role_apart_times }} fois celui des autres rôles ensemble : trois rôles au-dessus des kills de la même façon ne désignent personne. Le {{ contact_rules.role_apart_times }} est un choix, pas une mesure. {% endif %}{% endif %}Les morts pour 100 fois touchés d'un rôle demandent {{ contact_rules.least_contacts }} fois touchés de ce côté. Un kill qui joue plus de joueurs d'un rôle a plus de joueurs à toucher : le total d'un rôle ne corrige pas cela.</li>
 {% endmacro %}
 {% macro tips(contacts) %}
 {% if contacts.rows %}
@@ -174,6 +190,14 @@
 {% endif %}
 {% for row in contacts.rows if row.marked %}
 {% call kit.tip("tip-hot-" ~ row.measure) %}<b>{{ ability(row) }}, {{ phase(row) }}</b> · {{ kit.badge_word("derived") }}<br>Nous : {{ row.contacts }} · kills proches : {{ row.kills_contacts }}, pour 10 min<br>{% if row.chance %}Un écart aussi grand sort dans {{ row.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}{% endcall %}
+{% endfor %}
+{% if contacts.rows | map(attribute="roles") | sum(start=()) | selectattr("apart") | list %}
+{% call kit.tip("tip-h-role-apart") %}Un rôle nommé ici est nettement plus touché que le même rôle dans les kills proches, et son rapport aux kills fait au moins {{ contact_rules.role_apart_times }} fois celui des autres rôles ensemble. Le détail est dans « Sur qui », sous le sort.{% endcall %}
+{% endif %}
+{% for block in contacts.blocks %}
+{% for role in block.row.roles if role.marked %}
+{% call kit.tip("tip-hot-" ~ block.row.measure ~ "-" ~ (role.role or "unknown")) %}<b>{{ kit.role_label(role.role) }} · {{ ability(block.row) }}, {{ phase(block.row) }}</b> · {{ kit.badge_word("derived") }}<br>Nous : {{ role.contacts }} · kills proches : {{ role.kills_contacts }}, pour 10 min<br>{% if role.chance %}Un écart aussi grand sort dans {{ role.chance }} % des tirages au hasard{% else %}Aucun tirage au hasard ne fait un écart aussi grand{% endif %}<br>{% if role.apart %}À part : son rapport aux kills fait au moins {{ contact_rules.role_apart_times }} fois celui des autres rôles ensemble{% else %}Son rapport aux kills ne fait pas {{ contact_rules.role_apart_times }} fois celui des autres rôles ensemble : ce rôle n'est pas nommé dans le tableau du haut{% endif %}{% endcall %}
+{% endfor %}
 {% endfor %}
 {% for block in contacts.blocks %}
 {% for bar in block.bars %}

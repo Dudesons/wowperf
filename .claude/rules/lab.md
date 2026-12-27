@@ -41,7 +41,10 @@ the share of our pulls still in that phase at that moment (`kill_cut.py`); the b
 whole, and a night page's bars set both sides at the same moment. `contacts.py` splits the deaths to
 each measured ability into how often it hits us and how often a hit kills, and sets how much a hit takes
 beside how many players it finds already hurt, and what they had taken in the ten seconds before, on any
-boss.
+boss. It also shares each ability's contacts among the roles of the players hit, ours beside the same
+role in the kills: a role is marked by the ability's own rule read on its contacts alone, and the page
+names it beside the ability only where it stands apart from the other roles together
+(`docs/plans/2026-12-27-lab-contacts-by-role-design.md`).
 
 The log states the boss's life only where a pull ends. `boss_life.py` rebuilds it from our hits, and
 that statement is its check: a pull that ends more than a point away is left out, and a night most of whose
