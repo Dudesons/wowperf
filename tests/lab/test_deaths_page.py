@@ -901,7 +901,7 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "« Pas touché du pull » n'est écrit que si le journal montre ce défensif utilisé par son "
         "porteur dans un autre pull de la soirée où une mort est comptée",
         "Un porteur compte comme mort quand le journal montre sa mort plus tôt dans le pull, et "
-        "depuis ni résurrection ni sort lancé",
+        "aucun sort lancé depuis",
         "jamais ce qui aurait sauvé",
         "Les soins et les boucliers qui tombent entre deux coups ou deux défensifs pressés font "
         "une seule ligne",

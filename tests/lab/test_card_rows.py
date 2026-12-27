@@ -124,11 +124,11 @@ def died(seq: int, at_ms: int, target: int) -> Row:
     }
 
 
-def brought_back(at_ms: int, target: int, **changes: Any) -> Row:
-    """Someone brings a player back: Emberkin does, unless `changes` says."""
+def brought_back(at_ms: int, target: int) -> Row:
+    """Emberkin casts a resurrection on a player."""
     return {
         "report_code": CODE, "fight_id": 1, "seq": 1, "ts": PULL_MS + at_ms, "source_id": 11,
-        "target_id": target, "ability_id": 20484, **changes,
+        "target_id": target, "ability_id": 20484,
     }
 
 
@@ -541,31 +541,30 @@ def test_an_owner_is_dead_who_fell_earlier_and_has_cast_nothing_since(
 
 
 @pytest.mark.parametrize(
-    ("deaths", "resurrections", "is_dead"),
+    ("casts", "is_dead"),
     [
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 12)], False),
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES, 12)], False),
-        # Too late, at the instant they fell, for another, given by them, or in another pull.
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES + 1, 12)], True),
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 5_000, 12)], True),
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 13)], True),
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 13, source_id=12)], True),
-        ([died(1, DIES - 5_000, 12)], [brought_back(DIES - 1_000, 12, fight_id=2)], True),
-        # Brought back, then dead again.
-        (
-            [died(1, DIES - 9_000, 12), died(2, DIES - 2_000, 12)],
-            [brought_back(DIES - 5_000, 12)],
-            True,
-        ),
+        ([], True),
+        # Cast before they fell, begun but not cast since, cast by another, or too late.
+        ([cast(1, DIES - 5_000, 12)], True),
+        ([cast(1, DIES - 500, 12, "begincast")], True),
+        ([cast(1, DIES - 500, 13)], True),
+        ([cast(1, DIES + 1, 12)], True),
+        ([cast(1, DIES - 500, 12)], False),
+        ([cast(1, DIES, 12)], False),
     ],
 )
-def test_an_owner_brought_back_who_has_cast_nothing_since_is_alive(
-    con: Connection, deaths: list[Row], resurrections: list[Row], is_dead: bool
+@pytest.mark.parametrize("at_ms", [DIES - 4_000, DIES - 1_000, DIES])
+def test_an_owner_brought_back_is_dead_until_their_first_cast(
+    con: Connection, at_ms: int, casts: list[Row], is_dead: bool
 ) -> None:
-    """The bounds are those of the core's `dead_at`, which the other healers' rows read."""
+    """A resurrection row dates the spell, not the return: on our nights, most of the time it would
+    have called an owner alive here, they showed no sign of life again. The core's `dead_at`, which
+    the other healers' rows read, does count it: that the two differ is known, and not to be
+    settled here."""
     put(con, "death_defensives", external("ready"))
-    put(con, "deaths", *deaths)
-    put(con, "resurrections", *resurrections)
+    put(con, "deaths", died(1, DIES - 5_000, 12))
+    put(con, "resurrections", brought_back(at_ms, 12))
+    put(con, "casts", *casts)
 
     assert [each.owner_dead for each in read(con).externals] == [is_dead]
 

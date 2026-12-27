@@ -112,8 +112,8 @@ class HealerCooldownFacts(Frozen):
 
 class ExternalFacts(Frozen):
     """The state, at a counted death, of a defensive another player could give. `owner_dead` is
-    whether that player had died earlier in the pull, and had since neither been brought back
-    nor cast anything."""
+    whether that player had died earlier in the pull and had cast nothing since, brought back
+    or not."""
 
     fight_id: int
     order: int
@@ -338,9 +338,13 @@ ORDER BY d.fight_id, d.death_order, p.name, p.server, h.healer_id, h.name, h.abi
 def _read_externals(
     con: Connection, scope_sql: str, scope: Sequence[object]
 ) -> tuple[ExternalFacts, ...]:
-    """`dead` holds the owners who were dead at the death judged: `fallen` is their last death
-    before it, and one brought back since, or who has cast since, is alive, as the core's
-    `dead_at` reads the other healers."""
+    """`dead` holds the owners who had died earlier in the pull: `fallen` is their last death
+    before the one judged, and one who has cast since was brought back.
+
+    A row of `resurrections` is not read, though the core's `dead_at` counts one: it dates the
+    spell, not the return. On five of our nights it would have called an owner alive at 7 deaths
+    more, and at 6 of them that owner shows no sign of life until the pull ends, not a cast nor
+    a hit dealt or taken (measured 2026-12-27)."""
     rows = records(
         con,
         f"""
@@ -368,9 +372,6 @@ dead AS (
   ANTI JOIN casts c
     ON c.report_code = l.report_code AND c.fight_id = l.fight_id AND c.source_id = l.owner_id
    AND c.event_type = 'cast' AND c.ts > l.died_ts AND c.ts <= l.ts
-  ANTI JOIN resurrections r
-    ON r.report_code = l.report_code AND r.fight_id = l.fight_id AND r.target_id = l.owner_id
-   AND r.ts > l.died_ts AND r.ts <= l.ts
 )
 SELECT g.fight_id, g.death_order AS "order", g.ability_id, g.name AS ability, g.state,
        g.seconds, p.name AS owner, p.server AS owner_server, l.ts IS NOT NULL AS owner_dead
