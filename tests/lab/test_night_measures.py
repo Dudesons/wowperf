@@ -337,6 +337,20 @@ def test_the_file_holds_each_line_of_the_contacts_table_and_no_player(con: Conne
         "measure": "death.1.900", "ability": "Bolt 900", "ability_id": 900, "on_ticks": False,
         "phase": "P1", "pulls": 4, "contacts": "80,0", "kills_contacts": "48,0",
         "deaths": "2,0", "kills_deaths": "0", "marked": True, "chance": 3,
+        "roles": [
+            {
+                "role": "tank", "contacts": "20,0", "kills_contacts": "20,0", "deaths": None,
+                "kills_deaths": None, "marked": False, "chance": None, "apart": False,
+            },
+            {
+                "role": "healer", "contacts": "12,0", "kills_contacts": "9,0", "deaths": None,
+                "kills_deaths": None, "marked": True, "chance": 8, "apart": False,
+            },
+            {
+                "role": "damage", "contacts": "48,0", "kills_contacts": "19,0", "deaths": "3,2",
+                "kills_deaths": "moins de 0,1", "marked": True, "chance": 0, "apart": True,
+            },
+        ],
         "players_uneven": True, "places_differ": False,
         "before": {
             "ours": "140,7", "kills": "117,5",

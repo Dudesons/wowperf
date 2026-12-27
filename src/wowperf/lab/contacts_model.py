@@ -30,6 +30,7 @@ from wowperf.lab.contacts import (
     Kind,
     NightContacts,
     Places,
+    RoleContacts,
     TollPair,
 )
 from wowperf.lab.figures import (
@@ -123,11 +124,29 @@ class JustBefore(Frozen):
     abilities: tuple[BeforeRow, ...]
 
 
+class RoleRow(Frozen):
+    """One role's part of a line: the contacts of its players together, and their deaths for a
+    hundred of them. `role` is None for the players the log gives no role. A figure is None
+    where there is nothing to count over, and a side's deaths where it took too few contacts on
+    the role. `chance` goes with a mark, and `apart` with a marked role that stands apart from
+    the others together."""
+
+    role: str | None
+    contacts: str | None
+    kills_contacts: str | None
+    deaths: str | None
+    kills_deaths: str | None
+    marked: bool
+    chance: int | None
+    apart: bool
+
+
 class ContactRow(Frozen):
     """One line of the table. `measure` is the key of the ability's deaths in « Ce qui bouge ».
     `phase` is None on a boss that names none. A figure is None where there is nothing to count
-    over. `chance` goes with a mark. `places_differ` is None where the two sides could not be
-    compared. `before` is None where no contact can tell what came before it."""
+    over. `chance` goes with a mark. `roles` shares the line among the roles of the players hit,
+    and is empty where no pull reached the phase. `places_differ` is None where the two sides
+    could not be compared. `before` is None where no contact can tell what came before it."""
 
     measure: str
     ability: str | None
@@ -141,6 +160,7 @@ class ContactRow(Frozen):
     kills_deaths: str | None
     marked: bool
     chance: int | None
+    roles: tuple[RoleRow, ...]
     players_uneven: bool
     places_differ: bool | None
     before: JustBefore | None
@@ -259,6 +279,20 @@ def _just_before(before: Before) -> JustBefore:
     )
 
 
+def _role_row(found: RoleContacts, is_over: bool) -> RoleRow:
+    kills = found.kills
+    return RoleRow(
+        role=found.role,
+        contacts=_figure(found.ours.contacts),
+        kills_contacts=None if kills is None else _figure(kills.contacts),
+        deaths=_figure(found.ours.deaths),
+        kills_deaths=None if kills is None else _figure(kills.deaths),
+        marked=is_over and found.is_marked,
+        chance=found.chance if is_over else None,
+        apart=is_over and found.is_apart,
+    )
+
+
 def _row(found: AbilityContacts, is_over: bool) -> ContactRow:
     kills = found.kills
     return ContactRow(
@@ -274,6 +308,7 @@ def _row(found: AbilityContacts, is_over: bool) -> ContactRow:
         kills_deaths=None if kills is None else _figure(kills.deaths),
         marked=is_over and found.is_marked,
         chance=found.chance if is_over else None,
+        roles=tuple(_role_row(each, is_over) for each in found.roles),
         players_uneven=bool(found.most_hit),
         places_differ=found.places is not None if found.compared else None,
         before=None if found.before is None else _just_before(found.before),
@@ -381,7 +416,10 @@ def build_contacts(night: NightContacts, *, is_over: bool = True) -> ContactsVie
         blocks.append(
             ContactBlock(
                 row=row,
-                is_open=row.marked or bool(row.places_differ),
+                is_open=(
+                    row.marked or bool(row.places_differ)
+                    or any(each.apart for each in row.roles)
+                ),
                 touches=thousands_text(found.touches),
                 is_split=len(found.tolls) > 1,
                 causes=_causes(found.tolls),
