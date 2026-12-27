@@ -126,7 +126,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-references-earlier-draws`](2026-12-21-lab-references-earlier-draws-design.md) | The reference draw also sifts every earlier draw's rows, so it fetches only kills the page uses. | `amended` | [`lab-any-boss`](2026-12-22-lab-any-boss-design.md) §5.2 |
 | [`lab-any-boss`](2026-12-22-lab-any-boss-design.md) | One data file per boss, one folder per mechanic, and a night page opening on measures, verdicts and a note. | `amended` | [`lab-contacts`](2026-12-23-lab-contacts-design.md); [`lab-readability`](2026-12-23-lab-readability-design.md); [`lab-doomscale`](2026-12-26-lab-doomscale-design.md); [`lab-player-page`](2026-12-25-lab-player-page-design.md) |
 | [`lab-eggs`](2026-12-22-lab-eggs-design.md) | Ula'tek's Stage One eggs against the raid plan's four quarters: carried, delivered, hatched, and why. | `amended` | [`lab-any-boss`](2026-12-22-lab-any-boss-design.md) |
-| [`lab-contacts`](2026-12-23-lab-contacts-design.md) | Split deaths per ability into how often it hits us and how often a hit kills, beside the kills near us. | `in force` |  |
+| [`lab-contacts`](2026-12-23-lab-contacts-design.md) | Split deaths per ability into how often it hits us and how often a hit kills, beside the kills near us. | `amended` | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) (§5's table, §6 « who », §9) |
 | [`lab-readability`](2026-12-23-lab-readability-design.md) | Lab pages that need no manual: tooltips on spells and mobs, centred tables, deaths by how fast they came. | `in force` |  |
 | [`lab-boss-life`](2026-12-24-lab-boss-life-design.md) | Rebuild the boss's life from our stored hits and set it, at key moments, beside the kills' range. | `in force` |  |
 | [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md) |
@@ -139,6 +139,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-player-placement`](2026-12-26-lab-player-placement-design.md) | Placement on the raider's page is read from movement: silence while running, and runs unlike the peers'. | `amended` | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) (§4 rules 3 to 6, §5, §9) |
 | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) | A second moved 14 yards or more is a leap or throw, not a run; each moment shows casts, targets, a boss map. | `amended` | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) (§2 rule 6, its reason) |
 | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) | Where each enemy stood as its cast ended and which way it faced: a table of its own, and a view that places casters alone. | `in force` |  |
+| [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` | not built yet |
 
 ## The documents themselves
 
