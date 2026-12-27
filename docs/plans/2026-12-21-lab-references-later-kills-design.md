@@ -426,3 +426,85 @@ What looking found:
 - **Telling when our night's partition differs from the kills'.** Our wipes carry no partition.
 - **Removing the kills set aside from the database.** They stay loaded and unused; `lab purge`
   (slice 7) is where data leaves.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-references-4c` plan (pull request #69): "Decisions and deviations"
+
+The tasks cite these entries as "settled N" for the first list, and "decision N" for the second.
+
+#### Settled in the design with the owner, 2026-12-21
+
+1. **The draw reads one bracket below the lowest it needs, and no further** (design §2.1, §4). Bracket 20 adds at most 2 later kills to bracket 21's 8 (design §3.1).
+2. **The page sets aside a loaded kill whose guild has an older kill on a stored board page** (design §2.2, §6).
+3. **Schema version 7 stores each partition's name, and the head names it** (design §2.3, §5, §7). The head keeps the word « partition » and falls back to the number.
+4. **The page does not count the kills it sets aside** (design §2.4). `lab references` already prints how many rows its sift set aside as a guild's later kill.
+5. **The tempo and wave tables carry one badge per column group**, in the group's header, and none in the second header row (design §2.5, §7).
+6. **The raid-lab design's slice 4 amendment** is already in the design's commit (design §2.6, §8). This plan carries the rest of design §8.
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **When the draw reads the lookahead bracket** (design §4).
+   - After each bracket read and sifted, `board._next_bracket` names the next one to read, or `None` to stop:
+     - while the stopping rule does not hold, the next unread bracket of `bracket_order`, as before;
+     - once it holds, the lookahead bracket, unless it has been read or does not exist, in which case the draw stops.
+   - `board._lookahead` finds the lookahead bracket. Take every bracket read whose rows hold one of the `count` nearest candidates, `sift.candidates[:count]`. The lookahead bracket is the one just below the lowest of them. It is `None` when no candidate is chosen, or when that lowest bracket is bracket 1.
+   - The stopping rule is `enough` as part 4a wrote it, over the span of brackets read, the lookahead included. A lookahead that brings a candidate nearer than the old edge allows can therefore make the draw read on in its order (design §4, "Otherwise it goes on in the same order").
+   - Brackets are read contiguously, as before. Every bracket between our own and the farthest read has been read, so the lookahead bracket is either the next one below the lowest read or one already read.
+   - **A second lookahead** happens only when the first one's rows come to hold one of the nearest (design §4). Task 1 tests it.
+2. **`BoardDraw` keeps its fields.** `brackets` lists the lookahead bracket in the order it was read. The command's lines keep their shape. On Ula'tek they should read « Brackets read: 22 (20 pages), 21 (15 pages). ». The count of rows set aside "a guild's later kill" includes those the lookahead caught (design §4).
+3. **Where and when the two tables are rebuilt.** `store.load_report` rebuilds `guild_first_kills` and `partitions` whole, in its own transaction, each time it loads a report of another guild.
+   - It builds them from every page `RawStore.board_pages()` returns and every zone the new `RawStore.board_zones()` returns: every draw kept, of every boss.
+   - This is how `reference_kills` already takes its facts from every draw kept (references design §5.3). The page then reads the tables of the last load.
+   - **The limits.** A load of our own report never touches them. A draw that loads no kill (no candidate, or every fetch refused) leaves them as the last load left them, so a stale name is possible until the next load of another guild's report.
+   - **Rejected: a rebuild at the end of `references.draw_references`.** `load_into` would then build two kinds of row in two places, and a load outside the command (the end-to-end test, Task 7's Step 5) would leave the tables empty.
+4. **`guild_first_kills` is keyed by raid size too:** `encounter_id`, `difficulty`, `wcl_partition`, `size`, `guild_id`, `kill_start_ms`. Design §5 lists no `size`.
+   - The draw's sift sets aside the other sizes before it keeps a guild's oldest kill. Part 4a pins this rule in `test_our_reports_other_sizes_and_a_guild_s_later_kills_are_set_aside_and_counted`: "Ours and other sizes go before a guild keeps its oldest".
+   - Without the size, a guild's 25-player Heroic kill would set aside its later 20-player kill. The draw would have kept that kill, and the page would then disagree with the draw.
+   - A Mythic board holds size 20 only, so Ula'tek is unaffected. The view joins on the pull's own size, `fights.size`, as `comparable.choose` filters on it.
+   - The sift also sets aside our own reports first, and `guild_first_kills` does not. A kill of our own guild under another report code, which the draw would keep, is set aside by the page when one of our reports holds the guild's older kill. Our guild is never meant to be its own reference, so this is left as it is.
+5. **The comparison is board start against board start.** Design §6 compares the guild's oldest start with the kill's "own start". The view gives the kill a new column, `board_start_ms` (`reference_kills.kill_start_ms`, the start the board gave it), and `comparable._later_kill` compares the guild's oldest start with that.
+   - Both starts come from the board's rows. A kill that is its guild's oldest on the board then has the same value on both sides, and is never set aside against itself.
+   - The pull's own start, `ReferencePull.kill_start_ms`, did equal the board's on 50 of 50 live kills (`.claude/skills/wcl-api/SKILL.md`, "A row's `startTime` is the kill's own start"). The fixture's pulls all start at one moment, though, whatever start their board row gives. A comparison against the pull's start would set aside the fixture's oldest kills, and a live report whose clock drifted from the board's would do the same.
+   - `ReferencePull.kill_start_ms` stays the pull's own, and the head's dates still read it.
+6. **What the two new board functions read** (`board.first_kills`, `board.partition_names`).
+   - `first_kills` takes the boss, difficulty and partition from each stored page's variables, since a row carries none of them. A row that names no report code counts nowhere, as `read_page` already drops it from the draw.
+   - `partition_names` reads each zone's `worldData.encounter.zone.partitions`, the same answer `zone_of` reads its default partition from. It goes through the zones in the order of their `fetched_at`, so that the latest draw's name stands (design §5).
+   - Path order would not do: one boss's draws sit under one directory per difficulty, and its partitions are the boss's, whatever the difficulty. A partition without an id or a name is left out, and the head falls back to its number.
+7. **`RawStore.board_pages` and `board_zones` share one private reader**, `_draw_entries(name)`, the loop `board_pages` held, with the file name as its only parameter. One implementation, not two copies.
+8. **The head's partition is text.**
+   - `LevelRows` gains `partition_name: str | None = None`. `level.read_level` reads it from `partitions` for the choice's partition, at the boss read, in states `too_few` and `drawn`.
+   - `LevelHead.partition` becomes `str`: the name, or the number as text where no name is stored. The judgement lives in the model, and the template already prints `head.partition`, so it is unchanged. `LevelRows.partition` keeps the number.
+9. **The page's French** (design §7). These two lines replace « Classement » and « Partition »:
+   - « **Classement.** Dans une tranche, le classement de Warcraft Logs ne montre que les 1000 guildes les plus rapides, et de chacune son meilleur kill. `wowperf lab references` lit donc aussi la tranche juste sous la plus basse qui contient un kill retenu, car un kill plus ancien de la même guilde peut s'y trouver, et la page écarte tout kill dont la guilde a un kill plus ancien sur le classement lu. Un kill retenu peut encore être un kill plus tardif et plus rapide de sa guilde quand les deux tombent dans la même tranche. »
+   - « **Partition.** Le classement range les kills par partition, le découpage de la saison que fait Warcraft Logs ; l'en-tête nomme celle du dernier tirage, ou donne son numéro quand aucun tirage n'en a gardé le nom. Nos wipes n'en portent aucune : la page ne vérifie pas que notre soirée tombe dans la même. Quand une nouvelle partition s'ouvre, les kills restent ceux de la précédente jusqu'au prochain `wowperf lab references`, et le nom de l'en-tête dit de laquelle ils viennent. »
+   - The head itself keeps its words, « dans la partition {{ head.partition }} du classement de Warcraft Logs », and now reads « dans la partition 12.1.5 ».
+   - « Kills de notre niveau » is unchanged. Its « de chaque guilde, son kill le plus ancien » still holds.
+10. **What the badge tests assert** (Task 5).
+    - `test_a_table_of_column_groups_carries_one_badge_per_group_and_none_below` reads every `thead` of the section that holds two header rows: the tempo table, and one wave table per add type, three tables in the fixture. In each:
+      - the groups' row holds three `th colspan`, each carrying exactly one `class="badge"`;
+      - the second row carries none.
+    - It fails when a badge returns to the second row, and when any group's badge is dropped.
+    - The existing `test_every_figure_of_the_section_carries_a_badge_and_every_mark_a_keyboard_stop` read every `th class="num"` of the section. It now reads those of the one-row headers only: the damage tables and the deaths card. It still fails if one of their badges is dropped.
+11. **The end-to-end test.** The live draw of one kill must have read the bracket below the chosen kill's, unless that kill sits in bracket 1. Its guild's row in `guild_first_kills` is the chosen row's own start, and its partition's name is the zone's patch. The docstring gives the cost: at most 20 more board pages, about 20 points. Task 7 measures it.
+12. **The documents.**
+    - **`CLAUDE.md`**: the `lab references` row gains the lookahead.
+    - **`.claude/skills/wcl-api/SKILL.md`**: the section "A raid kill board is read by item-level bracket" gains design §3.1's figures as a prose bullet dated 2026-12-21. A bullet, not a backticked field row, since `tests/test_skills.py` reads those rows as field claims.
+    - **`tests/lab/boards.py`**: the docstring of `BOARD` says a draw of three now reads bracket 5 after bracket 6.
+    - Each change is folded into the task whose change it documents.
+
+### The `lab-references-4c` plan (pull request #69): "Design discrepancies"
+
+1. **Design §10's live run would never reach the set-aside step.**
+   - Design §2.2 sets aside the 8 later kills "loaded already". But design §5 refuses a version-6 database, so Task 7 rebuilds it from the raw store.
+   - In the rebuilt database, `lab references` loads only the kills its draw chooses, and its sift has already set aside every later kill the lookahead shows. The 8 later kills of part 4b's draw stay on disk, unloaded. The page's new step would then find nothing to set aside on any page of the lab: a state that never occurs live, which CLAUDE.md calls a defect.
+   - Task 7 therefore adds one offline step, with the owner's go-ahead: it loads every other guild's report the raw store holds, the 8 among them, through `store.load_into`. It spends nothing.
+   - The owner may prefer to leave them unloaded, since design "Not in scope" keeps the set-aside kills loaded and unused. The step's expectation is 8 kills set aside, and the page still chooses the draw's 50.
+2. **`guild_first_kills` carries `size`**, which design §5 does not list (decision 4).
+3. **"Earlier than its own start"** (design §6) is read as the board's own start (decision 5).
+4. **Design §9 says the draw's tests run "over `httpx.MockTransport` boards".** The draw's unit tests in `tests/lab/test_board.py` answer through that file's `board_source`, as part 4a's draw tests do. The `httpx.MockTransport` path is exercised by `tests/lab/test_references.py` and `tests/lab/test_lab_cli.py`, whose expectations Task 1 updates.
+5. **Design §5 says the tables are rebuilt "as `reference_kills` is".** `reference_kills` is rebuilt report by report, while these two are rebuilt whole at every load of another guild's report (decision 3). Both read every draw kept. The difference is that a load of no report leaves the two tables as they were (decision 3, "The limits").

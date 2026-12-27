@@ -5,7 +5,7 @@
 using `WclRunRepository.load_encounter` as this module's two tests call it.
 
 - The kill (a boss with zero deaths): 14.21 points -- under the 20-point guess in
-  `docs/plans/2026-09-14-raid-foundation-plan.md`.
+  the `raid-foundation` plan, pull request #1.
 - The wipe (a boss with 21 deaths across the raid): 34.21 points -- over that guess.
 
 The gap is not noise: `WclRunRepository.load_encounter` fetches one `HEALING_QUERY` per

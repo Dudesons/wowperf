@@ -62,6 +62,9 @@ jobs:
       - name: Type check
         run: uv run mypy
 
+      - name: Check the documents
+        run: uv run python -m tests.design_index docs/plans
+
       - name: Test
         # One worker per core of the runner; a worker with nothing left to do takes
         # tests from another. The slowest tests are listed, so that one that grows

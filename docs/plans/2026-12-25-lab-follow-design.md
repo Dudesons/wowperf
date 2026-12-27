@@ -1,8 +1,8 @@
 # The raid lab during the raid: the page follows the night
 
 **Status:** approved by the repository owner on 2026-12-25, with the points §2 left to them, and built the
-same day (`docs/plans/2026-12-25-lab-follow-plan.md`). §10 says what it does and what it departs from. It
-is not done until a real night has been followed (§8).
+same day (the `lab-follow` plan, pull request #110). §10 says what it does and what it departs
+from. It is not done until a real night has been followed (§8).
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`. It replaces that design's §7.5, and the
 `--follow` of its §7.1; the plan puts a note at both places. Everything else there holds.
@@ -399,3 +399,23 @@ since the page's address holds the card and not the filters. The reload waits fo
 One real night followed to its end (§8), which alone answers §3.3. It should also say how the end of a pull
 moves while it is being uploaded, at every look or in batches (§4.2), and whether a kill's report rankings are
 complete the moment its end stands still: they are read once, with the pull.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-follow` plan (pull request #110): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why.
+
+1. **§4.1 fetches « through `provision_report` » and loads the pulls after.** Joined late, thirty pulls would be fetched before the first is loaded, and a stop in between would lose the loads. `provision_report` is cut in two, `refresh_report` for the report's three answers and `provision_pull` for one pull, and the loop calls both itself: the answers once per round, then each pull fetched and loaded before the next. The page is still written once, after the round.
+2. **§4.4 waits out an error, and stops at once on refused credentials or a private report.** The same error can be either. Until a first look succeeds, an outage (the network, or a 5xx) is waited out and anything else stops the command. After it, everything is waited out: a report that was readable a minute ago is not private for good.
+3. **« Three times in a row » (§4.4).** Counted per pull and per window, so a pull whose end moves starts again from none. A pull that failed is read after those that did not, so that it holds up no other. A read that succeeds counts too: should the two fight lists ever disagree on where a pull ends, it is read three times, not for ever.
+4. **The hour without change (§4.5) is told by the looks, not by the clock.** Reading many pulls, or waiting for the reset, can last more than an hour and says nothing of the report. An hour of looks that all fail does end the night: nothing tells it from a night that is over. A database open elsewhere never does, since no look is made meanwhile and none is paid for.
+5. **« The page of the boss of the last pull » (§4.1)** is that of the last pull the database holds: the very last may still be in progress, or have been left out.
+6. **« What the night cost » (§4.5) is told without a closing quota reading.** `lab provision` ends on one, and at a spent budget it would wait for the reset after a Ctrl+C. The command adds up what its own queries reported, which leaves the last one out, and says so.
+7. **Verdicts are what « Ce qui bouge » groups its rows by (§5.2).** With none, the rows keep their order and lose their group titles, and the method loses its paragraph on verdicts.
+8. **A Ctrl+C while DuckDB runs a query** reaches Python as a bare `RuntimeError("Query interrupted")`, seen on 2026-12-25, after the load's transaction was rolled back. `ctrl_c` turns it back into what it is.
+9. **`lab provision` gains §4.3 as well**, as §3.4 asks. On a report already on disk whose pulls did not move, it fetches what it fetched before.

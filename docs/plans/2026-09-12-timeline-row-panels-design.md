@@ -135,6 +135,10 @@ wrapper, and the panel hangs from the strip.
 `.tip` itself is untouched. The strip reveals the page's existing panel, so a row panel is not an
 imitation of the 49 panels already on the page — it is the same panel.
 
+**Amended 2026-12-25: the strip names its panel by `data-tip`.** The panel is written once at the
+foot of the page, and the page's script shows it at the pointer, so §3.2's upward opening no
+longer applies. See `2026-12-25-common-page-base-design.md` §6.3 and §6.4 (built as #111).
+
 ### 3.1 The two numbers, and why they are exact
 
 `hit_top = baseline_y / height × 100` per row, and `row_hit_height = row_height / height × 100`

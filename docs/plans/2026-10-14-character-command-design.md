@@ -1,9 +1,9 @@
 # One character, every dungeon: the `character` command
 
 **Status:** approved design, brainstormed 2026-10-08 and revised 2026-10-14 against main after
-#56 and #57. Built 2026-10-14 on the `character-command` branch, to the plan
-`2026-10-14-character-command-plan.md`; the dated amendments below record where the build departed
-from this design.
+#56 and #57. Built 2026-10-14 on the `character-command` branch, to
+the `character-command` plan, pull request #58; the dated amendments below record where the build
+departed from this design.
 **Slice:** personal run history, the slice `2026-09-03-mplus-postmortem-design.md` deferred. One
 character's recent Mythic+ runs are analysed one by one and read together for what repeats.
 
@@ -84,6 +84,9 @@ wowperf character <character-url> [--zone ID] [--spec NAME] [--narrative FILE] [
   find the zone id. It never guesses the current season (no hardcoded season data).
 - **`--narrative`** works as on `analyze`: the file is refused before anything is fetched if it
   holds a digit, and the text sits at the top of the Summary.
+  *Amended 2026-12-24:* `--note FILE` replaces `--narrative`: a note names a count across the
+  runs, or a row's median gap, in braces, and states no figure itself. See
+  `2026-12-24-mplus-opening-design.md` §5 and §6 (built as #127).
 - **`--spec`** picks the specialisation (§3.2). A name the character has no ranked runs for stops
   the command and lists the specs it does have.
 - Not offered: `--player`, `--all-players`, `--no-compare`, `--fight`, `--throughput-ceiling`. The
@@ -236,6 +239,10 @@ level gap withheld stays withheld in the ledger, with the same reason.
 
 Directions first, then repeated judgements, each ordered by how many runs support it and then by
 the size of its median gap. Nothing is ranked by seconds, since no seconds are summed.
+
+*Amended 2026-12-24:* the Summary opens on three counts of the runs and on the note, then sets the
+runs side by side: one table per family, a row per ability and a column per run. A direction and a
+repeated judgement about one ability are one row. See `2026-12-24-mplus-opening-design.md` §4.3.
 
 ## 6. Architecture
 

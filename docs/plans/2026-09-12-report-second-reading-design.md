@@ -133,6 +133,9 @@ them is arithmetic, and the two are already graded apart — measured tint with 
 reading, derived tint and a dashed stroke for the reconstruction, with `READING_LEGEND` and
 `LINE_LEGEND` naming both beneath the chart.
 
+*Amended 2026-12-26:* the line is solid and stepped; see
+`2026-12-26-common-death-card-design.md` §5.2 (built as #138).
+
 The question was asked by a reader who had those two sentences in front of him. That is worth
 recording, but it is not worth a fourth rewording of a legend that already says the true thing.
 §4.2 puts the curve and its legends in front of the reader for as long as he reads the table,

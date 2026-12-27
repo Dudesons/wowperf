@@ -788,3 +788,70 @@ owner's own yes. Until then the boss page shows no comparison with other guilds.
 - **A hatch past Stage One.** Stage Two's eggs hatch too, so a Stage One carry that outlives
   Stage One could take one of theirs (§6.5); such a match is unconfirmed.
 - **The reference kills.**
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-eggs` plan (pull request #72): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree. The plan
+picks one side and says why; none is settled silently.
+
+1. **`debuffs.type` (design §4.2) vs the store's convention.** Every event table names the
+   event's type `event_type` (`store.py`, `casts`, `deaths`, …), and `type` is a word the SQL of
+   every view would have to quote. The plan names the column `event_type`, and the table carries
+   `seq` and `ts` from `EVENT_KEY` like every other event table.
+2. **"The table by pull has 11 columns" (§7.1, §7.3) vs five outcomes.** The design lists eleven
+   columns (pull, série, portés, livrés, five causes, au sol, hors quart) but five outcomes.
+   Eleven columns hold only if an egg lost with its carrier counts among the losses under its
+   cause. The plan does that and heads the five « Perdus, par cause »; the map tells the two
+   apart (a hollow mark for « porteur mort »). An egg still in hand at the loss follows §6.1: it
+   is a carry and a pickup. It keeps its mark on its map, in a tone of its own (Conflict 9), its
+   place in the habit, in the carriers' table and their pickups, in the plan
+   comparison, in « portés » and in the boss page's carries a pull. Only the outcome columns leave
+   it out, « livrés » and « perdus »; the boss page's share delivered is read over the carries
+   whose outcome was read. The line under its map says how many eggs were in hand at the loss
+   (« en main à la perte »), beside the ground eggs and the unplaced pickups the design names
+   there.
+3. **"It reuses the kit's `tip` and `mark` macros, with a vertical coordinate added" (§7.1).**
+   `mark` draws a death on a timeline: class `dt k-<kind>`, a fixed `top`, one axis. An egg needs
+   two axes, a shape, a hollow and a ring. The plan keeps `tip`, leaves `mark` unchanged, and
+   adds a sibling macro `egg_mark` placed with `left` and `bottom`, as the points of the kit's
+   `multiples` macro already are.
+4. **The quarters' names.** The design's refusals (§5) check four distinct names 90° apart. The
+   map turns the room by the names (`haut` up, `droite` right), so the loader also requires the
+   names to be exactly `haut`, `droite`, `bas`, `gauche`, with `bas` opposite `haut`. Left and
+   right may swap (calibration may mirror the room).
+5. **"`cause` and `cause_read`, nulls elsewhere" vs `also_quarters`.** The plan stores
+   `also_quarters` as `VARCHAR[]`, an empty list when there is no neighbouring quarter or no
+   pickup, never NULL: the page reads "on the line" as a non-empty list.
+6. **Plan order (§10) has nine steps; this plan has eleven tasks.** Step 4 (`eggs.py`) is two
+   tasks (4 and 5): one module of about 400 lines and 109 tests is too much for one review gate,
+   and its two halves can be rejected apart. Step 9 is two tasks (10 and 11): the end-to-end
+   test and the live run spend separately, and each waits for its own yes from the owner.
+7. **A broken `eggs.toml` and the draw of other guilds' kills.** The design says the loader
+   refuses an incomplete entry; it does not say who is stopped. `lab provision`, `lab load`,
+   `lab night` and `lab boss` refuse it before reading or writing anything. `lab references` asks
+   for no debuff on another guild's kill, but it loads each kill it fetches, and the load reads
+   the whole catalogue, the eggs included: a broken file would be refused there, after the draw
+   had read the board and spent its points on the kills. So `draw_references` reads the
+   catalogue (`load_catalogue()`) before it reads the board, and a broken file refuses the draw
+   before any request (Task 1).
+8. **The reference kills after the schema 8 rebuild.** The design has the owner move the old
+   database aside; `lab load` rebuilds only our reports, so the 63 Ula'tek kills of other guilds
+   come back only through `lab references`, which reads the kill board again and spends. Task 11
+   asks the owner before running it.
+9. **"The colour is the outcome: six hues, delivered in a neutral one, then one per cause"
+   (§7.1) vs the palette validator.** On a map any two marks can sit side by side, so the
+   `dataviz` script's every-pair check applies (`--pairs all`), and it fails the cause hues: in
+   light, violet against blue falls below the normal-vision floor (ΔE 12.4, a hard fail no second
+   encoding excuses) and magenta against aqua below the colour-blind floor (ΔE 4.4, deutan). The
+   script's rule for such a chart is to cut series. So, by the coordinator's ruling, a mark's
+   colour is its egg's fate, in three tones: « livré » the neutral secondary ink, « perdu » orange
+   for an egg hatched or lost with its carrier whatever the cause, « en main à la perte » blue.
+   The hollow, the ring and the series' shapes stay. The cause leaves the mark's colour only: it
+   stays in the table's « Perdus, par cause » columns, the carriers' table, each mark's tooltip
+   and its label.

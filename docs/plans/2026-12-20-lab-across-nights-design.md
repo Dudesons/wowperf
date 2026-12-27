@@ -445,7 +445,7 @@ reported, and a state never reached is a defect, not a quiet success.
 ## 12. Outcome of part 3a
 
 Measured 2026-12-20, against the live API and the lab's database, by Task 12 of
-`2026-12-20-lab-across-nights-3a-plan.md`.
+the `lab-across-nights-3a` plan, pull request #65.
 
 ### 12.1 Every state, per night
 
@@ -599,9 +599,9 @@ against the 300 of §9.
 ## 14. Outcome of part 3b
 
 Measured 2026-12-21, against the live API and the lab's database, by Task 14 of
-`2026-12-20-lab-across-nights-3b-plan.md`. The three nights were re-provisioned into a database
-rebuilt at schema version 5. Every figure below comes from a query over that database or from the
-page model, and none names a player.
+the `lab-across-nights-3b` plan, pull request #66. The three nights were re-provisioned into a
+database rebuilt at schema version 5. Every figure below comes from a query over that database or
+from the page model, and none names a player.
 
 ### 14.1 Every state, per night
 
@@ -746,3 +746,214 @@ cache. A query string on the address bypassed it.
   `.claude/skills/wcl-api/SKILL.md`, "Rate limit".
 - **The two end-to-end tests: 126.03 points**, read from the hour's spend just before and after,
   against the seventy each the file's ABOUTME stated. Both passed.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-across-nights-3a` plan (pull request #65): "Decisions and deviations"
+
+#### Settled in the design with the owner, 2026-12-20
+
+1. **Two parts, one design.** This plan is part 3a: the tables the lab already holds, plus the two judgements of §4.1. Part 3b (adds, damage by target) gets its own plan.
+2. **The wall leads**, then what kills, then the players.
+3. **Every night, by date**, the most recent highlighted; never a chosen pair.
+4. **Players are named, never ranked**, grouped by role and sorted by name.
+5. **A new command**, `lab boss`. `lab night` stays one night's anatomy.
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **Roles are tank, healer, damage and unknown, not tank, healer, melee and ranged.**
+   - Design §4.4 groups players as tank, healer, melee and ranged. Nothing in the repository knows melee from ranged: `data/roles.toml` lists tanks and healers, `Roles.role_of` answers `tank`, `healer` or `damage`, and the lab stores that, or NULL for a spec the log did not give.
+   - This plan groups « Tanks », « Soigneurs », « DPS » and « Rôle inconnu ». Splitting DPS needs a hand-kept list of melee specs: that is the owner's call, raised in the plan's hand-off, not done here.
+2. **`phase_windows.start_ms` and `end_ms` are report-relative**, on the same basis as `fights.start_ms` and every `ts`. `pull_reach.reach_ms` and `since_phase_ms`, and `phase_openings.opened_at_ms`, count from the pull's start, as design §4.1 says for `reach_ms`.
+3. **A window of no length is dropped.** Two transitions at one instant leave the later-listed one's window, as `phase_at` reads that instant; a transition at or after the pull's end opens no window. Windows are not clipped at the pull's start: transitions tile the fight (measured 2026-09-18 on 104 fights, `phase_windows.py`).
+4. **The phase at the reach is read from the transitions, not from the windows**, by `phase_at`'s rule, so that a phase id the list lacks keeps its id with no name, as the windows do. `phase_at` answers None for such an id, so the module cannot call it; a test holds the two equal on every instant of several transition lists, for the ids the list names.
+5. **A kill is checked first.** A kill reaches its end whatever deaths came before it; a wipe with no loss is a reset; any other wipe is lost.
+6. **The phase rules sit at phases whose median opening is after the pull's start.** The first phase opens at 0:00 on every pull, and a rule there marks nothing.
+7. **The page's phases are those some pull was lost in, ordered by phase id, with « sans phase » last.** The encounter's own list orders phases by id (Ula'tek: Stage One 1, Stage Two 2, Intermission 3, Stage Three 4). A boss whose log names no phase reads « sans phase ».
+8. **Survival.** At second *s*, a pull counts as lost when its loss came at or before *s* × 1000 ms: a pull lost at 3,5 s still stands at 3 s and is lost at 4 s. A reset is left out of the curve; a kill is never lost and stands at every second. A night of resets alone draws no curve, and a page with no curve has no crosshair.
+9. **The page model counts the deaths**, as the night page's model counts its kinds: each tooltip lists the deaths behind its count, so the model reads the counted deaths row by row from the `counted_deaths` view. The views judge nothing.
+10. **The killers grid.**
+    - A row is an ability **id**, which holds across reports; a fall has a row of its own, apart from the other unnamed deaths, as on the night page.
+    - The 5 % threshold is inclusive and compared in integers: `100 * count >= KILLER_PERCENT * night_total`.
+    - A row is named as the most recent night that names its ability.
+    - Order: the latest night's count, descending; then the count over all nights, descending; then the name; then the key. « autres » is last.
+    - A cell's bar is as wide as its share of the largest share in the grid, as the night page's bars are of the largest.
+    - A cell with no death has no tooltip.
+11. **The wall's marks.** The dot strip shows lost pulls only, at their loss. The small multiples show every pull at its reach. Colour is the night; shape is the outcome: a filled circle lost, a ring reset, a square kill. The kill is not drawn in `--good`, because `--good` is the second night's green in dark mode.
+12. **Nothing on the wall hides anything else.** Lanes are compared in integers, in thousandths of the axis: `1000 * (moment - last) >= gap * axis_ms`.
+    - A dot closer than `DOT_GAP_PERMILLE` (12 thousandths of the axis) to the last dot of every lane opens a lane below them; each lane is `LANE_PX` (12 px) tall.
+    - A phase name closer than `RULE_GAP_PERMILLE` (250 thousandths, a quarter of the axis) to the last name of every line takes the next line; each line is `RULE_PX` (16 px) tall. Found on the 7 December Coiled Altar night, where the intermission opens about forty seconds before Stage Three and the two names ran over each other.
+    - The rules are ordered by their median opening, not by phase id, so the lanes read left to right.
+13. **The crosshair is one hover strip per second of the axis, not focusable.** Four hundred tab stops would make the page unusable from the keyboard. The keyboard reaches the dots, the phase rules and the tables, which carry the same figures by pull and by phase.
+14. **The survival lines are named by the legend, not at their ends.** Lines often end together at 0 %, where end labels would collide. Every tooltip and every other chart names its night.
+15. **A first death is `death_order = 1` among the counted deaths**, as on the night page (wipe-call plan, decision 16): a pull lost at the call on its first death has no counted first death.
+16. **A player's role is the latest one known.** `player_pulls` reads it with `arg_max(role, start_ms)`, which passes over a NULL role (measured with DuckDB 2.0.1 on 2026-12-20: `arg_max(r, t)` over `('tank', 1), (NULL, 2)` answers `'tank'`). The model takes the most recent night's known role the same way.
+17. **One tooltip per player and night**, shared by that night's three death columns: it lists each counted death and marks the first deaths and the ready defensives.
+18. **Shared code is made public rather than copied:** `night._records` becomes `records`, `night_model._ticks` becomes `ticks`, and `night_model._kind_counts` becomes `kind_counts`.
+    - `kind_counts` takes the kinds themselves, `kind_counts(kinds: Iterable[LabKind], reads_falls)`, since the boss page counts the kinds of `CountedDeathFacts` and the night page those of `DeathFacts`.
+    - `night_model.at_left` takes floats, since the wall places medians and half ranks.
+19. **The palette, validated on 2026-12-20** with the dataviz skill's `validate_palette.js`, `--pairs all`:
+    - the latest night is magenta, `--n1: light-dark(#ee7fac, #e24d8b)`; the night before is green, `--n2: light-dark(#008a17, #0aac23)`; older nights are `var(--ink2)`, the neutral ink;
+    - light, against `#ffffff`: every pair passes (CVD ΔE 18.1, normal vision 36.1); `#ee7fac` warns on contrast at 2.54:1, a WARN the validator allows with relief, which here is the date label beside every swatch, the legend and the tables;
+    - dark, against `#121417`: every pair passes (CVD ΔE 10.1, normal vision 38.2), every contrast at or above 3:1;
+    - rejected: magenta with red failed the light normal-vision floor (14.3); violet with green passed, but violet is already « scripté » on the same page;
+    - the kinds keep their own hues (blue, orange, aqua, yellow, violet, grey), which no night hue repeats.
+20. **A pull's tooltip names its rank in its night and its fight id.** The design names the fight id; the rank is what the reader counts on the night page.
+21. **The pulls left out at another difficulty are printed by the command, grouped by report**, not drawn on the page, as `lab night` does.
+22. **The boss is named as our most recent pull names it.** The default difficulty is that pull's: most recent by `report_start_ms + start_ms`.
+23. **« chute » is a kind of the page when any pull of the boss was read under a rule that reads falls** (`fights.wipe_call_suicide = 'fall'`).
+24. **A night's label is its UTC date, `16/12`.** Two nights with one label, even a year apart, are both named with their report code; a night with no start time is named by its code.
+25. **The canonical kill gets an end-to-end test of its own**, provisioning fight 2 only, as design §7 accepts: it adds the kill's fetch to the suite's cost.
+26. **The night page's closing note is corrected.** It says the comparison with earlier nights is still to come; once `lab boss` ships, that sentence is false. It now points at `wowperf lab boss`; the other guilds stay to come.
+27. **How long a phase had run is said only for a phase that opened after the pull began.** For the first phase it equals the reach itself, and « Stage One, 0:49 après son ouverture » beside « Perdu à 0:49 » says nothing.
+28. **A range whose two ends are one moment is not written as a range.** The phase rule's tooltip reads « S'ouvre à 2:54 sur chacun des 15 pulls » rather than « de 2:54 à 2:54 »: on the 17 December night, Stage Two opened at the same second on every pull that reached it.
+29. **Two players who share a name are each named with their server**, on the row and in the tooltip, since the design keys a player by name and server. A name no other player shares is written alone.
+30. **The model module is ordered by section** (the nights and their heads, the wall, what kills, the players, then the page), so that Tasks 5 and 6 each insert one block before `# --- The page` rather than edit across the module.
+31. **The CLI's second night is the fixture's report provisioned under a second code.** The fixture's API answers every code with the same report, so `lab boss` reads two nights through the real provision and load path, without a second fixture. The two nights share a date, which also exercises decision 24.
+32. **The header's share of pulls lost in each phase is stated once, in the wall's phase table.** Design §3 lists it in the header and §4.2 asks for the same figure under the charts; the page states it under the charts, beside the median moment it needs, and the nights table keeps its pulls, losses, resets, kills, median loss and best pull. A figure stated twice is two claims to keep equal.
+33. **The kit gains three of the four components design §6 names.** The lane chart draws one bar per add (§5.3) and ships with part 3b.
+34. **The figures design §7 lists under the views are tested on the model.** The survival points, the shares per night, the player missing from a night and the 5 % threshold with « autres » are computed by the pure model (decision 9), so `test_boss_model.py` tests them on facts built in the test; `test_views.py` tests what the views do, join and count. A renamed character is a transferred one by the key: a player is `(name, server)`, so a change of either gives another row, and the test changes the server (decision 29).
+
+### The `lab-across-nights-3b` plan (pull request #66): "Decisions and deviations"
+
+The tasks cite these entries as "settled N" for the first list, and "decision N" for the second. "Design decision N" names an entry of the design's §2.
+
+#### Settled in the design with the owner, 2026-12-20
+
+1. **The §5.5 measurements are done** (design §13). This plan does not open on them.
+2. ***W* is 14 s.** Within a wave on 17 December no gap exceeds 9.35 s; between waves none is under 18.62 s.
+3. **A target's damage** is `amount` plus `absorbed`, over the rows without `subtractsFromSupportedActor`.
+4. **A player's damage is Warcraft Logs' attribution:**
+   - their own rows and their pets' rows, a pet folded into its owner by `petOwner`;
+   - plus the support rows whose source is the player;
+   - minus the support rows whose `supportID` is the player or one of their pets.
+
+   Damage to a friendly target counts nowhere.
+5. **`ACTORS_QUERY` is fetched once per report**, beside the fights and the abilities.
+6. **gzip for the damage-done stream only.** The raw store writes that file compressed and reads it back. No file already on disk is rewritten to a new format.
+7. **The end-to-end check** compares the stream's sum with a `targetID`-scoped damage-done table on the boss of the canonical wipe. It never compares a player's whole total: the tables leave out part of one add.
+8. **On 17 December, the hand count's "second wave of 15" is wave 4 under the rule.**
+9. **A database of schema version 4 is refused**, with the offline rebuild command. Until a pull is re-provisioned for the new requests, the loader names it incomplete.
+10. **An NPC that bears a boss's name is no add** (design §5.2 and §13). An actor typed NPC whose name equals the name of an actor typed `Boss` in the same report is left out of the adds, as the boss is. The whole name must match, nothing looser. §5.4 follows it: the players' shares read only the add types the judge found, and in the raid's table such an NPC heads the rows with the bosses, as a part of the boss. The rule names no boss, so design decision 5 holds. Its cost: an add named exactly after its boss, a clone for instance, would be hidden; a per-boss filter file, which design decision 5 allows, is the remedy for such a boss, not a change of the rule.
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **The damage-done events query joins the core's `queries.py`**, as `DAMAGE_DONE_QUERY`.
+   - It is the probe's text, with the operation name `DamageDone`.
+   - The core had no events query for the stream: `DamageDoneGraph` and `DamageDoneTargets` are other requests.
+   - The raw store files a response by operation name, so the name must be stable.
+   - It is tested as the positions query is: operation, data type and hostility. The fixture answers by operation name, so a query that lost its filter would still pass every provisioning test.
+2. **`write_atomically(path, content: str | bytes)`.** Bytes are written in binary mode. This is one atomic write rather than a second helper that would drift from the first.
+3. **The compressed set is derived from `DAMAGE_DONE_QUERY`'s operation name.**
+   - The file is `DamageDone.json.gz`, gzip at level 6, written with `mtime=0`, so the same responses write the same bytes.
+   - A damaged compressed file raises `DamagedRawFile`, with the advice every damaged file gets: truncated, not gzip, a corrupt deflate stream, or JSON that does not parse.
+   - `entries()` reads the file by the same rule as `stream_path`.
+4. **The actors are replaced on every run**, as the fights and the abilities are, since a report logged further holds more actors.
+   - `fetch_pull` asks for them too, so the loader's replay requires them: a report never re-provisioned has every pull named incomplete, with `Actors.json` in the reason.
+   - A second run fetches three responses, not two.
+5. **The `actors` table is keyed by pull.** The report's actor list is copied onto each of its pulls.
+   - Every pull table is then deleted and replaced pull by pull, as the loader already does.
+   - A report-level table would need its own delete and its own completeness rule.
+   - The cost is about 400 rows per pull, 30,000 for a night: nothing beside 1.85 million damage rows.
+   - The column `type` is stored as `actor_type`, `subType` as `sub_type` and `petOwner` as `pet_owner`.
+6. **`damage_done` drops `buffs`.**
+   - It is a long string on every one of about 1.85 million rows a night, and nothing reads it.
+   - It stays in the raw store, and a later schema can load it.
+   - Also left out: `type`, which is always `damage`; `fight`, which the key holds; `sourceMarker`; and `supportInstance`, which nothing reads. Every other field §13 found on a damage row is stored.
+7. **`enemy_deaths` stores no killer instance.**
+   - The 25 raid rows measured on 2026-12-20 carry none, though the Mythic+ key union of 2026-09-04 lists `killerInstance`.
+   - Nothing in part 3b reads an add's killer.
+8. **An add's times count from the pull's start**, as `reach_ms` does. `add_lives.arrival_ms` and `death_ms` are milliseconds into the pull.
+9. **Only the three sightings of §5.2 give an arrival.**
+   - The three are a hit we deal the add, a cast it makes, and a hit it deals us.
+   - A copy whose only row is its death is not an add of the pull. The design's invisible add is not shown, and the method says so.
+   - The live run counts such deaths, so the owner can see what the rule leaves out (Task 14).
+10. **A row outside the pull's window is ignored.**
+    - The lab asks for every stream over the pull's window, so on live data this changes nothing.
+    - The fixture serves fixed timestamps to every pull, and fight 30's window would otherwise see fight 22's casts.
+11. **The earliest death row of a copy is its death.** A death at the cut is a kill before the loss, and an arrival at the cut is alive at it. The cut is `start_ms + reach_ms`: the loss on a lost pull, the end on a kill or a reset.
+12. **Arrivals of one type in one pull are sorted by arrival, then actor id, then instance**, so two copies arriving at one millisecond take a fixed order. A type is a game id.
+13. **An add is an actor typed `NPC` whose `subType` is not `Boss`, whose name is not the whole name of an actor typed `Boss`, with a positive id and a positive game id.**
+    - The log's Environment is typed NPC, as actor -1 with game id 0: `id -1`, `gameID 0`, `type NPC`, `subType NPC` on the actors of the report the lab's end-to-end test reads, measured 2026-12-20. It is the source of thousands of hits on us, and is no creature.
+    - Players and pets are left out by type, since players are sources of hits on themselves.
+    - The name rule is settled 10, the owner's decision recorded in design §13. On 17 December four such actors act in every pull and never die: two « Ula'tek » of game id 268029, one « Gore Rattle » of game id 267418, and one « Ula'tek » of game id 268956. Without the rule they would read as adds alive at every loss. A name that holds a boss's, or writes it in another case, stays an add's.
+    - The names compared are those of every boss of the report, as design §5.2 and §13 word the rule: the lab holds the report's actors once for all its pulls (`PullStreams.actors`). A pull's own bosses would differ only where an add shares its name with another encounter's boss. Task 14 reports any actor a boss of another encounter left out.
+    - The damage section follows the rule from the add lives, not from the views: decisions 20 and 21.
+14. **The views.**
+    - `phase_time` clips each phase window at the cut. It adds a « sans phase » row for the reach not covered by any window, when that is positive.
+    - `target_damage` and `player_damage` put each hit in the phase of the latest window opening at or before it, `phase_at`'s rule, with an `ASOF LEFT JOIN`. This was checked on DuckDB 2.0.1 on 2026-12-20.
+    - Both keep NPC targets only, and cut at the stored loss.
+    - Their `is_boss` reads `sub_type` alone. The page no longer reads it, since a boss-named NPC is no `Boss` actor; the views keep it for SQL in a session, and the facts still carry it.
+    - `player_damage` folds pets by `petOwner` in SQL. This is attribution, a join; it judges nothing.
+15. **The 10 s floor and the medians are applied in the model, not in a view.**
+    - Design §7 lists the floor under the view tests. Part 3a placed every median in the model, and a median needs the per-pull values.
+    - The model tests the floor at 9,999 ms and at exactly 10,000 ms.
+    - A pull that spent the floor in a phase but dealt a target nothing counts as 0 in that target's median.
+16. **The model stays in `boss_model.py`**, in two new sections, `# --- The adds` and `# --- Damage by target and phase`, before `# --- The page`.
+    - They read `_NightPulls`, `PullMark` and `_latest_names`. A separate module would import them back, both ways.
+    - `_axis_ms` is drawn out of `_wall`, so the lane chart and the wall share one axis.
+    - `_roster` is drawn out of `_roles`, so the players' share tables list players as the players' table does. The players' tests already cover `_roles`.
+17. **The waves table.** A cell is one type, one wave and one night, over the adds that arrived before their pull's loss:
+    - **per pull:** the median count over the pulls the wave reached, with the pull count in its tooltip;
+    - **killed before the loss:** a share;
+    - **arrival:** the median moment;
+    - **life:** the median over the adds killed before the loss, under the header « Vie des tués », since a survivor's life ends where the log stops seeing it, not at a death.
+
+    Its four columns share one tooltip, as the players' table's do.
+18. **Which types the page shows.**
+    - A type is shown when one of its adds arrived before its pull's loss.
+    - Types run by those arrivals, most first, then by name, then by game id.
+    - A wave is a row when one of its adds arrived before the loss.
+    - Adds that arrived after the loss are counted in the type's heading only, and still drawn on the lane chart.
+    - The heading's counts are over every night, and it says so: « 7 arrivés avant la perte sur toutes les soirées ».
+19. **The lane chart.**
+    - One lane per pull of every night, empty lanes included, so the lanes line up across types.
+    - A lane stacks its bars on tracks of `TRACK_PX` (6 px): a bar overlapping an earlier one takes the next track, so no bar hides another.
+    - A lost lane carries a solid mark at its loss.
+    - A bar is a hover target with a tooltip of its own, design §6's hover kind 1. The target is the bar under the pointer, not the nearest mark: a bar is 4 px tall, padded to 6 px, and at least 2 px wide. Task 14 records this as a departure.
+    - A bar is not focusable: hundreds of tab stops would make the page unusable from the keyboard. So each add's arrival, end and life reach the pointer alone, as the crosshair's per-second shares do. The waves table gives the keyboard the medians, not those figures. The chart's note says « au pointeur ».
+    - A surviving add's tooltip gives its life too, as the time the log saw it until the pull's end.
+    - It sits in a `<details>` inside its type's card, closed by default.
+    - **Page size is a risk the live run measures.** Ula'tek's page covers two nights, 16 and 17 December, and their add count is not measured. The Rawling waves of design §13 hold about 40 a pull at most, so at most about 1,100 a night over 27 pulls, and the other types come on top. The code reviewer rendered a synthetic page at about 392 bytes per add at most, page included: 2,500 adds make about 1 MB and 5,000 about 2 MB.
+20. **The raid's damage: one table per phase.**
+    - The phases are those some pull spent the floor in.
+    - Its rows are the targets hit in that phase. The parts of the boss come first: every target that is no add type the judge found, a `Boss` actor or an NPC bearing a boss's name (settled 10), since every NPC we hit before the loss was sighted. Then come the add types. Each group runs by damage taken over every night, then by name.
+    - The add types are the game ids of the page's add lives, `BossRows.adds`, passed into the damage section. The rule is judged once, in `adds.py`, and no view repeats it.
+    - The line's field is `part_of_boss`, not `is_boss`: it no longer means a `Boss` actor alone. The page writes « (boss) » after such a target.
+    - Its columns are the nights. A cell is the median damage per second over the night's pulls that spent the floor in the phase, with the range and the pull count in its tooltip.
+    - Rates are written short, in French: `1,23 M`, `45,3 k`, `850`.
+21. **The players' shares: one `<details>` per add type, inside one card.**
+    - Rows are the players, by role then name, as the players' table has them.
+    - Columns are phase by night, over the same phases as the raid's tables.
+    - The tables are those of the add types the judge found. A part of the boss has none, even when a player dealt it more than any add.
+    - A cell is the player's damage to that type, over all their damage to NPCs, in that phase over that night's pulls: the night's sums, per design §5.4. A part of the boss counts in that whole.
+    - « — » where they dealt no damage to an NPC in that phase that night.
+22. **A name borne by two game ids on the page is followed by the game id.** It still happens under settled 10: the damage tables list a boss-named NPC we hit beside its boss, and two add types may share a name no boss bears.
+23. **The page keeps its four `card chart` cards.**
+    - The new charts are in `<details>` inside `card scroll` cards, so the badge test's count of 4 stands.
+    - A new test requires a badge in every `<summary>`.
+24. **The method gains « Adds », « Vagues » and « Dégâts »**, each stating the figure the code applies: 14 s from `WAVE_GAP_MS`, 10 s from `PHASE_FLOOR_MS`. « Adds » says that an add the log shows only in its death row is not counted (decision 9), and that an NPC bearing the name of one of the night's bosses is no add (settled 10, decision 13). « Dégâts » says that the killing blow's surplus is counted, since overkill stays inside `amount` (design §13). « Ce qui n'est pas ici » now names the other guilds and the positions.
+25. **The fixture places its new rows from each pull's `startTime`**, so that both fixture pulls hold them.
+    - The seven damage-done rows are a hit on a third copy, a pet's hit on a first copy, two hits on the boss, a support row, a hit on a friendly player, and a late hit 250 s in.
+    - The hit on the third copy comes 2.5 s in. On fight 22 that copy's hit on us, 2 s in, comes first; fight 30's window leaves that hit out, so our hit is the first sight there. Each of the two sightings is then a copy's first sight on one pull.
+    - The player's own hit on the boss keeps their total positive once the support row is taken off.
+    - The late hit arrives after the loss on fight 30 under `FOUR_DEATHS`, and opens a second wave.
+26. **The end-to-end table query is written in the test file**, not in `queries.py`. It checks the stream; the product never sends it.
+27. **The canonical wipe now costs more.** The e2e file's ABOUTME says each test spends under seventy points cold. The controller replaces that figure with the one measured in Task 14.
+28. **`BossRows`' four new fields default to `()`.** Part 3a's tests build `BossRows` without them, and a page built without them states no add and no damage. A reader that forgot a field would then draw an empty section rather than fail. Task 9's reader test and Task 12's command test are the guard.
+29. **`is_boss` is `coalesce(bool_or(...), false)`** in `target_damage` and `player_damage`.
+    - Both views reach `actors` through an inner join, so a hit on a target with no actor row is dropped, not read as NULL. Task 14 counts that damage, per night.
+    - `bool_or` reads NULL only when every matched `sub_type` is NULL. The `coalesce` turns that into false, which the model's `bool` accepts.
+30. **A phase with no hit, and a page with no phase.**
+    - A phase some pull spent the floor in, where no NPC was hit, keeps its heading and gets the note « Aucun coup porté à un PNJ dans cette phase. », not an empty table.
+    - With no phase above the floor, the model builds no table of shares: it would have no column.
+    - The design did not say. Both came out of the command test over two nights, whose pull spends 76 s in Stage Two and hits nothing in it.
+31. **Loading reads the compressed stream once per page it asks for.**
+    - `ReplaySource.lookup` reads a stream's whole file for each page request. On the probe's 36.8 MB pull, a read cost 0.04 s to decompress and 0.14 s to parse, and the pull has 10 pages. That makes about 2 s a pull, or about 2.5 minutes a night.
+    - No cache is added (YAGNI). Task 14 measures the real time, and the owner decides.
+32. **Task 12's command test passes on its first run**, because Tasks 1 to 11 built what it exercises. It is shown able to fail by one stated change to `boss.py`, which is then restored.
+33. **The page tests read the visible text through a helper, `flat`.** It unescapes the entities and collapses the spaces, since a tooltip's text runs across several tags.

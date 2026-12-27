@@ -1,6 +1,6 @@
 # What dealt the first death, counted across a boss's pulls
 
-**Status:** approved design, planned in docs/plans/2026-09-26-first-death-killing-blow-plan.md.
+**Status:** approved design, built: pull request #30.
 **Slice:** the second piece of spec B, the family `docs/plans/2026-09-26-night-boss-summary-design.md`
 §2 left as "killing blows counted across pulls". It lands in the summary that design built, and on
 the standalone progression page, through the analyser both already run.

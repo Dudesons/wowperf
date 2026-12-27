@@ -1,7 +1,7 @@
 # Raid Analysis — Design
 
 - **Date:** 2026-09-13, amended 2026-09-14
-- **Status:** Approved; plan 1 merged, §14 resolved
+- **Status:** Approved and built: pull requests #1, #4, #5 and #6. §14 resolved
 - **Scope:** Second vertical slice of the `wow_perf` project
 
 **Reading the amendments.** §14's nine open items were resolved on 2026-09-14 by measurement
@@ -393,6 +393,11 @@ the fight's start rather than the first pull's.
 Never pressed, and pressed far below what the cooldown allowed. Exists; `alive_combat_seconds`
 becomes fight duration minus time dead.
 
+**Amended 2026-09-22: a death never followed by an outward action counts as dead until combat
+ended**, so a wiped player is judged and not dropped, and a fight too short to judge a pressed
+ability says so, as `defensives.ceiling.withheld`. See
+`2026-09-22-raid-defensive-ceiling-design.md` §5 and §6.
+
 ---
 
 ## 7. Ranking
@@ -714,7 +719,7 @@ earlier section, that section carries an inline amendment note pointing here.
 
 ## 15. How this slice is cut into plans
 
-Plan 1, `2026-09-14-raid-foundation-plan.md`, is merged: `Encounter` beside `Run`, the shared
+Plan 1, the `raid-foundation` plan, pull request #1, is merged: `Encounter` beside `Run`, the shared
 analysers narrowed, and `wowperf raid <url>` writing ranked findings for one boss fight.
 
 **The remaining two plans were re-cut on 2026-09-14**, after §14 item 4 established that a
@@ -739,3 +744,170 @@ an optional one defaults quietly, which is this repository's documented failure 
 **Plan 3 — the external frame and the report.** §6.1 to §6.7, §8.1, §8.2's parse half, and §10.
 The `ParseMember` narrowing and the `casts_in` predicate described in §8.2's amendment belong
 here, with the axis they serve. §14 items 5 and 6 are resolved by this plan.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `raid-parse-axis` plan (pull request #5): "Measured facts"
+
+Every line below was run against the live API on **2026-09-14**, against the canonical raid report, fight 2 (encounter 3470, Heroic, 20 players) unless stated. The whole probe cost **12.2 points of 3600** on a cold cache. **Nothing here is inferred**; where a question was not answered, this section says so rather than guessing. Task 1 copies these into `.claude/skills/wcl-api/SKILL.md` with their date.
+
+#### F1. `Report.rankings` arguments
+
+`compare: RankingCompareType`, `difficulty: Int`, `encounterID: Int`, `fightIDs: [Int]`, `playerMetric: ReportRankingMetricType`, `timeframe: RankingTimeframeType`. **There is no `partition` argument** — partition comes back on the row, it is never sent.
+
+#### F2. `ReportRankingMetricType` — the enum `playerMetric` accepts
+
+`bosscdps`, `bossdps`, `bossndps`, `bossrdps`, `default`, `dps`, `hps`, `krsi`, `playerscore`, `playerspeed`, `cdps`, `ndps`, `rdps`, `tankhps`, `wdps`.
+
+**`bossdps` is accepted.** This is what makes the both-metrics decision buildable.
+
+#### F3. `CharacterRankingMetricType`
+
+Every value in F2, plus sixteen `healercombined*` and `tankcombined*` variants. `bossdps` is present here too.
+
+`.claude/skills/wcl-api/SKILL.md`'s 2026-09-03 line "WoW has `dps`, `wdps`, `playerscore`, `hps`, `tankhps`, and `playerspeed`" is **incomplete, not wrong** — it predates any raid query. Task 1 amends it rather than deleting it.
+
+#### F4. A `Report.rankings` payload, and the row it returns
+
+The field returns a `JSON` scalar whose top level is exactly one key, `data`, holding a list of rows. **One row per requested fight.**
+
+Row keys, all seventeen: `bracket`, `bracketData`, `damageTakenExcludingTanks`, `deaths`, `difficulty`, `duration`, `encounter`, `execution`, `fightID`, `guild`, `kill`, `partition`, `reportsBlacklistForCharacters`, `roles`, `size`, `speed`, `zone`.
+
+`roles` has exactly three keys — `tanks`, `healers`, `dps` — each an object holding `characters`, a list. A character entry's keys, all thirteen: `amount`, `best`, `bracket`, `bracketData`, `bracketPercent`, `class`, `id`, `name`, `rank`, `rankPercent`, `server`, `spec`, `totalParses`.
+
+#### F5. The row carries the player's own throughput, and the two metrics differ
+
+One tank on that fight read `amount` **59991.462335693** under `playerMetric: dps` and **44818.47826087** under `playerMetric: bossdps` — a ratio of 0.747, consistent with the 0.634-to-0.743 spread §14 item 5 measured by another route. `rankPercent` moved 80 to 87 and `bracketPercent` 73 to 81 for the same player.
+
+**Consequence: §6.1 needs no damage table for our own side.** One query, 2.0 points, returns every one of the twenty players' own `amount` *and* their `rank`, `rankPercent`, `bracketPercent`, `best` and `totalParses`. §6.1 and §6.7 are the same fetch.
+
+#### F6. `rank` and `best` are strings, not integers
+
+They came back as `"~5764"` and `"~3746"` — with a leading tilde. `int(row["rank"])` raises `ValueError`. `rankPercent` (80) and `bracketPercent` (73) and `totalParses` (28822) are integers.
+
+#### F7. `partition` and `difficulty` are on the row
+
+Measured present on the row returned for a kill. This is the source design §2.2 prescribes for the partition, and the reason `data/season.toml`'s `[raid]` section exists as a placeholder.
+
+**It is absent on a wipe.** §14 item 7 measured `Report.rankings` returning an empty list for an attempt that did not kill, with no field distinguishing the case. So the row is a source for a kill and no source at all for a wipe, and Task 5 keeps the file as the fallback rather than removing it.
+
+#### F8. A `characterRankings` row, and what it does not carry
+
+Row keys, all thirteen: `amount`, `bracketData`, `class`, `duration`, `faction`, `guild`, `hardModeLevel`, `name`, `report`, `server`, `size`, `spec`, `startTime`.
+
+**`score`, `medal` and `affixes` are absent.** `build_parse_rows` (`src/wowperf/adapters/wcl/rankings.py:88`) reads all three and writes `keystone_level=row["bracketData"]`. On a raid board `bracketData` read **319 to 325** — which is not a keystone level, and whose meaning is not verified. **`build_parse_rows` is therefore not reusable on this axis**, and this plan does not guess at what `bracketData` means: it carries the field nowhere.
+
+100 rows came back for **0.0 points**, on both metrics.
+
+#### F9. `amount` is a rate, not a total
+
+On the `dps` board the first four rows read `amount` 247358.16, 240273.40, 237153.76, 236147.44 against `duration` 407086, 375044, 276534, 321355 ms. The board descends by `amount` while `amount × duration` swings from 65.6M to 100.7M, so **the board is ordered by a per-second rate and `amount` is that rate.** `Report.rankings`' `amount` is the same unit — 59991.46 for a tank over a six-minute fight is a rate, not a total.
+
+**Both sides of §6.1 are therefore rates, and neither needs dividing by a duration.** Plan 2 shipped a title comparing an absolute count against a per-minute rate; this is the same trap one plan later, and it is disarmed by measurement rather than by care.
+
+#### F10. The two metrics' boards hold different reports
+
+The `bossdps` board's first four durations were 173050, 212911, 231133, 263277 ms against the `dps` board's 407086, 375044, 276534, 321355 — different rows, not a reordering of the same five. **Drawing reference reports from both boards would genuinely double the fetch**, which is why Ruling R1 below draws them from one.
+
+#### F11. Raid size varies widely on a parse board
+
+The `dps` board's first four rows read `size` 29, 30, 29, 30 and the `bossdps` board's 29, 24, 23, 25, against our own 20. This is the confound §14.1 records, and `compare.confound.raid_size` is where it is declared.
+
+#### F12. A damage-done target row names the boss itself
+
+`table(dataType: DamageDone, fightIDs: [N], viewBy: Target)` returned three entries whose `type` read `'NPC'`, `'Boss'`, `'NPC'`, with `total` 144629000, 498963668 and 111365043. Entry keys: `abilities`, `activeTime`, `activeTimeReduced`, `damageAbilities`, `given`, `guid`, `icon`, `id`, `name`, `sources`, `taken`, `total`, `totalRDPSGiven`, `totalRDPSTaken`, `totalReduced`, `type`.
+
+**So the boss/add split needs no per-encounter rule.** The API's own `type` field separates them, which keeps §3.3's "no encoding any boss" intact. This call was unscoped; §2.3 measured the `sourceID`-scoped version at 0.94 points.
+
+#### F13. What was NOT measured, and must not be assumed
+
+- **What `bracketData` means on a raid board.** Observed 319-325 and nothing more. No code in this plan reads it.
+- **Whether a Target-viewed table's `sources` can substitute for twenty scoped queries.** §14 item 6 records that `abilities`, `sources` and `targets` are each capped at five rows, which rules it out for a twenty-player roster — so this plan does not try, and Task 8 scopes per subject.
+- **The real cost of a full-roster parse run at twenty players.** §14 item 6 projects roughly 730 points of 3600 and says plainly that it is a projection. Task 11 measures it. **No document this plan produces may state that projection as a measurement.**
+
+### The `raid-parse-axis` plan (pull request #5): "Rulings made before execution"
+
+Each is a decision the spec left open or the measurements forced. They bind every task.
+
+#### R1. Both metrics, but one sample of reference reports
+
+RwlRwlRwlRwl chose `dps` and `bossdps` stated side by side (design §14 item 5 left the choice to this plan). The naive reading — two leaderboards, two samples — doubles §14 item 6's ~730-point projection, because F10 shows the boards hold different reports.
+
+**The ruling:** both metrics feed §6.1 and §6.7, because both sides of those come from rows that cost 0.0 (F8) and 2.0 (F5) points. **The reference *reports* fetched for §6.3, §6.4, §6.5 and §6.6 are drawn from the `dps` board alone**, and the provenance says so. Cast rates, missing buttons, talents and buff uptime are about rotation and build, not about which throughput metric a player ranks on.
+
+**Cost if wrong:** the cast/talent/uptime sample is the five best `dps` parses rather than the five best `bossdps` parses. Both are defensible samples of "players who did this well"; the wrong one costs a slightly different five references, and the provenance names which board they came from.
+
+#### R2. `build_parse_rows` is not reused; a sibling builder exists
+
+F8 forces this. Reusing it would write an unverified `bracketData` into a field named `keystone_level` and read three keys a raid row does not have. This is §8.2's "siblings rather than conditionals" applied one level further down than §8.2 wrote it.
+
+**Cost if wrong:** two small builders where one general one might have done. The alternative is a row type whose `keystone_level` means item level on one axis, which is the "merely unlikely" failure §14 item 3 rules out.
+
+#### R3. `ParseMember` holds values, never a `Run`
+
+§8.2's amendment: "a member is read for only four things: `boss_seconds`, the roster, the casts, and the row's `character_name`." A raid reference has no `Run` to give, and inventing a degenerate one is the shape §5.3 rejects at length.
+
+**Cost if wrong:** a wide, mechanical diff across six files. If a fifth thing turns out to be read from the run, it is added as a fifth value rather than by putting the run back.
+
+#### R4. The whole external frame is withheld on a wipe, in the tool's own words
+
+§14 item 4: `fightRankings` is a kill leaderboard under every metric, and §14 item 7: `Report.rankings` returns zero rows for a wipe. **There is no external reference for an attempt that did not kill**, and §13's first risk is that readers will expect one anyway.
+
+Every §6.1-§6.7 finding is therefore withheld on a wipe with a stated reason naming the cause, not merely absent. Plan 2's internal frame still runs and still answers the wipe — that is why it was built first.
+
+**Cost if wrong:** nothing measurable. The alternative is a page of empty sections that teaches nothing.
+
+#### R5. The partition is read from the rankings row and falls back to the file
+
+F7: the row carries `partition`, and returns no row at all on a wipe. `data/season.toml`'s `[raid]` section therefore stays, demoted from "the source" to "the fallback when no kill row exists", with its comment rewritten to say so. The findings file records which source was used.
+
+**Cost if wrong:** a wipe analysed at a stale partition after the next patch, exactly as today — no worse than the debt this inherits, and better for every kill.
+
+#### R6. Nothing here touches the Mythic+ report or `analyze`'s behaviour
+
+Design §3.3: "Nothing in `analyze` changes behaviour." Tasks 2 and 3 change code `analyze` runs through, so **every task that touches shared code re-runs the full suite and the Mythic+ end-to-end test**, and the diff is reviewed against that rule specifically.
+
+#### R7. The word ban of plan 2 is not inherited; the claim ban is
+
+`docs/plans/2026-09-14-raid-mechanics-rulings.md` §4.0 records that plan 2's Task 5 brief banned four words outright and that the rule was drawn too widely: this repository bans a **claim**, not a word. The Mythic+ damage finding says "avoidable" deliberately, in order to refuse the phrase, and master design §5.5 requires that.
+
+**No sentence this plan produces may claim a player should have done something, or that any outcome was avoidable, missed or a failure.** Naming such a phrase in order to deny it applies is permitted and is the better sentence. **Do not change the Mythic+ wording**, and do not change plan 2's `compare_mechanics` wording either — that is a separate, reviewed string and this plan does not touch it.
+
+### The `raid-parse-axis` plan (pull request #5): "A ruling on finding ids, binding on Tasks 7 to 10"
+
+**Every finding this plan emits sits in the `compare.` family.** Three reasons:
+
+1. §6.4, §6.5 and §6.6 already exist as `compare.spells.*`, `compare.talents` and
+   `compare.uptime.*`. Renaming them would change the Mythic+ report, which §3.3 forbids.
+2. `SEVERITY_BY_FAMILY` in `src/wowperf/domain/analysis/severity.py` already holds `compare: 6`,
+   and `tests/domain/analysis/test_severity.py:44` enumerates every family the raid path emits.
+   A new family would need a new severity, and §7 chose that table deliberately.
+3. §6.7 binds the percentile: "it is never a headline." Last in the sort order is where a triage
+   line belongs.
+
+So: `compare.damage.total`, `compare.damage.targets`, `compare.rank`, and the three that already
+exist. **Do not add a family to `SEVERITY_BY_FAMILY`.** Task 11 verifies that test still passes
+rather than changing it.
+
+**One finding per subject per comparison, carrying both metrics as facts** — not two findings
+that differ only in a metric name. A reader given one figure cannot tell which metric produced
+it; a reader given two rows has to reconcile them. Where the two metrics disagree, that
+disagreement is the finding.
+
+### The `raid-report` plan (pull request #6): "Rulings made while writing this plan"
+
+Recorded here so an implementer does not re-litigate them, and so a reviewer can see what was decided rather than inferred.
+
+**Ruling 1 — the raid parse axis re-mints its finding ids with the player's slug.** This reverses a decision plan 3a wrote down. `ParseSubject`'s own docstring (`src/wowperf/domain/comparison/parse_axis.py:63-70`) states: *"A raid finding keeps its plain id and names the player in its title instead, so there is no slug here to be minted, stamped or left empty by mistake."* That was sound while nothing consumed the ids. It is false the moment a page exists, for three measured reasons: `build_report` raises on duplicate ids before drawing anything (`_check_unique_finding_ids`, `src/wowperf/domain/report/build.py:40-53`); `COMPARISON_PREFIXES` routes a comparison row to a player card *by the slug the finding carries* (`src/wowperf/domain/report/players.py:64-70`), and every raid finding's slug is empty; and a finding id becomes an element id, where a duplicate is invalid HTML. **Cost if wrong:** the raid findings JSON's comparison ids gain a `.<slug>` suffix. Every consumer matches by prefix and a prefix survives anything appended to it — which is the reason the Mythic+ path chose a suffix (`src/wowperf/domain/comparison/service.py:81-93`). Task 2 rewrites that docstring; leaving it in place would be the defect, not the change.
+
+**Ruling 2 — `PLACEMENTS` gets a raid sibling, not new entries.** `PLACEMENTS` maps a finding prefix to a *`Report` field name* — `route_rows`, `death_rows`, `group_rows`. A raid report has no `route_rows` and has two fields the Mythic+ one does not. Adding raid families to the shared tuple would file them into fields that do not exist on the model being built, and `place_rows` builds its buckets from `PLACEMENTS` itself (`src/wowperf/domain/report/ledger.py:186`). So Task 5 adds `RAID_PLACEMENTS` and a raid `place_rows` caller, and `place_rows` is narrowed to take the table it should use. **Cost if wrong:** one more small table to keep in step with the raid `Report`'s fields; the alternative silently mixes two tab vocabularies.
+
+**Ruling 3 — which family lands on which of the seven tabs is taken from the design's own section order**, not invented here. Section 10 fixes the tab names and no more. Section 6 groups the analysers, and that grouping is the registry: 6.1 `damage.total`, 6.2 `damage.targets` and 6.7 `rank` are the Damage tab; 6.3 `casts.count`, 6.4 `casts.missing`, 6.5 `talents` and 6.6 `uptime.buffs` are per-player measures and belong on the player cards, where the equivalent Mythic+ families already go; 6.8 `mechanics.ability` and 6.9 `damage.taken.outlier` are both "what hit us" and are the Mechanics tab; 6.10 to 6.12 are Deaths. **Cost if wrong:** a row a reader looks for under the wrong heading, fixed by moving one line of `RAID_PLACEMENTS`.
+
+**Ruling 4 — the raid golden fixture carries a real reference sample.** The Mythic+ golden fixture does not: `minimal_html()` passes `None` for `speed` and hand-authors its comparison rows as `Finding` literals, so no `compare.*` family reaches the page it renders and a wording mutation leaves `test_the_rendered_page_matches_the_golden_file` green. This was discovered by mutation during plan 3a, after the file had been cited as proof in three review briefs. Task 11 gives the raid fixture a real sample so the same hole does not reopen one slice wider. **Cost if wrong:** a slower, larger fixture. The Mythic+ golden file is not this plan's to change.
+
+**Ruling 5 — this plan measures nothing it can read.** Plan 3a's live figures are in `.claude/skills/wcl-api/SKILL.md`, dated. Task 13's live run exists to find user-visible falsehoods that a green offline suite cannot, which is what happened on plan 3a's first live run and on plan 2's. It re-uses the warm caches from plan 3a rather than fetching cold, and states what it spent rather than projecting.

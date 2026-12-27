@@ -1,6 +1,6 @@
 # The wipe call: a pull is lost at its fourth death
 
-**Status:** approved design, planned in docs/plans/2026-10-07-wipe-call-plan.md.
+**Status:** approved design, built: pull request #56.
 **Slice:** raid analysis (slice 2), with what the night page inherits from it. It touches the
 raid page, the night page's pulls and rollups, and the progression and night attempt rows.
 

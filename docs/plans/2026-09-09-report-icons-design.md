@@ -25,6 +25,10 @@ Three decisions already taken, recorded elsewhere, not reopened here:
 - **Embed, never hotlink.** Blizzard's CDN 403s some assets and lags on the newest ones, so a
   hotlinked report rots. For a local archive, still-opens-in-two-years is the whole value.
 
+*Amended 2026-09-14:* all three are reversed. The reports are shared, the art is Wowhead's
+(`wow.zamimg.com`), and it is hotlinked: the page carries addresses and no image bytes (#2,
+`54e2f8d1`; `2026-09-08-icons-and-tooltips-spike.md` §9, "Question 1 answered").
+
 ## 3. Scope: where an icon appears
 
 | Site | Instances | Distinct | Included |
@@ -112,6 +116,10 @@ The map reaches the resolver through the CLI, which already holds both: it build
 from `loaded.ability_icon_map` and hands it to `render`. Nothing else needs to see it.
 
 ## 5. The port
+
+*Amended 2026-09-14:* §5 to §9 describe what #2 (`54e2f8d1`) removed: the port, the fetch, the
+store and the embedded bytes. `CdnIcons` in `adapters/render/icons.py` turns an id into an
+address; rules 1 to 3 of §6 and §8's file-name check live on in it.
 
 In `domain/ports.py`, beside the two that are already there:
 
@@ -258,6 +266,10 @@ TDD throughout; the rules in §6 are the point of the feature and each gets its 
 - **New invariant**: no `url(http` anywhere in the page. The existing
   `test_the_page_executes_only_its_own_script` checks `src` attributes and would not catch an
   external CSS `url()`.
+
+*Amended 2026-09-14:* reversed. Every address the page draws points at `wow.zamimg.com`, and
+`tests/adapters/render/test_html_invariants.py` holds it to that one host (#2, `54e2f8d1`).
+
 - The golden file changes. Its diff is the review.
 
 ## 12. Invariants this must not break

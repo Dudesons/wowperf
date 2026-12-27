@@ -175,6 +175,11 @@ Tab count stays at seven. No `data-tab-*` changes and no JavaScript changes.
 - **Summary:** the verdict, then the chart under it, then today's contents.
 - **Mechanics:** the ranked list, the lethal abilities, then the grid.
 
+*Amended 2026-10-01:* a wipe's Summary no longer leads with `deaths.total` or ranks its losses in
+seconds: with the verdict it shows how the pull started (the first death, the chain, how long the
+raid held) and the pace state, and a kill's opens on kill speed. See
+`2026-10-01-raid-leader-night-design.md` §5.4.
+
 ---
 
 ## 6. Testing

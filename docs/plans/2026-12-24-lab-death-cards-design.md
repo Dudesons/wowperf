@@ -2,7 +2,7 @@
 
 **Status:** approved by the repository owner on 2026-12-24: the page and its card on a throwaway
 preview of two real deaths, then how to move between the night and its deaths (§3) on a second one.
-Built the same day by its plan, `2026-12-24-lab-death-cards-plan.md`; §11 says what came out.
+Built the same day by the `lab-death-cards` plan, pull request #87; §11 says what came out.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-23-lab-readability-design.md`, whose words, tooltips and tables it reuses.
@@ -117,6 +117,10 @@ A curve over the ten seconds, from 0 to 100 % of the life the player had at each
 - The end is shaded, « La fin : 10 coups en 2,4 s ».
 - With fewer than two readings there is no line, and the card says that the log does not give enough.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.3: the line is
+> the core's walk between the stated lives, heals included, stepped and `dérivé`; the readings
+> are its dots and keep `mesuré`. Something is therefore computed between two readings.
+
 ### 4.3 What hit
 
 One row per ability. Badge: `dérivé`.
@@ -161,6 +165,10 @@ The same states, each with its owner's name. Badge: `déduit`.
 Folded: every hit, with its moment before the death, its ability, what it took and the life after it.
 Badge: `dérivé`.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.2 and §6.5:
+> the list also holds the heals and shields, a run of them folded into one row, and the player's
+> own presses; each row is a point on the curve, and a hit names its own panel and the spell's.
+
 ## 5. What is not there
 
 - **No verdict.** Ready does not mean that it would have saved them. The card says what was there.
@@ -169,10 +177,17 @@ Badge: `dérivé`.
 - **No figure sent to the measures file.** A note is about the raid, and cites no single death.
 - **No card for a death after the loss**: the raid had stopped playing.
 
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.4: the card
+> has the other healers, one row each.
+
 ## 6. Where it is read
 
 Everything is in the lab's database: `death_detail`, `damage_taken`, `healing`, `death_defensives`,
 `players`, `casts`, `deaths`. No request, no table, no change of schema, no night to load again.
+
+> **Amended 2026-12-26** by `docs/plans/2026-12-26-common-death-card-design.md` §6.1: the schema
+> is 9. `death_kinds` holds the speed the view `death_speed` gave, a table holds the other healers
+> at each death, and every night is loaded again.
 
 | File | What it does |
 | --- | --- |
@@ -329,3 +344,22 @@ not. `node --check` in `gate.yml` would at least catch one of syntax.
 ### What waits for the owner
 
 - Their reading of the trial pages, then their own pages written again.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-death-cards` plan (pull request #87): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why.
+
+1. **« La chute finale » (§4.2, §4.3) vs « Chute », a type of death.** On a card, « chute » would mean both the last of the life and a fall off the platform, and a test forbids the word on the page of a boss that has no falls. The card says **« La fin »**, and the column « Dont à la fin ». The owner approved the preview with the other words, so they are to be told.
+2. **A death with no hit in its ten seconds, or no life to set the hits against (§4.3).** Neither occurs in 518 real deaths, and nor does a death whose raid could give nothing. Each still needs words, or a card would show an empty block. The first two share one sentence.
+3. **An ability the page names nowhere else (§4.6).** One that took less than 1 % of a life is counted, not listed, so nothing would open its tooltip. The hit-by-hit list names every ability with its tooltip.
+4. **The player's phase in « Trop touchés » (§3.1).** A block knows its measure's key and not its phase's id, and adding the id to its row would change the measures file. The view keeps the count and the phase of the deaths behind each measure, by that key.
+5. **« An owner who was dead » who gave something first (§4.5).** What a teammate gave just before is said, even if they died since: it was given.
+6. **The share of a life when the maximum changes (§4.3).** Each hit is set against the maximum the death states, or the highest the player's own readings state where it states none. The curve uses each reading's own maximum.
+7. **A player brought back who dies again within ten seconds.** The card reads the last life alone: its hits start after the death before.
+8. **A tooltip on every ability (readability design §6) vs a teammate's external.** `data/lab/defensives.toml` holds a sentence for each player's own defensives and none for the externals, so an external carries its icon and its name alone.

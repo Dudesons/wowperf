@@ -1,7 +1,7 @@
 # The raid lab's contacts: are we hit too often, or do we not survive the hit?
 
 **Status:** approved by the repository owner on 2026-12-23, its three parts one by one. Built on
-2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`, and accepted by the owner the same day;
+2026-12-24 by the `lab-contacts` plan, pull request #81, and accepted by the owner the same day;
 §14 is the outcome.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its
@@ -467,3 +467,21 @@ one kill and writes the boss page, and the branch changes neither.
 
 The two night pages they drew hold one pull each, so no ability killed often enough to be read. None
 of our four nights reaches that state: the section is there and says so in one sentence.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-contacts` plan (pull request #81): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why.
+
+1. **A contact that crosses a change of phase (§3).** Two hits 0.3 s apart may land in two phases, and a phase may come back. A contact is counted on the time of the pull, and belongs to the phase it opens in. The design's figures were counted phase by phase; one of the 26 rows moves, Axegrinder in P2, from 132.7 to 130.1.
+2. **« One block per ability » (§6) vs a phase no pull of the night reached.** The table keeps its line, with a dash for each figure, since « Ce qui bouge » has one too. There is no block: it would have nothing to show.
+3. **« `measures.judge` reused as it is » (§10) vs three tests of the same rule.** Who and where are dealt over other things than a measure's parts, so they cannot call `judge`. Its rule on luck becomes a function, `measures.is_luck`, which all three call. No verdict changes.
+4. **What the measures file says of a row (§9).** It also carries the measure's key and the ability's id, so that the note's writer finds the row of a measure, whether it was read on its ticks, and the chance behind a mark.
+5. **A tooltip that answers the keyboard (readability design §6) vs up to eighteen bars a block.** The bars answer the pointer alone, as the waves' bars of the boss page do. A marked figure, an ability's name and a column's answer both.
+6. **The order of the sections' backgrounds.** The section takes the plain background after « Pourquoi on wipe », and « Défensifs à chaque mort » the shaded one. Two shaded sections in a row keep the theme's line between them, as the eggs' and the method's do today.
+7. **The end-to-end test vs « killed at least five times ».** One pull rarely has five deaths to one ability, so no ability is measured on it. The test asks for each ability that killed by its measure's key, as last night's note does.

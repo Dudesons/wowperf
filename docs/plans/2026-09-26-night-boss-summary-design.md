@@ -1,6 +1,6 @@
 # A summary for every boss the night pulled more than once
 
-**Status:** approved design, planned in docs/plans/2026-09-26-night-boss-summary-plan.md.
+**Status:** approved design, built: pull request #29.
 **Slice:** the first piece of spec B, the cross-pull half that
 `docs/plans/2026-09-23-night-report-design.md` §12 deferred. It adds no analyser. The three new
 analyser families that section names come after it, into the container this builds.
@@ -62,6 +62,10 @@ with each other and is withheld below two (`progression_repeats.py`), three
 `progression_service.py:16`). One attempt leaves nothing to compare, and a summary saying so
 costs the reader a click to learn that. On `cW38jmwdnZfbHVL4`, five of the eight bosses were
 pulled once.
+
+*Amended 2026-10-01:* a boss pulled once has a summary too. With kill speed and the mechanics axis
+a first-pull kill has a story, and the findings that need two attempts stay silent and say so.
+See `2026-10-01-raid-leader-night-design.md` §5.1, which also changes §1, §5 and §6 here.
 
 ## 5. The page
 

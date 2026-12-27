@@ -28,6 +28,10 @@ The whole resolution and drawing machinery shipped with the previous slice and i
 - One CSS rule per distinct icon in `report.html.j2`, `.icon` sizing in `report.css.j2`.
 - `build_icons` in `src/wowperf/cli.py`, the only network surface.
 
+*Amended 2026-09-14:* `IconSource`, `BlizzardIcons` and `IconStore` are gone, and `build_icons`
+touches no network: an icon is an address on Wowhead's CDN that the reader's browser fetches (#2,
+`54e2f8d1`; `2026-09-08-icons-and-tooltips-spike.md` §9, "Question 1 answered").
+
 No new Warcraft Logs query is added. Every ability named by a finding is already in an ability
 dictionary the tool fetches.
 
@@ -220,6 +224,9 @@ Already enforced by the suite; no task may weaken them.
 - Autoescape stays on; no `{% set %}`, `|sum` or `sum(` in any template.
 - Every finding keeps its `measured` / `derived` / `inferred` badge.
 - The narrative contains no digits.
+
+*Amended 2026-09-14:* the rule that the page loads no external resource is reversed by #2
+(`54e2f8d1`): the page loads its icons from `wow.zamimg.com`, and nothing else.
 
 ## 13. Measurements to take, not assert
 

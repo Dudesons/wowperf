@@ -1,6 +1,6 @@
 # Uptime over the whole key: buffs, and debuff coverage and reach on every enemy
 
-**Status:** approved design, 2026-10-13; planned in `docs/plans/2026-10-13-key-uptime-coverage-plan.md`.
+**Status:** approved design, 2026-10-13; built: pull request #57.
 **Area:** the Mythic+ uptime families. It builds on the boss debuff figure of
 `docs/plans/2026-10-07-enemy-debuff-uptime-design.md` and its council extension
 `docs/plans/2026-10-08-council-debuff-coverage-design.md`. It supersedes both wherever they say

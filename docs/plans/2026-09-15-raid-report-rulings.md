@@ -4,7 +4,7 @@
 and the whole-branch review's one fix wave closed. This is a record of judgement, not a
 specification.
 
-**Scope.** `docs/plans/2026-09-15-raid-report-plan.md` was executed end to end under
+**Scope.** The `raid-report` plan, pull request #6, was executed end to end under
 `superpowers:subagent-driven-development` against spec `docs/plans/2026-09-13-raid-analysis-design.md`
 (§10 is the report): 15 tasks — Task 6b was inserted during execution — a fresh implementer per
 task, a scoped review after each, fix rounds where a review found something. Commits

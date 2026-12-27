@@ -220,6 +220,13 @@ deliberately where the design changed, and left alone where it did not.
   cannot know about a family a later analyser adds; what protects that case is §2 — the catch-all
   sits on Summary, where an unhomed family is seen, not dropped.
 
+*Amended 2026-09-11:* the script also highlights what is already on the page; the list of what
+its text may not hold stands. See `2026-09-11-report-density-and-interaction-design.md` §3.1.
+
+*Amended 2026-12-25:* a tooltip's panel starts hidden, the one thing on the page that does, and
+the script shows it at the pointer, so a tooltip no longer opens without the script. See
+`2026-12-25-common-page-base-design.md` §6.5 and §10 (built as #111).
+
 ### 7.3 Unchanged
 
 Every finding reaches the page once; every href is a fragment or a report link; every withheld

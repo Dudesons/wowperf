@@ -1,9 +1,9 @@
 # The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
 
 **Status:** approved by the repository owner, 2026-12-22. Part A's plan is
-`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`, and part A is merged; what it measured is in its
-outcome, at the end. Part B's plan is `docs/plans/2026-12-23-lab-any-boss-part-b-plan.md`, and part B is
-built; its outcome follows part A's.
+the `lab-any-boss-part-a` plan, pull request #73, and part A is merged; what it measured is in its
+outcome, at the end. Part B's plan is the `lab-any-boss-part-b` plan, pull request #76, and part B
+is built; its outcome follows part A's.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the
@@ -513,3 +513,92 @@ had timed out twice before: at part A, and at `2026-12-20-lab-across-nights-desi
 - `PullFacts` and `DeathFacts` name two classes each, in `base_measures.py` and `night_model.py`.
 - Older assertions of `tests/e2e/test_lab_e2e.py` look for a text in a whole page inside an `assert`:
   a failure would print a real page, names included.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-any-boss-part-a` plan (pull request #73): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree. The plan
+picks one side and says why; none is settled silently.
+
+1. **"Byte for byte the same" (§11) vs the page that prints a path.** The night page's method names
+   the eggs' data file, `data/lab/eggs.toml`, which this part renames. That path must change, so
+   the two Ula'tek night pages differ by it and by nothing else. Measured on the prototype: the
+   Coiled Altar night and both boss pages are identical, and each Ula'tek night differs on one line,
+   by nine bytes. The design's §11 and §12 were corrected with this plan.
+2. **« Aucun œuf lu sur ces pulls » lost its second half.** Today that sentence, shown on a night
+   with no egg at all, ends « ou des pulls chargés sans le flux des débuffs ». The new note says
+   exactly that, with a count, so the sentence stops at the first reason. No real night shows it.
+3. **"Today's database opens as it is" (§5.1) vs the record of what was read.** A database made
+   before `mechanic_pulls` holds eggs and no record of who read them. The plan does not fill the
+   record in: that would state a version nobody noted. So the owner's own database opens, keeps its
+   rows, and its pages say « 25 pulls n'ont pas été lus » until a reload. Task 9 reloads it. The
+   byte comparison is therefore made on databases built from the raw store, before and after. The
+   design's §5.1 and §11 were corrected with this plan.
+4. **"Mechanic imports the base" (§5) vs import cycles.** The store imports the mechanics to create
+   their tables, and a mechanic needs the store's helpers. Two modules sit below both, and neither
+   names a mechanic: `lab/database.py` (tables, rows) and `lab/pull.py` (one pull in memory). The
+   design's tree does not show them.
+5. **"A later mechanic's tables start with its name" (§5.1) vs `debuffs`.** The eggs keep all three
+   names, so `debuffs` breaks the rule it introduces. `mechanics/base.py` names it as the one
+   exception, and Task 8 refuses two mechanics that declare one table.
+6. **"Its measures" (§5, the table).** Measures are part B's. `Mechanic` gets no member for them
+   here: an unused abstract method would be a guess at part B's shape. For the same reason the
+   tests' own mechanic is fetched, stored, judged and drawn here, and measured in part B.
+7. **"Naming no other guild's report" (§5.2) vs a damaged file.** A raw file that cannot be read has
+   to be deleted by hand, so its path is printed on either side, and the path holds the report's
+   code. Nothing else names a report of another guild: what cannot be loaded is counted.
+8. **A broken `[wipe_call]` now stops the pages too.** Today a broken `wipe_calls.toml` stops the
+   load and leaves the pages alone, since the pages read only `eggs.toml`. With one file per boss,
+   the page commands read the file, so whatever is broken in it refuses them. Better: the page
+   would otherwise print a method its data did not follow.
+9. **The eggs design says the kills need `lab references`.** They do not (§3.5). The refusal of an
+   outdated database (`SchemaOutdated`) repeats it; Task 5 points it to `lab load --all`.
+10. **A kill of another guild is never "not read".** It asks no mechanic for anything, so it gets no
+    `mechanic_pulls` row and never counts in the note, which counts our pulls alone.
+11. **A mechanic's own style vs pages that do not move.** Every page carries every mechanic's
+    `style.css`, even a boss's that has none of them. The eggs' styles are on the Coiled Altar's
+    pages today, and a page whose theme depended on its boss would be harder to check.
+
+### The `lab-any-boss-part-b` plan (pull request #76): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the
+design leaves a choice open. The plan picks one side and says why. Those marked † were corrected in
+the design with this plan.
+
+1. **The kills' figures of §3.5 are not the page's.** † The design counted all 63 loaded kills. The
+   page shows the 50 nearest our item level, by the boss page's rule (§8), so Caustic Waves reads 0,8
+   and not 0.60, and Blight Vein 0,2 and not 0.13.
+2. **« Three groups » (§8) vs a measure with no verdict (§7).** † On a night that has one before it, a
+   measure can still have no verdict: one night has no value, or too few deals give both one. It goes
+   in a fourth group, « Sans verdict », drawn only when it holds something. On a first night there is
+   nothing to group, and the section is titled « Les mesures de la soirée »: nothing moves yet.
+3. **« Longer is better » (§6) vs a phase we get past.** † Once half our pulls that reach a phase get
+   past it, the median time in it is the phase's own length, and a longer one is no better. The
+   measure is given only below that half.
+4. **« The 6 most frequent » (§6) vs a tie, and vs a followed point.** † An ability tied with the sixth is
+   kept with it, since nothing separates them. An ability the previous note follows is measured
+   however little it killed since: « Ce qu'on travaillait » would lose its point exactly when the
+   work paid off.
+5. **The kills' column belongs to the night, not to today.** `lab boss` compares our *latest* night. A
+   night page written again next month must not change, so its kills are those near its own night.
+   For the same reason a night pulled later is not on it.
+6. **A figure in a title (§9 does not say).** † Refused, as Task 6 explains.
+7. **`:before` in a point that comes back.** « Ce qu'on travaillait » shows the point's title and its
+   measure, not its `why`: that sentence was written about another night.
+8. **A followed measure that is gone.** The previous note may follow a measure that tonight's pulls no
+   longer give. The row says « Les pulls de ces deux soirées ne donnent plus cette mesure. », and a
+   point without a measure says « Aucune mesure ne suivait ce point. ». Neither is refused: that note
+   was valid when it was agreed to.
+9. **The best wipe has no verdict (§7) but is quotable.** `pull.best` is in the measures file and a note
+   may name it. The page draws it in the header alone, never among the measures.
+10. **« Nouveau record » after a kill.** A best wipe is a record only while no earlier night killed the
+    boss, and only when there is an earlier night to beat.
+11. **"Today's sections do not change" (§8) vs the shared theme.** One rule of `theme.css` changes, as
+    Task 8 explains. It moves the badges of both boss pages, and nothing else on them.
+12. **"Hand it over as a draft" vs "the 17 December page opens on a validated note" (§12).** No agent can
+    finish this part alone. Task 10 drafts the note and stops until the owner has agreed to it.

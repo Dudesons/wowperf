@@ -270,3 +270,24 @@ item of the method, and on the boss page the sentence that says why those are no
   carriers who died with their egg saw a delivery between its last strike and their death.
 - **An egg whose end the log does not show counts as taken** in the measure, which asks only that it did not
   hatch on the ground (§6). No pull held has one.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-doomscale` plan (pull request #120): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why. Task 6 corrects the design where it was wrong.
+
+1. **§4.2 calls « still on the ground » an egg that nothing is said of « before the pull ends ».** In a pull that goes on past the hatch, such an egg cannot be on the ground: it would have hatched. It is « not known », with no carrier, and on the ground only where the pull ends before the hatch. It has not happened in 156 pulls.
+2. **§4.2 has an egg delivered without a carry**, in one kill, and names no state for it. It is delivered, with no carrier, and takes the corner left like the others.
+3. **A corner that is unknown.** §5 promises one row per corner. An egg whose corner the log does not tell has its row too, last, under « coin inconnu », and nobody is said to stand beside it. It has not happened.
+4. **« Not lost at the hatch », §6, on a hatch that plays within 0.2 s.** A pull counts when its loss comes 0.2 s or more after the moment the eggs are due. None of ours was lost within that; the nearest was lost 1.1 s after and 0.95 s before.
+5. **§6 speaks of 63 kills**, all the database held. A page sets the 50 nearest our night beside it, as everywhere else.
+6. **A night none of whose pulls got there.** §6 gives it no value. Where that is so of every night compared, the two measures are left out of « Ce qui bouge » altogether: two lines of dashes would say nothing.
+7. **The kills of the boss page** are those its own section draws, and none where it draws none, so that the page never holds two groups of kills.
+8. **Two checks of a boss file's table are shared**, the ids and the difficulties: the eggs of P1 already made them, in the same words. They move to `boss_data.py`, and the refusals do not change.
+9. **The hatch is written 4:25 on the pages, where the design says 4:24.** Its median is 4:24.8, and the lab's clock rounds to the nearest second. The design's text stands, and its outcome says so.
+10. **`CLAUDE.md` is not touched.** Its lab section and its command table would gain a sentence each. That text is the owner's to agree to: it is proposed to them when the work is done.

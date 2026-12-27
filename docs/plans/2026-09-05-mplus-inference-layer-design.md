@@ -35,6 +35,10 @@ references, the ranked findings with their confidence badges and evidence, and a
 `analyze --narrative`, which renders it as the page's second section. Determinism survives,
 because the narrative is an input to rendering rather than something the template invents.
 
+*Amended 2026-12-24:* a note replaces the narrative, and `--note` replaces `--narrative`. The note
+names the run's figures in braces, the code writes them, and a digit outside braces is still
+refused before anything is fetched. See `2026-12-24-mplus-opening-design.md` §6 (built as #116).
+
 ## 3. The guardrail
 
 ### 3.1 The rule
@@ -172,6 +176,9 @@ an id is a machine identifier that means nothing to them.
 
 It renders as escaped, pre-wrapped plain text — not Markdown. Asterisks arrive as asterisks.
 
+*Amended 2026-12-24:* the note is a TOML file of `status`, `headline`, `summary` and `[[work]]`
+points, a draft until its reader validates it. See `2026-12-24-mplus-opening-design.md` §6.
+
 Four anti-patterns the skill forbids by name:
 
 1. **Restating the ledger in words.** The ledger already says it, better and with figures.
@@ -240,3 +247,19 @@ This is the part of the design most readily dropped if it proves fussier than it
 5. **Three skills, not two.** `mplus-analysis` is wanted without the workflow — when someone asks a
    domain question having run nothing — and a single skill covering both jobs goes blunt.
 6. **No `narrate` command.** It would re-load from cache exactly as re-running `analyze` does.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `mplus-inference-layer` plan (commit `44716c1f`): "Decisions this plan makes"
+
+Recorded so an implementer does not rediscover them and a reviewer does not flag them.
+
+1. **The check returns every offending line, not the first.** Fixing a narrative should not be whack-a-mole.
+2. **The error explains itself once, then lists the lines.** Repeating the explanation per line is noise.
+3. **`wcl-api`'s field table carries an "In `queries.py`" column.** Measured: `rating` is documented in design §2 and never queried, while `totalUptime` and `totalUses` arrive in a response body rather than being requested by name. A drift test asserting every documented field appears in the queries would fail on the day it was written.
+4. **The drift test checks both directions of that column.** A row marked `yes` must appear in `queries.py`; a row marked `no` must not. Otherwise the column rots into decoration.
+5. **Skills are not tested for their prose.** Only the two mechanical claims — field names and CLI flags — get tripwires.

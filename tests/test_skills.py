@@ -6,15 +6,14 @@ import re
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
 
+from tests.cli_flags import FLAG, offered_commands, offered_flags
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.life_nights import hurt, steady
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_player_moves import a_full_page
-from tests.test_cli import plain
-from wowperf.cli import DEFAULT_LAB_DIR, app
+from wowperf.cli import DEFAULT_LAB_DIR
 from wowperf.domain.findings import Finding
 from wowperf.domain.report.character_figures import CharacterFigure
 from wowperf.domain.report.character_opening import parse_character_note
@@ -42,10 +41,13 @@ from wowperf.lab.store import connect
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WCL_API_SKILL = REPO_ROOT / ".claude" / "skills" / "wcl-api" / "SKILL.md"
+WCL_API_REFERENCES = WCL_API_SKILL.parent / "references"
 QUERIES = REPO_ROOT / "src" / "wowperf" / "adapters" / "wcl" / "queries.py"
 ANALYZING_SKILL = REPO_ROOT / ".claude" / "skills" / "analyzing-a-run" / "SKILL.md"
 MPLUS_SKILL = REPO_ROOT / ".claude" / "skills" / "mplus-analysis" / "SKILL.md"
 NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-lab-note" / "SKILL.md"
+COACHING_SKILL = REPO_ROOT / ".claude" / "skills" / "coaching-staff" / "SKILL.md"
+LAB_PAGES = REPO_ROOT / "src" / "wowperf" / "lab" / "pages"
 PLAYER_NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-player-note" / "SKILL.md"
 
 FIELD_ROW = re.compile(
@@ -53,7 +55,8 @@ FIELD_ROW = re.compile(
     r"\s*(?P<used>yes|no)\s*\|"
 )
 
-FLAG = re.compile(r"--[a-z][a-z-]+")
+# A row of the API skill's index: a section's title, then the reference file that holds it.
+INDEX_ROW = re.compile(r"^\| (?P<title>.+) \| `references/(?P<file>[a-z-]+\.md)` \|$")
 
 # The skill documents five commands, one section each. Checking the
 # whole file against one command's `--help` only ever worked for `analyze`
@@ -108,21 +111,6 @@ def _section_text(command: str) -> str:
     raise ValueError(f"no section known for {command!r}")
 
 
-def _offered_flags(command: str) -> set[str]:
-    """Real options only, from the command's own Options block.
-
-    Typer renders a command's docstring above its Options block, and a
-    docstring can talk *about* a flag while explaining the command does not
-    have it -- `progression --help` names `--player` in exactly that sentence.
-    Scanning the whole rendered help would count that mention as an offer;
-    the Options block never does, so it is the only part read here.
-    """
-    help_text = plain(CliRunner().invoke(app, [*command.split(), "--help"]).output)
-    _, _, options_block = help_text.partition("Options")
-    assert options_block, f"{command} --help printed no Options block"
-    return set(FLAG.findall(options_block)) - {"--help"}
-
-
 def field_rows() -> list[tuple[str, str]]:
     """(field name, "yes" or "no") for every row of the skill's field table."""
     rows = []
@@ -151,12 +139,36 @@ def test_every_field_the_table_says_we_do_not_query_is_absent() -> None:
     assert present == [], f"documented as unused but present in queries.py: {present}"
 
 
+def test_the_index_names_every_section_of_the_reference_files_and_no_other() -> None:
+    # A comment in the code cites the skill and a section's title. The index is what leads
+    # from there to the file that holds it, so a title it lacks is a citation to nowhere.
+    indexed = {
+        (match.group("file"), match.group("title"))
+        for line in WCL_API_SKILL.read_text(encoding="utf-8").splitlines()
+        if (match := INDEX_ROW.match(line))
+    }
+    held = {
+        (path.name, line.removeprefix("## "))
+        for path in sorted(WCL_API_REFERENCES.glob("*.md"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("## ")
+    }
+    assert held, "the skill has no reference section, so this proves nothing"
+    assert sorted(held - indexed) == []
+    assert sorted(indexed - held) == []
+
+
+def test_the_api_skill_stays_short_enough_to_be_read_whole() -> None:
+    # The skills' standard advises under 500 lines; a measurement goes in a reference file.
+    assert len(WCL_API_SKILL.read_text(encoding="utf-8").splitlines()) < 500
+
+
 @pytest.mark.parametrize("command", COMMANDS)
 def test_every_flag_the_workflow_tells_you_to_type_exists(command: str) -> None:
     # Asserted against the command's own help rather than against cli.py's text:
     # typer infers `--player` and `--note` from their parameter names, so
     # neither string appears in the source at all.
-    offered = _offered_flags(command)
+    offered = offered_flags(command)
     unsupported = EXPLICITLY_UNSUPPORTED.get(command, frozenset())
 
     # The flip side of the carve-out below: a flag the skill says this command
@@ -177,7 +189,7 @@ def test_every_flag_the_workflow_tells_you_to_type_exists(command: str) -> None:
 def test_every_flag_the_command_offers_is_named_in_the_workflow(command: str) -> None:
     # The reverse of the test above. A flag the command has and the workflow never
     # mentions is a feature nobody following the workflow can reach.
-    offered = _offered_flags(command)
+    offered = offered_flags(command)
     assert offered, f"{command}'s help names no flags at all, so this test proves nothing"
     named = set(FLAG.findall(_section_text(command)))
     missing = sorted(offered - named)
@@ -393,11 +405,11 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
 
     assert "uv run wowperf lab night <url>" in text
-    assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
+    assert set(FLAG.findall(text)) == {"--boss"} <= offered_flags("lab night")
     note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
     assert f"`{note.replace('-0.', '-<encounter>.')}`" in text
     assert "uv run wowperf lab plan <url>" in text
-    assert "--boss" in _offered_flags("lab plan")
+    assert "--boss" in offered_flags("lab plan")
     plan = plan_path(DEFAULT_LAB_DIR / PLANS, "<code>", 0).as_posix()
     assert f"`{plan.replace('-0.', '-<encounter>.')}`" in text
     planning = text.split("## The plan of raid cooldowns")[1].split("\n## ")[0]
@@ -465,6 +477,44 @@ def test_the_player_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
 
     assert "uv run wowperf lab player <name>" in text
-    assert set(FLAG.findall(text)) == {"--boss", "--night"} <= _offered_flags("lab player")
+    assert set(FLAG.findall(text)) == {"--boss", "--night"} <= offered_flags("lab player")
     path = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).as_posix()
     assert f"`{path.replace('-0.', '-<encounter>.')}`" in text
+
+
+def test_the_coaching_skill_sends_to_files_and_skills_that_are_there() -> None:
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+
+    named = set(re.findall(r"`((?:analyzing|drafting|mplus)-[a-z-]+)`", text))
+    assert named == {
+        "analyzing-a-run", "drafting-a-lab-note", "drafting-a-player-note", "mplus-analysis"
+    }
+    skills = COACHING_SKILL.parents[1]
+    assert sorted(name for name in named if not (skills / name / "SKILL.md").is_file()) == []
+    commands = set(re.findall(r"`(lab [a-z]+)`", text))
+    assert commands == {"lab night", "lab player"} <= offered_commands()
+    for folder in (NOTES, PLANS):
+        assert f"`{(DEFAULT_LAB_DIR / folder).as_posix()}/`" in text
+    players = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).parent.as_posix()
+    assert f"`{players}/`" in text
+
+
+def test_the_coaching_skill_names_blocks_the_lab_s_pages_have() -> None:
+    # The skill sends the raid leader to a block by its title, since the page is never parsed.
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.startswith("| ") and "«" in line]
+    named = {title for row in rows for title in re.findall("« ([^»]+) »", row)}
+    pages = "".join(path.read_text(encoding="utf-8") for path in LAB_PAGES.glob("*.html.j2"))
+    titles = {title.strip() for title in re.findall(r"<h2>([^<{]+)", pages)}
+
+    assert len(named) == 7
+    assert sorted(named - titles) == []
+
+
+def test_the_file_of_the_raid_s_choices_is_one_git_ignores() -> None:
+    # The file that holds the raid's own choices is about real people: git must not follow it.
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+    ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+    assert f"`{DEFAULT_LAB_DIR.as_posix()}/raid.md`" in text
+    assert f"/{DEFAULT_LAB_DIR.as_posix()}/" in ignored

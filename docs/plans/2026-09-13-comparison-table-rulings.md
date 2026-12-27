@@ -3,8 +3,8 @@
 **Status:** Recorded 2026-09-13, after the plan was executed and its final review came back
 clean. This is a record of judgement, not a specification.
 
-**Scope.** `docs/plans/2026-09-13-comparison-table-plan.md` was executed end to end under
-`superpowers:subagent-driven-development`: 8 tasks, a fresh implementer per task, a review
+**Scope.** The `comparison-table` plan, commits `2f890e08` to `1ebc1b88`, was executed end to end
+under `superpowers:subagent-driven-development`: 8 tasks, a fresh implementer per task, a review
 after each, fix rounds, then a whole-branch review, one fix dispatch, a scoped re-review and
 a last targeted fix. Eighteen commits, `ff2318e..1ebc1b8`. All reviews clean.
 

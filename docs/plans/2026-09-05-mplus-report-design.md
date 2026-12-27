@@ -444,3 +444,19 @@ on a page rather than in a JSON blob, so this plan aligns all three.
 - **The seconds ledger's nesting is expressed as text**, not as a visual hierarchy. A treemap or a
   nested bar would show containment better and is a candidate for a later plan; the text line is
   what stops the reader summing, which is the part that matters now.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `mplus-report` plan (commit `1916a5bf`): "Decisions this plan makes"
+
+Recorded so an implementer does not rediscover them and a reviewer does not flag them.
+
+1. **A finding appears exactly once in the report.** The ledger holds every finding with a `seconds_lost`; the topical sections hold the rest, grouped by id prefix. Task 10 tests this invariant directly. Without the rule, sections 3 and 6 would both render `interrupts.*` and a reader would double-count.
+2. **The deaths section is built from `loaded.deaths` and `loaded.damage_taken`, not from findings.** §7 asks for each death expanded into the last ten seconds of damage taken, which no finding carries.
+3. **`summarise_players` is called directly.** It already exists, is public and pure, and returns every per-player number the cards need. There is no extraction task.
+4. **Nesting is a static table, not inference.** `NESTS_INSIDE` in `build.py` maps an id prefix to its parent id. The relationships come from the findings JSON's own warning text and change only when an analyser changes.
+5. **Timeline geometry is computed in `build_report`**, in viewBox units. The template emits `<rect>` elements from a loop and does no arithmetic.

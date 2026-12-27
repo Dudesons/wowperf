@@ -1,7 +1,7 @@
 # The raid lab's peaks: were we ready for the blow that kills most?
 
 **Status:** asked for by the repository owner on 2026-12-25, from a list of what the block would show, and
-approved by them the same day. The plan, `docs/plans/2026-12-25-lab-peak-plan.md`, was written by building
+approved by them the same day. The `lab-peak` plan, pull request #117, was written by building
 the piece in a throwaway copy first. What that corrected here is in §3.2, §4.1, §5, §6, §7, §9 and §10.
 Built the same day: §12 says what came out.
 
@@ -331,3 +331,24 @@ with eight columns, no error, every tooltip there, and every « mort » that is 
   neither is its peak. That is older than this piece, and would show the day a wall is passed for good.
 - **Ice Cold's sentence** was read and kept by the owner on 26 December. Their pages list Ice Cold at each death
   only after `lab load --all` (§7).
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-peak` plan (pull request #117): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why. The design was corrected where it was wrong.
+
+1. **§9 had `night_measures.py` add the measure.** That module reads what any boss has from the views, and knows neither the auras nor the project's defensives. The measure is added by `peak_rows.with_peaks`, from the same reading as the block, before the measures' file is written.
+2. **§4.1 said its order was that of « Défensifs à chaque mort ».** It is not: that table looks for a defensive left before one that was active. Here « actif » is asked first. The design now says why.
+3. **A peak that a note follows.** §6 keeps it measured « even where the ability killed less », while §3.2 asks three pulls and half of the kills. The note wins: its ability is read from its first peak. Its deaths must then be measured too, since a peak is read on a measured ability alone: `deaths_behind` asks for them, and the ability's deaths then stand in « Ce qui bouge » as well.
+4. **Kills beside us, none of them still in at that moment.** §3.2 only spoke of no kill at all. Our own pulls are asked, and the block has a sentence of its own.
+5. **§5 set no limit on the columns.** The night of 17 December has eight peaks, which just fit in a window of 1000 pixels. The eight latest are drawn, and the row's count and list read them all.
+6. **What a kill's peak counts for.** Its shares are weighed by `kill_cut.py`, as §5 asks. Its deaths are counted whole, since a part of a death is nobody. The method says both.
+7. **A death at the peak that came after the loss** has no card: it is counted, and its « mort » is not a link.
+8. **Ice Cold's sentence is written by an agent**, on 2026-12-25. `verified` in `data/lab/defensives.toml` is the day the owner last reviewed the sentences, so it does not move until they have read this one.
+9. **Two helpers lose their underscore**, `read_lived` (`contact_rows.py`) and `cooldown_text` (`defensive_tips.py`), rather than being written twice.
+10. **PR #112 was merged after this plan was first written.** It gives the palette a red dark enough for words, `--bad-text`. « mort » was the one word of the lab to be written in `--bad`, which reads at 3.83 to 4.41 to 1 where small text needs 4.5. It is written in `--bad-text`, and a test of Task 4 holds it to that on the page, on a panel and on a shaded row, in both themes.

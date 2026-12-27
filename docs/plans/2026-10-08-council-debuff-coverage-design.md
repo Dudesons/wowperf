@@ -1,6 +1,6 @@
 # Debuff coverage on council bosses
 
-**Status:** approved design, 2026-10-08; planned in `docs/plans/2026-10-08-council-debuff-coverage-plan.md`.
+**Status:** approved design, 2026-10-08; built: pull request #57.
 **Area:** the boss debuff figure of `docs/plans/2026-10-07-enemy-debuff-uptime-design.md` (PR #57).
 This design lifts that design's §2 exclusion of council pulls. It builds on that branch, and it
 supersedes it wherever the two overlap.

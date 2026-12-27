@@ -3,7 +3,7 @@
 **Status:** Recorded 2026-09-14, after the plan was executed and every task's review came back
 clean. This is a record of judgement, not a specification.
 
-**Scope.** `docs/plans/2026-09-14-raid-mechanics-plan.md` was executed end to end under
+**Scope.** The `raid-mechanics` plan, pull request #4, was executed end to end under
 `superpowers:subagent-driven-development` against spec `docs/plans/2026-09-13-raid-analysis-design.md`
 (§14 amends the unlabelled sections): 9 tasks, a fresh implementer per task, a review after
 each, fix rounds where the review found something. Commits `1ca32b3..ad2e856`. Every task's

@@ -3,11 +3,11 @@
 **Status:** the page's reader, its blocks and the two streams it needs were decided with the
 repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
 choices taken while writing among them ("Oui, passe au plan"). The first slice is built and was run
-live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The second, the command, the
-page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`. The third,
-the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`. The fourth, the survival block, is
-`docs/plans/2026-12-26-lab-player-survival-plan.md`. The four are merged. The fifth, what moved and the note, is
-`docs/plans/2026-12-26-lab-player-moves-plan.md`.
+live on 2026-12-26 (the `lab-player-streams` plan, pull request #118). The second, the command, the
+page, the situation and the damage block, is the `lab-player-damage` plan, pull request #123. The
+third, the cycle block, is the `lab-player-cycle` plan, pull request #125. The fourth, the survival
+block, is the `lab-player-survival` plan, pull request #128. The four are merged. The fifth, what
+moved and the note, is the `lab-player-moves` plan, pull request #135.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -227,8 +227,8 @@ Warcraft Logs report or an icon). Each death therefore links to its moment in th
 death cards stay on the night page.
 
 > **Amended 2026-12-26**, while planning the block
-> (`2026-12-26-lab-player-survival-plan.md`), from what the database holds. The owner confirmed it
-> the same day.
+> (the `lab-player-survival` plan, pull request #128), from what the database holds. The owner
+> confirmed it the same day.
 >
 > - *The rest of the raid is read too.* The median and the middle half of the others of the raider's
 >   role, in the same pulls, nobody named. Beside the kills alone, each raider would answer for what
@@ -259,8 +259,8 @@ before (`measures.py`, `judge`): `mieux`, `moins bien` or `flou`. One raider's p
 the raid's, and issue #91 already counts three verdicts in four unclear at the raid's scale. Most rows
 will read `flou`, and the page says what that word means.
 
-> **Amended 2026-12-26**, while planning the slice (`2026-12-26-lab-player-moves-plan.md`), from what the
-> database holds. The owner confirmed it the same day.
+> **Amended 2026-12-26**, while planning the slice (the `lab-player-moves` plan, pull request #135),
+> from what the database holds. The owner confirmed it the same day.
 >
 > - *A verdict is given to the few measures with a good way to move*, eight on the middle page, and not to
 >   each of about 160: luck alone would make some fifteen clear.
@@ -357,7 +357,7 @@ of ours, `lab references` for the kills its draw chooses.
 Writing the plan found a gap here. A kill the lab holds and the next draw does not choose is
 completed by no command, so the first slice's "every kill holds its bands" (§9) is not reached by
 the commands as they are. What to do about it is the owner's to decide, and is the first question
-of the plan's "For the owner to confirm".
+of the plan's "For the owner to confirm", now under "What its plans settled" below.
 
 ### 7.4 What is stored
 
@@ -485,3 +485,351 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
 - The buff stream in place of the twenty aura tables a pull of ours costs today. It may be a saving;
   it changes what the death cards read, and is another piece of work.
 - A link from a death to its card on the night page, which the lab's page rules forbid.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-player-streams` plan (pull request #118): "What the trial changed"
+
+Each line is something the plan would have had wrong without the build.
+
+1. **The fake API had to answer the two operations before any other test could run.** Every pull the fixture serves is asked for them, so Task 4 changes `tests/lab/fixture.py` first, and `GrowingNight` must not shift rows the fixture already places from the window asked for.
+2. **Four existing tests pin what a pull asks for or stores**: the exact list of requests of a pull of ours, the reference profile's list of operations, and two that name the compressed files of a pull. They change in Task 4, and a fifth, end to end, in Task 7.
+3. **The streams are asked for right after the core streams**, before the mechanics, the healing and the aura tables. Anywhere later and the tests that pin what a second run fetches of an unfinished pull would have moved.
+4. **Only `NotInRawStore` means "not held".** The brief modelled the fetch on a mechanic's request; the trial pinned, with a refused answer and then with a defect made on purpose, that nothing else is caught: a quota refusal swallowed there would leave a whole night without bands and call the run done.
+5. **A stream with a first page on disk and no second is not held.** The brief asked that one stream alone count as neither; the trial found the same hole one level down, between two pages of one stream.
+6. **The default rows cannot tell two tallies of one stream apart** (1, 1, 1, 2, 1, 2), so `LabApi` gained two parameters and one test a pull whose six counts all differ.
+7. **`lab references` reaches its line in one way only**: a chosen kill's report holds another boss's kill fetched earlier. The test is built on that, and the count is a set so that a report loaded twice counts once.
+8. **`lab provision --fight N` loads the whole report**, so its line counts pulls it did not fetch. The test follows the line's own advice and checks that it goes away.
+9. **`lab references` does not complete the kills it does not draw.** Found while pinning what a second draw fetches. It is the first question below.
+10. **Three docstrings and one row of `CLAUDE.md` said that a pull or a kill already on disk costs nothing.** The docstrings, two of which are the commands' own help, are corrected in Task 6, and the row in Task 8.
+11. **A parametrised test over query texts printed the whole query as its id**; it has `ids`.
+12. **Three `ABOUTME` lines were over 100 characters** and failed `ruff`; the ones in the plan are the shortened ones.
+13. **One defect in fourteen made in the loader changes nothing**, because a load deletes a pull's rows before writing them. Task 5 says so, so that nobody looks for the missing test.
+14. **The lab's tests took 17 minutes in one process here**, not five, with another session working. The plan runs them in twelve processes, as the follow's plan does: 2 minutes 9 seconds on the final tree, lint and types included.
+15. **The live run's count of Power Infusions first compared every band with the casts.** A band carried into the pull has no cast behind it, so the script of Task 9 sets those aside before it compares pull by pull. Its two queries that are not plain counts were checked on rows whose answer was worked out by hand, and the whole script was run on a database built from the fixture.
+
+### The `lab-player-streams` plan (pull request #118): "For the owner to confirm"
+
+Questions first, then the places where the plan departs from the brief or the design.
+
+1. **The kills already held that the next draw does not choose stay without bands.** Design §7.3 says fetching again completes a kill, and §9 is done when every kill holds its bands. `lab references` provisions the kills it chooses, and it chooses by our latest night's item level: a kill drawn for an earlier night and not chosen again is given nothing, and `--count 63` would not help, since it would choose 63 kills that need not be the 63 held, and fetch each new one whole. Three ways out: (a) leave them, and have each block say on how many kills it stands, as §7.3 already asks; (b) a throwaway script that provisions each held kill once, which fixes the store and not the command; (c) a flag on `lab references` that provisions every kill held of a boss in place of drawing. I recommend waiting for Task 9's count, then (c) as one more task of this slice if any kill lacks its bands: the same gap will open each time the lab asks one more stream of a kill. (c) is not in this plan and was not built or tried.
+2. **The comment above `AURA_TABLE_QUERY`** (design §7.2) is not corrected by any task before the live run, and by Task 9 only on your word. The core's Mythic+ buff comparison reads that table as what a player carried; if the table holds what a player gave, that is a finding about the core and an issue of its own.
+3. **A debuff that was on an enemy before the pull is not rebuilt**, unlike a buff: the core's pairing counts its removal as an orphan, and this slice uses that pairing unchanged. Task 9 says how many there are. Rebuilding them means changing or forking the core's rule.
+4. **The line's wording, and that it is a count.** It is yellow, on stderr, and does not change the exit code. `lab load --all` prints one line per report of ours and one for all the kills together.
+5. **`UPKEEP_VERSION` is written and nothing reads it yet.** No page says "N pulls were paired under an earlier version", as the mechanics' pages do: there is no page, and no earlier version. The first change of rule will need that reader.
+6. **A refresh or a stack change on a buff with nothing open, on a key already seen, is neither written nor counted.** The probed pull has none in 50,739 rows. A fourth tally would count them; I left it out.
+7. **Band times are the log's own milliseconds**, as `ts` and `fights.start_ms` are, not milliseconds into the pull.
+8. **The end-to-end test pins 12,335, 346, 208 and 72 exactly.** A change of the buff rule has to change them, with `UPKEEP_VERSION`.
+9. **`lab follow` fetches the two streams too**, with no way to opt out: about 8 more pages a pull by the design's estimate. Its tests pass; how much later the page comes after a pull is not measured.
+10. **The lab now depends on the text of a core query**, `ENEMY_DEBUFFS_QUERY`: a character changed there and every stored pull lacks the stream until fetched again. The line of Task 6 would say so at the next load.
+11. **Beyond the brief's A to H:** the wrapper `pair_enemy_debuffs`, so that the loader calls one module for both pairings; `ReferencesOutcome.without_upkeep`; a third value returned by `_pull_rows`; `enemy_debuff_rows`, `buff_rows` and two parameters of `LabApi` in the fixture; the three docstrings that said a pull or a kill already on disk costs nothing.
+
+### The `lab-player-cycle` plan (pull request #125): "What was measured first"
+
+On a copy of the lab's database, over the latest Ula'tek night and the kills:
+
+- **One press can be several rows.** Mutilate is written three times, under two ids, within 50 ms.
+  Nothing else on a row tells an echo from a press.
+- **An empowered spell has its `cast` row** beside its start and its end, so `cast` rows alone count
+  presses on every class.
+- **A proc can be written as a cast** (an Assassination Rogue's Fatebound Coin). No field tells it
+  apart. Both sides are written alike, so the comparison holds, and the page says it.
+- **A buff list is long and mostly not a choice.** 30 to 45 of a raider's own buffs pass a tenth of
+  the time: procs, trinkets, runes. Those that bear the name of a spell the specialisation casts are
+  few, and are what a player keeps up.
+- **Not every add's death is in the log.** Of 17 types, 6 die in the log most of the time. The others
+  leave without a death row, and their time alive is not known.
+- **One name can be two ids** (Kingsbane, Crippling Poison), up at the same time.
+
+### The `lab-player-cycle` plan (pull request #125): "The rules"
+
+1. **Beside whom.** Every figure of the block is read beside all the peers, whatever they received
+   (design §4.3), at the raider's own moments (`kill_cut.py`).
+2. **A press** is a `cast` row, while alive. Rows of one name within 50 ms of the one before
+   are one press. A spell is its name, so two ids of one name are one spell. An id four fifths of whose
+   rows come within a second of a row of another id of its name is its echo, and no press.
+3. **A spell has its row** where the raider pressed it tonight, or at least half the peers did. One
+   pressed a minute or more, on either side, is in the table; the others are folded under it.
+4. **A cooldown** is an entry of `data/throughput_cooldowns.toml` for the specialisation, under rule
+   3, and has its row in that table alone. What a pull allowed is its charges, plus one for each whole
+   base cooldown within the time alive. The figure is presses over that. Talents shorten cooldowns, so
+   it can pass 100 %, on both sides alike.
+5. **The first press** of a cooldown is a moment, the median of the pulls in which it was pressed. A
+   peer's counts where at least one of our pulls was still going then.
+6. **Time without a cast**: the gaps of more than three seconds between two rows of any kind, starts
+   of casts included, as a share of the time alive. The pull's start and the end of what is read bound
+   a gap too.
+7. **Upkeep is the time covered**, the bands of one name joined. A row is there from a tenth of the
+   time, for the raider tonight or in the peers' median.
+8. **On a boss** upkeep is read by phase, in the phases the damage block reads. **On an add type** it is
+   read over the lives of its copies, one that did not die living to the end of what is read. A type is
+   read only where the log gives the death of at least half its copies, over everything read.
+9. **What a player keeps up is what they press.** A debuff or a buff that bears the name of a spell
+   of rule 3 is in the table. The others are folded under it.
+10. **A buff from before the pull** that nothing touched has no band. A pull of ours whose aura table
+    lists it all the same is left out, and so is a peer never seen with it, whose kill has no such
+    table. The band is that of the peers who have it.
+11. **A pull without its bands** says nothing of upkeep (`upkeep_pulls`), and the block says so.
+
+### The `lab-player-cycle` plan (pull request #125): "For the owner to confirm"
+
+1. The upkeep table shows what bears the name of a spell pressed. Everything else, procs and trinkets
+   included, is folded under it, not dropped.
+2. Add types whose death the log does not give are left out of the upkeep.
+3. A cooldown's allowance uses the base cooldown, as everywhere else in the tool.
+
+### The `lab-player-damage` plan (pull request #123): "The five footings"
+
+Damage a second is set beside the peers in the raider's own situation (design §4.3). Where it cannot
+be, the page says which of these holds, and the first that does wins:
+
+| Footing | When | What the page draws |
+| --- | --- | --- |
+| `no_kill` | No kill of another guild is near enough to the night, or fewer than three are | The raider's nights alone |
+| `few` | Fewer than three players of the specialisation in the kills | The raider's nights alone |
+| `unread` | None of the raider's pulls that night had its buffs read | The shares by target beside every peer; the rates alone |
+| `uneven` | Fewer than three peers received what the raider did | The same |
+| `even` | Three or more did | The rates beside those, the shares beside every peer |
+
+### The `lab-player-damage` plan (pull request #123): "What the trial changed"
+
+- **The design says Bloodlust needs no entry (§4.2); it has one, of another kind.** The page states the
+  time under it, so it needs the ids. They are in `received.toml` under `[raid_wide]`, which chooses no
+  peer.
+- **A band counts for no more than the buff lasts.** The design left this open (§12). `lasts_seconds`
+  says 15 for Power Infusion, which is how long 838 of the 925 bands of the kills last.
+- **A player is read up to their first death.** One brought back is not read again, on either side, and
+  a Power Infusion given to a peer after they died does not count as received.
+- **An earlier night is a mark, not a second comparison.** The peers are cut at the moments of the
+  page's own night, and chosen by its situation. Where the raider played an earlier night in another
+  situation, the page says so in words, under what was received that night.
+- **Every other buff received is listed too**, folded, where it was on for 10 % of the time alive or
+  more. The design asks for the list (§4.1). Open, it would push the damage off the first screen: 27
+  rows on one page. A buff put on before the pull and never touched is in no log, so a « 0 % » may mean
+  that it held throughout, and the page says that too.
+- **Four tests could not fail**, and the defects made on purpose said so: a mean passed for a median on
+  evenly spaced values; the raid's haste could be listed as a gift; one far peer could flatten a
+  drawing; and a night wholly on another specialisation could be called an absence. The tests above are
+  the corrected ones.
+
+### The `lab-player-damage` plan (pull request #123): "What the review changed"
+
+The eight tasks were built as written, then two reviewers who had not written them read the whole. Their
+findings are fixed in a commit of their own, so the code blocks above are not the last word where this
+section differs:
+
+- **"Time spent dead" was false for a player brought back.** Our pulls of these nights hold 100
+  resurrections. The page now names what it measures, the share of the pulls after the first death, and
+  design §4.4 says so. The time spent dead is left to the survival block.
+- **Two raiders one accent apart shared a file.** The file's name keeps accents and other alphabets.
+- **Pulls of the same boss and night at another difficulty were dropped in silence.** The page and the
+  command say how many.
+- **Sentences that were false in some state**: the reason given when few peers had their buffs read, the
+  raider's own giver of an earlier night shown as the peers', a comparison mentioned on a page that makes
+  none, and an earlier night whose buffs were not read.
+- **The reader's filters had no test that could fail.** They have one; 20 further defects made on
+  purpose, among them the eleven the review found unnoticed, are all noticed.
+
+Drawn again on the copy, the 100 pages keep the footings of Task 9. Four sentences occur on none of them
+and are held by the offline tests alone: an earlier night in another situation, an earlier night whose
+buffs were not read, figures outside a named phase, and pulls at another difficulty.
+
+### The `lab-player-damage` plan (pull request #123): "For the owner to confirm"
+
+Each has a default, already in the code above, and is cheap to change before or after the build.
+
+1. **The floors of the rows.** A type of enemy has its row from 2 % of the damage, and a buff received
+   from 10 % of the time alive, tonight or in the peers' median. The 10 % is the core's own floor for
+   upkeep; the 2 % is new.
+2. **The French names of the specialisations**, from Blizzard's French site. The one least likely to be
+   what the raid says is « Dévoration », for the Demon Hunter's Devourer.
+3. **The 57 kills that lack their bands stay as they are.** The lab holds 107 kills, and only the 50
+   nearest our 23 December hold their bands. The pages of 23 December are therefore complete, and 21
+   pages of earlier nights are `uneven` for want of peers whose buffs are known. Fetching the two
+   streams of the 57 would cost about 900 points, at the 16 a kill measured on 2026-12-26, and no
+   command asks for them today: `lab references` completes the kills near our latest night alone. The
+   recommendation is to leave them: the page is for the latest night, and the next draw brings its own.
+
+### The `lab-player-moves` plan (pull request #135): "What was measured first"
+
+On a copy of the lab's database, over the 53 pages, all of Ula'tek, that have a night before theirs. The
+verdict is the lab's own (`measures.py`, `judge`).
+
+- **A page holds about 160 measures** (median; 186 at most), and the rule lets one in ten out by luck. Judged
+  all, 25 % come out clear between two nights, and 9 to 11 % between two halves of one night: some fifteen
+  verdicts a page would be luck, and nothing would tell them from the others.
+- **A rate depends on when a pull ends, and our nights do not end alike.** In P2 the raider's shorter pulls
+  do 21 % more damage a second than the longer ones, since they hold the burst and little else; in P1, 9 %
+  less. From one night to the next the time alive in P2 went up by 43 % (median). Read as it is, a raider
+  who lives longer reads as one who does less. The time without a cast goes the other way: it is a third
+  lower in the shorter pulls.
+- **Read at the same moments (rule 1), the verdict changes** for 28 of 82 phase rates, 26 of 53 silences,
+  175 of 960 spells, 43 of 143 defensives, 73 of 373 hits, 110 of 421 rates by target and 5 of 53 deaths.
+  The gap changes sign on 22 of the 82 phase rates.
+- **What is a share of a time that is itself read moves little**: upkeep and cooldown use are the same in
+  short and long pulls (median ratios of 1.00 and 1.02).
+- **Not every upkeep is something to keep up.** Of the 559 rows for what a raider presses, 348 have a peers'
+  median under 50 %: windows of a cooldown, potions, a sprint. Above it stand Rupture, Moonfire, Sunfire,
+  Rejuvenation, Battle Shout.
+- **The list of rule 3 has 8 rows on the middle page**, 3 to 21, the 39 upkeep rows with no band left out of
+  the count. 23 % are clear between two nights, 10 % between the odd and the even pulls of one, as luck alone
+  would have it. 10 of the 53 pages have none clear.
+- **No raider's situation differed** between their two last nights: 48 without Power Infusion on both, 5
+  with it on both. The state of rule 4 is real and has not occurred.
+- **A measure can leave the page from one night to the next**: 64 of 933 spells, 42 of 1,328 debuffs, 88 of
+  1,651 own buffs, 53 of 362 hits. Followed by a note, those rows are the ones that matter most: a spell no
+  longer cast is the point.
+
+### The `lab-player-moves` plan (pull request #135): "The rules"
+
+1. **Every night is read at tonight's moments.** A rate over time alive counts a pull's time for what the
+   raider's pulls, those of the nights shown together, usually give in the moments it lived; the scale leaves
+   tonight's figure as it is. An earlier night then reads as what it would have given over tonight's moments.
+   It holds for damage a second, by phase and by target, spells, defensives and hits by the minute, silences
+   and deaths. It does not touch shares, upkeep, cooldown use, first presses, nor the peers, who are cut
+   already.
+2. **One figure a night, everywhere.** The earlier nights' marks and tooltips, the measures file, the verdict
+   and the note all read rule 1's figure. The figures of an earlier night already on the page therefore
+   change, and its method says so.
+3. **What is judged**, against the raider's night before on the same specialisation:
+
+   | Measure | Better |
+   | --- | --- |
+   | Damage a second alive, by phase | higher |
+   | Time alive without a cast | lower |
+   | Deaths before the loss | lower |
+   | Each damage cooldown's presses against what it allowed | higher |
+   | Each effect the raider presses and keeps up, where the peers' median is half the time or more; with no band, where the raider's figure is on either night | higher |
+
+   Everything else has no good way to move, and says so: spells, shares, rates by target, hits, defensives,
+   first presses, what others gave.
+4. **No verdict on damage where the situation differs** between the two nights, or is not known on one: the
+   page says which entry was there on one night and not the other.
+5. **A point of the note can follow any measure of the page.** One without a good way to move reads `plus`,
+   `moins` or `pas net`, by the same rule of chance, and never `mieux`.
+6. **What was worked on.** The points of the validated note of the raider's night before, that same one rule
+   3 judges against, each with its measure on both nights. A draft asked nothing of anyone. The measures it
+   follows keep their row tonight, under a floor or at zero; one that has none left says so.
+7. **The note** is `notes/players/<player>-<code>-<encounter>.toml`, `<player>` as the page's own file has it.
+   The rules are the core's (`domain/report/note.py`): no figure of its own, a measure in braces. Its sides
+   are `before`, `peers`, `raid` and `kills`, each refused where the measure has none. A session drafts it,
+   the raid leader alone validates it, and the lab writes none. It says « tu ».
+8. **A note that names another raider of ours is refused**, by the names of the nights shown, whole and with
+   their capitals: the page is handed to one person.
+9. **The page opens** on the note's headline and summary, the points, what was worked on, then the judged
+   measures, those that moved first. With no note it opens as today, then on the measures. A draft says that
+   it is one. The first night at a boss has no verdict.
+10. **It says what a verdict is**, in words: luck makes about one in ten, `pas net` does not say that nothing
+    changed, and the raid's own progress moves a raider's figures too.
+
+### The `lab-player-moves` plan (pull request #135): "What the review found"
+
+By an agent that had not written it, on 2026-12-26. Each is fixed, with a test that fails without the fix.
+
+- **An effect or a cooldown given up left the page**, under the floor of a row, while the same change the
+  other way read as `mieux`. What the raider kept up half the time or more the night before, and a damage
+  cooldown they pressed then, keep their row and are judged.
+- **Two verdicts were firm and wrong where nothing is usual**: an earlier night's deaths past tonight's last
+  moment counted, and an earlier night over before anything ever happens read as a zero. The first now counts
+  for nothing, and the second has no figure.
+- **A spell's key can change**: it is the lowest id any report lists for the name, and a report read since can
+  lower it. A note's keys are read as they stand today.
+- **The note of the night before is held to the names in its titles alone**, the only words of it drawn.
+
+One thing is said and not fixed. Rule 1 leaves the deaths' verdict less fair where the pulls of one night last
+two or three times those of the other: simulated, 12 to 16 % come out clear by luck, against 4 to 7 % on
+pulls that last alike. The page and the skill say so. Without rule 1 it is worse.
+
+One is left as it is. The day two of our raiders share a name, the server joins their files' names, and the
+notes written before are no longer found.
+
+### The `lab-player-moves` plan (pull request #135): "Confirmed by the owner"
+
+All five on 2026-12-26.
+
+1. **Eight judged figures and not 160.** The design gave a verdict to every measure of the page. That would
+   print some fifteen lucky verdicts on each.
+2. **The earlier nights' figures change on the page**, read at tonight's moments. Without it, living longer in
+   P2 reads as doing less damage.
+3. **No good or bad for hits, spells and defensives**: `plus` or `moins` where a point follows one. Taking a hit
+   may be the raider's job, and pressing a spell more is not always better.
+4. **A note that names another of our raiders is refused**, not only advised against.
+5. **A skill of its own**, beside the night note's: the file, the reader and what to put first all differ.
+
+### The `lab-player-survival` plan (pull request #128): "What was measured first"
+
+On a copy of the lab's database, every figure over our latest Ula'tek night and the 50 kills near it
+unless it says otherwise:
+
+- **A peer's own figure is nearly always zero.** A kill's player dies once in a hundred pulls at our
+  moments; ours die 0 to 43 times. A peer is one pull of two minutes, so a median over peers reads 0
+  for any rare thing, even where the rates are equal. Peers must be added up, not set side by side.
+- **The kills alone would blame a raider for the raid.** Each of our 14 damage dealers took 29 to 39
+  Putrid Membranes in ten minutes of P1, where at least three kill players in four took none. That gap
+  is ours together, and no one's own.
+- **The rest of the raid can be read at the same moments.** It took the same pulls. Over all our nights,
+  5 of them on 2 bosses, 90 of the 100 raider-nights have at least three others of their role; the 10
+  others are tanks. Coiled Altar has no kill at all, and the raid is then the only thing to read
+  against.
+- **It tells raiders apart.** Among those 90, 22 die more than the middle half of the others, 46 within
+  it and 22 less. For the hits: 171 more, 241 within, 164 less.
+- **A role is not one way of being hit.** In the kills, melee specialisations take 87 Caustic Waves
+  where an even share is 64, and ranged ones 79 for 102, beyond chance. On our night they do not
+  differ on it, and no other of the six shows a wider gap. Three roles stay enough, and the page
+  says that a melee and a ranged player may differ.
+- **Few hits each.** Of 576 raider and ability pairs, 402 have 20 hits or more, 148 fewer and 26 none.
+- **Defensives are pressed on both sides**, but rarely: of the 71 a night's raiders could press, 13 are
+  pressed by nobody, and 25, those 13 included, count fewer than ten presses of the peers at our moments.
+- **Hardly anybody comes back.** Of 561 deaths of ours that night, those after the losses included, 21
+  were followed by a return. The time spent dead is 0 to 3 % of our pulls, and says little more than
+  the share after the first death, which the page already gives.
+- **Every counted death has its tools judged**, all 518 of ours, and 10 name no killing ability.
+
+### The `lab-player-survival` plan (pull request #128): "The rules"
+
+1. **What is read.** Deaths are read over the whole pull up to its loss, a player brought back
+   included. Everything else is read while alive, up to the first death, as in the other blocks.
+2. **Beside the raid.** The others of the raider's role, in the raider's own pulls of that night, those
+   who played at least half of them. Each gives one figure. From three of them on, the page draws their
+   median and their middle half. It gives no range and names nobody. A phase counts for each from ten
+   seconds alive in it.
+3. **Beside the kills.** The peers of the role, all added up: what happened to them at the raider's
+   moments (`kill_cut.py`) over the time or the pulls it is counted in. One figure, from three peers on,
+   with how many they are. No band: rule 2's reason. For deaths the moments are those of the pulls up to
+   their loss, not up to the raider's death, which is what is being counted.
+4. **Deaths before the loss**, for a hundred pulls, beside both. The page says that a kill is a pull in
+   which few die, so its figure is what a kill looks like and not an average.
+5. **Of what.** The raider's deaths by killing ability, counted on each night, the most frequent first.
+   Those without one are a row of their own.
+6. **Each death of the night** has a row: the pull, linked to its report as on the night page, the
+   moment, the phase, the ability, how fast it came (`death_classes.py`), and which of the raider's own
+   defensives and consumables were ready, by the states the lab stored. A defensive never pressed at any
+   of those deaths' pulls is left out, by the rule of `death_tools.used_tools`. No band: the lab judges
+   no kill.
+7. **Defensives pressed**, for ten minutes alive: each entry of `data/defensives.toml` for the
+   specialisation that the raider pressed that night, or at least half the peers did. A press is read as
+   in the cycle block. A defensive belongs to a class, so it is read beside the peers of the
+   **specialisation**, added up as in rule 3, and not beside the raid. It leaves the cycle's table of
+   spells: a spell has one row on the page.
+8. **Hits taken**, for ten minutes of the phase alive: the abilities the night page measures
+   (`measured_abilities`), each in its phase, a hit being a contact of `contacts.py`. Beside both.
+9. **Already hurt**: how many of those hits found the raider under 70 % of their life
+   (`HURT_PERCENT`), written as a count of a count. It has its percentage from 20 hits on
+   (`LEAST_CONTACTS`), the raid's others and the kills added up under the same floor.
+10. **It describes.** No verdict, no colour for more or less. Being hit may be the raider's job, as a
+    tank's is, and the page says so.
+
+### The `lab-player-survival` plan (pull request #128): "Confirmed by the owner, 2026-12-26"
+
+1. **The rest of the raid is on the page**, as a median and a middle half of the raider's role, naming
+   nobody. The design read the raider beside other guilds and beside their own nights alone. Without it
+   the block would blame each raider for what the whole raid takes.
+2. The time spent dead, which the design promised to this block, is left out: it says what the page
+   already gives.
+3. Defensives move from the table of spells to this block.
+4. The hits are those of the abilities the night page measures, five to eight of them on our nights,
+   and not of every ability.

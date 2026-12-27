@@ -566,6 +566,10 @@ Across trash, ability ratios are dominated by pull size and route. Comparing an 
 pull against a single-target pull says nothing about play. Boss pulls are a fixed, comparable
 encounter. Restricting to them costs coverage and buys validity.
 
+*Amended 2026-09-13:* trash is compared too, on the packs that aligned with a reference's route,
+as `compare.spells.trash.*` beside the boss-pull comparison and never merged with it. See
+`2026-09-13-trash-spell-comparison-design.md` §1 and §2.
+
 Compared, in descending order of signal:
 
 1. **Abilities they cast that we never cast.** A set difference. No modelling, no assumptions,
@@ -655,6 +659,8 @@ Sections, in order:
    carries — inventing one is exactly what this design forbids.
 2. **Narrative** — the written interpretation (see §8), visually distinct and marked as
    interpretation.
+   *Amended 2026-12-24:* the narrative is a note, and the Summary opens on it and on the key's
+   figures. See §8, and `2026-12-24-mplus-opening-design.md` §4.1.
 3. **Seconds ledger** — where the run's time went, and losses ranked, each with a confidence
    badge.
 4. **Aligned timeline** — our pulls beside the reference run's, with skipped and extra packs
@@ -711,6 +717,10 @@ where the underlying claim is inferred instead of asserting everything with equa
 The narrative returns to the report through `--narrative notes.md`, which renders it as section 2
 (§7), directly below the header. Determinism survives, because the narrative is an input to
 rendering rather than something the template invents.
+
+*Amended 2026-12-24:* a note replaces the narrative. `--narrative` is gone; `analyze --note` reads
+a headline, a summary and ordered points, which name the run's figures in braces and state no
+digit of their own. See `2026-12-24-mplus-opening-design.md` §3 and §6 (built as #116).
 
 ### 8.1 Skills
 
@@ -803,3 +813,44 @@ guild names are anonymized, and large event dumps are never committed.
   specializations. Item 5 is specified in §6.5 and built on the `table` endpoint verified in
   `.claude/skills/wcl-api/SKILL.md`, "Aura tables", which is cheaper than the event stream Plan C
   priced it against. Both are Plan D's.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `mplus-analysers` plan (commit `9bd47fbf`): "Decisions this plan makes"
+
+Recorded here so an implementer does not rediscover them, and so a reviewer does not flag them.
+
+1. **`Finding` keeps the shape Plan A shipped.** Design §4 lists `severity` and `pull_ref`; the built model has neither, using `pull_index` and ranking purely by `seconds_lost`. Severity would duplicate the ranking. Do not add it; do not rename `pull_index`.
+2. **`analyze` writes only `<code>-<fight>.findings.json` in this plan.** Design §3.6 says two files; the HTML is Plan D and will be added alongside, not instead. The command name is final now so Plan D does not rename it.
+3. **§5.5 ships enabled, not behind `--deep`.** Measurement closed that question: a full event fetch costs about 6 points of 3600. `--deep` is not implemented in this plan and must not be added.
+4. **Damage taken is compared against the group median for the same ability.** Never "avoidable damage" — the design forbids it explicitly, and this plan must not smuggle it back in under another name.
+5. **No damage ranking, no DPS metric, no parse percentile.** Design §5.5 is explicit: the unit of optimisation in Mythic+ is the dungeon, not the player.
+6. **The defensive list is data, not code.** It lives in `data/defensives.toml` with its own verified-on date, alongside `data/season.toml`.
+
+### The `mplus-comparison` plan (commit `ebe3ddc8`): "Decisions this plan makes"
+
+Recorded here so an implementer does not rediscover them, and so a reviewer does not flag them.
+
+1. **The encounter ID comes off the analysed fight.** Design §3.5 demands no hardcoded season data, and `ReportFight.encounterID` supplies it directly. There is no zone lookup and no `data/*.toml` entry for it.
+2. **The partition is not pinned.** Design §6.2 says the partition must match. The API defaults to the zone's current partition, which is what a recently logged run wants, and zone 53 currently has exactly one. Pinning it needs `worldData.zone(id).partitions`, which is verified above but not used. The report declares the reference's affixes instead, and §6.6's "confounds we declare rather than correct" covers the rest. Do not add a partition argument in this plan.
+3. **§6.5 items 4 and 5 are deferred, deliberately.** Item 4, cooldown uses against a theoretical maximum, needs a hand-maintained cooldown table with no API source, covering every ability of every specialisation, and the design already labels it `inferred` and wrong for specialisations with reset mechanics. Item 5, buff and debuff uptime, doubles the event fetch on both sides of the comparison. Items 1 to 3 carry the signal the design ranks highest; these two are named as gaps at the end of this plan rather than half-built.
+4. **§6.7's parse percentile is Plan D's.** It is a line in the report header, and computing it needs a per-character ranking lookup this plan does not make. The reference's own `score` and `medal` travel in finding evidence, which is what a reader can act on.
+5. **A talent comparison prints their import string; it does not diff base64.** The import code is an opaque blob. Reporting that the builds differ, and handing over the string to paste into the game, is the whole honest deliverable.
+6. **Confounds are `Finding`s with a `compare.confound.` prefix.** Plan D's report renders them as a banner, but keeping one output type means the findings JSON stays one shape and nothing downstream needs a second parser.
+7. **A missing reference is a finding, not a failure.** Design §3.6: ordinary analysis gaps produce findings. The one exception is a bracket assertion failure, which exits non-zero, because every number after it would be wrong.
+8. **A reference run is loaded in full.** Route comparison needs only pulls, but deaths and missed interrupts need the event streams, and §6.4 lists both as comparable across a keystone gap. Two full loads cost about 12 points of 3600.
+
+### The `mplus-uptime-and-cooldowns` plan (commit `b8d05570`): "Decisions this plan makes"
+
+Recorded here so an implementer does not rediscover them, and so a reviewer does not flag them.
+
+1. **Auras are fetched by a new scoped repository method, not by `load`.** An aura table is per-actor. Folding it into `load` would fetch ten tables per run — five players times two tables — for the two actors anyone looks at. `auras(report_code, fight_id, actor_id)` costs two aliased tables in one cached query, and the CLI calls it exactly twice.
+2. **Both tables travel in one aliased query.** GraphQL aliases let `onSelf` and `onTargets` select `table` twice in one document. `talents_query` already aliases `talentImportCode` per actor and works against the live API, so the mechanism is established here rather than assumed.
+3. **The ceiling finding fires only when the defensive was pressed at least once.** Never-pressed is §5.6's finding and already ships. Reporting both would say the same thing twice about one ability, with two different badges.
+4. **The denominator is approximate, and that is why the badge is `inferred`.** `alive_combat_seconds` is `run.total_pull_seconds` minus that player's `Death.seconds_until_next_action` spans. A run-back can extend past a pull's end, so the subtraction can overshoot. An `inferred` badge on a claim that already carries a situational caveat is the honest place to put that.
+5. **Uptime is compared as a fraction of boss time, never as seconds.** Two runs have different boss durations, so a seconds difference would mean nothing. Every uptime finding carries `seconds_lost=None`.
+6. **`ParseReference` carries the reference's auras; ours travel as a new optional argument to `compare`.** Auras are per-actor, so `LoadedRun` is the wrong home for ours. The reference's belong with the rest of the reference, beside `row` and `loaded`.

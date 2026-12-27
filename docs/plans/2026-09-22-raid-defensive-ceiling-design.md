@@ -1,6 +1,6 @@
 # The defensive ceiling on raid
 
-**Status:** approved design, not yet planned or implemented.
+**Status:** approved design, built: pull request #22.
 
 **Amends** `2026-09-13-raid-analysis-design.md` section 6.12, which assumed the ceiling worked
 on raid once its denominator stopped being zero. It does not. Supersedes nothing.
@@ -304,8 +304,8 @@ abilities.
   player and the fight and never the ability, so the hoist is pure.
 - The six `(Task N)` labels this plan's tasks left in test docstrings now say what they named,
   as do two more in `test_raid_build.py` that were numbered against
-  `2026-09-15-raid-report-plan.md` -- the same file carried two unrelated Task 2s. Fifteen more
-  remain in twelve files this branch does not touch.
+  the `raid-report` plan, pull request #6 -- the same file carried two unrelated Task 2s. Fifteen
+  more remain in twelve files this branch does not touch.
 
 ## 12. Task 4: what the repaired analyser actually does (2026-09-22)
 
@@ -446,3 +446,28 @@ or `repo.load_encounter` by the presence of `dungeon_name` versus `boss_name`, a
 `encounter_service.py` pass it. `Player.name` and any finding id carrying a player slug were
 loaded like every other field but never printed or written down; every count above is keyed by
 report code, fight id, and -- for the one keystone exception in 12.1 -- class and spec alone.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `raid-defensive-ceiling` plan (pull request #22): "Amendments to the spec"
+
+Two corrections found while writing this plan. Both are deliberate and the design document has
+been updated to match.
+
+1. **The withheld finding is badged `measured`, not `derived`.** Section 6 of the design said
+   `derived`. The precedent it instructs us to follow, `_withheld` in
+   `src/wowperf/domain/analysis/attempt_shape.py`, uses `Confidence.MEASURED` on the reasoning
+   that "the absence itself is a fact about the report rather than a reading of it". What this
+   finding asserts is that the analyser declined to judge and why; both halves are checked.
+2. **Suppression is judged against the fight, not against each player's alive time.** The
+   design's minting condition ("at least one pair had a non-zero press count and a ceiling of 5
+   or less") used each player's own alive seconds. A player who died early has abilities
+   suppressed by their short life, not by a short fight, and an evidence line saying the fight
+   was too short would then be false. The condition is therefore
+   `cooldown_ceiling(combat_seconds, ability) <= 1 / CEILING_USE_FRACTION`. The counts quoted in
+   the design (11, 14, 18, 15, 15 on raid; three of nine keystones) were measured per player and
+   are an **upper bound**. Task 4 re-measures them.
