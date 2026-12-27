@@ -156,7 +156,9 @@ For non-trivial tasks, use a three-phase approach with explicit artifacts:
 ### Phase 1: Brainstorming → Design Document (plan mode)
 
 1. Use `superpowers:brainstorming` skill for collaborative design refinement
-2. **CHECKPOINT:** Save the validated design to `docs/plans/YYYY-MM-DD-<topic>-design.md`
+2. **CHECKPOINT:** Save the validated design to `docs/plans/YYYY-MM-DD-<topic>-design.md`, and
+   add its row to `docs/plans/README.md`. Where it amends an earlier design, write a note at the
+   part it changes, and change that design's row.
 3. Commit the design document to git
 
 **The design document MUST exist before proceeding to Phase 2.**
@@ -174,6 +176,10 @@ For non-trivial tasks, use a three-phase approach with explicit artifacts:
 2. Use `superpowers:subagent-driven-development` (default - automated code review between tasks)
     - Alternative: `superpowers:executing-plans` for human review at each checkpoint
 3. Follow TDD for each task
+4. The pull request that builds the plan's last task closes the plan: it moves what the build
+   settled against the design into the design, under "What its plans settled", has whatever
+   names the plan name the pull request instead, and deletes the plan. `docs/plans/README.md`
+   says how to read a plan that left.
 
 **Why this matters:** Separating planning (plan mode) from implementation (normal mode) keeps the implementation session's context window clean. The design document captures the "why", the implementation plan captures the "how".
 
@@ -292,11 +298,12 @@ before it fetches anything, and writes each figure the note names in braces from
 
 The approved design lives at `docs/plans/2026-09-03-mplus-postmortem-design.md` and remains
 the authority on architecture, analyzers, and comparison rules. Later designs in the same
-directory supersede it where they overlap. Most superseded sections carry an inline
-amendment note naming the design that replaced them; do not rely on the note being there.
-Read the master design, and the later design covering the area you are touching, before
-writing code. The plans beside them record intent, not outcome — their checkboxes and status
-lines are unreliable, so the code is the record.
+directory supersede it where they overlap. `docs/plans/README.md` is their index: one row per
+design, saying whether it stands as written and which later document changed it. A part that a
+later design changed carries a note naming it. Read the master design's row, and the later design
+covering the area you are touching, before writing code. A plan sits beside its design only while
+it is being built; what it settled against the design is in the design, under "What its plans
+settled". Where a design and the code disagree, the code is the record.
 
 ## Invariants not to break
 
@@ -374,125 +381,12 @@ never imports another; the same boundary tests hold it. A mechanic whose tables 
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
-A mechanic may store nothing, as the Doomscale eggs of Ula'tek's Stage Two do: it is then judged when a page is
-written, from rows the base already holds, on our pulls and on the kills near us alike, and no pull is said to be
-unread by it (`docs/plans/2026-12-26-lab-doomscale-design.md` §7).
-
-The lab's base itself reads two tables of a boss's file: `[wipe_call]`, and `[glossary]`, one French
-sentence per spell and per monster for the pages' tooltips. A sentence is in our own words and
-states no figure (`glossary.py` refuses one that does). Its `verified` is the day the owner last
-reviewed the sentences, never the day an agent wrote them. The rest of a tooltip is read from the
-log, so a boss with no file has tooltips too (`docs/plans/2026-12-23-lab-readability-design.md` §6).
-The players' defensives are the same on every boss: their sentences are in `data/lab/defensives.toml`,
-under the same rules, and their cooldowns stay the core's, in `data/defensives.toml`. The same file names
-in `[reductions]` those that reduce damage; by how much is measured on our own hits (`reductions.py`).
-
-A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
-a pull adds a part to: `base_measures.py` holds those any boss has, and a mechanic adds its own.
-Its verdict against the night before comes from dealing both nights' pulls at random, never from a
-bare difference: `better`, `worse` or `unclear`, in French on the page, and none where there is
-nothing to compare. The headline and the points come from a
-**note**, `notes/<code>-<encounter>.toml` beside the database: a session drafts it by the
-`drafting-a-lab-note` skill, the raid leader alone validates it, and the lab never writes one. A
-note names a measure in braces and states no figure itself, as the note of a run does not.
-The rules are the core's, `domain/report/note.py`, which refuses one that does; `lab/notes.py`
-gives them the sides a night has, and reads the file.
-
-A kill lasts longer than our pulls, so on a night page a kill's hits and deaths to an ability count for
-the share of our pulls still in that phase at that moment (`kill_cut.py`); the boss page reads its kills
-whole, and a night page's bars set both sides at the same moment. `contacts.py` splits the deaths to
-each measured ability into how often it hits us and how often a hit kills, and sets how much a hit takes
-beside how many players it finds already hurt, and what they had taken in the ten seconds before, on any
-boss.
-
-The log states the boss's life only where a pull ends. `boss_life.py` rebuilds it from our hits, and
-that statement is its check: a pull that ends more than a point away is left out, and a night most of whose
-pulls do, such as on a boss that states its life afresh in each phase, has no curve and the page says why.
-
-A **death card** (`cards.py`) shows the ten seconds before one counted death: the life, as the core walks it
-between the lives the log states on the hits (`with_health`), what each ability took, what the player still
-had, and what the others could have given. Its events (`card_events.py`) are one row per hit and per press,
-the heals and shields between two of those folded into one, each row a point on the curve, rows of one
-tenth of a second sharing one, and the curve stays pinned above them. The other healers have one row each
-(`card_healers.py`), read at load by the core's `healer_side` into `death_healers` and
-`death_healer_cooldowns`. How fast a death came is stored at load too, in
-`death_kinds`, by the core's `last_of_life`. A card describes and never judges: `ready` does not say that it
-would have saved them, nor that they were within reach.
-
-A **peak** (`peaks.py`) is one ability's blow on half the raid or more at once that would take most of a
-life before any reduction. « Prêts au pic ? » says who had a defensive of their own up at it, told by the
-auras the log lists on the hit, and what the others had left, beside the kills near us. It is kept where at
-least three of the night's pulls took it, and at least half of those kills, or half of our own pulls with no
-kill to ask: otherwise it is a mistake of ours, not a moment of the fight. One that the validated note of
-the night before follows is kept from its first pull on. It describes, as a death card does.
-
-A **moment** (`cooldown_moments.py`) is a stretch of the fight that most of the kills near us answer with a raid
-cooldown. « Cooldowns de raid » reads our pulls at each of them: who covers it, what each of our own cooldowns was
-doing there, and one measure per phase, `covered.<phase>`. The kills are read at our own losses. Which cooldowns
-answer for a raid is the core's list and `data/lab/raid_cooldowns.toml`'s, and that file also says of each whether it
-reduces damage or heals: one the core comes to mark as a group answer stops the night pages until it does. It
-describes: « prêt » does not say that the button should have been pressed, since keeping it can be the plan.
-
-A **plan** (`cooldown_plan.py`, `plan_lines.py`) is the raid leader's own file, `plans/<code>-<encounter>.toml` beside
-the database: who presses which raid cooldown, and when. Once validated it is asked from the night after the one it
-is named after, until a later one replaces it. « Cooldowns de raid » says of each line how many pulls pressed it
-within five seconds, and what the others did; a button the plan keeps for later reads « gardé », never on red.
-`plan.<phase>` is measured on the nights held to the same plan alone, a copy that asks for the same being the same
-plan, and `plan.<name>`, for a line that asks for a measure, on every night compared, or on its own night alone while
-its plan is the next one. `lab plan` drafts one from a night's habits, and only the raid leader validates it.
-
-Every pull, ours and another guild's, also keeps its buffs and its debuffs on enemies as **bands**
-(`bands.py`): who gave which buff to whom, and whose debuff sat on which enemy, from when to when,
-in `buff_bands` and `enemy_debuff_bands`. `upkeep_pulls`, one row per pull read, counts what did not
-pair: a buff whose first row is not an application was on before the pull and takes a band from the
-pull's start, and a band still open when the stream ends takes the pull's end. A debuff on an enemy
-that was on before the pull is not rebuilt, so its removal, like any other removal with nothing
-open, is dropped and counted. A pull fetched before the lab asked for the two streams is whole
-without them and has no row there: whatever reads the bands joins `upkeep_pulls` first, so that a
-pull never read is not taken for a quiet one
-(`docs/plans/2026-12-25-lab-player-page-design.md` §7).
-
-A **raider's page** (`player.py`, `player_model.py`, `player_rows.py`) is written for one of our raiders,
-beside their **peers**: the players of their specialisation in the kills near that night. It names that
-raider alone; a teammate or a peer is a class and a specialisation. Every figure is read up to that
-player's own first death or the pull's loss, whichever came first, and a peer's at our own moments. What
-others gave comes from the bands, never from the casts. Two seats are in the same **situation** when both
-or neither received each buff `data/lab/received.toml` names under `[gives]`, such as Power Infusion:
-damage a second is read beside the peers in the raider's situation alone, everything else beside every
-peer, and below three there is no band and the page says why. Its **cycle** (`cycle.py`, `cycle_rows.py`,
-`cycle_model.py`) is their spells by the minute, their damage cooldowns, those of
-`data/throughput_cooldowns.toml`, against what the base cooldown allowed, the time without a cast, and what
-they keep up on enemies and on themself. A spell is told by its name, rows of one name within 50 ms are
-one press, and an id that nearly always trails another of its name is its echo. A buff from before the pull
-that no band dates leaves its pull out, never a 0 %. A boss is read from the raid's first hit to its last in each phase, an add over its copies' lives,
-and a type most of whose deaths the log does not give is left out and named. Their **survival**
-(`survival.py`, `survival_rows.py`, `survival_model.py`) is their deaths before the loss, those after they were
-brought back included, what they had left at each, their defensives, and how often each ability the night page
-measures touches them and finds them already hurt. Deaths and hits stand beside the **others of their role** in
-their own pulls, as a median and a middle half, and beside the kills' players of that role **added up into one
-figure**: one kill gives each of them too few of either for a median. Defensives stand beside the peers alone,
-added up too. The French names of the classes and specialisations are in `data/lab/specs.toml`.
-
-Its **placement** (`placement.py`, `placement_rows.py`, `placement_model.py`) says how they move, never where to
-stand, which is the raid's plan and nowhere in the log. The time without a cast is cut in what was spent running and
-standing, `player.silent.running` and `player.silent.standing`, and a night with no place near more than a third of
-that silence has neither. A **run of their own** is a stretch of a phase where their usual yards are beyond nine peers in ten
-on both halves of the night's pulls. A second of `LEAP_YARDS` or more is no run, since nobody runs at that speed: it is a
-**leap** or a throw, which the log does not tell apart, read on its own by how many pulls and peers it comes to. A tank is set
-beside the tanks the same enemy strikes. Each moment says what is cast then and whom the raider fights before and after, and
-its map marks each boss where it strikes in melee, since the lab's rows hold no place of an enemy, on the pulls alone where
-the bosses stand alike. The page counts the teammates who move apart from their own peers then, and asks whether it was an
-assignment (`docs/plans/2026-12-26-lab-player-moments-design.md`).
-
-It opens on **what moved** (`player_moves.py`). Of its hundred and sixty measures, only the few with a good way
-to move are judged against the raider's night before, by the lab's one rule: damage a second by phase, damage
-cooldowns, silence, what the peers keep up at least half the time, and deaths. Judged all, some fifteen would
-come out clear by luck. A measure the note of the night before follows is judged too, `more` or `less` where it
-has no good way, and keeps its row where the page would have dropped it. Damage a second has no verdict where
-what others gave differs between the two nights. An earlier night's rate is read at tonight's moments
-(`moments.py`), for a raider who lives longer would else read as one who does less. The raider's own note,
-`notes/players/<name>-<code>-<encounter>.toml` beside the database (`player_notes.py`), follows the rules of a
-night's, is drafted by the `drafting-a-player-note` skill, and is refused when it names another raider of ours.
+What each part of the lab reads and decides — a mechanic that stores nothing, the glossary, the
+measures and their verdicts, the notes, the death cards, the peaks, the cooldown moments, the plan,
+the bands and the raider's page — and each of its commands in full, is in `.claude/rules/lab.md`.
+Claude Code loads that file when a file under `src/wowperf/lab/`, `tests/lab/` or `data/lab/` is
+read, written or edited. Read it before touching the lab, and name it in the brief of any subagent
+that will: whether a subagent loads it by itself is not documented.
 
 ## Commands
 
@@ -513,35 +407,32 @@ night's, is drafted by the `drafting-a-player-note` skill, and is refused when i
 | `uv run wowperf night <url> [--deep FIGHT]... [--no-deaths] [--no-compare] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Analyse every boss and every pull one report holds and write `<code>.night.json` and `<code>.night.html` under `--out` |
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report; the page opens on three counts of its runs, and on the note where `--note` names one |
 | `uv run wowperf audit-data [--cache-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids the cached logs cast, and print the entries never cast with what their name was cast as instead; offline, spends nothing |
-| `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the raid lab's raw store under `--data-dir` (default `lab-data/`), leaving a share of the hourly budget unspent, then load it into `lab.duckdb` beside it; a pull already there is asked only for what it lacks, as one fetched before the lab read every pull's buffs and debuffs on enemies lacks those two streams, and is fetched whole again when it was fetched before it ended or nothing there says when it ended |
-| `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged, until Ctrl+C or an hour without any change to it: look at its fight list every 15 seconds, read each boss pull once it is over into the raid lab's raw store and database, leaving a share of the hourly budget unspent, and write the night page of the last pull's boss once the database holds a pull, and again after each look that read any, which opens on the last pull and each of its counted deaths, says what became of the plan of raid cooldowns on it, gives no verdict before the night is over, nor any mark among the contacts, a mark being one, and reads its own file again in the browser once nobody has touched it for 15 seconds; after one Ctrl+C, the quiet hour or an error, each followed boss's page is written a last time, as `lab night` writes it |
-| `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the raid lab's database from its raw store, naming each pull loaded without a mechanic its answers on disk do not cover, and counting those loaded without their buffs and their debuffs on enemies; offline, spends nothing |
-| `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds, printing its progress by count and naming no other guild's report except in the path of a damaged or malformed file, and counting on each side the pulls loaded without their buffs and their debuffs on enemies; it takes minutes; offline, spends nothing |
-| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, from the raid lab's database: each pull's deaths up to its loss by how fast they came, what killed, how often each ability whose deaths are measured hits us and how often the hit kills, by what it takes, how many it finds already hurt and what they had just taken, beside the kills of other guilds nearest that night's item level, with when, on whom and where, who had a defensive of their own up at each peak kept, a blow that strikes half the raid at once and would take most of a life, pull by pull and beside the same kills, when the raid's cooldowns go, how many of our pulls answer each moment most of the same kills answer with one, and what each of ours was doing there; what became of each line of the raid leader's plan of raid cooldowns, where `plans/` under `--data-dir` holds the one the night was held to, and how the one named after the night reads on it; and what each player still had at each of their deaths, one row per player; beside the same kills, the boss's life over each pull, rebuilt from our hits, what was left of it when each phase opened, and wave by wave how fast the adds that the kills kill died; behind a second tab, one card per counted death, reached from every mark, bar, player and block of "Trop touchés, ou pas assez solides ?" that counts it, and chosen by type of death, player, ability and phase; on a boss and difficulty whose file holds an `[eggs]`, each egg of the first Stage One up to the loss: where it was picked up, what became of it and why, against the raid's plan; on one whose file holds a `[doomscale]`, pull by pull and corner by corner, who took each of the four eggs of its Stage Two and what became of it, past the loss where it must, and who stood beside one that hatched, under the same kills; the loss is the fourth death, or the wipe call when it comes no later, on a boss whose file holds a `[wipe_call]`; opens on the night's note when `notes/` under `--data-dir` holds one, then on each measure of the night beside the two nights before it and the kills of other guilds nearest that night's item level, with a verdict against the night before; writes `<code>-<encounter>.html` and `<code>-<encounter>.measures.json` under `--out` (default `out/lab/`); offline, spends nothing |
-| `uv run wowperf lab plan <url> [--boss ID] [--data-dir DIR]` | Draft a plan of raid cooldowns from what the pulls of one of our nights did, in `plans/<code>-<encounter>.toml` under `--data-dir`, for the raid leader to correct and validate: a line for each cooldown that at least half of at least five pulls pressed at its usual moment, and as comments the other habits, then each moment most of the kills of other guilds nearest that night's item level answer and no line does, with who had a button ready there; writes over no file, and nothing for a night already held to a plan; offline, spends nothing |
-| `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss and how fast, each player's deaths and each add type's waves over the latest four nights, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night, and on one whose file holds a `[doomscale]` how many of those eggs were taken and delivered; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
-| `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, in French and for them to read, from the raid lab's database: what other players gave them, their damage by phase and by target, and their cycle, which is their spells by the minute, their damage cooldowns, the time without a cast and what they keep up on enemies and on themself, over that night and the two before it, beside the players of their specialisation in the kills of other guilds nearest that night's item level; then their survival, which is their deaths before each loss, what they had left at each death of that night, their defensives, and how often each ability the night page measures touches them and finds them already hurt, the deaths and the hits beside the others of their role in the raid and beside the players of that role in those kills; then how they move, which is their time without a cast spent running or standing, and the moments where they run well beyond those players of their specialisation, or are thrown or leap where few of those are, on both halves of the night's pulls, a tank beside the tanks the same enemy strikes, each with what is cast then, whom they fight before and after, its map with the bosses and how many of the raid move apart from their own peers then; it opens on the raider's note when `notes/players/` under `--data-dir` holds one, then on what became of the points of the validated note of their night before, and on the few measures with a good way to move, each with a verdict against that night, the earlier nights read at this one's moments; damage a second is read beside those who received the same as they did, Power Infusion first, and where fewer than three did the page says so instead; it names no other raider, guild, server or player; `<name>` is `Name`, or `Name-Server` where two servers share it; the boss and the night default to those of their latest pull, and a healer's page has no damage; a pull of that night at another difficulty than their first is left out, and said; writes `<name>-<encounter>.html` and `<name>-<encounter>.measures.json`, the name in lower case with its accents kept, under `--out`'s `players/` (default `out/lab/`); offline, spends nothing |
-| `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill, and then the bracket just below the lowest holding a chosen kill, where its guild's older kill would show, sifting those rows with the rows of every earlier draw of the boss at the same partition, each kill once, so that a kill the board no longer shows stays a candidate; fetch each into the raid lab's raw store as another guild's, with its buffs and its debuffs on enemies as ours have them, and without aura tables, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, unless it lacks those two streams, which are then fetched alone, or nothing there says when it ended, and it is then fetched whole again, and no guild, server or player is named |
-| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the raid lab holds of other guilds, at one boss or at every one: their kills, the draws of the kill boards and every row made from either, then write the database afresh so that it gives its space back; our nights, the notes, the plans and the pages already written stay; without `--yes` it only counts what would go; for good, since a kill fetched again spends quota, and a night's or a raider's note that quotes the kills is then refused; offline, spends nothing |
+| `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then load it into `lab.duckdb` beside it; spends quota, leaving `--reserve` of the hourly budget unspent |
+| `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write that boss's night page again under `--out`; spends quota, until Ctrl+C or an hour without a change |
+| `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the lab's database from its raw store; offline |
+| `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store, ours and the kills of other guilds; takes minutes; offline |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, as `<code>-<encounter>.html` and `<code>-<encounter>.measures.json` under `--out` (default `out/lab/`), from the database, the notes and the plans; offline |
+| `uv run wowperf lab plan <url> [--boss ID] [--data-dir DIR]` | Draft a plan of raid cooldowns from one night's habits, as `plans/<code>-<encounter>.toml` under `--data-dir`, for the raid leader to validate; writes over no file; offline |
+| `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights and against the kills of other guilds, as `boss-<encounter>-<difficulty>.html` under `--out`; offline |
+| `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, beside the players of their specialisation in the kills, as `<name>-<encounter>.html` and `<name>-<encounter>.measures.json` under `--out`'s `players/`; offline |
+| `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board, `--count` of them (default 50), and fetch each into the raw store as another guild's; spends quota, leaving `--reserve` unspent |
+| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one; without `--yes` it only counts what would go; for good; offline |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
-the local cache and spends nothing. The raid lab's `lab provision`, `lab follow`, `lab load`,
-`lab night` and `lab plan` also take a report URL or a bare report code; `lab boss` and `lab references` take an
-encounter id instead, and `lab boss` reads every report of ours that holds the boss, and the kills of
-other guilds `lab references` loaded for it; `lab player` takes a raider's name. `lab provision`, `lab follow` and
-`lab load` file the report as one of ours, and `lab load --all` each report on the side it was
-fetched for; `lab references` files each kill it draws as another guild's; `lab night`, `lab plan`, `lab boss` and
-`lab player` file nothing and read only the lab's database, and beside it the notes for `lab player`, the plans for
-`lab plan`, and both for `lab night`.
-`lab provision`, `lab follow` and `lab references` print their spend broken down by operation, `lab load`
-reads only the lab's raw store, and none of `lab load`, `lab night`, `lab plan`, `lab boss`, `lab player` and
-`lab purge` spends anything.
+the local cache and spends nothing.
+Of the lab's commands, `lab provision`, `lab follow` and `lab references` spend quota and print it
+the same way, and the others spend nothing. What each takes, files and reads is in
+`.claude/rules/lab.md`.
+
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of
 them is a `.py` file, so no test running from the source tree would notice one missing. A pull
 request that changes `docs/` alone skips the suite there, so no test may read `docs/`.
+The gate checks the documents too, on every pull request, the suite skipped or not: every design
+has one row in `docs/plans/README.md`, and no tracked file names a dated document that folder does
+not hold (`tests/design_index.py`).
 
 ---
 

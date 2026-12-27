@@ -6,15 +6,14 @@ import re
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
 
+from tests.cli_flags import FLAG, offered_flags
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.life_nights import hurt, steady
 from tests.lab.rows import ENCOUNTER
 from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
 from tests.lab.test_player_moves import a_full_page
-from tests.test_cli import plain
-from wowperf.cli import DEFAULT_LAB_DIR, app
+from wowperf.cli import DEFAULT_LAB_DIR
 from wowperf.domain.findings import Finding
 from wowperf.domain.report.character_figures import CharacterFigure
 from wowperf.domain.report.character_opening import parse_character_note
@@ -52,8 +51,6 @@ FIELD_ROW = re.compile(
     r"^\|\s*`(?P<field>[^`]+)`\s*\|[^|]*\|\s*(?P<verified>\d{4}-\d{2}-\d{2})\s*\|"
     r"\s*(?P<used>yes|no)\s*\|"
 )
-
-FLAG = re.compile(r"--[a-z][a-z-]+")
 
 # The skill documents five commands, one section each. Checking the
 # whole file against one command's `--help` only ever worked for `analyze`
@@ -108,21 +105,6 @@ def _section_text(command: str) -> str:
     raise ValueError(f"no section known for {command!r}")
 
 
-def _offered_flags(command: str) -> set[str]:
-    """Real options only, from the command's own Options block.
-
-    Typer renders a command's docstring above its Options block, and a
-    docstring can talk *about* a flag while explaining the command does not
-    have it -- `progression --help` names `--player` in exactly that sentence.
-    Scanning the whole rendered help would count that mention as an offer;
-    the Options block never does, so it is the only part read here.
-    """
-    help_text = plain(CliRunner().invoke(app, [*command.split(), "--help"]).output)
-    _, _, options_block = help_text.partition("Options")
-    assert options_block, f"{command} --help printed no Options block"
-    return set(FLAG.findall(options_block)) - {"--help"}
-
-
 def field_rows() -> list[tuple[str, str]]:
     """(field name, "yes" or "no") for every row of the skill's field table."""
     rows = []
@@ -156,7 +138,7 @@ def test_every_flag_the_workflow_tells_you_to_type_exists(command: str) -> None:
     # Asserted against the command's own help rather than against cli.py's text:
     # typer infers `--player` and `--note` from their parameter names, so
     # neither string appears in the source at all.
-    offered = _offered_flags(command)
+    offered = offered_flags(command)
     unsupported = EXPLICITLY_UNSUPPORTED.get(command, frozenset())
 
     # The flip side of the carve-out below: a flag the skill says this command
@@ -177,7 +159,7 @@ def test_every_flag_the_workflow_tells_you_to_type_exists(command: str) -> None:
 def test_every_flag_the_command_offers_is_named_in_the_workflow(command: str) -> None:
     # The reverse of the test above. A flag the command has and the workflow never
     # mentions is a feature nobody following the workflow can reach.
-    offered = _offered_flags(command)
+    offered = offered_flags(command)
     assert offered, f"{command}'s help names no flags at all, so this test proves nothing"
     named = set(FLAG.findall(_section_text(command)))
     missing = sorted(offered - named)
@@ -393,11 +375,11 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
 
     assert "uv run wowperf lab night <url>" in text
-    assert set(FLAG.findall(text)) == {"--boss"} <= _offered_flags("lab night")
+    assert set(FLAG.findall(text)) == {"--boss"} <= offered_flags("lab night")
     note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
     assert f"`{note.replace('-0.', '-<encounter>.')}`" in text
     assert "uv run wowperf lab plan <url>" in text
-    assert "--boss" in _offered_flags("lab plan")
+    assert "--boss" in offered_flags("lab plan")
     plan = plan_path(DEFAULT_LAB_DIR / PLANS, "<code>", 0).as_posix()
     assert f"`{plan.replace('-0.', '-<encounter>.')}`" in text
     planning = text.split("## The plan of raid cooldowns")[1].split("\n## ")[0]
@@ -465,6 +447,6 @@ def test_the_player_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     text = PLAYER_NOTE_SKILL.read_text(encoding="utf-8")
 
     assert "uv run wowperf lab player <name>" in text
-    assert set(FLAG.findall(text)) == {"--boss", "--night"} <= _offered_flags("lab player")
+    assert set(FLAG.findall(text)) == {"--boss", "--night"} <= offered_flags("lab player")
     path = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).as_posix()
     assert f"`{path.replace('-0.', '-<encounter>.')}`" in text
