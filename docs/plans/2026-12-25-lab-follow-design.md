@@ -1,8 +1,8 @@
 # The raid lab during the raid: the page follows the night
 
 **Status:** approved by the repository owner on 2026-12-25, with the points §2 left to them, and built the
-same day (`docs/plans/2026-12-25-lab-follow-plan.md`). §10 says what it does and what it departs from. It
-is not done until a real night has been followed (§8).
+same day (the `lab-follow` plan, pull request #110). §10 says what it does and what it departs
+from. It is not done until a real night has been followed (§8).
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`. It replaces that design's §7.5, and the
 `--follow` of its §7.1; the plan puts a note at both places. Everything else there holds.

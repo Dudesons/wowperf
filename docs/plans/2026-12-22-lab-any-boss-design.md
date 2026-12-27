@@ -1,9 +1,9 @@
 # The raid lab on any boss: one file per boss, one folder per mechanic, and an opening that coaches
 
 **Status:** approved by the repository owner, 2026-12-22. Part A's plan is
-`docs/plans/2026-12-22-lab-any-boss-part-a-plan.md`, and part A is merged; what it measured is in its
-outcome, at the end. Part B's plan is `docs/plans/2026-12-23-lab-any-boss-part-b-plan.md`, and part B is
-built; its outcome follows part A's.
+the `lab-any-boss-part-a` plan, pull request #73, and part A is merged; what it measured is in its
+outcome, at the end. Part B's plan is the `lab-any-boss-part-b` plan, pull request #76, and part B
+is built; its outcome follows part A's.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout: the page is
 in French, boss knowledge lives under `data/lab/`, a figure comes from tested code or carries the

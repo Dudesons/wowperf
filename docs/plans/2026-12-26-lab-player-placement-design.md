@@ -6,8 +6,9 @@ amends §4 and §5 where they say so. Built: pull request #137, and the clearer 
 `2026-12-26-lab-player-moments-design.md` by #140.
 
 **Extends:** `2026-12-25-lab-player-page-design.md`, whose rules hold throughout and whose §5.4 left this
-block to a design of its own; `2026-12-26-lab-player-cycle-plan.md`, whose silences it cuts in two; and
-`2026-12-23-lab-contacts-design.md`, whose rule that a map is drawn only where places differ it keeps.
+block to a design of its own; the `lab-player-cycle` plan, pull request #125, whose silences it cuts
+in two; and `2026-12-23-lab-contacts-design.md`, whose rule that a map is drawn only where places
+differ it keeps.
 
 Every figure below was measured offline on a copy of the lab's database: our five nights, 100 raider-nights
 of eight pulls or more, and the 50 kills nearest each night. Coiled Altar has no kill, so what is set beside

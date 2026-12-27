@@ -84,7 +84,7 @@ COMPRESSED = frozenset(
 compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
 the owner's decision of 2026-12-20). The buffs on players and the debuffs on enemies, 6.6 MB
 and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed (measured 2026-12-25,
-plan `2026-12-25-lab-player-streams-plan.md`). Every other stream stays plain JSON, and no
+the `lab-player-streams` plan, pull request #118). Every other stream stays plain JSON, and no
 pull held either of the two before they were kept compressed, so no file already on disk
 changes format."""
 

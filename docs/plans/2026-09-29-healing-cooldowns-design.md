@@ -1,6 +1,6 @@
 # Healing cooldowns against the group's heaviest moments
 
-**Status:** approved design, 2026-09-29; planned in `docs/plans/2026-09-29-healing-cooldowns-plan.md`;
+**Status:** approved design, 2026-09-29; planned in the `healing-cooldowns` plan, pull request #38;
 built 2026-09-29, and exercised live (§8, "Live").
 **Area:** slice 4 (healer analysis), its first sub-slice. It adds one analyser and two findings
 to the Mythic+ page (`analyze`) and the raid page (`raid`, and therefore every `night` pull).

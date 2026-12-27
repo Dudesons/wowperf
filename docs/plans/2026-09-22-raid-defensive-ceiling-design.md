@@ -304,8 +304,8 @@ abilities.
   player and the fight and never the ability, so the hoist is pure.
 - The six `(Task N)` labels this plan's tasks left in test docstrings now say what they named,
   as do two more in `test_raid_build.py` that were numbered against
-  `2026-09-15-raid-report-plan.md` -- the same file carried two unrelated Task 2s. Fifteen more
-  remain in twelve files this branch does not touch.
+  the `raid-report` plan, pull request #6 -- the same file carried two unrelated Task 2s. Fifteen
+  more remain in twelve files this branch does not touch.
 
 ## 12. Task 4: what the repaired analyser actually does (2026-09-22)
 

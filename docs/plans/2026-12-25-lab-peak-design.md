@@ -1,7 +1,7 @@
 # The raid lab's peaks: were we ready for the blow that kills most?
 
 **Status:** asked for by the repository owner on 2026-12-25, from a list of what the block would show, and
-approved by them the same day. The plan, `docs/plans/2026-12-25-lab-peak-plan.md`, was written by building
+approved by them the same day. The `lab-peak` plan, pull request #117, was written by building
 the piece in a throwaway copy first. What that corrected here is in §3.2, §4.1, §5, §6, §7, §9 and §10.
 Built the same day: §12 says what came out.
 

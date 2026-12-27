@@ -190,8 +190,8 @@ A wipe is lost at its fourth roster death or at its call, whichever comes first.
 
 ## 5. Outcome, measured 2026-12-20
 
-The plan is `docs/plans/2026-12-20-lab-wipe-call-plan.md`. Its "Decisions and deviations" hold the
-interpretations made, items 1 to 3 above all:
+The plan is the `lab-wipe-call` plan, pull request #64. Its "Decisions and deviations", now
+under "What its plans settled" below, hold the interpretations made, items 1 to 3 above all:
 - the fall is badged `derived`;
 - this design's numbers are fight ids;
 - a call on the fourth death itself loses the pull at the call.

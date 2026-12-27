@@ -417,7 +417,7 @@ One approximation and three measurements:
 - **`wowperf lab provision` on a whole raid night, cold: 1463.01 points of 3600** (2026-12-19,
   report `jMB8vZQWh7N6PyD1`, 27 pulls of encounter 3492, every one a Mythic 20-player wipe; the
   raid lab's slice-1 done-criterion, Task 8 of
-  `docs/plans/2026-12-19-raid-lab-foundations-plan.md`). No reserve wait printed, and the hour did
+  the `raid-lab-foundations` plan, pull request #60). No reserve wait printed, and the hour did
   not reset: 2009.28 remained at the close. Composed as the command printed it: `AuraTable` 540
   calls for 540.00, one per player per pull; `Healing` 519 calls for 519.00, against the night's
   519 roster deaths; `ReportRankings` 54 calls for 108.00, two a pull; `Talents` 27 for 59.40;
@@ -441,7 +441,7 @@ One approximation and three measurements:
 - **The same command on a second night, cold: 1360.29 points of 3600** (2026-12-20, report
   `XYPqZwa1ArTkt76d`, 25 pulls of encounter 3429, The Coiled Altar, every one a Mythic wipe, one
   pull of 15 players and the rest of 20; the raid lab's slice-2 live run, Task 10 of
-  `docs/plans/2026-12-20-raid-lab-first-page-plan.md`). No reserve wait printed; 2178.01 remained at
+  the `raid-lab-first-page` plan, pull request #63). No reserve wait printed; 2178.01 remained at
   the close. Composed as the command printed it: `AuraTable` 495 calls for 495.00, one per player per
   pull; `Healing` 470 calls for 470.00, against the night's 470 roster deaths; `ReportRankings` 50
   for 100.00, two a pull; `Talents` 25 for 54.95; `DamageTakenPositions` 43 for 43.31 and
@@ -454,7 +454,7 @@ One approximation and three measurements:
   with the first night.
 - **The same command on a third night, cold: 1345.92 points of 3600** (2026-12-20, report
   `zNK6kt9XrGaMLpTc`, 25 pulls of encounter 3492, Ula'tek, every one a Mythic 20-player wipe; the
-  raid lab's part-3a live run, Task 12 of `docs/plans/2026-12-20-lab-across-nights-3a-plan.md`).
+  raid lab's part-3a live run, Task 12 of the `lab-across-nights-3a` plan, pull request #65).
   The hour had 1.00 spent when it started; no reserve wait printed; 2252.08 remained at the close.
   Composed as the command printed it: `AuraTable` 500 calls for 500.00, one per player per pull;
   `Healing` 480 calls for 480.00, against the night's 480 roster deaths; `ReportRankings` 50 for
@@ -484,7 +484,7 @@ One approximation and three measurements:
 - **The same command after part 3b, on the three nights above, their earlier streams already in
   the raw store: 214.60, 230.35 and 177.90 points of 3600** (2026-12-21, reports
   `zNK6kt9XrGaMLpTc` with 25 pulls, `jMB8vZQWh7N6PyD1` with 27 and `XYPqZwa1ArTkt76d` with 25, one
-  after the other in one hour; Task 14 of `docs/plans/2026-12-20-lab-across-nights-3b-plan.md`).
+  after the other in one hour; Task 14 of the `lab-across-nights-3b` plan, pull request #66).
   Every earlier stream was replayed from disk; only part 3b's two pull streams and the report's
   reads were fetched. Composed as the command printed it: `DamageDone` 181 calls for 184.59, 193
   for 198.34 and 117 for 147.89; `EnemyDeaths` one call a pull, 25.00, 27.00 and 25.00; and on each
@@ -732,8 +732,8 @@ epoch milliseconds.
 
 Four rows here — enemy casts, interrupts, enemy deaths, damage taken — were verified
 2026-09-04 against report `6Kx1P9GbNXrcLdHa` fight 36 by live query, first recorded in Plan B's
-implementation plan (`docs/plans/2026-09-04-mplus-analysers-plan.md:34-46`) and carried here on
-2026-09-06 because this file is the authority. The player-deaths row comes from the design
+implementation plan (lines 34-46 of the `mplus-analysers` plan, commit `9bd47fbf`) and carried here
+on 2026-09-06 because this file is the authority. The player-deaths row comes from the design
 document, `docs/plans/2026-09-03-mplus-postmortem-design.md` §11, verified 2026-09-04 against a
 real death event on the same report and fight. The player-casts row was verified separately, on
 2026-09-06, against the cached `dataType: Casts, hostilityType: Friendlies` stream of the same
@@ -1519,7 +1519,7 @@ costs its point.
 ## `fightRankings` takes `difficulty` and `partition`, and `execution` is a deathless-kill board
 
 Verified 2026-09-04 against the live schema (recorded in
-`docs/plans/2026-09-04-mplus-comparison-plan.md`'s "Verified schema" table) and again 2026-09-13
+the "Verified schema" table of the `mplus-comparison` plan, commit `ebe3ddc8`) and again 2026-09-13
 against a real raid encounter (`docs/plans/2026-09-13-raid-analysis-design.md` §2.1):
 `Encounter.fightRankings` and `Encounter.characterRankings` each accept `difficulty: Int` and
 `partition: Int` alongside `bracket`. Mythic+ passes `bracket`; a raid boss has no keystone level

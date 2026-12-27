@@ -3,11 +3,11 @@
 **Status:** the page's reader, its blocks and the two streams it needs were decided with the
 repository owner on 2026-12-25, in conversation (§2). He approved this document the same day, the
 choices taken while writing among them ("Oui, passe au plan"). The first slice is built and was run
-live on 2026-12-26 (`docs/plans/2026-12-25-lab-player-streams-plan.md`). The second, the command, the
-page, the situation and the damage block, is `docs/plans/2026-12-26-lab-player-damage-plan.md`. The third,
-the cycle block, is `docs/plans/2026-12-26-lab-player-cycle-plan.md`. The fourth, the survival block, is
-`docs/plans/2026-12-26-lab-player-survival-plan.md`. The four are merged. The fifth, what moved and the note, is
-`docs/plans/2026-12-26-lab-player-moves-plan.md`.
+live on 2026-12-26 (the `lab-player-streams` plan, pull request #118). The second, the command, the
+page, the situation and the damage block, is the `lab-player-damage` plan, pull request #123. The
+third, the cycle block, is the `lab-player-cycle` plan, pull request #125. The fourth, the survival
+block, is the `lab-player-survival` plan, pull request #128. The four are merged. The fifth, what
+moved and the note, is the `lab-player-moves` plan, pull request #135.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-22-lab-any-boss-design.md`, whose measures, verdicts and notes it reads one
@@ -227,8 +227,8 @@ Warcraft Logs report or an icon). Each death therefore links to its moment in th
 death cards stay on the night page.
 
 > **Amended 2026-12-26**, while planning the block
-> (`2026-12-26-lab-player-survival-plan.md`), from what the database holds. The owner confirmed it
-> the same day.
+> (the `lab-player-survival` plan, pull request #128), from what the database holds. The owner
+> confirmed it the same day.
 >
 > - *The rest of the raid is read too.* The median and the middle half of the others of the raider's
 >   role, in the same pulls, nobody named. Beside the kills alone, each raider would answer for what
@@ -259,8 +259,8 @@ before (`measures.py`, `judge`): `mieux`, `moins bien` or `flou`. One raider's p
 the raid's, and issue #91 already counts three verdicts in four unclear at the raid's scale. Most rows
 will read `flou`, and the page says what that word means.
 
-> **Amended 2026-12-26**, while planning the slice (`2026-12-26-lab-player-moves-plan.md`), from what the
-> database holds. The owner confirmed it the same day.
+> **Amended 2026-12-26**, while planning the slice (the `lab-player-moves` plan, pull request #135),
+> from what the database holds. The owner confirmed it the same day.
 >
 > - *A verdict is given to the few measures with a good way to move*, eight on the middle page, and not to
 >   each of about 160: luck alone would make some fifteen clear.
@@ -357,7 +357,7 @@ of ours, `lab references` for the kills its draw chooses.
 Writing the plan found a gap here. A kill the lab holds and the next draw does not choose is
 completed by no command, so the first slice's "every kill holds its bands" (§9) is not reached by
 the commands as they are. What to do about it is the owner's to decide, and is the first question
-of the plan's "For the owner to confirm".
+of the plan's "For the owner to confirm", now under "What its plans settled" below.
 
 ### 7.4 What is stored
 

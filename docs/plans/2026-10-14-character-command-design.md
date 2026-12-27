@@ -1,9 +1,9 @@
 # One character, every dungeon: the `character` command
 
 **Status:** approved design, brainstormed 2026-10-08 and revised 2026-10-14 against main after
-#56 and #57. Built 2026-10-14 on the `character-command` branch, to the plan
-`2026-10-14-character-command-plan.md`; the dated amendments below record where the build departed
-from this design.
+#56 and #57. Built 2026-10-14 on the `character-command` branch, to
+the `character-command` plan, pull request #58; the dated amendments below record where the build
+departed from this design.
 **Slice:** personal run history, the slice `2026-09-03-mplus-postmortem-design.md` deferred. One
 character's recent Mythic+ runs are analysed one by one and read together for what repeats.
 

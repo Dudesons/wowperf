@@ -684,7 +684,8 @@ points a boss. That is the owner's call, and it belongs in a plan of its own.
 
 ### 14.7 Where the plan departed from this design
 
-- **The partition is named by number** (the plan's design discrepancy 1). The head reads « dans la
+- **The partition is named by number** (the first of the `lab-references-4b` plan's
+  design discrepancies, under "What its plans settled" below). The head reads « dans la
   partition 2 du classement de Warcraft Logs ». The database keeps the partition's number, not its
   name, and the method's « Partition » line says why. Naming the patch would need schema version 7
   and a rebuild of the owner's database. That was ruled out of this plan, and it stays open.

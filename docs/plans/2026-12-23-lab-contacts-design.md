@@ -1,7 +1,7 @@
 # The raid lab's contacts: are we hit too often, or do we not survive the hit?
 
 **Status:** approved by the repository owner on 2026-12-23, its three parts one by one. Built on
-2026-12-24 by `docs/plans/2026-12-24-lab-contacts-plan.md`, and accepted by the owner the same day;
+2026-12-24 by the `lab-contacts` plan, pull request #81, and accepted by the owner the same day;
 §14 is the outcome.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and starts its

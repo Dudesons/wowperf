@@ -719,7 +719,7 @@ earlier section, that section carries an inline amendment note pointing here.
 
 ## 15. How this slice is cut into plans
 
-Plan 1, `2026-09-14-raid-foundation-plan.md`, is merged: `Encounter` beside `Run`, the shared
+Plan 1, the `raid-foundation` plan, pull request #1, is merged: `Encounter` beside `Run`, the shared
 analysers narrowed, and `wowperf raid <url>` writing ranked findings for one boss fight.
 
 **The remaining two plans were re-cut on 2026-09-14**, after §14 item 4 established that a

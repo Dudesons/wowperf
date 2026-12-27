@@ -2,7 +2,7 @@
 
 **Status:** approved by the repository owner on 2026-12-24: the page and its card on a throwaway
 preview of two real deaths, then how to move between the night and its deaths (§3) on a second one.
-Built the same day by its plan, `2026-12-24-lab-death-cards-plan.md`; §11 says what came out.
+Built the same day by the `lab-death-cards` plan, pull request #87; §11 says what came out.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout, and
 `docs/plans/2026-12-23-lab-readability-design.md`, whose words, tooltips and tables it reuses.

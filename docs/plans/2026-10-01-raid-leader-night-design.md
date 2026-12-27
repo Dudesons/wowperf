@@ -1,10 +1,10 @@
 # The night page, rebuilt for the raid leader
 
 **Status:** approved design; both sub-slices built and exercised live, 2026-10-01. Sub-slice 1
-(§4) planned in `docs/plans/2026-10-01-raid-leader-night-coverage-plan.md`, shipped in #47 with
-#48 and #49. Sub-slice 2 (§5) planned in `docs/plans/2026-10-01-raid-leader-night-page-plan.md`,
+(§4) planned in the `raid-leader-night-coverage` plan, pull request #47, shipped in #47 with
+#48 and #49. Sub-slice 2 (§5) planned in the `raid-leader-night-page` plan, pull request #50,
 shipped in #50 with #52. §10, which splits what keeps over-landing in two, approved 2026-10-01,
-planned in `docs/plans/2026-10-01-over-landing-split-plan.md`, built, and exercised live on
+planned in the `over-landing-split` plan, pull request #54, built, and exercised live on
 2026-10-01.
 **Area:** `wowperf night`, and through the builders it shares, `wowperf raid --fight N` and
 `wowperf progression`. It amends `docs/plans/2026-09-23-night-report-design.md` (§5, restoring

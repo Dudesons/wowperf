@@ -1,7 +1,7 @@
 # The raid lab's readability: pages that need no manual
 
 **Status:** presented to the repository owner on 2026-12-23 with a preview on real figures, and
-approved. Its plan is `docs/plans/2026-12-23-lab-readability-plan.md`, which corrected §5.2 and §6.2.
+approved. Its plan is the `lab-readability` plan, pull request #78, which corrected §5.2 and §6.2.
 Built the same day; what the real nights say is in its outcome, §11. The owner reviewed the sentences of
 §6.3 that day too, and kept them all. They then asked for tooltips on the players' defensives, which
 §10 had left out: §6.4, approved in conversation the same day and built in a pull request of its own.

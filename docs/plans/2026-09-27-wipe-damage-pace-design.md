@@ -1,9 +1,9 @@
 # A wipe's damage pace against the kills, with a projection
 
 **Status:** approved design; slice 1 planned in
-`docs/plans/2026-09-27-wipe-damage-pace-plan.md` and built. Slice 2 specified in §13 (approved
-2026-09-28), planned in `docs/plans/2026-09-28-wipe-pace-per-player-plan.md` and built. Slice 3
-specified in §14 (approved 2026-09-28), planned in `docs/plans/2026-09-28-wipe-pace-night-plan.md`
+the `wipe-damage-pace` plan, pull request #32, and built. Slice 2 specified in §13 (approved
+2026-09-28), planned in the `wipe-pace-per-player` plan, pull request #33, and built. Slice 3
+specified in §14 (approved 2026-09-28), planned in the `wipe-pace-night` plan, pull request #34,
 and built.
 **Area:** the raid page on a wipe. It amends ruling 4.5 of
 `docs/plans/2026-09-18-wipe-analysis-design.md` for damage *done* (§3) and opens the depletion

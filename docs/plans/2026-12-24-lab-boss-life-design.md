@@ -335,8 +335,8 @@ opens its pull's log.
 
 ### What changed on the way
 
-- **Eight choices of the plan** are listed at its head, « Conflicts found ». Those that show on the page
-  are noted above.
+- **Eight choices of the plan** are listed under "What its plans settled" below. Those that show on
+  the page are noted above.
 - **The check reads the life before it is cut to 0 to 100 %.** A kill that dealt too much would otherwise
   always have passed.
 - **A still stretch is the longest that fits**, then what is left on each side of it. The first version

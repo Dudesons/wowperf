@@ -445,7 +445,7 @@ reported, and a state never reached is a defect, not a quiet success.
 ## 12. Outcome of part 3a
 
 Measured 2026-12-20, against the live API and the lab's database, by Task 12 of
-`2026-12-20-lab-across-nights-3a-plan.md`.
+the `lab-across-nights-3a` plan, pull request #65.
 
 ### 12.1 Every state, per night
 
@@ -599,9 +599,9 @@ against the 300 of §9.
 ## 14. Outcome of part 3b
 
 Measured 2026-12-21, against the live API and the lab's database, by Task 14 of
-`2026-12-20-lab-across-nights-3b-plan.md`. The three nights were re-provisioned into a database
-rebuilt at schema version 5. Every figure below comes from a query over that database or from the
-page model, and none names a player.
+the `lab-across-nights-3b` plan, pull request #66. The three nights were re-provisioned into a
+database rebuilt at schema version 5. Every figure below comes from a query over that database or
+from the page model, and none names a player.
 
 ### 14.1 Every state, per night
 

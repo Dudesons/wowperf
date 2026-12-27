@@ -3,8 +3,9 @@
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights.
 Written the same day with a preview of the block on real figures, `out/lab/apercu-cooldowns.html`, which
 stays out of git. The owner asked for its plan the same day,
-`docs/plans/2026-12-26-lab-raid-cooldowns-plan.md`, first built whole in a throwaway copy, then built in the
-repository on the same day. The sections below say what the code does, and §12 what our nights gave.
+the `lab-raid-cooldowns` plan, pull request #129, first built whole in a throwaway copy, then built
+in the repository on the same day. The sections below say what the code does, and §12 what our
+nights gave.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout and whose §3 lists
 "group cooldowns at the moments that kill", the one part of that line never built;

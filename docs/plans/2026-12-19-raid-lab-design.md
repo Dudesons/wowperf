@@ -1,9 +1,10 @@
 # A raid lab: whole nights in a local database, the recurring questions as tested commands
 
 **Status:** approved design, brainstormed 2026-12-19 section by section with the repository owner.
-Slice 1 is built, by `docs/plans/2026-12-19-raid-lab-foundations-plan.md`. Where it did otherwise
+Slice 1 is built, by the `raid-lab-foundations` plan, pull request #60. Where it did otherwise
 than this design, an amendment note says so in place and points to that plan's "Deviations from the
-design". Each later slice in §11 gets its own implementation plan before any code.
+design", now under "What its plans settled" below. Each later slice in §11 gets its own
+implementation plan before any code.
 **Component:** `wowperf lab` (provisional name), a separate component inside this repository. The
 core — `analyze`, `raid`, `progression`, `night`, `character` — keeps its invariants unchanged.
 
@@ -156,7 +157,7 @@ The data never enters git: the database and the raw store live in a git-ignored 
 - **Two things the core can take up later.** The death kinds of §5.2 are written in the domain,
   where the core's death cards could use them. The import test protects the whole repository.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 1): one core module imports `lab`. `src/wowperf/cli.py`, the
 > composition root, registers the `lab` commands; `tests/test_boundaries.py` exempts it alone, and
 > `CLAUDE.md` names it.
@@ -212,7 +213,7 @@ does not, and the page says so.
 
 A report-level stream, such as fights, actors, abilities or player details, sits under the report.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 2): a file holds no cost. A query's cost is known only when the
 > next quota reading arrives, so `lab provision` prints its cost by operation instead, as every
 > command does. A file holds its query text once, then each response with its variables and fetch
@@ -249,7 +250,7 @@ Timestamps are stored in milliseconds and rounded only for display (§10 shows w
 
 The schema is declared, never inferred. During the spike, inference typed some ids as `HUGEINT`.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", items 6 to 8): slice 1's schema holds what slice 1 loads. The rest
 > of this table arrives with the slice whose views read it, as item 7 lists; `fights.side` already
 > says ours or others. An `abilities` table, names and icons per report, is added. A fight's
@@ -295,7 +296,7 @@ Partition and kill duration are shown beside them, not used to filter. The core'
 `data/season.toml` hard-codes `partition = 1`, which was stale by 2026-12-19; `lab` reads partition
 from the data instead.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 8): the data gives a partition on a kill only, in the report's
 > own rankings row. On a wipe there is no such row and the core falls back to `data/season.toml`,
 > so the lab stores NULL there rather than that stale value. `fights.partition_source` says which
@@ -339,7 +340,7 @@ Not yet measured, and measured in slice 1:
 - what the resource flag adds to the damage-taken stream;
 - what the damage-done-by-target stream costs.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", items 3 and 7): slice 1 fetches for our nights the streams the
 > core's encounter assembly asks for, the plain damage-taken stream among them, then the
 > damage-taken stream with the resource flag and one aura table per player per pull. The streams
@@ -354,7 +355,7 @@ Not yet measured, and measured in slice 1:
 - **A 429 waits, it does not crash.** `RateLimitExceeded` from `WclClient` puts provisioning to
   sleep until the reset. No real 429 has been seen yet; the first one is recorded in `wcl-api`.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 5): the reserve is read before each pull, so a pull begun
 > under it may end past it. A 429 that outlasts the client's own two waits makes the pull wait for
 > the reset once and ask again for what is still missing. Refused a second time, the command stops,
@@ -368,7 +369,7 @@ Not yet measured, and measured in slice 1:
 - Ingestion replaces a pull's rows rather than adding to them. A pull ingested twice stays one
   pull.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 4, as the fix to slice 1's final review changed it): what a
 > pull fetches is written once the pull has arrived, or, when the pull fails partway, as far as it
 > got. Each file is still written atomically, but a stream can be on disk in part. Resumption is
@@ -515,9 +516,9 @@ has been read. The death kinds already have one, from the spike on 2026-12-17's 
 385, attrition 104, one-shot 29, scripted 1. That run counted every death, including those after
 the call, so slice 2 re-reads it with the cut of §5.2.
 
-> **Amended 2026-12-20, after slice 2's live runs** (`docs/plans/2026-12-20-raid-lab-first-page-plan.md`,
-> Task 10). The counts below come from the lab's `death_kinds` table, read by SQL. "Counted" means
-> up to each pull's loss, and "every" means every roster death.
+> **Amended 2026-12-20, after slice 2's live runs** (the `raid-lab-first-page` plan, pull request
+> #63, Task 10). The counts below come from the lab's `death_kinds` table, read by SQL. "Counted"
+> means up to each pull's loss, and "every" means every roster death.
 >
 > | Night | Scripted | One-shot | Burst | Attrition | Unjudged |
 > |---|---|---|---|---|---|
@@ -527,7 +528,8 @@ the call, so slice 2 re-reads it with the cut of §5.2.
 > | 7 December: every | 31 | 124 | 80 | 26 | 209 |
 >
 > **The 17 December night.**
-> - The counted row is the plan's own table under "Decisions" item 1.
+> - The counted row is the plan's own table, in item 1 of its decisions, under "What its plans
+>   settled" below.
 > - Every death taken together, burst and attrition differ from the spike's by 16 deaths, with the
 >   same total of 519. The plan's deviation 2 explains this: the window now ends at the death, not
 >   50 ms after it.
@@ -570,7 +572,7 @@ the call, so slice 2 re-reads it with the cut of §5.2.
 - The domain never imports the adapters.
 - No name from a reference reaches a page.
 
-> **Amended 2026-12-19 by slice 1** (`docs/plans/2026-12-19-raid-lab-foundations-plan.md`,
+> **Amended 2026-12-19 by slice 1** (the `raid-lab-foundations` plan, pull request #60,
 > "Deviations from the design", item 1): the core never imports `lab` except in
 > `src/wowperf/cli.py`, the composition root (§4.3).
 
@@ -643,7 +645,7 @@ night has exercised it. Each one delivers something usable.
 | 7 | **Purge.** `lab purge`. | Other guilds' data removed, by boss or whole (§7.6). |
 
 > **Amended 2026-12-20.** Slice 2 shipped as `wowperf lab night`. What it changed from row 2 is listed
-> under "Decisions and deviations" in `docs/plans/2026-12-20-raid-lab-first-page-plan.md`:
+> under "What its plans settled" below, from the `raid-lab-first-page` plan, pull request #63:
 > - one page per boss;
 > - two of §8.2's four hover kinds;
 > - no ability icons;
@@ -653,8 +655,8 @@ night has exercised it. Each one delivers something usable.
 
 > **Amended 2026-12-21.** Slice 3 shipped as `wowperf lab boss`, in two parts, each with its plan:
 > part 3a, the wall, what kills before the loss and the players
-> (`docs/plans/2026-12-20-lab-across-nights-3a-plan.md`); part 3b, the adds and damage by target and
-> phase (`docs/plans/2026-12-20-lab-across-nights-3b-plan.md`). Its design is
+> (the `lab-across-nights-3a` plan, pull request #65); part 3b, the adds and damage by target and
+> phase (the `lab-across-nights-3b` plan, pull request #66). Its design is
 > `docs/plans/2026-12-20-lab-across-nights-design.md`, whose §12 and §14 record each part's live
 > run. What changed from row 3:
 > - roles are tank, healer, DPS and unknown, not melee and ranged;
@@ -668,8 +670,8 @@ night has exercised it. Each one delivers something usable.
 
 > **Amended 2026-12-21.** Slice 4 shipped as `wowperf lab references` and the boss page's section
 > « Face aux kills de notre niveau », in two parts, each with its plan: part 4a, the draw, the store
-> and the choice (`docs/plans/2026-12-21-lab-references-4a-plan.md`); part 4b, the section
-> (`docs/plans/2026-12-21-lab-references-4b-plan.md`). Its design is
+> and the choice (the `lab-references-4a` plan, pull request #67); part 4b, the section
+> (the `lab-references-4b` plan, pull request #68). Its design is
 > `docs/plans/2026-12-21-lab-references-design.md`, whose §13 and §14 record each part's live run.
 > Part 4c, `docs/plans/2026-12-21-lab-references-later-kills-design.md`, sets aside a guild's later
 > kill and names the partition; its §11 records the part's live run. Part 4d,
@@ -734,8 +736,8 @@ Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
   > **Amended 2026-12-20.**
   >
   > **The lines stand:** one hit of 80 % of a life, and 70 % in the last three seconds.
-  > - The reasons are in "Decisions" item 1 of `docs/plans/2026-12-20-raid-lab-first-page-plan.md`,
-  >   with the 2026-12-20 measurements.
+  > - The reasons are in item 1 of the `raid-lab-first-page` plan's decisions, under "What its plans
+  >   settled" below, with the 2026-12-20 measurements.
   > - The one-hit line sits in a sparse tail: moving it ten points either way moved 3 to 5 of
   >   17 December's 108 counted deaths.
   > - The window line sits where burst is the common case.

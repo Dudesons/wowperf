@@ -2,8 +2,8 @@
 
 **Status:** asked for by the repository owner on 2026-12-26, after an exploratory reading of our nights. Written the
 same day with a preview on real figures, `out/lab/apercu-plan.html`, which stays out of git. Planned in
-`docs/plans/2026-12-26-lab-cooldown-plan-plan.md`, whose « Conflicts found » says what the plan changed here. Built
-the same day; §12 is its outcome.
+the `lab-cooldown-plan` plan, pull request #143, whose « Conflicts found », now under "What its
+plans settled" below, says what the plan changed here. Built the same day; §12 is its outcome.
 
 **Extends:** `docs/plans/2026-12-19-raid-lab-design.md`, whose rules hold throughout;
 `docs/plans/2026-12-26-lab-raid-cooldowns-design.md`, whose section it adds to and whose §9 says that the log does not
