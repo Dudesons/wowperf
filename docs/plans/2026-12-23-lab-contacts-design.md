@@ -128,6 +128,9 @@ for being hit less than the kills, which no row reached.
 
 A figure that rounds to zero without being zero reads « moins de 0,1 ». The badge is `dérivé`.
 
+*Amended 2026-12-27 by `docs/plans/2026-12-27-lab-contacts-by-role-design.md` §5:* a row names,
+beside its ability, the roles whose contacts stand apart from the rest of the raid's.
+
 **Without a reference kill** (fewer than three, by the lab's own rule), the kills' columns are absent,
 nothing is marked, and the page says why. How a night compares with the one before stays in « Ce
 qui bouge »: one page does not give two verdicts on the same deaths.
@@ -199,6 +202,10 @@ the night's pulls they played and their deaths to the ability. Shown when both h
 
 It describes and does not judge: a player whose job is to stand there is hit more. The page says so.
 
+*Amended 2026-12-27 by `docs/plans/2026-12-27-lab-contacts-by-role-design.md`:* « Sur qui » opens,
+always, on the ability's contacts by the role of the player hit, beside the same role in the kills.
+The six players come under it, by the rule above.
+
 **Where, when it differs.** Two maps side by side, ours with a circle at each death's last contact,
 and the kills'. Same scale and frame, cells of 6 yards shaded by their share of the contacts, x to
 the right and y up as the log has them. Shown when both hold:
@@ -264,6 +271,9 @@ players uneven and the places different. It names no player. *Since 2026-12-24* 
 figures of « What came just before » (§6), so that a note's writer can read what the players had taken
 before a hit, whether it kills or not. The tooltips cover them too: they say what the log knows of any
 ability that hit us, and no longer only of those that killed.
+
+*Amended 2026-12-27 by `docs/plans/2026-12-27-lab-contacts-by-role-design.md` §6:* each entry also
+carries its figures by role, and which roles stand apart.
 
 A note cannot quote these figures: braces take a measure's key, and a contact is not a measure. It may
 say what they mean, « on en prend trop » or « on n'y survit pas ». The `drafting-a-lab-note` skill
