@@ -214,6 +214,7 @@ def read_contacts(con: Connection, measures: NightMeasures) -> NightContacts:
                     contacts=contacts[ability.phase_id, ability.ability_id],
                     deaths=deaths[ability.phase_id, ability.ability_id],
                     blows=blows,
+                    roles={},
                 ),
                 kills, rosters,
             )

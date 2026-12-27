@@ -78,11 +78,12 @@ def read(
     contacts: Iterable[Hit] = (),
     deaths: Sequence[AbilityDeath] = (),
     players: Mapping[PullKey, Sequence[int]] | None = None,
+    roles: Mapping[tuple[PullKey, int], str | None] | None = None,
 ) -> AbilityContacts:
     """The ability over `lived`, each hit of `contacts` a contact of its own. Our pulls were
-    played by player 11 alone unless told."""
+    played by player 11 alone unless told, and nobody has a role unless told."""
     alone = [found for hit in contacts for found in contacts_of([hit], False)]
-    return measure(lived, alone, deaths, players)
+    return measure(lived, alone, deaths, players, roles=roles)
 
 
 def measure(
@@ -93,12 +94,13 @@ def measure(
     *,
     on_ticks: bool = False,
     blows: Mapping[tuple[PullKey, int], Sequence[Blows]] | None = None,
+    roles: Mapping[tuple[PullKey, int], str | None] | None = None,
 ) -> AbilityContacts:
     kills = {pull for pull in lived if pull[0] == KILLS}
     return read_ability(
         AbilityRows(
             ability=BOLT, on_ticks=on_ticks, lived=lived, contacts=contacts, deaths=deaths,
-            blows=blows or {},
+            blows=blows or {}, roles=roles or {},
         ),
         kills,
         players or {pull: [11] for pull in lived if pull not in kills},

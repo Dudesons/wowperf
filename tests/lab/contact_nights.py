@@ -106,7 +106,7 @@ def contacts(ability_id: int = 900, phase_id: int | None = 1, **changes: Any) ->
         ),
         "on_ticks": False, "pulls": 4, "ours": Rates(contacts=50, deaths=2),
         "kills": Rates(contacts=48, deaths=0), "chance": None, "touches": 1_255,
-        "tolls": TOGETHER, "before": JUST_BEFORE, "bars": BARS, "most_hit": (),
+        "tolls": TOGETHER, "before": JUST_BEFORE, "bars": BARS, "roles": (), "most_hit": (),
         "compared": True, "places": None, **changes,
     }
     return AbilityContacts(**values)
