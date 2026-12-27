@@ -41,6 +41,7 @@ from wowperf.lab.store import connect
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WCL_API_SKILL = REPO_ROOT / ".claude" / "skills" / "wcl-api" / "SKILL.md"
+WCL_API_REFERENCES = WCL_API_SKILL.parent / "references"
 QUERIES = REPO_ROOT / "src" / "wowperf" / "adapters" / "wcl" / "queries.py"
 ANALYZING_SKILL = REPO_ROOT / ".claude" / "skills" / "analyzing-a-run" / "SKILL.md"
 MPLUS_SKILL = REPO_ROOT / ".claude" / "skills" / "mplus-analysis" / "SKILL.md"
@@ -51,6 +52,9 @@ FIELD_ROW = re.compile(
     r"^\|\s*`(?P<field>[^`]+)`\s*\|[^|]*\|\s*(?P<verified>\d{4}-\d{2}-\d{2})\s*\|"
     r"\s*(?P<used>yes|no)\s*\|"
 )
+
+# A row of the API skill's index: a section's title, then the reference file that holds it.
+INDEX_ROW = re.compile(r"^\| (?P<title>.+) \| `references/(?P<file>[a-z-]+\.md)` \|$")
 
 # The skill documents five commands, one section each. Checking the
 # whole file against one command's `--help` only ever worked for `analyze`
@@ -131,6 +135,30 @@ def test_every_field_the_table_says_we_do_not_query_is_absent() -> None:
     queries = QUERIES.read_text(encoding="utf-8")
     present = [field for field, used in field_rows() if used == "no" and field in queries]
     assert present == [], f"documented as unused but present in queries.py: {present}"
+
+
+def test_the_index_names_every_section_of_the_reference_files_and_no_other() -> None:
+    # A comment in the code cites the skill and a section's title. The index is what leads
+    # from there to the file that holds it, so a title it lacks is a citation to nowhere.
+    indexed = {
+        (match.group("file"), match.group("title"))
+        for line in WCL_API_SKILL.read_text(encoding="utf-8").splitlines()
+        if (match := INDEX_ROW.match(line))
+    }
+    held = {
+        (path.name, line.removeprefix("## "))
+        for path in sorted(WCL_API_REFERENCES.glob("*.md"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("## ")
+    }
+    assert held, "the skill has no reference section, so this proves nothing"
+    assert sorted(held - indexed) == []
+    assert sorted(indexed - held) == []
+
+
+def test_the_api_skill_stays_short_enough_to_be_read_whole() -> None:
+    # The skills' standard advises under 500 lines; a measurement goes in a reference file.
+    assert len(WCL_API_SKILL.read_text(encoding="utf-8").splitlines()) < 500
 
 
 @pytest.mark.parametrize("command", COMMANDS)

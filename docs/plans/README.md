@@ -143,7 +143,8 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`docs-housekeeping`](2026-12-27-docs-housekeeping-design.md) | An index of the designs, a shorter CLAUDE.md held to the CLI, and plans that leave once built. | `in force` |  |
+| [`docs-housekeeping`](2026-12-27-docs-housekeeping-design.md) | An index of the designs, a shorter CLAUDE.md held to the CLI, and plans that leave once built. | `amended` | [`agent-context`](2026-12-27-agent-context-design.md) (§4, §8 choice 3) |
+| [`agent-context`](2026-12-27-agent-context-design.md) | A root CLAUDE.md under a byte budget, rules read with the code they bind, the wcl-api skill cut by subject, and a skill for a raid's open questions. | `in force` |  |
 
 ## The other documents
 

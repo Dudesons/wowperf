@@ -111,6 +111,9 @@ request, `tests/design_index.py`:
 
 ## 4. A shorter `CLAUDE.md`
 
+*(Amended 2026-12-27 by `2026-12-27-agent-context-design.md`: the rules for code and the account of
+the core's parts leave the root too, which a test holds under 24,000 bytes.)*
+
 Three changes, which take the file from 52 kB to about 34. The first draft of this design said
 31; the trial measured 33,298 bytes before the three passages that §3 and §6 add to it.
 
@@ -217,7 +220,7 @@ keeps the plans, the pull request stops after the fifth. None spends a request t
    answer is needed before the build starts.
 2. **Does a built plan leave with its last pull request, from now on?** §6's last rule. Without
    it the plans pile up again.
-3. **A byte budget for `CLAUDE.md`?** The file went from 32,956 bytes at the end of November to
+3. *(Taken, by the design named in §4.)* **A byte budget for `CLAUDE.md`?** The file went from 32,956 bytes at the end of November to
    52,173, without anyone deciding it. A test holding it under a budget, as a night page is held,
    would make growth a decision. This design does not include it.
 4. **`how-it-works.md`: kept, or folded into the README?** This design keeps it, without counts.
