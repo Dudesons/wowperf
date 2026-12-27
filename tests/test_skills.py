@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.cli_flags import FLAG, offered_flags
+from tests.cli_flags import FLAG, offered_commands, offered_flags
 from tests.lab.contact_nights import rich_contacts
 from tests.lab.life_nights import hurt, steady
 from tests.lab.rows import ENCOUNTER
@@ -46,6 +46,8 @@ QUERIES = REPO_ROOT / "src" / "wowperf" / "adapters" / "wcl" / "queries.py"
 ANALYZING_SKILL = REPO_ROOT / ".claude" / "skills" / "analyzing-a-run" / "SKILL.md"
 MPLUS_SKILL = REPO_ROOT / ".claude" / "skills" / "mplus-analysis" / "SKILL.md"
 NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-lab-note" / "SKILL.md"
+COACHING_SKILL = REPO_ROOT / ".claude" / "skills" / "coaching-staff" / "SKILL.md"
+LAB_PAGES = REPO_ROOT / "src" / "wowperf" / "lab" / "pages"
 PLAYER_NOTE_SKILL = REPO_ROOT / ".claude" / "skills" / "drafting-a-player-note" / "SKILL.md"
 
 FIELD_ROW = re.compile(
@@ -478,3 +480,41 @@ def test_the_player_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     assert set(FLAG.findall(text)) == {"--boss", "--night"} <= offered_flags("lab player")
     path = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).as_posix()
     assert f"`{path.replace('-0.', '-<encounter>.')}`" in text
+
+
+def test_the_coaching_skill_sends_to_files_and_skills_that_are_there() -> None:
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+
+    named = set(re.findall(r"`((?:analyzing|drafting|mplus)-[a-z-]+)`", text))
+    assert named == {
+        "analyzing-a-run", "drafting-a-lab-note", "drafting-a-player-note", "mplus-analysis"
+    }
+    skills = COACHING_SKILL.parents[1]
+    assert sorted(name for name in named if not (skills / name / "SKILL.md").is_file()) == []
+    commands = set(re.findall(r"`(lab [a-z]+)`", text))
+    assert commands == {"lab night", "lab player"} <= offered_commands()
+    for folder in (NOTES, PLANS):
+        assert f"`{(DEFAULT_LAB_DIR / folder).as_posix()}/`" in text
+    players = player_note_path(DEFAULT_LAB_DIR / NOTES, "<name>", "<code>", 0).parent.as_posix()
+    assert f"`{players}/`" in text
+
+
+def test_the_coaching_skill_names_blocks_the_lab_s_pages_have() -> None:
+    # The skill sends the raid leader to a block by its title, since the page is never parsed.
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.startswith("| ") and "«" in line]
+    named = {title for row in rows for title in re.findall("« ([^»]+) »", row)}
+    pages = "".join(path.read_text(encoding="utf-8") for path in LAB_PAGES.glob("*.html.j2"))
+    titles = {title.strip() for title in re.findall(r"<h2>([^<{]+)", pages)}
+
+    assert len(named) == 7
+    assert sorted(named - titles) == []
+
+
+def test_the_file_of_the_raid_s_choices_is_one_git_ignores() -> None:
+    # The file that holds the raid's own choices is about real people: git must not follow it.
+    text = COACHING_SKILL.read_text(encoding="utf-8")
+    ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+    assert f"`{DEFAULT_LAB_DIR.as_posix()}/raid.md`" in text
+    assert f"/{DEFAULT_LAB_DIR.as_posix()}/" in ignored
