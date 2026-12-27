@@ -103,6 +103,11 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
             "(SELECT count(*) FROM enemy_debuff_bands WHERE report_code = ? AND fight_id = ?)",
             [kill.report_code, kill.fight_id] * 3,
         ).fetchall()
+        [(cast, placed, pointed)] = con.execute(
+            "SELECT count(*), count(x), count(direction) FROM caster_places "
+            "WHERE report_code = ? AND fight_id = ?",
+            [kill.report_code, kill.fight_id],
+        ).fetchall()
         choice = read_choice(con, point, 1)
     finally:
         con.close()
@@ -126,6 +131,9 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     [(read_for_bands, buffs_paired, debuffs_paired)] = upkept
     assert outcome.without_upkeep == 0
     assert read_for_bands == 1 and buffs_paired > 0 and debuffs_paired > 0
+    # And the places of its enemies' casters.
+    assert outcome.without_enemy_places == 0
+    assert cast > placed == pointed > 0
     assert choice.partition == draw.zone.partition
     assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
         (kill.report_code, kill.fight_id)
@@ -171,8 +179,12 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
             "SELECT report_code FROM upkeep_pulls UNION SELECT report_code FROM buff_bands "
             "UNION SELECT report_code FROM enemy_debuff_bands"
         ).fetchall()
+        casters = con.execute(
+            "SELECT DISTINCT report_code FROM enemy_cast_positions"
+        ).fetchall()
     finally:
         con.close()
     assert (left, names) == ([("ours", REPORT, WIPE)], [(REPORT,)])
+    assert casters == [(REPORT,)]
     # The kill's bands went with it, and our wipe's stayed.
     assert banded == [(REPORT,)]

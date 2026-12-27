@@ -21,7 +21,9 @@ its wipe on Ula'tek."""
 FIRST_START = 1_000
 """Where the fixture's own pull starts, whose events every pull holds, moved to its start."""
 
-FROM_THE_START = ("DamageDone", "EnemyDeaths", "EnemyDebuffs", "PlayerBuffs")
+FROM_THE_START = (
+    "DamageDone", "EnemyDeaths", "EnemyDebuffs", "PlayerBuffs", "EnemyCastPositions",
+)
 """The streams the fixture already places from the start of the window asked for."""
 
 

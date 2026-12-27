@@ -81,6 +81,28 @@ query DamageDoneTargetTable(
 }
 """
 
+# Each enemy cast as both of its streams hold it, in the log's order: the one the core reads, and
+# the one that places the casters. The flag that places them changes no row (wcl-api skill,
+# "Positions, and what the resource flag adds").
+CASTS_BOTH_WAYS_QUERY = """
+SELECT count(*) AS casts,
+       count(*) FILTER (WHERE (c.ts, c.event_type, c.source_id, c.source_instance, c.target_id,
+                               c.ability_id)
+                 IS DISTINCT FROM (p.ts, p.event_type, p.source_id, p.source_instance, p.target_id,
+                                   p.ability_id)) AS apart
+FROM enemy_casts c
+FULL JOIN caster_places p USING (report_code, fight_id, seq)
+"""
+
+# How many casts the view places, those of them it gives no direction, and the starts of a cast it
+# places, which the log never does.
+PLACES_QUERY = """
+SELECT count(x) AS placed,
+       count(x) FILTER (WHERE y IS NULL OR direction IS NULL) AS half_placed,
+       count(x) FILTER (WHERE event_type = 'begincast') AS starts
+FROM caster_places
+"""
+
 # What is left of a life at each counted death, as a share of it: the life at the player's first
 # reading of the last ten seconds, plus the healing since, less the damage since. The product never
 # sums it: it is the check that a death card reads the hits and the healing whole.
@@ -138,6 +160,8 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     try:
         summary = load_report(con, store, "ours", REPORT)
         fight = con.execute("SELECT kill, size FROM fights").fetchall()
+        [(enemy_casts, apart)] = con.execute(CASTS_BOTH_WAYS_QUERY).fetchall()
+        [(placed, half_placed, starts)] = con.execute(PLACES_QUERY).fetchall()
         players = con.execute("SELECT count(*), count(server) FROM players").fetchall()
         hits = con.execute("SELECT count(*) FROM damage_taken").fetchall()
         sources = dict(
@@ -228,6 +252,11 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # The design's assumption, re-checked on every live run: the positions stream
     # holds the same hits as the plain one the core reads.
     assert hits == [(plain_rows,)]
+    # The same assumption for the enemies' casts: the stream that places them holds the core's.
+    assert summary.without_enemy_places == ()
+    assert (enemy_casts > 0, apart) == (True, 0)
+    # A cast is placed as it ends, whole or not at all.
+    assert (placed > 0, half_placed, starts) == (True, 0, 0)
     assert sources.get("cast", 0) > 0
     assert sources.get("hit", 0) > 0
     assert unplaced == [(0,)]

@@ -2063,6 +2063,99 @@ def test_load_all_counts_the_kills_loaded_without_buffs_and_debuffs_and_names_no
     assert "refkill" not in result.stdout + result.stderr
 
 
+PLACES_FILE = "EnemyCastPositions.json"
+
+WITHOUT_PLACES = (
+    "loaded without the places of enemy casters: the raw store does not hold their stream; "
+)
+OURS_PLACES_REMEDY = f"`wowperf lab provision {CODE}` fetches it, and spends quota"
+THEIRS_PLACES_REMEDY = (
+    "`wowperf lab references <encounter>` fetches it for the kills it draws, and spends quota"
+)
+
+
+def forget_places(tmp_path: Path, side: str, code: str, fight_id: int) -> None:
+    """Leave a pull as one fetched before the lab asked where its enemies stood."""
+    (tmp_path / "raw" / side / code / str(fight_id) / PLACES_FILE).unlink()
+
+
+def test_load_counts_the_pulls_loaded_without_places_and_says_what_fetches_them(
+    tmp_path: Path,
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    whole = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+    forget_places(tmp_path, "ours", CODE, 30)
+
+    one = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+    forget_places(tmp_path, "ours", CODE, 22)
+    both = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
+
+    assert (whole.exit_code, one.exit_code, both.exit_code) == (0, 0, 0), both.stderr
+    assert "without the places" not in whole.stdout + whole.stderr
+    assert f"2 pulls of {CODE} loaded into" in both.stdout
+    assert f"1 pull of {CODE} {WITHOUT_PLACES}{OURS_PLACES_REMEDY}" in plain(one.stderr)
+    assert f"2 pulls of {CODE} {WITHOUT_PLACES}{OURS_PLACES_REMEDY}" in plain(both.stderr)
+    # Told apart from the buffs, which these pulls hold.
+    assert "without buffs" not in plain(both.stderr)
+
+
+def test_provision_fetches_the_places_its_line_said_were_missing(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    for fight_id in (22, 30):
+        forget_places(tmp_path, "ours", CODE, fight_id)
+
+    one = runner.invoke(
+        app, ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+    lab_api.calls.clear()
+    every = runner.invoke(app, ["lab", "provision", CODE, "--data-dir", str(tmp_path)])
+
+    assert (one.exit_code, every.exit_code) == (0, 0), one.stderr + every.stderr
+    assert f"1 pull of {CODE} {WITHOUT_PLACES}{OURS_PLACES_REMEDY}" in plain(one.stderr)
+    assert lab_api.operations_of(30) == ["EnemyCastPositions"]
+    assert lab_api.operations_of(22) == []
+    assert "without the places" not in every.stdout + every.stderr
+
+
+def test_load_all_counts_the_kills_loaded_without_places_and_names_no_report(
+    tmp_path: Path,
+) -> None:
+    loaded_lab(tmp_path)
+    forget_places(tmp_path, "ours", CODE, 22)
+    for code in ("refkillA", "refkillB", "refkillC"):
+        reference_kill(tmp_path, code)
+    for code in ("refkillA", "refkillB"):
+        forget_places(tmp_path, "others", code, 22)
+
+    result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stderr)
+    assert f"1 pull of {CODE} {WITHOUT_PLACES}{OURS_PLACES_REMEDY}" in said
+    assert f"2 kills of other guilds {WITHOUT_PLACES}{THEIRS_PLACES_REMEDY}" in said
+    assert said.count("without the places") == 2
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def test_references_counts_a_kill_it_loaded_and_did_not_draw_still_without_its_places(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    provision_report(
+        LabApi().client(), RawStore(tmp_path / "raw"), "refkillA", fight_ids=(30,),
+        side="others", sleep=lambda _: None,
+    )
+    forget_places(tmp_path, "others", "refkillA", 30)
+    drawn = ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+
+    result = runner.invoke(app, drawn)
+
+    assert result.exit_code == 0, result.stderr
+    assert f"1 kill of other guilds {WITHOUT_PLACES}{THEIRS_PLACES_REMEDY}" in plain(result.stderr)
+
+
 def test_load_all_says_one_kill_in_the_singular(tmp_path: Path) -> None:
     reference_kill(tmp_path)
     forget_upkeep(tmp_path, "others", "refkillA", 22)
@@ -2106,3 +2199,4 @@ def test_a_draw_whose_every_kill_holds_its_streams_says_nothing_of_them(
 
     assert result.exit_code == 0, result.stderr
     assert "without buffs" not in result.stdout + result.stderr
+    assert "without the places" not in result.stdout + result.stderr

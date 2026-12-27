@@ -199,7 +199,7 @@ def test_a_purge_leaves_the_notes_and_the_plans_beside_the_database(
     ] == ["# notes\n", "# plans\n"]
 
 
-def test_a_purge_takes_their_bands_and_their_tallies_and_keeps_ours(
+def test_a_purge_takes_their_bands_their_tallies_and_their_places_and_keeps_ours(
     lab: tuple[RawStore, Path],
 ) -> None:
     """Held before, so that their absence after is the purge's doing and not an empty load's."""
@@ -208,7 +208,7 @@ def test_a_purge_takes_their_bands_and_their_tallies_and_keeps_ours(
 
     purge(store, database)
 
-    for table in UPKEEP_TABLES:
+    for table in (*UPKEEP_TABLES, "enemy_cast_positions"):
         assert all(held[code][table] for code in (CODE, BOTH, ONE))
         assert rows_of(database, CODE)[table] == held[CODE][table]
         assert rows_of(database, BOTH)[table] == rows_of(database, ONE)[table] == []

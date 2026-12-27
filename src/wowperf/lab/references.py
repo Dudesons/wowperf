@@ -18,7 +18,7 @@ from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_pulls_at, our_reports
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import MalformedAnswer, RawStore
-from wowperf.lab.store import connect, load_into
+from wowperf.lab.store import LoadSummary, connect, load_into
 
 
 def our_point_in(
@@ -59,8 +59,9 @@ class Refused(NamedTuple):
 class ReferencesOutcome(NamedTuple):
     """What a draw read, and what became of the kills it chose: fetched now, already in the
     raw store, or refused. `without_upkeep` counts the kills loaded without their buffs and
-    their debuffs on enemies: a chosen kill's report is loaded whole, and may hold another kill
-    that no draw has fetched the two streams of."""
+    their debuffs on enemies, and `without_enemy_places` those loaded without the places of
+    their enemies' casters: a chosen kill's report is loaded whole, and may hold another kill
+    that no draw has fetched those streams of."""
 
     point: OurPoint
     draw: BoardDraw
@@ -68,6 +69,7 @@ class ReferencesOutcome(NamedTuple):
     already: int
     refused: tuple[Refused, ...]
     without_upkeep: int = 0
+    without_enemy_places: int = 0
 
 
 def draw_references(
@@ -104,7 +106,7 @@ def draw_references(
     fetched = 0
     already = 0
     refused: list[Refused] = []
-    without_upkeep: dict[str, tuple[int, ...]] = {}
+    summaries: dict[str, LoadSummary] = {}
     for kill in draw.chosen:
         try:
             outcome = provision_report(
@@ -130,11 +132,13 @@ def draw_references(
                 f"left out of the choice: {reason}"
             )
         # By report, so that one loaded for two of its kills is counted as its last load left it.
-        without_upkeep[kill.report_code] = summary.without_upkeep
+        summaries[kill.report_code] = summary
         if outcome.fetched:
             fetched += 1
         else:
             already += 1
     return ReferencesOutcome(
-        point, draw, fetched, already, tuple(refused), sum(map(len, without_upkeep.values()))
+        point, draw, fetched, already, tuple(refused),
+        sum(len(summary.without_upkeep) for summary in summaries.values()),
+        sum(len(summary.without_enemy_places) for summary in summaries.values()),
     )
