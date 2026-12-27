@@ -204,13 +204,39 @@ and the 2.25 sits inside the 1.00 to 3.30 this file already records for one `Dam
 page. This sides with the 2026-09-08 instrumentation (no surcharge on casts) over the
 2026-09-07 note of about 0.30 a page, without settling that dispute: it is a different stream.
 
-**Enemy casts with the flag carry a position on some rows.** `dataType: Casts, hostilityType:
-Enemies, includeResources: true` returned 187 rows in one page for 1.00 point: 102 with
-`resourceActor: 1`, 2 with `resourceActor: 2` and 83 without a `resourceActor`. `x` and `y`
-appeared on 104 of the 187, which is the number of rows carrying a `resourceActor`; the probe
-did not cross the two counts row by row. Whose position a row holds was not checked against a
-distance, as it was for hits; by the convention friendly casts follow, a `resourceActor: 1` row
-places the casting enemy. The core's `ENEMY_CASTS_QUERY` does not send the flag.
+**Enemy casts with the flag place every completed cast of an enemy, and its caster.** Measured
+2026-12-27 on `dataType: Casts, hostilityType: Enemies, includeResources: true`, over the 244 Mythic
+pulls the raid lab holds: 219 of Ula'tek (encounter 3492; 112 of ours, 107 kills of other guilds) and 25
+of ours of The Coiled Altar (3429). 61,507 rows, one page a pull, 486 rows on the largest.
+
+| Rows | `resourceActor` | `x`, `y`, `facing` |
+| --- | --- | --- |
+| 34,981 `cast`, all but the zone below | 1 | the caster's |
+| 747 `cast` of a player's Anti-Magic Zone, logged under the Environment | 2 | **the target's**, a player |
+| 7,019 `cast` of that same zone | absent | none |
+| 18,760 `begincast` | absent | none |
+
+- **A `resourceActor: 1` row places the caster.** On one pull, 46 such casts had a hit of ours on the
+  same enemy, from `DamageDone` with the flag, within half a second: 45 sit where that hit found it, 0.0
+  yd away at the median, and the last is an add that leaps as its cast ends. The target stood 15.3 yd
+  away at the median (103 casts, 24 pulls).
+- **A `resourceActor: 2` row places the target**: 0.0 yd from that player's own position at the median,
+  1.5 at the 90th percentile. Read without `resourceActor`, it puts a player's place under an enemy.
+- **`x` and `y` are hundredths of a yard**, in the frame of the friendly casts and the hits taken.
+- **`facing` is hundredths of a radian, and the direction is `-facing / 100`**: 0 towards +x, counted
+  towards +y. Enemies walking between two of our hits face where they go: 0 degrees off at the median
+  over 407 steps of one add type, where the opposite sign is 107 off. Many casts are not aimed at their
+  target, so the target is no check of it. The raw value is not kept within one turn: -786 to -158.
+- **The flag changes no row**: on the 244 pulls the answer is `ENEMY_CASTS_QUERY`'s, row for row and in
+  the same order.
+- **It costs about a point a page on our pulls**: 137.00 points for 137 calls, by the commands' own
+  breakdown. The 107 kills moved the hourly counter by 179.64, one quota read included: 1.68 a kill, not
+  broken down, so what another command spent meanwhile would be in it.
+
+This explains the pull of 2026-12-19, whose 187 rows held 104 placed, 102 with `resourceActor: 1` and 2
+with 2: the others start a cast, or are that zone. `ENEMY_CASTS_QUERY` does not send the flag;
+`ENEMY_CAST_POSITIONS_QUERY` does, for the raid lab alone, which finds a stored answer by its query's
+text. Not measured: a boss other than these two, and Mythic+.
 
 **The damage-done stream, whole pull: 96775 rows over 10 pages for 10.03 points**, on the
 266.5 s pull, so about one point per 10,000-row page. The query was `dataType: DamageDone,

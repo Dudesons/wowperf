@@ -53,6 +53,10 @@ class PullStreams(NamedTuple):
     `upkeep` holds the pull's debuffs on enemies and its buffs, every event of
     each by its query, or None when the raw store does not hold both streams
     whole: the pull is whole without them, and has no bands.
+
+    `enemy_places` holds the enemies' casts asked for with the resource flag, which places
+    their casters, or None when the raw store does not hold that stream whole: the pull is
+    whole without it, and has no place of an enemy.
     """
 
     loaded: LoadedEncounter
@@ -63,3 +67,4 @@ class PullStreams(NamedTuple):
     answers: dict[str, dict[str, list[Event]]]
     unanswered: dict[str, str]
     upkeep: dict[str, list[Event]] | None
+    enemy_places: list[Event] | None

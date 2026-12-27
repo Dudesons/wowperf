@@ -24,6 +24,7 @@ from wowperf.adapters.wcl.queries import (
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DEATHS_QUERY,
+    ENEMY_CAST_POSITIONS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
     ENEMY_DEBUFFS_QUERY,
@@ -170,6 +171,18 @@ def _upkeep(source: Execute, window: dict[str, Any]) -> dict[str, list[Event]] |
         return None
 
 
+def _enemy_places(source: Execute, window: dict[str, Any]) -> list[Event] | None:
+    """The enemies' casts with the place of each caster, or None when the raw store lacks any
+    page of them: a pull fetched before the lab asked for them holds none, and is whole without
+    them (design `2026-12-27-lab-caster-places-design.md` section 4). Read apart from the
+    buffs, so that a pull lacking either keeps the other. The provisioner's source fetches what
+    the store lacks, so it never answers None."""
+    try:
+        return fetch_all_events(source, ENEMY_CAST_POSITIONS_QUERY, window)
+    except NotInRawStore:
+        return None
+
+
 def fetch_pull(
     source: Execute,
     report_code: str,
@@ -183,14 +196,16 @@ def fetch_pull(
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
     every request it makes, by query text and variables, has its answer on disk,
-    save two kinds a pull is whole without: a mechanic's (`_mechanic_answers`), and
-    the debuffs on enemies and the buffs (`_upkeep`). The core's streams are asked
+    save three kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
+    the debuffs on enemies and the buffs (`_upkeep`), and the places of the enemies'
+    casters (`_enemy_places`). The core's streams are asked
     for twice, once by the assembly and once for the lab's rows; the provisioner's
     recording answers the second from what the first fetched, so the network is
     asked once. `profile` leaves parts out.
     `rules` says which mechanics read the pull's boss at its difficulty, and each asks
     for its own streams; a profile without mechanics asks for none of them.
-    The debuffs on enemies and the buffs are asked for on every profile.
+    The debuffs on enemies, the buffs and the casters' places are asked for on every
+    profile.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
@@ -198,6 +213,7 @@ def fetch_pull(
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
     upkeep = _upkeep(source, window)
+    enemy_places = _enemy_places(source, window)
     answers, unanswered = (
         _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
     )
@@ -221,7 +237,9 @@ def fetch_pull(
         if profile.auras
         else {}
     )
-    return PullStreams(loaded, events, auras, actors, profile, answers, unanswered, upkeep)
+    return PullStreams(
+        loaded, events, auras, actors, profile, answers, unanswered, upkeep, enemy_places
+    )
 
 
 def seconds_to_reset(reading: RateLimit | None) -> float:

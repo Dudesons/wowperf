@@ -6,6 +6,20 @@ TOOK_SOMETHING = "coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0"
 dodged, parried or met while immune is in the log too, and took nothing."""
 
 VIEWS: dict[str, str] = {
+    # Where each enemy stood as its cast ended, in hundredths of a yard, and which way it faced,
+    # in radians from +x towards +y, from 0 up to a full turn: the log's `facing` is hundredths
+    # of a radian the other way round, and past one turn at times (`.claude/skills/wcl-api/
+    # references/events.md`, "Positions, and what the resource flag adds"). Every cast has its
+    # row, its place NULL where the log gives none or gives its target's.
+    "caster_places": """
+SELECT report_code, fight_id, seq, ts, event_type, source_id, source_instance, target_id,
+       ability_id,
+       CASE WHEN resource_actor = 1 THEN x END AS x,
+       CASE WHEN resource_actor = 1 THEN y END AS y,
+       CASE WHEN resource_actor = 1
+            THEN fmod(fmod(-facing / 100, 2 * pi()) + 2 * pi(), 2 * pi()) END AS direction
+FROM enemy_cast_positions
+""",
     # One row per pull: its length, its roster deaths, those counted before the
     # loss, the loss's moment into the pull where it was lost, and why it was lost
     # there: its fourth death, or the wipe call before it.

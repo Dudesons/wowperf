@@ -176,6 +176,29 @@ def buff_rows(start: int) -> list[dict[str, Any]]:
     ]
 
 
+def enemy_place_rows(start: int) -> list[dict[str, Any]]:
+    """The enemy casts of a pull as the resource flag answers them, placed from its start, in
+    the four kinds measured on 2026-12-27 (wcl-api skill, "Positions, and what the resource flag
+    adds"): the start of the boss's cast, which has no place; its end, which has the boss's; one
+    of the add's third copy, at the origin and facing the angle nought, both given; and two of a
+    player's own zone, filed under the Environment, the first placed where its target stood."""
+    return [
+        {"type": "begincast", "sourceID": 702, "targetID": -1, "abilityGameID": 910,
+         "timestamp": start + 1_000},
+        {"type": "cast", "sourceID": 702, "targetID": -1, "abilityGameID": 910,
+         "timestamp": start + 2_500, "resourceActor": 1, "x": -4_100, "y": 155_400,
+         "facing": -157, "mapID": 2610},
+        {"type": "cast", "sourceID": 701, "sourceInstance": 2, "targetID": 11,
+         "abilityGameID": 911, "timestamp": start + 3_000, "resourceActor": 1, "x": 0, "y": 0,
+         "facing": 0, "mapID": 2610},
+        {"type": "cast", "sourceID": -1, "targetID": 12, "abilityGameID": 912,
+         "timestamp": start + 3_500, "resourceActor": 2, "x": 12_300, "y": 34_100,
+         "facing": -300, "mapID": 2610},
+        {"type": "cast", "sourceID": -1, "targetID": -1, "abilityGameID": 912,
+         "timestamp": start + 3_600},
+    ]
+
+
 # Ula'tek's phases as the report lists them, and fight 30's transitions. The wipe goes back
 # to Stage One, as live attempts do: a transition list is not a ladder (wcl-api skill,
 # 2026-09-18). The Twin Fangs names no phase.
@@ -241,6 +264,8 @@ class LabApi:
     `ends` moves the end of the fights it names, as a log still growing does.
     `enemy_debuffs` and `buffs` replace the debuffs on enemies and the buffs it logs in every
     fight, `enemy_debuff_rows` and `buff_rows` from the fight's start when not given.
+    `enemy_places` replaces the enemy casts it answers with the resource flag in every fight,
+    `enemy_place_rows` from the fight's start when not given.
     """
 
     def __init__(
@@ -262,7 +287,9 @@ class LabApi:
         ends: dict[int, int] | None = None,
         enemy_debuffs: list[dict[str, Any]] | None = None,
         buffs: list[dict[str, Any]] | None = None,
+        enemy_places: list[dict[str, Any]] | None = None,
     ) -> None:
+        self.enemy_places = enemy_places
         self.enemy_debuffs = enemy_debuffs
         self.buffs = buffs
         self.ulatek_difficulty = ulatek_difficulty
@@ -358,6 +385,10 @@ class LabApi:
             if self.buffs is not None:
                 return raid_events(self.buffs)
             return raid_events(buff_rows(int(variables["startTime"])))
+        if name == "EnemyCastPositions":
+            if self.enemy_places is not None:
+                return raid_events(self.enemy_places)
+            return raid_events(enemy_place_rows(int(variables["startTime"])))
         if name == "AuraTable":
             return _aura_table(int(variables["actorId"]))
         return raid_payload(name, variables)

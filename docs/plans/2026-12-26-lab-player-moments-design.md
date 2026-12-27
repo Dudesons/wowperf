@@ -46,6 +46,8 @@ too. It does not when the peers have walked away from it.
 6. **The map shows where each boss strikes**, since the log gives the lab no place of an enemy: the place of the
    player it hits in melee, at the nearest hit within ten seconds of the moment. Only what the log calls a boss is
    drawn, the tail being one.
+   > **Amended 2026-12-27** by `docs/plans/2026-12-27-lab-caster-places-design.md`: the lab now holds where an
+   > enemy stood as it cast. The map goes on marking a boss by whom it strikes.
 7. **A map is drawn on the pulls where the bosses stand alike.** Ula'tek is not on the same side of the room on
    every pull, and a way that is the middle of two sides is nobody's. Each boss is drawn where it strikes most
    often, within 15 yards; the pulls and the kills where it strikes elsewhere are left out, and the page says on

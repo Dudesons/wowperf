@@ -142,8 +142,9 @@ ORDER BY s.report_code, s.fight_id, s.actor_id, t.ts, t.seq
 
 
 def read_strikes(con: Connection, pulls: Iterable[PullKey]) -> dict[PullKey, list[Strike]]:
-    """Where each boss of the pulls strikes somebody in melee, in order: the lab holds no place
-    of an enemy, and the player it hits stands at its feet."""
+    """Where each boss of the pulls strikes somebody in melee, in order: a player it hits
+    stands at its feet, while `caster_places` says where it stood only as it cast, and nothing of
+    a pull fetched before the lab asked for that."""
     asked = sorted(set(pulls))
     found: dict[PullKey, list[Strike]] = {}
     for code, fight, *strike in con.execute(

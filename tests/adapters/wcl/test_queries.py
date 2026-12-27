@@ -7,6 +7,8 @@ from wowperf.adapters.wcl.queries import (
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     ENCOUNTER_ZONE_QUERY,
+    ENEMY_CAST_POSITIONS_QUERY,
+    ENEMY_CASTS_QUERY,
     ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
     KILL_BOARD_QUERY,
@@ -110,6 +112,18 @@ def test_the_positions_query_asks_for_friendly_hits_taken_with_the_resource_flag
     assert "dataType: DamageTaken" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "includeResources: true" in DAMAGE_TAKEN_POSITIONS_QUERY
     assert "hostilityType: Friendlies" in DAMAGE_TAKEN_POSITIONS_QUERY
+
+
+def test_the_enemy_cast_positions_query_is_the_enemy_casts_one_with_the_resource_flag() -> None:
+    # The lab finds an answer on disk by its query's exact text, so the core's own query must
+    # not gain the flag: every pull already read would lose its enemy casts. Measured
+    # 2026-12-27; see the wcl-api skill, "Positions, and what the resource flag adds".
+    assert operation_name(ENEMY_CAST_POSITIONS_QUERY) == "EnemyCastPositions"
+    assert ENEMY_CAST_POSITIONS_QUERY == (
+        ENEMY_CASTS_QUERY.replace("query EnemyCasts(", "query EnemyCastPositions(")
+        .replace("        limit: 10000", "        includeResources: true\n        limit: 10000")
+    )
+    assert "includeResources" not in ENEMY_CASTS_QUERY
 
 
 def test_the_player_debuffs_query_asks_for_our_debuffs_filtered_on_the_server() -> None:

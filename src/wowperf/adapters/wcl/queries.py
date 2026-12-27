@@ -197,6 +197,33 @@ query EnemyCasts($code: String!, $fightId: Int!, $startTime: Float!, $endTime: F
 }
 """
 
+# The same stream with the resource flag: the raid lab reads it for where each enemy
+# stood as its cast ended, and which way it faced, on the rows whose `resourceActor` is
+# 1. A query of its own, since the lab finds an answer on disk by its query's text: the
+# flag added above would lose every enemy cast already read. `.claude/skills/wcl-api/
+# references/events.md`, "Positions, and what the resource flag adds", records the
+# measurement.
+ENEMY_CAST_POSITIONS_QUERY = """
+query EnemyCastPositions($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: Casts
+        hostilityType: Enemies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        includeResources: true
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 # Every debuff the group put on enemies, each row naming its caster. The table
 # endpoint cannot be scoped to one caster; this stream can (wcl-api skill, "The
 # debuff event stream does name the caster", verified 2026-10-07). About one

@@ -433,6 +433,22 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("buff_orphans", "INTEGER"),
         ("buff_closed_at_end", "INTEGER"),
     ),
+    # The enemies' casts again, from the request that places them, a row for each of
+    # `enemy_casts`. `x`, `y` and `facing` are the caster's where `resource_actor` is 1 and the
+    # target's where it is 2, so a reader asks the view `caster_places` instead. The start of a
+    # cast has none. A pull with rows in `enemy_casts` and none here was never asked for them.
+    "enemy_cast_positions": (
+        *EVENT_KEY,
+        ("event_type", "VARCHAR"),
+        ("source_id", "INTEGER"),
+        ("source_instance", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("resource_actor", "INTEGER"),
+        ("x", "INTEGER"),
+        ("y", "INTEGER"),
+        ("facing", "INTEGER"),
+    ),
 }
 """The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
@@ -480,8 +496,10 @@ SCHEMA_VERSION = 9
 refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
 spends nothing. The exception is a pull fetched before a request the base now makes existed:
 one lacking the debuffs on enemies or the buffs is loaded without its bands and named in
-`LoadSummary.without_upkeep`, one lacking any other answer is named incomplete, and the next
-`lab provision`, or `lab references` for a kill it draws, fetches what it lacks.
+`LoadSummary.without_upkeep`, one lacking the places of the enemies' casters is loaded without
+them and named in `LoadSummary.without_enemy_places`, one lacking any other answer is named
+incomplete, and the next `lab provision`, or `lab references` for a kill it draws, fetches what
+it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
@@ -492,7 +510,8 @@ name. Version 8 added the eggs' tables, before a mechanic had a version of its o
 while empty raises no version either: `connect()` adds it, so a file of the same version may
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
 without raising it from 8. Version 9 added to each death over how long the last of its life went
-and in how many hits, and the other healers at it."""
+and in how many hits, and the other healers at it. `enemy_cast_positions` was added in that way
+too, without raising it from 9."""
 
 
 class StoreError(Exception):
@@ -520,7 +539,8 @@ class LoadSummary(NamedTuple):
     mechanics whose tables the load replaced, so that every other report's pulls are to be
     read again. `malformed` repeats the reasons, among those of `incomplete`, that name a file
     to delete, one for each pull it left out. `without_upkeep` names the pulls loaded without
-    their buffs and their debuffs on enemies, the raw store not holding both streams."""
+    their buffs and their debuffs on enemies, the raw store not holding both streams.
+    `without_enemy_places` names those loaded without the places of the enemies' casters."""
 
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
@@ -528,6 +548,7 @@ class LoadSummary(NamedTuple):
     replaced: tuple[str, ...] = ()
     malformed: tuple[str, ...] = ()
     without_upkeep: tuple[int, ...] = ()
+    without_enemy_places: tuple[int, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -556,6 +577,16 @@ def _enemy_cast_row(event: Row) -> Row:
         "source_instance": event.get("sourceInstance") or 0,
         "target_id": event.get("targetID"),
         "ability_id": event.get("abilityGameID"),
+    }
+
+
+def _enemy_place_row(event: Row) -> Row:
+    return {
+        **_enemy_cast_row(event),
+        "resource_actor": event.get("resourceActor"),
+        "x": event.get("x"),
+        "y": event.get("y"),
+        "facing": event.get("facing"),
     }
 
 
@@ -787,6 +818,17 @@ def _upkeep_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
     }
 
 
+class _PullRead(NamedTuple):
+    """One pull's rows by table, why each mechanic that did not read it could not, and whether
+    each stream it is whole without was read: its buffs with its debuffs on enemies, and the
+    places of its enemies' casters."""
+
+    rows: dict[str, list[Row]]
+    unanswered: dict[str, str]
+    upkept: bool
+    placed: bool
+
+
 def _pull_rows(
     side: Side,
     source: ReplaySource,
@@ -795,9 +837,7 @@ def _pull_rows(
     fight_id: int,
     catalogue: Catalogue,
     named: dict[tuple[str, int], KillFacts],
-) -> tuple[dict[str, list[Row]], dict[str, str], bool]:
-    """The pull's rows by table, why each mechanic that did not read it could not, and
-    whether its buffs and its debuffs on enemies were read."""
+) -> _PullRead:
     pull = fetch_pull(source, report_code, fight_id, PROFILES[side], rules=catalogue.bosses)
     loaded = pull.loaded
     encounter = loaded.encounter
@@ -856,11 +896,15 @@ def _pull_rows(
         ],
     }
 
-    for table, query, row_of in EVENT_STREAMS:
-        rows[table] = [
+    def event_rows(events: Sequence[Row], row_of: Callable[[Row], Row]) -> list[Row]:
+        return [
             {**key, "seq": seq, "ts": event.get("timestamp"), **row_of(event)}
-            for seq, event in enumerate(pull.events[query])
+            for seq, event in enumerate(events)
         ]
+
+    for table, query, row_of in EVENT_STREAMS:
+        rows[table] = event_rows(pull.events[query], row_of)
+    rows["enemy_cast_positions"] = event_rows(pull.enemy_places or [], _enemy_place_row)
 
     rows["auras"] = [
         {
@@ -880,7 +924,9 @@ def _pull_rows(
     rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
     rows.update(_upkeep_rows(pull, key))
     rows.update(judge_pull(pull, catalogue, key))
-    return rows, pull.unanswered, pull.upkeep is not None
+    return _PullRead(
+        rows, pull.unanswered, pull.upkeep is not None, pull.enemy_places is not None
+    )
 
 
 def _replace_outdated(con: Connection) -> tuple[str, ...]:
@@ -941,14 +987,15 @@ def load_report(
     loaded in part: a missing stream would read as a quiet pull. Each pull is replayed
     through `fetch_pull`, the provisioner's own definition of a whole pull, so a request with
     no answer on disk under its exact query text and variables, whether a page, a window or
-    one player's aura table, is a missing stream. Two kinds are done without: a mechanic's
+    one player's aura table, is a missing stream. Three kinds are done without: a mechanic's
     missing answer leaves out that mechanic alone, and is named in the summary; a missing page
     of the debuffs on enemies or of the buffs leaves the pull without its bands of either, and
-    it is named in `without_upkeep`. A pull with a stored answer the ingest cannot read, a
-    mechanic's and those two streams' included, is left out and named too, with the file to
-    delete where the answer is malformed: only an answer never fetched lets a pull load
-    without its mechanic or its bands. A malformed fight list or ability list is read for the
-    whole report, and stops its load.
+    it is named in `without_upkeep`; a missing page of the casts that place the enemies leaves
+    it without those places, and it is named in `without_enemy_places`. A pull with a stored
+    answer the ingest cannot read, a mechanic's and those three streams' included, is left out
+    and named too, with the file to delete where the answer is malformed: only an answer never
+    fetched lets a pull load without its mechanic, its bands or its places. A malformed
+    fight list or ability list is read for the whole report, and stops its load.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
@@ -978,6 +1025,7 @@ def load_report(
     malformed: list[str] = []
     unread: list[Unread] = []
     without_upkeep: list[int] = []
+    without_enemy_places: list[int] = []
     declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
@@ -1004,7 +1052,7 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
-                rows, unanswered, upkept = _pull_rows(
+                read = _pull_rows(
                     side, source, report, report_code, fight_id, catalogue, named
                 )
             except (NotInRawStore, IngestError, WclError, MalformedAnswer) as error:
@@ -1012,19 +1060,23 @@ def load_report(
                 if isinstance(error, MalformedAnswer):
                     malformed.append(str(error))
                 continue
-            for table, table_rows in rows.items():
+            for table, table_rows in read.rows.items():
                 insert(con, table, declared[table], table_rows)
             loaded.append(fight_id)
-            unread.extend(Unread(fight_id, name, reason) for name, reason in unanswered.items())
-            if not upkept:
+            unread.extend(
+                Unread(fight_id, name, reason) for name, reason in read.unanswered.items()
+            )
+            if not read.upkept:
                 without_upkeep.append(fight_id)
+            if not read.placed:
+                without_enemy_places.append(fight_id)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
     return LoadSummary(
         tuple(loaded), tuple(incomplete), tuple(unread), replaced, tuple(malformed),
-        tuple(without_upkeep),
+        tuple(without_upkeep), tuple(without_enemy_places),
     )
 
 

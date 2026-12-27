@@ -9,10 +9,18 @@ from typing import Any
 import pytest
 
 from tests.lab.boss_files import use_boss_files
-from tests.lab.fixture import CODE, LabApi, buff_rows, enemy_debuff_rows, provisioned
+from tests.lab.fixture import (
+    CODE,
+    LabApi,
+    buff_rows,
+    enemy_debuff_rows,
+    enemy_place_rows,
+    provisioned,
+)
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
+from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
     ACTORS_QUERY,
@@ -23,6 +31,7 @@ from wowperf.adapters.wcl.queries import (
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DAMAGE_TAKEN_QUERY,
     DEATHS_QUERY,
+    ENEMY_CAST_POSITIONS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
     ENEMY_DEBUFFS_QUERY,
@@ -46,19 +55,20 @@ from wowperf.lab.provision import (
     provision_report,
     report_actors,
 )
-from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, canonical
+from wowperf.lab.pull import PullProfile
+from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side, canonical
 from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
     "DamageDoneGraph", "Resurrects", "Healing", "DamageTakenPositions", "AuraTable",
-    "EnemyDeaths",
+    "EnemyDeaths", "EnemyCastPositions",
 }
 """Every stream of a pull kept as plain JSON. The others are kept under gzip (`COMPRESSED`)."""
 
 REFERENCE_STREAMS = {
     "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken", "Resurrects",
-    "DamageTakenPositions", "EnemyDeaths",
+    "DamageTakenPositions", "EnemyDeaths", "EnemyCastPositions",
 }
 """Every stream of a reference kill kept as plain JSON: no aura table, no healing, no report
 rankings, no talents and no damage graph (design `2026-12-21-lab-references-design.md`
@@ -111,14 +121,15 @@ OUR_PULL: list[tuple[str, dict[str, Any]]] = [
     (ENEMY_DEATHS_QUERY, WINDOW),
     (ENEMY_DEBUFFS_QUERY, WINDOW),
     (PLAYER_BUFFS_QUERY, WINDOW),
+    (ENEMY_CAST_POSITIONS_QUERY, WINDOW),
     (HEALING_QUERY, RUN_UP),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 11}),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 12}),
 ]
 """Every request one pull of ours makes, query text and variables, in order, as the code
-made them on 2026-12-21, and the debuffs on enemies and the buffs it has asked for since
-2026-12-25. Pinned so that the reference profile cannot change what our nights fetch (design
-section 5.2)."""
+made them on 2026-12-21, the debuffs on enemies and the buffs it has asked for since
+2026-12-25, and the places of enemy casters since 2026-12-27. Pinned so that the reference
+profile cannot change what our nights fetch (design section 5.2)."""
 
 
 def nothing(_: float) -> None:
@@ -508,10 +519,11 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
         ("PlayerDebuffs", ULATEK, "PlayerDebuffs.json"),
         ("EnemyDebuffs", 22, "EnemyDebuffs.json.gz"),
         ("PlayerBuffs", 22, "PlayerBuffs.json.gz"),
+        ("EnemyCastPositions", 22, "EnemyCastPositions.json"),
     ],
     ids=[
         "a core stream", "a compressed stream", "the healing before a death", "a mechanic's",
-        "the debuffs on enemies", "the buffs",
+        "the debuffs on enemies", "the buffs", "the places of enemy casters",
     ],
 )
 def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
@@ -649,7 +661,7 @@ def test_a_reference_pull_asks_for_no_aura_healing_ranking_talent_or_damage_grap
         "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
         "Resurrects", "Fights", "Actors", "Casts", "EnemyCasts", "Deaths", "Interrupts",
         "Resurrects", "DamageTakenPositions", "DamageDone", "EnemyDeaths", "EnemyDebuffs",
-        "PlayerBuffs",
+        "PlayerBuffs", "EnemyCastPositions",
     ]
     assert pull.auras == {}
     assert pull.events[HEALING_QUERY] == []
@@ -876,13 +888,13 @@ def test_a_stream_whose_later_page_the_store_lacks_is_not_held() -> None:
 
 @pytest.mark.parametrize(
     "query",
-    [ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY],
-    ids=["the debuffs on enemies", "the buffs"],
+    [ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY, ENEMY_CAST_POSITIONS_QUERY],
+    ids=["the debuffs on enemies", "the buffs", "the places of enemy casters"],
 )
-def test_a_refused_answer_to_either_stream_is_not_a_missing_one(query: str) -> None:
+def test_a_refused_answer_to_an_optional_stream_is_not_a_missing_one(query: str) -> None:
     """Only the raw store says it lacks an answer. Whatever else goes wrong stops the pull,
     as it does for every other request: a quota refusal swallowed here would leave every
-    pull of a night without its bands, and the run would call it done."""
+    pull of a night without its bands or its places, and the run would call it done."""
     source = LabApi().source([])
 
     def refuses(asked: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -933,3 +945,86 @@ def test_a_reference_kill_fetched_before_the_two_streams_is_given_them_alone(
 
     assert api.operations() == ["EnemyDebuffs", "PlayerBuffs"]
     assert outcome.fetched == 2
+
+
+@pytest.mark.parametrize("profile", [OURS, REFERENCE], ids=["ours", "another guild's"])
+def test_a_pull_holds_its_enemy_casts_with_the_flag_as_they_were_answered(
+    profile: PullProfile,
+) -> None:
+    pull = fetch_pull(LabApi().source([]), CODE, 22, profile, rules=load_boss_rules())
+
+    assert pull.enemy_places == enemy_place_rows(int(WINDOW["startTime"]))
+
+
+def lacking(*queries: str) -> Execute:
+    """The fixture as a raw store that holds every answer but those to these queries."""
+    answers = LabApi().source([])
+
+    def replay(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query in queries:
+            raise NotInRawStore("never asked for")
+        return answers(query, variables)
+
+    return replay
+
+
+def test_a_pull_lacking_its_enemies_places_is_whole_and_keeps_its_buffs_and_debuffs() -> None:
+    pull = fetch_pull(lacking(ENEMY_CAST_POSITIONS_QUERY), CODE, 22, rules=load_boss_rules())
+
+    assert pull.enemy_places is None
+    assert pull.upkeep is not None and all(pull.upkeep.values())
+    assert pull.events[ENEMY_CASTS_QUERY]
+
+
+def test_a_pull_lacking_its_buffs_keeps_its_enemies_places() -> None:
+    pull = fetch_pull(lacking(PLAYER_BUFFS_QUERY), CODE, 22, rules=load_boss_rules())
+
+    assert pull.upkeep is None
+    assert pull.enemy_places
+
+
+def test_a_pull_holding_a_part_of_its_enemies_places_holds_none() -> None:
+    """A fetch stopped partway leaves the first page alone: read, it would show a fight whose
+    enemies stop casting."""
+    answers = LabApi().source([])
+
+    def one_page_short(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query != ENEMY_CAST_POSITIONS_QUERY:
+            return answers(query, variables)
+        if variables["startTime"] != WINDOW["startTime"]:
+            raise NotInRawStore("the second page is not in the raw store")
+        payload = answers(query, variables)
+        payload["reportData"]["report"]["events"]["nextPageTimestamp"] = 9_000
+        return payload
+
+    pull = fetch_pull(one_page_short, CODE, 22, rules=load_boss_rules())
+
+    assert pull.enemy_places is None
+
+
+@pytest.mark.parametrize(
+    ("side", "asked"),
+    [
+        ("ours", ["Fights", "Abilities", "Actors", "EnemyCastPositions"]),
+        ("others", ["EnemyCastPositions"]),
+    ],
+    ids=["ours", "another guild's"],
+)
+def test_a_pull_fetched_before_its_enemies_places_were_asked_for_is_given_them_alone(
+    tmp_path: Path, side: Side, asked: list[str]
+) -> None:
+    """One request for each pull already on disk, beside what a night of ours reads afresh."""
+    store = RawStore(tmp_path)
+    provision_report(
+        LabApi().client(), store, CODE, fight_ids=(22,), side=side, sleep=nothing
+    )
+    (tmp_path / side / CODE / "22" / "EnemyCastPositions.json").unlink()
+    api = LabApi()
+
+    outcome = provision_report(
+        api.client(), store, CODE, fight_ids=(22,), side=side, sleep=nothing
+    )
+
+    assert api.operations() == asked
+    assert outcome.fetched == len(asked)
+    assert (tmp_path / side / CODE / "22" / "EnemyCastPositions.json").exists()
