@@ -1,5 +1,5 @@
-# ABOUTME: Holds the tables of commands in CLAUDE.md and in the lab's rule to the CLI: every
-# ABOUTME: command has a row, and a row names the flags its command offers, no more and no fewer.
+# ABOUTME: Holds the tables of commands in CLAUDE.md and in the lab's rule to the CLI, each rule
+# ABOUTME: to the files it is read with, and CLAUDE.md to its byte budget and to naming each rule.
 import re
 from pathlib import Path
 
@@ -9,8 +9,21 @@ from tests.cli_flags import FLAG, offered_commands, offered_flags
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
-LAB_RULE = REPO_ROOT / ".claude" / "rules" / "lab.md"
-LAB_FOLDERS = ("src/wowperf/lab", "tests/lab", "data/lab")
+RULES = REPO_ROOT / ".claude" / "rules"
+LAB_RULE = RULES / "lab.md"
+
+# Every session loads CLAUDE.md whole. A passage only some of them need goes in a rule or a skill.
+CLAUDE_MD_BUDGET = 24_000
+
+# The files each rule is read with: Claude Code loads it when one of them is opened.
+RULE_PATHS = {
+    "code.md": ("src/**/*", "tests/**/*"),
+    "core.md": (
+        "src/wowperf/cli.py", "src/wowperf/domain/**/*", "src/wowperf/adapters/**/*",
+        "tests/domain/**/*", "tests/adapters/**/*", "data/*.toml",
+    ),
+    "lab.md": ("src/wowperf/lab/**/*", "tests/lab/**/*", "data/lab/**/*"),
+}
 
 # A row of a table of commands: `uv run wowperf <command> ...` in its first cell.
 ROW = re.compile(r"^\| `uv run wowperf (?P<usage>[^`]+)` \| (?P<role>.+) \|$")
@@ -76,15 +89,26 @@ def test_the_lab_s_rule_names_the_flags_its_command_offers(command: str) -> None
     assert flags_of([role for _, role in rows]) <= offered
 
 
-def test_the_lab_s_rule_is_scoped_to_the_lab_s_three_folders() -> None:
-    # Without its `paths`, Claude Code loads a rule at launch, with CLAUDE.md, and the lab's
-    # detail is back in every session. A folder that is gone would scope it to nothing.
-    text = LAB_RULE.read_text(encoding="utf-8")
+def test_the_rules_are_those_this_file_knows() -> None:
+    assert {path.name for path in RULES.glob("*.md")} == set(RULE_PATHS)
+
+
+@pytest.mark.parametrize("name", sorted(RULE_PATHS))
+def test_a_rule_is_scoped_to_files_that_exist(name: str) -> None:
+    # Without its `paths`, Claude Code loads a rule at launch, with CLAUDE.md, and its detail is
+    # back in every session. A path that is gone would scope it to nothing.
+    text = (RULES / name).read_text(encoding="utf-8")
     assert text.startswith("---\n")
     head = text.split("---\n")[1]
-    assert head.splitlines() == ["paths:", *(f'  - "{folder}/**/*"' for folder in LAB_FOLDERS)]
-    assert all((REPO_ROOT / folder).is_dir() for folder in LAB_FOLDERS)
+    assert head.splitlines() == ["paths:", *(f'  - "{path}"' for path in RULE_PATHS[name])]
+    assert [path for path in RULE_PATHS[name] if not any(REPO_ROOT.glob(path))] == []
 
 
-def test_claude_md_names_the_lab_s_rule() -> None:
-    assert "`.claude/rules/lab.md`" in CLAUDE_MD.read_text(encoding="utf-8")
+@pytest.mark.parametrize("name", sorted(RULE_PATHS))
+def test_claude_md_names_each_rule(name: str) -> None:
+    # Whether a subagent loads a rule by itself is not documented: the root file has to name it.
+    assert f"`.claude/rules/{name}`" in CLAUDE_MD.read_text(encoding="utf-8")
+
+
+def test_claude_md_stays_within_its_budget() -> None:
+    assert len(CLAUDE_MD.read_text(encoding="utf-8").encode("utf-8")) < CLAUDE_MD_BUDGET

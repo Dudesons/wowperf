@@ -173,6 +173,15 @@ Three details worth naming:
 - **Streams a reference lacks are absent fields, not empty ones.** A speed reference has no `casts`
   attribute at all, so "no casts recorded" cannot be misread as "cast nothing".
 
+## What an agent reads, and when
+
+`CLAUDE.md` is loaded whole by every session, so it holds what is true whatever the session does: the
+invariants, the commands, git, the names a test may use. A test keeps it under a byte budget. The rest
+waits until it is of use. The three files of `.claude/rules/` name the paths they bind, and Claude Code
+loads one when a session opens a matching file: `code.md` for how code and tests are written, `core.md`
+for what each part of the core does, `lab.md` for the raid lab. The skills below are read when the work
+or the question calls for them.
+
 ## The skills
 
 The skills ship in `.claude/skills/`. All but one sit at its top level, where the harness surfaces
@@ -187,12 +196,14 @@ flowchart LR
     M["<b>mplus-analysis</b><br/><i>the epistemics</i>"]
     W["<b>wcl-api</b><br/><i>the verified schema</i>"]
     T["<b>test-driven-development</b><br/><i>the method</i>"]
+    C["<b>coaching-staff</b><br/><i>the open questions</i>"]
     N["<b>drafting-a-lab-note</b><br/><b>drafting-a-player-note</b><br/><i>the raid lab's notes</i>"]
 
     A -->|"before forming<br/>an opinion"| M
     A --> OUT["a finished report,<br/>and the conclusion in chat"]
     W -->|"before touching<br/>a query"| CODE["adapters/wcl/"]
     T -->|"before writing<br/>a test"| TESTS["tests/"]
+    C -->|"what to work on,<br/>once agreed"| N
     N -->|"a draft for the raid<br/>leader to validate"| LAB["what a lab page<br/>opens on"]
 
     style A fill:#e8f0fe,stroke:#4285f4
@@ -200,6 +211,7 @@ flowchart LR
     style W fill:#fef7e0,stroke:#f9ab00
     style T fill:#f3e8fd,stroke:#8430ce
     style N fill:#fdecea,stroke:#d93025
+    style C fill:#e8f0fe,stroke:#4285f4
 ```
 
 **`analyzing-a-run`** is the loop: run the tool, read the JSON, read `mplus-analysis`, draft the
@@ -214,7 +226,8 @@ table above, the full nesting list, the worked example of the two inferred defen
 and the section on confounds the comparison *declares rather than corrects* — "because adjusting
 would invent a number".
 
-**`wcl-api`** is the longest of the skills by far, and it exists because of a specific scar:
+**`wcl-api`** is the longest of the skills by far, so its `SKILL.md` holds the rules, the field table
+and an index, and `references/` the sections, by subject. It exists because of a specific scar:
 
 > This project shipped a half-feature that does nothing because a line said 'verified' and had
 > never been run.
@@ -230,6 +243,11 @@ people's logs.
 **`testing/test-driven-development`** is a vendored copy of the superpowers skill. Accurate on
 method; its references to an in-repo hook and a Dagger pipeline describe a toolchain this
 repository does not use.
+
+**`coaching-staff`** is for a question rather than a URL: *why does this boss not die, what do we work on
+next?* It answers from the lab's measures and the note the raid already agreed to, in at most three
+points, and says which questions the log cannot answer. What the raid chose on purpose is private: the
+raid leader keeps it in `lab-data/raid.md`, which git ignores.
 
 **`drafting-a-lab-note`** and **`drafting-a-player-note`** are the raid lab's side of the note
 above: the first drafts the note a night page opens on, the second the note one raider's page
@@ -247,6 +265,8 @@ This is the sharpest idea in the repository, and it deserves its own heading.
   `queries.py`, **and** that every field marked *no* is absent. Both directions.
 - It diffs every `--flag` the workflow tells you to type against each command's real `--help`, for
   `analyze`, `raid`, `progression`, `night` and `character` separately.
+- It holds `wcl-api`'s index to the sections of its reference files, so a title cited by a comment in
+  the code always leads to a file.
 - It iterates `Finding.model_fields` and asserts each one is enumerated in `mplus-analysis`.
 
 That last test means **adding a field to a Pydantic model fails CI until the prose documents it**.

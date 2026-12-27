@@ -213,8 +213,11 @@ folder and paste a log URL — *"have a look at this run"* is enough.
   a character page; of what only a raid has, it covers the rollups a night page leads each boss
   with, and the raid's own comparison families have no section there yet.
 
-The other four are for other work:
+The other five are for other work:
 
+- **`coaching-staff`** answers the open questions of a raid: why a boss does not die, what to work
+  on next, what to tell the raid or one player. It names no player as the cause of a wipe, and says
+  so when the log cannot answer.
 - **`drafting-a-lab-note`** and **`drafting-a-player-note`** draft the note a page of the
   [raid lab](#the-raid-lab) opens on — a night's, and one raider's — for the raid leader to
   validate.
@@ -297,7 +300,8 @@ depends on the command and on how wide you cast it. Measured, against a cold cac
 
 Each is one reading on one day rather than a budget: of one report, or for the `character` row,
 of one character's eight runs, each in its own report. The dates and the conditions behind them
-are recorded in `.claude/skills/wcl-api/SKILL.md`, which is where a new measurement goes.
+are recorded in `.claude/skills/wcl-api/references/cost.md`, which is where a new measurement
+goes.
 
 **The two `analyze` rows are the readings of 2026-10-08, taken once boss debuff uptime
 had added its event stream.** Both ran with the references cold and our own run already cached.

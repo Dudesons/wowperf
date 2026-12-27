@@ -8,196 +8,17 @@ Personal working preferences belong in your own `~/.claude/CLAUDE.md`.
 - Tedious, systematic work is often the correct solution. Don't abandon an approach because it's repetitive - abandon it only if it's technically wrong.
 - Honesty is a core value, never lie.
 - **CRITICAL: NEVER INVENT TECHNICAL DETAILS. If you don't know something (environment variables, API endpoints, configuration options, command-line flags), STOP and research it or explicitly state you don't know. Making up technical details is lying.**
----
 
-# Code Standards
+## Where the rest of the rules are
 
-## Design Philosophy
+This file holds what is true whatever you came to do. The rest is in three rules, each read with the
+files it binds:
 
-- YAGNI. The best code is no code. Don't add features we don't need right now.
-- When it doesn't conflict with YAGNI, architect for extensibility and flexibility.
-- We prefer simple, clean, maintainable solutions over clever or complex ones, even if the latter are more concise or performant. Readability and maintainability are primary concerns.
-- **The Staff Engineer Test:** Ask yourself "Would a staff engineer say this is overcomplicated?" If yes, simplify. If you write 200 lines and it could be 50, rewrite it.
-
-## Code Reuse
-
-Before implementing new functionality:
-- Search the codebase for similar patterns that could be reused or extended
-- If you created a pattern earlier in this session, use it - don't reinvent
-- After implementing, check if common code should be extracted/mutualized
-
-## Refactoring
-
-- BEFORE refactoring: ensure tests exist and pass - if no tests, write them first
-- Refactoring changes structure, NOT behavior - if behavior changes, it's not a refactor
-- Make incremental changes, verify tests pass after each step
-- Understand the code fully before restructuring - read first, refactor second
-
-## Writing Code
-
-- When modifying code, match the style and formatting of surrounding code, even if it differs from standard style guides. Consistency within a file is more important than strict adherence to external standards.
-- NEVER make code changes that aren't directly related to the task you're currently assigned. If you notice something that should be fixed but is unrelated to your current task, document it in a new issue instead of fixing it immediately.
-- **Cleanup scope:** When your changes create orphans, remove imports/variables/functions that YOUR changes made unused. Don't remove pre-existing dead code unless asked - mention it instead.
-- When you are trying to fix a bug or compilation error or any other issue, YOU MUST NEVER throw away the old implementation and rewrite without explicit permission from the user. If you are going to do this, YOU MUST STOP and get explicit permission from the user.
-- NEVER name things as 'improved' or 'new' or 'enhanced', etc. Code naming should be evergreen. What is new someday will be "old" someday.
-
-## Comments & Documentation
-
-- NEVER remove code comments unless you can prove that they are actively false. Comments are important documentation and should be preserved even if they seem redundant or unnecessary to you.
-- All code files should start with a brief 2 line comment explaining what the file does. Each line of the comment should start with the string "ABOUTME: " to make it easy to grep for.
-- When writing comments, avoid referring to temporal context about refactors or recent changes. Comments should be evergreen and describe the code as it is, not how it evolved or was recently changed.
-
----
-
-# Testing
-
-## Principles
-
-- ALL TEST FAILURES ARE YOUR RESPONSIBILITY TO RESOLVE OR ESCALATE, even if they're not your fault. The Broken Windows theory is real.
-- Tests MUST cover the functionality being implemented.
-- Reducing test coverage is worse than failing tests.
-- Never delete a test because it's failing. Instead, raise the issue with the person you are working with.
-- Tests MUST comprehensively cover ALL functionality.
-
-## Test Quality
-
-- YOU MUST NEVER write tests that "test" mocked behavior. If you notice tests that test mocked behavior instead of real logic, you MUST stop and warn the person you are working with about them.
-- YOU MUST NEVER implement mocks in end-to-end tests. We always use real data and real APIs.
-- TEST OUTPUT MUST BE PRISTINE TO PASS
-- If the logs are supposed to contain errors, capture and test it.
-
-## Test Data
-
-- **Never put a real character name in `tests/`.** The sanctioned set is `Emberkin`, `Stonewake`,
-  `Bríala` and `Кириллица` — plus the accent-stripped spelling of one of those where a test needs
-  two distinct names that reduce to one slug. Real names reach this repository through findings
-  files and rendered reports, and the fixtures are the one place they can be kept out for good.
-- The five players on report `6Kx1P9GbNXrcLdHa` are real people. Refer to them by class, spec,
-  role or index — in code, in tests, in commit messages and in documents.
-- The twenty players on report `cW38jmwdnZfbHVL4` are real people. The raid end-to-end tests
-  run against it: **fight 2 is the canonical kill and fight 30 the canonical wipe**, and
-  `.env.example` carries both as `WOWPERF_E2E_RAID_KILL` and `WOWPERF_E2E_RAID_WIPE`. Point
-  them at a different fight and tests unrelated to your change will fail. Refer to the players
-  by class, spec, role or index — in code, in tests, in commit messages and in documents.
-- The twenty players on report `6jHcTvtB4XAMGZag` are real people. It is a Mythic night, and the
-  council end-to-end test reads **fight 8** (an Entombed Sentinels wipe): a Heroic board offers
-  no reference kill at size 20 for that boss, so only a Mythic pull reaches the summing. Refer to
-  the players by class, spec, role or index — in code, in tests, in commit messages and in
-  documents.
-- The twenty players on report `jMB8vZQWh7N6PyD1` are real people. It is one of the repository
-  owner's Mythic Ula'tek nights, and the lab's end-to-end test reads **fight 21**, a pull that
-  reached Stage Two, for the eggs: the canonical wipe is a Heroic pull, which the egg entry does
-  not read (`data/lab/bosses/ulatek.toml`, `[eggs]`, `difficulties`). Refer to the players by
-  class, spec, role or index — in code, in tests, in commit messages and in documents.
-
-## Test Coverage Requirements
-
-- NO EXCEPTIONS POLICY: Under no circumstances should you mark any test type as "not applicable". Every project, regardless of size or complexity, MUST have unit tests, integration tests, AND end-to-end tests. If you believe a test type doesn't apply, you need the human to say exactly "I AUTHORIZE YOU TO SKIP WRITING TESTS THIS TIME"
-
-## Test-Driven Development
-
-FOR EVERY NEW FEATURE OR BUGFIX, YOU MUST follow Test Driven Development.
-For the full methodology, use the `superpowers:test-driven-development` skill.
-
----
-
-# Git & Version Control
-
-## Language
-
-**Write in English**: commit messages, code comments, developer-facing error strings, this
-file, documentation, and the skills under `.claude/skills/`.
-
-Commit style: imperative mood, no `feat:` / `fix:` prefix, a subject line saying what the
-commit does to the repository. The body explains **why**, not what — the diff already says
-what.
-
-## The Golden Rule
-
-**CRITICAL: NEVER USE --no-verify WHEN COMMITTING CODE**
-
-FORBIDDEN GIT FLAGS: `--no-verify`, `--no-hooks`, `--no-pre-commit-hook`
-
-## Flags that bypass or destroy
-
-Nothing runs on commit here: CI (`.github/workflows/gate.yml`) is the gate. Before using a flag
-that skips a check or discards work — `--force`, `--force-with-lease`, `reset --hard`,
-`clean -f` — say which flag and why, and get explicit permission. The forbidden flags above stay
-forbidden either way, and a red lint, type check or test run is fixed, never bypassed: pressure
-to ship is never a reason to skip a check.
-
----
-
-# Problem-Solving Principles
-
-## Root Cause Focus
-
-- FIX problems, don't work around them
-- MAINTAIN code quality and avoid technical debt
-- USE proper debugging to find root causes
-- AVOID shortcuts that break user experience
-
-## Prohibited Workarounds
-
-- NEVER disable functionality instead of fixing the root cause problem
-- NEVER create duplicate files to work around issues - fix the original
-- NEVER claim something is "working" when functionality is disabled or broken
-- ALWAYS identify and fix the root cause of build, type and test errors
-- ALWAYS use one shared implementation instead of maintaining duplicates
-
----
-
-# Workflow & Task Management
-
-## Planning Workflow
-
-For non-trivial tasks, use a three-phase approach with explicit artifacts:
-
-### Phase 1: Brainstorming → Design Document (plan mode)
-
-1. Use `superpowers:brainstorming` skill for collaborative design refinement
-2. **CHECKPOINT:** Save the validated design to `docs/plans/YYYY-MM-DD-<topic>-design.md`, and
-   add its row to `docs/plans/README.md`. Where it amends an earlier design, write a note at the
-   part it changes, and change that design's row.
-3. Commit the design document to git
-
-**The design document MUST exist before proceeding to Phase 2.**
-
-### Phase 2: Design Document → Implementation Plan (plan mode)
-
-1. Verify design document exists in `docs/plans/`
-2. Use `superpowers:writing-plans` skill to create detailed implementation tasks
-3. Save implementation plan to `docs/plans/YYYY-MM-DD-<feature-name>-plan.md`
-4. Commit the implementation plan to git
-
-### Phase 3: Implementation Plan → Implementation (normal mode)
-
-1. Load the implementation plan
-2. Use `superpowers:subagent-driven-development` (default - automated code review between tasks)
-    - Alternative: `superpowers:executing-plans` for human review at each checkpoint
-3. Follow TDD for each task
-4. The pull request that builds the plan's last task closes the plan: it moves what the build
-   settled against the design into the design, under "What its plans settled", has whatever
-   names the plan name the pull request instead, and deletes the plan. `docs/plans/README.md`
-   says how to read a plan that left.
-
-**Why this matters:** Separating planning (plan mode) from implementation (normal mode) keeps the implementation session's context window clean. The design document captures the "why", the implementation plan captures the "how".
-
-See skills: `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowers:subagent-driven-development`
-
-## Self-Improvement Loop
-
-- After ANY correction from the person you are working with: update `.claude/lessons.md` with the pattern
-- Write rules for yourself that prevent the same mistake
-- Ruthlessly iterate on these lessons until mistake rate drops
-- Review lessons at session start for relevant project
-
-## Autonomous Bug Fixing
-
-- When given a bug report: just fix it. Don't ask for hand-holding
-- Point at logs, errors, failing tests — then resolve them
-- Zero context switching required from the person you are working with
-- Go fix failing CI tests without being told how
+| Rule | Read it before you touch | It holds |
+| --- | --- | --- |
+| `.claude/rules/code.md` | `src/`, `tests/` | how code is written here, and what a test must be |
+| `.claude/rules/core.md` | the domain, the adapters, `cli.py`, their tests, `data/*.toml` | what the ingest, the analysers, the comparison and the pages each do |
+| `.claude/rules/lab.md` | `src/wowperf/lab/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
 
 ---
 
@@ -207,94 +28,15 @@ See skills: `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowe
 player or group could improve. It runs locally: a command-line tool fetches a log, computes
 findings, and renders one self-contained HTML report.
 
-The project is cut into four slices, each with its own design, plan, and implementation
-cycle. Slice 1 is the Mythic+ run post-mortem; slices 2 to 4 cover raid analysis, wipe
-analysis, and healer analysis. Slices 1 and 2 have shipped. Slice 3 has shipped, and declined
-its one causal claim — that one raider's action caused another's death — after measuring it: the
-log attributes no death to a player, and no mechanic passed between raiders could be told apart
-from class debuffs without encoding boss knowledge (`2026-09-16-progression-analysis-design.md`
-§2.5, §9.1). Slice 4 has shipped as planned, in two sub-slices: whether the group answered its
-heaviest moments of damage with a healing or group-wide defensive cooldown, and the other
-healers' side of each death. Healing throughput and mana stay deliberately undesigned, since
-healing done depends on how much damage the group took.
+Its four slices have shipped: the Mythic+ run post-mortem, raid analysis, wipe analysis and healer
+analysis. Two things are left out on purpose: that one raider's action caused another's death, which
+the log does not say, and healing throughput and mana, since healing done depends on how much damage
+the group took.
 
 **Current state: a fight goes in and a report comes out.** `wowperf fetch` prints a run as
 JSON; `wowperf analyze`, `wowperf raid` and `wowperf progression` each write their findings as
-JSON and as one HTML file.
-`wowperf character` takes a character page rather than a report: it reads one recent high key per
-dungeon for one specialisation, writes each run's own report, and states in one page what repeats
-across them (`2026-10-14-character-command-design.md`). That page's Summary opens on three counts
-of the runs, and on the character's note where `--note` names one, then sets the runs side by
-side: one table for each of casts on bosses, casts on trash, buffs and debuffs, a row per ability
-a cross-run finding names and a column per run, ours against that run's median. A finding a row
-carries is anchored on its row and is no card as well; what no table holds stays a card
-(`2026-12-24-mplus-opening-design.md`).
-
-Everything that touches the network lives in `src/wowperf/adapters/wcl/`: OAuth client
-credentials, the GraphQL client, event pagination, and the ingest that turns a response into
-the domain model. Responses are cached to disk in two tiers — the analysed run is kept for
-good, leaderboard rows and reference runs expire after a day. An events page, or a report's
-list of fights, actors or abilities, that comes back null is never cached, and one found in the
-cache is asked for again (`answers.py`). Every query records what it cost from the API's own
-quota reading, so every command that touches the network closes by printing where the run's
-points went, dearest operation first.
-
-The analysers under `src/wowperf/domain/analysis/` produce the findings: time decomposition,
-deaths and what each one cost, missed interrupts, trash efficiency, per-player facts, defensives
-off cooldown at a death and defensives pressed far below what their cooldown allowed, healing
-consumables, throughput cooldowns spent away from the pulls worth spending them on, the group's
-heaviest moments of damage taken and whether a group cooldown answered each, read on a wipe only
-up to its fourth roster death, the recap behind each death card, and what the other healers were
-doing when each player died. The class data they read — cooldowns, teammates' externals,
-self-resurrections, roles, and which aura ids are one cause (`aura_groups.toml`, read by the
-buff comparison alone) — is hand-maintained under `data/`.
-
-`src/wowperf/domain/comparison/` measures the run against two axes: fast completions of the
-same dungeon, and top parses of the analysed player's specialisation. Each axis draws a
-sample of five references and reports a median and an observed range, never a mean; below
-three comparable members it falls back to a single reference, and the finding says so.
-Pulls align by the enemy types they contain, and a comparison is withheld rather than
-printed when the reference sits more than one keystone level away, or when fewer than half
-the pulls match. The families are the route, the tempo, the cast spells, the talents, the
-buff uptime, and the confounds that would make any of the others misleading. Uptime covers
-buffs over the whole key clock and debuffs on every enemy of a Mythic+ key, as coverage of
-their alive time and reach across them. The enemy-debuff *table* cannot be
-scoped to one caster (measured 2026-09-05), but the `Debuffs` event stream names each
-application's caster (measured 2026-10-07), and the figure is rebuilt from it. Both are
-recorded in `.claude/skills/wcl-api/SKILL.md`. Raid pulls are not measured
-yet; `docs/plans/2026-10-07-enemy-debuff-uptime-design.md` §2 says why.
-
-The report is a frozen view model and a pure builder under `src/wowperf/domain/report/`,
-holding every judgement the page makes, and a Jinja2 adapter under
-`src/wowperf/adapters/render/` that loops and decides nothing. The page carries six tabs —
-Summary, Route & tempo, Deaths, Interrupts, Players, Provenance. The raid page carries seven —
-Summary, Damage, Mechanics, Deaths, Interrupts, Players, Provenance — Route & tempo replaced
-by the two axes a boss fight has in its place. The progression page carries five —
-Summary, Attempts, Repeats, Best attempt, Provenance — the night's shape rather than any one
-attempt's anatomy, which stays `raid --fight N`'s work. Each death is a recap: how it came —
-a lethal mechanic, a one-shot, in under a second, in one to three, in over three, or not
-judged, by the rules the lab's cards read (`domain/analysis/death_kinds.py`) — a
-health curve reconstructed between the player's own readings, which never goes under nothing
-and is nothing from the killing blow on, what each ability took, a timeline of what hit them
-in which a run of heals is one row, each row a point on the curve that shows it and leads to
-it, how they came back, and every defensive, consumable and teammate external placed in one of
-seven states at the moment of death — pressed, ready, on cooldown, not judged in place of a
-ready whose base cooldown reaches before the log's first second, or never seen all run, with a
-consumable whose window reaches that far left off the card instead, and a press on the dying
-player's own defensive refined to held or faded by whether that ability's aura was still up
-when the killing blow landed. `pressed` is what a press reads as when that
-refinement cannot be made, the explicit unknown rather than a guess. Below those
-sits a Healers group, one line per other healer: alive or dead, where their casts in the last
-ten seconds were aimed, and where each of their group healing cooldowns stood, by the same rule
-the heavy-moment finding reads them. It describes and never judges, and it is on the page only,
-not in the findings file.
-Ability icons are addressed on Wowhead's CDN and fetched by the reader's browser, so the
-build makes no request for art and the page carries no image bytes of its own.
-
-The inference layer of design §8 is the three skills under `.claude/skills/` and a guardrail
-with tested Python behind it: `analyze --note` refuses a note that states a figure of its own,
-before it fetches anything, and writes each figure the note names in braces from the run's own.
-`character --note` does the same for a character's page, from the figures of its runs.
+JSON and as one HTML file. `wowperf character` takes a character page and reads one recent high key
+per dungeon.
 
 The approved design lives at `docs/plans/2026-09-03-mplus-postmortem-design.md` and remains
 the authority on architecture, analyzers, and comparison rules. Later designs in the same
@@ -368,10 +110,7 @@ of the core a template of the lab can name, as `base/…`, and it holds those tw
 `tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
 stays in its own `theme.css`, and what only the core draws in `report.css.j2`
 (`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
-which the engine places, and a host names one panel or several, shown in the order named. What
-a full death card draws beyond the curve and the event rows of `report.css.j2` is in
-`deaths.css.j2` and `deaths.js.j2`, which a night page whose cards are all trimmed leaves out: that
-page is held to a byte budget (`tests/adapters/render/test_night_html_invariants.py`).
+which the engine places, and a host names one panel or several, shown in the order named.
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
@@ -384,9 +123,6 @@ version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-
 What each part of the lab reads and decides — a mechanic that stores nothing, the glossary, the
 measures and their verdicts, the notes, the death cards, the peaks, the cooldown moments, the plan,
 the bands and the raider's page — and each of its commands in full, is in `.claude/rules/lab.md`.
-Claude Code loads that file when a file under `src/wowperf/lab/`, `tests/lab/` or `data/lab/` is
-read, written or edited. Read it before touching the lab, and name it in the brief of any subagent
-that will: whether a subagent loads it by itself is not documented.
 
 ## Commands
 
@@ -436,27 +172,156 @@ not hold (`tests/design_index.py`).
 
 ---
 
-# Tools & Search
+# Git & Version Control
 
-## Code Modification
+## Language
 
-- For code modification and refactoring, use standard editing tools rather than sed/awk.
+**Write in English**: commit messages, code comments, developer-facing error strings, this
+file, documentation, and the skills under `.claude/skills/`.
+
+Commit style: imperative mood, no `feat:` / `fix:` prefix, a subject line saying what the
+commit does to the repository. The body explains **why**, not what — the diff already says
+what.
+
+## The Golden Rule
+
+**CRITICAL: NEVER USE --no-verify WHEN COMMITTING CODE**
+
+FORBIDDEN GIT FLAGS: `--no-verify`, `--no-hooks`, `--no-pre-commit-hook`
+
+## Flags that bypass or destroy
+
+Nothing runs on commit here: CI (`.github/workflows/gate.yml`) is the gate. Before using a flag
+that skips a check or discards work — `--force`, `--force-with-lease`, `reset --hard`,
+`clean -f` — say which flag and why, and get explicit permission. The forbidden flags above stay
+forbidden either way, and a red lint, type check or test run is fixed, never bypassed: pressure
+to ship is never a reason to skip a check.
 
 ---
 
-# Skills Reference
+# Testing
 
-`.claude/skills/` holds six skills, each a `SKILL.md` carrying frontmatter. `wcl-api`,
-`mplus-analysis`, `analyzing-a-run`, `drafting-a-lab-note` and `drafting-a-player-note` sit at the
-top level, so the harness surfaces them and triggers them from their `description` — invoke one with the Skill
-tool, or read it directly when you want it in hand before it would fire.
-`testing/test-driven-development` is nested a level deeper and is not surfaced; read that one
-with the Read tool. Either way, have the relevant skill in front of you before touching the area
-it covers:
+FOR EVERY NEW FEATURE OR BUGFIX, YOU MUST follow Test Driven Development.
+The method is in `.claude/skills/testing/test-driven-development/SKILL.md`.
+
+## Test Data
+
+- **Never put a real character name in `tests/`.** The sanctioned set is `Emberkin`, `Stonewake`,
+  `Bríala` and `Кириллица` — plus the accent-stripped spelling of one of those where a test needs
+  two distinct names that reduce to one slug. Real names reach this repository through findings
+  files and rendered reports, and the fixtures are the one place they can be kept out for good.
+- The five players on report `6Kx1P9GbNXrcLdHa` are real people. Refer to them by class, spec,
+  role or index — in code, in tests, in commit messages and in documents.
+- The twenty players on report `cW38jmwdnZfbHVL4` are real people. The raid end-to-end tests
+  run against it: **fight 2 is the canonical kill and fight 30 the canonical wipe**, and
+  `.env.example` carries both as `WOWPERF_E2E_RAID_KILL` and `WOWPERF_E2E_RAID_WIPE`. Point
+  them at a different fight and tests unrelated to your change will fail. Refer to the players
+  by class, spec, role or index — in code, in tests, in commit messages and in documents.
+- The twenty players on report `6jHcTvtB4XAMGZag` are real people. It is a Mythic night, and the
+  council end-to-end test reads **fight 8** (an Entombed Sentinels wipe): a Heroic board offers
+  no reference kill at size 20 for that boss, so only a Mythic pull reaches the summing. Refer to
+  the players by class, spec, role or index — in code, in tests, in commit messages and in
+  documents.
+- The twenty players on report `jMB8vZQWh7N6PyD1` are real people. It is one of the repository
+  owner's Mythic Ula'tek nights, and the lab's end-to-end test reads **fight 21**, a pull that
+  reached Stage Two, for the eggs: the canonical wipe is a Heroic pull, which the egg entry does
+  not read (`data/lab/bosses/ulatek.toml`, `[eggs]`, `difficulties`). Refer to the players by
+  class, spec, role or index — in code, in tests, in commit messages and in documents.
+
+---
+
+# Problem-Solving Principles
+
+## Root Cause Focus
+
+- FIX problems, don't work around them
+- MAINTAIN code quality and avoid technical debt
+- USE proper debugging to find root causes
+- AVOID shortcuts that break user experience
+
+## Prohibited Workarounds
+
+- NEVER disable functionality instead of fixing the root cause problem
+- NEVER create duplicate files to work around issues - fix the original
+- NEVER claim something is "working" when functionality is disabled or broken
+- ALWAYS identify and fix the root cause of build, type and test errors
+- ALWAYS use one shared implementation instead of maintaining duplicates
+
+---
+
+# Workflow & Task Management
+
+## Planning Workflow
+
+For non-trivial tasks, use a three-phase approach with explicit artifacts:
+
+### Phase 1: Brainstorming → Design Document
+
+1. Refine the design together
+2. **CHECKPOINT:** Save the validated design to `docs/plans/YYYY-MM-DD-<topic>-design.md`, and
+   add its row to `docs/plans/README.md`. Where it amends an earlier design, write a note at the
+   part it changes, and change that design's row.
+3. Commit the design document to git
+
+**The design document MUST exist before proceeding to Phase 2.**
+
+### Phase 2: Design Document → Implementation Plan
+
+1. Verify design document exists in `docs/plans/`
+2. Cut the design into detailed implementation tasks
+3. Save implementation plan to `docs/plans/YYYY-MM-DD-<feature-name>-plan.md`
+4. Commit the implementation plan to git
+
+### Phase 3: Implementation Plan → Implementation
+
+1. Load the implementation plan
+2. Build it task by task, with a review between tasks
+3. Follow TDD for each task
+4. The pull request that builds the plan's last task closes the plan: it moves what the build
+   settled against the design into the design, under "What its plans settled", has whatever
+   names the plan name the pull request instead, and deletes the plan. `docs/plans/README.md`
+   says how to read a plan that left.
+
+**Why this matters:** Separating planning from implementation keeps the implementation session's context window clean. The design document captures the "why", the implementation plan captures the "how".
+
+## Self-Improvement Loop
+
+- After ANY correction from the person you are working with: update `.claude/lessons.md` with the pattern
+- Write rules for yourself that prevent the same mistake
+- Ruthlessly iterate on these lessons until mistake rate drops
+- Review lessons at session start for relevant project
+
+## Autonomous Bug Fixing
+
+- When given a bug report: just fix it. Don't ask for hand-holding
+- Point at logs, errors, failing tests — then resolve them
+- Zero context switching required from the person you are working with
+- Go fix failing CI tests without being told how
+
+---
+
+# Working with Claude Code
+
+What this section names is Claude Code's own; the rest of this file is for any agent.
+
+- **The rules load by themselves** when a session reads, writes or edits a file they bind. Whether a
+  subagent loads one is not documented: name the rule in the brief of any subagent that will touch
+  its files.
+- **The planning workflow has its skills**: `superpowers:brainstorming` for phase 1 and
+  `superpowers:writing-plans` for phase 2, both in plan mode, then
+  `superpowers:subagent-driven-development` for phase 3, or `superpowers:executing-plans` where a
+  person reviews at each checkpoint. `superpowers:test-driven-development` holds the method of TDD too.
+
+## The skills
+
+`.claude/skills/` holds seven, each a `SKILL.md`. Claude Code surfaces six and starts them from their
+`description`. `testing/test-driven-development` is nested a level deeper and is not surfaced: open
+that one yourself. Have the relevant skill in front of you before touching the area it covers:
 
 | Skill | Read before… |
 | --- | --- |
 | `testing/test-driven-development` | Writing any test in this repository |
+| `coaching-staff` | Answering a raid leader or a player who asks an open question about their play |
 | `wcl-api` | Writing or changing any code that queries the Warcraft Logs API |
 | `mplus-analysis` | Interpreting a findings file, or answering a question about what the analysis can honestly say |
 | `analyzing-a-run` | Handling a Warcraft Logs URL end to end |

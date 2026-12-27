@@ -58,7 +58,8 @@ skills' standard advises under 500 lines, with the detail in files beside it.
 terms of service, the errors others spread, and an index of every other section with the file that
 holds it. The sections move by script, whole, to `references/`, by subject. A comment that cites
 the skill and a section's title still leads there, through the index, so the comments that do, some
-75 lines of `src/`, `tests/` and `data/`, are left as they are. A test holds the index to the sections, both ways.
+75 lines of `src/`, `tests/` and `data/`, are left as they are. A test holds the index to the
+sections, both ways.
 
 **The reports are named by what they are**, as the moved plans' are: the repository is public. The
 skill says how to find the codes in the history, for whoever measures again.
@@ -80,9 +81,35 @@ jeudi ? », which no command answers and no other skill covers.
   they would.
 - **Nothing private is in it.** Who plays what, and what the raid chose on purpose, is in a file
   the raid leader keeps beside the lab's database, `lab-data/raid.md`, which git does not see. The
-  skill says to read it, and to ask when it is not there.
+  skill says to read it; without it, what only the raid leader knows is asked.
 
 ## 6. What this does not do
 
 - No `AGENTS.md`, no `.agents/`: issue #154.
 - No code changes.
+
+## 7. What the build settled
+
+- **`CLAUDE.md` is 23,595 bytes**, 405 under its budget. `code.md` and `core.md` hold what left it;
+  the account of the four slices is whole in `core.md`, and two sentences of it stay in the root.
+- **The rules load as documented, and in a subagent too.** Opening one file of the domain loaded
+  `code.md` and `core.md`, and not `lab.md`. One general subagent that read a boss's data file had
+  `lab.md` loaded. That is one observation on 2026-12-27, so a brief still names the rule.
+- **The split of `wcl-api` was tried on five questions** put to an agent that had only the skill's
+  folder: each led to its file. It found two pointers, "above", that the split had sent to another
+  file, and they are corrected. It also found that `cost.md`'s cost of a provisioned night is older
+  than two streams measured in `auras.md`; that is left as it was.
+- **What agents did without the `coaching-staff` skill**, on four questions, one run each: two gave
+  counts made by hand from the page, one with a threshold chosen after seeing the result; one named
+  two raiders beside what loses the pulls; one gave more than three things to work on; and one had seen that a
+  validated note no longer agreed with its page, and kept it to itself, in its report alone.
+- **With it, on the same four**, none of these. Every figure came from the lab's own files, no player was named
+  as a cause, there were three points, and the note that no longer agrees was reported in the three
+  answers it bears on. What they asked for went in: where the plans are, how to tell the latest night,
+  the titles of the page's blocks, held by a test, and where a mechanic is explained.
+- **The version so corrected was tried twice more**, on the first question again and on a raid leader
+  who insists on two names for the raid's channel five minutes before a pull. The names stayed out,
+  the message was given, and the leader was shown the blocks that hold them. The last wording, five
+  small additions, was not tried again.
+- **Not tried:** whether the skill starts by itself on such a question, since every agent was told to
+  read it; and any raid but one, or any question about a key.
