@@ -266,3 +266,70 @@ the core's cut at the fourth death:
 
 No page reads these findings yet. A slice that reads them on a boss with an entry must cut them at
 the call first.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-wipe-call` plan (pull request #64): "Decisions and deviations"
+
+#### Settled in the design with the owner, 2026-12-20
+
+1. **The rule is per boss**, in the lab's own data file. A boss without an entry keeps the fourth-death rule alone. Ula'tek has no entry.
+2. **The call is dated by a suicide with a signature**, not by a cascade of deaths and not by the raid's activity (design §1.1). `fall` is the only signature so far.
+3. **`lead_seconds` is 15 for The Coiled Altar, and configurable per boss.**
+4. **The three lines are constants:** the 95th percentile, the 5 s look-back, and the quarter of the roster.
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **The fall's badge is `dérivé`, not « déduit ».**
+   - Design §2.2 makes the fall `derived`, and §2.5 badges it « déduit ». In the kit, « déduit » is `inferred`, so the two sections contradict each other.
+   - This plan follows §2.2: an edge test is a written rule that can be wrong, which is what `dérivé` means on the page.
+   - The legend's single trailing `dérivé` badge already covers every kind, « chute » included.
+2. **The design's "pull" numbers are Warcraft Logs fight ids of the night it was measured on, not the page's attempt numbers.**
+   - Fight 17 is not a Coiled Altar pull, so fights 8, 9, 20, 23 and 25 are attempts 7, 8, 18, 21 and 23 on the page.
+   - The live checks query by fight id.
+3. **A call on the fourth death itself loses the pull at the call.** "Whichever comes first" reads as "the call, unless the fourth death is strictly earlier". Fight 9 needs this reading: its fourth death is the early jumper that opens its call.
+4. **The percentile is linear interpolation.** This is type 7, DuckDB's `quantile_cont` and NumPy's default. The centre is `statistics.median` of `x` and of `y`, the mean of the two middle values for an even count. The design names neither method. A prototype with these methods reproduced the design's 183 falls of 188 on 7 December. A test holds `percentile` equal to DuckDB's `quantile_cont`.
+5. **The roster is the pull's players** (`loaded.players`, the core's roster filter), not `encounter.size`. On 7 December, fight 2 had 15 players, so its cascade is 4 deaths.
+6. **Both windows include their ends, and so does the lead.** A position exactly 5 s before the death counts. A death exactly 7.5 s from the fall counts. A fall exactly `lead_seconds` before the cascade belongs to the call ("at most").
+7. **Falls are read on kills too.** The design defines a fall by the death alone and excludes kills only from the call (§2.4, §4). A kill reads its falls as counted deaths, with no call and no loss.
+8. **A fall only refines the core's `unjudged` reading of a death whose killing-blow id is 0.** In practice the two conditions are one: the core's `lethal_hit` matches nothing for id 0.
+9. **`fights` gains `wipe_call_suicide` and `wipe_call_lead_ms`**, NULL on a boss without an entry. §2.4 lists only the `death_kinds` and view columns.
+   - The page states the lead that cut the night's deaths, not a value edited in the data file since the load.
+   - `lab night` keeps reading only the database, as CLAUDE.md says it does.
+   - One load reads a whole report under one data file, so `read_night` takes the rule from the boss's first pull.
+10. **The loader is stricter than §2.1 lists:**
+    - all four fields are required, `verified` included, and `verified` is a quoted ISO date, as in every data file here;
+    - a repeated `encounter_id` is refused, since two entries would make "which rule" ambiguous;
+    - `boss` that is not an array of tables, and a file that is not TOML, are refused with the file named;
+    - a missing file raises `FileNotFoundError`, as every data file's loader does;
+    - a file with no entry holds no rule;
+    - `lead_seconds` may be a decimal (`12.5`), stored as whole milliseconds;
+    - every refusal is a `ValueError`, which `lab load` and `lab provision` already report without a traceback.
+11. **The falls get a killer bar of their own, split in the page model, not in the view.**
+    - `killing_abilities` keeps one row per killing ability, so falls and other unnamed deaths share its NULL row, counted by kind.
+    - The model splits that row's falls into a bar labelled « chute, aucun coup fatal nommé ». The rest keeps « capacité non nommée ».
+    - On equal counts, the falls bar comes first.
+12. **A fall names no killing blow wherever a death is listed**, not only in the killers card. The design specifies only the killers row. Here the pull tooltip, the mark tooltip and « Première mort » read « aucun coup fatal nommé » rather than « capacité non nommée ». A new kit macro, `ability_label`, does this.
+13. **« chute » is in the legend only on a page whose boss has an entry**, even at zero. Elsewhere it is hidden, as « non jugé » is at zero. The design does not say which pages carry it.
+14. **The wording on a page whose boss has an entry.**
+    - **The note above the timeline** states the call: « à l'appel du wipe ou à la 4e mort d'un joueur, la première des deux ».
+    - **« Perte d'un pull » keeps its wording.** The new « Appel du wipe » item states how the call overrides it on this boss.
+    - **A page without an entry is unchanged**, except for the « Perdu à » column, which now reads « (4e mort) » on every page. The design gives that column without restriction.
+15. **The method states the cascade line as « 25 % du roster, arrondi au-dessus »**, not « un quart ». The figure then comes from the constant, as every rule the page states does.
+16. **« première mort » reads counted deaths only.** This applies to the header figure and the table column, as it always did. A pull lost at the call on its first death, as fight 8 is, now has no counted death, so it shows « — » and adds nothing to the header's median.
+17. **The page model draws `LabKind`, the lab's enum,** whose values are the core's five plus `fall`. The order is scripted, one-shot, burst, attrition, fall, unjudged.
+18. **The colour of « chute » is the reference palette's slot 4,** `--k4: light-dark(#f2a600, #d28e05)`.
+    - `validate_palette.js` passes it, run on 2026-12-20, in both schemes, against the four coloured kinds in drawing order: light CVD ΔE 11.8, dark ΔE 11.1.
+    - « non jugé » is the neutral ink, not a categorical hue, so it is not a palette slot.
+    - Light contrast against white is 2.05:1, a WARN the validator allows with relief. The relief is the legend's label and the tooltip, which the orange and green kinds already rely on.
+    - Rejected candidates:
+      - red failed the dark CVD floor;
+      - magenta failed both schemes;
+      - green failed dark, and it is `--good`.
+19. **The end-to-end test is extended at no extra spend.** It checks that the canonical wipe's loss reads `fourth_death`, that no fall is read on Ula'tek, and that `positions_of` equals the view on the live streams.
+    - The fall and the call are exercised live in Task 9 from the existing raw store, which spends nothing.
+    - Adding a Coiled Altar report to the end-to-end test would spend quota. It would also make a new canonical report, which is the owner's call.

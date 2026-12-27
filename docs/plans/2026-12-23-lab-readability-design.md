@@ -608,3 +608,45 @@ not read.
 - An attrition of 3.00 to 3.05 s reads « 3,0 s » under « En plus de 3 s ». The class is right.
 - Two players of one name on two servers have two rows of the same name.
 - Older assertions of `tests/e2e/test_lab_e2e.py` still look for a text in a whole page inside an `assert`.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-readability` plan (pull request #78): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the
+design leaves a choice open. The plan picks one side and says why. Those marked † were corrected in
+the design with this plan.
+
+1. **« Tous déjà utilisés » (§5.1) vs its counts (§5.2).** † The rule says that each defensive was used,
+   and over or recharging. The design's counts also took in deaths where one of them was only seen
+   pressed, or not judged, and there the log does not say that it was over. The rule stands: such a
+   death is in « On ne sait pas ». Between 1 and 5 deaths a night move from one column to the other,
+   and no other column changes.
+2. **A share of a life (§6.1) vs a hit worth thirty lives.** † Coiled Altar's Gravebound takes 3,463 %
+   of a life. A share at or above 100 % reads « une vie entière ».
+3. **« Whether it also hurts over time » (§6.1).** « Aussi » is true only beside a direct hit. Without a
+   share to state, the tooltip says « Blesse sur la durée. ».
+4. **« Used it in another pull » (§5.1) vs the deaths after a loss.** The table reads the deaths before
+   each loss, so a defensive seen used only at a death after one is not known to be there. It is left
+   out, like one never used.
+5. **A burst with no time.** The view gives none when the hits of the last minute do not make up 70 %
+   of a life. None of the 514 deaths of the base is in this case. Were there one, it would read
+   « Indéterminé »: its class cannot be told, and is never guessed.
+6. **The view `killing_abilities` loses its only reader.** The night page now counts from the deaths
+   themselves, since a class needs each one's time. The view stays, with its tests: a session queries
+   it, and nothing it says became false.
+7. **Where a monster has its tooltip (§6.1).** On the boss page, in the headings of « Les adds » and in
+   the damage tables. The night page names monsters only inside tooltips, which cannot hold another.
+   Nor can the heading of a folded table, which is a button already.
+8. **A column's tooltip vs its row's.** Some rows already have a tooltip and the keyboard's focus. A
+   column repeated for each night takes the focus once, on the first night, so that the keyboard does
+   not stop at the same sentence four times. The pointer opens it everywhere.
+9. **No digit in a sentence (§6.3) vs a note's same rule.** One function decides for both,
+   `figures.states_a_figure`, moved from `notes.py`.
+10. **The day the sentences were reviewed (§6.3).** `verified` is the day the owner reads them, not the
+    day they were written. The patches of Task 8 carry the day of this plan, and its Step 3 says when
+    to change it.

@@ -359,3 +359,22 @@ opens its pull's log.
 
 Their opinion of the trial pages, the thin lines above all, which are faint; a live run of the lab's
 end-to-end tests, whose lab test changed and has not run since; their real pages; the push.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-boss-life` plan (pull request #98): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why.
+
+1. **The kills' band (§4) past the end of the shortest kill.** The band would change hands there: its edges would move because a kill ended, not because a life did. The band and the kills' median stop with the shortest kill, and the method says so. The still stretches are read over the same length, where §4 says « over their whole length ».
+2. **The stretch of §4, « De 2:54 à 4:50 ».** The rule of §4, on a grid of five seconds and half a point, finds 2:45 to 4:45: the life moves so little just before P2 that the stretch starts there. The page says « environ ».
+3. **The waves of §6.2 that only the kills met.** A wave none of our pulls saw has no figure of ours, so it is not listed.
+4. **« Pulls left out » (§3.2) are of two kinds.** A pull that does not end where the log says, and a pull at a raid size with too few pulls to read a full life on, are not the same news. They are counted apart, each with its own sentence.
+5. **« Vie restante à la perte » (§6.2) needs its count.** A median says nothing without how many adds it stands on. The column is « Encore debout à la perte »: how many, and the median life left beside.
+6. **A pull lost at the very moment a phase opens (§5, « not lost by then »).** It has lost, so it has no figure at that opening, and the curve's steps stop before the loss in the same way.
+7. **The integration tests « on a database built by the loader » (§10).** The loader's fixture has at most two pulls of a boss, and the section needs three. The figures are tested on rows written into the lab's own tables, through the same views; the loader's database shows the section saying that it lacks pulls.
+8. **The grounds of the page's sections.** They alternate, and one more section shifts those after it: the contacts and the defensives trade grounds.

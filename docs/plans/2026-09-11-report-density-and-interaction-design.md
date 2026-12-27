@@ -341,3 +341,55 @@ this design is useful without one.
 - The description-source spike (§7).
 - Whether damage dealt justifies a `DamageDone` query (§2).
 - Tooltips near a card's bottom edge need to flip upward; a mockup detail, not a design one.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `report-density-and-interaction` plan (commits `fd901706` to `4f60678b`): "Rulings made while writing this plan"
+
+These resolve gaps between the spec and what the code and the API actually offer. Each is a
+decision, not a discovery to re-litigate; each says what it costs if wrong.
+
+1. **Aura bands are not "already fetched".** The spec's §6 table marks buff cover windows as
+   already available. They are not: `PlayerAuras` is fetched in `cli.py::_auras` only inside the
+   parse-comparison path, flows into the comparison inputs, and never reaches `LoadedRun` or the
+   report builder. Task 2 plumbs it. Cost: one `AuraTable` query per roster player, measured at
+   **about 1.06 points** (`.claude/skills/wcl-api/SKILL.md`, measured 2026-09-11 over thirty
+   calls), and nothing at all for a player whose
+   auras a parse comparison already fetched — our own run's responses are cached forever, so the
+   second read is free. If wrong, cover windows are missing, not fabricated: the builder draws
+   nothing where it has no band.
+2. **Hit type is dropped from the tooltip.** The spec's §4.3 table lists it. `hitType` is an
+   integer on the wire (values 1, 2 and 4 observed) and **no source in this repository documents
+   what those integers mean**. Printing "hit type 1" is noise; printing "critical" is a guess.
+   The tooltip carries `tick` instead, which is self-describing and renders as "periodic".
+   If wrong, one honest line is missing from a tooltip.
+3. **Overkill is on the damage stream, and it is verified.** Measured offline on 2026-09-11
+   against the cached `DamageTaken` responses for the canonical Mythic+ report, fight 36: 11,368
+   damage events, of which 18 carry `overkill`. Only lethal blows carry it, which is exactly what
+   the killing-blow row needs. Task 1 records the dated row.
+4. **The `buffs` wire format is a dot-terminated id list.** Same measurement: `buffs` appears on
+   10,138 of those 11,368 events as a string like `"391395.391398.391571."` — ability game ids
+   separated *and* terminated by a period. Task 1 records the dated row and parses it.
+5. **The static description tier is not built.** The spec's §7 calls the description source an
+   open spike. It is less open than that: `docs/plans/2026-09-08-icons-and-tooltips-spike.md`
+   already probed `nether.wowhead.com/tooltip/spell/<id>`, found it works, found a three-clause
+   ZAM Network EULA conflict, and **recommended shipping the icons and deferring the tooltips**
+   pending three questions only RwlRwlRwlRwl can answer. Nothing in this plan builds the static
+   tier. Every tooltip here renders from the measured and derived tiers alone, which is what the
+   spec's own §7 says it must be able to do. If wrong, the tooltips are shorter than intended and
+   a later task adds one line to a macro. *Closed 2026-09-12:* the three questions no longer
+   block it. That spike's §9 now carries the answer and records this as a decision not to build
+   the tier rather than a deferral waiting on anyone.
+6. **Rich tooltips attach to HTML, not to SVG.** An HTML hover panel positioned over an SVG needs
+   a script-computed position, which §3.2 forbids. So the recap table, the availability rows and
+   the ledger card headings get the CSS hover panel; the player timeline's SVG rows keep their
+   native `<title>`, enriched with the same measured facts. If wrong, the timeline's facts are one
+   hover-delay slower to read than the card's. *Amended 2026-09-12:* half of this was wrong in
+   both directions. The ledger card headings carry no panel and will not: their measured facts
+   are already printed as the evidence list below them. The player timeline's cooldown rows had
+   no `<title>` to enrich, only the pull bands did, and those rows now carry one. The design's
+   §4.5.1 records both, and why.

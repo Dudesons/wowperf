@@ -323,3 +323,25 @@ nothing and says why. The longest tooltip of a bar names 13 cooldowns and fits o
 **The end-to-end test of §10** was run on 2026-12-26 on the owner's yes, once the branch held `main`: it passed, in 37 s
 and for 79.66 points of the hourly 3600. The pull read afresh from the API gives the presses of nine raid cooldowns and
 the states the test expects.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-raid-cooldowns` plan (pull request #129): "Conflicts found"
+
+Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The design was corrected in the commit that adds this plan wherever it says otherwise.
+
+1. **With no moment marked, §5 had the page say that our pulls cover the kills' moments.** Under five pulls no moment can be marked, so it would have been false. The page says that none is marked.
+2. **« Personne chez nous », §5,** reads as « we have no such player ». We may have one who kept the button all night. The page says « jamais posé chez nous », which is true of both.
+3. **A phase the pull comes back to** is a stage of its own, timed from its own opening, and a boss that names no phase is one stage. §4.1 said « in each phase, from its opening » and no more. Ula'tek has no such phase; the tests reach it.
+4. **« Under half » is strict, §4.2.** The page says « plus de deux fois moins souvent », not « au moins ».
+5. **The French check of the night page bans the word « cooldown »,** as English left behind. The raid says « un cooldown de raid », and the owner does. `ENGLISH` in `tests/lab/test_night_page.py` now allows it in those three words and nowhere else.
+6. **The page promised this block**: its method ended with « Les recharges de groupe aux moments les plus lourds viendront avec les prochaines étapes du lab ». That sentence goes.
+7. **`peak_rows.with_peaks` already split a measure's pulls between our nights and the kills.** This measure needs the same, so it moves to `night_measures.read_apart`, and the peaks use it. Their figures do not change: their own tests are not touched.
+8. **What the measure counts does not fit in its label.** « Moments couverts en P1 » says neither what a moment is nor who covers it, so its tooltip in « Ce qui bouge » carries a sentence of its own, with no figure in it.
+9. **The log's echoes.** The raider's page drops the second row of a press the log writes twice (`cycle.py`, `ECHO_MS`). Measured on 2026-12-26 over the 5,714 presses of these cooldowns the database holds: none is written twice within 50 ms, and the pulses of Divine Hymn and Tranquility are logged under ids of their own, which no list names. So nothing is dropped here.
+10. **A cooldown the core comes to mark `group = true`** is refused by `load_raid_cooldowns` until `data/lab/raid_cooldowns.toml` says whether it reduces damage or heals. Every night page would then refuse to be written, which is why a test loads the shipped files: it fails first, in CI.
+11. **`CLAUDE.md` is not touched.** Its lab section and its command table would gain a few lines. That text is the owner's to agree to: it stands at the end of this plan.

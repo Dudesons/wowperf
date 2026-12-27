@@ -755,3 +755,76 @@ Each result is dated in the `wcl-api` skill, or in this file for DuckDB.
   > boss whose data file says so, an unnamed death at the edge is a fall, and the first fall of the
   > final cascade dates the call. Every other unnamed death stays unjudged.
 - **The reserve's default** of 20 % of the hour is the owner's to change.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `raid-lab-foundations` plan (pull request #60): "Deviations from the design, for the owner to confirm"
+
+Each was decided while writing this plan, because the code read for it showed something the design did not settle.
+
+1. **`src/wowperf/cli.py` imports the lab.** The design (§4.3) says the core never imports `lab`. But the commands are registered in `cli.py`, which already builds every client and prints every cost breakdown. The boundary test therefore exempts `cli.py` alone, and names it the composition root in `CLAUDE.md`.
+2. **A stored response carries no cost of its own.** The design's raw file (§6.1) holds "the points it cost". A query's cost is known only when the next quota reading arrives, so it cannot be written beside its response (`wcl-api`, "A reading reports the spend before its own query is billed"). The command prints its cost breakdown by operation, as every command does, and Task 8 records the night's figure in `wcl-api`.
+3. **The lab also fetches the plain damage-taken stream.** The core's assembly asks for it. The positions stream is a second query, adding a few points a pull; Task 1 measures how many. Passing a lab-only query into the core's assembly would have cost more in clarity than it saves.
+4. **A pull's streams are committed together, once the whole pull has arrived.** Resumption is still per stream: a later run replays every stream on disk and fetches only the missing ones. A pull cut off midway is fetched again.
+5. **After the client's own two waits, a refused pull waits for the reset once and is fetched again.** A second refusal stops the command. Every pull committed before it stays on disk.
+6. **An `abilities` table** (ability names and icons, per report) is added. The design's §6.2 does not list it, but every readable query needs it.
+7. **Slice 1's schema holds what slice 1 loads.** The rest of §6.2 arrives with the slice whose views read it, its streams included:
+   - `findings` and the players' `role` come with slice 2;
+   - phase transitions, damage done by target and enemy deaths come with slice 3;
+   - the guild in a fight's provenance comes with slice 4, which brings other guilds;
+   - `zones` comes with slice 5.
+
+   `fights.side` already says ours or others.
+8. **A fight's partition is stored only when it comes from the report's own rankings row.** On a wipe there is no such row, and the core's assembly falls back to `data/season.toml`, whose value §6.4 records as stale. The lab stores NULL there rather than a value it knows to be wrong. The `partition_source` column says which source the core used.
+
+### The `raid-lab-first-page` plan (pull request #63): "Decisions and deviations"
+
+#### Settled with the owner on 2026-12-20
+
+1. **The death-kind lines stay at 80 % for one hit and 70 % over three seconds** (design §14, item 2). They were measured on the 17 December night's 519 deaths (scratch scripts, 2026-12-20).
+   - **The one-hit test reads the lethal hit whole:** health damage, absorbed and overkill. A raw `amount` on a lethal row excludes the overkill: it matched the hit points left in 261 of 329 rows with a fresh reading before the hit, and hit points plus overkill in 6.
+   - **The three-second sum leaves overkill out.** Overkill is damage past zero health; counted, the lethal hit alone fills the window.
+   - **Up to each pull's loss, the 108 deaths split as follows:**
+
+     | Version | Burst | Attrition | One-shot | Scripted |
+     |---|---|---|---|---|
+     | New rules | 87 | 12 | 9 | 0 |
+     | The 2026-12-17 extraction | 91 | 8 | 9 | 0 |
+
+   - **The one-hit line sits in a sparse tail.** Moving it ten points either way moves 3 to 5 of the 108.
+   - **The three-second line sits in a dense region.** At 60, 70 and 80 %, burst and attrition split 93/6, 87/12 and 83/16. So burst is the common case, attrition its tail, and the page says so.
+2. **"Scripted" is kept.** No death before a loss reached it on 17 December. The slice is done only once a Coiled Altar night, whose report code the owner provides, has exercised it (Task 10).
+3. **Defensives use the death card's seven states** (`recap.availability_at`) for the player's own defensives and survival consumables, at each roster death.
+   - Deaths are flagged up to the pull's loss, the cut the owner's `ready_before_stop` script used, and pooled per player and ability across the night.
+   - Every death is stored with its flag, so that SQL can still read all of them. Teammates' externals are stored too, for SQL; they are not on the page.
+   - Group cooldowns at heavy moments stay off the page: the core keeps those verdicts in evidence text (`healing.spikes`). The finding is stored in `findings` for session SQL.
+4. **The page.**
+   - **Command:** `wowperf lab night <report> [--boss ID]`, offline, writing `out/lab/<code>-<encounter>.html`.
+   - **Sections:**
+     - a header with figures;
+     - "Pourquoi on wipe": a timeline of each pull's counted deaths coloured by kind, the killing abilities as bars, and the pulls as a table;
+     - "Défensifs à chaque mort";
+     - "Méthode et limites".
+   - **Style:** the atelier theme, without Google Fonts.
+   - **Hover:** two of the four kinds of design §8.2 arrive here. A pull's row (timeline lane and table row) and a death's mark (pointer and keyboard focus) each open a tooltip.
+5. **The rest.**
+   - **Schema versioning:** a database of another schema version is refused with a message to delete it and run `wowperf lab load` again. It is never deleted for the owner, who may keep tables of his own in it.
+   - **Findings on the page:** the core's findings are stored per pull, and their English titles stay off the French page.
+   - **The owner's rules become tests** (Tasks 5, 8).
+   - **Comparisons:** night over night is slice 3, comparisons with other guilds slice 4.
+
+#### Deviations from the design, decided while writing this plan
+
+1. **An unnamed killing blow is unjudged, not scripted.** The 2026-12-17 extraction read a death whose killing ability the log does not name as scripted. Here, the killing blow comes from the core's one definition, `recap.lethal_hit`, which matches no hit when the id is zero. So does a blow the damage stream does not carry. Either death reads `unjudged`, the explicit unknown, and the page counts it. On 17 December no death lacked a killing ability, so the counts above are unchanged.
+2. **The killing blow is `lethal_hit`'s, and the three-second window ends at the death.** The extraction took the last hit carrying overkill, else the last hit, and summed `[t − 3000, t + 50]`. Task 10 re-reads the 17 December counts with the shipped code and reports any difference from the table above.
+3. **The charts are positioned HTML, as the atelier's were, not SVG** (design §8.1). Both are drawn on the server, which is what §8.1 asks for. The atelier's CSS already lays them out.
+4. **Two of §8.2's four hover kinds arrive now**: the pull row, and one mark with keyboard focus. The nearest mark on a lane chart and the grid cell come with the slices whose charts need them.
+5. **Of §8.3's components, slice 2 ships badge, figure, bar, mark and tooltip.** The position map is slice 5's, the comparison panel slice 4's. No death card yet: the core's raid pages draw one.
+6. **One page per boss**, not one for every boss of the night. `--boss` is required when the report holds several. The page reads the boss's pulls at the difficulty of its first pull. The command names any pull it leaves out for being at another difficulty.
+7. **No ability icons yet.** §8.5 allows them on Wowhead's CDN; nothing on this page needs one.
+8. **The shared page rules live in `tests/lab/page_rules.py`.** The core's four test files still restate the same checks inline. Moving them onto the helper is a separate change to the core's tests, proposed as a follow-up.
+9. **A tooltip opened from the keyboard shows at the foot of the window, not beside its mark.** Design §8.2 has the script show and position tooltips. The core's script test bans the calls that measure the page (`getBoundingClientRect`, `offsetLeft`, `getComputedStyle`), because every coordinate is computed in Python. A keyboard focus carries no pointer position, so placing its tooltip beside the mark would mean measuring the mark. The page keeps the ban instead: the pointer's tooltip is placed from the event's own coordinates, and the keyboard's sits at the foot of the window.

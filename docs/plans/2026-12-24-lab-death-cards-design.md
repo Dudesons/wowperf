@@ -344,3 +344,22 @@ not. `node --check` in `gate.yml` would at least catch one of syntax.
 ### What waits for the owner
 
 - Their reading of the trial pages, then their own pages written again.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-death-cards` plan (pull request #87): "Conflicts found"
+
+Each is a place where the design and the code, or two parts of the design, disagree, or where the design leaves a choice open. The plan picks one side and says why.
+
+1. **« La chute finale » (§4.2, §4.3) vs « Chute », a type of death.** On a card, « chute » would mean both the last of the life and a fall off the platform, and a test forbids the word on the page of a boss that has no falls. The card says **« La fin »**, and the column « Dont à la fin ». The owner approved the preview with the other words, so they are to be told.
+2. **A death with no hit in its ten seconds, or no life to set the hits against (§4.3).** Neither occurs in 518 real deaths, and nor does a death whose raid could give nothing. Each still needs words, or a card would show an empty block. The first two share one sentence.
+3. **An ability the page names nowhere else (§4.6).** One that took less than 1 % of a life is counted, not listed, so nothing would open its tooltip. The hit-by-hit list names every ability with its tooltip.
+4. **The player's phase in « Trop touchés » (§3.1).** A block knows its measure's key and not its phase's id, and adding the id to its row would change the measures file. The view keeps the count and the phase of the deaths behind each measure, by that key.
+5. **« An owner who was dead » who gave something first (§4.5).** What a teammate gave just before is said, even if they died since: it was given.
+6. **The share of a life when the maximum changes (§4.3).** Each hit is set against the maximum the death states, or the highest the player's own readings state where it states none. The curve uses each reading's own maximum.
+7. **A player brought back who dies again within ten seconds.** The card reads the last life alone: its hits start after the death before.
+8. **A tooltip on every ability (readability design §6) vs a teammate's external.** `data/lab/defensives.toml` holds a sentence for each player's own defensives and none for the externals, so an external carries its icon and its name alone.

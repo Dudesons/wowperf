@@ -554,3 +554,90 @@ first task is to settle open item 1 before any code depends on the answer.
 
 Plan 1 is the only one that can start today. Plans 2 and 3 each begin with an open item this
 design deliberately leaves unmeasured, because measuring them needs the fetch path plan 1 builds.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `progression-layer-2` plan (pull request #11): "What the measurement already settled, before this plan was written"
+
+Design §12 says plan 2 "opens with §9.1's measurement, and its first task is to settle open item 1
+before any code depends on the answer". **That measurement has been run and committed** (`70aeb50`)
+rather than left as a task, because its outcome decides which tasks exist at all. Its readings are
+in `.claude/skills/wcl-api/SKILL.md` under three new dated sections. The three results that bind
+this plan:
+
+1. **Both player-sourced findings are cut.** Across 19 boss fights and 8 encounters, the
+   player-to-player debuff stream is ordinary class debuffs (64 of 67 abilities are applied by
+   exactly one class), and friendly-sourced damage is 89.9% self-damage with 95.7% of the
+   remainder confined to one encounter where it is a raid damaging a raid member the encounter
+   turned hostile. §9.1 says cut rather than hedge. **So this plan builds no `PlayerDebuffEvent`,
+   sends no `Debuffs` query, and emits no `progression.player_sourced` finding.**
+2. **`source_id` on `DamageTakenEvent` already exists and is already populated**, since `fd90170`
+   on 2026-09-11. Nothing adds it. Task 5 reads it to *exclude* friendly-sourced hits.
+3. **`lastPhase` is a `PhaseMetadata.id`** on all 8 encounters measured, so a phase name can be
+   looked up by matching it against `Progression.phases[].id`. **`lastPhaseAsAbsoluteIndex` counts
+   transitions, not phases**, and reading it as a phase number is wrong on 5 of those 8. One
+   encounter reports a `lastPhase` that is not its last transition's id, so **read `lastPhase`,
+   never `phase_transitions[-1].id`.**
+
+### The `progression-layer-2` plan (pull request #11): "Rulings made while writing this plan"
+
+Recorded here so a reviewer can reject them rather than discover them.
+
+**R1 — The command always deepens; no new flag.** Measured 2026-09-16: an event stream costs about
+1.00 points a fight, so an eight-attempt night reading two streams is around 20 points of 3600.
+The design's 40-to-60 projection priced a third stream this plan does not send. *Cost if wrong:* a
+user wanting metadata only pays ~20 points instead of ~3.
+
+**R2 — The "run-up to the end" in §5.2 is the collapse window**: from the attempt's first death to
+its end. No new constant, and the same window `progression.collapse` already reports. An attempt
+with no death has no run-up and contributes nothing to `progression.repeat.ability`. *Cost if
+wrong:* on an attempt where everyone died at once the window is near zero and the finding says
+little — which is honest, and `progression.collapse` says so in the same breath.
+
+**R3 — `progression.repeat.ability` excludes hits whose `source_id` is a friendly player other
+than the victim.** Measured: on one encounter those are entirely teammates' class abilities
+landing on a raid member the encounter turned hostile, and naming them would report a rogue's
+Rupture as a repeating threat. Self-damage (`source_id == actor_id`) is excluded by the same
+clause. *Cost if wrong:* an encounter where a passed mechanic really does the damage goes
+unreported — which is exactly the feature §9.1 cut, so this loses nothing that was going to ship.
+
+**R4 — The severity table needs no new key.** `family_of` in `severity.py` splits on the first
+dot, so `progression.repeat.phase` and `progression.collapse` are both family `progression`, which
+`SEVERITY_BY_FAMILY` already carries at 1. Do not add `progression.repeat` or any sibling.
+
+**R5 — `progression.repeat.first_death` reports a specialisation, never a name.** CLAUDE.md
+sanctions class, spec, role and index. `Player` carries `class_name` and `spec` and no role, so
+the finding says "Frost Death Knight" and counts.
+
+**R6 — `analyse_progression` changes signature** from `Progression` to `LoadedProgression`. Layer
+1's four findings are untouched and read `loaded.progression`. *Cost if wrong:* one call site.
+
+### The `progression-layer-3` plan (pull request #13): "What this plan settled before it was written"
+
+**The opening measurement is open item 4 — whether a session gap should split a series or merely be declared (§9.6).** Plan 2's lesson was that the measurement decides which tasks exist, so it ran first.
+
+**Measured 2026-09-16 over this project's own response cache.** 295 cached responses; 24 of them carry a `fights` list; 4 distinct reports hold raid fights with both a start and an end time. Grouping those into series by `(encounterID, difficulty)` gives 9 series with two or more timed attempts and **59 within-series gaps**, measured end-of-one-attempt to start-of-the-next:
+
+| | n | min | p50 | p90 | max |
+| --- | --- | --- | --- | --- | --- |
+| Within a series | 59 | 45s | 143s | 701s | **6281s (1.74h)** |
+| Between consecutive raid fights of one report | 71 | 45s | 168s | 800s | **10572s (2.94h)** |
+
+**Nothing in this population is a second session.** Two within-series gaps exceed half an hour (1.74h and 1.39h, both on one encounter of one of them, whose cached fights carry no `difficulty` at all — so those two may be a difficulty switch inside one evening rather than a break). Not one gap in either column reaches two hours within a series or three hours across a report. An overnight boundary would be eight hours or more.
+
+**Ruling: the session-gap declaration is cut from this plan.** A threshold above 2.94h would never fire on any data this project has seen; one below it would fire on an ordinary evening's break and call it a second night. That is the same shape as plan 2's player-sourced cut: a feature with no positive control is not shipped behind a hedge. Open item 4 stays open with this dated negative reading, and the population's weakness is part of the reading — 4 reports is small, and three of the four are this project's own probe reports. A genuinely multi-session report turning up reopens it.
+
+**A second ruling, from reading the code rather than measuring it: the page must not use `Encounter.outcome`.** That property returns `f"wiped at {self.fight_percentage:.1f}%"` — a printed percentage that does not name its scale, against the constraint above. It has no production consumer today (`RaidHeader.outcome` is built separately in `raid_frame.py`), so it is dead code with a latent defect rather than a live one. This plan does not fix it, because fixing it would change slice 2's meaning for no reason this plan has; it simply does not reach for it. The Attempts tab computes its own depth column through `remaining_percent` and names the scale once in the column header. **This is recorded as a known gap below.**
+
+### The `progression-layer-3` plan (pull request #13): "Known gaps, recorded rather than hidden"
+
+1. **`Encounter.outcome` still prints a percentage without naming its scale.** It is dead production code today and this page does not reach for it (ruling above). It will bite the first consumer that does.
+2. **No phase colouring on the chart.** §8 says the colouring is gated on `separates_wipes`; this plan draws no phase colour at all, and a gate on a thing that does not exist is satisfied. The phase reaches the page as the Attempts table's "Ended in" column, correctly gated. Colouring the bars by ending phase is a later change and must carry the same gate.
+3. **No Layer 3 phase finding.** §5.3's "deaths that did not happen before the phase that usually ends the night" joins two claims that `progression.best` and `repeat.phase` already make separately. Left out under YAGNI, recorded so the omission is visible rather than accidental.
+4. **The golden page carries one `separates_wipes` state.** A golden file is one page; the other state is covered by a test.
+5. **The session-gap declaration is cut**, with the measurement above. The design's open item 4 gains this dated negative reading in this plan's first commit.
+6. ~~**`progression.best.survived` has no positive control from real data.** Unlike the floor and the debuff composition, this finding's rule was not measured against a real night before being written — the night is available and Task 9 step 5 is where it meets one. If it names a specialisation on the fixture night that a reader would call noise, cut it there rather than shipping it hedged.~~ **Outcome, Task 9: the positive control failed and the finding is cut.** On the real night the deepest attempt's 20 players resolved to 19 distinct specialisation labels, 18 of which died on it, leaving one candidate before any filter ran; every attempt logged 19 to 21 roster deaths, so "usually died" rejected nothing and the single candidate scored 5 of 6. The output was decided entirely by who happened not to die once. A `MAX_SURVIVORS` gate was tried first and measured inert — it guards the opposite end of the funnel — so the finding, its helpers and its tests were removed. The design's §5.3 gains the dated negative reading and names what would reopen it. `progression.best.deaths` is unaffected and ships.

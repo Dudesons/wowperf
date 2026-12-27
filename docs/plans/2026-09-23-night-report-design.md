@@ -370,3 +370,23 @@ across twenty fights, and recorded with its conditions in `.claude/skills/wcl-ap
 - Deepened `progression` cost **26.30, 8.59 and 13.85 points** for 12, 2 and 5 attempts.
 - That page is **2,234 KB**, of which the Deaths tab is 2,099 KB — 94%.
 - A death card is 77 KB, and 5.8 KB without its timeline table, health curve and tooltips.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `night-report` plan (pull request #28): "Amendments to the spec"
+
+Five things were found while mapping the code this plan has to touch. Each changes what the spec said; the spec is the authority on intent, and these are the corrections of fact.
+
+**1. §8's reuse is true by type and thin by data.** `LoadedProgression.loaded` really is `tuple[LoadedEncounter, ...]` (`src/wowperf/domain/progression.py:177`) and that really is `build_raid_report`'s first argument (`src/wowperf/domain/report/raid_build.py:79`). But `load_progression_attempts` (`src/wowperf/adapters/wcl/repository.py:516`) fetches **two streams an attempt — `Deaths` and `DamageTaken` — and nothing else**, and discards the ability dictionary's icon half on purpose (`repository.py:546`). Handing one of those encounters to `build_raid_report` yields a page with no aura refinement on its death cards, no icons, and an empty Interrupts tab. §8 step 2 therefore cannot be "run the existing progression path"; a new deepening method is required. Task 2 writes it.
+
+**2. A pull's section is a full raid page.** RwlRwlRwlRwl decided 2026-09-23 that each pull renders the real seven-tab page rather than the reduced set the two priced streams would support. The measured cost of a full `raid --all-players` page on a wipe is 65.19 points, and every night pull is wipe-shaped because §5 draws no parse axis, so the arithmetic is roughly 65 a pull rather than the 878 a kill would cost.
+
+**3. Death cards stay trimmed by default, and that is a size decision, not a cost one.** §7 measured a full card at 77 KB and the Deaths tab at 94% of a 2,234 KB page. Nineteen pulls of full cards is near 40 MB in one file, which no browser opens comfortably. So the tier ladder in §6 survives amendment 2 unchanged: trimmed by default (~45 a pull once the other tabs' streams are added), `--deep FIGHT` for a full card, `--no-deaths` for none. Making full cards the default would make `--deep` redundant and the file unusable.
+
+**4. `raid`'s multi-boss refusal is not in `cli.py`.** It is raised in `select_raid_fight` at `src/wowperf/adapters/wcl/ingest.py:104-105`. §4's sentence pointing a reader at `wowperf night` is edited there.
+
+**5. `tests/test_skills.py` needs a structural edit, not just an addition.** `_section_text` (`tests/test_skills.py:51-68`) splits `analyzing-a-run/SKILL.md` on literal headings, and the `progression` branch ends at `"## When it goes wrong"` because it is currently the last command section. Inserting a `night` section after it breaks that split silently — the progression branch would swallow the night prose and the flag comparison would pass for the wrong reason. Task 10 moves the split point.

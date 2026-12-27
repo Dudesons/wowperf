@@ -713,3 +713,226 @@ The task reviews and the final review also left these behind:
 - **Schema version 7,** to name the partition's patch (§14.7).
 - **The page's night sections** print the damage floor and the killer threshold with no test that
   would fail on a copied literal. The section of kills at our level has such tests.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-references-4a` plan (pull request #67): "Decisions and deviations"
+
+The tasks cite these entries as "settled N" for the first list, and "decision N" for the second. "Design decision N" names an entry of the design's §2.
+
+#### Settled in the design with the owner, 2026-12-21
+
+1. **References are kills close to us, not the top of the board** (design decision 2). A kill is close when it has the same boss, difficulty, raid size and patch; one kill per guild, its oldest; the kills nearest our item level; 50 by default, `--count` to change it (design decision 3).
+2. **The fastest quarter of the chosen kills is a second group**, chosen by kill duration alone (design decision 4).
+3. **Approach A** (design decision 5). A reference kill is a pull of side `others` in the lab's existing tables, fetched and judged by the code that fetches and judges ours.
+4. **Our latest night is the point** (design decision 6): the latest report of ours, by `report_start_ms`, holding the boss at the difficulty; our item level is the median, over its pulls, of each pull's mean player item level; our size is its raid size (design §4).
+5. **A re-run tops up** (design decision 8). A new draw fetches the new neighbours and keeps the old ones; the choice is made at render time.
+6. **The board as measured on 2026-12-21** (design §3): 20 pages a bracket at most, page 21 answering an error inside the rankings JSON; one row per guild; a Mythic row carries no `size`; `bracketData` is the raid's mean item level on the kill; bracket N covers `min + (N − 1) × bucket` up to `min + N × bucket`.
+7. **The lean profile** (design §5.2): a reference pull skips the aura tables, the healing per death, both report rankings, the talents and the damage graph. A pull of ours fetches exactly what it fetches today, and a test pins its request list.
+8. **A kill is judged by the code that judges ours** (design §5.4): it has no loss, every roster death counts, its adds are cut at its end. It writes no `findings`, no `death_defensives` and no `healing` rows.
+9. **Schema version 6** (design §5.3). A database at version 5 is refused, and the error names the offline `lab load`.
+10. **No other guild and none of its players is named** by the command or on a page (design §4, lab design §8.4).
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **The Fields-table rows land with the queries, in Task 1, not in the live run.** CLAUDE.md asks for a dated row once a field is verified and used, and `tests/test_skills.py` fails while the table says a field is queried that `queries.py` does not hold, or the reverse. The rows are `zone` on `Encounter`, `brackets` and `partitions` on `Zone`, `bucket` on `Zone.brackets`, and the raid board's `bracket` argument on `fightRankings`, all verified on 2026-12-19 or 2026-12-21. The prose the live run measures (the 20-page cap, a row's keys, `bracketData`, the cost of a kill and of a board page) goes into the skill in Task 12.
+2. **`encounter_rankings._raid_size` becomes `raid_size`**, public and unchanged. The board reads a row's size by this one rule, as design §4 asks, rather than by a copy.
+3. **`AssemblyPart = Literal["report_rankings", "talents", "damage_graph", "healing"]`**, and `assemble_encounter(query, report_code, fight_id, *, skip=frozenset())`. A skipped part is never asked for and reads as absent: no talents, `standing` and `boss_standing` None, so the partition falls back as on a wipe, an empty damage graph, no healing. The request order of what is asked stays the same.
+4. **`PullProfile(skip, auras, fresh_report)`, with `OURS`, `REFERENCE` and `PROFILES: dict[Side, PullProfile]`.** The profile follows the side, so no caller can provision with one profile and load with another. `fetch_pull(source, report_code, fight_id, profile=OURS)`; `PullStreams` gains `profile`.
+   - With healing skipped, the lab's own healing rows are skipped too: they replay the same requests.
+   - `REFERENCE.fresh_report` is False: a logged kill does not change, so `provision_report` reads its report's `Fights`, `Abilities` and `Actors` only when they are not on disk. That is what makes "a kill already there costs nothing" (design §4) true. Ours are still read afresh on every run.
+5. **`judge_pull` reads `pull.profile.judged`**: auras and healing both fetched. Without them it writes no findings and no defensive states, and still writes the death kinds, the phase windows, the reach and the add lives.
+6. **A draw's files.** Each draw is one directory, `raw/others/boards/<encounter>-<difficulty>/<UTC start, %Y%m%dT%H%M%S%fZ>/`, holding `EncounterZone.json`, the zone it read, and one `bracket-<N>.json` per bracket read, each in the raw store's document format. A draw file is never replaced: `RawStore.save_draw` raises `FileExistsError` rather than overwrite one (design §5.1). The zone file is an addition to design §5.1's "one file per bracket": it records the brackets and the partition the draw was read under.
+7. **A report code from the board is checked before any use.** `REPORT_CODE = re.compile(r"[A-Za-z0-9]+")` moves from `adapters/wcl/character_runs.py` to `src/wowperf/urls.py`, the module that already reads report codes from pasted input; `character_runs.py` imports it from there. Importing a character-rankings parser into the lab's raw store would couple the store to an unrelated module. `wowperf.urls.REPORT_PATTERN` keeps its own `{6,}` length rule for pasted input and is not touched.
+   - **The board drops and counts such a row** with the rows naming no report or no guild (`Page.unusable`), rather than raising. One row of a thousand should not stop a draw that has already spent points on its pages, and the count is printed by the command and reported by the live run, where any non-zero figure is investigated.
+   - **`RawStore._directory` raises `ValueError`** for a code that is not one segment of that alphabet, before any path is built, so nothing can write outside `<root>/<side>/`. `stream_path`, `lookup`, `replace`, `save`, `entries` and `fight_ids` all pass through it.
+   - Every report code the code base and the tests pass to the raw store is already of that alphabet: the CLI's codes pass `REPORT_PATTERN`, and the fixtures use the codes listed under Global Constraints. The whole offline suite passed with the check in place.
+8. **A row with no `startTime`, `bracketData` or `duration` raises `WclError`** naming the field, as `encounter_rankings._required` does: that is a changed board, not one odd row. A row's `deaths` defaults to 0, as the core reads it.
+9. **The zone's brackets.** `Zone.last = max(1, ceil((max − min) / bucket))`; an item level below `min` is clamped to bracket 1, and one at or above `max` to the last. A zone is refused (`WclError`) when it has no zone, when its brackets are not of type `"Item Level"`, when the bucket is not positive, or when it names other than exactly one default partition.
+10. **The stopping rule, exactly** (design §4). The brackets read are always one contiguous run, `lowest` to `highest`. The nearest unread edges are `item_level − floor_of(lowest)` below, when `lowest > 1`, and `floor_of(highest + 1) − item_level` above, when `highest < last`. The draw always reads our own bracket, then stops before the next bracket as soon as `count` candidates sit no farther than the nearer edge, or when no bracket is left. Distances and the edge are rounded to `TIE_DIGITS = 6` decimals: a raid's mean moves in steps of 0.05, and float noise must not split a tie.
+11. **The sift's order follows design §4:** a candidate names a report, is not a report of ours, and has our raid size; then one kill per guild, its oldest by `(startTime, report code, fight id)`; then the ranking. A guild's kill set aside for size or as ours never displaces its other kill.
+12. **Our reports** are every report of side `ours` in the database, whatever the boss: a report of ours drawn for another boss would still be ours.
+13. **Our point is read before any request.** `references.our_point_in(database, encounter, difficulty)` refuses a missing database without creating one, and wraps `boss.choose_difficulty`'s refusal with a sentence naming `wowperf lab provision`. A night whose pulls carry no item level is refused. The latest report is ordered by `max(report_start_ms) DESC, report_code DESC`. Our size is the size most of the night's pulls had, the larger on a tie.
+14. **`kill_facts`: the earliest page wins.** Board pages are stably sorted by their fetch time; the first page naming a `(report code, fight id)` gives its facts, and `first_drawn_at` is that page's fetch time, ISO seconds in UTC.
+15. **`reference_pulls` reads the pull's own start and duration** from `fights`, as ours are read, and the partition and guild from `reference_kills`. A kill whose players carry no item level, a pull of ours, a pull no draw named, and a pull that is no kill are not listed. The board's own item level is kept beside the players' mean as `board_item_level`, for the live run's comparison.
+16. **The choice's partition** is that of the loaded kill with the latest `first_drawn_at` (see design discrepancy 4).
+17. **Drawing and fetching.** `draw_references` provisions each chosen kill alone (`fight_ids=(fight,)`, side `others`), then loads its report with `load_into`. A kill whose provisioning fetched nothing counts as already there. A kill whose report cannot be read (`IngestError`, a private or deleted report, a fight that is no boss fight) is refused and counted, never replaced by the next candidate. `RateLimitExceeded`, refused twice, and any other error stop the command, every kill loaded before staying loaded. The loader's summary is not re-checked kill by kill: a kill provisioned without error has every request `fetch_pull` makes on disk, and the loader replays exactly those requests.
+18. **Quota.** The reserve is read before each kill, as `lab provision` reads it before each pull (design §4). Board pages, about one point each, go through `client.execute` directly and do not wait on the reserve. `draw_references` takes `sleep`, `say` and `now` without defaults, so it does not copy `provision.py`'s private helpers; the CLI passes all three.
+19. **The command.** `--count` below 1 is refused with exit 2, as is a reserve outside `[0, 1)`: the reserve check moves out of `lab provision` into `_check_reserve`, shared, its comment kept. The command exits 1 when no kill is in hand, after printing, as `lab provision` does when it loads nothing. It prints our point, the brackets read with their pages, the candidates and what was set aside, the item-level span of the candidates and of the chosen kills, and the kills fetched, already there and refused; then the spend, as `lab provision` prints it. It prints report codes, which name no one, and no guild, server or player name.
+20. **Test fixtures.** `tests/lab/boards.py` (new) builds board rows and pages as the board answered them, the fixture boss's zone (brackets 680 to 720, bucket 4; partition 2 the default), and `BOARD`, bracket 6's two pages. It imports nothing from `tests/lab/fixture.py`, which imports it. `LabApi` gains `source(asked)`, a plain payload source recording each request, and the `board` and `names` options.
+21. **The end-to-end test has a file of its own,** `tests/e2e/test_lab_references_e2e.py`, so that the existing lab e2e keeps its measured cost line.
+22. **Known limit: `lab load` loads our side only.** After a database rebuild, a reference kill returns when a later `lab references` chooses it again, at no cost but the board pages; a kill no draw chooses again stays out of the database. Purging and reloading the other side is slice 7's (design §11).
+23. **The end-to-end test reads a Mythic night, fight 8 of the report `CLAUDE.md` names for it,** not the canonical Heroic wipe the design names (design §8). Every row of a Mythic board is twenty players, so every row is a candidate and an empty bracket costs one page. A Heroic board can hold no size-20 kill near an item level, and the draw would then read bracket after bracket of up to twenty pages: CLAUDE.md already sends the council's end-to-end test to this Mythic fight for the same reason. The canonical fights' environment variables are untouched.
+24. **The version-5 refusal names both rebuilds** (design discrepancy 7): `lab load` for each report of ours, and `lab references` for each boss whose kills were drawn, which reads the board again and loads the kills already on disk without fetching them.
+
+### The `lab-references-4a` plan (pull request #67): "Design discrepancies"
+
+1. **`partition_source` on a reference kill.** Design §5.3 says `fights` holds NULL in both `wcl_partition` and `partition_source` for a reference kill. The code stores `wcl_partition` NULL, but `partition_source` as `"data/season.toml"`: `assemble_encounter` falls back to the season file whenever no report rankings were read (`src/wowperf/adapters/wcl/repository.py:318-319`), and the loader stores `loaded.partition_source` as it is (`src/wowperf/lab/store.py:599`). This plan keeps that: the column says where the core's figure came from, and the partition a reference is compared on is the board's, in `reference_kills`. Task 4 pins `(None, "data/season.toml")`.
+   - **Ruling (controller, 2026-12-21):** kept as the plan has it, and design §5.3 corrected to say so. The column records where the core's figure came from, which is true; NULL would claim no figure was read.
+2. **The stopping rule against one kill per guild.** Design §4 bounds the distance of the rows not yet read, but one kill per guild keeps a guild's oldest kill. A guild's older kill in an unread bracket would displace the kill kept for it, and could change the chosen set after the draw has stopped. The board holds one row per guild (design §3.1), which makes this rare; the live run counts the guilds seen in more than one bracket of one draw.
+   - **Ruling (controller, 2026-12-21):** kept. Task 12 counts the guilds seen in more than one bracket and takes a non-zero count to the owner before the outcome is recorded.
+3. **What a board row's `startTime` measures is not verified.** Design §3.1 lists the key without saying whether it is the kill's start or the report's. The draw's "oldest per guild" and "most recent" read it as the kill's start; `reference_pulls` takes the start from `fights` instead (`report_start_ms + start_ms`, the same formula as ours). The live run compares the two on every kill.
+   - **Ruling (controller, 2026-12-21):** kept. Task 12 measures it, and a board start equal to the report's goes to the owner before Step 7.
+4. **"The partition of the latest draw"** (design §6, rule 1). A draw is not stored as a row: each kill keeps the partition of the earliest draw naming it. This plan reads the latest draw's partition as that of the loaded kill with the latest `first_drawn_at`. The two agree whenever the latest draw named a kill no earlier draw named, which a patch change ensures, since a new partition's board holds kills no old draw saw.
+   - **Ruling (controller, 2026-12-21):** kept. The case it exists for, a change of patch, is the case where the two readings agree.
+5. **`encounter_rankings._raid_size`** is named private in design §4; this plan makes it public (decision 2).
+   - **Ruling (controller, 2026-12-21):** kept, and design §4 corrected to name `raid_size`. One rule read from two places is better than a copy.
+6. **The end-to-end cost.** Design §8 and §10 price the test at "about 55 to 71 points a run, plus the board pages". The test first provisions the canonical wipe as our night, which the design leaves out: `tests/e2e/test_lab_e2e.py:2` measured 126.03 points for the canonical wipe and kill together, cold. And the board pages are bounded only by the stopping rule. On a Heroic board short of kills near our item level, one kill could need many brackets read, at about one point a page and up to 20 pages a bracket.
+   - **Ruling (controller, 2026-12-21):** the test reads a Mythic night instead (decision 23), and design §8 and §10 are corrected to count the wipe the test provisions.
+7. **The rebuild named by the schema refusal.** Design §5.3 has the version-5 refusal name `lab load`, and `store.py:512-518` says to run it "for each report in the raw store". `lab load` loads our side only (`src/wowperf/cli.py:2885` passes `"ours"`), so it cannot rebuild a reference kill: `lab load refkill` would answer that the report is not in the raw store. Decision 22 records the limit.
+   - **Ruling (controller, 2026-12-21):** the message names both rebuilds (decision 24, Task 8 edit 3b), and design §5.3 is corrected. A refusal that names a rebuild which cannot restore half the database would mislead the reader it is written for.
+
+### The `lab-references-4b` plan (pull request #68): "Decisions and deviations"
+
+The tasks cite these entries as "settled N" for the first list, and "decision N" for the second.
+
+#### Settled in the design with the owner, 2026-12-21
+
+1. **The section sits before « Méthode et limites »** and is titled « Face aux kills de notre niveau » (design §7).
+2. **Three columns of figures:** « Nous, 17/12 », our latest night in its colour; « Kills proches », the median with its range; « Les plus rapides », the fastest quarter's median, paler (design §7).
+3. **The kills take a hue of their own**, checked with the palette validator (design §7). See decision 11 and design discrepancy 2.
+4. **The four parts and their rules:** the tempo, the adds, the damage by target and phase, and the deaths (design §7). Range and count show on hover and on keyboard focus, and tables scroll inside their card on a narrow screen.
+5. **The choice is made at render time** (design §6): `comparable.choose`, the nearest 50, the fastest quarter rounded up, and nothing drawn below 3 kills.
+6. **A kill has no loss** (design §5.4). Its deaths and its adds run to its end; ours stop at the loss.
+7. **No other guild and none of its players is named** on the page (design §4, lab design §8.4 and §9.3).
+
+#### Interpretations and deviations, decided while writing this plan
+
+1. **`src/wowperf/lab/level.py` is new.** It holds our point and the kills' reader.
+   - The boss page needs our point to read the kills chosen near it. `references.py` imports `boss.choose_difficulty`, so `boss.py` cannot import `references.py` without a cycle.
+   - `our_pulls_at`, `our_reports` and `read_choice` move to `level.py` unchanged, and `references.our_point_in` calls them. The page and `lab references` find our latest night by the same query, ordered by `max(coalesce(report_start_ms, 0)) DESC, report_code DESC`.
+2. **The section's model lives in `boss_model.py`.**
+   - It reuses the night tables' private helpers, which Task 2 generalises over a `_Column` without changing a figure. A module of its own would have to import those helpers or copy them.
+   - A refactor changes structure, not behaviour, so Task 2 adds no test. It runs the 144 tests that already pin every figure those helpers compute, before and after.
+3. **Four states,** `LevelState`:
+   - `no_kills`: no reference kill of the boss at the difficulty is loaded, so the choice has no partition.
+   - `no_item_level`: our latest night carries no item level, so no kill can be chosen near it. It is checked first: without our point, the loaded kills cannot be counted.
+   - `too_few`: fewer than `MIN_KILLS` kills chosen. The note states how many, and nothing else is read.
+   - `drawn`: the section.
+
+   `read_level` reads a kill's rows in state `drawn` only.
+4. **Our column is every pull of our latest night,** resets and kills included, as « Ce qui tue » and « Les adds » count a night.
+   - "Our latest night" is the report `read_level` names as our point, `LevelRows.report_code`. The model finds it among the page's nights by that code, never by position.
+   - A drawn comparison whose night is not on the page, or that lacks our item level or the partition, raises `ValueError`. The reader never produces one, and the test pins the refusal.
+5. **The tempo.**
+   - **Its lines:** one per phase that some column opened or some pull of ours was lost in, by id, with « phase inconnue » (`phase_id` None) last. Each phase is named as our latest night names it, else as the kills do: the rule `_latest_names` already applies to the page's phases.
+   - **For us:**
+     - A phase is reached when it opened at or before the pull's reach, `opened_at_ms <= reach_ms`, as `phase_at` reads it. A phase opened after the loss is one the raid never fought in.
+     - The opening is the median over the pulls that reached the phase. The design's "the moment it opens" is read this way, since an opening after the loss is no moment of ours.
+     - The share is over every pull of the night.
+     - The loss moment is the median reach of the pulls lost in that phase.
+   - **For the kills:** the median opening, and the median time spent in the phase, from `phase_time`.
+   - **A last line, « Durée d'un kill »:** the kills' median duration. Ours is over our night's kills, and reads « — » when the night has none.
+6. **The adds.**
+   - The tables are the types of « Les adds » that some column of the section met, in the order of « Les adds ». Design §7 aligns the section to « the types and waves of « Les adds » ».
+   - Each type's waves are every wave some column met.
+   - A type that only the kills met is named on one line under the tables, « Seuls les kills rencontrent aussi : … », and gets no table.
+   - **What a wave counts:** for us, the lives that arrived before the loss; for a kill, every life. A kill's life is `killed` or `alive`, never `after_loss`.
+   - **A wave's pulls are counted by report and fight.** `_wave_cell` counted them by fight id, which was sound while a group of pulls was one report's. Every kill is often fight 1 of its own report.
+7. **The damage follows part 3b's rules over the section's rows:**
+   - the 10 s floor;
+   - the parts of the boss first, marked « (boss) »;
+   - a shared name followed by its game id.
+
+   A target is an add when some life on our latest night or on a chosen kill names its game id. Any other target is a part of the boss, as part 3b reads it. The Venom Eggs met only by the kills are therefore an add, not a part of the boss.
+8. **The deaths.**
+   - **Per pull:** before the loss for us (`deaths_before_loss`), and every roster death for a kill.
+   - **The kinds:** one 100 % bar per column. The legend counts each death of the section once, since the fastest are among the kills.
+   - **The killing abilities:**
+     - rates per pull of their own column;
+     - an ability under `KILLER_PERCENT` (5 %) in every column folded into « autres »;
+     - the rows ordered by our column first, where the night table orders them by the latest night.
+   - A tooltip names the fights for our column only. A kill's fight id says nothing without its report, and its report is never named (decision 12).
+9. **The head** states:
+   - the number of kills;
+   - their item-level span against ours, « de 335,35 à 335,55, pour nos 335,45 », with two decimals and a decimal comma (`figures.item_level_text`);
+   - the first and last kill dates, in UTC;
+   - the partition, by number (design discrepancy 1);
+   - how many are the fastest.
+
+   It closes with « Aucune guilde, aucun serveur, aucun joueur n'est nommé. »
+10. **Badges.**
+    - The kill count is `mesuré`, the item-level span `dérivé` (a median of means), and the dates and partition `mesuré`.
+    - Every figure column of the section's tables carries a badge in its header, as part 3b's tables do. The test reads every `th.num`.
+11. **The kills' colours:** blue `--kr` for « Kills proches », and a paler blue `--kr2` for « Les plus rapides ».
+    - The fastest's cells also take `--ink2`, so "paler" reads in the figures as well as the swatch.
+    - The swatches appear in the column labels and the legend only. No bar of the section is drawn in the kills' colours: the kind bars keep the kinds' colours.
+    - The verdict of the validator is under "Palette verdict" below.
+12. **No reference report code and no link to a kill's report appear on the page.** The design asks for none, and a report names its guild and its players. Task 9 tests it, and Task 13 tests it through the fixture's draw.
+13. **`Level.max_kills = DEFAULT_COUNT`.** The method says the page keeps « les 50 plus proches », whatever count the last draw fetched, as `read_choice` does.
+14. **« Méthode et limites » gains eight lines,** and its last line becomes « Ce qui n'est pas ici. Où chacun se tenait. »:
+    - **« Kills de notre niveau »:** our point, the draw rule, the choice rule, and that the head states the span covered.
+    - **« Les plus rapides »:** the quarter rounded up, by fight duration.
+    - **« Comptes »:** a kill has no loss, and our column counts every pull, resets and kills included.
+    - **« Tempo »:** decision 5's reading of "reached" and "time spent".
+    - **« Vagues alignées »:** waves aligned by number, which holds for timed arrivals; the arrival times show where it slips.
+    - **« Classement »:** in a bracket the board shows only the 1000 fastest guilds, and each one's best kill. "One kill per guild, its oldest" therefore acts only across brackets, and a chosen kill may be a guild's later, faster kill. This was not measured (design §13.3; design discrepancy 3).
+    - **« Partition »:** why the partition is named by number (design discrepancy 1).
+    - **« Ce qui n'est pas jugé »:** the other guilds' defensives, healing and auras are neither read nor judged; no guild, server or player of theirs is named, and none of their reports is linked.
+15. **The no-name test** (Task 13) extends 4a's `test_no_reference_guild_realm_or_player_name_reaches_a_table_or_the_page`.
+    - **What it plants:**
+      - The fixture's reference reports give their players a realm distinct from ours, `THEIR_REALM = "Kirin Tor"`, which part 4a's review asked for.
+      - The player is renamed `Bríala`, and the board already names a guild and a realm.
+    - **The sweep reads every `VARCHAR` column of every base table through `information_schema`,** not only the tables `store.TABLES` declares, so that a table created another way cannot keep a name unseen. `lab_schema`, outside `TABLES`, holds an integer only. The wider sweep costs nothing.
+    - **Where the names may sit:** the realm is found in `players.server` and the player in `players.name` and `actors.name`, the pull's own rows, which no page reads for another guild (lab design §8.4).
+    - **Two controls make the absence meaningful.** The test asserts that the page draws the kills (« 3 kills d'autres guildes »), so the section is there. And the realm's own row in `players.server` proves that the sweep reads the column a realm would sit in.
+16. **`drawn` stays at the end of `tests/lab/test_store.py`.** The brief moves it to `tests/lab/boards.py` "once 4b needs it", and 4b does not.
+    - The model's tests build `LevelRows` directly.
+    - The reader's tests write `reference_kills` rows through `tests/lab/rows.py`'s `reference` builder.
+    - Task 13 draws through the fixture's board.
+
+    Moving a helper no new test calls is churn.
+17. **The end-to-end test extends 4a's** `tests/e2e/test_lab_references_e2e.py`, rather than adding a file.
+    - After the live draw of one kill, it writes the boss page offline and checks the page: it is self-contained, it shows the `too_few` note for one kill, and the kill's report code is absent.
+    - The page spends nothing, so the test's cost stays as 4a measured it: 87.24 points, cold, on 2026-12-21.
+18. **Tooltip ids of the section begin `tip-v`:**
+    - `tip-vt{line}-n{column}` for the tempo, and `tip-vu-n{column}` for the kill duration;
+    - `tip-vw{type}-{wave}-n{column}` for the waves;
+    - `tip-vd{phase}-{target}-n{column}` for the damage;
+    - `tip-vm-n{column}`, `tip-vb{column}-{kind}` and `tip-vk{row}-n{column}` for the deaths.
+
+    They cannot collide with the page's other tips. An empty cell has no tooltip and no keyboard stop.
+
+### The `lab-references-4b` plan (pull request #68): "Design discrepancies"
+
+1. **The patch is not in the database.** Design §7's header states "the patch".
+   - The database keeps the partition's number (`reference_kills.wcl_partition`), not its name. The partitions' names are in each draw's `EncounterZone.json` under `lab-data/raw/others/boards/`, and the page reads the database alone.
+   - The head says « dans la partition 2 du classement de Warcraft Logs », and the method's « Partition » line says why.
+   - The alternative is schema version 7, with the partition's name stored at load from the draw's zone file: a schema change and a rebuild of the owner's database, for one label. It is not in this plan, and it is the owner's call.
+2. **The kills' hue is the burst's blue.** Design §7 asks for a hue of the kills' own, distinct from the nights' and from the older nights' grey.
+   - The lab's palette already uses its hues for the two nights, the grey and the death kinds. The validator rejected every candidate but blue against the nights' magenta and green, light and dark (Palette verdict below). Blue is « burst »'s `--k1`.
+   - The mitigation is decision 11: the kills' blue marks only the column swatches. The kind bars, where « burst » is drawn, are bars of kinds, never of columns.
+   - If the owner wants a hue no other mark uses, the palette must grow a ninth hue, and the validator says none passes today.
+3. **"One kill per guild, its oldest" acts only across brackets** (4a plan design discrepancy 2, design §13.3).
+   - The speed board holds each guild's fastest kill within a bracket, so a chosen kill can be a guild's later, faster kill whose older kill sits in a bracket the draw never read.
+   - The method states the limit, unmeasured. Task 16 measures it, gated on the owner's go-ahead.
+4. **"Each of its four tables"** (design §7). The section draws:
+   - one tempo table;
+   - one table per add type;
+   - one damage table per phase;
+   - one deaths card of three parts.
+
+   These are the four kinds of table §7 lists, each cut as part 3b cuts the page's own, so a narrow screen scrolls one table at a time.
+5. **"Every figure cell shows its range and the number of kills behind it"** (design §7). Our column's tooltips count our night's pulls, not kills. The kills' tooltips count kills, and say « par kill » where ours say « par pull ».
+
+### The `lab-references-4b` plan (pull request #68): "Palette verdict"
+
+`dataviz/scripts/validate_palette.js`, run with `node` on 2026-12-21. The bundled script's path holds a version number and is not repeated here.
+
+| Set | Light | Dark |
+| --- | --- | --- |
+| Nights and kills: magenta, green, blue | `#ee7fac,#008a17,#257de0` ALL PASS; colour-blind distance 13.1, normal 28.1; `#ee7fac` contrast warns at 2.54 | `#e24d8b,#0aac23,#338ced` ALL PASS; colour-blind 10.1, normal 28.5 |
+| The same with the paler blue | `+#84b9f3` ALL PASS; colour-blind 10.4, normal 19.3; contrast warns at 2.06 | `+#1757ac` fails only the lightness band, at 0.468, as a step of one hue is meant to |
+| The two blues as an ordinal pair | `#257de0,#84b9f3` ALL PASS | `#338ced,#1757ac` ALL PASS |
+| With the older nights' grey | colour-blind 13.1, normal 17.5 | colour-blind 8.0, between the grey and the magenta, already the case before this plan |
+
+Rejected hues:
+- red: normal distance 14.3 against the magenta in light, colour-blind 4.7 in dark;
+- violet: 14.2 against the grey in dark;
+- orange, aqua and yellow: each fails against a hue the page already uses.
+
+The contrast warnings are on swatches, which carry no text. The figures keep the page's ink.

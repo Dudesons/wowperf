@@ -396,3 +396,29 @@ had them. The first real one is the next Ula'tek night after the raid leader val
 
 **Left to the owner.** A plan in which one line changes is another plan for every phase, so the first phase loses its
 verdict where only the second changed. Comparing phase by phase would keep it.
+
+## What its plans settled
+
+Each part below was moved here from a plan's own section when the plans left `main`, unchanged but for
+the names of plans and the codes of reports.
+"Task N" names a task of that plan, and "the design" names this document.
+
+### The `lab-cooldown-plan` plan (pull request #143): "Conflicts found"
+
+Each is a place where the design and the code disagree, or where the design leaves a choice open. The plan picks one side and says why. The design was corrected in the commit that adds this plan wherever it said otherwise.
+
+1. **Three modules were missing from §8.** `plan_rows.py` reads the database for the rules, `plan.py` is what `lab plan` calls, and `raid_words.py` holds the names, the phases and the art of the section, which `cooldowns_model.py` kept to itself and the plan needs too.
+2. **What looks written wrong is said by `lab night` and on the line itself, not by `lab follow`.** The follow writes the page after every pull: the same sentence each time would bury what it says of the night. The page it writes has it on the line.
+3. **A name two players of one pull share says nothing for that pull.** §3.1 had it said and not refused, and no more. Taking either player would be a guess, so the pull is in no count, the line takes no press from another, and it keeps no button.
+4. **The section is drawn when only the next plan exists.** §5.1 drew it for a plan in force alone: a draft for a night where nobody pressed anything would have had no page.
+5. **No time line is drawn where nobody pressed and there is no kill**, which that opens the way to: it would be an empty frame.
+6. **A line in a phase nobody has reached has no time on the page's clock.** Its row shows its phase and how long after its opening it asks.
+7. **A measure to which no pull of the night gives a part is left out**, of the page and of the measures file. A plan in force whose second phase no pull reached would otherwise have a row with no figure.
+8. **A button asked for in the moment itself, and later as well, is not « gardé »** at that moment, even where it went to the later line. §4.3 says so, and the tests hold it.
+9. **The draft's comments are in French**, as the pages are: the raid leader reads that file and corrects it. What the command prints is in English, as every command's.
+10. **`find_raider` names the raider it hesitates over by the log's spelling**, no longer by what was typed. The rule it used moves to `Raider.is_called`, which the plan's lines share.
+11. **A line whose phase the pull had left by then takes no press.** §4.1 gave a press to the nearest line of any phase the pull had opened. On a boss whose phases follow its health, a line of the first phase could then take the press of the second, whose own line read « en recharge » because of it.
+12. **The last pull's card is on that pull's own clock**, where every other time of the page is on the median one.
+13. **The next plan is one the night « was not held to »**, not one « nobody had been asked for », as §5.2 had it: a plan is usually changed from a copy of the one in force, so most of its lines had been.
+14. **Two limits are accepted and written down**: a habit that straddles a phase's opening makes two lines in the draft (§7), and the same player written once with their server and once without passes as two players (§3.1).
+15. **`CLAUDE.md` is not touched.** Its lab section and its command table would gain a few lines. That text is the owner's to agree to: it stands at the end of this plan.
