@@ -1,8 +1,8 @@
 # The raid lab's contacts by role: who takes the hits we take too often?
 
-**Status:** approved by the repository owner on 2026-12-27, on a preview of the night page of
-23 December with the table added. One rule is narrower than the preview showed it and waits for his
-word: §4, « apart ». Not built.
+**Status:** approved by the repository owner on 2026-12-27, on two previews of the night page of
+23 December with the table added: the second drew §4's rule for standing apart, and he kept it.
+Not built.
 
 **Extends:** `docs/plans/2026-12-23-lab-contacts-design.md`, called *the contacts design* below.
 Its contact (§3), its kills read at our moments (§4) and its mark (§5) are used as they are.
@@ -37,6 +37,9 @@ It knows no boss, as the rest of the section.
   preview before this document.
 - The table of the section names, beside an ability, the roles that stand apart (§5). The other
   choice was to keep the roles inside the blocks alone; he kept the mention.
+- A role is named there only where it stands apart from the rest of the raid (§4), and not
+  wherever it is marked. He kept that rule on a second preview, where it left Blight Vein and
+  Putrid Membrane with no role named.
 - It describes and does not judge, as « Sur qui » already does.
 
 ## 3. A role's contacts
@@ -66,7 +69,7 @@ asks of the kills, asked here of both sides. Split in three, a row would otherwi
 The ability's own row keeps its figure however few, as today.
 
 **A player with no role** in the `players` table counts in a fourth row, « Rôle inconnu », drawn
-only where it holds a contact.
+only where it holds a contact. There is none at this boss, ours or the kills'.
 
 ## 4. The mark, and standing apart
 
@@ -131,11 +134,10 @@ stands apart, as for the rest of the section.
 **The method** under the section gains one line: what a role is, that the kills' roles are read at
 our moments like the rest, and the two rules of §4.
 
-**What the preview showed differently.** It named a role beside an ability as soon as the role was
-marked, so it read « trop sur : soigneurs » beside Blight Vein and three roles beside Putrid
-Membrane. The rule of §4 was proposed to the owner in words with the preview, in a looser form
-that would still have named the healers there; this document tightens it, and he has not yet seen
-it drawn.
+**What the first preview showed differently.** It named a role beside an ability as soon as the
+role was marked, so it read « trop sur : soigneurs » beside Blight Vein and three roles beside
+Putrid Membrane. A looser rule, proposed in words with it, would still have named the healers
+there. The second preview drew the rule of §4, and it is the one the owner kept.
 
 ## 6. The measures file and the note
 
@@ -199,6 +201,9 @@ Melee is marked as an ability on the first of those nights alone.
 | Ability not marked, a role apart | 8: Melee on 6 nights, Noxious Shell on 2 |
 | Ability not marked, one role marked, none apart | 2: Blight Vein on 2 nights |
 | Ability not marked, no role marked | 22 |
+| Role with under 20 of our contacts in the night | 6 of 141 |
+| … marked among them, and apart | 3, and the same 3: healers on Melee on three nights, with 7, 11 and 12 contacts |
+| Role with under 20 contacts in the kills, at our moments | 10 of 141 |
 
 **A state that never occurs: a tank standing apart.** Tanks are marked on 11 rows, 7 of them
 Putrid Membrane's, and stand apart on none. It is what the rule should give on this boss, where
@@ -206,8 +211,10 @@ tanks take what tanks take in the kills, and it is not proof that the state can 
 build's tests must reach it on a fixture, and its live run must say whether another boss does.
 
 **The role's total against a player's.** A kill that plays five healers has more healers to hit.
-Read for one player of the role, the ratio to the kills moves by 2.2 % at most, over the rows
-where the role takes a contact or more for ten minutes, so the totals of §3 stand. A raid whose make-up is far from the kills' would move it more (§9).
+Here nearly every pull has two tanks, four healers and fourteen damage dealers: all of ours but
+eleven of 21 December, played with thirteen damage dealers, and all the kills but one with three
+tanks. Read for one player of the role, the ratio to the kills moves by 2.2 % at most, over the
+rows where the role takes a contact or more for ten minutes, so the totals of §3 stand. A raid whose make-up is far from the kills' would move it more (§9).
 
 ## 8. Where the code goes
 
@@ -223,8 +230,9 @@ where the role takes a contact or more for ten minutes, so the totals of §3 sta
 that role's contacts and the raid's own time in the phase.
 
 **No table changes.** `players.role` is already stored: no schema version, no `lab load`, no point
-spent. The section runs its chance test three more times for each ability; the build reports what
-that adds to `lab night` on a real night.
+spent. The section runs its chance test three more times for each ability. In the hand script
+the four readings, the three roles' and the raid's, took 4.6 s over the seven nights together;
+the build reports what the three add to `lab night` on a real night.
 
 ## 9. Tests
 
@@ -266,9 +274,10 @@ Test first, at the three levels. Players of the fixtures carry the sanctioned na
   with the kills' whatever their numbers. On these nights that moves a ratio by 2.2 % at most; a
   raid of another make-up would need the figure for one player.
 - **That a small count means something.** A role hit a handful of times in a night can be marked
-  and stand apart. How many of the marked rows stand on fewer than 20 of our contacts was not
-  measured for this document: the build's live run must count them, and the owner then decides
-  whether the dot needs the floor the deaths have.
+  and stand apart: our healers on Melee are, on three nights of seven, with 7, 11 and 12 contacts
+  in the night where the kills' healers take 1.5 to 2.8 at our moments (§7). The chance test
+  passes them, at 1 or 2 %. Whether a role needs 20 of our contacts to be marked, the floor its
+  deaths have, is the owner's to decide before the plan; this document does not ask for it.
 - **A cause of death.** A role's deaths for a hundred contacts carry no mark and no verdict.
 
 ## 11. Not in scope
