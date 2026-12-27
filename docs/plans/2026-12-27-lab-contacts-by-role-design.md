@@ -47,6 +47,8 @@ It knows no boss, as the rest of the section.
   merged, on the case §10 gives: our healers on Melee, marked on three nights of seven with 7, 11
   and 12 contacts. The other choice asked 20 of our contacts of a role before it could be marked,
   as its deaths for a hundred do, and would have left those three unsaid.
+- **No role is named on an ability the kills never take** (§4). The rule as first written named
+  the three roles at once there. He confirmed that it names none, on the plan's pull request.
 
 ## 3. A role's contacts
 
@@ -100,9 +102,10 @@ nothing, and an ability one role alone takes is that role's.
 **No role stands apart on an ability the kills never take.** Both products are nothing there for
 every role, and the rule as written would name the three: every role of ours is above theirs in
 the same way, which is the case the rule exists to leave unsaid. So the left product must be
-more than nothing, unless the rest of our raid takes none of it either. This one was settled by
-the plan's first build and a review of it, without the owner: the other reading names the three
-roles. It does not occur on our seven nights, where the kills take every measured ability.
+more than nothing, unless the rest of our raid takes none of it either. The plan's first build
+and a review of it found the case, and the owner confirmed the rule on 2026-12-27 (§2); the
+other reading names the three roles. It does not occur on our seven nights, where the kills take
+every measured ability.
 
 **Why a second rule.** Three rows are three tests, and a mark alone says too little:
 
