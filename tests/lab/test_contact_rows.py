@@ -457,6 +457,43 @@ def test_how_an_ability_kills_is_read_on_the_kills_deaths_too(con: Connection) -
     assert not found.on_ticks
 
 
+def by_role(found: AbilityContacts) -> list[tuple[str | None, float | None, float | None]]:
+    """Each role with its contacts for ten minutes of the phase, ours and the kills'."""
+    return [
+        (each.role, each.ours.contacts, None if each.kills is None else each.kills.contacts)
+        for each in found.roles
+    ]
+
+
+def test_a_contact_counts_for_the_role_its_player_has_in_that_pull(
+    beside_the_kills: Connection,
+) -> None:
+    """Our first player tanks, and heals in the fourth pull alone; the kills' player heals."""
+    con = beside_the_kills
+    con.execute("UPDATE players SET role = 'tank' WHERE report_code = 'n1' AND actor_id = 11")
+    con.execute(
+        "UPDATE players SET role = 'healer' "
+        "WHERE report_code LIKE 'k%' OR (actor_id = 11 AND fight_id = 4)"
+    )
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    # Four contacts to a pull on the first player and one on the second, in 100 s of Stage One.
+    assert by_role(found) == [("tank", 18, 0), ("healer", 6, 18), ("damage", 6, 0)]
+    assert found.ours.contacts == 30
+
+
+def test_a_player_whose_specialisation_the_lab_does_not_know_has_no_role(
+    beside_the_kills: Connection,
+) -> None:
+    con = beside_the_kills
+    con.execute("UPDATE players SET role = NULL WHERE report_code = 'n1' AND actor_id = 12")
+
+    found = only(read(con, "n1", "death.1.900"))
+
+    assert by_role(found) == [("tank", 0, 0), ("healer", 0, 0), ("damage", 24, 18), (None, 6, 0)]
+
+
 def test_a_night_with_no_measured_ability_has_no_contact(con: Connection) -> None:
     our_pulls(con)
     hits(con, "n1", 1, 11, 10_000)
