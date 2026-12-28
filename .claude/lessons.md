@@ -257,3 +257,18 @@ real logs what each rule claims before the issue says which one to keep, and wri
 the issue. A fix is called mechanical only when no measurement could change it.
 
 **Scope:** any issue or review comment that proposes to align one rule on another.
+
+## 2026-12-28 — A game rule is not grounded on an old article, nor on another version of the game
+
+**What happened:** A design said that on a raid boss the game gives back cooldowns of two minutes and
+more between two pulls. Beside the measurement on our own logs, it cited a hotfix note of 2021 and
+notes about Wrath of the Lich King Classic, and the closing message listed both as sources. The
+owner plays retail today: the first is five years and several expansions old, the second is about
+another game whose rules are more than ten years apart from ours. He asked that neither be a ground.
+
+**The rule:** A rule of the game is grounded on what our own logs of the current patch show, or on a
+source about the current retail game, dated. An article of an earlier expansion, or about Classic,
+is at most a hint of where to measure: it is never cited as support, in a design, a pull request or
+an answer. Where no current source exists, say so and say that the measurement stands alone.
+
+**Scope:** any claim about how the game behaves, in a design, a data file, a skill or an answer.
