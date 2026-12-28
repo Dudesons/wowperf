@@ -2252,6 +2252,39 @@ def test_query_reads_its_statement_from_a_file(tmp_path: Path) -> None:
     assert query(tmp_path, "--file", str(asked)).stdout == "fight_id\n22\n"
 
 
+def test_query_reads_a_file_that_begins_with_a_byte_order_mark(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    asked = tmp_path / "asked.sql"
+    asked.write_bytes(b"\xef\xbb\xbfSELECT fight_id FROM fights")
+
+    result = query(tmp_path, "--file", str(asked))
+
+    assert (result.exit_code, result.stdout) == (0, "fight_id\n22\n"), result.stderr
+
+
+def test_query_says_which_file_is_not_utf_8_and_what_to_do(tmp_path: Path) -> None:
+    """Windows PowerShell's `>` writes UTF-16."""
+    asked = tmp_path / "asked.sql"
+    asked.write_text("SELECT fight_id FROM fights", encoding="utf-16")
+
+    result = query(tmp_path, "--file", str(asked))
+
+    assert result.exit_code == 1
+    assert result.stderr == f"{asked} is not UTF-8; save it as UTF-8\n"
+
+
+def test_query_says_an_error_in_the_statement_in_duckdb_s_words(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = query(tmp_path, "SELECT nothing_such FROM fights")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert 'Referenced column "nothing_such" not found' in result.stderr
+    assert "Traceback" not in result.stderr
+    assert isinstance(result.exception, SystemExit)
+
+
 def test_query_prints_the_schema_with_each_view_s_note(tmp_path: Path) -> None:
     loaded_lab(tmp_path)
 
@@ -2272,6 +2305,17 @@ def test_query_takes_one_question(tmp_path: Path, asked: tuple[str, ...]) -> Non
 
     assert result.exit_code == 2
     assert "give one statement, or --file, or --schema" in plain(result.stderr)
+
+
+def test_query_does_not_write_the_schema_to_a_file(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    out = tmp_path / "schema.csv"
+
+    result = query(tmp_path, "--schema", "--out", str(out))
+
+    assert result.exit_code == 2
+    assert "--schema is only printed: leave out --out" in plain(result.stderr)
+    assert not out.exists()
 
 
 def test_query_refuses_a_change_before_it_looks_for_the_base(tmp_path: Path) -> None:

@@ -1608,7 +1608,7 @@ def _read_note(
     if path is None:
         return None
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         # UnicodeDecodeError's own message never names the file it came from.
         raise ValueError(f"{path}: {error}") from error
@@ -3568,9 +3568,14 @@ def lab_query(
 
     if sum((sql is not None, file is not None, schema)) != 1:
         raise typer.BadParameter("give one statement, or --file, or --schema")
+    if schema and out is not None:
+        raise typer.BadParameter("--schema is only printed: leave out --out")
     try:
         if file is not None:
-            sql = file.read_text(encoding="utf-8-sig")
+            try:
+                sql = file.read_text(encoding="utf-8-sig")
+            except UnicodeDecodeError as error:
+                raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
         # Whatever can be refused without the base is, before it is opened.
         if sql is not None:
             sql = one_select(sql)
