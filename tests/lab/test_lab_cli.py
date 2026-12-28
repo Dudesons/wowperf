@@ -2649,6 +2649,69 @@ def test_a_finished_export_whose_record_cannot_be_cut_down_says_what_it_sent(
     assert exact is not None and len(exact.reports) == 3
 
 
+@pytest.mark.parametrize("ours", ["changed", "unchanged"])
+def test_an_ours_only_whose_record_cannot_be_written_says_once_why_and_what_it_did(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ours: str
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    if ours == "changed":
+        our_night_changed(tmp_path)
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION}.json"
+
+    with monkeypatch.context() as holding:
+        held_open(holding, record)
+        result = exported(tmp_path, "--ours-only")
+
+    assert result.exit_code == 1
+    assert not kills_there(shared_folder)
+    assert result.stderr.count(f"{record} could not be written (Access is denied)") == 1
+    stopped = "The kills of other guilds are out of the bucket, but our reports were not all sent"
+    assert (stopped in result.stderr) == (ours == "changed")
+    assert ("The export is done, but not its record" in result.stderr) == (ours == "unchanged")
+
+    assert exported(tmp_path, "--ours-only").exit_code == 0
+    assert last_sent(tmp_path) == [("ours", CODE)]
+
+
+def test_an_ours_only_stopped_at_our_night_says_the_kills_are_out(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    our_night_changed(tmp_path)
+
+    result = exported_through(
+        monkeypatch, Failing(shared_folder, at_send=1), tmp_path, "--ours-only"
+    )
+
+    assert result.exit_code == 1
+    assert not kills_there(shared_folder)
+    said = result.stderr.splitlines()
+    assert said[-2].startswith("The kills of other guilds are out of the bucket, but our reports")
+    assert said[-1] == "The bucket did not answer"
+
+
+def test_an_ours_only_stopped_beside_an_unreadable_version_does_not_say_all_kills_are_out(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    our_night_changed(tmp_path)
+    older = older_version_unreadable(shared_folder)
+
+    result = exported_through(
+        monkeypatch, Failing(shared_folder, at_send=1), tmp_path, "--ours-only"
+    )
+
+    assert result.exit_code == 1
+    assert kills_there(shared_folder) == {(SCHEMA_VERSION - 1, "refkillC")}
+    assert "are out of every version of the bucket that can be read, but our" in result.stderr
+    assert f"{older}/manifest.json in the bucket cannot be read" in result.stderr
+    assert "The bucket did not answer" in result.stderr
+    assert "refkill" not in result.stdout + result.stderr
+
+
 def test_an_export_that_moves_only_the_kill_boards_says_so(
     shared_folder: Path, tmp_path: Path
 ) -> None:

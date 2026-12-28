@@ -41,6 +41,16 @@ class UnreadableManifest(BucketError):
         self.versions = versions
 
 
+class SendingStopped(StoreError):
+    """An export of our reports alone that stopped before it had sent them all, once the kills of
+    other guilds had been taken back: from every schema version, or from all but those `left`
+    names. The message says why it stopped."""
+
+    def __init__(self, message: str, left: UnreadableManifest | None) -> None:
+        super().__init__(message)
+        self.left = left
+
+
 class _Written(Frozen):
     """A part of the manifest. A field this code does not know is refused: dropped, it would
     be lost at the next write."""
@@ -383,7 +393,8 @@ def export(
     since they are in the bucket until the sweep at the end. `taken_back` is `withdraw`'s.
 
     With `ours_only`, a schema version whose manifest cannot be read does not keep our reports
-    from being sent, unless it is this one: it is raised once they have gone.
+    from being sent, unless it is this one: it is raised once they have gone. Whatever stops them
+    from going, the kills being out already, is raised as `SendingStopped`.
     """
     try:
         _check_tables(con)
@@ -443,8 +454,14 @@ def export(
             size += _send(con, bucket, f"{top}/{board.folder}", board.tables, None)
             manifest = _write_manifest(bucket, naming_it)
             board_sent = True
-    except duckdb.Error as error:
-        raise StoreError(f"Writing the export's files failed: {error}") from error
+    except (duckdb.Error, StoreError, OSError) as error:
+        local = isinstance(error, duckdb.Error)
+        why = f"Writing the export's files failed: {error}" if local else str(error)
+        if ours_only:
+            raise SendingStopped(why, left) from error
+        if local:
+            raise StoreError(why) from error
+        raise
     _sweep(bucket, manifest)
     if left is not None:
         raise left

@@ -164,7 +164,7 @@ from wowperf.lab.query import (
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import Records, UnwritableRecord
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
-from wowperf.lab.share import Manifest, UnreadableManifest, export, versions
+from wowperf.lab.share import Manifest, SendingStopped, UnreadableManifest, export, versions
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     LoadSummary,
@@ -2905,6 +2905,7 @@ NO_BUCKET = (
     f"No bucket is named here: set {', '.join(SETTINGS)}, in your environment or in a .env file "
     "(see .env.example)"
 )
+EVERY_READABLE_VERSION = "every version of the bucket that can be read"
 DEFAULT_LAB_OUT = Path("out") / "lab"
 
 
@@ -3727,9 +3728,10 @@ def lab_export(
         sys.stdout.reconfigure(encoding="utf-8")
 
     records = Records(data_dir)
+    said: set[str] = set()
 
     def take_back(left: Manifest) -> None:
-        _record_taken_back(records, left)
+        _record_taken_back(records, left, said)
 
     try:
         codes = _reports_named(report)
@@ -3747,10 +3749,20 @@ def lab_export(
         if isinstance(error, UnreadableManifest) and SCHEMA_VERSION not in error.versions:
             typer.echo(
                 "The rest is done: what was to be sent has been, and the kills of other guilds "
-                "are out of every version of the bucket that can be read.",
+                f"are out of {EVERY_READABLE_VERSION}.",
                 err=True,
             )
-        typer.echo(str(error), err=True)
+        if isinstance(error, SendingStopped):
+            typer.echo(
+                "The kills of other guilds are out of "
+                f"{'the bucket' if error.left is None else EVERY_READABLE_VERSION}, but our "
+                "reports were not all sent. Run the same command again once that is put right.",
+                err=True,
+            )
+            if error.left is not None:
+                typer.echo(str(error.left), err=True)
+        if str(error) not in said:
+            typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
     typer.echo(
@@ -3766,7 +3778,7 @@ def lab_export(
         typer.echo("the kill boards' tables sent")
     if exported.board_withdrawn:
         typer.echo("the kill boards' tables taken back from the bucket")
-    if (kept := _record_taken_back(records, manifest)) is not None:
+    if (kept := _record_taken_back(records, manifest, said)) is not None:
         remedy = (
             ". Once it can be written, the next `wowperf lab export` puts it right"
             if isinstance(kept, UnwritableRecord) else ""
@@ -3786,18 +3798,21 @@ def lab_export(
 
 
 def _record_taken_back(
-    records: Records, left: Manifest
+    records: Records, left: Manifest, said: set[str]
 ) -> UnreadableManifest | UnwritableRecord | None:
     """Bring a version's record down to what the bucket still holds of it. One that cannot be read
-    or written is left as it is, said, and why it was is given back: that stops no withdrawal."""
+    or written is left as it is, and why is given back: that stops no withdrawal. It is said too,
+    unless `said`, which holds the refusals already printed, has it."""
     try:
         records.replace(left)
     except (UnreadableManifest, UnwritableRecord) as error:
-        typer.secho(
-            f"{error}: it still says what it said before this, and may name more than the bucket "
-            "holds",
-            err=True, fg="yellow",
-        )
+        if str(error) not in said:
+            said.add(str(error))
+            typer.secho(
+                f"{error}: it still says what it said before this, and may name more than the "
+                "bucket holds",
+                err=True, fg="yellow",
+            )
         return error
     return None
 
