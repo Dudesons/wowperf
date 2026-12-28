@@ -12,9 +12,10 @@ from wowperf.adapters.wcl.queries import FIGHTS_QUERY, operation_name
 from wowperf.lab.raw_store import DamagedRawFile, RawStore
 from wowperf.lab.store import (
     BOARD_TABLES,
+    DatabaseUnavailable,
     SchemaOutdated,
     StoreError,
-    connect,
+    open_base,
     pull_tables,
 )
 
@@ -104,16 +105,12 @@ def _their_pulls(store: RawStore, database: Path) -> dict[Pull, Boss | None]:
 
 def _opened(database: Path) -> duckdb.DuckDBPyConnection:
     try:
-        return connect(database)
+        return open_base(database)
     except SchemaOutdated as error:
         raise StoreError(
             f"The lab database at {database} was made by another version of wowperf. Delete it, "
             "run this purge again, then `wowperf lab load --all`, which rebuilds it from what is "
             "left. It is not deleted for you, because it may hold tables of your own."
-        ) from error
-    except duckdb.Error as error:
-        raise StoreError(
-            f"The lab database at {database} could not be opened: {error}"
         ) from error
 
 
@@ -189,7 +186,7 @@ def _drop_rows(database: Path, encounter_id: int | None, ours: Iterable[str]) ->
     all. A report's ability names go once none of its pulls is loaded, but never those of a
     report of `ours`."""
     boss, bound = ("", []) if encounter_id is None else (" AND encounter_id = ?", [encounter_id])
-    con = connect(database)
+    con = open_base(database)
     try:
         con.execute(
             "CREATE TEMP TABLE going AS SELECT report_code, fight_id FROM fights "
@@ -241,7 +238,7 @@ def _rewrite(
         _copy(working, fresh)
         working.unlink()
         fresh.replace(database)
-    except (duckdb.Error, OSError) as error:
+    except (duckdb.Error, DatabaseUnavailable, OSError) as error:
         for path in (working, fresh):
             path.unlink(missing_ok=True)
         said = str(error)

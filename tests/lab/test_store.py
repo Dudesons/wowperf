@@ -3,8 +3,7 @@
 
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +21,7 @@ from tests.lab.fixture import (
     store_document,
     stored_document,
 )
+from tests.lab.holding import held
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
 from wowperf.lab import store as lab_store
@@ -56,30 +56,6 @@ LOCK_PROBE = (
     "except duckdb.Error:\n"
     "    sys.exit(3)\n"
 )
-
-
-HOLD = (
-    "import sys\n"
-    "import time\n"
-    "import duckdb\n"
-    "con = duckdb.connect(sys.argv[1], read_only=sys.argv[2] == 'reading')\n"
-    "print('held', flush=True)\n"
-    "time.sleep(float(sys.argv[3]))\n"
-)
-
-
-@contextmanager
-def held(database: Path, how: str, seconds: float) -> Iterator[None]:
-    """The database held by another process for that long, `reading` or `writing`."""
-    with subprocess.Popen(
-        [sys.executable, "-c", HOLD, str(database), how, str(seconds)],
-        stdout=subprocess.PIPE, text=True,
-    ) as holder:
-        assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
-        try:
-            yield
-        finally:
-            holder.kill()
 
 
 def loaded_rows(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:

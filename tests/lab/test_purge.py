@@ -4,17 +4,18 @@
 import json
 import os
 import shutil
-import subprocess
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+import duckdb
 import pytest
 
 from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.holding import held
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, FIGHTS_QUERY, KILL_BOARD_QUERY
 from wowperf.lab.night import write_night_page
 from wowperf.lab.provision import provision_report
@@ -348,32 +349,45 @@ def test_the_database_gives_its_space_back_and_keeps_the_owner_s_own_tables(
     assert page.path.exists()
 
 
-HOLD = (
-    "import sys\n"
-    "import duckdb\n"
-    "con = duckdb.connect(sys.argv[1])\n"
-    "print('held', flush=True)\n"
-    "sys.stdin.read()\n"
-)
-
-
 def test_a_database_another_process_holds_stops_the_purge_before_any_file_goes(
-    lab: tuple[RawStore, Path],
+    lab: tuple[RawStore, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store, database = lab
     before = files(store.root)
-    with subprocess.Popen(
-        [sys.executable, "-c", HOLD, str(database)],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-    ) as holder:
-        assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
+    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
 
-        with pytest.raises(StoreError, match="could not be opened"):
-            purge(store, database)
-        holder.communicate("")
+    with (
+        held(database, "writing", 60),
+        pytest.raises(StoreError, match="could not be opened"),
+    ):
+        purge(store, database)
 
     assert files(store.root) == before
     assert len(pulls(database)) == 5
+
+
+def test_a_copy_that_cannot_be_opened_leaves_the_database_as_it_was_and_no_copy_behind(
+    lab: tuple[RawStore, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rows are deleted in a copy, opened as the database is. The refusal of that opening is
+    told as any other failure to write afresh, and the copy goes."""
+    store, database = lab
+    before, rows = files(store.root), pulls(database)
+    opened = duckdb.connect
+
+    def refusing_the_copy(path: str = ":memory:", **options: Any) -> duckdb.DuckDBPyConnection:
+        if path.endswith(".purging"):
+            raise duckdb.IOException(f'IO Error: Cannot open file "{path}"')
+        return opened(path, **options)
+
+    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.0)
+    monkeypatch.setattr(duckdb, "connect", refusing_the_copy)
+
+    with pytest.raises(StoreError, match="was left as it was.* Cannot open file"):
+        purge(store, database)
+
+    assert (files(store.root), pulls(database)) == (before, rows)
+    assert sorted(path.name for path in database.parent.iterdir()) == ["lab.duckdb", "raw"]
 
 
 def test_a_database_that_cannot_be_written_afresh_is_left_as_it_was_with_every_file(

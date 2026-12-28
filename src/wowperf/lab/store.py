@@ -1127,7 +1127,7 @@ def load_report(
     )
 
 
-def _open(database: Path) -> Connection:
+def open_base(database: Path) -> Connection:
     """`connect`, once no other process holds the file, with DuckDB's own refusal said as a
     `StoreError`: the file held for longer than `WAIT_SECONDS`, or no database at all."""
     try:
@@ -1178,7 +1178,7 @@ def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]
     A database not made yet holds none, and is not made here."""
     if not database.exists():
         return {}
-    con = _open(database)
+    con = open_base(database)
     try:
         rows = con.execute(
             "SELECT fight_id, start_ms, end_ms FROM fights WHERE report_code = ? "
@@ -1200,7 +1200,7 @@ def load_into(
 ) -> LoadSummary:
     """Open the database only for the length of one load, so that another command can read it
     between two of them (design `2026-12-25-lab-follow-design.md` section 4.4)."""
-    con = _open(database)
+    con = open_base(database)
     try:
         return load_report(con, store, side, report_code, fight_ids=fight_ids)
     except duckdb.Error as error:

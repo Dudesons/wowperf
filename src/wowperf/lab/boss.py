@@ -27,7 +27,7 @@ from wowperf.lab.nights import NightFacts
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_mobs, read_spells
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.wipe_calls import Suicide
 
 SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"
@@ -210,7 +210,7 @@ def write_boss_page(
 ) -> BossPageFile:
     """Read one boss over our nights and write its page as `boss-<encounter>-<difficulty>.html`.
 
-    Offline. A missing database is refused rather than created: `connect` would
+    Offline. A missing database is refused rather than created: `open_base` would
     make an empty one, and the page would then report a boss never loaded.
     """
     if not database.exists():
@@ -219,10 +219,7 @@ def write_boss_page(
             "`wowperf lab provision <report>` first"
         )
     rules = load_boss_rules()
-    try:
-        con = connect(database)
-    except duckdb.Error as error:
-        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    con = open_base(database)
     try:
         choice = choose_difficulty(con, encounter_id, difficulty)
         rows = read_boss(con, choice, rules)
