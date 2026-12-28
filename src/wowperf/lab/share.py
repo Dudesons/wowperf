@@ -4,6 +4,7 @@
 import hashlib
 import json
 import re
+import shutil
 import tempfile
 from collections.abc import Callable, Collection, Iterable
 from datetime import UTC, datetime
@@ -289,8 +290,14 @@ def _unnamed(bucket: Bucket, manifest: Manifest) -> list[str]:
 
 
 def _sweep(bucket: Bucket, manifest: Manifest) -> None:
-    """Remove every file of this version the manifest does not name."""
-    bucket.remove(_unnamed(bucket, manifest))
+    """Remove every file of this version the manifest does not name, but the reports filed as ours
+    it names nowhere: a manifest that was lost may have named them, and this base not hold them."""
+    ours = f"{version_folder(manifest.schema_version)}/ours/"
+    known = tuple(f"{ours}{report.report_code}/" for report in manifest.reports)
+    bucket.remove([
+        name for name in _unnamed(bucket, manifest)
+        if not name.startswith(ours) or name.startswith(known)
+    ])
 
 
 def _unnamed_of_theirs(bucket: Bucket, manifest: Manifest) -> list[str]:
@@ -399,6 +406,43 @@ def held_board(con: Connection) -> SharedBoard | None:
     return SharedBoard(digest=digest, folder=f"board/{digest}", tables=tuple(sorted(held)))
 
 
+def is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def remove(path: Path, refused: list[BaseException]) -> None:
+    """Remove a file or a folder of the lab's, going on past what cannot be removed, whose errors
+    are added to `refused`. A link goes alone: what it leads to is not the lab's."""
+    try:
+        if path.is_junction():
+            path.rmdir()
+        elif path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path, onexc=lambda _function, _path, error: refused.append(error))
+        else:
+            path.unlink()
+    except OSError as error:
+        refused.append(error)
+
+
+def left_unsent(sending: Path) -> bool:
+    """Whether the folder an export writes its files in holds any, as one that was killed leaves.
+    What a link there leads to is not the lab's."""
+    return sending.is_dir() and not is_link(sending) and any(sending.iterdir())
+
+
+def clear_sending(sending: Path) -> None:
+    """Remove the folder an export writes its files in, with all that is left there."""
+    refused: list[BaseException] = []
+    if sending.exists() or is_link(sending):
+        remove(sending, refused)
+    if refused:
+        why = refused[0].strerror if isinstance(refused[0], OSError) else "unknown"
+        raise StoreError(
+            f"What an export had left in {sending} could not all be removed ({why}): another "
+            "program may have one of its files open. Close it, then run the same command again"
+        ) from refused[0]
+
+
 def _write_files(
     con: Connection, directory: Path, tables: Iterable[str], report_code: str | None
 ) -> dict[str, Path]:
@@ -423,10 +467,12 @@ def _write_files(
 
 
 def _send(
-    con: Connection, bucket: Bucket, folder: str, tables: Iterable[str], report_code: str | None
+    con: Connection, bucket: Bucket, sending: Path, folder: str, tables: Iterable[str],
+    report_code: str | None,
 ) -> int:
     """Send one folder's files, and say how many bytes they are."""
-    with tempfile.TemporaryDirectory() as directory:
+    sending.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=sending) as directory:
         files = _write_files(con, Path(directory), tables, report_code)
         size = sum(path.stat().st_size for path in files.values())
         bucket.send({f"{folder}/{name}": path for name, path in files.items()})
@@ -436,6 +482,7 @@ def _send(
 def export(
     con: Connection,
     bucket: Bucket,
+    sending: Path,
     *,
     only: Collection[str] = (),
     ours_only: bool = False,
@@ -444,6 +491,9 @@ def export(
     taken_back: Callable[[Manifest], None] = lambda _: None,
 ) -> tuple[Exported, Manifest]:
     """Send what the base holds and the bucket does not, or holds with other rows.
+
+    The files are written in `sending`, a folder of the export's own, before they go: it is emptied
+    first, since an export that was killed leaves there what it was sending.
 
     `only` keeps to the reports it names. `ours_only` sends nothing of other guilds, and takes
     back what the bucket holds of them, at every schema version. The manifest is written after
@@ -459,6 +509,7 @@ def export(
     from being sent, unless it is this one: it is raised once they have gone. Whatever stops the
     export once the kills are out is raised as `SendingStopped`.
     """
+    clear_sending(sending)
     try:
         _check_tables(con)
         held = held_reports(con)
@@ -508,7 +559,7 @@ def export(
                 _dated(manifest.model_copy(update={"reports": (*manifest.reports, report)}))
             )
             size += _send(
-                con, bucket, f"{top}/{report.folder}", report.tables, report.report_code
+                con, bucket, sending, f"{top}/{report.folder}", report.tables, report.report_code
             )
             kept = [
                 other for other in manifest.reports if other.report_code != report.report_code
@@ -520,7 +571,7 @@ def export(
         if board is not None and board != manifest.board:
             naming_it = manifest.model_copy(update={"board": board})
             before_sending(_dated(naming_it))
-            size += _send(con, bucket, f"{top}/{board.folder}", board.tables, None)
+            size += _send(con, bucket, sending, f"{top}/{board.folder}", board.tables, None)
             manifest = _write_manifest(bucket, naming_it)
             board_sent = True
     except (duckdb.Error, StoreError, OSError) as error:
@@ -562,16 +613,6 @@ def read_theirs(bucket: Bucket) -> Theirs:
     except UnreadableManifest as error:
         unreadable = error
     return Theirs(tuple(held), tuple(unnamed), unreadable)
-
-
-def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
-    """How many kills of other guilds the bucket holds, in the reports with a kill of this boss or
-    of any, at every schema version it has files of. A kill is a pull, counted once however many
-    versions hold it."""
-    theirs = read_theirs(bucket)
-    if theirs.unreadable is not None:
-        raise theirs.unreadable
-    return theirs.kills(encounter_id)
 
 
 def finish_withdrawal(bucket: Bucket) -> None:

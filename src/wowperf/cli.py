@@ -177,14 +177,17 @@ from wowperf.lab.share import (
     Theirs,
     UnreadableManifest,
     Withdrawn,
+    clear_sending,
     export,
     finish_withdrawal,
+    left_unsent,
     read_theirs,
     versions,
     withdraw,
 )
 from wowperf.lab.store import (
     SCHEMA_VERSION,
+    DatabaseUnavailable,
     LoadSummary,
     StoreError,
     load_into,
@@ -2919,6 +2922,7 @@ DEFAULT_LAB_DIR = Path("lab-data")
 LAB_RAW_SUBDIR = "raw"
 LAB_DATABASE = "lab.duckdb"
 LAB_MIRROR = "mirror"
+LAB_SENDING = ".sending"
 NO_BUCKET = (
     f"No bucket is named here: set {', '.join(SETTINGS)}, in your environment or in a .env file "
     "(see .env.example)"
@@ -3605,7 +3609,7 @@ def _open_shared(root: Path) -> Connection:
     bucket = shared_bucket()
     if bucket is None:
         raise StoreError(NO_BUCKET)
-    mirrored = bring_up_to_date(bucket, root)
+    mirrored = bring_up_to_date(bucket, root, lambda line: typer.echo(line, err=True))
     if mirrored.offline:
         typer.secho(
             f"the bucket did not answer: this is the mirror of {mirrored.manifest.written_at}",
@@ -3623,16 +3627,20 @@ def _open_shared(root: Path) -> Connection:
 @contextmanager
 def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
     """The base one question is asked of, closed after it: the source named, or else the local
-    base, unless there is none and a bucket is named."""
+    base, unless there is none and a bucket is named. Beside a mirror it is said when nothing named
+    the local base, which then answers in the place of the shared one."""
     database = data_dir / LAB_DATABASE
+    root = data_dir / LAB_MIRROR
+    unnamed = source is None
     if source is None:
         local = database.is_file() or shared_bucket() is None
         source = Source.LOCAL if local else Source.BUCKET
     if source is Source.LOCAL:
         with closing(open_reading(database)) as con:
             yield con
+        if unnamed and root.is_dir():
+            typer.echo("the local base answered; --source bucket asks the shared one", err=True)
         return
-    root = data_dir / LAB_MIRROR
     with closing(_open_shared(root)) as con, reading_mirror(con, root):
         yield con
 
@@ -3661,7 +3669,8 @@ def lab_query(
 
     Spends no quota. The local base is read offline; the shared one is read from a mirror under
     --data-dir, which is brought up to date first, or read as it stands where the bucket does not
-    answer.
+    answer. What it fetches is counted on stderr, and so is said there which base answered where
+    both are here and no --source is given.
     """
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -3766,7 +3775,7 @@ def lab_export(
         records.check(SCHEMA_VERSION)
         with closing(open_reading(data_dir / LAB_DATABASE)) as con:
             exported, manifest = export(
-                con, bucket, only=codes, ours_only=ours_only,
+                con, bucket, data_dir / LAB_SENDING, only=codes, ours_only=ours_only,
                 say=lambda line: typer.echo(line, err=True), before_sending=records.widen,
                 taken_back=take_back,
             )
@@ -3921,7 +3930,8 @@ def lab_purge(
 ) -> None:
     """Remove what the lab holds of other guilds: their kills, the draws of the kill boards and
     every row made from them. Our nights, the notes, the plans and the pages already written stay.
-    The mirror of the shared base loses all it holds of them, at every boss.
+    The mirror of the shared base loses all it holds of them, at every boss, and what an export
+    that was stopped had written before sending it goes too.
 
     Where a bucket is named, what it holds of them goes too, after the rest: the only step that is
     not offline. Where the bucket stops it, the same command run again finishes it.
@@ -3935,15 +3945,16 @@ def lab_purge(
     recorded = records.read_all()
     root = data_dir / LAB_MIRROR
     store, database = RawStore(data_dir / LAB_RAW_SUBDIR), data_dir / LAB_DATABASE
+    sending = data_dir / LAB_SENDING
     here: _Here | None = None
     blocked: Exception | None = None
     try:
-        here = _purge_here(store, database, boss, yes=yes)
+        here = _purge_sending(sending, _purge_here(store, database, boss, yes=yes), yes=yes)
     except (ValueError, OSError, StoreError) as error:
         blocked = error
         typer.echo(str(error), err=True)
     # Before any way out, so that none can pass over it.
-    stays = _echo_staying(store, database, boss, blocked)
+    stays = _echo_staying(store, database, sending, boss, blocked)
     if here is None:
         _echo_mirror(root, _in_mirror(root))
         if yes:
@@ -4010,8 +4021,8 @@ def lab_purge(
 
 class _Here(NamedTuple):
     """What a purge met on this machine: whether it held anything to remove, whether it finished
-    an earlier purge that was stopped, or left it for a run with `--yes`, and all that is held of
-    other guilds, boss by boss."""
+    an earlier purge or export that was stopped, or left it for a run with `--yes`, and all that is
+    held of other guilds, boss by boss."""
 
     held: bool
     finished: bool
@@ -4060,24 +4071,47 @@ def _purge_here(store: RawStore, database: Path, boss: int | None, *, yes: bool)
     return met._replace(held=True)
 
 
+def _purge_sending(sending: Path, here: _Here, *, yes: bool) -> _Here:
+    """What a purge met on this machine, `here`, with the files an export that was killed left,
+    removed with `yes`. It comes once the base has been opened: an export that is running holds
+    it, and these files are then its own."""
+    if not left_unsent(sending):
+        return here
+    if not yes:
+        return here._replace(aside=True)
+    clear_sending(sending)
+    typer.echo("Removed the files an export that was stopped had left on this machine.")
+    return here._replace(finished=True)
+
+
 def _of_no_known_boss(kills: int) -> str:
     return f"{kills} kill{'' if kills == 1 else 's'} whose files do not say of which boss"
 
 
 def _echo_staying(
-    store: RawStore, database: Path, boss: int | None, blocked: Exception | None
+    store: RawStore, database: Path, sending: Path, boss: int | None, blocked: Exception | None
 ) -> bool:
     """Say what stays on this machine of other guilds that no boss is known for, and whether any
-    does: what a stopped purge had moved aside, and, with a boss, the kills only a purge without
-    one removes. `blocked` is what stopped this purge here, already said."""
+    does: what a stopped export or purge had left, and, with a boss, the kills only a purge without
+    one removes. `blocked` is what stopped this purge here, already said: a base that would not
+    open is not waited for again."""
     stays = False
     try:
+        if left_unsent(sending):
+            stays = True
+            typer.echo(
+                "Files an export writes before it sends them are on this machine, as one that was "
+                "stopped leaves them, and may be of other guilds: any purge with --yes removes "
+                "them, whatever the boss"
+            )
         if (aside := read_aside(store)) is not None:
             stays = True
             typer.echo(
                 "A purge that was stopped left files of other guilds aside on this machine, "
                 f"{aside / 1e6:.1f} MB: any purge with --yes removes them, whatever the boss"
             )
+        if boss is not None and isinstance(blocked, DatabaseUnavailable):
+            return True
         unplaced = 0 if boss is None else read_unplaced(store, database)
     except (ValueError, OSError, StoreError) as error:
         if str(error) != str(blocked):
@@ -4247,11 +4281,12 @@ def _echo_records(
         named = _of_theirs(Recorded(lacking, ()), None)
         said.append(
             f"This machine's record names {named} that the bucket does not hold. Either they were "
-            "removed from it by hand, or by a purge: once that is certain, and the bucket holds "
-            f"nothing else of other guilds at that schema version, move away {files}. Or they were "
-            f"sent to another bucket and are still there: name it in {BUCKET}, then run this again."
-            " Or an export was stopped before it sent them: `wowperf lab export`, run whole to its "
-            f"end, puts the record of schema version {SCHEMA_VERSION} right; move away any other"
+            "removed from it by hand, or by a purge. Or they were sent to another bucket and are "
+            f"still there: name it in {BUCKET}, then run this again. Or an export was stopped "
+            "before it sent them: `wowperf lab export`, run whole to its end, puts the record of "
+            f"schema version {SCHEMA_VERSION} right. Whichever it was, once no other bucket holds "
+            "them, and once the bucket holds nothing else of other guilds at its schema version, "
+            f"move away {files}"
         )
     for line in said:
         typer.secho(line, err=True, fg="yellow")

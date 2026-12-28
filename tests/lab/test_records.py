@@ -62,6 +62,20 @@ def test_a_record_replaced_says_just_what_is_left(records: Records) -> None:
     assert records.read(10) == manifest(10, OTHER)
 
 
+def test_a_record_replaced_keeps_the_reports_of_ours_the_bucket_no_longer_names(
+    records: Records,
+) -> None:
+    """An export's sweep leaves their files. The former rows of one that is named have gone."""
+    lost, former, later = (
+        report(code, digest, 3, ULATEK, side="ours")
+        for code, digest in (("ourA", "eee"), ("ourB", "fff"), ("ourB", "ggg"))
+    )
+    records.widen(manifest(10, lost, former, FORMER))
+    records.replace(manifest(10, later))
+
+    assert records.read(10) == manifest(10, later, lost)
+
+
 def test_a_record_after_a_withdrawal_still_names_every_report_of_ours(records: Records) -> None:
     """Those the bucket's manifest does not name too: a withdrawal removes none of their files."""
     ours, night = (report(code, "eee", 3, ULATEK, side="ours") for code in ("ourA", "ourB"))

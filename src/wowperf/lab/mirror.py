@@ -2,8 +2,7 @@
 # ABOUTME: It fetches what it lacks, drops what the manifest no longer names, and adds no row.
 
 import re
-import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -18,8 +17,10 @@ from wowperf.lab.share import (
     Manifest,
     UnreadableManifest,
     distinct_kills,
+    is_link,
     parse_manifest,
     read_manifest,
+    remove,
     version_folder,
     versions,
 )
@@ -51,24 +52,6 @@ def _named(manifest: Manifest) -> dict[str, tuple[str, ...]]:
     return named
 
 
-def _is_link(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
-
-
-def _remove(path: Path, refused: list[BaseException]) -> None:
-    """Remove one entry of the mirror, going on past what cannot be removed, whose errors are
-    added to `refused`. A link goes alone: what it leads to is not the mirror's."""
-    try:
-        if path.is_junction():
-            path.rmdir()
-        elif path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path, onexc=lambda _function, _path, error: refused.append(error))
-        else:
-            path.unlink()
-    except OSError as error:
-        refused.append(error)
-
-
 def _prune(
     folder: Path, named: set[Path], on_the_way: set[Path], refused: list[BaseException]
 ) -> None:
@@ -79,11 +62,11 @@ def _prune(
         refused.append(error)
         return
     for path in entries:
-        real = path.is_dir() and not _is_link(path)
+        real = path.is_dir() and not is_link(path)
         if real and path in on_the_way:
             _prune(path, named, on_the_way, refused)
         elif not (real and path in named):
-            _remove(path, refused)
+            remove(path, refused)
 
 
 def _drop_unnamed(root: Path, manifest: Manifest, refused: list[BaseException]) -> None:
@@ -96,13 +79,13 @@ def _drop_unnamed(root: Path, manifest: Manifest, refused: list[BaseException]) 
     for path in list(root.iterdir()) if root.is_dir() else ():
         if (
             path != top and re.fullmatch(r"v[0-9]+", path.name)
-            and (path.is_dir() or _is_link(path))
+            and (path.is_dir() or is_link(path))
         ):
-            _remove(path, refused)
-    if top.is_dir() and not _is_link(top):
+            remove(path, refused)
+    if top.is_dir() and not is_link(top):
         _prune(top, named, on_the_way, refused)
-    elif top.exists() or _is_link(top):
-        _remove(top, refused)
+    elif top.exists() or is_link(top):
+        remove(top, refused)
 
 
 def _lacking(top: Path, manifest: Manifest) -> dict[str, tuple[str, ...]]:
@@ -151,7 +134,7 @@ def _holds(kept: Path, content: bytes) -> bool:
 
 def _check_root(root: Path) -> None:
     """Refuse a mirror's folder that is not a folder of its own, before anything is removed."""
-    if _is_link(root):
+    if is_link(root):
         raise StoreError(
             f"The mirror's folder {root} is a link, and what lies behind it may not be the "
             "mirror's to remove: remove the link, or choose another --data-dir"
@@ -163,7 +146,9 @@ def _check_root(root: Path) -> None:
         )
 
 
-def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
+def bring_up_to_date(
+    bucket: Bucket, root: Path, say: Callable[[str], None] = lambda _: None
+) -> Mirrored:
     """Make the mirror hold what the bucket's manifest names, no more and no less.
 
     What the manifest no longer names goes before anything is read. A folder is fetched beside
@@ -171,7 +156,7 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
     differs is marked before anything of it is touched, and the mark goes last, after its own
     manifest is written: where the bucket does not answer, a marked mirror is not read, whatever
     could not be removed from it. Where the mark cannot be made, the removals are done all the
-    same, and nothing is fetched.
+    same, and nothing is fetched. `say` is told of each folder once it is there, by its number.
     """
     _check_root(root)
     top = root / version_folder(SCHEMA_VERSION)
@@ -210,8 +195,8 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
         refused: list[BaseException] = []
         _mark_unfinished(root, refused)
         # A link there is removed first: the manifest behind it is not the mirror's.
-        if _is_link(top):
-            _remove(top, refused)
+        if is_link(top):
+            remove(top, refused)
         else:
             try:
                 kept.unlink(missing_ok=True)
@@ -221,7 +206,7 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
         if refused:
             raise refused[0]
         lacking = _lacking(top, manifest)
-        for folder, tables in lacking.items():
+        for number, (folder, tables) in enumerate(lacking.items(), start=1):
             partial = top / f"{folder}.partial"
             partial.mkdir(parents=True)
             bucket.fetch({
@@ -230,10 +215,11 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             })
             # One that lacks a file is still in the way.
             if (top / folder).is_dir():
-                _remove(top / folder, refused)
+                remove(top / folder, refused)
                 if refused:
                     raise refused[0]
             partial.rename(top / folder)
+            say(f"folder {number} of {len(lacking)} fetched")
         top.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(content)
         try:
@@ -269,7 +255,7 @@ class TheirsHere(NamedTuple):
 def theirs_in(root: Path) -> TheirsHere:
     """What the mirror holds of other guilds, at every schema version. It removes nothing. A
     mirror's folder that is a link is refused."""
-    if _is_link(root):
+    if is_link(root):
         _check_root(root)
     paths: list[Path] = []
     manifests: list[Manifest] = []
@@ -277,11 +263,11 @@ def theirs_in(root: Path) -> TheirsHere:
         for top in sorted(root.iterdir()) if root.is_dir() else ():
             if not re.fullmatch(r"v[0-9]+", top.name):
                 continue
-            if _is_link(top):
+            if is_link(top):
                 paths.append(top)
                 continue
             theirs = [top / name for name in ("others", "board")]
-            paths.extend(path for path in theirs if path.exists() or _is_link(path))
+            paths.extend(path for path in theirs if path.exists() or is_link(path))
             try:
                 content = (top / MANIFEST).read_bytes()
                 manifests.append(parse_manifest(content, MANIFEST, int(top.name[1:])))
@@ -302,7 +288,7 @@ def drop_theirs(root: Path) -> None:
     refused: list[BaseException] = []
     _mark_unfinished(root, refused)
     for path in paths:
-        _remove(path, refused)
+        remove(path, refused)
     if refused and theirs_in(root).paths:
         # The system's own words alone: a path here holds a report's code.
         why = refused[0].strerror if isinstance(refused[0], OSError) else "unknown"

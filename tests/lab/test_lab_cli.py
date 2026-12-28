@@ -19,11 +19,13 @@ import pytest
 from obstore.store import LocalStore
 from typer.testing import CliRunner
 
+from tests.lab import holding
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
+from tests.lab.links import linked
 from tests.lab.page_rules import assert_self_contained
-from tests.lab.test_mirror import held, linked
+from tests.lab.test_mirror import held
 from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
@@ -34,7 +36,7 @@ from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.records import Records
 from wowperf.lab.share import withdraw
-from wowperf.lab.store import SCHEMA_VERSION, connect, load_into
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base
 
 runner = CliRunner()
 
@@ -2805,6 +2807,24 @@ def test_an_export_that_cannot_note_what_it_sends_sends_nothing(
     assert not list(tmp_path.rglob("*.tmp"))
 
 
+def test_an_export_over_a_lost_manifest_still_records_the_reports_of_ours_it_left(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    """Sent from here by a base that held it, and still in the bucket, where nothing names it."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DELETE FROM fights WHERE side = 'ours'")
+    con.close()
+    (shared_folder / f"v{SCHEMA_VERSION}" / "manifest.json").unlink()
+
+    for _ in range(2):
+        assert exported(tmp_path).exit_code == 0
+
+        assert list(shared_folder.glob(f"v{SCHEMA_VERSION}/ours/{CODE}/*/fights.parquet"))
+        assert ("ours", CODE) in last_sent(tmp_path)
+
+
 def older_version_unreadable(folder: Path) -> str:
     """Leave in the bucket an older schema version's kill, under a manifest nothing can read."""
     older = folder / f"v{SCHEMA_VERSION - 1}"
@@ -2913,7 +2933,10 @@ def test_an_officer_with_no_base_reads_the_shared_one(shared_folder: Path, tmp_p
 
     assert first.exit_code == 0, first.stderr
     assert first.stdout == "side,pulls\nothers,2\nours,1\n"
-    assert "mirror brought up to date: 3 folders fetched" in first.stderr
+    assert first.stderr.splitlines() == [
+        "folder 1 of 3 fetched", "folder 2 of 3 fetched", "folder 3 of 3 fetched",
+        "mirror brought up to date: 3 folders fetched",
+    ]
     assert again.stderr == ""
     assert not (officer / "lab.duckdb").exists()
 
@@ -2948,9 +2971,17 @@ def test_the_local_base_is_read_first_and_the_shared_one_on_request(
     exported(tmp_path, "--ours-only")
     asked = "SELECT count(*) AS pulls FROM fights"
 
-    assert query(tmp_path, asked).stdout == "pulls\n3\n"
+    alone = query(tmp_path, asked)
+    assert (alone.stdout, alone.stderr) == ("pulls\n3\n", "")
     assert query(tmp_path, asked, "--source", "bucket").stdout == "pulls\n1\n"
-    assert query(tmp_path, asked, "--source", "local").stdout == "pulls\n3\n"
+    named = query(tmp_path, asked, "--source", "local")
+    assert (named.stdout, named.stderr) == ("pulls\n3\n", "")
+
+    # Beside a mirror, whoever used to read the shared base is told that this is not it.
+    beside = query(tmp_path, asked)
+    assert beside.stdout == "pulls\n3\n"
+    [line] = beside.stderr.splitlines()
+    assert "the local base answered" in line and "--source bucket" in line
 
 
 @pytest.mark.parametrize("asked", ["printed", "--out", "--schema"])
@@ -3714,6 +3745,48 @@ def test_a_kill_an_export_never_sent_is_one_of_the_reasons_the_bucket_lacks_it(
     assert "that the bucket does not hold" not in purged(tmp_path).stderr
 
 
+def test_the_advice_on_an_older_version_s_record_forgets_no_kill_still_in_the_bucket(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An export stopped once the first kill was sent, then the schema version raised."""
+    two_bosses_of_theirs(tmp_path)
+
+    class StoppedAtTheSecond(Bucket):
+        def send(self, files: Mapping[str, Path]) -> None:
+            if any("/refkillB/" in name for name in files):
+                raise BucketUnreachable("The bucket did not answer")
+            super().send(files)
+
+    bucket = StoppedAtTheSecond(LocalStore(str(shared_folder), mkdir=True))
+    assert exported_through(monkeypatch, bucket, tmp_path).exit_code == 1
+    made_older(shared_folder, tmp_path)
+    older = SCHEMA_VERSION - 1
+    assert kills_there(shared_folder) == {(older, "refkillA")}
+    record = tmp_path / "shared" / f"v{older}.json"
+
+    def follow_the_advice() -> bool:
+        """Move the record away where the advice says to, and say whether it did."""
+        [advice] = [
+            line for line in purged(tmp_path).stderr.splitlines() if "does not hold" in line
+        ]
+        assert advice.count("move away") == 1
+        condition = "once the bucket holds nothing else of other guilds at its schema version"
+        assert f"{condition}, move away {record}" in advice
+        met = not kills_there(shared_folder)
+        if met:
+            record.rename(tmp_path / "moved.json")
+        return met
+
+    assert not follow_the_advice()
+    unnamed = purged_through(monkeypatch, None, tmp_path)
+    assert "The bucket still holds" in unnamed.stderr
+
+    purged(tmp_path, "--yes")
+    assert follow_the_advice()
+    later = purged_through(monkeypatch, None, tmp_path)
+    assert (later.stdout, later.stderr) == ("The lab holds nothing of other guilds.\n", "")
+
+
 @pytest.mark.parametrize("act", ["purge", "export"])
 def test_a_version_that_lost_its_manifest_keeps_our_reports_in_its_record(
     shared_folder: Path, tmp_path: Path, act: str
@@ -3886,6 +3959,125 @@ def test_a_purge_this_machine_refuses_says_the_bucket_was_left(
     said = "Nothing was taken back from the bucket" if named else "The bucket still holds 2 kills"
     assert said in result.stderr
     assert every_file(shared_folder) == before
+
+
+def test_a_purge_at_one_boss_waits_once_for_a_base_held_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+    waits = 0
+
+    def counted(database: Path) -> Any:
+        nonlocal waits
+        waits += 1
+        return open_base(database)
+
+    monkeypatch.setattr("wowperf.lab.purge.open_base", counted)
+
+    with holding.held(tmp_path / "lab.duckdb", "writing", 60):
+        result = purged(tmp_path, "--boss", "3492")
+
+    assert result.exit_code == 1
+    assert result.stderr.count("could not be opened") == 1
+    assert waits == 1
+
+
+UNSENT = "Files an export writes before it sends them are on this machine"
+
+
+def left_by_a_killed_export(tmp_path: Path) -> Path:
+    left = tmp_path / ".sending" / "tmpabc" / "fights.parquet"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"a kill")
+    return left
+
+
+@pytest.mark.parametrize("asked", [(), ("--boss", "3492")], ids=["whole", "at a boss"])
+@pytest.mark.parametrize("held", ["kills", "nothing"])
+def test_a_purge_removes_what_a_killed_export_had_written(
+    tmp_path: Path, held: str, asked: tuple[str, ...]
+) -> None:
+    if held == "kills":
+        two_bosses_of_theirs(tmp_path)
+    else:
+        loaded_lab(tmp_path)
+    left = left_by_a_killed_export(tmp_path)
+
+    counted = purged(tmp_path, *asked)
+
+    assert counted.exit_code == 0, counted.stderr
+    assert counted.stdout.count(UNSENT) == 1
+    assert "holds nothing of other guilds." not in counted.stdout
+    assert "is held on this machine" not in counted.stdout
+    assert "any purge with --yes removes them, whatever the boss" in counted.stdout
+    assert left.exists()
+
+    done = purged(tmp_path, *asked, "--yes")
+
+    assert done.exit_code == 0, done.stderr
+    assert "Removed the files an export that was stopped had left" in done.stdout
+    assert UNSENT not in done.stdout and not left.exists()
+    assert fights_in(tmp_path / "lab.duckdb")[0] == (22,)
+
+
+def test_what_a_killed_export_left_and_cannot_be_removed_is_said(tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    left = left_by_a_killed_export(tmp_path)
+
+    with held(left):
+        result = purged(tmp_path, "--yes")
+
+    assert result.exit_code == 1
+    assert str(tmp_path / ".sending") in result.stderr and UNSENT in result.stdout
+    assert left.exists() and not of_theirs_here(tmp_path)
+
+    assert purged(tmp_path, "--yes").exit_code == 0
+    assert not left.exists()
+
+
+def test_a_purge_that_cannot_open_the_base_leaves_an_export_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export may be running, and it holds the base for its whole length."""
+    two_bosses_of_theirs(tmp_path)
+    left = left_by_a_killed_export(tmp_path)
+    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+
+    with holding.held(tmp_path / "lab.duckdb", "reading", 60):
+        result = purged(tmp_path, "--yes")
+
+    assert result.exit_code == 1
+    assert UNSENT in result.stdout and left.exists()
+
+
+def test_a_purge_follows_no_link_among_the_files_to_send(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    mine = tmp_path / "outside" / "mine.parquet"
+    mine.parent.mkdir()
+    mine.write_bytes(b"mine")
+    (tmp_path / ".sending").mkdir()
+    linked(tmp_path / ".sending" / "tmpabc", tmp_path / "outside")
+
+    assert purged(tmp_path, "--yes").exit_code == 0
+
+    assert mine.read_bytes() == b"mine"
+    assert not (tmp_path / ".sending").exists()
+
+
+def test_the_files_to_send_are_neither_the_base_s_nor_the_raw_store_s(tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    asked = "SELECT side, count(*) FROM fights GROUP BY side ORDER BY side"
+    before = [query(tmp_path, asked).stdout, purged(tmp_path).stdout]
+    raw = raw_files(tmp_path)
+
+    left_by_a_killed_export(tmp_path)
+
+    after = [query(tmp_path, asked).stdout, purged(tmp_path).stdout]
+    kept = [line for line in after[1].splitlines() if not line.startswith(UNSENT)]
+    assert [after[0], kept] == [before[0], before[1].splitlines()]
+    assert raw_files(tmp_path) == raw
+    assert RawStore(tmp_path / "raw").reports("others") == ("refkillA", "refkillB")
 
 
 def test_purge_s_help_says_it_reaches_the_bucket_after_the_rest() -> None:

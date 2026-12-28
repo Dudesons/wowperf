@@ -2,12 +2,14 @@
 # ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.lab.share import (
     Manifest,
+    Shared,
     UnreadableManifest,
     distinct_kills,
     parse_manifest,
@@ -114,19 +116,24 @@ class Records:
 
     def replace(self, left: Manifest) -> None:
         """Make its version's record say just what the bucket holds, once it has been swept of the
-        rest. A record that cannot be read is not written over."""
-        self.read(left.schema_version)
-        self._write(left)
+        rest: what the manifest names, and each report of ours the record named that it names
+        nowhere, whose files the sweep leaves."""
+        codes = {report.report_code for report in left.reports}
+        self._bring_down(left, lambda report: report.report_code not in codes)
 
     def take_back(self, left: Manifest) -> None:
         """Make its version's record say what a withdrawal left in the bucket: what the manifest
         names, and every report of ours the record named, since a withdrawal removes no file of
-        ours, named or not. A record that cannot be read is not written over."""
-        former = self.read(left.schema_version)
+        ours, named or not."""
         named = {report.folder for report in left.reports}
+        self._bring_down(left, lambda report: report.folder not in named)
+
+    def _bring_down(self, left: Manifest, stays: Callable[[Shared], bool]) -> None:
+        """Write what the manifest names, and the reports of ours the record named that `stays`
+        says are there still. A record that cannot be read is not written over."""
+        former = self.read(left.schema_version)
         still = () if former is None else tuple(
-            report for report in former.reports
-            if report.side == "ours" and report.folder not in named
+            report for report in former.reports if report.side == "ours" and stays(report)
         )
         self._write(left.model_copy(update={"reports": (*left.reports, *still)}))
 

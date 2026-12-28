@@ -15,6 +15,7 @@ import pytest
 from obstore.store import LocalStore
 
 from tests.lab.fixture import CODE
+from tests.lab.links import linked
 from tests.lab.two_sides import BOTH, ONE, build_two_sides
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
@@ -80,7 +81,7 @@ def fill_empty_tables(database: Path) -> None:
 def send(database: Path, bucket: Bucket) -> None:
     con = open_reading(database)
     try:
-        export(con, bucket)
+        export(con, bucket, database.parent / ".sending")
     finally:
         con.close()
 
@@ -348,16 +349,6 @@ def test_a_file_where_the_version_s_folder_goes_is_removed(lab: Path) -> None:
     (root / TOP).write_bytes(b"not a folder")
 
     assert rows(root, shared(lab), "SELECT count(*) FROM fights") == [(5,)]
-
-
-def linked(link: Path, target: Path) -> None:
-    """A link to a folder: on Windows a junction, which takes no privilege."""
-    if sys.platform == "win32":
-        import _winapi
-
-        _winapi.CreateJunction(str(target), str(link))
-    else:
-        link.symlink_to(target, target_is_directory=True)
 
 
 @pytest.mark.parametrize(

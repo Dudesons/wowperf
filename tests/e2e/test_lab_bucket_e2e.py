@@ -13,7 +13,7 @@ from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, BucketError, open_bucket
 from wowperf.lab.mirror import bring_up_to_date, open_mirror
-from wowperf.lab.share import export, shared_kills, version_folder, withdraw
+from wowperf.lab.share import export, read_theirs, version_folder, withdraw
 from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, open_reading
 
 OWN = "WOWPERF_E2E_R2_BUCKET"
@@ -65,7 +65,7 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
 
     base = open_reading(root / "lab.duckdb")
     try:
-        again, _ = export(base, bucket)
+        again, _ = export(base, bucket, root / ".sending")
         assert (again.ours, again.others, again.size) == (0, 0, 0)
 
         mirrored = bring_up_to_date(bucket, tmp_path / "mirror")
@@ -91,7 +91,8 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
 
     assert withdraw(bucket).kills == 3
     assert sorted(name for name in bucket.names(TOP) if "/ours/" in name) == ours
-    assert shared_kills(bucket) == 0
+    theirs = read_theirs(bucket)
+    assert theirs.unreadable is None and theirs.kills() == 0 and not theirs.unnamed
     assert not [name for name in bucket.names(TOP) if "/others/" in name or "/board/" in name]
     bucket.remove(bucket.names(TOP))
     assert bucket.names("") == []
