@@ -201,8 +201,8 @@ raid nights and a sample of other guilds' kills in a local store, by the reposit
 of 2026-12-19. `wowperf lab purge` removes what is other guilds' from it
 (`docs/plans/2026-12-19-raid-lab-design.md` §7.6). By their decision of 2026-12-28 `wowperf lab export`
 shares them with the raid's officers alone, in a private bucket; `--ours-only` takes them back from
-it, and so does the purge (`docs/plans/2026-12-28-lab-shared-base-design.md` §6). §2c binds both: one API client, never several
-credentials.
+it, and so does the purge (`docs/plans/2026-12-28-lab-shared-base-design.md` §6). §2c binds both: one
+API client, never several credentials.
 
 ## Corrections to widespread errors
 

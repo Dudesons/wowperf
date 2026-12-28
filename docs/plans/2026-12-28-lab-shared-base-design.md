@@ -200,7 +200,8 @@ commercial use. This design records that decision; it does not argue it.
 - **§2c is unchanged**: one API client per person, never several to multiply a quota. An officer who provisions a
   night does it with their own client, as the owner does with his.
 - **An officer's mirror is a second copy.** A purge cannot reach it. `lab query` on a mirror whose manifest no
-  longer names a report removes that report's files before reading.
+  longer names a report removes that report's files before reading. The mirror under the purge's own `--data-dir`
+  loses all it holds of other guilds, whatever the boss: it refills from the bucket.
 
 ## 7. Access
 

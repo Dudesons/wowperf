@@ -19,8 +19,14 @@ from tests.lab.two_sides import BOTH, ONE, build_two_sides
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
-from wowperf.lab.mirror import bring_up_to_date, open_mirror, reading_mirror
-from wowperf.lab.query import read_answer, relations, write_answer
+from wowperf.lab.mirror import (
+    bring_up_to_date,
+    drop_theirs,
+    open_mirror,
+    reading_mirror,
+    theirs_in,
+)
+from wowperf.lab.query import QueryRefused, read_answer, relations, write_answer
 from wowperf.lab.share import export, withdraw
 from wowperf.lab.store import (
     SCHEMA_VERSION,
@@ -764,6 +770,116 @@ def test_a_mirror_answers_once_the_disk_is_shut_off_and_nothing_beside_it_does(
                     con.execute("SELECT * FROM read_text($1)", [written]).fetchall()
     finally:
         con.close()
+
+
+@pytest.mark.parametrize("place", ["absolute", "relative"])
+def test_a_question_asked_by_query_py_gets_the_mirror_and_nothing_beside_it(
+    lab: Path, monkeypatch: pytest.MonkeyPatch, place: str
+) -> None:
+    """Each on a connection of its own, which `read_answer` locks before the question runs."""
+    monkeypatch.chdir(lab)
+    root = lab / "mirror" if place == "absolute" else Path("mirror")
+    manifest = bring_up_to_date(shared(lab), root).manifest
+    beside = root.with_name("mirror.txt")
+    beside.write_text("mine", encoding="utf-8")
+
+    def ask(sql: str) -> list[tuple[Any, ...]]:
+        con = open_mirror(root, manifest)
+        try:
+            with reading_mirror(con, root):
+                return read_answer(con, sql, 5).rows
+        finally:
+            con.close()
+
+    assert ask("SELECT count(*) FROM fights") == [(5,)]
+    with pytest.raises(QueryRefused, match="Permission"):
+        ask(f"SELECT * FROM read_text('{beside.as_posix().replace(chr(39), chr(39) * 2)}')")
+
+    con = open_mirror(root, manifest)
+    file = their_fights(root)
+    garble(file)
+    try:
+        # Not the first file of its table, so that the opening does not meet it.
+        assert con.execute("SELECT count(*) FROM damage_done").fetchall()
+        with pytest.raises(StoreError, match=DAMAGED), reading_mirror(con, root):
+            read_answer(con, "SELECT * FROM fights", 5)
+    finally:
+        con.close()
+    with pytest.raises(StoreError, match=DAMAGED):
+        ask("SELECT * FROM fights")
+
+
+def of_theirs(root: Path) -> list[Path]:
+    return [path for name in ("others", "board") for path in root.glob(f"v*/{name}/**/*.parquet")]
+
+
+def test_theirs_go_from_every_version_of_the_mirror_which_is_not_read_until_brought_up(
+    lab: Path,
+) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    shutil.copytree(root / TOP, root / "v1")
+    held = theirs_in(root)
+    assert held.paths and held.kills() == 3
+
+    drop_theirs(root)
+
+    assert not of_theirs(root) and theirs_in(root).paths == ()
+    assert list((root / TOP / "ours").rglob("*.parquet"))
+    with pytest.raises(BucketUnreachable, match="was not brought up to date"):
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+    # A cache: what the bucket still holds comes back.
+    assert rows(root, shared(lab), "SELECT count(*) FROM fights") == [(5,)]
+
+
+def test_a_mirror_without_a_kill_is_not_touched(lab: Path) -> None:
+    root = lab / "mirror"
+    assert theirs_in(root).paths == ()
+    drop_theirs(root)
+    assert not root.exists()
+    withdraw(shared(lab))
+    bring_up_to_date(shared(lab), root)
+
+    drop_theirs(root)
+
+    assert bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root).offline
+
+
+@pytest.mark.parametrize("linked_at", ["the mirror", "a version", "their folder"])
+def test_theirs_are_dropped_without_following_a_link(lab: Path, linked_at: str) -> None:
+    root, outside = lab / "mirror", lab / "outside"
+    kept = outside / "others" / "mine.parquet"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"mine")
+    if linked_at == "the mirror":
+        linked(root, outside)
+        for asked in (theirs_in, drop_theirs):
+            with pytest.raises(StoreError, match="is a link"):
+                asked(root)
+    else:
+        link = root / TOP if linked_at == "a version" else root / TOP / "others"
+        link.parent.mkdir(parents=True)
+        linked(link, outside)
+        assert theirs_in(root).paths
+        drop_theirs(root)
+        assert not link.exists() and theirs_in(root).paths == ()
+    assert kept.read_bytes() == b"mine"
+
+
+def test_a_file_of_theirs_that_cannot_be_removed_is_said_and_the_others_go(lab: Path) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    file = their_fights(root)
+
+    with held(file), pytest.raises(StoreError, match="could not all be removed") as refused:
+        drop_theirs(root)
+
+    assert of_theirs(root) == [file] or sys.platform != "win32"
+    assert BOTH not in str(refused.value)
+    with pytest.raises(BucketUnreachable, match="was not brought up to date"):
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+    drop_theirs(root)
+    assert not of_theirs(root)
 
 
 def test_a_question_to_the_mirror_neither_reaches_the_network_nor_installs_an_extension(

@@ -42,12 +42,13 @@ class UnreadableManifest(BucketError):
 
 
 class SendingStopped(StoreError):
-    """An export of our reports alone that stopped before it had sent them all, once the kills of
-    other guilds had been taken back: from every schema version, or from all but those `left`
-    names. The message says why it stopped."""
+    """An export of our reports alone that stopped before its end, once the kills of other guilds
+    had been taken back: from every schema version, or from all but those `left` names. `what` says
+    what it had not done, and the message why it stopped."""
 
-    def __init__(self, message: str, left: UnreadableManifest | None) -> None:
+    def __init__(self, message: str, what: str, left: UnreadableManifest | None) -> None:
         super().__init__(message)
+        self.what = what
         self.left = left
 
 
@@ -124,12 +125,12 @@ class Withdrawn(NamedTuple):
 
 class Theirs(NamedTuple):
     """What the bucket holds of other guilds, as far as it can be read: the manifest of each schema
-    version, whether files of theirs lie there that none of them names, as an export or a
+    version, the files of theirs that lie there and none of them names, as an export or a
     withdrawal that was stopped leaves, and why the other versions could not be read, None where
     all of them could."""
 
     manifests: tuple[Manifest, ...]
-    unnamed: bool
+    unnamed: tuple[str, ...]
     unreadable: UnreadableManifest | None
 
     def kills(self, encounter_id: int | None = None) -> int:
@@ -140,6 +141,33 @@ class Theirs(NamedTuple):
     def board(self) -> bool:
         """Whether a manifest names the kill boards' tables."""
         return any(manifest.board is not None for manifest in self.manifests)
+
+    def lacking(self, sent: Iterable[Manifest]) -> tuple[Manifest, ...]:
+        """What these manifests name of other guilds and the bucket does not hold at the same
+        schema version, by name or as a file. One that lacks nothing is left out, and so is one of
+        a version that could not be read."""
+        unread = () if self.unreadable is None else self.unreadable.versions
+        named = {manifest.schema_version: manifest for manifest in self.manifests}
+        found = []
+        for manifest in sent:
+            version = manifest.schema_version
+            if version in unread:
+                continue
+            there = named.get(version) or _nothing(version)
+            files = [
+                name.split("/")[1:] for name in self.unnamed
+                if name.startswith(f"{version_folder(version)}/")
+            ]
+            codes = {report.report_code for report in there.reports}
+            codes.update(parts[1] for parts in files if parts[0] == "others")
+            board_there = there.board is not None or any(parts[0] == "board" for parts in files)
+            left = manifest.model_copy(update={
+                "reports": tuple(r for r in manifest.theirs() if r.report_code not in codes),
+                "board": None if board_there else manifest.board,
+            })
+            if left.reports or left.board is not None:
+                found.append(left)
+        return tuple(found)
 
 
 def version_folder(version: int) -> str:
@@ -263,6 +291,16 @@ def _unnamed(bucket: Bucket, manifest: Manifest) -> list[str]:
 def _sweep(bucket: Bucket, manifest: Manifest) -> None:
     """Remove every file of this version the manifest does not name."""
     bucket.remove(_unnamed(bucket, manifest))
+
+
+def _unnamed_of_theirs(bucket: Bucket, manifest: Manifest) -> list[str]:
+    """The files of other guilds, and of the kill boards, that this version's manifest does not
+    name."""
+    top = version_folder(manifest.schema_version)
+    return [
+        name for name in _unnamed(bucket, manifest)
+        if name.startswith((f"{top}/others/", f"{top}/board/"))
+    ]
 
 
 def _digest(content: object) -> str:
@@ -418,8 +456,8 @@ def export(
     since they are in the bucket until the sweep at the end. `taken_back` is `withdraw`'s.
 
     With `ours_only`, a schema version whose manifest cannot be read does not keep our reports
-    from being sent, unless it is this one: it is raised once they have gone. Whatever stops them
-    from going, the kills being out already, is raised as `SendingStopped`.
+    from being sent, unless it is this one: it is raised once they have gone. Whatever stops the
+    export once the kills are out is raised as `SendingStopped`.
     """
     try:
         _check_tables(con)
@@ -447,7 +485,13 @@ def export(
             if SCHEMA_VERSION in error.versions:
                 raise
             left = error
-    manifest = read_manifest(bucket, SCHEMA_VERSION) or _nothing(SCHEMA_VERSION)
+    unended = "the export of our reports did not end"
+    try:
+        manifest = read_manifest(bucket, SCHEMA_VERSION) or _nothing(SCHEMA_VERSION)
+    except StoreError as error:
+        if ours_only:
+            raise SendingStopped(str(error), unended, left) from error
+        raise
     top = version_folder(SCHEMA_VERSION)
     there = {report.report_code: report.digest for report in manifest.reports}
     going = [
@@ -483,11 +527,16 @@ def export(
         local = isinstance(error, duckdb.Error)
         why = f"Writing the export's files failed: {error}" if local else str(error)
         if ours_only:
-            raise SendingStopped(why, left) from error
+            raise SendingStopped(why, "our reports were not all sent", left) from error
         if local:
             raise StoreError(why) from error
         raise
-    _sweep(bucket, manifest)
+    try:
+        _sweep(bucket, manifest)
+    except StoreError as error:
+        if ours_only:
+            raise SendingStopped(str(error), unended, left) from error
+        raise
     if left is not None:
         raise left
     ours = sum(report.side == "ours" for report in going)
@@ -505,18 +554,14 @@ def read_theirs(bucket: Bucket) -> Theirs:
     def read(version: int) -> None:
         manifest = read_manifest(bucket, version) or _nothing(version)
         held.append(manifest)
-        top = version_folder(version)
-        unnamed.extend(
-            name for name in _unnamed(bucket, manifest)
-            if name.startswith((f"{top}/others/", f"{top}/board/"))
-        )
+        unnamed.extend(_unnamed_of_theirs(bucket, manifest))
 
     unreadable: UnreadableManifest | None = None
     try:
         _each_version(bucket, read)
     except UnreadableManifest as error:
         unreadable = error
-    return Theirs(tuple(held), bool(unnamed), unreadable)
+    return Theirs(tuple(held), tuple(unnamed), unreadable)
 
 
 def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
@@ -530,11 +575,13 @@ def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
 
 
 def finish_withdrawal(bucket: Bucket) -> None:
-    """Remove what no manifest names, at every schema version: the kills an earlier withdrawal had
-    already taken out of the manifest when it was stopped, among them."""
+    """Remove what no manifest names of other guilds, at every schema version: the kills an earlier
+    withdrawal had already taken out of the manifest when it was stopped, among them."""
     _each_version(
         bucket,
-        lambda version: _sweep(bucket, read_manifest(bucket, version) or _nothing(version)),
+        lambda version: bucket.remove(
+            _unnamed_of_theirs(bucket, read_manifest(bucket, version) or _nothing(version))
+        ),
     )
 
 
@@ -551,8 +598,11 @@ def withdraw(
     sends again what the base still holds. The manifest goes first, so that no reader is told of
     a file that has gone, and the same call finishes one that was stopped.
 
-    `taken_back` is given what each version still holds, once it has been swept of the rest: not
-    that of a version which could not be read, nor of one where the withdrawal was stopped.
+    No file of ours is removed, named or not: a version may have lost its manifest.
+
+    `taken_back` is given what each version's manifest still names, once none of theirs taken back
+    is left: not that of a version which could not be read, nor of one where the withdrawal was
+    stopped.
     """
     former: list[Manifest] = []
 
@@ -570,7 +620,7 @@ def withdraw(
                     }
                 ),
             )
-        _sweep(bucket, manifest)
+        bucket.remove(_unnamed_of_theirs(bucket, manifest))
         taken_back(manifest)
 
     _each_version(bucket, take)

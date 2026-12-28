@@ -17,6 +17,7 @@ from wowperf.lab.share import (
     MANIFEST,
     Manifest,
     UnreadableManifest,
+    distinct_kills,
     parse_manifest,
     read_manifest,
     version_folder,
@@ -129,6 +130,17 @@ def _unfinished(root: Path) -> Path:
     return root / f"{version_folder(SCHEMA_VERSION)}.unfinished"
 
 
+def _mark_unfinished(root: Path, refused: list[BaseException]) -> None:
+    """Mark the mirror before anything of it is touched, so that it is not read until it has been
+    brought up to date. A mark that cannot be made is added to `refused`."""
+    mark = _unfinished(root)
+    if not mark.exists():
+        try:
+            mark.touch()
+        except OSError as error:
+            refused.append(error)
+
+
 def _holds(kept: Path, content: bytes) -> bool:
     """Whether the kept manifest reads and says just this."""
     try:
@@ -196,11 +208,7 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             return Mirrored(manifest, 0, offline=False)
         root.mkdir(parents=True, exist_ok=True)
         refused: list[BaseException] = []
-        if not mark.exists():
-            try:
-                mark.touch()
-            except OSError as error:
-                refused.append(error)
+        _mark_unfinished(root, refused)
         # A link there is removed first: the manifest behind it is not the mirror's.
         if _is_link(top):
             _remove(top, refused)
@@ -243,6 +251,65 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             "again."
         ) from error
     return Mirrored(manifest, len(lacking), offline=False)
+
+
+class TheirsHere(NamedTuple):
+    """What a mirror holds of other guilds: the folders to remove, a link among them for what it
+    leads to is read too, and the kept manifest of each version where it can be read."""
+
+    paths: tuple[Path, ...]
+    manifests: tuple[Manifest, ...]
+
+    def kills(self, encounter_id: int | None = None) -> int:
+        """How many kills of other guilds the kept manifests name, at this boss or at any, where
+        the mirror holds something of theirs."""
+        return distinct_kills(self.manifests, encounter_id) if self.paths else 0
+
+
+def theirs_in(root: Path) -> TheirsHere:
+    """What the mirror holds of other guilds, at every schema version. It removes nothing. A
+    mirror's folder that is a link is refused."""
+    if _is_link(root):
+        _check_root(root)
+    paths: list[Path] = []
+    manifests: list[Manifest] = []
+    try:
+        for top in sorted(root.iterdir()) if root.is_dir() else ():
+            if not re.fullmatch(r"v[0-9]+", top.name):
+                continue
+            if _is_link(top):
+                paths.append(top)
+                continue
+            theirs = [top / name for name in ("others", "board")]
+            paths.extend(path for path in theirs if path.exists() or _is_link(path))
+            try:
+                content = (top / MANIFEST).read_bytes()
+                manifests.append(parse_manifest(content, MANIFEST, int(top.name[1:])))
+            except (OSError, UnreadableManifest):
+                continue
+    except OSError as error:
+        raise StoreError(f"The mirror at {root} could not be read ({error.strerror})") from error
+    return TheirsHere(tuple(paths), tuple(manifests))
+
+
+def drop_theirs(root: Path) -> None:
+    """Remove all the mirror holds of other guilds, at every schema version, whatever the boss:
+    it is a copy, and the next question with a connection fetches what the bucket still holds.
+    Until then it is marked, and not read. What cannot be removed keeps nothing else from going."""
+    paths = theirs_in(root).paths
+    if not paths:
+        return
+    refused: list[BaseException] = []
+    _mark_unfinished(root, refused)
+    for path in paths:
+        _remove(path, refused)
+    if refused and theirs_in(root).paths:
+        # The system's own words alone: a path here holds a report's code.
+        why = refused[0].strerror if isinstance(refused[0], OSError) else "unknown"
+        raise StoreError(
+            f"The files of other guilds in the mirror at {root} could not all be removed ({why}): "
+            "another program may have one of them open. Close it, then run the same command again"
+        ) from refused[0]
 
 
 def _files(root: Path, manifest: Manifest, table: str) -> list[str]:

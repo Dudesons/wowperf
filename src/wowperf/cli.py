@@ -141,13 +141,20 @@ from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
-from wowperf.lab.bucket import SETTINGS, Bucket, open_bucket
+from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, open_bucket
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
 from wowperf.lab.database import Connection
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
-from wowperf.lab.mirror import bring_up_to_date, open_mirror, reading_mirror
+from wowperf.lab.mirror import (
+    TheirsHere,
+    bring_up_to_date,
+    drop_theirs,
+    open_mirror,
+    reading_mirror,
+    theirs_in,
+)
 from wowperf.lab.night import write_night_page
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import write_plan_draft
@@ -162,7 +169,7 @@ from wowperf.lab.query import (
     write_answer,
 )
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
-from wowperf.lab.records import SHARED, Recorded, Records, UnwritableRecord
+from wowperf.lab.records import Recorded, Records, UnwritableRecord
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.share import (
     Manifest,
@@ -173,7 +180,6 @@ from wowperf.lab.share import (
     export,
     finish_withdrawal,
     read_theirs,
-    version_folder,
     versions,
     withdraw,
 )
@@ -2918,6 +2924,13 @@ NO_BUCKET = (
     "(see .env.example)"
 )
 EVERY_READABLE_VERSION = "every version of the bucket that can be read"
+LEFT_IN_BUCKET = (
+    "The bucket holds files of other guilds that an export or a purge, stopped partway, left there"
+)
+REMOVED_FROM_BUCKET = (
+    "The files of other guilds left in the bucket by an export or a purge, stopped partway, are "
+    "removed from"
+)
 DEFAULT_LAB_OUT = Path("out") / "lab"
 
 
@@ -3767,8 +3780,8 @@ def lab_export(
         if isinstance(error, SendingStopped):
             typer.echo(
                 "The kills of other guilds are out of "
-                f"{'the bucket' if error.left is None else EVERY_READABLE_VERSION}, but our "
-                "reports were not all sent. Run the same command again once that is put right.",
+                f"{'the bucket' if error.left is None else EVERY_READABLE_VERSION}, but "
+                f"{error.what}. Run the same command again once that is put right.",
                 err=True,
             )
             if error.left is not None:
@@ -3907,6 +3920,7 @@ def lab_purge(
 ) -> None:
     """Remove what the lab holds of other guilds: their kills, the draws of the kill boards and
     every row made from them. Our nights, the notes, the plans and the pages already written stay.
+    The mirror of the shared base loses all it holds of them, at every boss.
 
     Where a bucket is named, what it holds of them goes too, after the rest: the only step that is
     not offline. Where the bucket stops it, the same command run again finishes it.
@@ -3918,17 +3932,27 @@ def lab_purge(
 
     records = Records(data_dir)
     recorded = records.read_all()
+    root = data_dir / LAB_MIRROR
     try:
         here = _purge_here(
             RawStore(data_dir / LAB_RAW_SUBDIR), data_dir / LAB_DATABASE, boss, yes=yes
         )
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
+        _echo_mirror(root, _in_mirror(root))
         if yes:
-            _echo_bucket_left(recorded, boss)
+            _echo_bucket_left(records, recorded, boss)
         raise typer.Exit(1) from error
 
-    # The bucket is asked nothing before what is held here has gone.
+    mirror = _in_mirror(root)
+    known_here = boss is None or here.held or bool(
+        recorded.kills(boss) or (mirror is not None and mirror.kills(boss))
+    )
+    emptied = mirror is not None
+    if yes and known_here and mirror is not None:
+        emptied = _empty_mirror(root, mirror)
+
+    # Nothing is taken back from the bucket before what the store and the database hold has gone.
     bucket: Bucket | None = None
     theirs: Theirs | None = None
     refused: Exception | None = None
@@ -3938,26 +3962,37 @@ def lab_purge(
     except (ValueError, OSError, StoreError) as error:
         refused = error
 
-    if not (here.held or here.finished):
-        if refused is None and not _any_left(theirs, recorded, boss):
-            if boss is not None:
-                _refuse_boss(boss, here.listing, theirs, recorded)
+    held_there = boss is not None and theirs is not None and theirs.kills(boss) > 0
+    if yes and held_there and not known_here and mirror is not None:
+        emptied = _empty_mirror(root, mirror)
+    if boss is not None and not (known_here or held_there):
+        _echo_records(records, recorded, None, theirs, bucket_named=refused is not None)
+        _refuse_boss(boss, here, root, mirror, bucket, theirs, refused, yes=yes)
+        return
+    _echo_records(records, recorded, boss, theirs, bucket_named=refused is not None)
+
+    held_here = here.held or mirror is None or bool(mirror.paths)
+    if not (held_here or here.finished):
+        if refused is None and not _any_left(theirs, recorded):
             typer.echo("The lab holds nothing of other guilds.")
             return
         typer.echo(f"Nothing of other guilds{_at(boss)} is held on this machine.")
 
-    if yes and refused is not None:
-        _refuse_unfinished(refused, _of_theirs(recorded, boss))
-    if yes and bucket is not None and theirs is not None:
-        _purge_bucket(bucket, theirs, records, boss, held_here=here.held)
+    if yes:
+        if refused is not None:
+            _refuse_unfinished(refused, "", emptied=emptied)
+        if bucket is not None and theirs is not None:
+            _purge_bucket(bucket, theirs, records, recorded, boss, emptied=emptied)
+        if not emptied:
+            raise typer.Exit(1)
         return
+    listed = here.held or (mirror is not None and bool(mirror.paths))
+    _echo_mirror(root, mirror)
     if refused is not None:
         typer.secho(f"{refused}; what the bucket holds is not known", err=True, fg="yellow")
-    if theirs is None:
-        _echo_recorded(recorded, boss, bucket_named=refused is not None)
-    else:
-        _echo_shared(theirs, boss)
-    if not yes and (here.held or theirs is not None):
+    if theirs is not None:
+        listed = _echo_shared(theirs, boss) or listed
+    if listed:
         typer.echo(
             "Nothing was removed. Add --yes to remove this for good: a kill fetched again "
             "spends quota, and a page written again has no kills beside our nights, so a "
@@ -3971,7 +4006,7 @@ class _Here(NamedTuple):
 
     held: bool
     finished: bool
-    listing: str
+    listing: tuple[str, ...]
 
 
 def _purge_here(store: RawStore, database: Path, boss: int | None, *, yes: bool) -> _Here:
@@ -3993,9 +4028,10 @@ def _purge_here(store: RawStore, database: Path, boss: int | None, *, yes: bool)
     ]
     if holdings.unplaced:
         listing.append(unplaced)
-    said = ", ".join(listing) or "nothing of theirs at any boss"
-    if not going and (finished or boss is not None or not (holdings.unplaced or holdings.size)):
-        return _Here(held=False, finished=finished, listing=said)
+    if holdings.size and not listing:
+        listing.append(f"{holdings.size / 1e6:.1f} MB of files that belong to no kill")
+    if not going and (boss is not None or not (holdings.unplaced or holdings.size)):
+        return _Here(held=False, finished=finished, listing=tuple(listing))
     for held in going:
         typer.echo(_their_holding(held))
     if boss is None:
@@ -4015,7 +4051,7 @@ def _purge_here(store: RawStore, database: Path, boss: int | None, *, yes: bool)
                 f"Report {code} is one of ours, and not every pull of it is loaded now: run "
                 f"`wowperf lab load {code}`"
             )
-    return _Here(held=True, finished=finished, listing=said)
+    return _Here(held=True, finished=finished, listing=tuple(listing))
 
 
 def _at(boss: int | None) -> str:
@@ -4038,69 +4074,149 @@ def _counted(kills: int, board: bool, boss: int | None) -> str:
     return " and ".join(parts)
 
 
-def _any_left(theirs: Theirs | None, recorded: Recorded, boss: int | None) -> bool:
-    """Whether the bucket holds, or may hold, something a purge at this boss or at any removes.
-    The kill boards alone do not make a boss one that is held. What the bucket could not be asked
-    is taken from this machine's records."""
-    if any(
-        held.kills(boss) or (boss is None and held.board)
-        for held in (theirs, recorded) if held is not None
-    ):
+def _in_mirror(root: Path) -> TheirsHere | None:
+    """What the mirror of the shared base holds of other guilds, None where it cannot be told,
+    which is said."""
+    try:
+        return theirs_in(root)
+    except StoreError as error:
+        typer.echo(str(error), err=True)
+        return None
+
+
+def _echo_mirror(root: Path, mirror: TheirsHere | None) -> None:
+    if mirror is not None and mirror.paths:
+        typer.echo(
+            f"The mirror of the shared base at {root} holds files of other guilds: a purge removes "
+            "them all, at every boss, and `lab query` fetches again what the bucket still holds"
+        )
+
+
+def _empty_mirror(root: Path, mirror: TheirsHere) -> bool:
+    """Remove what the mirror holds of other guilds, and say whether all of it has gone."""
+    if not mirror.paths:
         return True
-    if theirs is None:
-        return bool(recorded.unreadable)
-    return theirs.unnamed or theirs.unreadable is not None
+    try:
+        drop_theirs(root)
+    except StoreError as error:
+        typer.echo(str(error), err=True)
+        return False
+    typer.echo(
+        f"The files of other guilds are removed from the mirror of the shared base at {root}"
+    )
+    return True
+
+
+def _any_left(theirs: Theirs | None, recorded: Recorded) -> bool:
+    """Whether the bucket holds, or may hold, something of other guilds."""
+    if recorded.kills() or recorded.board or recorded.unreadable:
+        return True
+    return theirs is not None and bool(
+        theirs.kills() or theirs.board or theirs.unnamed or theirs.unreadable
+    )
 
 
 def _refuse_boss(
-    boss: int, listing: str, theirs: Theirs | None, recorded: Recorded
-) -> NoReturn:
-    """Refuse a boss nothing is held at, naming what is held at the others, the bucket's too."""
-    typer.echo(
-        f"The lab holds nothing of other guilds at boss {boss}; it holds: {listing}", err=True
+    boss: int, here: _Here, root: Path, mirror: TheirsHere | None, bucket: Bucket | None,
+    theirs: Theirs | None, refused: Exception | None, *, yes: bool,
+) -> None:
+    """Refuse a boss nothing is held at, naming what is held at the others, the mirror's and the
+    bucket's too. With `yes`, files no manifest names go from the bucket all the same: they belong
+    to no boss any more, as those a stopped purge had moved aside on this machine. A run that
+    finished such a purge is not refused, and says what stays."""
+    listing = list(here.listing)
+    if mirror is None or mirror.paths:
+        listing.append(f"files of theirs in the mirror of the shared base at {root}")
+    held = ", ".join(listing)
+    if not here.finished:
+        typer.echo(
+            f"The lab holds nothing of other guilds at boss {boss}; it holds: "
+            f"{held or 'nothing of theirs at any boss'}",
+            err=True,
+        )
+    elif held:
+        typer.echo(f"The lab still holds of other guilds: {held}")
+    failed = not here.finished or refused is not None or mirror is None
+    if refused is not None:
+        typer.echo(f"{refused}; what the bucket holds is not known", err=True)
+    if theirs is not None:
+        if there := _of_theirs(theirs, None):
+            typer.echo(f"The bucket holds {there}, and no kill at boss {boss}", err=True)
+        if theirs.unreadable is not None:
+            failed = True
+            _echo_unreadable(theirs.unreadable)
+        if theirs.unnamed and not yes:
+            typer.echo(LEFT_IN_BUCKET)
+        elif theirs.unnamed and bucket is not None:
+            try:
+                finish_withdrawal(bucket)
+            except UnreadableManifest:
+                typer.echo(f"{REMOVED_FROM_BUCKET} {EVERY_READABLE_VERSION}")
+            except StoreError as error:
+                failed = True
+                typer.echo(f"{LEFT_IN_BUCKET}, and some may be there still: {error}", err=True)
+            else:
+                typer.echo(f"{REMOVED_FROM_BUCKET} the bucket")
+    if failed:
+        raise typer.Exit(1)
+
+
+def _echo_unreadable(unreadable: UnreadableManifest) -> None:
+    typer.secho(
+        f"{unreadable}. What they hold of other guilds is not known", err=True, fg="yellow"
     )
-    if theirs is None:
-        _echo_recorded(recorded, None, bucket_named=False)
-    elif held := _of_theirs(theirs, None):
-        typer.echo(f"The bucket holds {held}, and no kill at boss {boss}", err=True)
-    raise typer.Exit(1)
 
 
-def _echo_shared(theirs: Theirs, boss: int | None) -> None:
-    """Say what a purge would take back from the bucket."""
-    if held := _of_theirs(theirs, boss):
+def _echo_shared(theirs: Theirs, boss: int | None) -> bool:
+    """Say what a purge would take back from the bucket, and whether there is any."""
+    held = _of_theirs(theirs, boss)
+    if held:
         typer.echo(f"The bucket holds {held}, to take back from it")
     if theirs.unnamed:
-        typer.echo(
-            "The bucket holds files of other guilds that an export or a purge, stopped partway, "
-            "left there"
-        )
+        typer.echo(LEFT_IN_BUCKET)
     if theirs.unreadable is not None:
-        typer.secho(
-            f"{theirs.unreadable}. What they hold of other guilds is not known",
-            err=True, fg="yellow",
-        )
+        _echo_unreadable(theirs.unreadable)
+    elif not (held or theirs.unnamed):
+        typer.echo(f"The bucket holds nothing of other guilds{_at(boss)}")
+    return bool(held or theirs.unnamed)
 
 
-def _echo_recorded(recorded: Recorded, boss: int | None, *, bucket_named: bool) -> None:
-    """Say what this machine's records leave in a bucket that could not be asked, or that is not
-    named here: nothing where they say it holds nothing."""
+def _echo_records(
+    records: Records, recorded: Recorded, boss: int | None, theirs: Theirs | None, *,
+    bucket_named: bool,
+) -> None:
+    """Say what this machine's records name that the bucket was not seen to hold: all of it where
+    it could not be asked, or is not named here, and else what it lacks, at whatever boss. A record
+    that cannot be read is said too."""
+    unknown = (
+        "the bucket may still hold kills of other guilds" if theirs is None
+        else "some may be in another bucket"
+    )
     said = [
-        f"{error}: what this machine sent at that schema version is not known, and the bucket may "
-        "still hold kills of other guilds"
+        f"{error}: what this machine sent at that schema version is not known, and {unknown}"
         for error in recorded.unreadable
     ]
-    if held := _of_theirs(recorded, boss):
-        said.append(f"The bucket still holds {held}, by this machine's record of what it sent")
-    if said and not bucket_named:
+    if theirs is None:
+        if held := _of_theirs(recorded, boss):
+            said.append(f"The bucket still holds {held}, by this machine's record of what it sent")
+        if said and not bucket_named:
+            said.append(
+                f"The bucket is not named here: set {', '.join(SETTINGS)}, then run this again"
+            )
+    elif lacking := theirs.lacking(recorded.manifests):
+        files = " and ".join(str(records.path(each.schema_version)) for each in lacking)
+        named = _of_theirs(Recorded(lacking, ()), None)
         said.append(
-            f"The bucket is not named here: set {', '.join(SETTINGS)}, then run this again"
+            f"This machine's record names {named} that the bucket does not hold. Either they were "
+            "removed from it by hand, or by a purge: once that is certain, and the bucket holds "
+            f"nothing else of other guilds at that schema version, move away {files}. Or they were "
+            f"sent to another bucket, and are still there: name it in {BUCKET}, then run this again"
         )
     for line in said:
         typer.secho(line, err=True, fg="yellow")
 
 
-def _echo_bucket_left(recorded: Recorded, boss: int | None) -> None:
+def _echo_bucket_left(records: Records, recorded: Recorded, boss: int | None) -> None:
     """Say that a purge stopped on this machine took nothing back from the bucket."""
     try:
         named = shared_bucket() is not None
@@ -4111,14 +4227,15 @@ def _echo_bucket_left(recorded: Recorded, boss: int | None) -> None:
             "Nothing was taken back from the bucket: that comes once what is held here has gone",
             err=True,
         )
-    _echo_recorded(recorded, boss, bucket_named=named)
+    _echo_records(records, recorded, boss, None, bucket_named=named)
 
 
-def _refuse_unfinished(error: Exception, held: str) -> NoReturn:
-    """End a purge the bucket stopped. `held` is what it was known to hold, empty where nothing
-    was."""
+def _refuse_unfinished(error: Exception, held: str, *, emptied: bool) -> NoReturn:
+    """End a purge the bucket stopped. `held` is what it was read to hold, empty where it was not
+    read, and `emptied` whether nothing that was to go is left on this machine."""
     typer.echo(
-        "This machine's part is done, but the bucket may still hold kills of other guilds"
+        f"{'This machine\'s part is done, but the' if emptied else 'The'} bucket may still hold "
+        "kills of other guilds"
         f"{f' (last known there: {held})' if held else ''}: {error}. Run the same command again "
         "once that is put right.",
         err=True,
@@ -4127,31 +4244,31 @@ def _refuse_unfinished(error: Exception, held: str) -> NoReturn:
 
 
 def _purge_bucket(
-    bucket: Bucket, theirs: Theirs, records: Records, boss: int | None, *, held_here: bool
+    bucket: Bucket, theirs: Theirs, records: Records, recorded: Recorded, boss: int | None, *,
+    emptied: bool,
 ) -> None:
     """Take back what the bucket holds of other guilds, `theirs` being what it was read to hold,
-    and bring the records down to what is left there. No record stops it."""
-    recorded = records.read_all()
-    said: set[str] = set()
-    swept: set[int] = set()
+    and bring the records down to what is left there. No record stops it. What a record names and
+    the bucket did not hold stays in it, as it may be in another."""
+    said = {str(error) for error in recorded.unreadable}
+    lacking = {each.schema_version: each for each in theirs.lacking(recorded.manifests)}
 
     def take_back(left: Manifest) -> None:
-        swept.add(left.schema_version)
+        if (elsewhere := lacking.get(left.schema_version)) is not None:
+            left = left.model_copy(update={
+                "reports": (*left.reports, *elsewhere.reports),
+                "board": left.board or elsewhere.board,
+            })
         _record_taken_back(records, left, said)
 
-    # A boss held nowhere keeps the kill boards there: only what no manifest names goes.
-    withdrawing = boss is None or held_here or theirs.kills(boss) or recorded.kills(boss)
-    taken = Withdrawn(theirs.kills(boss), theirs.board) if withdrawing else Withdrawn(0, False)
+    taken = Withdrawn(theirs.kills(boss), theirs.board)
     unreadable: UnreadableManifest | None = None
     try:
-        if withdrawing:
-            taken = withdraw(bucket, boss, taken_back=take_back)
-        else:
-            finish_withdrawal(bucket)
+        taken = withdraw(bucket, boss, taken_back=take_back)
     except UnreadableManifest as error:
         unreadable = error
     except StoreError as error:
-        _refuse_unfinished(error, _of_theirs(theirs, boss))
+        _refuse_unfinished(error, _of_theirs(theirs, boss), emptied=emptied)
 
     place = "the bucket" if unreadable is None else EVERY_READABLE_VERSION
     named = _counted(taken.kills, taken.board, boss)
@@ -4159,36 +4276,18 @@ def _purge_bucket(
         mirrors = "an officer's mirror drops them at its next `wowperf lab query`"
         typer.echo(f"{named} taken back from {place}; {mirrors}")
     if theirs.unnamed:
-        typer.echo(
-            "The files of other guilds left in the bucket by an export or a purge, stopped "
-            f"partway, are removed from {place}"
-        )
+        typer.echo(f"{REMOVED_FROM_BUCKET} {place}")
     if unreadable is None and not (named or theirs.unnamed):
         typer.echo(f"The bucket holds nothing of other guilds{_at(boss)}")
 
-    if withdrawing:
-        apart = swept.union(() if unreadable is None else unreadable.versions)
-        _echo_sent_elsewhere(records.read_all().apart_from(apart), boss)
     if unreadable is not None:
-        here = "what was held here is gone, and " if held_here else ""
+        here = "this machine's part is done, and " if emptied else ""
         typer.echo(
             f"The rest is done: {here}the kills of other guilds{_at(boss)} are out of {place}.",
             err=True,
         )
         typer.echo(str(unreadable), err=True)
         raise typer.Exit(1) from unreadable
-
-
-def _echo_sent_elsewhere(apart: Recorded, boss: int | None) -> None:
-    """Say what this machine recorded at the schema versions the bucket has nothing of: it may
-    have gone to another bucket, which a record does not tell."""
-    if held := _of_theirs(apart, boss):
-        files = ", ".join(f"{version_folder(m.schema_version)}.json" for m in apart.manifests)
-        typer.secho(
-            f"This machine's record ({files} in {SHARED}/) names {held} at a schema version this "
-            "bucket has nothing of: what was sent to another bucket is still there",
-            err=True, fg="yellow",
-        )
 
 
 if __name__ == "__main__":

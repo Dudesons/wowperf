@@ -2,7 +2,6 @@
 # ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
 
 import re
-from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
@@ -40,12 +39,6 @@ class Recorded(NamedTuple):
         """Whether a record says that kill boards' tables were sent."""
         return any(manifest.board is not None for manifest in self.manifests)
 
-    def apart_from(self, versions: Collection[int]) -> "Recorded":
-        """The records of the other schema versions."""
-        return self._replace(
-            manifests=tuple(m for m in self.manifests if m.schema_version not in versions)
-        )
-
 
 class Records:
     """One file per schema version, `shared/v<N>.json`: a manifest that names at least every
@@ -63,13 +56,14 @@ class Records:
     def __init__(self, data_dir: Path) -> None:
         self._folder = data_dir / SHARED
 
-    def _path(self, version: int) -> Path:
+    def path(self, version: int) -> Path:
+        """The file that holds a schema version's record, or would."""
         return self._folder / f"{version_folder(version)}.json"
 
     def read(self, version: int) -> Manifest | None:
         """What was sent at a schema version, None where nothing was, or an `UnreadableManifest`
         that names the file."""
-        path = self._path(version)
+        path = self.path(version)
         try:
             content = path.read_bytes()
         except FileNotFoundError:
@@ -125,7 +119,7 @@ class Records:
         self._write(left)
 
     def _write(self, manifest: Manifest) -> None:
-        path = self._path(manifest.schema_version)
+        path = self.path(manifest.schema_version)
         try:
             self._folder.mkdir(parents=True, exist_ok=True)
             write_atomically(path, manifest.model_dump_json(indent=1))

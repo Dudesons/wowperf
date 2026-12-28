@@ -17,6 +17,7 @@ from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.share import (
     Exported,
     Manifest,
+    SendingStopped,
     Withdrawn,
     export,
     finish_withdrawal,
@@ -766,8 +767,49 @@ def test_files_of_theirs_no_manifest_names_are_told_apart(
 
     theirs = read_theirs(bucket)
 
-    assert (theirs.kills(), theirs.board, theirs.unnamed) == (0, False, unnamed)
+    assert (theirs.kills(), theirs.board, bool(theirs.unnamed)) == (0, False, unnamed)
     assert theirs.unreadable is None
+
+
+@pytest.mark.parametrize("act", [withdraw, finish_withdrawal])
+def test_a_version_that_lost_its_manifest_keeps_our_files(
+    database: Path, bucket: Bucket, folder: Path, act: Callable[[Bucket], object]
+) -> None:
+    sent(database, bucket)
+    (folder / TOP / "manifest.json").unlink()
+    ours = {name for name in files(folder) if "/ours/" in name}
+    assert ours and of_others(folder, TOP)
+
+    act(bucket)
+
+    assert set(files(folder)) == ours
+
+
+@pytest.mark.parametrize("stopped", ["read", "remove"])
+def test_an_ours_only_the_bucket_stops_beside_its_sending_tells_the_kills_are_out(
+    database: Path, bucket: Bucket, folder: Path, stopped: str
+) -> None:
+    """At the manifest read again once the kills are out, and at the sweep that ends it."""
+    sent(database, bucket)
+
+    class StoppedOnceOut(Bucket):
+        def _met(self, call: str) -> None:
+            if call == stopped and not of_others(folder, TOP):
+                raise BucketUnreachable("The bucket did not answer")
+
+        def read(self, name: str) -> bytes | None:
+            self._met("read")
+            return super().read(name)
+
+        def remove(self, names: Sequence[str]) -> None:
+            self._met("remove")
+            super().remove(names)
+
+    with pytest.raises(SendingStopped, match="did not answer") as raised:
+        sent(database, StoppedOnceOut(LocalStore(str(folder))), ours_only=True)
+
+    assert raised.value.what == "the export of our reports did not end"
+    assert raised.value.left is None
 
 
 def test_ours_only_refuses_a_named_report_of_another_guild_without_repeating_it(
