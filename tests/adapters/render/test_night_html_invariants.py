@@ -328,8 +328,9 @@ def a_night_report(
             for boss in night.loaded
         },
         throughput=load_throughput_cooldowns(),
-        # The season's own length, as `cli.night` hands it: the page pinned is
-        # the one a night of raid bosses draws, cooldowns given back included.
+        # The season's own length, as `cli.night` hands it. It draws nothing
+        # here: with no roles there is no Healers note to state it, and no
+        # cooldown of this fixture is judged by it.
         given_back_seconds=load_raid_cooldowns_given_back(),
     )
 

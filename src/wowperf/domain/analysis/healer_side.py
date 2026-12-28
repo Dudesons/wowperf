@@ -55,9 +55,9 @@ class HealerSide(Frozen):
     so a caller can tell "none listed" from "none pressed".
 
     `died_ms` is the healer's last death before this one when `dead_at` reads
-    them dead -- no cast of theirs since -- and None otherwise. It is read, not
-    seen: a healer brought back, or one who released on a key and is alive at
-    the entrance, reads dead until they cast.
+    them dead -- no cast of theirs later than `DEATH_ECHO_MS` after it -- and
+    None otherwise. It is read, not seen: a healer brought back, or one who
+    released on a key and is alive at the entrance, reads dead until such a cast.
     """
 
     healer: Player

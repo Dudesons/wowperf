@@ -252,7 +252,10 @@ you died — pressed, ready, on cooldown, or never seen all run, and one of your
 pressed refined to held or faded by whether its aura was still up when the killing blow landed. A
 defensive or external that would otherwise read ready, while its base cooldown reaches before
 the log's first second, reads not judged instead — the seventh; a consumable whose window
-reaches that far is left off the card instead.
+reaches that far is left off the card instead. On a raid boss, a defensive or
+external whose base cooldown is 120 seconds or more is judged from the pull's first second all the
+same, because our logs of repeated pulls show the game giving it back between two pulls; on the
+first pull at a boss, or after a pull of a few seconds, that can be wrong.
 
 The Provenance tab is the one to read when a number looks wrong. It says where each figure came
 from.
@@ -344,7 +347,7 @@ adds analysers on top.
 | 1. Mythic+ post-mortem | **Shipped** | `analyze` — everything described above |
 | 2. Single-player raid analysis | **Shipped** | `raid` — your own fight, read against kills of the same boss |
 | 3. Raid wipe analysis | **Shipped** | `raid` on a wipe, and `progression` across a night of them. The claim that one raider's action caused another's death was measured and declined |
-| 4. Healer analysis | **Shipped** | Healing asks different questions and fails in different ways. Both planned sub-slices built: the group's heaviest moments of damage taken, and whether a healing or group-wide defensive cooldown answered each; and the other healers' side of each death card — where their casts were aimed and which group healing cooldowns the log shows ready (`analyze`, `raid`, `night`). Healing throughput and mana are deliberately left undesigned: healing done depends on how much damage the group took |
+| 4. Healer analysis | **Shipped** | Healing asks different questions and fails in different ways. Both planned sub-slices built: the group's heaviest moments of damage taken, and whether a healing or group-wide defensive cooldown answered each; and the other healers' side of each death card — where their casts were aimed and which group healing cooldowns read ready (`analyze`, `raid`, `night`). Healing throughput and mana are deliberately left undesigned: healing done depends on how much damage the group took |
 
 Slice 3 declined the one claim it was deliberately slow about: that one raider's action caused
 another's death. It was measured on real logs (2026-09-16,

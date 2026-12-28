@@ -34,8 +34,8 @@ class Case(NamedTuple):
 
 
 # No case sits at the very millisecond of a death. `dead_at` and the card's reader ask for a
-# death before the instant, and the raid cooldowns read the player dead at it: the three were
-# so before this table, and no page judges a button at that millisecond.
+# death before the instant, and the raid cooldowns read the player dead at it. The table holds
+# the three to one answer on every case below, and no page judges a button at that millisecond.
 CASES = (
     Case("never died", (), (), (), False),
     Case("a death", (50_000,), (), (), True),

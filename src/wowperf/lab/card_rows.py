@@ -113,8 +113,8 @@ class HealerCooldownFacts(Frozen):
 
 class ExternalFacts(Frozen):
     """The state, at a counted death, of a defensive another player could give. `owner_dead` is
-    whether that player had died earlier in the pull and had cast nothing since, brought back
-    or not."""
+    whether that player had died earlier in the pull and had cast nothing later than
+    `DEATH_ECHO_MS` after their latest death, brought back or not."""
 
     fight_id: int
     order: int

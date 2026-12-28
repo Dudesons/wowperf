@@ -62,8 +62,9 @@ def window_inside_log(
     run_up_seconds: float = 0.0,
     given_back_seconds: float | None = None,
 ) -> bool:
-    """Whether the log can show that a cooldown was unspent at `moment_ms`: whether its base
-    cooldown, and the `run_up_seconds` a caller reads before it, lie wholly inside the log.
+    """Whether a cooldown with no press in sight can be judged unspent at `moment_ms`: its base
+    cooldown, and the `run_up_seconds` a caller reads before it, lie wholly inside the log, or
+    it is one a raid boss gives back between two pulls.
 
     The log may not hold a press before `visible_from_ms`: a key's casts start
     with its timer, and a raid fight's at the pull. So a window reaching back
@@ -73,9 +74,12 @@ def window_inside_log(
     `given_back_seconds` is the one exception, and only a caller that reads a
     raid boss passes it: the base cooldown from which the game gives a cooldown
     back between two pulls (`data/season.toml`, `[raid]`). A cooldown of that
-    length and more starts the pull unspent, so no press before the log could
-    have spent it and the window is not asked for. A shorter one may carry over
-    from the pull before, and keeps the window. The run-up is no part of that
+    length and more is taken to start the pull unspent, and the window is not
+    asked for. That was measured on logs of repeated pulls and is no rule the
+    game states: it can be wrong on the first pull at a boss, after a pull of a
+    few seconds, and where the button was pressed in the seconds just before
+    the pull, which the log does not show. A shorter one may carry over from
+    the pull before, and keeps the window. The run-up is no part of that
     length. With None, as on a key, the window is always asked for.
 
     `defensives_up_at`, the pooled finding, `ready_at` (which `read_cooldown`
