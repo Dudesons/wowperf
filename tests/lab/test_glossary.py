@@ -320,6 +320,16 @@ def test_a_missing_spells_file_is_an_installation_at_fault(tmp_path: Path) -> No
         load_spell_sentences(tmp_path / "absent.toml")
 
 
+def test_the_raid_cooldowns_our_healers_and_warriors_press_have_a_sentence() -> None:
+    """Those our own nights show, but Aura Mastery and Darkness: no page on the current game was
+    found for the second, and the first was not looked up."""
+    said = load_spell_sentences().spells
+
+    assert {
+        740, 6940, 31884, 33891, 51052, 64843, 97462, 98008, 114052, 200183, 391528
+    } <= set(said)
+
+
 def test_the_shipped_spells_are_sentences_and_leave_the_defensives_to_their_file() -> None:
     found = load_spell_sentences().spells
 

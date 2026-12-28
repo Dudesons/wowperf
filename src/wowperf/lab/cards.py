@@ -453,6 +453,11 @@ class _Night(NamedTuple):
         return SpellArt(icon=self.icons.url(ability_id), tip_id=self.raid_tips.get(ability_id))
 
 
+def card_key(attempt: int, order: int) -> str:
+    """What names a death on the page: its pull, as the page numbers it, and its rank in it."""
+    return f"{attempt}-{order}"
+
+
 def _drawn(
     night: _Night, key: str, death: DeathFacts, blow: HitFacts | None, life: int | None
 ) -> tuple[HealthCurve | None, CardEvents]:
@@ -514,7 +519,7 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
     rows, small = ((), 0) if life is None else _rows(hits, last, life)
     given, rest = _given_lines(night.externals.get(at, []), night.pressed, night.icons)
 
-    key = f"{attempt}-{death.order}"
+    key = card_key(attempt, death.order)
     curve, events = _drawn(night, key, death, blow, life)
 
     def share(part: int) -> str | None:

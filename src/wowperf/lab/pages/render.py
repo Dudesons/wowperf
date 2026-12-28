@@ -29,6 +29,8 @@ from wowperf.lab.plan_model import PLAN_RULES
 from wowperf.lab.player_model import PlayerPage
 from wowperf.lab.player_moves import PlayerOpening
 from wowperf.lab.reductions import REDUCTION_RULES
+from wowperf.lab.timeline_model import TIMELINE_RULES
+from wowperf.lab.timeline_view import TimelineView
 
 PAGES_DIR = Path(__file__).parent
 
@@ -96,6 +98,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["peak_rules"] = PEAK_RULES
     made.globals["cooldown_rules"] = COOLDOWN_RULES
     made.globals["plan_rules"] = PLAN_RULES
+    made.globals["timeline_rules"] = TIMELINE_RULES
     # The season's own length, in seconds as a page prints it: the method lines name the
     # base cooldown from which a raid boss gives a cooldown back, and none of them types it.
     made.globals["given_back_seconds"] = f"{load_raid_cooldowns_given_back():g}"
@@ -108,17 +111,18 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
 def render_night_page(
     page: NightPage, opening: Opening, deaths: DeathsView | None, life: BossLifeView,
     last: LastPull | None = None, peaks: PeaksView = NO_PEAKS,
-    cooldowns: CooldownsView = NO_COOLDOWNS,
+    cooldowns: CooldownsView = NO_COOLDOWNS, timeline: TimelineView | None = None,
 ) -> str:
     """One self-contained page: one inline script that only shows, hides and places what is on
     it. `deaths` is its second view, None on a night with no death to show, and `life` its
     section on the boss's life. `last` is the pull that just ended, None unless the night is
     being followed: the page then opens on it, and its script also reads the page again.
     `peaks` is its section on who was ready, drawn where the night has a peak, and `cooldowns` the
-    one on the raid's cooldowns, drawn where one was pressed or a plan asks for one."""
+    one on the raid's cooldowns, drawn where one was pressed or a plan asks for one. `timeline` is
+    the last view, None on a night being followed or with no pull to draw."""
     return with_icon_rules(environment().get_template("night.html.j2").render(
         page=page, opening=opening, deaths=deaths, life=life, last=last, peaks=peaks,
-        cooldowns=cooldowns,
+        cooldowns=cooldowns, timeline=timeline,
     ))
 
 

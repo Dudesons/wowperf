@@ -206,6 +206,20 @@ def test_the_kills_near_us_give_the_moments_and_no_one_in_them_is_named(con: Con
     }
 
 
+def test_the_kills_are_kept_with_their_presses_for_what_else_is_read_on_them(
+    con: Connection,
+) -> None:
+    our_night(con)
+    their_kills(con, "k1", "k2", "k3")
+
+    found = read(con)
+
+    assert [(each.key, [press.at_ms for press in each.presses]) for each in found.kill_pulls] == [
+        (("k1", 1), [50_000]), (("k2", 1), [50_000]), (("k3", 1), [50_000]),
+    ]
+    assert [each.key for each in found.pulls] == [("n1", 1), ("n1", 2)]
+
+
 def test_what_reduces_damage_is_counted_apart_for_the_kills_and_for_us(con: Connection) -> None:
     our_night(con)
     their_kills(con, "k1", "k2", "k3")

@@ -30,7 +30,12 @@ from wowperf.lab.cooldown_rows import read_cooldowns, with_cooldowns
 from wowperf.lab.cooldowns_model import build_cooldowns
 from wowperf.lab.database import Connection, records
 from wowperf.lab.defensive_tips import NO_DEFENSIVES
-from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
+from wowperf.lab.glossary import (
+    NO_GLOSSARY,
+    Glossary,
+    load_defensive_sentences,
+    load_spell_sentences,
+)
 from wowperf.lab.last_pull import last_pull
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures
@@ -60,6 +65,8 @@ from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, connect
+from wowperf.lab.timeline_model import build_timeline
+from wowperf.lab.timeline_rows import read_timeline
 
 OURS = "report_code = ? AND side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: one report, our side, one boss, one difficulty. No other guild's row
@@ -366,6 +373,7 @@ def write_night_page(
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         lexicon = read_lexicon(con, rows.glossary, defensive_sentences)
+        seconds = read_timeline(con, measures, cooldowns, base_defensives) if is_over else None
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
             for night in measures.nights[:-1]
@@ -399,7 +407,12 @@ def write_night_page(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid))
+    spells = load_spell_sentences()
+    timeline = build_timeline(
+        seconds, page, rows.deaths, raid_cooldowns.reduces, rows.phases, rows.glossary,
+        spells.model_copy(update={"spells": {**spells.spells, **defensive_sentences.spells}}),
+    )
+    put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid, timeline))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,

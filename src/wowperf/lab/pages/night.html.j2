@@ -6,6 +6,7 @@
 {% import "deaths.html.j2" as death %}
 {% import "boss_life.html.j2" as boss_life %}
 {% import "last_pull.html.j2" as last_pull %}
+{% import "timeline.html.j2" as frise %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -21,14 +22,17 @@
 {% include "cooldowns.css" %}
 {% include "deaths.css" %}
 {% include "boss_life.css" %}
+{% if timeline %}
+{% include "timeline.css" %}
+{% endif %}
 {% for mechanic in mechanics %}
 {% include mechanic.name ~ "/style.css" %}
 {% endfor %}
 </style>
 </head>
 <body>
-{% if deaths %}
-{{ death.bar(deaths) }}
+{% if deaths or timeline %}
+{{ death.bar(deaths, timeline) }}
 {% endif %}
 <div id="la-soiree">
 <header class="band" id="haut">
@@ -180,6 +184,9 @@
 {{ peak.method(peaks) }}
 {% endif %}
 {{ raid.method(cooldowns) }}
+{% if timeline %}
+{{ frise.method(timeline) }}
+{% endif %}
 {{ kit.tooltips_method(page.reviewed, mobs=life.mobs) }}
 <li><b>Chiffres.</b> Une médiane et sa plage, sur les pulls du boss à la difficulté de son premier pull. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : suppose ce que le journal ne confirme pas. Exploratoire : requête écrite en séance, non testée.</li>
 {% for section in page.mechanics if section.view is not none %}
@@ -192,7 +199,10 @@
 <footer class="band"><div class="wrap"><p class="note">{% if last %}Page écrite par <code>wowperf lab follow</code>, qui suit le rapport en direct, depuis la base locale du lab.{% else %}Page écrite hors ligne par <code>wowperf lab night</code>, depuis la base locale du lab.{% endif %}</p></div></footer>
 </div>
 {% if deaths %}
-{{ death.view(deaths, page) }}
+{{ death.view(deaths, page, timeline) }}
+{% endif %}
+{% if timeline %}
+{{ frise.view(timeline) }}
 {% endif %}
 <div class="tips">
 {{ start.tips(opening) }}
@@ -221,6 +231,9 @@
 {% if deaths %}
 {{ death.tips(deaths, page) }}
 {% endif %}
+{% if timeline %}
+{{ frise.tips(timeline) }}
+{% endif %}
 {% macro places(deaths) %}{% for each in deaths %}<br>pull {{ each.attempt }} à {{ each.clock }}, {{ kit.ability_label(each.ability, each.death_class) }}{% if each.enough is not none %} : {% if each.enough %}aurait suffi{% else %}trop peu{% endif %}{% endif %}{% endfor %}{% endmacro %}
 {% for each in page.defensive_tips.values() %}
 {% call kit.tip(each.tip_id) %}<b>{{ each.name }}</b> · {{ kit.badge_word("inferred") }}{% if each.ready or each.untouched %}, sur cette soirée{% endif %}{% if each.sentence %}<br>{{ each.sentence }}{% endif %}{% if each.reductions %}<br>Réduction, d'après ses coups reçus ces semaines-là : {{ each.reductions | join(" ou ") }}, talents compris{% elif each.reductions is not none %}<br>Réduction : pas assez de coups comparables pour la calculer{% endif %}{% if each.cooldowns %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endif %}{% if each.ready %}<br>Prêt à {{ each.ready | length }} mort{{ "s" if each.ready | length > 1 }} :{{ places(each.ready) }}{% endif %}{% if each.untouched %}<br>Pas touché du pull à {{ each.untouched | length }} mort{{ "s" if each.untouched | length > 1 }} :{{ places(each.untouched) }}{% endif %}{% if each.judged %}<br>« Aurait suffi » et « trop peu » : contre le coup fatal seul, pas contre le suivant.{% endif %}{% endcall %}
@@ -237,8 +250,14 @@
 </div>
 <script>
 {% include "base/tips.js" %}
+{% if deaths or timeline %}
+{% include "views.js" %}
+{% endif %}
 {% if deaths %}
 {% include "deaths.js" %}
+{% endif %}
+{% if timeline %}
+{% include "timeline.js" %}
 {% endif %}
 {% if last %}
 {% include "follow.js" %}
