@@ -1,0 +1,207 @@
+# ABOUTME: An officer's copy of the shared base: the bucket's files on disk, read as the base is.
+# ABOUTME: It fetches what it lacks, drops what the manifest no longer names, and adds no row.
+
+import shutil
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+from wowperf.lab import mechanics
+from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
+from wowperf.lab.database import Column, Connection, create_views, holds
+from wowperf.lab.share import (
+    MANIFEST,
+    Manifest,
+    UnreadableManifest,
+    parse_manifest,
+    read_manifest,
+    version_folder,
+    versions,
+)
+from wowperf.lab.store import (
+    BOARD_TABLES,
+    OFFLINE,
+    POSITIONS_VIEW,
+    SCHEMA_VERSION,
+    StoreError,
+    declared_tables,
+)
+from wowperf.lab.views import VIEWS
+
+
+class Mirrored(NamedTuple):
+    """The mirror as it now stands: what it holds, how many folders were fetched for it, and
+    whether the bucket did not answer, so that it stands as it was last read."""
+
+    manifest: Manifest
+    fetched: int
+    offline: bool
+
+
+def _named(manifest: Manifest) -> dict[str, tuple[str, ...]]:
+    """Each folder the manifest names, with the tables it holds."""
+    named = {report.folder: report.tables for report in manifest.reports}
+    if manifest.board is not None:
+        named[manifest.board.folder] = manifest.board.tables
+    return named
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _remove(path: Path) -> None:
+    """Remove one entry of the mirror. A link goes alone: what it leads to is not the mirror's."""
+    if path.is_junction():
+        path.rmdir()
+    elif path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def _prune(folder: Path, named: set[Path], on_the_way: set[Path]) -> None:
+    """Remove from a folder all that is neither a named folder nor on the way to one."""
+    for path in list(folder.iterdir()):
+        real = path.is_dir() and not _is_link(path)
+        if real and path in on_the_way:
+            _prune(path, named, on_the_way)
+        elif not (real and path in named):
+            _remove(path)
+
+
+def _drop_unnamed(root: Path, manifest: Manifest) -> None:
+    """Remove all the manifest does not name: a report taken back from the bucket goes from here
+    too, with the folder that bears its code, and so does every other version's mirror. A file at
+    the mirror's root is no part of it, and stays."""
+    top = root / version_folder(manifest.schema_version)
+    named = {top / folder for folder in _named(manifest)}
+    on_the_way = {parent for folder in named for parent in folder.parents}
+    for path in list(root.iterdir()) if root.is_dir() else ():
+        if path != top and (path.is_dir() or _is_link(path)):
+            _remove(path)
+    if top.is_dir() and not _is_link(top):
+        _prune(top, named, on_the_way)
+    elif top.exists() or _is_link(top):
+        _remove(top)
+
+
+def _lacking(top: Path, manifest: Manifest) -> dict[str, tuple[str, ...]]:
+    """The named folders the mirror does not hold whole."""
+    return {
+        folder: tables for folder, tables in _named(manifest).items()
+        if not all((top / folder / f"{table}.parquet").is_file() for table in tables)
+    }
+
+
+def _kept_manifest(kept: Path) -> Manifest:
+    """The manifest the mirror was last brought up to, for when the bucket does not answer."""
+    remedy = "Ask again with a connection: the mirror's manifest is then written again"
+    try:
+        return parse_manifest(kept.read_bytes(), str(kept), SCHEMA_VERSION)
+    except UnreadableManifest as error:
+        raise StoreError(f"{error}. {remedy}") from error
+    except OSError as error:
+        raise StoreError(f"{kept} could not be read ({error.strerror}). {remedy}") from error
+
+
+def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
+    """Make the mirror hold what the bucket's manifest names, no more and no less.
+
+    What the manifest no longer names goes before anything is read. A folder is fetched beside
+    its place and moved into it whole, so one stopped partway is fetched again. The mirror's own
+    manifest goes first and comes back last: where the bucket does not answer, a whole mirror is
+    read as it stands, and a half of one is not.
+    """
+    top = root / version_folder(SCHEMA_VERSION)
+    kept = top / MANIFEST
+    try:
+        manifest = read_manifest(bucket, SCHEMA_VERSION)
+        if manifest is None:
+            others = ", ".join(str(version) for version in versions(bucket)) or "none"
+            raise BucketError(
+                f"The bucket holds no base of schema version {SCHEMA_VERSION}, the one this "
+                f"wowperf reads; it holds: {others}. Update wowperf, or ask whoever exports it to"
+            )
+    except BucketUnreachable:
+        if not kept.is_file():
+            raise
+        return Mirrored(_kept_manifest(kept), 0, offline=True)
+
+    content = manifest.model_dump_json(indent=1).encode("utf-8")
+    try:
+        if not _lacking(top, manifest) and kept.is_file() and kept.read_bytes() == content:
+            return Mirrored(manifest, 0, offline=False)
+        kept.unlink(missing_ok=True)
+        _drop_unnamed(root, manifest)
+        lacking = _lacking(top, manifest)
+        for folder, tables in lacking.items():
+            partial = top / f"{folder}.partial"
+            partial.mkdir(parents=True)
+            bucket.fetch({
+                f"{top.name}/{folder}/{table}.parquet": partial / f"{table}.parquet"
+                for table in tables
+            })
+            # One that lacks a file is still in the way.
+            if (top / folder).is_dir():
+                _remove(top / folder)
+            partial.rename(top / folder)
+        top.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(content)
+    except OSError as error:
+        # The system's own words alone: a path here holds a report's code.
+        raise StoreError(
+            f"The mirror at {root} could not be brought up to date ({error.strerror}): another "
+            "program may have one of its files open, or the disk may be full. See to it, then ask "
+            "again."
+        ) from error
+    return Mirrored(manifest, len(lacking), offline=False)
+
+
+def _files(root: Path, manifest: Manifest, table: str) -> list[str]:
+    """The files that hold a table's rows. A mechanic's files another version of it wrote are left
+    out: their columns may differ."""
+    top = root / version_folder(manifest.schema_version)
+    if table in BOARD_TABLES:
+        board = manifest.board
+        return (
+            [(top / board.folder / f"{table}.parquet").as_posix()]
+            if board is not None and table in board.tables else []
+        )
+    owner = next((m for m in mechanics.MECHANICS if table in m.tables), None)
+    return [
+        (top / report.folder / f"{table}.parquet").as_posix()
+        for report in manifest.reports
+        if table in report.tables
+        and (owner is None or report.mechanics.get(owner.name) == owner.version)
+    ]
+
+
+def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
+    """A table's rows over its files, or no row of the same columns where there is no file."""
+    if not files:
+        empty = ", ".join(f"CAST(NULL AS {kind}) AS {name}" for name, kind in columns)
+        return f"SELECT {empty} WHERE false"
+    quoted = ", ".join("'" + file.replace("'", "''") + "'" for file in files)
+    return f"SELECT {', '.join(name for name, _ in columns)} FROM read_parquet([{quoted}])"
+
+
+def open_mirror(root: Path, manifest: Manifest) -> Connection:
+    """A database in memory with every table of the lab, read from the mirror's files, and every
+    view of it, made as `connect` makes them."""
+    con = duckdb.connect(config=OFFLINE)
+    try:
+        create_views(con, {
+            table: _table_view(columns, _files(root, manifest, table))
+            for table, columns in declared_tables().items()
+        })
+        con.execute(POSITIONS_VIEW)
+        create_views(con, VIEWS)
+        for mechanic in mechanics.MECHANICS:
+            if holds(con, mechanic.tables):
+                create_views(con, mechanic.views)
+    except duckdb.Error as error:
+        con.close()
+        raise StoreError(f"The mirror at {root} could not be read: {error}") from error
+    return con

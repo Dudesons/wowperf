@@ -8,7 +8,7 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.database import Column, Connection
-from wowperf.lab.store import POSITIONS_NOTE, StoreError
+from wowperf.lab.store import POSITIONS_NOTE, StoreError, declared_tables
 from wowperf.lab.views import VIEW_NOTES
 
 FORMATS = {
@@ -108,14 +108,17 @@ def view_notes() -> dict[str, str]:
 
 
 def relations(con: Connection) -> tuple[Relation, ...]:
-    """Every table, then every view, by name, with its columns in their order."""
+    """Every table, then every view, by name, with its columns in their order. A table of the lab
+    is one in the mirror too, where it is made of files (`mirror.py`)."""
     notes = view_notes()
+    declared = declared_tables()
     views = {
         name
         for (name,) in con.execute(
             "SELECT table_name FROM information_schema.tables "
             "WHERE table_schema = 'main' AND table_type = 'VIEW'"
         ).fetchall()
+        if name not in declared
     }
     columns: dict[str, list[Column]] = {}
     for name, column, kind in con.execute(
