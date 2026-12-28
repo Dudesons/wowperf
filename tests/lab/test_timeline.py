@@ -266,7 +266,7 @@ def test_a_fight_with_no_damage_has_no_blow() -> None:
 
 
 def test_the_median_of_a_blow_is_over_the_seconds_the_kills_still_go() -> None:
-    # The kills are lost at 11 s: a median over the 29 seconds after that would be 0, and the
+    # The kills end at 11 s: a median over the 29 seconds after that would be 0, and the
     # blow at 10 s would not show.
     amounts = [*[100.0] * 10, 900.0, *[0.0] * 29]
     kills = Series({"Bolt": amounts}, [*[3] * 11, *[0] * 29])

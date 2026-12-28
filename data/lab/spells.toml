@@ -7,14 +7,20 @@
 #   tested code. It says what the spell does before a player's other talents. The page finds a
 #   spell by its name too, so one id is enough for a cast and for the effect it leaves. "Tu" is
 #   the caster in every list but the last, and whoever receives it there: what another
-#   specialisation can receive from the others names its caster instead.
+#   specialisation can receive from the others names its caster instead. The list of the raid's
+#   cooldowns is apart: "tu" is the caster there, and no sentence of it names one.
 #
 # A spell without a sentence has no tooltip. These cover the three specialisations whose page was
 # written in December 2026, and what other players give them. They were written on 2026-12-28 from
 # the spells' pages on the Warcraft Wiki, each read as it stood that day. Some of those pages were
 # last edited before patch 12.1: a review should start with what the patch changed.
-# The raid's cooldowns were written the same day, from the same source, for the night page's
-# timeline. Darkness has no sentence: its page had not been edited since 2023.
+# The list of the raid's cooldowns was written the same day, from the same source, for the night
+# page's timeline: those our own nights show that no list above already had. Darkness and Aura
+# Mastery have no sentence: Darkness's page had not been edited since 2023, and Aura Mastery's
+# was not looked up.
+#
+# The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28, and the others
+# not yet, which is why the file has no `verified`.
 
 [spells]
 # Evoker, Augmentation: pressed

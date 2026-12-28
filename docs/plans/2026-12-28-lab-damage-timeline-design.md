@@ -155,11 +155,18 @@ base cooldown, which the tooltip says does not know the talents. Over the night 
 
 **The effect** is the band or the aura of the same name, from the same player where the log names
 one, that starts with the press. The log uses another id for the effect than for the press on
-Rallying Cry, Anti-Magic Zone and Spirit Link Totem, and the same name on all three. An effect
-already on as the pull starts counts as pressed at 0:00, as on the raider's page. Where the log gives
-no effect, the bar is a mark and the tooltip says so: 68 of the 1,139 presses drawn on 23 December,
+Rallying Cry, Anti-Magic Zone and Spirit Link Totem, and the same name on all three. Where the log
+gives no effect, the bar is a mark and the tooltip says so: 68 of the 1,139 presses drawn on 23 December,
 mostly heals that leave no aura, such as Impending Victory. A pull fetched before the lab asked for the
 buffs has no band (`upkeep_pulls`), and its presses are all marks.
+
+**An effect already on as the pull starts** counts as pressed at 0:00 for a player's own defensive
+alone. A raid cooldown is counted only where the log holds its press: Ascendance has a short effect
+that comes without one, and would be read as pressed before pulls where nobody pressed it. A press
+logged while the effect held since before the pull still runs is that same press, and none is added
+at 0:00: the rule of the raider's page (`cycle.with_presses_before`). A death card reads the presses
+of its pull alone, so it can say « Pas touché du pull » of a defensive the timeline shows as pressed
+before it, and the method says so.
 
 **A button not pressed in the pull shown** says « pas posé sur ce pull » on its row. It says no more:
 whether it was ready is the death card's to say, at the moment of a death. A player who was not in the
@@ -261,14 +268,16 @@ The names of the preview's classes met nine of the page's own. The section's own
 
 ## 9. The page's rules it amends
 
-- **The script** also shows one view of three, one pull and one scope of the timeline, and widens and
-  slides its band by two numbers it works out from the seconds chosen. That is arithmetic on what is
+- **The script** also shows one view of three, in the timeline one pull, one scope and one source of
+  those drawn with the legend that fits, and when asked the kills' line and the boss's spells, and
+  widens and slides its band by two numbers it works out from the seconds chosen. That is arithmetic on what is
   shown, never on a figure of the log. It still measures nothing, writes no text, reads no storage
   and fetches nothing.
 - **What starts hidden.** Today a lab page hides nothing before its script runs but the tooltips. The
   timeline holds 31 views of some 25 scopes on 23 December: without the script they would all
-  be on screen at once. All start hidden but the one the page opens on, so that a page without a
-  script still shows the night's timeline.
+  be on screen at once. One pull, one scope and one source of those drawn with the legend that
+  fits, and the kills' line and the boss's spells until asked, alone start hidden: all but what the
+  page opens on, so that a page without a script still shows the night's timeline.
 - **Its weight.** The common death card design stops a plan where a night page passes 6 MB and asks
   the owner, who was asked and accepts it (§2). The plan renders every night of the store, reports the
   bytes, and a test then holds a budget set just above the heaviest.

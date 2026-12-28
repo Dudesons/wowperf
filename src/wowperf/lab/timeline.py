@@ -346,8 +346,8 @@ def spent_by_step(
 ) -> tuple[list[float], list[int]]:
     """The presses a pull in each step of `step` seconds, over the pulls still going at its end,
     and how many those are, none where too few. Each pull is its reach and its presses, in ms.
-    A press dated before its pull's start is left out, as `read_series` leaves out what lies
-    outside its pull."""
+    A press dated before its pull's start is left out, as the reader's query leaves out the hits
+    that lie outside their pull."""
     steps = seconds // step
     pulls_there = [
         sum(reach >= (index + 1) * step * SECOND_MS for reach, _ in pulls.values())
