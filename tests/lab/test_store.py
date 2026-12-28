@@ -1080,10 +1080,13 @@ def test_reading_refuses_a_database_of_another_schema_and_lets_go_of_it(tmp_path
     con.execute("UPDATE lab_schema SET version = 9")
     con.close()
 
-    with pytest.raises(SchemaOutdated, match="holds schema version 9"):
+    # Bound so that its traceback keeps alive the frame holding the connection: one left open
+    # would otherwise be closed by garbage collection before the next line.
+    with pytest.raises(SchemaOutdated, match="holds schema version 9") as refused:
         open_reading(database)
 
     duckdb.connect(str(database)).close()
+    assert refused.value.__traceback__ is not None
 
 
 def test_reading_where_there_is_no_database_makes_none(tmp_path: Path) -> None:
@@ -1098,3 +1101,20 @@ def test_reading_refuses_a_database_the_lab_did_not_make(tmp_path: Path) -> None
 
     with pytest.raises(DatabaseUnavailable, match="not one the lab made"):
         open_reading(tmp_path / "lab.duckdb")
+
+
+def test_reading_refuses_a_database_whose_schema_cannot_be_read_and_lets_go_of_it(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = duckdb.connect(str(database))
+    con.execute("CREATE TABLE lab_schema (other INTEGER)")
+    con.close()
+
+    # Bound so that its traceback keeps alive the frame holding the connection: one left open
+    # would otherwise be closed by garbage collection before the next line.
+    with pytest.raises(DatabaseUnavailable, match="could not be read") as refused:
+        open_reading(database)
+
+    duckdb.connect(str(database)).close()
+    assert isinstance(refused.value.__cause__, duckdb.Error)

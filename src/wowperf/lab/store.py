@@ -1147,7 +1147,13 @@ def open_reading(database: Path) -> Connection:
             f"The lab database at {database} could not be opened, and a `wowperf lab load` may be "
             f"writing it: {error}"
         ) from error
-    found = _schema_version(con)
+    try:
+        found = _schema_version(con)
+    except duckdb.Error as error:
+        con.close()
+        raise DatabaseUnavailable(
+            f"The schema version of the lab database at {database} could not be read: {error}"
+        ) from error
     if found == SCHEMA_VERSION:
         return con
     con.close()
