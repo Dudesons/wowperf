@@ -276,8 +276,9 @@ The names of the preview's classes met nine of the page's own. The section's own
 - **What starts hidden.** Today a lab page hides nothing before its script runs but the tooltips. The
   timeline holds 31 views of some 25 scopes on 23 December: without the script they would all
   be on screen at once. One pull, one scope and one source of those drawn with the legend that
-  fits, and the kills' line and the boss's spells until asked, alone start hidden: all but what the
-  page opens on, so that a page without a script still shows the night's timeline.
+  fits, and the kills' line and the boss's spells until asked, and on a card the way back to it, alone
+  start hidden: all but what the page opens on, so that a page without a script still shows the
+  night's timeline.
 - **Its weight.** The common death card design stops a plan where a night page passes 6 MB and asks
   the owner, who was asked and accepts it (§2). The plan renders every night of the store, reports the
   bytes, and a test then holds a budget set just above the heaviest.

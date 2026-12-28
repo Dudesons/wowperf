@@ -155,7 +155,7 @@ def method(sentences: PlayerSentences) -> str:
 def test_the_page_says_when_the_sentences_were_reviewed_or_that_they_were_not() -> None:
     unread = method(said({SPELLS[RUPTURE]: BLEEDS}, {SPELLS[BLOCK]: PRISON}))
     assert "Celles des défensifs ont été relues le 24/12/2026." in unread
-    assert "Les autres n'ont pas encore été relues par le raid leader." in unread
+    assert "Les autres n'ont pas encore toutes été relues par le raid leader." in unread
 
     read = method(
         PlayerSentences(

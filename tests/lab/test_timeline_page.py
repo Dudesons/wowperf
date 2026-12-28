@@ -294,7 +294,7 @@ def test_the_method_states_the_rules_from_the_code_that_applies_them() -> None:
     assert "2,5 fois" in blow and "à 4 s au plus" in blow and "Ce n'est pas un pic" in blow
     assert "à 6 s au plus" in casts
     assert "trop tôt ou trop tard" in limits
-    assert "n'ont pas encore été relues par le raid leader" in cooldowns
+    assert "n'ont pas encore toutes été relues par le raid leader" in cooldowns
 
 
 def test_the_method_gives_the_day_the_sentences_were_read() -> None:
