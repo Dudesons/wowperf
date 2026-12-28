@@ -3,6 +3,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from statistics import median
 from typing import NamedTuple
 
 from wowperf.lab.kill_cut import Cut
@@ -25,6 +26,13 @@ presses, or a channel's pulses, less than 80."""
 SILENCE_MS = 3_000
 """Two rows further apart than this have a time without a cast between them (design
 `2026-12-25-lab-player-page-design.md` section 5.2)."""
+
+PRESS_NEAR_MS = 1_000
+"""An effect that begins further than this from every press of its name came without one. Measured
+2026-12-28 over every pull held, at half a second as at five: the nine cooldowns whose effect a
+press alone gives, such as an Arms Warrior's Avatar or Tip the Scales, never do so in 6,300
+effects, and those a talent also gives, such as a Restoration Shaman's Ascendance, do so 30 % of
+the time or more."""
 
 
 Presses = Mapping[Seat, Mapping[str, Sequence[int]]]
@@ -118,6 +126,26 @@ def without_echoes(rows: Iterable[Row]) -> list[Row]:
     ]
 
 
+def unpressed_lengths(
+    begun: Iterable[tuple[Seat, str, int, int]], rows: Iterable[Row]
+) -> dict[str, float]:
+    """How long an effect that came without a press usually lasts, by its name, where one did.
+    `begun` are the effects that began during a pull, each with its start and its end. The median,
+    since one that runs into a press lasts longer than it was given for."""
+    effects = list(begun)
+    names = {name for _, name, _, _ in effects}
+    pressed_at: dict[tuple[Seat, str], list[int]] = defaultdict(list)
+    for row in rows:
+        if row.is_press and row.name in names:
+            pressed_at[row.seat, row.name].append(row.at_ms)
+    found: dict[str, list[int]] = defaultdict(list)
+    for seat, name, start_ms, end_ms in effects:
+        moments = pressed_at.get((seat, name), ())
+        if not any(abs(at_ms - start_ms) <= PRESS_NEAR_MS for at_ms in moments):
+            found[name].append(end_ms - start_ms)
+    return {name: median(lengths) for name, lengths in found.items()}
+
+
 def with_presses_before(
     by_seat: Presses, held: Iterable[tuple[Seat, str, int]]
 ) -> dict[Seat, dict[str, list[int]]]:
@@ -125,7 +153,9 @@ def with_presses_before(
     when it ended: the log has no row of a cast made before the pull. A press logged while the
     effect is still on is that same one, written when its cast ends. Measured 2026-12-28 over
     every pull held: all ten of The Hunt's fall within the effect, and but for one Avatar the next
-    press of every other cooldown comes nine seconds or more after its end."""
+    press of every other cooldown comes nine seconds or more after its end. One gone within the
+    time a free effect of its name lasts may be that, and is not to be given:
+    `unpressed_lengths`."""
     found = {
         seat: {name: list(moments) for name, moments in names.items()}
         for seat, names in by_seat.items()

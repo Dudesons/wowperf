@@ -180,6 +180,29 @@ def test_an_effect_that_comes_during_the_pull_is_no_press_of_its_cooldown() -> N
     assert block.cooldowns == ()
 
 
+@pytest.mark.parametrize("seen_on", [ours(1), peer(1)])
+@pytest.mark.parametrize(("until", "used", "first"), [
+    (6_000, "50,0 %", "0:50"), (6_001, "100,0 %", "0:00"),
+])
+def test_an_effect_that_also_comes_unpressed_is_a_press_before_the_pull_only_if_it_lasts_longer(
+    seen_on: Seat, until: int, used: str, first: str
+) -> None:
+    """A talent gives the raider or a peer the effect for 6 s, with no press: one on as a pull
+    starts and gone within that may have come the same way."""
+    block = played(cycle(
+        casts=[press(seat, 50_000, KINGSBANE) for seat in SEATS],
+        kept=[
+            *(kept(seat, 0, until, KINGSBANE) for seat in SEATS),
+            *(kept(seat, 50_000, 64_000, KINGSBANE) for seat in SEATS),
+            kept(seen_on, 30_000, 36_000, KINGSBANE),
+        ],
+    ))
+
+    [row] = block.cooldowns
+    assert figure(row.used) == (used, used)
+    assert figure(row.first) == (first, first)
+
+
 def test_a_spell_that_is_no_cooldown_is_not_counted_from_its_effect() -> None:
     """A long buff put on in town is on at every pull, and says nothing of a press."""
     block = played(cycle(kept=[kept(ours(1), 0, 90_000)]))

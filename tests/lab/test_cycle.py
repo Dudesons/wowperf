@@ -18,6 +18,7 @@ from wowperf.lab.cycle import (
     time_lived,
     time_up,
     types_that_die,
+    unpressed_lengths,
     with_presses_before,
     without_echoes,
 )
@@ -190,6 +191,38 @@ def test_two_effects_of_one_name_on_since_before_the_pull_are_one_press() -> Non
     held = [(SEAT, "Avatar", 4_000), (SEAT, "Avatar", 20_000)]
 
     assert with_presses_before({}, held) == {SEAT: {"Avatar": [0]}}
+
+
+def test_an_effect_that_begins_with_no_press_near_comes_unpressed() -> None:
+    """The press may be logged a little before the effect or after it. One of another player, of
+    another spell, or the mere start of a cast gives nothing."""
+    begun = [
+        (SEAT, "Avatar", 30_000, 50_000), (SEAT, "Avatar", 90_000, 110_000),
+        (SEAT, "Ascendance", 60_000, 66_000),
+    ]
+    rows = [
+        cast(29_000, "Avatar"), cast(91_000, "Avatar"), cast(58_999, "Ascendance"),
+        cast(61_001, "Ascendance"), cast(60_000, "Avatar"),
+        cast(60_000, "Ascendance", seat=("ours", 2, 11)),
+        cast(60_000, "Ascendance", is_press=False),
+    ]
+
+    assert unpressed_lengths(begun, rows) == {"Ascendance": 6_000}
+    assert unpressed_lengths(begun, [*rows, cast(60_000, "Ascendance")]) == {}
+
+
+def test_an_unpressed_effect_lasts_what_most_of_them_do_whoever_had_it() -> None:
+    """One runs on into a press and is long: it is not how long they usually last."""
+    other = ("theirs", 2, 11)
+    begun = [
+        (SEAT, "Ascendance", 30_000, 36_000), (other, "Ascendance", 40_000, 46_000),
+        (other, "Ascendance", 90_000, 114_000),
+        # Pressed, so no part of it.
+        (SEAT, "Ascendance", 60_000, 78_000), (other, "Ascendance", 60_000, 78_000),
+    ]
+    rows = [cast(60_000, "Ascendance"), cast(60_000, "Ascendance", seat=other)]
+
+    assert unpressed_lengths(begun, rows) == {"Ascendance": 6_000}
 
 
 def test_a_kill_s_silence_counts_for_the_share_of_our_pulls_still_there() -> None:

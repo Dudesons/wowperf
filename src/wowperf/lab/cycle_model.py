@@ -23,6 +23,7 @@ from wowperf.lab.cycle import (
     time_lived,
     time_up,
     types_that_die,
+    unpressed_lengths,
     usual,
     with_presses_before,
 )
@@ -371,12 +372,21 @@ def build_cycle(
     player pressed each spell, and `cooldowns` the damage ones by the name they are pressed
     under. The `defensives` have their rows in the block on survival. A measure whose key is
     `asked` keeps its row, under a floor or at zero. A cooldown whose own effect was on as the
-    pull started was pressed before it."""
+    pull started was pressed before it, unless it was gone within the time that effect lasts
+    when it comes to the raider or to a peer without a press."""
+    effects = [band for band in cycle.kept if band.name in cooldowns]
+    unpressed = unpressed_lengths(
+        (
+            (band.seat, band.name, band.start_ms, band.end_ms) for band in effects
+            if band.start_ms > 0
+        ),
+        cycle.casts,
+    )
     by_seat = with_presses_before(
         by_seat,
         (
-            (band.seat, band.name, band.end_ms) for band in cycle.kept
-            if band.start_ms == 0 and band.name in cooldowns
+            (band.seat, band.name, band.end_ms) for band in effects
+            if band.start_ms == 0 and band.end_ms > unpressed.get(band.name, 0)
         ),
     )
     icons = CdnIcons({
