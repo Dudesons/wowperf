@@ -211,7 +211,11 @@ own figure is. That is the core's floor (`uptime.py`).
 - *A damage cooldown pressed before the pull has no row in the log. Since 2026-12-28 the effect of its
   name, on as the pull starts, counts as a press at 0:00, for the raider and the peers. A press logged
   while that effect is still on is the same one: The Hunt's row comes when the leap lands. A cooldown
-  whose effect bears another name, or that leaves none, stays unseen.*
+  whose effect bears another name, or that leaves none, stays unseen. Some effects also come
+  without a press, by a talent: one gone by the time those usually last is no press, since nothing tells
+  the two apart. A Restoration Shaman's Ascendance was read as pressed before the pull 35 times in the
+  pulls held, each one gone within 6 s, the length of the free effect, where a press gives 18. A Blood
+  Death Knight's Dancing Rune Weapon still on after its free 8 s is a press: 8 of the 11 held are.*
 - *A player's spell the page names has a tooltip saying what it does (2026-12-28, the owner's request),
   where `data/lab/spells.toml` or `defensives.toml` has a sentence on it. The other names have none.*
 - *A buff put on before the pull and never touched has no band. A pull of ours that our aura table shows
