@@ -1,9 +1,9 @@
 # The raid lab's damage timeline: are the cooldowns pressed when the damage lands?
 
-**Status:** approved by the repository owner on 2026-12-28 and built the same day. The form was
+**Status:** approved by the repository owner on 2026-12-28. The form was
 settled together over three rounds of a preview on the real night of 23 December, then this text,
-§12's three choices as they are written there. §14 says what its plan settled and what our nights
-gave.
+§12's three choices as they are written there. Built: pull request #165. §14 says what its
+plan settled and what our nights gave.
 
 **Extends:** `docs/plans/2026-12-24-lab-death-cards-design.md`, called *the death cards design*
 below: the night page gets a third view beside its two.
