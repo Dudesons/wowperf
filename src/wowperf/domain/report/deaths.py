@@ -29,6 +29,7 @@ from wowperf.domain.analysis.recap import (
     ABSORB,
     CAST,
     COOLDOWN,
+    DEAD,
     FADED,
     HEAL,
     HELD,
@@ -50,6 +51,7 @@ from wowperf.domain.analysis.recap import (
     recap_timeline,
     return_of,
     window_start,
+    with_dead_holders,
 )
 from wowperf.domain.analysis.roster import display_names
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
@@ -531,10 +533,11 @@ LINE_LABELS = {
     FADED: "Pressed, over by then",
     PRESSED: "Pressed",
     COOLDOWN: "On cooldown",
+    DEAD: "Its holder was dead",
     UNJUDGED: "Not judged",
 }
 """The lines a full card draws a group's chips under, in their order: what could still be
-pressed first, then what had been, then what the log cannot say."""
+pressed first, then what had been, then what nobody could press, then what the log cannot say."""
 
 
 def _chip_detail(state: AbilityState, setting: str) -> str:
@@ -565,6 +568,8 @@ def _availability_row(
         detail = f"not seen this {setting}"
     elif state.state == UNJUDGED:
         detail = not_judged_detail(setting)
+    elif state.state == DEAD:
+        detail = "its holder was dead"
     tooltip = tooltips.get((state.owner_id, state.ability_id)) if state.ability_id is not None \
         else None
     return AvailabilityRow(
@@ -917,9 +922,10 @@ def build_deaths(
 
     `trimmed` drops the timeline, the health curve, and the sentence and the
     table read from the same run-up, and nothing else: the class and the speed
-    are read from the hits themselves, and the seven availability states below
-    still come from `availability_at`, which reads the cast stream and the aura
-    table directly rather than through the timeline this flag skips building.
+    are read from the hits themselves, and the availability states below still
+    come from `availability_at` and `with_dead_holders`, which read the cast
+    stream, the aura table and the deaths directly rather than through the
+    timeline this flag skips building.
     Skipping means what it says -- the timeline is never assembled and then
     discarded, which is the whole point of a tier that exists to avoid the work.
 
@@ -1059,8 +1065,12 @@ def build_deaths(
                     _group("Consumables", at.consumables, names,
                            NO_CONSUMABLE_DATA.format(setting=setting), tooltips,
                            CONSUMABLE_CAVEAT, setting=setting),
-                    _group("Teammates' externals", at.externals, names, NO_TEAMMATE_EXTERNALS,
-                           tooltips, setting=setting, heading="What the others could give"),
+                    _group("Teammates' externals",
+                           with_dead_holders(
+                               at.externals, loaded.casts, loaded.deaths, death.timestamp_ms
+                           ),
+                           names, NO_TEAMMATE_EXTERNALS, tooltips,
+                           setting=setting, heading="What the others could give"),
                 ),
                 healers=(
                     None

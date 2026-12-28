@@ -373,7 +373,9 @@ you.
 a talent or a reset could have made it ready. "Ready, for at least 4 s" is the mirror: a lower
 bound. "Not seen this run" is a fact about the log, not about the player — a talent not taken
 looks the same. An external marked ready is a fact about a teammate's cooldown; the report draws
-no finding from it, and neither should you.
+no finding from it, and neither should you. "Its holder was dead" stands in place of ready, on
+cooldown and not judged, and holds until that teammate's first cast after their death. An external
+never pressed stays "not seen", dead holder or not.
 
 **"Released" is a reading, not an event.** A resurrection is logged; a release is not. The card
 says "released" when no resurrection preceded the player's first action against an enemy, and

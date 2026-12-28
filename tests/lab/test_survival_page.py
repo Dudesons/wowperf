@@ -126,6 +126,17 @@ def test_each_death_is_a_line_with_what_was_left() -> None:
     assert "défensifs : le journal ne permet pas de le dire" in text
 
 
+def test_what_was_left_at_a_death_is_badged_as_the_night_page_badges_it() -> None:
+    """Ready supposes a base cooldown no talent shortens, which the log cannot confirm."""
+    survived = survival(
+        deaths=[Fell(ours(1), 50_000, VENOM)],
+        own=[own_death(1, defensives=(tool(BLOCK, READY),))],
+    )
+    text = read(html_of(page_of(facts([lived(ours(1))]), None, survived)))
+
+    assert "Comment dérivé Ce qu'il te restait déduit" in text
+
+
 def test_a_defensive_says_how_often_it_is_pressed_and_by_how_many_peers() -> None:
     page = page_of(
         facts([lived(ours(1))], [lived(peer(n)) for n in range(4)]),

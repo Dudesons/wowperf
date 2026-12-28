@@ -270,6 +270,9 @@ cooldown carries over between pulls. See `2026-09-29-not-judged-before-the-log-d
 *Amended 2026-12-28:* on a raid boss a cooldown of 120 s and more does not carry over,
 and is judged from the pull's first second; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §4.
 
+*Amended 2026-12-28:* a teammate's external whose holder was dead reads so, in place of ready, on
+cooldown or not judged; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §3.3.
+
 ### 4.4 The return
 
 Exactly one of four lines:

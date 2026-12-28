@@ -19,6 +19,7 @@ from tests.domain.report.test_death_judgement import (
 from tests.domain.report.test_night_build import a_night
 from wowperf.domain.analysis.recap import (
     COOLDOWN,
+    DEAD,
     FADED,
     HELD,
     PRESSED,
@@ -247,8 +248,8 @@ def a_state(state: str, seconds: float | None = None, name: str = "Barkskin") ->
 
 
 EACH_STATE = (
-    a_state(COOLDOWN, 37.0), a_state(PRESSED, 4.2), a_state(UNJUDGED), a_state(FADED, 6.0),
-    a_state(UNSEEN), a_state(HELD, 3.0), a_state(READY),
+    a_state(DEAD), a_state(COOLDOWN, 37.0), a_state(PRESSED, 4.2), a_state(UNJUDGED),
+    a_state(FADED, 6.0), a_state(UNSEEN), a_state(HELD, 3.0), a_state(READY),
 )
 
 
@@ -262,6 +263,7 @@ def test_the_chips_come_by_state_what_could_still_be_pressed_first() -> None:
         ("faded", "Pressed, over by then", ["6.0 s before death"]),
         ("pressed", "Pressed", ["4.2 s before death"]),
         ("cooldown", "On cooldown", ["at most 37 s left"]),
+        ("dead", "Its holder was dead", [""]),
         ("unjudged", "Not judged", ["its base cooldown reaches before the run's first second"]),
     ]
 
@@ -284,7 +286,7 @@ def test_the_tools_of_one_state_share_its_line_in_the_group_s_own_order() -> Non
 
 def test_the_rows_of_a_group_keep_their_whole_sentences() -> None:
     assert [row.detail for row in a_group(*EACH_STATE).rows] == [
-        "at most 37 s left", "4.2 s before death",
+        "its holder was dead", "at most 37 s left", "4.2 s before death",
         "not judged, its base cooldown reaches before the run's first second",
         "6.0 s before death, over by then", "not seen this run", "3.0 s before death, still up",
         "ready",

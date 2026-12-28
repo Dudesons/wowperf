@@ -252,7 +252,9 @@ you died — pressed, ready, on cooldown, or never seen all run, and one of your
 pressed refined to held or faded by whether its aura was still up when the killing blow landed. A
 defensive or external that would otherwise read ready, while its base cooldown reaches before
 the log's first second, reads not judged instead — the seventh; a consumable whose window
-reaches that far is left off the card instead. On a raid boss, a defensive or
+reaches that far is left off the card instead. A teammate's external has an eighth: "its holder
+was dead", in place of ready, on cooldown or not judged; one never pressed stays not seen, and one
+given to you just before stays pressed. On a raid boss, a defensive or
 external whose base cooldown is 120 seconds or more is judged from the pull's first second all the
 same, because our logs of repeated pulls show the game giving it back between two pulls; on the
 first pull at a boss, or after a pull of a few seconds, that can be wrong.

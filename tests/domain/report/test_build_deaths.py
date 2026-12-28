@@ -343,6 +343,40 @@ def test_the_availability_groups_come_in_order_with_their_badges_and_notes() -> 
     assert all(g.badge is not None and g.badge.label == "inferred" for g in card.availability)
 
 
+def test_an_external_whose_holder_was_dead_is_not_shown_ready() -> None:
+    """The card of the holder's own death comes first, and lists no external of theirs. A
+    resurrection row alone does not bring them back; their next cast does."""
+    dude = a_player()
+    tree = Player(actor_id=2, name="Bríala", class_name="Druid", spec="Restoration",
+                  item_level=680)
+    early = CastEvent(actor_id=2, ability_id=102342, ability_name="Ironbark",
+                      timestamp_ms=20_000, target_id=1)
+    back = CastEvent(actor_id=2, ability_id=774, ability_name="Rejuvenation",
+                     timestamp_ms=190_000, target_id=1)
+
+    def externals(*casts: CastEvent) -> list[tuple[str, str, str, str]]:
+        loaded = LoadedRun(
+            run=a_run(players=(dude, tree), pulls=(a_pull(0, 0, 240_000),)),
+            deaths=(a_death(2, 180_000), a_death(1, 200_000)),
+            casts=casts,
+            resurrections=(Resurrection(
+                actor_id=2, caster_id=1, ability_id=20484, ability_name="Rebirth",
+                timestamp_ms=185_000,
+            ),),
+        )
+        card = build_deaths(
+            loaded, NO_DEFENSIVES, NO_CONSUMABLES,
+            externals=Externals(entries=(("Druid/Restoration", (IRONBARK,)),)),
+        )[1]
+        return [
+            (line.label, row.ability, row.owner, row.detail)
+            for line in card.availability[2].lines for row in line.rows
+        ]
+
+    assert externals(early) == [("Its holder was dead", "Ironbark", "Bríala", "")]
+    assert externals(early, back) == [("Ready", "Ironbark", "Bríala", "")]
+
+
 def test_a_spec_no_file_covers_gets_a_note_and_no_badge_rather_than_an_empty_list() -> None:
     card = build_deaths(a_loaded_with((a_death(1, 60_000),), ()), NO_DEFENSIVES,
                         NO_CONSUMABLES)[0]
