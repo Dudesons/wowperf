@@ -5,7 +5,7 @@ import json
 import shutil
 import stat
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,7 @@ from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
 from wowperf.lab.mirror import bring_up_to_date, open_mirror, reading_mirror
-from wowperf.lab.query import relations
+from wowperf.lab.query import read_answer, relations, write_answer
 from wowperf.lab.share import export, withdraw
 from wowperf.lab.store import (
     SCHEMA_VERSION,
@@ -626,7 +626,7 @@ def test_a_file_damaged_after_the_opening_is_said_the_same(lab: Path, damage: st
             their_fights(root).write_bytes(b"not Parquet at all, by any reading")
 
         with pytest.raises(StoreError, match=DAMAGED) as refused:
-            with reading_mirror(root):
+            with reading_mirror(con, root):
                 con.execute("SELECT * FROM fights").fetchall()
     finally:
         con.close()
@@ -639,10 +639,98 @@ def test_an_error_that_names_no_file_of_the_mirror_is_left_as_it_is(lab: Path) -
     root = lab / "mirror"
     con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
     try:
-        with pytest.raises(duckdb.CatalogException), reading_mirror(root):
+        with pytest.raises(duckdb.CatalogException), reading_mirror(con, root):
             con.execute("SELECT * FROM nothing")
     finally:
         con.close()
+
+
+def garble(file: Path) -> None:
+    """Spoil the header of a Parquet file's first page. Its own first and last bytes stay, so
+    DuckDB opens it, and names it nowhere in its error."""
+    held = bytearray(file.read_bytes())
+    held[4:12] = b"\xff" * 8
+    file.write_bytes(held)
+
+
+def garble_a_name(file: Path) -> None:
+    """Spoil the name of a column. DuckDB's own words then quote bytes that are no UTF-8, which
+    Python cannot read."""
+    held = bytearray(file.read_bytes())
+    held[held.index(b"boss_name")] = 0xDB
+    file.write_bytes(held)
+
+
+ASKED: dict[str, Callable[[Connection, Path], object]] = {
+    "asked": lambda con, _: con.execute("SELECT * FROM fights").fetchall(),
+    "read by query.py": lambda con, _: read_answer(con, "SELECT * FROM fights", 5),
+    "written by query.py": lambda con, folder: write_answer(
+        con, "SELECT * FROM fights", folder / "answer.csv"
+    ),
+}
+
+
+@pytest.mark.parametrize("asked", list(ASKED))
+def test_a_file_garbled_inside_is_said_the_same(lab: Path, asked: str) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    garble(their_fights(root))
+    try:
+        with pytest.raises(StoreError, match=DAMAGED), reading_mirror(con, root):
+            ASKED[asked](con, lab)
+    finally:
+        con.close()
+
+
+def test_a_damaged_file_whose_error_python_cannot_read_is_said_the_same(lab: Path) -> None:
+    root = lab / "mirror"
+    manifest = bring_up_to_date(shared(lab), root).manifest
+    con = open_mirror(root, manifest)
+    garble_a_name(their_fights(root))
+    try:
+        with pytest.raises(StoreError, match=DAMAGED) as asked, reading_mirror(con, root):
+            read_answer(con, "SELECT * FROM fights", 5)
+    finally:
+        con.close()
+    assert isinstance(asked.value.__cause__, UnicodeDecodeError)
+
+    [first] = (root / TOP / "ours" / CODE).glob("*/fights.parquet")
+    garble_a_name(first)
+    with pytest.raises(StoreError, match=DAMAGED) as opened:
+        open_mirror(root, manifest)
+    assert isinstance(opened.value.__cause__, UnicodeDecodeError)
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "SELECT CAST('a' AS INTEGER) FROM fights",
+        "SELECT 9223372036854775807 + fight_id FROM fights",
+        "SELECT FROM FROM",
+        "SELECT error('mine') FROM fights",
+        "SELECT * FROM 'nothing_such.parquet'",
+        "SELECT * FROM 'https://127.0.0.1:1/rows.csv'",
+        "SELECT * FROM 'OWN'",
+    ],
+)
+def test_an_error_of_the_question_itself_is_not_put_down_to_the_mirror(
+    lab: Path, asked: str
+) -> None:
+    """The last two raise the very class a garbled file does: the second reads one of the
+    officer's own, spoilt the same way, and the mirror is whole."""
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    own = lab.parent / "own.parquet"
+    shutil.copy(their_fights(root), own)
+    garble(own)
+    try:
+        with pytest.raises(duckdb.Error) as alone:
+            con.execute(asked.replace("OWN", own.as_posix())).fetchall()
+        with pytest.raises(duckdb.Error) as refused, reading_mirror(con, root):
+            con.execute(asked.replace("OWN", own.as_posix())).fetchall()
+    finally:
+        con.close()
+    assert (type(refused.value), str(refused.value)) == (type(alone.value), str(alone.value))
 
 
 def test_a_question_to_the_mirror_neither_reaches_the_network_nor_installs_an_extension(

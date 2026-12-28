@@ -3608,7 +3608,7 @@ def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
             yield con
         return
     root = data_dir / LAB_MIRROR
-    with closing(_open_shared(root)) as con, reading_mirror(root):
+    with closing(_open_shared(root)) as con, reading_mirror(con, root):
         yield con
 
 

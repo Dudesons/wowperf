@@ -285,17 +285,45 @@ def _damaged(root: Path) -> StoreError:
     )
 
 
+def _reads_whole(con: Connection) -> bool:
+    """Whether every value of every file of the mirror can be read."""
+    try:
+        for table in declared_tables():
+            con.execute(f"SELECT sum(hash(it)) FROM {table} AS it").fetchall()
+    except (duckdb.Error, UnicodeDecodeError):
+        return False
+    return True
+
+
+def _is_damage(error: Exception, con: Connection, root: Path) -> bool:
+    """Whether an error met while a question was asked comes of a file of the mirror.
+
+    A file that is gone or cut short is named. One garbled inside may not be (DuckDB 2.0.1,
+    2026-12-28): its error is of the bare class `duckdb.Error`, where those of a question have
+    classes of their own, or a `UnicodeDecodeError` where DuckDB's words quote the garbled bytes.
+    A question that reads a file of the officer's own or an address can raise these too, so the
+    mirror is then read whole, which takes seconds and only after such an error.
+    """
+    if f"{root.as_posix()}/" in str(error).replace("\\", "/"):
+        return True
+    met = error.__cause__ if isinstance(error, StoreError) else error
+    unplaced = type(met) is duckdb.Error or isinstance(
+        met, (duckdb.SerializationException, UnicodeDecodeError)
+    )
+    return unplaced and not _reads_whole(con)
+
+
 @contextmanager
-def reading_mirror(root: Path) -> Iterator[None]:
-    """Say a DuckDB error that names a file of the mirror, met while a question is asked of it,
-    as `open_mirror` does, `query.py` having made it a `StoreError` in the same words or not. Any
-    other error is left as it is."""
+def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
+    """Say a file of the mirror found damaged while a question is asked of it as `open_mirror`
+    does, `query.py` having made DuckDB's error a `StoreError` or not. Any other error is left as
+    it is."""
     try:
         yield
-    except (duckdb.Error, StoreError) as error:
-        if f"{root.as_posix()}/" not in str(error).replace("\\", "/"):
-            raise
-        raise _damaged(root) from error
+    except (duckdb.Error, StoreError, UnicodeDecodeError) as error:
+        if _is_damage(error, con, root):
+            raise _damaged(root) from error
+        raise
 
 
 def open_mirror(root: Path, manifest: Manifest) -> Connection:
@@ -312,7 +340,7 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
         for mechanic in mechanics.MECHANICS:
             if holds(con, mechanic.tables):
                 create_views(con, mechanic.views)
-    except duckdb.Error as error:
+    except (duckdb.Error, UnicodeDecodeError) as error:
         con.close()
         raise _damaged(root) from error
     return con
