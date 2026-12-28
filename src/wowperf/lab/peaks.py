@@ -183,12 +183,15 @@ class AbilityStrikes(NamedTuple):
 class Raid(NamedTuple):
     """The players the peaks are read on: those of each pull, their deaths, and, for ours alone,
     each defensive's presses in the pull and the defensives each pressed in some pull of the
-    night, by report and player."""
+    night, by report and player. `given_back_seconds` is the base cooldown from which a raid
+    boss gives a cooldown back between two pulls, as the death cards read it; None judges none
+    from the pull's first second."""
 
     rosters: Mapping[PullKey, Mapping[int, Raider]]
     deaths: Mapping[tuple[PullKey, int], Sequence[Fell]]
     presses: Mapping[tuple[PullKey, int, int], Sequence[int]]
     pressed: Mapping[tuple[str, int], Collection[int]]
+    given_back_seconds: float | None = None
 
 
 def peak_key(ability: MeasuredAbility) -> str:
@@ -250,7 +253,9 @@ def _what_was_left(
     raider: Raider, strike: Strike, raid: Raid
 ) -> tuple[Readiness, tuple[ToolKey, ...]]:
     """A player's state at the blow, and the defensives that were left. One they pressed in no
-    pull of the night is not theirs: a talent not taken looks like a button never pressed."""
+    pull of the night is not theirs: a talent not taken looks like a button never pressed. A
+    defensive is read as a death card reads it, the raid's length for a cooldown given back
+    included."""
     if any(each.name in strike.worn for each in raider.defensives):
         return Readiness.ACTIVE, ()
     report_code, _ = strike.pull
@@ -265,6 +270,7 @@ def _what_was_left(
                 for at_ms in raid.presses.get((strike.pull, strike.player, each.ability_id), ())
             ),
             each.name, each.cooldown_seconds, each.charges, strike.at_ms, visible_from_ms=0,
+            given_back_seconds=raid.given_back_seconds,
         ).state
         for each in raider.defensives if each.ability_id in used
     }

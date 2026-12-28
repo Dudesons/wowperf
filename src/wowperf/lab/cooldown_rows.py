@@ -4,6 +4,7 @@
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 
+from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility
 from wowperf.lab.cooldown_moments import (
@@ -21,12 +22,6 @@ from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import COMPARED_PULLS, compared_scope, read_apart
 from wowperf.lab.nights import Night
 from wowperf.lab.raid_cooldowns import RaidCooldowns
-
-BACK_MS = 1_200
-"""The window after a death in which a cast does not say that the player is back: a cast that was
-on its way, and a spell the log still writes for a player who has just died, up to 1,023 ms after
-it. No real return in our logs came sooner: the first, a Shaman's Reincarnation, came at 1,390 ms
-(measured 2026-12-26 over our own deaths)."""
 
 PULLS = (
     "SELECT f.report_code, f.fight_id, f.side, f.start_ms, f.start_ms + r.reach_ms AS cut_ms, "
@@ -116,7 +111,8 @@ def _read_openings(
 def _read_absences(
     con: Connection, scope: Sequence[object]
 ) -> dict[PullKey, dict[int, list[Absence]]]:
-    """Each death of our players, and their first cast after it, which says that they are back."""
+    """Each death of our players, and their first cast after it, which says that they are back:
+    the first later than the core's `DEATH_ECHO_MS`, the border `dead_at` reads by."""
     found: dict[PullKey, dict[int, list[Absence]]] = defaultdict(lambda: defaultdict(list))
     for code, fight_id, player, from_ms, until_ms in con.execute(
         "SELECT d.report_code, d.fight_id, d.target_id, d.ts - f.start_ms, "
@@ -127,7 +123,7 @@ def _read_absences(
         "AND c.source_id = d.target_id AND c.event_type = 'cast' AND c.ts > d.ts + ? "
         "GROUP BY d.report_code, d.fight_id, d.target_id, d.ts, f.start_ms "
         "ORDER BY d.report_code, d.fight_id, d.ts, d.target_id",
-        [*scope, BACK_MS],
+        [*scope, DEATH_ECHO_MS],
     ).fetchall():
         found[code, fight_id][player].append(Absence(from_ms, until_ms))
     return found

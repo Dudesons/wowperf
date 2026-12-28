@@ -69,6 +69,19 @@ tenth of a second sharing one, and the curve stays pinned above them. The other 
 `death_kinds`, by the core's `last_of_life`. A card describes and never judges: `ready` does not say that it
 would have saved them, nor that they were within reach.
 
+Every pull the lab judges is a raid boss's. Its catalogue (`judge.py`) therefore holds the season's
+`cooldowns_given_back_seconds` and hands it to the core's findings, to the defensives and to the healers at
+each death, and the night page hands it to the peaks: a cooldown of that base length and more is judged from
+the pull's first second, a shorter one is still « on ne sait pas » early in a pull, and no consumable is read
+by it. Dead is the core's rule in the lab's own readers too (`card_rows.py`, `cooldown_rows.py`): until the
+first cast later than 1.2 s after the death. The method lines print the length from the season's value and say
+that it was measured on our logs, never that the game states it. « Cooldowns de raid » alone reads a shorter
+cooldown ready before its first press of a pull, and its method line calls that supposed. The findings, the
+defensives and the healers at each death are stored at load with no version of their rule, where a mechanic's
+rows and the bands have one of their own, so a change of that rule raises `SCHEMA_VERSION` (`store.py`) as
+a change of shape does, a change of the length included, which `tests/lab/test_judge.py` holds, and
+`lab load --all` rebuilds the database.
+
 A **peak** (`peaks.py`) is one ability's blow on half the raid or more at once that would take most of a
 life before any reduction. « Prêts au pic ? » says who had a defensive of their own up at it, told by the
 auras the log lists on the hit, and what the others had left, beside the kills near us. It is kept where at

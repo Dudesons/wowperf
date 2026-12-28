@@ -147,6 +147,7 @@ def build_night_report(
     pace_by_fight: Mapping[int, PaceSample] | None = None,
     records_by_fight: Mapping[int, tuple[ReferenceRecord, ...]] | None = None,
     throughput: ThroughputCooldowns | None = None,
+    given_back_seconds: float | None = None,
 ) -> NightReport:
     """Every boss and every pull, each pull built by the raid builder it reuses whole.
 
@@ -211,6 +212,10 @@ def build_night_report(
     `throughput`, threaded straight into every pull's `build_raid_report`
     alongside `roles`, draws the Healers group on every pull's death cards;
     left at `None`, the default, no pull's cards carry one.
+
+    `given_back_seconds`, the season's length from which a raid boss gives a
+    cooldown back between two pulls, is threaded into every pull's
+    `build_raid_report` the same way, for that pull's cards.
     """
     bosses: list[BossSection] = []
     reference_records_seen: dict[str, ReferenceRecord] = {}
@@ -249,6 +254,7 @@ def build_night_report(
                 pace=pace_sample,
                 parse_stated_elsewhere=True,
                 throughput=throughput,
+                given_back_seconds=given_back_seconds,
             )
             pulls.append(
                 PullSection(

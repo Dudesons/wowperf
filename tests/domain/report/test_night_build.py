@@ -344,6 +344,30 @@ def test_build_night_report_draws_a_healers_group_naming_the_healer_when_given_t
     assert pull.report.deaths[0].healers.lines[0].holder == "Holy Priest, Bríala"
 
 
+def test_build_night_report_hands_every_pull_the_length_cooldowns_are_given_back_at() -> None:
+    def healers_note(given_back_seconds: float | None) -> str:
+        report = build_night_report(
+            a_night(bosses=(1,), roster=ROSTER_WITH_HEALER),
+            NO_FINDINGS,
+            FETCHED,
+            NO_DEFENSIVES,
+            NO_CONSUMABLES,
+            ROLES_WITH_HEALER,
+            deep_fights=frozenset(),
+            death_cards=True,
+            findings_by_boss=NO_FINDINGS,
+            throughput=ThroughputCooldowns(),
+            given_back_seconds=given_back_seconds,
+        )
+        [pull] = report.bosses[0].pulls
+        healers = pull.report.deaths[0].healers
+        assert healers is not None
+        return healers.note
+
+    assert "raid boss" not in healers_note(None)
+    assert "a cooldown whose base is 95 seconds or more is judged" in healers_note(95.0)
+
+
 def test_the_page_carries_the_absent_axis_disclosure_exactly_once() -> None:
     report = build_night_report(
         a_night(bosses=(2, 3)),

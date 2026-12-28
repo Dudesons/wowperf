@@ -1,13 +1,16 @@
 # ABOUTME: Behaviour tests for reading season constants off disk.
 # ABOUTME: Also asserts the committed data file parses, so a typo in it fails here.
 
+import tomllib
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from wowperf.adapters.config.toml import (
     DEFAULT_SEASON_PATH,
+    load_raid_cooldowns_given_back,
     load_raid_partition,
     load_season_data,
 )
@@ -48,6 +51,25 @@ def test_the_committed_season_file_carries_a_raid_partition() -> None:
     # raid query. The value is not pinned: a partition is whatever the current
     # tier's is, and pinning one would make a new tier look like a code failure.
     assert load_raid_partition(DEFAULT_SEASON_PATH) >= 1
+
+
+def test_the_length_a_raid_boss_gives_cooldowns_back_at_is_read_from_the_file(
+    tmp_path: Path,
+) -> None:
+    # 95, never the value the committed file carries: a loader that returned a
+    # literal instead of reading the file would pass against that one.
+    path = tmp_path / "season.toml"
+    path.write_text('[raid]\ncooldowns_given_back_seconds = 95\n', encoding="utf-8")
+    length = load_raid_cooldowns_given_back(path)
+    assert (length, type(length)) == (95.0, float)
+
+
+def test_the_committed_season_file_dates_the_length_cooldowns_are_given_back_at() -> None:
+    # The value is not pinned: a patch can move the line, and the date beside it
+    # says which logs it was last measured on.
+    assert load_raid_cooldowns_given_back(DEFAULT_SEASON_PATH) > 0
+    raid = tomllib.loads(DEFAULT_SEASON_PATH.read_text(encoding="utf-8"))["raid"]
+    assert date.fromisoformat(raid["verified_given_back"]) >= date(2026, 12, 28)
 
 
 def test_a_missing_file_says_which_one(tmp_path: Path) -> None:

@@ -98,6 +98,7 @@ def analyse_encounter(
     pace: PaceSample | None = None,
     self_resurrections: SelfResurrections = SelfResurrections(),
     answers: Sequence[Answer] | None = None,
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     """Every analyser a single boss fight supports, as one ranked list.
 
@@ -142,6 +143,13 @@ def analyse_encounter(
     The raid's heaviest moments are read beside what hit it, and only when
     `answers` is handed in, because the answer set is built from the data
     files by the caller; `None` runs no spike analysis at all.
+
+    `given_back_seconds` is the season's length from which a raid boss gives a
+    cooldown back between two pulls (`data/season.toml`, `[raid]`). This
+    service is the one that knows it reads a raid boss, so it is the one that
+    hands the length to what asks `window_inside_log`: the finding of a death
+    with a defensive available, and the heaviest moments. The caller loads it,
+    since the domain reads no file; left at None, a boss is judged as a key is.
     """
     encounter = loaded.encounter
     enemy_casts = reconstruct_enemy_casts(loaded.enemy_cast_rows, loaded.interrupts)
@@ -166,6 +174,7 @@ def analyse_encounter(
     findings += analyse_defensives_at_death(
         encounter.players, loaded.casts, defensives, loaded.deaths,
         locate=locate, visible_from_ms=encounter.start_ms, shape="fight",
+        given_back_seconds=given_back_seconds,
     )
     findings += analyse_consumables_at_death(
         encounter.players, encounter.start_ms, loaded.casts, consumables, loaded.deaths,
@@ -200,12 +209,12 @@ def analyse_encounter(
             damage_taken=loaded.damage_taken,
             casts=loaded.casts,
             deaths=loaded.deaths,
-            resurrections=loaded.resurrections,
             players=encounter.players,
             answers=answers,
             span=span,
             combat=(span,),
             setting="fight",
+            given_back_seconds=given_back_seconds,
         )
         if lost is not None:
             spikes = _state_the_cut(spikes, (lost.timestamp_ms - encounter.start_ms) / 1000)

@@ -267,8 +267,11 @@ saying the tool has no data for it — the report design's distinction between "
 cooldown reaching before the log's first second replaces what would read ready with not judged
 instead, because a press before the log's first second may not be in the log and a raid
 cooldown carries over between pulls. See `2026-09-29-not-judged-before-the-log-design.md`.
-*Proposed 2026-12-28, not built:* on a raid boss a cooldown of 120 s and more does not carry over,
+*Amended 2026-12-28:* on a raid boss a cooldown of 120 s and more does not carry over,
 and is judged from the pull's first second; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §4.
+
+*Amended 2026-12-28:* a teammate's external whose holder was dead reads so, in place of ready, on
+cooldown or not judged; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §3.3.
 
 ### 4.4 The return
 

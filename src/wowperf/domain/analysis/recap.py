@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from wowperf.domain.analysis.consumables import consumable_window_start
+from wowperf.domain.analysis.cooldown_reading import dead_at
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS, window_inside_log
 from wowperf.domain.auras import (
     EXPIRED_CO_ENDING_ABILITIES,
@@ -289,6 +290,9 @@ FADED = "faded"
 UNJUDGED = "unjudged"
 """The value `cooldown_reading.Reading.NOT_JUDGED` carries, so the card's rows and the Healers
 group beside them name a withheld judgement the same way."""
+DEAD = "dead"
+"""The value `cooldown_reading.Reading.DEAD` carries, for the same reason: an external whose
+holder was dead (`with_dead_holders`)."""
 
 
 class AbilityState(Frozen):
@@ -300,7 +304,7 @@ class AbilityState(Frozen):
     when the blow landed, which is a reading of the same press and not a
     different moment to count from. COOLDOWN: the upper bound left, in whole
     seconds. READY: how long it had been ready when that fell inside the
-    run-up, a lower bound, else None. UNSEEN and UNJUDGED: always None.
+    run-up, a lower bound, else None. UNSEEN, UNJUDGED and DEAD: always None.
     `owner_id` is None for the dying player's own abilities and a teammate's
     actor id for an external.
 
@@ -552,6 +556,7 @@ def state_of(
     window: tuple[int, int] | None = None,
     blow_ms: int | None = None,
     visible_from_ms: int,
+    given_back_seconds: float | None = None,
 ) -> AbilityState:
     """Which of the seven states one ability was in at the death.
 
@@ -572,8 +577,11 @@ def state_of(
     frees its charge, rounded up -- true however early, since those presses are
     in the log. Otherwise, a base cooldown reaching back before
     `visible_from_ms` is UNJUDGED (`window_inside_log`): an unseen press there
-    could have spent it, a charge included, and on a raid a cooldown carries over
-    from the pull before. Otherwise READY.
+    could have spent it, a charge included, and on a raid a cooldown shorter
+    than `given_back_seconds` may carry over from the pull before. Otherwise
+    READY. `given_back_seconds` is what a reader of a raid boss passes: a
+    cooldown of that length and more is never UNJUDGED, since the game gave
+    every charge of it back as the pull began.
 
     Every figure is bounded the safe way: the log records no cooldown reset,
     charge refresh or talent reduction, so the true remaining time is at most
@@ -612,7 +620,9 @@ def state_of(
             name=name, state=COOLDOWN, owner_id=owner_id, ability_id=ability_id,
             seconds=math.ceil((frees_at - death_ms) / 1000),
         )
-    if not window_inside_log(death_ms, cooldown_seconds, visible_from_ms):
+    if not window_inside_log(
+        death_ms, cooldown_seconds, visible_from_ms, given_back_seconds=given_back_seconds
+    ):
         return AbilityState(name=name, state=UNJUDGED, owner_id=owner_id, ability_id=ability_id)
     # A charge comes free when the oldest of the last `charges` presses
     # recharges. An ability pressed fewer times than it has charges was never
@@ -668,6 +678,7 @@ def availability_at(
     auras: PlayerAuras | None = None,
     window: tuple[int, int] | None = None,
     blow_ms: int | None = None,
+    given_back_seconds: float | None = None,
 ) -> AvailabilityAt:
     """The player's own defensives, the consumables, and every teammate's externals.
 
@@ -680,6 +691,10 @@ def availability_at(
     fight (`visible_from_ms`), the rule `consumables_up_at` applies: a potion
     drunk before the timer started is invisible. Externals come in roster
     order, each carrying its owner.
+
+    `given_back_seconds` is what a reader of a raid boss hands in, and reaches
+    the own defensives and the externals (`state_of`). It never reaches a
+    consumable: the length was measured on no potion and no healthstone.
 
     `auras`, `window` and `blow_ms` reach only the dying player's own
     defensives, refining a press to HELD or FADED by whether its aura still had
@@ -717,7 +732,7 @@ def availability_at(
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
                     ability_id=ability.ability_id,
                     auras=auras, window=window, blow_ms=blow_ms,
-                    visible_from_ms=visible_from_ms,
+                    visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
                 )
                 for ability in known
             )
@@ -746,10 +761,35 @@ def availability_at(
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
                     owner_id=mate.actor_id, on_target=death.actor_id,
                     ability_id=ability.ability_id,
-                    visible_from_ms=visible_from_ms,
+                    visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
                 )
             )
     return AvailabilityAt(own=own, consumables=drinks, externals=tuple(mates))
+
+
+def with_dead_holders(
+    externals: tuple[AbilityState, ...],
+    casts: Sequence[CastEvent],
+    deaths: Sequence[Death],
+    at_ms: int,
+) -> tuple[AbilityState, ...]:
+    """The externals of a death at `at_ms`, each DEAD where its holder was (`dead_at`).
+
+    In the order `read_cooldown` asks: one never pressed stays UNSEEN, since a
+    talent not taken looks the same, and one pressed on the dying player in the
+    run-up stays PRESSED, since it was given, whatever became of its holder.
+
+    Apart from `availability_at`, whose states the lab stores as they are and
+    reads its own dead holders beside (`lab/card_rows.py`).
+    """
+    judged = {state.owner_id for state in externals if state.owner_id is not None}
+    dead = {owner_id for owner_id in judged if dead_at(owner_id, at_ms, casts, deaths)}
+    return tuple(
+        state.model_copy(update={"state": DEAD, "seconds": None})
+        if state.owner_id in dead and state.state not in (UNSEEN, PRESSED)
+        else state
+        for state in externals
+    )
 
 
 RESURRECTED = "resurrected"

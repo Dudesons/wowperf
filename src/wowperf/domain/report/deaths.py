@@ -18,13 +18,18 @@ from wowperf.domain.analysis.death_kinds import (
     last_of_life,
     tenths,
 )
-from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
+from wowperf.domain.analysis.defensives import (
+    RUN_UP_SECONDS,
+    given_back_note,
+    understated_clause,
+)
 from wowperf.domain.analysis.healer_side import HealerCooldown, HealerSide, healer_side
 from wowperf.domain.analysis.recap import (
     ABSENT,
     ABSORB,
     CAST,
     COOLDOWN,
+    DEAD,
     FADED,
     HEAL,
     HELD,
@@ -46,6 +51,7 @@ from wowperf.domain.analysis.recap import (
     recap_timeline,
     return_of,
     window_start,
+    with_dead_holders,
 )
 from wowperf.domain.analysis.roster import display_names
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, Blow, last_blows, what_hit
@@ -273,9 +279,9 @@ point at."""
 HEALER_COOLDOWNS = (
     "A group healing cooldown reads as ready only when it was pressed somewhere in the log read "
     "for this {setting}, not within its base cooldown before the damage began, and that base "
-    "cooldown reaches back no further than the {setting}'s first second. Talents that shorten "
-    "a cooldown are not modelled, a second charge reads as not ready, and a cooldown never "
-    "pressed is not listed, so ready is understated, never invented. The log cannot show the "
+    "cooldown reaches back no further than the {setting}'s first second.{given_back} Talents "
+    "that shorten a cooldown are not modelled, a second charge reads as not ready, and a "
+    "cooldown never pressed is not listed, {understated}. The log cannot show the "
     "healers' plan: a ready cooldown is a fact about the log, not a verdict on a healer."
 )
 
@@ -527,10 +533,11 @@ LINE_LABELS = {
     FADED: "Pressed, over by then",
     PRESSED: "Pressed",
     COOLDOWN: "On cooldown",
+    DEAD: "Its holder was dead",
     UNJUDGED: "Not judged",
 }
 """The lines a full card draws a group's chips under, in their order: what could still be
-pressed first, then what had been, then what the log cannot say."""
+pressed first, then what had been, then what nobody could press, then what the log cannot say."""
 
 
 def _chip_detail(state: AbilityState, setting: str) -> str:
@@ -561,6 +568,8 @@ def _availability_row(
         detail = f"not seen this {setting}"
     elif state.state == UNJUDGED:
         detail = not_judged_detail(setting)
+    elif state.state == DEAD:
+        detail = "its holder was dead"
     tooltip = tooltips.get((state.owner_id, state.ability_id)) if state.ability_id is not None \
         else None
     return AvailabilityRow(
@@ -693,13 +702,15 @@ def _healer_cooldown_row(cooldown: HealerCooldown, death: Death, setting: str) -
 
 def _healers(
     sides: tuple[HealerSide, ...], death: Death, names: dict[int, str], setting: str,
-    has_timeline: bool, unknown: int,
+    has_timeline: bool, unknown: int, given_back_seconds: float | None,
 ) -> HealerGroup:
     """The Healers group: one line per other healer, or the one line saying there was none.
 
     `unknown` is how many other roster players carry no specialisation the log
     named -- `Roles.role_of` reads that as damage, so a healer among them would
     silently drop out of the group. The note says so instead of staying quiet.
+    `given_back_seconds` is the length the sides were read with, so the note
+    states the rule its rows follow (`given_back_note`).
     """
     if not sides:
         if not unknown:
@@ -737,7 +748,10 @@ def _healers(
         )
     note = " ".join(
         [HEALER_AIM, *([HEALER_LANDED] if has_timeline else []),
-         HEALER_COOLDOWNS.format(setting=setting)]
+         HEALER_COOLDOWNS.format(
+             setting=setting, given_back=given_back_note(given_back_seconds),
+             understated=understated_clause(given_back_seconds),
+         )]
     )
     if unknown:
         note += (
@@ -897,6 +911,7 @@ def build_deaths(
     roles: Roles | None = None,
     throughput: ThroughputCooldowns = ThroughputCooldowns(),
     stop_after: Death | None = None,
+    given_back_seconds: float | None = None,
 ) -> tuple[DeathCard, ...]:
     """One recap per death, oldest first.
 
@@ -907,9 +922,10 @@ def build_deaths(
 
     `trimmed` drops the timeline, the health curve, and the sentence and the
     table read from the same run-up, and nothing else: the class and the speed
-    are read from the hits themselves, and the seven availability states below
-    still come from `availability_at`, which reads the cast stream and the aura
-    table directly rather than through the timeline this flag skips building.
+    are read from the hits themselves, and the availability states below still
+    come from `availability_at` and `with_dead_holders`, which read the cast
+    stream, the aura table and the deaths directly rather than through the
+    timeline this flag skips building.
     Skipping means what it says -- the timeline is never assembled and then
     discarded, which is the whole point of a tier that exists to avoid the work.
 
@@ -921,6 +937,13 @@ def build_deaths(
     for a death after it in `death_order`, and `folded_deaths_line` says how
     many that left out. None cards every death, as every kill and every
     Mythic+ run does.
+
+    `given_back_seconds` is what the builder of a raid boss's page hands in:
+    the season's length from which the game gives a cooldown back between two
+    pulls. The own defensives, the teammates' externals and the healers' group
+    cooldowns are then read ready from the pull's first second where they are
+    of that length and more, and the Healers note says so. A key's builder
+    hands in none, and no consumable is ever read by it.
     """
     players_by_id = {player.actor_id: player for player in loaded.players}
     names = display_names(loaded.players)
@@ -996,6 +1019,7 @@ def build_deaths(
             # where the fetched stream carries no such hit, which leaves the
             # press at `pressed`.
             blow_ms=killing_blow_ms(loaded.damage_taken, death),
+            given_back_seconds=given_back_seconds,
         )
         spec = f"{player.class_name} {player.spec}" if player else "this player"
         came_back, came_back_badge = _came_back(loaded, death, self_resurrections, names, setting)
@@ -1041,8 +1065,12 @@ def build_deaths(
                     _group("Consumables", at.consumables, names,
                            NO_CONSUMABLE_DATA.format(setting=setting), tooltips,
                            CONSUMABLE_CAVEAT, setting=setting),
-                    _group("Teammates' externals", at.externals, names, NO_TEAMMATE_EXTERNALS,
-                           tooltips, setting=setting, heading="What the others could give"),
+                    _group("Teammates' externals",
+                           with_dead_holders(
+                               at.externals, loaded.casts, loaded.deaths, death.timestamp_ms
+                           ),
+                           names, NO_TEAMMATE_EXTERNALS, tooltips,
+                           setting=setting, heading="What the others could give"),
                 ),
                 healers=(
                     None
@@ -1050,13 +1078,15 @@ def build_deaths(
                     else _healers(
                         healer_side(
                             death, loaded.players, loaded.casts, loaded.deaths,
-                            loaded.resurrections, roles, throughput, start_ms,
+                            roles, throughput, start_ms,
+                            given_back_seconds=given_back_seconds,
                         ),
                         death, names, setting, bool(timeline),
                         sum(
                             1 for mate in loaded.players
                             if mate.actor_id != death.actor_id and mate.spec == ""
                         ),
+                        given_back_seconds,
                     )
                 ),
                 slug=slug,

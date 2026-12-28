@@ -7,8 +7,9 @@
 #   many of the cooldowns pressed at a moment reduce damage;
 # - [more], by ability id: a raid cooldown on no list of the core's. `held_by` are the
 #   specialisations seen casting it, as "Class/Spec", and `cooldown_seconds` its base cooldown,
-#   without talents: one that shortens it makes the page say « en recharge » where it was back, and
-#   never « prêt » where it was not. It is empty while the core's lists hold every one.
+#   without talents: once the button has been pressed in the pull, one that shortens it makes the
+#   page say « en recharge » where it was back, and never « prêt » where it was not. It is empty
+#   while the core's lists hold every one.
 #
 # Zephyr (374227) is on neither: data/externals.toml says why.
 

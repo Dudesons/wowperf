@@ -11,7 +11,7 @@ from wowperf.domain.analysis.cooldown_reading import (
 )
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.base import Frozen
-from wowperf.domain.events import CastEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.model import Player
 from wowperf.domain.season import CooldownAbility, Roles, ThroughputCooldowns
 
@@ -55,9 +55,9 @@ class HealerSide(Frozen):
     so a caller can tell "none listed" from "none pressed".
 
     `died_ms` is the healer's last death before this one when `dead_at` reads
-    them dead -- no resurrection and no cast since -- and None otherwise. It is
-    read, not seen: on a key a healer who released is alive at the entrance
-    and reads dead until they cast.
+    them dead -- no cast of theirs later than `DEATH_ECHO_MS` after it -- and
+    None otherwise. It is read, not seen: a healer brought back, or one who
+    released on a key and is alive at the entrance, reads dead until such a cast.
     """
 
     healer: Player
@@ -77,10 +77,11 @@ def healer_side(
     players: Sequence[Player],
     casts: Sequence[CastEvent],
     deaths: Sequence[Death],
-    resurrections: Sequence[Resurrection],
     roles: Roles,
     throughput: ThroughputCooldowns,
     visible_from_ms: int,
+    *,
+    given_back_seconds: float | None = None,
 ) -> tuple[HealerSide, ...]:
     """Every other healer's side of one death, in roster order.
 
@@ -88,7 +89,9 @@ def healer_side(
     group healing cooldown -- an entry marked `group` under the healer's
     specialisation -- is read as the run-up opens, the card's rule that
     availability is judged from when the damage began, by the same rule the
-    heavy-moment finding reads it (`read_cooldown`).
+    heavy-moment finding reads it (`read_cooldown`). `given_back_seconds` is
+    what a reader of a raid boss hands that rule: a group cooldown of that
+    length and more is ready early in a pull, where a key's is not judged.
     """
     death_ms = death.timestamp_ms
     opens_ms = int(death_ms - RUN_UP_SECONDS * 1000)
@@ -122,7 +125,7 @@ def healer_side(
             untargeted=sum(cast.target_id is None for cast in own),
         )
         at_player = [cast.timestamp_ms for cast in own if cast.target_id == death.actor_id]
-        dead = dead_at(healer.actor_id, death_ms, casts, deaths, resurrections)
+        dead = dead_at(healer.actor_id, death_ms, casts, deaths)
         marked = [
             one for one in throughput.for_spec(healer.class_name, healer.spec) if one.group
         ]
@@ -130,11 +133,12 @@ def healer_side(
             HealerCooldown(ability=ability, reading=reading)
             for ability in marked
             if (reading := read_cooldown(
-                ability, healer.actor_id, casts, deaths, resurrections,
+                ability, healer.actor_id, casts, deaths,
                 pressed_from_ms=opens_ms,
                 judged_at_ms=opens_ms,
                 pressed_until_ms=death_ms,
                 visible_from_ms=visible_from_ms,
+                given_back_seconds=given_back_seconds,
             )).reading is not Reading.UNSEEN
         )
         died_ms = (

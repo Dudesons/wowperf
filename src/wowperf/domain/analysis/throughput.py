@@ -7,6 +7,7 @@ from wowperf.domain.analysis.defensives import (
     CEILING_USE_FRACTION,
     alive_combat_seconds,
     cooldown_ceiling,
+    window_inside_log,
 )
 from wowperf.domain.events import CastEvent, Death, EnemyDeath
 from wowperf.domain.findings import Confidence, Finding, quantity
@@ -28,6 +29,8 @@ def ready_at(
     actor_id: int,
     at_ms: int,
     visible_from_ms: int,
+    *,
+    given_back_seconds: float | None = None,
 ) -> tuple[CooldownAbility, ...]:
     """Which of `abilities` this player owned and had off cooldown at `at_ms`.
 
@@ -40,11 +43,14 @@ def ready_at(
     no run-up widening here, unlike the rule at a death: a pull has a start, and
     what matters is whether the button was pressable when the pack was engaged.
 
-    A window reaching back before `visible_from_ms` is not judged. Casts are
-    fetched per fight, so a cooldown pressed before the timer began is invisible,
-    and calling it ready would be the one direction this project never guesses in.
-    One consequence worth expecting rather than filing as a bug: the run's first
-    pull begins at `visible_from_ms`, so no ability is ever ready on it.
+    A window reaching back before `visible_from_ms` is not judged
+    (`window_inside_log`). Casts are fetched per fight, so a cooldown pressed
+    before the timer began is invisible, and calling it ready would be the one
+    direction this project never guesses in. One consequence worth expecting
+    rather than filing as a bug: the run's first pull begins at
+    `visible_from_ms`, so no ability is ever ready on it. `given_back_seconds`
+    is what a reader of a raid boss passes: a cooldown of that length and more
+    is judged from the pull's first second, since the game gave it back.
 
     Charges are ignored, so a second charge reads as unavailable. That is the
     same understatement the sibling rules make, and the same safe direction.
@@ -55,7 +61,10 @@ def ready_at(
         ability
         for ability in abilities
         if ability.ability_id in owned
-        and at_ms - ability.cooldown_seconds * 1000 >= visible_from_ms
+        and window_inside_log(
+            at_ms, ability.cooldown_seconds, visible_from_ms,
+            given_back_seconds=given_back_seconds,
+        )
         and not any(
             cast.ability_id == ability.ability_id
             and at_ms - ability.cooldown_seconds * 1000 <= cast.timestamp_ms <= at_ms

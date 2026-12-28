@@ -3,23 +3,29 @@
 
 from typing import NamedTuple
 
+import pytest
+
 from tests.domain.analysis.test_recap_timeline import DUDE, a_death
 from tests.domain.test_auras import STRIPPED_BANDS, a_table
 from wowperf.adapters.config.toml import load_consumables
+from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS, Reading
 from wowperf.domain.analysis.recap import (
     COOLDOWN,
+    DEAD,
     FADED,
     HELD,
     PRESSED,
     READY,
     UNJUDGED,
     UNSEEN,
+    AbilityState,
     availability_at,
     consumable_state,
     killing_blow_ms,
     latest_blow,
     lethal_hit,
     state_of,
+    with_dead_holders,
 )
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras
 from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
@@ -1079,6 +1085,48 @@ def test_a_cooldown_never_pressed_stays_unseen_before_the_log() -> None:
     assert state_at(30, ()) == UNSEEN
 
 
+GIVEN_BACK = 120.0
+"""The length a raid boss gives cooldowns back at in these cases: Icebound Fortitude's own."""
+
+
+def given_back_at(
+    seconds: float, presses: tuple[CastEvent, ...], ability: DefensiveAbility = ICEBOUND
+) -> AbilityState:
+    return state_of(
+        presses, ability.name, ability.cooldown_seconds, ability.charges, after_origin(seconds),
+        ability_id=ability.ability_id, visible_from_ms=ORIGIN, given_back_seconds=GIVEN_BACK,
+    )
+
+
+def test_on_a_raid_boss_a_cooldown_of_the_length_given_back_is_judged_from_the_first_second(
+) -> None:
+    owns = (press(ICEBOUND.ability_id, after_origin(300)),)
+    assert state_at(30, owns) == UNJUDGED
+    ready = given_back_at(30, owns)
+    assert (ready.state, ready.seconds) == (READY, None)
+
+
+def test_a_cooldown_one_second_shorter_than_the_length_given_back_is_still_not_judged() -> None:
+    shorter = ICEBOUND.model_copy(update={"cooldown_seconds": GIVEN_BACK - 1})
+    owns = (press(shorter.ability_id, after_origin(300)),)
+    assert given_back_at(30, owns, shorter).state == UNJUDGED
+
+
+def test_what_comes_first_still_comes_first_for_a_cooldown_the_game_gives_back() -> None:
+    assert given_back_at(30, ()).state == UNSEEN
+    assert given_back_at(30, (press(ICEBOUND.ability_id, after_origin(25)),)).state == PRESSED
+    spent = given_back_at(60, (press(ICEBOUND.ability_id, after_origin(20)),))
+    assert (spent.state, spent.seconds) == (COOLDOWN, 80)
+
+
+def test_a_two_charge_cooldown_with_one_press_early_in_the_pull_reads_ready() -> None:
+    # A press before the pull could have spent the other charge, were it not given back.
+    two = ICEBOUND.model_copy(update={"charges": 2})
+    spent_one = (press(two.ability_id, after_origin(5)),)
+    assert state_at(20, spent_one, two) == UNJUDGED
+    assert given_back_at(20, spent_one, two).state == READY
+
+
 def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judged_early() -> None:
     death = a_death(at_ms=after_origin(30))
     casts = (
@@ -1092,6 +1140,104 @@ def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judge
     assert at.own is not None
     assert [(one.name, one.state) for one in at.own] == [("Icebound Fortitude", UNJUDGED)]
     assert [(one.name, one.state) for one in at.externals] == [("Ironbark", UNJUDGED)]
+
+
+def test_on_a_raid_boss_the_card_judges_early_what_the_game_gave_back_and_no_consumable() -> None:
+    """The same early death as above, read with a length: each group follows its own cooldown.
+
+    Icebound Fortitude is 120 s, Ironbark 90 s and the healthstone 60 s, drunk
+    only long after the death. The length was measured on no consumable, so the
+    category stays off the card even where the length is no longer than its own.
+    """
+    death = a_death(at_ms=after_origin(30))
+    casts = (
+        press(ICEBOUND.ability_id, after_origin(300)),
+        press(IRONBARK.ability_id, after_origin(300), actor_id=2, target_id=1),
+        press(STONE.ability_ids[0], after_origin(300)),
+    )
+
+    def states(given_back_seconds: float) -> tuple[list[str], list[str], list[str]]:
+        at = availability_at(
+            (DUDE, TREE), casts, death, Defensives(entries=(("DeathKnight/Blood", (ICEBOUND,)),)),
+            Consumables(categories=(STONE,)),
+            Externals(entries=(("Druid/Restoration", (IRONBARK,)),)), ORIGIN,
+            given_back_seconds=given_back_seconds,
+        )
+        assert at.own is not None and at.consumables is not None
+        return (
+            [one.state for one in at.own],
+            [one.state for one in at.externals],
+            [one.state for one in at.consumables],
+        )
+
+    assert states(120.0) == ([READY], [UNJUDGED], [])
+    assert states(90.0) == ([READY], [READY], [])
+    assert states(60.0) == ([READY], [READY], [])
+
+
+HOLDER_DIED_MS = DEATH_MS - 20_000
+
+
+def of_the_tree(state: str, seconds: float | None = None) -> AbilityState:
+    return AbilityState(name="Ironbark", state=state, owner_id=TREE.actor_id,
+                        ability_id=IRONBARK.ability_id, seconds=seconds)
+
+
+@pytest.mark.parametrize(
+    ("state", "seconds", "read"),
+    [
+        (READY, 3.0, DEAD),
+        (COOLDOWN, 40.0, DEAD),
+        (UNJUDGED, None, DEAD),
+        # What the holder gave before dying was given.
+        (PRESSED, 4.0, PRESSED),
+        # Never pressed all run: the log cannot say that there was a button to lose.
+        (UNSEEN, None, UNSEEN),
+    ],
+)
+def test_an_external_of_a_dead_holder_could_not_be_given(
+    state: str, seconds: float | None, read: str
+) -> None:
+    given = of_the_tree(state, seconds)
+    fell = a_death(HOLDER_DIED_MS, TREE.actor_id)
+
+    (after,) = with_dead_holders((given,), (), (fell, a_death()), DEATH_MS)
+
+    assert after.state == read
+    assert after == (given if read == state else of_the_tree(DEAD))
+
+
+@pytest.mark.parametrize(
+    ("back_ms", "read"),
+    [
+        (None, DEAD),
+        (HOLDER_DIED_MS + DEATH_ECHO_MS, DEAD),
+        (HOLDER_DIED_MS + DEATH_ECHO_MS + 1, READY),
+        (DEATH_MS + 1, DEAD),
+    ],
+)
+def test_a_holder_is_dead_until_their_first_cast_as_everywhere_on_the_page(
+    back_ms: int | None, read: str
+) -> None:
+    casts = () if back_ms is None else (press(1, back_ms, actor_id=TREE.actor_id),)
+    deaths = (a_death(HOLDER_DIED_MS, TREE.actor_id), a_death())
+
+    (after,) = with_dead_holders((of_the_tree(READY),), casts, deaths, DEATH_MS)
+
+    assert after.state == read
+
+
+def test_only_the_dead_holders_externals_change_and_the_order_stays() -> None:
+    other = AbilityState(name="Pain Suppression", state=READY, owner_id=3)
+    deaths = (a_death(HOLDER_DIED_MS, TREE.actor_id), a_death())
+
+    after = with_dead_holders((of_the_tree(READY), other), (), deaths, DEATH_MS)
+
+    assert after == (of_the_tree(DEAD), other)
+
+
+def test_a_card_and_the_healers_beside_it_name_a_dead_holder_the_same_way() -> None:
+    assert DEAD == Reading.DEAD
 
 
 def test_of_hits_sharing_the_blows_moment_the_one_that_went_past_nothing_is_the_blow() -> None:

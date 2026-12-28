@@ -12,6 +12,7 @@ from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.config.toml import (
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_throughput_cooldowns,
 )
@@ -360,7 +361,10 @@ def write_night_page(
             con, report_code, chosen.encounter_id, chosen.boss_name, rows.difficulty,
             deaths_behind(asked), rules,
         )
-        peaks = read_peaks(con, measures, base_defensives, asked)
+        peaks = read_peaks(
+            con, measures, base_defensives, asked,
+            given_back_seconds=load_raid_cooldowns_given_back(),
+        )
         measures = with_peaks(measures, peaks)
         cooldowns = read_cooldowns(con, measures, raid_cooldowns, rows.phases)
         measures = with_cooldowns(measures, cooldowns)

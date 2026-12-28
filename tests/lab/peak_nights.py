@@ -55,12 +55,14 @@ def raid(
     deaths: Mapping[tuple[PullKey, int], Sequence[Fell]] | None = None,
     presses: Mapping[tuple[PullKey, int, int], Sequence[int]] | None = None,
     pressed: Mapping[tuple[str, int], Collection[int]] | None = None,
+    given_back_seconds: float | None = None,
 ) -> Raid:
-    """The same players in each pull: by default four, each with one defensive."""
+    """The same players in each pull: by default four, each with one defensive. No length is
+    held unless a test gives one, so a cooldown is read as it is where none is given back."""
     players = roster or {player: WALLED for player in (11, 12, 13, 14)}
     return Raid(
         rosters={pull: players for pull in pulls}, deaths=deaths or {}, presses=presses or {},
-        pressed=pressed or {},
+        pressed=pressed or {}, given_back_seconds=given_back_seconds,
     )
 
 

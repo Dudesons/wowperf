@@ -8,17 +8,20 @@ from typing import Any
 
 import pytest
 
+from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.speeds import Speed, core_speeds, stored_speeds
 from tests.lab.test_store import loaded_reference, loaded_rows, rewrite
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.domain.analysis.death_kinds import DeathKind, DeathReading
 from wowperf.domain.events import DamageTakenEvent, Death
+from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.falls import LabKind, LabReading, LossReason
-from wowperf.lab.judge import death_kind_rows
-from wowperf.lab.provision import provision_report
+from wowperf.lab.judge import death_kind_rows, judge_pull, load_catalogue
+from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, Side
-from wowperf.lab.store import connect, load_report
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_report
 
 Change = Callable[[dict[str, Any]], None]
 
@@ -595,7 +598,20 @@ class HealedApi(LabApi):
 REJUVENATION, INCARNATION, CONVOKE, TRANQUILITY, HYMN = 774, 33891, 391528, 740, 64843
 
 
-def healed_api() -> LabApi:
+class BroughtBackApi(HealedApi):
+    """The same report, where the log also holds a resurrection of the Priest ten seconds
+    after their death. They cast nothing after it."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if name == "Resurrects":
+            return raid_events([
+                {"type": "resurrect", "abilityGameID": 20484, "sourceID": 12, "targetID": 14,
+                 "timestamp": 260_000},
+            ])
+        return super()._answer(name, variables)
+
+
+def healed_api(api: type[HealedApi] = HealedApi) -> LabApi:
     """In fight 22 the Priest dies at 250 000 and the Mage at 300 000, whose run-up opens at
     290 000."""
 
@@ -607,7 +623,7 @@ def healed_api() -> LabApi:
         return {"type": "death", "sourceID": -1, "targetID": target, "timestamp": at_ms,
                 "killerID": 701, "killingAbilityGameID": 900}
 
-    return HealedApi(
+    return api(
         casts=[
             cast(12, 20_000, TRANQUILITY),
             cast(14, 30_000, HYMN),
@@ -624,9 +640,11 @@ def healed_api() -> LabApi:
     )
 
 
-def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, ...]]:
+def healed_rows(
+    tmp_path: Path, sql: str, loads: int = 1, api: type[HealedApi] = HealedApi
+) -> list[tuple[object, ...]]:
     """Load `healed_api`'s pull 22 as ours, `loads` times over."""
-    store = provisioned(tmp_path / "raw", api=healed_api())
+    store = provisioned(tmp_path / "raw", api=healed_api(api))
     con = connect(tmp_path / "lab.duckdb")
     try:
         for _ in range(loads):
@@ -634,6 +652,23 @@ def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, 
         return con.execute(sql).fetchall()
     finally:
         con.close()
+
+
+def test_a_healer_a_resurrection_row_names_is_stored_dead_until_they_cast(
+    tmp_path: Path,
+) -> None:
+    """The row dates the spell, not the Priest standing up: a load stores them dead at the
+    Mage's death, and their group cooldown with them, as it does with no such row."""
+    stored = (
+        "SELECT h.healer_id, h.died_ts, c.ability_id, c.state FROM death_healers h "
+        "JOIN death_healer_cooldowns c USING (report_code, fight_id, actor_id, ts, healer_id) "
+        "WHERE h.actor_id = 11 AND h.healer_id = 14"
+    )
+
+    assert healed_rows(tmp_path / "back", stored, api=BroughtBackApi) == [
+        (14, 250_000, HYMN, "dead")
+    ]
+    assert healed_rows(tmp_path / "left", stored) == [(14, 250_000, HYMN, "dead")]
 
 
 def test_at_each_death_every_other_healer_is_stored_with_where_their_casts_were_aimed(
@@ -675,24 +710,81 @@ def test_at_each_death_every_other_healer_s_group_cooldowns_are_stored_as_the_co
     ]
 
 
-def test_a_healer_s_cooldown_that_reaches_before_a_late_pull_s_start_is_not_judged(
-    tmp_path: Path,
-) -> None:
-    """Fight 30 starts 400 s into the report: a press before it would not show, so the Druid's
-    cooldown, first pressed after the death, is not called ready 20 s in."""
-    api = HealedApi(
-        casts=[{"type": "cast", "sourceID": 12, "targetID": -1, "abilityGameID": TRANQUILITY,
-                "timestamp": 500_000}],
+ICE_BLOCK = 45438
+
+
+def early_death_api() -> HealedApi:
+    """Fight 30 starts 400 s into the report, and the Mage dies 30 s in. The Druid's group
+    cooldown and the Mage's own defensive are each pressed for the first time after that
+    death, so a press of either before the pull would not show."""
+    return HealedApi(
+        casts=[
+            {"type": "cast", "sourceID": 12, "targetID": -1, "abilityGameID": TRANQUILITY,
+             "timestamp": 500_000},
+            {"type": "cast", "sourceID": 11, "targetID": -1, "abilityGameID": ICE_BLOCK,
+             "timestamp": 520_000},
+        ],
         deaths=[{"type": "death", "sourceID": -1, "targetID": 11, "timestamp": 430_000,
                  "killerID": 701, "killingAbilityGameID": 900}],
     )
-    rows = loaded_pulls(
-        tmp_path, api,
-        "SELECT healer_id, ability_id, state, press_ts FROM death_healer_cooldowns "
-        "WHERE fight_id = 30",
+
+
+def test_a_load_reads_ready_a_long_cooldown_first_pressed_after_an_early_death(
+    tmp_path: Path,
+) -> None:
+    """Both are of the season's length and more, which a raid boss gives back between two
+    pulls: a load stores them ready from the pull's first second."""
+    assert load_raid_cooldowns_given_back() <= 180
+    healers, own = (
+        loaded_pulls(tmp_path / name, early_death_api(), sql)
+        for name, sql in (
+            ("healers", "SELECT healer_id, ability_id, state, press_ts "
+                        "FROM death_healer_cooldowns WHERE fight_id = 30"),
+            ("own", "SELECT ability_id, state FROM death_defensives "
+                    f"WHERE fight_id = 30 AND ability_id = {ICE_BLOCK}"),
+        )
     )
 
-    assert rows == [(12, TRANQUILITY, "unjudged", None)]
+    assert healers == [(12, TRANQUILITY, "ready", None)]
+    assert own == [(ICE_BLOCK, "ready")]
+
+
+def early_death_states(given_back_seconds: float) -> tuple[list[str], list[str], list[str]]:
+    """The same pull judged under a catalogue holding that length: the Druid's cooldown at
+    the Mage's death, the Mage's own defensive there, and the evidence of the finding that
+    names a defensive left unpressed."""
+    pull = fetch_pull(early_death_api().source([]), CODE, 30, rules=load_boss_rules())
+    catalogue = load_catalogue()._replace(given_back_seconds=given_back_seconds)
+    rows = judge_pull(pull, catalogue, {"report_code": CODE, "fight_id": 30})
+    return (
+        [row["state"] for row in rows["death_healer_cooldowns"]],
+        [row["state"] for row in rows["death_defensives"] if row["ability_id"] == ICE_BLOCK],
+        [
+            line
+            for row in rows["findings"]
+            if row["finding_id"].startswith("defensives.unused.")
+            for line in json.loads(row["evidence"])
+        ],
+    )
+
+
+def test_a_pull_s_rows_follow_the_length_the_catalogue_holds() -> None:
+    """Tranquility's base cooldown is 180 s and Ice Block's 240 s. Under a length neither
+    reaches, both are what a key reads, not judged, and the finding counts no death."""
+    healers, own, evidence = early_death_states(180.0)
+    assert (healers, own) == (["ready"], ["ready"])
+    assert any("Ice Block off cooldown" in line for line in evidence)
+
+    assert early_death_states(181.0)[:2] == (["unjudged"], ["ready"])
+    assert early_death_states(241.0) == (["unjudged"], ["unjudged"], [])
+
+
+def test_the_length_a_load_judges_under_moves_with_the_schema_s_version() -> None:
+    """The rows a load stores are judged under the season's length and keep no trace of it. A
+    length edited alone would leave them judged under the old one, beside peaks and method
+    lines read under the new. Whoever edits it raises `SCHEMA_VERSION`, which refuses the
+    database until `lab load --all` rebuilds it, and writes both figures here."""
+    assert (load_raid_cooldowns_given_back(), SCHEMA_VERSION) == (120.0, 10)
 
 
 HEALER_COUNTS = (

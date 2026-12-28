@@ -52,6 +52,7 @@ from wowperf.adapters.config.toml import (
     load_consumables,
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_throughput_cooldowns,
 )
@@ -307,7 +308,11 @@ def test_a_real_boss_kill_is_measured_against_the_world(tmp_path: Path) -> None:
     assert_no_aura_band_overhangs_the_fight(loaded, subject)
 
     findings = analyse_encounter(
-        loaded, load_defensives(), load_consumables(), parse_subjects=(subject,)
+        loaded,
+        load_defensives(),
+        load_consumables(),
+        parse_subjects=(subject,),
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
     ids = [finding.id for finding in findings]
 
@@ -368,7 +373,11 @@ def test_a_real_wipe_withholds_the_external_frame_and_pays_for_none_of_it(
     assert after - before <= 2.0, f"a withheld frame still spent {after - before:.2f} points"
 
     findings = analyse_encounter(
-        loaded, load_defensives(), load_consumables(), parse_subjects=(subject,)
+        loaded,
+        load_defensives(),
+        load_consumables(),
+        parse_subjects=(subject,),
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
     ids = [finding.id for finding in findings]
 
@@ -415,6 +424,7 @@ def test_a_real_boss_kill_produces_ranked_findings(tmp_path: Path) -> None:
         load_consumables(),
         mechanics=mechanics_sample,
         our_abilities=our_abilities,
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
 
     assert loaded.encounter.kill is True
@@ -474,6 +484,7 @@ def test_a_real_wipe_is_analysed_rather_than_refused(tmp_path: Path) -> None:
         load_consumables(),
         mechanics=mechanics_sample,
         our_abilities=our_abilities,
+        given_back_seconds=load_raid_cooldowns_given_back(),
         answers=answers_for(
             loaded.encounter.players, load_throughput_cooldowns(), load_externals(), load_roles()
         ),

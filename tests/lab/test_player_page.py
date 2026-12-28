@@ -32,6 +32,7 @@ from tests.lab.player_page import (
     presses_of,
     stage_one,
 )
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.player import file_name
@@ -304,6 +305,23 @@ def test_a_healer_s_method_says_nothing_of_the_damage_it_does_not_read() -> None
     assert "Tes dégâts par seconde ne sont mis à côté" not in text
     assert "Ceux de tes familiers sont les tiens" not in text
     assert "phase par phase" not in text and "Une phase compte" not in text
+
+
+def test_the_method_says_on_what_ground_a_defensive_is_judged_ready() -> None:
+    """The log does not show a long cooldown ready before its first press: a measured rule says
+    so, and the page says where it can be wrong."""
+    given_back = f"{load_raid_cooldowns_given_back():g}"
+    text = read(drawn(beside(4)))
+
+    assert (
+        "Ce qu'il te restait. Tes défensifs et tes consommables jugés prêts, avec leur recharge "
+        "de base, sans talents. Un défensif dont la recharge de base est d'au moins "
+        f"{given_back} s est jugé dès la première seconde du pull : le jeu rend ceux-là entre "
+        "deux pulls, ce qui est mesuré sur nos journaux de pulls répétés et que le jeu n'écrit "
+        "nulle part. Au premier pull sur un boss, ou après un pull de quelques secondes, rien "
+        "ne le montre : prêt peut y être faux. « Pas touché du pull »"
+    ) in text
+    assert "que le journal montre prêts" not in text
 
 
 def test_pulls_left_out_are_said_whatever_left_them_out() -> None:

@@ -152,7 +152,7 @@ raid's night. On ours there is one: from a pull to the next, Spirit Link Totem w
 180 s in 22 of 100 cases, after 99 s at the shortest, and never within a pull. The lab therefore reads a
 cooldown not yet pressed in the pull as ready, and the method says so.
 
-*Proposed 2026-12-28, not built:* the core takes this reading on a raid boss, for a cooldown of
+*Amended 2026-12-28:* the core takes this reading on a raid boss, for a cooldown of
 120 s and more, and the lab's death cards with it; the sign above is measured there on every listed
 ability, against each player's own shortest gap. See `2026-12-28-dead-and-ready-on-a-boss-design.md`
 §4.

@@ -232,5 +232,5 @@ def test_a_database_made_before_the_three_tables_is_given_them_and_not_refused(
 
     load(tmp_path, provisioned(tmp_path / "raw"))
 
-    assert SCHEMA_VERSION == 9
+    assert SCHEMA_VERSION == 10
     assert ask(database, "SELECT count(*) FROM buff_bands") == [(4,)]

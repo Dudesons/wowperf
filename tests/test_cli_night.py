@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from tests.test_cli import operation_name, plain, quota_response
 from wowperf.adapters.cache.disk import cache_key
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.adapters.wcl.client import MAX_WAITS
 from wowperf.adapters.wcl.queries import (
     ABILITY_TAKEN_TABLE_QUERY,
@@ -953,6 +954,7 @@ def test_each_boss_summary_asks_for_the_pooled_finding_only_with_death_cards(
         pace: Any = None,
         pull_findings: Any = None,
         mechanics_compared: frozenset[int] = frozenset(),
+        given_back_seconds: float | None = None,
     ) -> Any:
         seen.append(death_cards)
         return analyse_night_boss(
@@ -962,6 +964,7 @@ def test_each_boss_summary_asks_for_the_pooled_finding_only_with_death_cards(
             pace=pace,
             pull_findings=pull_findings,
             mechanics_compared=mechanics_compared,
+            given_back_seconds=given_back_seconds,
         )
 
     monkeypatch.setattr(cli, "analyse_night_boss", recording)
@@ -969,6 +972,36 @@ def test_each_boss_summary_asks_for_the_pooled_finding_only_with_death_cards(
 
     assert result.exit_code == 0, result.output
     assert seen == [expected, expected]
+
+
+def test_a_night_hands_each_of_its_readers_the_seasons_length_cooldowns_are_given_back_at(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pulls' findings, the bosses' pooled finding and the cards read one length.
+
+    A reader left without it would judge a raid boss as a key is judged, and a
+    card and a finding of one page would then disagree on the same cooldown.
+    """
+    import wowperf.cli as cli
+
+    readers = ("analyse_encounter", "analyse_night_boss", "build_night_report")
+    seen: dict[str, set[float | None]] = {name: set() for name in readers}
+
+    def spying(name: str) -> Any:
+        real = getattr(cli, name)
+
+        def spy(*args: Any, **kwargs: Any) -> Any:
+            seen[name].add(kwargs.get("given_back_seconds"))
+            return real(*args, **kwargs)
+
+        return spy
+
+    for name in readers:
+        monkeypatch.setattr(cli, name, spying(name))
+    result = run_night(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert seen == {name: {load_raid_cooldowns_given_back()} for name in readers}
 
 
 def test_no_deaths_buys_no_aura_table_and_says_so_on_the_page(tmp_path: Path) -> None:

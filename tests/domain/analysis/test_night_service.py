@@ -1,7 +1,12 @@
 # ABOUTME: The findings one boss earns on the night summary: progression's, plus the night's own.
 # ABOUTME: Pins that the pooled defensives finding runs with death cards and never without.
 
-from tests.domain.analysis.test_defensives_at_death import BLOOD, IBF, owned_and_died
+from tests.domain.analysis.test_defensives_at_death import (
+    BLOOD,
+    IBF,
+    early_deaths_on_two_pulls,
+    owned_and_died,
+)
 from tests.domain.comparison.test_pace_night import a_sample
 from tests.domain.progression_fixtures import a_loaded_attempt, a_loaded_series
 from wowperf.domain.analysis.attempt_shape import classify_attempt
@@ -30,6 +35,20 @@ def test_with_death_cards_the_pooled_finding_follows_the_progression_findings() 
     assert [f.id for f in pooled] == [f"{REPEAT_READY_PREFIX}emberkin"]
     for finding in found:
         assert finding.id.split(".")[0] in SEVERITY_BY_FAMILY
+
+
+def test_the_pooled_finding_is_handed_the_length_a_raid_boss_gives_cooldowns_back_at() -> None:
+    series = early_deaths_on_two_pulls()
+    assert not [
+        f for f in analyse_night_boss(series, BLOOD, death_cards=True)
+        if f.id.startswith(REPEAT_READY_PREFIX)
+    ]
+    found = analyse_night_boss(
+        series, BLOOD, death_cards=True, given_back_seconds=IBF.cooldown_seconds
+    )
+    assert [f.title for f in found if f.id.startswith(REPEAT_READY_PREFIX)] == [
+        "Emberkin: Icebound Fortitude up at 3 of 4 deaths"
+    ]
 
 
 def test_without_death_cards_it_is_never_asked() -> None:

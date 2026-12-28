@@ -4,7 +4,8 @@
 conversation, as recommendations on issue #146: the core takes the lab's reading of a dead player,
 and on a raid boss a cooldown the game gives back is ready from the pull's first second. He read the
 six choices §9 lists, which the measurements of this document brought up, and approved them the same
-day. Not built, and no plan yet.
+day. Built the same day by pull request #163, whose plan corrected this document at §4.3 and §5,
+where each says so. §11 holds what the build settled, and what it has not run.
 **Area:** the core's `dead_at` and its one predicate for "not judged", and what the lab stores and
 draws from both. It settles points 2 and 4 of issue #146. Point 5 waits for a raid night followed
 live, and is not designed here.
@@ -97,6 +98,16 @@ card until their first cast, and a heavy moment that their cooldown did not answ
 holder was dead. Both err toward saying less of a player, which is the direction this project
 allows.
 
+**Added on 2026-12-28, after pull request #163.** The table leaves out one reader: the core's death
+card listed a teammate's external as ready, or on cooldown, without asking whether its holder was
+alive, where the lab's card says it. The repository owner chose, the same day, to name them on a
+line of their own, « Its holder was dead », after « On cooldown » in « What the others could give »,
+on a key as on a boss. The order is the one `read_cooldown` asks in: an external never pressed stays
+« Not seen », since a talent not taken looks the same, and one pressed in the last ten seconds on
+the dying player, or on no target the log names, stays « Pressed », since it was given. The rule is `recap.with_dead_holders`, apart from
+`availability_at`, whose states the lab stores as they are and reads its own dead holders beside:
+no stored row changes, and the schema's version does not move.
+
 ### 3.4 What it does not touch
 
 Four other rules read a return from death, each for its own question, and stay as they are:
@@ -182,9 +193,12 @@ verified_given_back = "2026-12-28"
 The core asks the question in one place, `window_inside_log` (`domain/analysis/defensives.py`), and
 repeats it inline in `ready_at` (`domain/analysis/throughput.py`). Neither knows a boss from a key,
 and `LoadedFight` is written to keep it so. The rule therefore arrives as an input beside the visible
-origin, which only a service that knows it is reading a raid boss fills: `encounter_service` for the
-core's raid pages, and `lab/judge.py` for the lab. A key's service passes nothing, and every reading
-of a key is what it is today.
+origin, which only a reader of a raid boss fills. The domain reads no file, so the length is loaded
+outside it and handed in: by the commands `raid` and `night` for the core's raid pages, to the
+analysis and to the page alike, and by `lab/judge.py` for what the lab stores, with `lab/night.py`
+for the peaks. A key's commands pass nothing, and every reading of a key is what it is today.
+*Corrected by the plan:* this paragraph had `encounter_service` fill the input, which a module of
+the domain cannot.
 
 What reads the predicate, and so follows on a raid boss:
 
@@ -193,7 +207,7 @@ What reads the predicate, and so follows on a raid boss:
 | `state_of`, through `availability_at`: the dying player's own defensives and teammates' externals on a card | `unjudged` becomes `ready` for a cooldown of 120 s and more |
 | `read_cooldown`, through `healer_side` and the heavy moments: the healers' group cooldowns | `not judged` becomes `ready` |
 | `defensives_up_at`: the finding "died with a defensive available", and its pooled night version | a death early in a pull is judged for those cooldowns, and counts in the denominator |
-| the player timeline's not-judged stretch at the opening of a cooldown's row | not drawn for those cooldowns |
+| the player timeline's not-judged stretch at the opening of a cooldown's row | nothing: the timeline is a key's, and no raid page draws one (*corrected by the plan*) |
 | the lab's `peaks._what_was_left` | as `state_of` |
 
 Consumables do not change: a category whose window reaches before the log is still left off the
@@ -241,11 +255,28 @@ that disagreed on one page would be the defect this design removes.
 
 The finding "died with a defensive available" names a player, and the core's raid pages read any
 raid's log, where §4.1 measured one raid. Before the core's raid pages take the rule, the plan
-therefore runs §4.1's measurement on the fifteen repeated pulls of `cW38jmwdnZfbHVL4`, from the warm
+therefore runs §4.1's measurement on the pulls of `cW38jmwdnZfbHVL4`, from the warm
 cache, offline. Either it shows cooldowns given back there too, or it has too few pairs that can
 tell to say anything, and the rule goes ahead on our nights alone. If it has pairs
 that can tell and none shows a cooldown given back, the plan stops there and the owner decides: the
 lab alone would then take the rule.
+
+**Measured by the plan, 2026-12-28.** The report holds nineteen boss pulls of eight bosses, eleven
+of them at a boss already pulled, where this section first said fifteen repeated pulls.
+
+| Base cooldown | Pairs | Can tell | Show a cooldown given back |
+| --- | --- | --- | --- |
+| under 120 s | 638 | 0 | 0 |
+| 120 s | 271 | 7 | 0 |
+| 180 s and more | 206 | 15 | 4 |
+
+At 180 s and more it shows cooldowns given back, for four abilities of five; three of the four
+pairs are of one transition between two pulls. At 120 s it says nothing: in all seven pairs the
+second press came after the player's own cooldown had run anyway, so none could show a cooldown
+given back and none denies one. The rule goes ahead by the criterion above, and **the line at 120 s
+rests on our nights alone**. The owner read this result on 2026-12-28 and kept 120 s for the core's
+raid pages as for the lab: our nights show it, nothing denies it, and the findings that judge by it
+stay `inferred`.
 
 ## 6. What is stored, and the reload
 
@@ -299,7 +330,13 @@ lab's and the core's end-to-end tests, on the owner's word.
 - **The first pull at a boss.** No encounter ended just before it, so nothing was given back, and a
   button spent on the way there would read ready. Ten of our 238 pulls are a first pull, and hold 25
   of the 431 healers' rows and 32 of the 676 others. « Cooldowns de raid » already reads them ready.
-- **A pull after a pull of a few seconds**, as §4.1 says.
+- **A pull after a pull of a few seconds**, as §4.1 says: nothing is known after one of under 30 s.
+- **A button pressed just before the pull.** The log does not hold the press, and the gift came
+  before it. Looked for by its effect, already up at the pull's first millisecond, on the rows of
+  our nights that read « not judged » before this design: none of the 691 defensives and externals
+  is in that case, and 13 of the 449 healers' cooldowns are, all Ascendance. Where such a pull
+  holds a later press, it comes 18 to 113 s in, under the 180 s of its base cooldown, so the early
+  effect had probably not spent it. A cooldown whose effect has another name escapes the count.
 - **Talents.** A base cooldown listed at 120 s or more that a talent takes under it is still read by
   its base.
 - **A cooldown never pressed in the pull.** The card has no row for it and counts it as « aucun
@@ -333,3 +370,92 @@ The owner approved the six on 2026-12-28.
 pull before; `.claude/skills/wcl-api`, if the border is recorded there; the page's method lines
 under « Cooldowns de raid » and « Fiches de mort »; and issue #146, whose points 2 and 4 close with
 the build.
+
+## 11. What its plans settled
+
+Its plan, `dead-and-ready-on-a-boss`, was built whole in a throwaway copy before it was written, then
+built from its own blocks in the repository: pull request #163.
+
+**Where the design was silent or wrong.** §4.3 and §5 were corrected with the plan. The rest is here.
+
+1. **One listed raid cooldown is shorter than the length**: Evangelism, 90 s. « Cooldowns de raid »
+   reads it ready before its first press of a pull, as it reads every one, and a death card of the
+   same minute would say « dont on ne sait rien ». The second contradiction of §1 therefore survives
+   under the length. `standing_at` stays as §6 leaves it, and its method line keeps « supposé » for
+   the shorter ones. Our nights hold no such row: our raid presses no group healing cooldown under
+   120 s.
+2. **The very millisecond of a death.** `dead_at` and the card's reader ask for a death before the
+   instant; « Cooldowns de raid » reads the player dead at it. No page judges a button at that
+   millisecond. The table of cases leaves the instant out and says why, and a test of the core pins
+   `dead_at`'s side.
+3. **The length a load judged under is stored nowhere.** It is part of the rule, and a patch can move
+   it: edited alone, it would leave stored rows judged under the old one beside peaks and method
+   lines read under the new. One test holds the length and the schema's version together, and the
+   comment beside the length sends its editor there.
+4. **A state our nights no longer reach.** No healer's group cooldown reads « dont on ne sait rien »
+   on any of our 238 pulls: every one our raid presses is of 120 s and more. A group cooldown under
+   the length still reaches it, and the offline tests do. The words stay on the page for an external
+   or an own defensive under the length.
+5. **The deaths page has almost no room left**: 37 bytes under its budget, which did not move. The
+   French sentence on the two pulls the measurement says nothing of is short for that reason.
+6. **"A raid boss" is, in code, any fight `raid`, `night` or the lab reads.** A dungeon boss logged
+   outside a keystone run and read by `raid` is judged by the length too. Nothing measures it.
+7. **"Ready is understated, never invented" was no longer true on a raid boss.** The pages said it
+   beside the sentence naming the pulls where ready can be wrong. On a raid boss, the claim now sets
+   aside the reading before a cooldown's first press of the pull; a key's sentence did not move. The
+   lab's « jamais l'inverse », the method of the raider's page and of the boss page, the
+   repository's `README.md` and the `mplus-analysis` skill took the same correction. The plan
+   named none of these sentences.
+8. **A known limit of the core's raid page.** A death card with no Healers note shows an own
+   defensive or an external ready early in a pull with no word of the rule. How often is not
+   counted: the core's live runs below have not been made.
+
+**On a copy of the lab's database, reloaded on 2026-12-28.** Eight reports of ours, 238 pulls, 928
+deaths before a loss on both sides, schema 9 before and 10 after. The figures of §3.2 and §4.4 are
+reached row for row:
+
+| On the cards a page draws | Before | After |
+| --- | --- | --- |
+| Healers' group cooldowns not judged | 431 | 0 |
+| Healers' group cooldowns ready | 166 | 597 |
+| Healers' group cooldowns of a dead holder | 43 | 49 |
+| Teammates' externals not judged | 613 | 22 |
+| Teammates' externals ready | 499 | 1,090 |
+| The dying player's own defensives not judged | 63 | 15 |
+| The dying player's own defensives ready | 232 | 280 |
+| Other healers read dead | 105 | 113 |
+| Other healers read alive | 3,559 | 3,551 |
+
+Every other state counts what it did, no consumable row differs, and no row was lost. Over every
+death of ours, the loss's cascade included, 449 healers' cooldowns, 643 externals and 48 own
+defensives become ready, and the 65 healers of §3.2 read dead. Of their cooldowns, 76 follow them: 9
+that read ready, and 67 of the 73 within their base cooldown. The other six keep their state,
+because a cooldown is read where the run-up opens, ten seconds before the death, and those healers
+died after that. Of the findings, `defensives.unused` goes from 884 to 909 and `healing.spikes` from
+238 to 248; no other moves. `death.own_ready` moves as §4.4 says.
+
+The page of our latest night was written from that copy and read. Its 42 cards of a pull's first two
+minutes hold 49 healers' cooldowns « prêt » and none « dont on ne sait rien », words the whole page
+writes twice, where it wrote them 71 times before.
+
+**The external of a dead holder, on the core's cards**, counted on 2026-12-28 on the cached logs,
+offline. Of the 45 fights our findings files name, 28 were read; the other 17 could not be read
+from the cache alone. The states of a teammate's external there:
+
+| Externals on the cards drawn | 18 keys, 61 cards: before | After | 10 boss fights, 36 cards: before | After |
+| --- | --- | --- | --- | --- |
+| Ready | 95 | 92 | 42 | 40 |
+| On cooldown | 76 | 75 | 194 | 187 |
+| Its holder was dead | — | 4 | — | 9 |
+| Pressed | 7 | 7 | 16 | 16 |
+| Not judged | 31 | 31 | 1 | 1 |
+| Not seen | 17 | 17 | 195 | 195 |
+
+Of the externals not seen, 2 and 17 are of a dead holder, and stay as they are. A boss's cards stop
+at the loss: over all 177 deaths of those boss fights, cards nobody draws included, 80 externals
+read ready, and 415 on cooldown, whose holder was dead. No external not judged was of a dead
+holder; the offline tests hold that case.
+
+**Not run when the pull request was opened**, each waiting for the owner's word: `wowperf raid` on
+the canonical kill and wipe, the end-to-end tests of the core and of the lab, whose calls the build
+changed, and the reload of the owner's own database, which the raised schema refuses until then.

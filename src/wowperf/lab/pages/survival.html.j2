@@ -47,7 +47,7 @@
 <div class="card scroll" id="chaque-mort">
 <h3>Chaque mort de la soirée</h3>
 <table>
-<thead><tr><th class="num">Pull</th><th class="num">À</th><th>Phase</th><th>Capacité {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Ce qu'il te restait {{ kit.badge("derived") }}</th></tr></thead>
+<thead><tr><th class="num">Pull</th><th class="num">À</th><th>Phase</th><th>Capacité {{ kit.badge("measured") }}</th><th>Comment {{ kit.badge("derived") }}</th><th>Ce qu'il te restait {{ kit.badge("inferred") }}</th></tr></thead>
 <tbody>
 {% for row in block.listed %}
 <tr><td class="num"><a href="{{ row.link }}">{{ row.attempt }}</a></td><td class="num">{{ row.clock }}</td><td>{{ row.phase or "—" }}</td><td>{{ kill_of(row.ability, row.ability_id) }}</td><td>{{ kit.class_name(row.death_class) }}{% if row.speed %}, {{ kit.hits(row.speed) }}{% endif %}</td><td>{% if row.defensives.ready %}<b>prêt{{ s(row.defensives.ready|length) }}</b> : {{ row.defensives.ready|join(", ") }}{% endif %}{% if row.defensives.untouched %}{% if row.defensives.ready %}<br>{% endif %}pas touché{{ s(row.defensives.untouched|length) }} du pull : {{ row.defensives.untouched|join(", ") }}{% endif %}{% if not row.defensives.ready and not row.defensives.untouched %}{% if row.defensives.is_known %}aucun défensif{% else %}défensifs : le journal ne permet pas de le dire{% endif %}{% endif %}{% if row.consumables %}<br><b>prête{{ s(row.consumables|length) }}</b> : {% for name in row.consumables %}{{ kit.consumable_label(name) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td></tr>
