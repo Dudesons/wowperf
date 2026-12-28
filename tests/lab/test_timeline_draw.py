@@ -36,7 +36,8 @@ def test_an_area_alone_stands_on_the_ground() -> None:
 
 def test_what_is_under_a_pixel_tall_is_left_out() -> None:
     assert flat([999], 400_000) == area([999], [0], 400_000) == ""
-    assert flat([1_000], 400_000) == area([1_000], [0], 400_000).replace("V0H0z", "V0z")
+    assert flat([1_000], 400_000) == "M0 0V1H1V0z"
+    assert area([1_000], [0], 400_000) == "M0 0V1H1V0H0z"
 
 
 def test_a_line_stops_where_too_few_pulls_make_a_mean() -> None:
@@ -69,3 +70,16 @@ def test_a_name_goes_on_the_first_row_where_it_fits() -> None:
 
 def test_a_name_with_no_room_on_its_right_goes_on_its_left() -> None:
     assert stack([(840, "Bolt")], 850) == [Placed(True, 0)]
+
+
+def test_a_flipped_name_goes_on_a_row_clear_of_the_one_before() -> None:
+    # "Bolt" at 800 ends at 843.2 s; the name at 845 flips to start at 801.8 s, inside it.
+    assert stack([(800, "Bolt"), (845, "Bolt")], 850) == [Placed(False, 0), Placed(True, 1)]
+
+
+def test_a_name_is_as_wide_as_its_letters_and_edges_take_over_the_lane() -> None:
+    # Over 850 s on an 850 px lane, a second is a pixel: "Bolt" is 4 letters of 6.8 px
+    # and 16 px of edges, so 43.2 s wide. A name at 43 s overlaps the one at 0 s;
+    # one at 44 s clears it.
+    assert stack([(0, "Bolt"), (43, "Bolt")], 850) == [Placed(False, 0), Placed(False, 1)]
+    assert stack([(0, "Bolt"), (44, "Bolt")], 850) == [Placed(False, 0), Placed(False, 0)]
