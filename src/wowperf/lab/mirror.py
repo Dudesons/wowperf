@@ -158,7 +158,8 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
     its place and moved into it whole, so one stopped partway is fetched again. A mirror that
     differs is marked before anything of it is touched, and the mark goes last, after its own
     manifest is written: where the bucket does not answer, a marked mirror is not read, whatever
-    could not be removed from it.
+    could not be removed from it. Where the mark cannot be made, the removals are done all the
+    same, and nothing is fetched.
     """
     _check_root(root)
     top = root / version_folder(SCHEMA_VERSION)
@@ -194,9 +195,12 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
         if not mark.exists() and _holds(kept, content) and not _lacking(top, manifest):
             return Mirrored(manifest, 0, offline=False)
         root.mkdir(parents=True, exist_ok=True)
-        if not mark.exists():
-            mark.touch()
         refused: list[BaseException] = []
+        if not mark.exists():
+            try:
+                mark.touch()
+            except OSError as error:
+                refused.append(error)
         # A link there is removed first: the manifest behind it is not the mirror's.
         if _is_link(top):
             _remove(top, refused)
@@ -224,7 +228,13 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             partial.rename(top / folder)
         top.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(content)
-        mark.unlink()
+        try:
+            mark.unlink()
+        except OSError as error:
+            raise StoreError(
+                f"The mirror at {root} is up to date, but {mark}, which says that it is not, could "
+                f"not be removed ({error.strerror}): remove that file, then ask again"
+            ) from error
     except OSError as error:
         # The system's own words alone: a path here holds a report's code.
         raise StoreError(

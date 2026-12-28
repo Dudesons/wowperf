@@ -799,20 +799,41 @@ def test_a_mirror_marked_unfinished_is_read_only_once_brought_up_to_date(lab: Pa
     assert bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root).offline
 
 
-def test_nothing_is_removed_where_the_mirror_cannot_be_marked(
+def test_a_report_taken_back_goes_even_where_the_mirror_cannot_be_marked(
     lab: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = lab / "mirror"
     bring_up_to_date(shared(lab), root)
     withdraw(shared(lab))
-    before = sorted(root.rglob("*"))
+    # A folder to fetch again, which waits for the next ask.
+    [ours] = (root / TOP / "ours" / CODE).glob("*/fights.parquet")
+    ours.unlink()
 
     def full(path: Path, *_: object, **__: object) -> None:
         raise OSError(28, "No space left on device")
 
     with monkeypatch.context() as patched:
         patched.setattr(Path, "touch", full)
-        with pytest.raises(StoreError, match="No space left on device"):
+        with pytest.raises(StoreError, match="No space left on device") as refused:
             bring_up_to_date(shared(lab), root)
 
-    assert sorted(root.rglob("*")) == before
+    assert BOTH not in str(refused.value) and ONE not in str(refused.value)
+    assert [path.name for path in (root / TOP).iterdir()] == ["ours"]
+    assert not ours.exists()
+    with pytest.raises(BucketUnreachable):
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+    assert rows(root, shared(lab), "SELECT DISTINCT side FROM fights") == [("ours",)]
+
+
+def test_a_mark_that_cannot_be_removed_is_named(lab: Path) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    marker = root / f"{TOP}.unfinished"
+    marker.touch()
+
+    with held(marker), pytest.raises(StoreError, match="up to date, but") as refused:
+        bring_up_to_date(shared(lab), root)
+
+    assert str(marker) in str(refused.value)
+    marker.unlink()
+    assert bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root).offline
