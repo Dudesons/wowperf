@@ -1,7 +1,10 @@
 # ABOUTME: An officer's copy of the shared base: the bucket's files on disk, read as the base is.
 # ABOUTME: It fetches what it lacks, drops what the manifest no longer names, and adds no row.
 
+import re
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -51,40 +54,54 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or path.is_junction()
 
 
-def _remove(path: Path) -> None:
-    """Remove one entry of the mirror. A link goes alone: what it leads to is not the mirror's."""
-    if path.is_junction():
-        path.rmdir()
-    elif path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+def _remove(path: Path, refused: list[BaseException]) -> None:
+    """Remove one entry of the mirror, going on past what cannot be removed, whose errors are
+    added to `refused`. A link goes alone: what it leads to is not the mirror's."""
+    try:
+        if path.is_junction():
+            path.rmdir()
+        elif path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path, onexc=lambda _function, _path, error: refused.append(error))
+        else:
+            path.unlink()
+    except OSError as error:
+        refused.append(error)
 
 
-def _prune(folder: Path, named: set[Path], on_the_way: set[Path]) -> None:
+def _prune(
+    folder: Path, named: set[Path], on_the_way: set[Path], refused: list[BaseException]
+) -> None:
     """Remove from a folder all that is neither a named folder nor on the way to one."""
-    for path in list(folder.iterdir()):
+    try:
+        entries = list(folder.iterdir())
+    except OSError as error:
+        refused.append(error)
+        return
+    for path in entries:
         real = path.is_dir() and not _is_link(path)
         if real and path in on_the_way:
-            _prune(path, named, on_the_way)
+            _prune(path, named, on_the_way, refused)
         elif not (real and path in named):
-            _remove(path)
+            _remove(path, refused)
 
 
-def _drop_unnamed(root: Path, manifest: Manifest) -> None:
+def _drop_unnamed(root: Path, manifest: Manifest, refused: list[BaseException]) -> None:
     """Remove all the manifest does not name: a report taken back from the bucket goes from here
-    too, with the folder that bears its code, and so does every other version's mirror. A file at
-    the mirror's root is no part of it, and stays."""
+    too, with the folder that bears its code, and so does every other version's mirror. At the
+    root, only what is named as a version's folder is the mirror's: the rest stays."""
     top = root / version_folder(manifest.schema_version)
     named = {top / folder for folder in _named(manifest)}
     on_the_way = {parent for folder in named for parent in folder.parents}
     for path in list(root.iterdir()) if root.is_dir() else ():
-        if path != top and (path.is_dir() or _is_link(path)):
-            _remove(path)
+        if (
+            path != top and re.fullmatch(r"v[0-9]+", path.name)
+            and (path.is_dir() or _is_link(path))
+        ):
+            _remove(path, refused)
     if top.is_dir() and not _is_link(top):
-        _prune(top, named, on_the_way)
+        _prune(top, named, on_the_way, refused)
     elif top.exists() or _is_link(top):
-        _remove(top)
+        _remove(top, refused)
 
 
 def _lacking(top: Path, manifest: Manifest) -> dict[str, tuple[str, ...]]:
@@ -106,6 +123,20 @@ def _kept_manifest(kept: Path) -> Manifest:
         raise StoreError(f"{kept} could not be read ({error.strerror}). {remedy}") from error
 
 
+def _check_root(root: Path) -> None:
+    """Refuse a mirror's folder that is not a folder of its own, before anything is removed."""
+    if _is_link(root):
+        raise StoreError(
+            f"The mirror's folder {root} is a link, and what lies behind it may not be the "
+            "mirror's to remove: remove the link, or choose another --data-dir"
+        )
+    if root.exists() and not root.is_dir():
+        raise StoreError(
+            f"{root} is a file where the mirror's folder goes: move it, or choose another "
+            "--data-dir"
+        )
+
+
 def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
     """Make the mirror hold what the bucket's manifest names, no more and no less.
 
@@ -114,27 +145,45 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
     manifest goes first and comes back last: where the bucket does not answer, a whole mirror is
     read as it stands, and a half of one is not.
     """
+    _check_root(root)
     top = root / version_folder(SCHEMA_VERSION)
     kept = top / MANIFEST
     try:
         manifest = read_manifest(bucket, SCHEMA_VERSION)
-        if manifest is None:
-            others = ", ".join(str(version) for version in versions(bucket)) or "none"
-            raise BucketError(
-                f"The bucket holds no base of schema version {SCHEMA_VERSION}, the one this "
-                f"wowperf reads; it holds: {others}. Update wowperf, or ask whoever exports it to"
-            )
     except BucketUnreachable:
         if not kept.is_file():
             raise
-        return Mirrored(_kept_manifest(kept), 0, offline=True)
+        manifest = _kept_manifest(kept)
+        # One that could not be removed may still name what has since gone.
+        if _lacking(top, manifest):
+            raise StoreError(
+                f"The mirror at {root} lacks a file its manifest names: ask again with a "
+                "connection"
+            ) from None
+        return Mirrored(manifest, 0, offline=True)
+    if manifest is None:
+        others = ", ".join(str(version) for version in versions(bucket)) or "none"
+        raise BucketError(
+            f"The bucket holds no base of schema version {SCHEMA_VERSION}, the one this "
+            f"wowperf reads; it holds: {others}. Update wowperf, or ask whoever exports it to"
+        )
 
     content = manifest.model_dump_json(indent=1).encode("utf-8")
     try:
         if not _lacking(top, manifest) and kept.is_file() and kept.read_bytes() == content:
             return Mirrored(manifest, 0, offline=False)
-        kept.unlink(missing_ok=True)
-        _drop_unnamed(root, manifest)
+        refused: list[BaseException] = []
+        # A link there is removed first: the manifest behind it is not the mirror's.
+        if _is_link(top):
+            _remove(top, refused)
+        else:
+            try:
+                kept.unlink(missing_ok=True)
+            except OSError as error:
+                refused.append(error)
+        _drop_unnamed(root, manifest, refused)
+        if refused:
+            raise refused[0]
         lacking = _lacking(top, manifest)
         for folder, tables in lacking.items():
             partial = top / f"{folder}.partial"
@@ -145,7 +194,9 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             })
             # One that lacks a file is still in the way.
             if (top / folder).is_dir():
-                _remove(top / folder)
+                _remove(top / folder, refused)
+                if refused:
+                    raise refused[0]
             partial.rename(top / folder)
         top.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(content)
@@ -184,7 +235,31 @@ def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
         empty = ", ".join(f"CAST(NULL AS {kind}) AS {name}" for name, kind in columns)
         return f"SELECT {empty} WHERE false"
     quoted = ", ".join("'" + file.replace("'", "''") + "'" for file in files)
-    return f"SELECT {', '.join(name for name, _ in columns)} FROM read_parquet([{quoted}])"
+    # A folder above the mirror named `side=ours` would otherwise be read as a column.
+    return (
+        f"SELECT {', '.join(name for name, _ in columns)} "
+        f"FROM read_parquet([{quoted}], hive_partitioning = false)"
+    )
+
+
+def _damaged(root: Path) -> StoreError:
+    """DuckDB's own words are left to the error's cause: a path there holds a report's code."""
+    return StoreError(
+        f"A file of the mirror at {root} is missing or damaged: remove that folder and ask again "
+        "with a connection"
+    )
+
+
+@contextmanager
+def reading_mirror(root: Path) -> Iterator[None]:
+    """Say a DuckDB error that names a file of the mirror, met while a question is asked of it,
+    as `open_mirror` does. Any other error is left as it is."""
+    try:
+        yield
+    except duckdb.Error as error:
+        if f"{root.as_posix()}/" not in str(error).replace("\\", "/"):
+            raise
+        raise _damaged(root) from error
 
 
 def open_mirror(root: Path, manifest: Manifest) -> Connection:
@@ -203,5 +278,5 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
                 create_views(con, mechanic.views)
     except duckdb.Error as error:
         con.close()
-        raise StoreError(f"The mirror at {root} could not be read: {error}") from error
+        raise _damaged(root) from error
     return con

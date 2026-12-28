@@ -4,9 +4,12 @@
 import json
 import shutil
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
+import duckdb
 import pytest
 from obstore.store import LocalStore
 
@@ -15,7 +18,7 @@ from tests.lab.two_sides import BOTH, ONE, build_two_sides
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
-from wowperf.lab.mirror import bring_up_to_date, open_mirror
+from wowperf.lab.mirror import bring_up_to_date, open_mirror, reading_mirror
 from wowperf.lab.query import relations
 from wowperf.lab.share import export, withdraw
 from wowperf.lab.store import (
@@ -296,7 +299,7 @@ def test_a_report_taken_back_that_cannot_be_removed_is_not_read(
     bring_up_to_date(shared(lab), root)
     withdraw(shared(lab))
 
-    def held(path: Path) -> None:
+    def held(path: Path, **_: object) -> None:
         raise PermissionError(13, "Access is denied", str(path))
 
     with monkeypatch.context() as patched:
@@ -471,3 +474,219 @@ def test_a_fetch_stopped_at_any_call_is_finished_by_the_next(
         assert len(folders(root)) == 4, call
 
     assert stopped == calls
+
+
+def test_a_folder_at_the_root_that_is_no_version_s_is_left(lab: Path) -> None:
+    root = lab / "mirror"
+    strays = [root / name / "2026" / "me.jpg" for name in ("photos", "v9-notes", "vault")]
+    for stray in strays:
+        stray.parent.mkdir(parents=True)
+        stray.write_bytes(b"mine")
+
+    assert rows(root, shared(lab), "SELECT count(*) FROM fights") == [(5,)]
+    assert [stray.read_bytes() for stray in strays] == [b"mine"] * 3
+
+
+def test_a_mirror_s_folder_that_is_a_link_is_refused_and_nothing_behind_it_touched(
+    lab: Path,
+) -> None:
+    root, outside = lab / "mirror", lab / "outside"
+    kept = [outside / "v1" / "mine.parquet", outside / TOP / "manifest.json"]
+    for file in kept:
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"mine")
+    linked(root, outside)
+
+    for bucket in (shared(lab), Unanswering(LocalStore(str(lab / "bucket")))):
+        with pytest.raises(StoreError, match="is a link"):
+            bring_up_to_date(bucket, root)
+
+    assert sorted(path for path in outside.rglob("*") if path.is_file()) == sorted(kept)
+    assert [file.read_bytes() for file in kept] == [b"mine"] * 2
+
+
+def test_a_mirror_s_folder_that_is_a_file_is_refused(lab: Path) -> None:
+    root = lab / "mirror"
+    root.write_bytes(b"mine")
+
+    with pytest.raises(StoreError, match="is a file"):
+        bring_up_to_date(shared(lab), root)
+
+    assert root.read_bytes() == b"mine"
+
+
+def test_a_version_s_folder_that_is_a_link_keeps_the_manifest_behind_it(lab: Path) -> None:
+    root, outside = lab / "mirror", lab / "outside"
+    outside.mkdir()
+    (outside / "manifest.json").write_bytes(b"mine")
+    root.mkdir()
+    linked(root / TOP, outside)
+
+    assert rows(root, shared(lab), "SELECT count(*) FROM fights") == [(5,)]
+    assert (outside / "manifest.json").read_bytes() == b"mine"
+
+
+@contextmanager
+def held(file: Path) -> Iterator[None]:
+    """Keep a file from being removed: Windows does while it is open, elsewhere its folder is
+    closed to writing."""
+    if sys.platform == "win32":
+        with file.open("rb"):
+            yield
+    else:
+        mode = file.parent.stat().st_mode
+        file.parent.chmod(0o500)
+        try:
+            yield
+        finally:
+            file.parent.chmod(mode)
+
+
+@pytest.mark.parametrize("kept_open", ["manifest.json", "the board's file"])
+def test_a_report_taken_back_goes_whatever_else_is_held(lab: Path, kept_open: str) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    [board] = (root / TOP / "board").glob("*/partitions.parquet")
+    file = root / TOP / "manifest.json" if kept_open == "manifest.json" else board
+    withdraw(shared(lab))
+
+    with held(file), pytest.raises(StoreError, match="could not be brought up to date"):
+        bring_up_to_date(shared(lab), root)
+
+    assert not list((root / TOP / "others").rglob("*.parquet"))
+    unanswering = Unanswering(LocalStore(str(lab / "bucket")))
+    if kept_open == "manifest.json":
+        with pytest.raises(StoreError, match="with a connection") as refused:
+            bring_up_to_date(unanswering, root)
+        assert BOTH not in str(refused.value) and ONE not in str(refused.value)
+    else:
+        with pytest.raises(BucketUnreachable):
+            bring_up_to_date(unanswering, root)
+    assert rows(root, shared(lab), "SELECT DISTINCT side FROM fights") == [("ours",)]
+
+
+def test_an_offline_mirror_that_lacks_a_file_is_refused(lab: Path) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    [file] = (root / TOP / "others" / ONE).glob("*/fights.parquet")
+    file.unlink()
+
+    with pytest.raises(StoreError, match="lacks.*with a connection") as refused:
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+    assert ONE not in str(refused.value)
+
+
+def their_fights(root: Path) -> Path:
+    [file] = (root / TOP / "others" / BOTH).glob("*/fights.parquet")
+    return file
+
+
+DAMAGED = r"file of the mirror at .* is missing or damaged: remove that folder and ask again"
+
+
+@pytest.mark.parametrize("damage", ["the first file of a table is no Parquet", "a file is gone"])
+def test_a_damaged_file_is_said_without_the_report_it_is_of(lab: Path, damage: str) -> None:
+    root = lab / "mirror"
+    manifest = bring_up_to_date(shared(lab), root).manifest
+    if damage == "a file is gone":
+        their_fights(root).unlink()
+    else:
+        # DuckDB reads the first file of a list at the opening, and ours come first.
+        [first] = (root / TOP / "ours" / CODE).glob("*/fights.parquet")
+        first.write_bytes(b"not Parquet at all, by any reading")
+
+    with pytest.raises(StoreError, match=DAMAGED) as refused:
+        open_mirror(root, manifest)
+
+    assert not [code for code in (CODE, BOTH, ONE) if code in str(refused.value)]
+    assert isinstance(refused.value.__cause__, duckdb.Error)
+
+
+@pytest.mark.parametrize("damage", ["gone", "cut short"])
+def test_a_file_damaged_after_the_opening_is_said_the_same(lab: Path, damage: str) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        if damage == "gone":
+            their_fights(root).unlink()
+        else:
+            their_fights(root).write_bytes(b"not Parquet at all, by any reading")
+
+        with pytest.raises(StoreError, match=DAMAGED) as refused:
+            with reading_mirror(root):
+                con.execute("SELECT * FROM fights").fetchall()
+    finally:
+        con.close()
+
+    assert BOTH not in str(refused.value) and ONE not in str(refused.value)
+    assert isinstance(refused.value.__cause__, duckdb.Error)
+
+
+def test_an_error_that_names_no_file_of_the_mirror_is_left_as_it_is(lab: Path) -> None:
+    root = lab / "mirror"
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        with pytest.raises(duckdb.CatalogException), reading_mirror(root):
+            con.execute("SELECT * FROM nothing")
+    finally:
+        con.close()
+
+
+def test_a_question_to_the_mirror_neither_reaches_the_network_nor_installs_an_extension(
+    lab: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on the base itself (`test_store.py`): DuckDB could fetch neither an extension, from an
+    empty folder of this disk, nor the address, a port of this machine nothing listens on."""
+    root = lab / "mirror"
+    manifest = bring_up_to_date(shared(lab), root).manifest
+    repository, installed = tmp_path / "repository", tmp_path / "installed"
+    repository.mkdir()
+    installed.mkdir()
+    opened = duckdb.connect
+
+    def without_network(*, config: Any = None) -> Connection:
+        kept_here = {
+            "custom_extension_repository": repository.as_posix(),
+            "extension_directory": installed.as_posix(),
+        }
+        return opened(config={**(config or {}), **kept_here})
+
+    monkeypatch.setattr("wowperf.lab.mirror.duckdb.connect", without_network)
+
+    con = open_mirror(root, manifest)
+    try:
+        with pytest.raises(duckdb.Error) as refused:
+            con.execute("SELECT * FROM 'https://127.0.0.1:1/rows.csv'")
+        settings = con.execute(
+            "SELECT current_setting('autoinstall_known_extensions'), "
+            "current_setting('autoload_known_extensions')"
+        ).fetchone()
+    finally:
+        con.close()
+
+    assert "httpfs" in str(refused.value)
+    assert settings == (False, False)
+    assert not list(installed.iterdir())
+
+
+def test_a_folder_named_as_a_partition_gives_the_rows_no_column(lab: Path) -> None:
+    root = lab / "side=ours" / "mirror"
+
+    assert rows(root, shared(lab), "SELECT DISTINCT side FROM fights ORDER BY side") == [
+        ("others",), ("ours",),
+    ]
+
+
+def test_a_bucket_that_answers_no_manifest_is_not_taken_as_out_of_reach(lab: Path) -> None:
+    class Falling(Bucket):
+        def read(self, name: str) -> bytes | None:
+            return None
+
+        def folders(self) -> list[str]:
+            raise BucketUnreachable("The bucket did not answer")
+
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+
+    with pytest.raises(BucketUnreachable):
+        bring_up_to_date(Falling(LocalStore(str(lab / "bucket"))), root)
