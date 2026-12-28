@@ -114,6 +114,10 @@ engine. §10 records the spike that tested DuckDB as that layer.
    - The core's no-corpus invariant is not relaxed (§9.4), and a purge is planned (§7.6).
    - §2c still binds: one API client, never several credentials to multiply the quota.
 
+   > **Amended 2026-12-28** by `2026-12-28-lab-shared-base-design.md`, not built yet: the base is also
+   > exported as files to a private bucket for the raid's officers, the kills of other guilds
+   > included, by the owner's decision of that day. Nothing listens on a network still.
+
 Rejected along the way:
 - **A sibling repository importing wowperf.** It would keep the core's invariants intact for free,
   but it costs two codebases and a versioned boundary for a tool with one user.
