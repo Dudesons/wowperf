@@ -2,6 +2,7 @@
 # ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
@@ -33,6 +34,17 @@ class Recorded(NamedTuple):
     def kills(self, encounter_id: int | None = None) -> int:
         """How many kills of other guilds the records name, at this boss or at any."""
         return distinct_kills(self.manifests, encounter_id)
+
+    @property
+    def board(self) -> bool:
+        """Whether a record says that kill boards' tables were sent."""
+        return any(manifest.board is not None for manifest in self.manifests)
+
+    def apart_from(self, versions: Collection[int]) -> "Recorded":
+        """The records of the other schema versions."""
+        return self._replace(
+            manifests=tuple(m for m in self.manifests if m.schema_version not in versions)
+        )
 
 
 class Records:

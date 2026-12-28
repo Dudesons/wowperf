@@ -122,6 +122,26 @@ class Withdrawn(NamedTuple):
     board: bool
 
 
+class Theirs(NamedTuple):
+    """What the bucket holds of other guilds, as far as it can be read: the manifest of each schema
+    version, whether files of theirs lie there that none of them names, as an export or a
+    withdrawal that was stopped leaves, and why the other versions could not be read, None where
+    all of them could."""
+
+    manifests: tuple[Manifest, ...]
+    unnamed: bool
+    unreadable: UnreadableManifest | None
+
+    def kills(self, encounter_id: int | None = None) -> int:
+        """How many kills of other guilds the manifests name, at this boss or at any."""
+        return distinct_kills(self.manifests, encounter_id)
+
+    @property
+    def board(self) -> bool:
+        """Whether a manifest names the kill boards' tables."""
+        return any(manifest.board is not None for manifest in self.manifests)
+
+
 def version_folder(version: int) -> str:
     return f"v{version}"
 
@@ -227,17 +247,22 @@ def _write_manifest(bucket: Bucket, manifest: Manifest) -> Manifest:
     return dated
 
 
-def _sweep(bucket: Bucket, manifest: Manifest) -> None:
-    """Remove every file of this version the manifest does not name: a report's former rows, what
-    was taken back, and what an export stopped partway had sent."""
+def _unnamed(bucket: Bucket, manifest: Manifest) -> list[str]:
+    """Every file of this version the manifest does not name: a report's former rows, what was
+    taken back, and what an export stopped partway had sent."""
     top = version_folder(manifest.schema_version)
     named = {f"{top}/{report.folder}" for report in manifest.reports}
     if manifest.board is not None:
         named.add(f"{top}/{manifest.board.folder}")
-    bucket.remove([
+    return [
         name for name in bucket.names(top)
         if name != f"{top}/{MANIFEST}" and name.rpartition("/")[0] not in named
-    ])
+    ]
+
+
+def _sweep(bucket: Bucket, manifest: Manifest) -> None:
+    """Remove every file of this version the manifest does not name."""
+    bucket.remove(_unnamed(bucket, manifest))
 
 
 def _digest(content: object) -> str:
@@ -471,18 +496,37 @@ def export(
     ), manifest
 
 
+def read_theirs(bucket: Bucket) -> Theirs:
+    """What the bucket holds of other guilds, at every schema version. It changes nothing, and a
+    version whose manifest cannot be read keeps none of the others from being told."""
+    held: list[Manifest] = []
+    unnamed: list[str] = []
+
+    def read(version: int) -> None:
+        manifest = read_manifest(bucket, version) or _nothing(version)
+        held.append(manifest)
+        top = version_folder(version)
+        unnamed.extend(
+            name for name in _unnamed(bucket, manifest)
+            if name.startswith((f"{top}/others/", f"{top}/board/"))
+        )
+
+    unreadable: UnreadableManifest | None = None
+    try:
+        _each_version(bucket, read)
+    except UnreadableManifest as error:
+        unreadable = error
+    return Theirs(tuple(held), bool(unnamed), unreadable)
+
+
 def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
     """How many kills of other guilds the bucket holds, in the reports with a kill of this boss or
     of any, at every schema version it has files of. A kill is a pull, counted once however many
     versions hold it."""
-    held: list[Manifest] = []
-
-    def read(version: int) -> None:
-        if (manifest := read_manifest(bucket, version)) is not None:
-            held.append(manifest)
-
-    _each_version(bucket, read)
-    return distinct_kills(held, encounter_id)
+    theirs = read_theirs(bucket)
+    if theirs.unreadable is not None:
+        raise theirs.unreadable
+    return theirs.kills(encounter_id)
 
 
 def finish_withdrawal(bucket: Bucket) -> None:

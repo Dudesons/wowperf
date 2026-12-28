@@ -21,6 +21,7 @@ from wowperf.lab.share import (
     export,
     finish_withdrawal,
     read_manifest,
+    read_theirs,
     shared_kills,
     versions,
     withdraw,
@@ -734,6 +735,39 @@ def test_a_kill_held_at_two_versions_counts_once_at_its_larger_count(
 
     assert shared_kills(bucket) == 3
     assert withdraw(bucket).kills == 3
+
+
+def test_what_the_bucket_holds_of_theirs_is_read_and_nothing_is_changed(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    sent(database, bucket)
+    copied_to(folder, OLDER, UNREADABLE)
+    before = files(folder)
+
+    theirs = read_theirs(bucket)
+
+    assert (theirs.kills(), theirs.kills(ULATEK), theirs.board) == (3, 2, True)
+    assert not theirs.unnamed
+    assert theirs.unreadable is not None and f"{OLDER}/manifest.json" in str(theirs.unreadable)
+    assert files(folder) == before
+
+
+@pytest.mark.parametrize(
+    ("left", "unnamed"),
+    [("others/refkillA/abandoned/deaths", True), ("board/abandoned/partitions", True),
+     (f"ours/{CODE}/abandoned/deaths", False)],
+    ids=["a kill", "the boards", "ours"],
+)
+def test_files_of_theirs_no_manifest_names_are_told_apart(
+    database: Path, bucket: Bucket, left: str, unnamed: bool
+) -> None:
+    sent(database, bucket, ours_only=True)
+    bucket.write(f"{TOP}/{left}.parquet", b"left there")
+
+    theirs = read_theirs(bucket)
+
+    assert (theirs.kills(), theirs.board, theirs.unnamed) == (0, False, unnamed)
+    assert theirs.unreadable is None
 
 
 def test_ours_only_refuses_a_named_report_of_another_guild_without_repeating_it(

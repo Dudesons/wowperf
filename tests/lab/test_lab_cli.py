@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -2998,3 +2998,483 @@ def test_export_s_help_says_whose_kills_it_sends_and_when_to_run_it() -> None:
     assert "the kills of other guilds included, unless --ours-only is given" in said
     assert "Run it once the raid is over" in said
     assert "`lab follow` says so and tries again" in said
+
+
+def purged(tmp_path: Path, *asked: str) -> Any:
+    """`lab purge` with these options. No answer of it names another guild's report."""
+    result = runner.invoke(app, ["lab", "purge", *asked, "--data-dir", str(tmp_path)])
+    assert "refkill" not in result.stdout + result.stderr
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    return result
+
+
+def purged_through(
+    monkeypatch: pytest.MonkeyPatch, bucket: Bucket | None, tmp_path: Path, *asked: str
+) -> Any:
+    with monkeypatch.context() as through:
+        through.setattr("wowperf.cli.shared_bucket", lambda: bucket)
+        return purged(tmp_path, *asked)
+
+
+def board_row_drawn(tmp_path: Path) -> None:
+    """A row in the kill boards' tables, as `lab references` leaves once it has drawn a boss."""
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("INSERT INTO partitions BY NAME SELECT 3421 AS encounter_id, 'Patch' AS name")
+    con.close()
+
+
+def every_file(folder: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*") if path.is_file()
+    }
+
+
+def of_theirs_here(tmp_path: Path) -> list[object]:
+    """What this machine still holds of other guilds: raw files, and pulls in the database."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        rows = con.execute("SELECT report_code FROM fights WHERE side = 'others'").fetchall()
+    finally:
+        con.close()
+    return [*(name for name in raw_files(tmp_path) if name.startswith("others/")), *rows]
+
+
+UNFINISHED = "Run the same command again once that is put right."
+
+
+class ReadOnly(Bucket):
+    """A bucket whose token may only read."""
+
+    def write(self, name: str, content: bytes) -> None:
+        raise BucketError("The bucket refused to write")
+
+    def remove(self, names: Sequence[str]) -> None:
+        raise BucketError("The bucket refused to remove files")
+
+
+class Unlisted(Bucket):
+    """A bucket out of reach, as with no connection."""
+
+    def folders(self) -> list[str]:
+        raise BucketUnreachable("The bucket did not answer")
+
+
+class InBatches(Bucket):
+    """Removes files as S3 does, some at a time, and is refused once the first ones have gone."""
+
+    def remove(self, names: Sequence[str]) -> None:
+        super().remove(names[: len(names) // 2])
+        raise BucketError("The bucket refused to remove files")
+
+
+def test_purge_counts_then_takes_back_what_the_bucket_holds(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    before = [every_file(tmp_path / name) for name in ("bucket", "shared", "raw")]
+
+    counted = purged(tmp_path)
+
+    assert counted.exit_code == 0, counted.stderr
+    assert "The bucket holds 2 kills of other guilds" in counted.stdout
+    assert counted.stdout.splitlines()[-1].startswith("Nothing was removed. Add --yes")
+    assert [every_file(tmp_path / name) for name in ("bucket", "shared", "raw")] == before
+    assert len(fights_in(tmp_path / "lab.duckdb")) == 3
+
+    done = purged(tmp_path, "--yes")
+
+    assert done.exit_code == 0, done.stderr
+    assert done.stderr == ""
+    said = done.stdout.splitlines()
+    assert [line.split(",")[0] for line in said if line.startswith("Removed")]
+    assert said[-1].startswith("2 kills of other guilds taken back from the bucket; an officer's")
+    assert not kills_there(shared_folder) and not of_theirs_here(tmp_path)
+    assert last_sent(tmp_path) == [("ours", CODE)]
+
+
+def refusing_setting() -> Bucket:
+    raise BucketError("WOWPERF_R2_ENDPOINT holds a space")
+
+
+AWAY: dict[str, Callable[[Path], Bucket]] = {
+    "does not answer": lambda folder: Unlisted(LocalStore(str(folder))),
+    "refuses": lambda folder: ReadOnly(LocalStore(str(folder))),
+    "a wrong setting": lambda _: refusing_setting(),
+}
+
+
+@pytest.mark.parametrize("away", ["answers", *AWAY])
+def test_what_is_held_here_goes_whatever_becomes_of_the_bucket(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, away: str
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+
+    with monkeypatch.context() as through:
+        if away in AWAY:
+            through.setattr("wowperf.cli.shared_bucket", lambda: AWAY[away](shared_folder))
+        result = purged(tmp_path, "--yes")
+
+    assert of_theirs_here(tmp_path) == []
+    assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
+    if away == "answers":
+        assert result.exit_code == 0, result.stderr
+        assert not kills_there(shared_folder)
+        return
+    assert result.exit_code == 1
+    assert "taken back" not in result.stdout
+    assert "but the bucket may still hold kills of other guilds" in result.stderr
+    assert "2 kills" in result.stderr and UNFINISHED in result.stderr
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+    finished = purged(tmp_path, "--yes")
+
+    assert finished.exit_code == 0, finished.stderr
+    assert "2 kills of other guilds taken back from the bucket" in finished.stdout
+    assert not kills_there(shared_folder)
+    assert Records(tmp_path).read_all().kills() == 0
+
+
+def test_the_bucket_is_asked_nothing_before_what_is_held_here_has_gone(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    held_then: list[list[object]] = []
+
+    def opened() -> Bucket:
+        held_then.append(of_theirs_here(tmp_path))
+        return Bucket(LocalStore(str(shared_folder)))
+
+    monkeypatch.setattr("wowperf.cli.shared_bucket", opened)
+
+    assert purged(tmp_path, "--yes").exit_code == 0
+    assert held_then == [[]]
+
+
+@pytest.mark.parametrize("away", ["does not answer", "a wrong setting"])
+def test_a_count_where_the_bucket_cannot_be_read_says_so_and_removes_nothing(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, away: str
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    before = [every_file(tmp_path / name) for name in ("bucket", "shared", "raw")]
+
+    with monkeypatch.context() as through:
+        through.setattr("wowperf.cli.shared_bucket", lambda: AWAY[away](shared_folder))
+        result = purged(tmp_path)
+
+    assert result.exit_code == 0
+    assert "what the bucket holds is not known" in result.stderr
+    assert "2 kills of other guilds" in result.stderr
+    assert "Nothing was removed" in result.stdout
+    assert [every_file(tmp_path / name) for name in ("bucket", "shared", "raw")] == before
+
+
+def test_a_withdrawal_refused_partway_is_finished_by_the_same_command_which_says_so(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+
+    refused = purged_through(
+        monkeypatch, InBatches(LocalStore(str(shared_folder))), tmp_path, "--yes"
+    )
+
+    assert refused.exit_code == 1
+    assert "the bucket may still hold kills of other guilds" in refused.stderr
+    left = kills_there(shared_folder)
+    assert left, "the first files alone have gone"
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+    # No manifest names a kill any more: only their files tell that some are there.
+    counted = purged(tmp_path)
+    assert "holds files of other guilds" in counted.stdout
+    assert "The lab holds nothing" not in counted.stdout
+    assert kills_there(shared_folder) == left
+
+    finished = purged(tmp_path, "--yes")
+
+    assert finished.exit_code == 0, finished.stderr
+    assert "files of other guilds left in the bucket" in finished.stdout
+    assert "are removed" in finished.stdout
+    assert not kills_there(shared_folder)
+    assert Records(tmp_path).read_all().kills() == 0
+    assert purged(tmp_path, "--yes").stdout == "The lab holds nothing of other guilds.\n"
+
+
+def test_a_purge_at_one_boss_reaches_the_bucket_once_nothing_is_held_here(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    at_boss = ("--yes", "--boss", "3492")
+
+    unnamed = purged_through(monkeypatch, None, tmp_path, *at_boss)
+
+    assert unnamed.exit_code == 0
+    assert "The bucket still holds 1 kill of other guilds" in unnamed.stderr
+
+    result = purged(tmp_path, *at_boss)
+
+    assert result.exit_code == 0, result.stderr
+    assert (
+        "1 kill of other guilds in the reports with a kill of boss 3492 taken back from the bucket"
+    ) in result.stdout
+    assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+    assert last_sent(tmp_path) == [("ours", CODE), ("others", "refkillA")]
+
+
+@pytest.mark.parametrize("asked", [(), ("--boss", "3492")], ids=["whole", "at a boss"])
+def test_a_purge_removes_the_files_a_stopped_run_left_in_the_bucket(
+    shared_folder: Path, tmp_path: Path, asked: tuple[str, ...]
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    purged(tmp_path, "--yes")
+    left = shared_folder / f"v{SCHEMA_VERSION}" / "others" / "refkillA" / "abc" / "deaths.parquet"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"a kill")
+
+    result = purged(tmp_path, "--yes", *asked)
+
+    assert result.exit_code == 0, result.stderr
+    assert "files of other guilds left in the bucket" in result.stdout
+    assert not left.exists()
+
+
+def test_a_purge_that_reached_the_bucket_leaves_nothing_to_say_later(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    purged(tmp_path, "--yes")
+
+    later = purged_through(monkeypatch, None, tmp_path, "--yes")
+
+    assert (later.stdout, later.stderr) == ("The lab holds nothing of other guilds.\n", "")
+
+
+@pytest.mark.parametrize("asked", [("--yes",), ()], ids=["--yes", "counted"])
+def test_a_purge_without_the_bucket_s_settings_says_what_it_still_holds(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: tuple[str, ...]
+) -> None:
+    """Over the records of two schema versions, which name the same two kills."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+    exported(tmp_path)
+    records = every_file(tmp_path / "shared")
+    assert len(records) == 2
+
+    # The second time, nothing is held on this machine any more.
+    for _ in range(2):
+        result = purged_through(monkeypatch, None, tmp_path, *asked)
+
+        assert result.exit_code == 0, result.stderr
+        assert "The bucket still holds 2 kills of other guilds" in result.stderr
+        assert "WOWPERF_R2_ENDPOINT" in result.stderr
+        assert "The lab holds nothing" not in result.stdout
+        assert every_file(tmp_path / "shared") == records
+
+
+def test_a_purge_without_settings_names_the_record_it_cannot_read(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION}.json"
+    record.write_bytes(b'{"reports": "refkillA"}')
+
+    for _ in range(2):
+        result = purged_through(monkeypatch, None, tmp_path, "--yes")
+
+        assert result.exit_code == 0, result.stderr
+        assert f"{record} cannot be read" in result.stderr
+        assert "the bucket may still hold kills of other guilds" in result.stderr
+        assert "The lab holds nothing" not in result.stdout
+    assert of_theirs_here(tmp_path) == []
+
+
+@pytest.mark.parametrize("version", ["this one", "an older one"])
+@pytest.mark.parametrize("record_is", ["unreadable", "held open"])
+def test_no_record_keeps_the_kills_from_leaving_the_machine_and_the_bucket(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str,
+    record_is: str,
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    number = SCHEMA_VERSION
+    if version == "an older one":
+        made_older(shared_folder, tmp_path)
+        exported(tmp_path)
+        number -= 1
+    record = tmp_path / "shared" / f"v{number}.json"
+    if record_is == "unreadable":
+        record.write_bytes(b"{}")
+
+    with monkeypatch.context() as holding:
+        if record_is == "held open":
+            held_open(holding, record)
+        result = purged(tmp_path, "--yes")
+
+    assert result.exit_code == 0, result.stderr
+    assert not kills_there(shared_folder) and not of_theirs_here(tmp_path)
+    assert "2 kills of other guilds taken back from the bucket" in result.stdout
+    assert result.stderr.count(str(record)) == 1
+    assert "may name more than the bucket holds" in result.stderr
+
+
+def test_a_purge_beside_a_version_it_cannot_read_does_the_rest_and_says_so(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    older = older_version_unreadable(shared_folder)
+    older_record = tmp_path / "shared" / f"{older}.json"
+    sent_then = json.loads((tmp_path / "shared" / f"v{SCHEMA_VERSION}.json").read_text("utf-8"))
+    older_record.write_text(
+        json.dumps({**sent_then, "schema_version": SCHEMA_VERSION - 1}), encoding="utf-8"
+    )
+    before = older_record.read_bytes()
+
+    counted = purged(tmp_path)
+    assert "The bucket holds 2 kills of other guilds" in counted.stdout
+    assert f"{older}/manifest.json in the bucket cannot be read" in counted.stderr
+
+    # The second time nothing else is left, and it is still not said that all has gone.
+    for taken in (True, False):
+        result = purged(tmp_path, "--yes")
+
+        assert result.exit_code == 1
+        done, why = result.stderr.splitlines()[-2:]
+        assert done.startswith("The rest is done: ")
+        assert "out of every version of the bucket that can be read" in done
+        assert f"{older}/manifest.json in the bucket cannot be read" in why
+        assert "taken back from the bucket" not in result.stdout
+        assert ("2 kills of other guilds taken back" in result.stdout) == taken
+        assert "holds nothing" not in result.stdout
+    assert not of_theirs_here(tmp_path)
+    assert kills_there(shared_folder) == {(SCHEMA_VERSION - 1, "refkillC")}
+    assert last_sent(tmp_path) == [("ours", CODE)]
+    assert older_record.read_bytes() == before
+
+
+def test_a_version_that_cannot_be_read_is_never_taken_for_an_empty_one(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    """Nothing is held here, and no record says that anything was sent."""
+    loaded_lab(tmp_path)
+    older = older_version_unreadable(shared_folder)
+
+    counted, done = purged(tmp_path), purged(tmp_path, "--yes")
+
+    assert (counted.exit_code, done.exit_code) == (0, 1)
+    for result in (counted, done):
+        assert "Nothing of other guilds is held on this machine" in result.stdout
+        assert "holds nothing" not in result.stdout + result.stderr
+        assert f"{older}/manifest.json in the bucket cannot be read" in result.stderr
+    assert "What they hold of other guilds is not known" in counted.stderr
+
+
+def test_a_boss_held_nowhere_is_refused_and_the_bucket_keeps_its_boards(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    board_row_drawn(tmp_path)
+    exported(tmp_path)
+    before = every_file(shared_folder)
+    assert [name for name in before if "/board/" in name]
+
+    here = purged(tmp_path, "--yes", "--boss", "9999")
+    purged_through(monkeypatch, None, tmp_path, "--yes")
+    gone_here = purged(tmp_path, "--yes", "--boss", "9999")
+    unnamed = purged_through(monkeypatch, None, tmp_path, "--yes", "--boss", "9999")
+
+    for result in (here, gone_here, unnamed):
+        assert result.exit_code == 1
+        assert "holds nothing of other guilds at boss 9999" in result.stderr
+    # What is held at other bosses is not left out of what the lab is said to hold.
+    assert "The bucket holds 2 kills of other guilds" in gone_here.stderr
+    assert "The bucket still holds 2 kills of other guilds" in unnamed.stderr
+    assert every_file(shared_folder) == before
+
+
+def test_files_left_in_the_bucket_go_at_any_boss_and_its_boards_stay_for_one_held_nowhere(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    board_row_drawn(tmp_path)
+    exported(tmp_path)
+    before = every_file(shared_folder)
+    left = shared_folder / f"v{SCHEMA_VERSION}" / "others" / "refkillC" / "abc" / "deaths.parquet"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"a kill")
+
+    result = purged(tmp_path, "--yes", "--boss", "9999")
+
+    assert result.exit_code == 0, result.stderr
+    assert "files of other guilds left in the bucket" in result.stdout
+    assert every_file(shared_folder) == before
+
+
+def test_the_kill_boards_alone_are_counted_and_taken_back(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    board_row_drawn(tmp_path)
+    exported(tmp_path)
+
+    counted, done = purged(tmp_path), purged(tmp_path, "--yes")
+
+    assert "The bucket holds the kill boards' tables" in counted.stdout
+    assert done.exit_code == 0, done.stderr
+    assert "the kill boards' tables taken back from the bucket" in done.stdout
+    assert not [name for name in every_file(shared_folder) if "/board/" in name]
+
+
+def test_a_purge_of_another_bucket_says_what_this_machine_sent_elsewhere(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bucket's name changed in the settings: nothing sent to the former one is reached."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    another = Bucket(LocalStore(str(tmp_path / "another"), mkdir=True))
+
+    result = purged_through(monkeypatch, another, tmp_path, "--yes")
+
+    assert result.exit_code == 0, result.stderr
+    assert f"v{SCHEMA_VERSION}.json" in result.stderr
+    assert "names 2 kills of other guilds" in result.stderr
+    assert "sent to another bucket is still there" in result.stderr
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["a bucket", "no bucket"])
+def test_a_purge_this_machine_refuses_says_the_bucket_was_left(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: bool
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP TABLE lab_schema")
+    con.close()
+    before = every_file(shared_folder)
+
+    bucket = Bucket(LocalStore(str(shared_folder))) if named else None
+    result = purged_through(monkeypatch, bucket, tmp_path, "--yes")
+
+    assert result.exit_code == 1
+    assert "was made by another version of wowperf" in result.stderr
+    said = "Nothing was taken back from the bucket" if named else "The bucket still holds 2 kills"
+    assert said in result.stderr
+    assert every_file(shared_folder) == before
+
+
+def test_purge_s_help_says_it_reaches_the_bucket_after_the_rest() -> None:
+    said = " ".join(plain(runner.invoke(app, ["lab", "purge", "--help"]).stdout).split())
+
+    assert "Where a bucket is named, what it holds of them goes too, after the rest" in said
+    assert "the only step that is not offline" in said
