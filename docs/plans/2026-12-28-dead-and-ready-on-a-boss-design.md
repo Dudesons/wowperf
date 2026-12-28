@@ -4,7 +4,8 @@
 conversation, as recommendations on issue #146: the core takes the lab's reading of a dead player,
 and on a raid boss a cooldown the game gives back is ready from the pull's first second. He read the
 six choices §9 lists, which the measurements of this document brought up, and approved them the same
-day. Not built, and no plan yet.
+day. Not built yet: its plan is `2026-12-28-dead-and-ready-on-a-boss-plan.md`, beside it, and
+corrected this document at §4.3 and §5, where each says so.
 **Area:** the core's `dead_at` and its one predicate for "not judged", and what the lab stores and
 draws from both. It settles points 2 and 4 of issue #146. Point 5 waits for a raid night followed
 live, and is not designed here.
@@ -182,9 +183,12 @@ verified_given_back = "2026-12-28"
 The core asks the question in one place, `window_inside_log` (`domain/analysis/defensives.py`), and
 repeats it inline in `ready_at` (`domain/analysis/throughput.py`). Neither knows a boss from a key,
 and `LoadedFight` is written to keep it so. The rule therefore arrives as an input beside the visible
-origin, which only a service that knows it is reading a raid boss fills: `encounter_service` for the
-core's raid pages, and `lab/judge.py` for the lab. A key's service passes nothing, and every reading
-of a key is what it is today.
+origin, which only a reader of a raid boss fills. The domain reads no file, so the length is loaded
+outside it and handed in: by the commands `raid` and `night` for the core's raid pages, to the
+analysis and to the page alike, and by `lab/judge.py` for what the lab stores, with `lab/night.py`
+for the peaks. A key's commands pass nothing, and every reading of a key is what it is today.
+*Corrected by the plan:* this paragraph had `encounter_service` fill the input, which a module of
+the domain cannot.
 
 What reads the predicate, and so follows on a raid boss:
 
@@ -193,7 +197,7 @@ What reads the predicate, and so follows on a raid boss:
 | `state_of`, through `availability_at`: the dying player's own defensives and teammates' externals on a card | `unjudged` becomes `ready` for a cooldown of 120 s and more |
 | `read_cooldown`, through `healer_side` and the heavy moments: the healers' group cooldowns | `not judged` becomes `ready` |
 | `defensives_up_at`: the finding "died with a defensive available", and its pooled night version | a death early in a pull is judged for those cooldowns, and counts in the denominator |
-| the player timeline's not-judged stretch at the opening of a cooldown's row | not drawn for those cooldowns |
+| the player timeline's not-judged stretch at the opening of a cooldown's row | nothing: the timeline is a key's, and no raid page draws one (*corrected by the plan*) |
 | the lab's `peaks._what_was_left` | as `state_of` |
 
 Consumables do not change: a category whose window reaches before the log is still left off the
@@ -241,11 +245,26 @@ that disagreed on one page would be the defect this design removes.
 
 The finding "died with a defensive available" names a player, and the core's raid pages read any
 raid's log, where §4.1 measured one raid. Before the core's raid pages take the rule, the plan
-therefore runs §4.1's measurement on the fifteen repeated pulls of `cW38jmwdnZfbHVL4`, from the warm
+therefore runs §4.1's measurement on the pulls of `cW38jmwdnZfbHVL4`, from the warm
 cache, offline. Either it shows cooldowns given back there too, or it has too few pairs that can
 tell to say anything, and the rule goes ahead on our nights alone. If it has pairs
 that can tell and none shows a cooldown given back, the plan stops there and the owner decides: the
 lab alone would then take the rule.
+
+**Measured by the plan, 2026-12-28.** The report holds nineteen boss pulls of eight bosses, eleven
+of them at a boss already pulled, where this section first said fifteen repeated pulls.
+
+| Base cooldown | Pairs | Can tell | Show a cooldown given back |
+| --- | --- | --- | --- |
+| under 120 s | 638 | 0 | 0 |
+| 120 s | 271 | 7 | 0 |
+| 180 s and more | 206 | 15 | 4 |
+
+At 180 s and more it shows cooldowns given back, for four abilities of five; three of the four
+pairs are of one transition between two pulls. At 120 s it says nothing: in all seven pairs the
+second press came after the player's own cooldown had run anyway, so none could show a cooldown
+given back and none denies one. The rule goes ahead by the criterion above, and **the line at 120 s
+rests on our nights alone**, which is the owner's to weigh before the core's raid pages take it.
 
 ## 6. What is stored, and the reload
 
