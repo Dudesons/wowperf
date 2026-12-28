@@ -1,27 +1,24 @@
 # ABOUTME: The private bucket the lab's base is shared through: its settings, and files in and out.
 # ABOUTME: It knows no table and no report: what goes in it, and where, is `share.py`'s to say.
 
+import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import obstore
-from obstore.exceptions import (
-    BaseError,
-    GenericError,
-    PermissionDeniedError,
-    UnauthenticatedError,
-)
+from obstore.exceptions import BaseError
 from obstore.store import ObjectStore, S3Store
 
 from wowperf.lab.store import StoreError
 
 if TYPE_CHECKING:
-    # Told to the type checker alone: obstore 0.12.1 has no such name at run time.
-    from obstore.store import S3Credential
+    # Told to the type checker alone: obstore 0.12.1 has no such names at run time.
+    from obstore.store import ClientConfig, S3Credential
 
 ENDPOINT = "WOWPERF_R2_ENDPOINT"
 BUCKET = "WOWPERF_R2_BUCKET"
@@ -35,6 +32,8 @@ AT_ONCE = 8
 RETRIES = 3
 """How many times a request the bucket does not answer is asked again."""
 
+_HOST_ALONE = re.compile(r"(?i:https)://(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?/?")
+
 
 class BucketError(StoreError):
     """The bucket cannot be used as it is set up, or refused what was asked of it."""
@@ -44,28 +43,50 @@ class BucketUnreachable(BucketError):
     """The bucket did not answer, as with no connection. What was read of it before still holds."""
 
 
+# obstore 0.12.1 puts no status on its errors, so it is read from their first line: what the client
+# says became of the request, never what the server wrote, which only follows a "<" (2026-12-28).
+_OUTCOME = re.compile(
+    r"Error performing [A-Z]+ \S+ in [^<]*? - "
+    r"(?:Server returned non-2xx status code: (\d{3})|HTTP error: error sending request$)"
+)
+
+
+def _answered(error: Exception) -> int | None:
+    """The HTTP status of the bucket's answer, 0 where the request got none, None where the error
+    says neither."""
+    found = _OUTCOME.search(str(error).partition("\n")[0])
+    return None if found is None else int(found[1] or 0)
+
+
+def _said(what: str, error: Exception) -> BucketError:
+    """A failure in the lab's words. None of the client's own are repeated, since they hold the
+    endpoint, the bucket's name and the server's; they stay on the error's cause."""
+    status = _answered(error)
+    http = f" (HTTP {status})" if status else ""
+    if status is not None and (status in (0, 429) or (status >= 500 and status != 501)):
+        return BucketUnreachable(
+            f"The bucket did not answer, asked to {what}{http}; check the connection and {ENDPOINT}"
+        )
+    if status in (401, 403):
+        return BucketError(
+            f"The bucket refused to {what}{http}: its token may only read, be revoked, or be for "
+            f"another bucket ({KEY_ID}, {SECRET}, {BUCKET})"
+        )
+    if status == 404 or isinstance(error, FileNotFoundError):
+        return BucketError(
+            f"The bucket could not {what}{http}: it is not there, or a file of it has just gone "
+            f"({BUCKET}, {ENDPOINT})"
+        )
+    return BucketError(f"The bucket could not {what}{http}; check {ENDPOINT} and {BUCKET}")
+
+
 @contextmanager
 def _asked(what: str) -> Iterator[None]:
-    """Say a refusal of the bucket in the lab's words. Only the first line of the client's own is
-    kept: the rest is its internals."""
+    """Say a failure of what was asked of the bucket as a `BucketError`."""
     try:
         yield
-    except (PermissionDeniedError, UnauthenticatedError) as error:
-        raise BucketError(
-            f"The bucket refused to {what}: its token may only read, be revoked, or be for "
-            f"another bucket ({KEY_ID}, {SECRET}, {BUCKET})"
-        ) from error
-    except FileNotFoundError as error:
-        raise BucketError(
-            f"The bucket could not {what}: it is not there, or a file of it has just gone "
-            f"({BUCKET}, {ENDPOINT})"
-        ) from error
-    except GenericError as error:
-        said = str(error).partition("\n")[0]
-        raise BucketUnreachable(f"The bucket did not answer, asked to {what}: {said}") from error
-    except BaseError as error:
-        said = str(error).partition("\n")[0]
-        raise BucketError(f"The bucket could not {what}: {said}") from error
+    except (BaseError, FileNotFoundError) as error:
+        raise _said(what, error) from error
 
 
 class Bucket:
@@ -75,7 +96,8 @@ class Bucket:
         self._store = store
 
     def read(self, name: str) -> bytes | None:
-        """One file's content, or None where the bucket holds none of that name."""
+        """One file's content, or None where the bucket holds none of that name. A bucket that is
+        itself missing reads as None too: a listing tells the two apart."""
         with _asked(f"read {name}"):
             try:
                 return bytes(obstore.get(self._store, name).bytes())
@@ -90,8 +112,9 @@ class Bucket:
         """Write each local file under its name; the first refusal stops the lot."""
 
         def one(name: str) -> None:
-            with _asked(f"write {name}"):
-                obstore.put(self._store, name, files[name])
+            # Opened first, so that a local file that is missing is not blamed on the bucket.
+            with files[name].open("rb") as content, _asked(f"write {name}"):
+                obstore.put(self._store, name, content)
 
         self._each(one, list(files))
 
@@ -122,22 +145,36 @@ class Bucket:
             return sorted(obstore.list_with_delimiter(self._store)["common_prefixes"])
 
     def remove(self, names: Sequence[str]) -> None:
+        """Remove the named files. S3 ignores a name it does not hold, where a folder raises once
+        it has removed the others."""
         with _asked("remove files"):
             if names:
                 obstore.delete(self._store, names)
 
 
-def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
-    """The bucket the settings name, None where none of them is set, or a `BucketError` naming
-    those that are missing. No value is ever repeated in a message."""
-    missing = [name for name in SETTINGS if not environ.get(name)]
-    if len(missing) == len(SETTINGS):
-        return None
-    if missing:
-        raise BucketError(f"The bucket's settings lack {', '.join(missing)}; see .env.example")
+def _check(endpoint: str, bucket: str) -> None:
+    """Refuse an endpoint or a name that cannot be right, naming the setting and not its value. The
+    client panics on an endpoint with no scheme or an odd host, as one still holding `<account>`,
+    and a panic is no `Exception`, which nothing catches."""
+    for name, value in ((ENDPOINT, endpoint), (BUCKET, bucket)):
+        if any(character.isspace() for character in value):
+            raise BucketError(f"{name} holds a space or a line break; see .env.example")
+    try:
+        # Reading the port is what refuses one out of range.
+        urlsplit(endpoint).port  # noqa: B018
+        wanted = _HOST_ALONE.fullmatch(endpoint) is not None
+    except ValueError:
+        wanted = False
+    if not wanted:
+        raise BucketError(f"{ENDPOINT} is not https://<host> and nothing more; see .env.example")
+
+
+def _s3_store(environ: Mapping[str, str], client: "ClientConfig") -> S3Store:
+    """The client of the settings' bucket, deaf to the `AWS_*` variables that would move, unsign or
+    add to a request. It reads every one it is not told otherwise (obstore 0.12.1, 2026-12-28)."""
 
     # Given by a provider and not as arguments: the client would add to those an
-    # AWS_SESSION_TOKEN found in the environment, another account's (obstore 0.12.1, 2026-12-28).
+    # AWS_SESSION_TOKEN found in the environment, another account's.
     def credentials() -> "S3Credential":
         return {
             "access_key_id": environ[KEY_ID],
@@ -146,12 +183,37 @@ def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
             "expires_at": None,
         }
 
-    return Bucket(
-        S3Store(
-            environ[BUCKET],
-            endpoint=environ[ENDPOINT],
-            region="auto",
-            credential_provider=credentials,
-            retry_config={"max_retries": RETRIES, "retry_timeout": timedelta(seconds=30)},
-        )
+    # AWS_CHECKSUM_ALGORITHM and AWS_SERVER_SIDE_ENCRYPTION have no value that turns them off, so
+    # they cannot be told otherwise. Giving `client_options` at all sets aside those of AWS_*.
+    return S3Store(
+        environ[BUCKET],
+        aws_endpoint_url_s3=environ[ENDPOINT],
+        region="auto",
+        skip_signature=False,
+        virtual_hosted_style_request=False,
+        s3_express=False,
+        request_payer=False,
+        unsigned_payload=False,
+        disable_bulk_delete=False,
+        credential_provider=credentials,
+        client_options=client,
+        retry_config={"max_retries": RETRIES, "retry_timeout": timedelta(seconds=30)},
     )
+
+
+def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
+    """The bucket the settings name, None where none of them is set, or a `BucketError` naming
+    those that are missing or wrong. No value is ever repeated in a message."""
+    missing = [name for name in SETTINGS if not environ.get(name)]
+    if len(missing) == len(SETTINGS):
+        return None
+    if missing:
+        raise BucketError(f"The bucket's settings lack {', '.join(missing)}; see .env.example")
+    _check(environ[ENDPOINT], environ[BUCKET])
+    try:
+        return Bucket(_s3_store(environ, {"allow_http": False}))
+    except (BaseError, ValueError) as error:
+        raise BucketError(
+            f"The bucket's client could not be made: check {ENDPOINT}, {BUCKET} and the AWS_ "
+            "variables of the environment"
+        ) from error
