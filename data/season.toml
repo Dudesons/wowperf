@@ -20,3 +20,20 @@ verified_high_key = "2026-09-03"
 # value used then, dated, rather than a literal in an adapter.
 partition = 1
 verified = "2026-09-14"
+
+# The base cooldown from which the game gives a cooldown back between two pulls
+# of a raid boss: one of this length and more is judged from a pull's first
+# second, where no press of it is seen since. The API names no such length. It
+# was measured on eight Mythic reports of one raid, each player against the
+# shortest gap between two of their own presses inside a pull: of the pairs of
+# presses astride a pull's end that could tell, 163 of 245 show a cooldown
+# given back at 120 s, 70 of 216 at 180 s and more, and under 120 s four
+# abilities carry all 18 of 72
+# (docs/plans/2026-12-28-dead-and-ready-on-a-boss-design.md, section 4.1).
+# Another raid's Heroic night, measured the same way, shows it at 180 s and
+# more in 4 pairs of 15, and has no pair at 120 s that shows it or denies it.
+# A patch can move the line: the date is the measurement's. The lab stores
+# judgements made under this length, so a change of it goes with a raise of
+# SCHEMA_VERSION in src/wowperf/lab/store.py, which a test of the lab holds.
+cooldowns_given_back_seconds = 120.0
+verified_given_back = "2026-12-28"
