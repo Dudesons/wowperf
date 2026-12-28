@@ -1,8 +1,8 @@
 # The raid lab's damage timeline: are the cooldowns pressed when the damage lands?
 
-**Status:** proposed on 2026-12-28, not built. The form was settled with the repository owner over
-three rounds of a preview on the real night of 23 December; this text waits for his approval. §12
-holds the three choices left to him, each with the one taken here.
+**Status:** approved by the repository owner on 2026-12-28, not built. The form was settled together
+over three rounds of a preview on the real night of 23 December, then this text, §12's three choices
+as they are written there.
 
 **Extends:** `docs/plans/2026-12-24-lab-death-cards-design.md`, called *the death cards design*
 below: the night page gets a third view beside its two.
@@ -24,14 +24,14 @@ sont utilisés et si c'est au bon moment ».
 
 ## 2. Decisions taken with the owner, 2026-12-28
 
-On the preview, in the order he gave them:
+On the preview, in the order they were given:
 
 - **Filled areas, not bars.** Thin bars with gaps between them were hard to read.
 - **Deaths are on the timeline**, and a click on one opens its card.
 - **Colours are chosen for the dark theme**, where the first ones were hard to read.
 - **One can zoom on a moment.**
 - **Every spell has its tooltip.**
-- **A button that was not pressed says so.** The preview greyed its row, and he had to ask what the
+- **A button that was not pressed says so.** The preview greyed its row, and the owner had to ask what the
   grey meant.
 - **It is the third tab of the night page**, not a page of its own. A heavier page is accepted.
 
@@ -107,20 +107,27 @@ It is summed over who is chosen: the raid without its tanks, which is what the p
 whole raid, one role, or one player. The tanks are left out at first because the boss's strikes on
 them hide what hits everyone.
 
-**The sources.** The seven that take most from the raid without its tanks over the night have a
-colour, and every other is « Autres ». The tanks have seven of their own, since almost all of theirs
-would otherwise be « Autres ». A source both lists hold keeps its colour. A colour never changes with
+**The sources.** Seven have a colour, and every other is « Autres ». One is the raid's constant damage,
+the heaviest source that hits at nearly every second, whose colour is muted (§6.2) and unused where
+there is none; the six others are those that take most from the raid without its tanks over the
+night. The tanks have seven of their own by the same
+rule, since almost all of theirs would otherwise be « Autres ». A source both lists hold keeps its
+colour. A colour never changes with
 what is chosen. A menu gives every source worth at least 0.2 % of the night's damage, and two
 families, area hits and targeted ones, by which of the two makes more than half of a source.
 
 **The line of the kills**, off until asked for: their mean over the kills still going, while at least
-three are. For one player, it is the mean of a player of their role in those kills, and says so.
+three are. For one player, it is the mean of a player of their role in those kills, and says so; a
+player whose role the log does not give has no line.
+
+**The mean of one player** is over the pulls they were in. A night of fewer than three pulls has no
+mean: its view says so, and each pull has its own.
 
 ### 5.2 A blow
 
 A second is a blow where the raid without its tanks takes at least 2.5 times what it takes in the
 median second. It is read on the kills near us, or on our own pulls where there is none: a second
-that is heavy for us alone is a mistake of ours, not a moment of the fight. Blows less than 4 s apart
+that is heavy for us alone is a mistake of ours, not a moment of the fight. Blows at most 4 s apart
 are one group, named after the source that takes most from us over its seconds. A group is marked
 only where at least three of our pulls are still going.
 
@@ -166,8 +173,8 @@ five. No list is kept in a boss's file.
 
 ### 6.1 Tooltips
 
-A panel for each second of the curve, source, blow, spell, death, press and button, drawn by the
-common engine (`tips.js`).
+A panel for each source, blow, spell, death, press and button, and for each second of the curve save
+for a role or a player in one pull, drawn by the common engine (`tips.js`).
 
 - **A second**: our figure, the kills', the sources that make most of it, and over the night how many
   pulls are still going.
@@ -178,7 +185,8 @@ common engine (`tips.js`).
 **Sentences are missing.** Of our eleven raid cooldowns, two have one: Anti-Magic Zone and Divine
 Hymn. Of the sources drawn at Ula'tek, thirteen have none. The build writes them where a source on
 the current retail game says what the spell does, under the rules of `.claude/rules/lab.md`, and the
-owner reviews them. A name without a sentence keeps the rest of its panel.
+owner reviews them. Those on the boss's spells wait for that before they are on a page: their file
+states one day of review for all. A name without a sentence keeps the rest of its panel.
 
 ### 6.2 Colours
 
@@ -217,8 +225,9 @@ section, how wide the band is and how far it slides, and the style sheet does th
 drawn again, and no figure changes.
 
 **How the drag works.** The curve already has one strip a second, which carries the panel of that
-second. Each also carries its number. A drag reads the number of the strip it starts on and of the one it
-ends on. The script asks the browser for no position.
+second. Each also carries its number, and in a pull one layer of bare strips lies under every curve,
+for the scopes whose seconds have no panel. A drag reads the number of the strip it starts on and of
+the one it ends on. The script asks the browser for no position.
 
 **A choice is not kept** when the page is closed, and the address does not hold it.
 
@@ -228,11 +237,15 @@ ends on. The script asks the browser for no position.
 | --- | --- |
 | `timeline.py` | the rules of §5, pure: the series by scope and source, the blows, the turns of a spell |
 | `timeline_rows.py` | the queries, and the presses through `cooldown_rows.py` |
-| `timeline_model.py` | the frozen view: every position, every text, every panel |
+| `timeline_draw.py` | the shapes, pure: an area, a line, the scale, and the names that must not overlap |
+| `timeline_view.py` | the frozen shapes the template reads |
+| `timeline_model.py` | what fills them: every position, every text, every panel |
 | `pages/timeline.html.j2`, `timeline.css`, `timeline.js` | the section, its style, its choices and its zoom |
+| `pages/views.js` | which of the views is shown |
 
-`deaths.js` holds which of the views is shown, by the address, and learns the third there: a second
-script listening to the same address would undo the first. `night.py` builds the view as it builds
+`deaths.js` reads the address and says which view to show, the third included: a second script
+listening to the same address would undo the first. A night with a timeline and no death has no
+`deaths.js`, so the showing itself is in `views.js`, which both scripts use. `night.py` builds the view as it builds
 the others. Nothing is stored, so the schema's version does not move and no night is loaded again.
 
 The names of the preview's classes met nine of the page's own. The section's own names start with
@@ -249,7 +262,7 @@ The names of the preview's classes met nine of the page's own. The section's own
   be on screen at once. All start hidden but the one the page opens on, so that a page without a
   script still shows the night's timeline.
 - **Its weight.** The common death card design stops a plan where a night page passes 6 MB and asks
-  the owner. He was asked and accepts it (§2). The plan renders every night of the store, reports the
+  the owner, who was asked and accepts it (§2). The plan renders every night of the store, reports the
   bytes, and a test then holds a budget set just above the heaviest.
 
 ## 10. Tests
@@ -282,15 +295,15 @@ death and the drag share the same surface.
   checked against the live schema and every night fetched again, which spends quota: not here.
 - **A verdict from one night to the next.**
 
-## 12. Left to the owner
+## 12. Three choices put to the owner
 
-Each is written above as chosen. His word changes it.
+Each was approved as written here, on 2026-12-28.
 
 1. **A night being followed has no timeline.** `lab follow` writes the page again after each pull, and
    the page reads itself again in the browser once nobody has touched it for 15 seconds. That would be
    20 MB each time, with the choices and the zoom lost. The tab comes with the last writing, when the night is over, as the verdicts do. The other choice
    is a timeline of the last pull alone.
-2. **The sentences of the spells** (§6.1) are written during the build and wait for his review. The
+2. **The sentences of the spells** (§6.1) are written during the build and wait for the owner's review. The
    page says so meanwhile, as it does for the other spells.
 3. **Sharing the page.** The pages are shared as files. At 20 MB, some places may refuse it; packed
    with gzip, the one of 23 December is 3.1 MB. Nothing is planned for it: if it gets in the way, an
