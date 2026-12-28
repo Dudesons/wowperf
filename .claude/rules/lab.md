@@ -30,7 +30,7 @@ sentence there comes from a source on the current retail game, named in the file
 The points of a note, those to work on and those of the night before, are written in names too:
 `named.py` cuts each at the names of spells and monsters it holds, as the logs write them, and each
 opens its sentence. The night page takes them from the boss's file and the defensives', the raider's
-page from the other spells' as well. `[glossary.words]` in a boss's file holds the raid's own words, such
+page from the other spells' as well, and so does the night's timeline. `[glossary.words]` in a boss's file holds the raid's own words, such
 as « Wretch », each with the game id it stands for. A name with no sentence stays plain.
 
 A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
@@ -74,6 +74,17 @@ auras the log lists on the hit, and what the others had left, beside the kills n
 least three of the night's pulls took it, and at least half of those kills, or half of our own pulls with no
 kill to ask: otherwise it is a mistake of ours, not a moment of the fight. One that the validated note of
 the night before follows is kept from its first pull on. It describes, as a death card does.
+
+The **timeline**, « La frise », is the night page's third view: what the raid takes second by second, by
+source, with the deaths and the cooldowns on it, over the night and pull by pull. `timeline.py` holds its
+rules, `timeline_rows.py` reads it, `timeline_draw.py` its shapes and `timeline_model.py` its view
+(`timeline_view.py`). A **blow** is a second at two and a half times the median one, the tanks left out, read
+on the kills near us or on our own pulls with none: it is not a peak, and most are none. A press is read by
+`cooldown_rows.py` or as a death card reads it, and its effect is the band of the same name that starts with
+it. It shows both and says neither that a press was late nor that a button was ready. An empty row says why,
+not pressed, not in the pull, or not the specialisation, which is known where a talent is not. A night being
+followed has none, and it is most of the page's weight, up to 21 MB in all
+(`docs/plans/2026-12-28-lab-damage-timeline-design.md`).
 
 A **moment** (`cooldown_moments.py`) is a stretch of the fight that most of the kills near us answer with a raid
 cooldown. « Cooldowns de raid » reads our pulls at each of them: who covers it, what each of our own cooldowns was
