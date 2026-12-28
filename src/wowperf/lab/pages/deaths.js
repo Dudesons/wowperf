@@ -3,6 +3,8 @@
   var all = function (what) { return [].slice.call(document.querySelectorAll(what)); };
   var night = byId("la-soiree");
   var deaths = byId("les-morts");
+  // A night being followed has no timeline.
+  var timeline = byId("la-frise");
   var rows = all("[data-mort]");
   var heads = all(".pl");
   var buttons = all(".tbs button");
@@ -82,15 +84,14 @@
     only[field] = value;
     settle();
   }
-  function view(which) {
-    night.hidden = which !== night;
-    deaths.hidden = which !== deaths;
-    byId(which === night ? "v-soiree" : "v-morts").setAttribute("aria-current", "page");
-    byId(which === night ? "v-morts" : "v-soiree").removeAttribute("aria-current");
-  }
-  function forget() {
+  // The view a card was opened from is the one its link goes back to.
+  function forget(link) {
     if (from) { from.classList.remove("vu"); }
-    from = null;
+    from = link || null;
+    if (timeline) {
+      byId("f-frise").hidden = !timeline.contains(from);
+      byId("f-soiree").hidden = timeline.contains(from);
+    }
   }
   // A click with one of these keys opens another tab, and changes nothing in this one.
   function elsewhere(event) { return event.ctrlKey || event.metaKey || event.shiftKey; }
@@ -105,13 +106,15 @@
     marked.classList.add("ici");
     marked.blur();
   }
-  // The address says what is on screen: a card, a row of its events, the deaths, or the night.
+  // The address says what is on screen: a card, a row of its events, the deaths, the timeline, or
+  // the night.
   function go() {
     var id = location.hash.slice(1);
     var named = byId(id);
     var row = rows.filter(function (each) { return card(each).contains(named); })[0];
+    var home = timeline && timeline.contains(named) ? timeline : night;
     if (row || id === "les-morts") {
-      view(deaths);
+      showView("les-morts");
       if (row && row.hidden) { only = {}; apply(); }
       pick(row || open);
       if (row && named.closest("details")) {
@@ -122,14 +125,15 @@
       } else {
         window.scrollTo(0, 0);
       }
-    } else if (night.hidden) {
-      view(night);
-      if (from) {
+    } else if (home.hidden) {
+      showView(home.id);
+      // The link may sit in a part that is no longer shown: there is nothing to scroll to.
+      if (home.contains(from) && !from.closest("[hidden]")) {
         from.scrollIntoView({ block: "center" });
         from.classList.add("vu");
       } else {
-        // The address may name a part of the night, which could not be scrolled to while hidden.
-        if (named && named !== night && night.contains(named)) {
+        // The address may name a part of the view, which could not be scrolled to while hidden.
+        if (named && named !== home && home.contains(named)) {
           named.scrollIntoView();
         } else {
           window.scrollTo(0, 0);
@@ -146,11 +150,11 @@
       go();
     }
   }
-  night.addEventListener("click", function (event) {
+  // A link of the night or of the timeline that leads to the deaths.
+  function leave(event) {
     var clicked = event.target.closest("a[href='#les-morts'],a[href^='#mort-']");
     if (!clicked || elsewhere(event)) { return; }
-    forget();
-    from = clicked;
+    forget(clicked);
     if (clicked.getAttribute("href") === "#les-morts") {
       fields.forEach(function (field) {
         only[field] = clicked.getAttribute("data-only-" + field);
@@ -158,7 +162,9 @@
       pick(null);
       apply();
     }
-  });
+  }
+  night.addEventListener("click", leave);
+  if (timeline) { timeline.addEventListener("click", leave); }
   // The tab says every death, so it opens them all, and no link of the night is left from.
   byId("v-morts").addEventListener("click", function (event) {
     if (elsewhere(event)) { return; }
@@ -230,7 +236,7 @@
     if (marked) { marked.blur(); }
   });
   all(".mort").forEach(function (each) { each.hidden = true; });
-  view(night);
+  showView("la-soiree");
   apply();
   go();
 })();

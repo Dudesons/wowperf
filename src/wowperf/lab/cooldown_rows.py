@@ -33,9 +33,10 @@ PULLS = (
 
 class NightCooldowns(Frozen):
     """The raid's cooldowns on one night of ours. `kills` counts the kills near it, and `pulls`
-    are ours on every night compared, for what else is read on them. `names` and
-    `cooldowns` are what the project lists for each cooldown, one base cooldown for each it has in
-    the specialisations that hold it, and `icons` its art, where the log gives one."""
+    are ours on every night compared, for what else is read on them, as `kill_pulls` are the kills.
+    `names` and `cooldowns` are what the project lists for each cooldown, one base cooldown for
+    each it has in the specialisations that hold it, and `icons` its art, where the log gives
+    one."""
 
     night: Night
     kills: int
@@ -46,6 +47,7 @@ class NightCooldowns(Frozen):
     reduces: frozenset[int]
     icons: dict[int, str]
     pulls: tuple[Pull, ...]
+    kill_pulls: tuple[Pull, ...] = ()
 
 
 def _read_held(
@@ -199,6 +201,7 @@ def read_cooldowns(
         names=names,
         cooldowns={ability_id: tuple(sorted(each)) for ability_id, each in cooldowns.items()},
         reduces=listed.reduces, icons=_read_icons(con, names), pulls=tuple(ours),
+        kill_pulls=tuple(kills),
     )
 
 

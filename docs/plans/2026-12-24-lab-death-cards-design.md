@@ -83,6 +83,9 @@ the very mark that was left, outlined.
 
 A night where nobody died before a loss has no second view, and no bar.
 
+> **Amended.** The night page has a third view, « La frise », whose deaths open their cards too, and the
+> bar stays on a night without a death: `docs/plans/2026-12-28-lab-damage-timeline-design.md` §6.3.
+
 ## 4. The card
 
 ### 4.1 Its head
@@ -210,6 +213,9 @@ The ten seconds are the core's `RUN_UP_SECONDS`, which is also how far healing i
   nothing: the count above the list is the style sheet's.
 - **Nothing else.** One file links to itself alone, so `tests/lab/page_rules.py` holds as it is. The
   second preview passes it.
+
+> **Amended.** The script shows one view of three, and chooses and zooms within the third, whose other
+> pulls and players start hidden: `docs/plans/2026-12-28-lab-damage-timeline-design.md` §9.
 
 Real names are on this page, as on the night page. It stays under `out/`, which git ignores.
 

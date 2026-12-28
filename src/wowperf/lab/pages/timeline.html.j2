@@ -1,0 +1,93 @@
+{#- The night's last view, its damage second by second: the choices, one pane a pull, the panels. -#}
+{% import "kit.html.j2" as kit %}
+{% macro options(groups, first="") %}{% for group in groups %}<optgroup label="{{ group.label }}">{% for each in group.options %}<option value="{{ each.key }}"{{ " selected" if each.key == first }}{{ " data-group" if each.is_group }}>{{ each.label }}</option>{% endfor %}</optgroup>{% endfor %}{% endmacro %}
+{% macro names(title, found, kind) %}
+<div class="fr-row fr-{{ kind }}"><div class="fr-label"><b>{{ title }}</b></div><div class="fr-track" style="height:{{ found.height }}px"><div class="fr-band">{% for each in found.names %}<{{ "a" if each.href else "span" }}{% if each.href %} href="{{ each.href }}" draggable="false"{% endif %} class="fr-name{{ " fr-flip" if each.is_flipped }}" style="{{ "right" if each.is_flipped else "left" }}:{{ each.side }}%;top:{{ each.top }}px" data-tip="{{ each.tip_id }}"{% if each.scope %} data-player="{{ each.scope }}"{% endif %}>{{ each.text }}</{{ "a" if each.href else "span" }}>{% endfor %}</div></div></div>
+{% endmacro %}
+{% macro chart(each, seconds, first) %}
+<div class="fr-chart" data-scope="{{ each.scope }}"{{ " data-tank" if each.is_tank }}{{ " hidden" if each.scope != first }}>
+{% if each.said %}
+<p class="note fr-said">{{ each.said }}</p>
+{% else %}
+<div class="fr-scale">{% for level in each.levels %}<span style="bottom:{{ level.bottom }}%">{{ level.text }}</span>{% endfor %}</div>
+<div class="fr-curve">{% for level in each.levels[1:] %}<i class="fr-level" style="bottom:{{ level.bottom }}%"></i>{% endfor %}<div class="fr-band"><svg viewBox="0 0 {{ seconds }} {{ each.height }}" preserveAspectRatio="none" aria-hidden="true"><g transform="translate(0,{{ each.height }}) scale(1,-1)"><g class="fr-stack">{% for one in each.areas %}<path class="fr-{{ "x" if one.tone is none else one.tone }}" data-tip="{{ one.tip_id }}" d="{{ one.path }}"/>{% endfor %}</g><g class="fr-alone">{% for one in each.alone %}<path data-alone="{{ one.key }}" d="{{ one.path }}" hidden/>{% endfor %}</g>{% if each.kills %}<g class="fr-kill" transform="scale(1,{{ each.kills.scale }})"><use class="fr-all" href="#fr-k-{{ each.kills.scope }}"/>{% for key in each.kills["keys"] %}<use data-alone="{{ key }}" href="#fr-k-{{ each.kills.scope }}-{{ key }}" hidden/>{% endfor %}</g>{% endif %}</g></svg>{% for strip in each.strips %}<b class="fr-s" data-second="{{ strip.second }}" style="--s:{{ strip.second }}" data-tip="{{ strip.tip_id }}"></b>{% endfor %}{% for fall in each.falls %}<i class="fr-own" style="left:{{ fall.left }}%" data-tip="{{ fall.tip_id }}"></i>{% endfor %}<i class="fr-chosen"></i></div></div>
+{% endif %}
+</div>
+{% endmacro %}
+{% macro button(row) %}
+<div class="fr-row"><div class="fr-label" tabindex="0" data-tip="{{ row.tip_id }}">{{ kit.icon(row.icon) }}<span><b>{{ row.player }}</b> {{ row.name }}</span></div><div class="fr-track">{% if row.said %}<span class="fr-none">{{ row.said }}</span>{% endif %}<div class="fr-band">{% for mark in row.marks %}<i class="fr-tick" style="left:{{ mark.left }}%" data-tip="{{ mark.tip_id }}"></i>{% endfor %}{% for press in row.presses %}<i class="fr-back" style="left:{{ press.left }}%;width:{{ press.recharge }}%" data-tip="{{ press.tip_id }}"></i><i class="fr-up" style="left:{{ press.left }}%;width:{{ press.effect }}%" data-tip="{{ press.tip_id }}"></i>{% endfor %}</div></div></div>
+{% endmacro %}
+{% macro buttons(title, rows) %}{% if rows %}
+<h4>{{ title }}</h4>
+{% for row in rows %}{{ button(row) }}{% endfor %}
+{% endif %}{% endmacro %}
+{% macro pane(each, timeline, first) %}
+<div class="fr-pane" data-pane="{{ each.key }}"{{ " hidden" if each.end is not none }}>
+<div class="fr-under"><div class="fr-band">{% for left in timeline.blow_marks %}<i class="fr-hit" style="left:{{ left }}%;width:{{ timeline.blow_width }}%"></i>{% endfor %}{% for tick in timeline.ticks[1:] if tick.rank < 2 %}<i class="fr-line{{ " fr-ten" if tick.rank }}" style="left:{{ tick.left }}%"></i>{% endfor %}{% for left in each.openings %}<i class="fr-phase" style="left:{{ left }}%"></i>{% endfor %}{% if each.end is not none %}<i class="fr-end" style="left:{{ each.end }}%"></i>{% endif %}</div></div>
+{% if timeline.blows.names %}{{ names("Gros coups", timeline.blows, "blows") }}{% endif %}
+{% if each.deaths %}{{ names("Morts", each.deaths, "deaths") }}{% endif %}
+<div class="fr-plots">
+{#- A curve has panels on some seconds or none: the strips a drag reads lie under them all. -#}
+<div class="fr-under"><div class="fr-band">{% for second in range(timeline.seconds) %}<b class="fr-s" data-second="{{ second }}" style="--s:{{ second }}"></b>{% endfor %}</div></div>
+{% for one in each.charts %}{{ chart(one, timeline.seconds, first) }}{% endfor %}
+</div>
+<div class="fr-row fr-axis"><div class="fr-label"></div><div class="fr-track"><div class="fr-band">{% for tick in timeline.ticks %}<span{% if tick.rank %} class="{{ "fr-ten" if tick.rank == 1 else "fr-five" }}"{% endif %} style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div></div></div>
+{% if each.piles %}
+<div class="fr-row"><div class="fr-label"><b>{{ "Morts du pull" if timeline.pulls == 1 else "Morts des " ~ timeline.pulls ~ " pulls" }}</b></div><div class="fr-track" style="height:{{ each.piles.height }}px"><div class="fr-band">{% for dot in each.piles.dots %}<a href="{{ dot.href }}" draggable="false" class="fr-dot{{ " fr-lost" if dot.is_loss }}" style="left:{{ dot.left }}%;bottom:{{ dot.bottom }}px" aria-label="{{ dot.label }}" data-tip="{{ dot.tip_id }}"{% if dot.scope %} data-player="{{ dot.scope }}"{% endif %}></a>{% endfor %}</div></div></div>
+{% endif %}
+{% if each.losses %}
+<div class="fr-row"><div class="fr-label"><b>Fin des pulls</b></div><div class="fr-track"><div class="fr-band">{% for mark in each.losses %}<i class="fr-tick" style="left:{{ mark.left }}%" data-tip="{{ mark.tip_id }}"></i>{% endfor %}</div></div></div>
+{% endif %}
+{% if each.casts.names %}{{ names("Sorts du boss", each.casts, "casts") }}{% endif %}
+{% if each.spent %}
+<h4>Cooldowns de raid posés par pull</h4>
+{% for side in each.spent %}
+<div class="fr-row"><div class="fr-label"><b>{{ "Nous" if side.is_ours else "Kills proches" }}</b></div><div class="fr-track fr-tall"><div class="fr-band">{% for bar in side.bars %}<i class="fr-spent{{ " fr-theirs" if not side.is_ours }}" style="left:{{ bar.left }}%;width:{{ bar.width }}%;height:{{ bar.height }}%" data-tip="{{ bar.tip_id }}"></i>{% endfor %}</div></div></div>
+{% endfor %}
+{% endif %}
+{% for his in each.own %}
+<div data-scope="{{ his.scope }}" hidden>
+<h4>Défensifs de {{ his.player }}</h4>
+{% for row in his.rows %}{{ button(row) }}{% else %}<p class="note">Aucun défensif personnel posé cette soirée.</p>{% endfor %}
+</div>
+{% endfor %}
+{{ buttons("Cooldowns de raid : réduction", each.reducing) }}
+{{ buttons("Cooldowns de raid : soin", each.healing) }}
+{% if each.lines %}
+<div class="fr-under fr-over"><div class="fr-band">{% for scope, left in each.lines %}<i{% if scope %} data-player="{{ scope }}"{% endif %} style="left:{{ left }}%"></i>{% endfor %}</div></div>
+{% endif %}
+</div>
+{% endmacro %}
+{% macro view(timeline, first="st") %}
+<div id="la-frise">
+<section class="band">
+<div class="wrap">
+<h2>Dégâts et cooldowns, seconde par seconde</h2>
+<p>Ce que le raid encaisse, d'où ça vient, et ce qui est posé en face.{% if timeline.panes[0].piles %} Un clic sur une mort ouvre sa fiche.{% endif %}</p>
+<div class="fr-controls"><label>Vue <select id="fr-vue" autocomplete="off">{% for each in timeline.choices %}<option value="{{ each.key }}">{{ each.label }}</option>{% endfor %}</select></label><label>Qui <select id="fr-qui" data-first="{{ first }}" autocomplete="off">{{ options(timeline.who, first) }}</select></label><label>Source <select id="fr-source" autocomplete="off"><option value="">Toutes les sources</option>{{ options(timeline.sources) }}</select></label>{% if timeline.kills %}<label><input type="checkbox" id="fr-kills" autocomplete="off"> Trait des kills</label>{% endif %}<label><input type="checkbox" id="fr-sorts" autocomplete="off"> Sorts du boss</label><button type="button" class="tb" id="fr-tout">Tout remettre</button></div>
+<div class="fr-zooms"><span>Zoom</span>{% for each in timeline.zooms %}<button type="button" class="tb" data-from="{{ each.from_second }}" data-to="{{ each.to_second }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ each.label }}</button>{% endfor %}<button type="button" class="tb" id="fr-avant" aria-label="Plus tôt">←</button><button type="button" class="tb" id="fr-apres" aria-label="Plus tard">→</button><span>ou glisse la souris sur la courbe</span></div>
+{% if not timeline.kills %}
+<p><b>Aucun kill de référence : le trait des kills n'est pas là, et les gros coups sont lus sur nos propres pulls.</b></p>
+{% endif %}
+<div class="fr-legend">{% for chip in timeline.chips %}<button type="button" class="fr-chip" data-family="{{ "tank" if chip.is_tank else "raid" }}" data-tone="{{ chip.tone }}" data-pick="{{ chip.key }}" data-tip="{{ chip.tip_id }}" aria-pressed="false"{{ " hidden" if chip.is_tank }}><i class="sw fr-{{ chip.tone }}"></i>{{ chip.name }}</button>{% endfor %}<span class="fr-chip"><i class="sw fr-x"></i>Autres</span>{% if timeline.kills %}<span class="fr-chip" id="fr-kills-key" hidden><i class="fr-stroke"></i>Kills proches</span>{% endif %}{% if timeline.blows.names %}<span class="fr-chip"><i class="sw fr-hit"></i>Gros coup</span>{% endif %}{{ kit.badge("derived") }}</div>
+<div id="fr-plot" class="fr-no-kills fr-no-casts" style="--n:{{ timeline.seconds }}" data-seconds="{{ timeline.seconds }}" data-least="{{ timeline_rules.least_span }}">
+{% for each in timeline.panes %}{{ pane(each, timeline, first) }}{% endfor %}
+</div>
+<p class="note">Une marche dure une seconde. Un trait gris vertical ouvre une phase.{% if timeline.panes[0].piles %} Un point rouge est une mort, un point creux celle qui perd le pull.{% endif %} Sur un pull : la barre pleine est l'effet, la barre fine la recharge de base, sans les talents.</p>
+</div>
+</section>
+<svg width="0" height="0" class="fr-defs" aria-hidden="true"><defs>{% for each in timeline.kill_lines %}<path id="fr-k-{{ each.key }}" d="{{ each.path }}"/>{% endfor %}</defs></svg>
+</div>
+{% endmacro %}
+{% macro method(timeline) %}
+<li><b>La frise : les dégâts.</b> Ce que les joueurs ont perdu et ce que leurs boucliers ont pris à leur place, seconde par seconde, donc après toute réduction. Sur la soirée, la courbe est la moyenne de nos pulls encore en jeu, tant qu'il y en a au moins {{ timeline_rules.least_pulls }} ; pour un joueur, des pulls où il était. {% if timeline.kills %}Le trait des kills est la même moyenne sur les {{ timeline.kills }} kills proches ; pour un joueur, celle d'un joueur de son rôle.{% endif %} Chaque pull s'arrête à sa perte.</li>
+<li><b>La frise : un gros coup.</b> Une seconde où le raid, sans les tanks, prend au moins {{ timeline_rules.blow_times }} fois ce qu'il prend dans sa seconde médiane, {{ "chez les kills proches" if timeline.kills else "dans nos propres pulls" }}. Ceux qui se suivent à {{ timeline_rules.join_seconds }} s au plus font un seul groupe, qui porte le nom de la source qui nous y prend le plus. Ce n'est pas un pic : « Prêts au pic ? » demande un seul sort qui frappe la moitié du raid à la fois.</li>
+<li><b>La frise : les cooldowns.</b> L'effet d'un bouton est celui de même nom que le journal montre commencer avec l'appui. Là où il n'en montre aucun, l'appui est un simple trait, et son infobulle le dit. Un défensif dont l'effet est déjà là à l'ouverture compte comme posé avant le pull ; la fiche d'une mort, qui ne lit que les appuis du pull, peut alors dire du même bouton « Pas touché du pull ». Un cooldown de raid n'est compté que si l'appui est dans le journal. « Pas posé sur ce pull » ne dit pas que le bouton était prêt : la fiche d'une mort le dit, à cet instant. Ce que fait un bouton est écrit à la main{% if timeline.reviewed %}, et relu le {{ timeline.reviewed }}{% else %} ; hors défensifs, ces phrases n'ont pas encore toutes été relues par le raid leader{% endif %}.</li>
+<li><b>La frise : les sorts du boss.</b> Les sorts à temps d'incantation que voient au moins {{ timeline_rules.least_pulls }} de nos pulls. Deux débuts à {{ timeline_rules.cast_apart_seconds }} s au plus font une marque ; sur la soirée, elle est au moment médian de son tour.</li>
+<li><b>Ce que la frise ne dit pas.</b> Que des cooldowns sont partis trop tôt ou trop tard, ce qu'auraient été les dégâts sans eux, ni les soins : le lab ne garde que ceux qui précèdent une mort.</li>
+{% endmacro %}
+{% macro tips(timeline) %}
+{% for each in timeline.panels %}{% call kit.tip(each.tip_id) %}<b>{{ kit.icon(each.icon) }}{{ each.title }}</b>{% for line in each.lines %}<br>{{ line }}{% endfor %}{% endcall %}
+
+{% endfor %}
+{% endmacro %}
