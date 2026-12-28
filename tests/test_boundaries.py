@@ -117,6 +117,10 @@ def test_duckdb_is_imported_under_the_lab_only() -> None:
     assert violations(SOURCE, ("duckdb",), exempt=(SOURCE / "lab",)) == []
 
 
+def test_the_bucket_s_client_is_imported_by_one_module() -> None:
+    assert violations(SOURCE, ("obstore",), exempt=(SOURCE / "lab" / "bucket.py",)) == []
+
+
 def mechanic_folders(mechanics: Path) -> list[Path]:
     """Each mechanic's package under `mechanics`; none at all is refused, as `violations` does."""
     folders = sorted(path.parent for path in mechanics.glob("*/__init__.py"))
