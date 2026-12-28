@@ -5,6 +5,7 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from tests.lab.rows import fight, put
@@ -63,15 +64,17 @@ def test_a_statement_that_does_not_parse_is_refused_in_duckdb_s_words() -> None:
         one_select("SELEC 1")
 
 
-def test_an_answer_is_cut_at_the_limit_and_says_so(con: Connection) -> None:
-    cut = read_answer(con, THREE, limit=2)
-    whole = read_answer(con, THREE, limit=3)
+@pytest.mark.parametrize(
+    ("limit", "fights", "is_cut"), [(2, [1, 2], True), (3, [1, 2, 3], False)]
+)
+def test_an_answer_is_cut_at_the_limit_and_says_so(
+    con: Connection, limit: int, fights: list[int], is_cut: bool
+) -> None:
+    answer = read_answer(con, THREE, limit=limit)
 
-    assert cut.columns == ("fight_id", "boss_name")
-    assert [row[0] for row in cut.rows] == [1, 2]
-    assert cut.cut
-    assert [row[0] for row in whole.rows] == [1, 2, 3]
-    assert not whole.cut
+    assert answer.columns == ("fight_id", "boss_name")
+    assert [row[0] for row in answer.rows] == fights
+    assert answer.cut is is_cut
 
 
 def test_a_column_the_base_lacks_is_said_in_duckdb_s_words(con: Connection) -> None:
@@ -150,6 +153,102 @@ def test_what_a_question_uses_comes_with_duckdb_and_is_never_fetched(
 
     assert written.rows == 1
     assert back == [("1970-01-01", 5, True, 7)]
+
+
+FILE_READS = [
+    "SELECT content FROM read_text('{folder}/outside.csv')",
+    "FROM read_csv('{folder}/outside.csv')",
+    "FROM '{folder}/outside.csv'",
+    "FROM glob('{folder}/*')",
+    "FROM query('FROM read_text(''{folder}/outside.csv'')')",
+    "SELECT content FROM read_text('{folder}/lab.duckdb.tmp/../outside.csv')",
+]
+"""Questions that parse as one `SELECT` and read the disk beside the base."""
+
+
+@pytest.mark.parametrize("sql", FILE_READS)
+def test_a_question_reads_no_file_beside_the_base(
+    con: Connection, tmp_path: Path, sql: str
+) -> None:
+    (tmp_path / "outside.csv").write_text("secret\nhush\n", encoding="utf-8")
+
+    with pytest.raises(QueryRefused, match="Cannot access file") as refused:
+        read_answer(con, one_select(sql.format(folder=tmp_path.as_posix())), limit=5)
+
+    assert "hush" not in str(refused.value)
+
+
+@pytest.mark.parametrize("sql", FILE_READS)
+def test_an_answer_written_to_a_file_holds_nothing_read_beside_the_base(
+    con: Connection, tmp_path: Path, sql: str
+) -> None:
+    (tmp_path / "outside.csv").write_text("secret\nhush\n", encoding="utf-8")
+    out = tmp_path / "answer.csv"
+
+    with pytest.raises(QueryRefused, match="Cannot access file"):
+        write_answer(con, one_select(sql.format(folder=tmp_path.as_posix())), out)
+
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("setting", ["lock_configuration = false", "threads = 1"])
+def test_a_question_changes_no_setting(con: Connection, setting: str) -> None:
+    """`one_select` refuses a `SET`; the connection does too, whatever reaches it."""
+    with pytest.raises(QueryRefused, match="configuration has been locked"):
+        read_answer(con, f"SET {setting}", limit=1)
+
+
+@pytest.mark.parametrize("extension", [".csv", ".json", ".parquet"])
+def test_an_answer_takes_the_place_of_the_one_before(
+    con: Connection, tmp_path: Path, extension: str
+) -> None:
+    out = tmp_path / f"answer{extension}"
+    out.write_text("the answer before", encoding="utf-8")
+
+    write_answer(con, THREE, out)
+
+    back = duckdb.connect()
+    try:
+        assert back.execute(f"SELECT fight_id FROM '{out.as_posix()}'").fetchall() == [
+            (1,), (2,), (3,)
+        ]
+    finally:
+        back.close()
+    assert sorted(path.name for path in tmp_path.glob("*answer*")) == [out.name]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH a AS (SELECT 1 AS x) SELECT * FROM a", "FROM range(1)", "VALUES (1)",
+        "DESCRIBE lab_schema", "SELECT $$it's$$ AS said; -- the end",
+    ],
+)
+def test_whatever_reads_can_be_written_too(con: Connection, tmp_path: Path, sql: str) -> None:
+    out = tmp_path / "answer.csv"
+
+    assert write_answer(con, one_select(sql), out).rows == 1
+
+
+def test_a_folder_allowed_by_whoever_opened_the_base_stays_readable_alone(tmp_path: Path) -> None:
+    """A base made of files, as a mirror's, allows its own folder before a question is asked."""
+    inside, beside = tmp_path / "mirror", tmp_path / "mirror-2"
+    inside.mkdir()
+    beside.mkdir()
+    for folder in (inside, beside):
+        (folder / "fights.csv").write_text("fight_id\n1\n", encoding="utf-8")
+
+    def ask(folder: Path) -> list[tuple[object, ...]]:
+        con = duckdb.connect()
+        try:
+            con.execute(f"SET allowed_directories = ['{inside.as_posix()}']")
+            return read_answer(con, f"FROM '{folder.as_posix()}/fights.csv'", limit=5).rows
+        finally:
+            con.close()
+
+    assert ask(inside) == [(1,)]
+    with pytest.raises(QueryRefused, match="Cannot access file"):
+        ask(beside)
 
 
 def test_a_file_of_another_kind_is_refused_and_nothing_is_written(

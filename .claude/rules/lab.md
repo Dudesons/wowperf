@@ -186,7 +186,10 @@ it, in a pull request of its own. It opens the file to read alone, checks the sc
 statement. A load, a page and a question wait for each other, up to `WAIT_SECONDS`: every command opens the base by
 `open_base`, or by `open_reading` to read alone (`store.py`); a purge also attaches the file to copy it, and does not
 wait there. A question cannot fetch from an address off the machine:
-DuckDB does that by an extension, and `open_reading` lets it install and load none (`OFFLINE`). A figure
+DuckDB does that by an extension, and `open_reading` lets it install and load none (`OFFLINE`). Nor can it read a
+file beside the base: `read_answer` and `write_answer` shut the connection off from the disk before the statement
+runs, `--out`'s file excepted (`_confine`), and that connection answers no other. Whoever opens a base made of files
+puts their folder in `allowed_directories` first. It is no sandbox: a question can still fill the memory. A figure
 read through it is `exploratory`: a question asked again and again becomes a tested view. Each view says what it
 holds in `VIEW_NOTES` (`views.py`), `positions` in `POSITIONS_NOTE` (`store.py`), and a mechanic's in its
 `view_notes`; `--schema` prints them all.

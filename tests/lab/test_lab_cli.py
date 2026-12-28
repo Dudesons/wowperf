@@ -2244,6 +2244,23 @@ def test_query_writes_the_whole_answer_whatever_the_limit(tmp_path: Path) -> Non
     assert out.read_text(encoding="utf-8").splitlines() == ["range", "0", "1", "2", "3", "4"]
 
 
+@pytest.mark.parametrize("written", [False, True])
+def test_query_reads_no_file_but_the_base(tmp_path: Path, written: bool) -> None:
+    connect(tmp_path / "lab.duckdb").close()
+    outside, out = tmp_path / "outside.txt", tmp_path / "answer.csv"
+    outside.write_text("hush", encoding="utf-8")
+
+    result = query(
+        tmp_path, f"SELECT content FROM read_text('{outside.as_posix()}')",
+        *(["--out", str(out)] if written else []),
+    )
+
+    assert result.exit_code == 1
+    assert "Cannot access file" in result.stderr
+    assert "hush" not in result.output
+    assert not out.exists()
+
+
 def test_query_reads_its_statement_from_a_file(tmp_path: Path) -> None:
     loaded_lab(tmp_path)
     asked = tmp_path / "asked.sql"
