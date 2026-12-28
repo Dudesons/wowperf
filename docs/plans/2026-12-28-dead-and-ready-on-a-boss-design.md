@@ -264,7 +264,9 @@ At 180 s and more it shows cooldowns given back, for four abilities of five; thr
 pairs are of one transition between two pulls. At 120 s it says nothing: in all seven pairs the
 second press came after the player's own cooldown had run anyway, so none could show a cooldown
 given back and none denies one. The rule goes ahead by the criterion above, and **the line at 120 s
-rests on our nights alone**, which is the owner's to weigh before the core's raid pages take it.
+rests on our nights alone**. The owner read this result on 2026-12-28 and kept 120 s for the core's
+raid pages as for the lab: our nights show it, nothing denies it, and the findings that judge by it
+stay `inferred`.
 
 ## 6. What is stored, and the reload
 

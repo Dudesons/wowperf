@@ -128,9 +128,9 @@ already pulled, where the design says fifteen repeated pulls.
 
 By the design's criterion the rule goes ahead: the report shows cooldowns given back, and stops the
 plan only if pairs could tell and none showed it. **The line at 120 s still rests on one raid's
-Mythic nights alone**, and this plan says so where the length is written (`data/season.toml`). It is
-the owner's to weigh before Task 5: the other choices are the core's raid pages at 180 s, or the
-lab alone.
+Mythic nights alone**, and this plan says so where the length is written (`data/season.toml`). The
+owner read this result on 2026-12-28 and kept 120 s for the core's raid pages as for the lab, over
+180 s for the core or the lab alone: Task 5 goes ahead as written.
 
 ## Conflicts found
 
