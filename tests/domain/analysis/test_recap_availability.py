@@ -3,11 +3,15 @@
 
 from typing import NamedTuple
 
+import pytest
+
 from tests.domain.analysis.test_recap_timeline import DUDE, a_death
 from tests.domain.test_auras import STRIPPED_BANDS, a_table
 from wowperf.adapters.config.toml import load_consumables
+from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS, Reading
 from wowperf.domain.analysis.recap import (
     COOLDOWN,
+    DEAD,
     FADED,
     HELD,
     PRESSED,
@@ -21,6 +25,7 @@ from wowperf.domain.analysis.recap import (
     latest_blow,
     lethal_hit,
     state_of,
+    with_dead_holders,
 )
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras
 from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
@@ -1168,6 +1173,71 @@ def test_on_a_raid_boss_the_card_judges_early_what_the_game_gave_back_and_no_con
     assert states(120.0) == ([READY], [UNJUDGED], [])
     assert states(90.0) == ([READY], [READY], [])
     assert states(60.0) == ([READY], [READY], [])
+
+
+HOLDER_DIED_MS = DEATH_MS - 20_000
+
+
+def of_the_tree(state: str, seconds: float | None = None) -> AbilityState:
+    return AbilityState(name="Ironbark", state=state, owner_id=TREE.actor_id,
+                        ability_id=IRONBARK.ability_id, seconds=seconds)
+
+
+@pytest.mark.parametrize(
+    ("state", "seconds", "read"),
+    [
+        (READY, 3.0, DEAD),
+        (COOLDOWN, 40.0, DEAD),
+        (UNJUDGED, None, DEAD),
+        # What the holder gave before dying was given.
+        (PRESSED, 4.0, PRESSED),
+        # Never pressed all run: the log cannot say that there was a button to lose.
+        (UNSEEN, None, UNSEEN),
+    ],
+)
+def test_an_external_of_a_dead_holder_could_not_be_given(
+    state: str, seconds: float | None, read: str
+) -> None:
+    given = of_the_tree(state, seconds)
+    fell = a_death(HOLDER_DIED_MS, TREE.actor_id)
+
+    (after,) = with_dead_holders((given,), (), (fell, a_death()), DEATH_MS)
+
+    assert after.state == read
+    assert after == (given if read == state else of_the_tree(DEAD))
+
+
+@pytest.mark.parametrize(
+    ("back_ms", "read"),
+    [
+        (None, DEAD),
+        (HOLDER_DIED_MS + DEATH_ECHO_MS, DEAD),
+        (HOLDER_DIED_MS + DEATH_ECHO_MS + 1, READY),
+        (DEATH_MS + 1, DEAD),
+    ],
+)
+def test_a_holder_is_dead_until_their_first_cast_as_everywhere_on_the_page(
+    back_ms: int | None, read: str
+) -> None:
+    casts = () if back_ms is None else (press(1, back_ms, actor_id=TREE.actor_id),)
+    deaths = (a_death(HOLDER_DIED_MS, TREE.actor_id), a_death())
+
+    (after,) = with_dead_holders((of_the_tree(READY),), casts, deaths, DEATH_MS)
+
+    assert after.state == read
+
+
+def test_only_the_dead_holders_externals_change_and_the_order_stays() -> None:
+    other = AbilityState(name="Pain Suppression", state=READY, owner_id=3)
+    deaths = (a_death(HOLDER_DIED_MS, TREE.actor_id), a_death())
+
+    after = with_dead_holders((of_the_tree(READY), other), (), deaths, DEATH_MS)
+
+    assert after == (of_the_tree(DEAD), other)
+
+
+def test_a_card_and_the_healers_beside_it_name_a_dead_holder_the_same_way() -> None:
+    assert DEAD == Reading.DEAD
 
 
 def test_of_hits_sharing_the_blows_moment_the_one_that_went_past_nothing_is_the_blow() -> None:

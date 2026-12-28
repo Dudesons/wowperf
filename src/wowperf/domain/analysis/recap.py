@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from wowperf.domain.analysis.consumables import consumable_window_start
+from wowperf.domain.analysis.cooldown_reading import dead_at
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS, window_inside_log
 from wowperf.domain.auras import (
     EXPIRED_CO_ENDING_ABILITIES,
@@ -289,6 +290,9 @@ FADED = "faded"
 UNJUDGED = "unjudged"
 """The value `cooldown_reading.Reading.NOT_JUDGED` carries, so the card's rows and the Healers
 group beside them name a withheld judgement the same way."""
+DEAD = "dead"
+"""The value `cooldown_reading.Reading.DEAD` carries, for the same reason: an external whose
+holder was dead (`with_dead_holders`)."""
 
 
 class AbilityState(Frozen):
@@ -300,7 +304,7 @@ class AbilityState(Frozen):
     when the blow landed, which is a reading of the same press and not a
     different moment to count from. COOLDOWN: the upper bound left, in whole
     seconds. READY: how long it had been ready when that fell inside the
-    run-up, a lower bound, else None. UNSEEN and UNJUDGED: always None.
+    run-up, a lower bound, else None. UNSEEN, UNJUDGED and DEAD: always None.
     `owner_id` is None for the dying player's own abilities and a teammate's
     actor id for an external.
 
@@ -761,6 +765,31 @@ def availability_at(
                 )
             )
     return AvailabilityAt(own=own, consumables=drinks, externals=tuple(mates))
+
+
+def with_dead_holders(
+    externals: tuple[AbilityState, ...],
+    casts: Sequence[CastEvent],
+    deaths: Sequence[Death],
+    at_ms: int,
+) -> tuple[AbilityState, ...]:
+    """The externals of a death at `at_ms`, each DEAD where its holder was (`dead_at`).
+
+    In the order `read_cooldown` asks: one never pressed stays UNSEEN, since a
+    talent not taken looks the same, and one pressed on the dying player in the
+    run-up stays PRESSED, since it was given, whatever became of its holder.
+
+    Apart from `availability_at`, whose states the lab stores as they are and
+    reads its own dead holders beside (`lab/card_rows.py`).
+    """
+    judged = {state.owner_id for state in externals if state.owner_id is not None}
+    dead = {owner_id for owner_id in judged if dead_at(owner_id, at_ms, casts, deaths)}
+    return tuple(
+        state.model_copy(update={"state": DEAD, "seconds": None})
+        if state.owner_id in dead and state.state not in (UNSEEN, PRESSED)
+        else state
+        for state in externals
+    )
 
 
 RESURRECTED = "resurrected"

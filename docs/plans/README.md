@@ -65,7 +65,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`defensives-at-a-hit`](2026-09-20-defensives-at-a-hit-design.md) | A press before a death splits into held, faded or pressed, by whether its aura was up at the killing blow. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
 | [`retire-defensives-never`](2026-09-20-retire-defensives-never-design.md) | Retire the defensives.never finding: the death card's "not seen this run" row already says it. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (the count of states) |
 | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `amended` | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md): §2, on a raid boss |
-| [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | pull request #163 built it |
+| [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | pull request #163 built it; §3.3 then has the core's card name an external's dead holder |
 | [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `in force` |  |
 
 ## Raid fights and wipes

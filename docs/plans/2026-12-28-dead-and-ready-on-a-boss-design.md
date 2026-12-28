@@ -98,6 +98,16 @@ card until their first cast, and a heavy moment that their cooldown did not answ
 holder was dead. Both err toward saying less of a player, which is the direction this project
 allows.
 
+**Added on 2026-12-28, after pull request #163.** The table leaves out one reader: the core's death
+card listed a teammate's external as ready, or on cooldown, without asking whether its holder was
+alive, where the lab's card says it. The repository owner chose, the same day, to name them on a
+line of their own, « Its holder was dead », after « On cooldown » in « What the others could give »,
+on a key as on a boss. The order is the one `read_cooldown` asks in: an external never pressed stays
+« Not seen », since a talent not taken looks the same, and one pressed in the last ten seconds on
+the dying player, or on no target the log names, stays « Pressed », since it was given. The rule is `recap.with_dead_holders`, apart from
+`availability_at`, whose states the lab stores as they are and reads its own dead holders beside:
+no stored row changes, and the schema's version does not move.
+
 ### 3.4 What it does not touch
 
 Four other rules read a return from death, each for its own question, and stay as they are:
@@ -427,6 +437,24 @@ died after that. Of the findings, `defensives.unused` goes from 884 to 909 and `
 The page of our latest night was written from that copy and read. Its 42 cards of a pull's first two
 minutes hold 49 healers' cooldowns « prêt » and none « dont on ne sait rien », words the whole page
 writes twice, where it wrote them 71 times before.
+
+**The external of a dead holder, on the core's cards**, counted on 2026-12-28 on the cached logs,
+offline. Of the 45 fights our findings files name, 28 were read; the other 17 could not be read
+from the cache alone. The states of a teammate's external there:
+
+| Externals on the cards drawn | 18 keys, 61 cards: before | After | 10 boss fights, 36 cards: before | After |
+| --- | --- | --- | --- | --- |
+| Ready | 95 | 92 | 42 | 40 |
+| On cooldown | 76 | 75 | 194 | 187 |
+| Its holder was dead | — | 4 | — | 9 |
+| Pressed | 7 | 7 | 16 | 16 |
+| Not judged | 31 | 31 | 1 | 1 |
+| Not seen | 17 | 17 | 195 | 195 |
+
+Of the externals not seen, 2 and 17 are of a dead holder, and stay as they are. A boss's cards stop
+at the loss: over all 177 deaths of those boss fights, cards nobody draws included, 80 externals
+read ready, and 415 on cooldown, whose holder was dead. No external not judged was of a dead
+holder; the offline tests hold that case.
 
 **Not run when the pull request was opened**, each waiting for the owner's word: `wowperf raid` on
 the canonical kill and wipe, the end-to-end tests of the core and of the lab, whose calls the build
