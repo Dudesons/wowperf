@@ -14,6 +14,8 @@ from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.cycle_rows import key_as_read, read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
+from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
+from wowperf.lab.named import read_lexicon
 from wowperf.lab.night import NOTES, OURS, put_page, read_phases
 from wowperf.lab.notes import Note, NoteStatus, read_note
 from wowperf.lab.pages.render import render_player_page
@@ -35,6 +37,7 @@ from wowperf.lab.player_rows import (
     read_player,
     shares_name,
 )
+from wowperf.lab.player_spells import NO_SENTENCES, PlayerSentences
 from wowperf.lab.received import ReceivedRules, load_received_rules
 from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
 from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
@@ -86,6 +89,7 @@ def player_page(
     cooldowns: ThroughputCooldowns | None = None,
     defensives: Defensives | None = None,
     note_of: Callable[[str], Note | None] = lambda report_code: None,
+    sentences: PlayerSentences = NO_SENTENCES,
 ) -> PlayerFindings:
     """One raider's night, read and built. `note_of` gives the raider's note of one of their
     nights: what the one of the night before follows keeps its row."""
@@ -138,7 +142,7 @@ def player_page(
     phases = read_phases(con, choice.encounter_id, choice.difficulty)
     page = build_player_page(
         rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
-        survival, placed, defensives or Defensives(), spells, asked,
+        survival, placed, defensives or Defensives(), spells, asked, sentences,
     )
     return PlayerFindings(
         page, read_moves(page, asked), previous,
@@ -166,6 +170,7 @@ def write_player_page(
             "`wowperf lab provision <report>` first"
         )
     received, names, rules = load_received_rules(), load_spec_names(), load_boss_rules()
+    sentences = PlayerSentences(load_spell_sentences(), load_defensive_sentences())
     try:
         con = connect(database)
     except duckdb.Error as error:
@@ -181,7 +186,9 @@ def write_player_page(
         page, moves, previous, others, renamed = player_page(
             con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives(),
             lambda code: read_note(source(code), GRAMMAR),
+            sentences,
         )
+        lexicon = read_lexicon(con, rules.glossary_for(choice.encounter_id), *sentences)
         if previous is not None:
             # Its titles are all that this page says of it.
             check_names(
@@ -204,7 +211,8 @@ def write_player_page(
         check_figures(note_path, note, moves.figures)
         check_names(note_path, prose_of(note), others)
     put_page(
-        path, render_player_page(page, build_player_opening(page, moves, note, previous))
+        path,
+        render_player_page(page, build_player_opening(page, moves, note, previous, lexicon)),
     )
     return PlayerPageFile(
         choice, path, measures, note_path, None if note is None else note.status

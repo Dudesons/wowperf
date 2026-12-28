@@ -24,6 +24,7 @@ from wowperf.lab.cycle import (
     time_up,
     types_that_die,
     usual,
+    with_presses_before,
 )
 from wowperf.lab.cycle_rows import CycleRows
 from wowperf.lab.figures import length_text
@@ -369,7 +370,15 @@ def build_cycle(
     """The block, `nights` being the page's own columns, its night last, `by_seat` when each
     player pressed each spell, and `cooldowns` the damage ones by the name they are pressed
     under. The `defensives` have their rows in the block on survival. A measure whose key is
-    `asked` keeps its row, under a floor or at zero."""
+    `asked` keeps its row, under a floor or at zero. A cooldown whose own effect was on as the
+    pull started was pressed before it."""
+    by_seat = with_presses_before(
+        by_seat,
+        (
+            (band.seat, band.name, band.end_ms) for band in cycle.kept
+            if band.start_ms == 0 and band.name in cooldowns
+        ),
+    )
     icons = CdnIcons({
         spell.ability_id: spell.icon for spell in cycle.spells.values() if spell.icon
     })

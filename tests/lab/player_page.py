@@ -17,6 +17,7 @@ from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, Spell
 from wowperf.lab.death_tools import Tool
 from wowperf.lab.falls import LabKind
 from wowperf.lab.measures import MeasuredAbility
+from wowperf.lab.named import NO_TERMS, Term
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import Note
 from wowperf.lab.pages.render import render_player_page
@@ -26,6 +27,7 @@ from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
 from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
+from wowperf.lab.player_spells import NO_SENTENCES, PlayerSentences
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
 from wowperf.lab.spell_facts import Spell as SpellTip
@@ -93,6 +95,10 @@ def buff(
     giver: tuple[str, str] | None = PRIEST,
 ) -> Held:
     return Held(seat, ability_id, giver, start_ms, end_ms)
+
+
+PEERS_HELD = [buff(peer(n), 0, 90_000, SHOUT, WARRIOR) for n in range(4)]
+"""A shout each of four peers had from a warrior."""
 
 
 def facts(
@@ -260,16 +266,21 @@ def page_of(
     rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
     asked: Collection[str] = (), placed: PlacementRows | None = None,
     spells: Mapping[int, SpellTip] | None = None,
+    sentences: PlayerSentences = NO_SENTENCES,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
         survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
+        sentences,
     )
 
 
-def html_of(page: PlayerPage, note: Note | None = None, previous: Note | None = None) -> str:
+def html_of(
+    page: PlayerPage, note: Note | None = None, previous: Note | None = None,
+    lexicon: Mapping[str, Term] = NO_TERMS,
+) -> str:
     """The page as drawn, on its note and the validated one before where they are given."""
     asked = [] if previous is None else [point.measure or "" for point in previous.work]
     return render_player_page(
-        page, build_player_opening(page, read_moves(page, asked), note, previous)
+        page, build_player_opening(page, read_moves(page, asked), note, previous, lexicon)
     )

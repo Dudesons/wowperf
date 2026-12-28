@@ -1,0 +1,160 @@
+# ABOUTME: What the players' own spells do, one French sentence or two, for the raider's page.
+# ABOUTME: Read by src/wowperf/lab/glossary.py; the defensives have theirs in defensives.toml.
+#
+# - verified: the day the raid leader last reviewed the sentences, which the page states. It is
+#   absent until they have, and the page then says that nobody has reviewed them;
+# - [spells], by ability id: a sentence in our own words, with no digit, since a figure comes from
+#   tested code. It says what the spell does before a player's other talents. The page finds a
+#   spell by its name too, so one id is enough for a cast and for the effect it leaves. "Tu" is
+#   the caster in the first three lists, and whoever receives it in the last: what another
+#   specialisation can receive from the first three names its caster instead.
+#
+# A spell without a sentence has no tooltip. These cover the three specialisations whose page was
+# written in December 2026, and what other players give them. They were written on 2026-12-28 from
+# the spells' pages on the Warcraft Wiki, each read as it stood that day. Some of those pages were
+# last edited before patch 12.1: a review should start with what the patch changed.
+
+[spells]
+# Evoker, Augmentation: pressed
+395152 = "Donne de la puissance aux alliés qui font des dégâts, et augmente ceux de l'évocateur. Eruption, Breath of Eons et ses sorts à charge prolongent l'effet."
+409311 = "Augmente les chances de coup critique d'un allié. Sans allié ciblé, va au plus proche, un DPS de préférence."
+395160 = "Dépense de l'Essence pour une éruption sous un ennemi, qui touche aussi ses voisins. Prolonge Ebon Might."
+396286 = "Sort à charge : projette en l'air la cible et les ennemis autour. Plus tu charges, plus la zone est grande. Prolonge Ebon Might."
+357208 = "Sort à charge : un souffle de feu en cône, qui laisse une brûlure. Plus tu charges, plus les dégâts tombent tout de suite."
+403631 = "Vole jusqu'à un endroit et marque les ennemis survolés d'une Temporal Wound, qui rejoue une part des dégâts des alliés sous Ebon Might. Insensible aux pertes de contrôle pendant le vol."
+370553 = "Le prochain sort à charge part aussitôt, à sa puissance maximale."
+404977 = "Une courte canalisation pendant laquelle tes temps de recharge reviennent bien plus vite."
+361469 = "Une flamme qui blesse un ennemi ou soigne un allié."
+431443 = "Living Flame renforcée par un talent : elle rejoue une part des dégâts ou des soins que tu viens de faire à la cible."
+362969 = "Une frappe instantanée, qui touche aussi un ennemi voisin."
+355913 = "Fait pousser un bulbe près d'un allié : il éclôt peu après et soigne quelques blessés autour."
+358267 = "Un élan qui accélère tes déplacements, et permet de lancer en bougeant, sauf les sorts à charge."
+374227 = "Soulève l'évocateur et ses alliés les plus proches : moins de dégâts de zone et des déplacements plus rapides, un instant."
+374968 = "Permet à l'évocateur et à ses alliés de relancer leur grand sort de déplacement une fois, même en recharge."
+370665 = "Va chercher un allié en volant et le dépose à l'endroit choisi."
+365585 = "Retire les poisons d'un allié."
+351338 = "Interrompt un sort ennemi, et bloque un moment les sorts de la même école."
+390386 = "Donne beaucoup de hâte à tout le raid. Impossible d'en profiter à nouveau pendant plusieurs minutes, comme avec Bloodlust."
+364342 = "Raccourcit la recharge d'un grand sort de déplacement pour tout le raid."
+403264 = "Augmente la vie maximale de l'évocateur et de ses alliés les plus proches."
+
+# Evoker, Augmentation: what comes from a talent or another spell
+409560 = "Posée par Breath of Eons : garde une part des dégâts des alliés sous Ebon Might, et la rend d'un coup à la fin."
+392268 = "Un effet déclenché par Living Flame ou Azure Strike : la prochaine Eruption ne coûte pas d'Essence."
+370901 = "Un effet de Fire Breath : la prochaine Living Flame touche plusieurs cibles."
+431698 = "Un effet de Tip the Scales : de la hâte, des déplacements et des recharges plus rapides, qui faiblissent peu à peu."
+431654 = "Un talent : de la hâte pour chaque brûlure d'Upheaval en cours."
+408005 = "Un talent : de l'intelligence chaque fois que tu consommes un Essence Burst."
+1259171 = "Un talent : Breath of Eons appelle un double de toi, qui se bat à tes côtés un moment."
+372470 = "Un talent : garde en réserve une part de tes soins, que la prochaine Living Flame transforme en dégâts."
+411055 = "Un talent : après Breath of Eons, tes prochaines Eruption coûtent moins d'Essence."
+460688 = "Un talent : un coup critique donne plus de puissance à Ebon Might ou à Prescience."
+374349 = "Un talent : te rend en soins, après coup, ce qu'Obsidian Scales a évité."
+431872 = "Un talent : Warp réduit un instant les dégâts que tu prends."
+378105 = "Un talent : Hover t'accélère encore plus au départ."
+
+# Warlock, Demonology: pressed
+105174 = "Dépense des Soul Shards : une météorite blesse les ennemis autour de la cible et fait sortir des Wild Imps."
+686 = "Un trait d'ombre, qui rend un Soul Shard."
+264178 = "Un gros trait, qui rend des Soul Shards. Instantané avec un Demonic Core."
+196277 = "Attire tes Wild Imps sur la cible et les fait exploser, sur elle et autour."
+104316 = "Appelle des Dreadstalkers, qui attaquent la cible un moment."
+265187 = "Appelle un tyran qui attaque un moment. Il frappe plus fort pour chaque Wild Imp et chaque Dreadstalker présent."
+1276452 = "Appelle un Imp Lord un moment, qui te retire aussi un effet néfaste en arrivant."
+434506 = "Un trait de feu, donné par un talent, qui rend plusieurs Soul Shards."
+434635 = "Remplace la prochaine Hand of Gul'dan après l'arrivée d'un Pit Lord."
+111400 = "Accélère tes déplacements, et te prend de la vie tant qu'il est actif."
+48018 = "Pose un cercle, où Demonic Circle: Teleport te ramène."
+48020 = "Te téléporte à ton cercle, et retire les ralentissements."
+385899 = "Dépense un Soul Shard pour renforcer l'un de ces sorts : Demonic Circle: Teleport, Demonic Gateway, Drain Life ou Healthstone."
+234153 = "Une canalisation qui blesse la cible et te soigne."
+6201 = "Fabrique une pierre de soins."
+132411 = "Retire un effet magique néfaste d'un allié."
+
+# Warlock, Demonology: what comes from a talent, a demon or another spell
+264173 = "Laissé par les Dreadstalkers qui disparaissent, et parfois par les Wild Imps : le prochain Demonbolt est instantané."
+267997 = "Un crachat du Vilefiend, qui blesse la cible sur la durée."
+6360 = "Un coup de fouet de ton démon : la cible est ralentie et prend plus de dégâts de ce démon."
+434424 = "Posé par ton Overlord : la cible prend plus de dégâts de toi et de tes démons."
+431944 = "Un talent : court pendant que tu dépenses des Soul Shards. À la fin, ta prochaine Hand of Gul'dan appelle un Overlord."
+432815 = "Un talent : court pendant que tu dépenses des Soul Shards. À la fin, ta prochaine Hand of Gul'dan appelle une Mother of Chaos."
+432816 = "Un talent : court pendant que tu dépenses des Soul Shards. À la fin, ta prochaine Hand of Gul'dan appelle un Pit Lord."
+428524 = "La fin d'un Diabolic Ritual : ta prochaine Hand of Gul'dan appelle un Overlord, qui porte une grosse attaque."
+108366 = "Une part des dégâts que tu fais, toi et tes démons, devient un petit bouclier."
+108446 = "Une part des dégâts que tu prends va à ton démon."
+
+# Death Knight, Blood: pressed
+49998 = "Dépense de la puissance runique : un coup qui te rend une part des dégâts pris dans les dernières secondes."
+206930 = "Un coup qui touche aussi un ennemi voisin, et rend de la puissance runique."
+50842 = "Blesse les ennemis autour de toi et leur donne Blood Plague."
+433895 = "Remplace par moments Heart Strike : un coup qui te soigne et te donne Essence of the Blood Queen."
+43265 = "Corrompt le sol à un endroit, et blesse les ennemis qui s'y tiennent."
+195182 = "Un coup qui rend plusieurs charges de Bone Shield."
+195292 = "Une attaque à distance, qui donne Blood Plague et rend des charges de Bone Shield."
+49028 = "Appelle une arme qui copie tes attaques de mêlée, et te fait parer bien plus souvent pendant ce temps."
+56222 = "Force la cible à t'attaquer, et augmente un moment ta menace sur elle."
+49576 = "Attire la cible vers toi, et la force à t'attaquer."
+48265 = "Accélère tes déplacements, et te rend insensible aux projections pendant quelques secondes."
+47528 = "Interrompt un sort ennemi, et bloque un moment les sorts de la même école."
+51052 = "Pose une zone où le raid prend moins de dégâts magiques."
+61999 = "Ranime un joueur mort en plein combat."
+108199 = "Attire sur la cible tous les ennemis autour d'elle, et les réduit au silence un instant."
+207167 = "Aveugle les ennemis devant toi, puis les ralentit."
+46585 = "Relève une goule, qui se bat à tes côtés un moment."
+
+# Death Knight, Blood: what comes from a talent or another spell
+55078 = "Une maladie qui blesse la cible sur la durée et te rend de la vie."
+195181 = "Des os qui tournent autour de toi et augmentent ton armure. Chaque attaque de mêlée reçue en consomme une charge."
+77535 = "Un bouclier contre les dégâts physiques, donné par chaque Death Strike qui te soigne."
+219788 = "Avec assez de charges de Bone Shield, Death Strike coûte moins de puissance runique."
+433925 = "Donnée par Vampiric Strike. Bien plus forte pendant Dancing Rune Weapon."
+434153 = "Pendant Dancing Rune Weapon : Vampiric Strike remplace Heart Strike, et Essence of the Blood Queen est bien plus forte."
+434144 = "Un talent : Vampiric Strike prolonge tes maladies, et inflige aussitôt une part de leurs dégâts à venir."
+458478 = "Un talent : Vampiric Strike et Heart Strike font prendre à la cible plus de dégâts d'ombre."
+391481 = "Un talent : chaque Death Strike renforce ta Blood Plague."
+273947 = "Un talent : chaque ennemi touché par Blood Boil renforce ta prochaine Death Strike."
+274009 = "Un talent : après une Death Strike, tes attaques te rendent de la vie un moment."
+391459 = "Un talent : plus de dégâts et plus de soins reçus, tant que tu es dans ta Death and Decay."
+434034 = "Un talent : moins de dégâts physiques tant que tu es dans ta Death and Decay, et plus de chances d'avoir Vampiric Strike."
+81141 = "Un effet déclenché par tes attaques : la prochaine Death and Decay est gratuite et disponible."
+460499 = "Un talent : chaque parade te donne un peu de force. Une fois les charges pleines, la parade suivante déclenche une Heart Strike."
+1265968 = "Un talent : une Heart Strike peut renforcer le prochain Blood Boil, qui frappe alors une seconde fois."
+1264407 = "Un talent : pendant Dancing Rune Weapon, une parade peut rendre la prochaine Heart Strike gratuite et plus forte."
+434159 = "Un talent : de la force après avoir consommé un Crimson Scourge."
+374585 = "Un talent : dépenser une rune peut te donner de la force."
+194879 = "Un talent : dépenser de la puissance runique accélère tes attaques de mêlée."
+374557 = "Un talent : tes maladies peuvent faire prendre à la cible plus de dégâts de ta part."
+391568 = "Un talent : tes attaques automatiques ralentissent celles de la cible."
+
+# Any class
+6262 = "Rend aussitôt une part de la vie."
+20572 = "Racial des orcs : plus de puissance pendant quelques secondes."
+
+# Given by another player
+10060 = "Donne de la hâte à un joueur pendant quelques secondes. Lancé par un prêtre."
+1459 = "Plus d'intelligence pour tout le raid. Donné par un mage."
+6673 = "Plus de puissance d'attaque pour tout le raid. Donné par un guerrier."
+1126 = "Plus de polyvalence pour tout le raid. Donnée par un druide."
+21562 = "Plus d'endurance, donc de vie, pour tout le raid. Donnée par un prêtre."
+462854 = "Plus de maîtrise pour tout le raid, et des attaques automatiques qui frappent parfois deux fois. Donnée par un chaman."
+465 = "Une aura de paladin : le raid à portée prend un peu moins de dégâts."
+139 = "Un soin de prêtre sur la durée."
+77489 = "Un soin sur la durée que laissent les soins directs d'un prêtre Sacré."
+64843 = "Une canalisation de prêtre qui soigne tout le raid, et augmente les soins qu'il reçoit ensuite."
+390677 = "Après un soin critique d'un prêtre : un peu moins de dégâts physiques."
+774 = "Un soin de druide sur la durée."
+155777 = "Une deuxième Rejuvenation du druide, par-dessus la première."
+8936 = "Un soin de druide, suivi d'un petit soin sur la durée."
+33763 = "Un soin de druide sur la durée, qui soigne encore quand il se termine."
+48438 = "Un soin de druide sur la durée, posé sur plusieurs blessés à la fois."
+439530 = "Un soin sur la durée que les autres soins d'un druide font parfois pousser."
+115151 = "Un soin de moine sur la durée, qui passe à un autre blessé quand il déborde."
+124682 = "Un soin de moine sur la durée, qui augmente aussi ses autres soins sur toi."
+61295 = "Un soin de chaman, suivi d'un soin sur la durée."
+382021 = "Un soin sur la durée que déclenchent parfois les soins d'un chaman."
+974 = "Un bouclier de chaman : il te soigne quand tu prends des dégâts, et augmente ses soins sur toi."
+462568 = "Un effet du totem de soins d'un chaman : un peu moins de dégâts de feu, de givre et de nature."
+192082 = "Un effet du totem d'un chaman : des déplacements plus rapides."
+156322 = "Un soin de paladin, suivi d'un soin sur la durée."
+364343 = "Un soin d'évocateur : son prochain soin sera lancé une fois de plus sur toi."
+366155 = "Un soin d'évocateur sur la durée, que ses coups critiques prolongent."

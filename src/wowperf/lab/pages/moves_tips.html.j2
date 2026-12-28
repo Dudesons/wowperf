@@ -1,4 +1,5 @@
 {#- The tooltips of what a raider's page opens on, each measure drawn there once. -#}
+{{ kit.named_tips(opening.terms) }}
 {% for reading in opening.tips %}
 {% call kit.tip(start.tip_id(reading.key)) %}<b>{{ reading.label }}</b> · {{ kit.badge_word(reading.badge) }}{% if reading.better == "higher" %} · mieux quand ça monte{% elif reading.better == "lower" %} · mieux quand ça baisse{% endif %}{% for value in reading.nights %}<br>{{ opening.nights[loop.index0].label }} : {{ value or "pas de valeur" }}{% endfor %}{% if reading.peers %}<br>Pairs, médiane : {{ reading.peers }}{% endif %}{% if reading.raid %}<br>Les autres de ton rôle dans le raid, médiane : {{ reading.raid }}{% endif %}{% if reading.kills %}<br>Kills proches, ensemble : {{ reading.kills }}{% endif %}{% if reading.verdict %}<br>{{ start.chance_of(reading) }}{% endif %}{% endcall %}
 {% endfor %}

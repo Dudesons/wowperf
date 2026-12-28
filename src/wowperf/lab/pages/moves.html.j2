@@ -6,7 +6,7 @@
 <section class="band" id="ouverture">
 <div class="wrap">
 {% if opening.work %}
-{% call(reading) start.work(opening.work) %}{% if reading.peers %}, {{ reading.peers }} chez les pairs{% endif %}{% if reading.raid %}, {{ reading.raid }} chez les autres de ton rôle{% endif %}{% if reading.kills %}, {{ reading.kills }} sur les kills proches{% endif %}{% endcall %}
+{% call(reading) start.work(opening) %}{% if reading.peers %}, {{ reading.peers }} chez les pairs{% endif %}{% if reading.raid %}, {{ reading.raid }} chez les autres de ton rôle{% endif %}{% if reading.kills %}, {{ reading.kills }} sur les kills proches{% endif %}{% endcall %}
 {% endif %}
 {% if opening.followed %}
 {% call start.followed(opening) %}{{ verdict_rule() }}{% endcall %}

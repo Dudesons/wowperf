@@ -69,7 +69,7 @@
 <thead><tr><th>Défensif</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, ensemble {{ kit.badge("derived") }}</th><th>Appuis pour 10 minutes en vie</th></tr></thead>
 <tbody>
 {% for row in block.defensives %}
-<tr><td>{{ kit.icon(row.spell.icon) }}{{ row.spell.name }}<br><small class="note">recharge {{ row.lasts }}{% if page.peers.count >= page.min_peers %}, pressé par {{ row.pressers or "aucun" }} des {{ page.peers.count }} pairs{% endif %}</small></td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_unpressed %}jamais pressé dans ce qui est lu{% else %}{{ row.presses }} appui{{ s(row.presses) }}{% endif %}</small></td><td class="num">{% if row.rate.kills %}{{ row.rate.kills.text }}{% else %}—{% endif %}</td><td class="bc">{{ kit.among(row.rate) }}</td></tr>
+<tr><td>{{ kit.icon(row.spell.icon) }}{{ kit.explained(row.spell.name, page.explained) }}<br><small class="note">recharge {{ row.lasts }}{% if page.peers.count >= page.min_peers %}, pressé par {{ row.pressers or "aucun" }} des {{ page.peers.count }} pairs{% endif %}</small></td><td class="num">{{ row.rate.marks[-1].text or "—" }}<br><small class="note">{% if row.is_unpressed %}jamais pressé dans ce qui est lu{% else %}{{ row.presses }} appui{{ s(row.presses) }}{% endif %}</small></td><td class="num">{% if row.rate.kills %}{{ row.rate.kills.text }}{% else %}—{% endif %}</td><td class="bc">{{ kit.among(row.rate) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>

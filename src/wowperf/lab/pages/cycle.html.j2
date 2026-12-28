@@ -1,6 +1,6 @@
 {#- The cycle's section of a raider's page, in French. The page that includes it lends its macros. -#}
 {%- set block = page.cycle %}
-{%- macro named(spell) %}{{ kit.icon(spell.icon) }}{{ spell.name }}{% endmacro %}
+{%- macro named(spell) %}{{ kit.icon(spell.icon) }}{{ kit.explained(spell.name, page.explained) }}{% endmacro %}
 {%- macro never(row) %}{% if row.is_unpressed %}<br><small class="note">jamais lancé dans ce qui est lu</small>{% endif %}{% endmacro %}
 {%- macro heads(last) %}<th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th>{{ last }}</th>{% endmacro %}
 {%- macro spell_rows(rows) %}<table>

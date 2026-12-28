@@ -146,6 +146,47 @@ def test_a_cooldown_is_read_against_what_the_pull_allowed_and_leaves_the_spells(
     assert [each.spell.name for each in (*block.spells, *block.other_spells)] == [GARROTE]
 
 
+def test_a_cooldown_pressed_before_the_pull_counts_as_pressed_at_its_start() -> None:
+    """130 s allow three presses: ours are the one before the pull and the one at 70 s. The
+    peers press at 5 s, their effect on from there."""
+    mine = [lived(ours(1), p1=130_000)]
+    peers = [lived(peer(n), p1=130_000) for n in range(1, 5)]
+    block = played(cycle(
+        casts=[
+            press(ours(1), 70_000, KINGSBANE),
+            *(press(each.seat, 5_000, KINGSBANE) for each in peers),
+        ],
+        kept=[
+            kept(ours(1), 0, 14_000, KINGSBANE),
+            *(kept(each.seat, 5_000, 19_000, KINGSBANE) for each in peers),
+        ],
+    ), mine, peers)
+
+    [row] = block.cooldowns
+    assert figure(row.used) == ("66,7 %", "33,3 %")
+    assert figure(row.first) == ("0:00", "0:05")
+
+
+def test_a_cooldown_pressed_before_the_pull_alone_is_no_cooldown_left_unpressed() -> None:
+    block = played(cycle(kept=[kept(ours(1), 0, 14_000, KINGSBANE)]))
+
+    assert [(row.spell.name, row.is_unpressed) for row in block.cooldowns] == [(KINGSBANE, False)]
+
+
+def test_an_effect_that_comes_during_the_pull_is_no_press_of_its_cooldown() -> None:
+    """A talent can give a cooldown's effect: only one on since before the pull hides a press."""
+    block = played(cycle(kept=[kept(ours(1), 30_000, 44_000, KINGSBANE)]))
+
+    assert block.cooldowns == ()
+
+
+def test_a_spell_that_is_no_cooldown_is_not_counted_from_its_effect() -> None:
+    """A long buff put on in town is on at every pull, and says nothing of a press."""
+    block = played(cycle(kept=[kept(ours(1), 0, 90_000)]))
+
+    assert (block.spells, block.other_spells, block.cooldowns) == ((), (), ())
+
+
 def test_a_cooldown_no_one_presses_has_no_row() -> None:
     assert played(cycle(casts=presses_of(ours(1), 3))).cooldowns == ()
 

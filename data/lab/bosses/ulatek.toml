@@ -162,6 +162,14 @@ verified = "2026-12-23"
 # Fester Burst
 1310763 = "La bulle du Blightscale Wretch finit par éclater et frappe ceux qui sont loin de lui : on se serre contre lui."
 
+# The raid's own words for a spell or a monster, as the notes write them: each opens the sentence
+# of the game id it stands for.
+[glossary.words]
+"série d'œufs" = 265644         # the two series are Stage One's
+Rawling = 261874
+Viper = 261915
+Wretch = 263942
+
 [glossary.npcs]
 # Blightscale Spawn
 265644 = "Un œuf de la P1. On casse sa coque, puis on le porte. Une vague, le venin, un autre porteur trop proche ou la mort du porteur le font éclore."
@@ -185,5 +193,7 @@ verified = "2026-12-23"
 263900 = "Sort d'un Doomscale Egg laissé éclore. Son cri, Dread Roar, frappe et étourdit tout le raid."
 # Toxin Cloud Stalker
 265946 = "Un nuage de toxine au sol : il blesse ceux qui restent dedans."
+# Venomous Heart
+267460 = "Le cœur d'Ula'tek, à découvert pendant Rage of the Shackled. Ce qu'il perd compte dans la vie du boss."
 # Weakened Doomscale
 269200 = "Un Doomscale affaibli par le chaudron. Son sort Anguished Cry est à interrompre."
