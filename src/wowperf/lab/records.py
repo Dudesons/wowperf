@@ -118,6 +118,18 @@ class Records:
         self.read(left.schema_version)
         self._write(left)
 
+    def take_back(self, left: Manifest) -> None:
+        """Make its version's record say what a withdrawal left in the bucket: what the manifest
+        names, and every report of ours the record named, since a withdrawal removes no file of
+        ours, named or not. A record that cannot be read is not written over."""
+        former = self.read(left.schema_version)
+        named = {report.folder for report in left.reports}
+        still = () if former is None else tuple(
+            report for report in former.reports
+            if report.side == "ours" and report.folder not in named
+        )
+        self._write(left.model_copy(update={"reports": (*left.reports, *still)}))
+
     def _write(self, manifest: Manifest) -> None:
         path = self.path(manifest.schema_version)
         try:

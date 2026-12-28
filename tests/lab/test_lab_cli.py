@@ -3584,6 +3584,154 @@ def test_files_of_no_kill_are_not_said_to_be_nothing(tmp_path: Path) -> None:
     assert purged(tmp_path, "--yes").exit_code == 0 and not stray.exists()
 
 
+UNPLACED_STAYS = (
+    "1 kill whose files do not say of which boss stays: only a purge without --boss removes it"
+)
+
+
+@pytest.mark.parametrize("knows", ["the bucket", "a record", "the mirror", "nothing"])
+def test_a_kill_whose_files_a_purge_by_boss_could_not_remove_is_said_to_stay(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, knows: str
+) -> None:
+    """Only the database knew its boss, and its rows go before its files."""
+    two_bosses_of_theirs(tmp_path)
+    if knows != "nothing":
+        exported(tmp_path)
+    if knows == "the mirror":
+        query(tmp_path, *ASKED_OF_THE_MIRROR)
+    if knows in ("the bucket", "the mirror"):
+        (tmp_path / "shared").rename(tmp_path / "moved")
+    kill = tmp_path / "raw" / "others" / "refkillB"
+    (kill / "Fights.json").unlink()
+    bucket = Bucket(LocalStore(str(shared_folder))) if knows == "the bucket" else None
+    asked = ("--boss", "3492")
+
+    with monkeypatch.context() as blocked:
+        def refuse(*_: object) -> None:
+            raise PermissionError(13, "Access is denied")
+
+        blocked.setattr(RawStore, "remove_of_theirs", refuse)
+        stopped = purged_through(blocked, bucket, tmp_path, *asked, "--yes")
+    counted = purged_through(monkeypatch, bucket, tmp_path, *asked)
+    again = purged_through(monkeypatch, bucket, tmp_path, *asked, "--yes")
+
+    assert stopped.exit_code == 1 and "Close it" in stopped.stderr
+    for result in (counted, again):
+        assert result.exit_code == (1 if knows == "nothing" else 0), result.stderr
+    for result in (stopped, counted, again):
+        assert result.stdout.count(UNPLACED_STAYS) == 1
+        assert "is held on this machine" not in result.stdout
+    assert kill.exists()
+
+    assert purged_through(monkeypatch, bucket, tmp_path, "--yes").exit_code == 0
+    assert not kill.exists()
+
+
+def test_this_machines_part_is_not_said_to_be_done_while_a_kill_of_no_known_boss_stays(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    (tmp_path / "raw" / "others" / "refkillB" / "Fights.json").unlink()
+    (tmp_path / "lab.duckdb").unlink()
+
+    away = Unlisted(LocalStore(str(shared_folder)))
+    result = purged_through(monkeypatch, away, tmp_path, "--yes", "--boss", "3421")
+
+    assert result.exit_code == 1 and result.stdout.count(UNPLACED_STAYS) == 1
+    assert "The bucket may still hold" in result.stderr and "part is done" not in result.stderr
+
+
+@pytest.mark.parametrize("size", [200_000, None], ids=["files", "an empty folder"])
+@pytest.mark.parametrize("asked", [(), ("--boss", "3492")], ids=["whole", "at a boss"])
+@pytest.mark.parametrize("known_to", ["the bucket", "a record", "nothing"])
+def test_a_count_says_what_a_stopped_purge_had_moved_aside(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, known_to: str,
+    asked: tuple[str, ...], size: int | None,
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    theirs = Bucket(LocalStore(str(shared_folder)))
+    purged_through(monkeypatch, theirs if known_to == "nothing" else None, tmp_path, "--yes")
+    bucket = None if known_to == "a record" else theirs
+    aside = tmp_path / "raw" / "others" / ".removed"
+    (aside / "0").mkdir(parents=True)
+    if size is not None:
+        (aside / "0" / "Fights.json").write_bytes(bytes(size))
+
+    counted = purged_through(monkeypatch, bucket, tmp_path, *asked)
+
+    assert counted.exit_code == 0, counted.stderr
+    said = f"left files of other guilds aside on this machine, {'0.2' if size else '0.0'} MB"
+    assert counted.stdout.count(said) == 1
+    assert "is held on this machine" not in counted.stdout
+    assert "holds nothing of other guilds." not in counted.stdout
+    assert "belong to no kill" not in counted.stdout
+    assert aside.exists()
+
+    done = purged_through(monkeypatch, bucket, tmp_path, *asked, "--yes")
+
+    assert done.exit_code == 0, done.stderr
+    assert not aside.exists() and said not in done.stdout
+
+
+def test_what_was_moved_aside_and_cannot_be_deleted_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded_lab(tmp_path)
+    (tmp_path / "raw" / "others" / ".removed" / "0").mkdir(parents=True)
+
+    def refuse(_: object) -> bool:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(RawStore, "finish_removal", refuse)
+    result = purged(tmp_path, "--yes", "--boss", "3492")
+
+    assert result.exit_code == 1 and "denied" in result.stderr
+    assert "left files of other guilds aside on this machine" in result.stdout
+
+
+def test_a_kill_an_export_never_sent_is_one_of_the_reasons_the_bucket_lacks_it(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    class NoneOfTheirs(Bucket):
+        def send(self, files: Mapping[str, Path]) -> None:
+            if any("/others/" in name for name in files):
+                raise BucketUnreachable("The bucket did not answer")
+            super().send(files)
+
+    bucket = NoneOfTheirs(LocalStore(str(shared_folder), mkdir=True))
+    stopped = exported_through(monkeypatch, bucket, tmp_path)
+    assert stopped.exit_code == 1 and not kills_there(shared_folder)
+
+    counted = purged(tmp_path)
+    assert "an export was stopped before it sent them" in counted.stderr
+    assert "`wowperf lab export`, run whole to its end, puts the record of" in counted.stderr
+
+    assert exported(tmp_path).exit_code == 0
+    assert "that the bucket does not hold" not in purged(tmp_path).stderr
+
+
+@pytest.mark.parametrize("act", ["purge", "export"])
+def test_a_version_that_lost_its_manifest_keeps_our_reports_in_its_record(
+    shared_folder: Path, tmp_path: Path, act: str
+) -> None:
+    """Their files are still in the bucket, as a withdrawal removes none of ours."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+    older = SCHEMA_VERSION - 1
+    (shared_folder / f"v{older}" / "manifest.json").unlink()
+
+    done = purged(tmp_path, "--yes") if act == "purge" else exported(tmp_path, "--ours-only")
+
+    assert done.exit_code == 0, done.stderr
+    assert list((shared_folder / f"v{older}" / "ours").rglob("*.parquet"))
+    assert last_sent(tmp_path, older) == [("ours", CODE)]
+
+
 def mirrored(tmp_path: Path) -> list[Path]:
     """What the mirror under this `--data-dir` holds of other guilds."""
     return [

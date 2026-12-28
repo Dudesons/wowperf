@@ -217,7 +217,11 @@ version, each report with a kill of the boss, whole, and the kill boards; it rem
 neither this machine, its records nor the bucket holds a kill of is refused, and takes no kill and no board; the files
 a stopped export or purge left in the bucket go all the same. No record stops it: one it cannot read or cut down is
 said, as is a file of the mirror that cannot be removed. What a record names and the bucket does not hold may have been
-removed from the bucket by hand, or be in another one: the purge says both, and leaves it in the record.
+removed from the bucket by hand, be in another one, or never have been sent by an export that was stopped: the purge
+says all three, and leaves it in the record. A record keeps every report of ours it named, since their files stay, even
+at a version whose manifest is missing. On every way out the purge says what stays on this machine that no boss is known
+for (`_echo_staying`): the files a stopped purge had moved aside, which any run with `--yes` removes, and, with
+`--boss`, the kills no file says the boss of, which only a run without it removes.
 
 One person exports at a time: nothing locks the manifest. No test may reach the bucket: `tests/lab/conftest.py`
 keeps the one a `.env` names away from them.

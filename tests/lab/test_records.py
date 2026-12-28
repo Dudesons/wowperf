@@ -62,6 +62,15 @@ def test_a_record_replaced_says_just_what_is_left(records: Records) -> None:
     assert records.read(10) == manifest(10, OTHER)
 
 
+def test_a_record_after_a_withdrawal_still_names_every_report_of_ours(records: Records) -> None:
+    """Those the bucket's manifest does not name too: a withdrawal removes none of their files."""
+    ours, night = (report(code, "eee", 3, ULATEK, side="ours") for code in ("ourA", "ourB"))
+    records.widen(manifest(10, ours, night, FORMER, OTHER))
+    records.take_back(manifest(10, night, OTHER))
+
+    assert records.read(10) == manifest(10, night, OTHER, ours)
+
+
 def test_each_schema_version_has_a_record_of_its_own(records: Records, tmp_path: Path) -> None:
     records.widen(manifest(10, LATER))
     records.widen(manifest(9, FORMER, OTHER))
