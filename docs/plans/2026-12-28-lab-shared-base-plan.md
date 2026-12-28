@@ -1483,6 +1483,14 @@ Cut `lab-export` from `main` once the first pull request is merged. Before task 
 
 ### Task 4: The bucket
 
+**Built on 2026-12-28, and its gate passed the same day.** The code is the record: the reviews found five defects in the text below, all of them put right in `bucket.py`.
+
+- No message repeats the client's own words, which hold the endpoint and the bucket's name.
+- `BucketUnreachable` is kept for a request that got no whole answer, or a 429 or a 5xx; a refusal is a `BucketError`, of a listing as of a read.
+- The `AWS_` variables that would move, unsign or add to a request are set aside.
+- A setting that cannot be right is refused by its name; the client ends in a panic on some of them.
+- `tests/lab/answering.py` is a server on this machine that answers what a test sets.
+
 **Files:**
 - Create: `src/wowperf/lab/bucket.py`
 - Modify: `pyproject.toml`, `uv.lock`, `.env.example`

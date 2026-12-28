@@ -266,6 +266,7 @@ bucket.
 R2's free tier is 10 GB a month of storage and no charge for what is read out (Cloudflare's pricing page, read
 2026-12-28).
 
-**Left to check on the real bucket, before section 4 is built:** that a token "Object Read & Write" removes a file,
-which Cloudflare's page does not say; that one "Object Read only" lists and reads, and is refused a write; and how
-long one of our nights takes to send. No kill of another guild is sent for that.
+**On the real bucket, the same day**, with twenty megabytes of noise in the test bucket and nothing of the lab: a
+token "Object Read & Write" writes them in 1.0 s, reads them back whole in 0.5 s, and removes the file, which
+Cloudflare's page does not say. One "Object Read only" lists and reads, and is refused a write and a removal. A bucket
+that does not exist answers 403 to a token bound to others, as a wrong secret does: a refusal, never a silence.
