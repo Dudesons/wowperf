@@ -577,6 +577,61 @@ def test_a_manifest_field_this_code_does_not_know_is_refused(
         withdraw(bucket)
 
 
+def test_an_export_meeting_a_later_wowperf_s_manifest_says_to_update(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    sent(database, bucket)
+    edited(folder, lambda manifest: manifest.update(seals=1))
+
+    with pytest.raises(BucketError, match="a later wowperf wrote it; update wowperf"):
+        sent(database, bucket)
+
+
+def test_a_manifest_wrong_beyond_a_field_is_not_put_down_to_a_later_wowperf(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    sent(database, bucket)
+
+    def spoil(manifest: dict[str, Any]) -> None:
+        manifest["seals"] = 1
+        del manifest["written_at"]
+
+    edited(folder, spoil)
+
+    with pytest.raises(BucketError, match=f"{TOP}/manifest.json in the bucket cannot be read$"):
+        read_manifest(bucket, SCHEMA_VERSION)
+
+
+@pytest.mark.parametrize("name", [f"v0{SCHEMA_VERSION}", "v01"])
+def test_a_version_s_folder_written_otherwise_is_named_and_left(
+    database: Path, bucket: Bucket, folder: Path, name: str
+) -> None:
+    sent(database, bucket)
+    copied_to(folder, name)
+    before = under(folder, name)
+
+    assert versions(bucket) == (SCHEMA_VERSION,)
+    for asked in (withdraw, finish_withdrawal, shared_kills):
+        with pytest.raises(BucketError, match=f"{name}/ is not how wowperf names"):
+            asked(bucket)
+
+    assert under(folder, name) == before
+    assert not of_others(folder, TOP)
+
+
+def test_ours_only_sends_our_reports_beside_a_folder_written_otherwise(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    sent(database, bucket)
+    copied_to(folder, f"v0{SCHEMA_VERSION}")
+    (folder / TOP / "manifest.json").unlink()
+
+    with pytest.raises(BucketError, match=f"v0{SCHEMA_VERSION}/"):
+        sent(database, bucket, ours_only=True)
+
+    assert [report.report_code for report in manifest_of(bucket).reports] == [CODE]
+
+
 def test_a_kill_held_at_two_versions_counts_once_at_its_larger_count(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:

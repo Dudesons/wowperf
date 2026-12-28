@@ -105,29 +105,34 @@ def version_folder(version: int) -> str:
     return f"v{version}"
 
 
+def _version_folders(bucket: Bucket) -> list[tuple[int, str]]:
+    """Every folder at the top of the bucket that bears a version's number, oldest first."""
+    found = (re.fullmatch(r"v(\d+)", folder) for folder in bucket.folders())
+    return sorted((int(match[1]), match[0]) for match in found if match)
+
+
 def versions(bucket: Bucket) -> tuple[int, ...]:
     """The schema versions the bucket holds files of, oldest first."""
-    found = (re.fullmatch(r"v(\d+)", folder) for folder in bucket.folders())
-    return tuple(sorted(int(match[1]) for match in found if match))
+    return tuple(
+        version for version, folder in _version_folders(bucket)
+        if folder == version_folder(version)
+    )
 
 
-def read_manifest(bucket: Bucket, version: int) -> Manifest | None:
-    """What the bucket says it holds for a schema version, None where it says nothing. One that
-    cannot be read, or that speaks of another version than its folder's, is refused."""
-    name = f"{version_folder(version)}/{MANIFEST}"
-    content = bucket.read(name)
-    if content is None:
-        return None
-    refused = f"{name} in the bucket cannot be read"
+def parse_manifest(content: bytes, called: str, version: int) -> Manifest:
+    """The manifest these bytes hold, `called` naming them in a refusal. One that cannot be read,
+    or that speaks of another version than its folder's, is refused."""
+    refused = f"{called} cannot be read"
     try:
         manifest = Manifest.model_validate_json(content)
     except ValidationError as error:
+        # Its own words are not repeated: they quote the content, and so a report's code.
+        later = all(each["type"] == "extra_forbidden" for each in error.errors())
         why = (
-            "it holds a field this code does not know: a later wowperf wrote it"
-            if any(each["type"] == "extra_forbidden" for each in error.errors())
-            else "another version of wowperf may have written it"
+            ": it holds a field this code does not know, so a later wowperf wrote it; update "
+            "wowperf" if later else ""
         )
-        raise UnreadableManifest(f"{refused}: {why}", (version,)) from error
+        raise UnreadableManifest(f"{refused}{why}", (version,)) from error
     if manifest.schema_version != version:
         raise UnreadableManifest(
             f"{refused}: it says version {manifest.schema_version}, not its folder's", (version,)
@@ -135,12 +140,28 @@ def read_manifest(bucket: Bucket, version: int) -> Manifest | None:
     return manifest
 
 
+def read_manifest(bucket: Bucket, version: int) -> Manifest | None:
+    """What the bucket says it holds for a schema version, None where it says nothing."""
+    name = f"{version_folder(version)}/{MANIFEST}"
+    content = bucket.read(name)
+    if content is None:
+        return None
+    return parse_manifest(content, f"{name} in the bucket", version)
+
+
 def _each_version(bucket: Bucket, act: Callable[[int], None]) -> None:
     """Do `act` for every schema version the bucket holds files of. One whose manifest cannot be
-    read is left as it is, and all of them are named once the others are done. A bucket that
-    refuses or does not answer stops it at once."""
+    read is left as it is, and so is a folder whose number is written otherwise, as `v010/`,
+    where no file would be looked for: all of them are named once the others are done. A bucket
+    that refuses or does not answer stops it at once."""
     left: list[UnreadableManifest] = []
-    for version in versions(bucket):
+    for version, folder in _version_folders(bucket):
+        if folder != version_folder(version):
+            left.append(UnreadableManifest(
+                f"{folder}/ is not how wowperf names version {version}'s folder, "
+                f"{version_folder(version)}/", ()
+            ))
+            continue
         try:
             act(version)
         except UnreadableManifest as error:
