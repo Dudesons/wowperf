@@ -2580,6 +2580,75 @@ def test_ours_only_says_which_older_record_it_could_not_bring_up_to_date(
     assert record.read_bytes() == b"{}"
 
 
+def held_open(monkeypatch: pytest.MonkeyPatch, record: Path, *, after: int = 0) -> None:
+    """Have the disk refuse to replace this record, once it has been replaced `after` times."""
+    replace, done = os.replace, 0
+
+    def refusing(source: str, target: Path) -> None:
+        nonlocal done
+        if Path(target) == record:
+            done += 1
+            if done > after:
+                raise PermissionError(13, "Access is denied")
+        replace(source, target)
+
+    monkeypatch.setattr("wowperf.adapters.cache.disk.os.replace", refusing)
+
+
+def test_ours_only_goes_on_past_an_older_record_the_disk_refuses_to_change(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+    exported(tmp_path)
+    assert {version for version, _ in kills_there(shared_folder)} == {
+        SCHEMA_VERSION - 1, SCHEMA_VERSION,
+    }
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION - 1}.json"
+
+    with monkeypatch.context() as holding:
+        held_open(holding, record)
+        result = exported(tmp_path, "--ours-only")
+
+    assert result.exit_code == 0, result.stderr
+    assert not kills_there(shared_folder)
+    assert f"{record} could not be written (Access is denied)" in result.stderr
+    assert "may name more than the bucket holds" in result.stderr
+    assert last_sent(tmp_path) == [("ours", CODE)]
+    assert ("others", "refkillA") in last_sent(tmp_path, SCHEMA_VERSION - 1)
+
+    assert exported(tmp_path, "--ours-only").exit_code == 0
+    assert last_sent(tmp_path, SCHEMA_VERSION - 1) == [("ours", CODE)]
+
+
+def test_a_finished_export_whose_record_cannot_be_cut_down_says_what_it_sent(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    our_night_changed(tmp_path)
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION}.json"
+
+    with monkeypatch.context() as holding:
+        # Our night goes, which widens the record once; the second writing cuts it down.
+        held_open(holding, record, after=1)
+        result = exported(tmp_path)
+
+    assert result.exit_code == 1
+    assert "1 of our reports and 0 of other guilds sent" in result.stdout
+    assert f"{record} could not be written (Access is denied)" in result.stderr
+    assert "may name more than the bucket holds" in result.stderr
+    assert "the next `wowperf lab export` puts it right" in result.stderr
+    assert last_sent(tmp_path) == [("ours", CODE), ("others", "refkillB"), ("others", "refkillA")]
+    widened = Records(tmp_path).read(SCHEMA_VERSION)
+    assert widened is not None and len(widened.reports) == 4
+
+    assert exported(tmp_path).exit_code == 0
+    exact = Records(tmp_path).read(SCHEMA_VERSION)
+    assert exact is not None and len(exact.reports) == 3
+
+
 def test_an_export_that_moves_only_the_kill_boards_says_so(
     shared_folder: Path, tmp_path: Path
 ) -> None:

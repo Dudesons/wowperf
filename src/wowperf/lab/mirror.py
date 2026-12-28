@@ -301,16 +301,16 @@ def _is_damage(error: Exception, con: Connection, root: Path) -> bool:
     A file that is gone or cut short is named. One garbled inside may not be (DuckDB 2.0.1,
     2026-12-28): its error is of the bare class `duckdb.Error`, where those of a question have
     classes of their own, or a `UnicodeDecodeError` where DuckDB's words quote the garbled bytes.
-    A question that reads a file of the officer's own or an address can raise these too, so the
-    mirror is then read whole, which takes seconds and only after such an error.
+    A question can do all of that on a sound mirror: name a place in it, read a file of the
+    officer's own, or an address. So the mirror is then read whole, which takes seconds and only
+    after such an error.
     """
-    if f"{root.as_posix()}/" in str(error).replace("\\", "/"):
-        return True
+    named = f"{root.as_posix()}/" in str(error).replace("\\", "/")
     met = error.__cause__ if isinstance(error, StoreError) else error
     unplaced = type(met) is duckdb.Error or isinstance(
         met, (duckdb.SerializationException, UnicodeDecodeError)
     )
-    return unplaced and not _reads_whole(con)
+    return (named or unplaced) and not _reads_whole(con)
 
 
 @contextmanager

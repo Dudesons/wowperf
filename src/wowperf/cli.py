@@ -162,7 +162,7 @@ from wowperf.lab.query import (
     write_answer,
 )
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
-from wowperf.lab.records import Records
+from wowperf.lab.records import Records, UnwritableRecord
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.share import Manifest, UnreadableManifest, export, versions
 from wowperf.lab.store import (
@@ -3727,6 +3727,10 @@ def lab_export(
         sys.stdout.reconfigure(encoding="utf-8")
 
     records = Records(data_dir)
+
+    def take_back(left: Manifest) -> None:
+        _record_taken_back(records, left)
+
     try:
         codes = _reports_named(report)
         bucket = shared_bucket()
@@ -3737,9 +3741,8 @@ def lab_export(
             exported, manifest = export(
                 con, bucket, only=codes, ours_only=ours_only,
                 say=lambda line: typer.echo(line, err=True), before_sending=records.widen,
-                taken_back=lambda left: _record_taken_back(records, left),
+                taken_back=take_back,
             )
-        records.replace(manifest)
     except (ValueError, OSError, StoreError) as error:
         if isinstance(error, UnreadableManifest) and SCHEMA_VERSION not in error.versions:
             typer.echo(
@@ -3763,6 +3766,13 @@ def lab_export(
         typer.echo("the kill boards' tables sent")
     if exported.board_withdrawn:
         typer.echo("the kill boards' tables taken back from the bucket")
+    if (kept := _record_taken_back(records, manifest)) is not None:
+        remedy = (
+            ". Once it can be written, the next `wowperf lab export` puts it right"
+            if isinstance(kept, UnwritableRecord) else ""
+        )
+        typer.echo(f"The export is done, but not its record{remedy}", err=True)
+        raise typer.Exit(1) from kept
     try:
         held = ", ".join(str(version) for version in versions(bucket))
     except StoreError as error:
@@ -3775,15 +3785,21 @@ def lab_export(
     typer.echo(f"the bucket holds schema version {held or 'none'}")
 
 
-def _record_taken_back(records: Records, left: Manifest) -> None:
-    """Bring a version's record down to what a withdrawal left there. One that cannot be read is
-    left as it is, and said: that stops no withdrawal."""
+def _record_taken_back(
+    records: Records, left: Manifest
+) -> UnreadableManifest | UnwritableRecord | None:
+    """Bring a version's record down to what the bucket still holds of it. One that cannot be read
+    or written is left as it is, said, and why it was is given back: that stops no withdrawal."""
     try:
         records.replace(left)
-    except UnreadableManifest as error:
+    except (UnreadableManifest, UnwritableRecord) as error:
         typer.secho(
-            f"{error}: it still says what was sent before this", err=True, fg="yellow"
+            f"{error}: it still says what it said before this, and may name more than the bucket "
+            "holds",
+            err=True, fg="yellow",
         )
+        return error
+    return None
 
 
 @lab_app.command("compress")

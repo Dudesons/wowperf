@@ -13,9 +13,14 @@ from wowperf.lab.share import (
     parse_manifest,
     version_folder,
 )
+from wowperf.lab.store import StoreError
 
 SHARED = "shared"
 """The records' folder, under `--data-dir`."""
+
+
+class UnwritableRecord(StoreError):
+    """A record the disk refused to change: it says what it said before. The message names it."""
 
 
 class Recorded(NamedTuple):
@@ -31,10 +36,13 @@ class Recorded(NamedTuple):
 
 
 class Records:
-    """One file per schema version, `shared/v<N>.json`: a manifest that names at least all this
-    machine left in the bucket. It never says too little: it is widened before a file goes, and
-    says less only once the bucket has been swept. It may say too much, as after an export that
-    was stopped.
+    """One file per schema version, `shared/v<N>.json`: a manifest that names at least every
+    report this machine left in the bucket, with each set of rows it left of one. It never says
+    too little: it is widened before a file goes, and says less only once the bucket has been
+    swept. It may say too much, as after an export that was stopped.
+
+    Of the kill boards it says whether any are there, and not each folder of them: until a sweep,
+    those of an earlier sending may lie beside the ones it names.
 
     A record does not say which bucket it is of. Whoever exports to two of them, one after the
     other, has that of the last alone.
@@ -86,7 +94,9 @@ class Records:
 
     def widen(self, coming: Manifest) -> None:
         """Add to its version's record what is about to be sent. All the record said stays: a
-        report's former rows are in the bucket until a sweep that is not done yet."""
+        report's former rows are in the bucket until a sweep that is not done yet. The kill boards
+        about to go take the place of the former ones, which may be there still: the record says
+        whether boards are there, not each folder of them."""
         former = self.read(coming.schema_version)
         if former is not None:
             named = {report.folder for report in coming.reports}
@@ -103,5 +113,9 @@ class Records:
         self._write(left)
 
     def _write(self, manifest: Manifest) -> None:
-        self._folder.mkdir(parents=True, exist_ok=True)
-        write_atomically(self._path(manifest.schema_version), manifest.model_dump_json(indent=1))
+        path = self._path(manifest.schema_version)
+        try:
+            self._folder.mkdir(parents=True, exist_ok=True)
+            write_atomically(path, manifest.model_dump_json(indent=1))
+        except OSError as error:
+            raise UnwritableRecord(f"{path} could not be written ({error.strerror})") from error

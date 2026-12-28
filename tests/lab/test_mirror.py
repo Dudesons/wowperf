@@ -711,23 +711,28 @@ def test_a_damaged_file_whose_error_python_cannot_read_is_said_the_same(lab: Pat
         "SELECT * FROM 'nothing_such.parquet'",
         "SELECT * FROM 'https://127.0.0.1:1/rows.csv'",
         "SELECT * FROM 'OWN'",
+        "SELECT * FROM 'MIRROR/ours/*/*/fight.parquet'",
+        "SELECT CAST('MIRROR/ours' AS INTEGER) FROM fights",
     ],
 )
 def test_an_error_of_the_question_itself_is_not_put_down_to_the_mirror(
     lab: Path, asked: str
 ) -> None:
-    """The last two raise the very class a garbled file does: the second reads one of the
-    officer's own, spoilt the same way, and the mirror is whole."""
+    """An address and a file of the officer's own, spoilt the same way, raise the very class a
+    garbled file of the mirror does. The last two name a place in the mirror themselves. The
+    mirror is whole throughout."""
     root = lab / "mirror"
     con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
     own = lab.parent / "own.parquet"
     shutil.copy(their_fights(root), own)
     garble(own)
+    inside = (root / TOP).as_posix().replace("'", "''")
+    question = asked.replace("OWN", own.as_posix()).replace("MIRROR", inside)
     try:
         with pytest.raises(duckdb.Error) as alone:
-            con.execute(asked.replace("OWN", own.as_posix())).fetchall()
+            con.execute(question).fetchall()
         with pytest.raises(duckdb.Error) as refused, reading_mirror(con, root):
-            con.execute(asked.replace("OWN", own.as_posix())).fetchall()
+            con.execute(question).fetchall()
     finally:
         con.close()
     assert (type(refused.value), str(refused.value)) == (type(alone.value), str(alone.value))
