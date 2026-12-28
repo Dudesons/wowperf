@@ -133,7 +133,7 @@ the bands and the raider's page — and each of its commands in full, is in `.cl
 | `uv sync` | Install dependencies from `pyproject.toml` |
 | `uv run pytest -n auto --dist worksteal` | The whole offline suite, unit and integration tests, over every core; no credentials needed. Set `PYTEST_XDIST_AUTO_NUM_WORKERS` to use fewer cores, where other sessions share the machine |
 | `uv run pytest <path>` | One file or folder of it, in one process: starting the workers costs more than a few files take |
-| `uv run pytest -m e2e` | End-to-end tests against the real API; needs credentials, spends quota |
+| `uv run pytest -m e2e` | End-to-end tests, live; need `.env` settings; all but the lab bucket's spend quota |
 | `uv run ruff check .` | Lint |
 | `uv run mypy` | Type check (paths come from `pyproject.toml`; pass none) |
 | `uv run wowperf fetch <url> [--fight N] [--cache-dir DIR]` | Fetch a Mythic+ run and print it as JSON |

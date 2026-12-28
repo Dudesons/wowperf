@@ -41,7 +41,7 @@ packages = ["src/wowperf"]
 testpaths = ["tests"]
 addopts = "-m 'not e2e' --strict-markers"
 markers = [
-    "e2e: hits the real Warcraft Logs API; needs credentials and spends quota",
+    "e2e: hits Warcraft Logs or the lab's bucket; needs their settings; Warcraft Logs spends quota",
 ]
 
 [tool.ruff]
