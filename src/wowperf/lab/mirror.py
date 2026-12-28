@@ -197,7 +197,8 @@ def bring_up_to_date(
         # A link there is removed first: the manifest behind it is not the mirror's.
         if is_link(top):
             remove(top, refused)
-        else:
+        # A file in its place holds no manifest, and goes with what is no longer named.
+        elif top.is_dir():
             try:
                 kept.unlink(missing_ok=True)
             except OSError as error:
