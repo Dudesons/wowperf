@@ -6,11 +6,6 @@ TOOK_SOMETHING = "coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0"
 dodged, parried or met while immune is in the log too, and took nothing."""
 
 VIEWS: dict[str, str] = {
-    # Where each enemy stood as its cast ended, in hundredths of a yard, and which way it faced,
-    # in radians from +x towards +y, from 0 up to a full turn: the log's `facing` is hundredths
-    # of a radian the other way round, and past one turn at times (`.claude/skills/wcl-api/
-    # references/events.md`, "Positions, and what the resource flag adds"). Every cast has its
-    # row, its place NULL where the log gives none or gives its target's.
     "caster_places": """
 SELECT report_code, fight_id, seq, ts, event_type, source_id, source_instance, target_id,
        ability_id,
@@ -20,9 +15,6 @@ SELECT report_code, fight_id, seq, ts, event_type, source_id, source_instance, t
             THEN fmod(fmod(-facing / 100, 2 * pi()) + 2 * pi(), 2 * pi()) END AS direction
 FROM enemy_cast_positions
 """,
-    # One row per pull: its length, its roster deaths, those counted before the
-    # loss, the loss's moment into the pull where it was lost, and why it was lost
-    # there: its fourth death, or the wipe call before it.
     "wipe_summary": """
 SELECT f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty, f.kill,
        f.boss_percentage, f.start_ms, f.end_ms, f.end_ms - f.start_ms AS duration_ms,
@@ -35,8 +27,6 @@ LEFT JOIN death_kinds d ON d.report_code = f.report_code AND d.fight_id = f.figh
 GROUP BY f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty,
          f.kill, f.boss_percentage, f.start_ms, f.end_ms
 """,
-    # Every roster death with its player, its killing ability's name and its moment, and how
-    # long it took.
     "death_detail": """
 SELECT d.report_code, d.fight_id, f.side, f.encounter_id, f.difficulty, d.actor_id,
        p.name, p.server, p.class_name, p.spec, p.role, d.death_order, d.ts,
@@ -50,8 +40,6 @@ LEFT JOIN players p
 LEFT JOIN abilities a
   ON a.report_code = d.report_code AND a.ability_id = d.killing_ability_id
 """,
-    # What killed, before each pull's loss, by kind. A fall names no ability, so falls
-    # are counted in the row whose ability is NULL, beside any other unnamed death.
     "killing_abilities": """
 SELECT report_code, side, encounter_id, difficulty, killing_ability_id, ability_name,
        count(*) AS deaths,
@@ -65,10 +53,6 @@ FROM death_detail
 WHERE before_loss
 GROUP BY report_code, side, encounter_id, difficulty, killing_ability_id, ability_name
 """,
-    # Each saving tool's states over the deaths before each loss, keyed by the dying
-    # player's name and server: an actor id holds within one report only. An external
-    # is also keyed by its owner, the teammate who held it; own and consumable rows
-    # have no owner and pool as before.
     "pooled_defensives": """
 SELECT x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, x.grp,
        x.owner_id, x.ability_id, x.name AS ability_name,
@@ -91,8 +75,6 @@ WHERE d.before_loss
 GROUP BY x.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server, x.grp,
          x.owner_id, x.ability_id, x.name
 """,
-    # One row per pull for the comparison of nights: its summary, how far it got and the
-    # phase it was in then (`pull_reach`), and the death it was lost at, where it was lost.
     "boss_pulls": """
 SELECT w.report_code, w.fight_id, w.side, w.encounter_id, w.boss_name, w.difficulty, w.kill,
        w.boss_percentage, w.start_ms, w.end_ms, w.deaths_before_loss, w.loss_reason,
@@ -105,8 +87,6 @@ JOIN pull_reach r ON r.report_code = w.report_code AND r.fight_id = w.fight_id
 LEFT JOIN death_detail l
   ON l.report_code = w.report_code AND l.fight_id = w.fight_id AND l.is_loss
 """,
-    # When each phase first opened in each pull, from the pull's start. The boss page draws
-    # a phase's rule at the median of these over the pulls that reached the phase.
     "phase_openings": """
 SELECT w.report_code, w.fight_id, f.side, f.encounter_id, f.difficulty, w.phase_id,
        min(w.name) AS name, min(w.start_ms) - f.start_ms AS opened_at_ms
@@ -115,9 +95,6 @@ JOIN fights f ON f.report_code = w.report_code AND f.fight_id = w.fight_id
 GROUP BY w.report_code, w.fight_id, f.side, f.encounter_id, f.difficulty, w.phase_id,
          f.start_ms
 """,
-    # Every death counted up to its pull's loss, with the player's name and server, which
-    # key a player across reports, and whether one of their own defensives was ready and
-    # unpressed at it: the death card's state, judged at load and only read here.
     "counted_deaths": """
 SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_id, d.name,
        d.server, d.role, d.death_order, d.at_ms, d.kind, d.took_ms, d.hits,
@@ -131,8 +108,6 @@ SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.actor_
 FROM death_detail d
 WHERE d.before_loss
 """,
-    # Each window of a pull, with how long the pull had already lived in its phase when it
-    # opened: a pull may come back to a phase, and a moment in a phase is the time lived in it.
     "phase_visits": """
 SELECT w.report_code, w.fight_id, w.seq, w.phase_id, w.start_ms,
        coalesce(sum(w.end_ms - w.start_ms) OVER (
@@ -141,10 +116,6 @@ SELECT w.report_code, w.fight_id, w.seq, w.phase_id, w.start_ms,
        ), 0)::BIGINT AS lived_ms
 FROM phase_windows w
 """,
-    # Every death counted up to its pull's loss, with the phase it came in, as the hits of
-    # `target_damage` are given theirs, and how far into that phase, or into the pull where no
-    # phase was open. No player: the measures count deaths, ours and another guild's, and name
-    # no one.
     "phase_deaths": """
 SELECT d.report_code, d.fight_id, d.side, d.encounter_id, d.difficulty, d.death_order,
        d.at_ms, v.phase_id,
@@ -156,9 +127,6 @@ ASOF LEFT JOIN phase_visits v
   ON v.report_code = d.report_code AND v.fight_id = d.fight_id
  AND f.start_ms + d.at_ms >= v.start_ms
 """,
-    # The pulls each player played in each report, keyed by name and server, since an
-    # actor id holds within one report only, with the role of their latest pull whose spec
-    # the log gave: `arg_max` passes over a NULL role (DuckDB 2.0.1, 2026-12-20).
     "player_pulls": """
 SELECT p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server,
        count(*) AS pulls, arg_max(p.role, f.start_ms) AS role
@@ -166,7 +134,6 @@ FROM players p
 JOIN fights f ON f.report_code = p.report_code AND f.fight_id = p.fight_id
 GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, p.name, p.server
 """,
-    # Each add's life as the load judged it (`lab/adds.py`), with its pull and its name.
     "boss_adds": """
 SELECT l.report_code, l.fight_id, f.side, f.encounter_id, f.difficulty, l.actor_id, l.game_id,
        a.name, l.instance, l.arrival_ms, l.death_ms, l.wave, l.state_at_loss
@@ -175,9 +142,6 @@ JOIN fights f ON f.report_code = l.report_code AND f.fight_id = l.fight_id
 JOIN actors a
   ON a.report_code = l.report_code AND a.fight_id = l.fight_id AND a.actor_id = l.actor_id
 """,
-    # The time each pull spent in each phase up to its loss, or its end on a kill or a
-    # reset: each window clipped at that moment. The reach no window covers is a row of its
-    # own with no phase, as a whole pull is on a boss that names none.
     "phase_time": """
 WITH reached AS (
   SELECT f.report_code, f.fight_id, f.side, f.encounter_id, f.difficulty, r.reach_ms,
@@ -206,10 +170,6 @@ LEFT JOIN windowed w ON w.report_code = c.report_code AND w.fight_id = c.fight_i
 GROUP BY c.report_code, c.fight_id, c.side, c.encounter_id, c.difficulty, c.reach_ms
 HAVING c.reach_ms - coalesce(sum(w.spent_ms), 0) > 0
 """,
-    # Our damage to each enemy type in each phase of each pull, up to its loss: `amount` plus
-    # `absorbed`, over the rows that are not a second attribution (wcl-api skill, "What the
-    # damage-done stream sums to"). A hit is in the phase of the latest window opened at or
-    # before it, the rule `domain/phase_windows.phase_at` reads; with no window, in none.
     "target_damage": """
 WITH hits AS (
   SELECT d.report_code, d.fight_id, d.ts, d.target_id,
@@ -236,10 +196,6 @@ WHERE a.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
 GROUP BY p.report_code, p.fight_id, f.side, f.encounter_id, f.difficulty, p.phase_id,
          a.game_id
 """,
-    # Every hit we dealt, and whose damage it is as Warcraft Logs attributes it: a player's own
-    # and their pets', folded by `pet_owner`, plus the support they gave, less the support given
-    # them or their pets, which is a row of its own with a negative amount. Neither cut at a
-    # loss nor kept to the enemies: whatever reads it does both.
     "player_hits": """
 WITH credited AS (
   SELECT d.report_code, d.fight_id, d.ts, d.target_id, d.source_id AS actor_id,
@@ -257,9 +213,6 @@ FROM credited c
 LEFT JOIN actors o
   ON o.report_code = c.report_code AND o.fight_id = c.fight_id AND o.actor_id = c.actor_id
 """,
-    # Each player's damage to each enemy type in each phase, over each report's pulls, each
-    # cut at its loss, as `player_hits` attributes it. A hit on a friendly target counts for no
-    # one. Keyed by name and server.
     "player_damage": """
 WITH phased AS (
   SELECT o.report_code, o.fight_id, o.ts, o.target_id, o.actor_id, o.damage, w.phase_id
@@ -281,20 +234,11 @@ WHERE t.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
 GROUP BY p.report_code, f.side, f.encounter_id, f.difficulty, pl.name, pl.server, p.phase_id,
          t.game_id
 """,
-    # A pull's item level: its players' mean, where the log gives one. Ours and the kills of
-    # other guilds are measured by this one formula (design
-    # `2026-12-21-lab-references-design.md` section 6).
     "pull_item_levels": """
 SELECT p.report_code, p.fight_id, avg(p.item_level) AS item_level
 FROM players p
 GROUP BY p.report_code, p.fight_id
 """,
-    # Every loaded kill of another guild a draw named, as `lab/comparable.py` chooses from it:
-    # the board's partition and guild, and the pull's own start, duration and item level,
-    # read as ours are. A kill whose players carry no item level cannot be placed, and is
-    # left out. Beside them, the kill's start as the board gave it, and the start of its
-    # guild's oldest kill on the board at its boss, difficulty, partition and size, NULL
-    # where no stored page names the guild there.
     "reference_pulls": """
 SELECT k.report_code, k.fight_id, f.encounter_id, f.difficulty, f.size, k.wcl_partition,
        k.guild_id, f.report_start_ms + f.start_ms AS kill_start_ms,
@@ -310,3 +254,101 @@ LEFT JOIN guild_first_kills g
 WHERE f.side = 'others' AND f.kill AND i.item_level IS NOT NULL
 """,
 }
+
+VIEW_NOTES: dict[str, str] = {
+    "caster_places": (
+        "Where each enemy stood as its cast ended, in hundredths of a yard, and which way it "
+        "faced, in radians from +x towards +y, from 0 up to a full turn: the log's `facing` is "
+        "hundredths of a radian the other way round, and past one turn at times "
+        '(`.claude/skills/wcl-api/references/events.md`, "Positions, and what the resource flag '
+        'adds"). Every cast has its row, its place NULL where the log gives none or gives its '
+        "target's."
+    ),
+    "wipe_summary": (
+        "One row per pull: its length, its roster deaths, those counted before the loss, the "
+        "loss's moment into the pull where it was lost, and why it was lost there: its fourth "
+        "death, or the wipe call before it."
+    ),
+    "death_detail": (
+        "Every roster death with its player, its killing ability's name and its moment, and how "
+        "long it took."
+    ),
+    "killing_abilities": (
+        "What killed, before each pull's loss, by kind. A fall names no ability, so falls are "
+        "counted in the row whose ability is NULL, beside any other unnamed death."
+    ),
+    "pooled_defensives": (
+        "Each saving tool's states over the deaths before each loss, keyed by the dying "
+        "player's name and server: an actor id holds within one report only. An external is "
+        "also keyed by its owner, the teammate who held it; own and consumable rows have no "
+        "owner and pool as before."
+    ),
+    "boss_pulls": (
+        "One row per pull for the comparison of nights: its summary, how far it got and the "
+        "phase it was in then (`pull_reach`), and the death it was lost at, where it was lost."
+    ),
+    "phase_openings": (
+        "When each phase first opened in each pull, from the pull's start. The boss page draws "
+        "a phase's rule at the median of these over the pulls that reached the phase."
+    ),
+    "counted_deaths": (
+        "Every death counted up to its pull's loss, with the player's name and server, which "
+        "key a player across reports, and whether one of their own defensives was ready and "
+        "unpressed at it: the death card's state, judged at load and only read here."
+    ),
+    "phase_visits": (
+        "Each window of a pull, with how long the pull had already lived in its phase when it "
+        "opened: a pull may come back to a phase, and a moment in a phase is the time lived in "
+        "it."
+    ),
+    "phase_deaths": (
+        "Every death counted up to its pull's loss, with the phase it came in, as the hits of "
+        "`target_damage` are given theirs, and how far into that phase, or into the pull where "
+        "no phase was open. No player: the measures count deaths, ours and another guild's, and "
+        "name no one."
+    ),
+    "player_pulls": (
+        "The pulls each player played in each report, keyed by name and server, since an actor "
+        "id holds within one report only, with the role of their latest pull whose spec the log "
+        "gave: `arg_max` passes over a NULL role (DuckDB 2.0.1, 2026-12-20)."
+    ),
+    "boss_adds": (
+        "Each add's life as the load judged it (`lab/adds.py`), with its pull and its name."
+    ),
+    "phase_time": (
+        "The time each pull spent in each phase up to its loss, or its end on a kill or a "
+        "reset: each window clipped at that moment. The reach no window covers is a row of its "
+        "own with no phase, as a whole pull is on a boss that names none."
+    ),
+    "target_damage": (
+        "Our damage to each enemy type in each phase of each pull, up to its loss: `amount` "
+        'plus `absorbed`, over the rows that are not a second attribution (wcl-api skill, "What '
+        'the damage-done stream sums to"). A hit is in the phase of the latest window opened at '
+        "or before it, the rule `domain/phase_windows.phase_at` reads; with no window, in none."
+    ),
+    "player_hits": (
+        "Every hit we dealt, and whose damage it is as Warcraft Logs attributes it: a player's "
+        "own and their pets', folded by `pet_owner`, plus the support they gave, less the "
+        "support given them or their pets, which is a row of its own with a negative amount. "
+        "Neither cut at a loss nor kept to the enemies: whatever reads it does both."
+    ),
+    "player_damage": (
+        "Each player's damage to each enemy type in each phase, over each report's pulls, each "
+        "cut at its loss, as `player_hits` attributes it. A hit on a friendly target counts for "
+        "no one. Keyed by name and server."
+    ),
+    "pull_item_levels": (
+        "A pull's item level: its players' mean, where the log gives one. Ours and the kills of "
+        "other guilds are measured by this one formula (design "
+        "`2026-12-21-lab-references-design.md` section 6)."
+    ),
+    "reference_pulls": (
+        "Every loaded kill of another guild a draw named, as `lab/comparable.py` chooses from "
+        "it: the board's partition and guild, and the pull's own start, duration and item "
+        "level, read as ours are. A kill whose players carry no item level cannot be placed, "
+        "and is left out. Beside them, the kill's start as the board gave it, and the start of "
+        "its guild's oldest kill on the board at its boss, difficulty, partition and size, NULL "
+        "where no stored page names the guild there."
+    ),
+}
+"""What each view holds, for whoever reads this file and for `lab query --schema`."""

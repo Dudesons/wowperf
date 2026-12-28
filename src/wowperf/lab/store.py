@@ -476,12 +476,6 @@ def pull_tables() -> tuple[str, ...]:
     )
 
 
-# Where a player stood, in hundredths of a yard: a cast places its caster on rows
-# whose resourceActor is 1, a hit places its victim on rows whose resourceActor
-# is 2 (`.claude/skills/wcl-api/SKILL.md`, "Positions, and what the resource
-# flag adds").
-# `falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds
-# the two equal.
 POSITIONS_VIEW = """
 CREATE OR REPLACE VIEW positions AS
 SELECT report_code, fight_id, source_id AS actor_id, ts, x, y, 'cast' AS source
@@ -492,6 +486,13 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
+POSITIONS_NOTE = (
+    "Where a player stood, in hundredths of a yard: a cast places its caster on rows whose "
+    "resourceActor is 1, a hit places its victim on rows whose resourceActor is 2 "
+    '(`.claude/skills/wcl-api/SKILL.md`, "Positions, and what the resource flag adds"). '
+    "`falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds the two "
+    "equal."
+)
 SCHEMA_VERSION = 10
 """Raised whenever a table of the base changes shape, and whenever the rule of a judgement
 stored at load changes with the columns unmoved: the findings, the defensives and the healers
