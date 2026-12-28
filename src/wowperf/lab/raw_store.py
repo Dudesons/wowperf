@@ -228,7 +228,21 @@ class RawStore:
         served again on every run.
         """
         path = self.stream_path(side, _operation(query), variables)
-        document = self._read(side, path)
+        return self.answer(side, path, self.document(side, path), query, variables)
+
+    def document(self, side: Side, path: Path) -> dict[str, Any] | None:
+        """One stream's whole file, or None with no file."""
+        return self._read(side, path)
+
+    @staticmethod
+    def answer(
+        side: Side,
+        path: Path,
+        document: Mapping[str, Any] | None,
+        query: str,
+        variables: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        """What `lookup` answers, from the stream's file already read."""
         if document is None or document["query"] != query:
             return None
         wanted = canonical(variables)
@@ -454,17 +468,31 @@ class RawStore:
 
 
 class ReplaySource:
-    """A payload source answering from the raw store alone: it never reaches the network."""
+    """A payload source answering from the raw store alone: it never reaches the network.
+
+    It keeps the last stream it read. A stream's pages are asked for one after another, and its
+    file holds them all: read again for each, the damage done of one kill was unpacked and
+    parsed 33 times. Only the last is kept, since a pull's streams together weigh far more.
+    So one replay is for a store nothing writes to while it reads.
+    """
 
     def __init__(self, store: RawStore, side: Side) -> None:
         self._store = store
         self._side = side
+        self._last: tuple[Path, dict[str, Any] | None] | None = None
+
+    def _document(self, path: Path) -> dict[str, Any] | None:
+        if self._last is None or self._last[0] != path:
+            # Let go before the next is read, so that two are never held at once.
+            self._last = None
+            self._last = path, self._store.document(self._side, path)
+        return self._last[1]
 
     def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        payload = self._store.lookup(self._side, query, variables)
+        operation = _operation(query)
+        path = self._store.stream_path(self._side, operation, variables)
+        payload = self._store.answer(self._side, path, self._document(path), query, variables)
         if payload is None:
-            operation = _operation(query)
-            path = self._store.stream_path(self._side, operation, variables)
             # `lab provision` files a report as ours, so it is the remedy on our side alone:
             # named for another guild's kill, it would file that kill as one of ours.
             remedy = (

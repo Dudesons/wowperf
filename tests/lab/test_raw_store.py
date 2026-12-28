@@ -366,6 +366,56 @@ def test_a_paginated_stream_is_recorded_page_by_page_and_replays_the_same_events
     assert replayed == recorded == [{"timestamp": 1}, {"timestamp": 2}]
 
 
+def test_a_replay_reads_a_stream_once_for_all_the_pages_asked_in_a_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = RawStore(tmp_path)
+    pages = [{**PULL, "startTime": float(start)} for start in (1000, 1300, 1600)]
+    store.save("ours", [entry(DAMAGE, asked, n) for n, asked in enumerate(pages)])
+    opened: list[str] = []
+    read_bytes = Path.read_bytes
+
+    def counted(path: Path) -> bytes:
+        opened.append(path.name)
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", counted)
+    replay = ReplaySource(store, "ours")
+
+    assert [replay(DAMAGE, asked) for asked in pages] == [page(0), page(1), page(2)]
+    assert opened == ["DamageDone.json.gz"]
+
+
+def test_a_replay_answers_each_request_from_its_own_stream_and_its_own_pull(
+    tmp_path: Path,
+) -> None:
+    other_pull = {**PULL, "fightId": 23}
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1), entry(DEATHS, PULL, 2)])
+    store.save("ours", [entry(CASTS, other_pull, 3)])
+    replay = ReplaySource(store, "ours")
+
+    asked = [(CASTS, PULL), (DEATHS, PULL), (CASTS, other_pull), (CASTS, PULL)]
+
+    assert [replay(query, variables) for query, variables in asked] == [
+        page(1), page(2), page(3), page(1)
+    ]
+
+
+def test_a_replay_that_just_read_a_stream_still_refuses_what_it_does_not_hold(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(CASTS, PULL, 1)])
+    replay = ReplaySource(store, "ours")
+    replay(CASTS, PULL)
+
+    with pytest.raises(NotInRawStore, match="Casts"):
+        replay(CASTS, {**PULL, "startTime": 1500.0})
+    with pytest.raises(NotInRawStore, match="Casts"):
+        replay(CASTS.replace("{ code }", "{ title }"), PULL)
+
+
 def test_a_stream_recorded_under_an_older_query_text_is_discarded_when_the_text_changes(
     tmp_path: Path,
 ) -> None:
