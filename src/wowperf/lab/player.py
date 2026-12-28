@@ -41,7 +41,7 @@ from wowperf.lab.player_spells import NO_SENTENCES, PlayerSentences
 from wowperf.lab.received import ReceivedRules, load_received_rules
 from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
 from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.survival_rows import read_survival
 
 PLAYERS = "players"
@@ -162,7 +162,7 @@ def write_player_page(
     measures are written first: a note refused for naming none of them is mended from that file.
     The note of the night before is read before them, because what it follows keeps its row.
 
-    A missing database is refused rather than created: `connect` would make an empty one.
+    A missing database is refused rather than created: `open_base` would make an empty one.
     """
     if not database.exists():
         raise ValueError(
@@ -171,10 +171,7 @@ def write_player_page(
         )
     received, names, rules = load_received_rules(), load_spec_names(), load_boss_rules()
     sentences = PlayerSentences(load_spell_sentences(), load_defensive_sentences())
-    try:
-        con = connect(database)
-    except duckdb.Error as error:
-        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    con = open_base(database)
     try:
         choice = choose_player(con, asked, boss, report_code)
         raider = choice.raider

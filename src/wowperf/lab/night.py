@@ -64,7 +64,7 @@ from wowperf.lab.raid_words import Words
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.timeline_model import build_timeline
 from wowperf.lab.timeline_rows import read_timeline
 
@@ -325,7 +325,7 @@ def write_night_page(
     A night that is not over opens on its last pull, gives no verdict, and has its page read
     itself again (design `2026-12-25-lab-follow-design.md` section 5).
 
-    Offline. A missing database is refused rather than created: `connect` would
+    Offline. A missing database is refused rather than created: `open_base` would
     make an empty one, and the page would then report a report never loaded.
     """
     if not database.exists():
@@ -338,10 +338,7 @@ def write_night_page(
     defensive_sentences = load_defensive_sentences()
     raid_cooldowns = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
     notes = database.parent / NOTES
-    try:
-        con = connect(database)
-    except duckdb.Error as error:
-        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    con = open_base(database)
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         rows = read_night(

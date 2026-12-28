@@ -21,8 +21,11 @@ from tests.lab.fixture import (
     store_document,
     stored_document,
 )
+from tests.lab.holding import held
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
+from wowperf.lab import store as lab_store
+from wowperf.lab.database import Connection
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import (
     DamagedRawFile,
@@ -33,12 +36,14 @@ from wowperf.lab.raw_store import (
 )
 from wowperf.lab.store import (
     SCHEMA_VERSION,
+    DatabaseUnavailable,
     SchemaOutdated,
     StoreError,
     connect,
     declared_tables,
     load_into,
     load_report,
+    open_reading,
     windows_held,
 )
 from wowperf.lab.views import VIEWS
@@ -978,3 +983,153 @@ def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(
     assert firsts_after == firsts
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
     assert names_after == names
+
+
+def test_a_load_waits_for_a_reader_to_let_go_of_the_database(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    raw = provisioned(tmp_path / "raw")
+    connect(database).close()
+
+    with held(database, "reading", 1.5):
+        summary = load_into(database, raw, "ours", CODE)
+
+    assert summary.loaded == (22,)
+
+
+def test_a_load_stops_waiting_and_says_the_database_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    raw = provisioned(tmp_path / "raw")
+    connect(database).close()
+    monkeypatch.setattr(lab_store, "WAIT_SECONDS", 0.3)
+
+    with held(database, "reading", 60), pytest.raises(DatabaseUnavailable) as refused:
+        load_into(database, raw, "ours", CODE)
+
+    assert any(said in str(refused.value) for said in lab_store.HELD_ELSEWHERE)
+
+
+def test_a_file_that_is_no_database_is_not_waited_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    database.write_text("not a database", encoding="utf-8")
+    monkeypatch.setattr(
+        "wowperf.lab.store.time.sleep", lambda _: pytest.fail("waited on a file no one holds")
+    )
+
+    with pytest.raises(DatabaseUnavailable, match="could not be opened"):
+        open_reading(database)
+
+
+def test_a_reader_waits_for_a_load_to_finish(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+
+    with held(database, "writing", 1.5):
+        con = open_reading(database)
+
+    try:
+        assert con.execute("SELECT count(*) FROM fights").fetchone() == (0,)
+    finally:
+        con.close()
+
+
+def test_a_database_opened_to_read_takes_no_change(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    before = database.read_bytes()
+
+    con = open_reading(database)
+    try:
+        with pytest.raises(duckdb.Error, match="read-only"):
+            con.execute("CREATE TABLE mine (a INTEGER)")
+    finally:
+        con.close()
+
+    assert database.read_bytes() == before
+
+
+def test_a_question_neither_reaches_the_network_nor_installs_an_extension(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DuckDB's defaults fetch the extension an address needs, then the address. Here it could
+    fetch neither: it installs from an empty folder of this disk, into another, and the address
+    is a port of this machine that nothing listens on."""
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    repository, installed = tmp_path / "repository", tmp_path / "installed"
+    repository.mkdir()
+    installed.mkdir()
+    opened = duckdb.connect
+
+    def without_network(path: str, *, read_only: bool, config: Any = None) -> Connection:
+        kept_here = {
+            "custom_extension_repository": repository.as_posix(),
+            "extension_directory": installed.as_posix(),
+        }
+        return opened(path, read_only=read_only, config={**(config or {}), **kept_here})
+
+    monkeypatch.setattr("wowperf.lab.store.duckdb.connect", without_network)
+
+    con = open_reading(database)
+    try:
+        with pytest.raises(duckdb.Error) as refused:
+            con.execute("SELECT * FROM 'https://127.0.0.1:1/rows.csv'")
+        settings = con.execute(
+            "SELECT current_setting('autoinstall_known_extensions'), "
+            "current_setting('autoload_known_extensions')"
+        ).fetchone()
+    finally:
+        con.close()
+
+    assert "requires the extension httpfs to be loaded" in str(refused.value)
+    assert settings == (False, False)
+    assert list(installed.iterdir()) == []
+
+
+def test_reading_refuses_a_database_of_another_schema_and_lets_go_of_it(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 9")
+    con.close()
+
+    # Bound so that its traceback keeps alive the frame holding the connection: one left open
+    # would otherwise be closed by garbage collection before the next line.
+    with pytest.raises(SchemaOutdated, match="holds schema version 9") as refused:
+        open_reading(database)
+
+    duckdb.connect(str(database)).close()
+    assert refused.value.__traceback__ is not None
+
+
+def test_reading_where_there_is_no_database_makes_none(tmp_path: Path) -> None:
+    with pytest.raises(DatabaseUnavailable, match="There is no lab database"):
+        open_reading(tmp_path / "lab.duckdb")
+
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_reading_refuses_a_database_the_lab_did_not_make(tmp_path: Path) -> None:
+    duckdb.connect(str(tmp_path / "lab.duckdb")).close()
+
+    with pytest.raises(DatabaseUnavailable, match="not one the lab made"):
+        open_reading(tmp_path / "lab.duckdb")
+
+
+def test_reading_refuses_a_database_whose_schema_cannot_be_read_and_lets_go_of_it(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = duckdb.connect(str(database))
+    con.execute("CREATE TABLE lab_schema (other INTEGER)")
+    con.close()
+
+    # Bound so that its traceback keeps alive the frame holding the connection: one left open
+    # would otherwise be closed by garbage collection before the next line.
+    with pytest.raises(DatabaseUnavailable, match="could not be read") as refused:
+        open_reading(database)
+
+    duckdb.connect(str(database)).close()
+    assert isinstance(refused.value.__cause__, duckdb.Error)

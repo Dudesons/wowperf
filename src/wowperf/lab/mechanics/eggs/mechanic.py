@@ -30,6 +30,7 @@ from wowperf.lab.mechanics.eggs.model import (
 from wowperf.lab.mechanics.eggs.rules import EggRule, egg_filter, egg_rule
 from wowperf.lab.mechanics.eggs.tables import (
     TABLES,
+    VIEW_NOTES,
     VIEWS,
     debuff_rows,
     egg_rows,
@@ -53,6 +54,7 @@ class Eggs(Mechanic[EggRule, EggRows]):
     pages = Path(__file__).parent / "pages"
     tables = TABLES
     views = VIEWS
+    view_notes = VIEW_NOTES
 
     def rule_of(self, where: str, table: dict[str, Any]) -> EggRule:
         return egg_rule(where, table)

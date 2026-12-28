@@ -1,6 +1,7 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -475,12 +476,6 @@ def pull_tables() -> tuple[str, ...]:
     )
 
 
-# Where a player stood, in hundredths of a yard: a cast places its caster on rows
-# whose resourceActor is 1, a hit places its victim on rows whose resourceActor
-# is 2 (`.claude/skills/wcl-api/SKILL.md`, "Positions, and what the resource
-# flag adds").
-# `falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds
-# the two equal.
 POSITIONS_VIEW = """
 CREATE OR REPLACE VIEW positions AS
 SELECT report_code, fight_id, source_id AS actor_id, ts, x, y, 'cast' AS source
@@ -491,6 +486,13 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
+POSITIONS_NOTE = (
+    "Where a player stood, in hundredths of a yard: a cast places its caster on rows whose "
+    "resourceActor is 1, a hit places its victim on rows whose resourceActor is 2 "
+    '(`.claude/skills/wcl-api/SKILL.md`, "Positions, and what the resource flag adds"). '
+    "`falls.positions_of` reads the same rule in Python; `tests/lab/test_falls.py` holds the two "
+    "equal."
+)
 SCHEMA_VERSION = 10
 """Raised whenever a table of the base changes shape, and whenever the rule of a judgement
 stored at load changes with the columns unmoved: the findings, the defensives and the healers
@@ -733,6 +735,52 @@ def _schema_version(con: Connection) -> int | None:
     return 1 if "fights" in tables else None
 
 
+def _outdated(path: Path, found: int) -> str:
+    return (
+        f"The lab database at {path} holds schema version {found}, and this wowperf "
+        f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
+        "--all`, which rebuilds it offline from the raw store, our reports and the kills "
+        "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
+        "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
+        "missing and spends quota. It is not deleted for you, because it may hold tables "
+        "of your own."
+    )
+
+
+HELD_ELSEWHERE = ("Cannot open file", "Could not set lock on file")
+"""How DuckDB 2.0.1 begins its refusal of a file another process holds, on Windows and on Linux.
+On Windows it then names that process only if it still holds the file by the time DuckDB looks,
+so its name is no sign to go by. A file that is no database is refused in other words, and is not
+worth waiting on."""
+
+WAIT_SECONDS = 60.0
+"""How long an opening waits for the file: loading one of our nights holds it some 35 s, and the
+slowest question asked of the base took 7 s (measured 2026-12-28 on the owner's machine)."""
+
+RETRY_SECONDS = 0.1
+
+OFFLINE: dict[str, Any] = {
+    "autoinstall_known_extensions": False, "autoload_known_extensions": False,
+}
+"""How a base is opened where a question written elsewhere runs. By default DuckDB answers `FROM
+'https://...'` by downloading an extension into the user's home, loading it and making the
+request, and a question is to do none of the three."""
+
+
+def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
+    """Open the database by `opened`, trying again while another process holds the file, up to
+    `WAIT_SECONDS`; DuckDB's own refusal is raised after that, or at once for any other reason."""
+    until = time.monotonic() + WAIT_SECONDS
+    while True:
+        try:
+            return opened()
+        except duckdb.IOException as error:
+            held = database.is_file() and any(said in str(error) for said in HELD_ELSEWHERE)
+            if not held or time.monotonic() >= until:
+                raise
+        time.sleep(RETRY_SECONDS)
+
+
 def connect(path: Path) -> Connection:
     """Open the lab database, creating its tables and views where they are missing.
 
@@ -748,15 +796,7 @@ def connect(path: Path) -> Connection:
         con.execute("BEGIN TRANSACTION")
         found = _schema_version(con)
         if found is not None and found != SCHEMA_VERSION:
-            raise SchemaOutdated(
-                f"The lab database at {path} holds schema version {found}, and this wowperf "
-                f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "--all`, which rebuilds it offline from the raw store, our reports and the kills "
-                "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
-                "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
-                "missing and spends quota. It is not deleted for you, because it may hold tables "
-                "of your own."
-            )
+            raise SchemaOutdated(_outdated(path, found))
         create_tables(con, declared_tables())
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
@@ -1087,15 +1127,50 @@ def load_report(
     )
 
 
-def _open(database: Path) -> Connection:
-    """`connect`, with DuckDB's own refusal said as a `StoreError`: the file held by another
-    process, or no database at all."""
+def open_base(database: Path) -> Connection:
+    """`connect`, once no other process holds the file, with DuckDB's own refusal said as a
+    `StoreError`: the file held for longer than `WAIT_SECONDS`, or no database at all."""
     try:
-        return connect(database)
+        return _patiently(database, lambda: connect(database))
     except duckdb.Error as error:
         raise DatabaseUnavailable(
             f"The lab database at {database} could not be opened: {error}"
         ) from error
+
+
+def open_reading(database: Path) -> Connection:
+    """Open the database to read it alone, once no other process is writing it.
+
+    Nothing is created: its tables and its views are those `connect` last made. One of another
+    schema version is refused, as `connect` refuses it. What is asked of it cannot fetch anything
+    from an address nor install an extension (`OFFLINE`).
+    """
+    if not database.is_file():
+        raise DatabaseUnavailable(
+            f"There is no lab database at {database}; `wowperf lab provision <report>` makes one"
+        )
+    try:
+        con = _patiently(
+            database, lambda: duckdb.connect(str(database), read_only=True, config=OFFLINE)
+        )
+    except duckdb.Error as error:
+        raise DatabaseUnavailable(
+            f"The lab database at {database} could not be opened, and a `wowperf lab load` may be "
+            f"writing it: {error}"
+        ) from error
+    try:
+        found = _schema_version(con)
+    except duckdb.Error as error:
+        con.close()
+        raise DatabaseUnavailable(
+            f"The schema version of the lab database at {database} could not be read: {error}"
+        ) from error
+    if found == SCHEMA_VERSION:
+        return con
+    con.close()
+    if found is None:
+        raise DatabaseUnavailable(f"The database at {database} is not one the lab made")
+    raise SchemaOutdated(_outdated(database, found))
 
 
 def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]:
@@ -1103,7 +1178,7 @@ def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]
     A database not made yet holds none, and is not made here."""
     if not database.exists():
         return {}
-    con = _open(database)
+    con = open_base(database)
     try:
         rows = con.execute(
             "SELECT fight_id, start_ms, end_ms FROM fights WHERE report_code = ? "
@@ -1125,7 +1200,7 @@ def load_into(
 ) -> LoadSummary:
     """Open the database only for the length of one load, so that another command can read it
     between two of them (design `2026-12-25-lab-follow-design.md` section 4.4)."""
-    con = _open(database)
+    con = open_base(database)
     try:
         return load_report(con, store, side, report_code, fight_ids=fight_ids)
     except duckdb.Error as error:

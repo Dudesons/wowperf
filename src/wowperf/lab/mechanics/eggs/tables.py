@@ -53,8 +53,6 @@ TABLES: dict[str, tuple[Column, ...]] = {
 }
 
 VIEWS: dict[str, str] = {
-    # Each stored egg with its pull's side, boss and difficulty, its carrier's name, NULL
-    # for an egg on the ground, and whether its hatch was read past Stage One's end.
     "egg_detail": """
 SELECT e.report_code, e.fight_id, f.side, f.encounter_id, f.difficulty, e.series,
        p.name AS carrier, e.applied_ms, e.pickup_ms, e.pickup_x, e.pickup_y, e.quarter,
@@ -68,9 +66,6 @@ LEFT JOIN eggs_hatched_after_stage_one h
   ON h.report_code = e.report_code AND h.fight_id = e.fight_id
  AND h.carrier_id = e.carrier_id AND h.applied_ms = e.applied_ms
 """,
-    # The adds of each type that arrived in each pull's first Stage One, the window the eggs
-    # are read in, by its loss: phase 1 opens it, an intermission never does, and the first
-    # such window of the pull is the one read (`judge.py`, `stage_one`).
     "stage_one_arrivals": """
 WITH first_stage AS (
   SELECT report_code, fight_id, arg_min(start_ms, seq) AS start_ms,
@@ -90,6 +85,19 @@ WHERE f.start_ms + l.arrival_ms >= s.start_ms AND f.start_ms + l.arrival_ms < s.
 GROUP BY l.report_code, l.fight_id, f.side, f.encounter_id, f.difficulty, l.game_id
 """,
 }
+
+VIEW_NOTES: dict[str, str] = {
+    "egg_detail": (
+        "Each stored egg with its pull's side, boss and difficulty, its carrier's name, NULL "
+        "for an egg on the ground, and whether its hatch was read past Stage One's end."
+    ),
+    "stage_one_arrivals": (
+        "The adds of each type that arrived in each pull's first Stage One, the window the eggs "
+        "are read in, by its loss: phase 1 opens it, an intermission never does, and the first "
+        "such window of the pull is the one read (`judge.py`, `stage_one`)."
+    ),
+}
+"""What each view holds, for whoever reads this file and for `lab query --schema`."""
 
 
 def debuff_rows(events: Iterable[Event], key: Row) -> list[Row]:

@@ -16,7 +16,7 @@ from wowperf.lab.nights import name_nights
 from wowperf.lab.plan_draft import draft_text, habits_of
 from wowperf.lab.plan_rows import read_difficulties, read_night_plans, read_rosters
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
-from wowperf.lab.store import StoreError, connect
+from wowperf.lab.store import StoreError, open_base
 
 
 class PlanDraft(NamedTuple):
@@ -38,10 +38,7 @@ def write_plan_draft(database: Path, report_code: str, boss: int | None) -> Plan
         )
     listed = load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles())
     directory = database.parent / PLANS
-    try:
-        con = connect(database)
-    except duckdb.Error as error:
-        raise StoreError(f"The lab database at {database} could not be opened: {error}") from error
+    con = open_base(database)
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         path = plan_path(directory, report_code, chosen.encounter_id)

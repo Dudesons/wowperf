@@ -18,7 +18,7 @@ from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_pulls_at, our_reports
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import MalformedAnswer, RawStore
-from wowperf.lab.store import LoadSummary, connect, load_into
+from wowperf.lab.store import LoadSummary, load_into, open_base
 
 
 def our_point_in(
@@ -32,7 +32,7 @@ def our_point_in(
             f"There is no lab database at {database}; fetch a night of ours with "
             "`wowperf lab provision <report>` first"
         )
-    con = connect(database)
+    con = open_base(database)
     try:
         try:
             choice = choose_difficulty(con, encounter_id, difficulty)

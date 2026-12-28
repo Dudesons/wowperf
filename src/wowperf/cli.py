@@ -1,6 +1,7 @@
 # ABOUTME: Command-line entry point; the driving adapter that wires ports to implementations.
 # ABOUTME: Holds no analysis logic, only construction, argument handling and output.
 
+import csv
 import functools
 import json
 import os
@@ -148,9 +149,16 @@ from wowperf.lab.plan import write_plan_draft
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_holdings
+from wowperf.lab.query import (
+    file_format,
+    one_select,
+    read_answer,
+    relations,
+    write_answer,
+)
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
-from wowperf.lab.store import LoadSummary, StoreError, load_into, windows_held
+from wowperf.lab.store import LoadSummary, StoreError, load_into, open_reading, windows_held
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -3532,6 +3540,82 @@ def _their_holding(held: Held) -> str:
         f"{boss}: {held.kills} kill{'' if held.kills == 1 else 's'} and "
         f"{held.draws} board draw{'' if held.draws == 1 else 's'}, {held.size / 1e6:.1f} MB"
     )
+
+
+@lab_app.command("query")
+def lab_query(
+    sql: str | None = typer.Argument(None, help="One statement, a SELECT or a WITH that reads"),
+    file: Path | None = typer.Option(None, "--file", help="Read the statement from this file"),
+    schema: bool = typer.Option(
+        False, "--schema", help="Print every table and view with its columns instead"
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", help="Write the whole answer to this file: .csv, .json or .parquet"
+    ),
+    limit: int = typer.Option(200, "--limit", min=1, help="How many rows to print"),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Ask the lab's base one question, read-only, and print the answer as CSV. A figure read
+    this way is exploratory: no test holds it.
+
+    Offline: spends nothing.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    if sum((sql is not None, file is not None, schema)) != 1:
+        raise typer.BadParameter("give one statement, or --file, or --schema")
+    if schema and out is not None:
+        raise typer.BadParameter("--schema is only printed: leave out --out")
+    try:
+        if file is not None:
+            try:
+                sql = file.read_text(encoding="utf-8-sig")
+            except UnicodeDecodeError as error:
+                raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
+        # Whatever can be refused without the base is, before it is opened.
+        if sql is not None:
+            sql = one_select(sql)
+        if out is not None:
+            file_format(out)
+        con = open_reading(data_dir / LAB_DATABASE)
+        try:
+            if sql is None:
+                held = relations(con)
+            elif out is None:
+                answer = read_answer(con, sql, limit)
+            else:
+                written = write_answer(con, sql, out)
+        finally:
+            con.close()
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    if sql is None:
+        for relation in held:
+            typer.echo(f"{'view' if relation.is_view else 'table'} {relation.name}")
+            if relation.note:
+                typer.echo(f"  {relation.note}")
+            typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in relation.columns)}")
+    elif out is None:
+        lines = csv.writer(sys.stdout, lineterminator="\n")
+        lines.writerow(answer.columns)
+        lines.writerows(
+            ["NULL" if value is None else value for value in row] for row in answer.rows
+        )
+        if answer.cut:
+            typer.echo(
+                f"only the first {limit} rows are printed; --limit prints more, and --out FILE "
+                "writes them all",
+                err=True,
+            )
+    else:
+        typer.echo(f"{written.rows} row{'' if written.rows == 1 else 's'} written to {out}")
+        typer.echo(", ".join(f"{name} {kind}" for name, kind in written.columns))
 
 
 @lab_app.command("compress")

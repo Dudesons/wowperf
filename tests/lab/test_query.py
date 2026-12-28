@@ -1,0 +1,199 @@
+# ABOUTME: Behaviour tests for the questions asked of the lab's base: what runs, and what is said.
+# ABOUTME: Also what `--schema` says of the base, each view with the note its code carries.
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.lab.rows import fight, put
+from wowperf.lab import mechanics
+from wowperf.lab.database import Connection
+from wowperf.lab.query import (
+    QueryRefused,
+    one_select,
+    read_answer,
+    relations,
+    view_notes,
+    write_answer,
+)
+from wowperf.lab.store import connect, declared_tables, open_reading
+from wowperf.lab.views import VIEWS
+
+THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
+
+
+@pytest.fixture
+def con(tmp_path: Path) -> Iterator[Connection]:
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        put(con, "fights", fight(1), fight(2), fight(3))
+        yield con
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1", "WITH a AS (SELECT 1) SELECT * FROM a", "FROM range(3)", "SELECT 1;",
+        "SELECT 1; -- the end",
+    ],
+)
+def test_one_statement_that_reads_is_kept_as_written(sql: str) -> None:
+    assert one_select(sql) == sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "INSERT INTO fights VALUES (1)", "WITH a AS (SELECT 1) INSERT INTO fights SELECT * FROM a",
+        "DELETE FROM fights", "CREATE TABLE mine (a INTEGER)", "COPY fights TO 'fights.csv'",
+        "ATTACH 'other.duckdb'", "SET threads = 1", "SELECT 1; SELECT 2", "", "-- nothing",
+    ],
+)
+def test_anything_else_is_refused(sql: str) -> None:
+    with pytest.raises(QueryRefused, match="one statement, a SELECT or a WITH"):
+        one_select(sql)
+
+
+def test_a_statement_that_does_not_parse_is_refused_in_duckdb_s_words() -> None:
+    with pytest.raises(QueryRefused, match="syntax error"):
+        one_select("SELEC 1")
+
+
+def test_an_answer_is_cut_at_the_limit_and_says_so(con: Connection) -> None:
+    cut = read_answer(con, THREE, limit=2)
+    whole = read_answer(con, THREE, limit=3)
+
+    assert cut.columns == ("fight_id", "boss_name")
+    assert [row[0] for row in cut.rows] == [1, 2]
+    assert cut.cut
+    assert [row[0] for row in whole.rows] == [1, 2, 3]
+    assert not whole.cut
+
+
+def test_a_column_the_base_lacks_is_said_in_duckdb_s_words(con: Connection) -> None:
+    with pytest.raises(QueryRefused, match="guild_name"):
+        read_answer(con, "SELECT guild_name FROM fights", limit=2)
+
+
+@pytest.mark.parametrize("extension", [".csv", ".json", ".parquet"])
+def test_an_answer_is_written_whole_whatever_ends_the_statement(
+    con: Connection, tmp_path: Path, extension: str
+) -> None:
+    out = tmp_path / f"l'answer{extension}"
+
+    written = write_answer(con, f"{THREE}; -- the end", out)
+
+    assert written.rows == 3
+    assert written.columns == (("fight_id", "INTEGER"), ("boss_name", "VARCHAR"))
+    quoted = out.as_posix().replace("'", "''")
+    assert con.execute(f"SELECT fight_id FROM '{quoted}'").fetchall() == [(1,), (2,), (3,)]
+
+
+def test_a_table_of_the_owner_s_own_named_answer_is_not_written_for_the_answer(
+    con: Connection, tmp_path: Path
+) -> None:
+    con.execute("CREATE TABLE answer AS SELECT 'the owner''s row' AS mine")
+
+    write_answer(con, "SELECT 1 AS asked", tmp_path / "answer.json")
+
+    assert json.loads((tmp_path / "answer.json").read_text(encoding="utf-8")) == [{"asked": 1}]
+
+
+@pytest.mark.parametrize(
+    ("sql", "target", "words"),
+    [
+        ("SELECT guild_name FROM fights", "answer.csv", "guild_name"),
+        (THREE, "no-such-folder/answer.csv", "no-such-folder"),
+    ],
+)
+def test_an_answer_duckdb_cannot_write_is_refused_in_its_words(
+    con: Connection, tmp_path: Path, sql: str, target: str, words: str
+) -> None:
+    with pytest.raises(QueryRefused, match=words):
+        write_answer(con, sql, tmp_path / target)
+
+    assert not (tmp_path / target).exists()
+
+
+def test_json_is_one_array_that_any_reader_takes(con: Connection, tmp_path: Path) -> None:
+    write_answer(con, "SELECT fight_id FROM fights ORDER BY 1", tmp_path / "answer.json")
+
+    assert json.loads((tmp_path / "answer.json").read_text(encoding="utf-8")) == [
+        {"fight_id": 1}, {"fight_id": 2}, {"fight_id": 3},
+    ]
+
+
+@pytest.mark.parametrize("extension", ["csv", "json", "parquet"])
+def test_what_a_question_uses_comes_with_duckdb_and_is_never_fetched(
+    tmp_path: Path, extension: str
+) -> None:
+    """The base is opened to install and to load no extension, so each of these must be built in."""
+    connect(tmp_path / "lab.duckdb").close()
+    out = tmp_path / f"answer.{extension}"
+
+    con = open_reading(tmp_path / "lab.duckdb")
+    try:
+        written = write_answer(
+            con,
+            "SELECT strftime(to_timestamp(0) AT TIME ZONE 'UTC', '%Y-%m-%d') AS day, "
+            "list_sum(list_transform([1, 2], lambda n: n + 1)) AS total, "
+            "regexp_matches('Emberkin', '^E') AS named, CAST('{\"a\": 7}' AS JSON)->>'a' AS held",
+            out,
+        )
+        back = con.execute(f"SELECT day::VARCHAR, total, named, held::INT FROM '{out}'").fetchall()
+    finally:
+        con.close()
+
+    assert written.rows == 1
+    assert back == [("1970-01-01", 5, True, 7)]
+
+
+def test_a_file_of_another_kind_is_refused_and_nothing_is_written(
+    con: Connection, tmp_path: Path
+) -> None:
+    with pytest.raises(QueryRefused, match=".csv, .json, .parquet"):
+        write_answer(con, THREE, tmp_path / "answer.xlsx")
+
+    assert not (tmp_path / "answer.xlsx").exists()
+
+
+def test_the_schema_names_every_table_then_every_view_with_its_note(con: Connection) -> None:
+    held = relations(con)
+
+    views = {"positions", *VIEWS}.union(*(mechanic.views for mechanic in mechanics.MECHANICS))
+    assert {relation.name for relation in held if relation.is_view} == views
+    assert {relation.name for relation in held if not relation.is_view} == {
+        *declared_tables(), "lab_schema",
+    }
+    assert [relation.is_view for relation in held] == sorted(relation.is_view for relation in held)
+    assert [relation.name for relation in held if relation.is_view and not relation.note] == []
+    fights = next(relation for relation in held if relation.name == "fights")
+    assert fights.columns == declared_tables()["fights"]
+
+
+def test_a_note_is_of_a_view_there_is() -> None:
+    views = {"positions", *VIEWS}.union(*(mechanic.views for mechanic in mechanics.MECHANICS))
+
+    assert set(view_notes()) == views
+
+
+def test_a_table_of_the_owner_s_own_is_listed_as_a_table(con: Connection) -> None:
+    con.execute("CREATE TABLE my_notes (name VARCHAR)")
+
+    mine = next(relation for relation in relations(con) if relation.name == "my_notes")
+
+    assert mine.columns == (("name", "VARCHAR"),)
+    assert not mine.is_view and mine.note == ""
+
+
+def test_a_view_of_the_owner_s_own_is_listed_as_a_view(con: Connection) -> None:
+    con.execute("CREATE VIEW my_view AS SELECT fight_id FROM fights")
+
+    mine = next(relation for relation in relations(con) if relation.name == "my_view")
+
+    assert mine.columns == (("fight_id", "INTEGER"),)
+    assert mine.is_view and mine.note == ""

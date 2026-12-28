@@ -43,6 +43,8 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
     section 7): it asks for nothing, stores nothing, and has no pull a load could have missed,
     so its `version` tells no pull from another.
 
+    `view_notes` says what each of its views holds, by the view's name, for `lab query --schema`.
+
     `pages` is the folder of six templates and a style, all required: `night_section`,
     `night_method`, `night_tips`, `boss_section`, `boss_method` and `boss_level`
     (`.html.j2`), and `style.css`. Each template is given `section`, the mechanic's
@@ -60,6 +62,7 @@ class Mechanic[Rule: MechanicRule, Facts](ABC):
     pages: Path
     tables: Tables = {}
     views: Mapping[str, str] = {}
+    view_notes: Mapping[str, str] = {}
 
     @abstractmethod
     def rule_of(self, where: str, table: dict[str, Any]) -> Rule:
