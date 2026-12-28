@@ -9,14 +9,20 @@ from typing import Any
 
 import pytest
 
+from tests.lab.fixture import uncompressed
 from wowperf.adapters.wcl.pagination import fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
     ACTORS_QUERY,
+    AURA_TABLE_QUERY,
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    DAMAGE_TAKEN_QUERY,
+    DEATHS_QUERY,
     ENEMY_DEBUFFS_QUERY,
     FIGHTS_QUERY,
+    HEALING_QUERY,
     PLAYER_BUFFS_QUERY,
     RESURRECTS_QUERY,
     operation_name,
@@ -78,7 +84,7 @@ def test_a_pull_stream_lives_under_its_fight_and_a_report_stream_under_the_repor
     store = RawStore(tmp_path)
     report = tmp_path / "ours" / "abc123"
 
-    assert store.stream_path("ours", "Casts", PULL) == report / "22" / "Casts.json"
+    assert store.stream_path("ours", "Deaths", PULL) == report / "22" / "Deaths.json"
     assert store.stream_path("ours", "Fights", {"code": "abc123"}) == report / "Fights.json"
 
 
@@ -223,7 +229,7 @@ def test_replacing_a_pull_leaves_nothing_of_what_it_held(tmp_path: Path) -> None
     store.replace_pull("ours", "abc123", 22, [entry(CASTS, longer, 5)])
 
     assert [path.name for path in store.directory("ours", "abc123", 22).iterdir()] == [
-        "Casts.json"
+        "Casts.json.gz"
     ]
     assert store.lookup("ours", CASTS, PULL) is None
     assert store.lookup("ours", CASTS, longer) == page(5)
@@ -492,19 +498,28 @@ def test_saving_a_response_again_replaces_it_rather_than_adding_a_copy(tmp_path:
         (DAMAGE, "DamageDone"),
         (ENEMY_DEBUFFS_QUERY, "EnemyDebuffs"),
         (PLAYER_BUFFS_QUERY, "PlayerBuffs"),
+        (DAMAGE_TAKEN_POSITIONS_QUERY, "DamageTakenPositions"),
+        (DAMAGE_TAKEN_QUERY, "DamageTaken"),
+        (CASTS_QUERY, "Casts"),
+        (HEALING_QUERY, "Healing"),
+        (AURA_TABLE_QUERY, "AuraTable"),
     ],
-    ids=["our hits", "the debuffs on enemies", "the buffs on players"],
+    ids=[
+        "our hits", "the debuffs on enemies", "the buffs on players",
+        "the damage taken with places", "the damage taken", "the casts", "the healing",
+        "the aura tables",
+    ],
 )
 def test_a_large_stream_is_kept_compressed_and_read_back(
     tmp_path: Path, query: str, operation: str
 ) -> None:
     store = RawStore(tmp_path)
 
-    store.save("ours", [entry(query, PULL, 1), entry(CASTS, PULL, 2)])
+    store.save("ours", [entry(query, PULL, 1), entry(DEATHS, PULL, 2)])
 
     pull = tmp_path / "ours" / "abc123" / "22"
     kept = f"{operation}.json.gz"
-    assert sorted(path.name for path in pull.iterdir()) == ["Casts.json", kept]
+    assert {path.name for path in pull.iterdir()} == {"Deaths.json", kept}
     stored = json.loads(gzip.decompress((pull / kept).read_bytes()))
     assert stored["query"] == query
     assert store.stream_path("ours", operation, PULL) == pull / kept
@@ -515,9 +530,94 @@ def test_a_large_stream_is_kept_compressed_and_read_back(
 
 
 def test_no_other_stream_is_kept_compressed() -> None:
-    """A stream that joined these would be looked for under a name no file on disk has, and
-    every pull already fetched would be named incomplete."""
-    assert COMPRESSED == {"DamageDone", "EnemyDebuffs", "PlayerBuffs"}
+    """The others weigh little, and stay readable as they are."""
+    assert COMPRESSED == {
+        "AuraTable", "Casts", "DamageDone", "DamageTaken", "DamageTakenPositions",
+        "EnemyDebuffs", "Healing", "PlayerBuffs",
+    }
+
+
+def kept_plain(store: RawStore, side: Side, *entries: RawEntry) -> Path:
+    """Save one stream, then leave its file as plain JSON, as the store kept it before that
+    stream was compressed. The plain file's path."""
+    store.save(side, entries)
+    return uncompressed(
+        store.stream_path(side, str(operation_name(entries[0].query)), entries[0].variables)
+    )
+
+
+def test_a_stream_still_kept_as_plain_json_is_served_and_never_fetched_again(
+    tmp_path: Path,
+) -> None:
+    """Looked for under its compressed name alone, it would read as missing, and `lab provision`
+    would spend quota on what is already on disk."""
+    store = RawStore(tmp_path)
+    plain = kept_plain(store, "ours", entry(CASTS, PULL, 1))
+    network = Network()
+
+    assert store.stream_path("ours", "Casts", PULL) == plain
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+    assert store.entries("ours", "abc123", 22, "Casts") == [entry(CASTS, PULL, 1)]
+    assert ReplaySource(store, "ours")(CASTS, PULL) == page(1)
+    assert RecordingSource(store, "ours", network, lambda: WHEN)(CASTS, PULL) == page(1)
+    assert network.asked == []
+    assert plain.exists()
+
+
+def test_saving_to_a_stream_kept_as_plain_json_compresses_it_with_all_it_held(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    plain = kept_plain(store, "ours", entry(CASTS, PULL, 1))
+    later = {**PULL, "startTime": 1500.0}
+
+    store.save("ours", [entry(CASTS, later, 2)])
+
+    assert [path.name for path in plain.parent.iterdir()] == ["Casts.json.gz"]
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+    assert store.lookup("ours", CASTS, later) == page(2)
+
+
+def test_replacing_a_stream_kept_as_plain_json_leaves_the_compressed_one_alone(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    plain = kept_plain(store, "ours", entry(CASTS, PULL, 1))
+
+    store.replace("ours", entry(CASTS, PULL, 2))
+
+    assert [path.name for path in plain.parent.iterdir()] == ["Casts.json.gz"]
+    assert store.entries("ours", "abc123", 22, "Casts") == [entry(CASTS, PULL, 2)]
+
+
+def test_a_plain_stream_outlives_a_save_that_could_not_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The disk is full, say: what was paid for is removed only once its replacement is there."""
+    store = RawStore(tmp_path)
+    plain = kept_plain(store, "ours", entry(CASTS, PULL, 1))
+
+    def refuse(path: Path, content: str | bytes) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("wowperf.lab.raw_store.write_atomically", refuse)
+    with pytest.raises(OSError):
+        store.save("ours", [entry(CASTS, {**PULL, "startTime": 1500.0}, 2)])
+
+    assert [path.name for path in plain.parent.iterdir()] == ["Casts.json"]
+    assert store.lookup("ours", CASTS, PULL) == page(1)
+
+
+def test_the_compressed_file_is_the_one_read_where_a_stream_has_both(tmp_path: Path) -> None:
+    """A save stopped before it removed the plain file leaves both, and the compressed one holds
+    all the plain one did and more."""
+    store = RawStore(tmp_path)
+    plain = kept_plain(store, "ours", entry(CASTS, PULL, 1))
+    held = plain.read_bytes()
+    store.replace("ours", entry(CASTS, PULL, 2))
+    plain.write_bytes(held)
+
+    assert store.lookup("ours", CASTS, PULL) == page(2)
 
 
 def test_a_compressed_stream_carries_no_timestamp(tmp_path: Path) -> None:
@@ -573,12 +673,12 @@ def test_a_damaged_stream_is_named_with_the_remedy_of_its_side(
 ) -> None:
     """`lab provision` files a report as ours, so it is the remedy on our side alone."""
     store = RawStore(tmp_path)
-    path = store.stream_path(side, "Casts", PULL)
+    path = store.stream_path(side, "Deaths", PULL)
     path.parent.mkdir(parents=True)
     path.write_text("{", encoding="utf-8")
 
     with pytest.raises(DamagedRawFile) as refused:
-        store.lookup(side, CASTS, PULL)
+        store.lookup(side, DEATHS, PULL)
 
     assert str(refused.value).endswith(remedy)
 
@@ -595,7 +695,7 @@ def malformed(side: Side, query: str, variables: dict[str, Any], tmp_path: Path)
 @pytest.mark.parametrize(
     ("query", "variables", "missing"),
     [
-        (CASTS_QUERY, PULL, "events.data"),
+        (DEATHS_QUERY, PULL, "events.data"),
         (DAMAGE_DONE_QUERY, PULL, "events.data"),
         (FIGHTS_QUERY, {"code": "abc123"}, "fights"),
         (ABILITIES_QUERY, {"code": "abc123"}, "masterData.abilities"),

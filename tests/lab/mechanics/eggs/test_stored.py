@@ -433,7 +433,7 @@ def test_a_load_of_ours_makes_them_afresh_and_forgets_what_they_held(tmp_path: P
 def test_a_load_that_fails_keeps_the_tables_it_was_replacing(tmp_path: Path) -> None:
     store, database = two_nights(tmp_path)
     another_version_made_the_eggs(database)
-    (tmp_path / "raw" / "ours" / CODE / "30" / "Casts.json").write_text("{", encoding="utf-8")
+    (tmp_path / "raw" / "ours" / CODE / "30" / "Casts.json.gz").write_text("{", encoding="utf-8")
 
     with pytest.raises(DamagedRawFile):
         load_into(database, store, "ours", CODE)

@@ -20,7 +20,7 @@ from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.falls import LabKind, LabReading, LossReason
 from wowperf.lab.judge import death_kind_rows, judge_pull, load_catalogue
 from wowperf.lab.provision import fetch_pull, provision_report
-from wowperf.lab.raw_store import RawStore, Side
+from wowperf.lab.raw_store import RawStore, Side, file_name
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_report
 
 Change = Callable[[dict[str, Any]], None]
@@ -36,7 +36,7 @@ def events_of(document: dict[str, Any]) -> list[dict[str, Any]]:
 def loaded_after(tmp_path: Path, stream: str, change: Change, sql: str) -> list[tuple[object, ...]]:
     """Load the fixture's pull 22 after editing one of its stored streams."""
     store = provisioned(tmp_path / "raw")
-    rewrite(tmp_path / "raw" / "ours" / CODE / "22" / f"{stream}.json", change)
+    rewrite(tmp_path / "raw" / "ours" / CODE / "22" / file_name(stream), change)
     con = connect(tmp_path / "lab.duckdb")
     try:
         load_report(con, store, "ours", CODE)
@@ -155,7 +155,7 @@ def timed(
         events_of(document)[:] = hits
 
     for stream in ("DamageTaken", "DamageTakenPositions"):
-        rewrite(tmp_path / "raw" / side / CODE / "22" / f"{stream}.json", replaced)
+        rewrite(tmp_path / "raw" / side / CODE / "22" / file_name(stream), replaced)
     con = connect(tmp_path / "lab.duckdb")
     try:
         load_report(con, store, side, CODE)

@@ -228,6 +228,30 @@ A report-level stream, such as fights, actors, abilities or player details, sits
 > under gzip and read back through it, about 19 to 33 MB a night where the plain file would be
 > about 700 MB. Every other stream stays plain JSON.
 
+> **Amended 2026-12-28**: eight pull streams are compressed. To the damage done, and to the buffs on
+> players and the debuffs on enemies, which joined it with
+> [`lab-player-page`](2026-12-25-lab-player-page-design.md), come `DamageTakenPositions`,
+> `DamageTaken`, `Casts`, `Healing` and `AuraTable`: 3,979 of the 4,796 MB of the owner's store. gzip
+> at level 6 leaves 6 to 8 % of them, 19 % for the aura tables (twelve files of each stream). The
+> others stay plain JSON, readable as they are: all of them compressed would give back about 70 MB.
+> - **JSON, not Parquet**: read into Python it takes the same time, and Parquet turns a field the API
+>   left out into a null, which the ingest tells apart.
+> - **Both names are read, one is written.** These five were kept as `<stream>.json`. A name changed
+>   alone would hide every file on disk, and `lab provision` would pay for them again. So the store
+>   reads `<stream>.json.gz`, or `<stream>.json` where only that is there, and writes the first,
+>   removing the second after it.
+> - **`lab compress` converts what is on disk**, one file at a time and only with `--yes`. It
+>   compresses the file's own bytes, forces the copy to the disk, reads it back, and only then
+>   removes the plain file. A plain file with an answer its compressed one lacks is left, and named.
+> - **An earlier version of the code sees no compressed file of these five**, and would fetch their
+>   pulls again. `lab provision`, `lab follow` and `lab references` write them compressed from the
+>   first, so every checkout that uses the store takes this change before any of them runs again,
+>   and not only before the conversion.
+> - **Checked on a copy of the owner's store, 2026-12-28**: 1,511 files converted in 47 s, 3,691 MB
+>   given back, 4,796 MB down to 1,105; every stream the same bytes; the 345 pulls loaded from
+>   either copy give the same rows in all 34 tables; the time to load does not change beyond the
+>   noise of the measure, 2.1 and 2.3 s a pull (twelve pulls, four times each, in turn).
+
 The core's hash-addressed `DiskCache` is not reused for this, for two reasons:
 - a change to a query's text orphans every response stored under the old hash;
 - a purge by guild or by boss would have to open every file.

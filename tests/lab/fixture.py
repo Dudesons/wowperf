@@ -1,6 +1,7 @@
 # ABOUTME: The raid report the lab provisions offline: the core's raid fixture, lab streams added.
 # ABOUTME: Casts and hits carry positions, each player has an aura table, hits dealt name adds.
 
+import gzip
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -450,6 +451,27 @@ class LabApi:
         return WclClient(
             TokenProvider("id", "secret", http), http, sleep=wait, clock=lambda: clock[0]
         )
+
+
+def stored_document(path: Path) -> dict[str, Any]:
+    """What a stream's file holds, compressed or not."""
+    raw = path.read_bytes()
+    document: dict[str, Any] = json.loads(gzip.decompress(raw) if path.suffix == ".gz" else raw)
+    return document
+
+
+def store_document(path: Path, document: dict[str, Any]) -> None:
+    """Write a stream's file by hand, compressed where its name says so."""
+    raw = json.dumps(document).encode("utf-8")
+    path.write_bytes(gzip.compress(raw) if path.suffix == ".gz" else raw)
+
+
+def uncompressed(path: Path) -> Path:
+    """Put a compressed stream back in the plain JSON file it was once kept in, and say where."""
+    plain = path.with_suffix("")
+    plain.write_bytes(gzip.decompress(path.read_bytes()))
+    path.unlink()
+    return plain
 
 
 def provisioned(

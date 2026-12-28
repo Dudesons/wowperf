@@ -1,7 +1,6 @@
 # ABOUTME: Behaviour tests for the lab database: the schema, and a pull loaded from the raw store.
 # ABOUTME: Rows keep positions and raw health; a reload replaces a pull; DuckDB's locking is pinned.
 
-import json
 import subprocess
 import sys
 from collections.abc import Callable
@@ -14,11 +13,24 @@ import pytest
 
 from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boards import board_page, board_row, zone_payload
-from tests.lab.fixture import CAST_ROWS, CODE, LabApi, provisioned
+from tests.lab.fixture import (
+    CAST_ROWS,
+    CODE,
+    LabApi,
+    provisioned,
+    store_document,
+    stored_document,
+)
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import DamagedRawFile, NotInRawStore, RawEntry, RawStore
+from wowperf.lab.raw_store import (
+    DamagedRawFile,
+    NotInRawStore,
+    RawEntry,
+    RawStore,
+    file_name,
+)
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     SchemaOutdated,
@@ -472,7 +484,7 @@ def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream
     """The core's assembly finds a missing core stream; the lab's two own streams,
     the flagged damage taken and the aura tables, only the loader can miss."""
     store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    (tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json").unlink()
+    (tmp_path / "raw" / "ours" / CODE / "30" / file_name(stream)).unlink()
     con = connect(tmp_path / "lab.duckdb")
     try:
         summary = load_report(con, store, "ours", CODE)
@@ -488,9 +500,9 @@ def test_a_pull_missing_a_stream_is_reported_and_left_out(tmp_path: Path, stream
 
 def rewrite(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
     """Edit a stored stream file in place, as an older build or a lost response leaves it."""
-    document = json.loads(path.read_text(encoding="utf-8"))
+    document = stored_document(path)
     change(document)
-    path.write_text(json.dumps(document), encoding="utf-8")
+    store_document(path, document)
 
 
 def positions_under_an_older_text(document: dict[str, Any]) -> None:
@@ -523,7 +535,7 @@ def test_a_pull_whose_stored_stream_no_longer_answers_its_requests_is_left_out(
     a stream stored under another query text, or short of one player, names the
     pull incomplete rather than loading it in part."""
     store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    rewrite(tmp_path / "raw" / "ours" / CODE / "30" / f"{stream}.json", change)
+    rewrite(tmp_path / "raw" / "ours" / CODE / "30" / file_name(stream), change)
     con = connect(tmp_path / "lab.duckdb")
     try:
         summary = load_report(con, store, "ours", CODE)
@@ -551,7 +563,9 @@ def test_a_stored_page_from_another_window_is_not_loaded(tmp_path: Path) -> None
         }
         document["responses"].append(other)
 
-    rewrite(tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json", add_a_page_from_another_window)
+    rewrite(
+        tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json.gz", add_a_page_from_another_window
+    )
     con = connect(tmp_path / "lab.duckdb")
     try:
         load_report(con, store, "ours", CODE)

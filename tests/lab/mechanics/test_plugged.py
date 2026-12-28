@@ -340,9 +340,9 @@ def test_a_load_that_fails_keeps_the_tables_it_was_replacing(
     store = two_reports(tmp_path)
     load(tmp_path, store)
     plug_marks(monkeypatch, WiderMarks())
-    (tmp_path / "raw" / "ours" / CODE / "30" / "Casts.json").write_text("{", encoding="utf-8")
+    (tmp_path / "raw" / "ours" / CODE / "30" / "Casts.json.gz").write_text("{", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="Casts.json"):
+    with pytest.raises(ValueError, match="Casts.json.gz"):
         load(tmp_path, store)
 
     assert rows(tmp_path, "SELECT * FROM marks") == [(CODE, 30, len(DEBUFFS))]
