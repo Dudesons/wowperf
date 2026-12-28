@@ -54,20 +54,39 @@ read the sequence, short enough that the card stays a card.
 """
 
 
-def window_inside_log(moment_ms: int, seconds: float, visible_from_ms: int) -> bool:
-    """Whether the `seconds` before `moment_ms` lie wholly inside the log.
+def window_inside_log(
+    moment_ms: int,
+    cooldown_seconds: float,
+    visible_from_ms: int,
+    *,
+    run_up_seconds: float = 0.0,
+    given_back_seconds: float | None = None,
+) -> bool:
+    """Whether the log can show that a cooldown was unspent at `moment_ms`: whether its base
+    cooldown, and the `run_up_seconds` a caller reads before it, lie wholly inside the log.
 
-    The log may not hold a press before `visible_from_ms`: a raid fight's
-    casts start at the pull, and a cooldown carries over from the pull before.
-    So a window reaching back past it cannot show that an ability was unspent.
-    `defensives_up_at`, the pooled finding and the card's `state_of` ask this
-    -- `state_of` only once COOLDOWN has been ruled out, since presses inside
-    the log prove that state however early. `ready_at` (which `read_cooldown`
-    reads through) and the consumable filters apply the same inequality
-    inline. A window that cannot pass it is "not judged" rather than guessed
-    in the one direction this project never guesses in.
+    The log may not hold a press before `visible_from_ms`: a key's casts start
+    with its timer, and a raid fight's at the pull. So a window reaching back
+    past it cannot show that an ability was unspent, and it is "not judged"
+    rather than guessed in the one direction this project never guesses in.
+
+    `given_back_seconds` is the one exception, and only a caller that reads a
+    raid boss passes it: the base cooldown from which the game gives a cooldown
+    back between two pulls (`data/season.toml`, `[raid]`). A cooldown of that
+    length and more starts the pull unspent, so no press before the log could
+    have spent it and the window is not asked for. A shorter one may carry over
+    from the pull before, and keeps the window. The run-up is no part of that
+    length. With None, as on a key, the window is always asked for.
+
+    `defensives_up_at`, the pooled finding, `ready_at` (which `read_cooldown`
+    reads through) and the card's `state_of` ask this -- `state_of` only once
+    COOLDOWN has been ruled out, since presses inside the log prove that state
+    however early. The consumable filters apply the plain inequality inline: the
+    length was measured on no consumable.
     """
-    return moment_ms - seconds * 1000 >= visible_from_ms
+    if given_back_seconds is not None and cooldown_seconds >= given_back_seconds:
+        return True
+    return moment_ms - (cooldown_seconds + run_up_seconds) * 1000 >= visible_from_ms
 
 
 def defensives_up_at(
@@ -77,6 +96,7 @@ def defensives_up_at(
     death_ms: int,
     *,
     visible_from_ms: int,
+    given_back_seconds: float | None = None,
 ) -> tuple[str, ...]:
     """Names of `abilities` this player had off cooldown when the killing damage began.
 
@@ -96,9 +116,11 @@ def defensives_up_at(
 
     **And that window must lie inside the log** (`window_inside_log`). The log
     may not hold a press before `visible_from_ms` -- a raid fight's casts start
-    at the pull, and a cooldown carries over from the pull before -- so a
-    window reaching back past the log's first second could hide the press that
-    spent the ability. It is not judged, and the ability is not named.
+    at the pull, and a cooldown shorter than `given_back_seconds` may carry over
+    from the pull before -- so a window reaching back past the log's first
+    second could hide the press that spent the ability. It is not judged, and
+    the ability is not named. On a raid boss, a cooldown of `given_back_seconds`
+    and more is judged from the pull's first second: the game gave it back.
 
     What remains resolves toward saying nothing. Base cooldowns are longer than
     talented ones; charges are ignored, so a spare charge reads as unavailable;
@@ -115,7 +137,8 @@ def defensives_up_at(
         for ability in abilities
         if any(cast.ability_id == ability.ability_id for cast in ours)
         and window_inside_log(
-            death_ms, ability.cooldown_seconds + RUN_UP_SECONDS, visible_from_ms
+            death_ms, ability.cooldown_seconds, visible_from_ms,
+            run_up_seconds=RUN_UP_SECONDS, given_back_seconds=given_back_seconds,
         )
         and not any(
             cast.ability_id == ability.ability_id
@@ -304,8 +327,8 @@ def repeat_defensives_up(series: LoadedProgression, defensives: Defensives) -> l
                     if ability.ability_id not in cast_ids:
                         continue
                     if not window_inside_log(
-                        death.timestamp_ms, ability.cooldown_seconds + RUN_UP_SECONDS,
-                        pull_start_ms,
+                        death.timestamp_ms, ability.cooldown_seconds, pull_start_ms,
+                        run_up_seconds=RUN_UP_SECONDS,
                     ):
                         continue
                     key = (player.actor_id, ability.ability_id)

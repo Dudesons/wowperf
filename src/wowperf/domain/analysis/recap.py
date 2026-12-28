@@ -552,6 +552,7 @@ def state_of(
     window: tuple[int, int] | None = None,
     blow_ms: int | None = None,
     visible_from_ms: int,
+    given_back_seconds: float | None = None,
 ) -> AbilityState:
     """Which of the seven states one ability was in at the death.
 
@@ -572,8 +573,11 @@ def state_of(
     frees its charge, rounded up -- true however early, since those presses are
     in the log. Otherwise, a base cooldown reaching back before
     `visible_from_ms` is UNJUDGED (`window_inside_log`): an unseen press there
-    could have spent it, a charge included, and on a raid a cooldown carries over
-    from the pull before. Otherwise READY.
+    could have spent it, a charge included, and on a raid a cooldown shorter
+    than `given_back_seconds` may carry over from the pull before. Otherwise
+    READY. `given_back_seconds` is what a reader of a raid boss passes: a
+    cooldown of that length and more is never UNJUDGED, since the game gave
+    every charge of it back as the pull began.
 
     Every figure is bounded the safe way: the log records no cooldown reset,
     charge refresh or talent reduction, so the true remaining time is at most
@@ -612,7 +616,9 @@ def state_of(
             name=name, state=COOLDOWN, owner_id=owner_id, ability_id=ability_id,
             seconds=math.ceil((frees_at - death_ms) / 1000),
         )
-    if not window_inside_log(death_ms, cooldown_seconds, visible_from_ms):
+    if not window_inside_log(
+        death_ms, cooldown_seconds, visible_from_ms, given_back_seconds=given_back_seconds
+    ):
         return AbilityState(name=name, state=UNJUDGED, owner_id=owner_id, ability_id=ability_id)
     # A charge comes free when the oldest of the last `charges` presses
     # recharges. An ability pressed fewer times than it has charges was never

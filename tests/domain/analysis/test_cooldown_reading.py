@@ -37,12 +37,14 @@ def reading_at(
     *,
     deaths: tuple[Death, ...] = (),
     visible_from_ms: int = ORIGIN,
+    given_back_seconds: float | None = None,
 ) -> CooldownReading:
     """Judged at `second`, pressed-window the ten seconds before it -- a death card's run-up."""
     return read_cooldown(
         TRANQUILITY, DRUID, casts, deaths,
         pressed_from_ms=at(second - 10), judged_at_ms=at(second - 10),
         pressed_until_ms=at(second), visible_from_ms=visible_from_ms,
+        given_back_seconds=given_back_seconds,
     )
 
 
@@ -90,6 +92,30 @@ def test_the_visible_origin_is_what_decides_not_judged() -> None:
         Reading.NOT_JUDGED
     )
     assert reading_at(200, [press(250)]).reading is Reading.READY
+
+
+def test_on_a_raid_boss_a_cooldown_of_the_length_given_back_is_ready_from_the_first_second(
+) -> None:
+    # Tranquility's 180 s, pressed later in the pull and judged ninety seconds in.
+    later = [press(250)]
+    assert reading_at(100, later, given_back_seconds=180.0) == CooldownReading(
+        reading=Reading.READY
+    )
+    assert reading_at(100, later, given_back_seconds=181.0).reading is Reading.NOT_JUDGED
+
+
+def test_what_comes_first_still_comes_first_for_a_cooldown_the_game_gives_back() -> None:
+    died = Death(player_name="Emberkin", actor_id=DRUID, timestamp_ms=at(50),
+                 killing_blow="Venom Bolt")
+    other = press(50, ability_id=132158)
+    assert reading_at(100, [other], given_back_seconds=180.0).reading is Reading.UNSEEN
+    assert reading_at(100, [press(95)], given_back_seconds=180.0).reading is Reading.PRESSED
+    assert reading_at(100, [press(20)], given_back_seconds=180.0) == CooldownReading(
+        reading=Reading.WITHIN, press_ms=at(20)
+    )
+    assert reading_at(
+        100, [press(250)], deaths=(died,), given_back_seconds=180.0
+    ).reading is Reading.DEAD
 
 
 def test_a_holder_dead_at_the_judged_moment_reads_dead() -> None:

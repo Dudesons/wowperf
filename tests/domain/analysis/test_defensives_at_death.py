@@ -8,6 +8,7 @@ from wowperf.domain.analysis.defensives import (
     analyse_defensives_at_death,
     defensives_up_at,
     repeat_defensives_up,
+    window_inside_log,
 )
 from wowperf.domain.encounter import LoadedEncounter
 from wowperf.domain.events import CastEvent, Death
@@ -652,6 +653,59 @@ def test_a_window_reaching_one_millisecond_before_the_log_is_not_judged() -> Non
     owns = (a_cast(BARRIER, ORIGIN + 100_000),)
     assert defensives_up_at(
         owns, (BARRIER,), 11, ORIGIN + 35_000 - 1, visible_from_ms=ORIGIN
+    ) == ()
+
+
+def test_the_predicate_asks_whether_the_whole_window_lies_inside_the_log() -> None:
+    assert window_inside_log(ORIGIN + 25_000, 25.0, ORIGIN) is True
+    assert window_inside_log(ORIGIN + 25_000 - 1, 25.0, ORIGIN) is False
+    assert window_inside_log(ORIGIN + 35_000, 25.0, ORIGIN, run_up_seconds=10.0) is True
+    assert window_inside_log(ORIGIN + 35_000 - 1, 25.0, ORIGIN, run_up_seconds=10.0) is False
+
+
+def test_a_cooldown_of_the_length_given_back_is_judged_from_the_logs_first_second() -> None:
+    assert window_inside_log(ORIGIN, 120.0, ORIGIN, given_back_seconds=120.0) is True
+    assert window_inside_log(
+        ORIGIN, 240.0, ORIGIN, run_up_seconds=10.0, given_back_seconds=120.0
+    ) is True
+
+
+def test_a_cooldown_one_second_shorter_than_the_length_given_back_keeps_the_window() -> None:
+    assert window_inside_log(ORIGIN + 119_000 - 1, 119.0, ORIGIN, given_back_seconds=120.0) is False
+    assert window_inside_log(ORIGIN + 119_000, 119.0, ORIGIN, given_back_seconds=120.0) is True
+
+
+def test_the_run_up_is_no_part_of_the_length_a_cooldown_is_given_back_at() -> None:
+    # A cooldown of 115 s read with ten seconds of run-up is still one of 115 s.
+    assert window_inside_log(
+        ORIGIN + 60_000, 115.0, ORIGIN, run_up_seconds=10.0, given_back_seconds=120.0
+    ) is False
+
+
+def test_on_a_raid_boss_a_long_defensive_is_judged_at_a_death_early_in_the_pull() -> None:
+    # Both pressed late in the pull, which proves them owned; the death is twenty seconds in.
+    owns = (a_cast(ICE_BLOCK, ORIGIN + 400_000), a_cast(BARRIER, ORIGIN + 400_000))
+    early = ORIGIN + 20_000
+    assert defensives_up_at(owns, ABILITIES, 11, early, visible_from_ms=ORIGIN) == ()
+    assert defensives_up_at(
+        owns, ABILITIES, 11, early, visible_from_ms=ORIGIN, given_back_seconds=240.0
+    ) == ("Ice Block",)
+    assert defensives_up_at(
+        owns, ABILITIES, 11, early, visible_from_ms=ORIGIN, given_back_seconds=241.0
+    ) == ()
+
+
+def test_a_press_in_the_pull_still_spends_a_defensive_the_game_gave_back() -> None:
+    pressed = (a_cast(ICE_BLOCK, ORIGIN + 5_000),)
+    assert defensives_up_at(
+        pressed, (ICE_BLOCK,), 11, ORIGIN + 20_000, visible_from_ms=ORIGIN,
+        given_back_seconds=240.0,
+    ) == ()
+
+
+def test_a_defensive_never_pressed_is_not_named_though_the_game_gives_it_back() -> None:
+    assert defensives_up_at(
+        (), (ICE_BLOCK,), 11, ORIGIN + 20_000, visible_from_ms=ORIGIN, given_back_seconds=240.0
     ) == ()
 
 

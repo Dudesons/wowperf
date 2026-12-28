@@ -74,6 +74,7 @@ def read_cooldown(
     judged_at_ms: int,
     pressed_until_ms: int,
     visible_from_ms: int,
+    given_back_seconds: float | None = None,
 ) -> CooldownReading:
     """Where `ability`, held by `actor_id`, stood at `judged_at_ms`.
 
@@ -84,6 +85,11 @@ def read_cooldown(
     falls inside the base cooldown before `judged_at_ms`; NOT_JUDGED when none
     does but the base cooldown reaches back before `visible_from_ms`, where a
     press would be invisible.
+
+    `given_back_seconds` is what a reader of a raid boss passes, and a reader of
+    a key does not (`window_inside_log`): a cooldown of that length and more
+    with no press inside its base cooldown is READY from the pull's first
+    second, never NOT_JUDGED, since the game gave it back.
     """
     own = [
         cast.timestamp_ms
@@ -97,7 +103,10 @@ def read_cooldown(
         return CooldownReading(reading=Reading.PRESSED, press_ms=max(pressed))
     if dead_at(actor_id, judged_at_ms, casts, deaths):
         return CooldownReading(reading=Reading.DEAD)
-    if ready_at(tuple(casts), (ability,), actor_id, judged_at_ms, visible_from_ms):
+    if ready_at(
+        tuple(casts), (ability,), actor_id, judged_at_ms, visible_from_ms,
+        given_back_seconds=given_back_seconds,
+    ):
         return CooldownReading(reading=Reading.READY)
     cooldown_ms = ability.cooldown_seconds * 1000
     recent = [when for when in own if judged_at_ms - cooldown_ms <= when <= judged_at_ms]
