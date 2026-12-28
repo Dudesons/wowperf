@@ -4,6 +4,7 @@
 from collections.abc import Iterator
 from itertools import count
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,7 +24,7 @@ from tests.lab.rows import (
     window,
 )
 from tests.lab.test_night_page import flat, tip_text
-from wowperf.adapters.config.toml import load_defensives
+from wowperf.adapters.config.toml import load_defensives, load_raid_cooldowns_given_back
 from wowperf.domain.season import DefensiveAbility, Defensives, ExternalAbility, Externals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
@@ -33,6 +34,7 @@ from wowperf.lab.figures import length_text
 from wowperf.lab.glossary import Glossary
 from wowperf.lab.night import BossPulls, bosses_in, choose_boss, read_night, write_night_page
 from wowperf.lab.night_model import build_night_page
+from wowperf.lab.peak_rows import read_peaks
 from wowperf.lab.reductions import BARE_HITS, COVERED_HITS, PAIRS, FatalBlow
 from wowperf.lab.store import connect
 from wowperf.lab.wipe_calls import Suicide
@@ -426,6 +428,28 @@ def test_the_page_written_measures_with_the_project_s_own_lists(tmp_path: Path) 
     assert "Réduction, d'après ses coups reçus ces semaines-là : 25 %, talents compris" in flat(
         tip_text(html, "tip-own-1-1")
     )
+
+
+def test_a_night_s_peaks_are_read_under_the_season_s_length(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A peak read with no length would judge a defensive as a key is judged, and disagree
+    with the death card of the same night on one button."""
+    seen: list[float | None] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs.get("given_back_seconds"))
+        return read_peaks(*args, **kwargs)
+
+    monkeypatch.setattr("wowperf.lab.night.read_peaks", spy)
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        a_night(con)
+    finally:
+        con.close()
+    write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
+
+    assert seen == [load_raid_cooldowns_given_back()]
 
 
 def test_the_page_written_states_the_project_s_cooldown_and_the_lab_s_sentence(

@@ -9,6 +9,7 @@ from wowperf.adapters.config.toml import (
     load_consumables,
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_self_resurrections,
     load_throughput_cooldowns,
@@ -47,7 +48,9 @@ from wowperf.lab.reach import phase_windows, reach_of
 
 class Catalogue(NamedTuple):
     """The hand-maintained data every judgement reads, loaded once per report: the class
-    data, and what the lab knows of each boss."""
+    data, what the lab knows of each boss, and the season's base cooldown from which a raid
+    boss gives a cooldown back between two pulls. Every pull the lab judges is a raid boss's,
+    so every judgement that asks whether a cooldown was ready is handed that length."""
 
     defensives: Defensives
     externals: Externals
@@ -56,6 +59,7 @@ class Catalogue(NamedTuple):
     self_resurrections: SelfResurrections
     throughput: ThroughputCooldowns
     bosses: BossRules
+    given_back_seconds: float
 
 
 def load_catalogue() -> Catalogue:
@@ -67,6 +71,7 @@ def load_catalogue() -> Catalogue:
         self_resurrections=load_self_resurrections(),
         throughput=load_throughput_cooldowns(),
         bosses=load_boss_rules(),
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
 
 
@@ -169,8 +174,9 @@ def defensive_rows(
     """Every saving tool at every roster death, judged exactly as the death card judges it.
 
     The arguments are the ones `domain/report/deaths.py` passes: visible from
-    the fight's start, the dying player's own bands, and the killing blow's
-    moment rather than the death's.
+    the fight's start, the dying player's own bands, the killing blow's
+    moment rather than the death's, and the length a raid boss gives cooldowns
+    back at.
     """
     rows: list[Row] = []
     for reading in readings:
@@ -182,6 +188,7 @@ def defensive_rows(
             auras=loaded.auras_by_actor.get(death.actor_id),
             window=loaded.window_ms,
             blow_ms=killing_blow_ms(loaded.damage_taken, death),
+            given_back_seconds=catalogue.given_back_seconds,
         )
         groups: tuple[tuple[str, tuple[AbilityState, ...]], ...] = (
             ("own", at.own or ()),
@@ -221,6 +228,7 @@ def healer_rows(
         for side in healer_side(
             death, loaded.players, loaded.casts, loaded.deaths,
             catalogue.roles, catalogue.throughput, visible_from_ms=loaded.window_ms[0],
+            given_back_seconds=catalogue.given_back_seconds,
         ):
             at_death: Row = {
                 **key,
@@ -350,6 +358,7 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
             answers=answers_for(
                 loaded.players, catalogue.throughput, catalogue.externals, catalogue.roles
             ),
+            given_back_seconds=catalogue.given_back_seconds,
         )
     deaths = read_lab_deaths(
         loaded,

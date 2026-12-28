@@ -8,6 +8,7 @@ from typing import Any
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, StrictUndefined
 
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.adapters.render.html import BASE_DIR
 from wowperf.adapters.render.icons import CDN_BASE
 from wowperf.lab import mechanics
@@ -95,6 +96,9 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["peak_rules"] = PEAK_RULES
     made.globals["cooldown_rules"] = COOLDOWN_RULES
     made.globals["plan_rules"] = PLAN_RULES
+    # The season's own length, in whole seconds as a page prints it: the method lines name the
+    # base cooldown from which a raid boss gives a cooldown back, and none of them types it.
+    made.globals["given_back_seconds"] = f"{load_raid_cooldowns_given_back():g}"
     made.tests["zero"] = is_zero
     made.filters["icon_name"] = icon_name
     made.filters["cut_at"] = cut_at

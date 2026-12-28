@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tests.lab.peak_nights import CLOAK, LISTED, WALL
+from tests.lab.peak_nights import CLOAK, LISTED, SLOW, WALL
 from tests.lab.rows import (
     ENCOUNTER,
     PULL_MS,
@@ -247,6 +247,29 @@ def test_the_presses_are_the_player_s_own_of_that_pull(con: Connection) -> None:
         (11, Readiness.READY, ((2, "Cloak of Shadows"),)), (12, Readiness.UNKNOWN, ()),
         (11, Readiness.UNTOUCHED, ((2, "Cloak of Shadows"),)), (12, Readiness.UNKNOWN, ()),
     ]
+
+
+def test_the_peaks_are_read_under_the_length_they_are_handed(con: Connection) -> None:
+    """Lay on Hands, 300 s, is first pressed twenty seconds after the blow. Handed the length a
+    raid boss gives cooldowns back at, the read holds it ready at the blow; handed none, it is
+    not judged, as before."""
+    our_night(con)
+    for n in (1, 2, 3):
+        hit(con, "n1", n, 11, 12)
+        presses(con, "n1", n, 11, SLOW.ability_id, PEAK_MS + 20_000)
+
+    def first(found: NightPeaks) -> tuple[Readiness, tuple[tuple[int | None, str], ...]]:
+        mine = players(only(found))[0]
+        return mine.state, mine.left
+
+    assert first(read_peaks(con, measured(con, "n1", FOLLOWED), LISTED, (FOLLOWED,))) == (
+        Readiness.UNKNOWN, ()
+    )
+    assert first(
+        read_peaks(
+            con, measured(con, "n1", FOLLOWED), LISTED, (FOLLOWED,), given_back_seconds=300.0
+        )
+    ) == (Readiness.READY, ((3, "Lay on Hands"),))
 
 
 def test_a_press_of_the_night_before_makes_no_defensive_theirs_tonight(con: Connection) -> None:

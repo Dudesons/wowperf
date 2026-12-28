@@ -20,6 +20,7 @@ from tests.lab.test_night_page import (
     tip_text,
     visible_text,
 )
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
 from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts
 from wowperf.lab.contacts_model import build_contacts
@@ -883,6 +884,7 @@ def test_the_night_that_reaches_every_branch_of_a_card_stays_inside_its_byte_bud
 
 def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> None:
     method = " ".join(visible_text(PAGE).split()).split("Les fiches des morts.")[1]
+    given_back = f"{load_raid_cooldowns_given_back():g}"
 
     for words in (
         "Une fiche lit les 10 secondes d'avant la mort",
@@ -911,7 +913,15 @@ def test_the_method_says_how_a_card_is_read_and_what_ready_does_not_mean() -> No
         "ou un bouclier tant qu'un défensif était actif : un coup esquivé, paré ou annulé n'y est "
         "pas, et le chiffre ne dit pas ce que le défensif a évité",
         "« dans sa recharge de base » ne dit donc pas qu'il manquait",
-        "qu'on ne voit pas pressé quand sa recharge remonte avant le début du pull",
+        f"Ceux dont la recharge de base est d'au moins {given_back} s sont lus dès la "
+        "première seconde du pull : le jeu rend ceux-là entre deux pulls, ce qui est mesuré sur "
+        "nos journaux de pulls répétés et que le jeu n'écrit nulle part. Au premier pull sur "
+        "un boss, ou après un pull de quelques secondes, rien ne le montre : prêt peut y être "
+        "faux",
+        f"On ne sait rien d'un plus court, de moins de {given_back} s, qu'on ne voit "
+        "pas pressé quand sa recharge remonte avant le début du pull",
+        "Les défensifs du joueur et ceux des autres sont lus de même",
     ):
         assert words in method
+    assert "supposé" not in method
     assert "rien n'est calculé" not in method

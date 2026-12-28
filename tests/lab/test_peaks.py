@@ -143,6 +143,7 @@ def state(
     worn: str | None = None,
     presses: Presses | None = None,
     night: Collection[int] = (1, 2, 3, 4),
+    given_back_seconds: float | None = None,
 ) -> tuple[Readiness, list[str]]:
     """What player 11 had at the blow: `presses` by ability in this pull, and `night` the
     abilities they pressed in some pull of it."""
@@ -152,9 +153,23 @@ def state(
             roster={11: Raider("healer", listed), 12: WALLED},
             presses={(PULL, 11, ability): at for ability, at in (presses or {}).items()},
             pressed={("n1", 11): night},
+            given_back_seconds=given_back_seconds,
         ),
     )[11]
     return found.state, [name for _, name in found.left]
+
+
+def test_a_cooldown_the_game_gave_back_is_ready_at_a_blow_before_its_first_press() -> None:
+    """Lay on Hands, 300 s, is pressed for the first time after the blow, 200 s into the pull.
+    From the length a raid boss gives cooldowns back at, no press before the pull could have
+    spent it; under a longer length, or none, it is still not judged."""
+    after = {3: [250_000]}
+
+    assert state(SLOW, presses=after, given_back_seconds=300.0) == (
+        Readiness.READY, ["Lay on Hands"]
+    )
+    assert state(SLOW, presses=after, given_back_seconds=301.0) == (Readiness.UNKNOWN, [])
+    assert state(SLOW, presses=after) == (Readiness.UNKNOWN, [])
 
 
 @pytest.mark.parametrize(
