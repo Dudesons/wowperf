@@ -14,7 +14,7 @@ from wowperf.cli import app
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, BucketError, open_bucket
 from wowperf.lab.mirror import bring_up_to_date, open_mirror
 from wowperf.lab.share import export, shared_kills, version_folder, withdraw
-from wowperf.lab.store import SCHEMA_VERSION, open_reading
+from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, open_reading
 
 OWN = "WOWPERF_E2E_R2_BUCKET"
 TOP = version_folder(SCHEMA_VERSION)
@@ -39,7 +39,7 @@ def bucket(monkeypatch: pytest.MonkeyPatch) -> Iterator[Bucket]:
         assert opened is not None
         held = opened.names("")
     except BucketError as error:
-        pytest.fail(str(error), pytrace=False)
+        pytest.fail(f"Asked of the test's own bucket, {OWN}: {error}", pytrace=False)
     if held:
         pytest.fail(f"{OWN} must name an empty bucket: it holds files, and none was removed")
     yield opened
@@ -72,7 +72,7 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
         assert not mirrored.offline
         mirror = open_mirror(tmp_path / "mirror", mirrored.manifest)
         try:
-            for name in ("fights", "damage_done", "positions", "death_detail"):
+            for name in ("fights", "damage_done", "positions", "death_detail", *BOARD_TABLES):
                 every_row = f"SELECT * FROM {name} ORDER BY ALL"
                 rows = base.execute(every_row).fetchall()
                 assert rows
@@ -82,7 +82,15 @@ def test_a_base_goes_through_the_bucket_and_its_kills_come_back_out(
     finally:
         base.close()
 
+    # A listing that saw nothing would satisfy every check of what has gone: see it see first.
+    sent = bucket.names(TOP)
+    for part in ("/ours/", "/others/", "/board/"):
+        assert [name for name in sent if part in name]
+    assert set(sent) <= set(bucket.names(""))
+    ours = sorted(name for name in sent if "/ours/" in name)
+
     assert withdraw(bucket).kills == 3
+    assert sorted(name for name in bucket.names(TOP) if "/ours/" in name) == ours
     assert shared_kills(bucket) == 0
     assert not [name for name in bucket.names(TOP) if "/others/" in name or "/board/" in name]
     bucket.remove(bucket.names(TOP))
