@@ -2,9 +2,9 @@
 
 **Status:** proposed on 2026-12-28. The repository owner approved its two rules the same day, in
 conversation, as recommendations on issue #146: the core takes the lab's reading of a dead player,
-and on a raid boss a cooldown the game gives back is ready from the pull's first second. He has not
-seen the choices §9 lists, which the measurements of this document brought up. Not built, and no
-plan yet.
+and on a raid boss a cooldown the game gives back is ready from the pull's first second. He read the
+six choices §9 lists, which the measurements of this document brought up, and approved them the same
+day. Not built, and no plan yet.
 **Area:** the core's `dead_at` and its one predicate for "not judged", and what the lab stores and
 draws from both. It settles points 2 and 4 of issue #146. Point 5 waits for a raid night followed
 live, and is not designed here.
@@ -33,9 +33,9 @@ show, and says where the other one stays.
   2026-12-27.
 - **On a raid boss, a cooldown of 120 s and more is judged from the pull's first second.** One not
   pressed yet in the pull is ready, on the card as under « Cooldowns de raid ». The owner approved
-  the rule on 2026-12-28. The length is this document's, from the measurement of §4.1: he was asked
-  whether a cooldown of exactly two minutes is given back, and the logs answered first.
-- **A key is not touched.** Nothing is given back in a keystone run, and the rule of
+  the rule on 2026-12-28, and the length with §9. The length comes from the measurement of §4.1 and
+  from nothing else: no written source says what the retail game gives back today.
+- **A key is not touched.** Nothing here measures a keystone run, and the rule of
   `2026-09-29-not-judged-before-the-log-design.md` stands there as written.
 - **The lab's stored rows are rebuilt once**, for both rules together.
 
@@ -144,10 +144,11 @@ and `data/throughput_cooldowns.toml`, for the players with at least two gaps of 
 - **After a very short pull, nothing is known.** Three pairs follow a pull of under 30 s, and none
   shows a cooldown given back. After a pull of 30 to 60 s, 42 of 58 do.
 
-Blizzard's own notes agree as far as they go: a hotfix of 4 November 2021 gave three abilities of
-two minutes, Blessing of Sacrifice, Die by the Sword and Enraged Regeneration, a cooldown that
-resets "when a raid boss encounter ends", as read on a news site's copy of it on 2026-12-28. No
-current list of what the game gives back was found.
+**The logs are the rule's only ground.** No list of what the retail game gives back today was found.
+What was found is a hotfix note of 2021 and notes about Classic: the first is five years and several
+expansions old, the second is about another game, and the owner asked on 2026-12-28 that the rule
+rest on neither. A later patch can move the line, and `verified_given_back` in §4.2 dates the
+measurement for that reason.
 
 All of it is one raid's Mythic pulls, on one patch.
 
@@ -236,7 +237,7 @@ The finding "died with a defensive available" names a player, and the core's rai
 raid's log, where §4.1 measured one raid. Before the core's raid pages take the rule, the plan
 therefore runs §4.1's measurement on the fifteen repeated pulls of `cW38jmwdnZfbHVL4`, from the warm
 cache, offline. Either it shows cooldowns given back there too, or it has too few pairs that can
-tell to say anything, and the rule goes ahead on Blizzard's note and our nights. If it has pairs
+tell to say anything, and the rule goes ahead on our nights alone. If it has pairs
 that can tell and none shows a cooldown given back, the plan stops there and the owner decides: the
 lab alone would then take the rule.
 
@@ -285,10 +286,10 @@ lab's and the core's end-to-end tests, on the owner's word.
 
 ## 8. What it cannot say
 
-- **Which abilities the game leaves out.** The rule is a length, and the game's is a list. An
-  ability of 120 s and more that the game does not give back would read ready when it was not. None
-  is known. Guardian Spirit and Aspect of the Turtle show nothing in 14 pairs, which says only that
-  nobody pressed them early.
+- **Which abilities the game leaves out.** The rule is a length read off our logs, and what the
+  game's own rule is, no current source says. An ability of 120 s and more that the game does not
+  give back would read ready when it was not. None is known. Guardian Spirit and Aspect of the
+  Turtle show nothing in 14 pairs, which says only that nobody pressed them early.
 - **The first pull at a boss.** No encounter ended just before it, so nothing was given back, and a
   button spent on the way there would read ready. Ten of our 238 pulls are a first pull, and hold 25
   of the 431 healers' rows and 32 of the 676 others. « Cooldowns de raid » already reads them ready.
@@ -304,6 +305,8 @@ lab's and the core's end-to-end tests, on the owner's word.
   card, and `ready_at` counts no charges where the two others do. Both predate this.
 
 ## 9. Choices this document makes, for the owner
+
+The owner approved the six on 2026-12-28.
 
 1. **The line is at 120 s, and not at 180 s.** §4.1 is the reason.
 2. **The core's raid pages follow the lab**, after the check of §5.
