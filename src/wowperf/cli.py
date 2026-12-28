@@ -1608,7 +1608,7 @@ def _read_note(
     if path is None:
         return None
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         # UnicodeDecodeError's own message never names the file it came from.
         raise ValueError(f"{path}: {error}") from error
