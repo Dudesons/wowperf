@@ -12,6 +12,7 @@ import pytest
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.rows import (
     ENCOUNTER,
+    PULL_MS,
     death,
     fight,
     player,
@@ -196,6 +197,34 @@ def test_a_peak_nothing_keeps_has_no_section_and_no_measure(lab: Path) -> None:
     html = html_of(written)
     assert 'id="pics"' not in html
     assert "la page n'a pas de bloc « Prêts au pic ? »" in " ".join(visible_text(html).split())
+
+
+def test_a_night_that_is_over_has_its_timeline_and_one_being_followed_has_not(lab: Path) -> None:
+    over = html_of(write(lab))
+    followed = html_of(
+        write_night_page(lab / "lab.duckdb", "n4", None, lab / "out", is_over=False)
+    )
+
+    assert '<div id="la-frise">' in over and 'href="#la-frise"' in over
+    assert 'data-pane="nuit"' in over and "Trait des kills" in over
+    assert_self_contained(over)
+    assert_every_tooltip_is_named(over)
+    assert '<div id="la-frise">' not in followed
+    assert_self_contained(followed, followed=True)
+
+
+def test_a_defensive_on_the_timeline_opens_its_sentence(lab: Path) -> None:
+    con = connect(lab / "lab.duckdb")
+    put(con, "casts", {
+        "report_code": "n4", "fight_id": 1, "seq": 1, "ts": PULL_MS + 5_000,
+        "event_type": "cast", "source_id": 11, "ability_id": 11426,
+    })
+    con.close()
+
+    html = html_of(write(lab))
+
+    named = set(re.findall(r'class="fr-label"[^>]*data-tip="([^"]+)">.*? Ice Barrier<', html))
+    assert named and all("Un bouclier qui absorbe" in tip_text(html, each) for each in named)
 
 
 def test_while_a_night_is_followed_the_peaks_are_drawn_and_their_measure_not_judged(
