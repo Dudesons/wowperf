@@ -115,11 +115,11 @@ def test_the_catalogue_carries_the_boss_files_as_they_stand_when_it_is_loaded(
 def test_the_two_bosses_we_fight_say_what_their_killers_and_their_adds_do() -> None:
     """The first set (design `2026-12-23-lab-readability-design.md` section 6.3): what killed
     at least five times over our nights, and every type of add. Ula'tek's also says what its heart
-    is, which a raider's note names."""
+    is, which a raider's note names, and what the spells of the night's timeline do."""
     rules = load_boss_rules()
     ulatek, altar = rules.glossary_for(3492), rules.glossary_for(3429)
 
-    assert (len(ulatek.spells), len(ulatek.npcs)) == (12, 13)
+    assert (len(ulatek.spells), len(ulatek.npcs)) == (25, 13)
     assert (len(altar.spells), len(altar.npcs)) == (4, 3)
     assert "vagues" in (ulatek.spell(1292403) or "").lower()
     assert "haches" in (altar.spell(1285017) or "")

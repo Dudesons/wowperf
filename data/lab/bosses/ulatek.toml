@@ -134,7 +134,7 @@ name = "bas droite"
 at = [67, 1477]
 
 [glossary]
-verified = "2026-12-23"
+verified = "2026-12-28"
 
 [glossary.spells]
 # Caustic Waves
@@ -161,6 +161,34 @@ verified = "2026-12-23"
 1307635 = "Deux porteurs d'œufs trop proches : leurs œufs éclosent, et chacun prend un gros coup puis un poison."
 # Fester Burst
 1310763 = "La bulle du Blightscale Wretch finit par éclater et frappe ceux qui sont loin de lui : on se serre contre lui."
+# Those below are the timeline's, written on 2026-12-28 from the boss's page on the Warcraft Wiki,
+# read that day, and from what our logs of the current patch show of each: who casts it, on whom.
+# Mother's Wrath, on its target
+1298369 = "Ula'tek repousse sa cible, puis la mord plusieurs fois : chaque morsure laisse Stone Venom. Si elle est hors de portée, tout le raid est frappé à sa place."
+# Stone Venom
+1298418 = "Le poison que laisse chaque morsure de Mother's Wrath. Il dure longtemps et se cumule."
+# Toxic Incubation
+1299919 = "Frappe le joueur le plus proche sur son passage, et lui laisse Toxic Burn. Chaque impact lance aussi des Caustic Waves."
+# Toxic Burn
+1312262 = "Le poison que laisse Toxic Incubation à ceux qu'elle touche. Il se cumule."
+# Grasping Fangs
+1311612 = "Les crocs d'un Doomscale Warden : ils blessent et ralentissent un joueur tant qu'ils tiennent. En casser un lance Blight Vein."
+# Warden's Protection
+1306858 = "Autour d'un Doomscale Egg : blesse en continu ceux qui sont tout près."
+# Rattler Slam
+1299206 = "La queue frappe tout le raid tant que personne n'est au corps à corps avec elle."
+# Acidic Expulsion
+1313531 = "Le poison que crache sur tout le raid un Blightscale Rawling laissé en vie trop longtemps."
+# Acidic Burst
+1301800 = "Un crachat d'un Blightscale Viper sur un joueur, qui le blesse ensuite un moment."
+# Call of the Serpent
+1304012 = "Ula'tek rugit, et ses œufs tombent du plafond : ils blessent ceux qui sont sous leur chute."
+# Shadow Molt
+1301213 = "Le Doomscale Warden change de place : il laisse sa mue et glisse ailleurs."
+# Writhing Gestation
+1302950 = "Le Doomscale Warden fait grossir les œufs proches de lui, qui finissent par éclore."
+# Malice
+1290779 = "Canalisé par le Doomscale Warden : blesse tout le raid en continu jusqu'à ce qu'on l'interrompe."
 
 # The raid's own words for a spell or a monster, as the notes write them: each opens the sentence
 # of the game id it stands for.
