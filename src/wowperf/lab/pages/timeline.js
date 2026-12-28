@@ -124,6 +124,8 @@
   });
   document.addEventListener("pointermove", function (event) {
     if (!drag) { return; }
+    // No button held: the release was lost, outside the window for one.
+    if (event.buttons === 0) { stop(); return; }
     var at = second(event);
     if (at === null || at === drag.to) { return; }
     drag.to = at;
@@ -146,8 +148,14 @@
     var go = function () {
       var named = byId(location.hash.slice(1));
       var on = timeline.contains(named);
-      if (on === timeline.hidden) { showView(on ? "la-frise" : "la-soiree"); }
-      if (named && named !== timeline) { named.scrollIntoView(); }
+      var view = on ? timeline : byId("la-soiree");
+      var turned = view.hidden;
+      if (turned) { showView(view.id); }
+      if (named && named !== view) {
+        named.scrollIntoView();
+      } else if (turned) {
+        window.scrollTo(0, 0);
+      }
     };
     window.addEventListener("hashchange", go);
     showView("la-soiree");

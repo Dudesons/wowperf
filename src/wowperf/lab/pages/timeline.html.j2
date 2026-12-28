@@ -27,8 +27,8 @@
 {% if timeline.blows.names %}{{ names("Gros coups", timeline.blows, "blows") }}{% endif %}
 {% if each.deaths %}{{ names("Morts", each.deaths, "deaths") }}{% endif %}
 <div class="fr-plots">
-{#- A player's curve in a pull has no panel a second: the strips a drag reads lie under them all. -#}
-{% if each.end is not none %}<div class="fr-under"><div class="fr-band">{% for second in range(timeline.seconds) %}<b class="fr-s" data-second="{{ second }}" style="--s:{{ second }}"></b>{% endfor %}</div></div>{% endif %}
+{#- A curve has panels on some seconds or none: the strips a drag reads lie under them all. -#}
+<div class="fr-under"><div class="fr-band">{% for second in range(timeline.seconds) %}<b class="fr-s" data-second="{{ second }}" style="--s:{{ second }}"></b>{% endfor %}</div></div>
 {% for one in each.charts %}{{ chart(one, timeline.seconds, first) }}{% endfor %}
 </div>
 <div class="fr-row fr-axis"><div class="fr-label"></div><div class="fr-track"><div class="fr-band">{% for tick in timeline.ticks %}<span{% if tick.rank %} class="{{ "fr-ten" if tick.rank == 1 else "fr-five" }}"{% endif %} style="left:{{ tick.left }}%">{{ tick.clock }}</span>{% endfor %}</div></div></div>
@@ -63,7 +63,7 @@
 <section class="band">
 <div class="wrap">
 <h2>Dégâts et cooldowns, seconde par seconde</h2>
-<p>Ce que le raid encaisse, d'où ça vient, et ce qui est posé en face. Un clic sur une mort ouvre sa fiche.</p>
+<p>Ce que le raid encaisse, d'où ça vient, et ce qui est posé en face.{% if timeline.panes[0].piles %} Un clic sur une mort ouvre sa fiche.{% endif %}</p>
 <div class="fr-controls"><label>Vue <select id="fr-vue" autocomplete="off">{% for each in timeline.choices %}<option value="{{ each.key }}">{{ each.label }}</option>{% endfor %}</select></label><label>Qui <select id="fr-qui" data-first="{{ first }}" autocomplete="off">{{ options(timeline.who, first) }}</select></label><label>Source <select id="fr-source" autocomplete="off"><option value="">Toutes les sources</option>{{ options(timeline.sources) }}</select></label>{% if timeline.kills %}<label><input type="checkbox" id="fr-kills" autocomplete="off"> Trait des kills</label>{% endif %}<label><input type="checkbox" id="fr-sorts" autocomplete="off"> Sorts du boss</label><button type="button" class="tb" id="fr-tout">Tout remettre</button></div>
 <div class="fr-zooms"><span>Zoom</span>{% for each in timeline.zooms %}<button type="button" class="tb" data-from="{{ each.from_second }}" data-to="{{ each.to_second }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ each.label }}</button>{% endfor %}<button type="button" class="tb" id="fr-avant" aria-label="Plus tôt">←</button><button type="button" class="tb" id="fr-apres" aria-label="Plus tard">→</button><span>ou glisse la souris sur la courbe</span></div>
 {% if not timeline.kills %}
@@ -73,7 +73,7 @@
 <div id="fr-plot" class="fr-no-kills fr-no-casts" style="--n:{{ timeline.seconds }}" data-seconds="{{ timeline.seconds }}" data-least="{{ timeline_rules.least_span }}">
 {% for each in timeline.panes %}{{ pane(each, timeline, first) }}{% endfor %}
 </div>
-<p class="note">Une marche dure une seconde. Un trait gris vertical ouvre une phase. Un point rouge est une mort, un point creux celle qui perd le pull. Sur un pull : la barre pleine est l'effet, la barre fine la recharge de base, sans les talents.</p>
+<p class="note">Une marche dure une seconde. Un trait gris vertical ouvre une phase.{% if timeline.panes[0].piles %} Un point rouge est une mort, un point creux celle qui perd le pull.{% endif %} Sur un pull : la barre pleine est l'effet, la barre fine la recharge de base, sans les talents.</p>
 </div>
 </section>
 <svg width="0" height="0" class="fr-defs" aria-hidden="true"><defs>{% for each in timeline.kill_lines %}<path id="fr-k-{{ each.key }}" d="{{ each.path }}"/>{% endfor %}</defs></svg>

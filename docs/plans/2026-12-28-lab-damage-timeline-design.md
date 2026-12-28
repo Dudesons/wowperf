@@ -233,8 +233,8 @@ section, how wide the band is and how far it slides, and the style sheet does th
 drawn again, and no figure changes.
 
 **How the drag works.** The curve already has one strip a second, which carries the panel of that
-second. Each also carries its number, and in a pull one layer of bare strips lies under every curve,
-for the scopes whose seconds have no panel. A drag reads the number of the strip it starts on and of
+second. Each also carries its number, and in every pane one layer of bare strips lies under every
+curve, for the seconds that have no panel. A drag reads the number of the strip it starts on and of
 the one it ends on. The script asks the browser for no position.
 
 **A choice is not kept** when the page is closed, and the address does not hold it.

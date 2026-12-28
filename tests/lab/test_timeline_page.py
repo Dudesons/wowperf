@@ -35,6 +35,10 @@ PAGE = night_html(LISTED, timeline=timeline_of())
 LONE = night_html(LISTED, timeline=timeline_of(timeline_rows(kills=0)))
 CALM = night_html(QUIET, timeline=timeline_of(listed=QUIET))
 """A night where nobody died."""
+THIN = LISTED.model_copy(update={
+    "pulls": tuple(each for each in LISTED.pulls if each.fight_id != 4),
+})
+"""A night with two pulls of its whole length: its last seconds have too few for a mean."""
 
 
 def markup(html: str) -> str:
@@ -98,6 +102,21 @@ def test_with_no_script_the_night_s_timeline_shows_and_it_alone() -> None:
     assert '<option value="st" selected data-group>Raid sans les tanks</option>' in part
 
 
+def test_the_lone_sources_and_the_players_defensives_start_hidden() -> None:
+    part = timeline_part(PAGE)
+    alone = re.findall(r"<(?:path|use) data-alone=[^>]*>", part)
+    own = re.findall(r'<div data-scope="p\d+"[^>]*>', part)
+
+    assert alone and all(" hidden" in each for each in alone)
+    assert own and all(each.endswith(" hidden>") for each in own)
+
+
+def test_the_page_hides_whatever_is_said_to_be_hidden() -> None:
+    """A chart is laid out as a grid and a path is no HTML element: neither would hide by the
+    attribute alone."""
+    assert "[hidden]{display:none!important}" in PAGE
+
+
 def test_the_scripts_look_for_nothing_the_page_does_not_hold() -> None:
     """A name changed on one side alone would leave the page dead with no test to say so."""
     part = markup(PAGE)
@@ -109,8 +128,8 @@ def test_the_scripts_look_for_nothing_the_page_does_not_hold() -> None:
     assert {each for each in ids if f'id="{each}"' not in part} == set()
     asked = set(re.findall(r'(?:get|has)Attribute\("(data-[a-z]+)"', SCRIPT))
     asked |= set(re.findall(r"\[(data-[a-z]+)\]", SCRIPT))
-    assert {"data-second", "data-pane", "data-scope", "data-alone", "data-group"} <= asked
-    assert asked <= attributes
+    looked_for = {"data-second", "data-pane", "data-scope", "data-alone", "data-group", "data-tank"}
+    assert looked_for <= asked <= attributes
     assert set(re.findall(r'"\.(fr-[a-z]+)"', SCRIPT)) <= classes
     # What the script turns on is what the style draws.
     for turned in set(re.findall(r'(?:toggle|add)\("([a-z-]+)"', SCRIPT)):
@@ -133,6 +152,10 @@ def test_a_tab_shows_its_view_and_hides_the_others() -> None:
     assert 'setAttribute("aria-current", "page")' in VIEWS
 
 
+def test_a_view_the_address_names_is_shown_from_its_top() -> None:
+    assert "window.scrollTo(0, 0)" in SCRIPT
+
+
 def test_a_death_of_the_timeline_opens_its_card() -> None:
     cards = re.findall(r'<article class="mort card" id="(mort-[^"]+)"', PAGE)
     dots = re.findall(r'<a href="#(mort-[^"]+)" draggable="false" class="fr-dot', PAGE)
@@ -152,6 +175,13 @@ def test_a_card_goes_back_to_the_view_it_was_opened_from() -> None:
     assert "timeline.contains(named) ? timeline : night" in DEATHS
 
 
+def test_coming_back_to_what_is_no_longer_shown_goes_to_the_top() -> None:
+    returned = DEATHS.split("} else if (home.hidden) {")[1].split("function step")[0]
+
+    assert 'from.closest("[hidden]")' in returned
+    assert "window.scrollTo(0, 0);" in returned
+
+
 def test_the_browser_fills_back_no_choice() -> None:
     fields = re.findall(r"<(?:select|input) ([^>]*)>", timeline_part(PAGE))
 
@@ -165,15 +195,26 @@ def test_the_kills_line_and_the_boss_s_spells_are_off_at_first() -> None:
     assert ".fr-no-kills .fr-kill,.fr-no-casts .fr-casts{display:none}" in STYLE
 
 
-def test_every_pull_has_a_strip_a_second_under_its_curves_for_the_drag() -> None:
-    """A player's curve has no panel a second in a pull, and is dragged on all the same."""
-    for key in ("f1", "f4"):
-        under = pane(PAGE, key)
+def test_every_pane_has_a_strip_a_second_under_its_curves_for_the_drag() -> None:
+    """A player's curve has no panel a second in a pull, nor the night's a second too few pulls
+    reached, and both are dragged on all the same."""
+    html = night_html(THIN, timeline=timeline_of(only(timeline_rows(), 1, 3, 5), THIN))
+    every = [str(n) for n in range(40)]
+    for key in ("nuit", "f1", "f3"):
+        under = pane(html, key)
         under = under[under.index('class="fr-plots"'):under.index('class="fr-chart"')]
 
-        assert re.findall(r'data-second="(\d+)"', under) == [str(n) for n in range(40)]
+        assert re.findall(r'data-second="(\d+)"', under) == every
         assert "data-tip" not in under
+    night = pane(html, "nuit")
+    drawn = night[night.index('class="fr-chart"'):night.index('class="fr-row fr-axis"')]
+    assert 'data-second="39"' not in drawn
     assert "document.elementsFromPoint(" in SCRIPT
+
+
+def test_the_zoom_stays_inside_the_fight_and_a_lost_release_ends_a_drag() -> None:
+    assert "Math.max(0, low)" in SCRIPT
+    assert "event.buttons === 0" in SCRIPT
 
 
 def test_a_drag_starts_on_the_curve_alone_and_no_link_is_dragged() -> None:
@@ -214,6 +255,12 @@ def test_a_chart_of_a_tank_says_so_in_the_pull_where_they_tank() -> None:
     for key in ("nuit", "f1"):
         assert tank_charts(html, key) == ["tank", f"p{TANK}"]
     assert not re.search(r"<option [^>]*data-tank", html)
+
+
+def test_a_night_nobody_died_on_says_nothing_of_deaths_to_open() -> None:
+    for said in ("Un clic sur une mort ouvre sa fiche", "Un point rouge est une mort"):
+        assert said in timeline_part(PAGE)
+        assert said not in timeline_part(CALM)
 
 
 def test_the_axis_past_the_loss_is_hatched_in_a_pull_alone() -> None:
@@ -267,8 +314,8 @@ def test_each_source_has_a_colour_of_its_own_in_both_themes(scheme: int) -> None
     assert len({pair[scheme] for pair in pairs}) == 8
 
 
-TIMELINE_BUDGET_BYTES = 275_000
-"""What the timeline of `PAGE` may weigh, under one percent above the 273,374 bytes measured on
+TIMELINE_BUDGET_BYTES = 276_000
+"""What the timeline of `PAGE` may weigh, under one percent above the 275,730 bytes measured on
 2026-12-28.
 
 It is most of a night page: 15 MB of the 21 of the heaviest real night, which the owner accepted.

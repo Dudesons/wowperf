@@ -127,7 +127,8 @@
       }
     } else if (home.hidden) {
       showView(home.id);
-      if (home.contains(from)) {
+      // The link may sit in a part that is no longer shown: there is nothing to scroll to.
+      if (home.contains(from) && !from.closest("[hidden]")) {
         from.scrollIntoView({ block: "center" });
         from.classList.add("vu");
       } else {
