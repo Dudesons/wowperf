@@ -15,8 +15,13 @@ from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import (
+    AURA_TABLE_QUERY,
+    CASTS_QUERY,
     DAMAGE_DONE_QUERY,
+    DAMAGE_TAKEN_POSITIONS_QUERY,
+    DAMAGE_TAKEN_QUERY,
     ENEMY_DEBUFFS_QUERY,
+    HEALING_QUERY,
     PLAYER_BUFFS_QUERY,
     RESURRECTS_QUERY,
     operation_name,
@@ -75,8 +80,13 @@ def _operation(query: str) -> str:
 
 COMPRESSED = frozenset(
     {
+        _operation(AURA_TABLE_QUERY),
+        _operation(CASTS_QUERY),
         _operation(DAMAGE_DONE_QUERY),
+        _operation(DAMAGE_TAKEN_POSITIONS_QUERY),
+        _operation(DAMAGE_TAKEN_QUERY),
         _operation(ENEMY_DEBUFFS_QUERY),
+        _operation(HEALING_QUERY),
         _operation(PLAYER_BUFFS_QUERY),
     }
 )
@@ -84,9 +94,14 @@ COMPRESSED = frozenset(
 compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
 the owner's decision of 2026-12-20). The buffs on players and the debuffs on enemies, 6.6 MB
 and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed (measured 2026-12-25,
-the `lab-player-streams` plan, pull request #118). Every other stream stays plain JSON, and no
-pull held either of the two before they were kept compressed, so no file already on disk
-changes format."""
+the `lab-player-streams` plan, pull request #118). The hits taken, with their places and
+without, the casts, the healing and the aura tables: 4.0 of the 4.8 GB of the owner's store as
+JSON, and 6 to 8 % of that compressed, 19 % for the aura tables (measured 2026-12-28 on twelve
+files of each; design `2026-12-19-raid-lab-design.md` section 6.1). Every other stream weighs
+little and stays plain JSON, readable as it is.
+
+These last five were kept as plain JSON before, so a store may hold either file of one: both
+are read (`_kept_in`), and `lab compress` turns the plain ones into the others."""
 
 
 WINDOWED = _operation(RESURRECTS_QUERY)
@@ -97,15 +112,24 @@ fetches whole again one whose window is not the fight's, or is not said at all."
 
 
 def file_name(operation: str) -> str:
-    """The file one stream is kept in: `<operation>.json`, or `.json.gz` when compressed."""
+    """The file one stream is written to: `<operation>.json`, or `.json.gz` when compressed."""
     return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
+
+
+def _kept_in(directory: Path, operation: str) -> Path:
+    """The file one stream is read from: the one it is written to, unless a compressed stream
+    is there as plain JSON alone. Where both are, a save stopped before it removed the plain
+    one, and the compressed one holds all it did."""
+    written = directory / file_name(operation)
+    plain = directory / f"{operation}.json"
+    return plain if not written.exists() and plain.exists() else written
 
 
 def _response(entry: RawEntry) -> dict[str, Any]:
     return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
 
 
-def _well_formed(document: Any) -> bool:
+def well_formed(document: Any) -> bool:
     """Whether a parsed file holds a query text and its responses, as `_write` lays them out."""
     if not isinstance(document, dict):
         return False
@@ -143,8 +167,9 @@ def _damage(kept: Kept, path: Path, problem: str) -> str:
 class RawStore:
     """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
 
-    The streams `COMPRESSED` names are `<operation>.json.gz` instead, the same document
-    under gzip.
+    The streams `COMPRESSED` names are written to `<operation>.json.gz` instead, the same
+    document under gzip. One still there as plain JSON is read as well, until something is
+    saved to it or `lab compress` converts it.
 
     A request carrying a `fightId` belongs to that pull's directory, and one
     without belongs to the report's. A file holds one query text and every
@@ -173,11 +198,12 @@ class RawStore:
         return report if fight_id is None else report / str(fight_id)
 
     def stream_path(self, side: Side, operation: str, variables: Mapping[str, Any]) -> Path:
+        """The file that holds this request's stream, or that it would be written to."""
         fight_id = variables.get("fightId")
         directory = self.directory(
             side, str(variables["code"]), None if fight_id is None else int(fight_id)
         )
-        return directory / file_name(operation)
+        return _kept_in(directory, operation)
 
     @staticmethod
     def _read(kept: Kept, path: Path) -> dict[str, Any] | None:
@@ -199,7 +225,7 @@ class RawStore:
             raise DamagedRawFile(
                 _damage(kept, path, f"is not valid JSON ({error})")
             ) from error
-        if not _well_formed(document):
+        if not well_formed(document):
             raise DamagedRawFile(
                 _damage(kept, path, "does not hold a query text and its responses")
             )
@@ -215,6 +241,14 @@ class RawStore:
             write_atomically(path, gzip.compress(text.encode("utf-8"), compresslevel=6, mtime=0))
         else:
             write_atomically(path, text)
+
+    def _keep(self, path: Path, query: str, responses: list[dict[str, Any]]) -> None:
+        """Write the stream found at `path` under the name it is written to, and only then
+        remove the plain JSON it was found in, where that is another file."""
+        written = path.with_name(file_name(_operation(query)))
+        self._write(written, query, responses)
+        if path != written:
+            path.unlink()
 
     def lookup(
         self, side: Side, query: str, variables: Mapping[str, Any]
@@ -278,7 +312,7 @@ class RawStore:
             kept = [
                 response for response in stored if canonical(response["variables"]) not in fresh
             ]
-            self._write(path, query, [*kept, *fresh.values()])
+            self._keep(path, query, [*kept, *fresh.values()])
 
     def replace_pull(
         self, side: Side, report_code: str, fight_id: int, entries: Sequence[RawEntry]
@@ -297,7 +331,7 @@ class RawStore:
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
         path = self.stream_path(side, _operation(entry.query), entry.variables)
-        self._write(path, entry.query, [_response(entry)])
+        self._keep(path, entry.query, [_response(entry)])
 
     def window(
         self, side: Side, report_code: str, fight_id: int
@@ -313,7 +347,7 @@ class RawStore:
         self, side: Side, report_code: str, fight_id: int | None, operation: str
     ) -> list[RawEntry] | None:
         """Every stored response of one stream, in arrival order, or None with no file."""
-        path = self.directory(side, report_code, fight_id) / file_name(operation)
+        path = _kept_in(self.directory(side, report_code, fight_id), operation)
         document = self._read(side, path)
         if document is None:
             return None

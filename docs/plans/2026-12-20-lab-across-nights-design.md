@@ -573,6 +573,8 @@ against the 300 of §9.
 - **The raw store compresses the damage-done stream, and only it.** That request's file is written
   under gzip and read back through it: about 36 MB a night against about 700. Every other stream
   stays plain JSON, and no file already on disk is rewritten.
+  *(Amended 2026-12-28: seven more streams are compressed, and `lab compress` converts the files on
+  disk; [`raid-lab`](2026-12-19-raid-lab-design.md) §6.1.)*
 - **A player's damage follows Warcraft Logs' attribution of support.** A row with
   `subtractsFromSupportedActor` counts for its source, the Augmentation Evoker, and is taken from
   the actor its `supportID` names, a pet's share from the pet's owner. A target's damage leaves such

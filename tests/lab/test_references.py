@@ -11,7 +11,7 @@ import pytest
 
 from tests.lab.boards import board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
-from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.boss_data import BossDataError
@@ -403,10 +403,10 @@ def test_a_kill_with_a_malformed_answer_on_disk_is_refused_by_its_file_and_the_d
         LabApi().client(), store, "refkillD", fight_ids=(22,), side="others",
         sleep=lambda _: None,
     )
-    malformed = tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json"
-    document = json.loads(malformed.read_text(encoding="utf-8"))
+    malformed = tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json.gz"
+    document = stored_document(malformed)
     document["responses"][0]["payload"] = {"reportData": {"report": {"events": None}}}
-    malformed.write_text(json.dumps(document), encoding="utf-8")
+    store_document(malformed, document)
 
     outcome = draw(LabApi(), store, database, point, ours)
 
@@ -435,7 +435,7 @@ def test_a_kill_loaded_incomplete_is_said_with_its_report_its_fight_and_the_reas
         if line.startswith("Fight 22:"):
             provisioned_kills.append(line)
             if len(provisioned_kills) == 2:
-                (tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json").unlink()
+                (tmp_path / "raw" / "others" / "refkillD" / "22" / "Casts.json.gz").unlink()
 
     outcome = draw_references(
         LabApi().client(), store, database, point, ours, 3,

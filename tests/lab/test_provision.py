@@ -16,6 +16,7 @@ from tests.lab.fixture import (
     enemy_debuff_rows,
     enemy_place_rows,
     provisioned,
+    uncompressed,
 )
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
@@ -60,22 +61,27 @@ from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side, c
 from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
-    "Talents", "ReportRankings", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
-    "DamageDoneGraph", "Resurrects", "Healing", "DamageTakenPositions", "AuraTable",
-    "EnemyDeaths", "EnemyCastPositions",
+    "Talents", "ReportRankings", "Deaths", "EnemyCasts", "Interrupts", "DamageDoneGraph",
+    "Resurrects", "EnemyDeaths", "EnemyCastPositions",
 }
 """Every stream of a pull kept as plain JSON. The others are kept under gzip (`COMPRESSED`)."""
 
 REFERENCE_STREAMS = {
-    "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken", "Resurrects",
-    "DamageTakenPositions", "EnemyDeaths", "EnemyCastPositions",
+    "Deaths", "EnemyCasts", "Interrupts", "Resurrects", "EnemyDeaths", "EnemyCastPositions",
 }
-"""Every stream of a reference kill kept as plain JSON: no aura table, no healing, no report
-rankings, no talents and no damage graph (design `2026-12-21-lab-references-design.md`
-section 5.2). The others are kept under gzip (`COMPRESSED`)."""
+"""Every stream of a reference kill kept as plain JSON: no report rankings, no talents and no
+damage graph (design `2026-12-21-lab-references-design.md` section 5.2). The others are kept
+under gzip (`COMPRESSED`)."""
 
-COMPRESSED_STREAMS = {"DamageDone.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz"}
-"""Every stream of a pull kept under gzip, on either side."""
+REFERENCE_COMPRESSED = {
+    "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz", "DamageTakenPositions.json.gz",
+    "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
+}
+"""Every stream of a reference kill kept under gzip: no aura table and no healing, by the same
+section."""
+
+COMPRESSED_STREAMS = {*REFERENCE_COMPRESSED, "AuraTable.json.gz", "Healing.json.gz"}
+"""Every stream of a pull of ours kept under gzip."""
 
 UPKEEP_FILES = ("EnemyDebuffs.json.gz", "PlayerBuffs.json.gz")
 """The two streams a pull is whole without (design `2026-12-25-lab-player-page-design.md`
@@ -251,7 +257,7 @@ def test_a_second_fetch_that_stops_partway_leaves_no_answer_of_the_first(tmp_pat
             LabApi(refusals={("AuraTable", 22): 6}).client(), store, CODE, fight_ids=(22,),
             sleep=nothing, now=lambda: LATER,
         )
-    assert "AuraTable.json" not in files_of(tmp_path / "grown")
+    assert "AuraTable.json.gz" not in files_of(tmp_path / "grown")
     api = LabApi()
 
     provision_report(
@@ -491,7 +497,8 @@ def test_a_pull_that_fails_midway_keeps_on_disk_what_it_fetched(tmp_path: Path) 
         )
 
     pull = tmp_path / "ours" / CODE / "22"
-    assert {path.stem for path in pull.glob("*.json")} == PULL_STREAMS - {"AuraTable"}
+    assert {path.stem for path in pull.glob("*.json")} == PULL_STREAMS
+    assert {path.name for path in pull.glob("*.gz")} == COMPRESSED_STREAMS - {"AuraTable.json.gz"}
 
 
 def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
@@ -513,9 +520,9 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
 @pytest.mark.parametrize(
     ("operation", "fight_id", "file"),
     [
-        ("Casts", 22, "Casts.json"),
+        ("Casts", 22, "Casts.json.gz"),
         ("DamageDone", 22, "DamageDone.json.gz"),
-        ("Healing", 22, "Healing.json"),
+        ("Healing", 22, "Healing.json.gz"),
         ("PlayerDebuffs", ULATEK, "PlayerDebuffs.json"),
         ("EnemyDebuffs", 22, "EnemyDebuffs.json.gz"),
         ("PlayerBuffs", 22, "PlayerBuffs.json.gz"),
@@ -679,7 +686,7 @@ def test_a_reference_kill_is_stored_with_the_lean_streams_alone(tmp_path: Path) 
 
     pull = tmp_path / "others" / CODE / "22"
     assert {path.stem for path in pull.glob("*.json")} == REFERENCE_STREAMS
-    assert {path.name for path in pull.glob("*.gz")} == COMPRESSED_STREAMS
+    assert {path.name for path in pull.glob("*.gz")} == REFERENCE_COMPRESSED
     assert {path.stem for path in (tmp_path / "others" / CODE).glob("*.json")} == {
         "Fights", "Abilities", "Actors",
     }
@@ -904,6 +911,41 @@ def test_a_refused_answer_to_an_optional_stream_is_not_a_missing_one(query: str)
 
     with pytest.raises(IngestError, match="no events"):
         fetch_pull(refuses, CODE, 22, rules=load_boss_rules())
+
+
+@pytest.mark.parametrize("side", ["ours", "others"])
+def test_a_pull_still_kept_as_plain_json_costs_nothing_and_loads_the_same_rows(
+    tmp_path: Path, side: Side
+) -> None:
+    """A store filled before most streams were compressed: a stream looked for under its
+    compressed name alone would be fetched again, and paid for again."""
+    store = RawStore(tmp_path / "raw")
+    provision_report(LabApi().client(), store, CODE, fight_ids=(22,), side=side, sleep=nothing)
+    pull = store.directory(side, CODE, 22)
+    compressed_rows = every_row(tmp_path / "compressed.duckdb", store, side)
+    for path in list(pull.glob("*.gz")):
+        uncompressed(path)
+    api = LabApi()
+
+    provision_report(api.client(), store, CODE, fight_ids=(22,), side=side, sleep=nothing)
+
+    assert api.operations() == (["Fights", "Abilities", "Actors"] if side == "ours" else [])
+    assert list(pull.glob("*.gz")) == []
+    assert every_row(tmp_path / "plain.duckdb", store, side) == compressed_rows
+
+
+def every_row(database: Path, store: RawStore, side: Side) -> dict[str, list[tuple[Any, ...]]]:
+    """Every row of every table of a database loaded from this store, in a stable order."""
+    con = connect(database)
+    try:
+        assert load_report(con, store, side, CODE).loaded == (22,)
+        tables = [name for (name,) in con.execute(
+            "SELECT table_name FROM duckdb_tables() ORDER BY table_name"
+        ).fetchall()]
+        return {name: con.execute(f"SELECT * FROM {name} ORDER BY ALL").fetchall()
+                for name in tables}
+    finally:
+        con.close()
 
 
 def test_a_pull_of_ours_fetched_before_the_two_streams_is_given_them_alone(

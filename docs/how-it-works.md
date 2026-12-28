@@ -417,13 +417,13 @@ src/wowperf/
 │   ├── config/            .env in any encoding; data/*.toml -> value objects
 │   └── render/            html.py + icons.py + the Jinja templates; base/ is what every page starts from
 └── lab/                   the raid lab, `wowperf lab …` — a component apart
-    ├── raw_store.py       every API response the lab fetched, one file per stream, replayed offline
+    ├── raw_store.py       every API response the lab fetched, one file per stream, the large ones under gzip, replayed offline
     ├── provision.py       fetches whole nights into the raw store — `lab provision`
     ├── follow.py          reads a report while it is being logged — `lab follow`
     ├── references.py      draws and fetches the kills of other guilds near our level — `lab references`
     ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
     ├── views.py           the stored judgements counted and joined, never re-judged
-    ├── night.py · boss.py · player.py · plan.py · purge.py    the command each is named after
+    ├── night.py · boss.py · player.py · plan.py · compress.py · purge.py    the command each is named after
     ├── *_rows.py          what one block of a page reads from the database
     ├── *_model.py         that block's pure view model, every figure written out
     ├── notes.py · player_notes.py    where a note's file is, and what it may name
@@ -505,6 +505,7 @@ The raid lab's commands sit under `wowperf lab`, and write their pages in French
 | `lab boss` | the database | one boss's page across our nights |
 | `lab player` | the database, and the raider's note where there is one | one raider's page at a boss + its measures as JSON |
 | `lab plan` | the database | a draft plan of raid cooldowns, over no existing file |
+| `lab compress` | the raw store | the large streams still there as plain JSON, under gzip |
 | `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds |
 
 Only `lab provision`, `lab follow` and `lab references` touch the network. The others read the

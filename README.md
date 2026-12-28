@@ -167,6 +167,7 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 | `lab boss <encounter>` | the database | one boss's page across your nights |
 | `lab player <name>` | the database, and the raider's note where there is one | one raider's page at a boss, and its measures as JSON |
 | `lab plan <url>` | the database | a draft plan of raid cooldowns, over no existing file |
+| `lab compress` | the raw store | the large streams still there as plain JSON, under gzip; it only counts them without `--yes` |
 | `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds, and only counts it without `--yes` |
 
 Only the first three touch the network. They print what they spent, and `--reserve` leaves a

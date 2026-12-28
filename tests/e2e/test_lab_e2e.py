@@ -1,6 +1,7 @@
 # ABOUTME: End-to-end: the canonical wipe and kill and one Mythic pull of ours, provisioned live.
 # ABOUTME: With the references' file, 323 points cold on 2026-12-26; pages offline. Marked e2e.
 
+import gzip
 import json
 import re
 from collections import Counter
@@ -10,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.fixture import uncompressed
 from tests.lab.page_rules import assert_self_contained
 from wowperf.adapters.config.toml import (
     load_defensives,
@@ -27,6 +29,7 @@ from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_life import full_lives
 from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
+from wowperf.lab.compress import compress
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
 from wowperf.lab.cooldown_rows import read_cooldowns, read_pulls
@@ -301,12 +304,19 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
         "a defensive's reduction, or why it has none": "<br>Réduction" in html,
     }
     assert all(found.values()), found
-    # Our hits, the debuffs on enemies and the buffs are kept compressed, and nothing else is.
+    # The large streams are kept compressed, and nothing else is.
     pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
     assert {name for name in pull_files if name.endswith(".gz")} == {
-        "DamageDone.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
+        "AuraTable.json.gz", "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz",
+        "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "Healing.json.gz",
+        "PlayerBuffs.json.gz",
     }
     assert "DamageDone.json" not in pull_files
+    # A live answer kept as plain JSON, as the lab once kept it, is compressed byte for byte.
+    casts = store.directory("ours", REPORT, WIPE) / "Casts.json.gz"
+    held = gzip.decompress(casts.read_bytes())
+    compress(uncompressed(casts))
+    assert gzip.decompress(casts.read_bytes()) == held
     # Design section 13: the stream sums to Warcraft Logs' own figure on a target the tables
     # count whole, the boss. A player's total is never compared: the tables leave out part
     # of one add.

@@ -139,6 +139,7 @@ from wowperf.domain.season import Consumables, Defensives, Externals, Roles, Thr
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.comparable import DEFAULT_COUNT
+from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.night import write_night_page
@@ -3531,6 +3532,70 @@ def _their_holding(held: Held) -> str:
         f"{boss}: {held.kills} kill{'' if held.kills == 1 else 's'} and "
         f"{held.draws} board draw{'' if held.draws == 1 else 's'}, {held.size / 1e6:.1f} MB"
     )
+
+
+@lab_app.command("compress")
+def lab_compress(
+    yes: bool = typer.Option(
+        False, "--yes", help="Compress them; without it, the command only says how many there are"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Compress the large streams of the raw store that are still there as plain JSON, ours and
+    the other guilds'. A plain file is removed only once its compressed copy gives back the same
+    bytes. The lab reads either, so nothing needs loading again.
+
+    Offline. Run it while no other lab command is running.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    store = RawStore(data_dir / LAB_RAW_SUBDIR)
+    files = plain_files(store)
+    if not files:
+        typer.echo(f"The raw store at {store.root} holds no plain file to compress.")
+        return
+    for operation in sorted({file.operation for file in files}):
+        typer.echo(f"{operation}: {_weighed([f for f in files if f.operation == operation])}")
+    typer.echo(f"In all, {_weighed(files)} of plain JSON")
+    if not yes:
+        typer.echo(
+            "Nothing was changed. Add --yes to compress them. A version of wowperf older than this "
+            "command does not see a compressed file of these streams, whichever command wrote it: "
+            "it would fetch the pull again, and spend quota."
+        )
+        return
+
+    done = 0
+    freed = 0
+    differ = 0
+    for number, file in enumerate(files, start=1):
+        try:
+            freed += compress(file.path)
+            done += 1
+        except FilesDiffer as error:
+            differ += 1
+            typer.secho(str(error), err=True, fg="yellow")
+        except OSError as error:
+            typer.echo(
+                f"{error}\n{done} of {len(files)} files were compressed before that, and no "
+                "answer was lost. Run the same command again to go on.",
+                err=True,
+            )
+            raise typer.Exit(1) from error
+        if number % 100 == 0:
+            typer.echo(f"file {number} of {len(files)} read", err=True)
+    typer.echo(f"{done} file{'' if done == 1 else 's'} compressed, {freed / 1e6:.1f} MB given back")
+    if differ:
+        raise typer.Exit(1)
+
+
+def _weighed(files: Sequence[PlainFile]) -> str:
+    """How many raw files these are, and what they weigh."""
+    size = sum(file.size for file in files)
+    return f"{len(files)} file{'' if len(files) == 1 else 's'}, {size / 1e6:.1f} MB"
 
 
 @lab_app.command("purge")

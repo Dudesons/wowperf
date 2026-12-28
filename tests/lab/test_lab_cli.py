@@ -1,6 +1,7 @@
 # ABOUTME: Behaviour tests for `wowperf lab provision` and `wowperf lab load`, offline.
 # ABOUTME: The real wiring runs over the lab fixture's transport; loading never touches the network.
 
+import gzip
 import json
 import os
 import re
@@ -17,7 +18,7 @@ from typer.testing import CliRunner
 
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
-from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.page_rules import assert_self_contained
 from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
@@ -58,7 +59,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_follow_load_night_plan_boss_player_and_purge() -> None:
+def test_the_lab_offers_provision_follow_load_night_plan_boss_player_compress_and_purge() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -73,6 +74,7 @@ def test_the_lab_offers_provision_follow_load_night_plan_boss_player_and_purge()
     assert re.search(r"^\W*plan\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*player\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*compress\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*purge\s{2,}", offered, re.MULTILINE), offered
 
 
@@ -84,7 +86,7 @@ def test_provision_fetches_a_pull_and_loads_it(lab_api: LabApi, tmp_path: Path) 
     assert result.exit_code == 0, result.stderr
     assert f"1 pull of {CODE} loaded into" in result.stdout
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
-    assert (tmp_path / "raw" / "ours" / CODE / "22" / "AuraTable.json").exists()
+    assert (tmp_path / "raw" / "ours" / CODE / "22" / "AuraTable.json.gz").exists()
 
 
 def test_provision_closes_on_what_it_spent_and_where(lab_api: LabApi, tmp_path: Path) -> None:
@@ -176,8 +178,8 @@ def test_a_damaged_raw_file_is_named_with_what_to_do_about_it(
     tmp_path: Path, damage: str
 ) -> None:
     provisioned(tmp_path / "raw", fight_ids=(22,))
-    damaged = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
-    damaged.write_text(damage, encoding="utf-8")
+    damaged = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json.gz"
+    damaged.write_bytes(gzip.compress(damage.encode("utf-8")))
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
 
@@ -700,7 +702,7 @@ def test_references_draws_fetches_and_says_what_it_read(
     )
     assert "Item levels: candidates 700.60 to 701.90, the 3 chosen 700.60 to 701.90." in said
     assert "3 kills: 3 fetched, 0 already there, 0 refused." in said
-    assert (tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json").exists()
+    assert (tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json.gz").exists()
 
 
 def test_a_second_draw_says_what_it_read_again_and_counts_each_kill_once(
@@ -1466,7 +1468,7 @@ def test_load_all_leaves_out_what_it_cannot_read_and_loads_the_rest(tmp_path: Pa
     (raw / "ours" / SECOND / "Fights.json").unlink()
     (raw / "others" / "refkillA" / "22" / "Deaths.json").unlink()
     (raw / "others" / "refkillC" / "Fights.json").unlink()
-    damaged = raw / "others" / "refkillB" / "22" / "Casts.json"
+    damaged = raw / "others" / "refkillB" / "22" / "Casts.json.gz"
     damaged.write_text("{", encoding="utf-8")
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
@@ -1641,10 +1643,10 @@ def test_load_all_says_once_which_mechanic_s_tables_it_replaced(tmp_path: Path) 
 def malform(stored: Path) -> None:
     """Make a stored answer one the ingest cannot read, as a fetch that failed leaves an events
     page on disk."""
-    document = json.loads(stored.read_text(encoding="utf-8"))
+    document = stored_document(stored)
     for response in document["responses"]:
         response["payload"] = {"reportData": {"report": {"events": None}}}
-    stored.write_text(json.dumps(document), encoding="utf-8")
+    store_document(stored, document)
 
 
 def named_ours(malformed: Path, missing: str) -> str:
@@ -1669,7 +1671,7 @@ def test_load_all_leaves_out_a_pull_of_ours_with_a_malformed_answer_and_loads_th
     tmp_path: Path,
 ) -> None:
     provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json.gz"
     malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
@@ -1687,9 +1689,9 @@ def test_load_all_names_the_malformed_file_of_a_kill_of_theirs_and_counts_the_ot
     provisioned(tmp_path / "raw")
     for code in ("refkillA", "refkillB"):
         reference_kill(tmp_path, code)
-    malformed = tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json"
+    malformed = tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json.gz"
     malform(malformed)
-    (tmp_path / "raw" / "others" / "refkillB" / "22" / "Casts.json").unlink()
+    (tmp_path / "raw" / "others" / "refkillB" / "22" / "Casts.json.gz").unlink()
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
@@ -1704,7 +1706,7 @@ def test_load_all_names_the_malformed_file_of_a_kill_of_theirs_and_counts_the_ot
 def test_load_all_counts_no_kill_left_out_when_each_is_named_by_its_file(tmp_path: Path) -> None:
     provisioned(tmp_path / "raw")
     reference_kill(tmp_path)
-    malform(tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json")
+    malform(tmp_path / "raw" / "others" / "refkillA" / "22" / "Casts.json.gz")
 
     result = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
 
@@ -1730,7 +1732,7 @@ def test_a_load_whose_only_pull_has_a_malformed_answer_says_why_and_exits_1(
     tmp_path: Path,
 ) -> None:
     provisioned(tmp_path / "raw")
-    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json.gz"
     malform(malformed)
 
     result = runner.invoke(app, ["lab", "load", CODE, "--data-dir", str(tmp_path)])
@@ -1744,7 +1746,7 @@ def test_provision_over_a_malformed_answer_on_disk_names_the_file_and_heals_once
     lab_api: LabApi, tmp_path: Path
 ) -> None:
     provisioned(tmp_path / "raw")
-    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json"
+    malformed = tmp_path / "raw" / "ours" / CODE / "22" / "Casts.json.gz"
     malform(malformed)
     command = ["lab", "provision", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
 
