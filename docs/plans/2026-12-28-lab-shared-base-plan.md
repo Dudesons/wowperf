@@ -45,6 +45,13 @@ The code below was built and run in a throwaway copy on 2026-12-28, one commit p
 
 ## Part A: `lab query` (first pull request)
 
+**Built on 2026-12-28.** Where the code and the text below differ, the code is the record. The reviews changed four things:
+
+- `open_reading` closes the base and says so where its schema version cannot be read.
+- `write_answer` reads its answer under the name `lab_query_answer`: DuckDB looks among the base's tables first, and one of the owner's named `answer` was written out in place of the answer.
+- `relations` asks the catalog what is a view, so a view of the owner's own is listed as one. Task 6 depends on it.
+- The tests of a refusal keep hold of the exception, without which the base was let go of by chance.
+
 ### Task 1: Wait for the base, and open it to read alone
 
 DuckDB refuses a file another process holds. On Windows its message names that process only if it still holds the file when DuckDB looks, so the wait goes by how the refusal begins.
@@ -2743,6 +2750,7 @@ EOF
 
 **Files:**
 - Create: `src/wowperf/lab/mirror.py`
+- Modify: `src/wowperf/lab/query.py`
 - Test: `tests/lab/test_mirror.py`
 
 **Interfaces:**
@@ -3187,15 +3195,42 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
     return con
 ```
 
-- [ ] **Step 4: Run the tests, the lint and the types**
+- [ ] **Step 4: Count a table of the lab as one in the mirror too**
 
-Run: `uv run pytest tests/lab/test_mirror.py -n 4`, then `uv run ruff check .`, then `uv run mypy`
+The mirror makes every table a view over files, and `relations` asks the catalog: `test_the_schema_reads_the_same_on_both_sides` is the one test that still fails.
+
+In `src/wowperf/lab/query.py`:
+
+```diff
+@@ -8,7 +8,7 @@
+-from wowperf.lab.store import POSITIONS_NOTE, StoreError
++from wowperf.lab.store import POSITIONS_NOTE, StoreError, declared_tables
+@@ -108,14 +108,17 @@ def view_notes() -> dict[str, str]:
+ def relations(con: Connection) -> tuple[Relation, ...]:
+-    """Every table, then every view, by name, with its columns in their order."""
++    """Every table, then every view, by name, with its columns in their order. A table of the lab
++    is one in the mirror too, where it is made of files (`mirror.py`)."""
+     notes = view_notes()
++    declared = declared_tables()
+     views = {
+         name
+         for (name,) in con.execute(
+             "SELECT table_name FROM information_schema.tables "
+             "WHERE table_schema = 'main' AND table_type = 'VIEW'"
+         ).fetchall()
++        if name not in declared
+     }
+```
+
+- [ ] **Step 5: Run the tests, the lint and the types**
+
+Run: `uv run pytest tests/lab/test_mirror.py tests/lab/test_query.py -n 4`, then `uv run ruff check .`, then `uv run mypy`
 Expected: every test passes, `All checks passed!`, `Success: no issues found`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add src/wowperf/lab/mirror.py tests/lab/test_mirror.py
+git add src/wowperf/lab/mirror.py src/wowperf/lab/query.py tests/lab/test_mirror.py
 ```
 
 ```bash
