@@ -93,12 +93,23 @@ class Manifest(_Written):
 class Exported(NamedTuple):
     """What one export did. `ours` and `others` count the reports sent of each side, `size` the
     bytes of the files sent, `withdrawn` the kills of other guilds taken back, each a pull and
-    counted once however many schema versions held it."""
+    counted once however many schema versions held it. The last two say whether the kill boards'
+    tables were sent, and whether they were taken back."""
 
     ours: int
     others: int
     size: int
     withdrawn: int
+    board_sent: bool = False
+    board_withdrawn: bool = False
+
+
+class Withdrawn(NamedTuple):
+    """What a withdrawal took back: how many kills of other guilds, each a pull and counted once
+    however many schema versions held it, and whether it took the kill boards' tables."""
+
+    kills: int
+    board: bool
 
 
 def version_folder(version: int) -> str:
@@ -135,7 +146,7 @@ def parse_manifest(content: bytes, called: str, version: int) -> Manifest:
         raise UnreadableManifest(f"{refused}{why}", (version,)) from error
     if manifest.schema_version != version:
         raise UnreadableManifest(
-            f"{refused}: it says version {manifest.schema_version}, not its folder's", (version,)
+            f"{refused}: it says version {manifest.schema_version}, not {version}", (version,)
         )
     return manifest
 
@@ -174,10 +185,15 @@ def _each_version(bucket: Bucket, act: Callable[[int], None]) -> None:
         ) from left[0]
 
 
-def _count(kills: dict[str, int], reports: Iterable[Shared]) -> None:
-    """Note each report's pulls, at the larger count where two versions hold it."""
-    for report in reports:
-        kills[report.report_code] = max(report.pulls, kills.get(report.report_code, 0))
+def distinct_kills(manifests: Iterable[Manifest], encounter_id: int | None = None) -> int:
+    """How many kills of other guilds these manifests name together, in the reports with a kill of
+    this boss or of any. A kill is a pull, counted once: a report named twice, at two schema
+    versions or with other rows, counts at its larger number."""
+    kills: dict[str, int] = {}
+    for manifest in manifests:
+        for report in manifest.theirs(encounter_id):
+            kills[report.report_code] = max(report.pulls, kills.get(report.report_code, 0))
+    return sum(kills.values())
 
 
 def _nothing(version: int) -> Manifest:
@@ -352,6 +368,7 @@ def export(
     ours_only: bool = False,
     say: Callable[[str], None] = lambda _: None,
     before_sending: Callable[[Manifest], None] = lambda _: None,
+    taken_back: Callable[[Manifest], None] = lambda _: None,
 ) -> tuple[Exported, Manifest]:
     """Send what the base holds and the bucket does not, or holds with other rows.
 
@@ -361,9 +378,9 @@ def export(
     partway goes on from there. A report the base does not hold is left in the bucket: another
     officer may have sent it.
 
-    `before_sending` is given each manifest before it is written, and before the files it is the
-    first to name: whoever keeps the last one given knows at least all that this export may have
-    sent, wherever it stopped.
+    `before_sending` is given, before the files of a report or of the boards go, all that the
+    bucket's manifest names with them: a report's former rows stay beside the ones about to go,
+    since they are in the bucket until the sweep at the end. `taken_back` is `withdraw`'s.
 
     With `ours_only`, a schema version whose manifest cannot be read does not keep our reports
     from being sent, unless it is this one: it is raised once they have gone.
@@ -385,11 +402,11 @@ def export(
             "--ours-only sends nothing of other guilds, and a report named is another guild's: "
             "nothing was sent"
         )
-    withdrawn = 0
+    withdrawn = Withdrawn(0, board=False)
     left: UnreadableManifest | None = None
     if ours_only:
         try:
-            withdrawn = withdraw(bucket)
+            withdrawn = withdraw(bucket, taken_back=taken_back)
         except UnreadableManifest as error:
             if SCHEMA_VERSION in error.versions:
                 raise
@@ -404,44 +421,51 @@ def export(
         and there.get(report.report_code) != report.digest
     ]
     size = 0
+    board_sent = False
     try:
         for number, report in enumerate(going, start=1):
-            kept = [
-                other for other in manifest.reports if other.report_code != report.report_code
-            ]
-            naming_it = manifest.model_copy(update={"reports": (*kept, report)})
-            before_sending(_dated(naming_it))
+            before_sending(
+                _dated(manifest.model_copy(update={"reports": (*manifest.reports, report)}))
+            )
             size += _send(
                 con, bucket, f"{top}/{report.folder}", report.tables, report.report_code
             )
-            manifest = _write_manifest(bucket, naming_it)
+            kept = [
+                other for other in manifest.reports if other.report_code != report.report_code
+            ]
+            manifest = _write_manifest(
+                bucket, manifest.model_copy(update={"reports": (*kept, report)})
+            )
             say(f"report {number} of {len(going)} sent")
         if board is not None and board != manifest.board:
             naming_it = manifest.model_copy(update={"board": board})
             before_sending(_dated(naming_it))
             size += _send(con, bucket, f"{top}/{board.folder}", board.tables, None)
             manifest = _write_manifest(bucket, naming_it)
+            board_sent = True
     except duckdb.Error as error:
         raise StoreError(f"Writing the export's files failed: {error}") from error
     _sweep(bucket, manifest)
     if left is not None:
         raise left
     ours = sum(report.side == "ours" for report in going)
-    return Exported(ours, len(going) - ours, size, withdrawn), manifest
+    return Exported(
+        ours, len(going) - ours, size, withdrawn.kills, board_sent, withdrawn.board
+    ), manifest
 
 
 def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
     """How many kills of other guilds the bucket holds, in the reports with a kill of this boss or
     of any, at every schema version it has files of. A kill is a pull, counted once however many
     versions hold it."""
-    kills: dict[str, int] = {}
+    held: list[Manifest] = []
 
-    def count(version: int) -> None:
+    def read(version: int) -> None:
         if (manifest := read_manifest(bucket, version)) is not None:
-            _count(kills, manifest.theirs(encounter_id))
+            held.append(manifest)
 
-    _each_version(bucket, count)
-    return sum(kills.values())
+    _each_version(bucket, read)
+    return distinct_kills(held, encounter_id)
 
 
 def finish_withdrawal(bucket: Bucket) -> None:
@@ -453,19 +477,27 @@ def finish_withdrawal(bucket: Bucket) -> None:
     )
 
 
-def withdraw(bucket: Bucket, encounter_id: int | None = None) -> int:
+def withdraw(
+    bucket: Bucket,
+    encounter_id: int | None = None,
+    *,
+    taken_back: Callable[[Manifest], None] = lambda _: None,
+) -> Withdrawn:
     """Take the kills of other guilds out of the bucket, at one boss or at all of them, with the
-    kill boards' tables, at every schema version it holds. How many kills that was, a kill being a
-    pull and counted once however many versions held it.
+    kill boards' tables, at every schema version it holds.
 
     A report goes whole, a kill of another boss in it included, and so do the boards: an export
     sends again what the base still holds. The manifest goes first, so that no reader is told of
     a file that has gone, and the same call finishes one that was stopped.
+
+    `taken_back` is given what each version still holds, once it has been swept of the rest: not
+    that of a version which could not be read, nor of one where the withdrawal was stopped.
     """
-    taken: dict[str, int] = {}
+    former: list[Manifest] = []
 
     def take(version: int) -> None:
         manifest = read_manifest(bucket, version) or _nothing(version)
+        former.append(manifest)
         going = manifest.theirs(encounter_id)
         if going or manifest.board is not None:
             manifest = _write_manifest(
@@ -478,7 +510,9 @@ def withdraw(bucket: Bucket, encounter_id: int | None = None) -> int:
                 ),
             )
         _sweep(bucket, manifest)
-        _count(taken, going)
+        taken_back(manifest)
 
     _each_version(bucket, take)
-    return sum(taken.values())
+    return Withdrawn(
+        distinct_kills(former, encounter_id), any(each.board is not None for each in former)
+    )

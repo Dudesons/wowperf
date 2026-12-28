@@ -17,6 +17,7 @@ from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.share import (
     Exported,
     Manifest,
+    Withdrawn,
     export,
     finish_withdrawal,
     read_manifest,
@@ -206,7 +207,7 @@ def test_ours_only_takes_back_what_an_earlier_export_sent_of_them(
 
     exported = sent(database, bucket, ours_only=True)
 
-    assert exported == Exported(0, 0, 0, 3)
+    assert exported == Exported(0, 0, 0, 3, board_withdrawn=True)
     assert {name.split("/")[1] for name in files(folder)} == {"ours", "manifest.json"}
     assert shared_kills(bucket) == 0
 
@@ -286,6 +287,45 @@ def test_an_export_tells_of_a_report_before_any_of_its_files_goes(
     assert [report.report_code for report in manifest_of(bucket).reports] == [CODE]
 
 
+def test_an_export_tells_of_a_report_s_former_rows_too_until_they_are_swept(
+    database: Path, bucket: Bucket
+) -> None:
+    sent(database, bucket)
+    former = {report.report_code: report.digest for report in manifest_of(bucket).reports}
+    con = connect(database)
+    con.execute("UPDATE deaths SET killer_id = 4242 WHERE report_code = ?", [ONE])
+    con.close()
+    told: list[Manifest] = []
+    con = open_reading(database)
+    try:
+        _, manifest = export(con, bucket, before_sending=told.append)
+    finally:
+        con.close()
+
+    [only] = told
+    [later] = [report.digest for report in manifest.reports if report.report_code == ONE]
+    assert later != former[ONE]
+    assert {r.digest for r in only.reports if r.report_code == ONE} == {former[ONE], later}
+
+
+def test_a_withdrawal_says_what_is_left_of_each_version_once_it_is_swept(
+    database: Path, bucket: Bucket, folder: Path
+) -> None:
+    sent(database, bucket)
+    copied_to(folder, OLDER)
+    left: list[Manifest] = []
+
+    def note(manifest: Manifest) -> None:
+        assert not of_others(folder, f"v{manifest.schema_version}")
+        left.append(manifest)
+
+    taken = withdraw(bucket, taken_back=note)
+
+    assert taken == Withdrawn(3, board=True)
+    assert [each.schema_version for each in left] == [SCHEMA_VERSION - 1, SCHEMA_VERSION]
+    assert [[report.report_code for report in each.reports] for each in left] == [[CODE], [CODE]]
+
+
 def test_an_export_tells_of_the_boards_and_nothing_where_nothing_goes(
     database: Path, bucket: Bucket
 ) -> None:
@@ -309,7 +349,7 @@ def test_a_withdrawal_leaves_no_kill_s_file_and_a_manifest_that_names_none(
     sent(database, bucket)
 
     assert shared_kills(bucket) == 3
-    assert withdraw(bucket) == 3
+    assert withdraw(bucket).kills == 3
 
     assert reports(folder) == {f"ours/{CODE}"}
     assert not [name for name in files(folder) if "/board/" in name]
@@ -323,7 +363,7 @@ def test_a_withdrawal_at_one_boss_leaves_the_reports_of_the_others(
 
     # The report that holds a kill of each boss goes whole.
     assert shared_kills(bucket, ULATEK) == 2
-    assert withdraw(bucket, ULATEK) == 2
+    assert withdraw(bucket, ULATEK).kills == 2
 
     assert reports(folder) == {f"ours/{CODE}", f"others/{ONE}"}
     again = sent(database, bucket)
@@ -341,7 +381,7 @@ def test_a_withdrawal_stopped_after_its_manifest_is_finished_by_the_same_one(
     for name, content in contents.items():
         bucket.write(name, content)
 
-    assert withdraw(bucket) == 0
+    assert withdraw(bucket).kills == 0
 
     assert not [name for name in files(folder) if "/others/" in name]
 
@@ -358,7 +398,7 @@ def test_a_withdrawal_reaches_every_schema_version_the_bucket_holds(
 
     assert versions(bucket) == (SCHEMA_VERSION - 1, SCHEMA_VERSION)
     assert shared_kills(bucket) == 3
-    assert withdraw(bucket) == 3
+    assert withdraw(bucket).kills == 3
 
     assert not [name for name in files(folder) if "/others/" in name or "/board/" in name]
     assert (folder / older / "ours" / CODE).is_dir()
@@ -399,7 +439,7 @@ def test_a_stopped_withdrawal_is_finished_without_its_manifest_naming_a_kill(
 def test_files_no_manifest_ever_named_go_with_a_withdrawal(bucket: Bucket, folder: Path) -> None:
     bucket.write(f"{TOP}/others/{ONE}/abandoned/deaths.parquet", b"a kill")
 
-    assert withdraw(bucket) == 0
+    assert withdraw(bucket).kills == 0
 
     assert files(folder) == {}
 
@@ -693,7 +733,7 @@ def test_a_kill_held_at_two_versions_counts_once_at_its_larger_count(
     edited(folder, fewer)
 
     assert shared_kills(bucket) == 3
-    assert withdraw(bucket) == 3
+    assert withdraw(bucket).kills == 3
 
 
 def test_ours_only_refuses_a_named_report_of_another_guild_without_repeating_it(

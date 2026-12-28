@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,11 +26,11 @@ from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.cli import app
-from wowperf.lab.bucket import SETTINGS, Bucket, BucketUnreachable, open_bucket
+from wowperf.lab.bucket import SETTINGS, Bucket, BucketError, BucketUnreachable, open_bucket
 from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
-from wowperf.lab.share import Manifest
+from wowperf.lab.records import Records
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_into
 
 runner = CliRunner()
@@ -2396,10 +2396,227 @@ def test_export_takes_a_report_s_url(shared_folder: Path, tmp_path: Path) -> Non
     assert "1 of our reports and 0 of other guilds sent" in result.stdout
 
 
-def last_sent(tmp_path: Path) -> list[tuple[str, str]]:
-    """The reports this machine says it left in the bucket, as a purge would read them."""
-    manifest = Manifest.model_validate_json((tmp_path / "shared.json").read_bytes())
-    return [(report.side, report.report_code) for report in manifest.reports]
+def last_sent(tmp_path: Path, version: int = SCHEMA_VERSION) -> list[tuple[str, str]]:
+    """The reports this machine says it left in the bucket at a schema version, as a purge would
+    read them."""
+    manifest = Records(tmp_path).read(version)
+    assert manifest is not None
+    return sorted({(report.side, report.report_code) for report in manifest.reports}, reverse=True)
+
+
+def kills_there(folder: Path) -> set[tuple[int, str]]:
+    """The schema version and the report of each of the other guilds' files in the bucket."""
+    return {
+        (int(path.parts[0][1:]), path.parts[2])
+        for path in (file.relative_to(folder) for file in folder.glob("*/others/*/*/*.parquet"))
+    }
+
+
+def assert_nothing_is_understated(folder: Path, tmp_path: Path) -> None:
+    """What a purge without the bucket's settings has to go by names every kill there is."""
+    recorded = {
+        (manifest.schema_version, report.report_code)
+        for manifest in Records(tmp_path).read_all().manifests for report in manifest.theirs()
+    }
+    assert kills_there(folder)
+    assert kills_there(folder) <= recorded
+
+
+class Failing(Bucket):
+    """Stops halfway through its n-th sending of files, or at any removal."""
+
+    def __init__(self, folder: Path, *, at_send: int = 0, at_removal: bool = False) -> None:
+        super().__init__(LocalStore(str(folder), mkdir=True))
+        self._sent, self._at_send, self._at_removal = 0, at_send, at_removal
+
+    def send(self, files: Mapping[str, Path]) -> None:
+        self._sent += 1
+        if self._sent == self._at_send:
+            super().send(dict(list(files.items())[:3]))
+            raise BucketUnreachable("The bucket did not answer")
+        super().send(files)
+
+    def remove(self, names: Sequence[str]) -> None:
+        if self._at_removal:
+            raise BucketError("The bucket refused to remove files")
+        super().remove(names)
+
+
+def exported_through(
+    monkeypatch: pytest.MonkeyPatch, bucket: Bucket, tmp_path: Path, *asked: str
+) -> Any:
+    with monkeypatch.context() as through:
+        through.setattr("wowperf.cli.shared_bucket", lambda: bucket)
+        return exported(tmp_path, *asked)
+
+
+def our_night_changed(tmp_path: Path) -> None:
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("UPDATE fights SET boss_name = 'Renamed' WHERE side = 'ours'")
+    con.close()
+
+
+@pytest.mark.parametrize("second", ["stopped at our night", "its sweep refused"])
+@pytest.mark.parametrize("asked", [(), ("--report", CODE)], ids=["whole", "--report"])
+def test_two_exports_stopped_in_a_row_forget_no_kill(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: str,
+    asked: tuple[str, ...],
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    first = exported_through(monkeypatch, Failing(shared_folder, at_send=2), tmp_path)
+    assert first.exit_code == 1 and kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+    our_night_changed(tmp_path)
+    failing = (
+        Failing(shared_folder, at_send=1) if second == "stopped at our night"
+        else Failing(shared_folder, at_removal=True)
+    )
+
+    again = exported_through(monkeypatch, failing, tmp_path, *asked)
+
+    assert again.exit_code == 1
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+    assert exported(tmp_path, "--ours-only").exit_code == 0
+    assert not kills_there(shared_folder)
+    assert last_sent(tmp_path) == [("ours", CODE)]
+
+
+def test_an_ours_only_stopped_before_its_sweep_forgets_no_kill(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    our_night_changed(tmp_path)
+
+    stopped = exported_through(
+        monkeypatch, Failing(shared_folder, at_removal=True), tmp_path, "--ours-only"
+    )
+    assert stopped.exit_code == 1
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+    # The manifest names no kill any more, and their files are there.
+    exported_through(monkeypatch, Failing(shared_folder, at_send=1), tmp_path, "--report", CODE)
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+
+def made_older(folder: Path, tmp_path: Path) -> None:
+    """Make what was exported an older schema version's, in the bucket and in the record."""
+    older = f"v{SCHEMA_VERSION - 1}"
+    (folder / f"v{SCHEMA_VERSION}").rename(folder / older)
+    records = tmp_path / "shared"
+    (records / f"v{SCHEMA_VERSION}.json").rename(records / f"{older}.json")
+    for file in (folder / older / "manifest.json", records / f"{older}.json"):
+        held = json.loads(file.read_text(encoding="utf-8"))
+        file.write_text(json.dumps({**held, "schema_version": SCHEMA_VERSION - 1}), "utf-8")
+
+
+def test_an_export_after_a_schema_bump_keeps_the_record_of_the_older_version(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+
+    assert exported(tmp_path, "--report", CODE).exit_code == 0
+
+    assert kills_there(shared_folder) == {
+        (SCHEMA_VERSION - 1, "refkillA"), (SCHEMA_VERSION - 1, "refkillB"),
+    }
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+    assert exported(tmp_path, "--ours-only").exit_code == 0
+
+    assert not kills_there(shared_folder)
+    assert Records(tmp_path).read_all().kills() == 0
+    assert last_sent(tmp_path, SCHEMA_VERSION - 1) == [("ours", CODE)]
+
+
+def test_ours_only_leaves_the_record_of_a_version_it_could_not_read(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+    (shared_folder / f"v{SCHEMA_VERSION - 1}" / "manifest.json").write_bytes(b"{}")
+
+    assert exported(tmp_path, "--ours-only").exit_code == 1
+
+    assert_nothing_is_understated(shared_folder, tmp_path)
+
+
+@pytest.mark.parametrize("asked", [(), ("--ours-only",)], ids=["whole", "--ours-only"])
+def test_an_export_stops_before_sending_over_a_record_it_cannot_read(
+    shared_folder: Path, tmp_path: Path, asked: tuple[str, ...]
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--report", "refkillA")
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION}.json"
+    record.write_bytes(b'{"reports": "refkillA"}')
+    before = sorted(shared_folder.rglob("*"))
+
+    result = exported(tmp_path, *asked)
+
+    assert result.exit_code == 1
+    assert str(record) in result.stderr and "move it away" in result.stderr
+    assert "refkill" not in result.stderr and "is done" not in result.stderr
+    assert sorted(shared_folder.rglob("*")) == before
+    assert record.read_bytes() == b'{"reports": "refkillA"}'
+
+
+def test_ours_only_says_which_older_record_it_could_not_bring_up_to_date(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    made_older(shared_folder, tmp_path)
+    record = tmp_path / "shared" / f"v{SCHEMA_VERSION - 1}.json"
+    record.write_bytes(b"{}")
+
+    result = exported(tmp_path, "--ours-only")
+
+    assert result.exit_code == 0, result.stderr
+    assert not kills_there(shared_folder)
+    assert f"{record} cannot be read" in result.stderr
+    assert record.read_bytes() == b"{}"
+
+
+def test_an_export_that_moves_only_the_kill_boards_says_so(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    """The boards' tables hold a row, as they do once `lab references` has drawn a boss."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--ours-only")
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DELETE FROM fights WHERE side = 'others'")
+    con.execute("INSERT INTO partitions BY NAME SELECT 'Patch' AS name")
+    con.close()
+
+    sent, again = exported(tmp_path), exported(tmp_path)
+    taken = exported(tmp_path, "--ours-only")
+
+    assert (sent.exit_code, taken.exit_code) == (0, 0), sent.stderr + taken.stderr
+    assert "0 of our reports and 0 of other guilds sent" in sent.stdout
+    assert "the kill boards' tables sent" in sent.stdout
+    assert "kill boards" not in again.stdout
+    assert "the kill boards' tables taken back from the bucket" in taken.stdout
+
+
+def test_an_export_that_cannot_list_the_versions_has_said_what_it_sent(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    class Unlisted(Bucket):
+        def folders(self) -> list[str]:
+            raise BucketUnreachable("The bucket did not answer")
+
+    result = exported_through(
+        monkeypatch, Unlisted(LocalStore(str(shared_folder), mkdir=True)), tmp_path
+    )
+
+    assert result.exit_code == 0
+    assert "1 of our reports and 2 of other guilds sent" in result.stdout
+    assert "the bucket did not say which schema versions it holds" in result.stderr
 
 
 def test_an_export_stopped_partway_has_noted_the_kill_it_was_sending(
@@ -2407,20 +2624,7 @@ def test_an_export_stopped_partway_has_noted_the_kill_it_was_sending(
 ) -> None:
     two_bosses_of_theirs(tmp_path)
 
-    class Falling(Bucket):
-        sent = 0
-
-        def send(self, files: Mapping[str, Path]) -> None:
-            self.sent += 1
-            if self.sent == 2:
-                super().send(dict(list(files.items())[:3]))
-                raise BucketUnreachable("The bucket did not answer")
-            super().send(files)
-
-    falling = Falling(LocalStore(str(shared_folder), mkdir=True))
-    monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: falling)
-
-    result = exported(tmp_path)
+    result = exported_through(monkeypatch, Failing(shared_folder, at_send=2), tmp_path)
 
     assert result.exit_code == 1
     assert "refkill" not in result.stdout + result.stderr
@@ -2446,7 +2650,7 @@ def test_an_export_that_cannot_note_what_it_sends_sends_nothing(
     assert not list(shared_folder.glob("*/others/*/*/*.parquet"))
     # The former note is whole, and what was written beside it went with the refusal.
     assert last_sent(tmp_path) == [("ours", CODE)]
-    assert not list(tmp_path.glob("*.tmp"))
+    assert not list(tmp_path.rglob("*.tmp"))
 
 
 def older_version_unreadable(folder: Path) -> str:
@@ -2661,3 +2865,4 @@ def test_export_s_help_says_whose_kills_it_sends_and_when_to_run_it() -> None:
 
     assert "the kills of other guilds included, unless --ours-only is given" in said
     assert "Run it once the raid is over" in said
+    assert "`lab follow` says so and tries again" in said

@@ -181,8 +181,8 @@ boss in the database first.
 `lab export` reaches the private bucket named in `.env`, and so does `lab query` when it reads the
 shared base: `--source bucket`, or no `--source` where there is no local database. An officer needs
 only a token that reads and `lab query`, which keeps a copy of the files under `--data-dir`. Run
-`lab export` once the raid is over: it holds the database open for its whole length, and a load, a
-followed night or a page waits for it a minute at most, then fails.
+`lab export` once the raid is over: it holds the database open for its whole length, and a load or a
+page waits for it a minute at most, then fails; `lab follow` says so and tries again.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's

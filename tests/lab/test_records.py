@@ -1,0 +1,119 @@
+# ABOUTME: Behaviour tests for the records of what this machine sent: one file per schema version.
+# ABOUTME: They may say too much and never too little, and one that cannot be read is left as it is.
+
+from pathlib import Path
+
+import pytest
+
+from wowperf.lab.records import Records
+from wowperf.lab.share import Manifest, Shared, SharedBoard, UnreadableManifest
+
+TWINS, ULATEK = 3421, 3492
+UNREADABLE = b'{"reports": "refkillA"}'
+
+
+def report(code: str, digest: str, pulls: int, *encounters: int, side: str = "others") -> Shared:
+    return Shared.model_validate({
+        "report_code": code, "side": side, "digest": digest, "folder": f"{side}/{code}/{digest}",
+        "pulls": pulls, "encounters": encounters, "mechanics": {}, "tables": ("fights",),
+    })
+
+
+def manifest(version: int, *reports: Shared, board: SharedBoard | None = None) -> Manifest:
+    return Manifest(
+        schema_version=version, written_at="2026-12-28T20:00:00+00:00", reports=reports, board=board
+    )
+
+
+FORMER, LATER = report("refkillA", "aaa", 2, TWINS, ULATEK), report("refkillA", "bbb", 1, TWINS)
+OTHER = report("refkillB", "ccc", 1, ULATEK)
+
+
+@pytest.fixture
+def records(tmp_path: Path) -> Records:
+    return Records(tmp_path / "lab")
+
+
+def test_a_version_never_sent_has_no_record(records: Records) -> None:
+    assert records.read(10) is None
+    assert records.read_all() == ((), ())
+    assert records.read_all().kills() == 0
+
+
+def test_a_record_widened_keeps_all_it_said_and_counts_a_report_once(records: Records) -> None:
+    board = SharedBoard(digest="ddd", folder="board/ddd", tables=("partitions",))
+    records.widen(manifest(10, FORMER, board=board))
+    records.widen(manifest(10, LATER, OTHER))
+    records.widen(manifest(10, LATER))
+
+    read = records.read(10)
+    assert read is not None
+    assert sorted(report.digest for report in read.reports) == ["aaa", "bbb", "ccc"]
+    assert read.board == board
+    assert records.read_all().kills() == 3
+    assert records.read_all().kills(ULATEK) == 3
+    assert records.read_all().kills(TWINS) == 2
+
+
+def test_a_record_replaced_says_just_what_is_left(records: Records) -> None:
+    records.widen(manifest(10, FORMER, OTHER))
+    records.replace(manifest(10, OTHER))
+
+    assert records.read(10) == manifest(10, OTHER)
+
+
+def test_each_schema_version_has_a_record_of_its_own(records: Records, tmp_path: Path) -> None:
+    records.widen(manifest(10, LATER))
+    records.widen(manifest(9, FORMER, OTHER))
+    records.replace(manifest(10))
+
+    read = records.read_all()
+    assert [each.schema_version for each in read.manifests] == [9, 10]
+    assert read.kills() == 3
+    names = sorted(path.name for path in (tmp_path / "lab" / "shared").iterdir())
+    assert names == ["v10.json", "v9.json"]
+
+
+def test_a_kill_recorded_at_two_versions_counts_once(records: Records) -> None:
+    records.widen(manifest(9, FORMER))
+    records.widen(manifest(10, LATER))
+
+    assert records.read_all().kills() == 2
+
+
+@pytest.mark.parametrize(
+    ("held", "why"),
+    [
+        (UNREADABLE, "cannot be read"),
+        (manifest(9).model_dump_json().encode(), "says version 9, not 10"),
+        (b'{"schema_version": 10, "written_at": "", "sent_from": "x"}', "update wowperf"),
+    ],
+    ids=["damaged", "another version's", "a later wowperf's"],
+)
+def test_a_record_that_cannot_be_read_is_named_and_never_written_over(
+    records: Records, tmp_path: Path, held: bytes, why: str
+) -> None:
+    records.widen(manifest(9, OTHER))
+    file = tmp_path / "lab" / "shared" / "v10.json"
+    file.write_bytes(held)
+
+    for act in (records.widen, records.replace):
+        with pytest.raises(UnreadableManifest, match=why) as refused:
+            act(manifest(10, LATER))
+        assert str(file) in str(refused.value) and "refkill" not in str(refused.value)
+        assert refused.value.versions == (10,)
+    with pytest.raises(UnreadableManifest, match="move it away.*lab export` to its end"):
+        records.check(10)
+
+    read = records.read_all()
+    assert file.read_bytes() == held
+    assert read.kills() == 1
+    assert [str(file) in str(error) for error in read.unreadable] == [True]
+
+
+def test_a_record_the_disk_refuses_is_said_the_same(records: Records, tmp_path: Path) -> None:
+    (tmp_path / "lab" / "shared" / "v10.json").mkdir(parents=True)
+
+    with pytest.raises(UnreadableManifest, match="cannot be read"):
+        records.widen(manifest(10, LATER))
+    assert len(records.read_all().unreadable) == 1

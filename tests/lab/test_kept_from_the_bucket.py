@@ -67,3 +67,12 @@ def test_a_command_run_in_a_process_of_its_own_gets_no_bucket_either(with_dotenv
 
     assert (result.returncode, result.stdout) == (1, "")
     assert "BucketError: WOWPERF_R2_ENDPOINT holds a space" in result.stderr
+
+
+def test_a_test_that_undoes_its_own_changes_stays_kept_from_it(
+    named_twice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.undo()
+
+    assert wowperf.cli.shared_bucket() is None
+    assert not [name for name in SETTINGS if os.environ[name] == NAMED[name]]

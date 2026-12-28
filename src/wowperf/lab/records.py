@@ -1,0 +1,107 @@
+# ABOUTME: What this machine sent to the bucket, kept beside the base: one manifest per version.
+# ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
+
+import re
+from pathlib import Path
+from typing import NamedTuple
+
+from wowperf.adapters.cache.disk import write_atomically
+from wowperf.lab.share import (
+    Manifest,
+    UnreadableManifest,
+    distinct_kills,
+    parse_manifest,
+    version_folder,
+)
+
+SHARED = "shared"
+"""The records' folder, under `--data-dir`."""
+
+
+class Recorded(NamedTuple):
+    """Every record there is, oldest schema version first, and why each of the others could not
+    be read: what those say was sent is not counted."""
+
+    manifests: tuple[Manifest, ...]
+    unreadable: tuple[UnreadableManifest, ...]
+
+    def kills(self, encounter_id: int | None = None) -> int:
+        """How many kills of other guilds the records name, at this boss or at any."""
+        return distinct_kills(self.manifests, encounter_id)
+
+
+class Records:
+    """One file per schema version, `shared/v<N>.json`: a manifest that names at least all this
+    machine left in the bucket. It never says too little: it is widened before a file goes, and
+    says less only once the bucket has been swept. It may say too much, as after an export that
+    was stopped.
+
+    A record does not say which bucket it is of. Whoever exports to two of them, one after the
+    other, has that of the last alone.
+    """
+
+    def __init__(self, data_dir: Path) -> None:
+        self._folder = data_dir / SHARED
+
+    def _path(self, version: int) -> Path:
+        return self._folder / f"{version_folder(version)}.json"
+
+    def read(self, version: int) -> Manifest | None:
+        """What was sent at a schema version, None where nothing was, or an `UnreadableManifest`
+        that names the file."""
+        path = self._path(version)
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise UnreadableManifest(
+                f"{path} cannot be read ({error.strerror})", (version,)
+            ) from error
+        return parse_manifest(content, str(path), version)
+
+    def check(self, version: int) -> None:
+        """Refuse a record nothing can be added to, with what to do about it, before an export."""
+        try:
+            self.read(version)
+        except UnreadableManifest as error:
+            raise UnreadableManifest(
+                f"Nothing was sent: {error}. It says what this machine has left in the bucket. "
+                "Unless a later wowperf wrote it, move it away, then run `wowperf lab export` to "
+                "its end, which makes it again from what the bucket holds",
+                error.versions,
+            ) from error
+
+    def read_all(self) -> Recorded:
+        """Every schema version's record."""
+        found = (re.fullmatch(r"v(\d+)\.json", path.name) for path in self._folder.glob("v*.json"))
+        manifests, unreadable = [], []
+        for version in sorted({int(match[1]) for match in found if match}):
+            try:
+                if (manifest := self.read(version)) is not None:
+                    manifests.append(manifest)
+            except UnreadableManifest as error:
+                unreadable.append(error)
+        return Recorded(tuple(manifests), tuple(unreadable))
+
+    def widen(self, coming: Manifest) -> None:
+        """Add to its version's record what is about to be sent. All the record said stays: a
+        report's former rows are in the bucket until a sweep that is not done yet."""
+        former = self.read(coming.schema_version)
+        if former is not None:
+            named = {report.folder for report in coming.reports}
+            still = tuple(report for report in former.reports if report.folder not in named)
+            coming = coming.model_copy(update={
+                "reports": (*coming.reports, *still), "board": coming.board or former.board,
+            })
+        self._write(coming)
+
+    def replace(self, left: Manifest) -> None:
+        """Make its version's record say just what the bucket holds, once it has been swept of the
+        rest. A record that cannot be read is not written over."""
+        self.read(left.schema_version)
+        self._write(left)
+
+    def _write(self, manifest: Manifest) -> None:
+        self._folder.mkdir(parents=True, exist_ok=True)
+        write_atomically(self._path(manifest.schema_version), manifest.model_dump_json(indent=1))

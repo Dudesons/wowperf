@@ -425,6 +425,7 @@ src/wowperf/
     ├── views.py           the stored judgements counted and joined, never re-judged
     ├── query.py           one read-only question to the database, and what it holds — `lab query`
     ├── bucket.py · share.py · mirror.py    the database shared as files, and an officer's copy of them — `lab export`
+    ├── records.py         what this machine sent to the bucket, one file per schema version
     ├── night.py · boss.py · player.py · plan.py · compress.py · purge.py    the command each is named after
     ├── *_rows.py          what one block of a page reads from the database
     ├── *_model.py         that block's pure view model, every figure written out

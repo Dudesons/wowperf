@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 import httpx
 import typer
 
-from wowperf.adapters.cache.disk import DiskCache, cache_key, write_atomically
+from wowperf.adapters.cache.disk import DiskCache, cache_key
 from wowperf.adapters.cache.scan import scan_cache
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.adapters.config.toml import (
@@ -162,6 +162,7 @@ from wowperf.lab.query import (
     write_answer,
 )
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
+from wowperf.lab.records import Records
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
 from wowperf.lab.share import Manifest, UnreadableManifest, export, versions
 from wowperf.lab.store import (
@@ -2900,8 +2901,6 @@ DEFAULT_LAB_DIR = Path("lab-data")
 LAB_RAW_SUBDIR = "raw"
 LAB_DATABASE = "lab.duckdb"
 LAB_MIRROR = "mirror"
-LAB_SHARED = "shared.json"
-"""What this machine last sent to the bucket, as a manifest: it names at least all of it."""
 NO_BUCKET = (
     f"No bucket is named here: set {', '.join(SETTINGS)}, in your environment or in a .env file "
     "(see .env.example)"
@@ -3719,30 +3718,28 @@ def lab_export(
     `lab query`: each report whose rows the bucket lacks or holds otherwise, the kills of other
     guilds included, unless --ours-only is given.
 
-    Run it once the raid is over: it holds the base open until it ends, and a load, a follow or a
-    page started meanwhile waits a minute at most, then fails.
+    Run it once the raid is over: it holds the base open until it ends, and a load or a page
+    started meanwhile waits a minute at most, then fails; `lab follow` says so and tries again.
 
     Spends no quota. No report of another guild is named.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    def note(manifest: Manifest) -> None:
-        write_atomically(data_dir / LAB_SHARED, manifest.model_dump_json(indent=1))
-
+    records = Records(data_dir)
     try:
         codes = _reports_named(report)
         bucket = shared_bucket()
         if bucket is None:
             raise StoreError(NO_BUCKET)
+        records.check(SCHEMA_VERSION)
         with closing(open_reading(data_dir / LAB_DATABASE)) as con:
             exported, manifest = export(
                 con, bucket, only=codes, ours_only=ours_only,
-                say=lambda line: typer.echo(line, err=True), before_sending=note,
+                say=lambda line: typer.echo(line, err=True), before_sending=records.widen,
+                taken_back=lambda left: _record_taken_back(records, left),
             )
-        # The kills taken back are left out of the note only now that they are gone.
-        note(manifest)
-        held = versions(bucket)
+        records.replace(manifest)
     except (ValueError, OSError, StoreError) as error:
         if isinstance(error, UnreadableManifest) and SCHEMA_VERSION not in error.versions:
             typer.echo(
@@ -3762,9 +3759,31 @@ def lab_export(
             f"{exported.withdrawn} kill{'' if exported.withdrawn == 1 else 's'} of other guilds "
             "taken back from the bucket"
         )
-    typer.echo(
-        f"the bucket holds schema version {', '.join(str(version) for version in held) or 'none'}"
-    )
+    if exported.board_sent:
+        typer.echo("the kill boards' tables sent")
+    if exported.board_withdrawn:
+        typer.echo("the kill boards' tables taken back from the bucket")
+    try:
+        held = ", ".join(str(version) for version in versions(bucket))
+    except StoreError as error:
+        typer.secho(
+            f"The export is done, but the bucket did not say which schema versions it holds: "
+            f"{error}",
+            err=True, fg="yellow",
+        )
+        return
+    typer.echo(f"the bucket holds schema version {held or 'none'}")
+
+
+def _record_taken_back(records: Records, left: Manifest) -> None:
+    """Bring a version's record down to what a withdrawal left there. One that cannot be read is
+    left as it is, and said: that stops no withdrawal."""
+    try:
+        records.replace(left)
+    except UnreadableManifest as error:
+        typer.secho(
+            f"{error}: it still says what was sent before this", err=True, fg="yellow"
+        )
 
 
 @lab_app.command("compress")
