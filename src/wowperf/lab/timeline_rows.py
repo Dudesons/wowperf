@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility, Defensives
-from wowperf.lab.cooldown_moments import Pull
+from wowperf.lab.cooldown_moments import Pull, Stage
 from wowperf.lab.cooldown_rows import PULLS, NightCooldowns
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, PullKey
@@ -26,14 +26,15 @@ class Member(Frozen):
 
 
 class Button(Frozen):
-    """One button of one player, a raid cooldown or a defensive of their own: its spell, and what
-    each pull shows of it, by fight id."""
+    """One button of one player, a raid cooldown or a defensive of their own: its spell, the pulls
+    of ours in which the player held it, and what each pull shows of it, by fight id."""
 
     player: int
     ability_id: int
     name: str
     cooldown_seconds: float
     is_raid: bool
+    held: frozenset[int]
     shown: dict[int, tuple[Shown, ...]]
 
 
@@ -52,7 +53,7 @@ class TimelineRows(Frozen):
     own: tuple[Button, ...]
     our_presses: dict[PullKey, tuple[int, ...]]
     kill_presses: dict[PullKey, tuple[int, ...]]
-    phases: dict[int, tuple[tuple[int, int], ...]]
+    phases: dict[int, tuple[tuple[Stage, int], ...]]
     casts: dict[int, dict[str, tuple[int, ...]]]
     icons: dict[int, str]
     spell_ids: dict[str, tuple[int, ...]]
@@ -160,10 +161,12 @@ def _raid_buttons(
     """The raid cooldowns our players pressed that night, the pulls each holds nothing in left
     out of its presses."""
     abilities: dict[tuple[int, int], CooldownAbility] = {}
+    holding: dict[tuple[int, int], set[int]] = defaultdict(set)
     shown: dict[tuple[int, int], dict[int, tuple[Shown, ...]]] = defaultdict(dict)
     for pull in pulls:
         for player, held in pull.held.items():
             for ability in held:
+                holding[player, ability.ability_id].add(pull.key[1])
                 presses = [
                     press.at_ms for press in pull.presses
                     if (press.player, press.ability_id) == (player, ability.ability_id)
@@ -175,18 +178,19 @@ def _raid_buttons(
                 if found:
                     abilities[player, ability.ability_id] = ability
                     shown[player, ability.ability_id][pull.key[1]] = found
-    return _buttons(abilities, shown, is_raid=True)
+    return _buttons(abilities, holding, shown, is_raid=True)
 
 
 def _buttons(
     abilities: Mapping[tuple[int, int], CooldownAbility],
+    holding: Mapping[tuple[int, int], Collection[int]],
     shown: Mapping[tuple[int, int], dict[int, tuple[Shown, ...]]], *, is_raid: bool,
 ) -> tuple[Button, ...]:
     return tuple(
         Button(
             player=player, ability_id=ability_id, name=ability.name,
             cooldown_seconds=ability.cooldown_seconds, is_raid=is_raid,
-            shown=shown[player, ability_id],
+            held=frozenset(holding[player, ability_id]), shown=shown[player, ability_id],
         )
         for (player, ability_id), ability in abilities.items()
     )
@@ -212,6 +216,7 @@ def _read_own_buttons(
     ).fetchall():
         presses[fight_id, player, ability_id].append(at_ms)
     abilities: dict[tuple[int, int], CooldownAbility] = {}
+    holding: dict[tuple[int, int], set[int]] = defaultdict(set)
     shown: dict[tuple[int, int], dict[int, tuple[Shown, ...]]] = defaultdict(dict)
     for fight_id, player, class_name, spec in con.execute(
         "SELECT p.fight_id, p.actor_id, p.class_name, p.spec FROM players p "
@@ -220,6 +225,7 @@ def _read_own_buttons(
         scope,
     ).fetchall():
         for ability in defensives.for_spec(class_name or "", spec or ""):
+            holding[player, ability.ability_id].add(fight_id)
             bands = [
                 band for name, band in worn.get((fight_id, player), ())
                 if name == ability.name or band.ability_id == ability.ability_id
@@ -231,7 +237,7 @@ def _read_own_buttons(
             if found:
                 abilities[player, ability.ability_id] = ability
                 shown[player, ability.ability_id][fight_id] = found
-    return _buttons(abilities, shown, is_raid=False)
+    return _buttons(abilities, holding, shown, is_raid=False)
 
 
 def _read_casts(
@@ -297,7 +303,7 @@ def read_timeline(
         },
         phases={
             pull.key[1]: tuple(
-                (stage.phase_id, stretch.opened_ms)
+                (stage, stretch.opened_ms)
                 for stage, stretch in pull.stretches.items()
                 if stage.phase_id is not None and stretch.opened_ms > 0
             )

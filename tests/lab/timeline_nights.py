@@ -1,10 +1,11 @@
 # ABOUTME: Nights of a damage timeline, built by hand for the tests of its view and of its page.
 # ABOUTME: Four pulls of 40 s at most, three kills, and a player for every role and for none.
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from tests.lab.test_night_model import death_facts, night_rows, pull_facts
+from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.falls import LabKind
 from wowperf.lab.glossary import Glossary
 from wowperf.lab.night_model import NightRows, build_night_page
@@ -85,14 +86,22 @@ def timeline_rows(kills: int = 3, **changes: Any) -> TimelineRows:
         "members": MEMBERS,
         "raid": (
             button(HEALER, HYMN, "Long Hymn", {1: [Shown(10_000, None), Shown(38_000, 8_000)]}),
-            button(MAGE, DOME, "Grand Dome", {1: [Shown(5_000, 8_000)], 3: [Shown(6_000, 8_000)]}),
+            button(
+                MAGE, DOME, "Grand Dome", {1: [Shown(5_000, 8_000)], 3: [Shown(6_000, 8_000)]},
+                held=(1, 3, 5),
+            ),
         ),
         "own": (
-            button(MAGE, VEIL, "Pale Veil", {1: [Shown(0, 6_000, is_before=True)]}, is_raid=False),
+            button(
+                MAGE, VEIL, "Pale Veil", {1: [Shown(0, 6_000, is_before=True)]},
+                held=(1, 3, 5), is_raid=False,
+            ),
         ),
         "our_presses": {("n1", 1): (5_000, 10_000, 38_000), ("n1", 3): (6_000,)},
         "kill_presses": {key: (21_000,) for key in theirs},
-        "phases": {1: ((2, 30_000),), 3: ((2, 31_000),), 4: ((2, 32_000),), 5: ()},
+        "phases": {
+            1: ((Stage(2), 30_000),), 3: ((Stage(2), 31_000),), 4: ((Stage(2), 32_000),), 5: (),
+        },
         "casts": {
             1: {"Blast": (18_000,), "Rare": (1_000,)}, 3: {"Blast": (19_000,)},
             4: {"Blast": (18_000,)},
@@ -108,6 +117,7 @@ def only(rows: TimelineRows, *fights: int) -> TimelineRows:
     raid = [
         each.model_copy(update={
             "shown": {pull: shown for pull, shown in each.shown.items() if pull in fights},
+            "held": each.held & set(fights),
         })
         for each in rows.raid
     ]
@@ -120,11 +130,11 @@ def only(rows: TimelineRows, *fights: int) -> TimelineRows:
 
 def button(
     player: int, ability_id: int, name: str, shown: Mapping[int, Sequence[Shown]], *,
-    is_raid: bool = True,
+    held: Collection[int] = (1, 3, 4, 5), is_raid: bool = True,
 ) -> Button:
     return Button(
         player=player, ability_id=ability_id, name=name, cooldown_seconds=90, is_raid=is_raid,
-        shown={pull: tuple(each) for pull, each in shown.items()},
+        held=frozenset(held), shown={pull: tuple(each) for pull, each in shown.items()},
     )
 
 

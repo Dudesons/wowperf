@@ -147,14 +147,28 @@ def test_a_player_whose_role_is_unknown_is_in_the_raid_and_no_tank() -> None:
 
 
 def test_the_sources_listed_are_those_worth_two_thousandths_of_the_night() -> None:
-    amounts = {"Bolt": 9_979, "Drop": 20, "Speck": 1}
+    """Six heavier sources take the colours, so the two smallest are listed by their share."""
+    heavy = dict.fromkeys(("Coil", "Rage", "Slam", "Vein", "Wave"), 100)
+    amounts = {"Bolt": 9_461, **heavy, "Drop": 20, "Speck": 19}
 
     found = read_sources(
         [hit(1, MAGE, name, 0, amount) for name, amount in amounts.items()], pulls(1_000), None
     )
 
-    assert found.listed == ("Bolt", "Drop")
+    assert found.listed == ("Bolt", "Coil", "Rage", "Slam", "Vein", "Wave", "Drop")
     assert found.shares["Drop"] == pytest.approx(0.2)
+
+
+def test_a_source_with_a_colour_is_listed_however_small() -> None:
+    found = read_sources(
+        [
+            hit(1, MAGE, "Bolt", 0, 9_998), hit(1, MAGE, "Speck", 0, 1),
+            hit(1, TANK, "Melee", 0, 1),
+        ],
+        pulls(1_000), None,
+    )
+
+    assert found.listed == ("Bolt", "Melee", "Speck")
 
 
 def test_a_source_is_an_area_s_when_more_than_half_of_it_is() -> None:

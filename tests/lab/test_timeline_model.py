@@ -11,6 +11,7 @@ from tests.lab.timeline_nights import (
     MAGE,
     NAMESAKE,
     TANK,
+    button,
     chart,
     only,
     pane,
@@ -18,10 +19,12 @@ from tests.lab.timeline_nights import (
     timeline_of,
     timeline_rows,
 )
+from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.night_model import build_night_page
-from wowperf.lab.timeline import Shown, Struck
+from wowperf.lab.timeline import Sat, Shown, Struck
 from wowperf.lab.timeline_model import build_timeline
-from wowperf.lab.timeline_view import ButtonRow, Zoom
+from wowperf.lab.timeline_rows import TimelineRows
+from wowperf.lab.timeline_view import ButtonRow, Level, Zoom
 
 VIEW = timeline_of()
 ALONE = timeline_of(timeline_rows(kills=0))
@@ -126,7 +129,7 @@ def test_the_zoom_has_the_fight_each_group_of_blows_and_each_phase_after_the_fir
 
 
 def test_a_phase_fewer_than_three_pulls_reached_has_no_button() -> None:
-    view = timeline_of(timeline_rows(phases={1: ((2, 30_000),), 3: ((2, 31_000),)}))
+    view = timeline_of(timeline_rows(phases={1: ((Stage(2), 30_000),), 3: ((Stage(2), 31_000),)}))
 
     assert [each.label for each in view.zooms] == ["Tout le combat", "0:20 Blast"]
     assert pane(view, "nuit").openings == ()
@@ -262,7 +265,7 @@ def test_two_deaths_at_one_instant_lead_each_to_its_own_card() -> None:
     assert names is not None
 
     assert [(each.text, each.href, each.scope) for each in names.names] == [
-        ("Emberkin", "#mort-1-1", "p13"), ("Stonewake", "#mort-1-2", "p11"),
+        ("Emberkin (Hyjal)", "#mort-1-1", "p13"), ("Stonewake", "#mort-1-2", "p11"),
         ("Bríala (perte)", "#mort-1-3", "p12"),
     ]
     assert panel(VIEW, names.names[0].tip_id).lines == (
@@ -285,7 +288,7 @@ def test_the_night_s_deaths_are_dots_piled_by_two_seconds() -> None:
     assert [(each.left, each.bottom, each.is_loss) for each in piles.dots] == [
         ("52.500", 3, False), ("52.500", 11, False), ("97.500", 3, True), ("52.500", 19, False),
     ]
-    assert piles.dots[3].label == "Emberkin, mort à 0:21, pull 2"
+    assert piles.dots[3].label == "Emberkin (Hyjal), mort à 0:21, pull 2"
     assert piles.height == 32
 
 
@@ -347,20 +350,42 @@ def test_what_reduces_comes_before_what_heals_and_a_press_has_its_effect_and_its
 def test_a_button_not_pressed_in_the_pull_says_so() -> None:
     [dome, hymn] = rows_of("f3")
 
-    assert (dome.is_unpressed, hymn.is_unpressed) == (False, True)
+    assert (dome.said, hymn.said) == (None, "Pas posé sur ce pull")
     assert hymn.presses == ()
     assert panel(VIEW, hymn.tip_id).lines == (
         "Tu soignes tout le raid.", "Sert à soigner le raid.",
         "Effet vu dans le journal : 8,0 s, en médiane",
-        "Recharge de base : 1 min 30, sans les talents", "Posé dans 1 pull sur 4",
-        "Pas posé sur ce pull",
+        "Recharge de base : 1 min 30, sans les talents",
+        "Posé dans 1 pull sur les 4 où ce joueur l'avait", "Pas posé sur ce pull",
+    )
+
+
+def test_a_row_is_empty_for_a_player_who_was_not_in_the_pull() -> None:
+    [dome, _] = rows_of("f4")
+
+    assert dome.said == "Pas dans ce pull"
+    assert panel(VIEW, dome.tip_id).lines[-2:] == (
+        "Posé dans 2 pulls sur les 3 où ce joueur l'avait", "Pas dans ce pull",
+    )
+
+
+def test_a_row_is_empty_where_the_player_s_specialisation_lacks_the_button() -> None:
+    rows = timeline_rows()
+    once = button(HEALER, HYMN, "Long Hymn", {1: [Shown(10_000, None)]}, held=(1,))
+    view = timeline_of(rows.model_copy(update={"raid": (once,)}))
+
+    [hymn] = pane(view, "f3").healing
+
+    assert hymn.said == "Pas sa spécialisation sur ce pull"
+    assert panel(view, hymn.tip_id).lines[-2:] == (
+        "Posé dans 1 pull, le seul où ce joueur l'avait", "Pas sa spécialisation sur ce pull",
     )
 
 
 def test_over_the_night_a_button_has_a_mark_for_each_press_and_its_pull() -> None:
     [dome, _] = rows_of("nuit")
 
-    assert not dome.is_unpressed
+    assert dome.said is None
     assert [each.left for each in dome.marks] == ["12.500", "15.000"]
     assert panel(VIEW, dome.marks[1].tip_id).lines == ("Pull 2", "Posé à 0:06")
     assert "Sert à réduire les dégâts du raid." in panel(VIEW, dome.tip_id).lines
@@ -371,10 +396,13 @@ def test_each_player_has_the_defensives_of_their_own() -> None:
 
     assert set(own) == {"p11", "p12", "p13", "p14"}
     [veil] = own["p13"].rows
-    assert panel(VIEW, veil.presses[0].tip_id).lines[0] == "Posé avant le pull"
+    assert panel(VIEW, veil.presses[0].tip_id).lines[:2] == (
+        "Posé avant le pull", "Effet vu jusqu'à 0:06",
+    )
     # Its length counts from the pull's start, so it is no length of the effect.
     assert panel(VIEW, veil.tip_id).lines == (
-        "Recharge de base : 1 min 30, sans les talents", "Posé dans 1 pull sur 4",
+        "Recharge de base : 1 min 30, sans les talents",
+        "Posé dans 1 pull sur les 3 où ce joueur l'avait",
     )
     assert own["p12"].rows == ()
 
@@ -431,3 +459,238 @@ def test_a_press_after_the_axis_s_end_is_never_wider_than_the_pull() -> None:
 
     [press] = pane(view, "f5").healing[0].presses
     assert (press.left, press.effect, press.recharge) == ("3.500", "0.250", "0.250")
+
+
+def more_hits(rows: TimelineRows, *hits: Struck) -> TimelineRows:
+    return rows.model_copy(update={"struck": (*rows.struck, *hits)})
+
+
+def heavier_kills() -> TimelineRows:
+    rows = timeline_rows()
+    return rows.model_copy(update={"kills_struck": tuple(
+        hit._replace(amount=10 * hit.amount) for hit in rows.kills_struck
+    )})
+
+
+def test_a_player_s_seconds_count_the_pulls_with_them() -> None:
+    [strip] = [each for each in chart(VIEW, "nuit", f"p{HEALER}").strips if each.second == 20]
+
+    assert panel(VIEW, strip.tip_id).lines[-1] == "3 pulls encore en jeu avec ce joueur"
+
+
+def test_a_spell_of_the_night_is_a_median_and_one_of_a_pull_is_not() -> None:
+    [night], [first] = pane(VIEW, "nuit").casts.names, pane(VIEW, "f3").casts.names
+
+    assert panel(VIEW, night.tip_id).lines[0] == "Lancé à 0:18, en médiane"
+    assert panel(VIEW, first.tip_id).lines[0] == "Lancé à 0:19"
+
+
+@pytest.mark.parametrize(("healing", "written"), [
+    ((1, 1, 1), "1 cooldown"), ((3, 1, 1), "1,67 cooldown"), ((2, 2, 2), "2 cooldowns"),
+])
+def test_cooldowns_take_their_plural_from_two_on(
+    healing: tuple[int, ...], written: str
+) -> None:
+    presses = {("n1", fight): (10_000,) * n for fight, n in zip((1, 3, 4), healing, strict=True)}
+    view = timeline_of(timeline_rows(our_presses=presses))
+
+    [ours, _] = pane(view, "nuit").spent
+    [bar] = ours.bars
+
+    assert panel(view, bar.tip_id).lines == (f"{written} de raid par pull, sur 3 pulls",)
+
+
+def test_a_phase_the_fight_comes_back_to_has_its_own_opening_and_button() -> None:
+    opened = ((Stage(2), 10_000), (Stage(1, 2), 20_000), (Stage(2, 2), 30_000))
+    view = timeline_of(timeline_rows(phases={1: opened, 3: opened, 4: opened}))
+
+    assert view.zooms[-3:] == (
+        Zoom(from_second=8, to_second=20, label="P2 en entier"),
+        Zoom(from_second=18, to_second=30, label="P1, 2e passage en entier"),
+        Zoom(from_second=28, to_second=40, label="P2, 2e passage en entier"),
+    )
+
+
+def test_the_night_has_the_median_opening_of_each_phase() -> None:
+    assert pane(VIEW, "nuit").openings == ("77.500",)
+
+
+def test_in_a_pull_a_player_has_the_role_they_had_in_it() -> None:
+    rows = timeline_rows()
+    swapped = {
+        **rows.ours, ("n1", 1): Sat(40_000, {**rows.ours["n1", 1].roles, MAGE: "tank",
+                                             NAMESAKE: "healer"}),
+    }
+    view = timeline_of(more_hits(
+        rows.model_copy(update={"ours": swapped}), Struck(("n1", 1), MAGE, "Melee", 1, 50_000, 0),
+    ))
+
+    tanking, healing = chart(view, "f1", f"p{MAGE}"), chart(view, "f1", f"p{NAMESAKE}")
+
+    assert tanking.kills is not None and tanking.kills.scope == "tank"
+    assert [each.tone for each in tanking.areas] == [0, 1, 2]
+    assert healing.kills is not None and healing.kills.scope == "heal"
+    night = chart(view, "nuit", f"p{MAGE}").kills
+    assert night is not None and night.scope == "dps"
+
+
+def test_the_mark_of_a_press_with_no_effect_is_cut_at_the_loss() -> None:
+    late = button(HEALER, HYMN, "Long Hymn", {1: [Shown(39_500, None)]})
+    view = timeline_of(timeline_rows(raid=(late,)))
+
+    [press] = pane(view, "f1").healing[0].presses
+
+    assert press.effect == "1.250"
+
+
+def test_rows_of_one_kind_are_in_the_order_of_their_first_press() -> None:
+    raid = (
+        button(HEALER, HYMN, "Long Hymn", {1: [Shown(20_000, None)]}),
+        button(HEALER, 6, "Zeal", {1: [Shown(5_000, None)]}),
+    )
+    view = timeline_of(timeline_rows(raid=raid))
+
+    assert [each.name for each in pane(view, "nuit").healing] == ["Zeal", "Long Hymn"]
+
+
+def test_blows_are_where_the_kills_are_struck_hard_whatever_strikes_us() -> None:
+    rows = timeline_rows()
+    ours = [Struck(key, HEALER, "Coil", 30, 900_000, 0) for key in rows.ours]
+    theirs = tuple(Struck(key, 22, "Coil", 30, 900_000, 0) for key in rows.kills)
+
+    alone = timeline_of(more_hits(rows, *ours))
+    both = timeline_of(rows.model_copy(update={"kills_struck": (*rows.kills_struck, *theirs)}))
+
+    assert alone.blow_marks == ("50.000", "57.500")
+    assert both.blow_marks == ("50.000", "57.500", "75.000")
+
+
+def test_the_other_sources_stand_on_those_drawn_under_them() -> None:
+    small = tuple(Struck(("n1", 1), MAGE, f"Small {n}", 5, 5_000 - n, 0) for n in range(7))
+    view = timeline_of(more_hits(timeline_rows(), *small))
+
+    # 30 000 of vapours and five small sources under them, then 9 989 of the two left.
+    assert chart(view, "f1", "st").areas[-1].path == "M5 55V65H6V55H5z"
+
+
+def test_a_source_alone_and_a_family_have_their_own_shapes() -> None:
+    keys = {each.label: each.key for group in VIEW.sources for each in group.options}
+    alone = {each.key: each.path for each in chart(VIEW, "f1", "st").alone}
+
+    assert alone[keys["Blast"]] == "M20 0V600H21V0zM23 0V600H24V0z"
+    assert alone["zone"].startswith("M0 0V30H1V30H2")
+    assert "V630H21V30H22" in alone["zone"]
+
+
+def test_the_lines_of_the_kills_are_their_total_and_each_source_s() -> None:
+    keys = {each.label: each.key for group in VIEW.sources for each in group.options}
+    lines = {each.key: each.path for each in VIEW.kill_lines}
+
+    assert lines["st"].startswith("M0 30H1L1 30H2")
+    assert lines[f"st-{keys['Blast']}"].startswith("M0 0H1L1 0H2")
+    assert "L20 300H21" in lines[f"st-{keys['Blast']}"]
+
+
+def test_a_line_of_the_scale_stands_at_its_height() -> None:
+    assert chart(VIEW, "f1", "st").levels[1] == Level(bottom="30.53", text="200,0 k/s")
+
+
+def test_the_night_marks_where_each_pull_was_lost() -> None:
+    losses = pane(VIEW, "nuit").losses
+
+    assert [each.left for each in losses] == ["100.000", "100.000", "100.000", "3.750"]
+    assert panel(VIEW, losses[1].tip_id).title == "Pull 2"
+    assert panel(VIEW, losses[1].tip_id).lines == ("Lu jusqu'à 0:40",)
+    assert pane(VIEW, "f1").losses == ()
+
+
+def test_a_name_with_no_room_on_the_right_is_written_on_the_left() -> None:
+    names = pane(VIEW, "f1").deaths
+    assert names is not None
+
+    assert (names.names[2].is_flipped, names.names[2].side) == (True, "2.500")
+    assert not names.names[0].is_flipped
+
+
+def test_a_chart_is_as_high_as_the_line_of_the_kills_beside_it() -> None:
+    """Each kill's three players take 1,1 M at 20 s: a healer is one of them, and two damage
+    dealers share two."""
+    view = timeline_of(heavier_kills())
+
+    assert chart(view, "f1", "st").height == 3432
+    assert chart(view, "f1", f"p{HEALER}").height == 1144
+    assert chart(view, "f1", f"p{MAGE}").height == 1144
+
+
+def test_a_second_the_kills_do_not_reach_has_no_figure_of_theirs() -> None:
+    rows = timeline_rows()
+    short = {key: Sat(10_000, sat.roles) for key, sat in rows.kills.items()}
+    view = timeline_of(rows.model_copy(update={"kills": short}))
+
+    [strip] = [each for each in chart(view, "nuit", "st").strips if each.second == 20]
+
+    assert not [line for line in panel(view, strip.tip_id).lines if line.startswith("Kills")]
+
+
+def test_a_second_of_a_pull_says_what_was_taken_in_it() -> None:
+    [strip] = [each for each in chart(VIEW, "f1", "st").strips if each.second == 20]
+
+    assert panel(VIEW, strip.tip_id).lines == (
+        "Dégâts subis : 630,0 k/s", "Kills proches : 330,0 k/s", "Blast : 600,0 k/s",
+        "Vapors : 30,0 k/s",
+    )
+
+
+def test_a_source_that_took_nothing_in_a_second_is_not_named_in_it() -> None:
+    [strip] = [each for each in chart(VIEW, "nuit", "tank").strips if each.second == 1]
+
+    assert panel(VIEW, strip.tip_id).lines == (
+        "Nous, en moyenne : 10,0 k/s", "Kills proches : 10,0 k/s", "Vapors : 10,0 k/s",
+        "3 pulls encore en jeu",
+    )
+
+
+def test_a_second_names_four_sources_at_most() -> None:
+    rows = timeline_rows()
+    small = [
+        Struck(key, HEALER, f"Small {n}", 5, 5_000 - n, 0)
+        for key in rows.ours if key != ("n1", 5) for n in range(5)
+    ]
+    view = timeline_of(more_hits(rows, *small))
+
+    [strip] = [each for each in chart(view, "nuit", "st").strips if each.second == 5]
+
+    assert [line.split(" : ")[0] for line in panel(view, strip.tip_id).lines] == [
+        "Nous, en moyenne", "Kills proches", "Vapors", "Small 0", "Small 1", "Small 2",
+        "3 pulls encore en jeu",
+    ]
+
+
+def test_a_dot_has_its_player_and_its_panel_says_the_pull() -> None:
+    piles = pane(VIEW, "nuit").piles
+    assert piles is not None
+
+    assert [each.scope for each in piles.dots] == ["p13", "p11", "p12", "p13"]
+    found = panel(VIEW, piles.dots[0].tip_id)
+    assert (found.title, found.lines) == (
+        "Emberkin (Hyjal)", ("Mort à 0:20, pull 1", "Blast", "Un clic ouvre sa fiche"),
+    )
+
+
+def test_a_curve_has_a_mark_for_a_fall_in_a_pull_and_none_over_the_night() -> None:
+    [fall] = chart(VIEW, "f1", f"p{MAGE}").falls
+
+    assert (panel(VIEW, fall.tip_id).title, panel(VIEW, fall.tip_id).lines) == (
+        "0:20", ("Mort de ce joueur",),
+    )
+    assert chart(VIEW, "nuit", f"p{MAGE}").falls == ()
+
+
+def test_a_dot_at_the_loss_stays_on_the_axis() -> None:
+    listed = night_rows(
+        pulls=[pull_facts(1, start_s=1_000, length_s=45)], deaths=[death_facts(1, 1, 40)],
+    )
+    piles = pane(timeline_of(only(timeline_rows(), 1), listed), "nuit").piles
+
+    assert piles is not None and [each.left for each in piles.dots] == ["100.000"]
+    assert VIEW.blow_width == "2.500"

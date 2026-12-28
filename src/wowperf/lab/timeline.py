@@ -142,9 +142,10 @@ def read_series(
 
 
 class Sources(Frozen):
-    """The night's sources: those in the menu, the heaviest first, and which strike an area. The
-    tones are the names that hold each colour, in its order, over the raid without its tanks and
-    over the tanks: the muted colour of what is there all the time first, "" where none holds it."""
+    """The night's sources: those in the menu, the heaviest first and every one with a colour among
+    them, and which strike an area. The tones are the names that hold each colour, in its order,
+    over the raid without its tanks and over the tanks: the muted colour of what is there all the
+    time first, "" where none holds it."""
 
     listed: tuple[str, ...]
     area: frozenset[str]
@@ -191,9 +192,11 @@ def read_sources(
     wanted = [name for name in _heaviest(tanks) if name != constant][:COLOURS]
     own = [name for name in wanted if name not in tones]
     tank_tones = [name if name in wanted else (own.pop(0) if own else "") for name in tones]
+    coloured = {constant, *tones, *wanted}
     return Sources(
         listed=tuple(
-            name for name in _heaviest(whole) if 100 * whole[name] >= LISTED_PERCENT * everything
+            name for name in _heaviest(whole)
+            if 100 * whole[name] >= LISTED_PERCENT * everything or name in coloured
         ),
         area=frozenset(name for name in whole if 2 * area[name] > whole[name]),
         tones=(constant, *tones), tank_tones=(constant, *tank_tones, *own),

@@ -152,7 +152,8 @@ class Press(Frozen):
 
 
 class ButtonRow(Frozen):
-    """One button. Over the night it has its marks, and in a pull its presses, or neither."""
+    """One button. Over the night it has its marks, and in a pull its presses, or `said`, why it
+    has none."""
 
     player: str
     name: str
@@ -160,7 +161,7 @@ class ButtonRow(Frozen):
     tip_id: str
     marks: tuple[Mark, ...] = ()
     presses: tuple[Press, ...] = ()
-    is_unpressed: bool = False
+    said: str | None = None
 
 
 class OwnRows(Frozen):

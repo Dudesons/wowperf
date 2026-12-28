@@ -6,7 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import PULL_MS, ability, actor, buff_band, enemy_cast, put, taken
+from tests.lab.rows import (
+    PULL_MS,
+    ability,
+    actor,
+    buff_band,
+    enemy_cast,
+    put,
+    taken,
+    window,
+)
 from tests.lab.test_cooldown_rows import (
     DOME,
     HYMN,
@@ -21,6 +30,7 @@ from tests.lab.test_cooldown_rows import (
     their_kills,
 )
 from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.cooldown_rows import read_cooldowns
 from wowperf.lab.database import Connection
 from wowperf.lab.raid_cooldowns import RaidCooldowns
@@ -161,10 +171,11 @@ def test_a_raid_cooldown_has_its_presses_by_pull_with_what_each_gave(con: Connec
     assert found.raid == (
         Button(
             player=PRIEST, ability_id=1, name="Long Hymn", cooldown_seconds=120, is_raid=True,
-            shown={1: (Shown(10_000, None),)},
+            held=frozenset({1, 2, 3}), shown={1: (Shown(10_000, None),)},
         ),
         Button(
             player=MAGE, ability_id=2, name="Grand Dome", cooldown_seconds=240, is_raid=True,
+            held=frozenset({1, 2, 3}),
             shown={1: (Shown(20_000, 8_100),), 2: (Shown(30_000, None),)},
         ),
     )
@@ -205,6 +216,7 @@ def test_a_player_s_own_defensive_has_its_presses_and_its_effect(con: Connection
     assert drawn(con).own == (
         Button(
             player=ROGUE, ability_id=5, name="Pale Veil", cooldown_seconds=60, is_raid=False,
+            held=frozenset({1, 2, 3}),
             shown={1: (Shown(5_000, 6_000),), 2: (Shown(0, 4_000, is_before=True),)},
         ),
     )
@@ -234,9 +246,10 @@ def test_a_boss_s_spell_is_marked_where_it_starts_in_our_pulls_up_to_the_loss(
 def test_a_phase_opens_where_the_pull_reached_it(con: Connection) -> None:
     our_night(con, pulls=1)
     pull(con, "n1", 2, "Emberkin", reach_ms=90_000)
+    put(con, "phase_windows", window(1, 2, 1, 140_000, 240_000, report_code="n1"))
 
-    # The first phase opens the pull, so it is no opening of its own.
-    assert drawn(con).phases == {1: ((2, 100_000),), 2: ()}
+    # The first phase opens the pull, so it is no opening of its own; coming back to it is one.
+    assert drawn(con).phases == {1: ((Stage(2), 100_000), (Stage(1, 2), 140_000)), 2: ()}
 
 
 def test_a_name_has_its_ids_and_each_id_its_art(con: Connection) -> None:
@@ -345,3 +358,25 @@ def test_a_player_s_two_raid_cooldowns_each_have_their_own_presses(con: Connecti
         (MAGE, HYMN.ability_id): {1: (Shown(10_000, None),)},
         (MAGE, DOME.ability_id): {1: (Shown(20_000, None),)},
     }
+
+
+def test_a_button_is_held_in_the_pulls_the_player_s_specialisation_gave_it(
+    con: Connection,
+) -> None:
+    """In pull 2 the mage and the rogue play another specialisation, in pull 3 they are away, and
+    in pull 4 they have the button and do not press it."""
+    our_night(con, pulls=2)
+    pull(con, "n1", 3, "Emberkin")
+    pull(con, "n1", 4, "Emberkin", "Stonewake", "Bríala")
+    con.execute("UPDATE players SET spec = 'Fire' WHERE fight_id = 2 AND actor_id = ?", [MAGE])
+    con.execute(
+        "UPDATE players SET spec = 'Subtlety' WHERE fight_id = 2 AND actor_id = ?", [ROGUE]
+    )
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+    casts(con, "n1", 1, ROGUE, VEIL.ability_id, 5_000)
+
+    found = drawn(con)
+
+    assert [(each.name, each.held) for each in (*found.raid, *found.own)] == [
+        ("Grand Dome", frozenset({1, 4})), ("Pale Veil", frozenset({1, 4})),
+    ]

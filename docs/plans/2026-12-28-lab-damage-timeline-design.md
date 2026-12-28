@@ -117,8 +117,8 @@ weight, since almost all of theirs would otherwise be « Autres ». The raid's c
 its muted colour in their view too, first. A source constant on the tanks alone, such as their
 melee, is not muted: it is what one looks at there. A source both lists hold keeps its colour. A
 colour never changes with what is chosen. A menu gives every source worth at least 0.2 % of the
-night's damage, and two families, area hits and targeted ones, by which of the two makes more than
-half of a source.
+night's damage and every source that has a colour, and two families, area hits and targeted ones,
+by which of the two makes more than half of a source.
 
 **The line of the kills**, off until asked for: their mean over the kills still going, while at least
 three are. For one player, it is the mean of a player of their role in those kills, and says so; a
@@ -162,12 +162,15 @@ mostly heals that leave no aura, such as Impending Victory. A pull fetched befor
 buffs has no band (`upkeep_pulls`), and its presses are all marks.
 
 **A button not pressed in the pull shown** says « pas posé sur ce pull » on its row. It says no more:
-whether it was ready is the death card's to say, at the moment of a death.
+whether it was ready is the death card's to say, at the moment of a death. A player who was not in the
+pull, or not in the specialisation that holds the button, is said so instead, since « pas posé » would
+read as a reproach. An effect up before the pull has no length, only its end.
 
 ### 5.4 The boss's spells
 
 The spells an enemy starts to cast, those with a cast time, that at least three of our pulls saw.
-Starts of one name within 6 s are one mark. Over the night, a mark is the median time of its turn.
+Starts of one name within 6 s are one mark. Over the night, a mark is the median time of its turn,
+and its panel says « en médiane ».
 
 The preview held a list of eleven names written by hand for Ula'tek. This rule finds the eleven, and
 five or six more; on Coiled Altar and encounter 3379, where no list was written, it finds eleven and
@@ -181,10 +184,10 @@ A panel for each source, blow, spell, death, press and button, and for each seco
 for a role or a player in one pull, drawn by the common engine (`tips.js`).
 
 - **A second**: our figure, the kills', the sources that make most of it, and over the night how many
-  pulls are still going.
+  pulls are still going, with them for one player.
 - **A source, a blow, a spell**: the sentence of the boss's `[glossary]`, where it has one.
 - **A button**: its sentence, whether it reduces damage or heals, how long its effect was seen, its
-  base cooldown, and in how many of the night's pulls it was pressed.
+  base cooldown, and in how many of the pulls its player held it, not of the night's, it was pressed.
 
 **Sentences are missing.** Of our eleven raid cooldowns, two have one: Anti-Magic Zone and Divine
 Hymn. Of the sources drawn at Ula'tek, thirteen have none. The build writes them where a source on

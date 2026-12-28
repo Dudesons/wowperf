@@ -9,7 +9,7 @@ from typing import NamedTuple
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
 from wowperf.lab.cards import card_key
-from wowperf.lab.cooldown_moments import phase_name
+from wowperf.lab.cooldown_moments import Stage, stage_name
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import clock, count_text, length_text, per_second_text, percent_text
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
@@ -209,6 +209,12 @@ class _Night(NamedTuple):
             "Autres sources", "Les plus lourdes se choisissent dans la liste « Source »."
         )
 
+    def role(self, player: int, fight_id: int | None) -> str | None:
+        """A player's role in a pull, and over the night the one they are listed under."""
+        if fight_id is None:
+            return self.rows.members[player].role
+        return self.rows.ours[self.rows.report_code, fight_id].roles.get(player)
+
     def scope_name(self, scope: str) -> str:
         groups: dict[str, str] = {str(each): name for each, name in GROUPS}
         return groups[scope] if scope in groups else self.labels[int(scope[1:])]
@@ -252,12 +258,14 @@ def _alone(
     return found
 
 
-def _beside(scope: str, night: _Night) -> tuple[str, Series, float] | None:
+def _beside(
+    scope: str, fight_id: int | None, night: _Night
+) -> tuple[str, Series, float] | None:
     """What of the kills stands beside one of our scopes, and by how much its damage is divided:
     a player stands beside the mean of one player of their role, and nobody's without one."""
     theirs, share = scope, 1.0
     if scope not in set(Scope):
-        role = night.rows.members[int(scope[1:])].role
+        role = night.role(int(scope[1:]), fight_id)
         if role not in ROLE_SCOPES:
             return None
         theirs, share = ROLE_SCOPES[role], night.heads[role]
@@ -285,10 +293,11 @@ def _areas(
 
 
 def _strips(
-    scope: str, series: Series, total: Sequence[float], is_night: bool, night: _Night
+    scope: str, series: Series, total: Sequence[float], fight_id: int | None, night: _Night
 ) -> tuple[Strip, ...]:
     """The panel of each second: ours, the kills' and the sources that make most of it."""
-    beside = _beside(scope, night)
+    is_night = fight_id is None
+    beside = _beside(scope, fight_id, night)
     theirs = None if beside is None else beside[1].total()
     found = []
     for second, there in enumerate(series.pulls):
@@ -306,7 +315,8 @@ def _strips(
             for name in first[:NAMED] if series.by_source[name][second] > 0
         ]
         if is_night:
-            lines.append(f"{there} pulls encore en jeu")
+            with_them = "" if scope in set(Scope) else " avec ce joueur"
+            lines.append(f"{there} pulls encore en jeu{with_them}")
         title = f"{clock(second * SECOND_MS)}, {night.scope_name(scope)}"
         found.append(Strip(second, night.panels.tip(title, *lines)))
     return tuple(found)
@@ -329,10 +339,10 @@ def _chart(
     if not series.by_source:
         return Chart(scope=scope, said="Aucun dégât subi.")
     is_tank = scope == Scope.TANKS or (
-        scope not in set(Scope) and night.rows.members[int(scope[1:])].role == TANK
+        scope not in set(Scope) and night.role(int(scope[1:]), fight_id) == TANK
     )
     total = series.total()
-    beside = _beside(scope, night)
+    beside = _beside(scope, fight_id, night)
     height, steps = scale_of(max(
         floor, max(total), 0 if beside is None else max(beside[1].total()) / beside[2]
     ))
@@ -354,7 +364,7 @@ def _chart(
             scope=beside[0], scale=f"{1 / beside[2]:.5f}",
             keys=tuple(key for key, _ in _alone(beside[1].by_source, night)),
         ),
-        strips=_strips(scope, series, total, is_night, night)
+        strips=_strips(scope, series, total, fight_id, night)
         if is_night or scope in (Scope.RAID, Scope.NO_TANKS) else (),
         falls=tuple(
             Mark(night.left(each.at_ms), night.panels.tip(clock(each.at_ms), "Mort de ce joueur"))
@@ -379,11 +389,14 @@ def _names(found: Iterable[tuple[int, str, str, str | None, str | None]], night:
     ))
 
 
-def _spell_names(marks: Iterable[tuple[int, str]], word: str, night: _Night) -> Names:
+def _spell_names(
+    marks: Iterable[tuple[int, str]], word: str, night: _Night, *, is_median: bool = False
+) -> Names:
+    after = ", en médiane" if is_median else ""
     return _names(
         (
             (at_ms, name, night.panels.tip(
-                name, f"{word} à {clock(at_ms)}", *night.said(name), icon=night.icon(name)
+                name, f"{word} à {clock(at_ms)}{after}", *night.said(name), icon=night.icon(name)
             ), None, None)
             for at_ms, name in marks
         ),
@@ -451,7 +464,11 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
     return [
         *lines,
         f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
-        f"Posé dans {_times(len(button.shown), 'pull')} sur {len(night.rows.ours)}",
+        f"Posé dans {_times(len(button.shown), 'pull')}"
+        + (
+            ", le seul où ce joueur l'avait" if len(button.held) == 1
+            else f" sur les {len(button.held)} où ce joueur l'avait"
+        ),
     ]
 
 
@@ -473,29 +490,47 @@ def _night_row(button: Button, night: _Night) -> ButtonRow:
     )
 
 
+def _why_empty(button: Button, fight_id: int, night: _Night) -> str:
+    """Why a button's row of a pull holds no press."""
+    if button.player not in night.rows.ours[night.rows.report_code, fight_id].roles:
+        return "Pas dans ce pull"
+    if fight_id not in button.held:
+        return "Pas sa spécialisation sur ce pull"
+    return "Pas posé sur ce pull"
+
+
+def _lasting(shown: Shown) -> str:
+    """What the log gives of a press's effect. One from before the pull has no length, only its
+    end."""
+    if shown.lasted_ms is None:
+        return "Durée de l'effet absente du journal"
+    if shown.is_before:
+        return f"Effet vu jusqu'à {clock(shown.at_ms + shown.lasted_ms)}"
+    return f"Effet vu pendant {_seconds(shown.lasted_ms)}"
+
+
 def _pull_row(button: Button, fight_id: int, reach_ms: int, night: _Night) -> ButtonRow:
     player, icon = night.labels[button.player], night.icons.url(button.ability_id)
     shown = button.shown.get(fight_id, ())
     recharge = button.cooldown_seconds * SECOND_MS
     ends = [each.at_ms for each in shown[1:]] + [reach_ms]
+    said = None if shown else _why_empty(button, fight_id, night)
     return ButtonRow(
-        player=player, name=button.name, icon=icon, is_unpressed=not shown,
+        player=player, name=button.name, icon=icon, said=said,
         tip_id=night.panels.tip(
             button.name, *_button_lines(button, night),
-            *(() if shown else ("Pas posé sur ce pull",)), icon=icon,
+            *(() if said is None else (said,)), icon=icon,
         ),
         presses=tuple(
             Press(
                 left=night.left(each.at_ms),
-                effect=night.left(
-                    MARK_SECONDS * SECOND_MS if each.lasted_ms is None
-                    else min(each.lasted_ms, max(0, reach_ms - each.at_ms))
-                ),
+                effect=night.left(min(
+                    MARK_SECONDS * SECOND_MS if each.lasted_ms is None else each.lasted_ms,
+                    max(0, reach_ms - each.at_ms),
+                )),
                 recharge=night.left(max(0, min(recharge, end - each.at_ms, reach_ms - each.at_ms))),
                 tip_id=night.panels.tip(
-                    f"{button.name}, {player}", _when(each),
-                    "Durée de l'effet absente du journal" if each.lasted_ms is None
-                    else f"Effet vu pendant {_seconds(each.lasted_ms)}",
+                    f"{button.name}, {player}", _when(each), _lasting(each),
                     f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
                     icon=icon,
                 ),
@@ -542,7 +577,8 @@ def _spent(night: _Night) -> tuple[SpentRow, ...]:
                     f"{'Nous' if is_ours else 'Kills proches'}, "
                     f"{clock(index * SPENT_SECONDS * SECOND_MS)} à "
                     f"{clock((index + 1) * SPENT_SECONDS * SECOND_MS)}",
-                    f"{count_text(round(rate, 2))} cooldown de raid par pull, sur {there} pulls",
+                    f"{count_text(round(rate, 2))} cooldown{'s' if round(rate, 2) >= 2 else ''}"
+                    f" de raid par pull, sur {there} pulls",
                 ),
             )
             for index, (rate, there) in enumerate(zip(rates, going, strict=True)) if rate
@@ -579,7 +615,7 @@ def _pane(
             ))
             for key, sat in rows.ours.items()
         ) if is_night else (),
-        casts=_spell_names(casts, "Lancé", night),
+        casts=_spell_names(casts, "Lancé", night, is_median=is_night),
         spent=_spent(night) if is_night else (),
         own=tuple(
             OwnRows(
@@ -600,17 +636,14 @@ def _pane(
     )
 
 
-def _night_openings(rows: TimelineRows) -> list[tuple[int, int]]:
-    """When each phase after the first opens, in median, where enough of our pulls reached it."""
-    found: dict[tuple[int, int], list[int]] = defaultdict(list)
+def _night_openings(rows: TimelineRows) -> list[tuple[int, Stage]]:
+    """When each stage after the first opens, in median, where enough of our pulls reached it."""
+    found: dict[Stage, list[int]] = defaultdict(list)
     for opened in rows.phases.values():
-        turns: Counter[int] = Counter()
-        for phase_id, at_ms in opened:
-            turns[phase_id] += 1
-            found[phase_id, turns[phase_id]].append(at_ms)
+        for stage, at_ms in opened:
+            found[stage].append(at_ms)
     return sorted(
-        (round(median(each)), phase_id) for (phase_id, _), each in found.items()
-        if len(each) >= LEAST_PULLS
+        (round(median(each)), stage) for stage, each in found.items() if len(each) >= LEAST_PULLS
     )
 
 
@@ -629,11 +662,11 @@ def _zooms(night: _Night) -> tuple[Zoom, ...]:
     opened = _night_openings(night.rows)
     closes = [at_ms for at_ms, _ in opened[1:]] + [night.seconds * SECOND_MS]
     # A boss that names no phase has an end and no opening.
-    for (at_ms, phase_id), end_ms in zip(opened, closes, strict=False):
+    for (at_ms, stage), end_ms in zip(opened, closes, strict=False):
         found.append(Zoom(
             from_second=max(0, at_ms // SECOND_MS - 2),
             to_second=min(night.seconds, -(-end_ms // SECOND_MS)),
-            label=f"{phase_name(phase_id, night.phases)} en entier",
+            label=f"{stage_name(stage, night.phases)} en entier",
         ))
     return tuple(found)
 
@@ -689,7 +722,8 @@ def _choices(page: NightPage, night: _Night) -> tuple[Option, ...]:
 
 
 def _fallen(
-    deaths: Iterable[DeathFacts], attempts: Mapping[int, int], members: Mapping[int, Member]
+    deaths: Iterable[DeathFacts], attempts: Mapping[int, int], members: Mapping[int, Member],
+    labels: Mapping[int, str],
 ) -> dict[int, list[_Fell]]:
     """The counted deaths by pull, in the rank their cards have, which this reads and never
     works out: two deaths can fall at one instant."""
@@ -699,7 +733,7 @@ def _fallen(
         actor = actors.get((death.player, death.server))
         found[death.fight_id].append(_Fell(
             at_ms=death.at_ms, scope=None if actor is None else player_scope(actor),
-            player=death.player,
+            player=death.player if actor is None else labels[actor],
             killer="Chute" if death.kind is LabKind.FALL
             else death.ability or "Capacité non nommée",
             is_loss=death.is_loss, attempt=attempts[death.fight_id],
@@ -745,6 +779,7 @@ def _read(
     sources = read_sources(rows.struck, rows.ours, curve)
     read_on = kills.get(Scope.NO_TANKS) if rows.kills else curve
     attempts = {pull.fight_id: pull.attempt for pull in page.pulls}
+    labels = _labels(rows.members)
     return _Night(
         rows=rows, seconds=seconds, ours=ours, kills=kills,
         heads={
@@ -757,8 +792,8 @@ def _read(
         keys={name: f"o{index}" for index, name in enumerate(sources.listed)},
         blows=() if curve is None or read_on is None else read_blows(read_on, curve),
         common=common_spells(rows.casts),
-        fell=_fallen(deaths, attempts, rows.members), attempts=attempts,
-        labels=_labels(rows.members), phases=phases, spells=spells, buttons=buttons,
+        fell=_fallen(deaths, attempts, rows.members, labels), attempts=attempts,
+        labels=labels, phases=phases, spells=spells, buttons=buttons,
         reduces=reduces, icons=CdnIcons(rows.icons), panels=_Panels(),
     )
 
