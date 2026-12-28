@@ -68,9 +68,25 @@ def file_format(out: Path) -> str:
         raise QueryRefused(f"{out} must end in one of {', '.join(FORMATS)}") from None
 
 
+def _confine(con: Connection, out: Path | None = None) -> None:
+    """Leave the connection the base and nothing else of the disk, for good: the statement that
+    follows may come from someone else, and DuckDB reads any file named in a `SELECT`.
+
+    `out` stays open to it, with the file DuckDB writes beside it before taking the place of one
+    already there. So does any folder whoever opened the connection put in `allowed_directories`.
+    A connection confined takes no other setting, this one's included: it answers one question.
+    """
+    if out is not None:
+        allowed = (out, out.with_name(f"tmp_{out.name}"))
+        con.execute("SET allowed_paths = $1", [[path.as_posix() for path in allowed]])
+    con.execute("SET enable_external_access = false")
+    con.execute("SET lock_configuration = true")
+
+
 def read_answer(con: Connection, sql: str, limit: int) -> Answer:
-    """The first `limit` rows of one statement's answer."""
+    """The first `limit` rows of one statement's answer. The connection answers no other."""
     try:
+        _confine(con)
         cursor = con.execute(sql)
         rows = cursor.fetchmany(limit + 1)
     except duckdb.Error as error:
@@ -80,23 +96,21 @@ def read_answer(con: Connection, sql: str, limit: int) -> Answer:
 
 
 def write_answer(con: Connection, sql: str, out: Path) -> Written:
-    """Write one statement's whole answer to a file, in the format its extension names."""
+    """Write one statement's whole answer to a file, in the format its extension names. The
+    connection answers no other."""
     options = file_format(out)
-    target = out.as_posix().replace("'", "''")
     try:
-        # DuckDB finds `lab_query_answer` by its Python name, so the statement is never pasted
-        # into another one, where a comment or a semicolon ending it would take the rest. A table
-        # or a view of the base is found before a Python name, hence a name no table would have.
-        lab_query_answer = con.sql(sql)
+        _confine(con, out)
+        answer = con.sql(sql)
+        # The statement is a parameter, never pasted into this one, where a comment or a semicolon
+        # ending it would take the rest.
         copied = con.execute(
-            f"COPY (FROM lab_query_answer) TO '{target}' ({options})"
+            f"COPY (FROM query($1)) TO $2 ({options})", [sql, out.as_posix()]
         ).fetchone()
     except duckdb.Error as error:
         raise QueryRefused(str(error)) from error
-    kinds = [str(kind) for kind in lab_query_answer.types]
-    return Written(
-        copied[0] if copied else 0, tuple(zip(lab_query_answer.columns, kinds, strict=True))
-    )
+    kinds = [str(kind) for kind in answer.types]
+    return Written(copied[0] if copied else 0, tuple(zip(answer.columns, kinds, strict=True)))
 
 
 def view_notes() -> dict[str, str]:

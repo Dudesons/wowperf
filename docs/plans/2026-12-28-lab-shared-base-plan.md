@@ -54,6 +54,8 @@ The code below was built and run in a throwaway copy on 2026-12-28, one commit p
 - `open_reading` opens the base with DuckDB's installing and loading of extensions both off (`OFFLINE`, `store.py`): by default `FROM 'https://...'` downloads an extension and makes the request. Task 6 opens the mirror the same way.
 - Every command that opens the base waits for it, not the loads alone: `_open` is public, `open_base`, and `lab night`, `lab boss`, `lab player`, `lab plan`, `lab references` and `lab purge` go through it. The helper that holds the file from a second process is in `tests/lab/holding.py`.
 
+Later the same day a question was shut off from the disk beside the base (`_confine`, `query.py`), since a `SELECT` could read any file. `write_answer` now gives the statement to DuckDB's `query`, the lock hiding `lab_query_answer` from it. Task 6's `open_mirror` must put the mirror's folder in `allowed_directories` before it returns, or no question can read it.
+
 ### Task 1: Wait for the base, and open it to read alone
 
 DuckDB refuses a file another process holds. On Windows its message names that process only if it still holds the file when DuckDB looks, so the wait goes by how the refusal begins.
