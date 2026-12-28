@@ -4,7 +4,7 @@
 import re
 
 from tests.domain.report.test_build_frame import NO_CONSUMABLES, NO_DEFENSIVES, a_pull, a_run
-from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
+from wowperf.domain.events import CastEvent, DamageTakenEvent, Death, Resurrection
 from wowperf.domain.model import LoadedRun, Player
 from wowperf.domain.report.deaths import (
     HEALER_AIM,
@@ -57,6 +57,7 @@ def card_for(
     roles: Roles | None = ROLES,
     trimmed: bool = False,
     damage_taken: tuple[DamageTakenEvent, ...] = (),
+    resurrections: tuple[Resurrection, ...] = (),
 ) -> DeathCard:
     death = death_of(dying, second)
     loaded = LoadedRun(
@@ -64,6 +65,7 @@ def card_for(
         deaths=(*deaths, death),
         casts=tuple(casts),
         damage_taken=damage_taken,
+        resurrections=resurrections,
     )
     cards = build_deaths(
         loaded, NO_DEFENSIVES, NO_CONSUMABLES, roles=roles, throughput=THROUGHPUT,
@@ -137,7 +139,7 @@ def test_a_press_before_the_first_pull_is_timed_back_from_the_death() -> None:
 
 
 def test_a_dead_healer_says_when_they_died_and_what_they_held_as_the_damage_began() -> None:
-    # "Dead" is read from a death with no resurrection and no cast since, so the
+    # "Dead" is read from a death with no cast of the healer's since, so the
     # line says that much and no more: on a key a healer who released is back at
     # the entrance, alive, and reads this way until they cast.
     casts = [cast(DRUID, 20, None, ability_id=740)]
@@ -183,6 +185,29 @@ def test_a_cooldown_dead_when_the_run_up_opens_reads_dead_though_its_holder_revi
     assert [(row.ability, row.state, row.detail) for row in line.cooldowns] == [
         ("Tranquility", "dead", "its holder was dead when the damage began")
     ]
+
+
+def test_a_healer_brought_back_reads_dead_until_their_first_cast() -> None:
+    # A resurrection row dates the spell, not the return: a player can decline
+    # it or take seconds to accept, and only a cast of theirs shows them back.
+    back = Resurrection(actor_id=DRUID.actor_id, caster_id=WARRIOR.actor_id, ability_id=20484,
+                        ability_name="Rebirth", timestamp_ms=at(260))
+    pressed_once = cast(DRUID, 20, None, ability_id=740)
+    still_down = healers_of(
+        card_for([pressed_once], deaths=(death_of(DRUID, 250),), resurrections=(back,))
+    ).lines[0]
+    assert still_down.summary == (
+        "died 50.0 s before this player, not seen acting since; no cast in the last 10 seconds"
+    )
+    assert [row.state for row in still_down.cooldowns] == ["dead"]
+    up_again = healers_of(
+        card_for(
+            [pressed_once, cast(DRUID, 270, None)],
+            deaths=(death_of(DRUID, 250),), resurrections=(back,),
+        )
+    ).lines[0]
+    assert up_again.summary == "alive when this player died; no cast in the last 10 seconds"
+    assert [row.state for row in up_again.cooldowns] == ["ready"]
 
 
 def test_a_healer_whose_cooldowns_were_never_pressed_says_so_in_one_clause() -> None:

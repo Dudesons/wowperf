@@ -200,7 +200,6 @@ def analyse_encounter(
             damage_taken=loaded.damage_taken,
             casts=loaded.casts,
             deaths=loaded.deaths,
-            resurrections=loaded.resurrections,
             players=encounter.players,
             answers=answers,
             span=span,

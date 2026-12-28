@@ -219,7 +219,7 @@ def healer_rows(
     for reading in readings:
         death = reading.death
         for side in healer_side(
-            death, loaded.players, loaded.casts, loaded.deaths, loaded.resurrections,
+            death, loaded.players, loaded.casts, loaded.deaths,
             catalogue.roles, catalogue.throughput, visible_from_ms=loaded.window_ms[0],
         ):
             at_death: Row = {

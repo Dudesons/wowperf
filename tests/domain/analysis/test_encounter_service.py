@@ -994,6 +994,30 @@ def test_an_answer_set_reads_the_heaviest_moments_of_the_fight() -> None:
         assert not re.search(r"\brun\b", text), text
 
 
+def test_a_resurrection_row_alone_does_not_bring_an_answers_holder_back() -> None:
+    # The Mage pressed the group cooldown early, died, and was resurrected ten
+    # seconds later without casting again before the burst at the 100th second.
+    loaded = an_encounter_with_a_heavy_moment()
+    start = loaded.encounter.start_ms
+    pressed_early = CastEvent(actor_id=11, ability_id=GROUP_WARD.ability_id,
+                              ability_name=GROUP_WARD.name, timestamp_ms=start + 5_000)
+    died = Death(player_name="Emberkin", actor_id=11, timestamp_ms=start + 50_000,
+                 killing_blow="Ravenous Feast")
+    back = Resurrection(actor_id=11, caster_id=12, ability_id=20484, ability_name="Rebirth",
+                        timestamp_ms=start + 60_000)
+    loaded = loaded.model_copy(
+        update={"casts": (pressed_early,), "deaths": (died,), "resurrections": (back,)}
+    )
+    answers = answers_for(
+        loaded.encounter.players, ThroughputCooldowns(), GROUP_EXTERNALS, Roles()
+    )
+    findings = analyse_encounter(loaded, DEFENSIVES, Consumables(), answers=answers)
+    [reading] = [f for f in findings if f.id == SPIKES_ID]
+    assert reading.evidence[0].endswith(
+        "Group Ward (Arcane Mage, Emberkin): its holder was dead"
+    )
+
+
 def test_a_defensive_is_judged_from_the_fights_own_start() -> None:
     # The fight starts at 1s. Prismatic Barrier's window is (25 + 10) seconds, so
     # a death 35s after the start is judged and one half a second earlier is not

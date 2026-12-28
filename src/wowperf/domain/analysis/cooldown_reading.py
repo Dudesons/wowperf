@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from wowperf.domain.analysis.throughput import ready_at
 from wowperf.domain.base import Frozen
-from wowperf.domain.events import CastEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.season import CooldownAbility
 
 
@@ -30,28 +30,38 @@ class CooldownReading(Frozen):
     press_ms: int | None = None
 
 
+DEATH_ECHO_MS = 1_200
+"""How long after a death a cast of the dead player's says nothing of a return: a cast that was
+on its way, and a spell the log still writes for a player who has just died. On the raid nights
+measured, the log wrote such casts up to 1,023 ms after a death, and no true return came before
+1,390 ms, a Shaman's Reincarnation (measured 2026-12-26)."""
+
+
 def dead_at(
     actor_id: int,
     at_ms: int,
     casts: Sequence[CastEvent],
     deaths: Sequence[Death],
-    resurrections: Sequence[Resurrection],
 ) -> bool:
-    """Dead at `at_ms`: died before it, with no resurrection and no cast since.
+    """Dead at `at_ms`: died before it, with no cast of theirs later than `DEATH_ECHO_MS`
+    after their latest death before it, up to `at_ms`.
 
-    A cast is a sign of life as good as a resurrection record, and the only
-    one a player who released and ran back leaves: the log records no return.
+    A cast is the one sign of a return that every way back leaves: a
+    resurrection accepted is followed by one, a self-resurrection is one, and
+    a player who released and ran back leaves nothing else. A resurrection
+    record is not read: it dates the spell, not the return, and a player can
+    decline it, or die again before acting. A player can so be dead several
+    times in one fight, each death until their next cast, and one brought back
+    who dies again before casting has been dead all along.
     """
     before = [death.timestamp_ms for death in deaths if death.actor_id == actor_id]
     before = [when for when in before if when < at_ms]
     if not before:
         return False
-    died = max(before)
-    revived = any(
-        one.actor_id == actor_id and died < one.timestamp_ms <= at_ms for one in resurrections
+    back_from = max(before) + DEATH_ECHO_MS
+    return not any(
+        one.actor_id == actor_id and back_from < one.timestamp_ms <= at_ms for one in casts
     )
-    acted = any(one.actor_id == actor_id and died < one.timestamp_ms <= at_ms for one in casts)
-    return not (revived or acted)
 
 
 def read_cooldown(
@@ -59,7 +69,6 @@ def read_cooldown(
     actor_id: int,
     casts: Sequence[CastEvent],
     deaths: Sequence[Death],
-    resurrections: Sequence[Resurrection],
     *,
     pressed_from_ms: int,
     judged_at_ms: int,
@@ -86,7 +95,7 @@ def read_cooldown(
     pressed = [when for when in own if pressed_from_ms <= when <= pressed_until_ms]
     if pressed:
         return CooldownReading(reading=Reading.PRESSED, press_ms=max(pressed))
-    if dead_at(actor_id, judged_at_ms, casts, deaths, resurrections):
+    if dead_at(actor_id, judged_at_ms, casts, deaths):
         return CooldownReading(reading=Reading.DEAD)
     if ready_at(tuple(casts), (ability,), actor_id, judged_at_ms, visible_from_ms):
         return CooldownReading(reading=Reading.READY)

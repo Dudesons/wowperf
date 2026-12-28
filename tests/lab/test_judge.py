@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from tests.adapters.wcl.test_repository import raid_events
 from tests.lab.boss_files import use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.speeds import Speed, core_speeds, stored_speeds
@@ -595,7 +596,20 @@ class HealedApi(LabApi):
 REJUVENATION, INCARNATION, CONVOKE, TRANQUILITY, HYMN = 774, 33891, 391528, 740, 64843
 
 
-def healed_api() -> LabApi:
+class BroughtBackApi(HealedApi):
+    """The same report, where the log also holds a resurrection of the Priest ten seconds
+    after their death. They cast nothing after it."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if name == "Resurrects":
+            return raid_events([
+                {"type": "resurrect", "abilityGameID": 20484, "sourceID": 12, "targetID": 14,
+                 "timestamp": 260_000},
+            ])
+        return super()._answer(name, variables)
+
+
+def healed_api(api: type[HealedApi] = HealedApi) -> LabApi:
     """In fight 22 the Priest dies at 250 000 and the Mage at 300 000, whose run-up opens at
     290 000."""
 
@@ -607,7 +621,7 @@ def healed_api() -> LabApi:
         return {"type": "death", "sourceID": -1, "targetID": target, "timestamp": at_ms,
                 "killerID": 701, "killingAbilityGameID": 900}
 
-    return HealedApi(
+    return api(
         casts=[
             cast(12, 20_000, TRANQUILITY),
             cast(14, 30_000, HYMN),
@@ -624,9 +638,11 @@ def healed_api() -> LabApi:
     )
 
 
-def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, ...]]:
+def healed_rows(
+    tmp_path: Path, sql: str, loads: int = 1, api: type[HealedApi] = HealedApi
+) -> list[tuple[object, ...]]:
     """Load `healed_api`'s pull 22 as ours, `loads` times over."""
-    store = provisioned(tmp_path / "raw", api=healed_api())
+    store = provisioned(tmp_path / "raw", api=healed_api(api))
     con = connect(tmp_path / "lab.duckdb")
     try:
         for _ in range(loads):
@@ -634,6 +650,23 @@ def healed_rows(tmp_path: Path, sql: str, loads: int = 1) -> list[tuple[object, 
         return con.execute(sql).fetchall()
     finally:
         con.close()
+
+
+def test_a_healer_a_resurrection_row_names_is_stored_dead_until_they_cast(
+    tmp_path: Path,
+) -> None:
+    """The row dates the spell, not the Priest standing up: a load stores them dead at the
+    Mage's death, and their group cooldown with them, as it does with no such row."""
+    stored = (
+        "SELECT h.healer_id, h.died_ts, c.ability_id, c.state FROM death_healers h "
+        "JOIN death_healer_cooldowns c USING (report_code, fight_id, actor_id, ts, healer_id) "
+        "WHERE h.actor_id = 11 AND h.healer_id = 14"
+    )
+
+    assert healed_rows(tmp_path / "back", stored, api=BroughtBackApi) == [
+        (14, 250_000, HYMN, "dead")
+    ]
+    assert healed_rows(tmp_path / "left", stored) == [(14, 250_000, HYMN, "dead")]
 
 
 def test_at_each_death_every_other_healer_is_stored_with_where_their_casts_were_aimed(

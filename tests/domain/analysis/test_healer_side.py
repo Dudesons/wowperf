@@ -3,7 +3,7 @@
 
 from wowperf.domain.analysis.cooldown_reading import CooldownReading, Reading
 from wowperf.domain.analysis.healer_side import TargetCounts, healer_side
-from wowperf.domain.events import CastEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.model import Player
 from wowperf.domain.season import CooldownAbility, Roles, ThroughputCooldowns
 
@@ -47,7 +47,7 @@ def death_of(player: Player, second: float) -> Death:
 
 def test_every_other_healer_counts_and_the_dying_healer_does_not() -> None:
     sides = healer_side(
-        death_of(DRUID, 300), ROSTER, [], (), (), ROLES, THROUGHPUT, ORIGIN
+        death_of(DRUID, 300), ROSTER, [], (), ROLES, THROUGHPUT, ORIGIN
     )
     assert [side.healer.name for side in sides] == ["Bríala"]
 
@@ -55,7 +55,7 @@ def test_every_other_healer_counts_and_the_dying_healer_does_not() -> None:
 def test_a_group_with_no_other_healer_yields_no_side() -> None:
     only_druid = Roles(healers=("Druid/Restoration",))
     assert healer_side(
-        death_of(DRUID, 300), ROSTER, [], (), (), only_druid, THROUGHPUT, ORIGIN
+        death_of(DRUID, 300), ROSTER, [], (), only_druid, THROUGHPUT, ORIGIN
     ) == ()
 
 
@@ -69,7 +69,7 @@ def test_casts_in_the_run_up_are_counted_by_where_they_were_aimed() -> None:
         cast(DRUID, 296, None),
         cast(DRUID, 289, WARRIOR.actor_id),
     ]
-    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), (), ROLES, THROUGHPUT, ORIGIN)[0]
+    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN)[0]
     assert side.healer is DRUID
     assert side.casts == TargetCounts(
         at_player=2, at_self=1, at_other_players=1, at_non_players=1, untargeted=1
@@ -80,20 +80,20 @@ def test_casts_in_the_run_up_are_counted_by_where_they_were_aimed() -> None:
 def test_the_last_cast_at_the_dying_player_is_the_latest_one_in_the_run_up() -> None:
     casts = [cast(DRUID, 292, WARRIOR.actor_id), cast(DRUID, 297, WARRIOR.actor_id),
              cast(DRUID, 299, PRIEST.actor_id)]
-    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), (), ROLES, THROUGHPUT, ORIGIN)[0]
+    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN)[0]
     assert side.last_at_player_ms == at(297)
 
 
 def test_no_cast_at_the_dying_player_leaves_no_last_cast() -> None:
     casts = [cast(DRUID, 285, WARRIOR.actor_id), cast(DRUID, 295, PRIEST.actor_id)]
-    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), (), ROLES, THROUGHPUT, ORIGIN)[0]
+    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN)[0]
     assert side.last_at_player_ms is None
     assert side.casts == TargetCounts(at_other_players=1)
 
 
 def test_only_marked_cooldowns_are_read_and_a_never_pressed_one_is_left_out() -> None:
     casts = [cast(DRUID, 20, None, ability_id=740), cast(DRUID, 250, None, ability_id=132158)]
-    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), (), ROLES, THROUGHPUT, ORIGIN)
+    side = healer_side(death_of(WARRIOR, 300), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN)
     druid, priest = side
     assert [(one.ability.name, one.reading) for one in druid.cooldowns] == [
         ("Tranquility", CooldownReading(reading=Reading.READY))
@@ -104,7 +104,7 @@ def test_only_marked_cooldowns_are_read_and_a_never_pressed_one_is_left_out() ->
 def test_a_cooldown_pressed_in_the_run_up_reads_pressed_whatever_its_target() -> None:
     casts = [cast(DRUID, 296, None, ability_id=740)]
     druid = healer_side(
-        death_of(WARRIOR, 300), ROSTER, casts, (), (), ROLES, THROUGHPUT, ORIGIN
+        death_of(WARRIOR, 300), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN
     )[0]
     assert druid.cooldowns[0].reading == CooldownReading(reading=Reading.PRESSED, press_ms=at(296))
 
@@ -112,7 +112,7 @@ def test_a_cooldown_pressed_in_the_run_up_reads_pressed_whatever_its_target() ->
 def test_a_cooldown_is_judged_as_the_run_up_opens() -> None:
     pressed_just_inside_its_cooldown = cast(DRUID, 111, None, ability_id=740)
     druid = healer_side(
-        death_of(WARRIOR, 300), ROSTER, [pressed_just_inside_its_cooldown], (), (), ROLES,
+        death_of(WARRIOR, 300), ROSTER, [pressed_just_inside_its_cooldown], (), ROLES,
         THROUGHPUT, ORIGIN,
     )[0]
     assert druid.cooldowns[0].reading == CooldownReading(reading=Reading.WITHIN, press_ms=at(111))
@@ -123,7 +123,7 @@ def test_a_cast_at_a_dying_player_off_the_roster_counts_once() -> None:
     death = Death(player_name="Ghost", actor_id=ghost_id, timestamp_ms=at(300),
                   killing_blow="Venom Bolt")
     side = healer_side(
-        death, ROSTER, [cast(DRUID, 295, ghost_id)], (), (), ROLES, THROUGHPUT, ORIGIN
+        death, ROSTER, [cast(DRUID, 295, ghost_id)], (), ROLES, THROUGHPUT, ORIGIN
     )[0]
     assert side.casts == TargetCounts(at_player=1)
     assert side.casts.total == 1
@@ -135,7 +135,7 @@ def test_a_healer_who_died_inside_the_run_up_keeps_what_they_held_as_it_opened()
     # instant every cooldown on the card is read at -- whatever came after.
     casts = [cast(DRUID, 20, None, ability_id=740), cast(DRUID, 292, WARRIOR.actor_id)]
     sides = healer_side(
-        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 295),), (), ROLES, THROUGHPUT,
+        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 295),), ROLES, THROUGHPUT,
         ORIGIN,
     )
     druid = sides[0]
@@ -149,7 +149,7 @@ def test_a_healer_who_died_inside_the_run_up_keeps_what_they_held_as_it_opened()
 def test_a_group_cooldown_pressed_just_before_its_holder_died_is_listed_as_pressed() -> None:
     casts = [cast(DRUID, 292, None, ability_id=740)]
     druid = healer_side(
-        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 295),), (), ROLES, THROUGHPUT,
+        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 295),), ROLES, THROUGHPUT,
         ORIGIN,
     )[0]
     assert druid.dead
@@ -161,7 +161,7 @@ def test_a_group_cooldown_pressed_just_before_its_holder_died_is_listed_as_press
 def test_a_healer_dead_before_the_run_up_opened_reads_dead() -> None:
     casts = [cast(DRUID, 20, None, ability_id=740)]
     druid = healer_side(
-        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 250),), (), ROLES, THROUGHPUT,
+        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 250),), ROLES, THROUGHPUT,
         ORIGIN,
     )[0]
     assert (druid.dead, druid.died_ms) == (True, at(250))
@@ -170,11 +170,18 @@ def test_a_healer_dead_before_the_run_up_opened_reads_dead() -> None:
     ]
 
 
-def test_a_healer_brought_back_before_the_death_is_alive() -> None:
-    back = Resurrection(actor_id=DRUID.actor_id, caster_id=PRIEST.actor_id, ability_id=20484,
-                        ability_name="Rebirth", timestamp_ms=at(295))
+def test_a_healer_back_on_their_feet_before_the_death_is_alive() -> None:
+    # Their first cast since their death says so, whatever brought them back.
+    casts = [cast(DRUID, 20, None, ability_id=740), cast(DRUID, 260, WARRIOR.actor_id)]
     sides = healer_side(
-        death_of(WARRIOR, 300), ROSTER, [cast(DRUID, 20, None, ability_id=740)],
-        (death_of(DRUID, 200),), (back,), ROLES, THROUGHPUT, ORIGIN,
+        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 200),), ROLES, THROUGHPUT, ORIGIN,
     )
     assert (sides[0].dead, sides[0].died_ms) == (False, None)
+
+
+def test_a_healer_whose_last_cast_is_their_deaths_echo_is_dead() -> None:
+    casts = [cast(DRUID, 20, None, ability_id=740), cast(DRUID, 201, WARRIOR.actor_id)]
+    sides = healer_side(
+        death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 200),), ROLES, THROUGHPUT, ORIGIN,
+    )
+    assert (sides[0].dead, sides[0].died_ms) == (True, at(200))

@@ -1050,7 +1050,7 @@ def build_deaths(
                     else _healers(
                         healer_side(
                             death, loaded.players, loaded.casts, loaded.deaths,
-                            loaded.resurrections, roles, throughput, start_ms,
+                            roles, throughput, start_ms,
                         ),
                         death, names, setting, bool(timeline),
                         sum(

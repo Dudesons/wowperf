@@ -14,7 +14,7 @@ from wowperf.domain.analysis.spikes import (
     answers_for,
     heaviest_moments,
 )
-from wowperf.domain.events import CastEvent, DamageTakenEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import Player
 from wowperf.domain.season import (
@@ -104,12 +104,11 @@ def spikes(
     span: tuple[int, int] = FIVE_MINUTES,
     combat: tuple[tuple[int, int], ...] | None = None,
     deaths: tuple[Death, ...] = (),
-    resurrections: tuple[Resurrection, ...] = (),
     answers: tuple[Answer, ...] = ANSWERS,
     setting: str = "fight",
 ) -> list[Finding]:
     return analyse_spikes(
-        damage_taken=damage, casts=casts, deaths=deaths, resurrections=resurrections,
+        damage_taken=damage, casts=casts, deaths=deaths,
         players=ROSTER, answers=answers, span=span,
         combat=combat if combat is not None else (span,), setting=setting,
     )
@@ -337,17 +336,18 @@ def test_a_holder_dead_when_the_window_opens_is_not_counted_ready() -> None:
     )
 
 
-def test_a_holder_brought_back_before_the_window_is_alive_again() -> None:
+def test_a_holder_whose_only_cast_since_their_death_is_its_echo_is_still_dead() -> None:
     died = Death(player_name=DRUID.name, actor_id=DRUID.actor_id, timestamp_ms=at(150),
                  killing_blow="Venom Bolt")
-    back = Resurrection(actor_id=DRUID.actor_id, caster_id=WARRIOR.actor_id, ability_id=20484,
-                        ability_name="Rebirth", timestamp_ms=at(170))
-    casts = [FILLER, cast(DRUID, TRANQUILITY, 5)]
-    findings = spikes([*steady(300), *burst(200)], casts, deaths=(died,), resurrections=(back,))
-    assert UNANSWERED_ID in [one.id for one in findings]
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(DRUID, SWIFTNESS, 151)]
+    findings = spikes([*steady(300), *burst(200)], casts, deaths=(died,))
+    assert UNANSWERED_ID not in [one.id for one in findings]
+    assert the(findings, SPIKES_ID).evidence[0].endswith(
+        "Tranquility (Restoration Druid, Emberkin): its holder was dead"
+    )
 
 
-def test_a_cast_after_a_death_is_as_good_a_sign_of_life_as_a_resurrection() -> None:
+def test_a_cast_after_a_death_is_the_sign_of_life_that_brings_a_holder_back() -> None:
     died = Death(player_name=DRUID.name, actor_id=DRUID.actor_id, timestamp_ms=at(150),
                  killing_blow="Venom Bolt")
     casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(DRUID, SWIFTNESS, 180)]

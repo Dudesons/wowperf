@@ -10,7 +10,7 @@ from wowperf.domain.analysis.cooldown_reading import Reading, read_cooldown
 from wowperf.domain.base import Frozen
 from wowperf.domain.comparison.pace import clock_text
 from wowperf.domain.comparison.pace_player import pair_label
-from wowperf.domain.events import CastEvent, DamageTakenEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
 from wowperf.domain.findings import Confidence, Finding, quantity
 from wowperf.domain.model import Player
 from wowperf.domain.season import CooldownAbility, Externals, Roles, ThroughputCooldowns
@@ -173,7 +173,6 @@ def judge(
     answers: Sequence[Answer],
     casts: Sequence[CastEvent],
     deaths: Sequence[Death],
-    resurrections: Sequence[Resurrection],
     visible_from_ms: int,
     setting: str,
 ) -> Verdict:
@@ -192,7 +191,7 @@ def judge(
     for answer in answers:
         name = f"{answer.ability.name} ({answer.holder})"
         reading = read_cooldown(
-            answer.ability, answer.actor_id, casts, deaths, resurrections,
+            answer.ability, answer.actor_id, casts, deaths,
             pressed_from_ms=moment.start_ms - lead_ms,
             judged_at_ms=moment.start_ms,
             pressed_until_ms=moment.end_ms,
@@ -248,7 +247,6 @@ def analyse_spikes(
     damage_taken: Sequence[DamageTakenEvent],
     casts: Sequence[CastEvent],
     deaths: Sequence[Death],
-    resurrections: Sequence[Resurrection],
     players: Sequence[Player],
     answers: Sequence[Answer],
     span: tuple[int, int],
@@ -279,7 +277,7 @@ def analyse_spikes(
         ]
 
     verdicts = [
-        judge(moment, answers, casts, deaths, resurrections, span[0], setting)
+        judge(moment, answers, casts, deaths, span[0], setting)
         for moment in moments
     ]
     count = len(verdicts)
