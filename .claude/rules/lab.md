@@ -184,7 +184,8 @@ It shows, hides and positions pre-rendered tooltips, which start hidden (`docs/p
 `lab query` (`query.py`) is the way into the base from outside this repository, and `raid-strats` is to read through
 it, in a pull request of its own. It opens the file to read alone, checks the schema version, and holds it for one
 statement. A load, a page and a question wait for each other, up to `WAIT_SECONDS`: every command opens the base by
-`open_base`, or by `open_reading` to read alone (`store.py`). A question cannot fetch from an address off the machine:
+`open_base`, or by `open_reading` to read alone (`store.py`); a purge also attaches the file to copy it, and does not
+wait there. A question cannot fetch from an address off the machine:
 DuckDB does that by an extension, and `open_reading` lets it install and load none (`OFFLINE`). A figure
 read through it is `exploratory`: a question asked again and again becomes a tested view. Each view says what it
 holds in `VIEW_NOTES` (`views.py`), `positions` in `POSITIONS_NOTE` (`store.py`), and a mechanic's in its

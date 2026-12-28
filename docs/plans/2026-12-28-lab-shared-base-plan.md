@@ -3210,10 +3210,18 @@ The mirror makes every table a view over files, and `relations` asks the catalog
 In `src/wowperf/lab/query.py`:
 
 ```diff
-@@ -8,7 +8,7 @@
+@@ -8,7 +8,7 @@ import duckdb
+ 
+ from wowperf.lab import mechanics
+ from wowperf.lab.database import Column, Connection
 -from wowperf.lab.store import POSITIONS_NOTE, StoreError
 +from wowperf.lab.store import POSITIONS_NOTE, StoreError, declared_tables
+ from wowperf.lab.views import VIEW_NOTES
+ 
+ FORMATS = {
 @@ -108,14 +108,17 @@ def view_notes() -> dict[str, str]:
+ 
+ 
  def relations(con: Connection) -> tuple[Relation, ...]:
 -    """Every table, then every view, by name, with its columns in their order."""
 +    """Every table, then every view, by name, with its columns in their order. A table of the lab
@@ -3228,6 +3236,8 @@ In `src/wowperf/lab/query.py`:
          ).fetchall()
 +        if name not in declared
      }
+     columns: dict[str, list[Column]] = {}
+     for name, column, kind in con.execute(
 ```
 
 - [ ] **Step 5: Run the tests, the lint and the types**

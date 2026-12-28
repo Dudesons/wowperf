@@ -1,7 +1,7 @@
 # The lab's base is read through one command, and shared with the officers as files
 
 **Status:** the outline was approved by the owner on 2026-12-28, in conversation, and the local mirror of section 5
-the same day, after the trial of section 11. Sections 1 to 3 are built, `--source` excepted; sections 4 to 8 are not.
+the same day, after the trial of section 11. Section 3 is built, `--source` excepted; sections 4 to 8 are not.
 The trial never reached Cloudflare: what it leaves to check on the real bucket is listed there.
 
 **Amends:** `2026-12-19-raid-lab-design.md`, item 7 of §3 ("the only thing that leaves the machine is the HTML
