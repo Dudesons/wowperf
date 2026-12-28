@@ -18,6 +18,7 @@ from wowperf.lab.cycle import (
     time_lived,
     time_up,
     types_that_die,
+    with_presses_before,
     without_echoes,
 )
 from wowperf.lab.kill_cut import cut_at
@@ -164,6 +165,31 @@ def test_the_time_before_the_first_cast_and_after_the_last_is_silent_too() -> No
     assert silence([5_000, 7_000], 20_000) == 5_000 + 13_000
     assert silence([3_000], 6_000) == 0
     assert silence([], 20_000) == 20_000
+
+
+def test_an_effect_on_since_before_the_pull_is_a_press_at_its_start() -> None:
+    """The log holds no row of it. The next press comes once the effect is over."""
+    by_seat = {SEAT: {"Avatar": [60_000], "Feint": [5_000]}}
+
+    assert with_presses_before(by_seat, [(SEAT, "Avatar", 20_000)]) == {
+        SEAT: {"Avatar": [0, 60_000], "Feint": [5_000]}
+    }
+    assert with_presses_before({}, [(SEAT, "Avatar", 20_000)]) == {SEAT: {"Avatar": [0]}}
+    # What was given is left as it was.
+    assert by_seat[SEAT]["Avatar"] == [60_000]
+
+
+def test_a_press_logged_while_that_effect_is_on_is_the_same_press() -> None:
+    """The log writes The Hunt when the leap lands, its effect on since before the pull."""
+    by_seat = {SEAT: {"The Hunt": [300, 90_000]}}
+
+    assert with_presses_before(by_seat, [(SEAT, "The Hunt", 300)]) == by_seat
+
+
+def test_two_effects_of_one_name_on_since_before_the_pull_are_one_press() -> None:
+    held = [(SEAT, "Avatar", 4_000), (SEAT, "Avatar", 20_000)]
+
+    assert with_presses_before({}, held) == {SEAT: {"Avatar": [0]}}
 
 
 def test_a_kill_s_silence_counts_for_the_share_of_our_pulls_still_there() -> None:

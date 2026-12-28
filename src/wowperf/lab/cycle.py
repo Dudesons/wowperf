@@ -118,6 +118,28 @@ def without_echoes(rows: Iterable[Row]) -> list[Row]:
     ]
 
 
+def with_presses_before(
+    by_seat: Presses, held: Iterable[tuple[Seat, str, int]]
+) -> dict[Seat, dict[str, list[int]]]:
+    """The presses, and one at the pull's start for each effect `held` since before it, given with
+    when it ended: the log has no row of a cast made before the pull. A press logged while the
+    effect is still on is that same one, written when its cast ends. Measured 2026-12-28 over
+    every pull held: all ten of The Hunt's fall within the effect, and but for one Avatar the next
+    press of every other cooldown comes nine seconds or more after its end."""
+    found = {
+        seat: {name: list(moments) for name, moments in names.items()}
+        for seat, names in by_seat.items()
+    }
+    until: dict[tuple[Seat, str], int] = {}
+    for seat, name, end_ms in held:
+        until[seat, name] = max(end_ms, until.get((seat, name), 0))
+    for (seat, name), end_ms in until.items():
+        moments = found.setdefault(seat, {}).setdefault(name, [])
+        if not any(at_ms <= end_ms for at_ms in moments):
+            moments.insert(0, 0)
+    return found
+
+
 def usual(holders: Iterable[str], players: int) -> set[str]:
     """The names given by at least half of so many `players`, one name each time a player has
     it. Too few of them for a figure have no habit to read."""
