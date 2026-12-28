@@ -164,7 +164,7 @@ verified = "2026-12-28"
 # Those below are the timeline's, written on 2026-12-28 from the boss's page on the Warcraft Wiki,
 # read that day, and from what our logs of the current patch show of each: who casts it, on whom.
 # Mother's Wrath, on its target
-1298369 = "Ula'tek repousse sa cible, puis la mord plusieurs fois : chaque morsure laisse Stone Venom. Si elle est hors de portée, tout le raid est frappé à sa place."
+1298369 = "Ula'tek repousse sa cible, puis la mord plusieurs fois : chaque morsure laisse Stone Venom."
 # Stone Venom
 1298418 = "Le poison que laisse chaque morsure de Mother's Wrath. Il dure longtemps et se cumule."
 # Toxic Incubation
