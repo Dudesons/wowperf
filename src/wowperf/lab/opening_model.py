@@ -18,6 +18,7 @@ from wowperf.lab.measures import (
     Unread,
     Verdict,
 )
+from wowperf.lab.named import NO_TERMS, Term, cited
 from wowperf.lab.night_model import KeyFigures
 from wowperf.lab.nights import Night
 from wowperf.lab.notes import Note, NoteStatus, Piece, pieces
@@ -107,8 +108,9 @@ class Opening(Frozen):
     `unread` counts the pulls of `nights` that a mechanic's measures leave out.
     `tips` is every measure drawn, each with one tooltip however often it is named, and
     `sentences` says what the ability does that a measure is about, or what the measure counts
-    where its label cannot, by the measure's key. The four last fields are the rules' own
-    figures, for the method to state."""
+    where its label cannot, by the measure's key. `terms` is what each name of a spell or of a
+    monster opens that the points hold, by the name as written. The four last fields are the
+    rules' own figures, for the method to state."""
 
     nights: tuple[Night, ...]
     kills: int
@@ -124,6 +126,7 @@ class Opening(Frozen):
     sentences: dict[str, str]
     unread: tuple[Unread, ...]
     is_over: bool
+    terms: dict[str, Term]
     deals: str = f"{DEALS:,}".replace(",", "\u00a0")
     chance_percent: int = CHANCE_PERCENT
     ability_deaths: int = ABILITY_DEATHS
@@ -206,6 +209,15 @@ def followed_of(previous: Note | None, readings: Mapping[str, Reading]) -> tuple
     )
 
 
+def terms_of(
+    work: Sequence[Point], followed: Sequence[Followed], lexicon: Mapping[str, Term]
+) -> dict[str, Term]:
+    """The names of the lexicon that the points hold, tonight's and those of the note before."""
+    titles = [*(point.title for point in work), *(point.title for point in followed)]
+    prose = [piece.text for point in work for piece in point.why if piece.key is None]
+    return cited([*titles, *prose], lexicon)
+
+
 def grouped(readings: Sequence[Reading]) -> tuple[Group, ...]:
     """The measures by verdict, those that moved first."""
     return tuple(
@@ -233,11 +245,12 @@ def build_opening(
     glossary: Glossary = NO_GLOSSARY,
     *,
     is_over: bool = True,
+    lexicon: Mapping[str, Term] = NO_TERMS,
 ) -> Opening:
     """The opening of a night's page. `earlier` holds the header's figures of each night of
     `measures` before the last, in their order. `note` is tonight's, its figures checked
     against `measures`, and `previous` the validated note of the night before. `glossary` is
-    what the boss's file says of its spells.
+    what the boss's file says of its spells, and `lexicon` what each name a point may hold opens.
 
     A night that is not over keeps its figures and loses its verdicts: looked at again after
     each pull, chance would make a wide gap sooner or later."""
@@ -273,4 +286,5 @@ def build_opening(
         sentences=_sentences(tips, glossary),
         unread=measures.unread,
         is_over=is_over,
+        terms=terms_of(work, followed, lexicon),
     )

@@ -27,6 +27,11 @@ in `[reductions]` those that reduce damage; by how much is measured on our own h
 Their other spells are in `data/lab/spells.toml`, for the raider's page (`player_spells.py`), found by id or
 by name. That file has no `verified` until the owner has reviewed it, and the page says so meanwhile. A
 sentence there comes from a source on the current retail game, named in the file with the day it was read.
+The points of a note, those to work on and those of the night before, are written in names too:
+`named.py` cuts each at the names of spells and monsters it holds, as the logs write them, and each
+opens its sentence. The night page takes them from the boss's file and the defensives', the raider's
+page from the other spells' as well. `[glossary.words]` in a boss's file holds the raid's own words, such
+as « Wretch », each with the game id it stands for. A name with no sentence stays plain.
 
 A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
 a pull adds a part to: `base_measures.py` holds those any boss has, and a mechanic adds its own.

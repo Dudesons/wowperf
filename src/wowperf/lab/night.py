@@ -33,6 +33,7 @@ from wowperf.lab.glossary import NO_GLOSSARY, Glossary, load_defensive_sentences
 from wowperf.lab.last_pull import last_pull
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import NightMeasures
+from wowperf.lab.named import read_lexicon
 from wowperf.lab.night_measures import as_json, nights_up_to, read_night_measures
 from wowperf.lab.night_model import (
     DeathFacts,
@@ -360,6 +361,7 @@ def write_night_page(
         measures = with_plan(measures, planned, rows.phases)
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
+        lexicon = read_lexicon(con, rows.glossary, defensive_sentences)
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
             for night in measures.nights[:-1]
@@ -377,7 +379,7 @@ def write_night_page(
     if note is not None:
         check_figures(source, note, {reading.key: reading for reading in measures.readings})
     opening = build_opening(
-        measures, earlier, note, previous, rows.glossary, is_over=is_over
+        measures, earlier, note, previous, rows.glossary, is_over=is_over, lexicon=lexicon
     )
     path = out / f"{name}.html"
     page = build_night_page(rows, contacts)

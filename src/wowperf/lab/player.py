@@ -15,6 +15,7 @@ from wowperf.lab.cycle_rows import key_as_read, read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
 from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
+from wowperf.lab.named import read_lexicon
 from wowperf.lab.night import NOTES, OURS, put_page, read_phases
 from wowperf.lab.notes import Note, NoteStatus, read_note
 from wowperf.lab.pages.render import render_player_page
@@ -169,6 +170,7 @@ def write_player_page(
             "`wowperf lab provision <report>` first"
         )
     received, names, rules = load_received_rules(), load_spec_names(), load_boss_rules()
+    sentences = PlayerSentences(load_spell_sentences(), load_defensive_sentences())
     try:
         con = connect(database)
     except duckdb.Error as error:
@@ -184,8 +186,9 @@ def write_player_page(
         page, moves, previous, others, renamed = player_page(
             con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives(),
             lambda code: read_note(source(code), GRAMMAR),
-            PlayerSentences(load_spell_sentences(), load_defensive_sentences()),
+            sentences,
         )
+        lexicon = read_lexicon(con, rules.glossary_for(choice.encounter_id), *sentences)
         if previous is not None:
             # Its titles are all that this page says of it.
             check_names(
@@ -208,7 +211,8 @@ def write_player_page(
         check_figures(note_path, note, moves.figures)
         check_names(note_path, prose_of(note), others)
     put_page(
-        path, render_player_page(page, build_player_opening(page, moves, note, previous))
+        path,
+        render_player_page(page, build_player_opening(page, moves, note, previous, lexicon)),
     )
     return PlayerPageFile(
         choice, path, measures, note_path, None if note is None else note.status

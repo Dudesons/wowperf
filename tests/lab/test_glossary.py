@@ -38,6 +38,15 @@ def test_a_table_gives_each_sentence_by_game_id_and_the_day_they_were_reviewed()
     assert (found.spell(261874), found.mob(1292403)) == (None, None)
 
 
+def test_a_word_of_the_raid_names_a_spell_or_a_monster() -> None:
+    found = read(
+        f'verified = "2026-12-23"\n[spells]\n900 = "{WAVES}"\n[npcs]\n7 = "{RAWLING}"\n'
+        '[words]\n"les vagues" = 900\nRawling = 7\n'
+    )
+
+    assert found.words == {"les vagues": 900, "Rawling": 7}
+
+
 def test_either_list_may_be_left_out() -> None:
     assert read('verified = "2026-12-23"\n').spell(1292403) is None
     assert read(f'verified = "2026-12-23"\n[npcs]\n7 = "{RAWLING}"\n').mob(7) == RAWLING
@@ -58,7 +67,7 @@ def test_melee_is_the_same_on_every_boss() -> None:
         # A player's defensive is the same on every boss: a boss's file says nothing of one.
         (
             'verified = "2026-12-23"\n[spells]\n1 = "Un."\n[reductions]\n1 = "all"',
-            "reductions is read by nothing; the table holds verified, spells, npcs",
+            "reductions is read by nothing; the table holds verified, spells, npcs, words",
         ),
         ('verified = "2026-12-23"\nspells = "x"', "spells must be a table, not 'x'"),
         (
@@ -82,11 +91,25 @@ def test_melee_is_the_same_on_every_boss() -> None:
             'verified = "2026-12-23"\n[spells]\n12 = "Tue en 3 secondes."',
             "spells.12 states a figure; a sentence holds no digit, except in P1, P2 and on",
         ),
+        ('verified = "2026-12-23"\nwords = "x"', "words must be a table, not 'x'"),
+        (
+            'verified = "2026-12-23"\n[words]\n"œufs" = 12',
+            "words.œufs must be the game id of a spell or a monster with a sentence, not 12",
+        ),
+        (
+            'verified = "2026-12-23"\n[npcs]\n12 = "Un œuf."\n[words]\n"œufs" = "12"',
+            "words.œufs must be the game id of a spell or a monster with a sentence, not '12'",
+        ),
+        (
+            'verified = "2026-12-23"\n[npcs]\n12 = "Un œuf."\n[words]\n" " = 12',
+            "words holds a blank word",
+        ),
     ],
     ids=[
         "no verified", "verified not a date", "unknown entry", "a defensive", "list as text",
         "key as a name", "negative key", "key with leading zeros", "blank sentence",
-        "sentence as a number", "a figure",
+        "sentence as a number", "a figure", "words as text", "a word for nothing",
+        "a word's id as text", "a blank word",
     ],
 )
 def test_what_the_lab_cannot_apply_is_refused_naming_the_entry(text: str, said: str) -> None:

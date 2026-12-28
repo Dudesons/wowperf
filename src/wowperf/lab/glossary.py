@@ -14,7 +14,7 @@ from wowperf.lab.figures import states_a_figure
 DEFENSIVES_PATH = DATA_DIR / "lab" / "defensives.toml"
 PLAYER_SPELLS_PATH = DATA_DIR / "lab" / "spells.toml"
 
-VERIFIED, SPELLS, NPCS = "verified", "spells", "npcs"
+VERIFIED, SPELLS, NPCS, WORDS = "verified", "spells", "npcs", "words"
 REDUCTIONS, OTHERS = "reductions", "others"
 
 MELEE = 1
@@ -39,13 +39,15 @@ class Glossary(Frozen):
     owner last reviewed them, None where there are none or no review yet. A spell or a
     monster without a sentence keeps what the log says. `reductions` are the defensives that
     reduce damage, with what each covers, and `others` the names of the effects that reduce it
-    too and are on no list of the project's: a boss has neither."""
+    too and are on no list of the project's: a boss has neither. `words` are the raid's own for a
+    spell or a monster of the boss, each with the game id it stands for."""
 
     reviewed: str | None = None
     spells: dict[int, str] = {}
     npcs: dict[int, str] = {}
     reductions: dict[int, Covers] = {}
     others: dict[int, str] = {}
+    words: dict[str, int] = {}
 
     def spell(self, ability_id: int) -> str | None:
         return self.spells.get(ability_id, MELEE_SENTENCE if ability_id == MELEE else None)
@@ -58,7 +60,7 @@ NO_GLOSSARY = Glossary()
 
 
 def glossary(
-    where: str, table: dict[str, Any], lists: tuple[str, ...] = (SPELLS, NPCS),
+    where: str, table: dict[str, Any], lists: tuple[str, ...] = (SPELLS, NPCS, WORDS),
     may_wait: bool = False,
 ) -> Glossary:
     """The sentences `table` holds: a boss file's [glossary], or a file on the players' spells.
@@ -81,6 +83,7 @@ def glossary(
         npcs=_sentences(where, table, NPCS),
         reductions=_reductions(where, table),
         others=_others(where, table),
+        words=_words(where, table),
     )
 
 
@@ -103,11 +106,16 @@ def load_spell_sentences(path: Path | None = None) -> Glossary:
     return glossary(str(source), read_document(source), (SPELLS,), may_wait=True)
 
 
-def _by_game_id(where: str, table: dict[str, Any], name: str) -> dict[int, Any]:
-    """The entries of the table `name`, none where `table` holds no such table."""
+def _entries(where: str, table: dict[str, Any], name: str) -> dict[str, Any]:
+    """The table `name`, empty where `table` holds none."""
     entries = table.get(name, {})
     if not isinstance(entries, dict):
         raise BossDataError(f"{where}: {name} must be a table, not {entries!r}")
+    return entries
+
+
+def _by_game_id(where: str, table: dict[str, Any], name: str) -> dict[int, Any]:
+    entries = _entries(where, table, name)
     for key in entries:
         # A TOML key is text: only the way a whole number is written makes it an id.
         if not key.isdecimal() or str(int(key)) != key:
@@ -138,6 +146,22 @@ def _others(where: str, table: dict[str, Any]) -> dict[int, str]:
                 f"{where}: {OTHERS}.{effect_id} must be the name of an effect, not {name!r}"
             )
     return found
+
+
+def _words(where: str, table: dict[str, Any]) -> dict[str, int]:
+    """What each word of the raid's stands for. One without a sentence is refused: it would open
+    nothing."""
+    explained = {**_by_game_id(where, table, SPELLS), **_by_game_id(where, table, NPCS)}
+    words = _entries(where, table, WORDS)
+    for word, game_id in words.items():
+        if not word.strip():
+            raise BossDataError(f"{where}: {WORDS} holds a blank word")
+        if type(game_id) is not int or game_id not in explained:
+            raise BossDataError(
+                f"{where}: {WORDS}.{word} must be the game id of a spell or a monster with a "
+                f"sentence, not {game_id!r}"
+            )
+    return words
 
 
 def _reductions(where: str, table: dict[str, Any]) -> dict[int, Covers]:

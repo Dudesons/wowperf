@@ -16,6 +16,7 @@ from wowperf.lab.measures import (
     Unit,
     judge,
 )
+from wowperf.lab.named import NO_TERMS, Term
 from wowperf.lab.nights import Night
 from wowperf.lab.notes import Note, NoteStatus, Piece
 from wowperf.lab.opening_model import (
@@ -27,6 +28,7 @@ from wowperf.lab.opening_model import (
     named_by,
     points_of,
     summary_of,
+    terms_of,
 )
 from wowperf.lab.player_model import PlayerPage, readings_of
 from wowperf.lab.player_notes import OwnFigure
@@ -47,7 +49,8 @@ class Moves(NamedTuple):
 class PlayerOpening(Frozen):
     """What a raider's page opens on (design `2026-12-25-lab-player-page-design.md` sections 5.5
     and 5.6). The fields that a night's opening has too are drawn by the same template. `groups`
-    are the judged measures, those that moved first. `tips` is every measure drawn, each once."""
+    are the judged measures, those that moved first. `tips` is every measure drawn, each once, and
+    `terms` what each name of a spell or of a monster opens that the points hold."""
 
     nights: tuple[Night, ...]
     status: NoteStatus | None
@@ -58,6 +61,7 @@ class PlayerOpening(Frozen):
     groups: tuple[Group, ...]
     tips: tuple[OwnFigure, ...]
     is_apart: bool
+    terms: dict[str, Term]
     is_over: bool = True
     deals: str = f"{DEALS:,}".replace(",", "\u00a0")
     chance_percent: int = CHANCE_PERCENT
@@ -139,10 +143,12 @@ def read_moves(page: PlayerPage, asked: Collection[str] = ()) -> Moves:
 
 
 def build_player_opening(
-    page: PlayerPage, moves: Moves, note: Note | None = None, previous: Note | None = None
+    page: PlayerPage, moves: Moves, note: Note | None = None, previous: Note | None = None,
+    lexicon: Mapping[str, Term] = NO_TERMS,
 ) -> PlayerOpening:
     """What the page opens on. `note` is its own, its figures checked against `moves`, and
-    `previous` the validated note of the raider's night before."""
+    `previous` the validated note of the raider's night before. `lexicon` is what each name a
+    point may hold opens."""
 
     def cut(text: str) -> tuple[Piece, ...]:
         return player_notes.pieces(text, moves.figures)
@@ -161,4 +167,5 @@ def build_player_opening(
         groups=grouped([figures[key] for key in moves.judged]),
         tips=tuple(each for key, each in moves.figures.items() if key in drawn),
         is_apart=moves.is_apart,
+        terms=terms_of(work, followed, lexicon),
     )

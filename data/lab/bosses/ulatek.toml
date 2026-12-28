@@ -162,6 +162,14 @@ verified = "2026-12-23"
 # Fester Burst
 1310763 = "La bulle du Blightscale Wretch finit par éclater et frappe ceux qui sont loin de lui : on se serre contre lui."
 
+# The raid's own words for a spell or a monster, as the notes write them: each opens the sentence
+# of the game id it stands for.
+[glossary.words]
+"série d'œufs" = 265644         # the two series are Stage One's
+Rawling = 261874
+Viper = 261915
+Wretch = 263942
+
 [glossary.npcs]
 # Blightscale Spawn
 265644 = "Un œuf de la P1. On casse sa coque, puis on le porte. Une vague, le venin, un autre porteur trop proche ou la mort du porteur le font éclore."

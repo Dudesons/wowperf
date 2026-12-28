@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from tests.lab.page_rules import assert_self_contained
+from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
 from tests.lab.rows import (
     ENCOUNTER,
     death,
@@ -77,6 +77,26 @@ def write(lab: Path, night: str = "n4") -> NightPageFile:
 
 def html_of(written: NightPageFile) -> str:
     return written.path.read_text(encoding="utf-8")
+
+
+def test_a_boss_s_spell_and_a_defensive_named_in_a_point_open_their_sentence(lab: Path) -> None:
+    con = connect(lab / "lab.duckdb")
+    put(con, "abilities", *(
+        {"report_code": "n4", "ability_id": ability_id, "name": name, "icon": None}
+        for ability_id, name in ((1292403, "Caustic Waves"), (22812, "Barkskin"))
+    ))
+    con.close()
+    write_note(lab, "n3", work='[[work]]\ntitle = "Les Caustic Waves"\nwhy = "-"\n')
+    write_note(lab, "n4", work='[[work]]\ntitle = "Se couvrir"\nwhy = "Barkskin, un Viper."\n')
+
+    html = html_of(write(lab))
+
+    assert_self_contained(html)
+    assert_every_tooltip_is_named(html)
+    assert 'data-tip="tip-nom-sort-1292403">Caustic Waves</span>' in html
+    assert 'data-tip="tip-nom-sort-22812">Barkskin</span>' in html
+    assert 'data-tip="tip-nom-monstre-261915">Viper</span>' in html
+    assert "Vagues de poison" in tip_text(html, "tip-nom-sort-1292403")
 
 
 def test_the_measures_are_written_beside_the_page_and_name_no_one(lab: Path) -> None:

@@ -118,6 +118,23 @@ def test_a_half_of_the_silence_can_be_followed_and_named_and_is_no_better_or_wor
     assert "Ce qu'on travaillait" in read(html)
 
 
+def test_a_point_opens_the_sentence_of_each_spell_it_names(
+    con: Connection, tmp_path: Path
+) -> None:
+    seed(con)
+    put(con, "abilities", *(
+        {**ability(ability_id, name), "report_code": TONIGHT}
+        for ability_id, name in ((1292403, "Caustic Waves"), (358267, "Hover"))
+    ))
+    note(tmp_path, EARLIER, title="Garder Hover pour les Caustic Waves")
+
+    _, _, html = written(con, tmp_path)
+
+    assert 'data-tip="tip-nom-sort-358267">Hover</span>' in html
+    assert 'data-tip="tip-nom-sort-1292403">Caustic Waves</span>' in html
+    assert html.count('id="tip-nom-') == 2
+
+
 def test_a_measure_nobody_follows_leaves_with_what_it_measured(
     con: Connection, tmp_path: Path
 ) -> None:

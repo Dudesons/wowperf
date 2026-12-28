@@ -20,6 +20,7 @@ from wowperf.lab.death_classes import CLASS_RULES
 from wowperf.lab.figures import is_zero
 from wowperf.lab.last_pull import LastPull
 from wowperf.lab.mechanics.base import Mechanic
+from wowperf.lab.named import cut_at
 from wowperf.lab.night_model import NightPage
 from wowperf.lab.opening_model import Opening
 from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
@@ -96,6 +97,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["plan_rules"] = PLAN_RULES
     made.tests["zero"] = is_zero
     made.filters["icon_name"] = icon_name
+    made.filters["cut_at"] = cut_at
     return made
 
 

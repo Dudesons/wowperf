@@ -237,6 +237,12 @@ Everything is read up to the loss. The night page reads its night, the boss page
 
 A row of « Ce qui bouge » keeps its own tooltip, which gains the sentence of the ability it measures.
 
+> **Added 2026-12-28.** The points of « À travailler, dans l'ordre » and of « Ce qu'on travaillait », on the
+> night page and on the raider's page: each name of a spell or of a monster in them opens its sentence. The
+> name is the logs' own, or a word of the raid's that `[glossary.words]` of the boss's file gives with the game
+> id it stands for. In a row of « Ce qu'on travaillait » the name opens its sentence, and the rest of the row
+> its measure.
+
 ### 6.2 When something is missing
 
 - **No sentence**: the other lines stand. A boss with no file has tooltips on its first night.
@@ -269,7 +275,8 @@ verified = "2026-12-23"     # the day the owner last reviewed the sentences
 `[glossary.npcs]` does the same by game id. The rules, each refused with the file and the entry named:
 - the key is a whole number, and the sentence is not empty;
 - **no digit**, except in P1, P2 and on, as in a note: a figure comes from tested code;
-- `verified` is a date, and nothing else is in the table.
+- `verified` is a date, and nothing else is in the table but `[glossary.words]` (§6.1), whose every word
+  stands for an id that has a sentence.
 
 Each sentence is written in our own words, and reviewed by the owner in the pull request that adds it.
 The page's method says when they were last reviewed, since a patch can change a spell.
