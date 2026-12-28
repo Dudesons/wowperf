@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any, NamedTuple
 
 import duckdb
-from pydantic import StringConstraints, ValidationError
+from pydantic import ConfigDict, StringConstraints, ValidationError
 
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
@@ -29,13 +29,30 @@ from wowperf.lab.store import (
 MANIFEST = "manifest.json"
 Folder = Annotated[str, StringConstraints(pattern=r"^(ours|others|board)(/[A-Za-z0-9]+)+$")]
 """A folder under a version's: it becomes a path on an officer's machine, so its shape is held."""
+Table = Annotated[str, StringConstraints(pattern=r"^[a-z_]+$")]
+"""A table's name, held to its shape for the same reason: it names a file."""
 
 
-class Shared(Frozen):
+class UnreadableManifest(BucketError):
+    """A manifest this code cannot go by, so that nothing of its schema version is touched."""
+
+    def __init__(self, message: str, versions: tuple[int, ...]) -> None:
+        super().__init__(message)
+        self.versions = versions
+
+
+class _Written(Frozen):
+    """A part of the manifest. A field this code does not know is refused: dropped, it would
+    be lost at the next write."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class Shared(_Written):
     """One report as the bucket holds it. `digest` tells its rows from any other's, and names its
     folder: a report whose rows changed goes in a new one, and no file is ever changed.
-    `mechanics` is the version of each mechanic whose tables were sent, which says what columns
-    those have; the version that read each pull is a row of `mechanic_pulls`, as in the base.
+    `mechanics` is the version of each mechanic with a table among those sent, which says what
+    columns it has; the version that read each pull is a row of `mechanic_pulls`, as in the base.
     `tables` are the tables it has a file for, which are those it has a row in."""
 
     report_code: str
@@ -45,18 +62,18 @@ class Shared(Frozen):
     pulls: int
     encounters: tuple[int, ...]
     mechanics: dict[str, int]
-    tables: tuple[str, ...]
+    tables: tuple[Table, ...]
 
 
-class SharedBoard(Frozen):
+class SharedBoard(_Written):
     """The kill boards' tables as the bucket holds them."""
 
     digest: str
     folder: Folder
-    tables: tuple[str, ...]
+    tables: tuple[Table, ...]
 
 
-class Manifest(Frozen):
+class Manifest(_Written):
     """What the bucket holds for one schema version. A file it does not name is not there."""
 
     schema_version: int
@@ -74,7 +91,9 @@ class Manifest(Frozen):
 
 
 class Exported(NamedTuple):
-    """What one export sent, by side, and how many kills of other guilds it took back."""
+    """What one export did. `ours` and `others` count the reports sent of each side, `size` the
+    bytes of the files sent, `withdrawn` the kills of other guilds taken back, each a pull and
+    counted once however many schema versions held it."""
 
     ours: int
     others: int
@@ -93,17 +112,51 @@ def versions(bucket: Bucket) -> tuple[int, ...]:
 
 
 def read_manifest(bucket: Bucket, version: int) -> Manifest | None:
-    """What the bucket says it holds for a schema version, None where it says nothing."""
+    """What the bucket says it holds for a schema version, None where it says nothing. One that
+    cannot be read, or that speaks of another version than its folder's, is refused."""
     name = f"{version_folder(version)}/{MANIFEST}"
     content = bucket.read(name)
     if content is None:
         return None
+    refused = f"{name} in the bucket cannot be read"
     try:
-        return Manifest.model_validate_json(content)
+        manifest = Manifest.model_validate_json(content)
     except ValidationError as error:
-        raise BucketError(
-            f"{name} in the bucket cannot be read: another version of wowperf may have written it"
-        ) from error
+        why = (
+            "it holds a field this code does not know: a later wowperf wrote it"
+            if any(each["type"] == "extra_forbidden" for each in error.errors())
+            else "another version of wowperf may have written it"
+        )
+        raise UnreadableManifest(f"{refused}: {why}", (version,)) from error
+    if manifest.schema_version != version:
+        raise UnreadableManifest(
+            f"{refused}: it says version {manifest.schema_version}, not its folder's", (version,)
+        )
+    return manifest
+
+
+def _each_version(bucket: Bucket, act: Callable[[int], None]) -> None:
+    """Do `act` for every schema version the bucket holds files of. One whose manifest cannot be
+    read is left as it is, and all of them are named once the others are done. A bucket that
+    refuses or does not answer stops it at once."""
+    left: list[UnreadableManifest] = []
+    for version in versions(bucket):
+        try:
+            act(version)
+        except UnreadableManifest as error:
+            left.append(error)
+    if left:
+        raise UnreadableManifest(
+            f"{'; '.join(map(str, left))}. What those versions hold was left as it is: use the "
+            "wowperf that wrote each, or remove its folder from the bucket by hand",
+            tuple(version for each in left for version in each.versions),
+        ) from left[0]
+
+
+def _count(kills: dict[str, int], reports: Iterable[Shared]) -> None:
+    """Note each report's pulls, at the larger count where two versions hold it."""
+    for report in reports:
+        kills[report.report_code] = max(report.pulls, kills.get(report.report_code, 0))
 
 
 def _nothing(version: int) -> Manifest:
@@ -175,10 +228,26 @@ def _report_digests(con: Connection) -> dict[str, dict[str, tuple[int, int]]]:
     return found
 
 
+def _check_tables(con: Connection) -> None:
+    """Refuse a base that lacks a table this code declares. A mechanic's tables are not asked for:
+    a mechanic without them is left out, as one with another version's."""
+    present = {
+        name for (name,) in con.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+        ).fetchall()
+    }
+    of_mechanics = {table for each in mechanics.MECHANICS for table in each.tables}
+    if lacking := sorted(set(declared_tables()) - of_mechanics - present):
+        raise StoreError(
+            f"The lab's database lacks {', '.join(lacking)}, which this version of wowperf "
+            "declares: `wowperf lab load --all` adds what is missing and fills it, offline"
+        )
+
+
 def held_reports(con: Connection) -> tuple[Shared, ...]:
     """Every report the base holds a pull of, ours first, as an export would send it. A report
     with a pull of ours is ours whole: it is our own log."""
-    made_by = {mechanic.name: mechanic.version for mechanic in _sent_mechanics(con)}
+    sent = _sent_mechanics(con)
     digests = _report_digests(con)
     reports = []
     for code, ours, pulls, encounters in con.execute(
@@ -187,6 +256,9 @@ def held_reports(con: Connection) -> tuple[Shared, ...]:
         "ORDER BY 2 DESC, 1"
     ).fetchall():
         side: Side = "ours" if ours else "others"
+        made_by = {
+            each.name: each.version for each in sent if set(each.tables) & set(digests[code])
+        }
         digest = _digest([digests[code], made_by])
         reports.append(
             Shared(
@@ -262,15 +334,31 @@ def export(
     each report's files, so that a reader never sees a night half sent, and an export stopped
     partway goes on from there. A report the base does not hold is left in the bucket: another
     officer may have sent it.
+
+    With `ours_only`, a schema version whose manifest cannot be read does not keep our reports
+    from being sent, unless it is this one: it is raised once they have gone.
     """
     try:
+        _check_tables(con)
         held = held_reports(con)
         board = None if ours_only or only else held_board(con)
     except duckdb.Error as error:
         raise StoreError(f"The lab's database could not be read: {error}") from error
     if unknown := sorted(set(only) - {report.report_code for report in held}):
         raise StoreError(f"The lab's database holds no report {', '.join(unknown)}")
-    withdrawn = withdraw(bucket) if ours_only else 0
+    if ours_only and any(r.side == "others" and r.report_code in only for r in held):
+        raise StoreError(
+            "`ours_only` sends nothing of other guilds, and a report named is another guild's"
+        )
+    withdrawn = 0
+    left: UnreadableManifest | None = None
+    if ours_only:
+        try:
+            withdrawn = withdraw(bucket)
+        except UnreadableManifest as error:
+            if SCHEMA_VERSION in error.versions:
+                raise
+            left = error
     manifest = read_manifest(bucket, SCHEMA_VERSION) or _nothing(SCHEMA_VERSION)
     top = version_folder(SCHEMA_VERSION)
     there = {report.report_code: report.digest for report in manifest.reports}
@@ -299,38 +387,47 @@ def export(
     except duckdb.Error as error:
         raise StoreError(f"Writing the export's files failed: {error}") from error
     _sweep(bucket, manifest)
+    if left is not None:
+        raise left
     ours = sum(report.side == "ours" for report in going)
     return Exported(ours, len(going) - ours, size, withdrawn), manifest
 
 
 def shared_kills(bucket: Bucket, encounter_id: int | None = None) -> int:
-    """How many pulls of other guilds the bucket holds, in the reports with a kill of this boss or
-    of any, at every schema version it has files of."""
-    return sum(
-        report.pulls
-        for version in versions(bucket)
-        if (manifest := read_manifest(bucket, version)) is not None
-        for report in manifest.theirs(encounter_id)
-    )
+    """How many kills of other guilds the bucket holds, in the reports with a kill of this boss or
+    of any, at every schema version it has files of. A kill is a pull, counted once however many
+    versions hold it."""
+    kills: dict[str, int] = {}
+
+    def count(version: int) -> None:
+        if (manifest := read_manifest(bucket, version)) is not None:
+            _count(kills, manifest.theirs(encounter_id))
+
+    _each_version(bucket, count)
+    return sum(kills.values())
 
 
 def finish_withdrawal(bucket: Bucket) -> None:
     """Remove what no manifest names, at every schema version: the kills an earlier withdrawal had
     already taken out of the manifest when it was stopped, among them."""
-    for version in versions(bucket):
-        _sweep(bucket, read_manifest(bucket, version) or _nothing(version))
+    _each_version(
+        bucket,
+        lambda version: _sweep(bucket, read_manifest(bucket, version) or _nothing(version)),
+    )
 
 
 def withdraw(bucket: Bucket, encounter_id: int | None = None) -> int:
     """Take the kills of other guilds out of the bucket, at one boss or at all of them, with the
-    kill boards' tables, at every schema version it holds. How many pulls that was.
+    kill boards' tables, at every schema version it holds. How many kills that was, a kill being a
+    pull and counted once however many versions held it.
 
     A report goes whole, a kill of another boss in it included, and so do the boards: an export
     sends again what the base still holds. The manifest goes first, so that no reader is told of
     a file that has gone, and the same call finishes one that was stopped.
     """
-    taken = 0
-    for version in versions(bucket):
+    taken: dict[str, int] = {}
+
+    def take(version: int) -> None:
         manifest = read_manifest(bucket, version) or _nothing(version)
         going = manifest.theirs(encounter_id)
         if going or manifest.board is not None:
@@ -344,5 +441,7 @@ def withdraw(bucket: Bucket, encounter_id: int | None = None) -> int:
                 ),
             )
         _sweep(bucket, manifest)
-        taken += sum(report.pulls for report in going)
-    return taken
+        _count(taken, going)
+
+    _each_version(bucket, take)
+    return sum(taken.values())

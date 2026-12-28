@@ -331,3 +331,17 @@ def test_a_file_gone_while_it_is_fetched_is_the_bucket_s_error(tmp_path: Path) -
 
     with pytest.raises(BucketError, match="has just gone"):
         bucket.fetch({"v1/ours/a.parquet": tmp_path / "a.parquet"})
+
+
+@pytest.mark.parametrize(("asked", "said"), [("send", "write a file"), ("fetch", "read a file")])
+def test_a_refused_file_is_not_named(
+    server: Answering, tmp_path: Path, asked: str, said: str
+) -> None:
+    server.status = 403
+    local = tmp_path / "a.parquet"
+    local.write_bytes(b"x")
+
+    with pytest.raises(BucketError, match=said) as refused:
+        getattr(server.bucket(), asked)({"v1/others/theirCode/deaths.parquet": local})
+
+    assert "theirCode" not in str(refused.value)

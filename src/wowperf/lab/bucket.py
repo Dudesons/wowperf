@@ -121,11 +121,14 @@ class Bucket:
             obstore.put(self._store, name, content)
 
     def send(self, files: Mapping[str, Path]) -> None:
-        """Write each local file under its name; the first refusal stops the lot."""
+        """Write each local file under its name; the first refusal stops the lot.
+
+        A refusal of `send` or `fetch` names no file: a name holds its report's code, and
+        another guild's report is never named."""
 
         def one(name: str) -> None:
             # Opened first, so that a local file that is missing is not blamed on the bucket.
-            with files[name].open("rb") as content, _asked(f"write {name}"):
+            with files[name].open("rb") as content, _asked("write a file"):
                 obstore.put(self._store, name, content)
 
         self._each(one, list(files))
@@ -134,7 +137,7 @@ class Bucket:
         """Write each named file of the bucket to its local path, whose folder exists."""
 
         def one(name: str) -> None:
-            with _asked(f"read {name}"):
+            with _asked("read a file"):
                 content = bytes(obstore.get(self._store, name).bytes())
             files[name].write_bytes(content)
 
