@@ -251,6 +251,16 @@ def test_a_fight_with_no_damage_has_no_blow() -> None:
     assert read_blows(series(0, 0, pulls=0), silent) == ()
 
 
+def test_the_median_of_a_blow_is_over_the_seconds_the_kills_still_go() -> None:
+    # The kills are lost at 11 s: a median over the 29 seconds after that would be 0, and the
+    # blow at 10 s would not show.
+    amounts = [*[100.0] * 10, 900.0, *[0.0] * 29]
+    kills = Series({"Bolt": amounts}, [*[3] * 11, *[0] * 29])
+    ours = Series({"Bolt": amounts}, [*[3] * 11, *[0] * 29])
+
+    assert read_blows(kills, ours) == (Blow(seconds=(10,), source="Bolt"),)
+
+
 def test_blows_less_than_fifteen_seconds_apart_share_a_button_of_the_zoom() -> None:
     blows = [Blow(seconds=(at, at + 2), source="Bolt") for at in (10, 26, 43)]
 
@@ -351,3 +361,9 @@ def test_a_step_that_fewer_than_three_pulls_saw_has_no_figure() -> None:
     held = {("n1", n): (3_000 * n, (4_000,)) for n in (1, 2, 3)}
 
     assert spent_by_step(held, seconds=9, step=3) == ([0.0, 0.0, 0.0], [3, 0, 0])
+
+
+def test_a_press_dated_before_its_pull_is_left_out_of_every_step() -> None:
+    held = {("n1", n): (9_000, (-500,)) for n in (1, 2, 3)}
+
+    assert spent_by_step(held, seconds=9, step=3) == ([0.0, 0.0, 0.0], [3, 3, 3])

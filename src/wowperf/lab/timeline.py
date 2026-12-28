@@ -337,7 +337,9 @@ def spent_by_step(
     pulls: Mapping[PullKey, tuple[int, Collection[int]]], seconds: int, step: int
 ) -> tuple[list[float], list[int]]:
     """The presses a pull in each step of `step` seconds, over the pulls still going at its end,
-    and how many those are, none where too few. Each pull is its reach and its presses, in ms."""
+    and how many those are, none where too few. Each pull is its reach and its presses, in ms.
+    A press dated before its pull's start is left out, as `read_series` leaves out what lies
+    outside its pull."""
     steps = seconds // step
     pulls_there = [
         sum(reach >= (index + 1) * step * SECOND_MS for reach, _ in pulls.values())
@@ -348,6 +350,6 @@ def spent_by_step(
     for reach, presses in pulls.values():
         for at_ms in presses:
             index = at_ms // (step * SECOND_MS)
-            if index < steps and going[index] and reach >= (index + 1) * step * SECOND_MS:
+            if 0 <= index < steps and going[index] and reach >= (index + 1) * step * SECOND_MS:
                 rates[index] += 1 / going[index]
     return rates, going

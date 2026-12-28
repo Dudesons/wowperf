@@ -107,14 +107,18 @@ It is summed over who is chosen: the raid without its tanks, which is what the p
 whole raid, one role, or one player. The tanks are left out at first because the boss's strikes on
 them hide what hits everyone.
 
-**The sources.** Seven have a colour, and every other is « Autres ». One is the raid's constant damage,
-the heaviest source that hits at nearly every second, whose colour is muted (§6.2) and unused where
-there is none; the six others are those that take most from the raid without its tanks over the
-night. The tanks have seven of their own by the same
-rule, since almost all of theirs would otherwise be « Autres ». A source both lists hold keeps its
-colour. A colour never changes with
-what is chosen. A menu gives every source worth at least 0.2 % of the night's damage, and two
-families, area hits and targeted ones, by which of the two makes more than half of a source.
+**The sources.** Seven have a colour, and every other is « Autres ». One is the raid's constant damage:
+the heaviest of the seven sources that take most from the raid without its tanks and hit at nearly
+every second. It is looked for among those seven alone, since a source of about 1 % that ticks all
+fight is not what has to recede: without that limit, three of our ten nights would mute a source of
+0.3 to 1.6 %. Its colour is muted (§6.2) and unused where there is none. The six others are those
+that take most from the raid without its tanks over the night. The tanks have six of their own, by
+weight, since almost all of theirs would otherwise be « Autres ». The raid's constant damage keeps
+its muted colour in their view too, first. A source constant on the tanks alone, such as their
+melee, is not muted: it is what one looks at there. A source both lists hold keeps its colour. A
+colour never changes with what is chosen. A menu gives every source worth at least 0.2 % of the
+night's damage, and two families, area hits and targeted ones, by which of the two makes more than
+half of a source.
 
 **The line of the kills**, off until asked for: their mean over the kills still going, while at least
 three are. For one player, it is the mean of a player of their role in those kills, and says so; a
