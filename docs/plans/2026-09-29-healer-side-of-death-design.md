@@ -52,7 +52,9 @@ Sub-slice 1 is `docs/plans/2026-09-29-healing-cooldowns-design.md`; its §2 name
 - **Each line:**
   - **Alive, or dead when this player died.** Dead means a death before this one with no
     resurrection and no cast since -- sub-slice 1's rule (`spikes.py` `_dead_at`), since a cast
-    is the only sign of life a player who released and ran back leaves.
+    is the only sign of life a player who released and ran back leaves. *Proposed 2026-12-28, not
+    built:* a resurrection row no longer makes a healer alive, only a cast later than 1.2 s after
+    the death; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §3.
   - **Casts in the run-up, counted by target:** at this player; at another player; at an enemy
     or another non-player; untargeted. A target is a player when its id is a roster actor id.
   - **The last cast at this player:** "N s before this death", or "none in the last 10
