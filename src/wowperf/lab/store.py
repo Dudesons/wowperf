@@ -1,6 +1,7 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -733,6 +734,45 @@ def _schema_version(con: Connection) -> int | None:
     return 1 if "fights" in tables else None
 
 
+def _outdated(path: Path, found: int) -> str:
+    return (
+        f"The lab database at {path} holds schema version {found}, and this wowperf "
+        f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
+        "--all`, which rebuilds it offline from the raw store, our reports and the kills "
+        "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
+        "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
+        "missing and spends quota. It is not deleted for you, because it may hold tables "
+        "of your own."
+    )
+
+
+HELD_ELSEWHERE = ("Cannot open file", "Could not set lock on file")
+"""How DuckDB 2.0.1 begins its refusal of a file another process holds, on Windows and on Linux.
+On Windows it then names that process only if it still holds the file by the time DuckDB looks,
+so its name is no sign to go by. A file that is no database is refused in other words, and is not
+worth waiting on."""
+
+WAIT_SECONDS = 60.0
+"""How long an opening waits for the file: loading one of our nights holds it some 35 s, and the
+slowest question asked of the base took 7 s (measured 2026-12-28 on the owner's machine)."""
+
+RETRY_SECONDS = 0.1
+
+
+def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
+    """Open the database by `opened`, trying again while another process holds the file, up to
+    `WAIT_SECONDS`; DuckDB's own refusal is raised after that, or at once for any other reason."""
+    until = time.monotonic() + WAIT_SECONDS
+    while True:
+        try:
+            return opened()
+        except duckdb.IOException as error:
+            held = database.is_file() and any(said in str(error) for said in HELD_ELSEWHERE)
+            if not held or time.monotonic() >= until:
+                raise
+        time.sleep(RETRY_SECONDS)
+
+
 def connect(path: Path) -> Connection:
     """Open the lab database, creating its tables and views where they are missing.
 
@@ -748,15 +788,7 @@ def connect(path: Path) -> Connection:
         con.execute("BEGIN TRANSACTION")
         found = _schema_version(con)
         if found is not None and found != SCHEMA_VERSION:
-            raise SchemaOutdated(
-                f"The lab database at {path} holds schema version {found}, and this wowperf "
-                f"reads version {SCHEMA_VERSION}. Delete {path}, then run `wowperf lab load "
-                "--all`, which rebuilds it offline from the raw store, our reports and the kills "
-                "of other guilds, and fetches nothing. A pull of ours that it leaves out for "
-                "want of an answer needs `wowperf lab provision <report>`, which fetches what is "
-                "missing and spends quota. It is not deleted for you, because it may hold tables "
-                "of your own."
-            )
+            raise SchemaOutdated(_outdated(path, found))
         create_tables(con, declared_tables())
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
@@ -1088,14 +1120,40 @@ def load_report(
 
 
 def _open(database: Path) -> Connection:
-    """`connect`, with DuckDB's own refusal said as a `StoreError`: the file held by another
-    process, or no database at all."""
+    """`connect`, once no other process holds the file, with DuckDB's own refusal said as a
+    `StoreError`: the file held for longer than `WAIT_SECONDS`, or no database at all."""
     try:
-        return connect(database)
+        return _patiently(database, lambda: connect(database))
     except duckdb.Error as error:
         raise DatabaseUnavailable(
             f"The lab database at {database} could not be opened: {error}"
         ) from error
+
+
+def open_reading(database: Path) -> Connection:
+    """Open the database to read it alone, once no other process is writing it.
+
+    Nothing is created: its tables and its views are those `connect` last made. One of another
+    schema version is refused, as `connect` refuses it.
+    """
+    if not database.is_file():
+        raise DatabaseUnavailable(
+            f"There is no lab database at {database}; `wowperf lab provision <report>` makes one"
+        )
+    try:
+        con = _patiently(database, lambda: duckdb.connect(str(database), read_only=True))
+    except duckdb.Error as error:
+        raise DatabaseUnavailable(
+            f"The lab database at {database} could not be opened, and a `wowperf lab load` may be "
+            f"writing it: {error}"
+        ) from error
+    found = _schema_version(con)
+    if found == SCHEMA_VERSION:
+        return con
+    con.close()
+    if found is None:
+        raise DatabaseUnavailable(f"The database at {database} is not one the lab made")
+    raise SchemaOutdated(_outdated(database, found))
 
 
 def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]:

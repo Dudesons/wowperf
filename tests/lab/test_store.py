@@ -3,7 +3,8 @@
 
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from tests.lab.fixture import (
 )
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
+from wowperf.lab import store as lab_store
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import (
     DamagedRawFile,
@@ -33,12 +35,14 @@ from wowperf.lab.raw_store import (
 )
 from wowperf.lab.store import (
     SCHEMA_VERSION,
+    DatabaseUnavailable,
     SchemaOutdated,
     StoreError,
     connect,
     declared_tables,
     load_into,
     load_report,
+    open_reading,
     windows_held,
 )
 from wowperf.lab.views import VIEWS
@@ -51,6 +55,30 @@ LOCK_PROBE = (
     "except duckdb.Error:\n"
     "    sys.exit(3)\n"
 )
+
+
+HOLD = (
+    "import sys\n"
+    "import time\n"
+    "import duckdb\n"
+    "con = duckdb.connect(sys.argv[1], read_only=sys.argv[2] == 'reading')\n"
+    "print('held', flush=True)\n"
+    "time.sleep(float(sys.argv[3]))\n"
+)
+
+
+@contextmanager
+def held(database: Path, how: str, seconds: float) -> Iterator[None]:
+    """The database held by another process for that long, `reading` or `writing`."""
+    with subprocess.Popen(
+        [sys.executable, "-c", HOLD, str(database), how, str(seconds)],
+        stdout=subprocess.PIPE, text=True,
+    ) as holder:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
+        try:
+            yield
+        finally:
+            holder.kill()
 
 
 def loaded_rows(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
@@ -978,3 +1006,95 @@ def test_a_load_of_our_own_report_leaves_the_board_tables_as_they_were(
     assert firsts_after == firsts
     assert names == [(3421, 1, "12.1"), (3421, 2, "12.1.5")]
     assert names_after == names
+
+
+def test_a_load_waits_for_a_reader_to_let_go_of_the_database(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    raw = provisioned(tmp_path / "raw")
+    connect(database).close()
+
+    with held(database, "reading", 1.5):
+        summary = load_into(database, raw, "ours", CODE)
+
+    assert summary.loaded == (22,)
+
+
+def test_a_load_stops_waiting_and_says_the_database_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    raw = provisioned(tmp_path / "raw")
+    connect(database).close()
+    monkeypatch.setattr(lab_store, "WAIT_SECONDS", 0.3)
+
+    with held(database, "reading", 60), pytest.raises(DatabaseUnavailable) as refused:
+        load_into(database, raw, "ours", CODE)
+
+    assert any(said in str(refused.value) for said in lab_store.HELD_ELSEWHERE)
+
+
+def test_a_file_that_is_no_database_is_not_waited_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    database.write_text("not a database", encoding="utf-8")
+    monkeypatch.setattr(
+        "wowperf.lab.store.time.sleep", lambda _: pytest.fail("waited on a file no one holds")
+    )
+
+    with pytest.raises(DatabaseUnavailable, match="could not be opened"):
+        open_reading(database)
+
+
+def test_a_reader_waits_for_a_load_to_finish(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+
+    with held(database, "writing", 1.5):
+        con = open_reading(database)
+
+    try:
+        assert con.execute("SELECT count(*) FROM fights").fetchone() == (0,)
+    finally:
+        con.close()
+
+
+def test_a_database_opened_to_read_takes_no_change(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    before = database.read_bytes()
+
+    con = open_reading(database)
+    try:
+        with pytest.raises(duckdb.Error, match="read-only"):
+            con.execute("CREATE TABLE mine (a INTEGER)")
+    finally:
+        con.close()
+
+    assert database.read_bytes() == before
+
+
+def test_reading_refuses_a_database_of_another_schema_and_lets_go_of_it(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("UPDATE lab_schema SET version = 9")
+    con.close()
+
+    with pytest.raises(SchemaOutdated, match="holds schema version 9"):
+        open_reading(database)
+
+    duckdb.connect(str(database)).close()
+
+
+def test_reading_where_there_is_no_database_makes_none(tmp_path: Path) -> None:
+    with pytest.raises(DatabaseUnavailable, match="There is no lab database"):
+        open_reading(tmp_path / "lab.duckdb")
+
+    assert not (tmp_path / "lab.duckdb").exists()
+
+
+def test_reading_refuses_a_database_the_lab_did_not_make(tmp_path: Path) -> None:
+    duckdb.connect(str(tmp_path / "lab.duckdb")).close()
+
+    with pytest.raises(DatabaseUnavailable, match="not one the lab made"):
+        open_reading(tmp_path / "lab.duckdb")
