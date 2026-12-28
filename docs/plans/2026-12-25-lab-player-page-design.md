@@ -208,6 +208,12 @@ own figure is. That is the core's floor (`uptime.py`).
 - *A spell's echo under a second id, a Charge's landing or a Throw Glaive's bounce, is no press. A proc or
   an automatic effect the log writes as a cast cannot be told apart: it has a row, and it breaks a
   silence, on both sides alike, and the page says so.*
+- *A damage cooldown pressed before the pull has no row in the log. Since 2026-12-28 the effect of its
+  name, on as the pull starts, counts as a press at 0:00, for the raider and the peers. A press logged
+  while that effect is still on is the same one: The Hunt's row comes when the leap lands. A cooldown
+  whose effect bears another name, or that leaves none, stays unseen.*
+- *A player's spell the page names has a tooltip saying what it does (2026-12-28, the owner's request),
+  where `data/lab/spells.toml` or `defensives.toml` has a sentence on it. The other names have none.*
 - *A buff put on before the pull and never touched has no band. A pull of ours that our aura table shows
   it in is left out rather than read as 0 %, and so is a peer never seen with it.*
 

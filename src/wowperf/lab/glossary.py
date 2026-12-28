@@ -1,4 +1,4 @@
-# ABOUTME: One French sentence on what a boss's spell or monster, or a player's defensive, does.
+# ABOUTME: One French sentence on what a boss's spell or monster, or a player's spell, does.
 # ABOUTME: A sentence states no figure, as a note does not, and a refusal names its entry.
 
 from datetime import date
@@ -12,6 +12,7 @@ from wowperf.lab.boss_data import BossDataError, check_verified, read_document, 
 from wowperf.lab.figures import states_a_figure
 
 DEFENSIVES_PATH = DATA_DIR / "lab" / "defensives.toml"
+PLAYER_SPELLS_PATH = DATA_DIR / "lab" / "spells.toml"
 
 VERIFIED, SPELLS, NPCS = "verified", "spells", "npcs"
 REDUCTIONS, OTHERS = "reductions", "others"
@@ -34,11 +35,11 @@ class Covers(StrEnum):
 
 
 class Glossary(Frozen):
-    """The sentences of one boss, or those on the players' defensives, by game id, and the day
-    the owner last reviewed them, None where there are none. A spell or a monster without a
-    sentence keeps what the log says. `reductions` are the defensives that reduce damage, with
-    what each covers, and `others` the names of the effects that reduce it too and are on no list
-    of the project's: a boss has neither."""
+    """The sentences of one boss, or those on the players' spells, by game id, and the day the
+    owner last reviewed them, None where there are none or no review yet. A spell or a
+    monster without a sentence keeps what the log says. `reductions` are the defensives that
+    reduce damage, with what each covers, and `others` the names of the effects that reduce it
+    too and are on no list of the project's: a boss has neither."""
 
     reviewed: str | None = None
     spells: dict[int, str] = {}
@@ -57,20 +58,25 @@ NO_GLOSSARY = Glossary()
 
 
 def glossary(
-    where: str, table: dict[str, Any], lists: tuple[str, ...] = (SPELLS, NPCS)
+    where: str, table: dict[str, Any], lists: tuple[str, ...] = (SPELLS, NPCS),
+    may_wait: bool = False,
 ) -> Glossary:
-    """The sentences `table` holds: a boss file's [glossary], or the defensives' own file.
-    `where` names it in a refusal, and `lists` are the lists it may hold."""
-    require(where, table, (VERIFIED,))
+    """The sentences `table` holds: a boss file's [glossary], or a file on the players' spells.
+    `where` names it in a refusal, and `lists` are the lists it may hold. With `may_wait` it may
+    have no `verified`, until the owner reviews it."""
+    is_reviewed = VERIFIED in table or not may_wait
+    if is_reviewed:
+        require(where, table, (VERIFIED,))
     fields = (VERIFIED, *lists)
     for name in table:
         if name not in fields:
             raise BossDataError(
                 f"{where}: {name} is read by nothing; the table holds {', '.join(fields)}"
             )
-    check_verified(where, table)
+    if is_reviewed:
+        check_verified(where, table)
     return Glossary(
-        reviewed=date.fromisoformat(table[VERIFIED]).strftime("%d/%m/%Y"),
+        reviewed=date.fromisoformat(table[VERIFIED]).strftime("%d/%m/%Y") if is_reviewed else None,
         spells=_sentences(where, table, SPELLS),
         npcs=_sentences(where, table, NPCS),
         reductions=_reductions(where, table),
@@ -86,6 +92,15 @@ def load_defensive_sentences(path: Path | None = None) -> Glossary:
     if not source.is_file():
         raise FileNotFoundError(f"No sentences on the defensives at {source}")
     return glossary(str(source), read_document(source), (SPELLS, REDUCTIONS, OTHERS))
+
+
+def load_spell_sentences(path: Path | None = None) -> Glossary:
+    """The sentences on the players' other spells, by ability id, from `path` or from
+    `PLAYER_SPELLS_PATH`, which the lab ships."""
+    source = PLAYER_SPELLS_PATH if path is None else path
+    if not source.is_file():
+        raise FileNotFoundError(f"No sentences on the players' spells at {source}")
+    return glossary(str(source), read_document(source), (SPELLS,), may_wait=True)
 
 
 def _by_game_id(where: str, table: dict[str, Any], name: str) -> dict[int, Any]:

@@ -35,6 +35,7 @@ from wowperf.lab.player_measures import (
     time_under,
 )
 from wowperf.lab.player_rows import Enemy, PlayerRows, shared_names
+from wowperf.lab.player_spells import NO_SENTENCES, Explained, PlayerSentences, explain
 from wowperf.lab.readings import (
     NAMELESS,
     AmongReading,
@@ -138,6 +139,9 @@ class PeerGroup(Frozen):
 
 
 class PlayerPage(Frozen):
+    """`spells` are the abilities that hit the raider and what is cast at a moment told, by id;
+    `explained` the players' own spells the page names, by the name it writes."""
+
     name: str
     label: str
     is_healer: bool
@@ -167,6 +171,8 @@ class PlayerPage(Frozen):
     placement: PlacementBlock
     mobs: dict[int, Mob]
     spells: dict[int, Spell]
+    explained: dict[str, Explained]
+    sentences: PlayerSentences
     min_peers: int = MIN_PEERS
     phase_floor: int = PHASE_FLOOR_MS // 1000
     share_floor: int = SHARE_FLOOR
@@ -460,6 +466,23 @@ def played_nights(rows: PlayerRows) -> tuple[Night, ...]:
     )
 
 
+def _written(
+    cycle: CycleBlock, survival: SurvivalBlock, received: Iterable[ReceivedRow], is_read: bool
+) -> list[tuple[str, int | None]]:
+    """Every player's spell the page writes, with its id where the row holds one. What is kept up
+    and what is received have a table only where some of the night's buffs were read."""
+    pressed = [
+        *(row.spell for row in (*cycle.spells, *cycle.other_spells)),
+        *(row.spell for row in cycle.cooldowns), *(row.spell for row in survival.defensives),
+    ]
+    kept_up = [
+        *(group.spell for group in (*cycle.dots, *cycle.other_dots)),
+        *(row.spell for row in (*cycle.own, *cycle.other_own)),
+    ] if is_read else []
+    given = [(row.name, row.ability_id) for row in received] if is_read else []
+    return [*((spell.name, None) for spell in (*pressed, *kept_up)), *given]
+
+
 def build_player_page(
     rows: PlayerRows,
     rules: ReceivedRules,
@@ -473,6 +496,7 @@ def build_player_page(
     defensives: Defensives,
     spells: Mapping[int, Spell],
     asked: Collection[str] = (),
+    sentences: PlayerSentences = NO_SENTENCES,
 ) -> PlayerPage:
     """The page's own view model. A measure whose key is `asked`, since a note follows it, keeps
     its row where it would have been too small for one."""
@@ -519,6 +543,9 @@ def build_player_page(
     unsaid = {
         seen.ability_id for seen in (*placed.casts.values(), *placed.hits.values())
     } - placement.ability_ids - set(survival.names)
+    given_to = _received(rows, rules, names, nights, buffs, asked)
+    played = build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases, asked)
+    survived = build_survival(rows, survival, cycle, by_seat, guarding, nights, phases, asked)
     return PlayerPage(
         name=rows.choice.raider.name,
         label=names.label(rows.class_name, rows.spec),
@@ -561,17 +588,17 @@ def build_player_page(
             key_of("raid_wide"), f"Temps en vie sous {rules.raid_wide.name}", nights,
             _by_seat(raid_wide),
         ),
-        received=_received(rows, rules, names, nights, buffs, asked),
+        received=given_to,
         damage=None if is_healer else _damage_block(rows, nights, alike, phases, asked),
-        cycle=build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases, asked),
-        survival=build_survival(
-            rows, survival, cycle, by_seat, guarding, nights, phases, asked
-        ),
+        cycle=played,
+        survival=survived,
         placement=placement,
         mobs=dict(mobs),
         spells={
             ability_id: spell for ability_id, spell in spells.items() if ability_id not in unsaid
         },
+        explained=explain(_written(played, survived, given_to, read > 0), cycle, sentences),
+        sentences=sentences,
     )
 
 

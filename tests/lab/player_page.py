@@ -26,6 +26,7 @@ from wowperf.lab.player_measures import Alive, Dealt, Held, Seat
 from wowperf.lab.player_model import PlayerPage, build_player_page
 from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
+from wowperf.lab.player_spells import NO_SENTENCES, PlayerSentences
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
 from wowperf.lab.spell_facts import Spell as SpellTip
@@ -93,6 +94,10 @@ def buff(
     giver: tuple[str, str] | None = PRIEST,
 ) -> Held:
     return Held(seat, ability_id, giver, start_ms, end_ms)
+
+
+PEERS_HELD = [buff(peer(n), 0, 90_000, SHOUT, WARRIOR) for n in range(4)]
+"""A shout each of four peers had from a warrior."""
 
 
 def facts(
@@ -260,10 +265,12 @@ def page_of(
     rows: PlayerRows, played: CycleRows | None = None, survived: SurvivalRows | None = None,
     asked: Collection[str] = (), placed: PlacementRows | None = None,
     spells: Mapping[int, SpellTip] | None = None,
+    sentences: PlayerSentences = NO_SENTENCES,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
         survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
+        sentences,
     )
 
 

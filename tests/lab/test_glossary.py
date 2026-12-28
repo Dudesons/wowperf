@@ -16,6 +16,7 @@ from wowperf.lab.glossary import (
     Glossary,
     glossary,
     load_defensive_sentences,
+    load_spell_sentences,
 )
 
 WHERE = "boss.toml, [glossary]"
@@ -257,3 +258,47 @@ def test_the_effects_the_measure_leaves_out_are_on_neither_list_of_the_project()
     found = load_defensive_sentences().others
 
     assert found and not listed & set(found.values())
+
+
+def test_the_spells_file_may_wait_for_its_review(tmp_path: Path) -> None:
+    """Its `verified` is the day the owner reviewed it: there is none before that day."""
+    path = tmp_path / "spells.toml"
+    path.write_text('[spells]\n1943 = "Fait saigner."\n', encoding="utf-8")
+    assert load_spell_sentences(path).reviewed is None
+    assert load_spell_sentences(path).spell(1943) == "Fait saigner."
+
+    path.write_text('verified = "2026-12-29"\n[spells]\n1943 = "Fait saigner."\n', "utf-8")
+    assert load_spell_sentences(path).reviewed == "29/12/2026"
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ('verified = "soon"\n[spells]\n1943 = "Un."', "verified must be a date"),
+        ('[spells]\n1943 = "Saigne 24 s."', "spells.1943 states a figure"),
+        ('[spells]\n1943 = "Un."\n[npcs]\n7 = "Un."', "npcs is read by nothing"),
+    ],
+    ids=["not a date", "a figure", "monsters"],
+)
+def test_a_spells_file_the_lab_cannot_apply_is_refused_naming_it(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    path = tmp_path / "spells.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(BossDataError) as refused:
+        load_spell_sentences(path)
+
+    assert str(refused.value).startswith(str(path))
+    assert said in str(refused.value)
+
+
+def test_a_missing_spells_file_is_an_installation_at_fault(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="absent.toml"):
+        load_spell_sentences(tmp_path / "absent.toml")
+
+
+def test_the_shipped_spells_are_sentences_and_leave_the_defensives_to_their_file() -> None:
+    found = load_spell_sentences().spells
+
+    assert found and all(sentence.endswith(".") for sentence in found.values())
+    assert not set(found) & set(load_defensive_sentences().spells)

@@ -24,6 +24,9 @@ log, so a boss with no file has tooltips too (`docs/plans/2026-12-23-lab-readabi
 The players' defensives are the same on every boss: their sentences are in `data/lab/defensives.toml`,
 under the same rules, and their cooldowns stay the core's, in `data/defensives.toml`. The same file names
 in `[reductions]` those that reduce damage; by how much is measured on our own hits (`reductions.py`).
+Their other spells are in `data/lab/spells.toml`, for the raider's page (`player_spells.py`), found by id or
+by name. That file has no `verified` until the owner has reviewed it, and the page says so meanwhile. A
+sentence there comes from a source on the current retail game, named in the file with the day it was read.
 
 A night page opens on what to work on and what moved. A **measure** (`measures.py`) is one figure
 a pull adds a part to: `base_measures.py` holds those any boss has, and a mechanic adds its own.
@@ -110,7 +113,8 @@ peer, and below three there is no band and the page says why. Its **cycle** (`cy
 `cycle_model.py`) is their spells by the minute, their damage cooldowns, those of
 `data/throughput_cooldowns.toml`, against what the base cooldown allowed, the time without a cast, and what
 they keep up on enemies and on themself. A spell is told by its name, rows of one name within 50 ms are
-one press, and an id that nearly always trails another of its name is its echo. A buff from before the pull
+one press, and an id that nearly always trails another of its name is its echo. The log has no row of a
+cast made before the pull: a damage cooldown whose own effect is on at its start counts as pressed at 0:00. A buff from before the pull
 that no band dates leaves its pull out, never a 0 %. A boss is read from the raid's first hit to its last in each phase, an add over its copies' lives,
 and a type most of whose deaths the log does not give is left out and named. Their **survival**
 (`survival.py`, `survival_rows.py`, `survival_model.py`) is their deaths before the loss, those after they were
