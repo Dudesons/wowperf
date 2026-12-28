@@ -21,13 +21,17 @@ from tests.lab.test_cooldown_rows import (
     their_kills,
 )
 from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.lab.cooldown_rows import read_cooldowns
 from wowperf.lab.database import Connection
+from wowperf.lab.raid_cooldowns import RaidCooldowns
 from wowperf.lab.store import connect
 from wowperf.lab.timeline import Shown, Struck
 from wowperf.lab.timeline_rows import UNNAMED, Button, Member, TimelineRows, read_timeline
 
 VEIL = DefensiveAbility(ability_id=5, name="Pale Veil", cooldown_seconds=60)
-OWN = Defensives(entries=(("Rogue/Outlaw", (VEIL,)),))
+GUARD = DefensiveAbility(ability_id=6, name="Iron Guard", cooldown_seconds=90)
+OWN = Defensives(entries=(("Rogue/Outlaw", (VEIL, GUARD)),))
+BOTH = RaidCooldowns(entries=(("Mage/Frost", (DOME, HYMN)),), reduces=frozenset({2}))
 BOLT, OTHER_BOLT, POOL = 900, 901, 902
 ZONE = 801
 
@@ -51,6 +55,15 @@ def drawn(con: Connection, night: str = "n1") -> TimelineRows:
     return found
 
 
+def drawn_with(con: Connection, listed: RaidCooldowns, night: str = "n1") -> TimelineRows:
+    """The timeline of a night whose raid cooldowns are `listed` instead of the shared list."""
+    measures = measured(con, night)
+    cooldowns = read_cooldowns(con, measures, listed, {1: "P1", 2: "P2"})
+    found = read_timeline(con, measures, cooldowns, OWN)
+    assert found is not None
+    return found
+
+
 def named(con: Connection, *names: tuple[int, str], code: str = "n1") -> None:
     put(con, "abilities", *({**ability(each, name), "report_code": code} for each, name in names))
 
@@ -65,8 +78,10 @@ def worn(con: Connection, n: int, ability_id: int, name: str, from_ms: int, to_m
 def test_a_hit_is_what_the_player_lost_and_what_a_shield_took_by_second_and_source(
     con: Connection,
 ) -> None:
-    our_night(con, pulls=1)
+    our_night(con, pulls=2)
     named(con, (BOLT, "Bolt"), (OTHER_BOLT, "Bolt"), (POOL, "Pool"))
+    # The kill names the same ability id as ours: a hit of ours must still be counted once.
+    named(con, (BOLT, "Bolt"), code="k1")
     put(
         con, "damage_taken",
         taken(1, 1, 1_000, MAGE, 100, report_code="n1", ability_id=BOLT, absorbed=20),
@@ -75,14 +90,18 @@ def test_a_hit_is_what_the_player_lost_and_what_a_shield_took_by_second_and_sour
         taken(1, 4, 2_000, MAGE, 5, report_code="n1", ability_id=BOLT),
         taken(1, 5, 3_000, PRIEST, 9, report_code="n1", ability_id=POOL, is_aoe=True),
         taken(1, 6, 4_000, PRIEST, 3, report_code="n1", ability_id=999),
+        # Pull 2 has the same player: a hit is counted in its own pull, once.
+        taken(2, 7, 1_500, MAGE, 3, report_code="n1", ability_id=BOLT),
     )
 
-    assert set(drawn(con).struck) == {
+    # Sorted lists, not sets: a row counted twice must show as a second row.
+    assert sorted(drawn(con).struck) == sorted([
         Struck(("n1", 1), MAGE, "Bolt", 1, 130, 0),
         Struck(("n1", 1), MAGE, "Bolt", 2, 13, 8),
         Struck(("n1", 1), PRIEST, "Pool", 3, 9, 9),
         Struck(("n1", 1), PRIEST, UNNAMED, 4, 3, 0),
-    }
+        Struck(("n1", 2), MAGE, "Bolt", 1, 3, 0),
+    ])
 
 
 def test_a_hit_before_the_pull_after_its_loss_or_on_no_player_is_not_read(con: Connection) -> None:
@@ -177,6 +196,8 @@ def test_a_player_s_own_defensive_has_its_presses_and_its_effect(con: Connection
     casts(con, "n1", 1, ROGUE, VEIL.ability_id, 5_000, 161_000)
     casts(con, "n1", 1, ROGUE, VEIL.ability_id, 90_000, kind="begincast")
     worn(con, 1, 55, "Pale Veil", 5_000, 11_000)
+    # Another listed defensive of the same rogue, running longer: it must not lengthen Pale Veil.
+    worn(con, 1, GUARD.ability_id, "Iron Guard", 5_000, 15_000)
     worn(con, 2, VEIL.ability_id, "Pale Veil", 0, 4_000)
     # A mage has no such button, whatever the log holds.
     casts(con, "n1", 3, MAGE, VEIL.ability_id, 5_000)
@@ -203,7 +224,8 @@ def test_a_boss_s_spell_is_marked_where_it_starts_in_our_pulls_up_to_the_loss(
             for seq, at_ms in enumerate((3_000, 5_000, 40_000, 160_000))
         ),
         enemy_cast(2, 1, 3_000, BOLT, report_code="n1"),
-        enemy_cast(1, 1, 3_000, BOLT, report_code="k1", event_type="begincast"),
+        # Far from our marks: a kill's cast within six seconds of ours would merge into them.
+        enemy_cast(1, 1, 20_000, BOLT, report_code="k1", event_type="begincast"),
     )
 
     assert drawn(con).casts == {1: {"Bolt": (3_000, 40_000)}}
@@ -220,6 +242,8 @@ def test_a_phase_opens_where_the_pull_reached_it(con: Connection) -> None:
 def test_a_name_has_its_ids_and_each_id_its_art(con: Connection) -> None:
     our_night(con, pulls=1)
     named(con, (BOLT, "Bolt"), (OTHER_BOLT, "Bolt"))
+    # A kill's ability is not ours to draw: its art stays in the kill's report.
+    named(con, (950, "Other"), code="k1")
     con.execute("UPDATE abilities SET icon = NULL WHERE ability_id = ?", [BOLT])
 
     found = drawn(con)
@@ -243,3 +267,81 @@ def test_a_night_whose_pulls_have_no_length_has_no_timeline(con: Connection) -> 
     pull(con, "n1", 1, "Emberkin", reach_ms=0)
 
     assert timeline(con) is None
+
+
+def test_a_band_is_read_in_its_own_pull_only(con: Connection) -> None:
+    """Pull 1's effect must not reach pull 2, where the same player pressed and no effect came."""
+    our_night(con, pulls=2)
+    named(con, (DOME.ability_id, "Grand Dome"))
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+    put(con, "buff_bands", buff_band(
+        1, MAGE, ROGUE, DOME.ability_id, 20_100, 28_100, report_code="n1",
+    ))
+
+    [button] = drawn(con).raid
+
+    assert button.shown == {1: (Shown(20_000, 8_100),)}
+
+
+def test_a_band_takes_the_name_its_own_report_gives_its_ability(con: Connection) -> None:
+    """The kill names ability 2, our report does not: our band has no name, so no effect."""
+    our_night(con, pulls=1)
+    named(con, (DOME.ability_id, "Grand Dome"), code="k1")
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+    put(con, "buff_bands", buff_band(
+        1, MAGE, ROGUE, DOME.ability_id, 20_100, 28_100, report_code="n1",
+    ))
+
+    [button] = drawn(con).raid
+
+    assert button.shown == {1: (Shown(20_000, None),)}
+
+
+def test_a_pet_takes_its_owner_from_its_own_pull(con: Connection) -> None:
+    """The same pet id is owned by a rogue in pull 1 and by a mage in pull 2: the band of pull 1
+    is the rogue's, so it gives the mage nothing."""
+    our_night(con, pulls=2)
+    named(con, (DOME.ability_id, "Grand Dome"))
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+    put(con, "actors",
+        actor(1, 50, "Totem", "Pet", report_code="n1", pet_owner=ROGUE),
+        actor(2, 50, "Totem", "Pet", report_code="n1", pet_owner=MAGE))
+    put(con, "buff_bands", buff_band(
+        1, 50, MAGE, DOME.ability_id, 20_100, 28_100, report_code="n1",
+    ))
+
+    [button] = drawn(con).raid
+
+    assert button.shown == {1: (Shown(20_000, None),)}
+
+
+def test_a_pet_has_no_owner_among_a_pulls_players_when_it_is_only_in_another(
+    con: Connection,
+) -> None:
+    """The rogue who owns the pet joins pull 2 alone: in pull 1 the band is given by no player."""
+    pull(con, "n1", 1, "Emberkin", "Stonewake")
+    pull(con, "n1", 2, "Emberkin", "Stonewake", "Bríala")
+    named(con, (DOME.ability_id, "Grand Dome"))
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+    put(con, "actors", actor(1, 50, "Totem", "Pet", report_code="n1", pet_owner=ROGUE))
+    put(con, "buff_bands", buff_band(
+        1, 50, MAGE, DOME.ability_id, 20_100, 28_100, report_code="n1",
+    ))
+
+    [button] = drawn(con).raid
+
+    assert button.shown == {1: (Shown(20_000, 8_100),)}
+
+
+def test_a_player_s_two_raid_cooldowns_each_have_their_own_presses(con: Connection) -> None:
+    our_night(con, pulls=1)
+    named(con, (HYMN.ability_id, "Long Hymn"), (DOME.ability_id, "Grand Dome"))
+    casts(con, "n1", 1, MAGE, HYMN.ability_id, 10_000)
+    casts(con, "n1", 1, MAGE, DOME.ability_id, 20_000)
+
+    found = drawn_with(con, BOTH)
+
+    assert {(each.player, each.ability_id): each.shown for each in found.raid} == {
+        (MAGE, HYMN.ability_id): {1: (Shown(10_000, None),)},
+        (MAGE, DOME.ability_id): {1: (Shown(20_000, None),)},
+    }
