@@ -66,7 +66,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`retire-defensives-never`](2026-09-20-retire-defensives-never-design.md) | Retire the defensives.never finding: the death card's "not seen this run" row already says it. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (the count of states) |
 | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `amended` | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built: §2, on a raid boss |
 | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | not built yet |
-| [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `amended` | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md), proposed and not built (§6.6) |
+| [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `amended` | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§6.6) |
 
 ## Raid fights and wipes
 
@@ -130,7 +130,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-contacts`](2026-12-23-lab-contacts-design.md) | Split deaths per ability into how often it hits us and how often a hit kills, beside the kills near us. | `amended` | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) (§5's table, §6 « who », §9) |
 | [`lab-readability`](2026-12-23-lab-readability-design.md) | Lab pages that need no manual: tooltips on spells and mobs, centred tables, deaths by how fast they came. | `in force` |  |
 | [`lab-boss-life`](2026-12-24-lab-boss-life-design.md) | Rebuild the boss's life from our stored hits and set it, at key moments, beside the kills' range. | `in force` |  |
-| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§4.5); [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md), proposed and not built (§3, §7) |
+| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§4.5); [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§3, §7) |
 | [`lab-follow`](2026-12-25-lab-follow-design.md) | `lab follow`: look at a report every 15 s during the raid and rewrite the night page after each pull. | `in force` | not done until a real night has been followed |
 | [`lab-peak`](2026-12-25-lab-peak-design.md) | At each raid-wide blow that would take most of a life, who had a defensive of their own up, beside the kills. | `in force` |  |
 | [`lab-raid-cooldowns`](2026-12-26-lab-raid-cooldowns-design.md) | The moments most kills answer with a raid cooldown, how many of our pulls cover each, and what ours did. | `in force` | [`lab-cooldown-plan`](2026-12-26-lab-cooldown-plan-design.md) adds to its section; [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built, has the core take §4.3's reading |
@@ -141,7 +141,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) | A second moved 14 yards or more is a leap or throw, not a run; each moment shows casts, targets, a boss map. | `amended` | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) (§2 rule 6, its reason) |
 | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) | Where each enemy stood as its cast ended and which way it faced: a table of its own, and a view that places casters alone. | `in force` |  |
 | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` |  |
-| [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `in force` | not built yet |
+| [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `in force` |  |
 
 ## The documents themselves
 

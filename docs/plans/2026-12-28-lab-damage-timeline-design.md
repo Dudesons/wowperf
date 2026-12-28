@@ -1,13 +1,14 @@
 # The raid lab's damage timeline: are the cooldowns pressed when the damage lands?
 
-**Status:** approved by the repository owner on 2026-12-28, not built. The form was settled together
-over three rounds of a preview on the real night of 23 December, then this text, §12's three choices
-as they are written there.
+**Status:** approved by the repository owner on 2026-12-28 and built the same day. The form was
+settled together over three rounds of a preview on the real night of 23 December, then this text,
+§12's three choices as they are written there. §14 says what its plan settled and what our nights
+gave.
 
 **Extends:** `docs/plans/2026-12-24-lab-death-cards-design.md`, called *the death cards design*
 below: the night page gets a third view beside its two.
 
-**Amends**, once built: the death cards design's §3 and §7 (three views, and what the script may
+**Amends:** the death cards design's §3 and §7 (three views, and what the script may
 do); `docs/plans/2026-12-26-common-death-card-design.md` §6.6 (the weight of a night page); the
 row « The page's script » of the lab's table in CLAUDE.md (§9).
 
@@ -156,7 +157,7 @@ base cooldown, which the tooltip says does not know the talents. Over the night 
 **The effect** is the band or the aura of the same name, from the same player where the log names
 one, that starts with the press. The log uses another id for the effect than for the press on
 Rallying Cry, Anti-Magic Zone and Spirit Link Totem, and the same name on all three. Where the log
-gives no effect, the bar is a mark and the tooltip says so: 68 of the 1,139 presses drawn on 23 December,
+gives no effect, the bar is a mark and the tooltip says so: 77 of the 1,771 presses drawn on 23 December,
 mostly heals that leave no aura, such as Impending Victory. A pull fetched before the lab asked for the
 buffs has no band (`upkeep_pulls`), and its presses are all marks.
 
@@ -280,8 +281,9 @@ The names of the preview's classes met nine of the page's own. The section's own
   start hidden: all but what the page opens on, so that a page without a script still shows the
   night's timeline.
 - **Its weight.** The common death card design stops a plan where a night page passes 6 MB and asks
-  the owner, who was asked and accepts it (§2). The plan renders every night of the store, reports the
-  bytes, and a test then holds a budget set just above the heaviest.
+  the owner, who was asked and accepts it (§2). The heaviest of our ten nights, that of 23 December, is
+  21.5 MB. No test may read a real night, so one holds what the timeline adds to a night made by
+  hand, under a budget of 276,000 bytes set just above it.
 
 ## 10. Tests
 
@@ -335,3 +337,63 @@ Each was approved as written here, on 2026-12-28.
 - Choices kept in the page's address.
 - Two nights side by side.
 - A phone: scrolling is enough there for now, by the owner's word of 2026-12-25.
+
+## 14. What its plan settled
+
+Its plan, `lab-damage-timeline`, was built whole in a throwaway copy before it was written, then
+built from its own blocks in the repository, each task reviewed and then the whole.
+
+**Where the design was silent or wrong.** The sections above were corrected with the plan and the
+build; this is what changed and why.
+
+1. **The muted colour is a role, not a rank** (§5.1): it goes to the heaviest of the raid's seven
+   first sources that hits in at least 80 % of the seconds, and to none where there is none. The tanks
+   have no muted source of their own: melee is what one looks at there.
+2. **Blows are joined at 4 s too** (§5.2): Rage of the Shackled strikes every four seconds.
+3. **A player's mean is over the pulls they were in, and three pulls make a mean** (§5.1). A player
+   whose role the log does not give has no line of the kills.
+4. **Not every second has a panel, and every pane has bare strips** (§6.1, §7). The panels of each
+   role and player in each pull would double the page. Over the night the drag was dead past our
+   third longest pull until the strips were there too.
+5. **What shows a view is in `views.js`** (§8), since a night without a death has no `deaths.js`; the
+   frozen shapes and the geometry have a module each.
+6. **With no kill, a sentence above the curve says so** (§5), and that the blows are read on our pulls.
+7. **No test reads a real night's weight** (§9): it holds what the timeline adds to a night made by
+   hand, and the real ones are below.
+8. **An empty row says why** (§5.3), and « Posé dans X pulls » is over those where the player's
+   specialisation holds the button (§6.1). « Pas posé » would have blamed a player who was not there.
+9. **A raid cooldown is never read as pressed before the pull** (§5.3). The first build said so 32
+   times on our ten nights, always of Ascendance, where « Cooldowns de raid » counted none.
+10. **A boss that comes back to a phase has a button of the zoom for each time.**
+
+**Choices the design does not make.**
+
+- A hit or a press dated before its pull is left out of the curve and of the counts by step.
+- A blow less than 15 s from another shares its button of the zoom, which reads « et suite ».
+- Every pull shares the height of a group's curve, so that two pulls compare. A player's has its own.
+- An effect is looked for from 0.3 s before the press to 1.5 s after it.
+- The kills' two families, area and targeted, are sorted by our own sources: what we never took
+  counts as targeted, 0.09 % of their damage at most.
+- The keyboard reaches every control, colour, death and button, not the panels of a second, a press,
+  a blow or a spell of the boss.
+
+**The sentences.** The owner read the thirteen on Ula'tek's spells and the nine on the raid's
+cooldowns on 2026-12-28, and kept them as written. Refraction, Poisonous Bite, Submerge, Hatching
+Doom, Darkness and Aura Mastery have none: no source on the current game was found or looked up.
+
+**What our ten nights gave**, at three bosses, written from a copy of the database:
+
+| What | Count |
+| --- | --- |
+| Pulls, and the counted deaths, each a mark that opens its own card | 238, 928 |
+| Blows named | 59, from 2 to 8 a night |
+| Presses of a raid cooldown, with an effect and without | 2,258 and 31 |
+| Presses of a player's own defensive, with an effect, without, and from before the pull | 9,601, 576 and 352 |
+| Rows of a pull: pressed, « Pas posé », « Pas dans ce pull », « Pas sa spécialisation » | 7,863, 6,673, 39 and 2 |
+| Curves drawn, « Pas dans ce pull », « Aucun dégât subi » | 6,211, 18 and 1 |
+| Nights with no kill near them, pulls without a counted death | 3, 3 |
+| The heaviest page, that of 23 December | 21.5 MB |
+
+**What no real night reached**, and tests alone hold: a night of fewer than three pulls, a night
+without a death, a player whose role the log does not give, a button held in one pull only, a phase
+the fight comes back to, and a press made while an effect up since before the pull still runs.

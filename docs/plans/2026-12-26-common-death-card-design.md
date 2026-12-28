@@ -321,8 +321,8 @@ file of their own, which he set aside on 2026-12-26.
 One lever is known and not taken here: the lab writes an icon's address on each use, where the
 core writes a class. It is taken only if the budget needs it.
 
-> **To be amended once built.** The owner was asked on 2026-12-28 and accepts a heavier page: with the
-> timeline a night passes 6 MB, up to 20 MB. `docs/plans/2026-12-28-lab-damage-timeline-design.md`
+> **Amended.** The owner was asked on 2026-12-28 and accepts a heavier page: with the
+> timeline a night passes 6 MB, up to 21 MB. `docs/plans/2026-12-28-lab-damage-timeline-design.md`
 > §9 sets its budget.
 
 ## 7. What this leaves out
