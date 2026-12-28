@@ -44,7 +44,12 @@ show, and says where the other one stays.
 ### 3.1 The rule
 
 A player is dead at an instant when they died before it and the log shows no cast of theirs later
-than 1.2 s after that death, up to the instant.
+than 1.2 s after their latest death before it, up to the instant.
+
+A player can therefore be dead several times in one pull. Each death opens a stretch of its own,
+which their first cast later than 1.2 s after it closes. One brought back who dies again before
+casting has been dead all along, with two deaths counted. The three readers of §3.3 already read
+the latest death before the instant; this document changes what closes a stretch, not that.
 
 A cast is the one sign of a return that every way back leaves. A resurrection accepted is followed
 by a cast. A self-resurrection is an ordinary cast with no resurrection row. A player who released
@@ -84,7 +89,8 @@ direction costs a few seconds: a player brought back reads dead until they press
 
 The 1.2 s become one constant of the core, beside `dead_at`, which the lab's two readers take from
 it. The two readers stay SQL, read when a page is written. One table of cases holds the three to the
-same answers: a death, a cast in the border, a resurrection row alone, a first cast after it.
+same answers: a death, a cast in the border, a resurrection row alone, a first cast after it, and
+a second death after that cast.
 
 The core's pages follow, on a key as on a boss: a healer brought back in a key reads dead on a death
 card until their first cast, and a heavy moment that their cooldown did not answer says that its
