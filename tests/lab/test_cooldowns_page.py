@@ -326,6 +326,8 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         f"moins de {BARE_PERCENT} % de celle des kills",
         f"Posé : pressé dans le moment, à {NEAR_MS // 1000} s près.",
         "il compte s'il était encore dans la phase quand le moment s'ouvre.",
+        "Une fois le bouton servi dans le pull, un talent qui raccourcit la recharge peut donc "
+        "le faire lire « en recharge » alors qu'il est revenu, jamais l'inverse.",
         "Pas encore servi vaut prêt parce que le jeu rend entre deux pulls les cooldowns dont "
         f"la recharge de base est d'au moins {GIVEN_BACK} s : c'est mesuré sur nos journaux de "
         "pulls répétés, le jeu ne l'écrit nulle part. Au premier pull sur un boss, ou après un "
@@ -335,6 +337,7 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         "le journal ne dit pas qui en a profité",
     ):
         assert line in text, line
+    assert "la page peut donc dire" not in text
     drawn = said(section(page(rich_cooldowns())))
     assert f"par tranche de {BAR_MS // 1000} s." in drawn
     assert f"Une barre demande au moins {BAR_PULLS} pulls encore là." in drawn
