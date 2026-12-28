@@ -178,11 +178,13 @@ database and spend nothing. Every one takes `--data-dir` (default `lab-data/`), 
 write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at the
 boss in the database first.
 
-`lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when it
-reads the shared base: `--source bucket`, or no `--source` where there is no local database. An officer needs
-only a token that reads and `lab query`, which keeps a copy of the files under `--data-dir`. Run
-`lab export` once the raid is over: it holds the database open for its whole length, and a load or a
-page waits for it a minute at most, then fails; `lab follow` says so and tries again.
+`lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when
+it reads the shared base: `--source bucket`, or no `--source` where there is no local database. An
+officer needs only a token that reads and `lab query`, which keeps a copy of the files under
+`--data-dir` and counts on stderr those it fetches. Once an officer has a database of their own, it
+answers in the place of the shared one, and a line says so: `--source bucket` still asks the shared
+one. Run `lab export` once the raid is over: it holds the database open for its whole length, and a
+load or a page waits for it a minute at most, then fails; `lab follow` says so and tries again.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
@@ -203,10 +205,12 @@ alone, in the private bucket, and `lab export --ours-only` takes them back from 
 still serves everything.
 
 `lab purge` takes them back from the bucket too, after it has removed them from the store and the
-database. Where the bucket does not answer or refuses, it says that they may still be there and exits
-1, and the same command finishes it. Where no bucket is named, it says what this machine recorded
-sending there. The copy `lab query` keeps of the shared base on this machine loses all it holds of
-other guilds; an officer's copy drops them the next time `lab query` reaches the bucket.
+database. Where the bucket does not answer or refuses, it says that they may still be there and
+exits 1, and the same command finishes it. Where no bucket is named, it says what this machine
+recorded sending there. What an export that was killed had written under `--data-dir` and not sent
+goes with any `lab purge --yes`, or with the next export. The copy `lab query` keeps of the shared
+base on this machine loses all it holds of other guilds; an officer's copy drops them the next time
+`lab query` reaches the bucket.
 
 The design is `docs/plans/2026-12-19-raid-lab-design.md`. `CLAUDE.md`, under "The lab component",
 holds what the lab may and may not do, and `.claude/rules/lab.md` the rest: what each block of a

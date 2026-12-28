@@ -1,8 +1,9 @@
 # The lab's base is read through one command, and shared with the officers as files
 
 **Status:** the outline was approved by the owner on 2026-12-28, in conversation, and the local mirror of section 5
-the same day, after the trial of section 11. Section 3 is built, `--source` excepted; sections 4 to 8 are not.
-The trial never reached Cloudflare: what it leaves to check on the real bucket is listed there.
+the same day, after the trial of section 11. Sections 3 to 7 are built, and tested on a real bucket with made-up
+rows; they have not run on the real base yet. Section 8, in `raid-strats`, is not built. Where the code left the text,
+a note headed "As built" says so at that part.
 
 **Amends:** `2026-12-19-raid-lab-design.md`, item 7 of §3 ("the only thing that leaves the machine is the HTML
 page") and the row "No corpus of other players' logs" of its §9 table. The same row of `CLAUDE.md` changes with the
@@ -111,9 +112,17 @@ It reads the local base and writes one Parquet file per table and per report:
 - **A folder is named by a digest of the report's rows**, and of the version of each mechanic whose tables it holds.
   No file is ever changed: rows that differ go in a new folder, and the former one is removed after the manifest
   names the new one. A reader therefore never sees half of one export and half of another.
+
+  > **As built:** the former folder goes in one sweep at the end of the export, so both are in the bucket until then,
+  > and an export stopped before its sweep leaves the former one for the next. The sweep leaves the files of a report
+  > of ours the manifest names nowhere: a manifest that was lost may have named it, and this base not hold it.
+
 - **What is sent is what differs.** The digests of the whole base take 1.2 s, so an export finds by itself a report
   loaded again, or a night that gained pulls. `--report` keeps to the reports it names. The digest is DuckDB's own
   hash, so another version of DuckDB may send everything again once.
+
+  > **As built:** `--report` sends no kill board, since those are of no report.
+
 - **Every table of `pull_tables()` is exported**, the mechanics' tables included, and `abilities`; the board's tables
   go under `board/`. A table a report has no row in has no file, 1,283 of 3,567 on the owner's base. No view is
   exported: a view is made again on reading, from this code. A mechanic's tables that another version of it made, and
@@ -123,6 +132,10 @@ It reads the local base and writes one Parquet file per table and per report:
   night half exported, and an export stopped partway goes on from there.
 - **`--ours-only`** leaves `others/` and the board out, and takes back what the bucket already holds of them. Left
   there, the option would not be the way back section 6 makes it.
+
+  > **As built:** it takes them back at every schema version the bucket holds, not at this code's alone. Where an
+  > older one cannot be read it does the rest, says so and exits 1.
+
 - **A report the base does not hold stays in the bucket**: another officer may have sent it.
 - **A new schema version writes under a new `v<N>/`.** The old one stays until removed by hand: an officer whose
   code is one version behind keeps reading. `lab export` prints the versions the bucket holds.
@@ -146,6 +159,13 @@ The purge decides it (section 6): what takes other guilds' kills back must rest 
 side effect. DuckDB 2.0.1 did empty a folder that way on a mock S3 server on 2026-12-28, and left its neighbours, but
 its page on partitioned writes says that overwriting is not supported on a remote file system. `obstore` brings
 in no package the project lacks, and documents R2. `boto3` is the older choice, at 29 MB installed for 13.
+
+> **As built, the records.** What this machine sent is kept beside the base, one manifest per schema version,
+> `shared/v<N>.json` (`records.py`): a purge that cannot reach the bucket has nothing else to say what is left there. A
+> record is widened before a file goes, and cut down once the bucket is swept: it may name too much, never too little.
+>
+> **And the files on their way.** They are written under `--data-dir`, in `.sending/`, and not in the system's temporary
+> folder: an export that is killed leaves a kill's there, where the next export and `lab purge --yes` remove them.
 
 ## 5. Reading the bucket
 
@@ -176,6 +196,10 @@ another schema version's files with it. Where the bucket does not answer, the mi
 says of when it is; one that was stopped halfway through a fetch is not. Where the bucket refuses, as with a revoked
 token, that is an error.
 
+> **As built:** a mirror that differs from the manifest is marked first, by a file `v<N>.unfinished` beside its folder,
+> and the mark goes last: a marked mirror is not read without a connection. The date said offline is the one the
+> manifest was written on, so the last export's, not the day this mirror was brought up to date.
+
 A mechanic's files that another version of it wrote are left out of the mirror, since their columns may differ. Which
 version read each pull travels in `mechanic_pulls`, so the mirror says it as the base does.
 
@@ -202,6 +226,9 @@ commercial use. This design records that decision; it does not argue it.
 - **An officer's mirror is a second copy.** A purge cannot reach it. `lab query` on a mirror whose manifest no
   longer names a report removes that report's files before reading. The mirror under the purge's own `--data-dir`
   loses all it holds of other guilds, whatever the boss: it refills from the bucket.
+
+  > **As built:** the officer's mirror drops a purged kill at the next question asked with a connection. Before that, a
+  > question asked without one still reads it.
 
 ## 7. Access
 

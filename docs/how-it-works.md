@@ -434,13 +434,15 @@ src/wowperf/
     └── pages/             the lab's own templates and theme, in French
 ```
 
-The lab is a separate component inside the repository
-(`docs/plans/2026-12-19-raid-lab-design.md`). The core never imports it: `cli.py`, the composition
-root, is the one module outside `lab/` that may, to register its commands, and DuckDB is imported
-under `lab/` alone. `tests/test_boundaries.py` enforces both. The one folder of the core a lab
-template can name is `adapters/render/base/`, the stylesheet and the tooltip script every page
-starts from. The lab's data files are under `data/lab/`; its raw store, its database, the notes
-and the plans are under `lab-data/`, which is git-ignored.
+The lab is a separate component inside the repository (`docs/plans/2026-12-19-raid-lab-design.md`).
+The core never imports it: `cli.py`, the composition root, is the one module outside `lab/` that
+may, to register its commands, and DuckDB and `obstore` are imported under `lab/` alone.
+`tests/test_boundaries.py` enforces both. The one folder of the core a lab template can name is
+`adapters/render/base/`, the stylesheet and the tooltip script every page starts from. The lab's
+data files are under `data/lab/`; its raw store, its database, the notes and the plans are under
+`lab-data/`, which is git-ignored. So are the copy of the shared base (`mirror/`), the records of
+what this machine sent (`shared/`), and the files an export writes before it sends them
+(`.sending/`).
 
 ## `analyze`, traced
 

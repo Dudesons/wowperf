@@ -1481,7 +1481,7 @@ Expected: every test passes, with no warning. Push and open the pull request on 
 
 ## Part B: the shared base (second pull request)
 
-Cut `lab-export` from `main` once the first pull request is merged. Before task 4's last step the owner has made, in Cloudflare R2: two private buckets, `wowperf-lab` and `wowperf-lab-test`; a token "Object Read & Write" and a token "Object Read only", both limited to these two buckets. The five settings of `.env.example` are filled in `.env` by the owner.
+Cut `lab-export` from `main` once the first pull request is merged. Before task 4's last step the owner has made, in Cloudflare R2: two private buckets, one for the base and one for the live test; a token "Object Read & Write" and a token "Object Read only", both limited to these two buckets. The five settings of `.env.example` are filled in `.env` by the owner.
 
 ### Task 4: The bucket
 
@@ -4267,7 +4267,7 @@ EOF
 
 - [ ] **Step 1: Send our nights alone, on the owner's word**
 
-Run: `uv run wowperf lab export --ours-only`, twice, with `WOWPERF_R2_BUCKET=wowperf-lab-test`.
+Run: `uv run wowperf lab export --ours-only`, twice, with `WOWPERF_R2_BUCKET` set for these runs alone to what the owner's `.env` gives `WOWPERF_E2E_R2_BUCKET`, the test bucket. Its name is written nowhere else.
 Expected: 8 or more of our reports and 0 of other guilds, some 180 MB; then 0 and 0. Note how long the first took.
 
 - [ ] **Step 2: Read them back as an officer would**
@@ -4277,16 +4277,23 @@ Expected: the same rows as `--source local` for our nights. Note the time of the
 
 - [ ] **Step 3: Take kills back for real, with made-up ones**
 
-Task 9 has done it on the real bucket. **The kills of other guilds are not sent here.** Their first export is the owner's to run, `uv run wowperf lab export` with `WOWPERF_R2_BUCKET=wowperf-lab`, once the terms are read.
+Task 9 has done it on the real bucket. **The kills of other guilds are not sent here.** Their first export is the owner's to run, `uv run wowperf lab export` with the settings as their `.env` holds them, once the terms are read.
 
-- [ ] **Step 4: Close the plan**
+- [ ] **Step 4: Empty the test bucket**
 
-In the design: the status says what is built, a section "What its plans settled" holds what the build changed and the figures measured on the real bucket, and section 11's list of what was left to check becomes its answers. In `2026-12-19-raid-lab-design.md`, the note of 2026-12-28 loses "not built yet". In `docs/plans/README.md`, the row's last cell names the two pull requests. Delete this plan with `git rm`, and have whatever names it name the pull request.
+Our nights are still in it from step 1, and the live test of task 9 refuses a bucket that holds a file. No command of the lab removes our reports, `lab purge` included: the owner empties the bucket from Cloudflare's own page. The record step 1 left on this machine, `shared/v<N>.json` under `--data-dir`, names our nights alone, and the first export to the base's own bucket brings it up to that one.
+
+Run, on the owner's word: `uv run pytest tests/e2e/test_lab_bucket_e2e.py -m e2e`
+Expected: 1 passed.
+
+- [ ] **Step 5: Close the plan**
+
+In the design: the status says what is built, a section "What its plans settled" holds what the build changed and the figures measured on the real bucket, and section 11's list of what was left to check becomes its answers. In `2026-12-19-raid-lab-design.md`, the note of 2026-12-28 loses "not yet run on the real base". In `docs/plans/README.md`, the row's last cell names the two pull requests. Delete this plan with `git rm`, and have whatever names it name the pull request.
 
 Run: `uv run python -m tests.design_index docs/plans`
 Expected: `the index and every document named under docs/plans agree with the folder`.
 
-- [ ] **Step 5: Commit, then hand the pull request to the owner**
+- [ ] **Step 6: Commit, then hand the pull request to the owner**
 
 ```bash
 git add docs/plans/2026-12-28-lab-shared-base-design.md docs/plans/2026-12-19-raid-lab-design.md docs/plans/README.md
