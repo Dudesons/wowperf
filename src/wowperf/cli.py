@@ -7,15 +7,17 @@ import json
 import os
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
 import typer
 
-from wowperf.adapters.cache.disk import DiskCache, cache_key
+from wowperf.adapters.cache.disk import DiskCache, cache_key, write_atomically
 from wowperf.adapters.cache.scan import scan_cache
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.adapters.config.toml import (
@@ -139,10 +141,13 @@ from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.bucket import SETTINGS, Bucket, open_bucket
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
+from wowperf.lab.database import Connection
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
+from wowperf.lab.mirror import bring_up_to_date, open_mirror, reading_mirror
 from wowperf.lab.night import write_night_page
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import write_plan_draft
@@ -158,7 +163,15 @@ from wowperf.lab.query import (
 )
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
-from wowperf.lab.store import LoadSummary, StoreError, load_into, open_reading, windows_held
+from wowperf.lab.share import Manifest, UnreadableManifest, export, versions
+from wowperf.lab.store import (
+    SCHEMA_VERSION,
+    LoadSummary,
+    StoreError,
+    load_into,
+    open_reading,
+    windows_held,
+)
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -2886,6 +2899,13 @@ def night(
 DEFAULT_LAB_DIR = Path("lab-data")
 LAB_RAW_SUBDIR = "raw"
 LAB_DATABASE = "lab.duckdb"
+LAB_MIRROR = "mirror"
+LAB_SHARED = "shared.json"
+"""What this machine last sent to the bucket, as a manifest: it names at least all of it."""
+NO_BUCKET = (
+    f"No bucket is named here: set {', '.join(SETTINGS)}, in your environment or in a .env file "
+    "(see .env.example)"
+)
 DEFAULT_LAB_OUT = Path("out") / "lab"
 
 
@@ -3542,6 +3562,56 @@ def _their_holding(held: Held) -> str:
     )
 
 
+class Source(StrEnum):
+    """Where `lab query` reads the base from."""
+
+    LOCAL = "local"
+    BUCKET = "bucket"
+
+
+def shared_bucket() -> Bucket | None:
+    """The bucket named in the environment or a `.env` file, None where neither names one."""
+    apply_dotenv(Path.cwd() / ".env", os.environ)
+    return open_bucket(os.environ)
+
+
+def _open_shared(root: Path) -> Connection:
+    """The shared base, from the mirror of the bucket at `root`, brought up to date."""
+    bucket = shared_bucket()
+    if bucket is None:
+        raise StoreError(NO_BUCKET)
+    mirrored = bring_up_to_date(bucket, root)
+    if mirrored.offline:
+        typer.secho(
+            f"the bucket did not answer: this is the mirror of {mirrored.manifest.written_at}",
+            err=True, fg="yellow",
+        )
+    elif mirrored.fetched:
+        typer.echo(
+            f"mirror brought up to date: {mirrored.fetched} "
+            f"folder{'' if mirrored.fetched == 1 else 's'} fetched",
+            err=True,
+        )
+    return open_mirror(root, mirrored.manifest)
+
+
+@contextmanager
+def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
+    """The base one question is asked of, closed after it: the source named, or else the local
+    base, unless there is none and a bucket is named."""
+    database = data_dir / LAB_DATABASE
+    if source is None:
+        local = database.is_file() or shared_bucket() is None
+        source = Source.LOCAL if local else Source.BUCKET
+    if source is Source.LOCAL:
+        with closing(open_reading(database)) as con:
+            yield con
+        return
+    root = data_dir / LAB_MIRROR
+    with closing(_open_shared(root)) as con, reading_mirror(root):
+        yield con
+
+
 @lab_app.command("query")
 def lab_query(
     sql: str | None = typer.Argument(None, help="One statement, a SELECT or a WITH that reads"),
@@ -3553,6 +3623,10 @@ def lab_query(
         None, "--out", help="Write the whole answer to this file: .csv, .json or .parquet"
     ),
     limit: int = typer.Option(200, "--limit", min=1, help="How many rows to print"),
+    source: Source | None = typer.Option(
+        None, "--source", help="The local base, or the one shared in the bucket; by default the "
+        "local one, or the shared one where there is no local one and a bucket is named"
+    ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
@@ -3560,7 +3634,9 @@ def lab_query(
     """Ask the lab's base one question, read-only, and print the answer as CSV. A figure read
     this way is exploratory: no test holds it.
 
-    Offline: spends nothing.
+    Spends no quota. The local base is read offline; the shared one is read from a mirror under
+    --data-dir, which is brought up to date first, or read as it stands where the bucket does not
+    answer.
     """
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -3581,16 +3657,13 @@ def lab_query(
             sql = one_select(sql)
         if out is not None:
             file_format(out)
-        con = open_reading(data_dir / LAB_DATABASE)
-        try:
+        with _base_to_ask(data_dir, source) as con:
             if sql is None:
                 held = relations(con)
             elif out is None:
                 answer = read_answer(con, sql, limit)
             else:
                 written = write_answer(con, sql, out)
-        finally:
-            con.close()
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3616,6 +3689,82 @@ def lab_query(
     else:
         typer.echo(f"{written.rows} row{'' if written.rows == 1 else 's'} written to {out}")
         typer.echo(", ".join(f"{name} {kind}" for name, kind in written.columns))
+
+
+def _reports_named(given: Sequence[str]) -> list[str]:
+    """The code of each report given to `--report`. A refusal does not repeat what was given,
+    which may name another guild's report."""
+    try:
+        return [parse_report_url(one)[0] for one in given]
+    except ValueError as error:
+        raise ValueError(
+            "A --report given is not a Warcraft Logs report code or URL: nothing was sent"
+        ) from error
+
+
+@lab_app.command("export")
+def lab_export(
+    report: list[str] = typer.Option(
+        [], "--report", help="Report URL or code to send alone; repeatable"
+    ),
+    ours_only: bool = typer.Option(
+        False, "--ours-only", help="Send nothing of other guilds, and take back what the bucket "
+        "holds of them"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Send the lab's base to the private bucket, for the raid's officers to read with
+    `lab query`: each report whose rows the bucket lacks or holds otherwise, the kills of other
+    guilds included, unless --ours-only is given.
+
+    Run it once the raid is over: it holds the base open until it ends, and a load, a follow or a
+    page started meanwhile waits a minute at most, then fails.
+
+    Spends no quota. No report of another guild is named.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    def note(manifest: Manifest) -> None:
+        write_atomically(data_dir / LAB_SHARED, manifest.model_dump_json(indent=1))
+
+    try:
+        codes = _reports_named(report)
+        bucket = shared_bucket()
+        if bucket is None:
+            raise StoreError(NO_BUCKET)
+        with closing(open_reading(data_dir / LAB_DATABASE)) as con:
+            exported, manifest = export(
+                con, bucket, only=codes, ours_only=ours_only,
+                say=lambda line: typer.echo(line, err=True), before_sending=note,
+            )
+        # The kills taken back are left out of the note only now that they are gone.
+        note(manifest)
+        held = versions(bucket)
+    except (ValueError, OSError, StoreError) as error:
+        if isinstance(error, UnreadableManifest) and SCHEMA_VERSION not in error.versions:
+            typer.echo(
+                "The rest is done: what was to be sent has been, and the kills of other guilds "
+                "are out of every version of the bucket that can be read.",
+                err=True,
+            )
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    typer.echo(
+        f"{exported.ours} of our reports and {exported.others} of other guilds sent, "
+        f"{exported.size / 1e6:.1f} MB"
+    )
+    if exported.withdrawn:
+        typer.echo(
+            f"{exported.withdrawn} kill{'' if exported.withdrawn == 1 else 's'} of other guilds "
+            "taken back from the bucket"
+        )
+    typer.echo(
+        f"the bucket holds schema version {', '.join(str(version) for version in held) or 'none'}"
+    )
 
 
 @lab_app.command("compress")

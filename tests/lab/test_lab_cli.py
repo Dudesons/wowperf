@@ -8,12 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from obstore.store import LocalStore
 from typer.testing import CliRunner
 
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
@@ -24,10 +26,12 @@ from tests.test_cli import plain
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.queries import KILL_BOARD_QUERY
 from wowperf.cli import app
+from wowperf.lab.bucket import SETTINGS, Bucket, BucketUnreachable, open_bucket
 from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
-from wowperf.lab.store import connect, load_into
+from wowperf.lab.share import Manifest
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_into
 
 runner = CliRunner()
 
@@ -59,7 +63,7 @@ def fights_in(database: Path) -> list[tuple[object, ...]]:
         con.close()
 
 
-def test_the_lab_offers_provision_follow_load_night_plan_boss_player_compress_and_purge() -> None:
+def test_the_lab_offers_each_of_its_commands() -> None:
     """Each command is looked for as a row of its own: provision's help says "then
     load it", so a bare "load" anywhere in the listing would be found without a
     load command at all."""
@@ -74,6 +78,7 @@ def test_the_lab_offers_provision_follow_load_night_plan_boss_player_compress_an
     assert re.search(r"^\W*plan\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*boss\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*player\s{2,}", offered, re.MULTILINE), offered
+    assert re.search(r"^\W*export\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*compress\s{2,}", offered, re.MULTILINE), offered
     assert re.search(r"^\W*purge\s{2,}", offered, re.MULTILINE), offered
 
@@ -2338,3 +2343,321 @@ def test_query_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "There is no lab database" in result.stderr
     assert "wowperf lab provision" in result.stderr
+
+
+@pytest.fixture
+def shared_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder in the place of the bucket the settings would name."""
+    folder = tmp_path / "bucket"
+    monkeypatch.setattr(
+        "wowperf.cli.shared_bucket", lambda: Bucket(LocalStore(str(folder), mkdir=True))
+    )
+    return folder
+
+
+def exported(tmp_path: Path, *asked: str) -> Any:
+    return runner.invoke(app, ["lab", "export", *asked, "--data-dir", str(tmp_path)])
+
+
+def test_export_says_what_it_sent_and_names_no_report_of_another_guild(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    first = exported(tmp_path)
+    again = exported(tmp_path)
+
+    assert first.exit_code == 0, first.stderr
+    assert re.search(r"^1 of our reports and 2 of other guilds sent, \d+\.\d MB\n", first.stdout)
+    assert f"the bucket holds schema version {SCHEMA_VERSION}" in first.stdout
+    assert "report 3 of 3 sent" in first.stderr
+    assert "0 of our reports and 0 of other guilds sent" in again.stdout
+    assert "refkill" not in first.stdout + first.stderr
+
+
+def test_export_ours_only_says_what_it_took_back(shared_folder: Path, tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+
+    result = exported(tmp_path, "--ours-only")
+
+    assert result.exit_code == 0, result.stderr
+    assert "2 kills of other guilds taken back from the bucket" in result.stdout
+    assert not list(shared_folder.rglob("others/*/*/*.parquet"))
+    assert last_sent(tmp_path) == [("ours", CODE)]
+
+
+def test_export_takes_a_report_s_url(shared_folder: Path, tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    result = exported(tmp_path, "--report", f"https://www.warcraftlogs.com/reports/{CODE}")
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 of our reports and 0 of other guilds sent" in result.stdout
+
+
+def last_sent(tmp_path: Path) -> list[tuple[str, str]]:
+    """The reports this machine says it left in the bucket, as a purge would read them."""
+    manifest = Manifest.model_validate_json((tmp_path / "shared.json").read_bytes())
+    return [(report.side, report.report_code) for report in manifest.reports]
+
+
+def test_an_export_stopped_partway_has_noted_the_kill_it_was_sending(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    class Falling(Bucket):
+        sent = 0
+
+        def send(self, files: Mapping[str, Path]) -> None:
+            self.sent += 1
+            if self.sent == 2:
+                super().send(dict(list(files.items())[:3]))
+                raise BucketUnreachable("The bucket did not answer")
+            super().send(files)
+
+    falling = Falling(LocalStore(str(shared_folder), mkdir=True))
+    monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: falling)
+
+    result = exported(tmp_path)
+
+    assert result.exit_code == 1
+    assert "refkill" not in result.stdout + result.stderr
+    assert len(list(shared_folder.glob("*/others/refkillA/*/*.parquet"))) == 3
+    assert last_sent(tmp_path) == [("ours", CODE), ("others", "refkillA")]
+
+
+def test_an_export_that_cannot_note_what_it_sends_sends_nothing(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--report", CODE)
+
+    def held(source: object, target: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    with monkeypatch.context() as holding:
+        holding.setattr("wowperf.adapters.cache.disk.os.replace", held)
+        result = exported(tmp_path)
+
+    assert result.exit_code == 1
+    assert "Access is denied" in result.stderr
+    assert not list(shared_folder.glob("*/others/*/*/*.parquet"))
+    # The former note is whole, and what was written beside it went with the refusal.
+    assert last_sent(tmp_path) == [("ours", CODE)]
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def older_version_unreadable(folder: Path) -> str:
+    """Leave in the bucket an older schema version's kill, under a manifest nothing can read."""
+    older = folder / f"v{SCHEMA_VERSION - 1}"
+    kill = older / "others" / "refkillC" / "abc" / "fights.parquet"
+    kill.parent.mkdir(parents=True)
+    kill.write_bytes(b"a kill")
+    (older / "manifest.json").write_bytes(b'{"reports": "refkillC"}')
+    return older.name
+
+
+def test_export_ours_only_says_the_rest_is_done_where_an_older_version_cannot_be_read(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--report", "refkillA")
+    older = older_version_unreadable(shared_folder)
+
+    result = exported(tmp_path, "--ours-only")
+
+    assert result.exit_code == 1
+    done, why = result.stderr.splitlines()[-2:]
+    assert done.startswith("The rest is done: ")
+    assert f"{older}/manifest.json in the bucket cannot be read" in why
+    assert "refkill" not in result.stdout + result.stderr
+    assert list(shared_folder.glob(f"v{SCHEMA_VERSION}/ours/{CODE}/*/fights.parquet"))
+    assert not list(shared_folder.glob(f"v{SCHEMA_VERSION}/others/*/*/*.parquet"))
+
+
+def test_export_says_nothing_is_done_where_this_version_cannot_be_read(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    (shared_folder / f"v{SCHEMA_VERSION}" / "manifest.json").write_bytes(b"{}")
+
+    for asked in ([], ["--ours-only"]):
+        result = exported(tmp_path, *asked)
+
+        assert result.exit_code == 1
+        assert "cannot be read" in result.stderr
+        assert "is done" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("asked", "said"),
+    [
+        (["--report", "refkillZ"], "1 of the reports named is not in the lab's database"),
+        (["--report", "refkillA", "--ours-only"], "another guild's"),
+        (["--report", "https://example.com/reports/refkillA"], "not a Warcraft Logs report"),
+    ],
+    ids=["not held", "theirs with --ours-only", "no report's address"],
+)
+def test_export_refuses_a_report_without_repeating_its_code(
+    shared_folder: Path, tmp_path: Path, asked: list[str], said: str
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+
+    result = exported(tmp_path, *asked)
+
+    assert result.exit_code == 1
+    assert said in result.stderr
+    assert "refkill" not in result.stdout + result.stderr
+    assert not list(shared_folder.rglob("*.parquet"))
+
+
+def test_a_refused_upload_of_a_kill_names_no_report(shared_folder: Path, tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    # A file where a folder should be: the store refuses every file under it.
+    (shared_folder / f"v{SCHEMA_VERSION}").mkdir(parents=True)
+    (shared_folder / f"v{SCHEMA_VERSION}" / "others").write_bytes(b"in the way")
+
+    result = exported(tmp_path)
+
+    assert result.exit_code == 1
+    assert "could not write a file" in result.stderr
+    assert "refkill" not in result.stdout + result.stderr
+
+
+def test_a_bucket_that_does_not_answer_is_said_and_names_no_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    # Port 9 discards: nothing listens there on a machine that runs these tests.
+    monkeypatch.setattr("wowperf.lab.bucket.RETRIES", 0)
+    away = open_bucket(dict(zip(
+        SETTINGS, ("https://127.0.0.1:9", "a-bucket", "a-key", "a-secret"), strict=True
+    )))
+    monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: away)
+
+    for result in (
+        exported(tmp_path, "--report", "refkillA"),
+        query(tmp_path, "SELECT 1", "--source", "bucket"),
+    ):
+        assert result.exit_code == 1
+        assert "The bucket did not answer" in result.stderr
+        assert "refkill" not in result.stdout + result.stderr
+
+
+def test_an_officer_with_no_base_reads_the_shared_one(shared_folder: Path, tmp_path: Path) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    officer = tmp_path / "officer"
+
+    first = query(officer, "SELECT side, count(*) AS pulls FROM fights GROUP BY 1 ORDER BY 1")
+    again = query(officer, "SELECT count(*) AS places FROM positions")
+
+    assert first.exit_code == 0, first.stderr
+    assert first.stdout == "side,pulls\nothers,2\nours,1\n"
+    assert "mirror brought up to date: 3 folders fetched" in first.stderr
+    assert again.stderr == ""
+    assert not (officer / "lab.duckdb").exists()
+
+
+def test_an_officer_out_of_reach_of_the_bucket_is_told_of_when_the_mirror_is(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    officer = tmp_path / "officer"
+    asked = "SELECT count(*) AS pulls FROM fights"
+    query(officer, asked)
+
+    class Unanswering(Bucket):
+        def read(self, name: str) -> bytes | None:
+            raise BucketUnreachable("The bucket did not answer")
+
+    away = Unanswering(LocalStore(str(shared_folder)))
+    monkeypatch.setattr("wowperf.cli.shared_bucket", lambda: away)
+    result = query(officer, asked)
+
+    assert (result.exit_code, result.stdout) == (0, "pulls\n3\n"), result.stderr
+    assert re.search(
+        r"^the bucket did not answer: this is the mirror of 20\d\d-", result.stderr
+    )
+
+
+def test_the_local_base_is_read_first_and_the_shared_one_on_request(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path, "--ours-only")
+    asked = "SELECT count(*) AS pulls FROM fights"
+
+    assert query(tmp_path, asked).stdout == "pulls\n3\n"
+    assert query(tmp_path, asked, "--source", "bucket").stdout == "pulls\n1\n"
+    assert query(tmp_path, asked, "--source", "local").stdout == "pulls\n3\n"
+
+
+@pytest.mark.parametrize("asked", ["printed", "--out", "--schema"])
+def test_a_damaged_file_of_the_mirror_is_said_without_its_place_or_its_report(
+    shared_folder: Path, tmp_path: Path, asked: str
+) -> None:
+    """DuckDB reads the first file of a table's list at the opening, and ours come first: theirs
+    is met at the question alone."""
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    officer = tmp_path / "officer"
+    query(officer, "SELECT 1")
+    [file] = officer.glob("mirror/*/others/refkillB/*/fights.parquet")
+    file.write_bytes(b"not Parquet at all, by any reading")
+
+    if asked == "--schema":
+        result = query(officer, "--schema")
+        # It names the columns of the first file, and opens no other.
+        assert result.exit_code == 0, result.stderr
+    else:
+        out = ["--out", str(tmp_path / "answer.csv")] if asked == "--out" else []
+        result = query(officer, "SELECT * FROM fights", *out)
+        assert result.exit_code == 1
+        assert "is missing or damaged: remove the folder" in result.stderr
+        assert isinstance(result.exception, SystemExit)
+    assert "refkill" not in result.stdout + result.stderr
+    assert ".parquet" not in result.stdout + result.stderr
+
+
+def test_an_error_in_a_question_to_the_mirror_is_said_in_duckdb_s_words(
+    shared_folder: Path, tmp_path: Path
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+
+    result = query(tmp_path / "officer", "SELECT nothing_such FROM fights")
+
+    assert result.exit_code == 1
+    assert 'Referenced column "nothing_such" not found' in result.stderr
+
+
+def test_with_neither_a_base_nor_a_bucket_both_ways_out_are_said(tmp_path: Path) -> None:
+    result = query(tmp_path, "SELECT 1")
+
+    assert result.exit_code == 1
+    assert "wowperf lab provision" in result.stderr
+    assert "WOWPERF_R2_ENDPOINT" in result.stderr
+
+
+def test_without_a_bucket_both_commands_name_the_settings_in_the_same_words(
+    tmp_path: Path,
+) -> None:
+    loaded_lab(tmp_path)
+
+    export_, asked = exported(tmp_path), query(tmp_path, "SELECT 1", "--source", "bucket")
+
+    assert (export_.exit_code, asked.exit_code) == (1, 1)
+    assert "WOWPERF_R2_ENDPOINT, WOWPERF_R2_BUCKET" in export_.stderr
+    assert export_.stderr == asked.stderr
+
+
+def test_export_s_help_says_whose_kills_it_sends_and_when_to_run_it() -> None:
+    said = " ".join(plain(runner.invoke(app, ["lab", "export", "--help"]).stdout).split())
+
+    assert "the kills of other guilds included, unless --ours-only is given" in said
+    assert "Run it once the raid is over" in said

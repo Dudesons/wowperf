@@ -424,6 +424,7 @@ src/wowperf/
     ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
     ├── views.py           the stored judgements counted and joined, never re-judged
     ├── query.py           one read-only question to the database, and what it holds — `lab query`
+    ├── bucket.py · share.py · mirror.py    the database shared as files, and an officer's copy of them — `lab export`
     ├── night.py · boss.py · player.py · plan.py · compress.py · purge.py    the command each is named after
     ├── *_rows.py          what one block of a page reads from the database
     ├── *_model.py         that block's pure view model, every figure written out
@@ -507,11 +508,13 @@ The raid lab's commands sit under `wowperf lab`, and write their pages in French
 | `lab player` | the database, and the raider's note where there is one | one raider's page at a boss + its measures as JSON |
 | `lab plan` | the database | a draft plan of raid cooldowns, over no existing file |
 | `lab query` | the database | the answer to one `SELECT`, printed or written to a file |
+| `lab export` | the database | the same rows, other guilds' kills included unless `--ours-only` is given, as files in a private bucket for the raid's officers |
 | `lab compress` | the raw store | the large streams still there as plain JSON, under gzip |
 | `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds |
 
-Only `lab provision`, `lab follow` and `lab references` touch the network. The others read the
-lab's own store and spend nothing.
+Only `lab provision`, `lab follow` and `lab references` ask Warcraft Logs for anything. The others read
+the lab's own store and spend nothing; `lab export` reaches the private bucket too, and so does
+`lab query` when it reads the shared base.
 
 `raid` drops time decomposition, trash efficiency and the activity half of the player analysis — a
 boss fight has no keystone timer, no enemy-forces requirement, and no pull windows.

@@ -288,10 +288,11 @@ def _damaged(root: Path) -> StoreError:
 @contextmanager
 def reading_mirror(root: Path) -> Iterator[None]:
     """Say a DuckDB error that names a file of the mirror, met while a question is asked of it,
-    as `open_mirror` does. Any other error is left as it is."""
+    as `open_mirror` does, `query.py` having made it a `StoreError` in the same words or not. Any
+    other error is left as it is."""
     try:
         yield
-    except duckdb.Error as error:
+    except (duckdb.Error, StoreError) as error:
         if f"{root.as_posix()}/" not in str(error).replace("\\", "/"):
             raise
         raise _damaged(root) from error

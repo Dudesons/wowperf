@@ -185,11 +185,15 @@ def _nothing(version: int) -> Manifest:
     return Manifest(schema_version=version, written_at="")
 
 
-def _write_manifest(bucket: Bucket, manifest: Manifest) -> Manifest:
-    """Write the manifest, dated now. Once it is written, a reader sees what it names."""
-    dated = manifest.model_copy(
+def _dated(manifest: Manifest) -> Manifest:
+    return manifest.model_copy(
         update={"written_at": datetime.now(UTC).isoformat(timespec="seconds")}
     )
+
+
+def _write_manifest(bucket: Bucket, manifest: Manifest) -> Manifest:
+    """Write the manifest, dated now. Once it is written, a reader sees what it names."""
+    dated = _dated(manifest)
     bucket.write(
         f"{version_folder(dated.schema_version)}/{MANIFEST}",
         dated.model_dump_json(indent=1).encode("utf-8"),
@@ -347,6 +351,7 @@ def export(
     only: Collection[str] = (),
     ours_only: bool = False,
     say: Callable[[str], None] = lambda _: None,
+    before_sending: Callable[[Manifest], None] = lambda _: None,
 ) -> tuple[Exported, Manifest]:
     """Send what the base holds and the bucket does not, or holds with other rows.
 
@@ -355,6 +360,10 @@ def export(
     each report's files, so that a reader never sees a night half sent, and an export stopped
     partway goes on from there. A report the base does not hold is left in the bucket: another
     officer may have sent it.
+
+    `before_sending` is given each manifest before it is written, and before the files it is the
+    first to name: whoever keeps the last one given knows at least all that this export may have
+    sent, wherever it stopped.
 
     With `ours_only`, a schema version whose manifest cannot be read does not keep our reports
     from being sent, unless it is this one: it is raised once they have gone.
@@ -365,11 +374,16 @@ def export(
         board = None if ours_only or only else held_board(con)
     except duckdb.Error as error:
         raise StoreError(f"The lab's database could not be read: {error}") from error
-    if unknown := sorted(set(only) - {report.report_code for report in held}):
-        raise StoreError(f"The lab's database holds no report {', '.join(unknown)}")
+    # Neither refusal repeats a code: it may be that of another guild's report.
+    if unknown := len(set(only) - {report.report_code for report in held}):
+        raise StoreError(
+            f"{unknown} of the reports named {'is' if unknown == 1 else 'are'} not in the lab's "
+            "database: nothing was sent"
+        )
     if ours_only and any(r.side == "others" and r.report_code in only for r in held):
         raise StoreError(
-            "`ours_only` sends nothing of other guilds, and a report named is another guild's"
+            "--ours-only sends nothing of other guilds, and a report named is another guild's: "
+            "nothing was sent"
         )
     withdrawn = 0
     left: UnreadableManifest | None = None
@@ -392,19 +406,21 @@ def export(
     size = 0
     try:
         for number, report in enumerate(going, start=1):
-            size += _send(
-                con, bucket, f"{top}/{report.folder}", report.tables, report.report_code
-            )
             kept = [
                 other for other in manifest.reports if other.report_code != report.report_code
             ]
-            manifest = _write_manifest(
-                bucket, manifest.model_copy(update={"reports": (*kept, report)})
+            naming_it = manifest.model_copy(update={"reports": (*kept, report)})
+            before_sending(_dated(naming_it))
+            size += _send(
+                con, bucket, f"{top}/{report.folder}", report.tables, report.report_code
             )
+            manifest = _write_manifest(bucket, naming_it)
             say(f"report {number} of {len(going)} sent")
         if board is not None and board != manifest.board:
+            naming_it = manifest.model_copy(update={"board": board})
+            before_sending(_dated(naming_it))
             size += _send(con, bucket, f"{top}/{board.folder}", board.tables, None)
-            manifest = _write_manifest(bucket, manifest.model_copy(update={"board": board}))
+            manifest = _write_manifest(bucket, naming_it)
     except duckdb.Error as error:
         raise StoreError(f"Writing the export's files failed: {error}") from error
     _sweep(bucket, manifest)

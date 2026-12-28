@@ -181,9 +181,11 @@ def test_only_the_named_reports_are_sent(database: Path, bucket: Bucket, folder:
 def test_a_report_the_base_does_not_hold_is_refused_before_anything_is_sent(
     database: Path, bucket: Bucket, folder: Path
 ) -> None:
-    with pytest.raises(StoreError, match="holds no report nosuchreport"):
+    with pytest.raises(StoreError, match="^1 of the reports named is not in") as refused:
         sent(database, bucket, CODE, "nosuchreport")
 
+    # It may be another guild's.
+    assert "nosuchreport" not in str(refused.value)
     assert files(folder) == {}
 
 
@@ -253,6 +255,52 @@ def test_an_export_stopped_between_two_reports_goes_on_from_there(
     exported = sent(database, bucket)
 
     assert (exported.ours, exported.others) == (0, 2)
+
+
+@pytest.mark.parametrize("stopped_by", ["send", "write"])
+def test_an_export_tells_of_a_report_before_any_of_its_files_goes(
+    database: Path, folder: Path, stopped_by: str
+) -> None:
+    """Whoever is told keeps what this machine may have sent, so nothing goes untold of, however
+    the export ends."""
+    told: list[Manifest] = []
+    bucket = Stopping(folder)
+    con = open_reading(database)
+
+    def note(manifest: Manifest) -> None:
+        told.append(manifest)
+        if len(told) == 2:
+            bucket.stop_at_next(stopped_by)
+
+    try:
+        with pytest.raises(Stopped):
+            export(con, bucket, before_sending=note)
+    finally:
+        con.close()
+
+    assert [[report.report_code for report in manifest.reports] for manifest in told] == [
+        [CODE], [CODE, BOTH],
+    ]
+    assert all(manifest.written_at for manifest in told)
+    assert reports(folder) == {f"ours/{CODE}", f"others/{BOTH}"}
+    assert [report.report_code for report in manifest_of(bucket).reports] == [CODE]
+
+
+def test_an_export_tells_of_the_boards_and_nothing_where_nothing_goes(
+    database: Path, bucket: Bucket
+) -> None:
+    told: list[Manifest] = []
+    con = open_reading(database)
+    try:
+        _, manifest = export(con, bucket, before_sending=told.append)
+        assert len(told) == 4
+        assert told[-1].board == manifest.board is not None
+        assert told[-1].reports == manifest.reports
+
+        export(con, bucket, before_sending=told.append)
+        assert len(told) == 4
+    finally:
+        con.close()
 
 
 def test_a_withdrawal_leaves_no_kill_s_file_and_a_manifest_that_names_none(
@@ -708,11 +756,15 @@ class Stopping(Bucket):
 
     def __init__(self, folder: Path, stop_at: int = 0) -> None:
         super().__init__(LocalStore(str(folder), mkdir=True))
-        self._calls, self._stop_at = 0, stop_at
+        self._calls, self._stop_at, self._stop_in = 0, stop_at, ""
 
-    def _called(self, half: Callable[[], None] = lambda: None) -> None:
+    def stop_at_next(self, call: str) -> None:
+        """Stop at the next call of this name."""
+        self._stop_in = call
+
+    def _called(self, half: Callable[[], None] = lambda: None, call: str = "") -> None:
         self._calls += 1
-        if self._calls == self._stop_at:
+        if self._calls == self._stop_at or (call and call == self._stop_in):
             half()
             raise Stopped
 
@@ -721,12 +773,12 @@ class Stopping(Bucket):
         return super().read(name)
 
     def write(self, name: str, content: bytes) -> None:
-        self._called()
+        self._called(call="write")
         super().write(name, content)
 
     def send(self, files: Mapping[str, Path]) -> None:
         some = dict(list(files.items())[: len(files) // 2])
-        self._called(lambda: Bucket.send(self, some))
+        self._called(lambda: Bucket.send(self, some), "send")
         super().send(files)
 
     def names(self, folder: str) -> list[str]:
