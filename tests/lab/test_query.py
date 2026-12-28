@@ -18,7 +18,7 @@ from wowperf.lab.query import (
     view_notes,
     write_answer,
 )
-from wowperf.lab.store import connect, declared_tables
+from wowperf.lab.store import connect, declared_tables, open_reading
 from wowperf.lab.views import VIEWS
 
 THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
@@ -125,6 +125,31 @@ def test_json_is_one_array_that_any_reader_takes(con: Connection, tmp_path: Path
     assert json.loads((tmp_path / "answer.json").read_text(encoding="utf-8")) == [
         {"fight_id": 1}, {"fight_id": 2}, {"fight_id": 3},
     ]
+
+
+@pytest.mark.parametrize("extension", ["csv", "json", "parquet"])
+def test_what_a_question_uses_comes_with_duckdb_and_is_never_fetched(
+    tmp_path: Path, extension: str
+) -> None:
+    """The base is opened to install and to load no extension, so each of these must be built in."""
+    connect(tmp_path / "lab.duckdb").close()
+    out = tmp_path / f"answer.{extension}"
+
+    con = open_reading(tmp_path / "lab.duckdb")
+    try:
+        written = write_answer(
+            con,
+            "SELECT strftime(to_timestamp(0) AT TIME ZONE 'UTC', '%Y-%m-%d') AS day, "
+            "list_sum(list_transform([1, 2], lambda n: n + 1)) AS total, "
+            "regexp_matches('Emberkin', '^E') AS named, CAST('{\"a\": 7}' AS JSON)->>'a' AS held",
+            out,
+        )
+        back = con.execute(f"SELECT day::VARCHAR, total, named, held::INT FROM '{out}'").fetchall()
+    finally:
+        con.close()
+
+    assert written.rows == 1
+    assert back == [("1970-01-01", 5, True, 7)]
 
 
 def test_a_file_of_another_kind_is_refused_and_nothing_is_written(

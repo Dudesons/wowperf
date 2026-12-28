@@ -759,6 +759,13 @@ slowest question asked of the base took 7 s (measured 2026-12-28 on the owner's 
 
 RETRY_SECONDS = 0.1
 
+OFFLINE: dict[str, Any] = {
+    "autoinstall_known_extensions": False, "autoload_known_extensions": False,
+}
+"""How a base is opened where a question written elsewhere runs. By default DuckDB answers `FROM
+'https://...'` by downloading an extension into the user's home, loading it and making the
+request, and a question is to do none of the three."""
+
 
 def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
     """Open the database by `opened`, trying again while another process holds the file, up to
@@ -1135,14 +1142,17 @@ def open_reading(database: Path) -> Connection:
     """Open the database to read it alone, once no other process is writing it.
 
     Nothing is created: its tables and its views are those `connect` last made. One of another
-    schema version is refused, as `connect` refuses it.
+    schema version is refused, as `connect` refuses it. What is asked of it cannot fetch anything
+    from an address nor install an extension (`OFFLINE`).
     """
     if not database.is_file():
         raise DatabaseUnavailable(
             f"There is no lab database at {database}; `wowperf lab provision <report>` makes one"
         )
     try:
-        con = _patiently(database, lambda: duckdb.connect(str(database), read_only=True))
+        con = _patiently(
+            database, lambda: duckdb.connect(str(database), read_only=True, config=OFFLINE)
+        )
     except duckdb.Error as error:
         raise DatabaseUnavailable(
             f"The lab database at {database} could not be opened, and a `wowperf lab load` may be "

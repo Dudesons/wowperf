@@ -25,6 +25,7 @@ from tests.lab.fixture import (
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import mechanics
 from wowperf.lab import store as lab_store
+from wowperf.lab.database import Connection
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import (
     DamagedRawFile,
@@ -1072,6 +1073,44 @@ def test_a_database_opened_to_read_takes_no_change(tmp_path: Path) -> None:
         con.close()
 
     assert database.read_bytes() == before
+
+
+def test_a_question_neither_reaches_the_network_nor_installs_an_extension(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DuckDB's defaults fetch the extension an address needs, then the address. Here it could
+    fetch neither: it installs from an empty folder of this disk, into another, and the address
+    is a port of this machine that nothing listens on."""
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    repository, installed = tmp_path / "repository", tmp_path / "installed"
+    repository.mkdir()
+    installed.mkdir()
+    opened = duckdb.connect
+
+    def without_network(path: str, *, read_only: bool, config: Any = None) -> Connection:
+        kept_here = {
+            "custom_extension_repository": repository.as_posix(),
+            "extension_directory": installed.as_posix(),
+        }
+        return opened(path, read_only=read_only, config={**(config or {}), **kept_here})
+
+    monkeypatch.setattr("wowperf.lab.store.duckdb.connect", without_network)
+
+    con = open_reading(database)
+    try:
+        with pytest.raises(duckdb.Error) as refused:
+            con.execute("SELECT * FROM 'https://127.0.0.1:1/rows.csv'")
+        settings = con.execute(
+            "SELECT current_setting('autoinstall_known_extensions'), "
+            "current_setting('autoload_known_extensions')"
+        ).fetchone()
+    finally:
+        con.close()
+
+    assert "requires the extension httpfs to be loaded" in str(refused.value)
+    assert settings == (False, False)
+    assert list(installed.iterdir()) == []
 
 
 def test_reading_refuses_a_database_of_another_schema_and_lets_go_of_it(tmp_path: Path) -> None:
