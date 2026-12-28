@@ -1,7 +1,9 @@
 # ABOUTME: Behaviour tests for the bucket: its settings, what reaches it, how a failure is said.
 # ABOUTME: A folder stands for it for files in and out, a server on this machine for its answers.
 
+import time
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 
 import obstore
@@ -14,6 +16,7 @@ from wowperf.lab.bucket import (
     Bucket,
     BucketError,
     BucketUnreachable,
+    _s3_bucket,
     _s3_store,
     open_bucket,
 )
@@ -114,7 +117,7 @@ def test_a_name_no_bucket_can_have_is_refused(name: str) -> None:
     )
 
 
-@pytest.mark.parametrize("name", ["wowperf-lab-test", "abc", "a" * 63])
+@pytest.mark.parametrize("name", ["a-lab-2", "abc", "a" * 63])
 def test_a_name_a_bucket_can_have_is_taken(name: str) -> None:
     assert open_bucket({**NAMED, "WOWPERF_R2_BUCKET": name}) is not None
 
@@ -290,6 +293,58 @@ def test_no_aws_variable_moves_unsigns_or_adds_to_a_request(
         assert request.headers["user-agent"] != "another"
         assert "x-amz-security-token" not in request.headers
         assert "x-amz-request-payer" not in request.headers
+
+
+def limited(
+    server: Answering, monkeypatch: pytest.MonkeyPatch, *, answer: float, file: float
+) -> Bucket:
+    """The bucket the settings make of this server, asking once, with these limits in seconds."""
+    monkeypatch.setattr("wowperf.lab.bucket.RETRIES", 0)
+    monkeypatch.setattr("wowperf.lab.bucket.ANSWERED_WITHIN", timedelta(seconds=answer))
+    monkeypatch.setattr("wowperf.lab.bucket.FILE_WITHIN", timedelta(seconds=file))
+    return _s3_bucket({**NAMED, "WOWPERF_R2_ENDPOINT": server.endpoint}, allow_http=True)
+
+
+FILES: dict[str, Callable[[Bucket, Path], object]] = {
+    "send": lambda bucket, file: bucket.send({"v1/ours/a.parquet": file}),
+    "fetch": lambda bucket, file: bucket.fetch({"v1/ours/a.parquet": file}),
+}
+
+
+@pytest.mark.parametrize("asked", list(FILES))
+def test_a_file_may_take_longer_than_any_other_answer(
+    server: Answering, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    bucket = limited(server, monkeypatch, answer=0.2, file=30)
+    server.after, server.body = 1.0, b"" if asked == "send" else b"rows"
+    local = tmp_path / "a.parquet"
+    local.write_bytes(b"rows")
+
+    FILES[asked](bucket, local)
+
+    assert local.read_bytes() == b"rows"
+    with pytest.raises(BucketUnreachable):
+        bucket.read("v1/manifest.json")
+
+
+@pytest.mark.parametrize("asked", [*ASKED, *FILES])
+def test_a_server_that_never_answers_is_said_in_time(
+    server: Answering, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    """A file has its own limit, which is met too."""
+    small = asked in ASKED
+    bucket = limited(
+        server, monkeypatch, answer=0.2 if small else 60, file=60 if small else 0.2
+    )
+    server.after = None
+    local = tmp_path / "a.parquet"
+    local.write_bytes(b"rows")
+
+    began = time.monotonic()
+    with pytest.raises(BucketUnreachable, match="did not answer"):
+        ASKED[asked](bucket) if small else FILES[asked](bucket, local)
+
+    assert time.monotonic() - began < 20
 
 
 def test_a_file_the_bucket_lacks_reads_as_none(tmp_path: Path) -> None:

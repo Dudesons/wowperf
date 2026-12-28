@@ -4,7 +4,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from typing import NamedTuple
 
 from obstore.store import S3Store
@@ -23,13 +23,16 @@ class Request(NamedTuple):
 
 class Answering(ThreadingHTTPServer):
     """Every request is answered with `status` and `body`, and added to `seen`. `cut` closes the
-    connection before the body is whole."""
+    connection before the body is whole. An answer is held back until `after` seconds have gone, or
+    until the server closes where `after` is None, and is then never sent."""
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.status = 200
         self.body = b""
         self.cut = False
+        self.after: float | None = 0.0
+        self.closing = Event()
         self.seen: list[Request] = []
 
     @property
@@ -58,6 +61,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("content-length") or 0))
         headers = {name.lower(): value for name, value in self.headers.items()}
         self.server.seen.append(Request(self.command, self.path, headers))
+        if self.server.closing.wait(self.server.after):
+            self.close_connection = True
+            return
         self.send_response(self.server.status)
         missing = 50 if self.server.cut else 0
         self.send_header("content-length", str(len(self.server.body) + missing))
@@ -80,6 +86,7 @@ def answering() -> Iterator[Answering]:
     try:
         yield server
     finally:
+        server.closing.set()
         server.shutdown()
         server.server_close()
         thread.join()

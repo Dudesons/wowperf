@@ -32,6 +32,13 @@ AT_ONCE = 8
 RETRIES = 3
 """How many times a request the bucket does not answer is asked again."""
 
+CONNECTED_WITHIN = timedelta(seconds=5)
+ANSWERED_WITHIN = timedelta(seconds=30)
+FILE_WITHIN = timedelta(minutes=10)
+"""How long a connection may take to be made, then a request to be whole, its body included: any
+but a file's, and a file's. A client has one such limit for all it asks (obstore 0.12.1), and its
+`read_timeout` is none for a file: it cuts a sending that lasts longer (tried 2026-12-28)."""
+
 _HOST_ALONE = re.compile(r"(?i:https)://(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?/?")
 # Cloudflare's rule for a bucket's name (its "Create new buckets" page, read 2026-12-28).
 _BUCKET_NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
@@ -102,10 +109,12 @@ def _asked(what: str) -> Iterator[None]:
 
 
 class Bucket:
-    """Files under names, in a bucket or, in the tests, in a folder: the same calls reach both."""
+    """Files under names, in a bucket or, in the tests, in a folder: the same calls reach both.
+    `files` is the client `send` and `fetch` ask, where theirs is not the one of all the rest."""
 
-    def __init__(self, store: ObjectStore) -> None:
+    def __init__(self, store: ObjectStore, files: ObjectStore | None = None) -> None:
         self._store = store
+        self._files = store if files is None else files
 
     def read(self, name: str) -> bytes | None:
         """One file's content, or None where the bucket holds none of that name. A bucket that is
@@ -129,7 +138,7 @@ class Bucket:
         def one(name: str) -> None:
             # Opened first, so that a local file that is missing is not blamed on the bucket.
             with files[name].open("rb") as content, _asked("write a file"):
-                obstore.put(self._store, name, content)
+                obstore.put(self._files, name, content)
 
         self._each(one, list(files))
 
@@ -138,7 +147,7 @@ class Bucket:
 
         def one(name: str) -> None:
             with _asked("read a file"):
-                content = bytes(obstore.get(self._store, name).bytes())
+                content = bytes(obstore.get(self._files, name).bytes())
             files[name].write_bytes(content)
 
         self._each(one, list(files))
@@ -224,6 +233,18 @@ def _s3_store(environ: Mapping[str, str], client: "ClientConfig") -> S3Store:
     )
 
 
+def _s3_bucket(environ: Mapping[str, str], *, allow_http: bool = False) -> Bucket:
+    """The settings' bucket, with a file's longer limit for the files alone: a bucket that falls
+    silent is said by whatever small is asked of it, which every command asks first."""
+
+    def within(limit: timedelta) -> S3Store:
+        return _s3_store(environ, {
+            "allow_http": allow_http, "connect_timeout": CONNECTED_WITHIN, "timeout": limit,
+        })
+
+    return Bucket(within(ANSWERED_WITHIN), within(FILE_WITHIN))
+
+
 def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
     """The bucket the settings name, None where none of them is set, or a `BucketError` naming
     those that are missing or wrong. No value is ever repeated in a message."""
@@ -234,7 +255,7 @@ def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
         raise BucketError(f"The bucket's settings lack {', '.join(missing)}; see .env.example")
     _check(environ)
     try:
-        return Bucket(_s3_store(environ, {"allow_http": False}))
+        return _s3_bucket(environ)
     except (BaseError, ValueError) as error:
         raise BucketError(
             f"The bucket's client could not be made: check {ENDPOINT}, {BUCKET} and the AWS_ "
