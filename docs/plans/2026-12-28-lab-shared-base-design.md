@@ -1,8 +1,8 @@
 # The lab's base is read through one command, and shared with the officers as files
 
 **Status:** the outline was approved by the owner on 2026-12-28, in conversation, and the local mirror of section 5
-the same day, after the trial of section 11. Nothing of it is built. The trial never reached Cloudflare: what it
-leaves to check on the real bucket is listed there.
+the same day, after the trial of section 11. Sections 1 to 3 are built, `--source` excepted; sections 4 to 8 are not.
+The trial never reached Cloudflare: what it leaves to check on the real bucket is listed there.
 
 **Amends:** `2026-12-19-raid-lab-design.md`, item 7 of §3 ("the only thing that leaves the machine is the HTML
 page") and the row "No corpus of other players' logs" of its §9 table. The same row of `CLAUDE.md` changes with the
@@ -59,12 +59,17 @@ uv run wowperf lab query --schema [--source local|bucket] [--data-dir DIR]
 - **It checks the schema version first**, as `connect()` does, and refuses another one with the same message.
 - **It holds the file for one statement.** It opens, runs, writes its answer and closes. It is never left open by a
   session.
-- **A load and a question wait for each other, up to 60 seconds**, then name the reason. One of our nights holds the
-  file 35 s while it loads, a kill 3 s, and the slowest question asked in the trial took 7 s. During a `lab load
-  --all` a question may wait out its minute, since the file is free for an instant only between two reports; it then
-  says that a load may be writing.
+- **Every command that opens the base waits for whoever holds it, up to 60 seconds**, then names the reason. A
+  question is a reader, and it was a reader that had the loads of section 1 refused: beside one, a page, a plan, a
+  draw of kills or a purge would be refused as a load was. One of our nights holds the file 35 s while it loads, a
+  kill 3 s, and the slowest question asked in the trial took 7 s. During a `lab load --all` a question may wait out
+  its minute, since the file is free for an instant only between two reports; it then says that a load may be
+  writing.
 - **One statement that reads**, as DuckDB's own parser tells it: a `SELECT` or a `WITH`, and what it counts as one,
   `FROM fights` or `DESCRIBE fights`. Anything else is refused before the base is opened.
+- **It can neither fetch from an address nor install a DuckDB extension.** Left to its defaults, DuckDB answers
+  `FROM 'https://...'` by downloading `httpfs` into the user's home and making the request. The base is opened with
+  the installing and the loading of extensions both off; CSV, JSON and Parquet are built into DuckDB and need neither.
 - **`--out FILE` writes the whole answer** as CSV, JSON or Parquet, by the file's extension, and prints the count of
   rows and the columns. Without it, the answer is printed, cut at `--limit` rows (default 200) with a line saying so.
   A session reads a large answer from the file, not from its context.

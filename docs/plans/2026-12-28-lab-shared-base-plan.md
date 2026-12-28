@@ -45,12 +45,14 @@ The code below was built and run in a throwaway copy on 2026-12-28, one commit p
 
 ## Part A: `lab query` (first pull request)
 
-**Built on 2026-12-28.** Where the code and the text below differ, the code is the record. The reviews changed four things:
+**Built on 2026-12-28.** Where the code and the text below differ, the code is the record. The reviews changed six things:
 
 - `open_reading` closes the base and says so where its schema version cannot be read.
 - `write_answer` reads its answer under the name `lab_query_answer`: DuckDB looks among the base's tables first, and one of the owner's named `answer` was written out in place of the answer.
 - `relations` asks the catalog what is a view, so a view of the owner's own is listed as one. Task 6 depends on it.
 - The tests of a refusal keep hold of the exception, without which the base was let go of by chance.
+- `open_reading` opens the base with DuckDB's installing and loading of extensions both off (`OFFLINE`, `store.py`): by default `FROM 'https://...'` downloads an extension and makes the request. Task 6 opens the mirror the same way.
+- Every command that opens the base waits for it, not the loads alone: `_open` is public, `open_base`, and `lab night`, `lab boss`, `lab player`, `lab plan`, `lab references` and `lab purge` go through it. The helper that holds the file from a second process is in `tests/lab/holding.py`.
 
 ### Task 1: Wait for the base, and open it to read alone
 
@@ -1918,19 +1920,22 @@ def build_two_sides(root: Path) -> Path:
 In `tests/lab/test_purge.py`:
 
 ```diff
-@@ -8,18 +8,16 @@ import subprocess
- import sys
+@@ -6,21 +6,19 @@ import os
+ import shutil
  from collections.abc import Iterator
  from contextlib import contextmanager
 -from datetime import UTC, datetime
  from pathlib import Path
+ from typing import Any
  
+ import duckdb
  import pytest
  
 -from tests.lab.boards import board_page, board_row, zone_payload
 -from tests.lab.fixture import CODE, LabApi, provisioned
--from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, FIGHTS_QUERY, KILL_BOARD_QUERY
 +from tests.lab.fixture import CODE
+ from tests.lab.holding import held
+-from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, FIGHTS_QUERY, KILL_BOARD_QUERY
 +from tests.lab.two_sides import BOTH, ONE, TWINS, ULATEK, build_two_sides, their_report
 +from wowperf.adapters.wcl.queries import FIGHTS_QUERY
  from wowperf.lab.night import write_night_page
@@ -3057,6 +3062,7 @@ from wowperf.lab.share import (
 )
 from wowperf.lab.store import (
     BOARD_TABLES,
+    OFFLINE,
     POSITIONS_VIEW,
     SCHEMA_VERSION,
     StoreError,
@@ -3178,7 +3184,7 @@ def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
 def open_mirror(root: Path, manifest: Manifest) -> Connection:
     """A database in memory with every table of the lab, read from the mirror's files, and every
     view of it, made as `connect` makes them."""
-    con = duckdb.connect()
+    con = duckdb.connect(config=OFFLINE)
     try:
         create_views(con, {
             table: _table_view(columns, _files(root, manifest, table))
@@ -3194,6 +3200,8 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
         raise StoreError(f"The mirror at {root} could not be read: {error}") from error
     return con
 ```
+
+The connection takes `OFFLINE` because an officer's question runs on it, and must no more reach the network than one asked of the local base.
 
 - [ ] **Step 4: Count a table of the lab as one in the mirror too**
 
@@ -3593,7 +3601,7 @@ In `src/wowperf/cli.py`:
 In `src/wowperf/lab/store.py`:
 
 ```diff
-@@ -1139,7 +1139,9 @@ def open_reading(database: Path) -> Connection:
+@@ -1147,7 +1147,9 @@ def open_reading(database: Path) -> Connection:
      """
      if not database.is_file():
          raise DatabaseUnavailable(
@@ -3603,7 +3611,7 @@ In `src/wowperf/lab/store.py`:
 +            "(WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
          )
      try:
-         con = _patiently(database, lambda: duckdb.connect(str(database), read_only=True))
+         con = _patiently(
 ```
 
 - [ ] **Step 5: Document them**
@@ -3647,9 +3655,10 @@ In `CLAUDE.md`:
 In `.claude/rules/lab.md`:
 
 ```diff
-@@ -187,6 +187,17 @@ the other, up to `WAIT_SECONDS` (`store.py`). A figure read through it is `explo
- again becomes a tested view. Each view says what it holds in `VIEW_NOTES`, or in its mechanic's `view_notes`, which
- `--schema` prints.
+@@ -189,7 +189,18 @@ holds in `VIEW_NOTES` (`views.py`), `positions` in `POSITIONS_NOTE` (`store.py`)
+ read through it is `exploratory`: a question asked again and again becomes a tested view. Each view says what it
+ holds in `VIEW_NOTES` (`views.py`), `positions` in `POSITIONS_NOTE` (`store.py`), and a mechanic's in its
+ `view_notes`; `--schema` prints them all.
  
 +## Sharing the base
 +

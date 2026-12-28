@@ -177,15 +177,18 @@ night's, is drafted by the `drafting-a-player-note` skill, and is refused when i
 
 ## What a page's script may do
 
-It shows, hides and positions pre-rendered tooltips, which start hidden (design §8.2); on a night page it also shows one of three views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, and in the timeline one pull, one scope and one source of those drawn with the legend that fits, and when asked the kills' line and the boss's spells, and on a card the way back to it, which alone start hidden, widening and sliding its band by two numbers, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), on a death card lights the point and the bar a row names and, on a click on the curve or at a row's address, opens the folded list, scrolls to the row and marks it, a click leaving the address the card's, and on the page of a night being followed reads that page's own file again. `tests/lab/page_rules.py` holds the lab's pages to the rest.
+It shows, hides and positions pre-rendered tooltips, which start hidden (`docs/plans/2026-12-19-raid-lab-design.md` §8.2); on a night page it also shows one of three views, one death's card, and the deaths that fit what is chosen, none of them hidden before it runs, and in the timeline one pull, one scope and one source of those drawn with the legend that fits, and when asked the kills' line and the boss's spells, and on a card the way back to it, which alone start hidden, widening and sliding its band by two numbers, highlights the link returned to, scrolls to it or to the card, and rewrites the page's own address (`replaceState`), on a death card lights the point and the bar a row names and, on a click on the curve or at a row's address, opens the folded list, scrolls to the row and marks it, a click leaving the address the card's, and on the page of a night being followed reads that page's own file again. `tests/lab/page_rules.py` holds the lab's pages to the rest.
 
 ## Asking the base a question
 
-`lab query` (`query.py`) is how anything outside this repository reads the base: `raid-strats` does. It opens the
-file to read alone, checks the schema version, and holds it for one statement. A load and a question each wait for
-the other, up to `WAIT_SECONDS` (`store.py`). A figure read through it is `exploratory`: a question asked again and
-again becomes a tested view. Each view says what it holds in `VIEW_NOTES`, or in its mechanic's `view_notes`, which
-`--schema` prints.
+`lab query` (`query.py`) is the way into the base from outside this repository, and `raid-strats` is to read through
+it, in a pull request of its own. It opens the file to read alone, checks the schema version, and holds it for one
+statement. A load, a page and a question wait for each other, up to `WAIT_SECONDS`: every command opens the base by
+`open_base`, or by `open_reading` to read alone (`store.py`). A question cannot fetch from an address off the machine:
+DuckDB does that by an extension, and `open_reading` lets it install and load none (`OFFLINE`). A figure
+read through it is `exploratory`: a question asked again and again becomes a tested view. Each view says what it
+holds in `VIEW_NOTES` (`views.py`), `positions` in `POSITIONS_NOTE` (`store.py`), and a mechanic's in its
+`view_notes`; `--schema` prints them all.
 
 ## The commands, in full
 

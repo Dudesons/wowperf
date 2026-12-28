@@ -321,16 +321,18 @@ VIEW_NOTES: dict[str, str] = {
         "own with no phase, as a whole pull is on a boss that names none."
     ),
     "target_damage": (
-        "Our damage to each enemy type in each phase of each pull, up to its loss: `amount` "
-        'plus `absorbed`, over the rows that are not a second attribution (wcl-api skill, "What '
-        'the damage-done stream sums to"). A hit is in the phase of the latest window opened at '
-        "or before it, the rule `domain/phase_windows.phase_at` reads; with no window, in none."
+        "The raid's damage to each enemy type in each phase of each pull, up to its loss: "
+        "`amount` plus `absorbed`, over the rows that are not a second attribution (wcl-api "
+        'skill, "What the damage-done stream sums to"). `side` tells our pulls from the kills of '
+        "other guilds. A hit is in the phase of the latest window opened at or before it, the "
+        "rule `domain/phase_windows.phase_at` reads; with no window, in none."
     ),
     "player_hits": (
-        "Every hit we dealt, and whose damage it is as Warcraft Logs attributes it: a player's "
-        "own and their pets', folded by `pet_owner`, plus the support they gave, less the "
-        "support given them or their pets, which is a row of its own with a negative amount. "
-        "Neither cut at a loss nor kept to the enemies: whatever reads it does both."
+        "Every hit the raid dealt, in our pulls and in the kills of other guilds, and whose "
+        "damage it is as Warcraft Logs attributes it: a player's own and their pets', folded by "
+        "`pet_owner`, plus the support they gave, less the support given them or their pets, "
+        "which is a row of its own with a negative amount. Neither cut at a loss nor kept to the "
+        "enemies: whatever reads it does both. The side of a pull is in `fights`."
     ),
     "player_damage": (
         "Each player's damage to each enemy type in each phase, over each report's pulls, each "

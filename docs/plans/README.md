@@ -142,7 +142,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) | Where each enemy stood as its cast ended and which way it faced: a table of its own, and a view that places casters alone. | `in force` |  |
 | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` |  |
 | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `in force` |  |
-| [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) | One command reads the base, `lab query`, and `lab export` shares it as Parquet files in a private bucket, read with the same views. | `in force` | not built; its plan is beside it |
+| [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) | One command reads the base, `lab query`, and `lab export` shares it as Parquet files in a private bucket, read with the same views. | `in force` | sections 1 to 3 are built, `--source` excepted, and 4 to 8 are not; its plan is beside it |
 
 ## The documents themselves
 
