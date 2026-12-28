@@ -22,12 +22,14 @@ class Request(NamedTuple):
 
 
 class Answering(ThreadingHTTPServer):
-    """Every request is answered with `status` and `body`, and added to `seen`."""
+    """Every request is answered with `status` and `body`, and added to `seen`. `cut` closes the
+    connection before the body is whole."""
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.status = 200
         self.body = b""
+        self.cut = False
         self.seen: list[Request] = []
 
     @property
@@ -57,7 +59,8 @@ class _Handler(BaseHTTPRequestHandler):
         headers = {name.lower(): value for name, value in self.headers.items()}
         self.server.seen.append(Request(self.command, self.path, headers))
         self.send_response(self.server.status)
-        self.send_header("content-length", str(len(self.server.body)))
+        missing = 50 if self.server.cut else 0
+        self.send_header("content-length", str(len(self.server.body) + missing))
         self.send_header("etag", '"tag"')
         self.send_header("last-modified", "Mon, 28 Dec 2026 10:00:00 GMT")
         self.end_headers()

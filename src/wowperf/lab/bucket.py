@@ -33,6 +33,9 @@ RETRIES = 3
 """How many times a request the bucket does not answer is asked again."""
 
 _HOST_ALONE = re.compile(r"(?i:https)://(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?/?")
+# Cloudflare's rule for a bucket's name (its "Create new buckets" page, read 2026-12-28).
+_BUCKET_NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
+_PRINTABLE = re.compile(r"[!-~]+")
 
 
 class BucketError(StoreError):
@@ -43,19 +46,28 @@ class BucketUnreachable(BucketError):
     """The bucket did not answer, as with no connection. What was read of it before still holds."""
 
 
-# obstore 0.12.1 puts no status on its errors, so it is read from their first line: what the client
-# says became of the request, never what the server wrote, which only follows a "<" (2026-12-28).
+# obstore 0.12.1 puts no status on its errors, so it is read from their first line, where the
+# client's account of a request comes before anything the server wrote: before its XML, which the
+# match never crosses (2026-12-28). A file it would not delete may be told with the server's message
+# as plain text, so that line is not read at all.
 _OUTCOME = re.compile(
-    r"Error performing [A-Z]+ \S+ in [^<]*? - "
+    r"^[^<]*?Error performing [A-Z]+ \S+ in [^<]*? - "
     r"(?:Server returned non-2xx status code: (\d{3})|HTTP error: error sending request$)"
 )
+_CUT = "HTTP error: request or response body error"
+_KEPT = "Generic S3 error: DeleteObjects request failed for key"
 
 
 def _answered(error: Exception) -> int | None:
-    """The HTTP status of the bucket's answer, 0 where the request got none, None where the error
-    says neither."""
-    found = _OUTCOME.search(str(error).partition("\n")[0])
-    return None if found is None else int(found[1] or 0)
+    """The HTTP status of the bucket's answer, 0 where the request got none or only part of one,
+    None where the error says neither."""
+    line = str(error).partition("\n")[0]
+    if line.startswith(_KEPT):
+        return None
+    found = _OUTCOME.search(line)
+    if found:
+        return int(found[1] or 0)
+    return 0 if line.endswith(_CUT) else None
 
 
 def _said(what: str, error: Exception) -> BucketError:
@@ -152,13 +164,13 @@ class Bucket:
                 obstore.delete(self._store, names)
 
 
-def _check(endpoint: str, bucket: str) -> None:
-    """Refuse an endpoint or a name that cannot be right, naming the setting and not its value. The
-    client panics on an endpoint with no scheme or an odd host, as one still holding `<account>`,
-    and a panic is no `Exception`, which nothing catches."""
-    for name, value in ((ENDPOINT, endpoint), (BUCKET, bucket)):
-        if any(character.isspace() for character in value):
-            raise BucketError(f"{name} holds a space or a line break; see .env.example")
+def _check(environ: Mapping[str, str]) -> None:
+    """Refuse a setting that cannot be right, naming it and not its value. The client panics on an
+    endpoint with no scheme or an odd host, on a name or a key it cannot put in a request, and a
+    panic is no `Exception`, which nothing catches. A name such as `..` addresses something else."""
+    endpoint = environ[ENDPOINT]
+    if any(character.isspace() for character in endpoint):
+        raise BucketError(f"{ENDPOINT} holds a space or a line break; see .env.example")
     try:
         # Reading the port is what refuses one out of range.
         urlsplit(endpoint).port  # noqa: B018
@@ -167,6 +179,14 @@ def _check(endpoint: str, bucket: str) -> None:
         wanted = False
     if not wanted:
         raise BucketError(f"{ENDPOINT} is not https://<host> and nothing more; see .env.example")
+    if not _BUCKET_NAME.fullmatch(environ[BUCKET]):
+        raise BucketError(
+            f"{BUCKET} is no bucket's name: 3 to 63 lowercase letters, digits and hyphens, "
+            "with no hyphen first or last"
+        )
+    for name in (KEY_ID, SECRET):
+        if not _PRINTABLE.fullmatch(environ[name]):
+            raise BucketError(f"{name} holds a space, a line break or a character no key has")
 
 
 def _s3_store(environ: Mapping[str, str], client: "ClientConfig") -> S3Store:
@@ -209,7 +229,7 @@ def open_bucket(environ: Mapping[str, str]) -> Bucket | None:
         return None
     if missing:
         raise BucketError(f"The bucket's settings lack {', '.join(missing)}; see .env.example")
-    _check(environ[ENDPOINT], environ[BUCKET])
+    _check(environ)
     try:
         return Bucket(_s3_store(environ, {"allow_http": False}))
     except (BaseError, ValueError) as error:

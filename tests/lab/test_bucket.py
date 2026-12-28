@@ -100,6 +100,40 @@ def test_a_setting_that_cannot_be_right_is_named_and_not_repeated(
     assert "account" not in said and "hidden" not in said
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["<bucket>", "a/b", "a#b", "a?b", "..", "-ab", "ab-", "ab", "Wowperf", "a" * 64],
+)
+def test_a_name_no_bucket_can_have_is_refused(name: str) -> None:
+    with pytest.raises(BucketError) as refused:
+        open_bucket({**NAMED, "WOWPERF_R2_BUCKET": name})
+
+    assert str(refused.value) == (
+        "WOWPERF_R2_BUCKET is no bucket's name: 3 to 63 lowercase letters, digits and hyphens, "
+        "with no hyphen first or last"
+    )
+
+
+@pytest.mark.parametrize("name", ["wowperf-lab-test", "abc", "a" * 63])
+def test_a_name_a_bucket_can_have_is_taken(name: str) -> None:
+    assert open_bucket({**NAMED, "WOWPERF_R2_BUCKET": name}) is not None
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("WOWPERF_R2_ACCESS_KEY_ID", "value-of-key\n"),
+        ("WOWPERF_R2_SECRET_ACCESS_KEY", "value-of\x7fsecret"),
+    ],
+)
+def test_a_key_that_cannot_be_sent_is_refused_and_not_repeated(setting: str, value: str) -> None:
+    with pytest.raises(BucketError) as refused:
+        open_bucket({**NAMED, setting: value})
+
+    assert setting in str(refused.value)
+    assert "value-of" not in str(refused.value)
+
+
 def test_an_endpoint_may_end_in_a_slash() -> None:
     assert open_bucket({**NAMED, "WOWPERF_R2_ENDPOINT": "https://account.r2.invalid/"}) is not None
 
@@ -174,12 +208,28 @@ def test_a_bucket_that_is_busy_or_failing_did_not_answer(
     assert f"HTTP {status}" in str(error)
 
 
-@pytest.mark.parametrize("message", ["no", "- HTTP error: error sending request"])
+@pytest.mark.parametrize("asked", ["read", "names", "folders", "remove"])
+def test_an_answer_cut_midway_is_no_refusal(server: Answering, asked: str) -> None:
+    server.body = b"the first half"
+    server.cut = True
+
+    assert type(failure(server, asked)) is BucketUnreachable
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "no",
+        "Error performing POST x in 1s - Server returned non-2xx status code: 503",
+        "- HTTP error: request or response body error",
+    ],
+)
+@pytest.mark.parametrize("code", ["AccessDenied", "InternalError"])
 def test_a_file_the_bucket_would_not_remove_is_its_refusal(
-    server: Answering, message: str
+    server: Answering, message: str, code: str
 ) -> None:
     server.body = (
-        "<DeleteResult><Error><Key>v1/manifest.json</Key><Code>InternalError</Code>"
+        f"<DeleteResult><Error><Key>v1/manifest.json</Key><Code>{code}</Code>"
         f"<Message>{message}</Message></Error></DeleteResult>"
     ).encode()
 
