@@ -1,4 +1,4 @@
-# ABOUTME: What the players' own spells do, one French sentence or two, for the raider's page.
+# ABOUTME: What the players' own spells do, one French sentence or two, for the lab's pages.
 # ABOUTME: Read by src/wowperf/lab/glossary.py; the defensives have theirs in defensives.toml.
 #
 # - verified: the day the raid leader last reviewed the sentences, which the page states. It is
@@ -6,13 +6,15 @@
 # - [spells], by ability id: a sentence in our own words, with no digit, since a figure comes from
 #   tested code. It says what the spell does before a player's other talents. The page finds a
 #   spell by its name too, so one id is enough for a cast and for the effect it leaves. "Tu" is
-#   the caster in the first three lists, and whoever receives it in the last: what another
-#   specialisation can receive from the first three names its caster instead.
+#   the caster in every list but the last, and whoever receives it there: what another
+#   specialisation can receive from the others names its caster instead.
 #
 # A spell without a sentence has no tooltip. These cover the three specialisations whose page was
 # written in December 2026, and what other players give them. They were written on 2026-12-28 from
 # the spells' pages on the Warcraft Wiki, each read as it stood that day. Some of those pages were
 # last edited before patch 12.1: a review should start with what the patch changed.
+# The raid's cooldowns were written the same day, from the same source, for the night page's
+# timeline. Darkness has no sentence: its page had not been edited since 2023.
 
 [spells]
 # Evoker, Augmentation: pressed
@@ -125,6 +127,17 @@
 194879 = "Un talent : dépenser de la puissance runique accélère tes attaques de mêlée."
 374557 = "Un talent : tes maladies peuvent faire prendre à la cible plus de dégâts de ta part."
 391568 = "Un talent : tes attaques automatiques ralentissent celles de la cible."
+
+# The raid's cooldowns, and what a player takes for another
+740 = "Une canalisation qui soigne tous les alliés autour de toi, moins bien quand ils sont nombreux. Des racines absorbent une part des dégâts que tu prends pendant ce temps."
+31884 = "Augmente un moment tes dégâts, tes soins et tes chances de coup critique."
+33891 = "Soigne aussitôt quelques alliés blessés, puis renforce un moment tes soins, surtout Rejuvenation, Wild Growth et Regrowth."
+114052 = "Soigne aussitôt les alliés proches, qui se partagent le soin, puis renforce un moment Chain Heal et Healing Wave."
+200183 = "Rend aussitôt tes Holy Words, puis les fait revenir bien plus vite un moment. Ne soigne pas par lui-même."
+391528 = "Une canalisation courte, qui lance très vite une suite de sorts de druide autour de toi : des soins surtout, en Restoration."
+97462 = "Donne un moment de la vie en plus au raid autour de toi, actuelle et maximale. Les dégâts ne sont pas réduits."
+98008 = "Un totem au sol : ceux qui restent tout près prennent un peu moins de dégâts, et leur vie est sans cesse répartie entre eux."
+6940 = "Prend sur toi une part des dégâts d'un allié pendant un moment."
 
 # Any class
 6262 = "Rend aussitôt une part de la vie."
