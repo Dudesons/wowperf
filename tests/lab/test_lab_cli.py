@@ -2202,3 +2202,95 @@ def test_a_draw_whose_every_kill_holds_its_streams_says_nothing_of_them(
     assert result.exit_code == 0, result.stderr
     assert "without buffs" not in result.stdout + result.stderr
     assert "without the places" not in result.stdout + result.stderr
+
+
+def query(tmp_path: Path, *asked: str) -> Any:
+    return runner.invoke(app, ["lab", "query", *asked, "--data-dir", str(tmp_path)])
+
+
+def test_query_prints_an_answer_as_csv_without_touching_the_network(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+
+    result = query(
+        tmp_path, "SELECT fight_id, boss_name, NULL AS nothing, 'a,b' AS pair FROM fights"
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == 'fight_id,boss_name,nothing,pair\n22,The Twin Fangs,NULL,"a,b"\n'
+    assert result.stderr == ""
+    assert lab_api.calls == []
+
+
+def test_query_cuts_a_long_answer_and_says_so_apart_from_the_rows(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = query(tmp_path, "SELECT * FROM range(5) ORDER BY 1", "--limit", "2")
+
+    assert result.stdout == "range\n0\n1\n"
+    assert "only the first 2 rows are printed" in result.stderr
+
+
+def test_query_writes_the_whole_answer_whatever_the_limit(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    out = tmp_path / "answer.csv"
+
+    result = query(tmp_path, "SELECT * FROM range(5) ORDER BY 1", "--limit", "2", "--out", str(out))
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.splitlines() == [f"5 rows written to {out}", "range BIGINT"]
+    assert out.read_text(encoding="utf-8").splitlines() == ["range", "0", "1", "2", "3", "4"]
+
+
+def test_query_reads_its_statement_from_a_file(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    asked = tmp_path / "asked.sql"
+    asked.write_text("SELECT fight_id\nFROM fights -- ours\n", encoding="utf-8")
+
+    assert query(tmp_path, "--file", str(asked)).stdout == "fight_id\n22\n"
+
+
+def test_query_prints_the_schema_with_each_view_s_note(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    lines = query(tmp_path, "--schema").stdout.splitlines()
+
+    fights = lines.index("table fights")
+    assert lines[fights + 1].startswith("  report_code VARCHAR, fight_id INTEGER, side VARCHAR")
+    places = lines.index("view caster_places")
+    assert lines[places + 1].startswith("  Where each enemy stood as its cast ended")
+    assert lines[places + 2].startswith("  report_code VARCHAR, fight_id INTEGER, seq INTEGER")
+
+
+@pytest.mark.parametrize(
+    "asked", [(), ("SELECT 1", "--schema"), ("SELECT 1", "--file", "asked.sql")]
+)
+def test_query_takes_one_question(tmp_path: Path, asked: tuple[str, ...]) -> None:
+    result = query(tmp_path, *asked)
+
+    assert result.exit_code == 2
+    assert "give one statement, or --file, or --schema" in plain(result.stderr)
+
+
+def test_query_refuses_a_change_before_it_looks_for_the_base(tmp_path: Path) -> None:
+    result = query(tmp_path / "none", "DELETE FROM fights")
+
+    assert result.exit_code == 1
+    assert "one statement, a SELECT or a WITH" in result.stderr
+
+
+def test_query_refuses_a_file_of_another_kind_before_it_looks_for_the_base(tmp_path: Path) -> None:
+    result = query(tmp_path / "none", "SELECT 1", "--out", "answer.xlsx")
+
+    assert result.exit_code == 1
+    assert ".csv, .json, .parquet" in result.stderr
+
+
+def test_query_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
+    result = query(tmp_path, "SELECT 1")
+
+    assert result.exit_code == 1
+    assert "There is no lab database" in result.stderr
+    assert "wowperf lab provision" in result.stderr
