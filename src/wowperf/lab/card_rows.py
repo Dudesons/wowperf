@@ -4,6 +4,7 @@
 from collections.abc import Sequence
 from itertools import groupby
 
+from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras, band_holding, resolve_aura
 from wowperf.domain.base import Frozen
@@ -339,12 +340,13 @@ def _read_externals(
     con: Connection, scope_sql: str, scope: Sequence[object]
 ) -> tuple[ExternalFacts, ...]:
     """`dead` holds the owners who had died earlier in the pull: `fallen` is their last death
-    before the one judged, and one who has cast since was brought back.
+    before the one judged, and one who has cast later than `DEATH_ECHO_MS` after it was brought
+    back. It is the core's `dead_at`, in SQL.
 
-    A row of `resurrections` is not read, though the core's `dead_at` counts one: it dates the
-    spell, not the return. On five of our nights it would have called an owner alive at 7 deaths
-    more, and at 6 of them that owner shows no sign of life until the pull ends, not a cast nor
-    a hit dealt or taken (measured 2026-12-27)."""
+    A row of `resurrections` is not read: it dates the spell, not the return. On five of our
+    nights it would have called an owner alive at 7 deaths more, and at 6 of them that owner shows
+    no sign of life until the pull ends, not a cast nor a hit dealt or taken (measured
+    2026-12-27)."""
     rows = records(
         con,
         f"""
@@ -371,7 +373,7 @@ dead AS (
   FROM fallen l
   ANTI JOIN casts c
     ON c.report_code = l.report_code AND c.fight_id = l.fight_id AND c.source_id = l.owner_id
-   AND c.event_type = 'cast' AND c.ts > l.died_ts AND c.ts <= l.ts
+   AND c.event_type = 'cast' AND c.ts > l.died_ts + ? AND c.ts <= l.ts
 )
 SELECT g.fight_id, g.death_order AS "order", g.ability_id, g.name AS ability, g.state,
        g.seconds, p.name AS owner, p.server AS owner_server, l.ts IS NOT NULL AS owner_dead
@@ -383,7 +385,7 @@ LEFT JOIN dead l
  AND l.owner_id = g.owner_id
 ORDER BY g.fight_id, g.death_order, g.name, g.ability_id, p.name, p.server, g.owner_id
 """,
-        scope,
+        [*scope, DEATH_ECHO_MS],
     )
     return tuple(ExternalFacts(**row) for row in rows)
 

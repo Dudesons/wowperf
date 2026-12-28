@@ -559,8 +559,7 @@ def test_an_owner_brought_back_is_dead_until_their_first_cast(
 ) -> None:
     """A resurrection row dates the spell, not the return: on our nights, most of the time it would
     have called an owner alive here, they showed no sign of life again. The core's `dead_at`, which
-    the other healers' rows read, does count it: that the two differ is known, and not to be
-    settled here."""
+    the other healers' rows read, holds the same rule (`test_dead_rule.py`)."""
     put(con, "death_defensives", external("ready"))
     put(con, "deaths", died(1, DIES - 5_000, 12))
     put(con, "resurrections", brought_back(at_ms, 12))
