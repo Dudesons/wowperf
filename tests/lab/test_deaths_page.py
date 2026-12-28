@@ -717,14 +717,15 @@ def test_a_boss_that_names_no_phase_has_no_list_of_them() -> None:
 def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     """A name changed on one side alone would leave the page dead with no test to say so."""
     ids = set(re.findall(r'byId\("([a-z-]+)"\)', SCRIPT))
-    # The two tabs are asked for through a condition, which the pattern above does not read.
-    tabs = {"v-soiree", "v-morts"}
+    # Those of the timeline are asked for only where it is there: `test_timeline_page.py`.
+    ids -= {"la-frise", "f-frise"}
     # The page holds the script and the style, which name the same things: only its markup counts.
     markup = re.sub(r"<(script|style)\b.*?</\1>", "", PAGE, flags=re.S)
 
-    assert {"la-soiree", "les-morts", "f-tout", "f-avant", "f-apres"} <= ids
-    assert all(f'"{each}"' in SCRIPT for each in tabs)
-    assert {each for each in ids | tabs if f'id="{each}"' not in markup} == set()
+    assert {
+        "la-soiree", "les-morts", "f-tout", "f-avant", "f-apres", "v-morts", "f-soiree"
+    } <= ids
+    assert {each for each in ids if f'id="{each}"' not in markup} == set()
     for field in ("joueur", "sort", "phase"):
         assert f'id="f-{field}"' in markup
     classes = {name for value in re.findall(r' class="([^"]*)"', markup) for name in value.split()}
@@ -799,17 +800,18 @@ def test_a_click_on_a_point_shuts_the_panels_that_would_cover_its_row() -> None:
 
 def test_a_click_that_opens_another_tab_is_left_to_the_browser() -> None:
     """On every link the script answers, and before it changes anything."""
-    links = [
+    links = [function("leave")] + [
         body
         for body in re.findall(r'addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
-        if 'closest("a' in body or "forget()" in body
+        if 'closest("a' in body or "forget(" in body
     ]
 
     assert len(links) == 3
+    assert 'night.addEventListener("click", leave);' in SCRIPT
     for body in links:
         [guard] = re.findall(r"if \([^\n]*elsewhere\(event\)\) { return; }", body)
         assert "preventDefault" not in body.split(guard)[0]
-        assert "forget()" not in body.split(guard)[0]
+        assert "forget(" not in body.split(guard)[0]
 
 
 def test_a_row_under_the_pointer_or_the_focus_lights_what_it_names() -> None:
@@ -864,8 +866,8 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
     assert_every_tooltip_is_named(html)
 
 
-RICH_NIGHT_BUDGET_BYTES = 99_500
-"""What `PAGE` may weigh, under two percent above the 97,903 bytes measured on 2026-12-26.
+RICH_NIGHT_BUDGET_BYTES = 101_000
+"""What `PAGE` may weigh, under two percent above the 99,555 bytes measured on 2026-12-28.
 
 A card costs about 50 KB on a real night, and a night has over a hundred. No test can read a real
 night, so the fixture that reaches every branch of a card stands for it. The budget is close to the

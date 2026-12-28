@@ -16,12 +16,10 @@ class Panel(Frozen):
 
 
 class Option(Frozen):
-    """One choice of a list. `is_tank` says it is drawn with the tanks' colours, and `is_group`
-    that it is no single player."""
+    """One choice of a list. `is_group` says that it is no single player."""
 
     key: str
     label: str
-    is_tank: bool = False
     is_group: bool = False
 
 
@@ -95,7 +93,8 @@ class KillsLine(Frozen):
 
 
 class Chart(Frozen):
-    """The damage of one scope. `said` is what stands in its place where there is none."""
+    """The damage of one scope. `said` is what stands in its place where there is none, and
+    `is_tank` says it is drawn with the tanks' colours."""
 
     scope: str
     height: int = 1
@@ -106,6 +105,7 @@ class Chart(Frozen):
     strips: tuple[Strip, ...] = ()
     falls: tuple[Mark, ...] = ()
     said: str | None = None
+    is_tank: bool = False
 
 
 class Name(Frozen):

@@ -2,8 +2,8 @@
 {% import "kit.html.j2" as kit %}
 {% macro player_link(deaths, name, server) %}{% set key = deaths.player_keys.get((name, server)) if deaths %}{% if key %}<a {{ kit.only(player=key) }}>{{ name }}</a>{% else %}{{ name }}{% endif %}{% endmacro %}
 {% macro block_link(deaths, row) %}{% set found = deaths.measured.get(row.measure) if deaths %}{% if found %}<p class="see"><a {{ kit.only(killer=row.ability_id, phase=found.phase) }}>{% if found.deaths == 1 %}Voir cette mort{% else %}Voir ces {{ found.deaths }} morts une par une{% endif %}</a></p>{% endif %}{% endmacro %}
-{% macro bar(deaths) %}
-<nav class="nav" aria-label="Les deux vues de la page"><div><a href="#la-soiree" id="v-soiree">La soirée</a><a href="#les-morts" id="v-morts">Les morts <span class="cnt">{{ deaths.deaths }}</span></a></div></nav>
+{% macro bar(deaths, timeline=none) %}
+<nav class="nav" aria-label="Les vues de la page"><div><a href="#la-soiree" id="v-soiree">La soirée</a>{% if deaths %}<a href="#les-morts" id="v-morts">Les morts <span class="cnt">{{ deaths.deaths }}</span></a>{% endif %}{% if timeline %}<a href="#la-frise" id="v-frise">La frise</a>{% endif %}</div></nav>
 {% endmacro %}
 {% macro state_label(line, own) %}{% if line.state == "ready" %}Prêt, pas pressé{% elif line.state == "unseen" %}Pas touché du pull{% elif line.state == "held" %}Encore actif{% elif line.state == "faded" %}Terminé avant le coup{% elif line.state == "pressed" %}{{ "Pressé juste avant" if own else "Donné juste avant" }}{% elif line.state == "cooldown" %}En recharge{% else %}On ne sait pas{% endif %}{% endmacro %}
 {% macro since(state, seconds) %}{% if seconds %}{% if state == "ready" %} · depuis {{ seconds }}{% elif state == "cooldown" %} · encore {{ seconds }}{% else %} · il y a {{ seconds }}{% endif %}{% endif %}{% endmacro %}
@@ -129,7 +129,7 @@
 </article>
 {% endmacro %}
 {% macro picker(label, id, every, choices) %}<label>{{ label }} <select id="{{ id }}" autocomplete="off"><option value="">{{ every }}</option>{% for choice in choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}</select></label>{% endmacro %}
-{% macro view(deaths, page) %}
+{% macro view(deaths, page, timeline=none) %}
 <div id="les-morts">
 <section class="band">
 <div class="wrap">
@@ -151,7 +151,7 @@
 <p class="tot"></p>
 </nav>
 <div>
-<p class="pn"><button type="button" class="tb" id="f-avant">← Précédente</button><button type="button" class="tb" id="f-apres">Suivante →</button><a href="#la-soiree">Revenir à la soirée</a></p>
+<p class="pn"><button type="button" class="tb" id="f-avant">← Précédente</button><button type="button" class="tb" id="f-apres">Suivante →</button><a href="#la-soiree" id="f-soiree">Revenir à la soirée</a>{% if timeline %}<a href="#la-frise" id="f-frise" hidden>Revenir à la frise</a>{% endif %}</p>
 {% for pull in deaths.pulls %}
 {% for card in pull.cards %}
 {{ draw(card, pull, page) }}

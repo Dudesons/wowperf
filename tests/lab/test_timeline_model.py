@@ -10,6 +10,7 @@ from tests.lab.timeline_nights import (
     LISTED,
     MAGE,
     NAMESAKE,
+    ROLES,
     TANK,
     button,
     chart,
@@ -53,10 +54,26 @@ def test_the_players_are_listed_by_role_and_two_of_one_name_by_their_server() ->
         ("Rôle inconnu", [("p14", "Emberkin (Ysondre)")]),
     ]
     assert [each.key for each in VIEW.who[0].options] == ["raid", "st", "tank", "heal", "dps"]
-    assert [
-        each.key for group in VIEW.who for each in group.options if each.is_tank
-    ] == ["tank", "p11"]
     assert {each.is_group for each in VIEW.who[0].options} == {True}
+
+
+def test_a_chart_is_a_tank_s_by_the_role_its_player_had_in_the_pull() -> None:
+    rows = timeline_rows()
+    swapped = {**rows.ours, ("n1", 3): Sat(40_000, {**ROLES, MAGE: "tank"})}
+    view = timeline_of(rows.model_copy(update={"ours": swapped}))
+
+    assert [chart(view, key, f"p{MAGE}").is_tank for key in ("f3", "f1", "nuit")] == [
+        True, False, False
+    ]
+    assert [each.scope for each in pane(view, "nuit").charts if each.is_tank] == [
+        "tank", f"p{TANK}"
+    ]
+
+
+def test_a_chart_with_only_words_still_says_it_is_a_tank_s() -> None:
+    found = chart(timeline_of(only(timeline_rows(), 1)), "nuit", f"p{TANK}")
+
+    assert found.said is not None and found.is_tank
 
 
 def test_the_sources_are_two_families_then_each_under_its_own() -> None:
@@ -356,7 +373,7 @@ def test_a_button_not_pressed_in_the_pull_says_so() -> None:
         "Tu soignes tout le raid.", "Sert à soigner le raid.",
         "Effet vu dans le journal : 8,0 s, en médiane",
         "Recharge de base : 1 min 30, sans les talents",
-        "Posé dans 1 pull sur les 4 où ce joueur l'avait", "Pas posé sur ce pull",
+        "Posé dans 1 pull sur les 4 où sa spécialisation l'a", "Pas posé sur ce pull",
     )
 
 
@@ -365,7 +382,7 @@ def test_a_row_is_empty_for_a_player_who_was_not_in_the_pull() -> None:
 
     assert dome.said == "Pas dans ce pull"
     assert panel(VIEW, dome.tip_id).lines[-2:] == (
-        "Posé dans 2 pulls sur les 3 où ce joueur l'avait", "Pas dans ce pull",
+        "Posé dans 2 pulls sur les 3 où sa spécialisation l'a", "Pas dans ce pull",
     )
 
 
@@ -378,7 +395,7 @@ def test_a_row_is_empty_where_the_player_s_specialisation_lacks_the_button() -> 
 
     assert hymn.said == "Pas sa spécialisation sur ce pull"
     assert panel(view, hymn.tip_id).lines[-2:] == (
-        "Posé dans 1 pull, le seul où ce joueur l'avait", "Pas sa spécialisation sur ce pull",
+        "Posé dans 1 pull, le seul où sa spécialisation l'a", "Pas sa spécialisation sur ce pull",
     )
 
 
@@ -402,7 +419,7 @@ def test_each_player_has_the_defensives_of_their_own() -> None:
     # Its length counts from the pull's start, so it is no length of the effect.
     assert panel(VIEW, veil.tip_id).lines == (
         "Recharge de base : 1 min 30, sans les talents",
-        "Posé dans 1 pull sur les 3 où ce joueur l'avait",
+        "Posé dans 1 pull sur les 3 où sa spécialisation l'a",
     )
     assert own["p12"].rows == ()
 

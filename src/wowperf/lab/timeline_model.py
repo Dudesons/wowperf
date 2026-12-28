@@ -328,26 +328,25 @@ def _chart(
     """One scope's damage, in a pull or over the night. `floor` is the height every pull shares,
     so that two pulls compare."""
     is_night = fight_id is None
-    if series is None:
-        return Chart(
-            scope=scope, said="Personne cette soirée." if is_night else "Pas dans ce pull."
-        )
-    if not any(series.pulls):
-        return Chart(scope=scope, said=(
-            f"Pas de moyenne sur moins de {LEAST_PULLS} pulls : choisis un pull dans « Vue »."
-        ))
-    if not series.by_source:
-        return Chart(scope=scope, said="Aucun dégât subi.")
     is_tank = scope == Scope.TANKS or (
         scope not in set(Scope) and night.role(int(scope[1:]), fight_id) == TANK
     )
+    if series is None:
+        said = "Personne cette soirée." if is_night else "Pas dans ce pull."
+        return Chart(scope=scope, said=said, is_tank=is_tank)
+    if not any(series.pulls):
+        return Chart(scope=scope, is_tank=is_tank, said=(
+            f"Pas de moyenne sur moins de {LEAST_PULLS} pulls : choisis un pull dans « Vue »."
+        ))
+    if not series.by_source:
+        return Chart(scope=scope, said="Aucun dégât subi.", is_tank=is_tank)
     total = series.total()
     beside = _beside(scope, fight_id, night)
     height, steps = scale_of(max(
         floor, max(total), 0 if beside is None else max(beside[1].total()) / beside[2]
     ))
     return Chart(
-        scope=scope, height=round(height / 1000) or 1,
+        scope=scope, height=round(height / 1000) or 1, is_tank=is_tank,
         areas=_areas(
             series.by_source, total,
             night.sources.tank_tones if is_tank else night.sources.tones, height, night,
@@ -466,8 +465,8 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
         f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
         f"Posé dans {_times(len(button.shown), 'pull')}"
         + (
-            ", le seul où ce joueur l'avait" if len(button.held) == 1
-            else f" sur les {len(button.held)} où ce joueur l'avait"
+            ", le seul où sa spécialisation l'a" if len(button.held) == 1
+            else f" sur les {len(button.held)} où sa spécialisation l'a"
         ),
     ]
 
@@ -675,14 +674,12 @@ def _who(night: _Night) -> tuple[OptionGroup, ...]:
     by_role: dict[str | None, list[Option]] = defaultdict(list)
     for player, label in sorted(night.labels.items(), key=lambda each: each[1].casefold()):
         role = night.rows.members[player].role
-        by_role[role].append(
-            Option(key=player_scope(player), label=label, is_tank=role == TANK)
-        )
+        by_role[role].append(Option(key=player_scope(player), label=label))
     named = [(name, by_role.pop(role)) for role, name in ROLES if role in by_role]
     named += [("Rôle inconnu", each) for each in by_role.values()]
     return (
         OptionGroup(label="Groupes", options=tuple(
-            Option(key=scope, label=label, is_tank=scope == Scope.TANKS, is_group=True)
+            Option(key=scope, label=label, is_group=True)
             for scope, label in GROUPS
         )),
         *(OptionGroup(label=name, options=tuple(each)) for name, each in named),

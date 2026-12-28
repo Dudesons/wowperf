@@ -187,7 +187,8 @@ for a role or a player in one pull, drawn by the common engine (`tips.js`).
   pulls are still going, with them for one player.
 - **A source, a blow, a spell**: the sentence of the boss's `[glossary]`, where it has one.
 - **A button**: its sentence, whether it reduces damage or heals, how long its effect was seen, its
-  base cooldown, and in how many of the pulls its player held it, not of the night's, it was pressed.
+  base cooldown, and in how many of the pulls where its player's specialisation holds it, not of
+  the night's, it was pressed.
 
 **Sentences are missing.** Of our eleven raid cooldowns, two have one: Anti-Magic Zone and Divine
 Hymn. Of the sources drawn at Ula'tek, thirteen have none. The build writes them where a source on
