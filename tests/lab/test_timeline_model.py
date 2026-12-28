@@ -5,6 +5,7 @@ import pytest
 
 from tests.lab.test_night_model import death_facts, night_rows, pull_facts
 from tests.lab.timeline_nights import (
+    DOME,
     HEALER,
     HYMN,
     LISTED,
@@ -711,3 +712,40 @@ def test_a_dot_at_the_loss_stays_on_the_axis() -> None:
 
     assert piles is not None and [each.left for each in piles.dots] == ["100.000"]
     assert VIEW.blow_width == "2.500"
+
+
+def test_a_button_two_players_held_in_different_pulls_has_a_row_for_each() -> None:
+    """One dome, from the first player in pull 1 and from the other in pull 2 of the night."""
+    rows = timeline_rows()
+    view = timeline_of(rows.model_copy(update={"raid": (
+        button(MAGE, DOME, "Grand Dome", {1: [Shown(5_000, 8_000)]}, held=(1,)),
+        button(NAMESAKE, DOME, "Grand Dome", {3: [Shown(6_000, 8_000)]}, held=(3,)),
+    )}))
+
+    def said(key: str) -> dict[str, str | None]:
+        return {each.player: each.said for each in pane(view, key).reducing}
+
+    first, other = "Emberkin (Hyjal)", "Emberkin (Ysondre)"
+    assert said("f1") == {first: None, other: "Pas sa spécialisation sur ce pull"}
+    assert said("f3") == {first: "Pas sa spécialisation sur ce pull", other: None}
+    assert [(each.player, len(each.marks)) for each in pane(view, "nuit").reducing] == [
+        (first, 1), (other, 1)
+    ]
+    for row in pane(view, "nuit").reducing:
+        assert panel(view, row.tip_id).lines[-1] == (
+            "Posé dans 1 pull, le seul où sa spécialisation l'a"
+        )
+
+
+def test_a_player_whose_role_one_pull_lacks_stands_beside_no_kill_in_that_pull_alone() -> None:
+    rows = timeline_rows()
+    unsaid = {**rows.ours, ("n1", 3): Sat(40_000, {**ROLES, MAGE: None})}
+    view = timeline_of(rows.model_copy(update={"ours": unsaid}))
+
+    assert [chart(view, key, f"p{MAGE}").kills is None for key in ("f3", "f1", "nuit")] == [
+        True, False, False
+    ]
+    # They count for no role there, and are still in the raid without its tanks.
+    assert chart(view, "f3", "dps").said == "Pas dans ce pull."
+    assert chart(view, "f1", "dps").said is None
+    assert chart(view, "f3", "st").said is None

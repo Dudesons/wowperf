@@ -401,3 +401,28 @@ def test_an_effect_up_at_the_start_is_a_press_of_an_own_defensive_and_of_no_raid
     assert (raid.held, raid.shown) == (frozenset({1, 2}), {2: (Shown(30_000, None),)})
     [own] = found.own
     assert own.shown == {1: (Shown(0, 4_000, is_before=True),)}
+
+
+def test_another_report_s_cast_in_a_pull_of_the_same_number_is_not_ours(
+    con: Connection,
+) -> None:
+    our_night(con, pulls=1)
+    their_kills(con, "k1", "k2", "k3")
+    for code in ("n1", "k1"):
+        named(con, (BOLT, "Bolt"), code=code)
+    put(
+        con, "enemy_casts",
+        enemy_cast(1, 1, 20_000, BOLT, report_code="k1", event_type="begincast"),
+    )
+
+    assert drawn(con).casts == {}
+
+
+def test_a_pull_has_the_roles_of_its_own_players_alone(con: Connection) -> None:
+    pull(con, "n1", 1, "Emberkin")
+    pull(con, "n1", 2, "Emberkin", "Stonewake")
+
+    found = drawn(con)
+
+    assert set(found.ours["n1", 1].roles) == {PRIEST}
+    assert set(found.ours["n1", 2].roles) == {PRIEST, MAGE}

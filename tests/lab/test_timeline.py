@@ -406,3 +406,18 @@ def test_a_press_dated_before_its_pull_is_left_out_of_every_step() -> None:
     held = {("n1", n): (9_000, (-500,)) for n in (1, 2, 3)}
 
     assert spent_by_step(held, seconds=9, step=3) == ([0.0, 0.0, 0.0], [3, 3, 3])
+
+
+def test_a_fight_silent_for_more_than_half_of_it_has_no_blow() -> None:
+    """Its median second is nothing, and every second would be so many times that."""
+    mostly_silent = series(0, 0, 0, 500)
+
+    assert read_blows(mostly_silent, mostly_silent) == ()
+
+
+@pytest.mark.parametrize("to_ms", [4_900, 5_000])
+def test_an_effect_over_by_the_press_has_no_length(to_ms: int) -> None:
+    """The band may begin just before the press, and be over by it."""
+    bands = [Band(4_800, to_ms, 1, MAGE)]
+
+    assert effects_of([5_000], bands, MAGE, 1, infers_before=True) == (Shown(5_000, None),)

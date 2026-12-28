@@ -22,7 +22,7 @@ from tests.lab.rows import (
     window,
 )
 from tests.lab.test_cooldowns_page import rows
-from tests.lab.test_night_measures import NIGHTS, our_nights, their_kills
+from tests.lab.test_night_measures import DAY, NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
 from wowperf.lab.cooldown_plan import PlanError
@@ -30,6 +30,8 @@ from wowperf.lab.night import NightPageFile, read_key_figures, write_night_page
 from wowperf.lab.notes import NoteError, NoteStatus
 from wowperf.lab.store import connect
 
+RALLY = 97462
+"""Rallying Cry, which the core lists for a warrior, and which reduces in the lab's eyes."""
 LOSS = '''
 [[work]]
 title = "Tenir plus longtemps"
@@ -225,6 +227,50 @@ def test_a_defensive_on_the_timeline_opens_its_sentence(lab: Path) -> None:
 
     named = set(re.findall(r'class="fr-label"[^>]*data-tip="([^"]+)">.*? Ice Barrier<', html))
     assert named and all("Un bouclier qui absorbe" in tip_text(html, each) for each in named)
+
+
+def test_the_timeline_is_fed_the_sentences_the_reductions_and_the_phases_of_the_page(
+    lab: Path,
+) -> None:
+    """A third pull of the night reaches Stage Two, so that the phase has its zoom."""
+    con = connect(lab / "lab.duckdb")
+    try:
+        put(con, "fights", fight(3, report_code="n4", report_start_ms=DAY * 4))
+        put(con, "pull_reach", reach(3, "lost", 180_000, 2, report_code="n4"))
+        put(
+            con, "phase_windows",
+            window(3, 0, 1, 0, 100_000, report_code="n4"),
+            window(3, 1, 2, 100_000, 240_000, report_code="n4"),
+        )
+        put(con, "players", player(3, 11, "Emberkin", report_code="n4"))
+        con.execute("UPDATE players SET class_name = 'Warrior', spec = 'Fury'")
+        put(con, "casts", {
+            "report_code": "n4", "fight_id": 1, "seq": 900, "ts": PULL_MS + 5_000,
+            "event_type": "cast", "source_id": 11, "ability_id": RALLY,
+        })
+        put(con, "abilities", {
+            "report_code": "n4", "ability_id": 1292403, "name": "Caustic Waves", "icon": None,
+        })
+        put(
+            con, "damage_taken",
+            taken(1, 60, 5_000, 11, 5_000, report_code="n4", ability_id=1292403),
+        )
+    finally:
+        con.close()
+
+    html = html_of(write(lab))
+
+    timeline = html.split('<div id="la-frise">')[1]
+    assert ">P2 en entier</button>" in timeline
+    panels = dict(re.findall(r'<div class="tipc" id="(fr-t\d+)"[^>]*>(.*?)</div>', html, re.S))
+    rally = set(re.findall(
+        r'class="fr-label"[^>]*data-tip="([^"]+)">(?:(?!fr-label).)*? Rallying Cry<', html
+    ))
+    # What the button does, from the file of the players' spells, then what it is for.
+    assert rally and all("Donne un moment de la vie en plus au raid" in panels[t] for t in rally)
+    assert all("Sert à réduire les dégâts du raid." in panels[t] for t in rally)
+    # What the boss's spell does, from the boss's file.
+    assert any("Vagues de poison" in said for said in panels.values())
 
 
 def test_while_a_night_is_followed_the_peaks_are_drawn_and_their_measure_not_judged(

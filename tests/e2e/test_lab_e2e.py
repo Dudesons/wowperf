@@ -28,7 +28,7 @@ from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
-from wowperf.lab.cooldown_rows import read_pulls
+from wowperf.lab.cooldown_rows import read_cooldowns, read_pulls
 from wowperf.lab.falls import positions_of
 from wowperf.lab.figures import clock
 from wowperf.lab.mechanics.doomscale.judge import Fate
@@ -36,7 +36,7 @@ from wowperf.lab.mechanics.doomscale.mechanic import DOOMSCALE
 from wowperf.lab.mechanics.eggs.judge import EggCause, EggOutcome
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.rules import EggRule
-from wowperf.lab.night import BossPulls, read_night, write_night_page
+from wowperf.lab.night import BossPulls, read_night, read_phases, write_night_page
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.notes import NoteStatus, note_path
 from wowperf.lab.peak_rows import read_peaks
@@ -49,6 +49,7 @@ from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.store import connect, load_report
+from wowperf.lab.timeline_rows import read_timeline
 
 REPORT = "cW38jmwdnZfbHVL4"
 WIPE = 30  # the canonical wipe CLAUDE.md names
@@ -442,6 +443,8 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             load_externals(), load_throughput_cooldowns(), load_roles()
         )
         [[raid], _] = read_pulls(con, measures, (), raid_cooldowns)
+        cooldowns = read_cooldowns(con, measures, raid_cooldowns, read_phases(con, 3492, 5))
+        timeline = read_timeline(con, measures, cooldowns, load_defensives())
         roster = read_rosters(con, measures)[MYTHIC_REPORT, MYTHIC_PULL]
         read = read_night(
             con, MYTHIC_REPORT, BossPulls(3492, "Ula'tek", 1), load_boss_rules()
@@ -524,6 +527,19 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     # Read as booleans, so that a failure prints no page, and no name with it.
     drawn, planned = "Les œufs de la P1" in html, "Porteurs du plan" in html
     assert drawn and planned
+    # The night page's third view: its tab, the pull's own pane, the raid's presses of the pull
+    # as the page's reading of the pulls holds them, and one dot of the night for each card.
+    tab = 'href="#la-frise"' in html and '<div id="la-frise">' in html
+    pane = f'data-pane="f{MYTHIC_PULL}"' in html
+    assert tab and pane
+    assert timeline is not None
+    assert Counter(
+        (button.player, button.ability_id, shown.at_ms)
+        for button in timeline.raid for shown in button.shown.get(MYTHIC_PULL, ())
+    ) == Counter((press.player, press.ability_id, press.at_ms) for press in raid.presses)
+    cards = re.findall(r'<article class="mort card" id="(mort-[^"]+)"', html)
+    dots = re.findall(r'<a href="#(mort-[^"]+)" draggable="false" class="fr-dot', html)
+    assert cards and sorted(dots) == sorted(cards)
     # The raider's page: their buffs were read, the kills are missing, and no one else is named.
     theirs = write_player_page(
         tmp_path / "lab.duckdb", f"{name}-{server}", None, None, tmp_path / "out"

@@ -112,6 +112,32 @@ def test_the_catalogue_carries_the_boss_files_as_they_stand_when_it_is_loaded(
     assert bosses.wipe_call_for(3429) is None
 
 
+TIMELINE_SENTENCES = {
+    1298369: "Ula'tek repousse sa cible",
+    1298418: "Le poison que laisse chaque morsure",
+    1299919: "Frappe le joueur le plus proche",
+    1312262: "Le poison que laisse Toxic Incubation",
+    1311612: "Les crocs d'un Doomscale Warden",
+    1306858: "Autour d'un Doomscale Egg",
+    1299206: "La queue frappe tout le raid",
+    1313531: "Le poison que crache sur tout le raid",
+    1301800: "Un crachat d'un Blightscale Viper",
+    1304012: "Ula'tek rugit",
+    1301213: "Le Doomscale Warden change de place",
+    1302950: "Le Doomscale Warden fait grossir",
+    1290779: "Canalisé par le Doomscale Warden",
+}
+"""The first words of each sentence on a spell the night's timeline draws, by the spell it is on:
+a sentence moved to another id would be read as that spell's."""
+
+
+def test_each_sentence_of_ula_tek_s_timeline_is_on_its_own_spell() -> None:
+    ulatek = load_boss_rules().glossary_for(3492)
+
+    for spell_id, words in TIMELINE_SENTENCES.items():
+        assert (ulatek.spell(spell_id) or "").startswith(words), spell_id
+
+
 def test_the_two_bosses_we_fight_say_what_their_killers_and_their_adds_do() -> None:
     """The first set (design `2026-12-23-lab-readability-design.md` section 6.3): what killed
     at least five times over our nights, and every type of add. Ula'tek's also says what its heart
