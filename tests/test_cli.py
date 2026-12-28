@@ -17,6 +17,7 @@ from wowperf.adapters.config.toml import (
     load_aura_groups,
     load_consumable_buffs,
     load_consumables,
+    load_raid_cooldowns_given_back,
     load_slot_names,
 )
 from wowperf.adapters.wcl.auth import TokenProvider
@@ -1442,6 +1443,36 @@ def test_raid_draws_the_healers_group_on_the_death_card(tmp_path: Path) -> None:
         "None of their group healing cooldowns was pressed in the log read for this fight."
         in text
     )
+
+
+def test_raid_hands_its_two_readers_the_seasons_length_cooldowns_are_given_back_at(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fight's findings and its death cards read one length.
+
+    A reader left without it would judge a raid boss as a key is judged, and a
+    card and a finding of one page would then disagree on the same cooldown.
+    """
+    import wowperf.cli as cli
+
+    readers = ("analyse_encounter", "build_raid_report")
+    seen: dict[str, set[float | None]] = {name: set() for name in readers}
+
+    def spying(name: str) -> Any:
+        real = getattr(cli, name)
+
+        def spy(*args: Any, **kwargs: Any) -> Any:
+            seen[name].add(kwargs.get("given_back_seconds"))
+            return real(*args, **kwargs)
+
+        return spy
+
+    for name in readers:
+        monkeypatch.setattr(cli, name, spying(name))
+    result = run_raid(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert seen == {name: {load_raid_cooldowns_given_back()} for name in readers}
 
 
 def test_raid_findings_file_is_unaffected_by_the_healers_group(

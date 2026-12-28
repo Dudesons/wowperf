@@ -83,7 +83,7 @@ that had nothing up.
 *Amended 2026-09-29:* a death whose window reaches back before its own pull's first second is
 left out of both the count and the denominator: a cooldown carries over between pulls, so that
 death is unknown, not "not up". See `2026-09-29-not-judged-before-the-log-design.md`.
-*Proposed 2026-12-28, not built:* a defensive of 120 s and more is judged at such a death, and the
+*Amended 2026-12-28:* a defensive of 120 s and more is judged at such a death, and the
 death counts; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §4.
 
 **When a player is named.** At least one ability up at two or more of their deaths, on at least

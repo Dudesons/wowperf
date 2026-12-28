@@ -91,6 +91,23 @@ sits a Healers group, one line per other healer: alive or dead, where their cast
 ten seconds were aimed, and where each of their group healing cooldowns stood, by the same rule
 the heavy-moment finding reads them. It describes and never judges, and it is on the page only,
 not in the findings file.
+
+Two rules sit under those readings, and each is asked in one place. A player is
+**dead** from a death until their first cast later than 1.2 seconds after it
+(`cooldown_reading.dead_at`): a resurrection row dates the spell, not the player standing up, so
+it brings nobody back, and a player can be dead several times in one pull. It is asked of the
+other healers and of who holds a group cooldown, not of a teammate whose external a card lists:
+"ready" there does not say that its holder was alive. And on a **raid boss**
+a cooldown whose base is at least `cooldowns_given_back_seconds`, in `data/season.toml` under
+`[raid]`, is judged from the pull's first second instead of being left not judged, because the
+game gives those back between two pulls (`defensives.window_inside_log`). The domain reads no
+file, so `raid` and `night` load that length once and hand it, as `given_back_seconds`, to the
+analysis and to the page alike; a key's commands hand in nothing, and no consumable is read by
+it. The length was measured on logs of repeated pulls and is no rule the game states: a finding
+or a note that judges by it says so, with the length printed from the season's value, and names
+the two pulls the measurement says nothing of, the first at a boss and one after a pull of a few
+seconds.
+
 Ability icons are addressed on Wowhead's CDN and fetched by the reader's browser, so the
 build makes no request for art and the page carries no image bytes of its own.
 

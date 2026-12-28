@@ -23,6 +23,7 @@ from wowperf.adapters.config.toml import (
     load_consumables,
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_season_data,
     load_self_resurrections,
@@ -2247,6 +2248,10 @@ def raid(
         # death recaps read the same self-resurrection list.
         self_resurrections = load_self_resurrections()
         aura_groups = load_aura_groups()
+        # The base cooldown from which the game gives a cooldown back between
+        # two pulls of a raid boss. Read once and handed to the analysis and
+        # the page alike, so a finding and a card judge one cooldown one way.
+        given_back_seconds = load_raid_cooldowns_given_back()
 
         encounter = loaded.encounter
         # The roster's own spelling, computed once and read by everything that
@@ -2315,6 +2320,7 @@ def raid(
             pace=pace_sample,
             self_resurrections=self_resurrections,
             answers=answers_for(encounter.players, throughput, externals, roles),
+            given_back_seconds=given_back_seconds,
         )
         after = repository.rate_limit()
     except (ValueError, WclError, httpx.HTTPError, OSError) as error:
@@ -2411,6 +2417,7 @@ def raid(
                     reference_records=reference_records,
                     pace=pace_sample,
                     throughput=throughput,
+                    given_back_seconds=given_back_seconds,
                 ),
                 icons=build_icons(
                     loaded,
@@ -2663,6 +2670,9 @@ def night(
         roles = load_roles()
         throughput = load_throughput_cooldowns()
         externals = load_externals()
+        # One length for the pulls' findings, the bosses' pooled finding and
+        # the cards, as `raid` reads it for its own two readers.
+        given_back_seconds = load_raid_cooldowns_given_back()
         # Every pull the night drew, in the order the page draws them, walked
         # once and named once: what follows prices icons, findings and the
         # payload off this single list rather than rebuilding it three times.
@@ -2708,6 +2718,7 @@ def night(
                 our_abilities=comparison.our_abilities if comparison else (),
                 pace=comparison.pace if comparison else None,
                 answers=answers_for(attempt.encounter.players, throughput, externals, roles),
+                given_back_seconds=given_back_seconds,
             )
         # Two lists, not one. A boss's findings read its attempts' metadata and
         # a pull's read that pull's own streams; neither is a summary of the
@@ -2728,6 +2739,7 @@ def night(
                     pace=pace_by_fight,
                     pull_findings=findings_by_fight,
                     mechanics_compared=mechanics_compared,
+                    given_back_seconds=given_back_seconds,
                 )
             )
             for boss in loaded.loaded
@@ -2818,6 +2830,7 @@ def night(
                 pace_by_fight=pace_by_fight,
                 records_by_fight=records_by_fight,
                 throughput=throughput,
+                given_back_seconds=given_back_seconds,
             ),
             # One ability dictionary answers the whole night --
             # `load_night_attempts` fetches it once per report and hands the same

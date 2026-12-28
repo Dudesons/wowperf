@@ -212,6 +212,7 @@ def build_raid_report(
     pace: PaceSample | None = None,
     parse_stated_elsewhere: bool = False,
     throughput: ThroughputCooldowns | None = None,
+    given_back_seconds: float | None = None,
 ) -> RaidReport:
     """Everything the raid page shows, decided here so the template decides nothing.
 
@@ -259,6 +260,12 @@ def build_raid_report(
     "Spell and talent comparison" line.
     False, the default, is the page `raid` draws, so `raid` itself passes
     nothing here.
+
+    `given_back_seconds` is the season's length from which a raid boss gives a
+    cooldown back between two pulls, threaded straight through to
+    `build_deaths`: the cards then read what `analyse_encounter` read with the
+    same length, so a card and a finding of one page agree on a cooldown. The
+    command loads it and hands the same value to both.
     """
     _check_unique_finding_ids(findings)
 
@@ -500,7 +507,8 @@ def build_raid_report(
                      trimmed=trimmed,
                      roles=roles if throughput is not None else None,
                      throughput=throughput or ThroughputCooldowns(),
-                     stop_after=lost)
+                     stop_after=lost,
+                     given_back_seconds=given_back_seconds)
         if death_cards
         else ()
     )

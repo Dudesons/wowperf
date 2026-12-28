@@ -491,15 +491,19 @@ SELECT report_code, fight_id, target_id AS actor_id, ts, x, y, 'hit' AS source
 FROM damage_taken
 WHERE resource_actor = 2 AND x IS NOT NULL AND y IS NOT NULL
 """
-SCHEMA_VERSION = 9
-"""Raised whenever a table of the base changes shape. A database of another version is
-refused, not migrated: the raw store keeps every response, so `lab load --all` rebuilds it and
-spends nothing. The exception is a pull fetched before a request the base now makes existed:
-one lacking the debuffs on enemies or the buffs is loaded without its bands and named in
-`LoadSummary.without_upkeep`, one lacking the places of the enemies' casters is loaded without
-them and named in `LoadSummary.without_enemy_places`, one lacking any other answer is named
-incomplete, and the next `lab provision`, or `lab references` for a kill it draws, fetches what
-it lacks.
+SCHEMA_VERSION = 10
+"""Raised whenever a table of the base changes shape, and whenever the rule of a judgement
+stored at load changes with the columns unmoved: the findings, the defensives and the healers
+at each death hold no version of the rule that wrote them, so rows of two rules would stand
+side by side without a word. The length a raid boss gives cooldowns back at
+(`data/season.toml`) is part of that rule: a change of it raises this too. A database of
+another version is refused, not migrated: the raw store keeps every response, so
+`lab load --all` rebuilds it and spends nothing. The exception is a pull fetched before a
+request the base now makes existed: one lacking the debuffs on enemies or the buffs is loaded
+without its bands and named in `LoadSummary.without_upkeep`, one lacking the places of the
+enemies' casters is loaded without them and named in `LoadSummary.without_enemy_places`, one
+lacking any other answer is named incomplete, and the next `lab provision`, or `lab references`
+for a kill it draws, fetches what it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
 windows and how far it got. Version 5 added the report's actors, the hits we dealt, the
@@ -511,7 +515,10 @@ while empty raises no version either: `connect()` adds it, so a file of the same
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
 without raising it from 8. Version 9 added to each death over how long the last of its life went
 and in how many hits, and the other healers at it. `enemy_cast_positions` was added in that way
-too, without raising it from 9."""
+too, without raising it from 9. Version 10 changed no table: a player is dead until their first
+cast later than `DEATH_ECHO_MS` after the death, and a cooldown a raid boss gives back between
+two pulls is judged from the pull's first second
+(`docs/plans/2026-12-28-dead-and-ready-on-a-boss-design.md`)."""
 
 
 class StoreError(Exception):

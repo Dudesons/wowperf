@@ -14,6 +14,7 @@ from tests.lab.page_rules import assert_self_contained
 from wowperf.adapters.config.toml import (
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_throughput_cooldowns,
 )
@@ -436,7 +437,8 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         contacts = read_contacts(con, measures)
         # One pull is under the three an ability needs, so its peak is asked for too.
         peaks = read_peaks(
-            con, measures, load_defensives(), [peak_key(each) for each in measures.abilities]
+            con, measures, load_defensives(), [peak_key(each) for each in measures.abilities],
+            given_back_seconds=load_raid_cooldowns_given_back(),
         )
         raid_cooldowns = load_raid_cooldowns(
             load_externals(), load_throughput_cooldowns(), load_roles()

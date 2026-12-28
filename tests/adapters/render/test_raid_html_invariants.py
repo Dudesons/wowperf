@@ -28,7 +28,12 @@ from tests.domain.report.test_raid_build import (
 )
 from tests.domain.report.test_raid_frame import an_encounter
 from tests.domain.report.test_raid_model import raid_view_model_types
-from wowperf.adapters.config.toml import load_externals, load_roles, load_throughput_cooldowns
+from wowperf.adapters.config.toml import (
+    load_externals,
+    load_raid_cooldowns_given_back,
+    load_roles,
+    load_throughput_cooldowns,
+)
 from wowperf.adapters.render.html import render_raid
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.analysis.deaths import analyse_deaths, fight_offset
@@ -1837,7 +1842,8 @@ def a_real_raid_comparison() -> tuple[Finding, ...]:
 
     `answers` is built from the repository's own data files, as `cli.raid`
     builds it, so the heavy-moment block the golden pins is the one a real
-    run over this roster would draw.
+    run over this roster would draw. `given_back_seconds` is the season's own
+    length for the same reason: a raid boss's page is read with it.
     """
     return tuple(
         analyse_encounter(
@@ -1850,6 +1856,7 @@ def a_real_raid_comparison() -> tuple[Finding, ...]:
             answers=answers_for(
                 GOLDEN_ROSTER, load_throughput_cooldowns(), load_externals(), load_roles()
             ),
+            given_back_seconds=load_raid_cooldowns_given_back(),
         )
     )
 
@@ -1904,6 +1911,7 @@ def a_golden_raid_report() -> RaidReport:
         reference_records=GOLDEN_REFERENCES,
         pace=sample,
         throughput=load_throughput_cooldowns(),
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
 
 

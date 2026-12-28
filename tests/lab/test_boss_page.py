@@ -40,6 +40,7 @@ from tests.lab.test_level_model import (
 )
 from tests.lab.test_night_page import BADGES, ENGLISH, visible_text
 from tests.lab.test_night_page import page_html as night_page_html
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import BossRows, LevelRows, LevelState, build_boss_page
 from wowperf.lab.falls import LabKind
@@ -439,6 +440,21 @@ def test_a_player_s_columns_say_what_they_count_without_the_method() -> None:
     ]
     assert "la première mort du pull" in tip_text(html, "tip-h-first")
     assert "Suppose les temps de recharge" in tip_text(html, "tip-h-ready")
+
+
+def test_the_method_says_on_what_ground_a_defensive_is_judged_ready() -> None:
+    """The column counts deaths by a state that the season's length decides: the page prints
+    that length, says that it was measured, and says where ready can be wrong."""
+    given_back = f"{load_raid_cooldowns_given_back():g}"
+
+    assert (
+        "Défensif prêt, pas utilisé : un défensif du joueur prêt et non pressé à sa mort, en "
+        "supposant les temps de recharge de la liste du projet. Un défensif dont la recharge de "
+        f"base est d'au moins {given_back} s est jugé dès la première seconde du pull : le jeu "
+        "rend ceux-là entre deux pulls, ce qui est mesuré sur nos journaux de pulls répétés et "
+        "que le jeu n'écrit nulle part. Au premier pull sur un boss, ou après un pull de "
+        "quelques secondes, rien ne le montre : prêt peut y être faux."
+    ) in flat(page_html())
 
 
 def test_a_night_s_columns_that_need_a_rule_carry_it_in_a_tooltip() -> None:

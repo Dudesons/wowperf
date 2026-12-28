@@ -74,6 +74,30 @@ def test_an_ability_whose_window_predates_the_log_is_not_judged() -> None:
     assert ready_at(casts, ABILITIES, 11, 60_000, visible_from_ms=0) == ()
 
 
+def test_a_cooldown_of_the_length_given_back_is_ready_though_its_window_predates_the_log() -> None:
+    # Both pressed late, which proves them owned. Avenging Wrath's 120 s are the
+    # length given back; Final Reckoning's 60 s are not, and stay not judged.
+    casts = (a_cast(31884, 3_300_000), a_cast(343721, 3_300_000))
+    ready = ready_at(
+        casts, ABILITIES, 11, 3_050_000, visible_from_ms=3_000_000, given_back_seconds=120.0
+    )
+    assert [ability.name for ability in ready] == ["Avenging Wrath"]
+    assert ready_at(
+        casts, ABILITIES, 11, 3_050_000, visible_from_ms=3_000_000, given_back_seconds=121.0
+    ) == ()
+    assert ready_at(casts, ABILITIES, 11, 3_050_000, visible_from_ms=3_000_000) == ()
+
+
+def test_a_press_inside_the_base_cooldown_still_spends_what_the_game_gave_back() -> None:
+    casts = (a_cast(31884, 3_010_000),)
+    assert ready_at(
+        casts, ABILITIES, 11, 3_050_000, visible_from_ms=3_000_000, given_back_seconds=120.0
+    ) == ()
+    assert ready_at(
+        (), ABILITIES, 11, 3_050_000, visible_from_ms=3_000_000, given_back_seconds=120.0
+    ) == ()
+
+
 def test_the_biggest_trash_pulls_are_worth_a_cooldown() -> None:
     pulls = (a_pull(0, 0, 60_000), a_pull(1, 100_000, 160_000), a_pull(2, 200_000, 260_000))
     deaths = (

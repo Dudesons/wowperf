@@ -14,6 +14,7 @@ from wowperf.domain.analysis.recap import (
     READY,
     UNJUDGED,
     UNSEEN,
+    AbilityState,
     availability_at,
     consumable_state,
     killing_blow_ms,
@@ -1079,6 +1080,48 @@ def test_a_cooldown_never_pressed_stays_unseen_before_the_log() -> None:
     assert state_at(30, ()) == UNSEEN
 
 
+GIVEN_BACK = 120.0
+"""The length a raid boss gives cooldowns back at in these cases: Icebound Fortitude's own."""
+
+
+def given_back_at(
+    seconds: float, presses: tuple[CastEvent, ...], ability: DefensiveAbility = ICEBOUND
+) -> AbilityState:
+    return state_of(
+        presses, ability.name, ability.cooldown_seconds, ability.charges, after_origin(seconds),
+        ability_id=ability.ability_id, visible_from_ms=ORIGIN, given_back_seconds=GIVEN_BACK,
+    )
+
+
+def test_on_a_raid_boss_a_cooldown_of_the_length_given_back_is_judged_from_the_first_second(
+) -> None:
+    owns = (press(ICEBOUND.ability_id, after_origin(300)),)
+    assert state_at(30, owns) == UNJUDGED
+    ready = given_back_at(30, owns)
+    assert (ready.state, ready.seconds) == (READY, None)
+
+
+def test_a_cooldown_one_second_shorter_than_the_length_given_back_is_still_not_judged() -> None:
+    shorter = ICEBOUND.model_copy(update={"cooldown_seconds": GIVEN_BACK - 1})
+    owns = (press(shorter.ability_id, after_origin(300)),)
+    assert given_back_at(30, owns, shorter).state == UNJUDGED
+
+
+def test_what_comes_first_still_comes_first_for_a_cooldown_the_game_gives_back() -> None:
+    assert given_back_at(30, ()).state == UNSEEN
+    assert given_back_at(30, (press(ICEBOUND.ability_id, after_origin(25)),)).state == PRESSED
+    spent = given_back_at(60, (press(ICEBOUND.ability_id, after_origin(20)),))
+    assert (spent.state, spent.seconds) == (COOLDOWN, 80)
+
+
+def test_a_two_charge_cooldown_with_one_press_early_in_the_pull_reads_ready() -> None:
+    # A press before the pull could have spent the other charge, were it not given back.
+    two = ICEBOUND.model_copy(update={"charges": 2})
+    spent_one = (press(two.ability_id, after_origin(5)),)
+    assert state_at(20, spent_one, two) == UNJUDGED
+    assert given_back_at(20, spent_one, two).state == READY
+
+
 def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judged_early() -> None:
     death = a_death(at_ms=after_origin(30))
     casts = (
@@ -1092,6 +1135,39 @@ def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judge
     assert at.own is not None
     assert [(one.name, one.state) for one in at.own] == [("Icebound Fortitude", UNJUDGED)]
     assert [(one.name, one.state) for one in at.externals] == [("Ironbark", UNJUDGED)]
+
+
+def test_on_a_raid_boss_the_card_judges_early_what_the_game_gave_back_and_no_consumable() -> None:
+    """The same early death as above, read with a length: each group follows its own cooldown.
+
+    Icebound Fortitude is 120 s, Ironbark 90 s and the healthstone 60 s, drunk
+    only long after the death. The length was measured on no consumable, so the
+    category stays off the card even where the length is no longer than its own.
+    """
+    death = a_death(at_ms=after_origin(30))
+    casts = (
+        press(ICEBOUND.ability_id, after_origin(300)),
+        press(IRONBARK.ability_id, after_origin(300), actor_id=2, target_id=1),
+        press(STONE.ability_ids[0], after_origin(300)),
+    )
+
+    def states(given_back_seconds: float) -> tuple[list[str], list[str], list[str]]:
+        at = availability_at(
+            (DUDE, TREE), casts, death, Defensives(entries=(("DeathKnight/Blood", (ICEBOUND,)),)),
+            Consumables(categories=(STONE,)),
+            Externals(entries=(("Druid/Restoration", (IRONBARK,)),)), ORIGIN,
+            given_back_seconds=given_back_seconds,
+        )
+        assert at.own is not None and at.consumables is not None
+        return (
+            [one.state for one in at.own],
+            [one.state for one in at.externals],
+            [one.state for one in at.consumables],
+        )
+
+    assert states(120.0) == ([READY], [UNJUDGED], [])
+    assert states(90.0) == ([READY], [READY], [])
+    assert states(60.0) == ([READY], [READY], [])
 
 
 def test_of_hits_sharing_the_blows_moment_the_one_that_went_past_nothing_is_the_blow() -> None:

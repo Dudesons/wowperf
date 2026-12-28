@@ -170,9 +170,13 @@ def read_peaks(
     measures: NightMeasures,
     defensives: Defensives,
     asked: Collection[str] = (),
+    *,
+    given_back_seconds: float | None = None,
 ) -> NightPeaks:
     """The peaks of the abilities `measures` measures, over its nights and the same kills near
-    the last. `defensives` is the project's list, and `asked` the measures a note follows."""
+    the last. `defensives` is the project's list, and `asked` the measures a note follows.
+    `given_back_seconds` is the season's length from which a raid boss gives a cooldown back
+    between two pulls: a player's defensives at a blow are read under it, as at a death."""
     encounter_id, difficulty = measures.encounter_id, measures.difficulty
     nights = [night.report_code for night in measures.nights]
     kills = frozenset(kills_near(con, nights[-1], encounter_id, difficulty))
@@ -188,7 +192,7 @@ def read_peaks(
             pressed[code, player].add(ability_id)
         raid = Raid(
             rosters=_read_rosters(con, scope, defensives), deaths=_read_fallen(con, scope),
-            presses=presses, pressed=pressed,
+            presses=presses, pressed=pressed, given_back_seconds=given_back_seconds,
         )
         for ability in measures.abilities:
             read = read_ability_peaks(

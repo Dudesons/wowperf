@@ -4,8 +4,8 @@
 conversation, as recommendations on issue #146: the core takes the lab's reading of a dead player,
 and on a raid boss a cooldown the game gives back is ready from the pull's first second. He read the
 six choices §9 lists, which the measurements of this document brought up, and approved them the same
-day. Not built yet: its plan is `2026-12-28-dead-and-ready-on-a-boss-plan.md`, beside it, and
-corrected this document at §4.3 and §5, where each says so.
+day. Built the same day by pull request #163, whose plan corrected this document at §4.3 and §5,
+where each says so. §11 holds what the build settled, and what it has not run.
 **Area:** the core's `dead_at` and its one predicate for "not judged", and what the lab stores and
 draws from both. It settles points 2 and 4 of issue #146. Point 5 waits for a raid night followed
 live, and is not designed here.
@@ -320,7 +320,13 @@ lab's and the core's end-to-end tests, on the owner's word.
 - **The first pull at a boss.** No encounter ended just before it, so nothing was given back, and a
   button spent on the way there would read ready. Ten of our 238 pulls are a first pull, and hold 25
   of the 431 healers' rows and 32 of the 676 others. « Cooldowns de raid » already reads them ready.
-- **A pull after a pull of a few seconds**, as §4.1 says.
+- **A pull after a pull of a few seconds**, as §4.1 says: nothing is known after one of under 30 s.
+- **A button pressed just before the pull.** The log does not hold the press, and the gift came
+  before it. Looked for by its effect, already up at the pull's first millisecond, on the rows of
+  our nights that read « not judged » before this design: none of the 691 defensives and externals
+  is in that case, and 13 of the 449 healers' cooldowns are, all Ascendance. Where such a pull
+  holds a later press, it comes 18 to 113 s in, under the 180 s of its base cooldown, so the early
+  effect had probably not spent it. A cooldown whose effect has another name escapes the count.
 - **Talents.** A base cooldown listed at 120 s or more that a talent takes under it is still read by
   its base.
 - **A cooldown never pressed in the pull.** The card has no row for it and counts it as « aucun
@@ -354,3 +360,74 @@ The owner approved the six on 2026-12-28.
 pull before; `.claude/skills/wcl-api`, if the border is recorded there; the page's method lines
 under « Cooldowns de raid » and « Fiches de mort »; and issue #146, whose points 2 and 4 close with
 the build.
+
+## 11. What its plans settled
+
+Its plan, `dead-and-ready-on-a-boss`, was built whole in a throwaway copy before it was written, then
+built from its own blocks in the repository: pull request #163.
+
+**Where the design was silent or wrong.** §4.3 and §5 were corrected with the plan. The rest is here.
+
+1. **One listed raid cooldown is shorter than the length**: Evangelism, 90 s. « Cooldowns de raid »
+   reads it ready before its first press of a pull, as it reads every one, and a death card of the
+   same minute would say « dont on ne sait rien ». The second contradiction of §1 therefore survives
+   under the length. `standing_at` stays as §6 leaves it, and its method line keeps « supposé » for
+   the shorter ones. Our nights hold no such row: our raid presses no group healing cooldown under
+   120 s.
+2. **The very millisecond of a death.** `dead_at` and the card's reader ask for a death before the
+   instant; « Cooldowns de raid » reads the player dead at it. No page judges a button at that
+   millisecond. The table of cases leaves the instant out and says why, and a test of the core pins
+   `dead_at`'s side.
+3. **The length a load judged under is stored nowhere.** It is part of the rule, and a patch can move
+   it: edited alone, it would leave stored rows judged under the old one beside peaks and method
+   lines read under the new. One test holds the length and the schema's version together, and the
+   comment beside the length sends its editor there.
+4. **A state our nights no longer reach.** No healer's group cooldown reads « dont on ne sait rien »
+   on any of our 238 pulls: every one our raid presses is of 120 s and more. A group cooldown under
+   the length still reaches it, and the offline tests do. The words stay on the page for an external
+   or an own defensive under the length.
+5. **The deaths page has almost no room left**: 37 bytes under its budget, which did not move. The
+   French sentence on the two pulls the measurement says nothing of is short for that reason.
+6. **"A raid boss" is, in code, any fight `raid`, `night` or the lab reads.** A dungeon boss logged
+   outside a keystone run and read by `raid` is judged by the length too. Nothing measures it.
+7. **"Ready is understated, never invented" was no longer true on a raid boss.** The pages said it
+   beside the sentence naming the pulls where ready can be wrong. On a raid boss, the claim now sets
+   aside the reading before a cooldown's first press of the pull; a key's sentence did not move. The
+   lab's « jamais l'inverse », the method of the raider's page and of the boss page, the
+   repository's `README.md` and the `mplus-analysis` skill took the same correction. The plan
+   named none of these sentences.
+8. **A known limit of the core's raid page.** A death card with no Healers note shows an own
+   defensive or an external ready early in a pull with no word of the rule. How often is not
+   counted: the core's live runs below have not been made.
+
+**On a copy of the lab's database, reloaded on 2026-12-28.** Eight reports of ours, 238 pulls, 928
+deaths before a loss on both sides, schema 9 before and 10 after. The figures of §3.2 and §4.4 are
+reached row for row:
+
+| On the cards a page draws | Before | After |
+| --- | --- | --- |
+| Healers' group cooldowns not judged | 431 | 0 |
+| Healers' group cooldowns ready | 166 | 597 |
+| Healers' group cooldowns of a dead holder | 43 | 49 |
+| Teammates' externals not judged | 613 | 22 |
+| Teammates' externals ready | 499 | 1,090 |
+| The dying player's own defensives not judged | 63 | 15 |
+| The dying player's own defensives ready | 232 | 280 |
+| Other healers read dead | 105 | 113 |
+| Other healers read alive | 3,559 | 3,551 |
+
+Every other state counts what it did, no consumable row differs, and no row was lost. Over every
+death of ours, the loss's cascade included, 449 healers' cooldowns, 643 externals and 48 own
+defensives become ready, and the 65 healers of §3.2 read dead. Of their cooldowns, 76 follow them: 9
+that read ready, and 67 of the 73 within their base cooldown. The other six keep their state,
+because a cooldown is read where the run-up opens, ten seconds before the death, and those healers
+died after that. Of the findings, `defensives.unused` goes from 884 to 909 and `healing.spikes` from
+238 to 248; no other moves. `death.own_ready` moves as §4.4 says.
+
+The page of our latest night was written from that copy and read. Its 42 cards of a pull's first two
+minutes hold 49 healers' cooldowns « prêt » and none « dont on ne sait rien », words the whole page
+writes twice, where it wrote them 71 times before.
+
+**Not run when the pull request was opened**, each waiting for the owner's word: `wowperf raid` on
+the canonical kill and wipe, the end-to-end tests of the core and of the lab, whose calls the build
+changed, and the reload of the owner's own database, which the raised schema refuses until then.

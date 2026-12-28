@@ -9,7 +9,12 @@ from wowperf.domain.analysis.attempt_shape import (
     WITHHELD_ID,
 )
 from wowperf.domain.analysis.encounter_service import analyse_encounter
-from wowperf.domain.analysis.spikes import SPIKES_ID, UNAVAILABLE_ID, answers_for
+from wowperf.domain.analysis.spikes import (
+    SPIKES_ID,
+    UNANSWERED_ID,
+    UNAVAILABLE_ID,
+    answers_for,
+)
 from wowperf.domain.aura_groups import AuraGroups
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras
 from wowperf.domain.comparison.mechanics import (
@@ -994,6 +999,30 @@ def test_an_answer_set_reads_the_heaviest_moments_of_the_fight() -> None:
         assert not re.search(r"\brun\b", text), text
 
 
+def test_a_resurrection_row_alone_does_not_bring_an_answers_holder_back() -> None:
+    # The Mage pressed the group cooldown early, died, and was resurrected ten
+    # seconds later without casting again before the burst at the 100th second.
+    loaded = an_encounter_with_a_heavy_moment()
+    start = loaded.encounter.start_ms
+    pressed_early = CastEvent(actor_id=11, ability_id=GROUP_WARD.ability_id,
+                              ability_name=GROUP_WARD.name, timestamp_ms=start + 5_000)
+    died = Death(player_name="Emberkin", actor_id=11, timestamp_ms=start + 50_000,
+                 killing_blow="Ravenous Feast")
+    back = Resurrection(actor_id=11, caster_id=12, ability_id=20484, ability_name="Rebirth",
+                        timestamp_ms=start + 60_000)
+    loaded = loaded.model_copy(
+        update={"casts": (pressed_early,), "deaths": (died,), "resurrections": (back,)}
+    )
+    answers = answers_for(
+        loaded.encounter.players, ThroughputCooldowns(), GROUP_EXTERNALS, Roles()
+    )
+    findings = analyse_encounter(loaded, DEFENSIVES, Consumables(), answers=answers)
+    [reading] = [f for f in findings if f.id == SPIKES_ID]
+    assert reading.evidence[0].endswith(
+        "Group Ward (Arcane Mage, Emberkin): its holder was dead"
+    )
+
+
 def test_a_defensive_is_judged_from_the_fights_own_start() -> None:
     # The fight starts at 1s. Prismatic Barrier's window is (25 + 10) seconds, so
     # a death 35s after the start is judged and one half a second earlier is not
@@ -1012,6 +1041,53 @@ def test_a_defensive_is_judged_from_the_fights_own_start() -> None:
 
     assert "defensives.unused.emberkin" in ids_for(1_000 + 35_000)
     assert "defensives.unused.emberkin" not in ids_for(1_000 + 34_500)
+
+
+def test_the_length_a_raid_boss_gives_cooldowns_back_at_reaches_the_defensive_finding() -> None:
+    # The Mage dies twenty seconds into the fight, Ice Block pressed only long after.
+    ice_block = DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240.0)
+    only_ice_block = Defensives(entries=(("Mage/Arcane", (ice_block,)),))
+    loaded = a_loaded_encounter(
+        casts=(CastEvent(actor_id=11, ability_id=45438, ability_name="Ice Block",
+                         timestamp_ms=200_000),),
+        deaths=(Death(player_name="Emberkin", actor_id=11, timestamp_ms=1_000 + 20_000,
+                      killing_blow="Venom Bolt"),),
+    )
+
+    def findings_for(given_back_seconds: float | None) -> list[Finding]:
+        return [
+            finding
+            for finding in analyse_encounter(
+                loaded, only_ice_block, Consumables(), given_back_seconds=given_back_seconds
+            )
+            if finding.id == "defensives.unused.emberkin"
+        ]
+
+    assert findings_for(None) == []
+    [finding] = findings_for(240.0)
+    assert "a cooldown whose base is 240 seconds or more is judged" in finding.detail
+
+
+def test_the_length_a_raid_boss_gives_cooldowns_back_at_reaches_the_heaviest_moments() -> None:
+    # The burst is a hundred seconds in and the group cooldown, of 180 s, is
+    # pressed only long after it: its base cooldown reaches before the fight.
+    loaded = an_encounter_with_a_heavy_moment()
+    late = CastEvent(actor_id=11, ability_id=GROUP_WARD.ability_id, ability_name=GROUP_WARD.name,
+                     timestamp_ms=loaded.encounter.start_ms + 300_000)
+    loaded = loaded.model_copy(update={"casts": (late,)})
+    answers = answers_for(
+        loaded.encounter.players, ThroughputCooldowns(), GROUP_EXTERNALS, Roles()
+    )
+
+    def spike_ids(given_back_seconds: float | None) -> set[str]:
+        findings = analyse_encounter(
+            loaded, DEFENSIVES, Consumables(), answers=answers,
+            given_back_seconds=given_back_seconds,
+        )
+        return {finding.id for finding in findings if finding.id.startswith("healing.")}
+
+    assert spike_ids(None) == {SPIKES_ID}
+    assert spike_ids(GROUP_WARD.cooldown_seconds) == {SPIKES_ID, UNANSWERED_ID}
 
 
 def test_the_defensive_finding_calls_this_stretch_a_fight() -> None:

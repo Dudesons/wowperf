@@ -21,6 +21,7 @@ from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_cont
 from tests.lab.peak_nights import LISTED, rich_peaks
 from tests.lab.test_night_page import ENGLISH, rich_rows, tip_text, visible_text
 from tests.lab.test_peaks_model import ATTEMPTS, WORDS
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.cooldown_moments import (
     ANSWERED_PERCENT,
@@ -40,6 +41,10 @@ from wowperf.lab.pages.render import PAGES_DIR
 from wowperf.lab.peaks_model import build_peaks
 
 EVERY_NIGHT = (rich_cooldowns(), covered_cooldowns(), lone_cooldowns(), silent_cooldowns())
+
+
+GIVEN_BACK = f"{load_raid_cooldowns_given_back():g}"
+"""The season's length as a page prints it: no page types the figure."""
 
 
 def page(night: NightCooldowns, *, is_over: bool = True) -> str:
@@ -321,11 +326,18 @@ def test_the_method_states_the_rule_with_the_lines_the_code_applies() -> None:
         f"moins de {BARE_PERCENT} % de celle des kills",
         f"Posé : pressé dans le moment, à {NEAR_MS // 1000} s près.",
         "il compte s'il était encore dans la phase quand le moment s'ouvre.",
-        "c'est supposé, le journal ne le dit pas",
+        "Une fois le bouton servi dans le pull, un talent qui raccourcit la recharge peut donc "
+        "le faire lire « en recharge » alors qu'il est revenu, jamais l'inverse.",
+        "Pas encore servi vaut prêt parce que le jeu rend entre deux pulls les cooldowns dont "
+        f"la recharge de base est d'au moins {GIVEN_BACK} s : c'est mesuré sur nos journaux de "
+        "pulls répétés, le jeu ne l'écrit nulle part. Au premier pull sur un boss, ou après un "
+        "pull de quelques secondes, rien ne le montre : prêt peut y être faux. Pour les "
+        "cooldowns plus courts, c'est supposé.",
         "un talent pas pris ressemble à un bouton jamais pressé",
         "le journal ne dit pas qui en a profité",
     ):
         assert line in text, line
+    assert "la page peut donc dire" not in text
     drawn = said(section(page(rich_cooldowns())))
     assert f"par tranche de {BAR_MS // 1000} s." in drawn
     assert f"Une barre demande au moins {BAR_PULLS} pulls encore là." in drawn

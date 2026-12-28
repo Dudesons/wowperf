@@ -120,7 +120,7 @@ of its base cooldown, and within one pull presses came as early as 0.50 (talent 
 the gaps are cooldown reductions carried over, not resets. The rule stands, and the page says
 "not judged" rather than inventing a state.
 
-*Proposed 2026-12-28, not built:* both rules of this section change. Dead becomes a death before the
+*Amended 2026-12-28:* both rules of this section change. Dead becomes a death before the
 window with no cast of theirs later than 1.2 s after it, a resurrection row no longer counting. And
 on a raid boss a cooldown of 120 s and more is judged from the fight's first second: measured
 against each player's own shortest gap, where the check above measured against the base cooldown,

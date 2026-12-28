@@ -104,6 +104,20 @@ def load_raid_partition(path: Path = DEFAULT_SEASON_PATH) -> int:
     return int(raid["partition"])
 
 
+def load_raid_cooldowns_given_back(path: Path = DEFAULT_SEASON_PATH) -> float:
+    """The base cooldown, in seconds, from which the game gives a cooldown back between two
+    pulls of a raid boss. A service that reads a raid boss hands it to the analysers as
+    `given_back_seconds`; one that reads a key hands them nothing, since the length was
+    measured on raid bosses alone.
+
+    Returned alone, as the partition is, rather than on `SeasonData`: only the raid's services
+    read it, and the key's would otherwise carry a figure it must never pass on.
+    """
+    raid = _read(path)["raid"]
+    assert isinstance(raid, dict)
+    return float(raid["cooldowns_given_back_seconds"])
+
+
 def load_defensives(path: Path = DEFAULT_DEFENSIVES_PATH) -> Defensives:
     """Read the hand-maintained defensive cooldown list."""
     return Defensives(entries=_load_cooldowns(path, DefensiveAbility))

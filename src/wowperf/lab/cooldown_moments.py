@@ -296,7 +296,8 @@ def lost_after(pull: Pull, moment: Moment) -> int:
 def standing_at(pull: Pull, at_ms: int, player: int, ability: CooldownAbility) -> State:
     """What a player's cooldown was doing at an instant of the pull, any press of it aside: dead
     with them, ready or recharging. One not pressed yet in the pull is ready: the game gives
-    these cooldowns back between two pulls (design section 4.3)."""
+    these cooldowns back between two pulls (design section 4.3), which is measured for those of
+    the season's length and more (`data/season.toml`, `[raid]`) and supposed for a shorter one."""
     if any(
         out.from_ms <= at_ms and (out.until_ms is None or out.until_ms > at_ms)
         for out in pull.absences.get(player, ())

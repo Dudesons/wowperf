@@ -152,8 +152,16 @@ death card lists it as "not judged, its base cooldown reaches before the run's (
 first second", and `defensives.unused.*` does not name an ability whose window reaches before
 the log. `progression.repeat.ready.*` leaves that death out of its count and its denominator.
 Read "not judged" as a withheld judgement, never as a fault and never as "it was up": the log
-may not hold a press before that second, and on a raid a cooldown carries over from the pull
-before.
+may not hold a press before that second.
+
+On a raid boss the long cooldowns are the exception. One whose base is at least the season's
+`cooldowns_given_back_seconds` (`data/season.toml`, under `[raid]`) is judged from the pull's
+first second, because the game gives those back between two pulls: an early death counts for it,
+in `defensives.unused.*` and in `progression.repeat.ready.*` alike, and the findings' details
+state the length. A shorter cooldown may carry over from the pull before, and is not judged,
+as on a key. The length was measured on one raid's logs of repeated pulls and is no rule the game
+states. On the first pull at a boss no pull ended just before, and after a pull of a few seconds
+the logs show nothing either way: "ready" there can overstate. A key is never read by it.
 
 Silence from either defensives finding means one of two things, and they are not the same:
 the player's spec is absent from `data/defensives.toml`, which covers every specialisation, or it
@@ -206,11 +214,16 @@ and the notice that no moment ranked says none ranked before that death.
 - **"Ready" is understated, never invented.** A cooldown never pressed in the log read for the
   fight or run is invisible (a press before a key's first pull is in that read, so it counts), a second charge reads as not ready, and cooldowns are base values with no talent
   reduction. Unready, it may still have been usable; ready, it truly was off its base cooldown.
+  On a raid boss one reading is the exception: a cooldown of the season's length and more, not yet
+  pressed in the pull, reads ready on the measurement above, and on the first pull at a boss, or
+  after a pull of a few seconds, that can be wrong.
 - **"Not judged" is not a fault.** Early on, a base cooldown reaches back before the first
   second -- the fight's start on a raid page, the first pull's start on a keystone -- so the tool
-  cannot tell whether it was up, and says so. "Unanswered, no answer shown ready" is stated as
-  fact, with a reason per answer -- holder dead, pressed within its base cooldown (at a clock, or
-  before a key's first pull), or not judged -- and is not held against the group.
+  cannot tell whether it was up, and says so. On a raid boss that is left to the cooldowns
+  shorter than the length the game gives them back at: one of that length or more is judged from
+  the pull's first second, and the finding's detail says so. "Unanswered, no answer shown ready"
+  is stated as fact, with a reason per answer -- holder dead, pressed within its base cooldown (at
+  a clock, or before a key's first pull), or not judged -- and is not held against the group.
 - **Anti-Magic Zone answers, and is never missing.** It reduces magic damage only, and the finding
   does not tell magic damage from physical. Pressed, it counts as an answer. Off its cooldown and
   left unpressed, it is never among the ready ones, so a moment where it alone was available is not
@@ -245,12 +258,17 @@ A healer who was alive also has a row for each of their listed group healing coo
 ever shows pressed, following the same rule `healing.spikes` reads them by: "ready" is
 understated, never invented — a second charge reads as not ready, and cooldowns carry no talent
 reduction — and "not judged" is not a fault, only a base cooldown reaching back before the
-fight's or run's first second. A cooldown never pressed anywhere in the log read draws no row at
-all, the same rule the heaviest moments follow. A healer who died before this player is read the
-same way, as the run-up opens, so a press just before they died still shows; their line says
+fight's or run's first second, which a raid boss's card says only of a cooldown shorter than the
+length the game gives them back at, and its note states that length. On a raid boss "ready"
+carries one exception, the one given for the heaviest moments: for a cooldown of that length or
+more, before its first press of the pull, it rests on the measurement. A cooldown never pressed
+anywhere in the log read draws no row at all, the same rule the heaviest moments follow. A healer
+who died before this player is read the same way, as the run-up opens, so a press just before they
+died still shows; their line says
 "died N s before this player, not seen acting since", which is what the log shows — a death with
-no resurrection and no cast after it — and not proof they were out of the fight: on a key a
-healer who released is alive at the entrance until they cast. Two different
+no cast of theirs later than 1.2 s after it; a resurrection row alone does not bring them back,
+since it dates the spell and not the player standing up — and not proof they were out of the
+fight: on a key a healer who released is alive at the entrance until they cast. Two different
 notes on a line can otherwise look alike but say different things: "No group healing cooldown is
 listed for ..." is a gap in the reference data — that specialisation lists none at all — while
 "None of their group healing cooldowns was pressed ..." is a fact about the log — cooldowns are

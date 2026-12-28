@@ -14,7 +14,7 @@ from wowperf.domain.analysis.spikes import (
     answers_for,
     heaviest_moments,
 )
-from wowperf.domain.events import CastEvent, DamageTakenEvent, Death, Resurrection
+from wowperf.domain.events import CastEvent, DamageTakenEvent, Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import Player
 from wowperf.domain.season import (
@@ -104,14 +104,15 @@ def spikes(
     span: tuple[int, int] = FIVE_MINUTES,
     combat: tuple[tuple[int, int], ...] | None = None,
     deaths: tuple[Death, ...] = (),
-    resurrections: tuple[Resurrection, ...] = (),
     answers: tuple[Answer, ...] = ANSWERS,
     setting: str = "fight",
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     return analyse_spikes(
-        damage_taken=damage, casts=casts, deaths=deaths, resurrections=resurrections,
+        damage_taken=damage, casts=casts, deaths=deaths,
         players=ROSTER, answers=answers, span=span,
         combat=combat if combat is not None else (span,), setting=setting,
+        given_back_seconds=given_back_seconds,
     )
 
 
@@ -306,6 +307,47 @@ def test_a_cooldown_whose_window_reaches_before_the_fight_is_not_judged() -> Non
     )
 
 
+def test_on_a_raid_boss_a_cooldown_the_game_gave_back_is_held_ready_early_in_the_pull() -> None:
+    """The same moment as above, read with a length: Tranquility is 180 s.
+
+    Without one, as on a key, the moment stays what the test above pins.
+    """
+    damage, casts = [*steady(300), *burst(42)], [FILLER, cast(DRUID, TRANQUILITY, 250)]
+    findings = spikes(damage, casts, given_back_seconds=TRANQUILITY.cooldown_seconds)
+    assert the(findings, SPIKES_ID).evidence == (
+        "0:42 to 0:47, the heaviest (11.0 times the median): nothing pressed; ready: "
+        "Tranquility (Restoration Druid, Emberkin)",
+    )
+    assert UNANSWERED_ID in [one.id for one in findings]
+    longer = spikes(damage, casts, given_back_seconds=TRANQUILITY.cooldown_seconds + 1)
+    assert UNANSWERED_ID not in [one.id for one in longer]
+
+
+def test_on_a_raid_boss_the_detail_says_which_cooldowns_are_judged_all_the_same() -> None:
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(WARRIOR, RALLYING, 100)]
+    findings = spikes([*steady(300), *burst(200)], casts, given_back_seconds=95.0)
+    assert (
+        "and that base cooldown reached back no further than the fight's first second. On a raid "
+        "boss a cooldown whose base is 95 seconds or more is judged from the pull's first second "
+        "all the same, because the game gives those back between two pulls: a length measured on "
+        "logs of repeated pulls, not a rule the game states, so on the first pull at a boss, or "
+        "after a pull of a few seconds, it can read ready a button that was not. Talents that "
+        "shorten a cooldown"
+    ) in the(findings, UNANSWERED_ID).detail
+
+
+def test_on_a_raid_boss_the_detail_sets_the_reading_before_a_first_press_apart() -> None:
+    """That one reading can be wrong, so "never invented" alone would deny the sentence above it."""
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(WARRIOR, RALLYING, 100)]
+    findings = spikes([*steady(300), *burst(200)], casts, given_back_seconds=95.0)
+    assert (
+        " Talents that shorten a cooldown are not modelled, a second charge reads as not ready, "
+        "and a cooldown never pressed in the log read for the fight is not seen at all, so, that "
+        "reading before a cooldown's first press of the pull aside, ready is understated, never "
+        "invented. One that reduces magic damage only"
+    ) in the(findings, UNANSWERED_ID).detail
+
+
 def test_a_press_before_a_keys_first_pull_prints_no_negative_clock() -> None:
     """A key's casts are read from the fight's start, its clock from the first pull's."""
     findings = spikes(
@@ -337,17 +379,18 @@ def test_a_holder_dead_when_the_window_opens_is_not_counted_ready() -> None:
     )
 
 
-def test_a_holder_brought_back_before_the_window_is_alive_again() -> None:
+def test_a_holder_whose_only_cast_since_their_death_is_its_echo_is_still_dead() -> None:
     died = Death(player_name=DRUID.name, actor_id=DRUID.actor_id, timestamp_ms=at(150),
                  killing_blow="Venom Bolt")
-    back = Resurrection(actor_id=DRUID.actor_id, caster_id=WARRIOR.actor_id, ability_id=20484,
-                        ability_name="Rebirth", timestamp_ms=at(170))
-    casts = [FILLER, cast(DRUID, TRANQUILITY, 5)]
-    findings = spikes([*steady(300), *burst(200)], casts, deaths=(died,), resurrections=(back,))
-    assert UNANSWERED_ID in [one.id for one in findings]
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(DRUID, SWIFTNESS, 151)]
+    findings = spikes([*steady(300), *burst(200)], casts, deaths=(died,))
+    assert UNANSWERED_ID not in [one.id for one in findings]
+    assert the(findings, SPIKES_ID).evidence[0].endswith(
+        "Tranquility (Restoration Druid, Emberkin): its holder was dead"
+    )
 
 
-def test_a_cast_after_a_death_is_as_good_a_sign_of_life_as_a_resurrection() -> None:
+def test_a_cast_after_a_death_is_the_sign_of_life_that_brings_a_holder_back() -> None:
     died = Death(player_name=DRUID.name, actor_id=DRUID.actor_id, timestamp_ms=at(150),
                  killing_blow="Venom Bolt")
     casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(DRUID, SWIFTNESS, 180)]

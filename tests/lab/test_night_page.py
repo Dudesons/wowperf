@@ -21,6 +21,7 @@ from tests.lab.test_night_model import (
     pull_facts,
     tool,
 )
+from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.contacts_model import build_contacts
@@ -627,6 +628,25 @@ def test_the_method_judges_a_defensive_at_the_death_and_a_press_over_the_run_up(
     )
     assert "secondes avant la mort" not in text
     assert build_night_page(a_night()).run_up_seconds == round(RUN_UP_SECONDS)
+
+
+def test_the_method_says_which_cooldowns_are_judged_from_the_pull_s_first_second() -> None:
+    """The length is the season's, printed and not typed, and the page says it was measured."""
+    given_back = f"{load_raid_cooldowns_given_back():g}"
+    html = page_html()
+
+    assert (
+        f"ou une recharge de base de moins de {given_back} s qui remonte avant le début du pull, "
+        "où un usage aurait pu la vider. Un défensif dont la recharge de base est d'au moins "
+        f"{given_back} s est jugé dès la première seconde du pull : le jeu rend ceux-là entre "
+        "deux pulls, ce qui est mesuré sur nos journaux de pulls répétés et que le jeu n'écrit "
+        "nulle part. Au premier pull sur un boss, ou après un pull de quelques secondes, rien "
+        "ne le montre : prêt peut y être faux. Un consommable"
+    ) in flat(html)
+    assert tip_text(html, "tip-h-unsure") == (
+        "Pressé sans que le journal dise s'il tenait encore au coup fatal, ou une recharge de "
+        f"base de moins de {given_back} s qui remonte avant le début du pull."
+    )
 
 
 def test_the_method_says_the_killing_blow_alone_makes_a_one_shot() -> None:

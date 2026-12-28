@@ -114,7 +114,6 @@ def analyse(
             damage_taken=loaded.damage_taken,
             casts=loaded.casts,
             deaths=loaded.deaths,
-            resurrections=loaded.resurrections,
             players=loaded.run.players,
             answers=answers,
             span=loaded.run.window_ms,
