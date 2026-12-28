@@ -123,6 +123,20 @@ def _kept_manifest(kept: Path) -> Manifest:
         raise StoreError(f"{kept} could not be read ({error.strerror}). {remedy}") from error
 
 
+def _unfinished(root: Path) -> Path:
+    """The mark that the mirror was told of a change it has not finished: beside the version's
+    folder, where no removal of the mirror's reaches it."""
+    return root / f"{version_folder(SCHEMA_VERSION)}.unfinished"
+
+
+def _holds(kept: Path, content: bytes) -> bool:
+    """Whether the kept manifest reads and says just this."""
+    try:
+        return kept.read_bytes() == content
+    except OSError:
+        return False
+
+
 def _check_root(root: Path) -> None:
     """Refuse a mirror's folder that is not a folder of its own, before anything is removed."""
     if _is_link(root):
@@ -141,16 +155,23 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
     """Make the mirror hold what the bucket's manifest names, no more and no less.
 
     What the manifest no longer names goes before anything is read. A folder is fetched beside
-    its place and moved into it whole, so one stopped partway is fetched again. The mirror's own
-    manifest goes first and comes back last: where the bucket does not answer, a whole mirror is
-    read as it stands, and a half of one is not.
+    its place and moved into it whole, so one stopped partway is fetched again. A mirror that
+    differs is marked before anything of it is touched, and the mark goes last, after its own
+    manifest is written: where the bucket does not answer, a marked mirror is not read, whatever
+    could not be removed from it.
     """
     _check_root(root)
     top = root / version_folder(SCHEMA_VERSION)
     kept = top / MANIFEST
+    mark = _unfinished(root)
     try:
         manifest = read_manifest(bucket, SCHEMA_VERSION)
-    except BucketUnreachable:
+    except BucketUnreachable as error:
+        if mark.exists():
+            raise BucketUnreachable(
+                f"The bucket did not answer, and the mirror at {root} was not brought up to "
+                "date: ask again with a connection"
+            ) from error
         if not kept.is_file():
             raise
         manifest = _kept_manifest(kept)
@@ -170,8 +191,11 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
 
     content = manifest.model_dump_json(indent=1).encode("utf-8")
     try:
-        if not _lacking(top, manifest) and kept.is_file() and kept.read_bytes() == content:
+        if not mark.exists() and _holds(kept, content) and not _lacking(top, manifest):
             return Mirrored(manifest, 0, offline=False)
+        root.mkdir(parents=True, exist_ok=True)
+        if not mark.exists():
+            mark.touch()
         refused: list[BaseException] = []
         # A link there is removed first: the manifest behind it is not the mirror's.
         if _is_link(top):
@@ -200,6 +224,7 @@ def bring_up_to_date(bucket: Bucket, root: Path) -> Mirrored:
             partial.rename(top / folder)
         top.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(content)
+        mark.unlink()
     except OSError as error:
         # The system's own words alone: a path here holds a report's code.
         raise StoreError(
@@ -245,8 +270,8 @@ def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
 def _damaged(root: Path) -> StoreError:
     """DuckDB's own words are left to the error's cause: a path there holds a report's code."""
     return StoreError(
-        f"A file of the mirror at {root} is missing or damaged: remove that folder and ask again "
-        "with a connection"
+        f"A file of the mirror at {root} is missing or damaged: remove the folder "
+        f"{root / version_folder(SCHEMA_VERSION)} and ask again with a connection"
     )
 
 

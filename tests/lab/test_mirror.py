@@ -3,6 +3,7 @@
 
 import json
 import shutil
+import stat
 import sys
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -467,11 +468,23 @@ def test_a_fetch_stopped_at_any_call_is_finished_by_the_next(
             bring_up_to_date(Stopping(lab / "bucket", call), root)
         except Stopped:
             stopped += 1
+        # A stop at the manifest's reading leaves the mirror as it was; a later one is marked.
+        unanswering = Unanswering(LocalStore(str(lab / "bucket")))
+        if 1 < call <= calls:
+            assert (root / f"{TOP}.unfinished").exists(), call
+            with pytest.raises(StoreError, match="with a connection"):
+                bring_up_to_date(unanswering, root)
+        elif call == 1 and run == "first":
+            with pytest.raises(BucketUnreachable):
+                bring_up_to_date(unanswering, root)
+        else:
+            assert bring_up_to_date(unanswering, root).offline, call
         mirror = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
         assert content(mirror, "fights") == wanted, call
         mirror.close()
         assert not list(root.rglob("*.partial")), call
         assert len(folders(root)) == 4, call
+        assert not (root / f"{TOP}.unfinished").exists(), call
 
     assert stopped == calls
 
@@ -581,7 +594,7 @@ def their_fights(root: Path) -> Path:
     return file
 
 
-DAMAGED = r"file of the mirror at .* is missing or damaged: remove that folder and ask again"
+DAMAGED = rf"file of the mirror at .* is missing or damaged: remove the folder .*{TOP} and ask"
 
 
 @pytest.mark.parametrize("damage", ["the first file of a table is no Parquet", "a file is gone"])
@@ -690,3 +703,116 @@ def test_a_bucket_that_answers_no_manifest_is_not_taken_as_out_of_reach(lab: Pat
 
     with pytest.raises(BucketUnreachable):
         bring_up_to_date(Falling(LocalStore(str(lab / "bucket"))), root)
+
+
+@contextmanager
+def unreadable(file: Path) -> Iterator[None]:
+    """Keep a file from being read: on Windows by opening it without sharing it, elsewhere by
+    closing it to reading."""
+    if sys.platform == "win32":
+        import _winapi
+
+        handle = _winapi.CreateFile(str(file), _winapi.GENERIC_READ, 0, 0, 3, 0, 0)
+        try:
+            yield
+        finally:
+            _winapi.CloseHandle(handle)
+    else:
+        mode = file.stat().st_mode
+        file.chmod(0)
+        try:
+            yield
+        finally:
+            if file.exists():
+                file.chmod(mode)
+
+
+@contextmanager
+def stuck(files: list[Path]) -> Iterator[None]:
+    """Keep files from being removed: on Windows by making them read-only, elsewhere by closing
+    their folders to writing."""
+    held_paths = files if sys.platform == "win32" else list({file.parent for file in files})
+    modes = {path: path.stat().st_mode for path in held_paths}
+    for path in held_paths:
+        path.chmod(stat.S_IREAD if sys.platform == "win32" else 0o500)
+    try:
+        yield
+    finally:
+        for path, mode in modes.items():
+            path.chmod(mode)
+
+
+def refused_offline(lab: Path, root: Path) -> None:
+    with pytest.raises(StoreError, match="with a connection") as refused:
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+    assert BOTH not in str(refused.value) and ONE not in str(refused.value)
+
+
+def test_a_kept_manifest_held_without_sharing_does_not_save_a_report_taken_back(
+    lab: Path,
+) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    withdraw(shared(lab))
+
+    with unreadable(root / TOP / "manifest.json"):
+        try:
+            bring_up_to_date(shared(lab), root)
+        except StoreError:
+            pass  # Where the lock keeps it from being removed too.
+
+    assert not list((root / TOP / "others").rglob("*.parquet"))
+    try:
+        assert rows(root, Unanswering(LocalStore(str(lab / "bucket"))), "SELECT DISTINCT side "
+                    "FROM fights") == [("ours",)]
+    except StoreError as refused:
+        assert "with a connection" in str(refused)
+
+
+def test_a_report_taken_back_that_nothing_of_can_be_removed_is_not_read_offline(
+    lab: Path,
+) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    withdraw(shared(lab))
+    kept = [root / TOP / "manifest.json", *(root / TOP / "others").rglob("*.parquet"),
+            *(root / TOP / "board").rglob("*.parquet")]
+
+    with stuck(kept), pytest.raises(StoreError, match="could not be brought up to date"):
+        bring_up_to_date(shared(lab), root)
+
+    assert all(file.is_file() for file in kept)
+    refused_offline(lab, root)
+    assert rows(root, shared(lab), "SELECT DISTINCT side FROM fights") == [("ours",)]
+
+
+def test_a_mirror_marked_unfinished_is_read_only_once_brought_up_to_date(lab: Path) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    marker = root / f"{TOP}.unfinished"
+    marker.touch()
+
+    refused_offline(lab, root)
+
+    assert bring_up_to_date(shared(lab), root).fetched == 0
+    assert not marker.exists()
+    assert bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root).offline
+
+
+def test_nothing_is_removed_where_the_mirror_cannot_be_marked(
+    lab: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = lab / "mirror"
+    bring_up_to_date(shared(lab), root)
+    withdraw(shared(lab))
+    before = sorted(root.rglob("*"))
+
+    def full(path: Path, *_: object, **__: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "touch", full)
+        with pytest.raises(StoreError, match="No space left on device"):
+            bring_up_to_date(shared(lab), root)
+
+    assert sorted(root.rglob("*")) == before
