@@ -1137,6 +1137,39 @@ def test_the_dying_players_defensives_and_teammates_externals_are_both_not_judge
     assert [(one.name, one.state) for one in at.externals] == [("Ironbark", UNJUDGED)]
 
 
+def test_on_a_raid_boss_the_card_judges_early_what_the_game_gave_back_and_no_consumable() -> None:
+    """The same early death as above, read with a length: each group follows its own cooldown.
+
+    Icebound Fortitude is 120 s, Ironbark 90 s and the healthstone 60 s, drunk
+    only long after the death. The length was measured on no consumable, so the
+    category stays off the card even where the length is no longer than its own.
+    """
+    death = a_death(at_ms=after_origin(30))
+    casts = (
+        press(ICEBOUND.ability_id, after_origin(300)),
+        press(IRONBARK.ability_id, after_origin(300), actor_id=2, target_id=1),
+        press(STONE.ability_ids[0], after_origin(300)),
+    )
+
+    def states(given_back_seconds: float) -> tuple[list[str], list[str], list[str]]:
+        at = availability_at(
+            (DUDE, TREE), casts, death, Defensives(entries=(("DeathKnight/Blood", (ICEBOUND,)),)),
+            Consumables(categories=(STONE,)),
+            Externals(entries=(("Druid/Restoration", (IRONBARK,)),)), ORIGIN,
+            given_back_seconds=given_back_seconds,
+        )
+        assert at.own is not None and at.consumables is not None
+        return (
+            [one.state for one in at.own],
+            [one.state for one in at.externals],
+            [one.state for one in at.consumables],
+        )
+
+    assert states(120.0) == ([READY], [UNJUDGED], [])
+    assert states(90.0) == ([READY], [READY], [])
+    assert states(60.0) == ([READY], [READY], [])
+
+
 def test_of_hits_sharing_the_blows_moment_the_one_that_went_past_nothing_is_the_blow() -> None:
     # The log states an overkill on the hit that ended the life, wherever it lists it.
     plain = a_hit_from(BLOW_MS, BLOW_ID, 1)

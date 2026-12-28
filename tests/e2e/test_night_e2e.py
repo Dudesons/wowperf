@@ -75,6 +75,7 @@ from wowperf.adapters.config.toml import (
     load_consumables,
     load_defensives,
     load_externals,
+    load_raid_cooldowns_given_back,
     load_roles,
     load_self_resurrections,
 )
@@ -181,10 +182,11 @@ def test_a_whole_report_reads_as_one_night(tmp_path: Path) -> None:
     assert tuple(len(boss.attempts_with_events) for boss in loaded.loaded) == PULLS_PER_BOSS
 
     defensives, consumables, roles = load_defensives(), load_consumables(), load_roles()
+    given_back = load_raid_cooldowns_given_back()
     drawn = [attempt for boss in loaded.loaded for attempt in boss.attempts_with_events]
     findings_by_fight = {
         attempt.encounter.fight_id: analyse_encounter(
-            attempt, defensives, consumables, roles=roles
+            attempt, defensives, consumables, roles=roles, given_back_seconds=given_back
         )
         for attempt in drawn
     }
@@ -199,6 +201,7 @@ def test_a_whole_report_reads_as_one_night(tmp_path: Path) -> None:
         roles,
         deep_fights=frozenset(),
         death_cards=False,
+        given_back_seconds=given_back,
         findings_by_boss={
             boss.progression.encounter_id: tuple(rank_raid_findings(analyse_progression(boss)))
             for boss in loaded.loaded
@@ -620,7 +623,9 @@ def test_defensives_up_are_pooled_across_one_bosss_pulls(tmp_path: Path) -> None
     print(f"one boss, default tier, cold cache: {spent:.2f} points")
 
     (series,) = loaded.loaded
-    findings = repeat_defensives_up(series, load_defensives())
+    findings = repeat_defensives_up(
+        series, load_defensives(), given_back_seconds=load_raid_cooldowns_given_back()
+    )
     assert findings, "no player was named on the boss this report fires it on"
 
     # The most deaths any one player took across the boss's pulls: no pooled

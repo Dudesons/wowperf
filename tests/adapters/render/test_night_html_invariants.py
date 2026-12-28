@@ -23,7 +23,10 @@ from tests.domain.report.test_night_build import (
     a_night,
     a_reference_record,
 )
-from wowperf.adapters.config.toml import load_throughput_cooldowns
+from wowperf.adapters.config.toml import (
+    load_raid_cooldowns_given_back,
+    load_throughput_cooldowns,
+)
 from wowperf.adapters.render.html import render_night, render_raid
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.analysis.progression_service import analyse_progression
@@ -325,6 +328,9 @@ def a_night_report(
             for boss in night.loaded
         },
         throughput=load_throughput_cooldowns(),
+        # The season's own length, as `cli.night` hands it: the page pinned is
+        # the one a night of raid bosses draws, cooldowns given back included.
+        given_back_seconds=load_raid_cooldowns_given_back(),
     )
 
 

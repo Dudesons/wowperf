@@ -185,3 +185,22 @@ def test_a_healer_whose_last_cast_is_their_deaths_echo_is_dead() -> None:
         death_of(WARRIOR, 300), ROSTER, casts, (death_of(DRUID, 200),), ROLES, THROUGHPUT, ORIGIN,
     )
     assert (sides[0].dead, sides[0].died_ms) == (True, at(200))
+
+
+def test_a_group_cooldown_early_in_a_pull_is_ready_on_a_raid_boss_and_not_judged_on_a_key(
+) -> None:
+    # The warrior dies forty seconds in, so the run-up opens thirty seconds in:
+    # Tranquility, pressed only long after, has a base cooldown that reaches
+    # before the log. A raid boss gave it back as the pull began.
+    casts = [cast(DRUID, 250, None, ability_id=740)]
+
+    def reading(given_back_seconds: float | None) -> Reading:
+        druid = healer_side(
+            death_of(WARRIOR, 40), ROSTER, casts, (), ROLES, THROUGHPUT, ORIGIN,
+            given_back_seconds=given_back_seconds,
+        )[0]
+        return druid.cooldowns[0].reading.reading
+
+    assert reading(None) is Reading.NOT_JUDGED
+    assert reading(TRANQUILITY.cooldown_seconds) is Reading.READY
+    assert reading(TRANQUILITY.cooldown_seconds + 1) is Reading.NOT_JUDGED

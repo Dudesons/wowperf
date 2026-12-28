@@ -7,6 +7,7 @@ from math import ceil
 from statistics import median
 
 from wowperf.domain.analysis.cooldown_reading import Reading, read_cooldown
+from wowperf.domain.analysis.defensives import given_back_note
 from wowperf.domain.base import Frozen
 from wowperf.domain.comparison.pace import clock_text
 from wowperf.domain.comparison.pace_player import pair_label
@@ -175,6 +176,8 @@ def judge(
     deaths: Sequence[Death],
     visible_from_ms: int,
     setting: str,
+    *,
+    given_back_seconds: float | None = None,
 ) -> Verdict:
     """Which answers were pressed for one moment, which sat ready, and why the rest did not.
 
@@ -183,6 +186,9 @@ def judge(
     "on cooldown" -- talents shorten some, so the page states the press it saw.
     One that reduces magic damage only is never ready: the damage read here
     carries no school, so the moment may have given it nothing to stop.
+    `given_back_seconds` is what a reader of a raid boss hands `read_cooldown`:
+    a cooldown of that length and more sits ready at a moment early in the
+    pull, where a key's is not judged.
     """
     lead_ms = ANSWER_LEAD_SECONDS * 1000
     pressed: list[str] = []
@@ -196,6 +202,7 @@ def judge(
             judged_at_ms=moment.start_ms,
             pressed_until_ms=moment.end_ms,
             visible_from_ms=visible_from_ms,
+            given_back_seconds=given_back_seconds,
         )
         if reading.reading is Reading.UNSEEN:
             continue
@@ -252,11 +259,15 @@ def analyse_spikes(
     span: tuple[int, int],
     combat: Sequence[tuple[int, int]],
     setting: str,
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     """`healing.spikes`, and `healing.spikes.unanswered` when it applies, or one notice.
 
     `span` is the fight's, or the whole run's on a key; `combat` the stretches
     a window may sit in; `setting` names the span on the page ("fight", "run").
+    `given_back_seconds` is the season's length from which a raid boss gives a
+    cooldown back between two pulls; a key hands in none, and the detail then
+    says nothing of it.
     """
     if not casts:
         return [_notice(NOT_JUDGED_TITLE, NO_CASTS_DETAIL.format(setting=setting))]
@@ -277,7 +288,10 @@ def analyse_spikes(
         ]
 
     verdicts = [
-        judge(moment, answers, casts, deaths, span[0], setting)
+        judge(
+            moment, answers, casts, deaths, span[0], setting,
+            given_back_seconds=given_back_seconds,
+        )
         for moment in moments
     ]
     count = len(verdicts)
@@ -310,7 +324,9 @@ def analyse_spikes(
                     f"{quantity(count, 'heaviest moment', 'heaviest moments')} went unanswered "
                     "while group cooldowns were ready"
                 ),
-                detail=UNANSWERED_DETAIL.format(setting=setting),
+                detail=UNANSWERED_DETAIL.format(
+                    setting=setting, given_back=given_back_note(given_back_seconds)
+                ),
                 confidence=Confidence.INFERRED,
                 evidence=tuple(_line(one, span[0], setting) for one in unanswered),
             )
@@ -390,7 +406,8 @@ UNANSWERED_DETAIL = (
     "cooldown that came later. A cooldown reads as ready when its holder pressed it somewhere "
     "in the log read for this {setting}, had not pressed it within its base cooldown before the "
     "window opened, was alive, and that base cooldown reached back no further than the "
-    "{setting}'s first second. Talents that shorten a cooldown are not modelled, a second charge "
+    "{setting}'s first second.{given_back} Talents that shorten a cooldown are not modelled, a "
+    "second charge "
     "reads as not ready, and a cooldown never pressed in the log read for the {setting} is not "
     "seen at all, so ready is understated, never invented. One that reduces magic damage only, "
     "such as Anti-Magic Zone, answers a moment it was pressed for and is never counted as ready "

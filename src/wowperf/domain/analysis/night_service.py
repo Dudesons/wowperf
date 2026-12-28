@@ -21,6 +21,7 @@ def analyse_night_boss(
     pace: Mapping[int, PaceSample] | None = None,
     pull_findings: Mapping[int, Sequence[Finding]] | None = None,
     mechanics_compared: frozenset[int] = frozenset(),
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     """Every finding one boss's summary carries, in the order they are appended.
 
@@ -40,10 +41,16 @@ def analyse_night_boss(
     boss's wipes. `mechanics_compared` names the pulls whose mechanics sample
     had members, the denominator of what kept landing and of what kept
     over-landing.
+
+    `given_back_seconds` is the season's length from which a raid boss gives a
+    cooldown back between two pulls, handed on to the pooled defensives finding
+    so that it judges an early death as each pull's own finding and cards do.
     """
     findings = analyse_progression(series)
     if death_cards:
-        findings += repeat_defensives_up(series, defensives)
+        findings += repeat_defensives_up(
+            series, defensives, given_back_seconds=given_back_seconds
+        )
     if pace:
         findings += analyse_night_pace(series.attempts_with_events, pace)
     if pull_findings is not None:

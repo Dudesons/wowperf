@@ -106,11 +106,13 @@ def spikes(
     deaths: tuple[Death, ...] = (),
     answers: tuple[Answer, ...] = ANSWERS,
     setting: str = "fight",
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     return analyse_spikes(
         damage_taken=damage, casts=casts, deaths=deaths,
         players=ROSTER, answers=answers, span=span,
         combat=combat if combat is not None else (span,), setting=setting,
+        given_back_seconds=given_back_seconds,
     )
 
 
@@ -303,6 +305,35 @@ def test_a_cooldown_whose_window_reaches_before_the_fight_is_not_judged() -> Non
         "shown ready; Tranquility (Restoration Druid, Emberkin): not judged, its base cooldown "
         "reaches before the fight's first second",
     )
+
+
+def test_on_a_raid_boss_a_cooldown_the_game_gave_back_is_held_ready_early_in_the_pull() -> None:
+    """The same moment as above, read with a length: Tranquility is 180 s.
+
+    Without one, as on a key, the moment stays what the test above pins.
+    """
+    damage, casts = [*steady(300), *burst(42)], [FILLER, cast(DRUID, TRANQUILITY, 250)]
+    findings = spikes(damage, casts, given_back_seconds=TRANQUILITY.cooldown_seconds)
+    assert the(findings, SPIKES_ID).evidence == (
+        "0:42 to 0:47, the heaviest (11.0 times the median): nothing pressed; ready: "
+        "Tranquility (Restoration Druid, Emberkin)",
+    )
+    assert UNANSWERED_ID in [one.id for one in findings]
+    longer = spikes(damage, casts, given_back_seconds=TRANQUILITY.cooldown_seconds + 1)
+    assert UNANSWERED_ID not in [one.id for one in longer]
+
+
+def test_on_a_raid_boss_the_detail_says_which_cooldowns_are_judged_all_the_same() -> None:
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(WARRIOR, RALLYING, 100)]
+    findings = spikes([*steady(300), *burst(200)], casts, given_back_seconds=95.0)
+    assert (
+        "and that base cooldown reached back no further than the fight's first second. On a raid "
+        "boss a cooldown whose base is 95 seconds or more is judged from the pull's first second "
+        "all the same, because the game gives those back between two pulls: a length measured on "
+        "logs of repeated pulls, not a rule the game states, so on the first pull at a boss, or "
+        "after a pull of a few seconds, it can read ready a button that was not. Talents that "
+        "shorten a cooldown"
+    ) in the(findings, UNANSWERED_ID).detail
 
 
 def test_a_press_before_a_keys_first_pull_prints_no_negative_clock() -> None:

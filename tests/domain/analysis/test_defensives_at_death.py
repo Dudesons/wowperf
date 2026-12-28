@@ -12,8 +12,9 @@ from wowperf.domain.analysis.defensives import (
 )
 from wowperf.domain.encounter import LoadedEncounter
 from wowperf.domain.events import CastEvent, Death
-from wowperf.domain.findings import Confidence
+from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import EnemyNpc, Player, Pull, Run
+from wowperf.domain.progression import LoadedProgression
 from wowperf.domain.season import DefensiveAbility, Defensives
 
 ICE_BLOCK = DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240.0)
@@ -718,5 +719,80 @@ def test_the_finding_says_what_it_does_not_judge_in_its_own_setting() -> None:
         assert (
             "An ability whose base cooldown reaches back before the "
             f"{shape}'s first second is not judged, since a press before it may not be in "
-            "the log."
+            "the log. A defensive is pressed into damage"
         ) in finding.detail
+        assert "raid boss" not in finding.detail
+
+
+# --- what a raid boss gives back, through the two findings ---------------------
+
+
+def early_death_finding(given_back_seconds: float | None) -> list[Finding]:
+    """A death twenty seconds into the log, both defensives pressed only long after it."""
+    owns = (a_cast(ICE_BLOCK, ORIGIN + 400_000), a_cast(BARRIER, ORIGIN + 400_000))
+    return analyse_defensives_at_death(
+        a_run().players, owns, DEFENSIVES, (a_death(at_ms=ORIGIN + 20_000),),
+        locate=lambda death: "0:20", visible_from_ms=ORIGIN, shape="fight",
+        given_back_seconds=given_back_seconds,
+    )
+
+
+def test_the_finding_judges_an_early_death_on_a_raid_boss_and_not_on_a_key() -> None:
+    assert early_death_finding(None) == []
+    [finding] = early_death_finding(ICE_BLOCK.cooldown_seconds)
+    assert finding.evidence[1:] == ("0:20 to Shadow Bolt, with Ice Block off cooldown",)
+
+
+def test_on_a_raid_boss_the_finding_says_which_cooldowns_it_judges_all_the_same() -> None:
+    [finding] = early_death_finding(95.0)
+    assert (
+        "is not judged, since a press before it may not be in the log. On a raid boss a "
+        "cooldown whose base is 95 seconds or more is judged from the pull's first second all "
+        "the same, because the game gives those back between two pulls: a length measured on "
+        "logs of repeated pulls, not a rule the game states, so on the first pull at a boss, or "
+        "after a pull of a few seconds, it can read ready a button that was not. A defensive is "
+        "pressed into damage"
+    ) in finding.detail
+
+
+def early_deaths_on_two_pulls() -> LoadedProgression:
+    """Emberkin dies twenty seconds into pulls 1 and 2, both defensives pressed only after.
+
+    Pull 3 is a death every rule judges. Pull 4 is another early death, with
+    Icebound Fortitude pressed five seconds in: spent, whoever gave it back.
+    """
+    def early(fight_id: int) -> LoadedEncounter:
+        return a_pull(
+            fight_id,
+            deaths=((EMBERKIN, 20.0),),
+            casts=((EMBERKIN, IBF, 300.0), (EMBERKIN, AMS, 300.0)),
+        )
+
+    spent = a_pull(4, deaths=((EMBERKIN, 20.0),), casts=((EMBERKIN, IBF, 5.0),))
+    return a_loaded_series(early(1), early(2), owned_and_died(3, IBF, AMS), spent)
+
+
+def test_the_pooled_finding_counts_an_early_death_on_a_raid_boss_and_not_without_the_length(
+) -> None:
+    series = early_deaths_on_two_pulls()
+    # Without the length only pull 3's death is judged, and one pull names nobody.
+    assert repeat_defensives_up(series, BLOOD) == []
+    # Icebound Fortitude is of the length given back: up at three deaths of the
+    # four now judged. Anti-Magic Shell is shorter, and stays judged on pull 3 alone.
+    [finding] = repeat_defensives_up(series, BLOOD, given_back_seconds=IBF.cooldown_seconds)
+    assert finding.title == "Emberkin: Icebound Fortitude up at 3 of 4 deaths"
+
+
+def test_on_a_raid_boss_the_pooled_finding_says_which_cooldowns_it_judges_all_the_same() -> None:
+    [finding] = repeat_defensives_up(early_deaths_on_two_pulls(), BLOOD, given_back_seconds=95.0)
+    assert (
+        "since a press before the pull is invisible. On a raid boss a cooldown whose base is "
+        "95 seconds or more is judged from the pull's first second all the same, because the "
+        "game gives those back between two pulls: a length measured on logs of repeated pulls, "
+        "not a rule the game states, so on the first pull at a boss, or after a pull of a few "
+        "seconds, it can read ready a button that was not. Every other death counts"
+    ) in finding.detail
+    [plain] = repeat_defensives_up(
+        a_loaded_series(owned_and_died(1, IBF), owned_and_died(2, IBF)), BLOOD
+    )
+    assert "raid boss" not in plain.detail

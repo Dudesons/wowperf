@@ -674,6 +674,7 @@ def availability_at(
     auras: PlayerAuras | None = None,
     window: tuple[int, int] | None = None,
     blow_ms: int | None = None,
+    given_back_seconds: float | None = None,
 ) -> AvailabilityAt:
     """The player's own defensives, the consumables, and every teammate's externals.
 
@@ -686,6 +687,10 @@ def availability_at(
     fight (`visible_from_ms`), the rule `consumables_up_at` applies: a potion
     drunk before the timer started is invisible. Externals come in roster
     order, each carrying its owner.
+
+    `given_back_seconds` is what a reader of a raid boss hands in, and reaches
+    the own defensives and the externals (`state_of`). It never reaches a
+    consumable: the length was measured on no potion and no healthstone.
 
     `auras`, `window` and `blow_ms` reach only the dying player's own
     defensives, refining a press to HELD or FADED by whether its aura still had
@@ -723,7 +728,7 @@ def availability_at(
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
                     ability_id=ability.ability_id,
                     auras=auras, window=window, blow_ms=blow_ms,
-                    visible_from_ms=visible_from_ms,
+                    visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
                 )
                 for ability in known
             )
@@ -752,7 +757,7 @@ def availability_at(
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
                     owner_id=mate.actor_id, on_target=death.actor_id,
                     ability_id=ability.ability_id,
-                    visible_from_ms=visible_from_ms,
+                    visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
                 )
             )
     return AvailabilityAt(own=own, consumables=drinks, externals=tuple(mates))

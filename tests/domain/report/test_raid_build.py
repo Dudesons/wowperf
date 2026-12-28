@@ -34,18 +34,27 @@ from wowperf.domain.comparison.pace_player import (
 )
 from wowperf.domain.comparison.parse_axis import WITHHELD_DETAIL, ParseSubject
 from wowperf.domain.encounter import LoadedEncounter
-from wowperf.domain.events import Death
+from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import Player
 from wowperf.domain.report.alive_chart import BASELINE_Y, PLOT_TOP, PLOT_X0, PLOT_X1
 from wowperf.domain.report.build import ceiling_withheld_line
 from wowperf.domain.report.deaths import NO_CARDS_ASKED
 from wowperf.domain.report.frame import NO_COMPARISON_RAN
-from wowperf.domain.report.model import SectionState
+from wowperf.domain.report.model import DeathCard, SectionState
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.report.raid_frame import first_death_named
 from wowperf.domain.report.raid_model import RaidReport, all_raid_ledger_rows
-from wowperf.domain.season import Consumables, Defensives, Roles, ThroughputCooldowns
+from wowperf.domain.season import (
+    Consumables,
+    CooldownAbility,
+    DefensiveAbility,
+    Defensives,
+    ExternalAbility,
+    Externals,
+    Roles,
+    ThroughputCooldowns,
+)
 
 FETCHED = "2026-09-15T08:00:00Z"
 NO_DEFENSIVES = Defensives()
@@ -1251,6 +1260,83 @@ def test_build_raid_report_draws_a_healers_group_naming_the_healer_when_given_th
     [card] = report.deaths
     assert card.healers is not None
     assert card.healers.lines[0].holder == "Holy Priest, Bríala"
+
+
+ICEBOUND = DefensiveAbility(ability_id=48792, name="Icebound Fortitude", cooldown_seconds=180.0)
+SPIRIT = ExternalAbility(ability_id=47788, name="Guardian Spirit", cooldown_seconds=180.0)
+HYMN = CooldownAbility(ability_id=64843, name="Divine Hymn", cooldown_seconds=180.0, group=True)
+"""One cooldown of 180 s for each group of a card: the dying tank's own, a healer's external
+and that healer's group cooldown."""
+
+
+def an_early_deaths_card(given_back_seconds: float | None) -> DeathCard:
+    """Stonewake's card, 150 s into a fight where each cooldown above is pressed only after.
+
+    Every base cooldown therefore reaches before the fight's first second, and
+    nothing in the log says whether a press before the pull had spent it.
+    """
+    loaded, subject = a_raid_fixture_with_healer()
+    late = FIGHT_START_MS + 250_000
+    loaded = loaded.model_copy(update={"casts": (
+        CastEvent(actor_id=2, ability_id=ICEBOUND.ability_id, ability_name=ICEBOUND.name,
+                  timestamp_ms=late),
+        CastEvent(actor_id=3, ability_id=SPIRIT.ability_id, ability_name=SPIRIT.name,
+                  timestamp_ms=late, target_id=1),
+        CastEvent(actor_id=3, ability_id=HYMN.ability_id, ability_name=HYMN.name,
+                  timestamp_ms=late),
+    )})
+    report = build_raid_report(
+        loaded, (), subject, None, FETCHED,
+        Defensives(entries=(("DeathKnight/Blood", (ICEBOUND,)),)), NO_CONSUMABLES,
+        ROLES_WITH_HEALER, Externals(entries=(("Priest/Holy", (SPIRIT,)),)),
+        throughput=ThroughputCooldowns(entries=(("Priest/Holy", (HYMN,)),)),
+        given_back_seconds=given_back_seconds,
+    )
+    [card] = report.deaths
+    return card
+
+
+def states_on(card: DeathCard) -> list[tuple[str, str]]:
+    """Every cooldown the card judges, by group: own defensives, externals, healers' cooldowns."""
+    own, _, externals = card.availability
+    assert card.healers is not None
+    return [
+        *((row.ability, row.state) for row in own.rows),
+        *((row.ability, row.state) for row in externals.rows),
+        *((row.ability, row.state) for line in card.healers.lines for row in line.cooldowns),
+    ]
+
+
+def test_a_card_built_with_no_length_does_not_judge_a_cooldown_reaching_before_the_fight() -> None:
+    card = an_early_deaths_card(None)
+    assert states_on(card) == [
+        ("Icebound Fortitude", "unjudged"), ("Guardian Spirit", "unjudged"),
+        ("Divine Hymn", "unjudged"),
+    ]
+    assert card.healers is not None and "raid boss" not in card.healers.note
+
+
+def test_a_raid_boss_card_reads_ready_what_the_game_gave_back_as_the_pull_began() -> None:
+    card = an_early_deaths_card(180.0)
+    assert states_on(card) == [
+        ("Icebound Fortitude", "ready"), ("Guardian Spirit", "ready"), ("Divine Hymn", "ready"),
+    ]
+    assert card.healers is not None
+    assert (
+        "and that base cooldown reaches back no further than the fight's first second. On a raid "
+        "boss a cooldown whose base is 180 seconds or more is judged from the pull's first "
+        "second all the same, because the game gives those back between two pulls: a length "
+        "measured on logs of repeated pulls, not a rule the game states, so on the first pull "
+        "at a boss, or after a pull of a few seconds, it can read ready a button that was not. "
+        "Talents that shorten"
+    ) in card.healers.note
+
+
+def test_a_raid_boss_card_still_leaves_a_shorter_cooldown_not_judged() -> None:
+    assert states_on(an_early_deaths_card(181.0)) == [
+        ("Icebound Fortitude", "unjudged"), ("Guardian Spirit", "unjudged"),
+        ("Divine Hymn", "unjudged"),
+    ]
 
 
 def test_death_cards_false_skips_building_them_entirely() -> None:

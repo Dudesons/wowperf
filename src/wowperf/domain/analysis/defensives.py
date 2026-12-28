@@ -89,6 +89,29 @@ def window_inside_log(
     return moment_ms - (cooldown_seconds + run_up_seconds) * 1000 >= visible_from_ms
 
 
+def given_back_note(given_back_seconds: float | None) -> str:
+    """What a raid boss's page adds to the sentence saying what is not judged; "" on a key.
+
+    One wording for every surface that hands `window_inside_log` the length, so
+    that a finding and a card of one page say the same thing of it. The length
+    is printed from the value handed in, the season's, and typed nowhere. It
+    claims what was measured and no more: cooldowns given back on logs of
+    repeated pulls, which is not a rule the game publishes, and it names the
+    two pulls the measurement says nothing of.
+
+    Opens on a space, to follow the sentence it qualifies.
+    """
+    if given_back_seconds is None:
+        return ""
+    return (
+        f" On a raid boss a cooldown whose base is {given_back_seconds:g} seconds or more is "
+        "judged from the pull's first second all the same, because the game gives those back "
+        "between two pulls: a length measured on logs of repeated pulls, not a rule the game "
+        "states, so on the first pull at a boss, or after a pull of a few seconds, it can read "
+        "ready a button that was not."
+    )
+
+
 def defensives_up_at(
     casts: tuple[CastEvent, ...],
     abilities: tuple[DefensiveAbility, ...],
@@ -181,6 +204,7 @@ def analyse_defensives_at_death(
     locate: Callable[[Death], str],
     visible_from_ms: int,
     shape: str,
+    given_back_seconds: float | None = None,
 ) -> list[Finding]:
     """Players who died while a personal defensive was off cooldown.
 
@@ -206,6 +230,9 @@ def analyse_defensives_at_death(
     against. `visible_from_ms` is the log's first second as the card reads it
     -- a keystone's first pull, a boss fight's own start -- and `shape` names
     that setting, "run" or "fight", for the sentence saying what is not judged.
+    `given_back_seconds` is what a reader of a raid boss hands in
+    (`window_inside_log`): a death early in the pull is then judged for a
+    cooldown of that length and more, and the detail says so.
     """
     base_ids = _base_ids(players)
 
@@ -223,7 +250,7 @@ def analyse_defensives_at_death(
         ):
             up = defensives_up_at(
                 casts, abilities, player.actor_id, death.timestamp_ms,
-                visible_from_ms=visible_from_ms,
+                visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
             )
             if not up:
                 continue
@@ -251,8 +278,9 @@ def analyse_defensives_at_death(
                     "charges and cooldown resets are ignored because the log does not "
                     "record them. An ability whose base cooldown reaches back before the "
                     f"{shape}'s first second is not judged, since a press before it may "
-                    "not be in the log. A defensive is pressed into damage rather than on "
-                    "cooldown, so this is a question to ask, not a mistake to fix."
+                    f"not be in the log.{given_back_note(given_back_seconds)} A defensive is "
+                    "pressed into damage rather than on cooldown, so this is a question to "
+                    "ask, not a mistake to fix."
                 ),
                 confidence=Confidence.INFERRED,
                 seconds_lost=None,
@@ -271,7 +299,12 @@ player's id stem follows, exactly as it does on the per-pull finding.
 """
 
 
-def repeat_defensives_up(series: LoadedProgression, defensives: Defensives) -> list[Finding]:
+def repeat_defensives_up(
+    series: LoadedProgression,
+    defensives: Defensives,
+    *,
+    given_back_seconds: float | None = None,
+) -> list[Finding]:
     """Players whose own defensives were up at their deaths on more than one pull.
 
     `analyse_defensives_at_death`'s rule, pooled: each pull is judged by
@@ -286,10 +319,14 @@ def repeat_defensives_up(series: LoadedProgression, defensives: Defensives) -> l
     on any other pull the rule cannot say whether they owned it, so those
     deaths are unknown rather than "not up". A death whose window reaches back
     before its own pull's first second is unknown the same way
-    (`window_inside_log`): a cooldown carries over between pulls, so it is
-    left out of both counts rather than read as down. A player is named when some
-    ability was up at two or more deaths on two or more pulls -- two deaths
-    inside one pull are a claim that pull's own row already makes.
+    (`window_inside_log`): a cooldown shorter than `given_back_seconds` may
+    carry over between pulls, so it is left out of both counts rather than read
+    as down. One of that length and more the game gave back as the pull began, so
+    a death early in the pull is judged for it and counts in the denominator;
+    with no length handed in, every cooldown is read as carrying over. A player
+    is named when some ability was up at two or more deaths on two or more
+    pulls -- two deaths inside one pull are a claim that pull's own row already
+    makes.
 
     Every death counts, late wipe deaths included: measured on a real night,
     the share of defensives still ready at death does not rise in the pile-up
@@ -321,14 +358,14 @@ def repeat_defensives_up(series: LoadedProgression, defensives: Defensives) -> l
                     continue
                 up_now = defensives_up_at(
                     one.casts, abilities, player.actor_id, death.timestamp_ms,
-                    visible_from_ms=pull_start_ms,
+                    visible_from_ms=pull_start_ms, given_back_seconds=given_back_seconds,
                 )
                 for ability in abilities:
                     if ability.ability_id not in cast_ids:
                         continue
                     if not window_inside_log(
                         death.timestamp_ms, ability.cooldown_seconds, pull_start_ms,
-                        run_up_seconds=RUN_UP_SECONDS,
+                        run_up_seconds=RUN_UP_SECONDS, given_back_seconds=given_back_seconds,
                     ):
                         continue
                     key = (player.actor_id, ability.ability_id)
@@ -366,7 +403,8 @@ def repeat_defensives_up(series: LoadedProgression, defensives: Defensives) -> l
                     "in that pull, then added up across the boss's pulls. A death at which "
                     "an ability's base cooldown reaches back before that pull's first "
                     "second is not judged or counted for it, since a press before the pull "
-                    "is invisible. Every other death counts, late wipe deaths included: "
+                    f"is invisible.{given_back_note(given_back_seconds)} Every other death "
+                    "counts, late wipe deaths included: "
                     "the share of defensives still up at death was measured not to rise "
                     "once a wipe comes apart. A defensive is pressed into damage rather "
                     "than on cooldown, so this is a question to ask, not a mistake to fix."

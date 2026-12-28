@@ -80,6 +80,8 @@ def healer_side(
     roles: Roles,
     throughput: ThroughputCooldowns,
     visible_from_ms: int,
+    *,
+    given_back_seconds: float | None = None,
 ) -> tuple[HealerSide, ...]:
     """Every other healer's side of one death, in roster order.
 
@@ -87,7 +89,9 @@ def healer_side(
     group healing cooldown -- an entry marked `group` under the healer's
     specialisation -- is read as the run-up opens, the card's rule that
     availability is judged from when the damage began, by the same rule the
-    heavy-moment finding reads it (`read_cooldown`).
+    heavy-moment finding reads it (`read_cooldown`). `given_back_seconds` is
+    what a reader of a raid boss hands that rule: a group cooldown of that
+    length and more is ready early in a pull, where a key's is not judged.
     """
     death_ms = death.timestamp_ms
     opens_ms = int(death_ms - RUN_UP_SECONDS * 1000)
@@ -134,6 +138,7 @@ def healer_side(
                 judged_at_ms=opens_ms,
                 pressed_until_ms=death_ms,
                 visible_from_ms=visible_from_ms,
+                given_back_seconds=given_back_seconds,
             )).reading is not Reading.UNSEEN
         )
         died_ms = (
