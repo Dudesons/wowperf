@@ -309,7 +309,7 @@ def test_two_turns_whose_medians_fall_together_are_one_mark() -> None:
 def test_an_effect_is_the_band_that_starts_with_the_press() -> None:
     bands = [Band(5_100, 13_100, 1, MAGE), Band(40_000, 41_000, 1, MAGE)]
 
-    assert effects_of([5_000, 60_000], bands, MAGE, 1) == (
+    assert effects_of([5_000, 60_000], bands, MAGE, 1, infers_before=True) == (
         Shown(5_000, 8_100), Shown(60_000, None),
     )
 
@@ -320,7 +320,7 @@ def test_an_effect_is_the_band_that_starts_with_the_press() -> None:
 def test_a_band_is_the_press_s_from_just_before_it_to_a_second_and_a_half_after(
     from_ms: int, is_its_effect: bool
 ) -> None:
-    [shown] = effects_of([5_000], [Band(from_ms, 20_000, 1, MAGE)], MAGE, 1)
+    [shown] = effects_of([5_000], [Band(from_ms, 20_000, 1, MAGE)], MAGE, 1, infers_before=True)
 
     assert (shown.lasted_ms == 15_000) is is_its_effect
 
@@ -328,18 +328,21 @@ def test_a_band_is_the_press_s_from_just_before_it_to_a_second_and_a_half_after(
 def test_an_effect_of_another_id_and_the_same_name_is_the_press_s() -> None:
     bands = [Band(5_000, 15_000, 99, MAGE)]
 
-    assert effects_of([5_000], bands, MAGE, 1) == (Shown(5_000, 10_000),)
+    assert effects_of([5_000], bands, MAGE, 1, infers_before=True) == (Shown(5_000, 10_000),)
 
 
 def test_a_band_of_the_button_s_own_id_comes_before_any_other_of_its_name() -> None:
     bands = [Band(5_000, 230_000, 99, MAGE), Band(5_000, 13_000, 1, MAGE)]
 
-    assert effects_of([5_000], bands, MAGE, 1) == (Shown(5_000, 8_000),)
+    assert effects_of([5_000], bands, MAGE, 1, infers_before=True) == (Shown(5_000, 8_000),)
 
 
 def test_a_zone_gives_its_own_effect_and_another_player_does_not() -> None:
-    assert effects_of([5_000], [Band(5_000, 13_000, 9, None)], MAGE, 1) == (Shown(5_000, 8_000),)
-    assert effects_of([5_000], [Band(5_000, 13_000, 1, HEALER)], MAGE, 1) == (Shown(5_000, None),)
+    zone = [Band(5_000, 13_000, 9, None)]
+    theirs = [Band(5_000, 13_000, 1, HEALER)]
+
+    assert effects_of([5_000], zone, MAGE, 1, infers_before=True) == (Shown(5_000, 8_000),)
+    assert effects_of([5_000], theirs, MAGE, 1, infers_before=True) == (Shown(5_000, None),)
 
 
 def test_an_effect_carried_on_by_a_band_that_starts_while_it_runs_lasts_to_its_end() -> None:
@@ -347,16 +350,38 @@ def test_an_effect_carried_on_by_a_band_that_starts_while_it_runs_lasts_to_its_e
         Band(5_000, 9_000, 1, MAGE), Band(8_000, 15_000, 1, MAGE), Band(16_000, 30_000, 1, MAGE)
     ]
 
-    assert effects_of([5_000], bands, MAGE, 1) == (Shown(5_000, 10_000),)
+    assert effects_of([5_000], bands, MAGE, 1, infers_before=True) == (Shown(5_000, 10_000),)
 
 
 def test_an_effect_up_as_the_pull_starts_is_a_press_from_before() -> None:
     bands = [Band(0, 6_000, 1, MAGE)]
 
-    assert effects_of([], bands, MAGE, 1) == (Shown(0, 6_000, is_before=True),)
+    assert effects_of([], bands, MAGE, 1, infers_before=True) == (
+        Shown(0, 6_000, is_before=True),
+    )
     # A press at the start explains it, and a zone nobody of ours laid is not theirs.
-    assert effects_of([200], bands, MAGE, 1) == (Shown(200, 5_800),)
-    assert effects_of([], [Band(0, 6_000, 9, None)], MAGE, 1) == ()
+    assert effects_of([200], bands, MAGE, 1, infers_before=True) == (Shown(200, 5_800),)
+    assert effects_of([], [Band(0, 6_000, 9, None)], MAGE, 1, infers_before=True) == ()
+
+
+def test_an_effect_up_as_the_pull_starts_is_no_press_where_the_caller_infers_none() -> None:
+    """Some effects come without a press: nothing tells one from a press before the pull."""
+    bands = [Band(0, 6_000, 1, MAGE)]
+
+    assert effects_of([], bands, MAGE, 1, infers_before=False) == ()
+    assert effects_of([30_000], bands, MAGE, 1, infers_before=False) == (Shown(30_000, None),)
+
+
+@pytest.mark.parametrize(("at_ms", "is_the_same"), [(6_000, True), (6_001, False)])
+def test_a_press_while_the_effect_held_since_before_still_runs_is_that_same_press(
+    at_ms: int, is_the_same: bool
+) -> None:
+    bands = [Band(0, 2_000, 1, MAGE), Band(0, 6_000, 1, MAGE)]
+
+    found = effects_of([at_ms], bands, MAGE, 1, infers_before=True)
+
+    before = () if is_the_same else (Shown(0, 6_000, is_before=True),)
+    assert found == (*before, Shown(at_ms, None))
 
 
 def test_presses_a_pull_are_a_mean_over_the_pulls_that_saw_the_whole_step() -> None:

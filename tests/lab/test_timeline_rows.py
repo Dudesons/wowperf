@@ -380,3 +380,24 @@ def test_a_button_is_held_in_the_pulls_the_player_s_specialisation_gave_it(
     assert [(each.name, each.held) for each in (*found.raid, *found.own)] == [
         ("Grand Dome", frozenset({1, 4})), ("Pale Veil", frozenset({1, 4})),
     ]
+
+
+def test_an_effect_up_at_the_start_is_a_press_of_an_own_defensive_and_of_no_raid_cooldown(
+    con: Connection,
+) -> None:
+    """A raid cooldown's effect can come without a press, so one with no press in the pull is
+    not read as pressed before it."""
+    our_night(con, pulls=2)
+    named(con, (DOME.ability_id, "Grand Dome"))
+    casts(con, "n1", 2, MAGE, DOME.ability_id, 30_000)
+    put(con, "buff_bands", buff_band(
+        1, MAGE, ROGUE, DOME.ability_id, 0, 8_000, report_code="n1",
+    ))
+    worn(con, 1, VEIL.ability_id, "Pale Veil", 0, 4_000)
+
+    found = drawn(con)
+
+    [raid] = found.raid
+    assert (raid.held, raid.shown) == (frozenset({1, 2}), {2: (Shown(30_000, None),)})
+    [own] = found.own
+    assert own.shown == {1: (Shown(0, 4_000, is_before=True),)}

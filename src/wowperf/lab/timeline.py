@@ -307,12 +307,15 @@ class Shown(NamedTuple):
 
 
 def effects_of(
-    presses_ms: Sequence[int], bands: Sequence[Band], player: int, ability_id: int
+    presses_ms: Sequence[int], bands: Sequence[Band], player: int, ability_id: int, *,
+    infers_before: bool,
 ) -> tuple[Shown, ...]:
     """The presses of one button in one pull, each with its effect. `bands` are those of the
     button's name on anyone. A band of the button's own id is its effect; with none, any of its
-    name is, since the log can give the effect another id. An effect already up as the pull
-    starts, with no press to explain it, is a press from before."""
+    name is, since the log can give the effect another id. With `infers_before`, an effect
+    already up as the pull starts is a press from before, unless a press falls before its end:
+    that one is the same press, by the rule of the raider's page (`cycle.with_presses_before`).
+    Off for buttons whose effect can come without a press."""
     given = [band for band in bands if band.giver in (player, None)]
     own = sorted([band for band in given if band.ability_id == ability_id] or given)
 
@@ -326,7 +329,9 @@ def effects_of(
 
     found = []
     before = [band for band in own if band.from_ms <= 0 and band.giver == player]
-    if before and not any(at_ms <= EARLY_MS for at_ms in presses_ms):
+    held_until = max((band.to_ms for band in before), default=None)
+    is_unpressed = held_until is not None and all(at_ms > held_until for at_ms in presses_ms)
+    if infers_before and is_unpressed:
         found.append(Shown(0, until(before), is_before=True))
     for at_ms in presses_ms:
         end = until([

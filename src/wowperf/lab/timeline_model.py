@@ -245,7 +245,10 @@ def _labels(members: Mapping[int, Member]) -> dict[int, str]:
 def _alone(
     by_source: Mapping[str, Sequence[float]], night: _Night
 ) -> list[tuple[str, Sequence[float]]]:
-    """Each source of the menu, then the two families, with its damage by the second."""
+    """Each source of the menu, then the two families, with its damage by the second.
+
+    The families are those of our night's sources, so in the kills' line, the only one that can
+    hold a source our own raid never took, such a source counts as aimed."""
     found = [
         (night.keys[name], by_source[name]) for name in night.sources.listed if name in by_source
     ]

@@ -173,7 +173,7 @@ def _raid_buttons(
                 ]
                 found = effects_of(
                     presses, bands.get((pull.key[1], ability.name), ()), player,
-                    ability.ability_id,
+                    ability.ability_id, infers_before=False,
                 )
                 if found:
                     abilities[player, ability.ability_id] = ability
@@ -232,7 +232,7 @@ def _read_own_buttons(
             ]
             found = effects_of(
                 presses.get((fight_id, player, ability.ability_id), ()), bands, player,
-                ability.ability_id,
+                ability.ability_id, infers_before=True,
             )
             if found:
                 abilities[player, ability.ability_id] = ability
