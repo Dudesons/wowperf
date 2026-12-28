@@ -39,7 +39,7 @@ visible origin, and say "not judged".
 visible origin is what the card already passes as `visible_from_ms`: a keystone's first pull
 start, a boss fight's own start (`window_ms[0]`).
 
-*Proposed 2026-12-28, not built:* on a raid boss, a cooldown of 120 s and more is judged from the
+*Amended 2026-12-28:* on a raid boss, a cooldown of 120 s and more is judged from the
 pull's first second, since our logs show the game giving those back between two pulls; §1's reset
 check could not tell a cooldown given back from one a talent shortens. A key keeps this rule as
 written. See `2026-12-28-dead-and-ready-on-a-boss-design.md` §4.
