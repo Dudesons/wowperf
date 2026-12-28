@@ -124,11 +124,21 @@ It reads the local base and writes one Parquet file per table and per report:
 - **Nothing private that the base does not hold is added.** `lab-data/raid.md`, the notes and the plans stay on the
   machine: they are the raid leader's words, not the log's.
 
-**How the files are written.** DuckDB writes them locally, and an S3 client, `obstore`, sends them. DuckDB 2.0.1
-writes Parquet to an S3 address through `httpfs`, and does it well, but neither its documentation nor its functions
-offer a way to remove a file, and the purge must (section 6). A client is needed for that whatever writes, and then
-does the rest. `obstore` has no dependency, documents R2, and gives a local folder the same calls as a bucket, which
-is what section 9 tests with; it is a beta. `boto3` is the older choice, at 29 MB installed for 13.
+**How the files are written.** DuckDB writes them locally, and an S3 client, `obstore`, sends them, reads them and
+removes them. Decided by the owner on 2026-12-28, over DuckDB alone, which could do it all through its extension
+`httpfs`:
+
+| | `obstore` (decided) | DuckDB and `httpfs` |
+| --- | --- | --- |
+| Removing a file | a call made for it | no function; a partitioned `COPY` of no row with `OVERWRITE` empties a folder |
+| Installing | with the project, its version locked | an extension of 52 MB, fetched by DuckDB on each machine |
+| Tests without a network | a local folder, by the same calls | a mock S3 server |
+| One more dependency | yes, a beta | no |
+
+The purge decides it (section 6): what takes other guilds' kills back must rest on a call made to remove, not on a
+side effect. DuckDB 2.0.1 did empty a folder that way on a mock S3 server on 2026-12-28, and left its neighbours, but
+its page on partitioned writes says that overwriting is not supported on a remote file system. `obstore` brings
+in no package the project lacks, and documents R2. `boto3` is the older choice, at 29 MB installed for 13.
 
 ## 5. Reading the bucket
 

@@ -1800,9 +1800,10 @@ git add src/wowperf/lab/bucket.py pyproject.toml uv.lock .env.example tests/lab/
 git commit -F - <<'EOF'
 Reach a private bucket for the lab's base
 
-DuckDB writes to a bucket but has no way to remove a file from it, and the
-purge of other guilds' kills must. obstore does both, depends on nothing, and
-gives a folder the same calls, so the tests run the real client.
+The purge of other guilds' kills must remove files from it, and DuckDB does so
+only as a side effect of overwriting a folder. obstore has a call for it,
+brings in no package the project lacks, and gives a folder the same calls, so
+the tests run the real client.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 EOF
