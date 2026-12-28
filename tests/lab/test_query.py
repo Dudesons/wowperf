@@ -93,6 +93,32 @@ def test_an_answer_is_written_whole_whatever_ends_the_statement(
     assert con.execute(f"SELECT fight_id FROM '{quoted}'").fetchall() == [(1,), (2,), (3,)]
 
 
+def test_a_table_of_the_owner_s_own_named_answer_is_not_written_for_the_answer(
+    con: Connection, tmp_path: Path
+) -> None:
+    con.execute("CREATE TABLE answer AS SELECT 'the owner''s row' AS mine")
+
+    write_answer(con, "SELECT 1 AS asked", tmp_path / "answer.json")
+
+    assert json.loads((tmp_path / "answer.json").read_text(encoding="utf-8")) == [{"asked": 1}]
+
+
+@pytest.mark.parametrize(
+    ("sql", "target", "words"),
+    [
+        ("SELECT guild_name FROM fights", "answer.csv", "guild_name"),
+        (THREE, "no-such-folder/answer.csv", "no-such-folder"),
+    ],
+)
+def test_an_answer_duckdb_cannot_write_is_refused_in_its_words(
+    con: Connection, tmp_path: Path, sql: str, target: str, words: str
+) -> None:
+    with pytest.raises(QueryRefused, match=words):
+        write_answer(con, sql, tmp_path / target)
+
+    assert not (tmp_path / target).exists()
+
+
 def test_json_is_one_array_that_any_reader_takes(con: Connection, tmp_path: Path) -> None:
     write_answer(con, "SELECT fight_id FROM fights ORDER BY 1", tmp_path / "answer.json")
 
@@ -137,3 +163,12 @@ def test_a_table_of_the_owner_s_own_is_listed_as_a_table(con: Connection) -> Non
 
     assert mine.columns == (("name", "VARCHAR"),)
     assert not mine.is_view and mine.note == ""
+
+
+def test_a_view_of_the_owner_s_own_is_listed_as_a_view(con: Connection) -> None:
+    con.execute("CREATE VIEW my_view AS SELECT fight_id FROM fights")
+
+    mine = next(relation for relation in relations(con) if relation.name == "my_view")
+
+    assert mine.columns == (("fight_id", "INTEGER"),)
+    assert mine.is_view and mine.note == ""

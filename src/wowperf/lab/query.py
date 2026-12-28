@@ -84,15 +84,18 @@ def write_answer(con: Connection, sql: str, out: Path) -> Written:
     options = file_format(out)
     target = out.as_posix().replace("'", "''")
     try:
-        # DuckDB finds `answer` by its Python name, so the statement is never pasted into another
-        # one, where a comment or a semicolon ending it would take the rest.
-        answer = con.sql(sql)
-        copied = con.execute(f"COPY (FROM answer) TO '{target}' ({options})").fetchone()
+        # DuckDB finds `lab_query_answer` by its Python name, so the statement is never pasted
+        # into another one, where a comment or a semicolon ending it would take the rest. A table
+        # or a view of the base is found before a Python name, hence a name no table would have.
+        lab_query_answer = con.sql(sql)
+        copied = con.execute(
+            f"COPY (FROM lab_query_answer) TO '{target}' ({options})"
+        ).fetchone()
     except duckdb.Error as error:
         raise QueryRefused(str(error)) from error
-    kinds = [str(kind) for kind in answer.types]
+    kinds = [str(kind) for kind in lab_query_answer.types]
     return Written(
-        copied[0] if copied else 0, tuple(zip(answer.columns, kinds, strict=True))
+        copied[0] if copied else 0, tuple(zip(lab_query_answer.columns, kinds, strict=True))
     )
 
 
@@ -107,6 +110,13 @@ def view_notes() -> dict[str, str]:
 def relations(con: Connection) -> tuple[Relation, ...]:
     """Every table, then every view, by name, with its columns in their order."""
     notes = view_notes()
+    views = {
+        name
+        for (name,) in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_type = 'VIEW'"
+        ).fetchall()
+    }
     columns: dict[str, list[Column]] = {}
     for name, column, kind in con.execute(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
@@ -114,6 +124,6 @@ def relations(con: Connection) -> tuple[Relation, ...]:
     ).fetchall():
         columns.setdefault(name, []).append((column, kind))
     return tuple(
-        Relation(name, name in notes, notes.get(name, ""), tuple(columns[name]))
-        for name in sorted(columns, key=lambda name: (name in notes, name))
+        Relation(name, name in views, notes.get(name, ""), tuple(columns[name]))
+        for name in sorted(columns, key=lambda name: (name in views, name))
     )
