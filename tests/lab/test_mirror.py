@@ -738,6 +738,34 @@ def test_an_error_of_the_question_itself_is_not_put_down_to_the_mirror(
     assert (type(refused.value), str(refused.value)) == (type(alone.value), str(alone.value))
 
 
+@pytest.mark.parametrize("place", ["absolute", "relative"])
+def test_a_mirror_answers_once_the_disk_is_shut_off_and_nothing_beside_it_does(
+    lab: Path, monkeypatch: pytest.MonkeyPatch, place: str
+) -> None:
+    """Shut off as whoever runs a question written elsewhere does. The mirror's folder is in one
+    whose name holds a quote, and a file beside it has a name that begins with its own."""
+    monkeypatch.chdir(lab)
+    root = lab / "mirror" if place == "absolute" else Path("mirror")
+    bring_up_to_date(shared(lab), root)
+    beside = [root.with_name(name) for name in ("mirror.txt", "secret.txt")]
+    for file in beside:
+        file.write_text("mine", encoding="utf-8")
+    con = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    try:
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
+
+        assert con.execute("SELECT count(*) FROM fights").fetchall() == [(5,)]
+        for name in (*declared_tables(), *VIEW_NAMES):
+            assert content(con, name)[1], name
+        for file in beside:
+            for written in (file.as_posix(), (root / ".." / file.name).as_posix()):
+                with pytest.raises(duckdb.PermissionException):
+                    con.execute("SELECT * FROM read_text($1)", [written]).fetchall()
+    finally:
+        con.close()
+
+
 def test_a_question_to_the_mirror_neither_reaches_the_network_nor_installs_an_extension(
     lab: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

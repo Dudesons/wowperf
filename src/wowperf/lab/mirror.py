@@ -340,6 +340,10 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
         for mechanic in mechanics.MECHANICS:
             if holds(con, mechanic.tables):
                 create_views(con, mechanic.views)
+        # The views open the mirror's files at each question, so they have to answer still where
+        # whoever asks it turns `enable_external_access` off. Nothing changes until then, and
+        # DuckDB refuses to add a folder once it is off.
+        con.execute("SET allowed_directories = $1", [[root.as_posix()]])
     except (duckdb.Error, UnicodeDecodeError) as error:
         con.close()
         raise _damaged(root) from error
