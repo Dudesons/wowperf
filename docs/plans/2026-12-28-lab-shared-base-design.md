@@ -70,6 +70,13 @@ uv run wowperf lab query --schema [--source local|bucket] [--data-dir DIR]
 - **It can neither fetch from an address nor install a DuckDB extension.** Left to its defaults, DuckDB answers
   `FROM 'https://...'` by downloading `httpfs` into the user's home and making the request. The base is opened with
   the installing and the loading of extensions both off; CSV, JSON and Parquet are built into DuckDB and need neither.
+- **It reads no file beside the base.** DuckDB reads any file a `SELECT` names, by `read_text` or `FROM 'file.csv'`,
+  and the statement may not be written by whoever runs it: it could print the `.env` that holds the API's keys. So
+  before it runs, the connection is shut off from the disk (`enable_external_access`) and its settings are locked.
+  The base's own files stay open to it, and `--out`'s, with the `tmp_` file DuckDB writes beside one already there.
+  The lock is put on by what runs the question, not by `open_reading`: the export writes its files through that
+  connection. It is no sandbox, as DuckDB's own page on securing it says: a question can still fill the memory or
+  the disk.
 - **`--out FILE` writes the whole answer** as CSV, JSON or Parquet, by the file's extension, and prints the count of
   rows and the columns. Without it, the answer is printed, cut at `--limit` rows (default 200) with a line saying so.
   A session reads a large answer from the file, not from its context.
@@ -138,6 +145,8 @@ unchanged over them. A query written for the local base runs as it is.
 
 - **It reads the manifest first**, and refuses a schema version other than its own, naming the versions the bucket
   holds.
+- **It allows the mirror's folder before it hands the connection over** (`allowed_directories`), since a question reads
+  nothing else of the disk (section 3).
 - **Where no local base exists, `bucket` is the default source.** An officer's machine needs no `lab-data/`.
 
 **Decided by the owner on 2026-12-28, after the trial: a local mirror.**
