@@ -116,8 +116,7 @@ engine. §10 records the spike that tested DuckDB as that layer.
 
    > **Amended 2026-12-28** by `2026-12-28-lab-shared-base-design.md`: the base is also exported as
    > files to a private bucket for the raid's officers, the kills of other guilds included, by the
-   > owner's decision of that day. It is built, tested on a real bucket with made-up rows, and not
-   > yet run on the real base. Nothing listens on a network still.
+   > owner's decision of that day. Nothing listens on a network still.
 
 Rejected along the way:
 - **A sibling repository importing wowperf.** It would keep the core's invariants intact for free,

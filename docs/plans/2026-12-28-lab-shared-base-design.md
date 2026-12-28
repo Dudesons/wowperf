@@ -1,9 +1,9 @@
 # The lab's base is read through one command, and shared with the officers as files
 
 **Status:** the outline was approved by the owner on 2026-12-28, in conversation, and the local mirror of section 5
-the same day, after the trial of section 11. Sections 3 to 7 are built, and tested on a real bucket with made-up
-rows; they have not run on the real base yet. Section 8, in `raid-strats`, is not built. Where the code left the text,
-a note headed "As built" says so at that part.
+the same day, after the trial of section 11. Sections 3 to 7 are built, and have run on the real base for our own
+nights. No kill of another guild has been sent yet. Section 8, in `raid-strats`, is not built. Where the code left the
+text, a note headed "As built" says so at that part, and what holds over several is under "What its plans settled".
 
 **Amends:** `2026-12-19-raid-lab-design.md`, item 7 of §3 ("the only thing that leaves the machine is the HTML
 page") and the row "No corpus of other players' logs" of its §9 table. The same row of `CLAUDE.md` changes with the
@@ -309,3 +309,38 @@ R2's free tier is 10 GB a month of storage and no charge for what is read out (C
 token "Object Read & Write" writes them in 1.0 s, reads them back whole in 0.5 s, and removes the file, which
 Cloudflare's page does not say. One "Object Read only" lists and reads, and is refused a write and a removal. A bucket
 that does not exist answers 403 to a token bound to others, as a wrong secret does: a refusal, never a silence.
+
+## What its plans settled
+
+The plan left with the pull request that built its last task. What the build settled against the text above, beside the
+notes "As built":
+
+- **A manifest that cannot be read stops its own schema version alone.** The rest is done, the version is named, and the
+  command exits 1. A folder written otherwise, as `v010/`, is refused rather than guessed at.
+- **A purge is never stopped by a record** it cannot read or write. `lab export` is, by the record of its own version,
+  before anything is sent: it would write over the only trace of what it left.
+- **A record does not say which bucket it speaks of.** Where it names kills the bucket lacks, the purge gives the causes
+  there can be and keeps the record until the owner moves it away.
+- **`lab purge --yes` empties the mirror under its own `--data-dir`** of other guilds whatever `--boss` says, by the
+  owner's decision of 2026-12-28.
+- **A base that lacks a table the code declares is refused**, not exported in part, and the base is held open for the
+  whole export: it is run once the raid is over.
+- **A file has ten minutes to go or come**, and everything else thirty seconds. The client's own limit is thirty seconds
+  for a whole request, which no try would have passed on a slow line.
+- **A file of the mirror carries no checksum.** One damaged on the disk is said with its remedy wherever DuckDB fails on
+  it; about 3 in 100 of those garbled on purpose gave a wrong value with no error. A schema version has its own folder,
+  so a checksum can come with a later one.
+- **The end-to-end test refuses a bucket that holds anything**, and sees its own files listed before it trusts what the
+  listing lacks.
+
+**Our nights on the real bucket, 2026-12-28**, sent to the test bucket by `lab export --ours-only`, from a base of 8 of
+our reports, 238 pulls, and 107 kills of other guilds:
+
+| What | Figure |
+| --- | --- |
+| The export | 8 reports in 229 files, 179.9 MB, 13.1 s; nothing under `others/` or `board/` |
+| A second export | nothing sent, 2.0 s |
+| The first fetch of a fresh mirror | 4.5 s; 0.1 s once up to date |
+| The mirror against the base | 52 tables and views, 35,172,281 rows, the same |
+| A pull's positions, a night's deaths, one spell's casts over every pull | 0.01 s, 0.02 s and 0.05 s, after 0.13 s to open |
+| With the bucket out of reach | the mirror answers, and says of when it is |
