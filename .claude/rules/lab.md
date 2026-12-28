@@ -75,8 +75,9 @@ the pull's first second, a shorter one is still « on ne sait pas » early in a 
 by it. Dead is the core's rule in the lab's own readers too (`card_rows.py`, `cooldown_rows.py`): until the
 first cast later than 1.2 s after the death. The method lines print the length from the season's value and say
 that it was measured on our logs, never that the game states it. « Cooldowns de raid » alone reads a shorter
-cooldown ready before its first press of a pull, and its method line calls that supposed. What the load judges
-is stored with no version of its rule, so a change of rule raises `SCHEMA_VERSION` (`store.py`) as
+cooldown ready before its first press of a pull, and its method line calls that supposed. The findings, the
+defensives and the healers at each death are stored at load with no version of their rule, where a mechanic's
+rows and the bands have one of their own, so a change of that rule raises `SCHEMA_VERSION` (`store.py`) as
 a change of shape does, a change of the length included, which `tests/lab/test_judge.py` holds, and
 `lab load --all` rebuilds the database.
 

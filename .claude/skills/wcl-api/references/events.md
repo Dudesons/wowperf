@@ -104,7 +104,9 @@ work can start from facts.
   up to 1,023 ms after the death, and no true return came before 1,390 ms (measured 2026-12-26,
   on the same raid's pulls). A player is therefore
   read dead until their first cast later than 1.2 s after the death
-  (`domain/analysis/cooldown_reading.py`, `dead_at` and `DEATH_ECHO_MS`).
+  (`domain/analysis/cooldown_reading.py`, `dead_at` and `DEATH_ECHO_MS`), whatever that cast's
+  target: the question here is whether the player could press a button, where the bullet above asks
+  when they were playing again.
 - **`gameData.affixes` returns `[GameAffix {id, name, icon}]`**, 51 rows and no arguments, in
   one query (`gameData.affix(id:)` also exists). Verified 2026-09-06: ids 9, 10 and 147 resolved
   to Tyrannical, Fortified and Xal'atath's Guile.

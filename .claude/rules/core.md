@@ -107,6 +107,7 @@ it. The length was measured on logs of repeated pulls and is no rule the game st
 or a note that judges by it says so, with the length printed from the season's value, and names
 the two pulls the measurement says nothing of, the first at a boss and one after a pull of a few
 seconds.
+
 Ability icons are addressed on Wowhead's CDN and fetched by the reader's browser, so the
 build makes no request for art and the page carries no image bytes of its own.
 
