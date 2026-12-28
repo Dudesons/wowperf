@@ -7,7 +7,7 @@ from math import ceil
 from statistics import median
 
 from wowperf.domain.analysis.cooldown_reading import Reading, read_cooldown
-from wowperf.domain.analysis.defensives import given_back_note
+from wowperf.domain.analysis.defensives import given_back_note, understated_clause
 from wowperf.domain.base import Frozen
 from wowperf.domain.comparison.pace import clock_text
 from wowperf.domain.comparison.pace_player import pair_label
@@ -325,7 +325,8 @@ def analyse_spikes(
                     "while group cooldowns were ready"
                 ),
                 detail=UNANSWERED_DETAIL.format(
-                    setting=setting, given_back=given_back_note(given_back_seconds)
+                    setting=setting, given_back=given_back_note(given_back_seconds),
+                    understated=understated_clause(given_back_seconds),
                 ),
                 confidence=Confidence.INFERRED,
                 evidence=tuple(_line(one, span[0], setting) for one in unanswered),
@@ -407,9 +408,8 @@ UNANSWERED_DETAIL = (
     "in the log read for this {setting}, had not pressed it within its base cooldown before the "
     "window opened, was alive, and that base cooldown reached back no further than the "
     "{setting}'s first second.{given_back} Talents that shorten a cooldown are not modelled, a "
-    "second charge "
-    "reads as not ready, and a cooldown never pressed in the log read for the {setting} is not "
-    "seen at all, so ready is understated, never invented. One that reduces magic damage only, "
+    "second charge reads as not ready, and a cooldown never pressed in the log read for the "
+    "{setting} is not seen at all, {understated}. One that reduces magic damage only, "
     "such as Anti-Magic Zone, answers a moment it was pressed for and is never counted as ready "
     "here, because this reading does not tell magic damage from physical. The "
     f"{ANSWER_LEAD_SECONDS}-second lead and the floor of "

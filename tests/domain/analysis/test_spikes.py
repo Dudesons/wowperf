@@ -336,6 +336,18 @@ def test_on_a_raid_boss_the_detail_says_which_cooldowns_are_judged_all_the_same(
     ) in the(findings, UNANSWERED_ID).detail
 
 
+def test_on_a_raid_boss_the_detail_sets_the_reading_before_a_first_press_apart() -> None:
+    """That one reading can be wrong, so "never invented" alone would deny the sentence above it."""
+    casts = [FILLER, cast(DRUID, TRANQUILITY, 5), cast(WARRIOR, RALLYING, 100)]
+    findings = spikes([*steady(300), *burst(200)], casts, given_back_seconds=95.0)
+    assert (
+        " Talents that shorten a cooldown are not modelled, a second charge reads as not ready, "
+        "and a cooldown never pressed in the log read for the fight is not seen at all, so, that "
+        "reading before a cooldown's first press of the pull aside, ready is understated, never "
+        "invented. One that reduces magic damage only"
+    ) in the(findings, UNANSWERED_ID).detail
+
+
 def test_a_press_before_a_keys_first_pull_prints_no_negative_clock() -> None:
     """A key's casts are read from the fight's start, its clock from the first pull's."""
     findings = spikes(

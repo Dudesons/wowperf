@@ -1332,6 +1332,18 @@ def test_a_raid_boss_card_reads_ready_what_the_game_gave_back_as_the_pull_began(
     ) in card.healers.note
 
 
+def test_a_raid_boss_cards_note_sets_the_reading_before_a_first_press_apart() -> None:
+    """That one reading can be wrong, so "never invented" alone would deny the sentence above it."""
+    card = an_early_deaths_card(95.0)
+    assert card.healers is not None
+    assert (
+        " Talents that shorten a cooldown are not modelled, a second charge reads as not ready, "
+        "and a cooldown never pressed is not listed, so, that reading before a cooldown's first "
+        "press of the pull aside, ready is understated, never invented. The log cannot show the "
+        "healers' plan"
+    ) in card.healers.note
+
+
 def test_a_raid_boss_card_still_leaves_a_shorter_cooldown_not_judged() -> None:
     assert states_on(an_early_deaths_card(181.0)) == [
         ("Icebound Fortitude", "unjudged"), ("Guardian Spirit", "unjudged"),

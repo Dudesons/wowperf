@@ -18,7 +18,11 @@ from wowperf.domain.analysis.death_kinds import (
     last_of_life,
     tenths,
 )
-from wowperf.domain.analysis.defensives import RUN_UP_SECONDS, given_back_note
+from wowperf.domain.analysis.defensives import (
+    RUN_UP_SECONDS,
+    given_back_note,
+    understated_clause,
+)
 from wowperf.domain.analysis.healer_side import HealerCooldown, HealerSide, healer_side
 from wowperf.domain.analysis.recap import (
     ABSENT,
@@ -275,8 +279,7 @@ HEALER_COOLDOWNS = (
     "for this {setting}, not within its base cooldown before the damage began, and that base "
     "cooldown reaches back no further than the {setting}'s first second.{given_back} Talents "
     "that shorten a cooldown are not modelled, a second charge reads as not ready, and a "
-    "cooldown never "
-    "pressed is not listed, so ready is understated, never invented. The log cannot show the "
+    "cooldown never pressed is not listed, {understated}. The log cannot show the "
     "healers' plan: a ready cooldown is a fact about the log, not a verdict on a healer."
 )
 
@@ -741,7 +744,8 @@ def _healers(
     note = " ".join(
         [HEALER_AIM, *([HEALER_LANDED] if has_timeline else []),
          HEALER_COOLDOWNS.format(
-             setting=setting, given_back=given_back_note(given_back_seconds)
+             setting=setting, given_back=given_back_note(given_back_seconds),
+             understated=understated_clause(given_back_seconds),
          )]
     )
     if unknown:

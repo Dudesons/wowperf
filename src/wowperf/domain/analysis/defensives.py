@@ -112,6 +112,23 @@ def given_back_note(given_back_seconds: float | None) -> str:
     )
 
 
+def understated_clause(given_back_seconds: float | None) -> str:
+    """The clause a text on group cooldowns closes on: how far its "ready" can be trusted.
+
+    Every limit such a text lists makes ready rarer than it was, never more
+    frequent. On a raid boss one reading escapes that: a cooldown read ready
+    before its first press of the pull rests on the measurement
+    `given_back_note` states, and can be wrong on the two pulls it names. The
+    clause sets that reading apart, so the two sentences never contradict each
+    other. A key hands in no length and has no such reading.
+    """
+    aside = (
+        "" if given_back_seconds is None
+        else ", that reading before a cooldown's first press of the pull aside,"
+    )
+    return f"so{aside} ready is understated, never invented"
+
+
 def defensives_up_at(
     casts: tuple[CastEvent, ...],
     abilities: tuple[DefensiveAbility, ...],
