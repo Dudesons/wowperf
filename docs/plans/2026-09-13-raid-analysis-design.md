@@ -386,7 +386,9 @@ in one of four states at the moment of death. Fully generic already; `visible_fr
 the fight's start rather than the first pull's.
 
 *Amended 2026-09-29:* a seventh state, `unjudged`, now sits between cooldown and ready — see
-`2026-09-29-not-judged-before-the-log-design.md`.
+`2026-09-29-not-judged-before-the-log-design.md`. *Proposed 2026-12-28, not built:* on a boss fight
+that state is kept for a cooldown under 120 s; see `2026-12-28-dead-and-ready-on-a-boss-design.md`
+§4.
 
 ### 6.12 `defensives.*` — `inferred`
 

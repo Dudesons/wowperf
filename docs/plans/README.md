@@ -61,17 +61,18 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md) |
+| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built |
 | [`defensives-at-a-hit`](2026-09-20-defensives-at-a-hit-design.md) | A press before a death splits into held, faded or pressed, by whether its aura was up at the killing blow. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
 | [`retire-defensives-never`](2026-09-20-retire-defensives-never-design.md) | Retire the defensives.never finding: the death card's "not seen this run" row already says it. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (the count of states) |
-| [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `in force` |  |
+| [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `amended` | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built: §2, on a raid boss |
+| [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | not built yet |
 | [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `in force` |  |
 
 ## Raid fights and wipes
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`raid-analysis`](2026-09-13-raid-analysis-design.md) | Slice 2: one raid boss fight against top parses and reference kills: casts, damage by target, mechanics. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md); [`raid-defensive-ceiling`](2026-09-22-raid-defensive-ceiling-design.md) (§6.12) |
+| [`raid-analysis`](2026-09-13-raid-analysis-design.md) | Slice 2: one raid boss fight against top parses and reference kills: casts, damage by target, mechanics. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md); [`raid-defensive-ceiling`](2026-09-22-raid-defensive-ceiling-design.md) (§6.12); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§6.11) |
 | [`wipe-analysis`](2026-09-18-wipe-analysis-design.md) | One boss fight: a ranked list of what cost most, a per-player grid, and an execution-or-throughput verdict. | `amended` | [`defensives-at-a-hit`](2026-09-20-defensives-at-a-hit-design.md) (§7.4); [`wipe-damage-pace`](2026-09-27-wipe-damage-pace-design.md) (ruling 4.5) |
 | [`wipe-analysis-layer-2`](2026-09-19-wipe-analysis-layer-2-design.md) | Build the per-player damage-taken grid and a players-alive chart, and put wipe.cause at the top of Summary. | `amended` | [`raid-leader-night`](2026-10-01-raid-leader-night-design.md) §5.4, the wipe's summary |
 | [`raid-defensive-ceiling`](2026-09-22-raid-defensive-ceiling-design.md) | On raid wipes, judge the defensive ceiling up to a player's death, and say when a fight is too short. | `in force` |  |
@@ -86,15 +87,15 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`night-report`](2026-09-23-night-report-design.md) | `wowperf night`: one HTML file for every boss and pull of a report, chosen by dropdowns, no later fetch. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md); [`wipe-damage-pace`](2026-09-27-wipe-damage-pace-design.md) §14.2 (`--no-compare`); [`raid-leader-night`](2026-10-01-raid-leader-night-design.md) §4, which restores its §5 |
 | [`first-death-killing-blow`](2026-09-26-first-death-killing-blow-design.md) | New progression finding: which ability dealt the first death, counted across a boss's attempts. | `in force` |  |
 | [`night-boss-summary`](2026-09-26-night-boss-summary-design.md) | On the night page, each boss pulled twice or more gets its progression page as a summary, shown first. | `amended` | [`raid-leader-night`](2026-10-01-raid-leader-night-design.md) §5.1: a boss pulled once has a summary too |
-| [`night-defensives-pooled`](2026-09-26-night-defensives-pooled-design.md) | Per named player, which own defensives were up and unpressed at their deaths, pooled over a boss's pulls. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
+| [`night-defensives-pooled`](2026-09-26-night-defensives-pooled-design.md) | Per named player, which own defensives were up and unpressed at their deaths, pooled over a boss's pulls. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built |
 | [`raid-leader-night`](2026-10-01-raid-leader-night-design.md) | Rebuild the night page for the raid leader: every boss compared with reference kills, wipes read as collapses. | `in force` |  |
 
 ## Healers
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`healer-side-of-death`](2026-09-29-healer-side-of-death-design.md) | Add a Healers group to each death card: where each other healer aimed casts, and where their cooldowns stood. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
-| [`healing-cooldowns`](2026-09-29-healing-cooldowns-design.md) | Say whether the group answered its heaviest 5-second damage moments with a healing or group cooldown. | `amended` | pull request #134, the answer set; [`wipe-call`](2026-10-07-wipe-call-design.md): the moments stop at the fourth death |
+| [`healer-side-of-death`](2026-09-29-healer-side-of-death-design.md) | Add a Healers group to each death card: where each other healer aimed casts, and where their cooldowns stood. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§3, who is dead) |
+| [`healing-cooldowns`](2026-09-29-healing-cooldowns-design.md) | Say whether the group answered its heaviest 5-second damage moments with a healing or group cooldown. | `amended` | pull request #134, the answer set; [`wipe-call`](2026-10-07-wipe-call-design.md): the moments stop at the fourth death; [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§5) |
 
 ## A character
 
@@ -129,10 +130,10 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-contacts`](2026-12-23-lab-contacts-design.md) | Split deaths per ability into how often it hits us and how often a hit kills, beside the kills near us. | `amended` | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) (§5's table, §6 « who », §9) |
 | [`lab-readability`](2026-12-23-lab-readability-design.md) | Lab pages that need no manual: tooltips on spells and mobs, centred tables, deaths by how fast they came. | `in force` |  |
 | [`lab-boss-life`](2026-12-24-lab-boss-life-design.md) | Rebuild the boss's life from our stored hits and set it, at key moments, beside the kills' range. | `in force` |  |
-| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md) |
+| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built (§4.5) |
 | [`lab-follow`](2026-12-25-lab-follow-design.md) | `lab follow`: look at a report every 15 s during the raid and rewrite the night page after each pull. | `in force` | not done until a real night has been followed |
 | [`lab-peak`](2026-12-25-lab-peak-design.md) | At each raid-wide blow that would take most of a life, who had a defensive of their own up, beside the kills. | `in force` |  |
-| [`lab-raid-cooldowns`](2026-12-26-lab-raid-cooldowns-design.md) | The moments most kills answer with a raid cooldown, how many of our pulls cover each, and what ours did. | `in force` | [`lab-cooldown-plan`](2026-12-26-lab-cooldown-plan-design.md) adds to its section |
+| [`lab-raid-cooldowns`](2026-12-26-lab-raid-cooldowns-design.md) | The moments most kills answer with a raid cooldown, how many of our pulls cover each, and what ours did. | `in force` | [`lab-cooldown-plan`](2026-12-26-lab-cooldown-plan-design.md) adds to its section; [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md), proposed and not built, has the core take §4.3's reading |
 | [`lab-cooldown-plan`](2026-12-26-lab-cooldown-plan-design.md) | The raid leader's file of raid cooldowns, and what each pull did with each line, within five seconds. | `in force` |  |
 | [`lab-doomscale`](2026-12-26-lab-doomscale-design.md) | Ula'tek's Stage Two Doomscale eggs: who took each of the four, what became of it, who stood beside it. | `in force` |  |
 | [`lab-player-page`](2026-12-25-lab-player-page-design.md) | `lab player`: one raider's page against same-spec players in the kills, compared at an equal situation. | `amended` | [`lab-player-placement`](2026-12-26-lab-player-placement-design.md) |

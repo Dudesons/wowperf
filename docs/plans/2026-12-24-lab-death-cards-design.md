@@ -157,7 +157,9 @@ The same states, each with its owner's name. Badge: `déduit`.
 - Listed: prêt, pas touché du pull, pressé sur le joueur. Those on cooldown or not judged are counted
   on one line, without names.
 - **An owner who was dead is not listed as able.** Dead means: they died earlier in the pull, and the
-  log shows no cast of theirs since. The line « Le reste » counts these.
+  log shows no cast of theirs since. The line « Le reste » counts these. *Proposed 2026-12-28, not
+  built:* a cast within 1.2 s of the death is no return, and the other healers' rows take the same
+  rule; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §3.
 - Distance is not known, and the method says so: ready does not mean within reach.
 
 ### 4.6 Hit by hit
