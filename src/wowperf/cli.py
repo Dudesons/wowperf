@@ -174,6 +174,7 @@ from wowperf.lab.query import (
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import Recorded, Records, UnwritableRecord
 from wowperf.lab.references import (
+    KillsOutcome,
     ReferencesOutcome,
     draw_references,
     our_point_in,
@@ -3542,10 +3543,15 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
         typer.echo(
             f"Item levels: candidates {candidates}, the {len(draw.chosen)} chosen {chosen}."
         )
-    kills = len(draw.chosen)
+    _echo_kills(outcome.kills, len(draw.chosen))
+
+
+def _echo_kills(outcome: KillsOutcome, asked: int) -> None:
+    """Say what became of the kills a command was to fetch, by their report codes alone."""
+    left = f", {outcome.left} left out under --max-points" if outcome.left else ""
     typer.echo(
-        f"{kills} kill{'' if kills == 1 else 's'}: {outcome.fetched} fetched, "
-        f"{outcome.already} already there, {len(outcome.refused)} refused."
+        f"{asked} kill{'' if asked == 1 else 's'}: {outcome.fetched} fetched, "
+        f"{outcome.already} already there, {len(outcome.refused)} refused{left}."
     )
     for refused in outcome.refused:
         typer.secho(
@@ -3636,7 +3642,7 @@ def lab_references(
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     # "0 kills" would read as a success, as "0 pulls loaded" would for `lab provision`.
-    if not outcome.fetched + outcome.already:
+    if not outcome.kills.fetched + outcome.kills.already:
         raise typer.Exit(1)
 
 

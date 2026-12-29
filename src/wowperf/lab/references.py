@@ -1,17 +1,26 @@
 # ABOUTME: Draws the kills of other guilds nearest a night of ours at a boss, and fetches them.
 # ABOUTME: Our point comes from the database through `lab/level.py`, the board from the API.
 
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 import httpx
 
-from wowperf.adapters.wcl.client import RateLimitExceeded, WclClient
+from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.lab.board import BoardDraw, draw_board
+from wowperf.lab.ceiling import (
+    IN_HAND,
+    POINTS_A_MINUTE,
+    CeilingReached,
+    Client,
+    estimate,
+    points_left,
+)
 from wowperf.lab.comparable import DEFAULT_COUNT, Origin, OurPoint, ReferenceChoice, distance
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports, read_choice, starting_point
@@ -54,21 +63,52 @@ def point_text(point: OurPoint) -> str:
     )
 
 
+class RankedKill(Protocol):
+    """What fetching a kill needs to know of it, whichever ranking named it."""
+
+    @property
+    def report_code(self) -> str: ...
+
+    @property
+    def fight_id(self) -> int: ...
+
+    @property
+    def duration_ms(self) -> int: ...
+
+
+def kill_here(store: RawStore, kill: RankedKill) -> bool:
+    """Whether the raw store holds the kill: one with nothing on disk saying when it ended is
+    fetched whole, whatever else of it is there."""
+    return store.window("others", kill.report_code, kill.fight_id) is not None
+
+
+def cost_line(kills: Sequence[RankedKill]) -> str:
+    """What fetching these kills whole should cost."""
+    points = sum(estimate(kill.duration_ms) for kill in kills)
+    return (
+        f"Fetching {'it' if len(kills) == 1 else 'them'} should cost about {math.ceil(points)} "
+        f"points, at {POINTS_A_MINUTE:g} a minute of fight."
+    )
+
+
 def before_fetching(
-    draw: BoardDraw, point: OurPoint, on_disk: int, loaded: ReferenceChoice
+    draw: BoardDraw, point: OurPoint, whole: Sequence[RankedKill], loaded: ReferenceChoice
 ) -> list[str]:
     """What a draw says once it has read the board, before it fetches a kill (design
     `2026-12-29-lab-prepare-boss-design.md` section 4): the boss, for a number typed wrong; how
     many kills are to be fetched whole, those with nothing on disk saying when they ended (a
-    kill already here that lacks a stream is asked for that stream alone), and how near those
+    kill already here that lacks a stream is asked for that stream alone), and what that should
+    cost; and how near those
     already loaded sit, for a draw that would change little. It names no guild, server or
     player."""
     chosen = len(draw.chosen)
     lines = [
         f"{draw.boss}, difficulty {point.difficulty}, from {point_text(point)}.",
-        f"{chosen} kill{'' if chosen == 1 else 's'} chosen: {on_disk} already here, "
-        f"{chosen - on_disk} to fetch whole.",
+        f"{chosen} kill{'' if chosen == 1 else 's'} chosen: {chosen - len(whole)} "
+        f"already here, {len(whole)} to fetch whole.",
     ]
+    if whole:
+        lines.append(cost_line(whole))
     if loaded.nearest:
         count = len(loaded.nearest)
         farthest = max(distance(kill, point.item_level) for kill in loaded.nearest)
@@ -94,20 +134,27 @@ class Refused(NamedTuple):
     reason: str
 
 
-class ReferencesOutcome(NamedTuple):
-    """What a draw read, and what became of the kills it chose: fetched now, already in the
-    raw store, or refused. `without_upkeep` counts the kills loaded without their buffs and
-    their debuffs on enemies, and `without_enemy_places` those loaded without the places of
-    their enemies' casters: a chosen kill's report is loaded whole, and may hold another kill
-    that no draw has fetched those streams of."""
+class KillsOutcome(NamedTuple):
+    """What became of the kills a run was to fetch: fetched now, already in the raw store,
+    refused, or left out under the run's ceiling in points. `without_upkeep` counts the kills
+    loaded without their buffs and their debuffs on enemies, and `without_enemy_places` those
+    loaded without the places of their enemies' casters: a kill's report is loaded whole, and may
+    hold another kill that no run has fetched those streams of."""
 
-    point: OurPoint
-    draw: BoardDraw
     fetched: int
     already: int
     refused: tuple[Refused, ...]
-    without_upkeep: int = 0
-    without_enemy_places: int = 0
+    left: int
+    without_upkeep: int
+    without_enemy_places: int
+
+
+class ReferencesOutcome(NamedTuple):
+    """What a draw read, and what became of the kills it chose."""
+
+    point: OurPoint
+    draw: BoardDraw
+    kills: KillsOutcome
 
 
 def _loaded_near(database: Path, point: OurPoint, count: int) -> ReferenceChoice:
@@ -118,49 +165,45 @@ def _loaded_near(database: Path, point: OurPoint, count: int) -> ReferenceChoice
         con.close()
 
 
-def draw_references(
-    client: WclClient,
+def fetch_kills(
+    client: Client,
     store: RawStore,
     database: Path,
-    point: OurPoint,
-    ours: frozenset[str],
-    count: int = DEFAULT_COUNT,
+    kills: Sequence[RankedKill],
     *,
-    reserve: float = DEFAULT_RESERVE,
+    reserve: float,
     sleep: Callable[[float], None],
     say: Callable[[str], None],
     now: Callable[[], datetime],
-) -> ReferencesOutcome:
-    """Draw the `count` kills nearest our point from the board, fetch each into the raw store
-    as another guild's, and load it.
+) -> KillsOutcome:
+    """Fetch each of these kills into the raw store as another guild's, and load it.
 
     A kill already on disk is asked only for what it lacks, and costs nothing when it lacks
     nothing; one with nothing on disk saying when it ended is fetched whole again. The reserve
     is read before each kill, and a kill refused for quota waits for the reset once, as
-    `lab provision` does; refused again, the draw stops, and every kill loaded before it stays. A
+    `lab provision` does; refused again, the run stops, and every kill loaded before it stays. A
     kill whose report cannot be read, a private one, one the API answers with an error, one with
     a malformed answer, just fetched or already on disk, or one whose request fails over HTTP,
-    is refused and counted, never replaced by the next candidate; only a spent quota stops the
-    draw. A kill the loader names incomplete is said, with its reason, and left out of the
-    choice.
+    is refused and counted, never replaced by another; only a spent quota stops the run. A kill
+    the loader names incomplete is said, with its reason, and left out of the choice.
 
-    What the draw is about to fetch is said first, once the board is read; it asks nothing.
-
-    The lab's data files are read before the board is drawn: every kill is loaded under
-    them, so a file the lab cannot apply refuses the draw before it spends anything.
+    Under a ceiling in points, a kill to fetch whole whose estimate does not fit in what is left
+    is left out, and so is one that reaches the ceiling partway: what it had fetched stays on
+    disk, and it is not loaded. The kills after it are still tried, since one already on disk may
+    ask for nothing.
     """
-    load_catalogue()
-    draw = draw_board(client.execute, store, point, ours, count, now)
-    on_disk = sum(
-        store.window("others", kill.report_code, kill.fight_id) is not None for kill in draw.chosen
-    )
-    for line in before_fetching(draw, point, on_disk, _loaded_near(database, point, count)):
-        say(line)
     fetched = 0
     already = 0
+    left = 0
     refused: list[Refused] = []
     summaries: dict[str, LoadSummary] = {}
-    for kill in draw.chosen:
+    for kill in kills:
+        if (
+            not kill_here(store, kill)
+            and estimate(kill.duration_ms) > points_left(client) - IN_HAND
+        ):
+            left += 1
+            continue
         try:
             outcome = provision_report(
                 client,
@@ -175,6 +218,9 @@ def draw_references(
             )
         except RateLimitExceeded:
             raise
+        except CeilingReached:
+            left += 1
+            continue
         except (IngestError, WclError, httpx.HTTPError, MalformedAnswer) as error:
             refused.append(Refused(kill.report_code, kill.fight_id, str(error)))
             continue
@@ -190,8 +236,41 @@ def draw_references(
             fetched += 1
         else:
             already += 1
-    return ReferencesOutcome(
-        point, draw, fetched, already, tuple(refused),
+    return KillsOutcome(
+        fetched, already, tuple(refused), left,
         sum(len(summary.without_upkeep) for summary in summaries.values()),
         sum(len(summary.without_enemy_places) for summary in summaries.values()),
     )
+
+
+def draw_references(
+    client: Client,
+    store: RawStore,
+    database: Path,
+    point: OurPoint,
+    ours: frozenset[str],
+    count: int = DEFAULT_COUNT,
+    *,
+    reserve: float = DEFAULT_RESERVE,
+    sleep: Callable[[float], None],
+    say: Callable[[str], None],
+    now: Callable[[], datetime],
+) -> ReferencesOutcome:
+    """Draw the `count` kills nearest our point from the board, fetch each into the raw store
+    as another guild's, and load it (`fetch_kills`).
+
+    What the draw is about to fetch, and what that should cost, is said first, once the board is
+    read; it asks nothing.
+
+    The lab's data files are read before the board is drawn: every kill is loaded under
+    them, so a file the lab cannot apply refuses the draw before it spends anything.
+    """
+    load_catalogue()
+    draw = draw_board(client.execute, store, point, ours, count, now)
+    whole = [kill for kill in draw.chosen if not kill_here(store, kill)]
+    for line in before_fetching(draw, point, whole, _loaded_near(database, point, count)):
+        say(line)
+    kills = fetch_kills(
+        client, store, database, draw.chosen, reserve=reserve, sleep=sleep, say=say, now=now
+    )
+    return ReferencesOutcome(point, draw, kills)

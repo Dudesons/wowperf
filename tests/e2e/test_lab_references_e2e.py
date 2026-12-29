@@ -63,8 +63,8 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert draw.brackets[0][0] == draw.start
     assert len(draw.brackets) < draw.zone.last
     assert all(1 <= pages <= MAX_PAGE for _, pages in draw.brackets)
-    assert outcome.refused == ()
-    assert (outcome.fetched, outcome.already) == (1, 0)
+    assert outcome.kills.refused == ()
+    assert (outcome.kills.fetched, outcome.kills.already) == (1, 0)
     [kill] = draw.chosen
     con = connect(database)
     try:
@@ -129,10 +129,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     # A kill of another guild has its buffs and its debuffs on enemies as ours have, and is
     # recorded as read for them.
     [(read_for_bands, buffs_paired, debuffs_paired)] = upkept
-    assert outcome.without_upkeep == 0
+    assert outcome.kills.without_upkeep == 0
     assert read_for_bands == 1 and buffs_paired > 0 and debuffs_paired > 0
     # And the places of its enemies' casters.
-    assert outcome.without_enemy_places == 0
+    assert outcome.kills.without_enemy_places == 0
     assert cast > placed == pointed > 0
     assert choice.partition == draw.zone.partition
     assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
@@ -162,7 +162,7 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert [(chosen.report_code, chosen.fight_id) for chosen in again.draw.chosen] == [
         (kill.report_code, kill.fight_id)
     ]
-    assert (again.fetched, again.already, again.refused) == (0, 1, ())
+    assert (again.kills.fetched, again.kills.already, again.kills.refused) == (0, 1, ())
     # A purge finds that kill and both draws, and leaves our wipe alone, on disk and loaded.
     [held] = read_holdings(store, database).bosses
     assert (held.encounter_id, held.kills, held.draws) == (point.encounter_id, 1, 2)
