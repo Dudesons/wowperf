@@ -1,7 +1,7 @@
 # The raid lab prepares a boss before our first pull of it
 
-**Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed;
-not built yet.
+**Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed.
+The draw is built, the page is not.
 
 **Amends:** `2026-12-21-lab-references-design.md` §4, "with no night of ours at the boss, the command refuses", and the
 first line of its §4, for that case alone. A boss we have pulled is drawn exactly as today.
@@ -102,8 +102,9 @@ any kill is fetched, the command prints on stderr:
 
 - the boss's name, its difficulty, and the starting point with where it comes from: our night at the boss, our latest
   night elsewhere, or the level given;
-- how many of the chosen kills are already here and how many are to be fetched, and, where kills of the boss are
-  already loaded, how far from the point the `--count` nearest of those sit;
+- how many of the chosen kills are already here and how many are to be fetched whole, a kill whose files do not say when
+  it ended among them, and, where kills of the boss are already loaded, how far from the point the `--count` nearest of
+  those sit;
 - where the point lies outside the board's item levels, that it does, and, at a boss we have not pulled there, that
   `--item-level` sets another: at one we have, the command refuses it (section 3).
 
@@ -164,8 +165,9 @@ Offline, on synthetic nights and boards:
 
 - the point: our night at the boss when there is one, although a later night exists elsewhere; our latest night
   otherwise, over all its bosses, at the difficulty asked and never at another; each refusal, with no request made;
-- `--item-level`: it replaces the level and not the size, and is refused at a boss we have pulled at the difficulty, but
-  not at one pulled at another difficulty alone;
+- `--item-level`: it replaces the level and not the size, is refused at a boss we have pulled at the difficulty, but not
+  at one pulled at another difficulty alone, and is refused before any request where no kill can sit around it: zero, a
+  negative, or no number;
 - the lines of section 4: printed before the first kill is asked for, with each of the three origins, and with no
   guild, server or player;
 - the page: each of its five parts; three kills, the fewest it is written from, whose fastest quarter is one; below

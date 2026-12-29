@@ -151,7 +151,7 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   - With no night of ours at the boss, the command refuses before it fetches anything, and names
     `lab provision`.
 
-    > **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-prepare-boss-design.md` §3, not built yet: the
+    > **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-prepare-boss-design.md` §3: the
     > point is then our latest night at the difficulty, whatever its bosses, or a level given by hand.
 
   - **Our item level** is the median, over that night's pulls, of each pull's mean player item level.

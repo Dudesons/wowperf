@@ -29,6 +29,8 @@ Every block was written and run in a throwaway copy of the repository at `da8e08
 
 Each task's tests were seen to fail without its code there, and each task's commit passes its own tests, the lint and the type check alone. Twenty-eight ways of breaking the code were then tried, thirteen in the draw and fifteen in the page, and the tests catch each one.
 
+Tasks 1 and 2 are built, and the code is the record where their blocks differ from it. Their review changed three things: `lab references` refuses, before any request, an `--item-level` that is not a finite number above 0 (`_check_item_level` in `src/wowperf/cli.py`, which task 7 calls too); a chosen kill counts as already here only where the store says when it ended, and the line ends on "to fetch whole"; and a single kill already loaded is said in the singular. The branch's review added a sentence to the boss page's method, « Un tirage fait avant notre premier pull part de… ». The blocks of tasks 3 to 7 were then replayed on that code.
+
 ## What the files are for
 
 | File | Role |
@@ -57,7 +59,7 @@ Branch `lab-prepare-boss`, which already holds the design and this plan.
 **Interfaces:**
 - Produces: `Origin(StrEnum)`: `AT_THE_BOSS`, `ELSEWHERE`, `GIVEN`; `OurPoint.origin: Origin = Origin.AT_THE_BOSS`; `starting_point(con, encounter_id: int, difficulty: int | None, item_level: float | None = None) -> OurPoint`; `level_refused(encounter_id: int, difficulty: int) -> ValueError`; `our_pulls_at(con, encounter_id: int | None, difficulty: int)`, where `None` is any boss.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/lab/test_level.py`:
 
@@ -187,12 +189,12 @@ Branch `lab-prepare-boss`, which already holds the design and this plan.
  ref25 a kill at size 25, refC the fastest."""
 ````
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/lab/test_level.py`
 Expected: an error at collection, `ImportError: cannot import name 'Origin'`.
 
-- [ ] **Step 3: Write the point and where it comes from**
+- [x] **Step 3: Write the point and where it comes from**
 
 `src/wowperf/lab/comparable.py`:
 
@@ -393,12 +395,12 @@ Expected: an error at collection, `ImportError: cannot import name 'Origin'`.
      return frozenset(
 ````
 
-- [ ] **Step 4: Run the tests, the lint and the type check**
+- [x] **Step 4: Run the tests, the lint and the type check**
 
 Run: `uv run pytest -q tests/lab/test_level.py tests/lab/test_comparable.py`, `uv run ruff check .`, `uv run mypy`
 Expected: 38 passed, and both clean.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/wowperf/lab/comparable.py src/wowperf/lab/level.py tests/lab/test_level.py
@@ -417,7 +419,7 @@ git commit -m "Start a draw from our latest night elsewhere where we never pulle
 
 Three tests here change what they say, since the command no longer refuses where they expected it to: a boss with no night of ours, the draw's first line, and the refusal of a boss never pulled. No other test's meaning may change.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `tests/lab/test_references.py`:
 
@@ -674,12 +676,12 @@ Three tests here change what they say, since the command no longer refuses where
  )
 ````
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `uv run pytest -q tests/lab/test_references.py tests/lab/test_lab_cli.py::test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_against`
 Expected: 6 failed, among them `ValueError: The lab holds no pull of ours at boss 3492` and a missing first line, `The Twin Fangs, difficulty 4, from our latest night at the boss`.
 
-- [ ] **Step 3: Read the boss's name off the board, and say what the draw will spend**
+- [x] **Step 3: Read the boss's name off the board, and say what the draw will spend**
 
 `src/wowperf/lab/board.py`:
 
@@ -863,7 +865,7 @@ Expected: 6 failed, among them `ValueError: The lab holds no pull of ours at bos
      refused: list[Refused] = []
 ````
 
-- [ ] **Step 4: Give the command its option**
+- [x] **Step 4: Give the command its option**
 
 `src/wowperf/cli.py`:
 
@@ -944,7 +946,7 @@ Expected: 6 failed, among them `ValueError: The lab holds no pull of ours at bos
          client.rate_limit()  # opens the ledger that _quota_sentence sums
 ````
 
-- [ ] **Step 5: Say it where the commands are listed**
+- [x] **Step 5: Say it where the commands are listed**
 
 `tests/test_claude_md.py` reads the options of each command from these tables.
 
@@ -1007,19 +1009,19 @@ Expected: 6 failed, among them `ValueError: The lab holds no pull of ours at bos
  | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Put under gzip the streams of the raid lab's raw store the lab keeps compressed (`COMPRESSED`, `raw_store.py`) and that are still there as plain JSON, ours and the other guilds': each file's own bytes, the plain one removed only once its compressed copy is on the disk and gives them back, so that a run stopped partway is finished by another; a plain file with an answer its compressed one lacks is left beside it and named, and the command exits 1; the lab reads either file, so nothing is loaded again, but a version of wowperf without this command sees none of these streams once compressed, and would fetch those pulls again, whether this command wrote them or `lab provision`, `lab follow` or `lab references` did, which write them compressed from the first; without `--yes` it only counts; run it while no other lab command is running; offline, spends nothing |
 ````
 
-- [ ] **Step 6: Run the tests, the lint and the type check**
+- [x] **Step 6: Run the tests, the lint and the type check**
 
 Run: `uv run pytest -q tests/lab/test_references.py tests/lab/test_board.py tests/lab/test_lab_cli.py tests/test_claude_md.py tests/test_skills.py`, `uv run ruff check .`, `uv run mypy`
 Expected: all pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/wowperf/lab/board.py src/wowperf/lab/references.py src/wowperf/cli.py tests/lab/test_references.py tests/lab/test_lab_cli.py CLAUDE.md README.md .claude/rules/lab.md
 git commit -m "Draw the kills of a boss before our first pull of it" -m "The draw says the boss, where it starts from and how many kills are left to fetch before it spends, since an encounter id is typed by hand and fifty kills cost most of an hour of quota." -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
-- [ ] **Step 8: Close the pull request's work**
+- [x] **Step 8: Close the pull request's work**
 
 In `docs/plans/README.md`, the design's row says `the draw is built, the page is not` in place of `approved, not built yet`, and so does the design's status line in place of `not built yet`; in `docs/plans/2026-12-21-lab-references-design.md` section 4, the note loses `, not built yet`. Run `uv run python -m tests.design_index docs/plans`, then the whole suite, `uv run pytest -n auto --dist worksteal`, and commit those three files: `Say that a boss can be drawn before our first pull`.
 
@@ -3281,7 +3283,7 @@ The end-to-end test is written here and run in task 8, on the owner's word.
 ````diff
 --- a/tests/lab/test_lab_cli.py
 +++ b/tests/lab/test_lab_cli.py
-@@ -594,6 +594,20 @@ def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path:
+@@ -594,6 +594,32 @@ def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path:
      assert "3421 The Twin Fangs (1 pull); 3492 Ula'tek (1 pull)" in refusal
  
  
@@ -3299,10 +3301,22 @@ The end-to-end test is written here and run in task 8, on the owner's word.
 +    assert "--item-level is for a boss we have not pulled" in plain(result.stderr)
 +
 +
++@pytest.mark.parametrize("level", ["nan", "inf", "0", "-5"])
++def test_boss_refuses_an_item_level_no_kill_sits_around(tmp_path: Path, level: str) -> None:
++    loaded_lab(tmp_path, (30,))
++
++    result = runner.invoke(
++        app, ["lab", "boss", "3421", "--item-level", level, "--data-dir", str(tmp_path)]
++    )
++
++    assert result.exit_code == 2
++    assert "--item-level is the item level to draw around" in plain(result.stderr)
++
++
  def test_boss_refuses_a_difficulty_we_never_pulled_it_at(tmp_path: Path) -> None:
      loaded_lab(tmp_path, (30,))
  
-@@ -875,12 +889,19 @@ def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_agai
+@@ -875,12 +901,19 @@ def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_agai
  
      assert drawn.exit_code == 0, drawn.stderr
      assert f"our latest night at this difficulty, {CODE}, on another boss" in plain(drawn.stderr)
@@ -3323,7 +3337,7 @@ The end-to-end test is written here and run in task 8, on the owner's word.
 +    assert "3 kills d'autres guildes" in html and "Comment les autres le tuent" not in html
  
  
- @pytest.mark.parametrize(
+ def test_references_draws_around_an_item_level_outside_the_board_s_and_says_so(
 ````
 
 `tests/e2e/test_lab_references_e2e.py`:
@@ -3534,7 +3548,7 @@ A refusal keeps the listing of the bosses we did pull, which today's tests read,
 ````diff
 --- a/src/wowperf/cli.py
 +++ b/src/wowperf/cli.py
-@@ -3390,20 +3390,27 @@ def lab_boss(
+@@ -3405,20 +3405,28 @@ def lab_boss(
      encounter: int = typer.Argument(..., help="Encounter id of the boss"),
      difficulty: int | None = typer.Option(
          None, "--difficulty", help="Difficulty id to draw; defaults to that of our latest pull "
@@ -3557,6 +3571,7 @@ A refusal keeps the listing of the bosses we did pull, which today's tests read,
 +    until our first pull. Offline: spends nothing."""
      if hasattr(sys.stdout, "reconfigure"):
          sys.stdout.reconfigure(encoding="utf-8")
++    _check_item_level(item_level)
  
      try:
 -        written = write_boss_page(data_dir / LAB_DATABASE, encounter, difficulty, out)
@@ -3566,7 +3581,7 @@ A refusal keeps the listing of the bosses we did pull, which today's tests read,
      except (ValueError, OSError, StoreError) as error:
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
-@@ -3415,6 +3422,11 @@ def lab_boss(
+@@ -3430,6 +3438,11 @@ def lab_boss(
              f"than {written.difficulty}",
              err=True, fg="yellow",
          )
@@ -3626,7 +3641,7 @@ A refusal keeps the listing of the bosses we did pull, which today's tests read,
 -| `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss and how fast, each player's deaths and each add type's waves over the latest four nights, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night, and on one whose file holds a `[doomscale]` how many of those eggs were taken and delivered; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; the difficulty defaults to that of our latest pull of the boss; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
 +| `uv run wowperf lab boss <encounter> [--difficulty N] [--item-level X] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights, in French, from the raid lab's database: where each pull was lost and in which phase, what killed before the loss and how fast, each player's deaths and each add type's waves over the latest four nights, and our damage by target and phase with each player's share on each add type, and on a boss and difficulty whose file holds an `[eggs]` each series' eggs, night beside night, and on one whose file holds a `[doomscale]` how many of those eggs were taken and delivered; then our latest night against the kills of other guilds `lab references` drew nearest our item level, and the fastest quarter of them: the phases' tempo, the adds' waves, the damage by target and phase, and the deaths, naming no guild, server or player; of a boss we have not pulled at the difficulty, how those kills kill it, and nothing else: the same tables without our column, when each ability kills, and the moments most of them answer with a raid cooldown, with which; there the kills are chosen around the point `lab references` starts from, `--item-level` included, and fewer than three are refused; the difficulty defaults to that of our latest pull of the boss, or of any boss where we never pulled this one; writes `boss-<encounter>-<difficulty>.html` under `--out` (default `out/lab/`); offline, spends nothing |
  | `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, in French and for them to read, from the raid lab's database: what other players gave them, their damage by phase and by target, and their cycle, which is their spells by the minute, their damage cooldowns, the time without a cast and what they keep up on enemies and on themself, over that night and the two before it, beside the players of their specialisation in the kills of other guilds nearest that night's item level; then their survival, which is their deaths before each loss, what they had left at each death of that night, their defensives, and how often each ability the night page measures touches them and finds them already hurt, the deaths and the hits beside the others of their role in the raid and beside the players of that role in those kills; then how they move, which is their time without a cast spent running or standing, and the moments where they run well beyond those players of their specialisation, or are thrown or leap where few of those are, on both halves of the night's pulls, a tank beside the tanks the same enemy strikes, each with what is cast then, whom they fight before and after, its map with the bosses and how many of the raid move apart from their own peers then; it opens on the raider's note when `notes/players/` under `--data-dir` holds one, then on what became of the points of the validated note of their night before, and on the few measures with a good way to move, each with a verdict against that night, the earlier nights read at this one's moments; damage a second is read beside those who received the same as they did, Power Infusion first, and where fewer than three did the page says so instead; it names no other raider, guild, server or player; `<name>` is `Name`, or `Name-Server` where two servers share it; the boss and the night default to those of their latest pull, and a healer's page has no damage; a pull of that night at another difficulty than their first is left out, and said; writes `<name>-<encounter>.html` and `<name>-<encounter>.measures.json`, the name in lower case with its accents kept, under `--out`'s `players/` (default `out/lab/`); offline, spends nothing |
- | `uv run wowperf lab references <encounter> [--difficulty N] [--item-level X] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board, or, at a boss we have not pulled at the difficulty, nearest our latest night at that difficulty whatever its bosses, whose item level `--item-level` replaces and whose raid size stays; that option is refused at a boss we have pulled there, since its pages choose their kills around our night; say on stderr, once the board is read and before any kill is fetched, where the draw starts from, how many of the kills chosen are already here and how many are left to fetch: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill, and then the bracket just below the lowest holding a chosen kill, where its guild's older kill would show, sifting those rows with the rows of every earlier draw of the boss at the same partition, each kill once, so that a kill the board no longer shows stays a candidate; fetch each into the raid lab's raw store as another guild's, with its buffs, its debuffs on enemies and its enemy casters' places as ours have them, and without aura tables, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, unless it lacks one of those streams, which is then fetched alone, or nothing there says when it ended, and it is then fetched whole again, and no guild, server or player is named |
+ | `uv run wowperf lab references <encounter> [--difficulty N] [--item-level X] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board: the same difficulty, raid size and patch, one kill per guild, its oldest, the `--count` nearest our item level (default 50), reading the item-level brackets around ours until no unread bracket can hold a nearer kill, and then the bracket just below the lowest holding a chosen kill, where its guild's older kill would show, sifting those rows with the rows of every earlier draw of the boss at the same partition, each kill once, so that a kill the board no longer shows stays a candidate; at a boss we have not pulled at the difficulty, they are those nearest our latest night at that difficulty whatever its bosses, whose item level `--item-level` replaces and whose raid size stays; that option is refused at a boss we have pulled there, since its pages choose their kills around our night; say on stderr, once the board is read and before any kill is fetched, the boss's name, where the draw starts from, how many of the kills chosen are already here and how many are left to fetch whole, how near our item level the kills already loaded sit, and, where our item level is outside the board's, that it is; fetch each into the raid lab's raw store as another guild's, with its buffs, its debuffs on enemies and its enemy casters' places as ours have them, and without aura tables, healing, report rankings, talents or damage graph, leaving a share of the hourly budget unspent, and load it; a kill already there costs nothing, unless it lacks one of those streams, which is then fetched alone, or nothing there says when it ended, and it is then fetched whole again, and no guild, server or player is named |
  | `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--source local\|bucket] [--data-dir DIR]` | Ask the raid lab's database one question, a single `SELECT` or `WITH` given as the argument or in `--file`, and print its answer as CSV on stdout, NULL written `NULL`, cut at `--limit` rows (default 200) with a line on stderr saying so; or write the whole of it to `--out`, as CSV, JSON or Parquet by the file's extension, and print how many rows and which columns; or, with `--schema`, print every table and every view with its columns, their types and what each view holds; anything but one statement that reads is refused before the database is opened; it waits up to a minute for a load to let go of the file, and changes nothing; a figure read this way is exploratory; `--source bucket`, the default where there is no local database and a bucket is named, reads the one `lab export` shared, from a mirror under `--data-dir` it brings up to date first, counting on stderr each folder it fetches, or as it stands where the bucket does not answer, which it says; without `--source`, where both a local database and a mirror are there, a line on stderr says that the local one answered; offline but for that, spends nothing |
 @@ -251,7 +251,7 @@ keeps the one a `.env` names away from them.
  
