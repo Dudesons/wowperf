@@ -1,6 +1,7 @@
 # The raid lab prepares a boss before our first pull of it
 
-**Status:** written on 2026-12-29 at the owner's request, not yet approved. Section 10 lists what they have to decide.
+**Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed;
+not built yet.
 
 **Amends:** `2026-12-21-lab-references-design.md` §4, "with no night of ours at the boss, the command refuses", and the
 first line of its §4, for that case alone. A boss we have pulled is drawn exactly as today.
@@ -61,7 +62,8 @@ Two rules come from this.
 1. **A draw made from another boss's night is good enough to compare with.** It is not the one our own night would
    give, and it does not have to be.
 2. **A second draw, once we have pulled the boss, is not free.** The 50 of 335.20 share none with those of 334.70 or
-   334.92, so all 50 would be fetched, for figures this close. It is worth its quota when our item level has really moved, not after the first night.
+   334.92, so all 50 would be fetched, for figures this close. It is worth its quota when our item level has really
+   moved, not after the first night.
 
 **What this does not show.** One boss, one difficulty, and three figures: length, deaths, and when phases open. A
 bracket's board stops at its 1,000 fastest kills, and the one from 335 up is full, so part of the six seconds between
@@ -102,7 +104,8 @@ any kill is fetched, the command prints on stderr:
   night elsewhere, or the level given;
 - how many of the chosen kills are already here and how many are to be fetched, and, where kills of the boss are
   already loaded, how far from the point the `--count` nearest of those sit;
-- where the point lies outside the board's item levels, that it does, and that `--item-level` sets another.
+- where the point lies outside the board's item levels, that it does, and, at a boss we have not pulled there, that
+  `--item-level` sets another: at one we have, the command refuses it (section 3).
 
 It asks nothing and does not stop: Ctrl+C is there, and every kill already fetched is kept. The same lines are printed
 for a boss we have pulled, where the second is what tells a useful draw from a wasted one.
@@ -120,7 +123,7 @@ point. Then, each beside the fastest quarter of the same kills:
 1. **Le tempo**: when each phase opens, how long it lasts, how long the kill takes.
 2. **Les adds**: each type, wave by wave, when it comes and how fast it dies.
 3. **Les dégâts** by target and by phase.
-4. **Les morts**: how many a kill, when, and what kills.
+4. **Les morts**: how many a kill, what kills, and when each ability does.
 5. **Les cooldowns de raid**: each moment most of the kills answer with one, how many do, and with which.
 
 The first four are the section « Face aux kills de notre niveau » without our column, from the rows and the code it
@@ -165,13 +168,14 @@ Offline, on synthetic nights and boards:
   not at one pulled at another difficulty alone;
 - the lines of section 4: printed before the first kill is asked for, with each of the three origins, and with no
   guild, server or player;
-- the page: each of its five parts, with and without a fastest quarter; below three kills; a boss with no file; no name
-  of theirs; the rules every page of the lab is held to (`tests/lab/page_rules.py`);
+- the page: each of its five parts; three kills, the fewest it is written from, whose fastest quarter is one; below
+  three; a boss with no file; no name of theirs; the rules every page of the lab is held to (`tests/lab/page_rules.py`);
 - the hand-over: kills drawn from another boss's night, then a first night at the boss, whose page compares with them.
 
 Live, with the owner's word, since both spend quota:
 
-- the end-to-end test draws one kill of a boss its base holds no pull of, and writes its page;
+- the end-to-end test draws three kills, the fewest a page needs, of a boss its base holds no pull of, and writes its
+  page;
 - one real draw at the next boss we mean to pull. It is what proves the feature: how many kills the board offers, how
   far they sit from us, what each part of the page shows, and what it cost.
 
@@ -190,10 +194,10 @@ Two pull requests, one after the other, never stacked.
 - drawing several bosses in one command, or on a schedule;
 - a filter by boss for an officer's mirror of the shared base, until its size is a nuisance.
 
-## 10. For the owner to decide
+## 10. Decided by the owner on 2026-12-29
 
 1. **The starting point** without a night at the boss: our latest night at the difficulty, or `--item-level`
    (section 3).
 2. **The page's five parts** (section 5). The raid cooldowns are the one that asks for new drawing; the other four
    exist.
-3. **How many kills in advance**: 50, as for any draw, or fewer to spare the quota.
+3. **How many kills in advance**: 50, as for any draw; `--count` draws fewer.
