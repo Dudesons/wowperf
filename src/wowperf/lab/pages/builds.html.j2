@@ -1,0 +1,77 @@
+{#- What talents and stats the raider has beside their peers, a section of their page, in French. The page that includes it lends its macros. -#}
+{%- set block = page.builds %}
+{%- macro points(count) %}{{ count }} point{{ s(count) }}{% endmacro %}
+{%- macro peers_with(row) %}{{ row.holders }} sur {{ block.compared }}{% if row.usual_rank > 1 or row.rank > 1 %}, {% if row.usual_rank %}le plus souvent {{ points(row.usual_rank) }}{% else %}la plupart aucun point{% endif %}{% endif %}{% endmacro %}
+<section class="band" id="talents">
+<div class="wrap">
+<h2>Talents et stats</h2>
+<p>Ce que prennent les autres, pas ce qu'il faut prendre : ceux qui jouent un autre talent n'ont ni ton raid, ni ton équipement, ni ton jeu.</p>
+<div class="card" id="arbre">
+<h3>{% if block.hero_tree %}Tu joues {{ block.hero_tree }} {{ kit.badge("measured") }}{% else %}Ton arbre héroïque n'est pas dans le journal{% endif %}</h3>
+{% if block.hero_trees %}
+<p>Chez les pairs : {% for each in block.hero_trees %}{{ each.name }} {{ each.count }}{% if not loop.last %}, {% endif %}{% endfor %} {{ kit.badge("measured") }}.</p>
+{% endif %}
+{% if block.others %}
+<p>Tu as changé de talents dans la soirée. La page compare ceux que tu as le plus joués, sur {{ block.pulls }} de tes {{ block.pulls_read }} pulls.{% for other in block.others %} Sur {{ other.pulls }} pull{{ s(other.pulls) }}, {{ other.changed }} talent{{ s(other.changed) }} étai{{ "en" if other.changed > 1 else "" }}t différent{{ s(other.changed) }}.{% endfor %}</p>
+{% endif %}
+{% if block.compared %}
+<p>{% if block.is_one_hero_tree %}Tu es comparé aux {{ block.compared }} pairs qui jouent {{ block.hero_tree }} comme toi.{% else %}Tu es comparé aux {{ block.compared }} pairs, quel que soit leur arbre héroïque : {% if block.hero_tree %}il en faut {{ block.min_alike }} avec le tien{% else %}le tien n'est pas connu{% endif %}. Les talents héroïques sont donc laissés de côté.{% endif %}</p>
+{% elif block.kills and not block.kills_read and page.peers.count %}
+<p>Le labo n'a pas encore récupéré les talents des kills proches : la page montre les tiens, sans comparaison.</p>
+{% else %}
+<p>Pas de comparaison : {{ block.peers or "aucun" }} joueur{{ s(block.peers) }} de ta spécialisation avec des talents connus dans les kills proches, et il en faut {{ block.min_peers }}.</p>
+{% endif %}
+</div>
+{% if block.compared %}
+<details class="card scroll" id="talents-manquants"><summary>Presque tous le prennent, pas toi : {{ block.missing|length }}</summary>
+{% if block.missing %}
+<table>
+<thead><tr><th>Talent</th><th>Arbre</th><th class="num">Pairs {{ kit.badge("derived") }}</th><th>Toi {{ kit.badge("measured") }}</th></tr></thead>
+<tbody>
+{% for row in block.missing %}
+<tr><td>{{ kit.explained(row.name, page.explained) }}</td><td>{{ row.tree }}</td><td class="num">{{ peers_with(row) }}</td><td>{% if row.instead %}{{ kit.explained(row.instead.name, page.explained) }} à la place, {% if row.instead.holders %}comme {{ row.instead.holders }} pair{{ s(row.instead.holders) }}{% else %}qu'aucun pair ne prend{% endif %}{% elif row.rank %}{{ points(row.rank) }}{% else %}—{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Aucun : tu as tous les talents que prennent au moins {{ block.most }}.</p>
+{% endif %}
+</details>
+<details class="card scroll" id="talents-a-toi"><summary>Tu le prends, peu le font : {{ block.own|length }}</summary>
+{% if block.own %}
+<table>
+<thead><tr><th>Talent</th><th>Arbre</th><th class="num">Pairs {{ kit.badge("derived") }}</th><th class="num">Toi {{ kit.badge("measured") }}</th></tr></thead>
+<tbody>
+{% for row in block.own %}
+<tr><td>{{ kit.explained(row.name, page.explained) }}</td><td>{{ row.tree }}</td><td class="num">{{ peers_with(row) }}</td><td class="num">{{ points(row.rank) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Aucun{% if block.missing|selectattr("instead")|list %} de plus que ceux pris à la place d'un autre, juste au-dessus{% endif %}.</p>
+{% endif %}
+</details>
+{% endif %}
+<details class="card scroll" id="stats"><summary>Tes stats{% if block.compared %} à côté des pairs{% endif %}</summary>
+<table>
+<thead><tr><th>Score</th><th class="num">Toi {{ kit.badge("derived") }}</th>{% if block.compared %}<th class="num">Pairs, médiane {{ kit.badge("derived") }}</th><th class="num">La moitié du milieu {{ kit.badge("derived") }}</th>{% endif %}</tr></thead>
+<tbody>
+{% for row in block.ratings %}
+<tr><td>{{ row.label }}</td><td class="num">{% if row.mine is none %}—{% else %}{{ row.mine }}{% endif %}</td>{% if block.compared %}<td class="num">{% if row.median is none %}—{% else %}{{ row.median }}{% endif %}</td><td class="num">{% if row.median is none %}—{% else %}{{ row.low_half }} à {{ row.high_half }}{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="note">Ce sont les scores que donne l'équipement, pas des pourcentages. Un niveau d'objet plus haut en donne plus.</p>
+</details>
+<details class="card scroll" id="tous-les-talents"><summary>Tous les talents{% if block.compared %}, les tiens et ceux des pairs{% endif %} : {{ block.talents|length }}</summary>
+<table>
+<thead><tr><th>Talent</th><th>Arbre</th><th class="num">Toi {{ kit.badge("measured") }}</th>{% if block.compared %}<th class="num">Pairs {{ kit.badge("measured") }}</th>{% endif %}</tr></thead>
+<tbody>
+{% for row in block.talents %}
+<tr><td>{{ kit.explained(row.name, page.explained) }}</td><td>{{ row.tree }}</td><td class="num">{% if row.rank %}{{ points(row.rank) }}{% else %}—{% endif %}</td>{% if block.compared %}<td class="num">{{ row.holders }} sur {{ block.compared }}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+</div>
+</section>

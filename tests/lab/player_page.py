@@ -11,6 +11,7 @@ from wowperf.domain.season import (
     Defensives,
     ThroughputCooldowns,
 )
+from wowperf.lab.build_rows import NO_BUILDS, BuildRows
 from wowperf.lab.contacts import Contact
 from wowperf.lab.cycle import Life, Row, Visit
 from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, Spell
@@ -33,6 +34,7 @@ from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
 from wowperf.lab.spell_facts import Spell as SpellTip
 from wowperf.lab.survival_rows import OwnDeath, SurvivalRows
+from wowperf.lab.talents import NO_TALENT_NAMES, TalentNames
 
 BEFORE, TONIGHT = "before", "tonight"
 DAY = 86_400_000
@@ -269,11 +271,12 @@ def page_of(
     spells: Mapping[int, SpellTip] | None = None,
     sentences: PlayerSentences = NO_SENTENCES,
     starts: Mapping[Seat, Start] = NO_STARTS,
+    builds: BuildRows = NO_BUILDS, talents: TalentNames = NO_TALENT_NAMES,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
         survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
-        sentences, starts,
+        sentences, starts, builds, talents,
     )
 
 
