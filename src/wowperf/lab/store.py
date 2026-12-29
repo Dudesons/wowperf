@@ -2,6 +2,7 @@
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
 import hashlib
+import re
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -845,6 +846,16 @@ def make_views(con: Connection, *, temporary: bool = False) -> None:
             create_views(con, mechanic.views, temporary=temporary)
 
 
+_LEFT_OUT = re.compile(r"EXCLUDE \(([^)]*)\)")
+"""The columns a view leaves out, as DuckDB writes the view back."""
+
+
+def _settled(sql: str) -> str:
+    """A view's text with the columns it leaves out in one order. DuckDB keeps them in none: on
+    Linux it writes them back otherwise once the file has been read again."""
+    return _LEFT_OUT.sub(lambda found: " ".join(sorted(found[1].split(", "))), sql)
+
+
 def _mark(con: Connection) -> str:
     """What tells a database this code has nothing to make in: what the code declares, with the
     tables and views the database holds. Both, since a code that leaves no mark, or a hand, may
@@ -859,7 +870,8 @@ def _mark(con: Connection) -> str:
         "SELECT table_name, sql FROM duckdb_tables() WHERE NOT internal UNION ALL "
         "SELECT view_name, sql FROM duckdb_views() WHERE NOT internal ORDER BY ALL"
     ).fetchall()
-    return hashlib.sha256(repr((declared, held)).encode("utf-8")).hexdigest()
+    settled = [(name, _settled(sql)) for name, sql in held]
+    return hashlib.sha256(repr((declared, settled)).encode("utf-8")).hexdigest()
 
 
 def _marked(con: Connection) -> str | None:

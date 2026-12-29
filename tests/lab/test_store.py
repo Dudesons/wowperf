@@ -1,6 +1,8 @@
 # ABOUTME: Behaviour tests for the lab database: the schema, and a pull loaded from the raw store.
 # ABOUTME: Rows keep positions and raw health; a reload replaces a pull; DuckDB's locking is pinned.
 
+import hashlib
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -112,6 +114,10 @@ def test_connecting_twice_keeps_the_schema_and_what_was_loaded(tmp_path: Path) -
     assert fights == [(1,)]
 
 
+def digest_of(database: Path) -> str:
+    return hashlib.sha256(database.read_bytes()).hexdigest()
+
+
 def views_of(database: Path) -> dict[str, str]:
     """Each view and function the file holds, as DuckDB writes it back."""
     con = open_reading(database)
@@ -127,11 +133,32 @@ def views_of(database: Path) -> dict[str, str]:
 def test_opening_a_database_that_lacks_nothing_leaves_it_as_it_was(tmp_path: Path) -> None:
     database = tmp_path / "lab.duckdb"
     connect(database).close()
-    before = database.read_bytes()
+    before = digest_of(database)
 
     connect(database).close()
 
-    assert database.read_bytes() == before
+    assert digest_of(database) == before
+
+
+def test_the_order_of_the_columns_a_view_leaves_out_makes_nothing_again(tmp_path: Path) -> None:
+    """DuckDB keeps them in no order: on Linux, one that has read the file again writes them back
+    in another than the one that made the view."""
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    whole = views_of(database)["enemy_spells"]
+    left_out = re.findall(r"EXCLUDE \((.*?)\)", whole)
+    turned = whole
+    for names in left_out:
+        turned = turned.replace(f"({names})", f"({', '.join(reversed(names.split(', ')))})")
+    con = duckdb.connect(str(database))
+    con.execute(turned.replace("CREATE VIEW", "CREATE OR REPLACE VIEW", 1))
+    con.close()
+    before = digest_of(database)
+    assert max(len(names.split(", ")) for names in left_out) > 1
+
+    connect(database).close()
+
+    assert digest_of(database) == before
 
 
 @pytest.mark.parametrize(
