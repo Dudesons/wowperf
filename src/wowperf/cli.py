@@ -62,6 +62,7 @@ from wowperf.adapters.wcl.pace import load_pace_sample
 from wowperf.adapters.wcl.queries import ABILITY_TAKEN_TABLE_QUERY, DAMAGE_DONE_TARGETS_QUERY
 from wowperf.adapters.wcl.ranking_repository import WclRankingRepository
 from wowperf.adapters.wcl.repository import RaidReference, WclRunRepository
+from wowperf.adapters.wcl.zone_list import load_zone, load_zones
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.night_service import analyse_night_boss
 from wowperf.domain.analysis.progression_service import analyse_progression
@@ -140,6 +141,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.lab.ask import ask_for_character, ask_for_kills
 from wowperf.lab.audit import read_spec_casts
 from wowperf.lab.board import read_draws
@@ -524,6 +526,65 @@ def fetch(
     typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
     typer.echo(run.model_dump_json(indent=2))
+
+
+def _zone_lines(zones: Sequence[ZoneEntry], *, bosses: bool) -> list[str]:
+    """One line a zone, in columns, each followed by its bosses' encounter ids where asked."""
+    id_width = max(len(str(zone.id)) for zone in zones)
+    name_width = max(len(zone.name) for zone in zones)
+    expansion_width = max(len(zone.expansion.name) for zone in zones)
+    lines = []
+    for zone in zones:
+        difficulties = ", ".join(f"{one.id} {one.name}".rstrip() for one in zone.difficulties)
+        lines.append(
+            f"{zone.id:>{id_width}}  {zone.name:<{name_width}}  "
+            f"{zone.expansion.name:<{expansion_width}}  {difficulties}".rstrip()
+        )
+        if bosses:
+            lines += [f"    {boss.id}  {boss.name}" for boss in zone.encounters]
+    return lines
+
+
+@app.command("zones")
+def list_zones(
+    zone: str | None = typer.Argument(
+        None, help="A zone id, or part of a raid's, a dungeon's or a boss's name"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print the zones as JSON, for a script"),
+    cache_dir: Path = typer.Option(DEFAULT_CACHE_DIR, help="Where to cache API responses"),
+) -> None:
+    """List Warcraft Logs' zones, or one zone's bosses with their encounter ids.
+
+    A raid lists the difficulties 3 Normal and 4 Heroic, and nearly always 5 Mythic; a season's
+    dungeons list 10 alone. A zone that is not open yet is not in the list: only its id finds it.
+    Answers are kept for a day.
+    """
+    # See the matching comment on `fetch`: names may not fit Windows' own encoding.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    try:
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        cache = _transient_cache(cache_dir)
+        if zone is not None and zone.strip().isdecimal():
+            found: tuple[ZoneEntry, ...] = (load_zone(client, cache, int(zone)),)
+        else:
+            found = load_zones(client, cache)
+        typer.echo(_quota_sentence(client.rate_limit(), client.costs), err=True)
+        _echo_cost_breakdown(client.costs)
+        if zone is not None and not zone.strip().isdecimal():
+            found = matching_zones(found, zone)
+    except (ValueError, WclError, httpx.HTTPError, OSError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    if as_json:
+        rows = [one.model_dump() for one in found]
+        typer.echo(json.dumps(rows, ensure_ascii=False, indent=2))
+        return
+    for line in _zone_lines(found, bosses=zone is not None):
+        typer.echo(line)
 
 
 @app.command("audit-data")

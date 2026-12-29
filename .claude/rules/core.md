@@ -126,6 +126,13 @@ a cross-run finding names and a column per run, ours against that run's median. 
 carries is anchored on its row and is no card as well; what no table holds stays a card
 (`2026-12-24-mplus-opening-design.md`).
 
+## The list of zones
+
+`wowperf zones` reads every zone Warcraft Logs lists, with its bosses, in one request and searches
+the answer here by name; a zone id is asked for by itself (`2026-12-29-zone-list-design.md`). The
+list leaves out a zone that is not open yet, which its id still finds. Both answers sit in the
+one-day cache. No zone is named a raid: the API does not say, and the difficulties do.
+
 ## The note
 
 The inference layer of design §8 is the skills under `.claude/skills/` and a guardrail

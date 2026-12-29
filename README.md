@@ -69,6 +69,11 @@ The flags worth knowing:
 `uv run wowperf fetch <url>` prints the raw run as JSON without analysing it, which is
 occasionally useful when something looks wrong.
 
+`uv run wowperf zones` lists the zones Warcraft Logs knows, one line each: id, name, expansion and
+difficulties. Given a zone id, or part of a raid's or a boss's name, it adds one line per boss with the
+encounter id that `--boss` and `wowperf lab references` take; `--json` prints the same for a script.
+A zone that is not open yet is not in the list, and only its id finds it. Answers are kept for a day.
+
 `uv run wowperf audit-data` is for whoever maintains the class data. It checks the ability ids in
 `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids
 the cached logs cast, and prints the entries never cast with what their name was cast as instead.
