@@ -159,6 +159,15 @@ class NightPlan(Frozen):
 NO_PLAN = NightPlan()
 
 
+class Ask(NamedTuple):
+    """A cooldown asked for on one pull: when, from its start, None where it never came to that,
+    the pull's players who answer to the name asked, and the cooldown's name."""
+
+    at_ms: int | None
+    players: tuple[int, ...]
+    cooldown: str
+
+
 def _asks_at(pull: Pull, line: PlanLine) -> int | None:
     """When a line asks for its button, from the pull's start, or None where it never did: the
     pull never opened the phase, or had left it for the next by then."""
@@ -187,31 +196,37 @@ def _nearest(
 
 
 def answers_in(pull: Pull, roster: Roster, lines: Sequence[PlanLine]) -> dict[int, Answer]:
-    """What became of each line on one pull, by its rank, those the pull had the time for: it was
-    not lost too soon after to see the button go. A name that two players of the pull share says
-    nothing, and takes no press from a line that does."""
-    asks = [_asks_at(pull, line) for line in lines]
-    called = [
-        [actor for actor, raider in roster.items() if raider.is_called(line.player)]
+    """What became of each line on one pull, by its rank."""
+    return answers_to(pull, [
+        Ask(
+            _asks_at(pull, line),
+            tuple(actor for actor, raider in roster.items() if line.is_for(raider)),
+            line.cooldown,
+        )
         for line in lines
-    ]
+    ])
+
+
+def answers_to(pull: Pull, asks: Sequence[Ask]) -> dict[int, Answer]:
+    """What became of each ask on one pull, by its rank, those the pull had the time for: it was
+    not lost too soon after to see the button go. A name that two players of the pull share says
+    nothing, and takes no press from an ask that does."""
     found: dict[int, Answer] = {}
-    for rank, line in enumerate(lines):
-        at_ms = asks[rank]
-        if at_ms is None or pull.reach_ms <= at_ms + ON_TIME_MS or len(called[rank]) > 1:
+    for rank, (at_ms, players, cooldown) in enumerate(asks):
+        if at_ms is None or pull.reach_ms <= at_ms + ON_TIME_MS or len(players) > 1:
             continue
-        if not called[rank]:
+        if not players:
             found[rank] = Answer(Outcome.ABSENT)
             continue
-        [player] = called[rank]
-        ability = _button(pull, player, line)
+        [player] = players
+        ability = _button(pull, player, cooldown)
         if ability is None:
             found[rank] = Answer(Outcome.OTHER_SPEC)
             continue
         claims = [
-            (asked, other) for other, asked in enumerate(asks)
-            if asked is not None and called[other] == [player]
-            and lines[other].cooldown == line.cooldown
+            (other.at_ms, other_rank) for other_rank, other in enumerate(asks)
+            if other.at_ms is not None and other.players == players
+            and other.cooldown == cooldown
         ]
         off_ms = _nearest(pull, player, ability, claims, (at_ms, rank))
         if off_ms is not None and abs(off_ms) <= ON_TIME_MS:
@@ -223,18 +238,16 @@ def answers_in(pull: Pull, roster: Roster, lines: Sequence[PlanLine]) -> dict[in
     return found
 
 
-def _button(pull: Pull, player: int, line: PlanLine) -> CooldownAbility | None:
-    """The cooldown a line asks for, as its player has it in the pull; None where what they play
-    has it not."""
-    return next(
-        (each for each in pull.held.get(player, ()) if each.name == line.cooldown), None
-    )
+def _button(pull: Pull, player: int, cooldown: str) -> CooldownAbility | None:
+    """The cooldown of that name, as the player has it in the pull; None where what they play has
+    it not."""
+    return next((each for each in pull.held.get(player, ()) if each.name == cooldown), None)
 
 
 def _is_pressed(pull: Pull, roster: Roster, line: PlanLine) -> bool:
     """Whether the line's player pressed its button at any moment of the pull."""
     for player, raider in roster.items():
-        ability = _button(pull, player, line) if raider.is_called(line.player) else None
+        ability = _button(pull, player, line.cooldown) if line.is_for(raider) else None
         if ability is not None and any(
             (press.player, press.ability_id) == (player, ability.ability_id)
             for press in pull.presses
@@ -248,10 +261,10 @@ def _doubts(
     rosters: Iterable[Roster],
 ) -> tuple[Doubt, ...]:
     found = []
-    if not any(raider.is_called(line.player) for raider in raiders):
+    if not any(line.is_for(raider) for raider in raiders):
         found.append(Doubt.UNKNOWN_PLAYER)
     if any(
-        sum(raider.is_called(line.player) for raider in roster.values()) > 1 for roster in rosters
+        sum(line.is_for(raider) for raider in roster.values()) > 1 for roster in rosters
     ):
         found.append(Doubt.SHARED_NAME)
     if line.stage.phase_id is None and phases:
@@ -388,7 +401,7 @@ def kept_for(
     where no line does, or where one asks for it in the moment itself."""
     mine = [
         line for line in lines
-        if line.cooldown == ability.name and raider.is_called(line.player)
+        if line.cooldown == ability.name and line.is_for(raider)
     ]
     if any(is_in(line, found.moment) for line in mine):
         return None

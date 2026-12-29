@@ -31,6 +31,7 @@ from wowperf.lab.player_moves import PlayerOpening
 from wowperf.lab.prepared_model import PreparedPage
 from wowperf.lab.prepull_model import NO_PREPULL, PREPULL_RULES, PrepullView
 from wowperf.lab.reductions import REDUCTION_RULES
+from wowperf.lab.strat_model import STRAT_RULES, StratPage
 from wowperf.lab.timeline_model import TIMELINE_RULES
 from wowperf.lab.timeline_view import TimelineView
 
@@ -101,6 +102,7 @@ def _environment(plugged: tuple[Mechanic[Any, Any], ...]) -> Environment:
     made.globals["cooldown_rules"] = COOLDOWN_RULES
     made.globals["plan_rules"] = PLAN_RULES
     made.globals["prepull_rules"] = PREPULL_RULES
+    made.globals["strat_rules"] = STRAT_RULES
     made.globals["timeline_rules"] = TIMELINE_RULES
     # The season's own length, in seconds as a page prints it: the method lines name the
     # base cooldown from which a raid boss gives a cooldown back, and none of them types it.
@@ -139,6 +141,11 @@ def render_boss_page(page: BossPage) -> str:
 def render_prepared_page(page: PreparedPage) -> str:
     """The page of a boss we never pulled, by the same rules as the night page."""
     return with_icon_rules(environment().get_template("prepared.html.j2").render(page=page))
+
+
+def render_strat_page(page: StratPage) -> str:
+    """The page of a night against the raid's strategy, by the same rules as the night page."""
+    return with_icon_rules(environment().get_template("strat.html.j2").render(page=page))
 
 
 def render_player_page(page: PlayerPage, opening: PlayerOpening) -> str:

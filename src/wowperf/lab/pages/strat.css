@@ -1,0 +1,5 @@
+.warn{border-left:4px solid var(--bad);padding:8px 14px;background:var(--panel)}
+.alt .warn{background:var(--bg)}
+.st td.num b.no{color:var(--bad-text)}
+.st .ch{white-space:normal}
+.stack td.all{text-align:left}

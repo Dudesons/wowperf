@@ -154,7 +154,7 @@ def _asked(
     line: PlanLine, words: Words, ids: Mapping[str, int], players: Sequence[Player],
     opens: Mapping[Stage, int],
 ) -> Asked:
-    called = [Raider(*player) for player in players if Raider(*player).is_called(line.player)]
+    called = [Raider(*player) for player in players if line.is_for(Raider(*player))]
     name, server = called[0] if len(called) == 1 else (line.player, None)
     opens_ms = 0 if line.stage.phase_id is None else opens.get(line.stage)
     since, shown = clock(line.at_ms), None if opens_ms is None else clock(opens_ms + line.at_ms)
@@ -191,10 +191,22 @@ def _all_asked(
     ]
 
 
-def _off(outcome: Outcome, off_ms: Sequence[int]) -> str | None:
+def off_text(outcome: Outcome, off_ms: Sequence[int]) -> str | None:
+    """How far from its moment a press was, in seconds, None where there was none to speak of."""
     if outcome not in (Outcome.EARLY, Outcome.LATE):
         return None
     return tenths_text(abs(median(off_ms)) / 1000)
+
+
+def outcomes_missed(tally: Tally) -> tuple[OutcomeCount, ...]:
+    """What a line did when it was not on time, in the order of `MISSED`."""
+    return tuple(
+        OutcomeCount(
+            outcome=outcome, pulls=tally.times[outcome],
+            off=off_text(outcome, tally.off_ms[outcome]),
+        )
+        for outcome in MISSED if outcome in tally.times
+    )
 
 
 def _count(tally: Tally) -> Count:
@@ -236,13 +248,7 @@ def build_plan_card(
         rows.append(
             LineRow(
                 asked=asked, count=_count(tally),
-                missed=tuple(
-                    OutcomeCount(
-                        outcome=outcome, pulls=tally.times[outcome],
-                        off=_off(outcome, tally.off_ms[outcome]),
-                    )
-                    for outcome in MISSED if outcome in tally.times
-                ),
+                missed=outcomes_missed(tally),
                 before=(
                     None if before is None else _count(reading.tally(rank, before.report_code))
                 ),
@@ -284,7 +290,7 @@ def build_pull_plan(reading: PlanReading, words: Words, pull: PullKey) -> PullPl
     ]
     missed = tuple(
         MissedLine(
-            asked=asked, outcome=answer.outcome, off=_off(answer.outcome, (answer.off_ms,)),
+            asked=asked, outcome=answer.outcome, off=off_text(answer.outcome, (answer.off_ms,)),
             never=rank in reading.unpressed,
         )
         for rank, asked, answer in counted if answer.outcome is not Outcome.ON_TIME

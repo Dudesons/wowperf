@@ -12,6 +12,7 @@ from wowperf.domain.base import Frozen
 from wowperf.lab.boss_data import is_whole
 from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.notes import NoteStatus
+from wowperf.lab.player_rows import Raider
 
 PLANS = "plans"
 """The directory of the plans, beside the database: they name the raid's players, and are never
@@ -38,13 +39,19 @@ Asks = tuple[Stage, int, str, str]
 
 class PlanLine(Frozen):
     """One raid cooldown asked for: whose, and when, from the opening of its stage. `player` is
-    `Name`, or `Name-Server`, as written. `measure` names the measure the line has of its own."""
+    `Name`, or `Name-Server`, as written, and `others` the other characters they may come with,
+    which a strategy alone states. `measure` names the measure the line has of its own."""
 
     stage: Stage
     at_ms: int
     player: str
     cooldown: str
     measure: str | None = None
+    others: tuple[str, ...] = ()
+
+    def is_for(self, raider: Raider) -> bool:
+        """Whether a raider is the player the line asks, by any of their characters."""
+        return any(raider.is_called(name) for name in (self.player, *self.others))
 
     @property
     def asks(self) -> Asks:
