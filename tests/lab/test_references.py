@@ -2,6 +2,7 @@
 # ABOUTME: Synthetic raw files run through the board, the provisioner, the database and the view.
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -9,13 +10,13 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.lab.boards import board_page, board_row
+from tests.lab.boards import GUILD, REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.boss_data import BossDataError
-from wowperf.lab.comparable import OurPoint
+from wowperf.lab.comparable import Origin, OurPoint
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
@@ -66,11 +67,12 @@ def draw(
     point: OurPoint,
     ours: frozenset[str],
     when: datetime = WHEN,
+    say: Callable[[str], None] = lambda _: None,
 ) -> ReferencesOutcome:
-    """Draw three kills, every wait and every line said kept from the test's run."""
+    """Draw three kills, every wait kept from the test's run, and every line said given to `say`."""
     return draw_references(
         api.client(), store, database, point, ours, 3,
-        sleep=lambda _: None, say=lambda _: None, now=lambda: when,
+        sleep=lambda _: None, say=say, now=lambda: when,
     )
 
 
@@ -145,15 +147,30 @@ def test_without_a_database_the_draw_is_refused_and_names_provision(tmp_path: Pa
     assert "wowperf lab provision" in str(refused.value)
 
 
-def test_without_a_night_of_ours_at_the_boss_the_draw_is_refused_and_names_provision(
+def test_without_a_night_of_ours_at_all_the_draw_is_refused_and_names_provision(
     tmp_path: Path,
 ) -> None:
-    database = lab(tmp_path, fights=[fight(1, encounter_id=3421)])
+    database = lab(tmp_path, fights=[fight(1, side="others")])
 
-    with pytest.raises(ValueError, match="no pull of ours at boss 3492") as refused:
+    with pytest.raises(ValueError, match="none of our pulls") as refused:
         our_point_in(database, 3492, None)
 
     assert "wowperf lab provision" in str(refused.value)
+
+
+def test_without_a_night_of_ours_at_the_boss_the_draw_starts_from_our_night_elsewhere(
+    tmp_path: Path,
+) -> None:
+    database = lab(
+        tmp_path, fights=[fight(1, encounter_id=3421)], players=[player(1, 11, "Emberkin")]
+    )
+
+    point, ours = our_point_in(database, 3492, None)
+    given, _ = our_point_in(database, 3492, None, 705.0)
+
+    assert point == OurPoint(3492, 5, "abc123", 700.0, 20, Origin.ELSEWHERE)
+    assert given == OurPoint(3492, 5, "abc123", 705.0, 20, Origin.GIVEN)
+    assert ours == frozenset({"abc123"})
 
 
 def test_a_night_whose_players_carry_no_item_level_is_refused(tmp_path: Path) -> None:
@@ -208,6 +225,92 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
     assert [kill.report_code for kill in choice.nearest] == ["refkillA", "refkillD", "refkillE"]
     assert [kill.report_code for kill in choice.fastest] == ["refkillA"]
     assert choice.drawn
+
+
+def said_before_the_first_kill(
+    api: LabApi, store: RawStore, database: Path, point: OurPoint, when: datetime = WHEN
+) -> list[str]:
+    """What a draw says, each line beside the requests made by then, up to the first request
+    about a kill."""
+    heard: list[tuple[str, list[str]]] = []
+    draw(api, store, database, point, frozenset({CODE}), when,
+         say=lambda line: heard.append((line, api.operations())))
+    board = {"EncounterZone", "KillBoard"}
+    return [line for line, asked in heard if asked and set(asked) <= board]
+
+
+def test_a_draw_says_the_boss_its_start_and_what_it_will_fetch_before_any_kill(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, _ = our_point_in(database, 3421, None)
+
+    first = said_before_the_first_kill(LabApi(), store, database, point)
+    con = connect(database)
+    try:
+        # Every fixture kill is loaded at our own level: one is moved away from it.
+        con.execute("UPDATE players SET item_level = 703 WHERE report_code = 'refkillA'")
+    finally:
+        con.close()
+    second = said_before_the_first_kill(LabApi(), store, database, point, LATER)
+
+    start = (
+        f"The Twin Fangs, difficulty 4, from our latest night at the boss, {CODE}: item level "
+        "701.00, size 20."
+    )
+    assert first == [start, "3 kills chosen: 0 already here, 3 to fetch."]
+    assert second[:3] == [
+        start,
+        "3 kills chosen: 3 already here, 0 to fetch.",
+        "Already loaded, in partition 2: the 3 nearest sit within 2.00 of that item level.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("origin", "words"),
+    [
+        (Origin.ELSEWHERE, f"from our latest night at this difficulty, {CODE}, on another boss: "
+                           "item level 730.00, size 20."),
+        (Origin.GIVEN, "from the item level given, 730.00, and size 20, that of our latest night "
+                       f"at this difficulty, {CODE}."),
+    ],
+)
+def test_a_start_outside_the_board_s_levels_is_said_with_the_option_that_sets_another(
+    tmp_path: Path, origin: Origin, words: str
+) -> None:
+    store, database = our_night(tmp_path)
+    point = OurPoint(3421, 4, CODE, 730.0, 20, origin)
+
+    lines = said_before_the_first_kill(LabApi(), store, database, point)
+
+    assert lines[0].endswith(words)
+    assert lines[2] == (
+        "That item level is outside the board's, 680.00 to 720.00; --item-level sets another."
+    )
+
+
+def test_our_own_night_outside_the_board_s_levels_is_said_without_the_option(
+    tmp_path: Path,
+) -> None:
+    """`--item-level` is refused at a boss we pulled: naming it there would send to a refusal."""
+    store, database = our_night(tmp_path)
+
+    lines = said_before_the_first_kill(
+        LabApi(), store, database, OurPoint(3421, 4, CODE, 670.0, 20)
+    )
+
+    assert lines[2] == "That item level is outside the board's, 680.00 to 720.00."
+
+
+def test_what_a_draw_says_names_no_guild_and_no_realm(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, _ = our_point_in(database, 3421, None)
+    lines: list[str] = []
+
+    draw(LabApi(), store, database, point, frozenset({CODE}), say=lines.append)
+
+    assert lines
+    assert not any(GUILD in line or REALM in line for line in lines)
 
 
 def test_a_boss_file_the_lab_cannot_apply_refuses_the_draw_before_any_request(
