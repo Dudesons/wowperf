@@ -6,7 +6,8 @@ kills of Kith'ix the same day (section 3). Each later lot, and each paid read, w
 **Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
 
-Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base. No quota was spent.
+Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base, but for the ten kills of
+Kith'ix loaded that day for 297 points.
 
 ## 1. The need
 
@@ -144,11 +145,11 @@ page of events on record cost 3.3. So the ceiling holds even where the estimate 
 than that; what a stopped kill had fetched stays, and is not paid for again.
 
 **The estimate** is printed once the board or the character is read, before any kill: a kill's length times the points a
-minute measured on ours: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks nothing, as today: a low `--max-points` is how to see
-it without paying for the kills.
+minute measured on ours: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks
+nothing, as today: a low `--max-points` is how to see it without paying for the kills.
 
-**Proposed on 2026-12-29, waiting for the owner's word: `raid-strats` says what it needs.** `--ask`, beside the same
-options, fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
+**`--ask`, so that `raid-strats` says what it needs**, approved by the owner on 2026-12-29. Beside the same options, it
+fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
 base holds, how many are missing, their estimated cost, and the command that would fetch them. `raid-strats` can call it
 and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
 no queue to keep.
@@ -248,4 +249,4 @@ Not changed from here. Once the lots are in, it has to:
    points. Ten kills were enough to check the views; the page of a boss we have not pulled wants more, and a later draw
    keeps these where they are still among the nearest.
 3. **The live checks before lots 2 and 3**, about 5 and 15 points, each asked for at its turn.
-4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs.
+4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs. Approved on 2026-12-29.
