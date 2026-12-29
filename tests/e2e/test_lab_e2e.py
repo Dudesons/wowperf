@@ -57,6 +57,7 @@ from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.store import connect, load_report
+from wowperf.lab.strat_buttons import load_strat_buttons
 from wowperf.lab.strat_moments import Presence
 from wowperf.lab.strat_page import write_strat_page
 from wowperf.lab.timeline_rows import read_timeline
@@ -427,8 +428,9 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
 
 def strategy_drawn_from(con: Connection, report: str, fight_id: int, raid: Pull) -> dict[str, Any]:
     """A strategy one pull of ours keeps to: its first soak and its first bubble, each with the
-    whole raid in a circle around its caster, and its first raid cooldown. The names go from the
-    base to a file of the test's own folder, and are never printed."""
+    whole raid in a circle around its caster, its first raid cooldown, and the first press of a
+    button only a strategy asks for. The names go from the base to a file of the test's own
+    folder, and are never printed."""
     everyone = con.execute(
         "SELECT actor_id, name FROM players WHERE report_code = ? AND fight_id = ?",
         [report, fight_id],
@@ -447,14 +449,26 @@ def strategy_drawn_from(con: Connection, report: str, fight_id: int, raid: Pull)
             "sides": [{"name": name, "at_yd": None, "expected": [[each] for _, each in everyone]}],
         }
 
+    def reminder(actor_id: int, spell: int, at_ms: int) -> dict[str, Any]:
+        return {
+            "player": [dict(everyone)[actor_id]], "spell": spell, "at_s": at_ms / 1000,
+            "from": "pull", "text": "COOLDOWN",
+        }
+
     press = min(raid.presses, key=lambda each: each.at_ms)
+    asked_alone = {each.ability_id for _, held in load_strat_buttons() for each in held}
+    [other] = con.execute(
+        "SELECT c.source_id, c.ability_id, c.ts - f.start_ms FROM casts c "
+        "JOIN fights f USING (report_code, fight_id) JOIN players p ON "
+        "p.report_code = c.report_code AND p.fight_id = c.fight_id AND p.actor_id = c.source_id "
+        "WHERE c.report_code = ? AND c.fight_id = ? AND c.event_type = 'cast' "
+        "AND c.ability_id IN (SELECT unnest(?)) AND c.ts >= f.start_ms ORDER BY c.ts LIMIT 1",
+        [report, fight_id, sorted(asked_alone)],
+    ).fetchall()
     return {
         "format": 1, "encounter": 3492, "difficulty": 5, "written": "2026-12-01",
         "moments": [moment("Soak", 1299010, 30), moment("Bulle", 1310763, 12)],
-        "reminders": [{
-            "player": [dict(everyone)[press.player]], "spell": press.ability_id,
-            "at_s": press.at_ms / 1000, "from": "pull", "text": "COOLDOWN",
-        }],
+        "reminders": [reminder(press.player, press.ability_id, press.at_ms), reminder(*other)],
     }
 
 
@@ -474,8 +488,8 @@ def check_strategy_pages(database: Path, report: str, strategy: dict[str, Any], 
     assert soaked.shared is not None and soaked.shared > 0
     assert soaked.inside > 0 and sheltered.inside > 0
     assert Presence.UNKNOWN not in {fault.presence for fault in sheltered.faults}
-    assert (page.page.total.on_time, page.page.total.pulls) == (1, 1)
-    # The same reminder is the plan the night page holds the pull to.
+    assert (page.page.total.on_time, page.page.total.pulls, page.page.unread) == (2, 2, ())
+    # The raid cooldown's reminder is the plan the night page holds the pull to.
     night = write_night_page(database, report, None, out)
     held = night.plans[0].startswith("the night was held to the raid cooldowns of the strategy")
     worded = "Les rappels de la strat du 01/12/2026" in night.path.read_text(encoding="utf-8")

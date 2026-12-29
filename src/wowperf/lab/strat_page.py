@@ -7,12 +7,6 @@ from typing import NamedTuple
 
 import duckdb
 
-from wowperf.adapters.config.toml import (
-    load_defensives,
-    load_externals,
-    load_roles,
-    load_throughput_cooldowns,
-)
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.database import Connection
 from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
@@ -22,11 +16,11 @@ from wowperf.lab.night_measures import nights_up_to
 from wowperf.lab.nights import day_of, name_nights
 from wowperf.lab.pages.render import render_strat_page
 from wowperf.lab.plan_rows import read_difficulties
-from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.strat import STRATS, Strategy, read_strategy, strategy_on
+from wowperf.lab.strat_buttons import project_buttons
 from wowperf.lab.strat_model import SpellWords, StratPage, build_strat_page
-from wowperf.lab.strat_reminders import Buttons, every_button
+from wowperf.lab.strat_reminders import Buttons
 from wowperf.lab.strat_rows import read_strategy_on
 
 
@@ -112,9 +106,7 @@ def write_strat_page(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
         )
-    externals = load_externals()
-    raid = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
-    buttons = every_button(raid, externals, load_defensives())
+    buttons = project_buttons()
     rules = load_boss_rules()
     con = open_base(database)
     try:

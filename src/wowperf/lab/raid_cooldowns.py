@@ -66,8 +66,9 @@ def _ids(source: Path, document: dict[str, Any], field: str) -> frozenset[int]:
     return frozenset(ids)
 
 
-def _more(where: str, key: str, table: Any) -> tuple[CooldownAbility, tuple[str, ...]]:
-    """One cooldown the core has not, and the specialisations that hold it."""
+def held_cooldown(where: str, key: str, table: Any) -> tuple[CooldownAbility, tuple[str, ...]]:
+    """One cooldown of a data file of the lab's, keyed by its id, and the specialisations that
+    hold it."""
     if not key.isdecimal() or str(int(key)) != key:
         raise BossDataError(f"{where} must be keyed by an ability id, a whole number")
     if not isinstance(table, dict):
@@ -87,7 +88,7 @@ def _more(where: str, key: str, table: Any) -> tuple[CooldownAbility, tuple[str,
         )
     ability = CooldownAbility(
         ability_id=int(key), name=name,
-        cooldown_seconds=milliseconds(where, table, "cooldown_seconds") / 1000, group=True,
+        cooldown_seconds=milliseconds(where, table, "cooldown_seconds") / 1000,
     )
     return ability, tuple(held_by)
 
@@ -118,11 +119,11 @@ def load_raid_cooldowns(
     core = {ability.ability_id: ability.name for each in held.values() for ability in each}
     for key, table in more.items():
         where = f"{source}, [more.{key}]"
-        ability, holders = _more(where, key, table)
+        ability, holders = held_cooldown(where, key, table)
         if ability.ability_id in core:
             raise BossDataError(f"{where}: the core lists {core[ability.ability_id]} already")
         for holder in holders:
-            held[holder] = (*held.get(holder, ()), ability)
+            held[holder] = (*held.get(holder, ()), ability.model_copy(update={"group": True}))
     named = {ability.ability_id: ability.name for each in held.values() for ability in each}
     reduces, heals = (_ids(source, document, field) for field in ("reduces", "heals"))
     for ability_id, name in named.items():

@@ -10,7 +10,7 @@ from wowperf.domain.season import CooldownAbility, Defensives, Externals
 from wowperf.lab.cooldown_moments import Pull, Stage
 from wowperf.lab.cooldown_plan import PlanLine
 from wowperf.lab.plan_lines import Answer, Ask, Roster, answers_to
-from wowperf.lab.raid_cooldowns import RaidCooldowns
+from wowperf.lab.raid_cooldowns import Held, RaidCooldowns
 from wowperf.lab.strat import Reminder
 from wowperf.lab.strat_moments import called, hour_of
 
@@ -47,22 +47,27 @@ class Buttons(Frozen):
     names: Mapping[int, str]
 
 
-def every_button(raid: RaidCooldowns, externals: Externals, defensives: Defensives) -> Buttons:
-    """The raid's cooldowns, the externals and the players' own as one list. One a specialisation
-    has in two lists is of the first, as in the view `listed_cooldowns`. A cooldown the log gives
-    under several ids is held once for each, so that every press of it is read."""
+def every_button(
+    raid: RaidCooldowns, externals: Externals, defensives: Defensives, more: Held = (),
+    everyone: tuple[CooldownAbility, ...] = (),
+) -> Buttons:
+    """The raid's cooldowns, the externals, the players' own and `more` as one list, and
+    `everyone`'s given to each specialisation of it. One a specialisation has in two lists is of
+    the first, as in the view `listed_cooldowns`. A cooldown the log gives under several ids is
+    held once for each, so that every press of it is read."""
     held: dict[str, dict[int, CooldownAbility]] = {}
     own_id: dict[int, int] = {}
-    for entries in (raid.entries, externals.entries, defensives.entries):
-        for key, abilities in entries:
-            mine = held.setdefault(key, {})
-            for ability in abilities:
-                for cast_id in getattr(ability, "cast_ids", (ability.ability_id,)):
-                    own_id.setdefault(cast_id, ability.ability_id)
-                    mine.setdefault(cast_id, CooldownAbility(
-                        ability_id=cast_id, name=ability.name,
-                        cooldown_seconds=ability.cooldown_seconds, charges=ability.charges,
-                    ))
+    listed = (*raid.entries, *externals.entries, *defensives.entries, *more)
+    shared = tuple((key, everyone) for key in dict(listed))
+    for key, abilities in (*listed, *shared):
+        mine = held.setdefault(key, {})
+        for ability in abilities:
+            for cast_id in getattr(ability, "cast_ids", (ability.ability_id,)):
+                own_id.setdefault(cast_id, ability.ability_id)
+                mine.setdefault(cast_id, CooldownAbility(
+                    ability_id=cast_id, name=ability.name,
+                    cooldown_seconds=ability.cooldown_seconds, charges=ability.charges,
+                ))
     return Buttons(
         held=RaidCooldowns(
             entries=tuple((key, tuple(mine.values())) for key, mine in sorted(held.items())),
