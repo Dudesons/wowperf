@@ -1,7 +1,7 @@
 # What the lab must answer for a raid's strategies
 
-**Status:** approved by the owner on 2026-12-29 for lot 1, which is built. It has not been checked on Kith'ix, whose
-kills are not loaded. Each later lot, and each paid read, waits for the owner's word.
+**Status:** approved by the owner on 2026-12-29 for lot 1, which is built and was checked on ten
+kills of Kith'ix the same day (section 3). Each later lot, and each paid read, waits for the owner's word.
 
 **Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
@@ -31,7 +31,7 @@ merged.
 | 8. An enemy's path | its place as a cast ends (`caster_places`) | the rest |
 | 9. Buffs on enemies | one band in all of `buff_bands`: the request asks for our side alone | the request |
 
-**The base holds no pull of Kith'ix.** It holds Ula'tek, The Coiled Altar and Nymrissa Wavecaller.
+**The base held no pull of Kith'ix** when this was written, but Ula'tek, The Coiled Altar and Nymrissa Wavecaller.
 
 ## 3. Lot 1, offline: the questions as views
 
@@ -92,6 +92,21 @@ and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,140 players have a place as 
 the log casts them under the same spell id, the times above are occurrences 1, 2, 4 and 5, and 1 and 3. The kills loaded
 will not all be the same ten: a gap is shown, and no view is bent to close it.
 
+**Checked on 2026-12-29**, on the ten kills nearest our level, of 4:43 to 6:11. They do share one id, and every
+occurrence below is in ten kills of ten:
+
+| | Asked for | Found, at the median | Spread over the kills |
+| --- | --- | --- | --- |
+| Dark Devastation, 1, 2, 4 and 5 | 0:19, 0:39, 2:08, 2:28 | 0:19.0, 0:39.0, 2:08.0, 2:28.0 | 0.12 s at most |
+| its length | 4 s | 4.0 s | |
+| Extinguish, 1 and 3 | 0:29, 2:18 | 0:29.0, 2:18.0 | 0.11 s at most |
+| its length | 7 s | 7.0 s | |
+| First Voidweaver dead, first cycle | about 0:19 | 0:18.2 | 0:15.9 to 0:26.3 |
+| the same, second cycle | about 2:11 | 2:09.1 | 2:07.6 to 2:12.9 |
+
+The Voidweavers die one to two seconds earlier than in the owner's sample. What the players do sets that moment, and
+these are not known to be the same kills.
+
 **What its plan settled:**
 
 - A moment is given in milliseconds, which the functions take, and beside it in seconds, to read. `spell_schedule` is in
@@ -104,7 +119,10 @@ will not all be the same ten: a gap is shown, and no view is bent to close it.
 - **The cooldowns' lists are a view of their own**, `listed_cooldowns`, that `cooldown_presses` joins.
 - The base and the mirror make their views by one function, `make_views`, so that neither can lack one.
 - Read on a copy of the real base: of 48,373 casts, 18,480 pair, 4,305 have a start alone and 25,588 an end alone.
-  **No pull loaded comes back to a phase**, so `visit` has only been above 1 in the tests.
+  **No pull loaded comes back to a phase**, Kith'ix's included, whose log keeps one phase over its cycles: `visit` has
+  only been above 1 in the tests.
+- On Kith'ix, 370 casts of 716 have no end: 345 are eggs, nearly all killed before they hatched, and the others were cut
+  short by their caster's death, the change of phase or the end of the fight.
 
 ## 4. Lot 2: the kills of one character
 
@@ -126,8 +144,19 @@ page of events on record cost 3.3. So the ceiling holds even where the estimate 
 than that; what a stopped kill had fetched stays, and is not paid for again.
 
 **The estimate** is printed once the board or the character is read, before any kill: a kill's length times the points a
-minute measured on ours, 5.9 today (58 points for 9:51). It asks nothing, as today: a low `--max-points` is how to see
+minute measured on ours: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks nothing, as today: a low `--max-points` is how to see
 it without paying for the kills.
+
+**Proposed on 2026-12-29, waiting for the owner's word: `raid-strats` says what it needs.** `--ask`, beside the same
+options, fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
+base holds, how many are missing, their estimated cost, and the command that would fetch them. `raid-strats` can call it
+and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
+no queue to keep.
+
+- Offline, it counts the kills held; it cannot say which ones are missing, for that is on the board, 12 points for
+  Kith'ix, or on the character's page.
+- The estimate takes the length of the kills held of that boss. With none held, it says that the cost is not known
+  rather than give one.
 
 **To be checked live before the code, for about 5 points:** the lab knows this ranking from Mythic+ alone. Whether it
 lists every raid kill or the best one, and how it takes a difficulty, is not known. If it lists the best alone, the
@@ -166,8 +195,8 @@ Not to be built from this document: it is discussed again after our first pulls.
   `player_places_at` and `cooldown_presses`, asked at the strategy's moments.
 - **`lab plan` can take the reminders in place of a second file, on two conditions.** A plan's line needs a player, a
   spell and a moment in a phase. Kith'ix's reminders name the spell in free text, though NSRT has a `spellid` field:
-  `raid-strats` would have to fill it. And their `ph:1` runs over all three cycles, where the log may count more phases:
-  the file has to say which clock it means. A reminder addressed to a role names no player and stays out.
+  `raid-strats` would have to fill it. And a reminder's `ph` has to be
+  the log's phase: on Kith'ix it is, since the log too keeps one phase over the three cycles. A reminder addressed to a role names no player and stays out.
 - **For the officers alone:** the page is written under `out/lab/`, never in `raid-strats`' `dist/`, which is public.
 - **Missing on the other side:** Kith'ix has no `salles`, the table that sets the drawing in yards.
 
@@ -179,10 +208,10 @@ Points of 3,600 an hour. A page of 10,000 events costs about one.
 | --- | --- | --- |
 | Lot 1, the views | 0 | offline |
 | **Lot 1, the kills to check them on:** Kith'ix's board | 20 to 60 | 20 pages a full bracket, one to three brackets |
-| and 10 kills | 300 to 500 | 5.9 a minute on Ula'tek, for kills of 5 to 8 minutes, a length not known yet |
+| and 10 kills | **spent: 297 in all**, some 28 a kill | 12 board pages, and kills of 5:12 on average |
 | Lot 2, the check before the code | about 5 | |
 | Lot 2, a character's list of kills | 1 to 2 | 1 a boss, measured on Mythic+ |
-| Lot 2, each kill | 30 to 50 | as above |
+| Lot 2, each kill | about 28 | as above |
 | Lot 3, the check before the code | about 15 | |
 | Lot 3, places, one pull of ours | 1 to 12, 5 at the median | the damage rows of our 199 Ula'tek pulls |
 | Lot 3, places, one whole kill | 12 to 39, 15 at the median | the same on 107 kills |
@@ -215,7 +244,8 @@ Not changed from here. Once the lots are in, it has to:
 
 1. **One occurrence for casts within 1 s of each other**, rather than one a cast. Recommended: otherwise the second
    occurrence of a spell four adds cast is the second add.
-2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`, about 320 to 560 points, once the views
-   are written. Ten kills are enough to check them; the page of a boss we have not pulled wants more, and a later draw
+2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`. Approved and done on 2026-12-29, for 297
+   points. Ten kills were enough to check the views; the page of a boss we have not pulled wants more, and a later draw
    keeps these where they are still among the nearest.
 3. **The live checks before lots 2 and 3**, about 5 and 15 points, each asked for at its turn.
+4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs.
