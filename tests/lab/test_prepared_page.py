@@ -153,11 +153,14 @@ def test_the_head_says_where_the_kills_were_looked_for() -> None:
     assert "Comment les autres le tuent" in elsewhere
     assert "aucun pull à nous" in elsewhere
     assert "les plus proches de 335,45, à 20 joueurs" in elsewhere
-    assert "notre dernière soirée à cette difficulté, une soirée sans ce boss" in elsewhere
+    assert (
+        "le niveau et la taille de notre dernière soirée à cette difficulté, où nous n'avons aucun "
+        "pull de ce boss"
+    ) in elsewhere
     assert "sur un autre boss" not in elsewhere
     assert "le niveau d'objet demandé" not in elsewhere
     assert "le niveau d'objet demandé, et la taille de notre dernière soirée" in given
-    assert "une soirée sans ce boss" not in given
+    assert "aucun pull de ce boss" not in given
 
 
 def test_no_table_speaks_of_our_night() -> None:
@@ -304,20 +307,26 @@ def test_what_the_log_does_not_name_is_said_to_be_unnamed() -> None:
 
 
 def test_the_lede_says_what_brings_the_page_of_our_nights() -> None:
-    text = flat(page_html())
+    elsewhere = page_html()
+    given = page_html(prepared_rows(origin=Origin.GIVEN))
 
     assert (
         "Une fois notre premier pull chargé, la même commande écrit la page de nos soirées à la "
         "place de celle-ci."
-    ) in text
-    assert "Dès notre premier pull" not in text
+    ) in flat(elsewhere)
+    assert (
+        "Une fois notre premier pull chargé, la même commande, sans <code>--item-level</code>, "
+        "écrit la page de nos soirées à la place de celle-ci."
+    ) in given
+    assert "sans <code>--item-level</code>" not in elsewhere
+    assert "la même commande écrit" not in flat(given)
 
 
 def test_the_method_says_how_the_waves_of_two_kills_are_matched() -> None:
     assert (
         "Les vagues sont rapprochées par leur numéro : cela tient pour des arrivées réglées sur "
-        "le temps. Un moment d'arrivée qui recule d'une vague à l'autre montre que les kills "
-        "n'ont pas vu ces vagues au même moment."
+        "le temps. Quand une vague arrive plus tôt que la précédente, c'est que les kills ne les "
+        "ont pas vues au même moment."
     ) in method(page_html())
 
 

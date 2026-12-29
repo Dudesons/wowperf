@@ -20,7 +20,7 @@
 <div>
 <p class="sub">{{ kit.difficulty(page.difficulty) }} · aucun pull à nous</p>
 <h1>{{ page.boss }}</h1>
-<p class="lede">Comment les autres le tuent : le tempo, les adds, les dégâts, les morts et les cooldowns de raid des kills les plus proches {% if page.origin == "given" %}du niveau demandé{% else %}de notre niveau{% endif %}. Une fois notre premier pull chargé, la même commande écrit la page de nos soirées à la place de celle-ci.</p>
+<p class="lede">Comment les autres le tuent : le tempo, les adds, les dégâts, les morts et les cooldowns de raid des kills les plus proches {% if page.origin == "given" %}du niveau demandé{% else %}de notre niveau{% endif %}. Une fois notre premier pull chargé, la même commande{% if page.origin == "given" %}, sans <code>--item-level</code>,{% endif %} écrit la page de nos soirées à la place de celle-ci.</p>
 </div>
 <div class="figs">
 {{ kit.figure(head.kills, "kills", "measured") }}
@@ -32,7 +32,7 @@
 <section class="band alt" id="niveau">
 <div class="wrap">
 <h2>Comment les autres le tuent</h2>
-<p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, de {{ head.low }} à {{ head.high }} de niveau d'objet moyen {{ kit.badge("derived") }}, les plus proches de {{ head.ours }}, à {{ page.size }} joueurs : {% if page.origin == "given" %}le niveau d'objet demandé, et la taille de notre dernière soirée à cette difficulté{% else %}le niveau et la taille de notre dernière soirée à cette difficulté, une soirée sans ce boss{% endif %} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
+<p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, de {{ head.low }} à {{ head.high }} de niveau d'objet moyen {{ kit.badge("derived") }}, les plus proches de {{ head.ours }}, à {{ page.size }} joueurs : {% if page.origin == "given" %}le niveau d'objet demandé, et la taille de notre dernière soirée à cette difficulté{% else %}le niveau et la taille de notre dernière soirée à cette difficulté, où nous n'avons aucun pull de ce boss{% endif %} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
 {% include "level_tables.html.j2" %}
 <div class="card scroll" id="raid-moments">
 <h3>Les cooldowns de raid {{ kit.badge("derived") }}</h3>
@@ -61,7 +61,7 @@
 <li><b>Point de départ.</b> Notre dernière soirée à cette difficulté, quels que soient ses boss : la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs, et la taille qu'avaient la plupart ; ou le niveau donné par <code>--item-level</code>. Notre première soirée ici sera lue face aux kills chargés de sa taille de raid les plus proches de son propre niveau d'objet. Sans nouveau tirage et à la même taille, ce sont ceux de cette page, sauf si plus de {{ level.max_kills }} kills chargés convenaient.</li>
 <li><b>Les plus rapides.</b> Le quart le plus rapide des kills retenus, arrondi au-dessus, par durée du combat.</li>
 <li><b>Tempo.</b> Le temps passé dans une phase additionne ses fenêtres, chacune de son ouverture à la phase suivante, ou à la fin du kill. « Phase inconnue » : le journal nomme une phase que la liste du boss ignore. « Sans phase » : le journal n'en nomme aucune.</li>
-<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss et qui n'en porte pas le nom. Un add arrive au premier signe qu'en donne le journal, et meurt à sa mort dans le journal. Une arrivée qui suit de loin la précédente du même type ouvre la vague suivante. Les vagues sont rapprochées par leur numéro : cela tient pour des arrivées réglées sur le temps. Un moment d'arrivée qui recule d'une vague à l'autre montre que les kills n'ont pas vu ces vagues au même moment.</li>
+<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss et qui n'en porte pas le nom. Un add arrive au premier signe qu'en donne le journal, et meurt à sa mort dans le journal. Une arrivée qui suit de loin la précédente du même type ouvre la vague suivante. Les vagues sont rapprochées par leur numéro : cela tient pour des arrivées réglées sur le temps. Quand une vague arrive plus tôt que la précédente, c'est que les kills ne les ont pas vues au même moment.</li>
 <li><b>Dégâts.</b> Ce que la cible a encaissé, boucliers et surplus du coup fatal compris, par seconde passée dans la phase, en médiane sur les kills qui y ont passé au moins {{ floor }} secondes. Un kill qui n'a pas touché la cible dans la phase compte pour zéro.</li>
 {{ kit.death_method() }}
 {% if page.reads_falls %}{{ kit.fall_method() }}{% endif %}
