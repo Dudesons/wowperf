@@ -7,7 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from wowperf.adapters.wcl.character_runs import RankedRaidKills, build_ranked_raid_kills
+from wowperf.adapters.wcl.character_runs import (
+    RankedRaidKill,
+    RankedRaidKills,
+    build_ranked_raid_kills,
+)
 from wowperf.adapters.wcl.queries import CHARACTER_KILLS_QUERY
 from wowperf.lab.ceiling import Client
 from wowperf.lab.database import Connection
@@ -21,14 +25,25 @@ SAME_KILL_MS = 10_000
 """Two logs of one kill start this close by the clock, at most. Measured 2026-12-29 on one kill in
 two logs: 0.4 s apart. Nobody ends a kill and starts another of the same boss in ten seconds."""
 
+SAME_LENGTH_MS = 200
+"""Two logs of one kill last this close, at most, whatever their clocks say: a logger's computer can
+be wrong about the time. Measured 2026-12-29 on two kills, each in two logs: about 100 and 17 ms
+apart, the second with 27 minutes between the two clocks. Of the 5,671 pairs of 107 Mythic Ula'tek
+kills, 176 are this close, so the length alone does not say it."""
+
+WRONG_CLOCK_MS = 12 * 60 * 60 * 1000
+"""How far apart two clocks may be for a kill's length to be trusted over them: half a day. No
+measurement sets it; it leaves a character's kills of two evenings apart."""
+
 
 class Held(NamedTuple):
-    """A kill the lab holds that a character is in, by its start on the clock."""
+    """A kill the lab holds that a character is in, by its start on the clock and its length."""
 
     report_code: str
     fight_id: int
     side: Side
     start_time_ms: int
+    duration_ms: int
 
 
 def _same_name(name: str) -> str:
@@ -40,17 +55,17 @@ def held_kills(
     con: Connection, encounter_id: int, difficulty: int, name: str
 ) -> tuple[Held, ...]:
     """Every kill held of the boss at the difficulty, on either side, with a player of this name.
-    The realm is not read: a namesake would also have to be in a kill of the same boss within ten
-    seconds of theirs to be taken for them."""
+    The realm is not read: a namesake would also have to be in a kill of the same boss that passes
+    for theirs (`_same_kill`) to be taken for them."""
     rows = con.execute(
-        "SELECT report_code, fight_id, side, report_start_ms + start_ms, name "
+        "SELECT report_code, fight_id, side, report_start_ms + start_ms, end_ms - start_ms, name "
         "FROM fights JOIN players USING (report_code, fight_id) "
         "WHERE kill AND encounter_id = ? AND difficulty = ? AND report_start_ms IS NOT NULL",
         [encounter_id, difficulty],
     ).fetchall()
     return tuple(
-        Held(str(code), int(fight_id), side, int(start))
-        for code, fight_id, side, start, player in rows
+        Held(str(code), int(fight_id), side, int(start), int(length))
+        for code, fight_id, side, start, length, player in rows
         if _same_name(player) == _same_name(name)
     )
 
@@ -75,8 +90,12 @@ class FoundKills(NamedTuple):
     twice: int
 
 
-def _near(start: int, other: int) -> bool:
-    return abs(start - other) <= SAME_KILL_MS
+def _same_kill(kill: RankedRaidKill, other: Held | LoggedKill) -> bool:
+    """Whether two logs with one character in both are of one kill: they start together, or last as
+    long as each other within half a day, one of the clocks being wrong."""
+    apart = abs(kill.start_time_ms - other.start_time_ms)
+    longer = abs(kill.duration_ms - other.duration_ms)
+    return apart <= SAME_KILL_MS or (apart <= WRONG_CLOCK_MS and longer <= SAME_LENGTH_MS)
 
 
 def sort_kills(
@@ -84,19 +103,19 @@ def sort_kills(
 ) -> FoundKills:
     """Which of a character's ranked kills to load (design
     `2026-12-29-lab-strat-queries-design.md` section 4). The character is in every kill of both
-    lists, and in one place at a time, so two of them at one moment are one kill."""
+    lists, and in one place at a time, so two of them at one moment are one kill (`_same_kill`)."""
     kept: list[LoggedKill] = []
     unlogged = of_ours = elsewhere = twice = 0
     here = {(kill.report_code, kill.fight_id) for kill in held if kill.side == "others"}
     for kill in sorted(ranked.kills, key=lambda kill: -kill.start_time_ms):
-        near = [one.side for one in held if _near(one.start_time_ms, kill.start_time_ms)]
+        near = [one.side for one in held if _same_kill(kill, one)]
         if kill.report_code is None or kill.fight_id is None:
             unlogged += 1
         elif kill.report_code in ours or "ours" in near:
             of_ours += 1
         elif near and (kill.report_code, kill.fight_id) not in here:
             elsewhere += 1
-        elif any(_near(one.start_time_ms, kill.start_time_ms) for one in kept):
+        elif any(_same_kill(kill, one) for one in kept):
             twice += 1
         else:
             kept.append(
