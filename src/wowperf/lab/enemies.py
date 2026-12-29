@@ -16,8 +16,15 @@ from wowperf.adapters.wcl.queries import (
     operation_name,
 )
 from wowperf.adapters.wcl.repository import event_variables, read_report
+from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
 from wowperf.lab.ceiling import IN_HAND, CeilingReached, Client, points_left
-from wowperf.lab.provision import fetching, record_pull, wait_for_reserve
+from wowperf.lab.provision import (
+    PROFILES,
+    fetch_pull,
+    fetching,
+    record_pull,
+    wait_for_reserve,
+)
 from wowperf.lab.raw_store import (
     SIDES,
     NotInRawStore,
@@ -59,12 +66,12 @@ class Asked(NamedTuple):
 
 class EnemiesOutcome(NamedTuple):
     """How many pulls a run fetched something for, how many lacked nothing, how many it left
-    out under its ceiling, and what the load of the others gave: None where all were left out."""
+    out under its ceiling, and what each load gave, one for each pull it did not leave out."""
 
     fetched: int
     already: int
     left: int
-    summary: LoadSummary | None
+    summaries: tuple[LoadSummary, ...]
 
 
 def read_asked(store: RawStore, report_code: str, fight_ids: Sequence[int]) -> Asked:
@@ -93,7 +100,8 @@ def fetch_enemies(
 
     The buffs go first, being the cheaper. Under a ceiling in points, a pull whose estimate does
     not fit in what is left is left out. One that reaches the ceiling partway counts as left out
-    too, and is loaded with what it has: the next run asks for the rest alone.
+    too, and is loaded with what it has: the next run asks for the rest alone. Each pull is loaded
+    before the next is asked for, so that whatever stops the run leaves those before it to read.
     """
     side, report_code, wanted = asked
     lacking = [pull for pull in wanted if pull.lacking]
@@ -104,27 +112,23 @@ def fetch_enemies(
     )
     fetched = 0
     left = 0
-    to_load: list[int] = []
+    summaries: list[LoadSummary] = []
     for pull in wanted:
-        if not pull.lacking:
-            to_load.append(pull.fight_id)
-            continue
-        if pull.points > points_left(client) - IN_HAND:
-            left += 1
-            continue
-        wait_for_reserve(client, reserve, sleep, say)
-        source = RecordingSource(store, side, fetching(client), now)
-        to_load.append(pull.fight_id)
-        try:
-            record_pull(client, source, pull.fight_id, partial(_ask, source, pull), sleep, say)
-        except CeilingReached:
-            left += 1
-            continue
-        fetched += 1
-    summary = (
-        load_into(database, store, side, report_code, fight_ids=to_load) if to_load else None
-    )
-    return EnemiesOutcome(fetched, len(wanted) - len(lacking), left, summary)
+        if pull.lacking:
+            if pull.points > points_left(client) - IN_HAND:
+                left += 1
+                continue
+            wait_for_reserve(client, reserve, sleep, say)
+            source = RecordingSource(store, side, fetching(client), now)
+            try:
+                record_pull(client, source, pull.fight_id, partial(_ask, source, pull), sleep, say)
+                fetched += 1
+            except CeilingReached:
+                left += 1
+        summaries.append(
+            load_into(database, store, side, report_code, fight_ids=(pull.fight_id,))
+        )
+    return EnemiesOutcome(fetched, len(wanted) - len(lacking), left, tuple(summaries))
 
 
 def _ask(source: Execute, pull: Wanted) -> None:
@@ -156,14 +160,19 @@ def _wanted(store: RawStore, side: Side, report_code: str, fight_id: int) -> Wan
             f"Fight {fight_id} was fetched before it ended, so its enemies would be cut short "
             f"with it. {_again(side)}"
         )
+    # Replayed whole, as its load will: one that lacks anything else would not load, and what
+    # was paid for would be read by nobody.
+    rules = load_boss_rules() if PROFILES[side].mechanics else NO_BOSS_RULES
+    try:
+        fetch_pull(replay, report_code, fight_id, PROFILES[side], rules=rules)
+    except NotInRawStore:
+        raise PullNotHere(f"Fight {fight_id} is not here whole. {_again(side)}") from None
     lacking = tuple(
         query for query in (ENEMY_BUFFS_QUERY, DAMAGE_DONE_PLACES_QUERY)
         if not _whole(replay, query, window)
     )
     points = BUFFS_POINTS if ENEMY_BUFFS_QUERY in lacking else 0.0
     if DAMAGE_DONE_PLACES_QUERY in lacking:
-        if not _whole(replay, DAMAGE_DONE_QUERY, window):
-            raise PullNotHere(f"Fight {fight_id} is not here whole. {_again(side)}")
         pages = _pages(store, side, report_code, fight_id, DAMAGE_DONE_QUERY)
         done = _pages(store, side, report_code, fight_id, DAMAGE_DONE_PLACES_QUERY)
         points += max(pages - done, 1) * PAGE_POINTS

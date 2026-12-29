@@ -404,8 +404,8 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     assert summary.loaded == (KILL,)
     assert kill is True
     # Its places came with its damage, so the buffs on its enemies are all it was asked for.
-    assert enemies.fetched == 1 and enemies.summary is not None
-    assert enemies.summary.loaded == (KILL,)
+    assert enemies.fetched == 1
+    assert [summary.loaded for summary in enemies.summaries] == [(KILL,)]
     held = {path.name for path in store.directory("ours", REPORT, KILL).iterdir()}
     assert {"EnemyBuffs.json", "DamageDonePlaces.json.gz"} <= held
     assert "DamageDone.json.gz" not in held

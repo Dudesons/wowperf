@@ -3816,7 +3816,7 @@ def lab_enemies(
     both. What the run should cost is said before anything is fetched.
 
     Under --max-points, a pull whose estimate does not fit in what is left is left out, and no
-    request is sent once what is left might not pay for it. The report is not named.
+    request is sent once what is left might not pay for it.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -3853,12 +3853,12 @@ def lab_enemies(
 
     left = f", {outcome.left} left out under --max-points" if outcome.left else ""
     typer.echo(f"{outcome.fetched} fetched, {outcome.already} already there{left}.")
-    loaded = outcome.summary.loaded if outcome.summary is not None else ()
-    typer.echo(f"{len(loaded)} pull{'' if len(loaded) == 1 else 's'} loaded into {database}")
-    for fight_id, reason in outcome.summary.incomplete if outcome.summary is not None else ():
-        typer.secho(f"Fight {fight_id} was not loaded: {reason}", err=True, fg="yellow")
-    if outcome.summary is not None:
-        _echo_replaced(outcome.summary)
+    loaded = sum(len(summary.loaded) for summary in outcome.summaries)
+    typer.echo(f"{loaded} pull{'' if loaded == 1 else 's'} loaded into {database}")
+    for summary in outcome.summaries:
+        for fight_id, reason in summary.incomplete:
+            typer.secho(f"Fight {fight_id} was not loaded: {reason}", err=True, fg="yellow")
+        _echo_replaced(summary)
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     if not loaded:

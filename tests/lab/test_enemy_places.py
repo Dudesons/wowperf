@@ -11,9 +11,11 @@ from tests.lab.fixture import ACTOR_ROWS, CODE, LabApi, as_it_was_before, provis
 from tests.lab.rows import PULL_MS, ability, actor, enemy_cast, fight, life, put
 from wowperf.adapters.wcl.queries import (
     DAMAGE_DONE_PLACES_QUERY,
+    DAMAGE_DONE_QUERY,
     ENEMY_BUFFS_QUERY,
 )
 from wowperf.lab.database import Connection
+from wowperf.lab.enemies import BUFFS_POINTS, PAGE_POINTS, read_asked
 from wowperf.lab.enemy_places import EVERY_MS, EnemyPlace, read_places
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, Side
@@ -51,6 +53,15 @@ def test_a_copy_keeps_one_reading_in_each_stretch_of_time() -> None:
         EnemyPlace(701, 2, 1_050, 90, 90),
         EnemyPlace(702, 0, 1_060, 70, 70),
         EnemyPlace(701, 0, 1_000 + EVERY_MS, 10, 10),
+    )
+
+
+def test_a_copy_keeps_its_last_hit_however_near_the_one_before() -> None:
+    """It is where the copy was last seen, and most often where it died."""
+    events = [hit(1_000, 0, 0), hit(1_050, 3, 3), hit(1_199, 9, 9), hit(1_100, 5, 5)]
+
+    assert read_places(events, ACTOR_ROWS) == (
+        EnemyPlace(701, 0, 1_000, 0, 0), EnemyPlace(701, 0, 1_199, 9, 9),
     )
 
 
@@ -118,6 +129,7 @@ def test_the_damage_loads_the_same_rows_with_the_places_and_without(tmp_path: Pa
     assert ask(placed, "SELECT actor_id, instance, ts, x, y FROM enemy_positions") == [
         (701, 0, START + 1_800, -2_000, 5_000),
         (702, 0, START + 2_000, 100, -300),
+        (702, 0, START + 2_100, 100, -300),
         (701, 2, START + 2_500, -2_400, 5_200),
         (701, 3, START + 250_000, -2_600, 5_300),
     ]
@@ -137,6 +149,38 @@ def test_the_places_with_a_page_missing_leave_the_pull_the_damage_it_had(tmp_pat
     assert load_into(tmp_path / "lab.duckdb", store, "ours", CODE).loaded == (22,)
     assert ask(tmp_path / "lab.duckdb", "SELECT count(*) FROM damage_done") == [(7,)]
     assert ask(tmp_path / "lab.duckdb", "SELECT * FROM enemy_positions") == []
+
+
+def test_a_fetch_of_the_places_stopped_partway_is_not_gone_on_with_by_provision(
+    tmp_path: Path,
+) -> None:
+    """Both streams have the same pages: the second of the older one is here, so the second of
+    the one with the places is for `lab enemies` alone, and estimated as the one page it is."""
+    store = as_it_was_before(tmp_path / "raw", "ours")
+    [older] = store.entries("ours", CODE, 22, "DamageDone") or []
+    rows = older.payload["reportData"]["report"]["events"]["data"]
+    (tmp_path / "raw" / "ours" / CODE / "22" / FLAGLESS).unlink()
+    second = {**older.variables, "startTime": START + 2_300}
+
+    def answer(
+        query: str, variables: dict[str, Any], data: list[Any], after: int | None
+    ) -> RawEntry:
+        events = {"data": data, "nextPageTimestamp": after}
+        payload = {"reportData": {"report": {"events": events}}}
+        return RawEntry(query, variables, payload, older.fetched_at)
+
+    store.save("ours", [
+        answer(DAMAGE_DONE_QUERY, older.variables, rows[1:6], START + 2_300),
+        answer(DAMAGE_DONE_QUERY, second, [rows[0], rows[6]], None),
+        answer(DAMAGE_DONE_PLACES_QUERY, older.variables, [], START + 2_300),
+    ])
+    api = LabApi()
+
+    provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=lambda _: None)
+
+    assert not {"DamageDone", "DamageDonePlaces"} & set(api.operations())
+    [pull] = read_asked(store, CODE, (22,)).pulls
+    assert pull.points == BUFFS_POINTS + PAGE_POINTS
 
 
 def test_a_pull_with_neither_stream_is_incomplete_and_names_the_one_to_fetch(
@@ -238,6 +282,26 @@ def test_a_cast_places_an_enemy_nobody_hits(con: Connection) -> None:
 
     assert con.execute("SELECT actor_id, instance, x, source FROM enemy_track").fetchall() == [
         (702, 0, 300, "cast")
+    ]
+
+
+def test_no_question_places_or_names_a_player_on_the_enemies_side(con: Connection) -> None:
+    """A player an enemy controls casts among the enemies, and may hold one of their buffs."""
+    put(con, "actors", actor(1, 11, "Emberkin", "Player"))
+    put(con, "enemy_cast_positions", *(
+        {**enemy_cast(1, seq, at_ms, 910, source_id=11), "resource_actor": 1, "x": 300, "y": 0}
+        for seq, at_ms in enumerate((10_000, 11_000))
+    ))
+    put(con, "enemy_buff_bands", {
+        "report_code": "abc123", "fight_id": 1, "source_id": 11, "source_instance": 0,
+        "target_id": 11, "target_instance": 0, "ability_id": 990,
+        "start_ms": PULL_MS + 5_000, "end_ms": PULL_MS + 8_500,
+    })
+
+    assert con.execute("FROM enemy_track").fetchall() == []
+    assert con.execute("FROM enemy_places_at(10_500)").fetchall() == []
+    assert con.execute("SELECT holder_id, holder, giver FROM enemy_buffs").fetchall() == [
+        (11, None, None)
     ]
 
 

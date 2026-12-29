@@ -53,8 +53,8 @@ def test_an_older_pull_is_asked_for_both_and_loaded_with_them(tmp_path: Path, si
 
     assert api.operations() == BOTH
     assert (outcome.fetched, outcome.already, outcome.left) == (1, 0, 0)
-    assert outcome.summary is not None and outcome.summary.loaded == (22,)
-    assert count(tmp_path, "enemy_positions") == 4
+    assert [summary.loaded for summary in outcome.summaries] == [(22,)]
+    assert count(tmp_path, "enemy_positions") == 5
     assert count(tmp_path, "enemy_buff_bands") == 2
     assert count(tmp_path, "damage_done") == 7
 
@@ -87,7 +87,7 @@ def test_provisioning_again_keeps_what_was_fetched_on_demand(tmp_path: Path) -> 
     load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
 
     assert count(tmp_path, "enemy_buff_bands") == 2
-    assert count(tmp_path, "enemy_positions") == 4
+    assert count(tmp_path, "enemy_positions") == 5
 
 
 def test_the_cost_is_said_before_anything_is_asked(tmp_path: Path) -> None:
@@ -109,7 +109,7 @@ def test_a_pull_whose_estimate_does_not_fit_is_left_out(tmp_path: Path) -> None:
     outcome = run(Capped(api.client(), 10), store, tmp_path, 22)
 
     assert api.operations() == []
-    assert (outcome.fetched, outcome.left, outcome.summary) == (0, 1, None)
+    assert (outcome.fetched, outcome.left, outcome.summaries) == (0, 1, ())
 
 
 def test_the_ceiling_met_partway_leaves_what_arrived_loaded_and_the_rest_to_ask(
@@ -154,6 +154,16 @@ def test_a_pull_refused_again_stops_the_run_and_keeps_what_was_paid_for(tmp_path
     assert after.operations() == ["DamageDonePlaces"]
 
 
+def test_a_run_stopped_on_a_pull_leaves_those_before_it_loaded(tmp_path: Path) -> None:
+    store = provisioned(tmp_path / "raw", (22, 30))
+    api = LabApi(refusals={("EnemyBuffs", 30): 1_000})
+
+    with pytest.raises(RateLimitExceeded):
+        run(api.client(), store, tmp_path, 22, 30)
+
+    assert count(tmp_path, "enemy_buff_pulls") == 1
+
+
 def test_a_pull_that_is_not_here_is_refused_with_how_to_fetch_it(tmp_path: Path) -> None:
     store = provisioned(tmp_path / "raw")
 
@@ -170,9 +180,11 @@ def test_a_pull_fetched_before_it_ended_is_refused(tmp_path: Path) -> None:
         read_asked(store, CODE, (22,))
 
 
-def test_a_pull_with_no_damage_stream_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("lost", ["DamageDonePlaces.json.gz", "Interrupts.json"])
+def test_a_pull_that_is_not_whole_is_refused(tmp_path: Path, lost: str) -> None:
+    """Its load would leave it out, and what it was paid for would be read by nobody."""
     store = provisioned(tmp_path / "raw", side="others")
-    (tmp_path / "raw" / "others" / CODE / "22" / "DamageDonePlaces.json.gz").unlink()
+    (tmp_path / "raw" / "others" / CODE / "22" / lost).unlink()
 
     with pytest.raises(PullNotHere, match="Fight 22 is not here whole.*lab references") as refused:
         read_asked(store, CODE, (22,))

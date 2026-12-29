@@ -88,10 +88,13 @@ QUESTION_VIEWS: dict[str, str] = {
 SELECT report_code, fight_id, actor_id, instance, ts, x, y, 'hit' AS source
 FROM enemy_positions
 UNION ALL
-SELECT report_code, fight_id, source_id AS actor_id, source_instance AS instance, ts, x, y,
-       'cast' AS source
-FROM caster_places
-WHERE x IS NOT NULL AND y IS NOT NULL
+SELECT c.report_code, c.fight_id, c.source_id AS actor_id, c.source_instance AS instance, c.ts,
+       c.x, c.y, 'cast' AS source
+FROM caster_places c
+JOIN actors a
+  ON a.report_code = c.report_code AND a.fight_id = c.fight_id AND a.actor_id = c.source_id
+ AND a.actor_type = 'NPC'
+WHERE c.x IS NOT NULL AND c.y IS NOT NULL
 """,
     "add_places": f"""
 WITH seen AS (
@@ -122,6 +125,7 @@ FROM enemy_buff_bands b
 JOIN fights f ON f.report_code = b.report_code AND f.fight_id = b.fight_id
 LEFT JOIN actors h
   ON h.report_code = b.report_code AND h.fight_id = b.fight_id AND h.actor_id = b.target_id
+ AND h.actor_type = 'NPC'
 LEFT JOIN actors g
   ON g.report_code = b.report_code AND g.fight_id = b.fight_id AND g.actor_id = b.source_id
  AND g.actor_type = 'NPC'
@@ -255,15 +259,18 @@ QUESTION_NOTES: dict[str, str] = {
     ),
     "add_places": (
         "Each add's first and last known place, in yards, beside when it arrived and died. An add "
-        "nobody hits, and that casts nothing, has none. `first_ms` can come well after "
+        "nobody hits, and that casts nothing, has none, and on a pull with no row in "
+        "`enemy_positions` every add is known by its casts alone: `wowperf lab enemies` fetches "
+        "the rest. `first_ms` can come well after "
         "`arrival_ms` for an add the raid leaves alone: the place is then where it was found, not "
         "where it appeared."
     ),
     "enemy_buffs": (
         "Each buff on each enemy, such as a shield or an enrage: which copy holds it, who gave it, "
-        "from when to when since the pull. `giver` is NULL where a player gave it. A pull with no "
-        "row in `enemy_buff_pulls` was never asked: `wowperf lab enemies` fetches it. A buff still "
-        "on when its holder dies may read as lasting to the end of the pull."
+        "from when to when since the pull. `giver` is NULL where a player gave it, and "
+        "`holder` where one held it on the enemies' side. A pull with no row in "
+        "`enemy_buff_pulls` was never asked: `wowperf lab enemies` fetches it. A buff still on "
+        "when its holder dies may read as lasting to the end of the pull."
     ),
     "enemy_spells": (
         "Each cast of each enemy, its start and its end since the pull. `end_ms` is NULL where the "

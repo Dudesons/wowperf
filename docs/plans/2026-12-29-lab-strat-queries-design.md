@@ -251,7 +251,8 @@ rows, and every one is a player hitting themself.
 - **The two damage streams are two queries.** The lab finds an answer on disk by its query's text, so the flag added to
   the old one would have had every pull paid for again. A pull that holds the older stream is not asked for the newer
   one, but by `lab enemies`; the loader reads the newer one where it is whole, else the older.
-- **A pull is refused before any request** where it is not in the lab, was fetched before it ended or lacks its damage.
+- **A pull is refused before any request** where it is not in the lab, was fetched before it ended or is not whole.
+- **Each pull is loaded as it arrives,** so that one refused later leaves those before it in the base.
 - **The estimate counts the pages** of the stream the lab holds, at 1.1 points each, and 1.25 for the buffs.
 - **The ceiling met partway keeps what arrived:** the buffs, asked for first, are loaded, and the next run asks for the
   places alone.
