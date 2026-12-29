@@ -2434,6 +2434,21 @@ def test_query_prints_the_schema_with_each_view_s_note(tmp_path: Path) -> None:
     places = lines.index("view caster_places")
     assert lines[places + 1].startswith("  Where each enemy stood as its cast ended")
     assert lines[places + 2].startswith("  report_code VARCHAR, fight_id INTEGER, seq INTEGER")
+    asked = lines.index("function player_places_at(at_ms, longest_gap_ms := 2500)")
+    assert lines[asked + 1].startswith("  Where each player stood, in yards")
+    assert lines[asked + 2].startswith("  report_code VARCHAR, fight_id INTEGER, side VARCHAR")
+
+
+def test_query_answers_a_question_asked_at_a_moment(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    result = query(
+        tmp_path,
+        "SELECT DISTINCT fight_id, boss_name FROM player_places_at(1000, longest_gap_ms := 500)",
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "fight_id,boss_name\n22,The Twin Fangs\n"
 
 
 @pytest.mark.parametrize(

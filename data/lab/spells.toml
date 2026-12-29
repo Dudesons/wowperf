@@ -22,8 +22,8 @@
 # The list of the cheat deaths was written on 2026-12-29 from the spells' own descriptions in the
 # game's data of build 12.1.7, as SimulationCraft dumps it. "Tu" is the player who has the talent.
 #
-# The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28, and the others
-# not yet, which is why the file has no `verified`.
+# The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28 and the six on the
+# cheat deaths on 2026-12-29, and the others not yet, which is why the file has no `verified`.
 
 [spells]
 # Evoker, Augmentation: pressed

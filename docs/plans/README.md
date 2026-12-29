@@ -145,6 +145,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) | A card opens the timeline on its death, what kills most always has a colour, cheat deaths and talents are read, and the audit looks by specialisation. | `in force` |  |
 | [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) | One command reads the base, `lab query`, and `lab export` shares it as Parquet files in a private bucket, read with the same views. | `in force` | sections 3 to 7 are built, by pull requests #169 (`lab query`) and #172 (the bucket); 8, in `raid-strats`, is not |
 | [`lab-prepare-boss`](2026-12-29-lab-prepare-boss-design.md) | Draw and read the kills of a boss we have not pulled yet, from our latest night at another. | `in force` |  |
+| [`lab-strat-queries`](2026-12-29-lab-strat-queries-design.md) | What `raid-strats` asks of the base as tested views and macros, then a character's kills, enemies' paths and buffs, and the strategy against our pulls. | `in force` | lot 1 is built; 2 and 3 are not, and 4 is a sketch |
 
 ## The documents themselves
 

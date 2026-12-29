@@ -307,6 +307,8 @@ def test_the_database_gives_its_space_back_and_keeps_the_owner_s_own_tables(
     # Its views came along: the pages are written from it as before.
     page = write_night_page(database, CODE, ULATEK, tmp_path / "out")
     assert page.path.exists()
+    # So did the questions that take a moment, and `lab query` makes none.
+    assert ask(database, "SELECT count(*) FROM player_places_at(0)") != [(0,)]
 
 
 def test_a_database_another_process_holds_stops_the_purge_before_any_file_goes(
