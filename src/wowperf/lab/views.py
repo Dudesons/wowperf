@@ -1,5 +1,8 @@
 # ABOUTME: The lab's tested views: the stored judgements counted and joined, never re-judged.
-# ABOUTME: Deaths, killers, defensives, adds and damage at the loss; reach, phases, players.
+# ABOUTME: Deaths, killers, defensives, adds, damage, the boss's life; reach, phases, players.
+
+from wowperf.lab.boss_life import LEAST_PULLS, OFF_POINTS, STATED_AT_MOST
+from wowperf.lab.reach import Outcome
 
 TOOK_SOMETHING = "coalesce(t.amount, 0) + coalesce(t.absorbed, 0) > 0"
 """What makes a row `t` of `damage_taken` a hit: it cost the player health or a shield. A blow
@@ -196,6 +199,65 @@ WHERE a.actor_type = 'NPC' AND p.ts <= f.start_ms + r.reach_ms
 GROUP BY p.report_code, p.fight_id, f.side, f.encounter_id, f.difficulty, p.phase_id,
          a.game_id
 """,
+    "boss_hits": """
+SELECT d.report_code, d.fight_id, f.encounter_id, f.difficulty, d.ts - f.start_ms AS at_ms,
+       d.amount
+FROM damage_done d
+JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
+JOIN actors a
+  ON a.report_code = d.report_code AND a.fight_id = d.fight_id AND a.actor_id = d.target_id
+WHERE a.actor_type = 'NPC' AND a.sub_type = 'Boss' AND d.subtracts IS NOT TRUE
+""",
+    "phase_life": f"""
+WITH pulls AS (
+  SELECT f.report_code, f.fight_id, f.side, f.encounter_id, f.boss_name, f.difficulty, f.size,
+         f.report_start_ms, f.boss_percentage AS stated, coalesce(sum(h.amount), 0) AS dealt
+  FROM fights f
+  LEFT JOIN boss_hits h ON h.report_code = f.report_code AND h.fight_id = f.fight_id
+  GROUP BY ALL
+),
+full_lives AS (
+  SELECT encounter_id, difficulty, size, median(dealt / (1 - stated / 100)) AS full_life
+  FROM pulls
+  WHERE stated <= {STATED_AT_MOST} AND dealt > 0
+  GROUP BY encounter_id, difficulty, size
+  HAVING count(*) >= {LEAST_PULLS}
+),
+checked AS (
+  SELECT p.*, l.full_life, 100 * (1 - p.dealt / l.full_life) - p.stated AS off_by,
+         coalesce(abs(off_by) <= {OFF_POINTS}, false) AS agrees
+  FROM pulls p
+  LEFT JOIN full_lives l
+    ON l.encounter_id = p.encounter_id AND l.difficulty = p.difficulty AND l.size = p.size
+),
+judged AS (
+  SELECT *, agrees AND (side = 'others' OR
+           2 * count(*) FILTER (WHERE full_life IS NOT NULL AND NOT agrees) OVER night
+             <= count(full_life) OVER night) AS readable
+  FROM checked
+  WINDOW night AS (PARTITION BY report_code, encounter_id, difficulty)
+),
+opened AS (
+  SELECT o.report_code, o.fight_id, o.phase_id, o.name, o.opened_at_ms,
+         coalesce(sum(h.amount), 0) AS dealt
+  FROM phase_openings o
+  LEFT JOIN boss_hits h
+    ON h.report_code = o.report_code AND h.fight_id = o.fight_id AND h.at_ms <= o.opened_at_ms
+  GROUP BY ALL
+)
+SELECT j.report_code, j.fight_id, j.side, j.encounter_id, j.boss_name, j.difficulty, j.size,
+       make_timestamp(j.report_start_ms * 1000)::DATE AS night,
+       o.phase_id, o.name AS phase_name, o.opened_at_ms,
+       CASE WHEN j.full_life IS NOT NULL
+            THEN greatest(0, 100 * (1 - o.dealt / j.full_life)) END AS life_left,
+       r.outcome,
+       CASE WHEN r.outcome = '{Outcome.LOST}' THEN r.reach_ms END AS lost_at_ms,
+       r.outcome = '{Outcome.LOST}' AND r.reach_ms <= o.opened_at_ms AS lost_by_then,
+       j.stated, j.off_by, j.readable
+FROM opened o
+JOIN judged j ON j.report_code = o.report_code AND j.fight_id = o.fight_id
+JOIN pull_reach r ON r.report_code = o.report_code AND r.fight_id = o.fight_id
+""",
     "player_hits": """
 WITH credited AS (
   SELECT d.report_code, d.fight_id, d.ts, d.target_id, d.source_id AS actor_id,
@@ -326,6 +388,24 @@ VIEW_NOTES: dict[str, str] = {
         'skill, "What the damage-done stream sums to"). `side` tells our pulls from the kills of '
         "other guilds. A hit is in the phase of the latest window opened at or before it, the "
         "rule `domain/phase_windows.phase_at` reads; with no window, in none."
+    ),
+    "boss_hits": (
+        "Each hit on a unit the log marks as a boss, by when it landed in the pull, in our pulls "
+        "and in the kills of other guilds. Those units are read as one life. A row that "
+        "`subtracts` is a hit already counted; what a shield took and what went past a death are "
+        "in columns of their own, and neither takes life."
+    ),
+    "phase_life": (
+        "What was left of the boss as each phase of each pull first opened, in percent, in our "
+        "pulls and in the kills of other guilds: rebuilt from our hits, since the log states it "
+        "only where a pull ends. `stated` is what it states there and `off_by` how far above it "
+        "the rebuilt life ends, in points. Read `life_left` where `readable`: the pull ends "
+        f"within {OFF_POINTS} point of the log, and so do at least half of its night's, for ours. "
+        f"It is NULL where fewer than {LEAST_PULLS} pulls of the boss, difficulty and size say "
+        "what its full life is. A phase opened at the loss or past it is here too, "
+        "`lost_by_then`; `lost_at_ms` is NULL on a kill or a reset. `night` is the day the report "
+        "starts, in UTC. A boss whose log names no phase has no row. `boss_life.py` reads the "
+        "same rule in Python; `tests/lab/test_phase_life.py` holds the two equal."
     ),
     "player_hits": (
         "Every hit the raid dealt, in our pulls and in the kills of other guilds, and whose "
