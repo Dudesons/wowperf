@@ -270,6 +270,11 @@ the target's: on 27 enemy casts within half a second of a hit on the same copy, 
 caster's. It cost 4.28 points for the 4 pages, where the flagless stream costs about 1.1 a page. An enemy
 nobody hits has no place.
 
+**A hit at `x` 0 and `y` 0 places nobody.** Measured 2026-12-29 on 38,851 readings kept, one a fifth of a second
+and a copy at most, of 13 of our own pulls at two bosses, read earlier: 2 are at the origin, each the last one of
+an enemy that had stood still some 1,170 to 1,190 yd away until about 220 ms before. One coordinate alone at 0 is a
+place: 43 readings.
+
 **A partition names its patch, on this zone.** `Zone` carries `brackets`, `difficulties`,
 `encounters`, `expansion`, `frozen`, `id`, `name` and `partitions`, the same list the
 2026-09-15 introspection in `raid.md` recorded. `Zone.partitions` leads to the type `Partition`, whose

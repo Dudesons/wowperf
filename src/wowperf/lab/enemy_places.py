@@ -28,9 +28,10 @@ def read_places(
 
     A row places its target where `resourceActor` is 2 (wcl-api skill, "Positions, and what the
     resource flag adds"). The target is kept where the report calls it an NPC: a hit on a player
-    or on a pet of theirs places no enemy. A missing instance is the first copy, 0, as
-    everywhere in the lab. A copy's last hit is kept however near the reading before it: it is
-    where the copy was last seen, and most often where it died.
+    or on a pet of theirs places no enemy. Nor does one at the origin of the map, which is how the
+    log says that it does not know (same skill, measured on the last hits of two enemies). A missing
+    instance is the first copy, 0, as everywhere in the lab. A copy's last hit is kept however
+    near the reading before it: it is where the copy was last seen, and most often where it died.
     """
     enemies = {actor.get("id") for actor in actors if actor.get("type") == "NPC"}
     latest: dict[tuple[int, int], int] = {}
@@ -40,7 +41,7 @@ def read_places(
         target, x, y = event.get("targetID"), event.get("x"), event.get("y")
         if event.get("resourceActor") != 2 or target is None or x is None or y is None:
             continue
-        if target not in enemies:
+        if target not in enemies or x == y == 0:
             continue
         at_ms = int(event["timestamp"])
         copy = (int(target), int(event.get("targetInstance") or 0))
