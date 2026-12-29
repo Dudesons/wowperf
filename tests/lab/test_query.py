@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.lab.rows import PULL_MS, actor, enemy_cast, fight, player, put, taken
+from tests.lab.rows import PULL_MS, actor, enemy_cast, fight, player, put, taken, window
 from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab.database import Connection
 from wowperf.lab.query import (
@@ -21,7 +21,7 @@ from wowperf.lab.query import (
     write_answer,
 )
 from wowperf.lab.questions import MACROS
-from wowperf.lab.store import connect, declared_tables, open_reading
+from wowperf.lab.store import connect, declared_tables, open_question, open_reading
 
 THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
 
@@ -336,3 +336,63 @@ def test_a_view_of_the_owner_s_own_is_listed_as_a_view(con: Connection) -> None:
 
     assert mine.columns == (("fight_id", "INTEGER"),)
     assert mine.is_view and mine.note == ""
+
+
+@pytest.fixture
+def behind(tmp_path: Path) -> Path:
+    """A base last opened to write by older code: a view, a function and a table that came since
+    are not in it, and one of its views answers by a rule since changed."""
+    path = tmp_path / "behind.duckdb"
+    con = connect(path)
+    try:
+        put(con, "fights", fight(1))
+        put(con, "phase_windows", window(1, 1, 2, 5_000, 9_000))
+        con.execute("CREATE OR REPLACE VIEW phase_openings AS SELECT 'older' AS rule")
+        con.execute("DROP VIEW wipe_summary")
+        con.execute("DROP MACRO TABLE lowest_life")
+        con.execute("DROP TABLE enemy_cast_positions")
+        con.execute("CREATE VIEW my_view AS SELECT fight_id FROM fights")
+    finally:
+        con.close()
+    return path
+
+
+def test_a_question_is_asked_of_this_code_s_views_and_the_base_is_left_as_it_was(
+    behind: Path,
+) -> None:
+    before = behind.read_bytes()
+    con = open_question(behind)
+    try:
+        opened = con.execute("SELECT phase_id, opened_at_ms FROM phase_openings").fetchall()
+        summed = con.execute("SELECT fight_id FROM wipe_summary").fetchall()
+        lowest = con.execute("SELECT fight_id, life FROM lowest_life(0, 1_000)").fetchall()
+        placed = con.execute("SELECT * FROM caster_places").fetchall()
+        mine = con.execute("SELECT fight_id FROM my_view").fetchall()
+    finally:
+        con.close()
+
+    assert (opened, summed, lowest, placed) == ([(2, 5_000)], [(1,)], [(1, None)], [])
+    assert mine == [(1,)]
+    assert behind.read_bytes() == before
+
+
+def test_the_schema_of_a_base_behind_the_code_is_the_code_s(
+    behind: Path, con: Connection
+) -> None:
+    asked = open_question(behind)
+    try:
+        held, taking = relations(asked), functions(asked)
+    finally:
+        asked.close()
+
+    assert [each for each in held if each.name != "my_view"] == list(relations(con))
+    assert taking == functions(con)
+
+
+def test_a_question_still_changes_nothing(behind: Path) -> None:
+    con = open_question(behind)
+    try:
+        with pytest.raises(duckdb.Error, match="read-only"):
+            con.execute("DELETE FROM fights")
+    finally:
+        con.close()

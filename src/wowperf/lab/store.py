@@ -43,6 +43,7 @@ from wowperf.lab.database import (
     Connection,
     Row,
     create_macros,
+    create_missing_tables,
     create_tables,
     create_views,
     holds,
@@ -510,7 +511,6 @@ def pull_tables() -> tuple[str, ...]:
 
 
 POSITIONS_VIEW = """
-CREATE OR REPLACE VIEW positions AS
 SELECT report_code, fight_id, source_id AS actor_id, ts, x, y, 'cast' AS source
 FROM casts
 WHERE resource_actor = 1 AND x IS NOT NULL AND y IS NOT NULL
@@ -821,19 +821,20 @@ def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
         time.sleep(RETRY_SECONDS)
 
 
-def make_views(con: Connection) -> None:
+def make_views(con: Connection, *, temporary: bool = False) -> None:
     """Every view and macro of the lab, made afresh over tables that are there already: those of a
-    base, or those a mirror makes of its files."""
-    con.execute(POSITIONS_VIEW)
-    create_views(con, VIEWS)
-    create_views(con, {"listed_cooldowns": project_cooldowns_view(), **QUESTION_VIEWS})
-    create_macros(con, MACROS)
+    base, or those a mirror makes of its files. `temporary` ones are this connection's alone."""
+    create_views(con, {"positions": POSITIONS_VIEW, **VIEWS}, temporary=temporary)
+    create_views(
+        con, {"listed_cooldowns": project_cooldowns_view(), **QUESTION_VIEWS}, temporary=temporary
+    )
+    create_macros(con, MACROS, temporary=temporary)
     for mechanic in mechanics.MECHANICS:
         # Tables made by another version of the mechanic are left as they are, for a
         # load to replace: its views may name columns they lack, and no page reads
         # them, since no pull is recorded as read at this version.
         if holds(con, mechanic.tables):
-            create_views(con, mechanic.views)
+            create_views(con, mechanic.views, temporary=temporary)
 
 
 def connect(path: Path) -> Connection:
@@ -1253,6 +1254,24 @@ def open_reading(database: Path) -> Connection:
     if found is None:
         raise DatabaseUnavailable(f"The database at {database} is not one the lab made")
     raise SchemaOutdated(_outdated(database, found))
+
+
+def open_question(database: Path) -> Connection:
+    """`open_reading`, with this code's own views and macros, and a table it declares and the
+    database lacks, empty, as `connect` would have made them.
+
+    They are this connection's alone, so that a question is answered by the rules of the code it
+    is asked through, whatever code last wrote the database, and the file is left as it was."""
+    con = open_reading(database)
+    try:
+        create_missing_tables(con, declared_tables())
+        make_views(con, temporary=True)
+    except duckdb.Error as error:
+        con.close()
+        raise StoreError(
+            f"The views of the lab could not be made over the database at {database}: {error}"
+        ) from error
+    return con
 
 
 def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]:

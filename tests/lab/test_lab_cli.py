@@ -10,11 +10,12 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import httpx
 import pytest
 from obstore.store import LocalStore
@@ -2658,6 +2659,21 @@ def test_query_prints_the_schema_with_each_view_s_note(tmp_path: Path) -> None:
     asked = lines.index("function player_places_at(at_ms, longest_gap_ms := 2500)")
     assert lines[asked + 1].startswith("  Where each player stood, in yards")
     assert lines[asked + 2].startswith("  report_code VARCHAR, fight_id INTEGER, side VARCHAR")
+
+
+def test_query_answers_from_a_view_the_base_was_never_given(tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    database = tmp_path / "lab.duckdb"
+    with closing(duckdb.connect(str(database))) as con:
+        con.execute("DROP VIEW wipe_summary")
+    before = database.read_bytes()
+
+    result = query(tmp_path, "SELECT fight_id, boss_name FROM wipe_summary")
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "fight_id,boss_name\n22,The Twin Fangs\n"
+    assert "view wipe_summary" in query(tmp_path, "--schema").stdout.splitlines()
+    assert database.read_bytes() == before
 
 
 def test_query_answers_a_question_asked_at_a_moment(tmp_path: Path) -> None:

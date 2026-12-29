@@ -57,6 +57,10 @@ uv run wowperf lab query --schema [--source local|bucket] [--data-dir DIR]
 
 - **Read-only.** On the local base it opens the file with `read_only=True`. It creates nothing: the tables and the
   views are those `connect()` last made.
+  *(Since 2026-12-29 the views are the asking code's own, made in memory over the file's tables at each question,
+  as section 5 does over the bucket's files; a table the code declares and the file lacks reads as empty. A view
+  added to the code was missing until a page or a load opened the base, and one whose rule had changed answered
+  by the older rule without a word. It takes 0.05 s, and the file is still not written.)*
 - **It checks the schema version first**, as `connect()` does, and refuses another one with the same message.
 - **It holds the file for one statement.** It opens, runs, writes its answer and closes. It is never left open by a
   session.
