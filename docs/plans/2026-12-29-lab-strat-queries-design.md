@@ -269,7 +269,8 @@ the last one 73 ms before the death at worst; the 4 Twisted Appendages have none
 
 ## 6. Lot 4: the strategy against our pulls, a sketch
 
-Not to be built from this document: it is discussed again after our first pulls.
+Not to be built from this document: `2026-12-29-lab-strat-against-pulls-design.md` replaces it. That one found that
+Kith'ix's `ph` is not the log's phase, against what the third point says.
 
 - **`raid-strats` writes** one JSON file per boss and version of the strategy: each soak's moment, place and radius in
   yards in the log's own frame, and players; and each NSRT reminder.
