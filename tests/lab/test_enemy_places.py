@@ -44,12 +44,12 @@ def hit(at_ms: int, x: int, y: int, target: int = 701, copy: int | None = None) 
 
 def test_a_copy_keeps_one_reading_in_each_stretch_of_time() -> None:
     events = [
-        hit(1_000, 0, 0), hit(1_000 + EVERY_MS - 1, 5, 5), hit(1_000 + EVERY_MS, 10, 10),
+        hit(1_000, 1, 1), hit(1_000 + EVERY_MS - 1, 5, 5), hit(1_000 + EVERY_MS, 10, 10),
         hit(1_050, 90, 90, copy=2), hit(1_060, 70, 70, target=702),
     ]
 
     assert read_places(events, ACTOR_ROWS) == (
-        EnemyPlace(701, 0, 1_000, 0, 0),
+        EnemyPlace(701, 0, 1_000, 1, 1),
         EnemyPlace(701, 2, 1_050, 90, 90),
         EnemyPlace(702, 0, 1_060, 70, 70),
         EnemyPlace(701, 0, 1_000 + EVERY_MS, 10, 10),
@@ -58,10 +58,19 @@ def test_a_copy_keeps_one_reading_in_each_stretch_of_time() -> None:
 
 def test_a_copy_keeps_its_last_hit_however_near_the_one_before() -> None:
     """It is where the copy was last seen, and most often where it died."""
-    events = [hit(1_000, 0, 0), hit(1_050, 3, 3), hit(1_199, 9, 9), hit(1_100, 5, 5)]
+    events = [hit(1_000, 1, 1), hit(1_050, 3, 3), hit(1_199, 9, 9), hit(1_100, 5, 5)]
 
     assert read_places(events, ACTOR_ROWS) == (
-        EnemyPlace(701, 0, 1_000, 0, 0), EnemyPlace(701, 0, 1_199, 9, 9),
+        EnemyPlace(701, 0, 1_000, 1, 1), EnemyPlace(701, 0, 1_199, 9, 9),
+    )
+
+
+def test_a_hit_the_log_places_at_the_origin_is_no_place() -> None:
+    """Both noughts say that the log does not know; one alone is a place on an axis of the map."""
+    events = [hit(1_000, 2_372, 119_122), hit(1_300, 0, 119_122), hit(1_600, 0, 0)]
+
+    assert read_places(events, ACTOR_ROWS) == (
+        EnemyPlace(701, 0, 1_000, 2_372, 119_122), EnemyPlace(701, 0, 1_300, 0, 119_122),
     )
 
 
