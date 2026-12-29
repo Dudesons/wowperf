@@ -16,11 +16,13 @@ from wowperf.lab.boss_model import (
 )
 from wowperf.lab.comparable import (
     DEFAULT_COUNT,
+    Origin,
     OurPoint,
     OurPull,
     ReferenceChoice,
     ReferencePull,
     choose,
+    night_size,
     our_point,
 )
 from wowperf.lab.database import Connection, records
@@ -31,14 +33,15 @@ in Python, where the choice is made."""
 
 
 def our_pulls_at(
-    con: Connection, encounter_id: int, difficulty: int
+    con: Connection, encounter_id: int | None, difficulty: int
 ) -> tuple[str, list[OurPull]]:
-    """Our latest night at the boss and difficulty, by its report's start then its code, the
-    order the boss page names its latest night by; and each of its pulls' size and item
-    level. The caller has checked that we have a pull there."""
+    """Our latest night at the boss and difficulty, or at the difficulty whatever the boss where
+    `encounter_id` is None, by its report's start then its code, the order the boss page names
+    its latest night by; and each of its pulls' size and item level. The caller has checked that
+    we have a pull there."""
     [(report_code,)] = con.execute(
         "SELECT report_code FROM fights "
-        "WHERE side = 'ours' AND encounter_id = ? AND difficulty = ? "
+        "WHERE side = 'ours' AND encounter_id = coalesce(?, encounter_id) AND difficulty = ? "
         "GROUP BY report_code "
         "ORDER BY max(coalesce(report_start_ms, 0)) DESC, report_code DESC LIMIT 1",
         [encounter_id, difficulty],
@@ -47,18 +50,78 @@ def our_pulls_at(
 
 
 def _pulls_of(
-    con: Connection, report_code: str, encounter_id: int, difficulty: int
+    con: Connection, report_code: str, encounter_id: int | None, difficulty: int
 ) -> list[OurPull]:
-    """Each pull's size and item level on one night of ours."""
+    """Each pull's size and item level on one night of ours, at one boss or at every one."""
     pulls = con.execute(
         "SELECT f.size, i.item_level FROM fights f "
         "LEFT JOIN pull_item_levels i "
         "ON i.report_code = f.report_code AND i.fight_id = f.fight_id "
-        "WHERE f.side = 'ours' AND f.report_code = ? AND f.encounter_id = ? "
+        "WHERE f.side = 'ours' AND f.report_code = ? "
+        "AND f.encounter_id = coalesce(?, f.encounter_id) "
         "AND f.difficulty = ? ORDER BY f.fight_id",
         [report_code, encounter_id, difficulty],
     ).fetchall()
     return [OurPull(int(size), level) for size, level in pulls]
+
+
+def level_refused(encounter_id: int, difficulty: int) -> ValueError:
+    """An item level given for a boss we have pulled: the pages choose their kills around our
+    latest night there, so kills drawn from elsewhere would never be shown."""
+    return ValueError(
+        f"We have pulled boss {encounter_id} at difficulty {difficulty}, so its kills are chosen "
+        "around our latest night there: --item-level is for a boss we have not pulled"
+    )
+
+
+def starting_point(
+    con: Connection, encounter_id: int, difficulty: int | None, item_level: float | None = None
+) -> OurPoint:
+    """The point a boss's kills are drawn and chosen from (design
+    `2026-12-29-lab-prepare-boss-design.md` section 3): our latest night at the boss at the
+    difficulty, or, where we have not pulled it at that difficulty, our latest night at the
+    difficulty whatever its bosses. The difficulty defaults to that of our latest pull of the
+    boss, or of any boss where we never pulled this one.
+
+    `item_level` replaces the night's own, and its size stays. It is refused where we have pulled
+    the boss at the difficulty."""
+    pulled = [
+        (int(boss), int(level)) for boss, level in con.execute(
+            "SELECT encounter_id, difficulty FROM fights WHERE side = 'ours' "
+            "ORDER BY coalesce(report_start_ms, 0) + start_ms DESC"
+        ).fetchall()
+    ]
+    if not pulled:
+        raise ValueError(
+            "The lab database holds none of our pulls; fetch a report with "
+            "`wowperf lab provision <report>` first"
+        )
+    at_the_boss = [level for boss, level in pulled if boss == encounter_id]
+    everywhere = [level for _, level in pulled]
+    if difficulty is None:
+        difficulty = (at_the_boss or everywhere)[0]
+    if difficulty in at_the_boss:
+        if item_level is not None:
+            raise level_refused(encounter_id, difficulty)
+        report_code, pulls = our_pulls_at(con, encounter_id, difficulty)
+        return our_point(encounter_id, difficulty, report_code, pulls)
+    if difficulty not in everywhere:
+        held = ", ".join(str(level) for level in sorted(set(everywhere)))
+        raise ValueError(
+            f"The lab holds no pull of ours at difficulty {difficulty} to start from; it holds "
+            f"difficulties {held}, and --difficulty names one"
+        )
+    report_code, pulls = our_pulls_at(con, None, difficulty)
+    if item_level is not None:
+        return OurPoint(
+            encounter_id, difficulty, report_code, item_level, night_size(pulls), Origin.GIVEN
+        )
+    if all(pull.item_level is None for pull in pulls):
+        raise ValueError(
+            f"Our night {report_code} carries no item level, so no kill of boss {encounter_id} "
+            "can be drawn near it; --item-level gives one"
+        )
+    return our_point(encounter_id, difficulty, report_code, pulls, Origin.ELSEWHERE)
 
 
 def our_reports(con: Connection) -> frozenset[str]:
