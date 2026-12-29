@@ -70,7 +70,7 @@ Before implementing new functionality:
 
 - A test that needs a lab with pulls in it copies one built once (`tests/lab/built_once.py`, `copy_of`), before it changes anything the build reads.
 - Rows go into a base in one `put` (`tests/lab/rows.py`), with every row of the table given at once: a call per row is a commit per row.
-- A helper that only reads a base opens it with `open_reading`: `connect` writes.
+- A helper that only reads a base opens it with `open_reading`: `connect` checks the whole schema first, and may write.
 
 ## Test Coverage Requirements
 

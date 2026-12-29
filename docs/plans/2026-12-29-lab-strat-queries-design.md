@@ -79,7 +79,8 @@ the mirror of the shared base has them too.
 
 **A base gains its views the next time a command opens it to write**, a load or a page. `lab query` alone does not.
 *(No longer: since the same day `lab query` makes the views of its own code in memory, at each question, and still
-writes nothing. See section 3 of `2026-12-28-lab-shared-base-design.md`.)*
+writes nothing. See section 3 of `2026-12-28-lab-shared-base-design.md`. Nor does a command that opens the base to
+write make them again where they are already those of its code: a mark in the base says so, `_mark` in `store.py`.)*
 
 **Tried on Ula'tek's 107 kills**, one question each, in a second and a half at most: Mother's Wrath starts at 0:21.9 (0:21.7 to 0:22.0)
 and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,140 players have a place as the second one lands.

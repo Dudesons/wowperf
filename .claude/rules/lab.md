@@ -250,8 +250,9 @@ and who pressed which cooldown of `listed_cooldowns`, the project's own lists as
 page reads them. A question that takes a moment or a window is a function of the base, a DuckDB table macro declared in
 `MACROS`: `FROM player_places_at(19000)`. None names a player, only an actor, a class, a specialisation and a role. They
 gather the kills a draw chose near our level apart from any other kill of another guild (`drawn`). `make_views`
-(`store.py`) makes every view and function each time a command opens the base to write, and each time a mirror is
-opened: a base that no command has written since one was added answers without it
+(`store.py`) makes every view and function, each time a mirror is opened and, in the base, when a command opens it to
+write and finds that they are not this code's. A mark on the table `lab_schema` tells it: a digest of what the code
+declares and of the tables and views the base holds, so that a base another code or a hand changed is made again
 (`docs/plans/2026-12-29-lab-strat-queries-design.md` §3).
 
 ## Sharing the base

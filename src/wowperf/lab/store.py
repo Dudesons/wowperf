@@ -1,6 +1,8 @@
 # ABOUTME: The raid lab's DuckDB schema, and the loader that fills it from the raw store.
 # ABOUTME: Rows keep what ingestion drops; beside them, the core's judgements of each pull.
 
+import hashlib
+import re
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -863,13 +865,20 @@ def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
         time.sleep(RETRY_SECONDS)
 
 
+def _views() -> dict[str, str]:
+    """Each view of the lab that no mechanic declares, in the order they are made."""
+    return {
+        "positions": POSITIONS_VIEW,
+        **VIEWS,
+        "listed_cooldowns": project_cooldowns_view(),
+        **QUESTION_VIEWS,
+    }
+
+
 def make_views(con: Connection, *, temporary: bool = False) -> None:
     """Every view and macro of the lab, made afresh over tables that are there already: those of a
     base, or those a mirror makes of its files. `temporary` ones are this connection's alone."""
-    create_views(con, {"positions": POSITIONS_VIEW, **VIEWS}, temporary=temporary)
-    create_views(
-        con, {"listed_cooldowns": project_cooldowns_view(), **QUESTION_VIEWS}, temporary=temporary
-    )
+    create_views(con, _views(), temporary=temporary)
     create_macros(con, MACROS, temporary=temporary)
     for mechanic in mechanics.MECHANICS:
         # Tables made by another version of the mechanic are left as they are, for a
@@ -879,8 +888,45 @@ def make_views(con: Connection, *, temporary: bool = False) -> None:
             create_views(con, mechanic.views, temporary=temporary)
 
 
+_LEFT_OUT = re.compile(r"EXCLUDE \(([^)]*)\)")
+"""The columns a view leaves out, as DuckDB writes the view back."""
+
+
+def _settled(sql: str) -> str:
+    """A view's text with the columns it leaves out in one order. DuckDB keeps them in none: on
+    Linux it writes them back otherwise once the file has been read again."""
+    return _LEFT_OUT.sub(lambda found: " ".join(sorted(found[1].split(", "))), sql)
+
+
+def _mark(con: Connection) -> str:
+    """What tells a database this code has nothing to make in: what the code declares, with the
+    tables and views the database holds. Both, since a code that leaves no mark, or a hand, may
+    have changed the database since.
+
+    The functions it holds are left out: reading them costs more than the rest together, and
+    `lab query`, which alone asks them, makes its own."""
+    declared = (
+        declared_tables(), _views(), MACROS, [mechanic.views for mechanic in mechanics.MECHANICS]
+    )
+    held = con.execute(
+        "SELECT table_name, sql FROM duckdb_tables() WHERE NOT internal UNION ALL "
+        "SELECT view_name, sql FROM duckdb_views() WHERE NOT internal ORDER BY ALL"
+    ).fetchall()
+    settled = [(name, _settled(sql)) for name, sql in held]
+    return hashlib.sha256(repr((declared, settled)).encode("utf-8")).hexdigest()
+
+
+def _marked(con: Connection) -> str | None:
+    """The mark the last code to make this database's tables and views left in it."""
+    row = con.execute(
+        "SELECT comment FROM duckdb_tables() WHERE table_name = 'lab_schema' AND NOT internal"
+    ).fetchone()
+    return None if row is None else row[0]
+
+
 def connect(path: Path) -> Connection:
-    """Open the lab database, creating its tables and views where they are missing.
+    """Open the lab database, creating its tables and views where they are missing or are not
+    those of this code (`_mark`).
 
     A database made under another schema version is refused with how to rebuild
     it. It is never deleted here: the owner may keep tables of his own in it. Nor is
@@ -895,11 +941,13 @@ def connect(path: Path) -> Connection:
         found = _schema_version(con)
         if found is not None and found != SCHEMA_VERSION:
             raise SchemaOutdated(_outdated(path, found))
-        create_tables(con, declared_tables())
-        if found is None:
-            con.execute("CREATE TABLE lab_schema (version INTEGER)")
-            con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
-        make_views(con)
+        if found is None or _marked(con) != _mark(con):
+            create_tables(con, declared_tables())
+            if found is None:
+                con.execute("CREATE TABLE lab_schema (version INTEGER)")
+                con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
+            make_views(con)
+            con.execute(f"COMMENT ON TABLE lab_schema IS '{_mark(con)}'")
         con.execute("COMMIT")
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
