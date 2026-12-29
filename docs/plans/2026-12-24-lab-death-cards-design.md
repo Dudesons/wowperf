@@ -148,6 +148,8 @@ One row per ability. Badge: `dérivé`.
 
 ### 4.4 The player's defensives
 
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §5.4: under them, the player's cheat deaths.
+
 The states of the night page, one line per state that has something: prêt, pas touché du pull, encore
 actif, terminé avant le coup, en recharge, on ne sait pas. Badge: `déduit`. A defensive never pressed
 in the night is left out, by the night page's own rule, so both pages say the same. A potion or a

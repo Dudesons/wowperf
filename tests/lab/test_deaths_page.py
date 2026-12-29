@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.card_nights import external, heal, hit
+from tests.lab.card_nights import cheat, external, heal, hit
 from tests.lab.contact_nights import contacts, night
 from tests.lab.openings import night_html
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
@@ -387,6 +387,43 @@ def test_the_defensives_are_named_by_state_with_their_tooltip_and_their_time() -
         assert tip_text(html, tip_id)
 
 
+def test_the_cheat_deaths_are_said_by_what_the_log_shows_and_never_ready() -> None:
+    block = card(PAGE, "1-1").split("<h4>Ses cheat death ")[1].split("<h4>")[0]
+
+    assert "badge-measured" in block
+    assert lines(block) == [
+        "Déclenché Purgatory · il y a 2,9 s", "Pas déclenché avant cette mort Blood Draw",
+        "Talent pas pris Last Resort",
+    ]
+    assert "rêt" not in said(block)
+    assert "Ses cheat death" not in card(PAGE, "1-2")
+
+
+def test_a_cheat_death_s_tooltip_is_written_once_with_its_base_recharge() -> None:
+    assert said(tip_text(PAGE, "tip-cheat-114556").replace("<br>", " ")) == (
+        "Purgatory Se déclenche tout seul. Recharge de base : 4 min, sans les talents."
+    )
+    assert PAGE.count('id="tip-cheat-114556"') == 1
+
+
+def method(html: str) -> str:
+    """What the method says of the cheat deaths, or nothing."""
+    parts = html.split("<b>Les cheat death.</b>")
+    return said(parts[1].split("</li>")[0]) if len(parts) > 1 else ""
+
+
+def test_the_method_says_what_a_quiet_cheat_death_does_not_and_counts_the_pulls_not_read() -> None:
+    rows = night_rows(deaths=[death_facts(1, 1, 30)])
+    read = night_html(rows.model_copy(update={"cards": CardRows(cheats=(cheat("quiet"),))}))
+    never = night_html(rows.model_copy(update={"cards": CardRows(unread=1)}))
+
+    assert "ni qu'il était prêt" in method(PAGE)
+    assert "Dans 2 pulls, rien n'en est dit" in method(PAGE)
+    assert "rien n'en est dit" not in method(read) and method(read)
+    assert "Dans 1 pull, rien n'en est dit" in method(never)
+    assert method(night_html(rows)) == ""
+
+
 def test_a_defensive_not_touched_all_pull_is_said_so() -> None:
     assert lines(card(PAGE, "1-2"))[:2] == [
         "Prêt, pas pressé pierre de soins", "Pas touché du pull Ice Block"
@@ -414,7 +451,7 @@ def test_no_card_gives_a_player_a_gender(html: str) -> None:
 
 
 def test_what_the_others_could_give_names_each_owner_and_counts_the_rest() -> None:
-    assert lines(card(PAGE, "1-1"))[2:] == [
+    assert lines(card(PAGE, "1-1"))[5:] == [
         "Prêt, pas pressé Ironbark · Stonewake Ironbark · Bríala",
         "Pas touché du pull Life Cocoon · Stonewake",
         "Donné juste avant Ironbark · Emberkin · il y a 2,0 s",
@@ -589,8 +626,8 @@ def test_a_card_reads_from_the_life_to_the_events_with_the_curve_pinned_across_i
     titles = [said(title) for title in re.findall(r"<h4>(.*?)<span", drawn)]
 
     assert titles == [
-        "Sa vie", "Ce qui a touché", "Ses défensifs", "Ce que les autres pouvaient donner",
-        "Les autres soigneurs", "Événements",
+        "Sa vie", "Ce qui a touché", "Ses défensifs", "Ses cheat death",
+        "Ce que les autres pouvaient donner", "Les autres soigneurs", "Événements",
     ]
     # The life is above the two columns, and the events are under them.
     assert drawn.index('<div class="vie">') < drawn.index('<div class="two">')
@@ -668,11 +705,11 @@ def test_a_death_with_no_other_healer_says_so_in_place_of_the_table() -> None:
 
 def test_every_figure_of_a_card_stands_under_a_badge() -> None:
     """Under its title's, or, for the sentence, under its own."""
-    for key in ("1-1", "4-1"):
+    for key, own in (("1-1", [["déduit"], ["mesuré"]]), ("4-1", [["déduit"]])):
         titles = re.findall(r"<h4>(.*?)</h4>", card(PAGE, key))
         badges = [re.findall(r'class="badge badge-[a-z]+">([^<]+)<', title) for title in titles]
         assert badges == [
-            ["dérivé"], ["dérivé"], ["déduit"], ["déduit"], ["mesuré"], ["dérivé"]
+            ["dérivé"], ["dérivé"], *own, ["déduit"], ["mesuré"], ["dérivé"]
         ]
         assert {badge for each in badges for badge in each} <= BADGES
     for key in ("1-1", "3-1"):
@@ -720,6 +757,7 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     ids = set(re.findall(r'byId\("([a-z-]+)"\)', SCRIPT))
     # Those of the timeline are asked for only where it is there: `test_timeline_page.py`.
     ids -= {"la-frise", "f-frise"}
+    script = SCRIPT.replace('getAttribute("data-vue")', "")
     # The page holds the script and the style, which name the same things: only its markup counts.
     markup = re.sub(r"<(script|style)\b.*?</\1>", "", PAGE, flags=re.S)
 
@@ -737,7 +775,7 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     for selector in selectors:
         assert set(re.findall(r"\.([a-z-]+)", selector)) <= classes
         assert set(re.findall(r"\[(data-[a-z-]+)\]", selector)) <= attributes
-    read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', SCRIPT))
+    read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', script))
     read |= {f"data-{field}" for field in FIELDS} | {f"data-only-{field}" for field in FIELDS}
     assert read <= attributes
     assert {"data-moment", "data-window"} <= read
@@ -749,9 +787,16 @@ def function(name: str) -> str:
     return str(body)
 
 
+def point_click() -> str:
+    """What a click on a point of a curve does, told from the other clicks on the cards."""
+    clicks = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    [found] = [click for click in clicks if "a.at" in click]
+    return str(found)
+
+
 def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card() -> None:
     """A tab opened on a row still names that row, so the click writes the card's address."""
-    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    click = point_click()
 
     assert 'closest("a.at")' in click and 'class="at"' in PAGE
     assert "preventDefault()" in click and "mark(byId(" in click
@@ -793,7 +838,7 @@ def test_only_the_row_marked_last_is_lit() -> None:
 def test_a_click_on_a_point_shuts_the_panels_that_would_cover_its_row() -> None:
     """A click gives the point the focus, and the engine then sets its panels at the foot of the
     window, over the rows. It hides them when the focus leaves."""
-    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    click = point_click()
 
     assert "point.blur();" in click
     assert 'document.addEventListener("focusout", hide);' in PAGE
@@ -807,7 +852,7 @@ def test_a_click_that_opens_another_tab_is_left_to_the_browser() -> None:
         if 'closest("a' in body or "forget(" in body
     ]
 
-    assert len(links) == 3
+    assert len(links) == 4
     assert 'night.addEventListener("click", leave);' in SCRIPT
     for body in links:
         [guard] = re.findall(r"if \([^\n]*elsewhere\(event\)\) { return; }", body)
@@ -867,8 +912,8 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
     assert_every_tooltip_is_named(html)
 
 
-RICH_NIGHT_BUDGET_BYTES = 101_000
-"""What `PAGE` may weigh, under two percent above the 99,555 bytes measured on 2026-12-28.
+RICH_NIGHT_BUDGET_BYTES = 104_000
+"""What `PAGE` may weigh, under two percent above the 102,809 bytes measured on 2026-12-29.
 
 A card costs about 50 KB on a real night, and a night has over a hundred. No test can read a real
 night, so the fixture that reaches every branch of a card stands for it. The budget is close to the

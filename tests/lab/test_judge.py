@@ -784,7 +784,7 @@ def test_the_length_a_load_judges_under_moves_with_the_schema_s_version() -> Non
     length edited alone would leave them judged under the old one, beside peaks and method
     lines read under the new. Whoever edits it raises `SCHEMA_VERSION`, which refuses the
     database until `lab load --all` rebuilds it, and writes both figures here."""
-    assert (load_raid_cooldowns_given_back(), SCHEMA_VERSION) == (120.0, 10)
+    assert (load_raid_cooldowns_given_back(), SCHEMA_VERSION) == (120.0, 11)
 
 
 HEALER_COUNTS = (

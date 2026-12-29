@@ -13,6 +13,7 @@ from wowperf.lab.bands import UPKEEP_VERSION
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import (
+    CHEAT_DEATH_TABLES,
     SCHEMA_VERSION,
     UPKEEP_TABLES,
     LoadSummary,
@@ -147,7 +148,8 @@ def test_a_pull_lacking_either_stream_loads_whole_with_no_band_and_is_named(
     tmp_path: Path, lost: tuple[str, ...]
 ) -> None:
     store = provisioned(tmp_path / "raw", fight_ids=(22, 30))
-    others = tuple(table for table in pull_tables() if table not in UPKEEP_TABLES)
+    lost_with_them = (*UPKEEP_TABLES, *CHEAT_DEATH_TABLES)
+    others = tuple(table for table in pull_tables() if table not in lost_with_them)
     load(tmp_path, store)
     whole = rows_of(tmp_path / "lab.duckdb", 30, others)
     assert all(rows_of(tmp_path / "lab.duckdb", 30, UPKEEP_TABLES).values())
@@ -156,7 +158,9 @@ def test_a_pull_lacking_either_stream_loads_whole_with_no_band_and_is_named(
 
     summary = load(tmp_path, store)
 
-    assert summary == LoadSummary(loaded=(22, 30), incomplete=(), without_upkeep=(30,))
+    assert summary == LoadSummary(
+        loaded=(22, 30), incomplete=(), without_upkeep=(30,), without_cheat_deaths=(30,)
+    )
     database = tmp_path / "lab.duckdb"
     # The bands of the first load are gone with the streams: none is left to be read as held.
     assert rows_of(database, 30, UPKEEP_TABLES) == {table: [] for table in UPKEEP_TABLES}
@@ -232,5 +236,5 @@ def test_a_database_made_before_the_three_tables_is_given_them_and_not_refused(
 
     load(tmp_path, provisioned(tmp_path / "raw"))
 
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
     assert ask(database, "SELECT count(*) FROM buff_bands") == [(4,)]

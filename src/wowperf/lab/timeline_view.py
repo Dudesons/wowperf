@@ -202,10 +202,20 @@ class Pane(Frozen):
     lines: tuple[tuple[str, str], ...]
 
 
+class Spot(Frozen):
+    """Where a death's card leads on the timeline: the pane of its pull, its player's scope, and
+    the seconds around it."""
+
+    pane: str
+    scope: str
+    from_second: int
+    to_second: int
+
+
 class TimelineView(Frozen):
-    """The section. `kills` counts the kills near us, and `kill_lines` are their paths, by scope
-    and by scope and source. `reviewed` is the day the owner last read the sentences on the
-    players' spells."""
+    """The section. `spots` holds where each card leads, by its key. `kills` counts the kills
+    near us, and `kill_lines` are their paths, by scope and by scope and source. `reviewed` is the
+    day the owner last read the sentences on the players' spells."""
 
     seconds: int
     pulls: int
@@ -223,3 +233,4 @@ class TimelineView(Frozen):
     kill_lines: tuple[Alone, ...]
     panels: tuple[Panel, ...]
     reviewed: str | None
+    spots: dict[str, Spot]

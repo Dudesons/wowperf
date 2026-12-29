@@ -40,6 +40,7 @@ from wowperf.lab.card_events import CardEvents, SpellArt, build_events
 from wowperf.lab.card_healers import HealerRow, build_healers
 from wowperf.lab.card_rows import (
     RUN_UP_MS,
+    CheatFacts,
     ExternalFacts,
     HealerCooldownFacts,
     HealerFacts,
@@ -48,11 +49,13 @@ from wowperf.lab.card_rows import (
     LastSecondsFact,
     PressFacts,
 )
+from wowperf.lab.cheat_deaths import QUIET, TRIGGERED, UNTAKEN
 from wowperf.lab.cooldowns_model import NO_COOLDOWNS, CooldownsView
 from wowperf.lab.death_classes import DeathClass, DeathSpeed, death_speed
 from wowperf.lab.death_tools import Player
 from wowperf.lab.falls import LabKind
 from wowperf.lab.figures import clock, length_text, percent_text
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.night_model import DeathFacts, NightPage, NightRows, ToolFacts, killer_key
 
 OWN_STATES = (READY, UNSEEN, HELD, FADED, PRESSED, COOLDOWN, UNJUDGED)
@@ -149,6 +152,7 @@ class Card(Frozen):
     small: int
     events: CardEvents
     own: tuple[ToolLine, ...]
+    cheats: tuple[ToolLine, ...]
     given: tuple[ToolLine, ...]
     rest: Rest
     healers: tuple[HealerRow, ...]
@@ -177,10 +181,22 @@ class SameDeaths(Frozen):
     phase: str
 
 
+class CheatTip(Frozen):
+    """A talent that keeps its player alive by itself. `sentence` is None where nobody wrote
+    one."""
+
+    tip_id: str
+    name: str
+    icon: str | None
+    sentence: str | None
+    recharge: str
+
+
 class DeathsView(Frozen):
     """The night's second view: every counted death, one card each. `player_keys` finds a player
     of the night page among them, and `measured` the deaths behind the measure of an ability, by
-    its key."""
+    its key. `cheats` are the cheat deaths the cards name, and `unread` counts the pulls whose
+    cards name none because they were never read for them."""
 
     deaths: int
     pulls: tuple[PullCards, ...]
@@ -188,6 +204,8 @@ class DeathsView(Frozen):
     phases: tuple[Choice, ...]
     player_keys: dict[Player, str]
     measured: dict[str, SameDeaths]
+    cheats: tuple[CheatTip, ...] = ()
+    unread: int = 0
 
 
 def percent(value: float) -> str:
@@ -349,6 +367,39 @@ def _own_lines(
     )
 
 
+def _cheat_lines(cheats: Sequence[CheatFacts], icons: CdnIcons) -> tuple[ToolLine, ...]:
+    """The cheat deaths the player could have, by what the log says of each."""
+    found: dict[str, list[CardTool]] = {}
+    for each in cheats:
+        found.setdefault(each.state, []).append(CardTool(
+            ability=each.ability, icon=icons.url(each.spell_id), tip_id=_cheat_tip(each.spell_id),
+            owner=None,
+            seconds=None if each.ago_ms is None else f"{percent_text(each.ago_ms / 1000)} s",
+        ))
+    return tuple(
+        ToolLine(state=state, tools=tuple(found[state]))
+        for state in (TRIGGERED, QUIET, UNTAKEN) if state in found
+    )
+
+
+def _cheat_tip(spell_id: int) -> str:
+    return f"tip-cheat-{spell_id}"
+
+
+def _cheat_tips(
+    cheats: Iterable[CheatFacts], icons: CdnIcons, buttons: Glossary
+) -> tuple[CheatTip, ...]:
+    """One panel for each of them, whatever the number of cards that name it."""
+    named = {each.spell_id: each for each in cheats}
+    return tuple(
+        CheatTip(
+            tip_id=_cheat_tip(spell_id), name=each.ability, icon=icons.url(spell_id),
+            sentence=buttons.spell(spell_id), recharge=length_text(each.recharge_ms / 1000),
+        )
+        for spell_id, each in sorted(named.items(), key=lambda pair: pair[1].ability)
+    )
+
+
 ExternalKey = tuple[str, str | None, int | None, str]
 """A defensive a player can give: their name and server, then the ability's id and name."""
 
@@ -424,6 +475,7 @@ DeathKey = tuple[int, int]
 
 def _by_death[
     Fact: LastSecondsFact | ToolFacts | ExternalFacts | HealerFacts | HealerCooldownFacts
+    | CheatFacts
 ](facts: Iterable[Fact]) -> dict[DeathKey, list[Fact]]:
     found: dict[DeathKey, list[Fact]] = {}
     for fact in facts:
@@ -443,6 +495,7 @@ class _Night(NamedTuple):
     tools: Mapping[DeathKey, list[ToolFacts]]
     externals: Mapping[DeathKey, list[ExternalFacts]]
     pressed: frozenset[ExternalKey]
+    cheats: Mapping[DeathKey, list[CheatFacts]]
     healers: Mapping[DeathKey, list[HealerFacts]]
     healer_cooldowns: Mapping[DeathKey, list[HealerCooldownFacts]]
     raid_tips: Mapping[int, str]
@@ -551,6 +604,7 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
         small=small,
         events=events,
         own=_own_lines(death, night.tools.get(at, []), night.page, night.icons),
+        cheats=_cheat_lines(night.cheats.get(at, []), night.icons),
         given=given,
         rest=rest,
         healers=build_healers(
@@ -560,10 +614,12 @@ def _card(night: _Night, attempt: int, death: DeathFacts) -> Card:
 
 
 def build_deaths(
-    rows: NightRows, page: NightPage, raid: CooldownsView = NO_COOLDOWNS
+    rows: NightRows, page: NightPage, raid: CooldownsView = NO_COOLDOWNS,
+    buttons: Glossary = NO_GLOSSARY,
 ) -> DeathsView | None:
     """The night's deaths as `page` numbers its pulls and names its spells and defensives, and as
-    `raid` names the raid's cooldowns. None on a night where nobody died before a loss."""
+    `raid` names the raid's cooldowns. `buttons` are the sentences on the players' spells. None on
+    a night where nobody died before a loss."""
     if not rows.deaths:
         return None
     players, player_keys = _player_choices(rows.deaths)
@@ -578,6 +634,7 @@ def build_deaths(
         pressed=frozenset(
             _external_key(each) for each in rows.cards.externals if each.state != UNSEEN
         ),
+        cheats=_by_death(rows.cards.cheats),
         healers=_by_death(rows.cards.healers),
         healer_cooldowns=_by_death(rows.cards.healer_cooldowns),
         raid_tips={tip.spell.ability_id: tip.spell.tip_id for tip in raid.tips},
@@ -613,4 +670,5 @@ def build_deaths(
             death_key(phase_id, ability_id): SameDeaths(deaths=deaths, phase=_phase_key(phase_id))
             for (phase_id, ability_id), deaths in same.items()
         },
+        cheats=_cheat_tips(rows.cards.cheats, night.icons, buttons), unread=rows.cards.unread,
     )

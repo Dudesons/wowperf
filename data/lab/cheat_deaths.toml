@@ -1,0 +1,75 @@
+# ABOUTME: The talents that keep their player alive by themselves, which no cast in the log says.
+# ABOUTME: Read by src/wowperf/lab/cheat_deaths.py; the night page's cards and timeline show them.
+#
+# - verified: the day the entries were last checked against the log;
+# - [talents], by the talent's spell id. `class` is the class that can take it, and `spec` its only
+#   specialisation where the talent is not in the class's own tree. `talent` is the id the players'
+#   details give it (`talentTree[].id`, the game's TraitNodeEntry id);
+# - `debuff` or `buff`: the id the log shows on the player at the moment it triggers;
+# - `effect_debuff` or `effect_buff`: what it then does, where the log shows it;
+# - recharge_seconds: how long before it can trigger again.
+#
+# The talents, their trees and their recharges are those of the game's data of build 12.1.7, read on
+# 2026-12-29 in SimulationCraft's dump and on wago.tools. The ids of the log were read the same day on
+# 23 pulls of the raid lab: each debuff was put by the player on themself, and lasted the recharge to a
+# tenth of a second wherever its end was seen.
+#
+# Blood Draw stops no killing blow: under a low life it reduces damage by itself. Its own debuff, 374609,
+# is never logged, so its buff says it; the shortest gap between two was 120.2 s.
+#
+# Left out: Kill or Be Killed (Fury), which no pull read showed; Restitution (Holy Priest), which
+# brings back a dead player; what somebody presses, as Guardian Spirit and Ardent Defender, which the
+# lists of defensives and externals hold.
+
+verified = "2026-12-29"
+
+[talents.31230]
+name = "Cheat Death"
+class = "Rogue"
+talent = 114737
+debuff = 45181
+effect_buff = 45182
+recharge_seconds = 360
+
+[talents.114556]
+name = "Purgatory"
+class = "DeathKnight"
+spec = "Blood"
+talent = 96264
+debuff = 123981
+effect_debuff = 116888
+recharge_seconds = 240
+
+[talents.374598]
+name = "Blood Draw"
+class = "DeathKnight"
+talent = 96184
+buff = 454871
+effect_buff = 454871
+recharge_seconds = 120
+
+[talents.209258]
+name = "Last Resort"
+class = "DemonHunter"
+spec = "Vengeance"
+talent = 112895
+debuff = 209261
+recharge_seconds = 480
+
+[talents.86949]
+name = "Cauterize"
+class = "Mage"
+spec = "Fire"
+talent = 135612
+debuff = 87024
+effect_debuff = 87023
+recharge_seconds = 360
+
+[talents.404195]
+name = "Defy Fate"
+class = "Evoker"
+spec = "Augmentation"
+talent = 115522
+debuff = 404369
+effect_buff = 404381
+recharge_seconds = 360

@@ -757,7 +757,7 @@ def availability_at(
         for ability in externals.for_spec(mate.class_name, mate.spec):
             mates.append(
                 state_of(
-                    presses_of(mate.actor_id, (ability.ability_id,)),
+                    presses_of(mate.actor_id, ability.cast_ids),
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
                     owner_id=mate.actor_id, on_target=death.actor_id,
                     ability_id=ability.ability_id,

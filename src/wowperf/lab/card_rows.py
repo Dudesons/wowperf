@@ -1,6 +1,8 @@
 # ABOUTME: Reads what a death card shows, for each counted death of one night: the hits, the heals
 # ABOUTME: and the presses of its last seconds, what the others could give, and the other healers.
 
+from bisect import bisect_right
+from collections import defaultdict
 from collections.abc import Sequence
 from itertools import groupby
 
@@ -8,6 +10,7 @@ from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras, band_holding, resolve_aura
 from wowperf.domain.base import Frozen
+from wowperf.lab.cheat_deaths import CheatDeath, art_of, state_at
 from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.views import TOOK_SOMETHING
 
@@ -127,10 +130,25 @@ class ExternalFacts(Frozen):
     owner_dead: bool
 
 
+class CheatFacts(Frozen):
+    """Where a cheat death the dying player's specialisation can take stood at a counted death
+    (`cheat_deaths.state_at`), and how long before the death it last triggered, None where it had
+    not in the pull."""
+
+    fight_id: int
+    order: int
+    spell_id: int
+    ability: str
+    state: str
+    ago_ms: int | None
+    recharge_ms: int
+
+
 class CardRows(Frozen):
-    """What the cards read beside the night's own rows. `icons` holds the art of the defensives and
-    of the healers' cooldowns, by ability id: of every one judged at a death of any report, so of
-    more than the cards name."""
+    """What the cards read beside the night's own rows. `icons` holds the art of the defensives,
+    of the healers' cooldowns and of the cheat deaths, by ability id: of every one judged at a
+    death of any report, so of more than the cards name. `unread` counts the pulls with a counted
+    death whose cheat deaths were never read."""
 
     hits: tuple[HitFacts, ...] = ()
     heals: tuple[HealFacts, ...] = ()
@@ -138,6 +156,8 @@ class CardRows(Frozen):
     externals: tuple[ExternalFacts, ...] = ()
     healers: tuple[HealerFacts, ...] = ()
     healer_cooldowns: tuple[HealerCooldownFacts, ...] = ()
+    cheats: tuple[CheatFacts, ...] = ()
+    unread: int = 0
     icons: dict[int, str] = {}
 
 
@@ -390,9 +410,68 @@ ORDER BY g.fight_id, g.death_order, g.name, g.ability_id, p.name, p.server, g.ow
     return tuple(ExternalFacts(**row) for row in rows)
 
 
-def read_card_rows(con: Connection, scope_sql: str, scope: Sequence[object]) -> CardRows:
+def _read_cheats(
+    con: Connection, scope_sql: str, scope: Sequence[object], listed: Sequence[CheatDeath]
+) -> tuple[tuple[CheatFacts, ...], int]:
+    """The cheat deaths open to each dying player, and how many pulls of theirs were never read
+    for them. A death of a player the log gives no talent of has the one that triggered alone."""
+    if not listed:
+        return (), 0
+    deaths = con.execute(
+        f"""
+WITH {_counted(scope_sql)}
+SELECT d.fight_id, d.death_order, d.actor_id, d.ts, p.class_name, p.spec,
+       r.report_code IS NOT NULL
+FROM counted d
+JOIN players p
+  ON p.report_code = d.report_code AND p.fight_id = d.fight_id AND p.actor_id = d.actor_id
+LEFT JOIN cheat_death_pulls r ON r.report_code = d.report_code AND r.fight_id = d.fight_id
+ORDER BY d.fight_id, d.death_order
+""",
+        list(scope),
+    ).fetchall()
+    pulls = f"(SELECT report_code, fight_id FROM fights WHERE {scope_sql}) f"
+    talents = {
+        (fight_id, actor): frozenset(entries)
+        for fight_id, actor, entries in con.execute(
+            f"SELECT t.fight_id, t.actor_id, list(t.entry_id) FROM player_talents t JOIN {pulls} "
+            "ON f.report_code = t.report_code AND f.fight_id = t.fight_id GROUP BY ALL",
+            list(scope),
+        ).fetchall()
+    }
+    triggers: dict[tuple[int, int, int], list[int]] = defaultdict(list)
+    for fight_id, actor, spell_id, at_ms in con.execute(
+        f"SELECT c.fight_id, c.actor_id, c.spell_id, c.at_ms FROM cheat_deaths c JOIN {pulls} "
+        "ON f.report_code = c.report_code AND f.fight_id = c.fight_id ORDER BY c.at_ms",
+        list(scope),
+    ).fetchall():
+        triggers[fight_id, actor, spell_id].append(at_ms)
+    found = []
+    for fight_id, order, actor, died_ms, class_name, spec, is_read in deaths:
+        for each in (listed if is_read else ()):
+            if not each.is_open_to(class_name, spec):
+                continue
+            times = triggers.get((fight_id, actor, each.spell_id), [])
+            before = bisect_right(times, died_ms)
+            state = state_at(each, before > 0, talents.get((fight_id, actor)))
+            if state is not None:
+                found.append(CheatFacts(
+                    fight_id=fight_id, order=order, spell_id=each.spell_id, ability=each.name,
+                    state=state, ago_ms=died_ms - times[before - 1] if before else None,
+                    recharge_ms=each.recharge_ms,
+                ))
+    return tuple(found), len({fight_id for fight_id, *_, is_read in deaths if not is_read})
+
+
+def read_card_rows(
+    con: Connection, scope_sql: str, scope: Sequence[object], listed: Sequence[CheatDeath] = ()
+) -> CardRows:
     """The rows of the counted deaths of the pulls `scope_sql` keeps, in the order of the deaths
-    and, for the hits, the heals and the presses, of time."""
+    and, for the hits, the heals and the presses, of time. `listed` are the cheat deaths."""
+    cheats, unread = _read_cheats(con, scope_sql, scope, listed)
+    shown = [
+        one for each in listed for one in (each.spell_id, each.trigger_id, each.effect_id) if one
+    ]
     # The ids are those of every report's deaths: more art than these pulls' cards name.
     icons = con.execute(
         f"""
@@ -401,11 +480,13 @@ FROM (SELECT DISTINCT report_code FROM fights WHERE {scope_sql}) f
 JOIN abilities a ON a.report_code = f.report_code
 WHERE a.icon IS NOT NULL AND a.ability_id IN (
   SELECT ability_id FROM death_defensives UNION SELECT ability_id FROM death_healer_cooldowns
+  UNION SELECT unnest(?)
 )
 ORDER BY a.ability_id
 """,
-        list(scope),
+        [*scope, shown],
     ).fetchall()
+    art = {int(ability_id): str(icon) for ability_id, icon in icons}
     return CardRows(
         hits=_read_hits(con, scope_sql, scope),
         heals=_read_heals(con, scope_sql, scope),
@@ -413,5 +494,6 @@ ORDER BY a.ability_id
         externals=_read_externals(con, scope_sql, scope),
         healers=_read_healers(con, scope_sql, scope),
         healer_cooldowns=_read_healer_cooldowns(con, scope_sql, scope),
-        icons={int(ability_id): str(icon) for ability_id, icon in icons},
+        cheats=cheats, unread=unread,
+        icons={**art, **art_of(listed, art)},
     )

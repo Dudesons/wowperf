@@ -14,7 +14,9 @@ from wowperf.adapters.wcl.client import (
     RateLimitExceeded,
     WclClient,
 )
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
+from wowperf.adapters.wcl.loadouts import listed_players
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
@@ -32,6 +34,8 @@ from wowperf.adapters.wcl.queries import (
     HEALING_QUERY,
     INTERRUPTS_QUERY,
     PLAYER_BUFFS_QUERY,
+    PLAYER_DEBUFFS_QUERY,
+    PLAYER_DETAILS_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import (
@@ -42,7 +46,8 @@ from wowperf.adapters.wcl.repository import (
     require_report,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
-from wowperf.lab.pull import Event, PullProfile, PullStreams
+from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
+from wowperf.lab.pull import CheatDeathStreams, Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
     NotInRawStore,
     RawEntry,
@@ -81,12 +86,19 @@ def fetching(client: WclClient) -> Execute:
         payload = client.execute(query, variables)
         require_report(payload, variables)
         require_lists(query, variables, payload)
+        if query == PLAYER_DETAILS_QUERY and not listed_players(payload):
+            raise WclError(
+                f"Warcraft Logs answered PlayerDetails for fight {variables['fightId']} without "
+                "any player; the answer was not stored, so the next run asks for it again"
+            )
         return payload
 
     return fetch
 
 
-OURS = PullProfile(skip=frozenset(), auras=True, fresh_report=True, mechanics=True)
+OURS = PullProfile(
+    skip=frozenset(), auras=True, fresh_report=True, mechanics=True, cheat_deaths=True
+)
 """A pull of ours: everything, and what each mechanic asks for. A night of ours can be logged
 further, so its report is read afresh on every run."""
 
@@ -95,10 +107,12 @@ REFERENCE = PullProfile(
     auras=False,
     fresh_report=False,
     mechanics=False,
+    cheat_deaths=False,
 )
 """A kill of another guild: no aura table, no healing, no report rankings, no talents, no
 damage graph and no mechanic's request, which only the findings, the defensive states and, on our
-own pulls, the mechanics with tables read. A logged kill does not change: its report is read
+own pulls, the mechanics with tables read. Nor the players' cheat deaths and talents: no page
+sets ours beside theirs. A logged kill does not change: its report is read
 once."""
 
 PROFILES: dict[Side, PullProfile] = {"ours": OURS, "others": REFERENCE}
@@ -183,6 +197,22 @@ def _enemy_places(source: Execute, window: dict[str, Any]) -> list[Event] | None
         return None
 
 
+def _cheat_deaths(source: Execute, window: dict[str, Any]) -> CheatDeathStreams | None:
+    """The players' debuffs that say a cheat death triggered, and the players' details, or None
+    when the raw store lacks either: a pull fetched before the lab asked for them, or before
+    the list named one of those debuffs, is whole without them. The provisioner's source
+    fetches what the store lacks, so it never answers None."""
+    variables = {**window, "filter": debuff_filter(load_cheat_deaths())}
+    seated = {"code": window["code"], "fightId": window["fightId"]}
+    try:
+        return CheatDeathStreams(
+            debuffs=fetch_all_events(source, PLAYER_DEBUFFS_QUERY, variables),
+            details=source(PLAYER_DETAILS_QUERY, seated),
+        )
+    except NotInRawStore:
+        return None
+
+
 def fetch_pull(
     source: Execute,
     report_code: str,
@@ -196,9 +226,10 @@ def fetch_pull(
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
     every request it makes, by query text and variables, has its answer on disk,
-    save three kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
-    the debuffs on enemies and the buffs (`_upkeep`), and the places of the enemies'
-    casters (`_enemy_places`). The core's streams are asked
+    save four kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
+    the debuffs on enemies and the buffs (`_upkeep`), the places of the enemies'
+    casters (`_enemy_places`), and what the cheat deaths are read from
+    (`_cheat_deaths`). The core's streams are asked
     for twice, once by the assembly and once for the lab's rows; the provisioner's
     recording answers the second from what the first fetched, so the network is
     asked once. `profile` leaves parts out.
@@ -214,6 +245,7 @@ def fetch_pull(
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
     upkeep = _upkeep(source, window)
     enemy_places = _enemy_places(source, window)
+    cheated = _cheat_deaths(source, window) if profile.cheat_deaths else None
     answers, unanswered = (
         _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
     )
@@ -238,7 +270,8 @@ def fetch_pull(
         else {}
     )
     return PullStreams(
-        loaded, events, auras, actors, profile, answers, unanswered, upkeep, enemy_places
+        loaded, events, auras, actors, profile, answers, unanswered, upkeep, enemy_places,
+        cheated if upkeep is not None else None,
     )
 
 

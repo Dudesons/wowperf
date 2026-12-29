@@ -143,8 +143,25 @@
   apply();
   zoom(0, whole);
 
+  // A card leads to its own death: its pull, its player and the seconds around it, all written on
+  // the link. The way back to the card is there until the timeline is opened by its own tab.
+  var deaths = byId("les-morts");
+  if (deaths) {
+    deaths.addEventListener("click", function (event) {
+      var clicked = event.target.closest("a[data-vue]");
+      if (!clicked || event.ctrlKey || event.metaKey || event.shiftKey) { return; }
+      pane.value = clicked.getAttribute("data-vue");
+      who.value = clicked.getAttribute("data-qui");
+      source.value = "";
+      apply();
+      zoom(+clicked.getAttribute("data-debut"), +clicked.getAttribute("data-fin"));
+      byId("fr-fiche").hidden = false;
+    });
+    byId("v-frise").addEventListener("click", function () { byId("fr-fiche").hidden = true; });
+  }
+
   // A night where nobody died has two views, and no other script to show one by the address.
-  if (!byId("les-morts")) {
+  if (!deaths) {
     var go = function () {
       var named = byId(location.hash.slice(1));
       var on = timeline.contains(named);

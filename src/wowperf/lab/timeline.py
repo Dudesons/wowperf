@@ -1,7 +1,7 @@
 # ABOUTME: The rules of the damage timeline: damage by second and source, blows, spells, effects.
 # ABOUTME: Pure: hits, bands and starts of casts in, plain figures out; nothing here is drawn.
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from enum import StrEnum
 from math import ceil
@@ -173,10 +173,13 @@ def _constant(heaviest: Iterable[str], no_tanks: Series | None) -> str:
 
 
 def read_sources(
-    struck: Sequence[Struck], pulls: Mapping[PullKey, Sat], no_tanks: Series | None
+    struck: Sequence[Struck], pulls: Mapping[PullKey, Sat], no_tanks: Series | None,
+    killers: Iterable[str] = (),
 ) -> Sources:
     """The sources of our night. A source both families of colours show keeps its colour, and the
-    tanks' own take those that are left. `no_tanks` is the night's curve without the tanks."""
+    tanks' own take those that are left. `no_tanks` is the night's curve without the tanks, and
+    `killers` names what dealt each counted death: what dealt most has a colour, in the sixth's
+    place where it is not among the six heaviest."""
     whole: dict[str, int] = defaultdict(int)
     area: dict[str, int] = defaultdict(int)
     rest: dict[str, int] = defaultdict(int)
@@ -189,6 +192,10 @@ def read_sources(
     everything = sum(whole.values()) or 1
     constant = _constant(_heaviest(rest)[:COLOURS + 1], no_tanks)
     tones = [name for name in _heaviest(rest) if name != constant][:COLOURS]
+    dealt = Counter(name for name in killers if rest.get(name))
+    deadliest = min(dealt, key=lambda name: (-dealt[name], -rest[name], name), default=constant)
+    if deadliest not in (constant, *tones):
+        tones[-1] = deadliest
     wanted = [name for name in _heaviest(tanks) if name != constant][:COLOURS]
     own = [name for name in wanted if name not in tones]
     tank_tones = [name if name in wanted else (own.pop(0) if own else "") for name in tones]
