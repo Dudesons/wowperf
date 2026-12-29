@@ -262,6 +262,14 @@ pre-aggregated, and its points are a rate" in `damage.md` measures the `graph` h
 target read from this stream therefore leaves out their pets until they are folded in by
 `petOwner` (verified 2026-09-12).
 
+**Damage done with `includeResources: true` returns the same events, and places their target.**
+Measured 2026-12-29 on a Mythic Kith'ix kill (encounter 3513) of 283 s, another guild's: 38,037 rows over 4
+pages either way, agreeing row for row and in order on every key the flagless answer has. 37,784 rows carry
+`resourceActor: 2`, `x`, `y`, `hitPoints` and `maxHitPoints`; the other 253 carry none of them. The place is
+the target's: on 27 enemy casts within half a second of a hit on the same copy, it sits 0.0 yd from the
+caster's. It cost 4.28 points for the 4 pages, where the flagless stream costs about 1.1 a page. An enemy
+nobody hits has no place.
+
 **A partition names its patch, on this zone.** `Zone` carries `brackets`, `difficulties`,
 `encounters`, `expansion`, `frozen`, `id`, `name` and `partitions`, the same list the
 2026-09-15 introspection in `raid.md` recorded. `Zone.partitions` leads to the type `Partition`, whose
