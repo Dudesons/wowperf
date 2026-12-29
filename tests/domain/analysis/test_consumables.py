@@ -1,6 +1,8 @@
 # ABOUTME: Which healing consumables a player could have drunk when they died.
 # ABOUTME: The category, not the item, is what a cooldown belongs to.
 
+import pytest
+
 from wowperf.domain.analysis.consumables import analyse_consumables_at_death, consumables_up_at
 from wowperf.domain.analysis.deaths import pull_offset
 from wowperf.domain.events import CastEvent, Death
@@ -227,7 +229,10 @@ def test_a_player_who_did_not_die_is_not_asked_what_they_carried() -> None:
     assert analyse_consumables_never_used(a_run().players, (), CONSUMABLES, ()) == []
 
 
-def test_the_real_consumables_file_never_lists_combat_potion_as_available_at_death() -> None:
+@pytest.mark.parametrize("potion", [1236994, 1236616, 1295132, 1236998])
+def test_the_real_consumables_file_never_lists_combat_potion_as_available_at_death(
+    potion: int,
+) -> None:
     """Regression: `data/consumables.toml`'s combat potion group must never reach
 
     this finding. A hand-built `Consumables` fixture (like `CONSUMABLES` above)
@@ -239,10 +244,10 @@ def test_the_real_consumables_file_never_lists_combat_potion_as_available_at_dea
     """
     from wowperf.adapters.config.toml import load_consumables
 
-    # Potion of Recklessness, drunk early to establish ownership and long
+    # A combat potion, drunk early to establish ownership and long
     # enough before the death for its 300s cooldown to have come back --
     # exactly the shape of "off cooldown at death" the finding reports.
-    casts = (a_cast(1236994, 1_000),)
+    casts = (a_cast(potion, 1_000),)
     findings = analyse_consumables_at_death(
         a_run().players, VISIBLE_FROM_A_RUN_START, casts, load_consumables(), (a_death(),),
         locate=locate_in_a_run,

@@ -228,6 +228,17 @@ def test_the_combat_potion_category_is_excluded_from_survival_categories() -> No
     assert {"health potion", "healthstone"} <= survival_names
 
 
+def test_no_combat_potion_is_also_listed_as_a_survival_consumable() -> None:
+    # `survival = false` keeps the category out, not its ids: one listed under
+    # "health potion" as well would reach the death-gated analysis from there.
+    from wowperf.adapters.config.toml import load_consumables
+
+    consumables = load_consumables()
+    combat = next(c for c in consumables.categories if c.name == "combat potion")
+    survival_ids = {one for c in consumables.for_survival() for one in c.ability_ids}
+    assert survival_ids.isdisjoint(combat.ability_ids)
+
+
 def test_a_category_carries_its_cooldown_and_every_id_that_shares_it() -> None:
     from wowperf.adapters.config.toml import load_consumables
 

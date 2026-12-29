@@ -51,6 +51,20 @@ cooldown_seconds = 300.0
 # above. It shares no cooldown with a health potion in the sense that
 # analysis cares about.
 survival = false
+# Read 2026-12-29 from the cast rows of the lab's base and of the core's cache,
+# with the name and icon each report's ability dictionary gives the id. Each id
+# below puts a buff of its own on the drinker for 30 seconds. Within one fight no
+# player's presses, whichever of the four they drank, are less than 297 seconds
+# apart: one drink is one row, and the four share the cooldown above. The last
+# was seen cast five times only, by two players; it raises the drinker's primary
+# stat (method.gg's list of Midnight consumables).
+#
+# Left out: 1289745, also named Liquid Luster, and 1230869, also named Light's
+# Potential, which no row casts; Potion of Zealotry (1238443), named and never
+# cast; and Potion of Devoured Dreams (1239479), which is cast but restores mana.
 ability_ids = [
   1236994,  # Potion of Recklessness
+  1236616,  # Light's Potential
+  1295132,  # Liquid Luster
+  1236998,  # Draught of Rampant Abandon
 ]
