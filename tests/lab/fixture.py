@@ -283,6 +283,10 @@ class LabApi:
     without a talent, when not given.
     `enemy_places` replaces the enemy casts it answers with the resource flag in every fight,
     `enemy_place_rows` from the fight's start when not given.
+    `cost` is what each request adds to the points spent, after the reading its own answer
+    carries, as Warcraft Logs bills one: nothing, when not given.
+    `starts` moves the start of the reports it names, at zero otherwise, and `character` is what
+    it answers about a character's ranked kills.
     """
 
     def __init__(
@@ -307,7 +311,13 @@ class LabApi:
         enemy_places: list[dict[str, Any]] | None = None,
         cheats: list[dict[str, Any]] | None = None,
         talents: dict[int, tuple[int, ...]] | None = None,
+        cost: float = 0.0,
+        starts: dict[str, int] | None = None,
+        character: dict[str, Any] | None = None,
     ) -> None:
+        self.starts = dict(starts or {})
+        self.character = character
+        self.cost = cost
         self.cheats = [] if cheats is None else cheats
         self.talents: dict[int, tuple[int, ...]] = talents or {11: (), 12: ()}
         self.enemy_places = enemy_places
@@ -362,11 +372,15 @@ class LabApi:
             ]}}}
         if name == "RateLimit":
             return {}
+        if name == "CharacterKills":
+            assert self.character is not None, "the test names no character's answer"
+            return self.character
         if name in ("EncounterZone", "KillBoard"):
             return board_answer(self.board, name, variables)
         if name == "Fights":
             payload = _fights(variables)
             report = payload["reportData"]["report"]
+            report["startTime"] = self.starts.get(str(variables["code"]), report["startTime"])
             for fight in report["fights"]:
                 if fight["id"] == 30:
                     fight["difficulty"] = self.ulatek_difficulty
@@ -445,6 +459,7 @@ class LabApi:
             self.outages[asked] -= 1
             return httpx.Response(520)
         quota = {"limitPerHour": 3600, "pointsSpentThisHour": self.spent, "pointsResetIn": 600}
+        self.spent += self.cost
         answer = self._answer(name, variables)
         if self.malformed.get(asked, 0) > 0:
             self.malformed[asked] -= 1

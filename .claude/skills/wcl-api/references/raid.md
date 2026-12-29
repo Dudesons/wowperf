@@ -133,6 +133,21 @@ draw the same day (§13). Each claim below says which.
   end-to-end test, provisioning one Mythic wipe and drawing one kill, cost 87.24 cold. The draw's
   breakdown is under "Every query reports its own cost".
 
+## A character's raid kills are all in `encounterRankings`
+
+Verified 2026-12-29 by live query, for 6 points with the schema's own answer, on one character at two bosses: two kills
+on Mythic, four and seven on Heroic, each as many as the block's `totalKills`.
+
+- **`ranks` lists every kill**, as it lists every run of a dungeon (`mythic-plus.md`), and `report` has the same shape.
+- **`difficulty` and `partition` must be passed.** The schema says that without them the highest difficulty and the
+  latest partition are used; `partition: -1` asks for all of them. `size`, left out, takes "the first valid raid size":
+  whether that leaves out some Heroic kills was not checked.
+- **`bracketData` is an item level here**, 303 to 335 seen, where a dungeon's is its keystone level. A rank's
+  `duration` is the kill's length in milliseconds and its `startTime` the kill's own start.
+- **One kill, one rank, whoever logged it.** The report named can be another logger's: a Mythic kill of ours came back
+  under a report we do not hold, starting 0.4 s after our own log's and 0.1 s shorter.
+- One point for each aliased `encounterRankings`.
+
 ## A difficulty's name lives on its zone, not on the fight or the encounter
 
 Introspected 2026-09-15, looking for something `raid_frame.py`'s header could print instead of

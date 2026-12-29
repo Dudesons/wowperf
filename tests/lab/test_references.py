@@ -16,6 +16,7 @@ from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.lab.boss_data import BossDataError
+from wowperf.lab.ceiling import Capped, CeilingReached
 from wowperf.lab.comparable import Origin, OurPoint
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
@@ -69,10 +70,13 @@ def draw(
     when: datetime = WHEN,
     say: Callable[[str], None] = lambda _: None,
     count: int = 3,
+    most: float | None = None,
 ) -> ReferencesOutcome:
-    """Draw `count` kills, keeping every wait from the test's run, each line said going to `say`."""
+    """Draw `count` kills, keeping every wait from the test's run, each line said going to `say`,
+    and spending no more than `most` points where it is given."""
+    client = api.client()
     return draw_references(
-        api.client(), store, database, point, ours, count,
+        client if most is None else Capped(client, most), store, database, point, ours, count,
         sleep=lambda _: None, say=say, now=lambda: when,
     )
 
@@ -205,7 +209,7 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
     assert [kill.report_code for kill in outcome.draw.chosen] == [
         "refkillA", "refkillD", "refkillE",
     ]
-    assert (outcome.fetched, outcome.already, outcome.refused) == (3, 0, ())
+    assert (outcome.kills.fetched, outcome.kills.already, outcome.kills.refused) == (3, 0, ())
     con = connect(database)
     try:
         sides = con.execute(
@@ -264,7 +268,12 @@ def test_a_draw_says_the_boss_its_start_and_what_it_will_fetch_before_any_kill(
         f"The Twin Fangs, difficulty 4, from our latest night at the boss, {CODE}: item level "
         "701.00, size 20."
     )
-    assert first == [start, "3 kills chosen: 0 already here, 3 to fetch whole."]
+    # Three kills of 374 s, at 6 points a minute.
+    assert first == [
+        start,
+        "3 kills chosen: 0 already here, 3 to fetch whole.",
+        "Fetching them should cost about 113 points, at 6 a minute of fight.",
+    ]
     assert second[:3] == [
         start,
         "3 kills chosen: 3 already here, 0 to fetch whole.",
@@ -296,8 +305,9 @@ def test_a_single_kill_already_loaded_is_said_in_the_singular(tmp_path: Path) ->
 
     lines = said_before_the_first_kill(LabApi(), store, database, point, LATER)
 
-    assert lines[1:3] == [
+    assert lines[1:4] == [
         "3 kills chosen: 1 already here, 2 to fetch whole.",
+        "Fetching them should cost about 75 points, at 6 a minute of fight.",
         "Already loaded, in partition 2: the nearest sits within 0.00 of that item level.",
     ]
 
@@ -361,7 +371,7 @@ def test_a_start_outside_the_board_s_levels_is_said_with_the_option_that_sets_an
     lines = said_before_the_first_kill(LabApi(), store, database, point)
 
     assert lines[0].endswith(words)
-    assert lines[2] == (
+    assert lines[3] == (
         "That item level is outside the board's, 680.00 to 720.00; --item-level sets another."
     )
 
@@ -376,7 +386,7 @@ def test_our_own_night_outside_the_board_s_levels_is_said_without_the_option(
         LabApi(), store, database, OurPoint(3421, 4, CODE, 670.0, 20)
     )
 
-    assert lines[2] == "That item level is outside the board's, 680.00 to 720.00."
+    assert lines[3] == "That item level is outside the board's, 680.00 to 720.00."
 
 
 def test_what_a_draw_says_names_no_guild_no_realm_and_no_player(tmp_path: Path) -> None:
@@ -430,7 +440,7 @@ def test_a_second_draw_finds_its_kills_already_there_and_asks_only_the_board(
     outcome = draw(api, store, database, point, ours, LATER)
 
     assert api.operations() == ["EncounterZone", "KillBoard", "KillBoard", "KillBoard"]
-    assert (outcome.fetched, outcome.already, outcome.refused) == (0, 3, ())
+    assert (outcome.kills.fetched, outcome.kills.already, outcome.kills.refused) == (0, 3, ())
     draws = tmp_path / "raw" / "others" / "boards" / "3421-4"
     assert len(list(draws.iterdir())) == 2
 
@@ -458,7 +468,7 @@ def test_a_kill_an_earlier_draw_loaded_is_set_aside_once_a_later_draw_shows_an_o
         "refkillD", "refkillE", "refkillB",
     ]
     assert outcome.draw.brackets == ((6, 1), (5, 1), (4, 1))
-    assert (outcome.fetched, outcome.already) == (1, 2)
+    assert (outcome.kills.fetched, outcome.kills.already) == (1, 2)
     assert loaded_codes(database) == ["refkillA", "refkillB", "refkillD", "refkillE"]
     con = connect(database)
     try:
@@ -503,7 +513,7 @@ def test_a_draw_after_the_board_moved_chooses_the_page_s_kills_and_fetches_only_
 
     chosen = {(kill.report_code, kill.fight_id) for kill in outcome.draw.chosen}
     assert chosen == {("refkillA", 22), ("refkillC", 22), ("refkillD", 22)}
-    assert (outcome.fetched, outcome.already, outcome.refused) == (1, 2, ())
+    assert (outcome.kills.fetched, outcome.kills.already, outcome.kills.refused) == (1, 2, ())
     fetched = {variables["code"] for _, variables in api.calls if "code" in variables}
     assert fetched == {"refkillC"}
     assert (outcome.draw.earlier_pages, outcome.draw.earlier_rows) == (2, 4)
@@ -524,11 +534,11 @@ def test_a_kill_whose_report_cannot_be_read_is_refused_and_counted(tmp_path: Pat
 
     outcome = draw(LabApi(private=True), store, database, point, ours)
 
-    assert (outcome.fetched, outcome.already) == (0, 0)
-    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [
+    assert (outcome.kills.fetched, outcome.kills.already) == (0, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.kills.refused] == [
         ("refkillA", 22), ("refkillD", 22), ("refkillE", 22),
     ]
-    assert all("not accessible" in kill.reason for kill in outcome.refused)
+    assert all("not accessible" in kill.reason for kill in outcome.kills.refused)
     con = connect(database)
     try:
         assert con.execute("SELECT count(*) FROM fights WHERE side = 'others'").fetchall() == [
@@ -563,9 +573,11 @@ def test_a_kill_whose_report_answers_a_graphql_error_is_refused_and_the_draw_goe
 
     outcome = draw(api, store, database, point, ours)
 
-    assert (outcome.fetched, outcome.already) == (2, 0)
-    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
-    assert "Report is broken" in outcome.refused[0].reason
+    assert (outcome.kills.fetched, outcome.kills.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.kills.refused] == [
+        ("refkillD", 22)
+    ]
+    assert "Report is broken" in outcome.kills.refused[0].reason
     assert loaded_codes(database) == ["refkillA", "refkillE"]
 
 
@@ -579,9 +591,11 @@ def test_a_kill_whose_report_answers_an_http_error_is_refused_and_the_draw_goes_
 
     outcome = draw(api, store, database, point, ours)
 
-    assert (outcome.fetched, outcome.already) == (2, 0)
-    assert [(kill.report_code, kill.fight_id) for kill in outcome.refused] == [("refkillD", 22)]
-    assert "500" in outcome.refused[0].reason
+    assert (outcome.kills.fetched, outcome.kills.already) == (2, 0)
+    assert [(kill.report_code, kill.fight_id) for kill in outcome.kills.refused] == [
+        ("refkillD", 22)
+    ]
+    assert "500" in outcome.kills.refused[0].reason
     assert loaded_codes(database) == ["refkillA", "refkillE"]
 
 
@@ -601,8 +615,8 @@ def test_a_kill_with_a_malformed_answer_on_disk_is_refused_by_its_file_and_the_d
 
     outcome = draw(LabApi(), store, database, point, ours)
 
-    assert (outcome.fetched, outcome.already) == (2, 0)
-    [refused] = outcome.refused
+    assert (outcome.kills.fetched, outcome.kills.already) == (2, 0)
+    [refused] = outcome.kills.refused
     assert (refused.report_code, refused.fight_id) == ("refkillD", 22)
     assert str(malformed) in refused.reason
     assert "Delete it, then run `wowperf lab references <encounter>`" in refused.reason
@@ -640,7 +654,7 @@ def test_a_kill_loaded_incomplete_is_said_with_its_report_its_fight_and_the_reas
     assert "Casts" in spoken[0]
     assert "not in the raw store" in spoken[0]
     assert loaded_codes(database) == ["refkillA", "refkillE"]
-    assert outcome.refused == ()
+    assert outcome.kills.refused == ()
 
 
 def test_a_draw_refused_for_quota_stops_rather_than_counting_a_refusal(tmp_path: Path) -> None:
@@ -693,4 +707,86 @@ def test_two_kills_drawn_from_one_report_are_counted_as_its_last_load_left_them(
     outcome = draw(LabApi(board=board), store, database, point, ours)
 
     assert [kill.fight_id for kill in outcome.draw.chosen] == [22, 30]
-    assert (outcome.without_upkeep, outcome.without_enemy_places) == (0, 0)
+    assert (outcome.kills.without_upkeep, outcome.kills.without_enemy_places) == (0, 0)
+
+
+def three_kills(*seconds: int) -> dict[int, list[dict[str, Any]]]:
+    """A board of three guilds' kills lasting this long, nearest our level first."""
+    rows = [
+        board_row(code, guild, level, 1_000 * guild, duration=length * 1_000)
+        for (code, guild, level), length in zip(
+            (("refkillA", 1, 701.0), ("refkillD", 3, 700.6), ("refkillE", 4, 701.9)),
+            seconds, strict=True,
+        )
+    ]
+    return {6: [board_page(rows, more=False)]}
+
+
+def loaded_kills(database: Path) -> list[str]:
+    con = connect(database)
+    try:
+        return [
+            str(code) for (code,) in con.execute(
+                "SELECT report_code FROM fights WHERE side = 'others' ORDER BY report_code"
+            ).fetchall()
+        ]
+    finally:
+        con.close()
+
+
+def test_a_kill_whose_estimate_does_not_fit_under_the_ceiling_is_left_and_a_shorter_one_fetched(
+    tmp_path: Path,
+) -> None:
+    """Every request costs 1 point. The first kill, 374 s, is estimated at 37.4 and fits; the
+    second, as long, no longer does; the third, a minute long, still does."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = LabApi(spent=0.0, cost=1.0, board=three_kills(374, 374, 60))
+
+    outcome = draw(api, store, database, point, ours, most=50.0)
+
+    kills = outcome.kills
+    assert (kills.fetched, kills.already, kills.refused, kills.left) == (2, 0, (), 1)
+    assert loaded_kills(database) == ["refkillA", "refkillE"]
+    assert not store.directory("others", "refkillD").exists()
+    assert api.spent <= 50.0
+
+
+def test_a_kill_that_costs_more_than_estimated_stops_at_the_ceiling_and_keeps_what_it_fetched(
+    tmp_path: Path,
+) -> None:
+    """Each kill lasts ten seconds, so each is estimated at a point, and each request costs 3."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = LabApi(spent=0.0, cost=3.0, board=three_kills(10, 10, 10))
+
+    outcome = draw(api, store, database, point, ours, most=40.0)
+
+    assert (outcome.kills.fetched, outcome.kills.left) == (0, 3)
+    assert loaded_kills(database) == []
+    assert store.directory("others", "refkillA", 22).is_dir()
+    assert api.spent <= 40.0
+
+
+def test_a_board_that_reaches_the_ceiling_stops_the_draw_before_any_kill(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    api = LabApi(spent=0.0, cost=3.0)
+
+    with pytest.raises(CeilingReached):
+        draw(api, store, database, point, ours, most=12.0)
+
+    assert set(api.operations()) == {"EncounterZone", "KillBoard"}
+
+
+def test_kills_already_here_are_loaded_with_no_point_left(tmp_path: Path) -> None:
+    """The board takes four requests of 1 point, and leaves less than any kill's estimate: the
+    kills on disk ask for nothing, so the ceiling holds none of them back."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours)
+    api = LabApi(spent=0.0, cost=1.0)
+
+    outcome = draw(api, store, database, point, ours, LATER, most=12.0)
+
+    assert (outcome.kills.fetched, outcome.kills.already, outcome.kills.left) == (0, 3, 0)

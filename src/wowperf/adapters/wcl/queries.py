@@ -885,6 +885,34 @@ query EncounterZone($encounterId: Int!) {
 """
 
 
+CHARACTER_KILLS_QUERY = """
+query CharacterKills(
+  $name: String!, $serverSlug: String!, $serverRegion: String!,
+  $encounterId: Int!, $difficulty: Int!
+) {
+  worldData {
+    encounter(id: $encounterId) {
+      id
+      name
+    }
+  }
+  characterData {
+    character(name: $name, serverSlug: $serverSlug, serverRegion: $serverRegion) {
+      id
+      hidden
+      kills: encounterRankings(
+        encounterID: $encounterId, difficulty: $difficulty, partition: -1
+      )
+    }
+  }
+}
+"""
+"""Every kill of one raid boss ranked for a character. Left out, the difficulty would be the
+highest one they have and the partition the latest, so a kill of an earlier patch would be missing
+without a word: -1 asks for every partition (wcl-api skill, "A character's raid kills are all in
+`encounterRankings`")."""
+
+
 def character_runs_query(encounter_ids: Sequence[int]) -> str:
     """One aliased `encounterRankings` per dungeon, for one character.
 

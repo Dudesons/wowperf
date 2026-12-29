@@ -75,17 +75,8 @@ def level_refused(encounter_id: int, difficulty: int) -> ValueError:
     )
 
 
-def starting_point(
-    con: Connection, encounter_id: int, difficulty: int | None, item_level: float | None = None
-) -> OurPoint:
-    """The point a boss's kills are drawn and chosen from (design
-    `2026-12-29-lab-prepare-boss-design.md` section 3): our latest night at the boss at the
-    difficulty, or, where we have not pulled it at that difficulty, our latest night at the
-    difficulty whatever its bosses. The difficulty defaults to that of our latest pull of the
-    boss, or of any boss where we never pulled this one.
-
-    `item_level` replaces the night's own, and its size stays. It is refused where we have pulled
-    the boss at the difficulty."""
+def _our_pulls(con: Connection) -> list[tuple[int, int]]:
+    """The boss and difficulty of every pull of ours, the latest first; refused with none."""
     pulled = [
         (int(boss), int(level)) for boss, level in con.execute(
             "SELECT encounter_id, difficulty FROM fights WHERE side = 'ours' "
@@ -97,10 +88,38 @@ def starting_point(
             "The lab database holds none of our pulls; fetch a report with "
             "`wowperf lab provision <report>` first"
         )
+    return pulled
+
+
+def _latest_difficulty(pulled: list[tuple[int, int]], encounter_id: int) -> int:
+    """That of our latest pull of the boss, or of any boss where we never pulled this one."""
+    at_the_boss = [level for boss, level in pulled if boss == encounter_id]
+    return (at_the_boss or [level for _, level in pulled])[0]
+
+
+def asked_difficulty(con: Connection, encounter_id: int, difficulty: int | None) -> int:
+    """The difficulty given, or the one `starting_point` defaults to."""
+    if difficulty is not None:
+        return difficulty
+    return _latest_difficulty(_our_pulls(con), encounter_id)
+
+
+def starting_point(
+    con: Connection, encounter_id: int, difficulty: int | None, item_level: float | None = None
+) -> OurPoint:
+    """The point a boss's kills are drawn and chosen from (design
+    `2026-12-29-lab-prepare-boss-design.md` section 3): our latest night at the boss at the
+    difficulty, or, where we have not pulled it at that difficulty, our latest night at the
+    difficulty whatever its bosses. The difficulty defaults to that of our latest pull of the
+    boss, or of any boss where we never pulled this one.
+
+    `item_level` replaces the night's own, and its size stays. It is refused where we have pulled
+    the boss at the difficulty."""
+    pulled = _our_pulls(con)
     at_the_boss = [level for boss, level in pulled if boss == encounter_id]
     everywhere = [level for _, level in pulled]
     if difficulty is None:
-        difficulty = (at_the_boss or everywhere)[0]
+        difficulty = _latest_difficulty(pulled, encounter_id)
     if difficulty in at_the_boss:
         if item_level is not None:
             raise level_refused(encounter_id, difficulty)

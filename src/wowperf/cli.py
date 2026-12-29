@@ -140,15 +140,19 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.ask import ask_for_character, ask_for_kills
 from wowperf.lab.audit import read_spec_casts
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, open_bucket
+from wowperf.lab.ceiling import IN_HAND, Capped, CeilingReached
+from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
 from wowperf.lab.database import Connection
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
+from wowperf.lab.level import asked_difficulty
 from wowperf.lab.mirror import (
     TheirsHere,
     bring_up_to_date,
@@ -174,8 +178,10 @@ from wowperf.lab.query import (
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import Recorded, Records, UnwritableRecord
 from wowperf.lab.references import (
+    KillsOutcome,
     ReferencesOutcome,
     draw_references,
+    open_ours,
     our_point_in,
     point_text,
 )
@@ -2996,6 +3002,15 @@ def _check_item_level(item_level: float | None) -> None:
         )
 
 
+def _check_max_points(most: float | None) -> None:
+    """Refuse a ceiling under which not one request would be sent. NaN is above nothing."""
+    if most is not None and not (math.isfinite(most) and most > IN_HAND):
+        raise typer.BadParameter(
+            f"--max-points is the points this run may spend, so it must be a number above "
+            f"{IN_HAND:g}, which are kept in hand; {most:g} is not"
+        )
+
+
 class MissingStream(NamedTuple):
     """What a pull is loaded without when its raw store lacks an answer it is whole without:
     the words for it and for what the store lacks, and the pronoun that takes it up."""
@@ -3556,10 +3571,15 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
         typer.echo(
             f"Item levels: candidates {candidates}, the {len(draw.chosen)} chosen {chosen}."
         )
-    kills = len(draw.chosen)
+    _echo_kills(outcome.kills, len(draw.chosen))
+
+
+def _echo_kills(outcome: KillsOutcome, asked: int) -> None:
+    """Say what became of the kills a command was to fetch, by their report codes alone."""
+    left = f", {outcome.left} left out under --max-points" if outcome.left else ""
     typer.echo(
-        f"{kills} kill{'' if kills == 1 else 's'}: {outcome.fetched} fetched, "
-        f"{outcome.already} already there, {len(outcome.refused)} refused."
+        f"{asked} kill{'' if asked == 1 else 's'}: {outcome.fetched} fetched, "
+        f"{outcome.already} already there, {len(outcome.refused)} refused{left}."
     )
     for refused in outcome.refused:
         typer.secho(
@@ -3569,6 +3589,12 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
         )
     _echo_theirs_without(UPKEEP, outcome.without_upkeep)
     _echo_theirs_without(ENEMY_PLACES, outcome.without_enemy_places)
+
+
+REFERENCES_REFUSED = (
+    ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError, CeilingReached
+)
+"""What stops `lab references`, said in one line rather than as a traceback."""
 
 
 @lab_app.command("references")
@@ -3582,9 +3608,22 @@ def lab_references(
         None, "--item-level", help="Item level to draw around, for a boss we have not pulled at "
         "the difficulty; defaults to that of our latest night there, whatever its bosses"
     ),
-    count: int = typer.Option(
-        DEFAULT_COUNT, "--count", help="How many kills nearest our item level to draw and "
-        "fetch; at least 1"
+    count: int | None = typer.Option(
+        None, "--count", show_default=str(DEFAULT_COUNT), help="How many kills nearest our item "
+        "level to draw and fetch; at least 1"
+    ),
+    character: str | None = typer.Option(
+        None, "--character", help="Fetch every kill of the boss Warcraft Logs ranks for this "
+        "character instead, by the address of their page; the pages leave them out of what our "
+        "nights are read against"
+    ),
+    max_points: float | None = typer.Option(
+        None, "--max-points", help="Points this run may spend at most, whatever the hour; above "
+        "8, which are kept in hand"
+    ),
+    ask: bool = typer.Option(
+        False, "--ask", help="Fetch nothing: print as JSON how many of the kills are here, what "
+        "the others should cost, and the command that fetches them"
     ),
     reserve: float = typer.Option(
         DEFAULT_RESERVE,
@@ -3610,18 +3649,55 @@ def lab_references(
     One with nothing on disk saying when it ended is fetched whole again. Nothing is fetched
     without a night of ours at the difficulty in the lab's database. No guild, server or player
     is named.
+
+    With --character, the kills are those ranked for one character at the difficulty, whatever
+    their raid size and patch, and one the lab holds from another log is not fetched again.
+
+    Under --max-points, a kill whose estimate does not fit in what is left is left out, and no
+    request is sent once what is left might not pay for it.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
+    if character is not None and (count is not None or item_level is not None):
+        raise typer.BadParameter(
+            "--count and --item-level choose among the kills of the board, and --character reads "
+            "every kill of one character: give one or the other"
+        )
+    ref = None if character is None else _character_asked(character)
+    if count is None:
+        count = DEFAULT_COUNT
     if count < 1:
         raise typer.BadParameter(
             f"--count is how many kills to draw, so it must be at least 1; {count} is not"
         )
     _check_reserve(reserve)
     _check_item_level(item_level)
+    _check_max_points(max_points)
 
     database = data_dir / LAB_DATABASE
+    if ask:
+        try:
+            with closing(open_question(database)) as con:
+                answer = (
+                    ask_for_kills(
+                        con, encounter, difficulty, item_level, count, max_points, reserve,
+                        data_dir,
+                    )
+                    if ref is None
+                    else ask_for_character(
+                        con, encounter, difficulty, ref.name, max_points, reserve, data_dir
+                    )
+                )
+        except (ValueError, StoreError) as error:
+            typer.echo(str(error), err=True)
+            raise typer.Exit(1) from error
+        typer.echo(json.dumps(answer, ensure_ascii=False, indent=2))
+        return
+    if ref is not None:
+        _fetch_character(ref, encounter, difficulty, max_points, reserve, data_dir)
+        return
+
     try:
         # Our point and the lab's data files are read first, so that a refusal over either
         # makes no request at all, the token's included.
@@ -3630,7 +3706,7 @@ def lab_references(
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
         outcome = draw_references(
-            client,
+            client if max_points is None else Capped(client, max_points),
             RawStore(data_dir / LAB_RAW_SUBDIR),
             database,
             point,
@@ -3642,7 +3718,7 @@ def lab_references(
             now=lambda: datetime.now(UTC),
         )
         after = client.rate_limit()
-    except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
+    except REFERENCES_REFUSED as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
@@ -3650,7 +3726,64 @@ def lab_references(
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
     # "0 kills" would read as a success, as "0 pulls loaded" would for `lab provision`.
-    if not outcome.fetched + outcome.already:
+    if not outcome.kills.fetched + outcome.kills.already:
+        raise typer.Exit(1)
+
+
+def _character_asked(address: str) -> CharacterRef:
+    """The character an address names. The refusal does not repeat it: it may name them."""
+    try:
+        return parse_character_url(address)
+    except ValueError as error:
+        raise typer.BadParameter(
+            "--character is the address of a Warcraft Logs character page, "
+            "https://www.warcraftlogs.com/character/<region>/<realm>/<name>"
+        ) from error
+
+
+def _fetch_character(
+    ref: CharacterRef,
+    encounter: int,
+    difficulty: int | None,
+    max_points: float | None,
+    reserve: float,
+    data_dir: Path,
+) -> None:
+    """Fetch every kill ranked for a character, and say what became of them, naming nobody."""
+    database = data_dir / LAB_DATABASE
+    try:
+        with closing(open_ours(database)) as con:
+            level = asked_difficulty(con, encounter, difficulty)
+        load_catalogue()
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        outcome = fetch_character(
+            client if max_points is None else Capped(client, max_points),
+            RawStore(data_dir / LAB_RAW_SUBDIR),
+            database,
+            ref,
+            encounter,
+            level,
+            reserve=reserve,
+            sleep=time.sleep,
+            say=lambda line: typer.echo(line, err=True),
+            now=lambda: datetime.now(UTC),
+        )
+        after = client.rate_limit()
+    except REFERENCES_REFUSED as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    found, kills = outcome.found, outcome.kills
+    typer.echo(
+        f"{outcome.boss}. Set aside: {found.unlogged} with no public log, {found.ours} of ours, "
+        f"{found.elsewhere} already here in another log, {found.twice} ranked twice."
+    )
+    _echo_kills(kills, len(found.kills))
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    # Nothing left to load is a success, where nothing loaded of what there was is none.
+    if found.kills and not kills.fetched + kills.already:
         raise typer.Exit(1)
 
 

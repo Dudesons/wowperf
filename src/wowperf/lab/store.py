@@ -1176,8 +1176,10 @@ def load_report(
                     [report_code, fight_id],
                 )
             try:
+                # A character's kill is no reference, though a stored board page may name it.
+                apart = store.is_apart(side, report_code, fight_id)
                 read = _pull_rows(
-                    side, source, report, report_code, fight_id, catalogue, named
+                    side, source, report, report_code, fight_id, catalogue, {} if apart else named
                 )
             except (NotInRawStore, IngestError, WclError, MalformedAnswer) as error:
                 incomplete.append((fight_id, str(error)))

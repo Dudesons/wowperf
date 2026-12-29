@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from tests.lab import holding
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.built_once import copy_of
+from tests.lab.characters import ADDRESS, character_answer, ranked_kill
 from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.links import linked
 from tests.lab.page_rules import assert_self_contained
@@ -722,8 +724,238 @@ def test_references_help_names_each_option() -> None:
 
     assert result.exit_code == 0
     offered = plain(result.stdout)
-    for option in ("--difficulty", "--item-level", "--count", "--reserve", "--data-dir"):
+    for option in (
+        "--difficulty", "--item-level", "--count", "--character", "--max-points", "--ask",
+        "--reserve", "--data-dir",
+    ):
         assert option in offered, option
+
+
+CHARACTER_STARTS = {"theirsA": 86_400_000, "theirsB": 172_800_000}
+
+
+def test_references_loads_a_character_s_kills_and_names_nobody(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Of four ranked kills, one is ours, in a log we do not hold, and one has no public log."""
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(starts=CHARACTER_STARTS, character=character_answer([
+        ranked_kill("theirsA", 86_401_000), ranked_kill("theirsB", 172_801_000),
+        ranked_kill("ourKill", 1_200), ranked_kill("", 999_000_000),
+    ])))
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--character", ADDRESS, "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    said = plain(result.stdout)
+    assert (
+        "The Twin Fangs. Set aside: 1 with no public log, 1 of ours, 0 already here in another "
+        "log, 0 ranked twice." in said
+    )
+    assert "2 kills: 2 fetched, 0 already there, 0 refused." in said
+    whole = (said + plain(result.stderr)).casefold()
+    assert "emberkin" not in whole and "kirin" not in whole and GUILD.casefold() not in whole
+    assert "Rate limit:" in plain(result.stderr)
+
+
+def test_a_character_whose_kills_are_all_here_is_no_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(character=character_answer([ranked_kill("ourKill", 1_200)])))
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--character", ADDRESS, "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "0 kills: 0 fetched" in plain(result.stdout)
+
+
+def test_references_says_how_many_kills_it_left_under_the_ceiling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each kill of the board lasts 374 s, so is estimated at 37.4 points."""
+    loaded_lab(tmp_path)
+    api = LabApi(spent=0.0, cost=1.0)
+    wire(monkeypatch, api)
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--max-points", "52",
+              "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert (
+        "3 kills: 1 fetched, 0 already there, 0 refused, 2 left out under --max-points."
+        in plain(result.stdout)
+    )
+    assert api.spent <= 52
+
+
+def test_references_stopped_on_the_board_by_the_ceiling_says_so_and_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(spent=0.0, cost=3.0))
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", "--max-points", "12", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "--max-points 12 is reached" in plain(result.stderr)
+
+
+def asked(tmp_path: Path, *options: str) -> dict[str, Any]:
+    result = runner.invoke(
+        app, ["lab", "references", *options, "--ask", "--data-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 0, result.stderr
+    answer: dict[str, Any] = json.loads(result.stdout)
+    return answer
+
+
+def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """Three kills of 374 s are held, of the five asked for: two more, 74.8 points, and 53 for
+    the board and what the ceiling keeps in hand."""
+    loaded_lab(tmp_path)
+    drawn = runner.invoke(
+        app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)]
+    )
+    assert drawn.exit_code == 0, drawn.stderr
+    lab_api.calls.clear()
+
+    answer = asked(tmp_path, "3421", "--count", "5")
+
+    assert lab_api.calls == []
+    note = answer.pop("note")
+    assert "board" in note
+    assert answer == {
+        "boss": {"id": 3421, "name": "The Twin Fangs"},
+        "difficulty": 4,
+        "asked": 5,
+        "held": 3,
+        "missing": 2,
+        "estimated_points": 75,
+        "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 130 "
+        f"--data-dir {shlex.quote(tmp_path.resolve().as_posix())}",
+    }
+
+
+def test_ask_has_no_command_where_nothing_is_missing(lab_api: LabApi, tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+    runner.invoke(app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)])
+
+    answer = asked(tmp_path, "3421", "--count", "3")
+
+    assert (answer["held"], answer["missing"]) == (3, 0)
+    assert (answer["estimated_points"], answer["command"]) == (0, None)
+    assert "missing" not in answer["note"]
+
+
+def test_ask_gives_no_cost_for_a_boss_no_kill_of_which_is_held(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+
+    answer = asked(tmp_path, "3513", "--count", "10", "--item-level", "705")
+
+    assert answer["boss"] == {"id": 3513, "name": None}
+    assert (answer["held"], answer["missing"], answer["estimated_points"]) == (0, 10, None)
+    assert "--item-level 705" in answer["command"]
+    assert "--max-points '<points>'" in answer["command"]
+    assert "<points>" in answer["note"]
+    assert "not known" in answer["note"]
+    assert lab_api.calls == []
+
+
+def test_ask_reads_a_base_by_its_own_views_whatever_code_last_wrote_it(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP VIEW reference_pulls")
+    con.close()
+
+    assert asked(tmp_path, "3421", "--count", "3")["held"] == 0
+
+
+def test_ask_keeps_a_reserve_given_in_its_command(lab_api: LabApi, tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    kept = asked(tmp_path, "3513", "--reserve", "0.5")["command"]
+
+    assert "--reserve 0.5" in kept
+    assert "--reserve" not in asked(tmp_path, "3513")["command"]
+
+
+def test_ask_about_a_character_counts_what_is_held_and_does_not_repeat_their_address(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    api = LabApi(
+        starts=CHARACTER_STARTS, character=character_answer([ranked_kill("theirsA", 86_401_000)])
+    )
+    wire(monkeypatch, api)
+    runner.invoke(
+        app, ["lab", "references", "3421", "--character", ADDRESS, "--data-dir", str(tmp_path)]
+    )
+    api.calls.clear()
+
+    answer = asked(tmp_path, "3421", "--character", ADDRESS, "--max-points", "150")
+
+    assert (answer["asked"], answer["held"], answer["missing"]) == (None, 1, None)
+    assert answer["estimated_points"] is None
+    assert "--character '<url>' --max-points 150" in answer["command"]
+    assert "emberkin" not in json.dumps(answer).casefold()
+    assert api.calls == []
+
+
+@pytest.mark.parametrize(
+    ("options", "named"),
+    [
+        (("--character", ADDRESS, "--count", "3"), "--count"),
+        (("--character", ADDRESS, "--item-level", "700"), "--item-level"),
+        (("--character", "https://www.warcraftlogs.com/reports/abc123"), "--character"),
+        (("--max-points", "8"), "--max-points"),
+        (("--max-points", "nan"), "--max-points"),
+    ],
+)
+def test_references_refuses_options_that_do_not_go_together_before_any_request(
+    lab_api: LabApi, tmp_path: Path, options: tuple[str, ...], named: str
+) -> None:
+    loaded_lab(tmp_path)
+    lab_api.calls.clear()
+
+    result = runner.invoke(
+        app, ["lab", "references", "3421", *options, "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2
+    assert named in plain(result.stderr)
+    assert lab_api.calls == []
+
+
+def test_a_character_s_difficulty_defaults_to_that_of_our_latest_pull(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    api = LabApi(character=character_answer([ranked_kill("ourKill", 1_200)]))
+    wire(monkeypatch, api)
+    command = ["lab", "references", "3421", "--character", ADDRESS, "--data-dir", str(tmp_path)]
+
+    runner.invoke(app, command)
+    runner.invoke(app, [*command, "--difficulty", "5"])
+
+    asked_at = [values["difficulty"] for name, values in api.calls if name == "CharacterKills"]
+    assert asked_at == [4, 5]
 
 
 def test_references_draws_fetches_and_says_what_it_read(

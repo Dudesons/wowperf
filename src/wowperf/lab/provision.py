@@ -12,7 +12,6 @@ from wowperf.adapters.wcl.client import (
     RESET_MARGIN_SECONDS,
     RateLimit,
     RateLimitExceeded,
-    WclClient,
 )
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
@@ -46,6 +45,7 @@ from wowperf.adapters.wcl.repository import (
     require_report,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.ceiling import Client
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.pull import CheatDeathStreams, Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
@@ -78,7 +78,7 @@ def _silent(_: str) -> None:
     return None
 
 
-def fetching(client: WclClient) -> Execute:
+def fetching(client: Client) -> Execute:
     """The network as a payload source, refusing a null report or a malformed answer before it
     is stored: every later run reads the raw store first, so one kept would be read for ever."""
 
@@ -287,7 +287,7 @@ def seconds_to_reset(reading: RateLimit | None) -> float:
 
 
 def wait_for_reserve(
-    client: WclClient,
+    client: Client,
     reserve: float,
     sleep: Callable[[float], None],
     say: Callable[[str], None],
@@ -307,7 +307,7 @@ def wait_for_reserve(
 
 
 def refresh_report(
-    client: WclClient,
+    client: Client,
     store: RawStore,
     report_code: str,
     *,
@@ -330,7 +330,7 @@ def refresh_report(
 
 
 def provision_pull(
-    client: WclClient,
+    client: Client,
     store: RawStore,
     report_code: str,
     fight: dict[str, Any],
@@ -400,7 +400,7 @@ def provision_pull(
 
 
 def provision_report(
-    client: WclClient,
+    client: Client,
     store: RawStore,
     report_code: str,
     *,
