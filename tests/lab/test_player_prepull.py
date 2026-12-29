@@ -69,16 +69,22 @@ def test_a_night_with_no_pull_read_has_no_line_whatever_the_one_before() -> None
 
 
 def test_the_page_says_how_the_other_pulls_began() -> None:
-    html = html_of(page([B, B, L, N], [B, B, B]))
+    html = html_of(page([B, B, L, N, N], [B, B, B]))
     told = card(html)
-    assert "2 sur 4 50,0 % 100,0 %" in told
-    assert "1 avec une potion bue dans les 30 premières secondes, 1 sans potion" in told
+    assert "2 sur 5 40,0 % 100,0 %" in told
+    assert told.endswith(
+        "Dans les autres : 1 fois une potion bue dans les 30 premières secondes, 2 fois aucune "
+        "potion au départ ni dans les 30 premières secondes."
+    )
     assert_self_contained(html)
     assert_every_tooltip_is_named(html)
 
 
-def test_with_a_potion_at_each_start_the_page_says_nothing_of_the_others() -> None:
-    assert "Les autres" not in card(html_of(page([B, B])))
+def test_the_page_names_no_way_of_starting_that_never_happened() -> None:
+    late, neither = card(html_of(page([B, L]))), card(html_of(page([B, N])))
+    assert "1 fois une potion bue" in late and "aucune potion" not in late
+    assert "1 fois aucune potion" in neither and "potion bue" not in neither
+    assert "Dans les autres" not in card(html_of(page([B, B])))
 
 
 def test_a_night_never_read_says_that_it_does_not_know() -> None:

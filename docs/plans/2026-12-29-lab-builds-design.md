@@ -68,6 +68,17 @@ role gives ours beside the kills'. Healers have the line and no rows: few drink 
 - `prepull.damage`, the share of damage dealers' starts with a potion on, is a measure of the night, so that it has its
   verdict against the night before and a note can name it.
 
+> **Built 2026-12-29.** What the build settled:
+>
+> - *The kills are those whose buffs were read*, and the method line says how many. A night whose nearest kills are not
+>   the latest draw's has fewer of them: 4 for two of our nights, 13 for another, 50 for the latest.
+> - *A healer's page has its line too*, beside healers of their specialisation: the figure describes, and few drink one.
+> - *`player.prepull` has no verdict.* It is not among the few measures a raider's page judges, but a note can follow it.
+> - *The three starts occur*, over our ten night pages: 1,879 with a potion on, 1,227 with one drunk in the first
+>   30 s, 1,567 with neither. Each of the 2,709 first potions put on after a start, ours and the kills', has its press in
+>   the log within half a second.
+> - The table of section 2 comes out again: 80.0 % against 92.7 % for the damage dealers of the latest night.
+
 ## 5. Talents and stats
 
 ### 5.1 What is fetched and kept

@@ -50,7 +50,7 @@
 </tbody>
 </table>
 {% if began.late or began.neither %}
-<p class="note">Les autres : {{ began.late or "aucun" }} avec une potion bue dans les {{ prepull_rules.opening_seconds }} premières secondes, {{ began.neither or "aucun" }} sans potion à ce moment-là.</p>
+<p class="note">Dans les autres : {% if began.late %}{{ began.late }} fois une potion bue dans les {{ prepull_rules.opening_seconds }} premières secondes{% endif %}{% if began.late and began.neither %}, {% endif %}{% if began.neither %}{{ began.neither }} fois aucune potion au départ ni dans les {{ prepull_rules.opening_seconds }} premières secondes{% endif %}.</p>
 {% endif %}
 {% endif %}
 </div>
