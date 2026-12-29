@@ -1,6 +1,8 @@
 # ABOUTME: Behaviour tests for comparing what a player drank against what the sample drank.
 # ABOUTME: Absent auras are a real state; a player with no aura table is not a player with none.
 
+import pytest
+
 from wowperf.domain.auras import Aura, PlayerAuras
 from wowperf.domain.comparison.consumables import compare_consumable_buffs, compare_potions
 from wowperf.domain.comparison.sample import MIN_SAMPLE_FOR_AGGREGATE, ParseMember, ParseSample
@@ -357,6 +359,20 @@ def test_matching_the_sample_median_is_not_a_finding() -> None:
         )
         == []
     )
+
+
+@pytest.mark.parametrize("drunk", [1236994, 1236616, 1295132, 1236998])
+def test_every_combat_potion_drunk_on_the_current_patch_is_counted(drunk: int) -> None:
+    """The ids come from the committed file: a player is told they drank fewer than
+    the sample when the potion they drink is not listed there, and a list this test
+    wrote itself could not show it."""
+    from wowperf.adapters.config.toml import load_consumables
+
+    listed = next(
+        c.ability_ids for c in load_consumables().categories if c.name == "combat potion"
+    )
+    ours = ours_casting(drunk, times=2)
+    assert compare_potions(ours, OURS, OUR_NAME, a_sample_casting_potion(2), listed) == []
 
 
 def test_more_potions_than_the_sample_is_not_a_finding() -> None:

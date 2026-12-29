@@ -942,7 +942,8 @@ def test_a_consumable_whose_window_reaches_before_the_fight_is_not_judged() -> N
     assert at.consumables == ()
 
 
-def test_availability_from_the_real_consumables_file_excludes_combat_potion() -> None:
+@pytest.mark.parametrize("potion", [1236994, 1236616, 1295132, 1236998])
+def test_availability_from_the_real_consumables_file_excludes_combat_potion(potion: int) -> None:
     """Regression: the death card's own availability column must never gain a
 
     combat potion row. Built through `load_consumables()` on the committed
@@ -951,11 +952,11 @@ def test_availability_from_the_real_consumables_file_excludes_combat_potion() ->
     of the survival accessor -- that is exactly how this leaked past the
     offline suite the first time.
     """
-    # Potion of Recklessness, drunk once well outside the run-up and outside
+    # A combat potion, drunk once well outside the run-up and outside
     # its own 300s cooldown window, so it reads as READY -- the state a
     # pressed-then-recovered combat potion would show on the card.
     at = availability_at(
-        (DUDE,), (press(1236994, 50_000),), a_death(at_ms=400_000), Defensives(),
+        (DUDE,), (press(potion, 50_000),), a_death(at_ms=400_000), Defensives(),
         load_consumables(), Externals(), visible_from_ms=0,
     )
     assert at.consumables == ()
