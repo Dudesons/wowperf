@@ -162,3 +162,23 @@ defensives, with its effect and its recharge as the others have, and « Déclenc
 
 Tests first, then one of our pulls fetched live and loaded, then, on the owner's word, the others, and
 the count of each state of §5.4 that occurs over our nights.
+
+## What its plans settled
+
+The plan left with the pull request that built it.
+
+- **A talent can belong to one specialisation.** §5.2 gave each its class alone. Purgatory, Last Resort,
+  Cauterize and Defy Fate are in one specialisation's tree, so the file names it: by class alone a card
+  would have said « Talent pas pris » to a Frost Death Knight, who cannot take Purgatory.
+- **« Pas déclenché avant cette mort »**, where §5.4 said « du pull ». A player brought back can trigger one
+  after the death a card tells.
+- **A talent that triggered was taken**, whatever the log says of the talents, and a player it gives no talent
+  of has the lines of what triggered alone.
+- **The buffs are needed too**: Blood Draw is told by its buff. A pull without them has no cheat death read.
+- **The players' details are kept under gzip**: 189 KB for one pull, 22 KB compressed.
+- **The pages write « cheat death » with no plural mark**, as the raid does.
+- **The states, on real pulls.** On the 30 pulls of one night, 24 of the 120 cards have the block: triggered 8
+  times on 7 of them, not taken on 17, all Rogues. « Pas déclenché » never came there, and came on one of two
+  deaths fetched from another night to look for it, where that night's 23 other pulls were counted as never
+  read. A wipe kills everyone, so each Blood Death Knight had one Purgatory in each of the 30 pulls, in median
+  3.0 s before their death; few of those deaths come before the loss.

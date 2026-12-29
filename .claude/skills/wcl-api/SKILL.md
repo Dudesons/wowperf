@@ -40,6 +40,7 @@ title opens a paragraph: search `references/` for it.
 | What a whole day of this investigation cost | `references/cost.md` |
 | Mythic+ in the schema | `references/mythic-plus.md` |
 | Gear and the secondary stat block | `references/mythic-plus.md` |
+| `talentTree` gives each player's talents by entry id | `references/mythic-plus.md` |
 | Leaderboards return report codes | `references/mythic-plus.md` |
 | A character's ranked runs (verified 2026-10-14) | `references/mythic-plus.md` |
 | `fightRankings` takes `difficulty` and `partition`, and `execution` is a deathless-kill board | `references/raid.md` |
@@ -63,6 +64,7 @@ title opens a paragraph: search `references/` for it.
 | The debuff event stream does name the caster | `references/auras.md` |
 | The player-to-player debuff stream is class debuffs, measured | `references/auras.md` |
 | The players' debuffs, filtered by ability | `references/auras.md` |
+| A talent that triggers by itself is seen by what it puts on its player | `references/auras.md` |
 | The buff stream and the enemy-debuff stream on a 20-player pull | `references/auras.md` |
 | The damage graph is pre-aggregated, and its points are a rate | `references/damage.md` |
 | A damage-taken table's row counts landings, not just hits | `references/damage.md` |
@@ -135,6 +137,7 @@ To measure one again you need its code. The file as it was before the reports we
 | `petOwner` | `ReportActor` | 2026-09-12 | yes |
 | `playerDetails` | `Report` | 2026-09-14 | yes |
 | `includeCombatantInfo` | `playerDetails` argument | 2026-09-14 | yes |
+| `talentTree` | `playerDetails` entry, under `combatantInfo` | 2026-12-29 | yes |
 | `bossPercentage` | `ReportFight` | 2026-09-16 | yes |
 | `lastPhase` | `ReportFight` | 2026-09-16 | yes |
 | `lastPhaseAsAbsoluteIndex` | `ReportFight` | 2026-09-16 | yes |
