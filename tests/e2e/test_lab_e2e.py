@@ -310,7 +310,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert {name for name in pull_files if name.endswith(".gz")} == {
         "AuraTable.json.gz", "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz",
         "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "Healing.json.gz",
-        "PlayerBuffs.json.gz",
+        "PlayerBuffs.json.gz", "PlayerDetails.json.gz",
     }
     assert "DamageDone.json" not in pull_files
     # A live answer kept as plain JSON, as the lab once kept it, is compressed byte for byte.

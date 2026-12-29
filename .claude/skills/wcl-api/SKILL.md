@@ -137,7 +137,6 @@ To measure one again you need its code. The file as it was before the reports we
 | `petOwner` | `ReportActor` | 2026-09-12 | yes |
 | `playerDetails` | `Report` | 2026-09-14 | yes |
 | `includeCombatantInfo` | `playerDetails` argument | 2026-09-14 | yes |
-| `talentTree` | `playerDetails` entry, under `combatantInfo` | 2026-12-29 | yes |
 | `bossPercentage` | `ReportFight` | 2026-09-16 | yes |
 | `lastPhase` | `ReportFight` | 2026-09-16 | yes |
 | `lastPhaseAsAbsoluteIndex` | `ReportFight` | 2026-09-16 | yes |
