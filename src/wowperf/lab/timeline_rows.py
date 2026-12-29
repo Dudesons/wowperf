@@ -6,7 +6,8 @@ from collections.abc import Collection, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility, Defensives
-from wowperf.lab.cheat_deaths import CheatDeath, art_of
+from wowperf.lab.card_rows import read_cheat_art
+from wowperf.lab.cheat_deaths import CheatDeath
 from wowperf.lab.cooldown_moments import Pull, Stage
 from wowperf.lab.cooldown_rows import PULLS, NightCooldowns
 from wowperf.lab.database import Connection
@@ -30,8 +31,9 @@ class Button(Frozen):
     """One button of one player, a raid cooldown or a defensive of their own: its spell, the pulls
     of ours in which the player held it, and what each pull shows of it, by fight id. With
     `is_cheat` it is a cheat death, which nobody presses: `held` is then the pulls where the
-    player had the talent, `unread` those never read for it, and `untold` those whose log gives
-    no talent of the player."""
+    player had the talent, `off_spec` those they played in a specialisation that cannot take it,
+    `unread` those never read for it, and `untold` those whose log gives no talent of the
+    player."""
 
     player: int
     ability_id: int
@@ -41,6 +43,7 @@ class Button(Frozen):
     held: frozenset[int]
     shown: dict[int, tuple[Shown, ...]]
     is_cheat: bool = False
+    off_spec: frozenset[int] = frozenset()
     unread: frozenset[int] = frozenset()
     untold: frozenset[int] = frozenset()
 
@@ -250,7 +253,8 @@ def _read_own_buttons(
 def _read_cheat_buttons(
     con: Connection, scope: Sequence[object], listed: Sequence[CheatDeath]
 ) -> tuple[Button, ...]:
-    """The cheat deaths that triggered that night, each a row of its player's own."""
+    """The cheat deaths our players could take that night, by what each played in each pull,
+    and any other that triggered: each a row of its player's own, triggered or not."""
     shown: dict[tuple[int, int], dict[int, list[Shown]]] = defaultdict(lambda: defaultdict(list))
     for fight_id, player, spell_id, at_ms, lasted_ms in con.execute(
         "SELECT c.fight_id, c.actor_id, c.spell_id, c.at_ms - f.start_ms, "
@@ -264,6 +268,13 @@ def _read_cheat_buttons(
         f"JOIN ({PULLS}) f ON f.report_code = x.report_code AND f.fight_id = x.fight_id "
         "AND f.side = 'ours'"
     )
+    seats: dict[int, dict[int, tuple[str | None, str | None]]] = defaultdict(dict)
+    for fight_id, player, class_name, spec in con.execute(
+        f"SELECT x.fight_id, x.actor_id, x.class_name, x.spec FROM players x {ours} "
+        "ORDER BY f.start_ms, x.actor_id",
+        scope,
+    ).fetchall():
+        seats[player][fight_id] = class_name, spec
     taken: dict[tuple[int, int], set[int]] = defaultdict(set)
     for fight_id, player, entry_id in con.execute(
         f"SELECT x.fight_id, x.actor_id, x.entry_id FROM player_talents x {ours} "
@@ -285,17 +296,24 @@ def _read_cheat_buttons(
         "ON r.report_code = f.report_code AND r.fight_id = f.fight_id WHERE f.side = 'ours'",
         scope,
     ).fetchall())
-    by_id = {each.spell_id: each for each in listed}
-    return tuple(
-        Button(
-            player=player, ability_id=spell_id, name=by_id[spell_id].name,
-            cooldown_seconds=by_id[spell_id].recharge_ms / 1000, is_raid=False, is_cheat=True,
-            held=frozenset(taken[player, by_id[spell_id].talent_id] | set(pulls)),
-            shown={fight_id: tuple(each) for fight_id, each in pulls.items()}, unread=unread,
-            untold=frozenset(untold[player] - set(pulls)),
-        )
-        for (player, spell_id), pulls in shown.items() if spell_id in by_id
-    )
+    found = []
+    for player, played in seats.items():
+        for each in listed:
+            pulls = shown.get((player, each.spell_id), {})
+            off_spec = {
+                fight_id for fight_id, seat in played.items() if not each.is_open_to(*seat)
+            } - set(pulls)
+            if len(off_spec) == len(played):
+                continue
+            found.append(Button(
+                player=player, ability_id=each.spell_id, name=each.name,
+                cooldown_seconds=each.recharge_ms / 1000, is_raid=False, is_cheat=True,
+                held=frozenset(taken[player, each.talent_id] | set(pulls)),
+                shown={fight_id: tuple(times) for fight_id, times in pulls.items()},
+                off_spec=frozenset(off_spec), unread=unread,
+                untold=frozenset(untold[player] - set(pulls)),
+            ))
+    return tuple(found)
 
 
 def _read_casts(
@@ -372,6 +390,6 @@ def read_timeline(
             for pull in pulls
         },
         casts=_read_casts(con, scope),
-        icons={**icons, **art_of(listed, icons)},
+        icons={**icons, **read_cheat_art(con, listed)},
         spell_ids={name: tuple(ids) for name, ids in spell_ids.items()},
     )

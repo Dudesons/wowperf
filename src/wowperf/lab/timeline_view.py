@@ -152,8 +152,8 @@ class Press(Frozen):
 
 
 class ButtonRow(Frozen):
-    """One button. Over the night it has its marks, and in a pull its presses, or `said`, why it
-    has none."""
+    """One button. Over the night it has its marks, and in a pull its presses, or in either
+    `said`, why it has none."""
 
     player: str
     name: str

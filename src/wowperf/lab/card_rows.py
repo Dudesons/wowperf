@@ -463,15 +463,25 @@ ORDER BY d.fight_id, d.death_order
     return tuple(found), len({fight_id for fight_id, *_, is_read in deaths if not is_read})
 
 
+def read_cheat_art(con: Connection, listed: Sequence[CheatDeath]) -> dict[int, str]:
+    """The art of each cheat death, from any report held: a log names what somebody in it had, and
+    a page also draws the talent nobody took."""
+    ids = [
+        one for each in listed for one in (each.spell_id, each.trigger_id, each.effect_id) if one
+    ]
+    return art_of(listed, dict(con.execute(
+        "SELECT ability_id, min(icon) FROM abilities "
+        "WHERE icon IS NOT NULL AND ability_id IN (SELECT unnest(?)) GROUP BY ability_id",
+        [ids],
+    ).fetchall()))
+
+
 def read_card_rows(
     con: Connection, scope_sql: str, scope: Sequence[object], listed: Sequence[CheatDeath] = ()
 ) -> CardRows:
     """The rows of the counted deaths of the pulls `scope_sql` keeps, in the order of the deaths
     and, for the hits, the heals and the presses, of time. `listed` are the cheat deaths."""
     cheats, unread = _read_cheats(con, scope_sql, scope, listed)
-    shown = [
-        one for each in listed for one in (each.spell_id, each.trigger_id, each.effect_id) if one
-    ]
     # The ids are those of every report's deaths: more art than these pulls' cards name.
     icons = con.execute(
         f"""
@@ -480,11 +490,10 @@ FROM (SELECT DISTINCT report_code FROM fights WHERE {scope_sql}) f
 JOIN abilities a ON a.report_code = f.report_code
 WHERE a.icon IS NOT NULL AND a.ability_id IN (
   SELECT ability_id FROM death_defensives UNION SELECT ability_id FROM death_healer_cooldowns
-  UNION SELECT unnest(?)
 )
 ORDER BY a.ability_id
 """,
-        [*scope, shown],
+        list(scope),
     ).fetchall()
     art = {int(ability_id): str(icon) for ability_id, icon in icons}
     return CardRows(
@@ -495,5 +504,5 @@ ORDER BY a.ability_id
         healers=_read_healers(con, scope_sql, scope),
         healer_cooldowns=_read_healer_cooldowns(con, scope_sql, scope),
         cheats=cheats, unread=unread,
-        icons={**art, **art_of(listed, art)},
+        icons={**art, **read_cheat_art(con, listed)},
     )
