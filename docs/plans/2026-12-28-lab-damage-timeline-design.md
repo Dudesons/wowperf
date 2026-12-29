@@ -101,6 +101,9 @@ theirs, and the page says why.
 
 ### 5.1 The damage
 
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §4: the source that deals the most counted deaths has a colour too,
+> in the place of the sixth where it is not among the six heaviest.
+
 What a player lost and what a shield took of it, `amount + absorbed`, for a second. It is what the
 raid had to heal or absorb after every reduction, not what the boss sent.
 
@@ -146,6 +149,9 @@ Vein alone on 23 December. A blow is a second where the raid as a whole takes mu
 Most blows are no peak.
 
 ### 5.3 The cooldowns
+
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §5.4: a cheat death that triggered has a row among its player's
+> defensives.
 
 **The presses are read by the lab's own readers**: a raid cooldown by `cooldown_rows.py`, which knows
 who holds what and counts a channelled cast once, and a player's defensive as the death cards read it. A
@@ -214,6 +220,8 @@ constant damage, the source on at nearly every second, is muted so that the blow
 A source is named in the legend and in every panel, so no reading rests on a colour alone.
 
 ### 6.3 From a death to its card, and back
+
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §2: a card leads to its death on the timeline as well.
 
 A death's name and its dot are links to its card, `#mort-<pull>-<rank>`. The key is the card's own:
 the timeline takes the deaths from the view the cards are built from, and ranks nothing itself. A
