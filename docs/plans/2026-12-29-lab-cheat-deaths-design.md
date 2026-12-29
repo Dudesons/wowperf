@@ -161,7 +161,8 @@ defensives, with its effect and its recharge as the others have, and « Déclenc
 ## 6. What this does not do
 
 - The core's reports get §3 and nothing else.
-- The kills of other guilds are not asked for their talents: no comparison is drawn with theirs.
+- The kills of other guilds are not asked for their talents: no comparison is drawn with theirs. (Amended the same
+  day by `2026-12-29-lab-builds-design.md` §5.1: they are, for a raider's page. Their cheat deaths are still not.)
 - No verdict: a card describes.
 
 ## 7. How it is checked

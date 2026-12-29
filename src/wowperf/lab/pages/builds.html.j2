@@ -16,14 +16,14 @@
 {% endif %}
 {% if block.compared %}
 <p>{% if block.is_one_hero_tree %}Tu es comparé aux {{ block.compared }} pairs qui jouent {{ block.hero_tree }} comme toi.{% else %}Tu es comparé aux {{ block.compared }} pairs, quel que soit leur arbre héroïque : {% if block.hero_tree %}il en faut {{ block.min_alike }} avec le tien{% else %}le tien n'est pas connu{% endif %}. Les talents héroïques sont donc laissés de côté.{% endif %}</p>
-{% elif block.kills and not block.kills_read and page.peers.count %}
+{% elif page.peers.count and not block.peers_read %}
 <p>Le labo n'a pas encore récupéré les talents des kills proches : la page montre les tiens, sans comparaison.</p>
 {% else %}
 <p>Pas de comparaison : {{ block.peers or "aucun" }} joueur{{ s(block.peers) }} de ta spécialisation avec des talents connus dans les kills proches, et il en faut {{ block.min_peers }}.</p>
 {% endif %}
 </div>
 {% if block.compared %}
-<details class="card scroll" id="talents-manquants"><summary>Presque tous le prennent, pas toi : {{ block.missing|length }}</summary>
+<details class="card scroll" id="talents-manquants"><summary>La plupart le prennent, pas toi : {{ block.missing|length }}</summary>
 {% if block.missing %}
 <table>
 <thead><tr><th>Talent</th><th>Arbre</th><th class="num">Pairs {{ kit.badge("derived") }}</th><th>Toi {{ kit.badge("measured") }}</th></tr></thead>
@@ -61,7 +61,7 @@
 {% endfor %}
 </tbody>
 </table>
-<p class="note">Ce sont les scores que donne l'équipement, pas des pourcentages. Un niveau d'objet plus haut en donne plus.</p>
+<p class="note">Ce sont les scores que donne l'équipement, pas des pourcentages. Un niveau d'objet plus haut en donne plus.{% if block.has_negative %} Un score sous zéro n'est pas une erreur de la page : le journal le donne ainsi.{% endif %}</p>
 </details>
 <details class="card scroll" id="tous-les-talents"><summary>Tous les talents{% if block.compared %}, les tiens et ceux des pairs{% endif %} : {{ block.talents|length }}</summary>
 <table>

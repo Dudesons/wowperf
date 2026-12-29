@@ -69,8 +69,8 @@ class RatingRow(Frozen):
 
 class BuildBlock(Frozen):
     """`pulls` were played on the talents compared, of the `pulls_read` the log gives them of.
-    `kills_read` of the near `kills` had their players' details read, and `peers` are the
-    specialisation's players there with talents. Of them the `compared` have the raider's hero
+    Of the specialisation's players in the near kills, `peers_read` had their kill's details
+    read, and `peers` of those have talents in them. Of these the `compared` have the raider's hero
     tree, or are all of them where `is_one_hero_tree` is false. With fewer than `min_peers`
     nothing is set beside, and `compared` is 0."""
 
@@ -79,8 +79,7 @@ class BuildBlock(Frozen):
     pulls: int
     pulls_read: int
     others: tuple[OtherBuild, ...]
-    kills: int
-    kills_read: int
+    peers_read: int
     peers: int
     compared: int
     is_one_hero_tree: bool
@@ -94,6 +93,15 @@ class BuildBlock(Frozen):
     min_alike: int = MIN_ALIKE
     most: str = f"{MOST[0]} pairs sur {MOST[1]}"
     few: str = f"{FEW[0]} pair sur {FEW[1]}"
+
+    @property
+    def has_negative(self) -> bool:
+        """Whether a rating written is under zero, as the log gives versatility to some."""
+        return any(
+            figure is not None and figure < 0
+            for row in self.ratings
+            for figure in (row.mine, row.median, row.low_half, row.high_half)
+        )
 
     @property
     def spells(self) -> list[tuple[str, int]]:
@@ -145,7 +153,7 @@ def _ratings(mine: Sequence[Ratings], peers: Sequence[Ratings]) -> tuple[RatingR
 
 
 def build_builds(
-    ours: Sequence[Alive], peers: Sequence[Alive], kills: int, tonight: str, rows: BuildRows,
+    ours: Sequence[Alive], peers: Sequence[Alive], tonight: str, rows: BuildRows,
     names: TalentNames,
 ) -> BuildBlock | None:
     """The block of the night `tonight`, a report code: None where the log gives the raider's
@@ -188,8 +196,8 @@ def build_builds(
             )
             for other in others
         ),
-        kills=kills, kills_read=len({each.seat[:2] for each in peers} & rows.read),
-        peers=len(known), compared=len(compared), is_one_hero_tree=is_one_hero_tree,
+        peers_read=sum(each.seat[:2] in rows.read for each in peers), peers=len(known),
+        compared=len(compared), is_one_hero_tree=is_one_hero_tree,
         missing=tuple(_row(each) for each in found.missing),
         own=tuple(_row(each) for each in found.own),
         ratings=_ratings(

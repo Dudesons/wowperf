@@ -556,7 +556,7 @@ def build_player_page(
         seen.ability_id for seen in (*placed.casts.values(), *placed.hits.values())
     } - placement.ability_ids - set(survival.names)
     built = build_builds(
-        rows.ours, rows.peers, rows.kills, nights[-1].report_code, builds, talents
+        rows.ours, rows.peers, nights[-1].report_code, builds, talents
     )
     given_to = _received(rows, rules, names, nights, buffs, asked)
     played = build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases, asked)

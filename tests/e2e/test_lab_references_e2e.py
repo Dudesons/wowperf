@@ -110,6 +110,13 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
             "WHERE report_code = ? AND fight_id = ?",
             [kill.report_code, kill.fight_id],
         ).fetchall()
+        [(read_for_details, with_talents, with_ratings)] = con.execute(
+            "SELECT (SELECT count(*) FROM detail_pulls WHERE report_code = ? AND fight_id = ?), "
+            "(SELECT count(DISTINCT actor_id) FROM player_talents "
+            "WHERE report_code = ? AND fight_id = ?), "
+            "(SELECT count(*) FROM player_stats WHERE report_code = ? AND fight_id = ?)",
+            [kill.report_code, kill.fight_id] * 3,
+        ).fetchall()
         choice = read_choice(con, point, 1)
     finally:
         con.close()
@@ -136,6 +143,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     # And the places of its enemies' casters.
     assert outcome.kills.without_enemy_places == 0
     assert cast > placed == pointed > 0
+    # And its players' talents, each of them, with the ratings of those whose own never moved.
+    assert outcome.kills.without_details == 0
+    assert (read_for_details, with_talents) == (1, point.size)
+    assert 0 < with_ratings <= point.size
     assert choice.partition == draw.zone.partition
     assert [(chosen.report_code, chosen.fight_id) for chosen in choice.nearest] == [
         (kill.report_code, kill.fight_id)

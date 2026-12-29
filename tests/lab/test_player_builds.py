@@ -149,6 +149,15 @@ def test_the_ratings_are_the_night_s_median_beside_the_peers_compared() -> None:
     assert [each.key for each in found.ratings] == ["crit", "haste", "mastery", "versatility"]
 
 
+def test_a_rating_under_zero_is_said_to_be_the_logs() -> None:
+    """The log gives some players a negative versatility, ours and the kills' alike."""
+    said = "Un score sous zéro n'est pas une erreur de la page"
+    under = section(html_of(page([frost({})], own=[Ratings(100, 1, 1, -126)])))
+    over = section(html_of(page([frost({})], own=[Ratings(100, 1, 1, 0)])))
+    assert "Polyvalence -126" in under and said in under
+    assert said not in over
+
+
 def test_a_rating_nobody_has_is_a_dash_and_not_a_zero() -> None:
     found = page([frost({})], [frost({})] * 3)
     assert {(each.mine, each.median) for each in block_of(found).ratings} == {(None, None)}
@@ -161,7 +170,7 @@ def test_the_page_writes_each_kind_of_difference() -> None:
     html = html_of(found)
     told = section(html)
 
-    assert "Presque tous le prennent, pas toi : 3" in told
+    assert "La plupart le prennent, pas toi : 3" in told
     assert "Ice Nova Classe 9 sur 11 Ring of Frost à la place, comme 2 pairs" in told
     assert "Ice Lance Classe 9 sur 11 —" in told
     assert "Deep Shatter Spécialisation 9 sur 11, le plus souvent 2 points 1 point" in told
@@ -173,7 +182,7 @@ def test_the_page_writes_each_kind_of_difference() -> None:
 
 def test_the_page_writes_a_talent_of_the_raiders_own() -> None:
     told = section(html_of(page([frost({DEEP: 2})], [frost({DEEP: 1})] * 9 + [frost({})] * 2)))
-    assert "Presque tous le prennent, pas toi : 0 Aucun : tu as tous les talents que" in told
+    assert "La plupart le prennent, pas toi : 0 Aucun : tu as tous les talents que" in told
     assert "au moins 2 pairs sur 3" in told
     assert (
         "Deep Shatter Spécialisation 0 sur 11, le plus souvent 1 point 2 points" in told
@@ -187,6 +196,17 @@ def test_kills_never_asked_for_their_talents_are_told_from_players_without_any(
     told = section(html_of(page([frost({})], [None] * 3, unread=unread)))
     assert ("n'a pas encore récupéré les talents des kills proches" in told) is (unread == 3)
     assert ("aucun joueur de ta spécialisation" in told) is (unread == 0)
+
+
+def test_the_method_says_of_how_many_peers_the_talents_are_known() -> None:
+    """Of the peers, and not of the kills: a kill read may hold none of the specialisation."""
+    found = page([frost({})], [*[frost({})] * 3, None, None], unread=1)
+    block = block_of(found)
+
+    assert (block.peers_read, block.peers) == (4, 3)
+    told = " ".join(visible_text(html_of(found)).split())
+    assert "Les talents sont connus pour 3 de tes 5 pairs" in told
+    assert "La page n'estime pas ce qu'un talent changerait à tes dégâts" in told
 
 
 def test_a_talent_without_a_name_is_counted_and_never_shown() -> None:

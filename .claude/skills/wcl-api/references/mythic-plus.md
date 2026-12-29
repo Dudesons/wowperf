@@ -124,7 +124,12 @@ enchanted it.
 Read live on 2026-12-29 on 32 raid pulls: a list of `{id, nodeID, rank}` under `combatantInfo`, filled for
 every player of every pull. `id` is the game's `TraitNodeEntry` id, not a spell id; the game's public tables
 join the two, and 1,528 of the 1,548 entries of one pull were found there. `build_talents`
-(`src/wowperf/adapters/wcl/loadouts.py`) reads it. 2.00 points a pull, the price of `playerDetails`.
+(`src/wowperf/adapters/wcl/loadouts.py`) reads it. 2.00 points a pull, the price of `playerDetails`, again on
+the 50 kills read the same day: 100.00 points for 50 calls.
+
+**A versatility rating can be under zero.** Read on 2026-12-29 on 80 raid pulls, 1,600 players: 246 of them have
+one, down to -231, and none has another rating under zero. The four ratings of those players still add up to what the
+others' do. What takes it away is not known.
 
 ## Leaderboards return report codes
 
