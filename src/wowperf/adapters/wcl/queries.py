@@ -908,6 +908,23 @@ query Zone($zoneId: Int!) {
     zone(id: $zoneId) {
       id
       name
+      expansion { id name }
+      difficulties { id name }
+      encounters { id name }
+    }
+  }
+}
+"""
+
+# Every zone the site lists, each with its bosses. It leaves out those not open yet, which
+# `zone(id:)` answers (wcl-api skill, "Every zone and its bosses come from `worldData.zones`").
+ZONES_QUERY = """
+query Zones {
+  worldData {
+    zones {
+      id
+      name
+      expansion { id name }
       difficulties { id name }
       encounters { id name }
     }

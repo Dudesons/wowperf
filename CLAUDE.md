@@ -34,10 +34,7 @@ analysis. Two things are left out on purpose: that one raider's action caused an
 the log does not say, and healing throughput and mana, since healing done depends on how much damage
 the group took.
 
-**Current state: a fight goes in and a report comes out.** `wowperf fetch` prints a run as
-JSON; `wowperf analyze`, `wowperf raid` and `wowperf progression` each write their findings as
-JSON and as one HTML file. `wowperf character` takes a character page and reads one recent high key
-per dungeon.
+**Current state: a fight goes in and a report comes out**, as JSON and as one HTML file.
 
 The approved design lives at `docs/plans/2026-09-03-mplus-postmortem-design.md` and remains
 the authority on architecture, analyzers, and comparison rules. Later designs in the same
@@ -142,6 +139,7 @@ What each part of the lab reads and decides, and each of its commands in full, i
 | `uv run wowperf progression <url> [--boss ID] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Read every attempt at one boss from one report and write `<code>-<encounter>.progression.json` and `<code>-<encounter>.progression.html` under `--out` |
 | `uv run wowperf night <url> [--deep FIGHT]... [--no-deaths] [--no-compare] [--difficulty N] [--cache-dir DIR] [--out DIR]` | Analyse every boss and every pull one report holds and write `<code>.night.json` and `<code>.night.html` under `--out` |
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report; the page opens on three counts of its runs, and on the note where `--note` names one |
+| `uv run wowperf zones [<zone>] [--json] [--cache-dir DIR]` | List Warcraft Logs' zones, or the bosses and encounter ids of those a name or an id finds, an unopened one by id alone; spends quota |
 | `uv run wowperf audit-data [--cache-dir DIR] [--data-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against those the cached logs cast, and print each entry never cast with what its name was cast as, then by specialisation in the lab's base, if any; offline |
 | `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then load it into `lab.duckdb` beside it; spends quota, leaving `--reserve` of the hourly budget unspent |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write that boss's night page again under `--out`; spends quota, until Ctrl+C or an hour without a change |

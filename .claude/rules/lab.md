@@ -335,7 +335,8 @@ keeps the one a `.env` names away from them.
 The raid lab's `lab provision`, `lab follow`, `lab load`, `lab enemies`,
 `lab night` and `lab plan` also take a report URL or a bare report code; `lab boss` and `lab references` take an
 encounter id instead, and `lab boss` reads every report of ours that holds the boss, if any, and the kills of
-other guilds `lab references` loaded for it; `lab player` takes a raider's name. `lab provision`, `lab follow` and
+other guilds `lab references` loaded for it; `lab player` takes a raider's name. `wowperf zones` finds
+an encounter id from a boss's name or its raid's. `lab provision`, `lab follow` and
 `lab load` file the report as one of ours, and `lab load --all` each report on the side it was
 fetched for; `lab references` files each kill it draws as another guild's; `lab enemies` leaves each pull on its side; `lab night`, `lab plan`, `lab boss` and
 `lab player` file nothing and read only the lab's database, and beside it the notes for `lab player`, the plans for

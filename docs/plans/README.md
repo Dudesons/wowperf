@@ -103,6 +103,12 @@ What a plan settled against its design is in the design, under "What its plans s
 | --- | --- | --- | --- |
 | [`character-command`](2026-10-14-character-command-design.md) | `wowperf character`: one recent high key per dungeon for one spec, and a page of what repeats across them. | `amended` | [`mplus-opening`](2026-12-24-mplus-opening-design.md) §4.3 |
 
+## Zones and bosses
+
+| Design | What it decides | Status | By |
+| --- | --- | --- | --- |
+| [`zone-list`](2026-12-29-zone-list-design.md) | `wowperf zones`: the zones Warcraft Logs lists, or one found by name, or by id even before it opens, with its bosses' encounter ids. | `in force` |  |
+
 ## Hand-kept data
 
 | Design | What it decides | Status | By |
