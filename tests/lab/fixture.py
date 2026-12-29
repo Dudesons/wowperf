@@ -279,8 +279,8 @@ class LabApi:
     `enemy_debuffs` and `buffs` replace the debuffs on enemies and the buffs it logs in every
     fight, `enemy_debuff_rows` and `buff_rows` from the fight's start when not given.
     `cheats` is the players' debuff stream it answers to the filter of the cheat deaths, none when
-    not given, and `talents` the talent entries of the players it names, by actor id: another
-    player's details hold no talent.
+    not given, and `talents` the talent entries of the players it lists, by actor id: its two,
+    without a talent, when not given.
     `enemy_places` replaces the enemy casts it answers with the resource flag in every fight,
     `enemy_place_rows` from the fight's start when not given.
     """
@@ -309,7 +309,7 @@ class LabApi:
         talents: dict[int, tuple[int, ...]] | None = None,
     ) -> None:
         self.cheats = [] if cheats is None else cheats
-        self.talents = dict(talents or {})
+        self.talents: dict[int, tuple[int, ...]] = talents or {11: (), 12: ()}
         self.enemy_places = enemy_places
         self.enemy_debuffs = enemy_debuffs
         self.buffs = buffs

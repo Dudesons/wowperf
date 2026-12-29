@@ -76,20 +76,24 @@ class TalentEntry(NamedTuple):
     rank: int | None
 
 
-def _combatants(payload: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
-    """Each player's actor id and `combatantInfo`, where the response gives one."""
+def listed_players(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The entry of each player a `PlayerDetails` response lists: none where it carries no list."""
     details = ((payload.get("reportData") or {}).get("report") or {}).get("playerDetails")
     if not isinstance(details, dict):
-        return
+        return []
     roster = (details.get("data") or {}).get("playerDetails")
     if not isinstance(roster, dict):
-        return
-    for group in ROLE_GROUPS:
-        for entry in roster.get(group) or []:
-            info = entry.get("combatantInfo")
-            actor_id = entry.get("id")
-            if isinstance(info, dict) and actor_id is not None:
-                yield int(actor_id), info
+        return []
+    return [entry for group in ROLE_GROUPS for entry in roster.get(group) or []]
+
+
+def _combatants(payload: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Each player's actor id and `combatantInfo`, where the response gives one."""
+    for entry in listed_players(payload):
+        info = entry.get("combatantInfo")
+        actor_id = entry.get("id")
+        if isinstance(info, dict) and actor_id is not None:
+            yield int(actor_id), info
 
 
 def build_talents(payload: dict[str, Any]) -> dict[int, tuple[TalentEntry, ...]]:

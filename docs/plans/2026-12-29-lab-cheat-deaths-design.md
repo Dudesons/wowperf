@@ -174,6 +174,11 @@ The plan left with the pull request that built it.
   after the death a card tells.
 - **A talent that triggered was taken**, whatever the log says of the talents, and a player it gives no talent
   of has the lines of what triggered alone.
+- **On the timeline, « Pas déclenché avant la perte »** in a pull that was lost: it stops there, and a wipe
+  sets off most cheat deaths after it. A pull whose log gives no talent of a player says so, rather than
+  « Talent pas pris ».
+- **An answer that lists no player is refused** and never stored, or the pull would be read for ever as one
+  whose talents are unknown.
 - **The buffs are needed too**: Blood Draw is told by its buff. A pull without them has no cheat death read.
 - **The players' details are kept under gzip**: 189 KB for one pull, 22 KB compressed.
 - **The pages write « cheat death » with no plural mark**, as the raid does.

@@ -430,17 +430,17 @@ def test_a_pull_has_the_roles_of_its_own_players_alone(con: Connection) -> None:
 
 
 def test_a_cheat_death_that_triggered_is_a_row_of_its_player_s(con: Connection) -> None:
-    """The rogue took the talent in pulls 1 and 2, and pull 3 was never read for it. What
-    triggers past the loss is not drawn, as no press past it is."""
+    """The rogue took the talent in pulls 1 and 2, pull 3 was never read for it, and pull 4 was
+    without a talent of theirs. What triggers past the loss is not drawn, as no press past it is."""
     [cheat] = [each for each in load_cheat_deaths() if each.name == "Cheat Death"]
-    our_night(con, pulls=3)
-    put(con, "cheat_death_pulls", *({"report_code": "n1", "fight_id": n} for n in (1, 2)))
+    our_night(con, pulls=4)
+    put(con, "cheat_death_pulls", *({"report_code": "n1", "fight_id": n} for n in (1, 2, 4)))
     put(con, "player_talents", *(
         {"report_code": "n1", "fight_id": n, "actor_id": who, "entry_id": entry, "node_id": 1,
          "rank": 1}
         for n, who, entry in (
             (1, ROGUE, cheat.talent_id), (2, ROGUE, cheat.talent_id), (1, ROGUE, 1),
-            (1, MAGE, cheat.talent_id),
+            (1, MAGE, cheat.talent_id), (4, MAGE, cheat.talent_id),
         )
     ))
     put(con, "cheat_deaths", *(
@@ -457,6 +457,7 @@ def test_a_cheat_death_that_triggered_is_a_row_of_its_player_s(con: Connection) 
         Button(
             player=ROGUE, ability_id=cheat.spell_id, name="Cheat Death", cooldown_seconds=360,
             is_raid=False, is_cheat=True, held=frozenset({1, 2}), unread=frozenset({3}),
+            untold=frozenset({4}),
             shown={1: (Shown(20_000, 3_000), Shown(30_000, None))},
         ),
     )

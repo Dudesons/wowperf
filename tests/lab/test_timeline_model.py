@@ -825,7 +825,7 @@ def test_a_cheat_death_is_a_row_of_its_player_s_that_triggered_and_was_not_press
         "Recharge de base : 1 min 30, sans les talents",
     )
     assert panel(view, row.tip_id).lines[-1] == (
-        "Déclenché dans 1 pull sur les 2 où le talent est pris"
+        "Déclenché avant la perte dans 1 pull sur les 2 où le talent est pris"
     )
     [mark] = his_row(view, "nuit").marks
     assert panel(view, mark.tip_id).lines == ("Pull 1", "Déclenché à 0:12")
@@ -838,8 +838,13 @@ def test_a_cheat_death_is_a_row_of_its_player_s_that_triggered_and_was_not_press
 def test_an_empty_row_of_a_cheat_death_says_why() -> None:
     view = cheating()
     unread = cheating(unread=frozenset({3, 5}))
+    untold = cheating(untold=frozenset({3, 5}))
+    later = cheating(shown={3: (Shown(12_000, 6_000),)})
 
+    # Pull 3 is a kill and pull 1 is lost, past which nothing is drawn.
     assert his_row(view, "f3").said == "Pas déclenché sur ce pull"
+    assert his_row(later, "f1").said == "Pas déclenché avant la perte"
     assert his_row(view, "f5").said == "Talent pas pris sur ce pull"
     assert his_row(view, "f4").said == "Pas dans ce pull"
     assert his_row(unread, "f3").said == "Cheat death pas lus sur ce pull"
+    assert his_row(untold, "f5").said == "Talents absents du journal sur ce pull"

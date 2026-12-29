@@ -14,7 +14,9 @@ from wowperf.adapters.wcl.client import (
     RateLimitExceeded,
     WclClient,
 )
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
+from wowperf.adapters.wcl.loadouts import listed_players
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
@@ -84,6 +86,11 @@ def fetching(client: WclClient) -> Execute:
         payload = client.execute(query, variables)
         require_report(payload, variables)
         require_lists(query, variables, payload)
+        if query == PLAYER_DETAILS_QUERY and not listed_players(payload):
+            raise WclError(
+                f"Warcraft Logs answered PlayerDetails for fight {variables['fightId']} without "
+                "any player; the answer was not stored, so the next run asks for it again"
+            )
         return payload
 
     return fetch

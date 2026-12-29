@@ -30,7 +30,8 @@ class Button(Frozen):
     """One button of one player, a raid cooldown or a defensive of their own: its spell, the pulls
     of ours in which the player held it, and what each pull shows of it, by fight id. With
     `is_cheat` it is a cheat death, which nobody presses: `held` is then the pulls where the
-    player had the talent, and `unread` those never read for it."""
+    player had the talent, `unread` those never read for it, and `untold` those whose log gives
+    no talent of the player."""
 
     player: int
     ability_id: int
@@ -41,6 +42,7 @@ class Button(Frozen):
     shown: dict[int, tuple[Shown, ...]]
     is_cheat: bool = False
     unread: frozenset[int] = frozenset()
+    untold: frozenset[int] = frozenset()
 
 
 class TimelineRows(Frozen):
@@ -269,6 +271,15 @@ def _read_cheat_buttons(
         [*scope, [each.talent_id for each in listed]],
     ).fetchall():
         taken[player, entry_id].add(fight_id)
+    untold: dict[int, set[int]] = defaultdict(set)
+    for fight_id, player in con.execute(
+        f"SELECT x.fight_id, x.actor_id FROM players x {ours} JOIN cheat_death_pulls r "
+        "ON r.report_code = x.report_code AND r.fight_id = x.fight_id "
+        "ANTI JOIN player_talents t ON t.report_code = x.report_code "
+        "AND t.fight_id = x.fight_id AND t.actor_id = x.actor_id",
+        scope,
+    ).fetchall():
+        untold[player].add(fight_id)
     unread = frozenset(fight_id for (fight_id,) in con.execute(
         f"SELECT f.fight_id FROM ({PULLS}) f ANTI JOIN cheat_death_pulls r "
         "ON r.report_code = f.report_code AND r.fight_id = f.fight_id WHERE f.side = 'ours'",
@@ -281,6 +292,7 @@ def _read_cheat_buttons(
             cooldown_seconds=by_id[spell_id].recharge_ms / 1000, is_raid=False, is_cheat=True,
             held=frozenset(taken[player, by_id[spell_id].talent_id] | set(pulls)),
             shown={fight_id: tuple(each) for fight_id, each in pulls.items()}, unread=unread,
+            untold=frozenset(untold[player] - set(pulls)),
         )
         for (player, spell_id), pulls in shown.items() if spell_id in by_id
     )

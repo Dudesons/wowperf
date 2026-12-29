@@ -570,6 +570,20 @@ def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
     assert load(tmp_path, store).loaded == (22, ULATEK)
 
 
+def test_players_details_that_name_nobody_are_never_stored(tmp_path: Path) -> None:
+    """Stored, they would be read as a pull whose talents the log does not give, for ever."""
+    api = LabApi(malformed={("PlayerDetails", 22): 1})
+    store = RawStore(tmp_path / "raw")
+    pull = tmp_path / "raw" / "ours" / CODE / "22"
+
+    with pytest.raises(WclError, match="PlayerDetails .* was not stored"):
+        provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    assert not list(pull.glob("PlayerDetails.json*"))
+
+    provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    assert (pull / "PlayerDetails.json.gz").exists()
+
+
 @pytest.mark.parametrize("operation", ["Fights", "Abilities", "Actors"])
 def test_a_malformed_answer_for_our_report_leaves_the_sound_one_on_disk(
     tmp_path: Path, operation: str

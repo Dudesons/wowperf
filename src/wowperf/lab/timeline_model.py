@@ -168,8 +168,8 @@ class _Fell(NamedTuple):
 class _Night(NamedTuple):
     """What every part of the section is drawn from: the rows, the rules' answers, and the panels
     made on the way. `ours` and `kills` are the means, by scope, `heads` how many players of a
-    role a kill has, `common` the boss's spells drawn, and `attempts` the number the page gives
-    each pull."""
+    role a kill has, `common` the boss's spells drawn, `attempts` the number the page gives
+    each pull, and `lost` the pulls that end at their loss, past which nothing is drawn."""
 
     rows: TimelineRows
     seconds: int
@@ -182,6 +182,7 @@ class _Night(NamedTuple):
     common: frozenset[str]
     fell: Mapping[int, Sequence[_Fell]]
     attempts: Mapping[int, int]
+    lost: frozenset[int]
     labels: Mapping[int, str]
     phases: Mapping[int, str]
     spells: Glossary
@@ -472,10 +473,11 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
     if lasted:
         lines.append(f"Effet vu dans le journal : {_seconds(median(lasted))}, en médiane")
     whose = "le talent est pris" if button.is_cheat else "sa spécialisation l'a"
+    done = "Déclenché avant la perte" if button.is_cheat else _done(button)
     return [
         *lines,
         f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
-        f"{_done(button)} dans {_times(len(button.shown), 'pull')}"
+        f"{done} dans {_times(len(button.shown), 'pull')}"
         + (
             f", le seul où {whose}" if len(button.held) == 1
             else f" sur les {len(button.held)} où {whose}"
@@ -513,11 +515,13 @@ def _why_empty(button: Button, fight_id: int, night: _Night) -> str:
         return "Pas dans ce pull"
     if fight_id in button.unread:
         return "Cheat death pas lus sur ce pull"
+    if fight_id in button.untold:
+        return "Talents absents du journal sur ce pull"
     if button.is_cheat:
-        return (
-            "Pas déclenché sur ce pull" if fight_id in button.held
-            else "Talent pas pris sur ce pull"
-        )
+        if fight_id not in button.held:
+            return "Talent pas pris sur ce pull"
+        # A wipe sets off most of them after the loss, where the timeline stops.
+        return f"Pas déclenché {'avant la perte' if fight_id in night.lost else 'sur ce pull'}"
     if fight_id not in button.held:
         return "Pas sa spécialisation sur ce pull"
     return "Pas posé sur ce pull"
@@ -731,11 +735,10 @@ def _choices(page: NightPage, night: _Night) -> tuple[Option, ...]:
     """The night, then its pulls, the longest first."""
     found = [Option(key=NIGHT, label=f"Toute la soirée ({_times(len(night.rows.ours), 'pull')})")]
     kills = {pull.fight_id for pull in page.pulls if pull.kill}
-    lost = {pull.fight_id for pull in page.pulls if pull.lost_clock}
     for (_, fight_id), sat in sorted(
         night.rows.ours.items(), key=lambda each: (-each[1].reach_ms, each[0])
     ):
-        end = "kill" if fight_id in kills else "perdu" if fight_id in lost else "fini"
+        end = "kill" if fight_id in kills else "perdu" if fight_id in night.lost else "fini"
         found.append(Option(
             key=f"f{fight_id}",
             label=f"Pull {night.attempts[fight_id]}, {end} à {clock(sat.reach_ms)}",
@@ -835,6 +838,7 @@ def _read(
         blows=() if curve is None or read_on is None else read_blows(read_on, curve),
         common=common_spells(rows.casts),
         fell=_fallen(deaths, attempts, rows.members, labels), attempts=attempts,
+        lost=frozenset(pull.fight_id for pull in page.pulls if pull.lost_clock),
         labels=labels, phases=phases, spells=spells, buttons=buttons,
         reduces=reduces, icons=CdnIcons(rows.icons), panels=_Panels(),
     )
