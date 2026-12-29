@@ -420,6 +420,22 @@ December and kept in its scratch caches (`docs/plans/2026-12-22-lab-eggs-design.
 - Measured on 2026-12-22: 53.08 points for the PlayerDebuffs requests of 52 Ula'tek pulls over
   two nights, 1.02 a pull.
 
+## A talent that triggers by itself is seen by what it puts on its player
+
+Read live on 2026-12-29 on 23 raid pulls, then on 32 of the lab's own (`data/lab/cheat_deaths.toml`). No cast
+says such a talent. The players' debuff stream shows the debuff that stops it from triggering again, put by the
+player on themself:
+
+| Talent | Debuff | Seen for |
+| --- | --- | --- |
+| Cheat Death (Rogue) | 45181 | 360.0 s |
+| Purgatory (Blood) | 123981, with 116888 for 3.0 s at the same instant | 240.0 s |
+| Last Resort (Vengeance) | 209261 | its end never seen |
+| Cauterize (Fire) | 87024, with 87023 for 6.0 s | its end never seen |
+| Defy Fate (Augmentation) | 404369 | its end never seen |
+
+Blood Draw's own, 374609, is never logged: its buff 454871 is, for 8.0 s.
+
 ## The buff stream and the enemy-debuff stream on a 20-player pull
 
 Measured live on 2026-12-25 by a throwaway probe, for

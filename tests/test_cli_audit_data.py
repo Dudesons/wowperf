@@ -5,14 +5,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
+from tests.lab.rows import CODE, PULL_MS, ability, fight, player, put
 from wowperf.adapters.config.toml import (
     load_defensives,
     load_externals,
     load_throughput_cooldowns,
 )
 from wowperf.cli import app
+from wowperf.lab.store import connect
 
 runner = CliRunner()
 
@@ -20,6 +22,14 @@ runner = CliRunner()
 def a_page(directory: Path, name: str, report: dict[str, Any]) -> None:
     (directory / f"{name}.json").write_text(
         json.dumps({"reportData": {"report": report}}), encoding="utf-8"
+    )
+
+
+def audit(cache: Path) -> Result:
+    """The command on a cache a test wrote, and on the lab's base beside it, if any: without
+    `--data-dir` it would read the one of whoever runs the test."""
+    return runner.invoke(
+        app, ["audit-data", "--cache-dir", str(cache), "--data-dir", str(cache / "lab")]
     )
 
 
@@ -44,7 +54,7 @@ def test_an_entry_the_logs_cast_under_another_id_is_named_with_that_id(tmp_path:
         {"timestamp": 9_000, "type": "cast", "sourceID": 5, "abilityGameID": other, "fight": 1},
     ], "nextPageTimestamp": None}})
 
-    result = runner.invoke(app, ["audit-data", "--cache-dir", str(tmp_path)])
+    result = audit(tmp_path)
 
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
@@ -68,7 +78,7 @@ def test_every_data_file_gets_its_heading_with_its_own_count(tmp_path: Path) -> 
             ("throughput_cooldowns", load_throughput_cooldowns().entries),
         )
     }
-    result = runner.invoke(app, ["audit-data", "--cache-dir", str(tmp_path)])
+    result = audit(tmp_path)
     headings = [line for line in result.output.splitlines()
                 if not line.startswith(" ") and "entries never cast" in line]
     assert headings == [f"{file}: {n} of {n} entries never cast" for file, n in counts.items()]
@@ -78,3 +88,53 @@ def test_a_missing_cache_directory_is_refused(tmp_path: Path) -> None:
     result = runner.invoke(app, ["audit-data", "--cache-dir", str(tmp_path / "absent")])
     assert result.exit_code == 1
     assert "No cache directory at" in result.output
+
+
+def test_with_a_lab_base_each_entry_is_read_against_its_own_specialisation(
+    tmp_path: Path,
+) -> None:
+    other = 999_001
+    (tmp_path / "lab").mkdir()
+    con = connect(tmp_path / "lab" / "lab.duckdb")
+    try:
+        put(con, "fights", fight(1))
+        put(con, "players", player(1, 11, "Emberkin", class_name="Mage", spec="Arcane"))
+        put(con, "abilities", ability(other, "Ice Block"))
+        put(con, "casts", {
+            "report_code": CODE, "fight_id": 1, "seq": 1, "ts": PULL_MS + 1,
+            "event_type": "cast", "source_id": 11, "ability_id": other,
+        })
+    finally:
+        con.close()
+
+    result = audit(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert (
+        f"  defensives  Mage/Arcane  Ice Block  {ice_block_id('Arcane')}: never cast; "
+        f"they cast it as {other} x1"
+    ) in lines
+    assert not [line for line in lines if line.startswith("  defensives  Mage/Frost")]
+    assert [line for line in lines if "nobody played" in line and "Mage/Frost" in line]
+    assert lines[-1] == "Read 1 raid pulls: 1 specialisations played."
+    assert "Emberkin" not in result.output
+
+
+def test_with_no_lab_base_it_says_that_this_was_not_checked(tmp_path: Path) -> None:
+    result = audit(tmp_path)
+    assert result.exit_code == 0
+    assert result.output.splitlines()[-1].startswith(
+        "by specialisation: not checked, no raid lab database at "
+    )
+
+
+def test_a_lab_base_of_another_version_is_said_after_what_the_cache_told(tmp_path: Path) -> None:
+    (tmp_path / "lab").mkdir()
+    con = connect(tmp_path / "lab" / "lab.duckdb")
+    con.execute("UPDATE lab_schema SET version = 1")
+    con.close()
+    result = audit(tmp_path)
+    assert result.exit_code == 1
+    assert "Read 0 cached pages" in result.output
+    assert "by specialisation" not in result.output

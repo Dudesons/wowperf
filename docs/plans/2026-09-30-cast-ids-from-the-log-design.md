@@ -90,6 +90,9 @@ zero times, and so is Holy's Halo, 120517, below.
 
 ## 3. The rule
 
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §3: a cast is counted by specialisation where the lab's base is
+> there, and an external can have a second id.
+
 **An entry's id is the id the log casts when the ability is pressed.** The log is the authority
 on which id, and the report's own ability table on its name. Both are recorded, dated, for
 every changed entry.

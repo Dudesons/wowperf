@@ -1,6 +1,8 @@
 # ABOUTME: The damage timeline's view: its panes, charts, rows, choices, zooms and panels.
 # ABOUTME: A night made by hand in, a frozen view out; every figure is worked out in the test.
 
+from typing import Any
+
 import pytest
 
 from tests.lab.test_night_model import death_facts, night_rows, pull_facts
@@ -22,11 +24,12 @@ from tests.lab.timeline_nights import (
     timeline_rows,
 )
 from wowperf.lab.cooldown_moments import Stage
+from wowperf.lab.falls import LabKind
 from wowperf.lab.night_model import build_night_page
 from wowperf.lab.timeline import Sat, Shown, Struck
 from wowperf.lab.timeline_model import build_timeline
 from wowperf.lab.timeline_rows import TimelineRows
-from wowperf.lab.timeline_view import ButtonRow, Level, Zoom
+from wowperf.lab.timeline_view import ButtonRow, Level, TimelineView, Zoom
 
 VIEW = timeline_of()
 ALONE = timeline_of(timeline_rows(kills=0))
@@ -749,3 +752,99 @@ def test_a_player_whose_role_one_pull_lacks_stands_beside_no_kill_in_that_pull_a
     assert chart(view, "f3", "dps").said == "Pas dans ce pull."
     assert chart(view, "f1", "dps").said is None
     assert chart(view, "f3", "st").said is None
+
+
+def test_a_card_leads_to_its_pull_its_player_and_the_seconds_around_its_death() -> None:
+    late = only(timeline_rows(), 1, 3).model_copy(
+        update={"ours": {("n1", 1): Sat(100_000, ROLES), ("n1", 3): Sat(40_000, ROLES)}}
+    )
+    deaths = [
+        death_facts(1, 1, 60, player="Emberkin"), death_facts(1, 2, 95, player="Кириллица"),
+        death_facts(3, 1, 5, player="Stonewake"), death_facts(4, 1, 5, player="Bríala"),
+    ]
+    listed = LISTED.model_copy(update={"deaths": tuple(deaths)})
+
+    found = timeline_of(late, listed).spots
+
+    assert {
+        key: (each.pane, each.scope, each.from_second, each.to_second)
+        for key, each in found.items()
+    } == {
+        "1-1": ("f1", f"p{MAGE}", 30, 70),
+        # Nobody the timeline lists: the scope the page opens on. The fight ends at 1:40.
+        "1-2": ("f1", "st", 65, 100),
+        "2-1": ("f3", f"p{TANK}", 0, 15),
+    }
+
+
+def test_what_kills_most_has_a_colour_though_seven_sources_weigh_more() -> None:
+    rows = timeline_rows()
+    heavy = tuple(
+        Struck(("n1", 1), MAGE, name, 3, 5_000_000 - at, 0)
+        for at, name in enumerate(("Coil", "Rage", "Slam", "Vein", "Wave", "Bite", "Claw"))
+    )
+    struck = (*rows.struck, *heavy, Struck(("n1", 1), MAGE, "Speck", 3, 1, 0))
+    deaths = [death_facts(1, order, 20, player="Emberkin", ability="Speck") for order in (1, 2)]
+    # A fall names no source, whatever the row says.
+    deaths += [
+        death_facts(1, order, 20, LabKind.FALL, player="Emberkin", ability="Claw")
+        for order in (3, 4, 5)
+    ]
+    listed = LISTED.model_copy(update={"deaths": tuple(deaths)})
+
+    view = timeline_of(rows.model_copy(update={"struck": struck}), listed)
+
+    assert [each.name for each in view.chips if not each.is_tank] == [
+        "Coil", "Rage", "Slam", "Vein", "Wave", "Speck"
+    ]
+
+
+CHEAT = 86949
+
+
+def cheating(**changes: Any) -> TimelineView:
+    """A night where a talent kept the mage alive once in pull 1 and is not taken in pull 5."""
+    shield = button(
+        MAGE, CHEAT, "Cauterize", {1: [Shown(12_000, 6_000)]}, held=(1, 3), is_raid=False
+    ).model_copy(update={"is_cheat": True, **changes})
+    return timeline_of(timeline_rows(own=(shield,)))
+
+
+def his_row(view: TimelineView, key: str) -> ButtonRow:
+    [rows] = [each.rows for each in pane(view, key).own if each.scope == "p13"]
+    [row] = rows
+    return row
+
+
+def test_a_cheat_death_is_a_row_of_its_player_s_that_triggered_and_was_not_pressed() -> None:
+    view = cheating()
+    row = his_row(view, "f1")
+
+    assert panel(view, row.presses[0].tip_id).lines == (
+        "Déclenché à 0:12", "Effet vu pendant 6,0 s",
+        "Recharge de base : 1 min 30, sans les talents",
+    )
+    assert panel(view, row.tip_id).lines[-1] == (
+        "Déclenché avant la perte dans 1 pull sur les 2 où le talent est pris"
+    )
+    [mark] = his_row(view, "nuit").marks
+    assert panel(view, mark.tip_id).lines == ("Pull 1", "Déclenché à 0:12")
+    assert not [
+        line for each in view.panels if each.title.startswith("Cauterize") for line in each.lines
+        if "Posé" in line
+    ]
+
+
+def test_an_empty_row_of_a_cheat_death_says_why() -> None:
+    view = cheating()
+    unread = cheating(unread=frozenset({3, 5}))
+    untold = cheating(untold=frozenset({3, 5}))
+    later = cheating(shown={3: (Shown(12_000, 6_000),)})
+
+    # Pull 3 is a kill and pull 1 is lost, past which nothing is drawn.
+    assert his_row(view, "f3").said == "Pas déclenché sur ce pull"
+    assert his_row(later, "f1").said == "Pas déclenché avant la perte"
+    assert his_row(view, "f5").said == "Talent pas pris sur ce pull"
+    assert his_row(view, "f4").said == "Pas dans ce pull"
+    assert his_row(unread, "f3").said == "Cheat death pas lus sur ce pull"
+    assert his_row(untold, "f5").said == "Talents absents du journal sur ce pull"

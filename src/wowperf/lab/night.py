@@ -23,6 +23,7 @@ from wowperf.lab.boss_life_rows import read_add_copies, read_boss_lives
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.card_rows import read_card_rows
 from wowperf.lab.cards import build_deaths
+from wowperf.lab.cheat_deaths import load_cheat_deaths
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.contacts_model import build_contacts
 from wowperf.lab.cooldown_plan import PLANS
@@ -248,7 +249,7 @@ def read_night(
         base_defensives=base_defensives, defensive_sentences=defensive_sentences,
         removed=read_removed(con, report_code, report_start_ms, listed),
         blows=read_fatal_blows(con, OURS, scope),
-        cards=read_card_rows(con, OURS, scope),
+        cards=read_card_rows(con, OURS, scope, load_cheat_deaths()),
         phases=read_phases(con, boss.encounter_id, difficulty),
     )
 
@@ -370,7 +371,10 @@ def write_night_page(
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         lexicon = read_lexicon(con, rows.glossary, defensive_sentences)
-        seconds = read_timeline(con, measures, cooldowns, base_defensives) if is_over else None
+        seconds = (
+            read_timeline(con, measures, cooldowns, base_defensives, load_cheat_deaths())
+            if is_over else None
+        )
         earlier = [
             read_key_figures(con, night.report_code, chosen.encounter_id, rows.difficulty)
             for night in measures.nights[:-1]
@@ -395,7 +399,11 @@ def write_night_page(
     life = build_boss_life(lives, page, rows.phases, rows.glossary)
     before = measures.nights[-2] if len(measures.nights) > 1 else None
     raid = build_cooldowns(cooldowns, rows.phases, planned, before, is_over=is_over)
-    deaths = build_deaths(rows, page, raid)
+    spells = load_spell_sentences()
+    buttons = spells.model_copy(
+        update={"spells": {**spells.spells, **defensive_sentences.spells}}
+    )
+    deaths = build_deaths(rows, page, raid, buttons)
     on_plan = None if planned.in_force is None else build_pull_plan(
         planned.in_force, Words(cooldowns, rows.phases), (report_code, page.pulls[-1].fight_id)
     )
@@ -404,10 +412,9 @@ def write_night_page(
         peaks, {pull.fight_id: pull.attempt for pull in page.pulls}, base_defensives,
         defensive_sentences,
     )
-    spells = load_spell_sentences()
     timeline = build_timeline(
         seconds, page, rows.deaths, raid_cooldowns.reduces, rows.phases, rows.glossary,
-        spells.model_copy(update={"spells": {**spells.spells, **defensive_sentences.spells}}),
+        buttons,
     )
     put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid, timeline))
     return NightPageFile(

@@ -1,7 +1,16 @@
 # ABOUTME: The data audit's rule: an entry never cast, and what the logs cast under its name.
 # ABOUTME: Ids and names here are made up; the rule is about their relation, not any real spell.
 
-from wowperf.domain.data_audit import AuditEntry, NeverCast, audit_lines, never_cast
+from wowperf.domain.data_audit import (
+    AuditEntry,
+    NeverCast,
+    OtherIds,
+    SpecAudit,
+    audit_lines,
+    by_spec,
+    never_cast,
+    spec_lines,
+)
 
 SHIELD = AuditEntry(file="defensives", spec="Mage/Arcane", ability_id=100, name="Ice Shield")
 BURST = AuditEntry(file="throughput_cooldowns", spec="Warrior/Arms", ability_id=300, name="Burst")
@@ -46,3 +55,62 @@ def test_the_lines_head_each_file_and_say_what_was_cast_instead() -> None:
 
 def test_a_file_with_nothing_never_cast_still_gets_its_heading() -> None:
     assert audit_lines((SHIELD,), ()) == ("defensives: 0 of 1 entries never cast",)
+
+
+def test_an_entry_cast_under_one_of_its_other_ids_is_cast() -> None:
+    hands = SHIELD.model_copy(update={"also_cast_as": (200,)})
+    assert never_cast((hands,), {200: 7}, {"ice shield": frozenset({100, 200})}) == ()
+
+
+def test_what_another_specialisation_casts_does_not_answer_for_this_one() -> None:
+    found = by_spec(
+        (SHIELD,), {"Mage/Arcane": {200: 7}, "Mage/Frost": {100: 90}},
+        {"ice shield": frozenset({100, 200})},
+    )
+    assert found == SpecAudit(never=(NeverCast(entry=SHIELD, cast_as=((200, 7),)),))
+
+
+def test_an_entry_its_specialisation_casts_under_a_second_id_too_is_told_apart() -> None:
+    found = by_spec(
+        (SHIELD,), {"Mage/Arcane": {100: 40, 200: 7, 300: 5}},
+        {"ice shield": frozenset({100, 200}), "burst": frozenset({300})},
+    )
+    assert found == SpecAudit(others=(OtherIds(entry=SHIELD, casts=40, cast_as=((200, 7),)),))
+
+
+def test_an_entry_that_names_its_second_id_has_nothing_to_report() -> None:
+    hands = SHIELD.model_copy(update={"also_cast_as": (200,)})
+    found = by_spec(
+        (hands,), {"Mage/Arcane": {200: 7}}, {"ice shield": frozenset({100, 200})}
+    )
+    assert found == SpecAudit()
+
+
+def test_a_specialisation_nobody_played_is_named_and_none_of_its_entries_judged() -> None:
+    other = BURST.model_copy(update={"ability_id": 301, "name": "Other"})
+    found = by_spec((BURST, SHIELD, other), {"Mage/Arcane": {100: 1}}, {})
+    assert found == SpecAudit(unseen=("Warrior/Arms",))
+
+
+def test_the_lines_by_specialisation_say_each_finding_and_who_was_never_seen() -> None:
+    found = SpecAudit(
+        never=(NeverCast(entry=SHIELD, cast_as=((200, 7),)), NeverCast(entry=BURST)),
+        others=(OtherIds(entry=SHIELD, casts=40, cast_as=((200, 7), (201, 2))),),
+        unseen=("Rogue/Outlaw", "Hunter/Survival"),
+    )
+    assert spec_lines(found) == (
+        "by specialisation: 2 entries never cast by the players of theirs",
+        "  defensives  Mage/Arcane  Ice Shield  100: never cast; they cast it as 200 x7",
+        "  throughput_cooldowns  Warrior/Arms  Burst  300: never cast, under this or any other "
+        "id of that name",
+        "by specialisation: 1 entry cast under another id as well",
+        "  defensives  Mage/Arcane  Ice Shield  100 x40: also cast as 200 x7, 201 x2",
+        "by specialisation: nobody played Rogue/Outlaw, Hunter/Survival",
+    )
+
+
+def test_with_nothing_to_say_by_specialisation_both_counts_are_nought() -> None:
+    assert spec_lines(SpecAudit()) == (
+        "by specialisation: 0 entries never cast by the players of theirs",
+        "by specialisation: 0 entries cast under another id as well",
+    )

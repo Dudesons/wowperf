@@ -45,6 +45,13 @@
 # Block never. No source this project may read states a cooldown of its own, so the entry takes
 # Ice Block's, which is too long: on those nights a Frost mage pressed it again after 84 s at the
 # median, an Arcane one after 194 s. The entry errs towards "on cooldown", never towards "ready".
+#
+# Amended 2026-12-29: Divine Protection is 403876 for Retribution, which never cast 498 on the
+# raid lab's pulls, where Holy casts 498 and Protection was seen casting neither. Defy Fate (404195) left Augmentation: it
+# is passive, saves by itself and was never cast there, so it read as a button never pressed.
+# The lab tells it as a cheat death (docs/plans/2026-12-29-lab-cheat-deaths-design.md).
+# Found the same day and left as it is: a Protection paladin casts Guardian of Ancient Kings under
+# 86659 or under 212641, never both, 8 of 32 the second. Theirs still reads as never pressed.
 verified = "2026-09-05"
 
 
@@ -130,7 +137,6 @@ abilities = [
 abilities = [
   { ability_id = 363916, name = "Obsidian Scales", cooldown_seconds = 90.0 },
   { ability_id = 360995, name = "Verdant Embrace", cooldown_seconds = 24.0 },
-  { ability_id = 404195, name = "Defy Fate", cooldown_seconds = 360.0 },
 ]
 
 ["Evoker/Devastation"]
@@ -237,7 +243,7 @@ abilities = [
 
 ["Paladin/Retribution"]
 abilities = [
-  { ability_id = 498, name = "Divine Protection", cooldown_seconds = 60.0 },
+  { ability_id = 403876, name = "Divine Protection", cooldown_seconds = 60.0 },  # log id 2026-12-29, was 498
   { ability_id = 642, name = "Divine Shield", cooldown_seconds = 300.0 },
   # Lay on Hands: see Paladin/Holy above.
 ]

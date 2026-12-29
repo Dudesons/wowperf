@@ -19,6 +19,9 @@
 # Mastery have no sentence: Darkness's page had not been edited since 2023, and Aura Mastery's
 # was not looked up.
 #
+# The list of the cheat deaths was written on 2026-12-29 from the spells' own descriptions in the
+# game's data of build 12.1.7, as SimulationCraft dumps it. "Tu" is the player who has the talent.
+#
 # The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28, and the others
 # not yet, which is why the file has no `verified`.
 
@@ -177,3 +180,11 @@
 156322 = "Un soin de paladin, suivi d'un soin sur la durée."
 364343 = "Un soin d'évocateur : son prochain soin sera lancé une fois de plus sur toi."
 366155 = "Un soin d'évocateur sur la durée, que ses coups critiques prolongent."
+
+# The talents that keep their player alive by themselves (data/lab/cheat_deaths.toml)
+31230 = "Un talent : un coup mortel te laisse un peu de vie, et tu subis ensuite beaucoup moins de dégâts, un court instant."
+114556 = "Un talent : un coup mortel ne te tue pas. Pendant un court instant, tes soins reçus sont absorbés, à hauteur de ce que le coup t'aurait pris."
+374598 = "Un talent : quand ta vie devient basse, tu draines les ennemis proches et tu subis moins de dégâts un moment. N'empêche pas un coup mortel."
+209258 = "Un talent : un coup mortel te transforme en Metamorphosis au lieu de te tuer."
+86949 = "Un talent : un coup mortel te laisse une part de ta vie, puis une brûlure t'en reprend une partie."
+404195 = "Un talent : un coup mortel est détourné et ne te tue pas."

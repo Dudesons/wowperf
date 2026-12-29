@@ -207,6 +207,47 @@ def test_with_no_constant_source_its_colour_is_left_unused() -> None:
     assert read_sources(hits, pulls(2_000), curve).tones == ("", "Bolt", "Coil")
 
 
+EIGHT = ["Vapors", "Bolt", "Coil", "Slam", "Vein", "Rage", "Wave", "Late"]
+EIGHT_HITS = [hit(1, MAGE, name, 0, 100 - at) for at, name in enumerate(EIGHT)]
+
+
+@pytest.mark.parametrize(
+    ("killers", "last"),
+    [
+        (["Late", "Late", "Bolt"], "Late"),
+        # Two deaths each: the heavier of the two, which has no colour of its own either.
+        (["Late", "Wave", "Late", "Wave"], "Wave"),
+        # What kills most has its colour already.
+        (["Bolt", "Bolt", "Late"], "Rage"),
+        # Falls and unnamed killers reach nothing here.
+        (["Chute", "Chute", "Wave"], "Wave"),
+        ([], "Rage"),
+    ],
+)
+def test_what_kills_most_takes_the_sixth_colour_where_it_is_too_light_for_one(
+    killers: list[str], last: str
+) -> None:
+    found = read_sources(EIGHT_HITS, pulls(1_000), None, killers)
+
+    assert found.tones == ("", "Vapors", "Bolt", "Coil", "Slam", "Vein", last)
+    assert last in found.listed
+
+
+def test_what_kills_the_tanks_alone_takes_no_colour_of_the_raid_s() -> None:
+    hits = [*EIGHT_HITS, hit(1, TANK, "Melee", 0, 900)]
+
+    found = read_sources(hits, pulls(1_000), None, ["Melee", "Melee", "Late"])
+
+    assert found.tones[-1] == "Late"
+
+
+def test_what_kills_most_keeps_the_muted_colour_where_it_is_the_constant_one() -> None:
+    hits = [hit(1, MAGE, "Vapors", second, 1) for second in range(5)]
+    curve = read_series(hits, pulls(5_000), seconds=5, is_alone=True)[Scope.NO_TANKS]
+
+    assert read_sources(hits, pulls(5_000), curve, ["Vapors"]).tones == ("Vapors",)
+
+
 def test_the_tanks_have_colours_of_their_own_and_a_shared_source_keeps_its_own() -> None:
     hits = [
         hit(1, MAGE, "Bolt", 0, 100), hit(1, MAGE, "Coil", 1, 50),

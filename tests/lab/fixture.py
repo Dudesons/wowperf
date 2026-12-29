@@ -15,6 +15,7 @@ from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import operation_name
+from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore
 
@@ -245,6 +246,18 @@ def _aura_table(actor_id: int) -> dict[str, Any]:
     return {"reportData": {"report": {"onSelf": {"data": {"auras": [aura]}}}}}
 
 
+def player_details(talents: dict[int, tuple[int, ...]]) -> dict[str, Any]:
+    """What the API answers for the players' details, with these talent entries by actor id."""
+    seats = [
+        {"id": actor_id, "combatantInfo": {"talentTree": [
+            {"id": entry, "nodeID": entry + 5, "rank": 1} for entry in entries
+        ]}}
+        for actor_id, entries in talents.items()
+    ]
+    roster = {"tanks": seats[:1], "healers": [], "dps": seats[1:]}
+    return {"reportData": {"report": {"playerDetails": {"data": {"playerDetails": roster}}}}}
+
+
 class LabApi:
     """The fixture's API: answers every operation the lab sends, and records each one.
 
@@ -265,6 +278,9 @@ class LabApi:
     `ends` moves the end of the fights it names, as a log still growing does.
     `enemy_debuffs` and `buffs` replace the debuffs on enemies and the buffs it logs in every
     fight, `enemy_debuff_rows` and `buff_rows` from the fight's start when not given.
+    `cheats` is the players' debuff stream it answers to the filter of the cheat deaths, none when
+    not given, and `talents` the talent entries of the players it lists, by actor id: its two,
+    without a talent, when not given.
     `enemy_places` replaces the enemy casts it answers with the resource flag in every fight,
     `enemy_place_rows` from the fight's start when not given.
     """
@@ -289,7 +305,11 @@ class LabApi:
         enemy_debuffs: list[dict[str, Any]] | None = None,
         buffs: list[dict[str, Any]] | None = None,
         enemy_places: list[dict[str, Any]] | None = None,
+        cheats: list[dict[str, Any]] | None = None,
+        talents: dict[int, tuple[int, ...]] | None = None,
     ) -> None:
+        self.cheats = [] if cheats is None else cheats
+        self.talents: dict[int, tuple[int, ...]] = talents or {11: (), 12: ()}
         self.enemy_places = enemy_places
         self.enemy_debuffs = enemy_debuffs
         self.buffs = buffs
@@ -362,7 +382,10 @@ class LabApi:
         if name == "Casts":
             return raid_events(self.casts)
         if name == "PlayerDebuffs":
-            return raid_events(self.debuffs)
+            is_cheats = variables["filter"] == debuff_filter(load_cheat_deaths())
+            return raid_events(self.cheats if is_cheats else self.debuffs)
+        if name == "PlayerDetails":
+            return player_details(self.talents)
         if name == "Deaths":
             return raid_events(self.deaths)
         if name == "Healing":

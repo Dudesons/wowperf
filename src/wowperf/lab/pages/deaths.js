@@ -152,7 +152,7 @@
   }
   // A link of the night or of the timeline that leads to the deaths.
   function leave(event) {
-    var clicked = event.target.closest("a[href='#les-morts'],a[href^='#mort-']");
+    var clicked = event.target.closest("a[href='#les-morts']:not(#fr-fiche),a[href^='#mort-']");
     if (!clicked || elsewhere(event)) { return; }
     forget(clicked);
     if (clicked.getAttribute("href") === "#les-morts") {
@@ -165,6 +165,16 @@
   }
   night.addEventListener("click", leave);
   if (timeline) { timeline.addEventListener("click", leave); }
+  // A card's own link to the timeline is that of its death there, followed the other way: it is
+  // lit, and the card offers the way back to it. The timeline's script sets what it shows.
+  deaths.addEventListener("click", function (event) {
+    var clicked = event.target.closest("a[data-vue]");
+    if (!clicked || elsewhere(event)) { return; }
+    var pane = timeline.querySelector("[data-pane='" + clicked.getAttribute("data-vue") + "']");
+    forget(pane.querySelector(
+      ".fr-name[href='#mort-" + open.getAttribute("data-mort") + "']"
+    ));
+  });
   // The tab says every death, so it opens them all, and no link of the night is left from.
   byId("v-morts").addEventListener("click", function (event) {
     if (elsewhere(event)) { return; }

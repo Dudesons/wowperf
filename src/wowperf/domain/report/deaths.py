@@ -520,6 +520,7 @@ def _availability_tooltips(
             tip = run_ability_tooltip(
                 external.ability_id, external.name, external.cooldown_seconds, mate.actor_id,
                 loaded.casts, auras, hits, window, on_target=death.actor_id,
+                also_cast_as=external.also_cast_as,
             )
             if tip is not None:
                 tooltips[(mate.actor_id, external.ability_id)] = tip
