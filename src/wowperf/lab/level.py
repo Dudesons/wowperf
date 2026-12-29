@@ -70,7 +70,8 @@ def level_refused(encounter_id: int, difficulty: int) -> ValueError:
     latest night there, so kills drawn from elsewhere would never be shown."""
     return ValueError(
         f"We have pulled boss {encounter_id} at difficulty {difficulty}, so its kills are chosen "
-        "around our latest night there: --item-level is for a boss we have not pulled"
+        "around our latest night there: --item-level is for a boss we have not pulled at the "
+        "difficulty, and --difficulty names another"
     )
 
 

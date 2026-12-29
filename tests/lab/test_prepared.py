@@ -1,6 +1,7 @@
 # ABOUTME: Reading a boss we never pulled from a lab database, and writing its page.
 # ABOUTME: Rows are written straight in; what names another guild's player must never come back.
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 from tests.lab.rows import ENCOUNTER, fight, player, put, reach, taken
 from tests.lab.test_level import DAY, KILL_CODES, LATER, our_nights, their_kills
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.comparable import Origin
 from wowperf.lab.database import Connection
@@ -144,3 +146,49 @@ def test_a_boss_pulled_at_another_difficulty_alone_is_prepared_at_this_one(
 
     assert (written.difficulty, written.kills_alone) == (5, 3)
     assert [each.report_code for each in written.left_out] == ["heroic"]
+
+
+@pytest.mark.parametrize(("level", "written"), [(705.0, "705"), (334.92, "334.92")])
+def test_below_three_kills_at_a_level_given_the_command_named_draws_around_it(
+    con: Connection, level: float, written: str
+) -> None:
+    con.execute("DELETE FROM reference_kills WHERE report_code IN ('refA', 'refC')")
+
+    with pytest.raises(ValueError, match=re.escape(
+        f"`wowperf lab references 3492 --difficulty 5 --item-level {written}` draws them"
+    )):
+        read_prepared(con, starting_point(con, ENCOUNTER, 5, level), load_boss_rules())
+
+
+def test_the_command_named_is_accepted_where_our_night_carries_no_item_level(
+    con: Connection,
+) -> None:
+    con.execute("UPDATE players SET item_level = NULL WHERE report_code = ?", [LATER])
+    con.execute("DELETE FROM reference_kills WHERE report_code IN ('refA', 'refC')")
+
+    with pytest.raises(ValueError) as refused:
+        read_prepared(con, starting_point(con, ENCOUNTER, 5, 705.0), load_boss_rules())
+
+    named = re.search(
+        r"lab references (\d+) --difficulty (\d+)(?: --item-level ([\d.]+))?`",
+        str(refused.value),
+    )
+    assert named is not None
+    boss, difficulty, level = named.groups()
+    point = starting_point(
+        con, int(boss), int(difficulty), None if level is None else float(level)
+    )
+    assert point.item_level == 705.0
+
+
+def test_a_data_file_that_cannot_be_applied_is_not_reported_as_a_boss_never_pulled(
+    database: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = tmp_path / "raid_cooldowns.toml"
+    broken.write_text("verified =", encoding="utf-8")
+    monkeypatch.setattr("wowperf.lab.raid_cooldowns.RAID_COOLDOWNS_PATH", broken)
+
+    with pytest.raises(BossDataError) as refused:
+        write_boss_page(database, ENCOUNTER, None, tmp_path / "out")
+
+    assert str(refused.value).startswith(f"{broken} is not valid TOML")

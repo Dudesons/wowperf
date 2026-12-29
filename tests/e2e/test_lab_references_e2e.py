@@ -196,9 +196,10 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
 def test_a_boss_we_never_pulled_is_drawn_from_a_night_elsewhere_and_has_its_page(
     tmp_path: Path,
 ) -> None:
-    """Three kills, the fewest a page is written from, of Ula'tek, which the wipe is not of. No
-    page needs our pull of it. The report's players are real people: nothing here prints a
-    name."""
+    """Three kills, the fewest a page is written from, of Ula'tek, which the wipe is not of. The
+    base holds no pull of ours at that boss, so `write_boss_page` writes the page of the kills
+    alone. It spends quota, for one wipe and three kills. The report's players are real people:
+    nothing here prints a name."""
     client = build_client()
     store = RawStore(tmp_path / "raw")
     database = tmp_path / "lab.duckdb"

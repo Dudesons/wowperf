@@ -592,6 +592,7 @@ def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path:
     refusal = plain(result.stderr)
     assert "no pull of ours at boss 9999" in refusal
     assert "3421 The Twin Fangs (1 pull); 3492 Ula'tek (1 pull)" in refusal
+    assert "wowperf lab references 9999 --difficulty " in refusal
 
 
 def test_boss_refuses_a_level_given_at_a_boss_we_have_pulled(tmp_path: Path) -> None:

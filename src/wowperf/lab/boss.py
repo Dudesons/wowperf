@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 import duckdb
 
+from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.boss_model import (
     AddLifeFacts,
     BossRows,
@@ -99,6 +100,7 @@ def read_boss(
     con: Connection, choice: BossChoice, rules: BossRules = NO_BOSS_RULES
 ) -> BossRows:
     """Everything the page draws for the boss at the chosen difficulty, over every report.
+    Our side, and the kills near our level through `lab/level.py`; nothing here judges.
     Each mechanic is read under the boss's file in `rules`, as it is now, and so are the
     sentences on its spells and its monsters."""
     scope = [choice.encounter_id, choice.difficulty]
@@ -223,6 +225,9 @@ def _never_pulled(
     it shows. A refusal opens on `missing`, which lists what we did pull."""
     try:
         rows = read_prepared(con, starting_point(con, encounter_id, difficulty, item_level), rules)
+    except BossDataError:
+        # A data file at fault says so itself: it is no matter of what we pulled.
+        raise
     except ValueError as error:
         raise ValueError(f"{missing}. {error}") from error
     return (

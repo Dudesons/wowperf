@@ -4,7 +4,7 @@
 from wowperf.adapters.config.toml import load_externals, load_roles, load_throughput_cooldowns
 from wowperf.lab.boss_model import LevelState
 from wowperf.lab.boss_rules import BossRules
-from wowperf.lab.comparable import MIN_KILLS, OurPoint
+from wowperf.lab.comparable import MIN_KILLS, Origin, OurPoint
 from wowperf.lab.cooldown_rows import read_kill_cooldowns
 from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, level_around
@@ -24,11 +24,14 @@ def read_prepared(con: Connection, point: OurPoint, rules: BossRules) -> Prepare
     level = level_around(con, point)
     if level.state is not LevelState.DRAWN:
         count = len(level.kills)
+        command = f"wowperf lab references {boss} --difficulty {difficulty}"
+        if point.origin is Origin.GIVEN:
+            # Without it the draw starts from our night, which is not the level asked for.
+            command += f" --item-level {str(point.item_level).removesuffix('.0')}"
         raise ValueError(
             f"We never pulled boss {boss} at difficulty {difficulty}, and the lab holds {count} "
             f"comparable kill{'' if count == 1 else 's'} of it by other guilds, where its page "
-            f"needs {MIN_KILLS}: `wowperf lab references {boss} --difficulty {difficulty}` draws "
-            "them"
+            f"needs {MIN_KILLS}: `{command}` draws them"
         )
     keys = [(kill.report_code, kill.fight_id) for kill in level.kills]
     scope: list[object] = [boss, difficulty, sorted(f"{code}#{fight}" for code, fight in keys)]
