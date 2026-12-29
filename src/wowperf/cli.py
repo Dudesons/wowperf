@@ -2988,6 +2988,9 @@ UPKEEP = MissingStream(
 ENEMY_PLACES = MissingStream(
     "the places of enemy casters: the raw store does not hold their stream", "it"
 )
+CHEAT_DEATHS = MissingStream(
+    "cheat deaths and talents: the raw store does not hold their streams", "them"
+)
 
 
 def _echo_ours_without(stream: MissingStream, count: int, code: str) -> None:
@@ -3022,8 +3025,9 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     once its own closing lines are out: "0 pulls loaded" would read as a success.
     A pull loaded without a mechanic is named with why, since its page will count it
     as unread. The pulls loaded without their buffs and their debuffs on enemies are
-    counted in one line, with the command that fetches them, and those loaded without the
-    places of their enemies' casters in another.
+    counted in one line, with the command that fetches them, those loaded without the
+    places of their enemies' casters in another, and those loaded without their cheat deaths and
+    talents in a third.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
@@ -3034,6 +3038,7 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
         )
     _echo_ours_without(UPKEEP, len(summary.without_upkeep), code)
     _echo_ours_without(ENEMY_PLACES, len(summary.without_enemy_places), code)
+    _echo_ours_without(CHEAT_DEATHS, len(summary.without_cheat_deaths), code)
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return

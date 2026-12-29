@@ -1,7 +1,8 @@
 # ABOUTME: Turns one playerDetails payload into a Loadout per actor id.
 # ABOUTME: An unreadable stat block yields no stats rather than a guessed number.
 
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, NamedTuple
 
 from wowperf.domain.loadout import EquippedItem, Loadout, StatBlock
 
@@ -67,6 +68,44 @@ def _items(gear: Any) -> tuple[EquippedItem, ...]:
     return tuple(items)
 
 
+class TalentEntry(NamedTuple):
+    """One talent a player had: its entry in the game's tables, its place in the tree, its rank."""
+
+    entry_id: int
+    node_id: int | None
+    rank: int | None
+
+
+def _combatants(payload: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any]]]:
+    """Each player's actor id and `combatantInfo`, where the response gives one."""
+    details = ((payload.get("reportData") or {}).get("report") or {}).get("playerDetails")
+    if not isinstance(details, dict):
+        return
+    roster = (details.get("data") or {}).get("playerDetails")
+    if not isinstance(roster, dict):
+        return
+    for group in ROLE_GROUPS:
+        for entry in roster.get(group) or []:
+            info = entry.get("combatantInfo")
+            actor_id = entry.get("id")
+            if isinstance(info, dict) and actor_id is not None:
+                yield int(actor_id), info
+
+
+def build_talents(payload: dict[str, Any]) -> dict[int, tuple[TalentEntry, ...]]:
+    """Each player's talents by actor id, from a `PlayerDetails` response. A player whose
+    `talentTree` is missing or empty is left out: they are unknown, not without a talent."""
+    return {
+        actor_id: tuple(
+            TalentEntry(int(talent["id"]), talent.get("nodeID"), talent.get("rank"))
+            for talent in tree
+            if isinstance(talent, dict) and talent.get("id") is not None
+        )
+        for actor_id, info in _combatants(payload)
+        if isinstance(tree := info.get("talentTree"), list) and tree
+    }
+
+
 def build_loadouts(payload: dict[str, Any]) -> dict[int, Loadout]:
     """One loadout per actor id, from a `PlayerDetails` response.
 
@@ -75,23 +114,7 @@ def build_loadouts(payload: dict[str, Any]) -> dict[int, Loadout]:
     `includeCombatantInfo: true` returns for everybody, and an empty loadout
     would read as a player who equipped nothing.
     """
-    details = ((payload.get("reportData") or {}).get("report") or {}).get("playerDetails")
-    if not isinstance(details, dict):
-        return {}
-    roster = (details.get("data") or {}).get("playerDetails")
-    if not isinstance(roster, dict):
-        return {}
-
-    loadouts: dict[int, Loadout] = {}
-    for group in ROLE_GROUPS:
-        for entry in roster.get(group) or []:
-            info = entry.get("combatantInfo")
-            if not isinstance(info, dict):
-                continue
-            actor_id = entry.get("id")
-            if actor_id is None:
-                continue
-            loadouts[int(actor_id)] = Loadout(
-                items=_items(info.get("gear")), stats=_stats(info.get("stats"))
-            )
-    return loadouts
+    return {
+        actor_id: Loadout(items=_items(info.get("gear")), stats=_stats(info.get("stats")))
+        for actor_id, info in _combatants(payload)
+    }

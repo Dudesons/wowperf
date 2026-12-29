@@ -23,6 +23,7 @@ from wowperf.adapters.wcl.queries import (
     ENEMY_DEBUFFS_QUERY,
     HEALING_QUERY,
     PLAYER_BUFFS_QUERY,
+    PLAYER_DETAILS_QUERY,
     RESURRECTS_QUERY,
     operation_name,
 )
@@ -88,6 +89,7 @@ COMPRESSED = frozenset(
         _operation(ENEMY_DEBUFFS_QUERY),
         _operation(HEALING_QUERY),
         _operation(PLAYER_BUFFS_QUERY),
+        _operation(PLAYER_DETAILS_QUERY),
     }
 )
 """The streams kept under gzip. The damage-done stream, 36.8 MB as JSON and 1.9 MB
@@ -97,11 +99,13 @@ and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed (measured 
 the `lab-player-streams` plan, pull request #118). The hits taken, with their places and
 without, the casts, the healing and the aura tables: 4.0 of the 4.8 GB of the owner's store as
 JSON, and 6 to 8 % of that compressed, 19 % for the aura tables (measured 2026-12-28 on twelve
-files of each; design `2026-12-19-raid-lab-design.md` section 6.1). Every other stream weighs
+files of each; design `2026-12-19-raid-lab-design.md` section 6.1). The players' details, 189 KB
+for one pull and 22 KB compressed (measured 2026-12-29 on one). Every other stream weighs
 little and stays plain JSON, readable as it is.
 
-These last five were kept as plain JSON before, so a store may hold either file of one: both
-are read (`_kept_in`), and `lab compress` turns the plain ones into the others."""
+The hits, the casts, the healing and the aura tables were kept as plain JSON before, so a store
+may hold either file of one: both are read (`_kept_in`), and `lab compress` turns the plain ones
+into the others."""
 
 
 WINDOWED = _operation(RESURRECTS_QUERY)

@@ -754,7 +754,7 @@ def point_click() -> str:
     """What a click on a point of a curve does, told from the other clicks on the cards."""
     clicks = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
     [found] = [click for click in clicks if "a.at" in click]
-    return found
+    return str(found)
 
 
 def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card() -> None:
