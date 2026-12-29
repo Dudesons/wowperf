@@ -19,7 +19,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gate:
+  tests:
+    # The suite cut in parts, each on a runner of its own. What a part holds is told from
+    # each test's id (tests/parts.py), so no list is kept here; tests/test_parts.py holds
+    # the parts listed below to be all those of the cut.
+    strategy:
+      # Every part says what fails in it, rather than stopping at the first to fail.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,8 +38,8 @@ jobs:
 
       - name: See whether the pull request changes docs/ alone
         # No test reads docs/, so such a pull request has nothing to test. The skip
-        # is a step's and not the workflow's: main requires this job, and a job
-        # that never ran would leave the pull request waiting for it for ever.
+        # is a step's and not the job's: `gate` wants every job to have succeeded,
+        # and one that was skipped has not.
         # --no-renames lists a file moved into docs/ under its old path too.
         id: changes
         if: github.event_name == 'pull_request'
@@ -43,6 +51,7 @@ jobs:
           fi
 
       - name: Install uv
+        if: steps.changes.outputs.docs_only != 'true'
         # Pinned to a full version on purpose: setup-uv published floating major
         # tags only through v7, so `@v10` resolves to nothing and the job dies at
         # "Set up job" before a single step runs.
@@ -52,8 +61,31 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
+        if: steps.changes.outputs.docs_only != 'true'
         # --locked fails rather than re-resolving, so a pyproject.toml edited
         # without relocking is caught here instead of drifting quietly.
+        run: uv sync --locked
+
+      - name: Test
+        # One worker per core of the runner; a worker with nothing left to do takes
+        # tests from another. The slowest tests are listed, so that one that grows
+        # is seen before the whole suite is slow.
+        if: steps.changes.outputs.docs_only != 'true'
+        run: uv run pytest -n auto --dist worksteal --durations=15 --part ${{ matrix.part }}/3
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        # The version is pinned for the reason given in `tests`.
+        uses: astral-sh/setup-uv@v10.1.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
         run: uv sync --locked
 
       - name: Lint
@@ -64,13 +96,6 @@ jobs:
 
       - name: Check the documents
         run: uv run python -m tests.design_index docs/plans
-
-      - name: Test
-        # One worker per core of the runner; a worker with nothing left to do takes
-        # tests from another. The slowest tests are listed, so that one that grows
-        # is seen before the whole suite is slow.
-        if: steps.changes.outputs.docs_only != 'true'
-        run: uv run pytest -n auto --dist worksteal --durations=15
 
       - name: Build the wheel and check it carries every template
         # None of the report's templates is a .py file, and every test runs from
@@ -103,3 +128,17 @@ jobs:
               sys.exit(f'{wheel} is missing {len(missing)}: ' + ', '.join(missing))
           print(f'{wheel} carries all {len(assets)} template files')
           "
+
+  gate:
+    # The one check main requires, by this name. It always runs: a required check that is
+    # skipped counts as passed, so it must say itself that a job before it failed.
+    if: always()
+    needs: [tests, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: See that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success" ]
