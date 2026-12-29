@@ -613,6 +613,10 @@ def test_the_kills_alone_read_as_they_do_beside_our_night_without_its_column() -
         [(line.name, [cell.rate for cell in line.cells[1:]]) for line in table.targets]
         for table in beside.damage
     ]
+    parts = [[line.part_of_boss for line in table.targets] for table in alone.damage]
+    assert parts == [[line.part_of_boss for line in table.targets] for table in beside.damage]
+    # The Rawlings are adds and Ula'tek is not: the tables hold both.
+    assert {part for table in parts for part in table} == {True, False}
     assert alone.deaths is not None and beside.deaths is not None
     assert [cell.spread for cell in alone.deaths.per_pull] == [
         cell.spread for cell in beside.deaths.per_pull[1:]

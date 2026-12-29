@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import ENCOUNTER, fight, player, put, reach, taken
+from tests.lab.rows import ENCOUNTER, actor, fight, life, player, put, reach, taken
 from tests.lab.test_level import DAY, KILL_CODES, LATER, our_nights, their_kills
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_data import BossDataError
@@ -192,3 +192,40 @@ def test_a_data_file_that_cannot_be_applied_is_not_reported_as_a_boss_never_pull
         write_boss_page(database, ENCOUNTER, None, tmp_path / "out")
 
     assert str(refused.value).startswith(f"{broken} is not valid TOML")
+
+
+@pytest.mark.parametrize(("level", "option"), [(None, ""), (704.0, " --item-level 704")])
+def test_the_page_names_the_command_that_draws_around_its_own_point(
+    database: Path, tmp_path: Path, level: float | None, option: str
+) -> None:
+    written = write_boss_page(database, ENCOUNTER, None, tmp_path / "out", level)
+
+    html = written.path.read_text(encoding="utf-8")
+    assert (
+        f"<code>wowperf lab references 3492 --difficulty 5{option}</code> tire les kills les plus "
+        "proches de ce point ; <code>--count</code> en demande plus ou moins."
+    ) in html
+    assert "en tire d'autres" not in html
+
+
+def test_the_sentences_of_the_boss_s_file_come_with_the_kills(con: Connection) -> None:
+    rows = read_prepared(con, starting_point(con, ENCOUNTER, 5), load_boss_rules())
+
+    # Caustic Waves, which the file of Ula'tek explains.
+    assert rows.glossary.spell(1292403) is not None
+
+
+def test_a_kill_left_out_of_the_choice_tells_nothing_of_the_monsters(con: Connection) -> None:
+    put(con, "actors", actor(1, 702, "Venom Egg", report_code="refB2"))
+    put(con, "add_lives", life(1, 702, 0, 40_000, 60_000, state_at_loss="killed",
+                               report_code="refB2"))
+
+    rows = read_prepared(con, starting_point(con, ENCOUNTER, 5), load_boss_rules())
+
+    assert [each.game_id for each in rows.mobs] == [900_701]
+
+
+def test_a_kill_left_out_of_the_choice_makes_the_page_read_no_fall(con: Connection) -> None:
+    con.execute("UPDATE fights SET wipe_call_suicide = 'fall' WHERE report_code = 'refB2'")
+
+    assert not read_prepared(con, starting_point(con, ENCOUNTER, 5), load_boss_rules()).reads_falls

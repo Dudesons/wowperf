@@ -153,10 +153,11 @@ def test_the_head_says_where_the_kills_were_looked_for() -> None:
     assert "Comment les autres le tuent" in elsewhere
     assert "aucun pull à nous" in elsewhere
     assert "les plus proches de 335,45, à 20 joueurs" in elsewhere
-    assert "notre dernière soirée à cette difficulté, sur un autre boss" in elsewhere
+    assert "notre dernière soirée à cette difficulté, une soirée sans ce boss" in elsewhere
+    assert "sur un autre boss" not in elsewhere
     assert "le niveau d'objet demandé" not in elsewhere
     assert "le niveau d'objet demandé, et la taille de notre dernière soirée" in given
-    assert "sur un autre boss" not in given
+    assert "une soirée sans ce boss" not in given
 
 
 def test_no_table_speaks_of_our_night() -> None:
@@ -300,3 +301,27 @@ def test_what_the_log_does_not_name_is_said_to_be_unnamed() -> None:
 
     for words in ("phase inconnue", "PNJ sans nom", "capacité non nommée"):
         assert words in text, words
+
+
+def test_the_lede_says_what_brings_the_page_of_our_nights() -> None:
+    text = flat(page_html())
+
+    assert (
+        "Une fois notre premier pull chargé, la même commande écrit la page de nos soirées à la "
+        "place de celle-ci."
+    ) in text
+    assert "Dès notre premier pull" not in text
+
+
+def test_the_method_says_how_the_waves_of_two_kills_are_matched() -> None:
+    assert (
+        "Les vagues sont rapprochées par leur numéro : cela tient pour des arrivées réglées sur "
+        "le temps. Un moment d'arrivée qui recule d'une vague à l'autre montre que les kills "
+        "n'ont pas vu ces vagues au même moment."
+    ) in method(page_html())
+
+
+def test_the_method_says_what_a_kill_that_never_touched_a_target_counts() -> None:
+    assert "Un kill qui n'a pas touché la cible dans la phase compte pour zéro." in method(
+        page_html()
+    )

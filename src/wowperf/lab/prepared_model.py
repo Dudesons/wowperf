@@ -34,13 +34,14 @@ class PreparedRows(Frozen):
     """What the page reads of a boss we never pulled at the difficulty: the kills chosen around
     the point `origin` says we started from, their rows, and what the log says of the spells and
     the monsters over those kills. `reads_falls` is whether one was read under a rule that reads
-    falls."""
+    falls, and `draw` the command that draws the kills nearest the point."""
 
     encounter_id: int
     boss: str
     difficulty: int
     size: int
     origin: Origin
+    draw: str
     level: LevelRows
     reads_falls: bool
     cooldowns: KillCooldowns
@@ -80,13 +81,15 @@ class PreparedMoment(Frozen):
 class PreparedPage(Frozen):
     """The page. `level` holds the tables of the boss page's section on the kills, without our
     column, and `floor` how long a phase lasts at least to count its damage. `classes` are the
-    classes of death a legend shows, each explained once."""
+    classes of death a legend shows, each explained once, and `draw` the command the method
+    names."""
 
     encounter_id: int
     boss: str
     difficulty: int
     size: int
     origin: Origin
+    draw: str
     level: Level
     reads_falls: bool
     floor: str
@@ -155,6 +158,7 @@ def build_prepared_page(rows: PreparedRows) -> PreparedPage:
         difficulty=rows.difficulty,
         size=rows.size,
         origin=rows.origin,
+        draw=rows.draw,
         level=level,
         reads_falls=rows.reads_falls,
         floor=seconds_text(PHASE_FLOOR_MS),

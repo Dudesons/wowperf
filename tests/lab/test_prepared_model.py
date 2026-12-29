@@ -1,6 +1,7 @@
 # ABOUTME: Unit tests for the page of a boss we never pulled: its moments and what it explains.
 # ABOUTME: Five kills of other guilds and their raid cooldowns, built in the test; none is named.
 
+from collections import Counter
 from typing import Any
 
 from tests.lab.test_boss_model import RAWLINGS, ULATEK
@@ -55,7 +56,7 @@ def prepared_rows(**changes: Any) -> PreparedRows:
     values: dict[str, Any] = {
         "encounter_id": 3500, "boss": "Ula'tek", "difficulty": 5, "size": 20,
         "origin": Origin.ELSEWHERE, "level": kills_rows(), "reads_falls": False,
-        "cooldowns": cooldowns(),
+        "cooldowns": cooldowns(), "draw": "wowperf lab references 3500 --difficulty 5",
     }
     return PreparedRows(**{**values, **changes})
 
@@ -138,3 +139,13 @@ def test_the_smallest_comparison_drawn_has_three_kills_and_one_fastest() -> None
     assert page.moments[0].cells == (
         Answered(percent=100, kills=3), Answered(percent=100, kills=1)
     )
+
+
+def test_a_spell_s_tooltip_counts_the_deaths_the_kills_lay_to_it() -> None:
+    spells = build_prepared_page(prepared_rows()).spells
+    counted = Counter(death.killing_ability_id for death in kill_deaths())
+
+    assert spells
+    assert {each: tip.deaths for each, tip in spells.items()} == {
+        each: counted[each] for each in spells
+    }
