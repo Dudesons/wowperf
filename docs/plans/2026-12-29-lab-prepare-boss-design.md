@@ -1,7 +1,8 @@
 # The raid lab prepares a boss before our first pull of it
 
 **Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed, and built the
-same day: the draw is pull request #173, the page the one that closed the plan. No live draw has been made yet.
+same day: the draw is pull request #173, the page #176. The end-to-end test passed live on 2026-12-29; no draw has been
+made yet for a boss we were about to pull.
 
 **Amends:** `2026-12-21-lab-references-design.md` §4, "with no night of ours at the boss, the command refuses", and the
 first line of its §4, for that case alone. A boss we have pulled is drawn exactly as today.
@@ -206,7 +207,7 @@ Two pull requests, one after the other, never stacked.
 
 ## 11. What its plans settled
 
-The draw is pull request #173, the page the one that closed the plan.
+The draw is pull request #173, the page #176.
 
 **The draw**
 
@@ -236,3 +237,8 @@ The draw is pull request #173, the page the one that closed the plan.
 **Seen on real kills**, offline, on 2026-12-29: in a copy of the base without our pulls of Ula'tek, 50 kills gave four
 phases, nine waves of its first add and ten moments of raid cooldowns; ten kills of Kith'ix, which we have never
 pulled, gave a page too. No name of a player, a server or a report was found on either.
+
+**Seen live**, on 2026-12-29: the end-to-end test drew three kills of Ula'tek from a night elsewhere and wrote their page.
+It spent 254 points for our wipe, the board and the three kills, ten minutes long each. That is more a kill than the 47 of
+section 7, by how much the test does not separate: fifty kills of so long a fight may take most of the 3,600 points of an
+hour, and `--count` draws fewer.
