@@ -195,8 +195,9 @@ class CheatTip(Frozen):
 class DeathsView(Frozen):
     """The night's second view: every counted death, one card each. `player_keys` finds a player
     of the night page among them, and `measured` the deaths behind the measure of an ability, by
-    its key. `cheats` are the cheat deaths the cards name, and `unread` counts the pulls whose
-    cards name none because they were never read for them."""
+    its key. `cheats` are the cheat deaths the cards name, `unread` counts the pulls whose cards
+    name none because they were never read for them, and `reviewed` is the day the owner last read
+    the sentences on them, None while some are not read."""
 
     deaths: int
     pulls: tuple[PullCards, ...]
@@ -206,6 +207,7 @@ class DeathsView(Frozen):
     measured: dict[str, SameDeaths]
     cheats: tuple[CheatTip, ...] = ()
     unread: int = 0
+    reviewed: str | None = None
 
 
 def percent(value: float) -> str:
@@ -671,4 +673,5 @@ def build_deaths(
             for (phase_id, ability_id), deaths in same.items()
         },
         cheats=_cheat_tips(rows.cards.cheats, night.icons, buttons), unread=rows.cards.unread,
+        reviewed=buttons.reviewed,
     )
