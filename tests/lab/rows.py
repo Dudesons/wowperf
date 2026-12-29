@@ -16,16 +16,20 @@ Row = dict[str, Any]
 
 
 def put(con: Connection, table: str, *rows: Row) -> None:
-    """Insert each row with every column of the table named; a column left out is NULL."""
+    """Insert each row with every column of the table named; a column left out is NULL.
+
+    All in one statement: a row inserted alone is a commit of its own, which waits for the disk."""
     names = [name for name, _ in declared_tables()[table]]
     for row in rows:
         unknown = sorted(set(row) - set(names))
         assert not unknown, f"{table} has no column {unknown}"
-        con.execute(
-            f"INSERT INTO {table} ({', '.join(names)}) "
-            f"VALUES ({', '.join('?' for _ in names)})",
-            [row.get(name) for name in names],
-        )
+    if not rows:
+        return
+    values = f"({', '.join('?' for _ in names)})"
+    con.execute(
+        f"INSERT INTO {table} ({', '.join(names)}) VALUES {', '.join(values for _ in rows)}",
+        [row.get(name) for row in rows for name in names],
+    )
 
 
 def fight(fight_id: int, **changes: Any) -> Row:

@@ -462,6 +462,19 @@ def test_the_windows_held_are_those_of_our_pulls_of_the_report(tmp_path: Path) -
     assert windows_held(database, "another") == {}
 
 
+def test_asking_the_windows_held_leaves_the_database_as_it_was(tmp_path: Path) -> None:
+    """`lab follow` asks at each look: it makes no view again, and writes nothing."""
+    database = tmp_path / "lab.duckdb"
+    con = connect(database)
+    con.execute("DROP VIEW positions")
+    con.close()
+    before = database.read_bytes()
+
+    assert windows_held(database, CODE) == {}
+
+    assert database.read_bytes() == before
+
+
 def test_a_database_not_made_yet_holds_no_window_and_is_not_made(tmp_path: Path) -> None:
     database = tmp_path / "lab.duckdb"
 

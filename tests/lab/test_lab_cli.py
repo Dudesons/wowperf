@@ -24,6 +24,7 @@ from typer.testing import CliRunner
 from tests.lab import holding
 from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
+from tests.lab.built_once import copy_of
 from tests.lab.characters import ADDRESS, character_answer, ranked_kill
 from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.links import linked
@@ -39,7 +40,7 @@ from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.records import Records
 from wowperf.lab.share import withdraw
-from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base
+from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base, open_reading
 
 runner = CliRunner()
 
@@ -64,7 +65,7 @@ def lab_api(monkeypatch: pytest.MonkeyPatch) -> LabApi:
 
 
 def fights_in(database: Path) -> list[tuple[object, ...]]:
-    con = connect(database)
+    con = open_reading(database)
     try:
         return con.execute("SELECT fight_id FROM fights ORDER BY fight_id").fetchall()
     finally:
@@ -294,10 +295,15 @@ def test_any_reserve_from_zero_up_to_one_is_accepted(
     assert fights_in(tmp_path / "lab.duckdb") == [(22,)]
 
 
+def load_fixture(root: Path, fight_ids: tuple[int, ...]) -> None:
+    """The fixture's pulls, provisioned and loaded the way the commands load them."""
+    store = provisioned(root / "raw", fight_ids=fight_ids)
+    load_into(root / "lab.duckdb", store, "ours", CODE)
+
+
 def loaded_lab(tmp_path: Path, fight_ids: tuple[int, ...] = (22,)) -> None:
-    """A lab database holding the fixture's pulls, loaded the way the commands load them."""
-    store = provisioned(tmp_path / "raw", fight_ids=fight_ids)
-    load_into(tmp_path / "lab.duckdb", store, "ours", CODE)
+    """A lab database holding the fixture's pulls, as `load_fixture` makes it."""
+    copy_of(load_fixture, tmp_path, fight_ids)
 
 
 def test_night_writes_the_boss_page_without_touching_the_network(
@@ -529,12 +535,16 @@ SECOND = "zz9second"
 report, so provisioning it under this code gives the database a second night at one boss."""
 
 
-def two_nights_lab(tmp_path: Path) -> None:
-    """Fight 30, the fixture's Ula'tek wipe, provisioned and loaded under both codes."""
-    store = RawStore(tmp_path / "raw")
+def load_two_nights(root: Path) -> None:
+    store = RawStore(root / "raw")
     for code in (CODE, SECOND):
         provision_report(LabApi().client(), store, code, fight_ids=(30,), sleep=lambda _: None)
-        load_into(tmp_path / "lab.duckdb", store, "ours", code)
+        load_into(root / "lab.duckdb", store, "ours", code)
+
+
+def two_nights_lab(tmp_path: Path) -> None:
+    """Fight 30, the fixture's Ula'tek wipe, provisioned and loaded under both codes."""
+    copy_of(load_two_nights, tmp_path)
 
 
 def test_boss_writes_one_page_over_both_nights_without_touching_the_network(
@@ -1143,7 +1153,7 @@ def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_agai
     ).replace("\n", " ")
     html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
     assert "<h1>The Twin Fangs</h1>" in html and "Comment les autres le tuent" in html
-    loaded_lab(tmp_path, (22, 30))
+    load_fixture(tmp_path, (22, 30))
     paged = runner.invoke(app, ["lab", "boss", "3421", *data, "--out", str(out)])
     assert paged.exit_code == 0, paged.stderr
     html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
@@ -1643,16 +1653,20 @@ def test_load_all_rebuilds_both_sides_offline_and_names_no_other_guild_s_report(
     assert "refkillA" not in result.stdout + result.stderr
 
 
-def two_bosses_of_theirs(tmp_path: Path) -> None:
-    """Our kill, and two kills of other guilds, one of each boss, all loaded."""
-    loaded_lab(tmp_path)
-    store = RawStore(tmp_path / "raw")
+def load_two_bosses_of_theirs(root: Path) -> None:
+    load_fixture(root, (22,))
+    store = RawStore(root / "raw")
     for code, fight_id in (("refkillA", 22), ("refkillB", 30)):
         provision_report(
             LabApi().client(), store, code, fight_ids=(fight_id,), side="others",
             sleep=lambda _: None,
         )
-        load_into(tmp_path / "lab.duckdb", store, "others", code)
+        load_into(root / "lab.duckdb", store, "others", code)
+
+
+def two_bosses_of_theirs(tmp_path: Path) -> None:
+    """Our kill, and two kills of other guilds, one of each boss, all loaded."""
+    copy_of(load_two_bosses_of_theirs, tmp_path)
 
 
 def raw_files(tmp_path: Path) -> list[str]:

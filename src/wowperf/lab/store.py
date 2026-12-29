@@ -1279,7 +1279,7 @@ def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]
     A database not made yet holds none, and is not made here."""
     if not database.exists():
         return {}
-    con = open_base(database)
+    con = open_reading(database)
     try:
         rows = con.execute(
             "SELECT fight_id, start_ms, end_ms FROM fights WHERE report_code = ? "
