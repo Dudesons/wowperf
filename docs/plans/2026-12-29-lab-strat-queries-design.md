@@ -77,6 +77,8 @@ the mirror of the shared base has them too.
 - **The cooldowns are the lists the pages read**, written into the view when the base is opened to be written.
 
 **A base gains its views the next time a command opens it to write**, a load or a page. `lab query` alone does not.
+*(No longer: since the same day `lab query` makes the views of its own code in memory, at each question, and still
+writes nothing. See section 3 of `2026-12-28-lab-shared-base-design.md`.)*
 
 **Tried on Ula'tek's 107 kills**, one question each, in a second and a half at most: Mother's Wrath starts at 0:21.9 (0:21.7 to 0:22.0)
 and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,140 players have a place as the second one lands.
