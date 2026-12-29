@@ -385,10 +385,15 @@ class RawStore:
             return ()
         return tuple(sorted(path for path in others.iterdir() if path.name != REMOVED))
 
+    def moved_aside(self) -> Path | None:
+        """The directory of what a removal that was stopped had moved aside, None where none is."""
+        aside = self._root / "others" / REMOVED
+        return aside if aside.exists() else None
+
     def finish_removal(self) -> bool:
         """Delete what a removal that was stopped had moved aside, and say whether it had."""
-        aside = self._root / "others" / REMOVED
-        if not aside.exists():
+        aside = self.moved_aside()
+        if aside is None:
             return False
         shutil.rmtree(aside)
         return True

@@ -168,14 +168,23 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 | `lab player <name>` | the database, and the raider's note where there is one | one raider's page at a boss, and its measures as JSON |
 | `lab plan <url>` | the database | a draft plan of raid cooldowns, over no existing file |
 | `lab query "<sql>"` | the database | the answer to one `SELECT`, printed or written to a file |
+| `lab export` | the database | the same rows, other guilds' kills included unless `--ours-only` is given, as files in a private bucket for the raid's officers |
 | `lab compress` | the raw store | the large streams still there as plain JSON, under gzip; it only counts them without `--yes` |
-| `lab purge` | the raw store and the database | nothing: it removes what the lab holds of other guilds, and only counts it without `--yes` |
+| `lab purge` | the raw store, the database and the copy of the shared base, then the private bucket where one is named | nothing: it removes what the lab holds of other guilds, there too, and only counts it without `--yes` |
 
-Only the first three touch the network. They print what they spent, and `--reserve` leaves a
-share of the hourly budget unspent so that other commands can still run. The rest read the
+Only the first three ask Warcraft Logs for anything. They print what they spent, and `--reserve`
+leaves a share of the hourly budget unspent so that other commands can still run. The rest read the
 database and spend nothing. Every one takes `--data-dir` (default `lab-data/`), and those that
 write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at the
 boss in the database first.
+
+`lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when
+it reads the shared base: `--source bucket`, or no `--source` where there is no local database. An
+officer needs only a token that reads and `lab query`, which keeps a copy of the files under
+`--data-dir` and counts on stderr those it fetches. Once an officer has a database of their own, it
+answers in the place of the shared one, and a line says so: `--source bucket` still asks the shared
+one. Run `lab export` once the raid is over: it holds the database open for its whole length, and a
+load or a page waits for it a minute at most, then fails; `lab follow` says so and tries again.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
@@ -190,8 +199,18 @@ file under `data/lab/bosses/`.
 
 One invariant differs here, on purpose. The rest of the tool fetches a reference for one
 comparison and never keeps a collection of other players' logs. The lab does keep other guilds'
-kills, in a local store that never leaves the machine, by the repository owner's decision of
-2026-12-19, and `lab purge` removes them. One API client still serves everything.
+kills, in a local store, by the repository owner's decision of 2026-12-19, and `lab purge` removes
+them from it. By their decision of 2026-12-28 `lab export` shares them with the raid's officers
+alone, in the private bucket, and `lab export --ours-only` takes them back from there. One API client
+still serves everything.
+
+`lab purge` takes them back from the bucket too, after it has removed them from the store and the
+database. Where the bucket does not answer or refuses, it says that they may still be there and
+exits 1, and the same command finishes it. Where no bucket is named, it says what this machine
+recorded sending there. What an export that was killed had written under `--data-dir` and not sent
+goes with any `lab purge --yes`, or with the next export. The copy `lab query` keeps of the shared
+base on this machine loses all it holds of other guilds; an officer's copy drops them the next time
+`lab query` reaches the bucket.
 
 The design is `docs/plans/2026-12-19-raid-lab-design.md`. `CLAUDE.md`, under "The lab component",
 holds what the lab may and may not do, and `.claude/rules/lab.md` the rest: what each block of a

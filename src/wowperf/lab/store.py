@@ -1147,7 +1147,9 @@ def open_reading(database: Path) -> Connection:
     """
     if not database.is_file():
         raise DatabaseUnavailable(
-            f"There is no lab database at {database}; `wowperf lab provision <report>` makes one"
+            f"There is no lab database at {database}: `wowperf lab provision <report>` makes one, "
+            "and `wowperf lab query` reads the raid's shared one where a bucket is named "
+            "(WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
         )
     try:
         con = _patiently(

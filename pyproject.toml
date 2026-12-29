@@ -9,6 +9,7 @@ dependencies = [
     "duckdb>=2.0.1",
     "httpx>=0.27",
     "jinja2>=3.1",
+    "obstore>=0.12.1",
     "pydantic>=2.7",
     "typer>=0.12",
 ]
@@ -40,7 +41,7 @@ packages = ["src/wowperf"]
 testpaths = ["tests"]
 addopts = "-m 'not e2e' --strict-markers"
 markers = [
-    "e2e: hits the real Warcraft Logs API; needs credentials and spends quota",
+    "e2e: hits Warcraft Logs or the lab's bucket; needs their settings; Warcraft Logs spends quota",
 ]
 
 [tool.ruff]

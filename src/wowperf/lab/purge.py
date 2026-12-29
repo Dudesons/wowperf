@@ -157,6 +157,23 @@ def _on_board_rows(database: Path) -> set[int]:
         con.close()
 
 
+def _unplaced(store: RawStore, pulls: Mapping[Pull, Boss | None]) -> int:
+    empty = sum(not store.fight_ids("others", code) for code in store.reports("others"))
+    return empty + sum(boss is None for boss in pulls.values())
+
+
+def read_unplaced(store: RawStore, database: Path) -> int:
+    """How many kills of other guilds no file says the boss of, as `Holdings` counts them."""
+    return _unplaced(store, _their_pulls(store, database))
+
+
+def read_aside(store: RawStore) -> int | None:
+    """The bytes of what a purge that was stopped had moved aside, None where nothing is left of
+    one."""
+    aside = store.moved_aside()
+    return None if aside is None else _size([aside])
+
+
 def read_holdings(store: RawStore, database: Path) -> Holdings:
     """What the lab holds of other guilds, boss by boss. It removes nothing."""
     pulls = _their_pulls(store, database)
@@ -166,7 +183,6 @@ def read_holdings(store: RawStore, database: Path) -> Holdings:
         encounter_id for encounter_id, directory in store.draw_directories()
         for draw in directory.iterdir() if draw.is_dir()
     )
-    empty = sum(not store.fight_ids("others", code) for code in store.reports("others"))
     return Holdings(
         bosses=tuple(
             Held(
@@ -176,7 +192,7 @@ def read_holdings(store: RawStore, database: Path) -> Holdings:
             )
             for encounter_id in sorted({*kills, *draws, *_on_board_rows(database)})
         ),
-        unplaced=empty + sum(boss is None for boss in pulls.values()),
+        unplaced=_unplaced(store, pulls),
         size=_size([store.root / "others"]),
     )
 

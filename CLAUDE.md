@@ -94,15 +94,15 @@ table says otherwise:
 
 | Invariant | Core | Lab |
 | --- | --- | --- |
-| No corpus of other players' logs | yes | no: a local store that never leaves the machine, with a purge, by the repository owner's decision of 2026-12-19. RPGLogs §2c still binds both: one API client, never several credentials |
+| No corpus of other players' logs | yes | no: a local store with a purge, by the repository owner's decision of 2026-12-19, shared with the raid's officers alone through a private bucket the purge reaches, by theirs of 2026-12-28. RPGLogs §2c still binds both: one API client, never several credentials |
 | Page language | English | French |
 | Boss knowledge | none | in the component's own data files, one per boss, under `data/lab/bosses/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
 | The page's script | shows, hides and highlights, and shows, hides and positions pre-rendered tooltips, which start hidden; the page hides nothing else before it runs | what `.claude/rules/lab.md` lists under "What a page's script may do"; `tests/lab/page_rules.py` holds the lab's pages to the rest |
 
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
-outside `src/wowperf/lab/` that may, to register its commands. DuckDB is imported under
-`src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
+outside `src/wowperf/lab/` that may, to register its commands. DuckDB and `obstore`
+are imported under `src/wowperf/lab/` alone. `tests/test_boundaries.py` enforces both.
 
 Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
 the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
@@ -133,7 +133,7 @@ the bands and the raider's page — and each of its commands in full, is in `.cl
 | `uv sync` | Install dependencies from `pyproject.toml` |
 | `uv run pytest -n auto --dist worksteal` | The whole offline suite, unit and integration tests, over every core; no credentials needed. Set `PYTEST_XDIST_AUTO_NUM_WORKERS` to use fewer cores, where other sessions share the machine |
 | `uv run pytest <path>` | One file or folder of it, in one process: starting the workers costs more than a few files take |
-| `uv run pytest -m e2e` | End-to-end tests against the real API; needs credentials, spends quota |
+| `uv run pytest -m e2e` | End-to-end tests, live; need `.env` settings; all but the lab bucket's spend quota |
 | `uv run ruff check .` | Lint |
 | `uv run mypy` | Type check (paths come from `pyproject.toml`; pass none) |
 | `uv run wowperf fetch <url> [--fight N] [--cache-dir DIR]` | Fetch a Mythic+ run and print it as JSON |
@@ -152,9 +152,10 @@ the bands and the raider's page — and each of its commands in full, is in `.cl
 | `uv run wowperf lab boss <encounter> [--difficulty N] [--data-dir DIR] [--out DIR]` | Write one boss's page across our nights and against the kills of other guilds, as `boss-<encounter>-<difficulty>.html` under `--out`; offline |
 | `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, beside the players of their specialisation in the kills, as `<name>-<encounter>.html` and `<name>-<encounter>.measures.json` under `--out`'s `players/`; offline |
 | `uv run wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [--data-dir DIR]` | Draw the kills of other guilds nearest our latest night at a boss from its kill board, `--count` of them (default 50), and fetch each into the raw store as another guild's; spends quota, leaving `--reserve` unspent |
-| `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--data-dir DIR]` | Ask the lab's base one `SELECT`, read-only, and print or write the answer; the one door to it from outside this repository; offline |
+| `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--source local\|bucket] [--data-dir DIR]` | Ask the lab's base one `SELECT`, read-only, and print or write the answer; the one door to it from outside this repository; offline, unless the base is the shared one |
+| `uv run wowperf lab export [--report CODE]... [--ours-only] [--data-dir DIR]` | Send what changed in the lab's base, other guilds' kills included, to the private bucket the officers read; `--ours-only` sends none of theirs and takes them back from it |
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
-| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one; without `--yes` it only counts what would go; for good; offline |
+| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too; without `--yes` it only counts what would go; for good |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what

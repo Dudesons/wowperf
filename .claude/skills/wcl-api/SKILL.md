@@ -197,10 +197,12 @@ Consequence: we never accumulate a dataset. Every reference run is fetched for o
 cached only as long as it stays useful locally.
 
 **Scoped 2026-12-19.** The consequence above binds the core commands. `wowperf lab` keeps our own
-raid nights and a sample of other guilds' kills in a local store that never leaves the machine,
-by the repository owner's decision of 2026-12-19. `wowperf lab purge` removes what is other guilds'
-(`docs/plans/2026-12-19-raid-lab-design.md` §7.6). §2c binds both: one API client, never
-several credentials.
+raid nights and a sample of other guilds' kills in a local store, by the repository owner's decision
+of 2026-12-19. `wowperf lab purge` removes what is other guilds' from it
+(`docs/plans/2026-12-19-raid-lab-design.md` §7.6). By their decision of 2026-12-28 `wowperf lab export`
+shares them with the raid's officers alone, in a private bucket; `--ours-only` takes them back from
+it, and so does the purge (`docs/plans/2026-12-28-lab-shared-base-design.md` §6). §2c binds both: one
+API client, never several credentials.
 
 ## Corrections to widespread errors
 
