@@ -18,13 +18,16 @@ class PullProfile(NamedTuple):
     `auras` asks for one aura table per player. `fresh_report` reads the
     report's fight list, abilities and actors again on every run. `mechanics`
     makes the requests of each mechanic that reads the pull's boss (design
-    `2026-12-22-lab-any-boss-design.md` section 5).
+    `2026-12-22-lab-any-boss-design.md` section 5). `cheat_deaths` asks for what
+    says that a talent kept its player alive, and for the players' talents (design
+    `2026-12-29-lab-cheat-deaths-design.md` section 5.3).
     """
 
     skip: frozenset[AssemblyPart]
     auras: bool
     fresh_report: bool
     mechanics: bool
+    cheat_deaths: bool
 
     @property
     def healing(self) -> bool:
@@ -35,6 +38,14 @@ class PullProfile(NamedTuple):
         """Whether the core's findings and the defensive states can be read: both read
         the healing and the auras."""
         return self.auras and self.healing
+
+
+class CheatDeathStreams(NamedTuple):
+    """The players' debuffs of the cheat deaths, every event, and the players' details, which
+    hold their talents."""
+
+    debuffs: list[Event]
+    details: dict[str, Any]
 
 
 class PullStreams(NamedTuple):
@@ -57,6 +68,10 @@ class PullStreams(NamedTuple):
     `enemy_places` holds the enemies' casts asked for with the resource flag, which places
     their casters, or None when the raw store does not hold that stream whole: the pull is
     whole without it, and has no place of an enemy.
+
+    `cheat_deaths` holds what says that a cheat death triggered and who had one, or None when
+    the raw store lacks either, or the pull's buffs, which say the rest: the pull is whole
+    without them. It is None on a profile that does not ask for them too.
     """
 
     loaded: LoadedEncounter
@@ -68,3 +83,4 @@ class PullStreams(NamedTuple):
     unanswered: dict[str, str]
     upkeep: dict[str, list[Event]] | None
     enemy_places: list[Event] | None
+    cheat_deaths: CheatDeathStreams | None

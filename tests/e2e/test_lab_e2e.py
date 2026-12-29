@@ -259,6 +259,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert hits == [(plain_rows,)]
     # The same assumption for the enemies' casts: the stream that places them holds the core's.
     assert summary.without_enemy_places == ()
+    assert summary.without_cheat_deaths == ()
     assert (enemy_casts > 0, apart) == (True, 0)
     # A cast is placed as it ends, whole or not at all.
     assert (placed > 0, half_placed, starts) == (True, 0, 0)
@@ -309,7 +310,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     assert {name for name in pull_files if name.endswith(".gz")} == {
         "AuraTable.json.gz", "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz",
         "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "Healing.json.gz",
-        "PlayerBuffs.json.gz",
+        "PlayerBuffs.json.gz", "PlayerDetails.json.gz",
     }
     assert "DamageDone.json" not in pull_files
     # A live answer kept as plain JSON, as the lab once kept it, is compressed byte for byte.

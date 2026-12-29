@@ -23,6 +23,7 @@ from tests.lab.rows import (
 from wowperf.lab.card_rows import (
     RUN_UP_MS,
     CardRows,
+    CheatFacts,
     ExternalFacts,
     HealerCooldownFacts,
     HealerFacts,
@@ -31,6 +32,7 @@ from wowperf.lab.card_rows import (
     PressFacts,
     read_card_rows,
 )
+from wowperf.lab.cheat_deaths import load_cheat_deaths
 from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
 
@@ -606,3 +608,107 @@ def test_the_rows_name_the_encounter_s_pulls_alone(con: Connection) -> None:
 
     assert len(read_card_rows(con, "encounter_id = ?", [ENCOUNTER]).hits) == 1
     assert read_card_rows(con, "encounter_id = ?", [ENCOUNTER + 1]) == CardRows()
+
+
+PURGATORY, BLOOD_DRAW = 114556, 374598
+BLOOD = {"class_name": "DeathKnight", "spec": "Blood"}
+
+
+@pytest.fixture
+def knight(tmp_path: Path) -> Iterator[Connection]:
+    """A Blood Death Knight dead once in each of two pulls, the first alone read for the cheat
+    deaths, with Purgatory taken and Blood Draw not."""
+    con = connect(tmp_path / "knight.duckdb")
+    taken_talent = next(
+        each.talent_id for each in load_cheat_deaths() if each.spell_id == PURGATORY
+    )
+    try:
+        put(con, "fights", fight(1), fight(2))
+        put(con, "players", player(1, 11, "Emberkin", **BLOOD), player(2, 11, "Emberkin", **BLOOD))
+        put(con, "death_kinds", death(1, 11, 1, DIES), death(2, 11, 1, DIES))
+        put(con, "cheat_death_pulls", {"report_code": CODE, "fight_id": 1})
+        put(con, "player_talents", {
+            "report_code": CODE, "fight_id": 1, "actor_id": 11, "entry_id": taken_talent,
+            "node_id": 1, "rank": 1,
+        })
+        yield con
+    finally:
+        con.close()
+
+
+def triggered(at_ms: int, spell_id: int = PURGATORY, actor: int = 11) -> Row:
+    return {
+        "report_code": CODE, "fight_id": 1, "actor_id": actor, "spell_id": spell_id,
+        "at_ms": PULL_MS + at_ms, "effect_end_ms": None,
+    }
+
+
+def cheats(con: Connection) -> dict[int, tuple[str, int | None]]:
+    """The state of each cheat death at the first death of pull 1, and how long before it."""
+    found = read_card_rows(con, OURS, [CODE], load_cheat_deaths()).cheats
+    assert {(each.fight_id, each.order) for each in found} <= {(1, 1)}
+    return {each.spell_id: (each.state, each.ago_ms) for each in found}
+
+
+def test_a_cheat_death_is_read_as_triggered_quiet_or_not_taken(knight: Connection) -> None:
+    before = cheats(knight)
+    put(
+        knight, "cheat_deaths",
+        triggered(10_000), triggered(DIES - 2_900), triggered(DIES + 1),
+        triggered(DIES - 100, actor=12),
+    )
+
+    assert before == {PURGATORY: ("quiet", None), BLOOD_DRAW: ("untaken", None)}
+    # The last one before the death, and none after it nor of another player.
+    assert cheats(knight) == {PURGATORY: ("triggered", 2_900), BLOOD_DRAW: ("untaken", None)}
+
+
+def test_a_cheat_death_has_its_name_and_its_recharge(knight: Connection) -> None:
+    [found] = [
+        each for each in read_card_rows(knight, OURS, [CODE], load_cheat_deaths()).cheats
+        if each.spell_id == PURGATORY
+    ]
+
+    assert found == CheatFacts(
+        fight_id=1, order=1, spell_id=PURGATORY, ability="Purgatory", state="quiet", ago_ms=None,
+        recharge_ms=240_000,
+    )
+
+
+def test_a_death_of_a_pull_never_read_says_nothing_and_the_pull_is_counted(
+    knight: Connection,
+) -> None:
+    assert read_card_rows(knight, OURS, [CODE], load_cheat_deaths()).unread == 1
+
+
+def test_a_player_the_log_gives_no_talent_of_has_what_triggered_alone(
+    knight: Connection,
+) -> None:
+    knight.execute("DELETE FROM player_talents")
+    unknown = cheats(knight)
+    put(knight, "cheat_deaths", triggered(DIES - 1_000, BLOOD_DRAW))
+
+    assert unknown == {}
+    assert cheats(knight) == {BLOOD_DRAW: ("triggered", 1_000)}
+
+
+def test_a_class_without_a_cheat_death_has_none_and_another_spec_only_its_own(
+    knight: Connection,
+) -> None:
+    knight.execute("UPDATE players SET spec = 'Frost'")
+    frost = cheats(knight)
+    knight.execute("UPDATE players SET class_name = 'Hunter', spec = 'Survival'")
+
+    assert set(frost) == {BLOOD_DRAW}
+    assert cheats(knight) == {}
+
+
+def test_the_art_of_a_cheat_death_nobody_casts_is_that_of_what_it_puts_on_the_player(
+    knight: Connection,
+) -> None:
+    [purgatory] = [each for each in load_cheat_deaths() if each.spell_id == PURGATORY]
+    put(knight, "abilities", ability(purgatory.trigger_id, "Perdition"))
+
+    assert read_card_rows(knight, OURS, [CODE], load_cheat_deaths()).icons == {
+        PURGATORY: "spell_x.jpg", purgatory.trigger_id: "spell_x.jpg",
+    }

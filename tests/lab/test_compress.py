@@ -54,7 +54,7 @@ def test_the_plain_files_of_both_sides_are_found_and_no_other(tmp_path: Path) ->
 
     found = {file.path.relative_to(store.root).as_posix() for file in plain_files(store)}
 
-    lean = COMPRESSED - {"AuraTable", "Healing"}
+    lean = COMPRESSED - {"AuraTable", "Healing", "PlayerDetails"}
     assert found == {f"ours/{CODE}/22/{name}.json" for name in COMPRESSED - {"Casts"}} | {
         f"others/refkillA/22/{name}.json" for name in lean
     }
@@ -205,7 +205,7 @@ def test_the_command_only_counts_without_yes(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.stderr
     assert "Casts: 2 files, " in result.stdout
     assert "AuraTable: 1 file, " in result.stdout
-    assert "In all, 14 files, " in result.stdout
+    assert "In all, 15 files, " in result.stdout
     assert "Nothing was changed. Add --yes" in result.stdout
     assert contents(store.root) == before
     assert list(store.root.rglob("*.gz")) == []
@@ -219,9 +219,9 @@ def test_the_command_with_yes_compresses_every_file_and_loses_no_byte(tmp_path: 
     again = lab_compress(tmp_path, "--yes")
 
     assert result.exit_code == 0, result.stderr
-    assert "14 files compressed, " in result.stdout
+    assert "15 files compressed, " in result.stdout
     assert contents(store.root) == before
-    assert len(list(store.root.rglob("*.gz"))) == 14
+    assert len(list(store.root.rglob("*.gz"))) == 15
     assert plain_files(store) == ()
     assert again.exit_code == 0
     assert "holds no plain file to compress" in again.stdout
@@ -237,7 +237,7 @@ def test_the_command_names_two_files_that_differ_and_compresses_the_rest(tmp_pat
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit), result.exception
     assert str(packed) in result.stderr
-    assert "13 files compressed, " in result.stdout
+    assert "14 files compressed, " in result.stdout
     assert [file.path for file in plain_files(store)] == [packed.with_suffix("")]
 
 
@@ -260,7 +260,7 @@ def test_the_command_says_why_it_stopped_and_another_run_finishes(
 
     assert stopped.exit_code == 1
     assert "No space left on device" in stopped.stderr
-    assert "3 of 14 files were compressed" in stopped.stderr
+    assert "3 of 15 files were compressed" in stopped.stderr
     assert "Run the same command again" in stopped.stderr
     assert contents(store.root) == before
     assert lab_compress(tmp_path, "--yes").exit_code == 0

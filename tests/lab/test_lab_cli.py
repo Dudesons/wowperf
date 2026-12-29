@@ -2124,6 +2124,35 @@ def test_load_all_counts_the_kills_loaded_without_buffs_and_debuffs_and_names_no
     assert "refkill" not in result.stdout + result.stderr
 
 
+CHEATS_FILE = "PlayerDetails.json.gz"
+
+WITHOUT_CHEATS = (
+    "loaded without cheat deaths and talents: the raw store does not hold their streams; "
+)
+
+
+def test_load_counts_our_pulls_loaded_without_cheat_deaths_and_provision_fetches_them(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """A pull fetched before the lab asked for them is whole without them, and one command gives
+    them back, asking nothing else of that pull. A kill of another guild is never said to lack
+    them: it is never asked."""
+    provisioned(tmp_path / "raw", fight_ids=(22, 30))
+    reference_kill(tmp_path, "refkillA")
+    (tmp_path / "raw" / "ours" / CODE / "30" / CHEATS_FILE).unlink()
+
+    every = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
+    lab_api.calls.clear()
+    again = runner.invoke(app, ["lab", "provision", CODE, "--data-dir", str(tmp_path)])
+
+    assert (every.exit_code, again.exit_code) == (0, 0), every.stderr + again.stderr
+    said = plain(every.stderr)
+    assert f"1 pull of {CODE} {WITHOUT_CHEATS}{OURS_REMEDY}" in said
+    assert said.count("without cheat deaths") == 1
+    assert lab_api.operations_of(30) == ["PlayerDetails"]
+    assert "without cheat deaths" not in again.stdout + again.stderr
+
+
 PLACES_FILE = "EnemyCastPositions.json"
 
 WITHOUT_PLACES = (

@@ -3,6 +3,7 @@
 
 import tomllib
 from pathlib import Path
+from typing import Any
 
 from wowperf.domain.aura_groups import AuraGroups
 from wowperf.domain.season import (
@@ -41,6 +42,9 @@ def _read(path: Path) -> dict[str, object]:
         return tomllib.load(handle)
 
 
+ALSO_CAST_AS = "also_cast_as"
+
+
 def _load_cooldowns[AbilityT: CooldownAbility](
     path: Path, ability: type[AbilityT]
 ) -> tuple[tuple[str, tuple[AbilityT, ...]], ...]:
@@ -49,29 +53,30 @@ def _load_cooldowns[AbilityT: CooldownAbility](
     The defensives, the externals and the throughput cooldowns hold the same
     four fields -- plus the optional `group` and `magic_only` markers -- under
     the same spec keys and differ only in the record they build, so all three
-    are read here. A top-level key that is not a table is the `verified` date,
-    which the domain does not use.
+    are read here. An external alone can name the other ids it is cast under:
+    those who read the other two match one id. A top-level key that is not a
+    table is the `verified` date, which the domain does not use.
     """
+    def read(item: dict[str, Any]) -> AbilityT:
+        fields: dict[str, object] = {
+            "ability_id": int(item["ability_id"]),
+            "name": str(item["name"]),
+            "cooldown_seconds": float(item["cooldown_seconds"]),
+            "charges": int(item.get("charges", 1)),
+            "group": bool(item.get("group", False)),
+            "magic_only": bool(item.get("magic_only", False)),
+        }
+        if ALSO_CAST_AS in item:
+            if ALSO_CAST_AS not in ability.model_fields:
+                raise ValueError(f"{path}: {item['name']}: {ALSO_CAST_AS} is an external's alone")
+            fields[ALSO_CAST_AS] = tuple(int(one) for one in item[ALSO_CAST_AS])
+        return ability.model_validate(fields)
+
     entries: list[tuple[str, tuple[AbilityT, ...]]] = []
     for key, value in _read(path).items():
         if not isinstance(value, dict):
             continue
-        entries.append(
-            (
-                key,
-                tuple(
-                    ability(
-                        ability_id=int(item["ability_id"]),
-                        name=str(item["name"]),
-                        cooldown_seconds=float(item["cooldown_seconds"]),
-                        charges=int(item.get("charges", 1)),
-                        group=bool(item.get("group", False)),
-                        magic_only=bool(item.get("magic_only", False)),
-                    )
-                    for item in value.get("abilities") or ()
-                ),
-            )
-        )
+        entries.append((key, tuple(read(item) for item in value.get("abilities") or ())))
     return tuple(entries)
 
 

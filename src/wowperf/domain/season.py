@@ -65,7 +65,19 @@ class Defensives(Frozen):
 
 
 class ExternalAbility(CooldownAbility):
-    """One cooldown a player casts on someone else to keep them alive."""
+    """One cooldown a player casts on someone else to keep them alive.
+
+    `also_cast_as` holds the other ids the log gives a press of it: Lay on Hands is
+    logged under one of two, by which its player has. One that answers for the group
+    has none, since those who read a group cooldown match `ability_id` alone.
+    """
+
+    also_cast_as: tuple[int, ...] = ()
+
+    @property
+    def cast_ids(self) -> tuple[int, ...]:
+        """Every id a press of it can be logged under, its own first."""
+        return (self.ability_id, *self.also_cast_as)
 
 
 class Externals(Frozen):

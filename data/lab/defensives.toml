@@ -56,6 +56,8 @@ verified = "2026-12-26"
 
 # Paladin: Divine Protection, Divine Shield
 498 = "Réduit tous les dégâts pendant quelques secondes. S'utilise même étourdi."
+# Retribution's, under an id of its own: the same button, so the same sentence.
+403876 = "Réduit tous les dégâts pendant quelques secondes. S'utilise même étourdi."
 642 = "Immunise contre tous les dégâts et les effets néfastes pendant quelques secondes. Impossible un moment après certaines autres protections du paladin (Forbearance)."
 
 # Priest: Desperate Prayer, Fade
@@ -99,8 +101,9 @@ verified = "2026-12-26"
 235450 = "magic"
 # Monk: Fortifying Brew
 115203 = "part"
-# Paladin: Divine Protection
+# Paladin: Divine Protection, and Retribution's
 498 = "all"
+403876 = "all"
 # Priest: Fade, with a talent
 586 = "all"
 # Rogue: Evasion, with a talent, and Feint

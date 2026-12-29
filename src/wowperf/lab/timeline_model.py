@@ -69,6 +69,7 @@ from wowperf.lab.timeline_view import (
     Press,
     SpentBar,
     SpentRow,
+    Spot,
     Strip,
     Tick,
     TimelineView,
@@ -80,6 +81,9 @@ NIGHT = "nuit"
 
 SPENT_SECONDS = 3
 """The step of the raid cooldowns pressed a pull."""
+
+DEATH_BEFORE_SECONDS, DEATH_AFTER_SECONDS = 30, 10
+"""What a card shows of the timeline: this long before its death, and this long after."""
 
 PILE_SECONDS = 2
 """Deaths of the night within the same step of this length are one pile of dots."""
@@ -154,14 +158,18 @@ class _Fell(NamedTuple):
     killer: str
     is_loss: bool
     attempt: int
-    href: str
+    key: str
+
+    @property
+    def href(self) -> str:
+        return f"#mort-{self.key}"
 
 
 class _Night(NamedTuple):
     """What every part of the section is drawn from: the rows, the rules' answers, and the panels
     made on the way. `ours` and `kills` are the means, by scope, `heads` how many players of a
-    role a kill has, `common` the boss's spells drawn, and `attempts` the number the page gives
-    each pull."""
+    role a kill has, `common` the boss's spells drawn, `attempts` the number the page gives
+    each pull, and `lost` the pulls that end at their loss, past which nothing is drawn."""
 
     rows: TimelineRows
     seconds: int
@@ -174,6 +182,7 @@ class _Night(NamedTuple):
     common: frozenset[str]
     fell: Mapping[int, Sequence[_Fell]]
     attempts: Mapping[int, int]
+    lost: frozenset[int]
     labels: Mapping[int, str]
     phases: Mapping[int, str]
     spells: Glossary
@@ -463,19 +472,27 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
     ]
     if lasted:
         lines.append(f"Effet vu dans le journal : {_seconds(median(lasted))}, en médiane")
+    whose = "le talent est pris" if button.is_cheat else "sa spécialisation l'a"
+    done = "Déclenché avant la perte" if button.is_cheat else _done(button)
     return [
         *lines,
         f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
-        f"Posé dans {_times(len(button.shown), 'pull')}"
+        f"{done} dans {_times(len(button.shown), 'pull')}"
         + (
-            ", le seul où sa spécialisation l'a" if len(button.held) == 1
-            else f" sur les {len(button.held)} où sa spécialisation l'a"
+            f", le seul où {whose}" if len(button.held) == 1
+            else f" sur les {len(button.held)} où {whose}"
         ),
     ]
 
 
-def _when(shown: Shown) -> str:
-    return "Posé avant le pull" if shown.is_before else f"Posé à {clock(shown.at_ms)}"
+def _done(button: Button) -> str:
+    """What happened to a button: nobody presses a cheat death."""
+    return "Déclenché" if button.is_cheat else "Posé"
+
+
+def _when(button: Button, shown: Shown) -> str:
+    done = _done(button)
+    return f"{done} avant le pull" if shown.is_before else f"{done} à {clock(shown.at_ms)}"
 
 
 def _night_row(button: Button, night: _Night) -> ButtonRow:
@@ -485,7 +502,7 @@ def _night_row(button: Button, night: _Night) -> ButtonRow:
         tip_id=night.panels.tip(button.name, *_button_lines(button, night), icon=icon),
         marks=tuple(
             Mark(night.left(each.at_ms), night.panels.tip(
-                f"{button.name}, {player}", f"Pull {night.attempts[fight_id]}", _when(each)
+                f"{button.name}, {player}", f"Pull {night.attempts[fight_id]}", _when(button, each)
             ))
             for fight_id, shown in button.shown.items() for each in shown
         ),
@@ -496,6 +513,15 @@ def _why_empty(button: Button, fight_id: int, night: _Night) -> str:
     """Why a button's row of a pull holds no press."""
     if button.player not in night.rows.ours[night.rows.report_code, fight_id].roles:
         return "Pas dans ce pull"
+    if fight_id in button.unread:
+        return "Cheat death pas lus sur ce pull"
+    if fight_id in button.untold:
+        return "Talents absents du journal sur ce pull"
+    if button.is_cheat:
+        if fight_id not in button.held:
+            return "Talent pas pris sur ce pull"
+        # A wipe sets off most of them after the loss, where the timeline stops.
+        return f"Pas déclenché {'avant la perte' if fight_id in night.lost else 'sur ce pull'}"
     if fight_id not in button.held:
         return "Pas sa spécialisation sur ce pull"
     return "Pas posé sur ce pull"
@@ -532,7 +558,7 @@ def _pull_row(button: Button, fight_id: int, reach_ms: int, night: _Night) -> Bu
                 )),
                 recharge=night.left(max(0, min(recharge, end - each.at_ms, reach_ms - each.at_ms))),
                 tip_id=night.panels.tip(
-                    f"{button.name}, {player}", _when(each), _lasting(each),
+                    f"{button.name}, {player}", _when(button, each), _lasting(each),
                     f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
                     icon=icon,
                 ),
@@ -709,11 +735,10 @@ def _choices(page: NightPage, night: _Night) -> tuple[Option, ...]:
     """The night, then its pulls, the longest first."""
     found = [Option(key=NIGHT, label=f"Toute la soirée ({_times(len(night.rows.ours), 'pull')})")]
     kills = {pull.fight_id for pull in page.pulls if pull.kill}
-    lost = {pull.fight_id for pull in page.pulls if pull.lost_clock}
     for (_, fight_id), sat in sorted(
         night.rows.ours.items(), key=lambda each: (-each[1].reach_ms, each[0])
     ):
-        end = "kill" if fight_id in kills else "perdu" if fight_id in lost else "fini"
+        end = "kill" if fight_id in kills else "perdu" if fight_id in night.lost else "fini"
         found.append(Option(
             key=f"f{fight_id}",
             label=f"Pull {night.attempts[fight_id]}, {end} à {clock(sat.reach_ms)}",
@@ -737,8 +762,25 @@ def _fallen(
             killer="Chute" if death.kind is LabKind.FALL
             else death.ability or "Capacité non nommée",
             is_loss=death.is_loss, attempt=attempts[death.fight_id],
-            href=f"#mort-{card_key(attempts[death.fight_id], death.order)}",
+            key=card_key(attempts[death.fight_id], death.order),
         ))
+    return found
+
+
+def _spots(night: _Night) -> dict[str, Spot]:
+    """Where each death's card leads. A death whose player the pull does not list opens on the
+    scope the page opens on; one in a pull the timeline does not draw leads nowhere."""
+    found = {}
+    for fight_id, fell in night.fell.items():
+        if (night.rows.report_code, fight_id) not in night.rows.ours:
+            continue
+        for each in fell:
+            second = each.at_ms // SECOND_MS
+            found[each.key] = Spot(
+                pane=f"f{fight_id}", scope=each.scope or Scope.NO_TANKS,
+                from_second=max(0, second - DEATH_BEFORE_SECONDS),
+                to_second=min(night.seconds, second + DEATH_AFTER_SECONDS),
+            )
     return found
 
 
@@ -776,7 +818,10 @@ def _read(
     ours = read_series(rows.struck, rows.ours, seconds)
     kills = read_series(rows.kills_struck, rows.kills, seconds) if rows.kills else {}
     curve = ours.get(Scope.NO_TANKS)
-    sources = read_sources(rows.struck, rows.ours, curve)
+    sources = read_sources(
+        rows.struck, rows.ours, curve,
+        [death.ability for death in deaths if death.ability and death.kind is not LabKind.FALL],
+    )
     read_on = kills.get(Scope.NO_TANKS) if rows.kills else curve
     attempts = {pull.fight_id: pull.attempt for pull in page.pulls}
     labels = _labels(rows.members)
@@ -793,6 +838,7 @@ def _read(
         blows=() if curve is None or read_on is None else read_blows(read_on, curve),
         common=common_spells(rows.casts),
         fell=_fallen(deaths, attempts, rows.members, labels), attempts=attempts,
+        lost=frozenset(pull.fight_id for pull in page.pulls if pull.lost_clock),
         labels=labels, phases=phases, spells=spells, buttons=buttons,
         reduces=reduces, icons=CdnIcons(rows.icons), panels=_Panels(),
     )
@@ -858,5 +904,5 @@ def build_timeline(
             place(second, night.seconds) for each in night.blows for second in each.seconds
         ),
         blow_width=place(1, night.seconds), blows=blows, kill_lines=_kill_lines(night),
-        panels=night.panels.written(), reviewed=buttons.reviewed,
+        panels=night.panels.written(), reviewed=buttons.reviewed, spots=_spots(night),
     )

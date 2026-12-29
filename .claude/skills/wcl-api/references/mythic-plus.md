@@ -84,7 +84,7 @@ this scaling predates the gear work rather than being introduced by it.
 
 **`talents` is empty on both routes.** `combatantInfo.talents` and the `talents` field on a
 `DamageDone` table entry both returned `[]` for all ten players. Talents come from
-`talentImportCode` and nowhere else.
+`talentImportCode`, or from `talentTree` below.
 
 **`table(dataType: DamageDone, hostilityType: Friendlies, fightIDs: [N])` priced at 0.00
 points** and carries the same `gear` array, so it is the cheaper route when gear is wanted
@@ -118,6 +118,13 @@ Warrior, at 4 or 5 pieces. **Set 2070 spans classes**, appearing for four differ
 15 were enchanted 10/10; slots 1, 3, 5, 8, 9, 12, 13, 14 and 17 were 0/10; slot 16, the off hand,
 was 1/10. The sample defines the rule: a slot is enchantable when every comparable member
 enchanted it.
+
+## `talentTree` gives each player's talents by entry id
+
+Read live on 2026-12-29 on 32 raid pulls: a list of `{id, nodeID, rank}` under `combatantInfo`, filled for
+every player of every pull. `id` is the game's `TraitNodeEntry` id, not a spell id; the game's public tables
+join the two, and 1,528 of the 1,548 entries of one pull were found there. `build_talents`
+(`src/wowperf/adapters/wcl/loadouts.py`) reads it. 2.00 points a pull, the price of `playerDetails`.
 
 ## Leaderboards return report codes
 

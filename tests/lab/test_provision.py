@@ -41,6 +41,7 @@ from wowperf.adapters.wcl.queries import (
     INTERRUPTS_QUERY,
     PLAYER_BUFFS_QUERY,
     PLAYER_DEBUFFS_QUERY,
+    PLAYER_DETAILS_QUERY,
     REPORT_RANKINGS_QUERY,
     RESURRECTS_QUERY,
     operation_name,
@@ -48,6 +49,7 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
+from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.provision import (
     OURS,
     PROFILES,
@@ -62,7 +64,7 @@ from wowperf.lab.store import LoadSummary, connect, load_report
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Deaths", "EnemyCasts", "Interrupts", "DamageDoneGraph",
-    "Resurrects", "EnemyDeaths", "EnemyCastPositions",
+    "Resurrects", "EnemyDeaths", "EnemyCastPositions", "PlayerDebuffs",
 }
 """Every stream of a pull kept as plain JSON. The others are kept under gzip (`COMPRESSED`)."""
 
@@ -80,7 +82,9 @@ REFERENCE_COMPRESSED = {
 """Every stream of a reference kill kept under gzip: no aura table and no healing, by the same
 section."""
 
-COMPRESSED_STREAMS = {*REFERENCE_COMPRESSED, "AuraTable.json.gz", "Healing.json.gz"}
+COMPRESSED_STREAMS = {
+    *REFERENCE_COMPRESSED, "AuraTable.json.gz", "Healing.json.gz", "PlayerDetails.json.gz",
+}
 """Every stream of a pull of ours kept under gzip."""
 
 UPKEEP_FILES = ("EnemyDebuffs.json.gz", "PlayerBuffs.json.gz")
@@ -100,6 +104,12 @@ RUN_UP: dict[str, Any] = {
     "code": CODE, "fightId": 22, "actorId": 11, "startTime": -5_000.0, "endTime": 5_000.0
 }
 """The healing window before the fixture's one death, player 11's at 5 s."""
+
+CHEATS: dict[str, Any] = {
+    **WINDOW,
+    "filter": "ability.id in (45181, 87023, 87024, 116888, 123981, 209261, 404369)",
+}
+"""What the players' debuffs are asked for of the shipped list of cheat deaths."""
 
 OUR_PULL: list[tuple[str, dict[str, Any]]] = [
     (FIGHTS_QUERY, {"code": CODE}),
@@ -128,14 +138,17 @@ OUR_PULL: list[tuple[str, dict[str, Any]]] = [
     (ENEMY_DEBUFFS_QUERY, WINDOW),
     (PLAYER_BUFFS_QUERY, WINDOW),
     (ENEMY_CAST_POSITIONS_QUERY, WINDOW),
+    (PLAYER_DEBUFFS_QUERY, CHEATS),
+    (PLAYER_DETAILS_QUERY, {"code": CODE, "fightId": 22}),
     (HEALING_QUERY, RUN_UP),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 11}),
     (AURA_TABLE_QUERY, {"code": CODE, "fightId": 22, "actorId": 12}),
 ]
 """Every request one pull of ours makes, query text and variables, in order, as the code
 made them on 2026-12-21, the debuffs on enemies and the buffs it has asked for since
-2026-12-25, and the places of enemy casters since 2026-12-27. Pinned so that the reference
-profile cannot change what our nights fetch (design section 5.2)."""
+2026-12-25, the places of enemy casters since 2026-12-27, and the cheat deaths since
+2026-12-29. Pinned so that the reference profile cannot change what our nights fetch
+(design section 5.2)."""
 
 
 def nothing(_: float) -> None:
@@ -557,6 +570,20 @@ def test_a_malformed_events_page_is_never_stored_so_the_next_run_heals_the_pull(
     assert load(tmp_path, store).loaded == (22, ULATEK)
 
 
+def test_players_details_that_name_nobody_are_never_stored(tmp_path: Path) -> None:
+    """Stored, they would be read as a pull whose talents the log does not give, for ever."""
+    api = LabApi(malformed={("PlayerDetails", 22): 1})
+    store = RawStore(tmp_path / "raw")
+    pull = tmp_path / "raw" / "ours" / CODE / "22"
+
+    with pytest.raises(WclError, match="PlayerDetails .* was not stored"):
+        provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    assert not list(pull.glob("PlayerDetails.json*"))
+
+    provision_report(api.client(), store, CODE, fight_ids=(22,), sleep=nothing)
+    assert (pull / "PlayerDetails.json.gz").exists()
+
+
 @pytest.mark.parametrize("operation", ["Fights", "Abilities", "Actors"])
 def test_a_malformed_answer_for_our_report_leaves_the_sound_one_on_disk(
     tmp_path: Path, operation: str
@@ -724,15 +751,23 @@ SHELL: dict[str, Any] = {
 }
 
 
+def asked_by_the_mechanics(asked: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The requests for players' debuffs, those of the cheat deaths left out: the base's own,
+    asked for every pull of ours whatever its boss."""
+    cheats = debuff_filter(load_cheat_deaths())
+    return [
+        variables for query, variables in asked
+        if query == PLAYER_DEBUFFS_QUERY and variables["filter"] != cheats
+    ]
+
+
 def test_our_pull_asks_for_what_its_boss_s_mechanic_wants_once_and_keeps_the_answer() -> None:
     asked: list[tuple[str, dict[str, Any]]] = []
     api = LabApi(debuffs=[SHELL], ulatek_difficulty=5)
 
     pull = fetch_pull(api.source(asked), CODE, ULATEK, rules=load_boss_rules())
 
-    assert [variables for query, variables in asked if query == PLAYER_DEBUFFS_QUERY] == [
-        {**ULATEK_WINDOW, "filter": EGG_FILTER}
-    ]
+    assert asked_by_the_mechanics(asked) == [{**ULATEK_WINDOW, "filter": EGG_FILTER}]
     assert pull.answers == {"eggs": {"debuffs": [SHELL]}}
     assert pull.unanswered == {}
 
@@ -745,7 +780,7 @@ def test_our_pull_at_a_difficulty_the_table_does_not_list_asks_for_no_debuff() -
         LabApi(debuffs=[SHELL]).source(asked), CODE, ULATEK, rules=load_boss_rules()
     )
 
-    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
+    assert asked_by_the_mechanics(asked) == []
     assert pull.answers == {}
 
 
@@ -756,7 +791,7 @@ def test_a_pull_without_a_boss_file_and_a_kill_of_another_guild_ask_no_mechanic(
     unnamed = fetch_pull(api.source(asked), CODE, ULATEK, rules=NO_BOSS_RULES)
     other = fetch_pull(api.source(asked), CODE, ULATEK, REFERENCE, rules=load_boss_rules())
 
-    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
+    assert asked_by_the_mechanics(asked) == []
     assert (unnamed.answers, unnamed.unanswered) == ({}, {})
     assert (other.answers, other.unanswered) == ({}, {})
 
@@ -808,8 +843,9 @@ def test_a_pull_provisioned_before_a_mechanic_is_loaded_without_it_until_provisi
     tmp_path: Path,
 ) -> None:
     """Design section 5.1: a pull of ours provisioned before its boss's mechanic existed lacks
-    that mechanic's answer alone. It is loaded, and named as not read for it; the next
-    provision fetches that answer and nothing else of the pull."""
+    that mechanic's answer. It is loaded, and named as not read for it; the next provision
+    fetches that answer and nothing else of the pull. One file holds it and the debuffs of the
+    cheat deaths, so the test that drops the file drops both."""
     store = RawStore(tmp_path / "raw")
     provision_report(
         LabApi(ulatek_difficulty=5).client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing
@@ -828,7 +864,9 @@ def test_a_pull_provisioned_before_a_mechanic_is_loaded_without_it_until_provisi
     api = LabApi(ulatek_difficulty=5)
     provision_report(api.client(), store, CODE, fight_ids=(22, ULATEK), sleep=nothing)
 
-    assert api.operations() == ["Fights", "Abilities", "Actors", "PlayerDebuffs"]
+    assert api.operations() == [
+        "Fights", "Abilities", "Actors", "PlayerDebuffs", "PlayerDebuffs",
+    ]
     assert load(tmp_path, store).unread == ()
 
 
@@ -871,7 +909,9 @@ def test_a_store_lacking_either_stream_replays_the_pull_whole_and_holding_neithe
         ENEMY_DEBUFFS_QUERY, PLAYER_BUFFS_QUERY,
     }
     assert pull.upkeep is None
-    assert pull._replace(upkeep=whole.upkeep) == whole
+    # The cheat deaths are read from the buffs too, so they go with them.
+    assert pull.cheat_deaths is None
+    assert pull._replace(upkeep=whole.upkeep, cheat_deaths=whole.cheat_deaths) == whole
 
 
 def test_a_stream_whose_later_page_the_store_lacks_is_not_held() -> None:

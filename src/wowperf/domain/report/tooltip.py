@@ -278,6 +278,7 @@ def run_ability_tooltip(
     hits: tuple[DamageTakenEvent, ...],
     window: tuple[int, int],
     on_target: int | None = None,
+    also_cast_as: tuple[int, ...] = (),
 ) -> Tooltip | None:
     """What the run measured about one ability, against one player's own aura table.
 
@@ -293,7 +294,8 @@ def run_ability_tooltip(
     them. Set to the subject's own id for a teammate's external, matching the
     rule `analysis/recap.py:state_of` already applies to that row's own
     PRESSED state: a cast on someone else was a use, not a save, and the
-    tooltip beside that row must not disagree with it.
+    tooltip beside that row must not disagree with it. `also_cast_as` holds the
+    other ids its presses are logged under, for the same reason.
 
     Generic over its window, which is what lets a death card and a ledger card
     share it: a death passes the run-up it draws, a ledger card passes the
@@ -309,7 +311,7 @@ def run_ability_tooltip(
     start_ms, end_ms = window
     presses = sum(
         1 for cast in casts
-        if cast.actor_id == owner_id and cast.ability_id == ability_id
+        if cast.actor_id == owner_id and cast.ability_id in (ability_id, *also_cast_as)
         and (on_target is None or cast.target_id in (on_target, None))
     )
     return ability_tooltip(

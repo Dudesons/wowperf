@@ -107,7 +107,7 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `in force` |  |
+| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) §3: the check is also made by specialisation, on the lab's base |
 
 ## The page base
 
@@ -130,7 +130,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-contacts`](2026-12-23-lab-contacts-design.md) | Split deaths per ability into how often it hits us and how often a hit kills, beside the kills near us. | `amended` | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) (§5's table, §6 « who », §9) |
 | [`lab-readability`](2026-12-23-lab-readability-design.md) | Lab pages that need no manual: tooltips on spells and mobs, centred tables, deaths by how fast they came. | `in force` |  |
 | [`lab-boss-life`](2026-12-24-lab-boss-life-design.md) | Rebuild the boss's life from our stored hits and set it, at key moments, beside the kills' range. | `in force` |  |
-| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) (§4.5); [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§3, §7) |
+| [`lab-death-cards`](2026-12-24-lab-death-cards-design.md) | Lab death cards: the ten seconds before each counted death, as a second view of the night page. | `amended` | [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) (§4.5); [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§3, §7); [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) (a link to the timeline, and the cheat deaths) |
 | [`lab-follow`](2026-12-25-lab-follow-design.md) | `lab follow`: look at a report every 15 s during the raid and rewrite the night page after each pull. | `in force` | not done until a real night has been followed |
 | [`lab-peak`](2026-12-25-lab-peak-design.md) | At each raid-wide blow that would take most of a life, who had a defensive of their own up, beside the kills. | `in force` |  |
 | [`lab-raid-cooldowns`](2026-12-26-lab-raid-cooldowns-design.md) | The moments most kills answer with a raid cooldown, how many of our pulls cover each, and what ours did. | `in force` | [`lab-cooldown-plan`](2026-12-26-lab-cooldown-plan-design.md) adds to its section; [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) has the core take §4.3's reading |
@@ -141,7 +141,8 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-player-moments`](2026-12-26-lab-player-moments-design.md) | A second moved 14 yards or more is a leap or throw, not a run; each moment shows casts, targets, a boss map. | `amended` | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) (§2 rule 6, its reason) |
 | [`lab-caster-places`](2026-12-27-lab-caster-places-design.md) | Where each enemy stood as its cast ended and which way it faced: a table of its own, and a view that places casters alone. | `in force` |  |
 | [`lab-contacts-by-role`](2026-12-27-lab-contacts-by-role-design.md) | Each measured ability's contacts split by the role of the player hit, beside the same role in the kills near us. | `in force` |  |
-| [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `in force` |  |
+| [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) (§5.1 the colours, §5.3 the rows, §6.3 a link from a card) |
+| [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) | A card opens the timeline on its death, what kills most always has a colour, cheat deaths and talents are read, and the audit looks by specialisation. | `in force` |  |
 | [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) | One command reads the base, `lab query`, and `lab export` shares it as Parquet files in a private bucket, read with the same views. | `in force` | sections 3 to 7 are built, by pull requests #169 (`lab query`) and #172 (the bucket); 8, in `raid-strats`, is not |
 | [`lab-prepare-boss`](2026-12-29-lab-prepare-boss-design.md) | Draw and read the kills of a boss we have not pulled yet, from our latest night at another. | `in force` | the draw is built, the page is not |
 

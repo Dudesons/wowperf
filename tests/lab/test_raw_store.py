@@ -533,7 +533,7 @@ def test_no_other_stream_is_kept_compressed() -> None:
     """The others weigh little, and stay readable as they are."""
     assert COMPRESSED == {
         "AuraTable", "Casts", "DamageDone", "DamageTaken", "DamageTakenPositions",
-        "EnemyDebuffs", "Healing", "PlayerBuffs",
+        "EnemyDebuffs", "Healing", "PlayerBuffs", "PlayerDetails",
     }
 
 

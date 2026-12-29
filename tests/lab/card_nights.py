@@ -5,6 +5,7 @@ from typing import Any
 
 from wowperf.lab.card_rows import (
     CardRows,
+    CheatFacts,
     ExternalFacts,
     HealerCooldownFacts,
     HealerFacts,
@@ -97,6 +98,15 @@ def healer_cooldown(state: str, healer_id: int = 12, **changes: Any) -> HealerCo
     return HealerCooldownFacts(**values)
 
 
+def cheat(state: str, spell_id: int = 114556, **changes: Any) -> CheatFacts:
+    """Where a cheat death stood at the first death of pull 1: a Purgatory unless named."""
+    values: dict[str, Any] = {
+        "fight_id": 1, "order": 1, "spell_id": spell_id, "ability": "Purgatory", "state": state,
+        "ago_ms": None, "recharge_ms": 240_000, **changes,
+    }
+    return CheatFacts(**values)
+
+
 SMALL = hit(5_000, 0, None, 902).model_copy(
     update={"took": LIFE // 200, "absorbed": LIFE // 200}
 )
@@ -146,6 +156,12 @@ RICH_CARDS = CardRows(
         healer_cooldown("pressed", ability="Divine Hymn", ability_id=HYMN, press_ago_ms=3_000),
         healer_cooldown("dead", 13, ability="Divine Hymn", ability_id=HYMN),
     ),
+    # One of each state, on one death, and a night where two pulls were never read for them.
+    cheats=(
+        cheat("triggered", ago_ms=2_900), cheat("quiet", 374598, ability="Blood Draw"),
+        cheat("untaken", 209258, ability="Last Resort"),
+    ),
+    unread=2,
     icons={
         IRONBARK: "spell_druid_ironbark.jpg", BARRIER: "spell_ice_lament.jpg",
         TRANQUILITY: "spell_nature_tranquility.jpg",

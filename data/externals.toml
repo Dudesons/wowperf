@@ -36,6 +36,10 @@
 # and Vampiric Embrace 121 s. Zephyr (374227) is left out: it covered five players at the median
 # of 313 presses on raid bosses, which is not the raid. Whether it answers for a keystone's group
 # of five was not looked at.
+#
+# Amended 2026-12-29: also_cast_as holds the other ids the logs cast an entry under. Lay on
+# Hands is logged as 633 or as 471195, one player nearly always under the same one, read that
+# day on the raid lab's pulls (docs/plans/2026-12-29-lab-cheat-deaths-design.md, section 3).
 verified = "2026-09-07"
 
 
@@ -74,7 +78,7 @@ abilities = [
 abilities = [
   { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0 },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
   { ability_id = 31821, name = "Aura Mastery", cooldown_seconds = 180.0, group = true },
 ]
 
@@ -82,14 +86,14 @@ abilities = [
 abilities = [
   { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0 },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
 ]
 
 ["Paladin/Retribution"]
 abilities = [
   { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0 },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
 ]
 
 ["Warrior/Arms"]
