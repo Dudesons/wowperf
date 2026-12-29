@@ -229,13 +229,18 @@ def test_a_draw_fetches_and_loads_the_kills_nearest_our_level_and_the_choice_hol
 
 
 def said_before_the_first_kill(
-    api: LabApi, store: RawStore, database: Path, point: OurPoint, when: datetime = WHEN
+    api: LabApi,
+    store: RawStore,
+    database: Path,
+    point: OurPoint,
+    when: datetime = WHEN,
+    count: int = 3,
 ) -> list[str]:
     """What a draw says, each line beside the requests made by then, up to the first request
     about a kill."""
     heard: list[tuple[str, list[str]]] = []
     draw(api, store, database, point, frozenset({CODE}), when,
-         say=lambda line: heard.append((line, api.operations())))
+         say=lambda line: heard.append((line, api.operations())), count=count)
     board = {"EncounterZone", "KillBoard"}
     return [line for line, asked in heard if asked and set(asked) <= board]
 
@@ -295,6 +300,47 @@ def test_a_single_kill_already_loaded_is_said_in_the_singular(tmp_path: Path) ->
         "3 kills chosen: 1 already here, 2 to fetch whole.",
         "Already loaded, in partition 2: the nearest sits within 0.00 of that item level.",
     ]
+
+
+def test_how_near_the_loaded_kills_sit_is_read_over_the_count_asked_alone(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours)
+    con = connect(database)
+    try:
+        for code, level in (("refkillD", 702), ("refkillA", 703), ("refkillE", 704)):
+            con.execute("UPDATE players SET item_level = ? WHERE report_code = ?", [level, code])
+    finally:
+        con.close()
+
+    lines = said_before_the_first_kill(LabApi(), store, database, point, LATER, count=1)
+
+    assert lines[2] == (
+        "Already loaded, in partition 2: the nearest sits within 1.00 of that item level."
+    )
+
+
+def test_the_partition_said_is_that_of_the_loaded_kills_not_of_the_board_s_zone(
+    tmp_path: Path,
+) -> None:
+    """A partition opens and nothing is drawn in it yet: the zone's default is 2, and the kills
+    loaded sit in 1."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours)
+    con = connect(database)
+    try:
+        con.execute("UPDATE reference_kills SET wcl_partition = 1")
+    finally:
+        con.close()
+
+    lines = said_before_the_first_kill(LabApi(), store, database, point, LATER)
+
+    assert lines[2] == (
+        "Already loaded, in partition 1: the 3 nearest sit within 0.00 of that item level."
+    )
 
 
 @pytest.mark.parametrize(

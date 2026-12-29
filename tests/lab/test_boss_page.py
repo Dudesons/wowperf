@@ -984,6 +984,11 @@ def test_the_method_states_how_the_kills_are_drawn_chosen_and_read() -> None:
         assert "la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs" in text
         assert "puis dans les tranches voisines" in text
         assert (
+            "et en tire des kills d'autres guildes. Un tirage fait avant notre premier pull part "
+            "de notre dernière soirée à cette difficulté sur d'autres boss, ou d'un niveau donné "
+            "à la main."
+        ) in text
+        assert (
             "de chaque guilde, son kill le plus ancien ; puis les 50 plus proches de notre "
             "niveau d'objet"
         ) in text

@@ -153,7 +153,9 @@ def test_a_level_given_replaces_the_level_and_not_the_size(con: Connection) -> N
         UNSEEN, 5, LATER, 710.5, 20, Origin.GIVEN
     )
     # Pulled at another difficulty alone: nothing of ours is there to choose the kills around.
-    assert starting_point(con, 3492, 4, 710.5).origin is Origin.GIVEN
+    assert starting_point(con, 3492, 4, 710.5) == OurPoint(
+        3492, 4, "heroic", 710.5, 25, Origin.GIVEN
+    )
 
 
 def test_a_level_given_at_a_boss_we_pulled_is_refused(con: Connection) -> None:
