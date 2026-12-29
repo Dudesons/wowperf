@@ -2,7 +2,8 @@
 # ABOUTME: Read by src/wowperf/lab/glossary.py; the defensives have theirs in defensives.toml.
 #
 # - verified: the day the raid leader last reviewed the sentences, which the page states. It is
-#   absent until they have, and the page then says that nobody has reviewed them;
+#   absent until they have read every one, and the pages then say that some are not read yet: a
+#   sentence added or changed takes it away until they have read that one too;
 # - [spells], by ability id: a sentence in our own words, with no digit, since a figure comes from
 #   tested code. It says what the spell does before a player's other talents. The page finds a
 #   spell by its name too, so one id is enough for a cast and for the effect it leaves. "Tu" is
@@ -22,8 +23,10 @@
 # The list of the cheat deaths was written on 2026-12-29 from the spells' own descriptions in the
 # game's data of build 12.1.7, as SimulationCraft dumps it. "Tu" is the player who has the talent.
 #
-# The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28 and the six on the
-# cheat deaths on 2026-12-29, and the others not yet, which is why the file has no `verified`.
+# The raid leader read the nine sentences on the raid's cooldowns on 2026-12-28, and all the others
+# on 2026-12-29.
+
+verified = "2026-12-29"
 
 [spells]
 # Evoker, Augmentation: pressed

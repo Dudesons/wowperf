@@ -7,6 +7,7 @@ from wowperf.lab.cards import build_deaths
 from wowperf.lab.contacts_model import NO_CONTACTS, ContactsView
 from wowperf.lab.cooldowns_model import NO_COOLDOWNS, CooldownsView
 from wowperf.lab.figures import Badge
+from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.last_pull import last_pull
 from wowperf.lab.measures import Better, NightMeasures, Reading, Unread, Verdict
 from wowperf.lab.night_model import KeyFigures, NightRows, build_night_page
@@ -99,8 +100,9 @@ def night_html(
     cooldowns: CooldownsView = NO_COOLDOWNS,
     plan: PullPlan | None = None,
     timeline: TimelineView | None = None,
+    buttons: Glossary = NO_GLOSSARY,
 ) -> str:
     page = build_night_page(rows, contacts)
-    deaths = build_deaths(rows, page, cooldowns)
+    deaths = build_deaths(rows, page, cooldowns, buttons)
     last = None if opening.is_over else last_pull(page, deaths, plan)
     return render_night_page(page, opening, deaths, life, last, peaks, cooldowns, timeline)
