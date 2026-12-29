@@ -1,0 +1,89 @@
+{#- The kills of other guilds at our level, table by table: `level` holds its columns, `page` the
+tooltips and the damage floor. The boss page draws it, and the page of a boss we never pulled. -#}
+{% import "kit.html.j2" as kit %}
+<p class="legend">{% for column in level.columns %}{{ kit.column_label(column) }}{% endfor %}</p>
+<p class="note">Notre dernière soirée en magenta, chacun de ses pulls compté ; les kills proches en bleu, en médiane et sa plage ; les plus rapides en bleu atténué. Le détail d'une case se lit au pointeur ou au clavier.</p>
+<div class="card scroll" id="tempo">
+<h3>Le tempo des phases</h3>
+<p class="note">Pour nous : le moment où la phase s'ouvre, sur les pulls qui l'atteignent avant leur perte ; leur part ; le moment de la perte quand elle tombe dans la phase. Pour les kills : le moment où elle s'ouvre, et le temps passé dedans.</p>
+<table>
+<thead>
+<tr><th rowspan="2">Phase</th><th colspan="3">{{ kit.column_label(level.columns[0]) }} {{ kit.badge("derived") }}</th>{% for column in level.columns[1:] %}<th colspan="2">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr><th class="num">Ouverture</th><th class="num">Pulls qui l'atteignent</th><th class="num">Perte</th>{% for column in level.columns[1:] %}<th class="num">Ouverture</th><th class="num">Temps passé</th>{% endfor %}</tr>
+</thead>
+<tbody>
+{% for line in level.tempo %}
+{% set ours = line.ours %}
+<tr><td>{{ kit.phase_label(line.phase) }}</td><td class="num" tabindex="0" data-tip="{{ ours.tip_id }}">{{ ours.opening.median if ours.opening else "—" }}</td><td class="num" data-tip="{{ ours.tip_id }}">{% if ours.reached is none %}—{% else %}{{ kit.value(ours.reached, " (" ~ ours.percent ~ " %)") }}{% endif %}</td><td class="num" data-tip="{{ ours.tip_id }}">{{ ours.lost.median if ours.lost else "—" }}</td>{% for cell in line.kills %}{% set fa = " fa" if loop.last else "" %}{% if cell.tip_id %}<td class="num{{ fa }}" tabindex="0" data-tip="{{ cell.tip_id }}">{{ cell.opening.median if cell.opening else "—" }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.spent.median if cell.spent else "—" }}</td>{% else %}<td class="num">—</td><td class="num">—</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+<tr><td>Durée d'un kill</td>{% for cell in level.durations %}<td class="num{{ " fa" if loop.last else "" }}" colspan="{{ 3 if loop.first else 2 }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{{ cell.spread.median if cell.spread else "—" }}</td>{% endfor %}</tr>
+</tbody>
+</table>
+</div>
+<p class="note">Les types et les vagues de « Les adds », alignés par numéro de vague. Tués : avant la perte pour nous, avant la fin pour les kills. « — » : une vague que la colonne n'atteint pas.</p>
+{% for kind in level.adds %}
+<div class="card scroll">
+<h3>{{ kit.mob(kind, page.mobs) }}, vague par vague</h3>
+<table>
+<thead>
+<tr><th rowspan="2">Vague</th>{% for column in level.columns %}<th colspan="4">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr>
+<tr>{% for column in level.columns %}{{ kit.wave_heads("pull" if column.night else "kill", loop.first, none) }}{% endfor %}</tr>
+</thead>
+<tbody>
+{% for line in kind.waves %}
+<tr><td>{{ line.wave }}</td>{% for cell in line.cells %}{% set fa = " fa" if loop.last else "" %}{% if cell.tip_id %}<td class="num{{ fa }}" tabindex="0" data-tip="{{ cell.tip_id }}">{{ cell.per_pull.median }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ kit.value(cell.killed, " %") }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.arrival.median }}</td><td class="num{{ fa }}" data-tip="{{ cell.tip_id }}">{{ cell.life.median if cell.life else "—" }}</td>{% else %}<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>{% endif %}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="note">Aucun add arrivé avant la perte d'un de nos pulls ni avant la fin d'un kill.</p>
+{% endfor %}
+{% if level.kill_only %}
+<p class="note">Seuls les kills rencontrent aussi : {% for kind in level.kill_only %}{{ kit.mob(kind, page.mobs) }}{{ ", " if not loop.last else "." }}{% endfor %}</p>
+{% endif %}
+<p class="note">Les dégâts par cible et par phase, par les règles de « Dégâts par cible et par phase » : une phase compte pour un pull ou un kill qui y a passé au moins {{ page.damage.floor }} secondes, les parties du boss d'abord.</p>
+{% for table in level.damage %}
+<div class="card scroll">
+<h3>Le raid en {{ kit.phase_label(table.phase) }} : dégâts par seconde passée dans la phase</h3>
+{% if table.targets %}
+<table>
+<thead><tr><th>Cible</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for target in table.targets %}
+<tr><td>{{ kit.mob(target, page.mobs) }}{% if target.part_of_boss %} <small class="note">(boss)</small>{% endif %}</td>{% for cell in target.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.rate %}{{ kit.value(cell.rate.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucun coup porté à un PNJ dans cette phase.</p>
+{% endif %}
+</div>
+{% else %}
+<p class="note">Aucune phase où un pull ou un kill a passé {{ page.damage.floor }} secondes.</p>
+{% endfor %}
+{% set deaths = level.deaths %}
+<div class="card scroll" id="niveau-morts">
+<h3>Les morts</h3>
+<p class="note">Par pull : avant la perte pour nous, sur tout le combat pour les kills.</p>
+{{ kit.class_legend(deaths.legend, "derived") }}
+<table>
+<thead><tr><th>Mesure</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+<tr><td>Morts par pull</td>{% for cell in deaths.per_pull %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.spread %}{{ kit.value(cell.spread.median) }}{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><td>Par type</td>{% for bar in deaths.bars %}<td class="kc">{% if bar.deaths %}{{ kit.parts_bar(bar.parts) }}<small class="note">{{ bar.deaths }} mort{{ "s" if bar.deaths > 1 else "" }}</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
+</tbody>
+</table>
+<h3>Ce qui tue</h3>
+<p class="note">Une capacité a sa ligne quand elle fait au moins {{ deaths.killer_percent }} % des morts d'une colonne ; le reste est dans « autres ». Chaque case : la part des morts de la colonne, et le nombre de morts par pull ou par kill.</p>
+<table>
+<thead><tr><th>Capacité</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for killer in deaths.killers %}
+<tr><td>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</td>{% for cell in killer.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.percent is none %}—{% else %}{{ kit.value(cell.percent, " %") }}<span class="mb"><span style="width:{{ cell.width }}%"></span></span><small class="note">{{ cell.rate }} par {{ "pull" if level.columns[loop.index0].night else "kill" }}</small>{% endif %}</td>{% endfor %}</tr>
+{% else %}
+<tr><td colspan="{{ 1 + level.columns|length }}">Aucune mort.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
