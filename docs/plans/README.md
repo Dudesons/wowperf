@@ -144,6 +144,7 @@ What a plan settled against its design is in the design, under "What its plans s
 | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) | A third tab of the night page: the raid's damage second by second and by source, with the deaths and the cooldowns on it, filtered and zoomed. | `in force` |  |
 | [`lab-shared-base`](2026-12-28-lab-shared-base-design.md) | One command reads the base, `lab query`, and `lab export` shares it as Parquet files in a private bucket, read with the same views. | `in force` | sections 3 to 7 are built, by pull requests #169 (`lab query`) and #172 (the bucket); 8, in `raid-strats`, is not |
 | [`lab-prepare-boss`](2026-12-29-lab-prepare-boss-design.md) | Draw and read the kills of a boss we have not pulled yet, from our latest night at another. | `in force` | the draw is built, the page is not |
+| [`lab-strat-queries`](2026-12-29-lab-strat-queries-design.md) | What `raid-strats` asks of the base as tested views and macros, then a character's kills, enemies' paths and buffs, and the strategy against our pulls. | `in force` | proposed, not approved: nothing is built |
 
 ## The documents themselves
 

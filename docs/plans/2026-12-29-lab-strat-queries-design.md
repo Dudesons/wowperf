@@ -1,0 +1,203 @@
+# What the lab must answer for a raid's strategies
+
+**Status:** proposed on 2026-12-29, waiting for the owner's word. Nothing is built.
+
+**Would amend**, once built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
+`2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
+
+Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base. No quota was spent.
+
+## 1. The need
+
+`raid-strats` prepares the raid's strategies and asks the lab's base its questions. Preparing Kith'ix (encounter 3513,
+Mythic) took some forty throwaway scripts and reads of Warcraft Logs outside the lab. The lab is to answer these
+questions itself, on any boss, in four lots: one pull request each, in order, each from `main` once the one before is
+merged.
+
+## 2. What is there already
+
+| Asked | In the base today | Missing |
+| --- | --- | --- |
+| 1. When enemies cast | `enemy_casts`: the start and the end of each cast, as two rows; `phase_visits` | pairing the two, the n-th occurrence, the summary |
+| 2. Where a player is at a moment | `positions`: 0.35 s between two places of a player at the median | the place between two of them |
+| 3. Who is hit | `damage_taken`, with role and place; `contacts.py` counts hits on one player, for our nights | the players one landing hits together |
+| 4. The lowest life | `hit_points` on 88 % of the hits players take and 83 % of the cast rows | the question itself |
+| 5. Cooldowns in a window | `casts`; the lists of cooldowns are in `data/`, not in the base | a view that joins the two |
+| 5. The « moments » | read around one of our nights at the boss | they do not do: Kith'ix has no night of ours |
+| First add dead | **`boss_adds` has it**: arrival, death and wave of each copy | nothing |
+| 6. A character's kills | `character` reads that page's address, for Mythic+ | the raid side |
+| 7. A ceiling in points | `--reserve`, and a ledger of what each request cost | the ceiling, the estimate |
+| 8. An enemy's path | its place as a cast ends (`caster_places`) | the rest |
+| 9. Buffs on enemies | one band in all of `buff_bands`: the request asks for our side alone | the request |
+
+**The base holds no pull of Kith'ix.** It holds Ula'tek, The Coiled Altar and Nymrissa Wavecaller.
+
+## 3. Lot 1, offline: the questions as views
+
+Nothing is fetched, no table changes and `SCHEMA_VERSION` stays 10. New places are in **yards**; `positions` and
+`caster_places` keep their hundredths, which `raid-strats` divides today. No view gives a player's name: an actor id, a
+class, a specialisation and a role.
+
+Two of the questions take a moment or a window, which a view cannot. DuckDB keeps **table macros**, functions that
+answer a table; one stored in a base was read back through `lab query`'s own door. `lab query --schema` will list them,
+and the mirror of the shared base will have them too.
+
+| Name | One row for | What it says |
+| --- | --- | --- |
+| `enemy_spells` | a cast | spell, caster and copy, `occurrence` in the pull, start and end since the pull, phase, visit of that phase, occurrence and start since it opened |
+| `spell_schedule` | a spell's n-th occurrence, over the kills | median, min and max of the start and of the end, casters, `kills` that have it out of `kills_in_all` |
+| `spell_schedule_by_phase` | the same, numbered in each visit of a phase | the same, since the phase opened |
+| `player_places_at(at_ms, longest_gap_ms := 2500)` | a player of a pull | their place between the two readings around the moment, NULL where those are further apart; the gap |
+| `spell_hits` | a player hit | spell, `occurrence`, role, place, whether it took anything, whether it is a tick |
+| `spell_hit_counts` | an occurrence that hit players | how many players, by role, and how many it cost something |
+| `lowest_life(from_ms, to_ms)` | a pull | the lowest share of a life the log states in the window, whose, when |
+| `cooldown_presses` | a press | `raid`, `own` or `external`, whether a raid cooldown reduces damage, when, by which specialisation |
+
+**The rules.**
+
+- **A start is paired with its end** when the next row of the same spell by the same copy of the same caster is that
+  end. Of the 30,410 casts of Ula'tek's 107 kills, 10,461 pair, 2,527 have a start alone, such as an interrupted cast,
+  and keep an empty end, and 17,422 an end alone, an instant spell. Of those paired, 97 % last within 0.1 s of their
+  spell's median, and nearly all the others are two spells also cast at half their length. A cast the log files under
+  the environment, such as our own Anti-Magic Zone, is no enemy's.
+- **Casts of one spell share an occurrence** where each starts within 1 s of the one before, whoever casts: four adds
+  casting together are one occurrence of four casters.
+- **Hits of one spell share an occurrence** within 500 ms, the lab's own rule for a contact. At 1 s, a spell that
+  strikes every second would be cut at random, its hits coming 989 ms apart. Such a spell has one occurrence a strike.
+- **2.5 s between two readings**, `raid-strats`' own rule. Hiding known places and guessing them back, the error is
+  0.5 yd at the median and 2.3 at the 90th percentile for gaps of 1 to 2 s, 1.2 and 4.1 for 2 to 3 s, 1.7 and 6.4 for 3
+  to 5 s. Gaps of 2 s or less cover 97 % of the time, of 3 s or less 99 %.
+- **Kills are grouped by side and by `drawn`**, whether `lab references` drew them near our level, so that lot 2's
+  kills never mix with those.
+- **The cooldowns are the lists the pages read**, written into the view when the base is opened to be written.
+
+**A base gains its views the next time a command opens it to write**, a load or a page. `lab query` alone does not.
+
+**Tried on Ula'tek's 107 kills**, one question each, under a second: Mother's Wrath starts at 0:21.9 (0:21.7 to 0:22.0)
+and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,139 players have a place as the second one lands.
+
+**Lot 1 is done** when, on loaded kills of Kith'ix, one question each gives what the owner measured:
+
+| | Measured on 10 public kills | Asked of |
+| --- | --- | --- |
+| Dark Devastation | starts 0:19, 0:39, 2:08, 2:28, ends 4 s later | `spell_schedule` |
+| Extinguish | starts 0:29, 2:18, ends 7 s later | `spell_schedule` |
+| First Voidweaver dead | about 0:19, then 2:11 in the second cycle | `boss_adds` |
+
+`raid-strats` also has a Dark Devastation at 1:02 and 2:51 and an Extinguish at 1:11 and 3:00, in the intermissions. If
+the log casts them under the same spell id, the times above are occurrences 1, 2, 4 and 5, and 1 and 3. The kills loaded
+will not all be the same ten: a gap is shown, and no view is bent to close it.
+
+## 4. Lot 2: the kills of one character
+
+**`wowperf lab references 3513 --character <url>`** reads the kills Warcraft Logs ranks for that character at the boss,
+at `--difficulty`, and loads them as other guilds' kills. The address is read by the parser `wowperf character` uses.
+
+- **Apart without a new table.** Our comparisons choose among the kills a board draw named (`reference_kills`). These
+  are named by none, so no page reads them, and `drawn` is false in the views. One a later draw names joins the
+  comparisons then, as any other.
+- **Any raid size**, since the comparisons never see them.
+- **One kill logged twice counts once.** Two logs hold the same kill where the boss and difficulty are the same, they
+  start within 10 s of each other by the clock, and they share most of their players. The one already here is kept.
+- `--item-level` and `--count` are refused beside `--character`. The character's name is in no line printed.
+
+**`--max-points N`**, on `lab references` and on lot 3's command, counts what this run spends, over an hour's reset too,
+where `--reserve` is a share of the hour. A kill whose estimate does not fit in what is left is not started. No request
+is sent once less than 7 points are left: a request's cost is known only from the next one's answer, and the dearest
+page of events on record cost 3.3. So the ceiling holds even where the estimate is wrong, as long as no page costs more
+than that; what a stopped kill had fetched stays, and is not paid for again.
+
+**The estimate** is printed once the board or the character is read, before any kill: a kill's length times the points a
+minute measured on ours, 5.9 today (58 points for 9:51). It asks nothing, as today: a low `--max-points` is how to see
+it without paying for the kills.
+
+**To be checked live before the code, for about 5 points:** the lab knows this ranking from Mythic+ alone. Whether it
+lists every raid kill or the best one, and how it takes a difficulty, is not known. If it lists the best alone, the
+command brings one kill a character, and this section comes back to the owner.
+
+## 5. Lot 3: the enemies, on chosen pulls
+
+**`wowperf lab enemies <url> --fight N... [--max-points N]`** fetches two streams for the pulls named, ours or another
+guild's already loaded, and reloads them.
+
+- **Places:** the hits we deal, with the place of their target: `relever.py`'s request. A reading per copy every 200 ms
+  goes in `enemy_positions`, and `enemy_places_at(at_ms, longest_gap_ms := 5000)` answers as for the players.
+- **Where it appears and dies** is its first and last known place, beside `boss_adds`' arrival and death, with how far
+  apart the two moments are. **An enemy nobody hits has no place:** « appears » is where it is first hit or first casts.
+- **Buffs on enemies:** the buff request, asked for the other side, paired by the rules of `bands.py` into
+  `enemy_buff_bands`: which copy, which buff, given by whom, from when to when.
+
+Both tables are empty until asked, and a pull never asked is told from a quiet one, as for the casters' places. So the
+schema version stays.
+
+**No free way was found for the places.** The hits our players take carry a place other than the victim's on 457,229
+rows, and every one is a player hitting themself.
+
+**To be checked live first, on one pull, for about 15 points:** that the place flag changes no row of the damage
+stream, and what the enemies' buffs weigh. If the flag changes nothing, a pull fetched for the first time could ask for
+the places at once, in the one damage request, and pay nothing more for them.
+
+## 6. Lot 4: the strategy against our pulls, a sketch
+
+Not to be built from this document: it is discussed again after our first pulls.
+
+- **`raid-strats` writes** one JSON file per boss and version of the strategy: each soak's moment, place and radius in
+  yards in the log's own frame, and players; and each NSRT reminder.
+- **The lab answers**, pull by pull up to the loss: for each soak, who stood in the radius at the moment, who was
+  expected and missing, who was there and not expected; for each reminder that names a spell, when it was pressed. It is
+  `player_places_at` and `cooldown_presses`, asked at the strategy's moments.
+- **`lab plan` can take the reminders in place of a second file, on two conditions.** A plan's line needs a player, a
+  spell and a moment in a phase. Kith'ix's reminders name the spell in free text, though NSRT has a `spellid` field:
+  `raid-strats` would have to fill it. And their `ph:1` runs over all three cycles, where the log may count more phases:
+  the file has to say which clock it means. A reminder addressed to a role names no player and stays out.
+- **For the officers alone:** the page is written under `out/lab/`, never in `raid-strats`' `dist/`, which is public.
+- **Missing on the other side:** Kith'ix has no `salles`, the table that sets the drawing in yards.
+
+## 7. What each read costs
+
+Points of 3,600 an hour. A page of 10,000 events costs about one.
+
+| Read | Points | Known from |
+| --- | --- | --- |
+| Lot 1, the views | 0 | offline |
+| **Lot 1, the kills to check them on:** Kith'ix's board | 20 to 60 | 20 pages a full bracket, one to three brackets |
+| and 10 kills | 300 to 500 | 5.9 a minute on Ula'tek, for kills of 5 to 8 minutes, a length not known yet |
+| Lot 2, the check before the code | about 5 | |
+| Lot 2, a character's list of kills | 1 to 2 | 1 a boss, measured on Mythic+ |
+| Lot 2, each kill | 30 to 50 | as above |
+| Lot 3, the check before the code | about 15 | |
+| Lot 3, places, one pull of ours | 1 to 12, 5 at the median | the damage rows of our 199 Ula'tek pulls |
+| Lot 3, places, one whole kill | 12 to 39, 15 at the median | the same on 107 kills |
+| Lot 3, buffs on enemies, one pull | 1 to 5 | a guess until the check |
+| The lab's live tests, before lots 2 and 3 merge | about 330 each time | 326.59 on 2026-12-27 |
+
+Each is asked for again when its turn comes, and one client does them all.
+
+## 8. How it is checked
+
+Test first. On synthetic pulls: a cast interrupted, instant, by several copies, across a phase come back to; a gap just
+under and just over the limit; a spell that strikes every second; a kill that ends before an occurrence; a player with
+no role. The mirror answers every view and macro as the base does. No name of another raid is in a page, a test, a
+commit or a line printed.
+
+Then each view on real kills, with how often each state occurs: paired, never ended, instant; placed or not. For lots 2
+and 3 a live end-to-end test each, on the owner's word.
+
+## 9. Left to `raid-strats`
+
+Not changed from here. Once the lots are in, it has to:
+
+1. ask through `wowperf lab query` rather than open the DuckDB file;
+2. drop the interpolation of `relever.py`, which draws a straight line through any hole in a player's track;
+3. read `enemy_positions` in place of its own request to Warcraft Logs, and drop its `.ennemis/` cache;
+4. correct the skill `mesurer-mecanique`, which says the base does not follow an enemy between two casts;
+5. for lot 4, write the JSON file, a `spellid` on the reminders, and Kith'ix's `salles`.
+
+## 10. For the owner to decide
+
+1. **One occurrence for casts within 1 s of each other**, rather than one a cast. Recommended: otherwise the second
+   occurrence of a spell four adds cast is the second add.
+2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`, about 320 to 560 points, once the views
+   are written. Ten kills are enough to check them; the page of a boss we have not pulled wants more, and a later draw
+   keeps these where they are still among the nearest.
+3. **The live checks before lots 2 and 3**, about 5 and 15 points, each asked for at its turn.
