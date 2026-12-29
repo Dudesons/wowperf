@@ -1,7 +1,7 @@
 # Talents, stats and the potion before the pull, beside the kills
 
-**Status:** written 2026-12-29, awaiting the owner's approval. The fetch it needs was allowed by the owner the same
-day, up to 107 kills and some 215 points, once this is approved and the code is ready.
+**Status:** approved by the owner on 2026-12-29, with the three choices of section 8 as recommended. The fetch it needs
+was allowed the same day, up to 107 kills and some 215 points, once the code is ready.
 
 **Would amend**, once built, `2026-12-25-lab-player-page-design.md` §4.4, §12 and §13 (talents are no longer left out) and
 `2026-12-29-lab-cheat-deaths-design.md` §5.3 (the players' details are asked for on the kills too).
@@ -152,7 +152,9 @@ of our raiders pass that floor. If hardly any does, the part is dropped and the 
   defect until explained. The thresholds of §5.3 are chosen before the kills are read, and are looked at again there.
 - The figures of §2 come out again from the tested code.
 
-## 8. For the owner to decide
+## 8. What the owner decided
+
+All three as recommended, on 2026-12-29.
 
 1. **The list of names.** SimulationCraft is under the GPL and this repository under the MIT licence. The list would hold
    facts of the game, a number and the name it stands for, with its source, as `data/lab/cheat_deaths.toml` already
