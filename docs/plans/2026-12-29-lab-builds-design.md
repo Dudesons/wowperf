@@ -81,7 +81,7 @@ cheat deaths go on reading it on our side.
   the core refuses, one whose value moved, gives no row.
 - `detail_pulls`: one row per pull whose details were read, which whatever reads the kills' talents joins first.
 
-`SCHEMA_VERSION` rises by one, from whatever pull request #188 leaves it at, so the base is rebuilt by `lab load --all`. The players' details of the kills go to the
+`SCHEMA_VERSION` rises by one, so the base is rebuilt by `lab load --all`. The players' details of the kills go to the
 shared bucket with the rest of their rows, and the purge takes them back with them.
 
 **Fifty kills, not 107.** The pages read the 50 kills nearest a night, and only those 50 have the buffs that say what
