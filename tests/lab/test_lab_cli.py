@@ -592,6 +592,33 @@ def test_boss_refuses_a_boss_we_never_pulled_and_lists_the_ones_we_did(tmp_path:
     refusal = plain(result.stderr)
     assert "no pull of ours at boss 9999" in refusal
     assert "3421 The Twin Fangs (1 pull); 3492 Ula'tek (1 pull)" in refusal
+    assert "wowperf lab references 9999 --difficulty " in refusal
+
+
+def test_boss_refuses_a_level_given_at_a_boss_we_have_pulled(tmp_path: Path) -> None:
+    loaded_lab(tmp_path, (30,))
+    out = tmp_path / "pages"
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3492", "--item-level", "705", "--data-dir", str(tmp_path),
+              "--out", str(out)]
+    )
+
+    assert result.exit_code == 1
+    assert not list(out.glob("*.html"))
+    assert "--item-level is for a boss we have not pulled" in plain(result.stderr)
+
+
+@pytest.mark.parametrize("level", ["nan", "inf", "0", "-5"])
+def test_boss_refuses_an_item_level_no_kill_sits_around(tmp_path: Path, level: str) -> None:
+    loaded_lab(tmp_path, (30,))
+
+    result = runner.invoke(
+        app, ["lab", "boss", "3421", "--item-level", level, "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2
+    assert "--item-level is the item level to draw around" in plain(result.stderr)
 
 
 def test_boss_refuses_a_difficulty_we_never_pulled_it_at(tmp_path: Path) -> None:
@@ -875,12 +902,19 @@ def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_agai
 
     assert drawn.exit_code == 0, drawn.stderr
     assert f"our latest night at this difficulty, {CODE}, on another boss" in plain(drawn.stderr)
-    loaded_lab(tmp_path, (22, 30))
     out = tmp_path / "pages"
+    before = runner.invoke(app, ["lab", "boss", "3421", *data, "--out", str(out)])
+    assert before.exit_code == 0, before.stderr
+    assert "no pull of ours at difficulty 4: the page shows 3 kills of other guilds" in plain(
+        before.stdout
+    ).replace("\n", " ")
+    html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
+    assert "<h1>The Twin Fangs</h1>" in html and "Comment les autres le tuent" in html
+    loaded_lab(tmp_path, (22, 30))
     paged = runner.invoke(app, ["lab", "boss", "3421", *data, "--out", str(out)])
     assert paged.exit_code == 0, paged.stderr
     html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
-    assert "3 kills d'autres guildes" in html
+    assert "3 kills d'autres guildes" in html and "Comment les autres le tuent" not in html
 
 
 def test_references_draws_around_an_item_level_outside_the_board_s_and_says_so(

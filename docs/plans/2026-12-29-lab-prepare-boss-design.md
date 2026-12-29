@@ -1,7 +1,7 @@
 # The raid lab prepares a boss before our first pull of it
 
-**Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed.
-The draw is built, the page is not.
+**Status:** approved by the owner on 2026-12-29, with the three choices of section 10 as they were proposed, and built the
+same day: the draw is pull request #173, the page the one that closed the plan. No live draw has been made yet.
 
 **Amends:** `2026-12-21-lab-references-design.md` §4, "with no night of ours at the boss, the command refuses", and the
 first line of its §4, for that case alone. A boss we have pulled is drawn exactly as today.
@@ -115,7 +115,7 @@ The board itself costs about one point a page, 20 pages a bracket, and does not 
 
 ## 5. The page of a boss we have not pulled
 
-`wowperf lab boss <encounter>` refuses such a boss today. Where kills of it are loaded, it writes the same file,
+`wowperf lab boss <encounter>` refused such a boss. Where kills of it are loaded, it writes the same file,
 `boss-<encounter>-<difficulty>.html`, with the kills alone, under the title « Comment les autres le tuent ».
 
 It opens on what was read: how many kills, their item levels, the days they were made on, the patch, and the starting
@@ -203,3 +203,36 @@ Two pull requests, one after the other, never stacked.
 2. **The page's five parts** (section 5). The raid cooldowns are the one that asks for new drawing; the other four
    exist.
 3. **How many kills in advance**: 50, as for any draw; `--count` draws fewer.
+
+## 11. What its plans settled
+
+The draw is pull request #173, the page the one that closed the plan.
+
+**The draw**
+
+- **An item level is a number above zero**, or both commands refuse it before any request: zero would have paid for
+  fifty kills of the lowest geared.
+- **"Already here" counts the kills that need no whole fetch.** One lacking a single stream is asked for that stream.
+
+**The page**
+
+- **The moments of the raid cooldowns are found on the kills nearest us alone**, by the night page's own rule. The
+  fastest quarter is read at the same moments, and what is pressed is counted over the nearest kills, five cooldowns at
+  most.
+- **A moment's hours start from its phase's median opening**, over the kills that reached it, then its own seconds.
+- **A share is of the kills that reached the phase**, which each cell names beside it.
+- **When an ability kills** is the median instant of its deaths. The row of the rest has none: it would be a median over
+  abilities that share nothing. The boss page shows no such instant, and its bytes were compared before and after.
+- **Waves are matched by their number**, as on the boss page, and the page says so: at a boss whose adds do not come at
+  set times, one wave can be read at an earlier instant than the wave before it. Ten kills of a boss we have not pulled
+  showed it.
+- **Our first night may be read against these very kills.** It chooses among those loaded, around its own level: with
+  no other draw and the same raid size, they are the same unless more than fifty suited.
+- **The tooltips read the kills chosen, not every kill loaded.** A boss read for falls is known by its kills, each
+  loaded under its boss's rule.
+- **A refusal says both things**: the bosses we did pull, then how many kills are missing and the command that draws
+  them, with `--item-level` where one was given. The page names that same command.
+
+**Seen on real kills**, offline, on 2026-12-29: in a copy of the base without our pulls of Ula'tek, 50 kills gave four
+phases, nine waves of its first add and ten moments of raid cooldowns; ten kills of Kith'ix, which we have never
+pulled, gave a page too. No name of a player, a server or a report was found on either.

@@ -32,11 +32,14 @@ from wowperf.lab.boss_model import (
     LevelRows,
     LevelState,
     OpeningFacts,
+    OurTempo,
     PhaseTag,
     PhaseTimeFacts,
     ReachFacts,
     TargetDamageFacts,
+    TempoLine,
     build_boss_page,
+    build_kills_level,
 )
 from wowperf.lab.death_classes import ClassCount, DeathClass
 from wowperf.lab.falls import LabKind
@@ -213,8 +216,13 @@ def test_each_phase_some_column_opened_is_a_line_named_by_us_first_then_by_the_k
     ]
 
 
+def ours_of(line: TempoLine) -> OurTempo:
+    assert line.ours is not None
+    return line.ours
+
+
 def test_our_tempo_reads_a_phase_reached_by_the_loss_and_the_losses_in_it() -> None:
-    one, two, three = (line.ours for line in build_boss_page(tempo_rows()).level.tempo)
+    one, two, three = (ours_of(line) for line in build_boss_page(tempo_rows()).level.tempo)
 
     assert (one.reached, one.percent, one.lost) == (3, 100, Spread(
         median="2:30", low="2:30", high="2:30", count=1
@@ -256,10 +264,10 @@ def test_a_phase_only_we_saw_leaves_the_kills_empty_and_sans_phase_reads_no_reac
     assert [(cell.opening, cell.spent, cell.tip_id) for cell in nine.kills] == [
         (None, None, None), (None, None, None),
     ]
-    assert (nine.ours.reached, nine.ours.percent) == (1, 20)
+    assert (ours_of(nine).reached, ours_of(nine).percent) == (1, 20)
     assert none.phase == PhaseTag(phase_id=None, name=None)
-    assert (none.ours.reached, none.ours.percent) == (None, None)
-    assert none.ours.lost == Spread(median="0:20", low="0:20", high="0:20", count=1)
+    assert (ours_of(none).reached, ours_of(none).percent) == (None, None)
+    assert ours_of(none).lost == Spread(median="0:20", low="0:20", high="0:20", count=1)
 
 
 def test_the_last_line_is_how_long_a_kill_took() -> None:
@@ -573,3 +581,103 @@ def test_a_monster_only_the_kills_met_or_hit_is_explained_by_its_sentence_alone(
     assert (met.mobs[VENOM_EGG].sentence, met.mobs[VENOM_EGG].arrived) == ("Un œuf.", 0)
     assert HEART not in {line.game_id for table in hit.damage.raid for line in table.targets}
     assert hit.mobs[HEART].sentence == "Le cœur."
+
+
+def kills_rows() -> LevelRows:
+    """The five kills with everything read of them, and no night of ours."""
+    return drawn(
+        report_code=None, pulls=kill_pulls(), openings=kill_openings(), deaths=kill_deaths(),
+        adds=kill_lives(), phase_time=kill_time(), targets=kill_damage(),
+    )
+
+
+def test_the_kills_alone_read_as_they_do_beside_our_night_without_its_column() -> None:
+    beside = build_boss_page(
+        level_rows(kills_rows().model_copy(update={"report_code": "b17"}))
+    ).level
+    alone = build_kills_level(kills_rows(), reads_falls=False)
+
+    assert (alone.state, alone.kills, alone.head) == (LevelState.DRAWN, 5, beside.head)
+    assert alone.columns == beside.columns[1:]
+    assert [line.ours for line in alone.tempo] == [None, None, None]
+    assert [[(cell.opening, cell.spent) for cell in line.kills] for line in alone.tempo] == [
+        [(cell.opening, cell.spent) for cell in line.kills] for line in beside.tempo
+    ]
+    assert [cell.spread for cell in alone.durations] == [
+        cell.spread for cell in beside.durations[1:]
+    ]
+    assert [
+        [(line.name, [cell.rate for cell in line.cells]) for line in table.targets]
+        for table in alone.damage
+    ] == [
+        [(line.name, [cell.rate for cell in line.cells[1:]]) for line in table.targets]
+        for table in beside.damage
+    ]
+    parts = [[line.part_of_boss for line in table.targets] for table in alone.damage]
+    assert parts == [[line.part_of_boss for line in table.targets] for table in beside.damage]
+    # The Rawlings are adds and Ula'tek is not: the tables hold both.
+    assert {part for table in parts for part in table} == {True, False}
+    assert alone.deaths is not None and beside.deaths is not None
+    assert [cell.spread for cell in alone.deaths.per_pull] == [
+        cell.spread for cell in beside.deaths.per_pull[1:]
+    ]
+
+
+def test_the_kills_alone_list_every_add_they_met_the_most_arrivals_first() -> None:
+    level = build_kills_level(kills_rows(), reads_falls=False)
+
+    assert [(kind.name, len(kind.waves)) for kind in level.adds] == [
+        ("Blightscale Rawling", 3), ("Venom Egg", 1),
+    ]
+    # Nothing is left to name as met by the kills only.
+    assert level.kill_only == ()
+    kills, fastest = level.adds[0].waves[0].cells
+    assert (kills.arrived, kills.per_pull.median if kills.per_pull else None) == (11, "2")
+    assert (fastest.arrived, fastest.tip_id) == (5, "tip-vw0-1-n1")
+
+
+def test_an_ability_says_when_it_kills_from_the_start_of_the_fight() -> None:
+    deaths = build_kills_level(kills_rows(), reads_falls=False).deaths
+
+    assert deaths is not None
+    lash = next(line for line in deaths.killers if line.ability == "Tail Lash")
+    # The fourth and fifth deaths of ref3 and of ref5, ten seconds apart.
+    assert [cell.at for cell in lash.cells] == [
+        Spread(median="0:45", low="0:40", high="0:50", count=4),
+        Spread(median="0:45", low="0:40", high="0:50", count=2),
+    ]
+
+
+def test_the_row_of_the_rest_has_no_instant_of_its_own() -> None:
+    """« autres » gathers abilities that have nothing in common: their median instant says
+    nothing."""
+    bolt = kill_deaths()[0].model_copy(
+        update={"killing_ability_id": BOLT, "ability_name": "Venom Bolt", "at_ms": 45_000}
+    )
+    lash = bolt.model_copy(update={"killing_ability_id": LASH, "ability_name": "Tail Lash"})
+    deaths = tuple(
+        death.model_copy(update={"death_order": order})
+        for order, death in enumerate((*[bolt] * 30, lash), start=1)
+    )
+
+    found = build_kills_level(
+        kills_rows().model_copy(update={"deaths": deaths}), reads_falls=False
+    ).deaths
+
+    assert found is not None
+    named, rest = found.killers
+    assert (named.is_rest, rest.is_rest) == (False, True)
+    # Every one of these deaths is on ref1, which is not among the fastest.
+    assert [cell.at for cell in named.cells] == [
+        Spread(median="0:45", low="0:45", high="0:45", count=30), None,
+    ]
+    assert [cell.count for cell in rest.cells] == [1, 0]
+    assert [cell.at for cell in rest.cells] == [None, None]
+
+
+@pytest.mark.parametrize("missing", ["item_level", "partition"])
+def test_the_kills_alone_need_the_point_they_were_chosen_around(missing: str) -> None:
+    with pytest.raises(ValueError, match="need a point and a partition"):
+        build_kills_level(
+            kills_rows().model_copy(update={missing: None}), reads_falls=False
+        )

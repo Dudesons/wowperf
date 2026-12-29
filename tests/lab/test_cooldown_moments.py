@@ -10,6 +10,7 @@ from wowperf.lab.cooldown_moments import (
     BAR_PULLS,
     LEAST_PULLS,
     Absence,
+    Answer,
     Bar,
     Moment,
     MomentReading,
@@ -20,7 +21,9 @@ from wowperf.lab.cooldown_moments import (
     Stage,
     State,
     Stretch,
+    answer_of,
     moments_of,
+    openings_of,
     presses_in,
     reached,
     read_cooldowns_of,
@@ -493,3 +496,35 @@ def test_a_stage_opens_with_the_kills_and_with_our_own_pulls_where_no_kill_reach
         ONE: 0, Stage(2): 130_000, Stage(3): 200_000, Stage(4): 250_000
     }
     assert read(ours, []).opens == {ONE: 0, Stage(2): 100_000, Stage(3): 200_000}
+
+
+def test_a_moment_s_answer_counts_each_kill_once_and_each_cooldown_it_presses() -> None:
+    moment = Moment(ONE, 95_000, 105_000)
+    theirs = [
+        # Pressed twice in the moment: one kill, and one of those pressing each.
+        pull(0, 300, 97, 103, (100, OTHER, 2), code="k0"),
+        pull(1, 300, (95, OTHER, 2), code="k1"),
+        pull(2, 300, 200, code="k2"),
+    ]
+
+    assert answer_of(theirs, moment) == Answer(kills=3, answering=2, pressing={1: 1, 2: 2})
+
+
+def test_a_kill_that_never_reached_the_phase_is_no_part_of_its_answer() -> None:
+    moment = Moment(Stage(2), 0, 10_000)
+    theirs = [
+        pull(0, 300, 105, code="k0", opens=((1, 0), (2, 100))),
+        pull(1, 300, 105, code="k1"),
+    ]
+
+    assert answer_of(theirs, moment) == Answer(kills=1, answering=1, pressing={1: 1})
+    assert answer_of(theirs[1:], moment) == Answer(kills=0, answering=0, pressing={})
+
+
+def test_a_stage_opens_when_the_median_of_the_pulls_that_reached_it_opens_it() -> None:
+    theirs = [
+        pull(n, 300, code=f"k{n}", opens=((1, 0), (2, at)))
+        for n, at in enumerate((100, 110, 150))
+    ]
+
+    assert openings_of([*theirs, pull(3, 300, code="k3")]) == {ONE: 0, Stage(2): 110_000}
