@@ -20,7 +20,7 @@
 <div>
 <p class="sub">{{ kit.difficulty(page.difficulty) }} · aucun pull à nous</p>
 <h1>{{ page.boss }}</h1>
-<p class="lede">Comment les autres le tuent : le tempo, les adds, les dégâts, les morts et les cooldowns de raid des kills les plus proches de notre niveau. Dès notre premier pull, la page de nos soirées prend la place de celle-ci.</p>
+<p class="lede">Comment les autres le tuent : le tempo, les adds, les dégâts, les morts et les cooldowns de raid des kills les plus proches {% if page.origin == "given" %}du niveau demandé{% else %}de notre niveau{% endif %}. Dès notre premier pull, la page de nos soirées prend la place de celle-ci.</p>
 </div>
 <div class="figs">
 {{ kit.figure(head.kills, "kills", "measured") }}
@@ -58,14 +58,15 @@
 <h2>Méthode et limites</h2>
 <ul class="meth">
 <li><b>Kills retenus.</b> Même boss, même difficulté, même taille de raid, et la partition du dernier tirage ; de chaque guilde, son kill le plus ancien ; puis les {{ level.max_kills }} plus proches de notre point de départ. En dessous de {{ level.min_kills }} kills, la page n'est pas écrite. <code>wowperf lab references {{ page.encounter_id }} --difficulty {{ page.difficulty }}</code> en tire d'autres.</li>
-<li><b>Point de départ.</b> Notre dernière soirée à cette difficulté, quels que soient ses boss : la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs, et la taille qu'avaient la plupart ; ou le niveau donné par <code>--item-level</code>. Ces kills ne sont pas tout à fait ceux que notre première soirée ici retiendra.</li>
+<li><b>Point de départ.</b> Notre dernière soirée à cette difficulté, quels que soient ses boss : la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs, et la taille qu'avaient la plupart ; ou le niveau donné par <code>--item-level</code>. Notre première soirée ici sera lue face aux kills chargés de sa taille de raid les plus proches de son propre niveau d'objet. Sans nouveau tirage et à la même taille, ce sont ceux de cette page, sauf si plus de {{ level.max_kills }} kills chargés convenaient.</li>
 <li><b>Les plus rapides.</b> Le quart le plus rapide des kills retenus, arrondi au-dessus, par durée du combat.</li>
-<li><b>Tempo.</b> Le temps passé dans une phase additionne ses fenêtres, chacune de son ouverture à la phase suivante, ou à la fin du kill. « Phase inconnue » : le journal nomme une phase que la liste du boss ignore.</li>
+<li><b>Tempo.</b> Le temps passé dans une phase additionne ses fenêtres, chacune de son ouverture à la phase suivante, ou à la fin du kill. « Phase inconnue » : le journal nomme une phase que la liste du boss ignore. « Sans phase » : le journal n'en nomme aucune.</li>
 <li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss et qui n'en porte pas le nom. Un add arrive au premier signe qu'en donne le journal, et meurt à sa mort dans le journal. Une arrivée qui suit de loin la précédente du même type ouvre la vague suivante.</li>
 <li><b>Dégâts.</b> Ce que la cible a encaissé, boucliers et surplus du coup fatal compris, par seconde passée dans la phase, en médiane sur les kills qui y ont passé au moins {{ floor }} secondes.</li>
 {{ kit.death_method() }}
+{% if page.reads_falls %}{{ kit.fall_method() }}{% endif %}
 {{ kit.tooltips_method(page.reviewed, mobs=true, killers=true, alone=true) }}
-<li><b>Cooldowns de raid.</b> Ceux que le projet liste comme une réponse pour tout le groupe, et ceux que le lab y ajoute pour un raid. Un moment : au moins {{ cooldown_rules.answered_percent }} % des kills encore dans la phase en posent un à {{ cooldown_rules.near_seconds }} s près, et la plupart de ceux qui ont atteint la phase en posent un dans le moment. Il est donné sur l'horloge du kill médian. Le journal ne dit pas à qui un cooldown de raid a servi, ni s'il était prévu.</li>
+<li><b>Cooldowns de raid.</b> Ceux que le projet liste comme une réponse pour tout le groupe, et ceux que le lab y ajoute pour un raid. {{ kit.raid_moments_rule() }} Les heures affichées partent de l'ouverture médiane de la phase, sur ces kills. Le journal ne dit pas à qui un cooldown de raid a servi, ni s'il était prévu.</li>
 <li><b>Chiffres.</b> Une médiane et sa plage, ou une part. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper.</li>
 <li><b>Ce qui n'est pas ici.</b> Les mécaniques du boss que le lab lit sur nos pulls, les défensifs et où chacun se tenait.</li>
 </ul>
@@ -83,11 +84,11 @@
 {% call kit.tip("tip-h-life") %}De l'arrivée à la mort, en médiane, sur les adds tués.{% endcall %}
 {% endif %}
 {% if page.moments %}
-{% call kit.tip("tip-h-raid-covered") %}La part des kills de la colonne qui posent au moins un cooldown de raid dans le moment, à {{ cooldown_rules.near_seconds }} s près, parmi ceux qui ont atteint la phase.{% endcall %}
+{% call kit.tip("tip-h-raid-covered") %}La part des kills de la colonne qui posent au moins un cooldown de raid dans le moment, à {{ cooldown_rules.near_seconds }} s près{% if page.moments | selectattr("phase") | list %}, parmi ceux qui ont atteint la phase{% endif %}.{% endcall %}
 {% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills proches posent dans le moment, et la part de ceux qui les posent. Ceux de soin ne comptent en général que chez un soigneur.{% endcall %}
 {% endif %}
 {% for each in page.raid_spells %}
-{% call kit.tip(each.spell.tip_id) %}<b>{{ kit.icon(each.spell.icon) }}{{ each.spell.name }}</b><br>{% if each.reduces %}Sert à réduire les dégâts du raid.{% else %}Sert à soigner le raid.{% endif %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endcall %}
+{{ kit.raid_tip(each) -}}
 {% endfor %}
 {% include "level_tips.html.j2" %}
 </div>

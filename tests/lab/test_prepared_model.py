@@ -5,7 +5,19 @@ from typing import Any
 
 from tests.lab.test_boss_model import RAWLINGS, ULATEK
 from tests.lab.test_cooldown_moments import At, pull
-from tests.lab.test_level_model import HEART, KILLS, VENOM_EGG, drawn, kill_pulls, kills_rows
+from tests.lab.test_level_model import (
+    HEART,
+    KILLS,
+    VENOM_EGG,
+    drawn,
+    kill_damage,
+    kill_deaths,
+    kill_lives,
+    kill_openings,
+    kill_pulls,
+    kill_time,
+    kills_rows,
+)
 from wowperf.lab.comparable import Origin
 from wowperf.lab.cooldown_rows import KillCooldowns
 from wowperf.lab.prepared_model import Answered, PreparedRows, build_prepared_page
@@ -46,6 +58,25 @@ def prepared_rows(**changes: Any) -> PreparedRows:
         "cooldowns": cooldowns(),
     }
     return PreparedRows(**{**values, **changes})
+
+
+def three_kills_rows() -> PreparedRows:
+    """The smallest comparison drawn: three kills, one of them the fastest quarter."""
+    three = tuple(kill for kill in KILLS if kill.report_code in {"ref1", "ref2", "ref3"})
+    codes = {kill.report_code for kill in three}
+    level = drawn(
+        report_code=None, kills=three,
+        pulls=tuple(each for each in kill_pulls() if each.report_code in codes),
+        openings=tuple(each for each in kill_openings() if each.report_code in codes),
+        deaths=tuple(each for each in kill_deaths() if each.report_code in codes),
+        adds=tuple(each for each in kill_lives() if each.report_code in codes),
+        phase_time=tuple(each for each in kill_time() if each.report_code in codes),
+        targets=tuple(each for each in kill_damage() if each.report_code in codes),
+    )
+    few = cooldowns().model_copy(update={
+        "pulls": tuple(each for each in cooldowns().pulls if each.key[0] in codes)
+    })
+    return prepared_rows(level=level, cooldowns=few)
 
 
 def test_a_moment_is_the_kills_and_reads_the_fastest_beside_them() -> None:
@@ -101,17 +132,7 @@ def test_the_adds_and_the_targets_have_their_tooltips_from_the_kills_facts() -> 
 
 
 def test_the_smallest_comparison_drawn_has_three_kills_and_one_fastest() -> None:
-    three = tuple(kill for kill in KILLS if kill.report_code in {"ref1", "ref2", "ref3"})
-    codes = {kill.report_code for kill in three}
-    level = drawn(
-        report_code=None, kills=three,
-        pulls=tuple(each for each in kill_pulls() if each.report_code in codes),
-    )
-    few = cooldowns().model_copy(update={
-        "pulls": tuple(each for each in cooldowns().pulls if each.key[0] in codes)
-    })
-
-    page = build_prepared_page(prepared_rows(level=level, cooldowns=few))
+    page = build_prepared_page(three_kills_rows())
 
     assert [column.pulls for column in page.level.columns] == [3, 1]
     assert page.moments[0].cells == (

@@ -26,6 +26,13 @@ def spell_of(ability_id: int, listed: ListedCooldowns) -> Spell:
     )
 
 
+def highest_first[Figure: float](
+    by_ability: Mapping[int, Figure], names: Mapping[int, str]
+) -> list[tuple[int, Figure]]:
+    """Every cooldown in the mapping, the highest figure first, then by name."""
+    return sorted(by_ability.items(), key=lambda each: (-each[1], names[each[0]]))
+
+
 class Words(NamedTuple):
     """What the section's figures are written with: the night's names and art, and what the raid
     calls each phase."""
@@ -43,6 +50,4 @@ class Words(NamedTuple):
 
     def most_first(self, by_ability: Mapping[int, float]) -> list[tuple[int, float]]:
         """Every cooldown in the mapping, the highest figure first, then by name."""
-        return sorted(
-            by_ability.items(), key=lambda each: (-each[1], self.night.names[each[0]])
-        )
+        return highest_first(by_ability, self.night.names)

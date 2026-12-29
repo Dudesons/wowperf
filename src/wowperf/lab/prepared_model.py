@@ -25,7 +25,7 @@ from wowperf.lab.cooldowns_model import NAMED, SpellTip, tips_of
 from wowperf.lab.death_classes import CLASS_ORDER, DeathClass
 from wowperf.lab.figures import clock, seconds_text, share
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
-from wowperf.lab.raid_words import Spell, spell_of
+from wowperf.lab.raid_words import Spell, highest_first, spell_of
 from wowperf.lab.spell_facts import Mob, MobFacts, SpellFacts, mob_tips, spell_tips
 from wowperf.lab.spell_facts import Spell as KillingSpell
 
@@ -88,6 +88,7 @@ class PreparedPage(Frozen):
     size: int
     origin: Origin
     level: Level
+    reads_falls: bool
     floor: str
     moments: tuple[PreparedMoment, ...]
     raid_spells: tuple[SpellTip, ...]
@@ -102,12 +103,11 @@ def _answered(answer: Answer) -> Answered:
 
 
 def _pressed(answer: Answer, cooldowns: KillCooldowns) -> tuple[Pressed, ...]:
-    most = sorted(
-        answer.pressing.items(), key=lambda each: (-each[1], cooldowns.names[each[0]])
-    )
+    most = highest_first(answer.pressing, cooldowns.names)
     return tuple(
-        Pressed(spell=spell_of(ability_id, cooldowns), percent=round(100 * times / answer.kills))
+        Pressed(spell=spell_of(ability_id, cooldowns), percent=percent)
         for ability_id, times in most[:NAMED]
+        if (percent := share(times, answer.kills)) is not None
     )
 
 
@@ -156,6 +156,7 @@ def build_prepared_page(rows: PreparedRows) -> PreparedPage:
         size=rows.size,
         origin=rows.origin,
         level=level,
+        reads_falls=rows.reads_falls,
         floor=seconds_text(PHASE_FLOOR_MS),
         moments=moments,
         raid_spells=tips_of(
