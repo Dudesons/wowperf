@@ -256,6 +256,9 @@ All the states but `worse` have therefore occurred; a test covers that one.
 
 The core is untouched, no request is made and no point is spent.
 
+*(Since 2026-12-29 the hits are read through a view, `boss_hits`, and a second one, `phase_life`, gives the
+life pull by pull to `lab query`: §13.)*
+
 ## 10. Tests
 
 - **Unit**, on `boss_life.py`: a second attribution is not counted twice; the full life ignores a pull
@@ -359,6 +362,43 @@ opens its pull's log.
 
 Their opinion of the trial pages, the thin lines above all, which are faint; a live run of the lab's
 end-to-end tests, whose lab test changed and has not run since; their real pages; the push.
+
+## 13. The life at each phase, for `lab query`, 2026-12-29
+
+`raid-strats` follows each week how low the boss is as Stage Two opens, pull by pull, against the kills and
+its own aim. The page gives a night's median alone, so the question was asked by a query that copied the rule
+of §3 by hand, untested, for one boss and one phase.
+
+**The form is a view**, `phase_life`, one row per pull and per phase it opened, ours and the kills'. Not a table:
+a full life is read on every pull held, so each load would change the rows of the others. Not a command:
+`lab query` is already the way in, on the base and on its shared mirror alike. No schema change, no load.
+
+What it settles:
+
+- **The pages' pulls are not the view's.** A page drops a phase opened at the loss or past it, and a pull
+  that fails the check. The view keeps both and says so, in `lost_by_then` and `readable`: a pull is readable
+  under the page's own rule, its night's included, so that a pull of a boss with no single life that agrees by
+  chance is not.
+- **`off_by`** is the rebuilt life at the pull's end less the one stated, before the life is cut to 0 to 100 %.
+- **A kill and a reset are never lost**, so `lost_at_ms` is NULL there.
+- **The rule is held twice, equal.** The view takes its constants from `boss_life.py`, and a test reads both on
+  the same pulls. What takes life is said once, in `boss_hits`.
+
+On a copy of the lab's base, 350 pulls, in half a second:
+
+| Boss, Mythic | Side | Pulls | Phases opened | Readable | Opened once lost | Furthest from the log |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ula'tek | ours | 199 | 253 | 253 | 13 | 0.05 point |
+| Ula'tek | kills | 107 | 428 | 428 | 0 | 0.10 point |
+| Kith'ix | kills | 10 | 20 | 20 | 0 | 0.01 point |
+| Coiled Altar | ours | 34 | 77 | 0 | 0 | 61 points |
+
+It gives the figures of the hand-written query on its 161 rows, and those of `read_boss_lives` on all 668
+openings of Ula'tek before a loss. A life left unknown, for want of pulls, occurs in the tests alone.
+
+**Why the page says 61.9 % where every kill says 62.1 %.** The rule is one; the kills are not. As Stage Two opens,
+the 107 kills held stand at a median of 62.09 %, and the 50 nearest the item level of 23 December, which that
+night's page reads, at 61.94 %. The 50 change with the night: 62.25 % beside 16 and 17 December, 62.42 % beside 21.
 
 ## What its plans settled
 
