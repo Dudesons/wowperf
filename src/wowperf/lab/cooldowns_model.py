@@ -19,7 +19,7 @@ from wowperf.lab.cooldown_moments import (
     MomentReading,
     State,
 )
-from wowperf.lab.cooldown_rows import NightCooldowns
+from wowperf.lab.cooldown_rows import ListedCooldowns, NightCooldowns
 from wowperf.lab.figures import clock, length_text, tenths_text
 from wowperf.lab.nights import Night
 from wowperf.lab.plan_lines import NO_PLAN, NightPlan, kept_for
@@ -363,11 +363,22 @@ def _holders(
     )
 
 
+def tips_of(drawn: Mapping[int, Spell], listed: ListedCooldowns) -> tuple[SpellTip, ...]:
+    """A tooltip for each cooldown drawn, by its name."""
+    return tuple(
+        SpellTip(
+            spell=spell, reduces=ability_id in listed.reduces,
+            cooldowns=tuple(length_text(each) for each in listed.cooldowns[ability_id]),
+        )
+        for ability_id, spell in sorted(drawn.items(), key=lambda each: (each[1].name, each[0]))
+    )
+
+
 def _tips(
     moments: Sequence[MomentRow], holders: Sequence[Holder], plans: Sequence[PlanCard],
     night: NightCooldowns,
 ) -> tuple[SpellTip, ...]:
-    """A tooltip for each cooldown the tables and the plans name, by its name."""
+    """A tooltip for each cooldown the tables and the plans name."""
     drawn = {
         spell.ability_id: spell for spell in (
             *(each.spell for row in moments for each in row.favourites),
@@ -375,13 +386,7 @@ def _tips(
             *(row.asked.spell for plan in plans for row in plan.rows),
         )
     }
-    return tuple(
-        SpellTip(
-            spell=spell, reduces=ability_id in night.reduces,
-            cooldowns=tuple(length_text(each) for each in night.cooldowns[ability_id]),
-        )
-        for ability_id, spell in sorted(drawn.items(), key=lambda each: (each[1].name, each[0]))
-    )
+    return tips_of(drawn, night)
 
 
 def build_cooldowns(
