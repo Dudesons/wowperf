@@ -55,7 +55,7 @@
 {% for cell in killer.cells %}
 {% if cell.tip_id %}
 {% set column = level.columns[loop.index0] %}
-{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ kit.column_name(column) }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la colonne, {{ cell.rate }} par {{ "pull" if column.night else "kill" }}<br>{{ kit.class_line(cell.classes) }}<br>Premières morts : {{ cell.first }}{% if alone %}<br>Quand : {{ kit.spread_text(cell.at) }}{% endif %}{% if column.night %}<br>Combats : {{ cell.fights|join(", ") }}{% endif %}{% endcall %}
+{% call kit.tip(cell.tip_id) %}<b>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute{% else %}{{ killer.ability or "capacité non nommée" }}{% endif %}</b> · {{ kit.column_name(column) }}<br>{{ cell.count }} mort{{ "s" if cell.count > 1 else "" }}, {{ cell.percent }} % de la colonne, {{ cell.rate }} par {{ "pull" if column.night else "kill" }}<br>{{ kit.class_line(cell.classes) }}<br>Premières morts : {{ cell.first }}{% if alone and cell.at %}<br>Quand : {{ kit.spread_text(cell.at) }}{% endif %}{% if column.night %}<br>Combats : {{ cell.fights|join(", ") }}{% endif %}{% endcall %}
 {% endif %}
 {% endfor %}
 {% endfor %}

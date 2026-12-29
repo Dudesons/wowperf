@@ -78,12 +78,12 @@ and so does the page of a boss we never pulled, with the kills alone. -#}
 </tbody>
 </table>
 <h3>Ce qui tue</h3>
-<p class="note">Une capacité a sa ligne quand elle fait au moins {{ deaths.killer_percent }} % des morts d'une colonne ; le reste est dans « autres ». Chaque case : la part des morts de la colonne, et le nombre de morts par {% if alone %}kill ; dessous, l'instant médian de ces morts{% else %}pull ou par kill{% endif %}.</p>
+<p class="note">Une capacité a sa ligne quand elle fait au moins {{ deaths.killer_percent }} % des morts d'une colonne ; le reste est dans « autres ». Chaque case : la part des morts de la colonne, et le nombre de morts par {% if alone %}kill ; dessous, l'instant médian de ces morts, sauf pour « autres »{% else %}pull ou par kill{% endif %}.</p>
 <table>
 <thead><tr><th>Capacité</th>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for killer in deaths.killers %}
-<tr><td>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</td>{% for cell in killer.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.percent is none %}—{% else %}{{ kit.value(cell.percent, " %") }}<span class="mb"><span style="width:{{ cell.width }}%"></span></span><small class="note">{{ cell.rate }} par {{ "pull" if level.columns[loop.index0].night else "kill" }}{% if alone and cell.at and not killer.is_rest %}<br>vers {{ cell.at.median }}{% endif %}</small>{% endif %}</td>{% endfor %}</tr>
+<tr><td>{% if killer.is_rest %}autres{% elif killer.is_fall %}chute, aucun coup fatal nommé{% else %}{{ kit.spell(killer.ability or "capacité non nommée", killer.ability_id, page.spells) }}{% endif %}</td>{% for cell in killer.cells %}<td class="num{{ " fa" if loop.last else "" }}"{% if cell.tip_id %} tabindex="0" data-tip="{{ cell.tip_id }}"{% endif %}>{% if cell.percent is none %}—{% else %}{{ kit.value(cell.percent, " %") }}<span class="mb"><span style="width:{{ cell.width }}%"></span></span><small class="note">{{ cell.rate }} par {{ "pull" if level.columns[loop.index0].night else "kill" }}{% if alone and cell.at %}<br>vers {{ cell.at.median }}{% endif %}</small>{% endif %}</td>{% endfor %}</tr>
 {% else %}
 <tr><td colspan="{{ 1 + level.columns|length }}">Aucune mort.</td></tr>
 {% endfor %}

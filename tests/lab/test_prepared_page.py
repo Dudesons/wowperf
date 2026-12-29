@@ -134,3 +134,12 @@ def test_the_row_of_the_rest_says_no_instant() -> None:
     assert "vers 0:45" in named
     assert "<td>autres</td>" in rest
     assert "vers" not in rest
+    assert "l'instant médian de ces morts, sauf pour « autres »." in flat(html)
+    # Each row's tooltips, of the one column that holds these deaths.
+    tips = dict(re.findall(r'<div class="tipc" id="(tip-vk[^"]+)"[^>]*>(.*?)</div>', html, re.S))
+    [named_tip], [rest_tip] = (
+        [tips[each] for each in re.findall(r'data-tip="(tip-vk[^"]+)"', row)]
+        for row in (named, rest)
+    )
+    assert "Quand : 0:45" in named_tip
+    assert "Quand" not in rest_tip

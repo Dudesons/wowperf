@@ -644,6 +644,33 @@ def test_an_ability_says_when_it_kills_from_the_start_of_the_fight() -> None:
     ]
 
 
+def test_the_row_of_the_rest_has_no_instant_of_its_own() -> None:
+    """« autres » gathers abilities that have nothing in common: their median instant says
+    nothing."""
+    bolt = kill_deaths()[0].model_copy(
+        update={"killing_ability_id": BOLT, "ability_name": "Venom Bolt", "at_ms": 45_000}
+    )
+    lash = bolt.model_copy(update={"killing_ability_id": LASH, "ability_name": "Tail Lash"})
+    deaths = tuple(
+        death.model_copy(update={"death_order": order})
+        for order, death in enumerate((*[bolt] * 30, lash), start=1)
+    )
+
+    found = build_kills_level(
+        kills_rows().model_copy(update={"deaths": deaths}), reads_falls=False
+    ).deaths
+
+    assert found is not None
+    named, rest = found.killers
+    assert (named.is_rest, rest.is_rest) == (False, True)
+    # Every one of these deaths is on ref1, which is not among the fastest.
+    assert [cell.at for cell in named.cells] == [
+        Spread(median="0:45", low="0:45", high="0:45", count=30), None,
+    ]
+    assert [cell.count for cell in rest.cells] == [1, 0]
+    assert [cell.at for cell in rest.cells] == [None, None]
+
+
 @pytest.mark.parametrize("missing", ["item_level", "partition"])
 def test_the_kills_alone_need_the_point_they_were_chosen_around(missing: str) -> None:
     with pytest.raises(ValueError, match="need a point and a partition"):

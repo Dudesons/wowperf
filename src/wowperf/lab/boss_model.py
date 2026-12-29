@@ -715,7 +715,7 @@ class ClassBar(Frozen):
 class KillerCell(Frozen):
     """One killing ability on one night. `percent` is None on a night with no counted death;
     `width` is its share against the largest share of the grid, and `at` when it kills, from the
-    start of each pull."""
+    start of each pull. « autres » has no `at`: its abilities have nothing in common."""
 
     count: int
     percent: int | None
@@ -797,7 +797,8 @@ def _killer_name(parts: Sequence[Sequence[CountedDeathFacts]]) -> str | None:
 
 
 def _killer_cell(
-    part: Sequence[CountedDeathFacts], total: int, pulls: int, largest: float, tip_id: str
+    part: Sequence[CountedDeathFacts], total: int, pulls: int, largest: float, tip_id: str,
+    timed: bool,
 ) -> KillerCell:
     count = len(part)
     return KillerCell(
@@ -809,7 +810,7 @@ def _killer_cell(
         classes=classes_found(death.death_class for death in part),
         first=sum(1 for death in part if death.death_order == 1),
         fights=tuple(sorted({death.fight_id for death in part})),
-        at=spread([death.at_ms for death in part], clock),
+        at=spread([death.at_ms for death in part], clock) if timed else None,
     )
 
 
@@ -821,10 +822,11 @@ def _killers(
 ) -> tuple[KillerLine, ...]:
     """A row for each ability making at least `KILLER_PERCENT` of one group's counted
     deaths, the largest in the group at `lead` first, then « autres » for the rest. A group is
-    a night, the latest leading, or on the section of kills a column, ours leading; `pulls`
-    counts each group's pulls. Of two abilities as large in the lead group, the one with more
-    deaths in all the groups first; the tiebreak sums every column's deaths, so on the section
-    the fastest, already among the kills, count twice."""
+    a night, the latest leading, or on the section of kills a column, ours leading, or the
+    nearest kills where the kills are alone; `pulls` counts each group's pulls. Of two
+    abilities as large in the lead group, the one with more deaths in all the groups first; the
+    tiebreak sums every column's deaths, so on the section the fastest, already among the kills,
+    count twice."""
     totals = [len(deaths) for deaths in night_deaths]
     keyed: dict[_KillerKey, list[list[CountedDeathFacts]]] = {}
     for index, deaths in enumerate(night_deaths):
@@ -870,7 +872,10 @@ def _killers(
             is_fall=key == FALL_KEY,
             is_rest=key is None,
             cells=tuple(
-                _killer_cell(part, total, count, largest or 1.0, f"tip-{prefix}{line}-n{index}")
+                _killer_cell(
+                    part, total, count, largest or 1.0, f"tip-{prefix}{line}-n{index}",
+                    timed=key is not None,
+                )
                 for index, (count, part, total) in enumerate(
                     zip(pulls, parts, totals, strict=True)
                 )
@@ -1609,8 +1614,9 @@ class LevelDeaths(Frozen):
 
 
 class LevelAddType(Frozen):
-    """One type of « Les adds », as the page names it, its waves aligned by number across the
-    section's columns."""
+    """One add type, as the page names it, its waves aligned by number across the columns.
+    Beside our nights it is a type of « Les adds »; on the page of a boss we never pulled, one
+    the kills met."""
 
     game_id: int
     name: str | None
