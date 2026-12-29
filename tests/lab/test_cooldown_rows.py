@@ -31,7 +31,13 @@ from wowperf.lab.cooldown_moments import (
     State,
     Stretch,
 )
-from wowperf.lab.cooldown_rows import NightCooldowns, read_cooldowns, read_pulls, with_cooldowns
+from wowperf.lab.cooldown_rows import (
+    NightCooldowns,
+    read_cooldowns,
+    read_kill_cooldowns,
+    read_pulls,
+    with_cooldowns,
+)
 from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import read_night_measures
@@ -320,3 +326,18 @@ def test_a_night_with_no_kill_keeps_its_measures_as_they_were(con: Connection) -
     before = measured(con, "n1")
 
     assert with_cooldowns(before, read(con)) == before
+
+
+def test_the_kills_named_are_read_with_no_night_of_ours_beside_them(con: Connection) -> None:
+    our_night(con)
+    casts(con, "n1", 1, PRIEST, HYMN.ability_id, 30_000)
+    their_kills(con, "k1", "k2", "k3")
+    put(con, "abilities", {**ability(1, "Long Hymn"), "report_code": "k1"})
+
+    found = read_kill_cooldowns(con, ENCOUNTER, 5, [("k1", 1), ("k3", 1)], LISTED)
+
+    assert [each.key for each in found.pulls] == [("k1", 1), ("k3", 1)]
+    assert [each.presses for each in found.pulls] == [(Press(50_000, PRIEST, 1),)] * 2
+    assert (found.names, found.reduces, found.icons) == (
+        {1: "Long Hymn", 2: "Grand Dome"}, frozenset({2}), {1: "spell_x.jpg"},
+    )
