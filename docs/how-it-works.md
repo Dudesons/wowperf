@@ -177,9 +177,9 @@ Three details worth naming:
 
 `CLAUDE.md` is loaded whole by every session, so it holds what is true whatever the session does: the
 invariants, the commands, git, the names a test may use. A test keeps it under a byte budget. The rest
-waits until it is of use. The three files of `.claude/rules/` name the paths they bind, and Claude Code
+waits until it is of use. The four files of `.claude/rules/` name the paths they bind, and Claude Code
 loads one when a session opens a matching file: `code.md` for how code and tests are written, `core.md`
-for what each part of the core does, `lab.md` for the raid lab. The skills below are read when the work
+for what each part of the core does, `lab.md` for the raid lab, `ci.md` for the gate. The skills below are read when the work
 or the question calls for them.
 
 ## The skills
@@ -786,18 +786,19 @@ things:
 
 ```mermaid
 flowchart LR
-    CO["checkout"] --> UV["setup-uv<br/><i>pinned to a full version</i>"]
-    UV --> SYNC["uv sync --locked<br/><i>fails rather than re-resolving</i>"]
-    SYNC --> L["ruff check ."]
+    CO["checkout, setup-uv, uv sync --locked<br/><i>in each job; fails rather than re-resolving</i>"]
+    CO --> T["pytest, in three parts at once<br/><i>-m 'not e2e', skipped where<br/>only docs/ changed</i>"]
+    CO --> L["ruff check ."]
     L --> M["mypy"]
     M --> D["the documents check<br/><i>each design has its row, no named<br/>document is gone; never skipped</i>"]
-    D --> T["pytest<br/><i>-m 'not e2e', skipped where<br/>only docs/ changed</i>"]
-    T --> WH["<b>build the wheel and check<br/>it carries every template</b>"]
+    D --> WH["<b>build the wheel and check<br/>it carries every template</b>"]
+    T --> G["gate<br/><i>the check main requires:<br/>every job succeeded</i>"]
+    WH --> G
 
     style WH fill:#e8f0fe,stroke:#4285f4
 ```
 
-That last step exists because **no test would ever catch a missing template.** Every test runs from
+The wheel step exists because **no test would ever catch a missing template.** Every test runs from
 the source tree, where the templates are present regardless of packaging config. An installed
 `wowperf` missing one fails only at the moment it renders a report. So CI builds the wheel, lists
 its contents, and compares against the render directory *read from disk* — never a hand-kept list

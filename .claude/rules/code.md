@@ -66,6 +66,12 @@ Before implementing new functionality:
 - TEST OUTPUT MUST BE PRISTINE TO PASS
 - If the logs are supposed to contain errors, capture and test it.
 
+## What a test costs
+
+- A test that needs a lab with pulls in it copies one built once (`tests/lab/built_once.py`, `copy_of`), before it changes anything the build reads.
+- Rows go into a base in one `put` (`tests/lab/rows.py`), with every row of the table given at once: a call per row is a commit per row.
+- A helper that only reads a base opens it with `open_reading`: `connect` writes.
+
 ## Test Coverage Requirements
 
 - NO EXCEPTIONS POLICY: Under no circumstances should you mark any test type as "not applicable". Every project, regardless of size or complexity, MUST have unit tests, integration tests, AND end-to-end tests. If you believe a test type doesn't apply, you need the human to say exactly "I AUTHORIZE YOU TO SKIP WRITING TESTS THIS TIME"
