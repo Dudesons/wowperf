@@ -500,3 +500,8 @@ requests were unfiltered, over the whole fight, 10,000 rows a page.
   our 137 pulls, 19,265 of 130,311.
 - **Not established:** whether a `filterExpression` can narrow the stream by source. It was not
   tried.
+- **`events(dataType: Buffs, hostilityType: Enemies)` gives the buffs on enemies**, measured 2026-12-29 on one
+  Mythic Kith'ix kill of 283 s: 38 rows, one page, 1.22 points. They are the enemies' own (Voidweave,
+  Voidswarm) or the Environment's (Commanding Presence), 19 `applybuff` and 19 `removebuff`, each row with
+  `sourceID`, `targetID`, `abilityGameID`, `timestamp`, `type` and `fight`, and some with `sourceInstance` or
+  `targetInstance`. One kill of one boss: no stack was seen, and none is ruled out.

@@ -138,8 +138,9 @@ at `--difficulty`, and loads them as other guilds' kills. The address is read by
   other.
 - **Any raid size**, since the comparisons never see them.
 - **One kill logged twice counts once.** A ranked kill is one the lab holds where a pull of the same boss and difficulty
-  starts within 10 s of it by the clock and has a player of that character's name: nobody is in two kills at once. It is
-  told before anything of the kill is fetched, where comparing whole rosters would cost 4 points a kill. The one already
+  starts within 10 s of it by the clock and has a player of that character's name: nobody is in two kills at once. A
+  logger's clock can be wrong, so one within half a day that lasts as long, to 0.2 s, is the same kill too. It is told
+  before anything of the kill is fetched, where comparing whole rosters would cost 4 points a kill. The one already
   here is kept, ours included. A ranked kill whose report is one of ours is set aside too, as the draw does.
 - `--item-level` and `--count` are refused beside `--character`. The character's name is in no line printed.
 
@@ -194,10 +195,15 @@ best one alone, two on Mythic and four and seven on Heroic, as many as its own c
 - `--max-points` must be above 8, or not one request could be sent.
 - **A kill held under its own report is asked for again**, since that is free unless it lacks a stream. One held under
   another report is not.
-- **The realm is not compared**, only the name: a namesake would have to start a kill of the same boss within ten seconds.
+- **The realm is not compared**, only the name: a namesake would have to be in a kill of the same boss that passes for theirs.
 - **A kill of ours the base lacks is filed as another guild's.** Nothing in the ranking says which guild is ours without
   keeping guilds' names.
 - The ranking is not kept in the raw store: it names guilds, and costs a point to ask again.
+- **The first real character, on 2026-12-29:** three Mythic Kith'ix kills ranked, all fetched, for 87.14 points where 95
+  were estimated. The comparisons kept the same kills, and the three stay apart in the views. Two of them were one kill
+  in two logs whose clocks sat 27 minutes apart, 17 ms from each other in length, which the clock alone let through: the
+  length was added to the rule for it. Of 5,671 pairs of unrelated Mythic Ula'tek kills, 3 % are within 0.2 s, so the
+  length counts only beside the character and the half day.
 - `--ask` gives a ceiling rounded up to ten points, with 45 for the board: 12 were spent on Kith'ix's, but two full
   brackets of Ula'tek's cost 36. Where the cost is not known, the command holds `--max-points <points>`, for the owner to
   fill in, so that none is without a ceiling. With `--character` it writes `<url>`, not the address.
@@ -220,9 +226,25 @@ schema version stays.
 **No free way was found for the places.** The hits our players take carry a place other than the victim's on 457,229
 rows, and every one is a player hitting themself.
 
-**To be checked live first, on one pull, for about 15 points:** that the place flag changes no row of the damage
-stream, and what the enemies' buffs weigh. If the flag changes nothing, a pull fetched for the first time could ask for
-the places at once, in the one damage request, and pay nothing more for them.
+**Checked live on 2026-12-29, for 6.5 points**, on one Mythic Kith'ix kill of 283 s already loaded:
+
+- **The place flag changes no row of the damage stream:** 38,037 of 38,037, in order, on every field stored. It costs no
+  more either, 4.28 points for the same 4 pages. 37,784 rows place their target, and none of the others does.
+- **A place agrees with the casts':** 0.0 yd apart on the 27 casts within half a second of a hit on the same copy.
+- **A track has no hole there:** none over 5 s, 6 over 1 s, over the 50 copies hit. One reading per 200 ms and per copy
+  leaves 2,445 rows.
+- **Where an add appears and dies is known for the adds the raid hits:** the first hit comes 0 to 0.07 s after the
+  arrival at the median, 1.1 s for a Voidweaver and 8 s for the latest, and the last one within 0.08 s of the death. 2
+  of 6 Voidweavers and all 4 Twisted Appendages are never hit, so they have no place.
+- **The enemies' buffs weigh nothing:** 38 rows, one page, 1.22 points. They are what was asked for: Voidweave on the
+  Voidweavers, Voidswarm on the boss, Commanding Presence on the Hulks. All 19 applications have their removal.
+
+**What follows from it, for the owner to approve:**
+
+- **A pull fetched from now on asks for the places in its one damage request**, and pays nothing for them. Its stored
+  stream weighs half as much again, 1.1 MB for 0.7. A pull already here keeps its own, and is whole without the places.
+- **`lab enemies` is then for the buffs of any pull, and the places of the older ones.** The buffs stay on demand, at
+  about a point a pull: asked for everywhere they would add some 50 points to a draw of 50 kills, for few rows read.
 
 ## 6. Lot 4: the strategy against our pulls, a sketch
 
@@ -252,10 +274,11 @@ Points of 3,600 an hour. A page of 10,000 events costs about one.
 | Lot 2, the check before the code | about 5 | |
 | Lot 2, a character's list of kills | 1 to 2 | 1 a boss, measured on Mythic+ |
 | Lot 2, each kill | about 28 | as above |
-| Lot 3, the check before the code | about 15 | |
-| Lot 3, places, one pull of ours | 1 to 12, 5 at the median | the damage rows of our 199 Ula'tek pulls |
-| Lot 3, places, one whole kill | 12 to 39, 15 at the median | the same on 107 kills |
-| Lot 3, buffs on enemies, one pull | 1 to 5 | a guess until the check |
+| Lot 3, the check before the code | **spent: 6.5** | one kill |
+| Lot 3, places, a pull fetched from now on | 0 | the check |
+| Lot 3, places, one pull of ours already here | 1 to 12, 5 at the median | the damage rows of our 199 Ula'tek pulls |
+| Lot 3, places, one whole kill already here | 12 to 39, 15 at the median; 4 on Kith'ix | the same on 107 Ula'tek kills; the check |
+| Lot 3, buffs on enemies, one pull | about 1 | the check, on one kill |
 | The lab's live tests, before lots 2 and 3 merge | about 330 each time | 326.59 on 2026-12-27 |
 
 Each is asked for again when its turn comes, and one client does them all.
@@ -287,6 +310,7 @@ Not changed from here. Once the lots are in, it has to:
 2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`. Approved and done on 2026-12-29, for 297
    points. Ten kills were enough to check the views; the page of a boss we have not pulled wants more, and a later draw
    keeps these where they are still among the nearest.
-3. **The live checks before lots 2 and 3.** Lot 2's was approved and done on 2026-12-29, for 6 points; lot 3's, about 15
-   points, is asked for at its turn.
+3. **The live checks before lots 2 and 3.** Lot 2's was approved and done on 2026-12-29, for 6 points; lot 3's, the
+   same day, for 6.5.
 4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs. Approved on 2026-12-29.
+5. **The places asked for with every new pull, and the buffs on demand** (section 5). Recommended.
