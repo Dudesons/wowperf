@@ -199,6 +199,7 @@ from wowperf.lab.store import (
     LoadSummary,
     StoreError,
     load_into,
+    open_question,
     open_reading,
     windows_held,
 )
@@ -3693,7 +3694,7 @@ def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
         local = database.is_file() or shared_bucket() is None
         source = Source.LOCAL if local else Source.BUCKET
     if source is Source.LOCAL:
-        with closing(open_reading(database)) as con:
+        with closing(open_question(database)) as con:
             yield con
         if unnamed and root.is_dir():
             typer.echo("the local base answered; --source bucket asks the shared one", err=True)

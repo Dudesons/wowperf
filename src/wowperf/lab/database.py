@@ -28,15 +28,36 @@ def create_tables(con: Connection, tables: Tables) -> None:
         con.execute(f"CREATE TABLE IF NOT EXISTS {table} ({declared})")
 
 
-def create_views(con: Connection, views: Mapping[str, str]) -> None:
+def create_missing_tables(con: Connection, tables: Tables) -> None:
+    """Create each table the database does not hold, empty and in this connection alone."""
+    held = {
+        name for (name,) in con.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+        ).fetchall()
+    }
+    for table, columns in tables.items():
+        if table not in held:
+            declared = ", ".join(f"{name} {kind}" for name, kind in columns)
+            con.execute(f"CREATE TEMP TABLE {table} ({declared})")
+
+
+def _made(temporary: bool) -> str:
+    """How a view or a macro is made: in the database, or in this connection alone, where it
+    answers in the place of the database's own of that name."""
+    return "CREATE OR REPLACE TEMP" if temporary else "CREATE OR REPLACE"
+
+
+def create_views(con: Connection, views: Mapping[str, str], *, temporary: bool = False) -> None:
     for name, body in views.items():
-        con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
+        con.execute(f"{_made(temporary)} VIEW {name} AS {body}")
 
 
-def create_macros(con: Connection, macros: Mapping[str, tuple[str, str, str]]) -> None:
+def create_macros(
+    con: Connection, macros: Mapping[str, tuple[str, str, str]], *, temporary: bool = False
+) -> None:
     """Each a function that answers a table: its parameters, its body and its note."""
     for name, (parameters, body, _) in macros.items():
-        con.execute(f"CREATE OR REPLACE MACRO {name}({parameters}) AS TABLE {body}")
+        con.execute(f"{_made(temporary)} MACRO {name}({parameters}) AS TABLE {body}")
 
 
 def holds(con: Connection, tables: Tables) -> bool:

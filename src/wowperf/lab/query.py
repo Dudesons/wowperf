@@ -136,7 +136,8 @@ def view_notes() -> dict[str, str]:
 
 def relations(con: Connection) -> tuple[Relation, ...]:
     """Every table, then every view, by name, with its columns in their order. A table of the lab
-    is one in the mirror too, where it is made of files (`mirror.py`)."""
+    is one in the mirror too, where it is made of files (`mirror.py`). Where the connection made its
+    own of a name the base holds, its own is the one that answers, and the one told."""
     notes = view_notes()
     declared = declared_tables()
     views = {
@@ -150,7 +151,10 @@ def relations(con: Connection) -> tuple[Relation, ...]:
     columns: dict[str, list[Column]] = {}
     for name, column, kind in con.execute(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
-        "WHERE table_schema = 'main' ORDER BY table_name, ordinal_position"
+        "WHERE table_schema = 'main' "
+        "QUALIFY table_catalog = 'temp' "
+        "OR NOT bool_or(table_catalog = 'temp') OVER (PARTITION BY table_name) "
+        "ORDER BY table_name, ordinal_position"
     ).fetchall():
         columns.setdefault(name, []).append((column, kind))
     return tuple(
@@ -160,8 +164,8 @@ def relations(con: Connection) -> tuple[Relation, ...]:
 
 
 def functions(con: Connection) -> tuple[Function, ...]:
-    """Every function of the lab the base holds, by name. A base no command has opened to write
-    since a function was declared does not hold it yet, as it lacks a view."""
+    """Every function of the lab the connection holds, by name. One `open_reading` opened holds
+    those the base was last given, and one `open_question` opened holds this code's."""
     held = {
         name
         for (name,) in con.execute(
