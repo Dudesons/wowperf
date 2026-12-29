@@ -1,0 +1,259 @@
+# ABOUTME: Behaviour tests for loading the kills ranked for one character, apart from the drawn.
+# ABOUTME: One kill logged twice is told by the clock and by the character already in it.
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from tests.lab.boards import GUILD
+from tests.lab.characters import ADDRESS, character_answer, ranked_kill
+from tests.lab.fixture import CODE, LabApi, provisioned
+from tests.lab.rows import fight, player, put
+from wowperf.adapters.wcl.character_runs import RankedRaidKill, RankedRaidKills
+from wowperf.lab.ceiling import Capped
+from wowperf.lab.character_kills import (
+    CharacterOutcome,
+    Held,
+    LoggedKill,
+    fetch_character,
+    held_kills,
+    sort_kills,
+)
+from wowperf.lab.level import read_choice
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.references import our_point_in
+from wowperf.lab.store import connect, load_into
+from wowperf.urls import parse_character_url
+
+WHEN = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+
+DAY = 86_400_000
+STARTS = {"theirsA": 1 * DAY, "theirsB": 2 * DAY, "theirsC": 3 * DAY}
+"""The start of each report on the clock. The fixture's kill, fight 22, comes a second later."""
+
+
+def a_kill(start: int, code: str | None = "theirsA", fight_id: int | None = 22) -> RankedRaidKill:
+    return RankedRaidKill(start, 60_000, code, None if code is None else fight_id)
+
+
+def logged(kill: RankedRaidKill) -> LoggedKill:
+    assert kill.report_code is not None and kill.fight_id is not None
+    return LoggedKill(kill.start_time_ms, kill.duration_ms, kill.report_code, kill.fight_id)
+
+
+def ranked(*kills: RankedRaidKill) -> RankedRaidKills:
+    return RankedRaidKills("The Twin Fangs", kills, len(kills))
+
+
+def test_the_kills_to_load_come_newest_first() -> None:
+    old, new = a_kill(1_000_000, "theirsA"), a_kill(9_000_000, "theirsB")
+
+    assert sort_kills(ranked(old, new), (), frozenset()).kills == (logged(new), logged(old))
+
+
+def test_a_kill_with_no_public_log_is_counted_and_never_asked_for() -> None:
+    found = sort_kills(ranked(a_kill(1, None), a_kill(DAY)), (), frozenset())
+
+    assert (found.unlogged, found.kills) == (1, (logged(a_kill(DAY)),))
+
+
+def test_a_kill_of_a_report_of_ours_is_set_aside() -> None:
+    found = sort_kills(ranked(a_kill(DAY, "ourNight")), (), frozenset({"ourNight"}))
+
+    assert (found.ours, found.kills) == (1, ())
+
+
+@pytest.mark.parametrize(
+    ("apart", "same"), [(-10_000, True), (0, True), (10_000, True), (10_001, False)]
+)
+def test_a_kill_held_under_another_report_is_told_by_the_clock(apart: int, same: bool) -> None:
+    kill = a_kill(DAY)
+    held = (Held("anotherLog", 3, "others", DAY + apart),)
+
+    found = sort_kills(ranked(kill), held, frozenset())
+
+    assert (found.elsewhere, found.kills) == ((1, ()) if same else (0, (logged(kill),)))
+
+
+def test_our_own_kill_in_another_s_log_is_ours() -> None:
+    found = sort_kills(
+        ranked(a_kill(DAY)), (Held("ourNight", 3, "ours", DAY + 400),), frozenset({"ourNight"})
+    )
+
+    assert (found.ours, found.elsewhere, found.kills) == (1, 0, ())
+
+
+def test_a_kill_held_under_its_own_report_is_still_asked_for_what_it_lacks() -> None:
+    """Whatever other log of it is held beside, it is on disk: loading it again is free."""
+    kill = a_kill(DAY)
+    held = (Held("anotherLog", 3, "others", DAY), Held("theirsA", 22, "others", DAY))
+
+    assert sort_kills(ranked(kill), held, frozenset()).kills == (logged(kill),)
+
+
+def test_two_ranks_of_one_kill_load_it_once() -> None:
+    first, second = a_kill(DAY, "theirsA"), a_kill(DAY + 400, "theirsB")
+
+    found = sort_kills(ranked(first, second), (), frozenset())
+
+    assert (found.twice, len(found.kills)) == (1, 1)
+
+
+def test_the_kills_held_are_those_the_character_is_in_whatever_the_name_s_case(
+    tmp_path: Path,
+) -> None:
+    """Six pulls: theirs with them, ours with them, and four that are not a kill of theirs at
+    this boss and difficulty."""
+    con = connect(tmp_path / "lab.duckdb")
+    others = {"side": "others", "kill": True, "report_start_ms": DAY}
+    put(
+        con, "fights",
+        fight(1, report_code="with", **others),
+        fight(2, report_code="with", **{**others, "side": "ours"}),
+        fight(3, report_code="with", **others),
+        fight(4, report_code="with", **{**others, "kill": False}),
+        fight(5, report_code="with", difficulty=4, **others),
+        fight(6, report_code="with", encounter_id=3421, **others),
+    )
+    put(
+        con, "players",
+        *(player(n, 11, "Bríala", report_code="with") for n in (1, 2, 4, 5, 6)),
+        player(3, 11, "Stonewake", report_code="with"),
+    )
+    starts = dict(con.execute("SELECT fight_id, start_ms FROM fights").fetchall())
+
+    held = held_kills(con, 3492, 5, "bRÍALA")
+
+    con.close()
+    assert set(held) == {
+        Held("with", 1, "others", DAY + starts[1]), Held("with", 2, "ours", DAY + starts[2])
+    }
+
+
+def our_night(tmp_path: Path) -> tuple[RawStore, Path]:
+    """The fixture's kill of The Twin Fangs as our night, at zero on the clock."""
+    store = provisioned(tmp_path / "raw")
+    database = tmp_path / "lab.duckdb"
+    load_into(database, store, "ours", CODE)
+    return store, database
+
+
+def fetch(
+    api: LabApi,
+    store: RawStore,
+    database: Path,
+    say: Callable[[str], None] = lambda _: None,
+    most: float | None = None,
+) -> CharacterOutcome:
+    client = api.client()
+    return fetch_character(
+        client if most is None else Capped(client, most), store, database,
+        parse_character_url(ADDRESS), 3421, 4,
+        reserve=0.2, sleep=lambda _: None, say=say, now=lambda: WHEN,
+    )
+
+
+def test_a_character_s_kills_are_loaded_as_another_guild_s_and_stay_out_of_the_comparisons(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    api = LabApi(starts=STARTS, character=character_answer(
+        [ranked_kill("theirsA", DAY + 1_000), ranked_kill("theirsB", 2 * DAY + 1_000)]
+    ))
+
+    outcome = fetch(api, store, database)
+
+    assert (outcome.kills.fetched, outcome.kills.already, outcome.kills.refused) == (2, 0, ())
+    con = connect(database)
+    rows = con.execute(
+        "SELECT report_code, side, kill, drawn FROM spell_hits "
+        "JOIN fights USING (report_code, fight_id, side, kill) GROUP BY ALL ORDER BY ALL"
+    ).fetchall()
+    point, _ = our_point_in(database, 3421, 4)
+    choice = read_choice(con, point)
+    con.close()
+    assert [row for row in rows if row[1] == "others"] == [
+        ("theirsA", "others", True, False), ("theirsB", "others", True, False)
+    ]
+    assert (choice.partition, choice.nearest) == (None, ())
+
+
+def test_the_request_names_the_character_as_its_page_does(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    api = LabApi(starts=STARTS, character=character_answer([ranked_kill("theirsA", DAY + 1_000)]))
+
+    fetch(api, store, database)
+
+    assert api.calls[0] == ("CharacterKills", {
+        "name": "emberkin", "serverSlug": "kirin-tor", "serverRegion": "eu",
+        "encounterId": 3421, "difficulty": 4,
+    })
+
+
+def test_a_kill_logged_twice_is_not_paid_for_again(tmp_path: Path) -> None:
+    """The second log of it starts 400 ms after the first, and our own kill, a second after zero,
+    is in a third."""
+    store, database = our_night(tmp_path)
+    first = LabApi(starts=STARTS, character=character_answer([ranked_kill("theirsA", DAY + 1_000)]))
+    fetch(first, store, database)
+    api = LabApi(starts=STARTS, character=character_answer([
+        ranked_kill("secondLog", DAY + 1_400),
+        ranked_kill("thirdLog", 1_300),
+        ranked_kill("theirsC", 3 * DAY + 1_000),
+    ]))
+
+    outcome = fetch(api, store, database)
+
+    assert (outcome.found.elsewhere, outcome.found.ours) == (1, 1)
+    assert (outcome.kills.fetched, outcome.kills.already) == (1, 0)
+    asked = {str(variables.get("code")) for name, variables in api.calls if name == "Fights"}
+    assert asked == {"theirsC"}
+
+
+def test_what_it_is_about_to_load_is_said_before_any_kill_and_names_nobody(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    ranks = [
+        ranked_kill("theirsA", DAY + 1_000), ranked_kill("theirsB", 2 * DAY + 1_000),
+        ranked_kill("", 9 * DAY),
+    ]
+    fetch(LabApi(starts=STARTS, character=character_answer(ranks[:1])), store, database)
+    api = LabApi(starts=STARTS, character=character_answer(ranks, counted=5))
+    heard: list[tuple[str, int]] = []
+
+    fetch(api, store, database, say=lambda line: heard.append((line, len(api.calls))))
+
+    assert [line for line, asked in heard if asked == 1] == [
+        "The Twin Fangs, difficulty 4: 3 kills ranked for this character, whatever the patch.",
+        "The ranking counts 5 kills and lists 3.",
+        "2 kills to load: 1 already here, 1 to fetch whole.",
+        "Fetching it should cost about 6 points, at 6 a minute of fight.",
+    ]
+    said = " ".join(line for line, _ in heard).casefold()
+    assert all(name.casefold() not in said for name in ("Emberkin", "Kirin", GUILD))
+
+
+def test_a_character_with_no_kill_ranked_there_is_refused(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+
+    with pytest.raises(ValueError, match="no kill of The Twin Fangs at difficulty 4") as refused:
+        fetch(LabApi(character=character_answer([])), store, database)
+
+    assert "mberkin" not in str(refused.value)
+
+
+def test_a_character_s_kills_keep_to_the_ceiling(tmp_path: Path) -> None:
+    """At 1 point a request, two kills of a minute are estimated at 6 each."""
+    store, database = our_night(tmp_path)
+    api = LabApi(spent=0.0, cost=1.0, starts=STARTS, character=character_answer(
+        [ranked_kill("theirsA", DAY + 1_000), ranked_kill("theirsB", 2 * DAY + 1_000)]
+    ))
+
+    outcome = fetch(api, store, database, most=28.0)
+
+    assert (outcome.kills.fetched, outcome.kills.left) == (1, 1)
+    assert store.reports("others") == ("theirsB",)
+    assert api.spent <= 28.0

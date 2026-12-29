@@ -22,11 +22,22 @@ from wowperf.lab.ceiling import (
     points_left,
 )
 from wowperf.lab.comparable import DEFAULT_COUNT, Origin, OurPoint, ReferenceChoice, distance
+from wowperf.lab.database import Connection
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports, read_choice, starting_point
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.raw_store import MalformedAnswer, RawStore
 from wowperf.lab.store import LoadSummary, load_into, open_base
+
+
+def open_ours(database: Path) -> Connection:
+    """The database open to write, refused where there is none rather than made empty."""
+    if not database.exists():
+        raise ValueError(
+            f"There is no lab database at {database}; fetch a night of ours with "
+            "`wowperf lab provision <report>` first"
+        )
+    return open_base(database)
 
 
 def our_point_in(
@@ -35,12 +46,7 @@ def our_point_in(
     """The point the boss's kills are drawn from, as `starting_point` finds it; and every report
     of ours, none of which may be drawn as another guild's kill (design
     `2026-12-21-lab-references-design.md` section 4)."""
-    if not database.exists():
-        raise ValueError(
-            f"There is no lab database at {database}; fetch a night of ours with "
-            "`wowperf lab provision <report>` first"
-        )
-    con = open_base(database)
+    con = open_ours(database)
     try:
         return starting_point(con, encounter_id, difficulty, item_level), our_reports(con)
     finally:

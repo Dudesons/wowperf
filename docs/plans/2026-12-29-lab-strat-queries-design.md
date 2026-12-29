@@ -1,10 +1,10 @@
 # What the lab must answer for a raid's strategies
 
 **Status:** approved by the owner on 2026-12-29 for lot 1, which is built and was checked on ten
-kills of Kith'ix the same day (section 3), and for lot 2 the same day. Lots 3 and 4, and each paid read, wait for the
-owner's word.
+kills of Kith'ix the same day (section 3), and for lot 2 the same day, built and not yet run on a real character
+(section 4). Lots 3 and 4, and each paid read, wait for the owner's word.
 
-**Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
+**Amends** `2026-12-21-lab-references-design.md` §4 (a second way to choose kills). **Would amend**, once lot 3 is built,
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
 
 Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base, but for the ten kills of
@@ -157,7 +157,7 @@ nothing, as today: a low `--max-points` is how to see it without paying for the 
 **`--ask`, so that `raid-strats` says what it needs**, approved by the owner on 2026-12-29. Beside the same options, it
 fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
 base holds, how many are missing, their estimated cost, and the command that would fetch them, under a `--max-points`
-that leaves 20 points for the board. With `--character`, only what is held of that character is known. `raid-strats` can call it
+that leaves 20 points for the board and the 8 kept in hand. With `--character`, only what is held of that character is known. `raid-strats` can call it
 and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
 no queue to keep.
 
@@ -177,6 +177,19 @@ best one alone, two on Mythic and four and seven on Heroic, as many as its own c
 - A character costs one point a boss and difficulty, before any kill.
 - A kill with no public log has no report to read, as on Mythic+: it is counted and said, never fetched.
 - Not known: whether a Heroic ranking with no `size` leaves out some raid sizes. Mythic has one size alone.
+
+**What its plan settled:**
+
+- **A kill that reaches the ceiling partway is counted as left out, and the run goes on**: a kill after it may be on disk
+  and ask for nothing. Each kill is judged on its own estimate, so a short one can still fit after a long one did not.
+- `--max-points` must be above 8, or not one request could be sent.
+- **A kill held under its own report is asked for again**, since that is free unless it lacks a stream. One held under
+  another report is not.
+- **The realm is not compared**, only the name: a namesake would have to start a kill of the same boss within ten seconds.
+- **A kill of ours the base lacks is filed as another guild's.** Nothing in the ranking says which guild is ours without
+  keeping guilds' names.
+- The ranking is not kept in the raw store: it names guilds, and costs a point to ask again.
+- `--ask` gives a ceiling rounded up to ten points. With `--character` it writes `<url>` in the command, not the address.
 
 ## 5. Lot 3: the enemies, on chosen pulls
 

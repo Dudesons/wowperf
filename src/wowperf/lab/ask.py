@@ -1,0 +1,121 @@
+# ABOUTME: Says what a draw of reference kills would add to the base and cost, fetching nothing.
+# ABOUTME: Another repository shows the answer, and the owner alone runs the command in it.
+
+import math
+import shlex
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from wowperf.lab.ceiling import IN_HAND, estimate
+from wowperf.lab.character_kills import held_kills
+from wowperf.lab.database import Connection
+from wowperf.lab.level import OTHERS, asked_difficulty, read_choice, starting_point
+
+FOR_THE_BOARD = 20
+"""Points left for reading the kill board, on top of the kills: 12 were spent on Kith'ix's
+(design `2026-12-29-lab-strat-queries-design.md` section 4)."""
+
+AT_LEAST = (
+    "The board is not read, so which kills are missing is not known, nor is its reading, about "
+    "12 points, in the estimate."
+)
+ALL_HERE = "The board is not read: a draw would add the kills it now shows nearer than these."
+NO_LENGTH = "No kill of this boss is held to tell how long one lasts, so the cost is not known."
+OF_A_CHARACTER = (
+    "What Warcraft Logs ranks for this character is not read, so how many kills are missing and "
+    "their cost are not known. The command says both before it fetches a kill. Put the address "
+    "of the character's page in place of <url>."
+)
+
+
+def _boss_name(con: Connection, encounter_id: int) -> str | None:
+    """The boss's name as the pulls held of it say it, None where none is held."""
+    row = con.execute(
+        "SELECT max(boss_name) FROM fights WHERE encounter_id = ?", [encounter_id]
+    ).fetchone()
+    return None if row is None or row[0] is None else str(row[0])
+
+
+def _median_length(con: Connection, encounter_id: int, difficulty: int) -> float | None:
+    """How long the kills held of other guilds last there, in the middle, None with none held."""
+    lengths = con.execute(
+        f"SELECT end_ms - start_ms FROM fights WHERE {OTHERS} AND kill",
+        [encounter_id, difficulty],
+    ).fetchall()
+    return median(length for (length,) in lengths) if lengths else None
+
+
+def _command(
+    encounter_id: int, difficulty: int, options: list[str], most: float | None, data_dir: Path
+) -> str:
+    """The command that fetches, whole: it is read far from the folder it is about."""
+    parts = ["wowperf", "lab", "references", str(encounter_id), "--difficulty", str(difficulty)]
+    parts += options
+    if most is not None:
+        parts += ["--max-points", f"{most:g}"]
+    return shlex.join([*parts, "--data-dir", data_dir.resolve().as_posix()])
+
+
+def ask_for_kills(
+    con: Connection,
+    encounter_id: int,
+    difficulty: int | None,
+    item_level: float | None,
+    count: int,
+    most: float | None,
+    data_dir: Path,
+) -> dict[str, Any]:
+    """How many of the `count` kills nearest our point are held, and what the others should cost,
+    by the length of those held. The command's ceiling is `most`, or one that fits them all."""
+    point = starting_point(con, encounter_id, difficulty, item_level)
+    held = len(read_choice(con, point, count).nearest)
+    missing = count - held
+    length = _median_length(con, encounter_id, point.difficulty)
+    points = None if length is None else missing * estimate(length)
+    if most is None and points is not None:
+        most = math.ceil((points + FOR_THE_BOARD + IN_HAND) / 10) * 10
+    note = ALL_HERE
+    if missing:
+        note = AT_LEAST if points is not None else f"{AT_LEAST} {NO_LENGTH}"
+    options = ["--count", str(count)]
+    if item_level is not None:
+        options += ["--item-level", f"{item_level:g}"]
+    return {
+        "boss": {"id": encounter_id, "name": _boss_name(con, encounter_id)},
+        "difficulty": point.difficulty,
+        "asked": count,
+        "held": held,
+        "missing": missing,
+        "estimated_points": 0 if not missing else None if points is None else math.ceil(points),
+        "note": note,
+        "command": (
+            _command(encounter_id, point.difficulty, options, most, data_dir) if missing else None
+        ),
+    }
+
+
+def ask_for_character(
+    con: Connection,
+    encounter_id: int,
+    difficulty: int | None,
+    name: str,
+    most: float | None,
+    data_dir: Path,
+) -> dict[str, Any]:
+    """How many kills of other guilds a character is in are held. Neither their name nor their
+    page's address is in the answer, since it may be kept where the lab's rules do not reach."""
+    level = asked_difficulty(con, encounter_id, difficulty)
+    held = [
+        kill for kill in held_kills(con, encounter_id, level, name) if kill.side == "others"
+    ]
+    return {
+        "boss": {"id": encounter_id, "name": _boss_name(con, encounter_id)},
+        "difficulty": level,
+        "asked": None,
+        "held": len(held),
+        "missing": None,
+        "estimated_points": None,
+        "note": OF_A_CHARACTER,
+        "command": _command(encounter_id, level, ["--character", "<url>"], most, data_dir),
+    }
