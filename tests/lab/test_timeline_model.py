@@ -1,6 +1,8 @@
 # ABOUTME: The damage timeline's view: its panes, charts, rows, choices, zooms and panels.
 # ABOUTME: A night made by hand in, a frozen view out; every figure is worked out in the test.
 
+from typing import Any
+
 import pytest
 
 from tests.lab.test_night_model import death_facts, night_rows, pull_facts
@@ -27,7 +29,7 @@ from wowperf.lab.night_model import build_night_page
 from wowperf.lab.timeline import Sat, Shown, Struck
 from wowperf.lab.timeline_model import build_timeline
 from wowperf.lab.timeline_rows import TimelineRows
-from wowperf.lab.timeline_view import ButtonRow, Level, Zoom
+from wowperf.lab.timeline_view import ButtonRow, Level, TimelineView, Zoom
 
 VIEW = timeline_of()
 ALONE = timeline_of(timeline_rows(kills=0))
@@ -795,3 +797,49 @@ def test_what_kills_most_has_a_colour_though_seven_sources_weigh_more() -> None:
     assert [each.name for each in view.chips if not each.is_tank] == [
         "Coil", "Rage", "Slam", "Vein", "Wave", "Speck"
     ]
+
+
+CHEAT = 86949
+
+
+def cheating(**changes: Any) -> TimelineView:
+    """A night where a talent kept the mage alive once in pull 1 and is not taken in pull 5."""
+    shield = button(
+        MAGE, CHEAT, "Cauterize", {1: [Shown(12_000, 6_000)]}, held=(1, 3), is_raid=False
+    ).model_copy(update={"is_cheat": True, **changes})
+    return timeline_of(timeline_rows(own=(shield,)))
+
+
+def his_row(view: TimelineView, key: str) -> ButtonRow:
+    [rows] = [each.rows for each in pane(view, key).own if each.scope == "p13"]
+    [row] = rows
+    return row
+
+
+def test_a_cheat_death_is_a_row_of_its_player_s_that_triggered_and_was_not_pressed() -> None:
+    view = cheating()
+    row = his_row(view, "f1")
+
+    assert panel(view, row.presses[0].tip_id).lines == (
+        "Déclenché à 0:12", "Effet vu pendant 6,0 s",
+        "Recharge de base : 1 min 30, sans les talents",
+    )
+    assert panel(view, row.tip_id).lines[-1] == (
+        "Déclenché dans 1 pull sur les 2 où le talent est pris"
+    )
+    [mark] = his_row(view, "nuit").marks
+    assert panel(view, mark.tip_id).lines == ("Pull 1", "Déclenché à 0:12")
+    assert not [
+        line for each in view.panels if each.title.startswith("Cauterize") for line in each.lines
+        if "Posé" in line
+    ]
+
+
+def test_an_empty_row_of_a_cheat_death_says_why() -> None:
+    view = cheating()
+    unread = cheating(unread=frozenset({3, 5}))
+
+    assert his_row(view, "f3").said == "Pas déclenché sur ce pull"
+    assert his_row(view, "f5").said == "Talent pas pris sur ce pull"
+    assert his_row(view, "f4").said == "Pas dans ce pull"
+    assert his_row(unread, "f3").said == "Cheat death pas lus sur ce pull"

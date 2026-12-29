@@ -1,7 +1,7 @@
 # ABOUTME: The talents that keep their player alive by themselves, from data/lab/cheat_deaths.toml.
 # ABOUTME: And when each triggered in a pull, read from what the log then puts on the player. Pure.
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -50,6 +50,24 @@ class CheatDeath(Frozen):
         return class_name == self.class_name and self.spec in (None, spec)
 
 
+TRIGGERED, QUIET, UNTAKEN = "triggered", "quiet", "untaken"
+"""What is said of a cheat death at a death: it triggered before it in the pull, it did not
+though the player had the talent, or they did not have it. Never that it was ready: the log does
+not say why one that did not trigger did not, nor what a talent takes off its recharge."""
+
+
+def state_at(
+    each: CheatDeath, has_triggered: bool, talents: Collection[int] | None
+) -> str | None:
+    """The state of `each` for a player with these talent entries, None where the log gives none
+    of them. One that triggered was taken, whatever the log says of the talents."""
+    if has_triggered:
+        return TRIGGERED
+    if talents is None:
+        return None
+    return QUIET if each.talent_id in talents else UNTAKEN
+
+
 class Trigger(NamedTuple):
     """One time a cheat death saved its player, in the log's own milliseconds. `effect_end_ms`
     is None where the log shows no effect."""
@@ -58,6 +76,19 @@ class Trigger(NamedTuple):
     spell_id: int
     at_ms: int
     effect_end_ms: int | None
+
+
+def art_of(listed: Iterable[CheatDeath], icons: Mapping[int, str]) -> dict[int, str]:
+    """The art of each talent by its spell id, among `icons` by ability id: its own, or that of
+    what the log shows of it, since a talent nobody casts is often in no log."""
+    return {
+        each.spell_id: found
+        for each in listed
+        if (found := next(
+            (icons[one] for one in (each.spell_id, each.effect_id, each.trigger_id)
+             if one is not None and one in icons), None,
+        ))
+    }
 
 
 def debuff_filter(listed: Sequence[CheatDeath]) -> str:

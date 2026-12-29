@@ -6,6 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility, Defensives
+from wowperf.lab.cheat_deaths import CheatDeath, art_of
 from wowperf.lab.cooldown_moments import Pull, Stage
 from wowperf.lab.cooldown_rows import PULLS, NightCooldowns
 from wowperf.lab.database import Connection
@@ -27,7 +28,9 @@ class Member(Frozen):
 
 class Button(Frozen):
     """One button of one player, a raid cooldown or a defensive of their own: its spell, the pulls
-    of ours in which the player held it, and what each pull shows of it, by fight id."""
+    of ours in which the player held it, and what each pull shows of it, by fight id. With
+    `is_cheat` it is a cheat death, which nobody presses: `held` is then the pulls where the
+    player had the talent, and `unread` those never read for it."""
 
     player: int
     ability_id: int
@@ -36,6 +39,8 @@ class Button(Frozen):
     is_raid: bool
     held: frozenset[int]
     shown: dict[int, tuple[Shown, ...]]
+    is_cheat: bool = False
+    unread: frozenset[int] = frozenset()
 
 
 class TimelineRows(Frozen):
@@ -240,6 +245,47 @@ def _read_own_buttons(
     return _buttons(abilities, holding, shown, is_raid=False)
 
 
+def _read_cheat_buttons(
+    con: Connection, scope: Sequence[object], listed: Sequence[CheatDeath]
+) -> tuple[Button, ...]:
+    """The cheat deaths that triggered that night, each a row of its player's own."""
+    shown: dict[tuple[int, int], dict[int, list[Shown]]] = defaultdict(lambda: defaultdict(list))
+    for fight_id, player, spell_id, at_ms, lasted_ms in con.execute(
+        "SELECT c.fight_id, c.actor_id, c.spell_id, c.at_ms - f.start_ms, "
+        f"c.effect_end_ms - c.at_ms FROM cheat_deaths c JOIN ({PULLS}) f "
+        "ON f.report_code = c.report_code AND f.fight_id = c.fight_id AND f.side = 'ours' "
+        "AND c.at_ms < f.cut_ms ORDER BY f.start_ms, c.at_ms, c.actor_id, c.spell_id",
+        scope,
+    ).fetchall():
+        shown[player, spell_id][fight_id].append(Shown(at_ms, lasted_ms))
+    ours = (
+        f"JOIN ({PULLS}) f ON f.report_code = x.report_code AND f.fight_id = x.fight_id "
+        "AND f.side = 'ours'"
+    )
+    taken: dict[tuple[int, int], set[int]] = defaultdict(set)
+    for fight_id, player, entry_id in con.execute(
+        f"SELECT x.fight_id, x.actor_id, x.entry_id FROM player_talents x {ours} "
+        "WHERE x.entry_id IN (SELECT unnest(?))",
+        [*scope, [each.talent_id for each in listed]],
+    ).fetchall():
+        taken[player, entry_id].add(fight_id)
+    unread = frozenset(fight_id for (fight_id,) in con.execute(
+        f"SELECT f.fight_id FROM ({PULLS}) f ANTI JOIN cheat_death_pulls r "
+        "ON r.report_code = f.report_code AND r.fight_id = f.fight_id WHERE f.side = 'ours'",
+        scope,
+    ).fetchall())
+    by_id = {each.spell_id: each for each in listed}
+    return tuple(
+        Button(
+            player=player, ability_id=spell_id, name=by_id[spell_id].name,
+            cooldown_seconds=by_id[spell_id].recharge_ms / 1000, is_raid=False, is_cheat=True,
+            held=frozenset(taken[player, by_id[spell_id].talent_id] | set(pulls)),
+            shown={fight_id: tuple(each) for fight_id, each in pulls.items()}, unread=unread,
+        )
+        for (player, spell_id), pulls in shown.items() if spell_id in by_id
+    )
+
+
 def _read_casts(
     con: Connection, scope: Sequence[object]
 ) -> dict[int, dict[str, tuple[int, ...]]]:
@@ -261,10 +307,12 @@ def _read_casts(
 
 
 def read_timeline(
-    con: Connection, measures: NightMeasures, cooldowns: NightCooldowns, defensives: Defensives
+    con: Connection, measures: NightMeasures, cooldowns: NightCooldowns, defensives: Defensives,
+    listed: Sequence[CheatDeath] = (),
 ) -> TimelineRows | None:
     """The last night of `measures` beside the same kills as its raid cooldowns, `cooldowns`,
-    which holds the presses of both. None where no pull of ours has a length."""
+    which holds the presses of both. `listed` are the cheat deaths. None where no pull of ours
+    has a length."""
     night = cooldowns.night.report_code
     scope = compared_scope(
         measures.encounter_id, measures.difficulty, [night],
@@ -295,7 +343,9 @@ def read_timeline(
                 ability.name for pull in pulls for held in pull.held.values() for ability in held
             }),
         ),
-        own=_read_own_buttons(con, scope, defensives),
+        own=(
+            *_read_own_buttons(con, scope, defensives), *_read_cheat_buttons(con, scope, listed)
+        ),
         our_presses={pull.key: tuple(press.at_ms for press in pull.presses) for pull in pulls},
         kill_presses={
             pull.key: tuple(press.at_ms for press in pull.presses)
@@ -310,5 +360,6 @@ def read_timeline(
             for pull in pulls
         },
         casts=_read_casts(con, scope),
-        icons=icons, spell_ids={name: tuple(ids) for name, ids in spell_ids.items()},
+        icons={**icons, **art_of(listed, icons)},
+        spell_ids={name: tuple(ids) for name, ids in spell_ids.items()},
     )

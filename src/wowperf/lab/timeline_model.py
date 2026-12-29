@@ -471,19 +471,26 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
     ]
     if lasted:
         lines.append(f"Effet vu dans le journal : {_seconds(median(lasted))}, en médiane")
+    whose = "le talent est pris" if button.is_cheat else "sa spécialisation l'a"
     return [
         *lines,
         f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
-        f"Posé dans {_times(len(button.shown), 'pull')}"
+        f"{_done(button)} dans {_times(len(button.shown), 'pull')}"
         + (
-            ", le seul où sa spécialisation l'a" if len(button.held) == 1
-            else f" sur les {len(button.held)} où sa spécialisation l'a"
+            f", le seul où {whose}" if len(button.held) == 1
+            else f" sur les {len(button.held)} où {whose}"
         ),
     ]
 
 
-def _when(shown: Shown) -> str:
-    return "Posé avant le pull" if shown.is_before else f"Posé à {clock(shown.at_ms)}"
+def _done(button: Button) -> str:
+    """What happened to a button: nobody presses a cheat death."""
+    return "Déclenché" if button.is_cheat else "Posé"
+
+
+def _when(button: Button, shown: Shown) -> str:
+    done = _done(button)
+    return f"{done} avant le pull" if shown.is_before else f"{done} à {clock(shown.at_ms)}"
 
 
 def _night_row(button: Button, night: _Night) -> ButtonRow:
@@ -493,7 +500,7 @@ def _night_row(button: Button, night: _Night) -> ButtonRow:
         tip_id=night.panels.tip(button.name, *_button_lines(button, night), icon=icon),
         marks=tuple(
             Mark(night.left(each.at_ms), night.panels.tip(
-                f"{button.name}, {player}", f"Pull {night.attempts[fight_id]}", _when(each)
+                f"{button.name}, {player}", f"Pull {night.attempts[fight_id]}", _when(button, each)
             ))
             for fight_id, shown in button.shown.items() for each in shown
         ),
@@ -504,6 +511,13 @@ def _why_empty(button: Button, fight_id: int, night: _Night) -> str:
     """Why a button's row of a pull holds no press."""
     if button.player not in night.rows.ours[night.rows.report_code, fight_id].roles:
         return "Pas dans ce pull"
+    if fight_id in button.unread:
+        return "Cheat death pas lus sur ce pull"
+    if button.is_cheat:
+        return (
+            "Pas déclenché sur ce pull" if fight_id in button.held
+            else "Talent pas pris sur ce pull"
+        )
     if fight_id not in button.held:
         return "Pas sa spécialisation sur ce pull"
     return "Pas posé sur ce pull"
@@ -540,7 +554,7 @@ def _pull_row(button: Button, fight_id: int, reach_ms: int, night: _Night) -> Bu
                 )),
                 recharge=night.left(max(0, min(recharge, end - each.at_ms, reach_ms - each.at_ms))),
                 tip_id=night.panels.tip(
-                    f"{button.name}, {player}", _when(each), _lasting(each),
+                    f"{button.name}, {player}", _when(button, each), _lasting(each),
                     f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
                     icon=icon,
                 ),
