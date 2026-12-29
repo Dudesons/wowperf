@@ -164,7 +164,7 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 | `lab references <encounter>` | the boss's kill board, then the kills nearest your latest night's item level, at that boss or, before your first pull of it, at the same difficulty | those kills, filed as another guild's |
 | `lab load <url>`, `lab load --all` | the raw store | one report's rows in the database, or every report's |
 | `lab night <url>` | the database, and the night's note and plan where there is one | one boss's night page, and its measures as JSON |
-| `lab boss <encounter>` | the database | one boss's page across your nights |
+| `lab boss <encounter>` | the database | one boss's page across your nights, or of the kills alone before your first pull |
 | `lab player <name>` | the database, and the raider's note where there is one | one raider's page at a boss, and its measures as JSON |
 | `lab plan <url>` | the database | a draft plan of raid cooldowns, over no existing file |
 | `lab query "<sql>"` | the database | the answer to one `SELECT`, printed or written to a file |

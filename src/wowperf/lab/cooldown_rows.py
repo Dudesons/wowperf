@@ -31,23 +31,34 @@ PULLS = (
 """Each pull compared, up to its loss."""
 
 
-class NightCooldowns(Frozen):
+class ListedCooldowns(Frozen):
+    """What the project lists for each raid cooldown: its name, its base cooldowns, one for each
+    it has in the specialisations that hold it, whether it reduces damage, and its art, where the
+    log gives one."""
+
+    names: dict[int, str]
+    cooldowns: dict[int, tuple[float, ...]]
+    reduces: frozenset[int]
+    icons: dict[int, str]
+
+
+class NightCooldowns(ListedCooldowns):
     """The raid's cooldowns on one night of ours. `kills` counts the kills near it, and `pulls`
-    are ours on every night compared, for what else is read on them, as `kill_pulls` are the kills.
-    `names` and `cooldowns` are what the project lists for each cooldown, one base cooldown for
-    each it has in the specialisations that hold it, and `icons` its art, where the log gives
-    one."""
+    are ours on every night compared, for what else is read on them, as `kill_pulls` are the
+    kills."""
 
     night: Night
     kills: int
     reading: Reading
     players: dict[int, Player]
-    names: dict[int, str]
-    cooldowns: dict[int, tuple[float, ...]]
-    reduces: frozenset[int]
-    icons: dict[int, str]
     pulls: tuple[Pull, ...]
     kill_pulls: tuple[Pull, ...] = ()
+
+
+class KillCooldowns(ListedCooldowns):
+    """The raid cooldowns of some kills of other guilds, no one in them named."""
+
+    pulls: tuple[Pull, ...]
 
 
 def _read_held(
@@ -149,14 +160,10 @@ def _read_icons(con: Connection, ids: Collection[int]) -> dict[int, str]:
     }
 
 
-def read_pulls(
-    con: Connection, measures: NightMeasures, near: Collection[PullKey], listed: RaidCooldowns
+def _by_side(
+    con: Connection, scope: Sequence[object], listed: RaidCooldowns
 ) -> tuple[list[Pull], list[Pull]]:
-    """Each pull of the nights of `measures`, and each of the kills `near` the last."""
-    scope = compared_scope(
-        measures.encounter_id, measures.difficulty,
-        [night.report_code for night in measures.nights], near,
-    )
+    """Each pull of ours that `scope`, a `compared_scope`, keeps, and each kill."""
     held = _read_held(con, scope, listed)
     presses = _read_presses(con, scope, held)
     openings, absences = _read_openings(con, scope), _read_absences(con, scope)
@@ -180,6 +187,40 @@ def read_pulls(
     return ours, kills
 
 
+def read_pulls(
+    con: Connection, measures: NightMeasures, near: Collection[PullKey], listed: RaidCooldowns
+) -> tuple[list[Pull], list[Pull]]:
+    """Each pull of the nights of `measures`, and each of the kills `near` the last."""
+    scope = compared_scope(
+        measures.encounter_id, measures.difficulty,
+        [night.report_code for night in measures.nights], near,
+    )
+    return _by_side(con, scope, listed)
+
+
+def _what_is_listed(con: Connection, listed: RaidCooldowns) -> ListedCooldowns:
+    names: dict[int, str] = {}
+    cooldowns: dict[int, set[float]] = defaultdict(set)
+    for _, abilities in listed.entries:
+        for each in abilities:
+            names[each.ability_id] = each.name
+            cooldowns[each.ability_id].add(each.cooldown_seconds)
+    return ListedCooldowns(
+        names=names,
+        cooldowns={ability_id: tuple(sorted(each)) for ability_id, each in cooldowns.items()},
+        reduces=listed.reduces, icons=_read_icons(con, names),
+    )
+
+
+def read_kill_cooldowns(
+    con: Connection, encounter_id: int, difficulty: int, kills: Collection[PullKey],
+    listed: RaidCooldowns,
+) -> KillCooldowns:
+    """The raid cooldowns of the kills named, with no night of ours beside them."""
+    _, pulls = _by_side(con, compared_scope(encounter_id, difficulty, [], kills), listed)
+    return KillCooldowns(pulls=tuple(pulls), **dict(_what_is_listed(con, listed)))
+
+
 def read_cooldowns(
     con: Connection, measures: NightMeasures, listed: RaidCooldowns, phases: Mapping[int, str]
 ) -> NightCooldowns:
@@ -188,20 +229,11 @@ def read_cooldowns(
     night = measures.nights[-1]
     near = kills_near(con, night.report_code, measures.encounter_id, measures.difficulty)
     ours, kills = read_pulls(con, measures, near, listed)
-    names: dict[int, str] = {}
-    cooldowns: dict[int, set[float]] = defaultdict(set)
-    for _, abilities in listed.entries:
-        for each in abilities:
-            names[each.ability_id] = each.name
-            cooldowns[each.ability_id].add(each.cooldown_seconds)
     return NightCooldowns(
         night=night, kills=len(near),
         reading=read_cooldowns_of(ours, night.report_code, kills, listed.reduces, phases),
-        players=_read_players(con, night.report_code),
-        names=names,
-        cooldowns={ability_id: tuple(sorted(each)) for ability_id, each in cooldowns.items()},
-        reduces=listed.reduces, icons=_read_icons(con, names), pulls=tuple(ours),
-        kill_pulls=tuple(kills),
+        players=_read_players(con, night.report_code), pulls=tuple(ours),
+        kill_pulls=tuple(kills), **dict(_what_is_listed(con, listed)),
     )
 
 

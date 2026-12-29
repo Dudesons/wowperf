@@ -7,7 +7,7 @@ from typing import NamedTuple
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
 from wowperf.lab.cooldown_moments import Stage, phase_name
-from wowperf.lab.cooldown_rows import NightCooldowns
+from wowperf.lab.cooldown_rows import ListedCooldowns, NightCooldowns
 
 
 class Spell(Frozen):
@@ -19,6 +19,20 @@ class Spell(Frozen):
     tip_id: str
 
 
+def spell_of(ability_id: int, listed: ListedCooldowns) -> Spell:
+    return Spell(
+        ability_id=ability_id, name=listed.names[ability_id],
+        icon=CdnIcons(listed.icons).url(ability_id), tip_id=f"tip-raid-{ability_id}",
+    )
+
+
+def highest_first[Figure: float](
+    by_ability: Mapping[int, Figure], names: Mapping[int, str]
+) -> list[tuple[int, Figure]]:
+    """Every cooldown in the mapping, the highest figure first, then by name."""
+    return sorted(by_ability.items(), key=lambda each: (-each[1], names[each[0]]))
+
+
 class Words(NamedTuple):
     """What the section's figures are written with: the night's names and art, and what the raid
     calls each phase."""
@@ -27,10 +41,7 @@ class Words(NamedTuple):
     phases: Mapping[int, str]
 
     def spell(self, ability_id: int) -> Spell:
-        return Spell(
-            ability_id=ability_id, name=self.night.names[ability_id],
-            icon=CdnIcons(self.night.icons).url(ability_id), tip_id=f"tip-raid-{ability_id}",
-        )
+        return spell_of(ability_id, self.night)
 
     def phase(self, stage: Stage) -> str | None:
         if stage.phase_id is None:
@@ -39,6 +50,4 @@ class Words(NamedTuple):
 
     def most_first(self, by_ability: Mapping[int, float]) -> list[tuple[int, float]]:
         """Every cooldown in the mapping, the highest figure first, then by name."""
-        return sorted(
-            by_ability.items(), key=lambda each: (-each[1], self.night.names[each[0]])
-        )
+        return highest_first(by_ability, self.night.names)
