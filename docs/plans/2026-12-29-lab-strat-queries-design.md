@@ -1,9 +1,10 @@
 # What the lab must answer for a raid's strategies
 
 **Status:** approved by the owner on 2026-12-29 for lot 1, which is built and was checked on ten
-kills of Kith'ix the same day (section 3). Each later lot, and each paid read, waits for the owner's word.
+kills of Kith'ix the same day (section 3), and for lot 2 the same day, built and not yet run on a real character
+(section 4). Lots 3 and 4, and each paid read, wait for the owner's word.
 
-**Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
+**Amends** `2026-12-21-lab-references-design.md` §4 (a second way to choose kills). **Would amend**, once lot 3 is built,
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
 
 Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base, but for the ten kills of
@@ -132,27 +133,33 @@ these are not known to be the same kills.
 **`wowperf lab references 3513 --character <url>`** reads the kills Warcraft Logs ranks for that character at the boss,
 at `--difficulty`, and loads them as other guilds' kills. The address is read by the parser `wowperf character` uses.
 
-- **Apart without a new table.** Our comparisons choose among the kills a board draw named (`reference_kills`). These
-  are named by none, so no page reads them, and `drawn` is false in the views. One a later draw names joins the
-  comparisons then, as any other.
+- **Apart without a new table.** Our comparisons choose among the kills of `reference_kills`. These get no row there,
+  so no page reads them, and `drawn` is false in the views. One a later draw chooses joins the comparisons then, as any
+  other.
 - **Any raid size**, since the comparisons never see them.
-- **One kill logged twice counts once.** Two logs hold the same kill where the boss and difficulty are the same, they
-  start within 10 s of each other by the clock, and they share most of their players. The one already here is kept.
+- **One kill logged twice counts once.** A ranked kill is one the lab holds where a pull of the same boss and difficulty
+  starts within 10 s of it by the clock and has a player of that character's name: nobody is in two kills at once. It is
+  told before anything of the kill is fetched, where comparing whole rosters would cost 4 points a kill. The one already
+  here is kept, ours included. A ranked kill whose report is one of ours is set aside too, as the draw does.
 - `--item-level` and `--count` are refused beside `--character`. The character's name is in no line printed.
 
 **`--max-points N`**, on `lab references` and on lot 3's command, counts what this run spends, over an hour's reset too,
 where `--reserve` is a share of the hour. A kill whose estimate does not fit in what is left is not started. No request
-is sent once less than 7 points are left: a request's cost is known only from the next one's answer, and the dearest
-page of events on record cost 3.3. So the ceiling holds even where the estimate is wrong, as long as no page costs more
-than that; what a stopped kill had fetched stays, and is not paid for again.
+is sent once less than 8 points are left: a request's cost is known only from the next one's answer, the dearest page of
+events on record cost 3.3, and the closing quota read costs 1. So the ceiling holds even where the estimate is wrong, as
+long as no page costs more than that. The query an hour's reset leaves unpriced counts as 3.5. What anything else spends
+on the same API client meanwhile counts too, since the counter is one for both: the run then stops early.
+What a stopped kill had fetched stays, and is not paid for again once the answer that says over which window it was
+fetched is among it; a kill stopped before that one, its first requests, is fetched whole again.
 
 **The estimate** is printed once the board or the character is read, before any kill: a kill's length times the points a
-minute measured on ours: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks
+minute, 6, just above the two measured: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks
 nothing, as today: a low `--max-points` is how to see it without paying for the kills.
 
 **`--ask`, so that `raid-strats` says what it needs**, approved by the owner on 2026-12-29. Beside the same options, it
 fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
-base holds, how many are missing, their estimated cost, and the command that would fetch them. `raid-strats` can call it
+base holds, how many are missing, their estimated cost, and the command that would fetch them, under a `--max-points`
+that leaves 45 points for the board and the 8 kept in hand. With `--character`, only what is held of that character is known. `raid-strats` can call it
 and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
 no queue to keep.
 
@@ -161,9 +168,39 @@ no queue to keep.
 - The estimate takes the length of the kills held of that boss. With none held, it says that the cost is not known
   rather than give one.
 
-**To be checked live before the code, for about 5 points:** the lab knows this ranking from Mythic+ alone. Whether it
-lists every raid kill or the best one, and how it takes a difficulty, is not known. If it lists the best alone, the
-command brings one kill a character, and this section comes back to the owner.
+**Checked live on 2026-12-29, for 6 points**, on one of our raiders at two bosses: the ranking lists every kill, not the
+best one alone, two on Mythic and four and seven on Heroic, as many as its own count. What the command takes from it:
+
+- **It must name the difficulty and ask for every patch** (`partition: -1`): left out, the API answers for the highest
+  difficulty and the latest patch alone, and a kill of an earlier patch would be missing without a word.
+- **A kill logged twice happens.** Our Mythic kill came back under the report of another logger, 0.4 s from ours by the
+  clock and 0.1 s from its length. The ranking gives one report a kill, not always the one held here, so the clock tells
+  them apart from a second kill, never the report's code.
+- A character costs one point a boss and difficulty, before any kill.
+- A kill with no public log has no report to read, as on Mythic+: it is counted and said, never fetched.
+- Not known: whether a Heroic ranking with no `size` leaves out some raid sizes. Mythic has one size alone.
+
+**What its plan settled:**
+
+- **A kill is kept apart by a mark in the raw store**, an empty file in its directory. A load gives a row of
+  `reference_kills` to any kill a stored board page names, chosen or not, and a draw keeps whole brackets: on Kith'ix,
+  with 10 kills loaded of the 50 the pages look for, a recruit's kill would have joined them at once. The mark survives
+  `lab load --all`, goes with a purge, and is removed by a draw that chooses the kill.
+- **A request answered without a quota reading counts for 3.5** until the next reading, since whether a failed one is
+  charged is not known. The one way left past the ceiling is the client's own retries of one request after a timeout or
+  a server error: two by default, 7 points, if they are charged.
+- **A kill that reaches the ceiling partway is counted as left out, and the run goes on**: a kill after it may be on disk
+  and ask for nothing. Each kill is judged on its own estimate, so a short one can still fit after a long one did not.
+- `--max-points` must be above 8, or not one request could be sent.
+- **A kill held under its own report is asked for again**, since that is free unless it lacks a stream. One held under
+  another report is not.
+- **The realm is not compared**, only the name: a namesake would have to start a kill of the same boss within ten seconds.
+- **A kill of ours the base lacks is filed as another guild's.** Nothing in the ranking says which guild is ours without
+  keeping guilds' names.
+- The ranking is not kept in the raw store: it names guilds, and costs a point to ask again.
+- `--ask` gives a ceiling rounded up to ten points, with 45 for the board: 12 were spent on Kith'ix's, but two full
+  brackets of Ula'tek's cost 36. Where the cost is not known, the command holds `--max-points <points>`, for the owner to
+  fill in, so that none is without a ceiling. With `--character` it writes `<url>`, not the address.
 
 ## 5. Lot 3: the enemies, on chosen pulls
 
@@ -250,5 +287,6 @@ Not changed from here. Once the lots are in, it has to:
 2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`. Approved and done on 2026-12-29, for 297
    points. Ten kills were enough to check the views; the page of a boss we have not pulled wants more, and a later draw
    keeps these where they are still among the nearest.
-3. **The live checks before lots 2 and 3**, about 5 and 15 points, each asked for at its turn.
+3. **The live checks before lots 2 and 3.** Lot 2's was approved and done on 2026-12-29, for 6 points; lot 3's, about 15
+   points, is asked for at its turn.
 4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs. Approved on 2026-12-29.

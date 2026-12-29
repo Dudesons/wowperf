@@ -205,6 +205,17 @@ def test_the_character_runs_query_aliases_one_ranking_per_dungeon_in_id_order() 
     assert operation_name(query) == "CharacterRuns"
 
 
+def test_the_character_kills_query_asks_for_every_patch_at_the_difficulty_named() -> None:
+    """Left out, each takes a default that hides kills: the latest partition, the highest
+    difficulty."""
+    asked = " ".join(queries.CHARACTER_KILLS_QUERY.split())
+
+    assert (
+        "encounterRankings( encounterID: $encounterId, difficulty: $difficulty, partition: -1 )"
+        in asked
+    )
+
+
 def test_the_character_page_names_its_selection_queries_as_the_client_does() -> None:
     """The domain may not import this module, so it spells the two names itself;
     this is what keeps that spelling the one the cost printout uses."""

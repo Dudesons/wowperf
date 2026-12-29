@@ -144,6 +144,7 @@ class WclClient:
         self._endpoint = endpoint
         self._costs = CostLedger()
         self._reading: dict[str, Any] | None = None
+        self._unread = 0
         self._sleep = sleep if sleep is not None else time.sleep
         self._clock = clock if clock is not None else time.monotonic
         self._on_wait = on_wait
@@ -159,6 +160,12 @@ class WclClient:
     def costs(self) -> CostLedger:
         """What every query this client sent has cost."""
         return self._costs
+
+    @property
+    def unread(self) -> int:
+        """How many requests were sent since the last quota reading: those whose answer carried
+        none, or that had no answer. What they cost, if anything, is not in `costs` yet."""
+        return self._unread
 
     @property
     def last_quota(self) -> RateLimit | None:
@@ -238,6 +245,7 @@ class WclClient:
             # Outside the `try`: a token request that times out is not this query,
             # and the message below would name one that was never sent.
             token = self._tokens.token()
+            self._unread += 1
             try:
                 response = self._http.post(
                     self._endpoint,
@@ -336,6 +344,7 @@ class WclClient:
         """
         if isinstance(block, dict) and isinstance(block.get("pointsSpentThisHour"), int | float):
             self._costs.record(_operation_name(query), float(block["pointsSpentThisHour"]))
+            self._unread = 0
 
     def rate_limit(self) -> RateLimit:
         # `execute` strips the block out of every payload, so the reading it set
