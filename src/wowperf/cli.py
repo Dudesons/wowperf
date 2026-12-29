@@ -3678,7 +3678,7 @@ def lab_references(
     database = data_dir / LAB_DATABASE
     if ask:
         try:
-            with closing(open_reading(database)) as con:
+            with closing(open_question(database)) as con:
                 answer = (
                     ask_for_kills(
                         con, encounter, difficulty, item_level, count, max_points, reserve,

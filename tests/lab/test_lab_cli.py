@@ -866,6 +866,17 @@ def test_ask_gives_no_cost_for_a_boss_no_kill_of_which_is_held(
     assert lab_api.calls == []
 
 
+def test_ask_reads_a_base_by_its_own_views_whatever_code_last_wrote_it(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute("DROP VIEW reference_pulls")
+    con.close()
+
+    assert asked(tmp_path, "3421", "--count", "3")["held"] == 0
+
+
 def test_ask_keeps_a_reserve_given_in_its_command(lab_api: LabApi, tmp_path: Path) -> None:
     loaded_lab(tmp_path)
 
