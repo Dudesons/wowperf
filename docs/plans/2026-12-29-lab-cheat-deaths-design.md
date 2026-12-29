@@ -152,6 +152,12 @@ On the timeline, a cheat death that triggered during the night is a row among it
 defensives, with its effect and its recharge as the others have, and « Déclenché » where they say
 « Posé ».
 
+> **Amended 2026-12-29**, on the owner's word once the pages were read: every cheat death the player's
+> specialisation can take has its row, triggered or not. An absent row did not tell a talent not taken
+> from one that never triggered, and the owner looked for one of a Rogue who had taken Elusiveness, the
+> other choice of that talent point. An empty row says which over the night too, or that it is not known,
+> and comes after the others. A pull played in a specialisation that cannot take it says that.
+
 ## 6. What this does not do
 
 - The core's reports get §3 and nothing else.

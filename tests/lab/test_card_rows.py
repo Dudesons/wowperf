@@ -707,8 +707,11 @@ def test_the_art_of_a_cheat_death_nobody_casts_is_that_of_what_it_puts_on_the_pl
     knight: Connection,
 ) -> None:
     [purgatory] = [each for each in load_cheat_deaths() if each.spell_id == PURGATORY]
-    put(knight, "abilities", ability(purgatory.trigger_id, "Perdition"))
+    # A log names what somebody in it had, so the art can come from another report's.
+    put(knight, "abilities", {
+        **ability(purgatory.trigger_id, "Perdition"), "report_code": "another",
+    })
 
     assert read_card_rows(knight, OURS, [CODE], load_cheat_deaths()).icons == {
-        PURGATORY: "spell_x.jpg", purgatory.trigger_id: "spell_x.jpg",
+        PURGATORY: "spell_x.jpg",
     }
