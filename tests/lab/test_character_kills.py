@@ -36,8 +36,13 @@ STARTS = {"theirsA": 1 * DAY, "theirsB": 2 * DAY, "theirsC": 3 * DAY}
 """The start of each report on the clock. The fixture's kill, fight 22, comes a second later."""
 
 
-def a_kill(start: int, code: str | None = "theirsA", fight_id: int | None = 22) -> RankedRaidKill:
-    return RankedRaidKill(start, 60_000, code, None if code is None else fight_id)
+LENGTH = 60_000
+
+
+def a_kill(
+    start: int, code: str | None = "theirsA", fight_id: int | None = 22, *, length: int = LENGTH
+) -> RankedRaidKill:
+    return RankedRaidKill(start, length, code, None if code is None else fight_id)
 
 
 def logged(kill: RankedRaidKill) -> LoggedKill:
@@ -50,7 +55,7 @@ def ranked(*kills: RankedRaidKill) -> RankedRaidKills:
 
 
 def test_the_kills_to_load_come_newest_first() -> None:
-    old, new = a_kill(1_000_000, "theirsA"), a_kill(9_000_000, "theirsB")
+    old, new = a_kill(DAY, "theirsA"), a_kill(8 * DAY, "theirsB")
 
     assert sort_kills(ranked(old, new), (), frozenset()).kills == (logged(new), logged(old))
 
@@ -72,16 +77,40 @@ def test_a_kill_of_a_report_of_ours_is_set_aside() -> None:
 )
 def test_a_kill_held_under_another_report_is_told_by_the_clock(apart: int, same: bool) -> None:
     kill = a_kill(DAY)
-    held = (Held("anotherLog", 3, "others", DAY + apart),)
+    held = (Held("anotherLog", 3, "others", DAY + apart, LENGTH + 5_000),)
 
     found = sort_kills(ranked(kill), held, frozenset())
 
     assert (found.elsewhere, found.kills) == ((1, ()) if same else (0, (logged(kill),)))
 
 
+@pytest.mark.parametrize(
+    ("apart", "longer", "same"),
+    [
+        (27 * 60_000, 17, True), (-27 * 60_000, -200, True), (DAY // 2, 200, True),
+        (27 * 60_000, 201, False), (DAY // 2 + 1, 0, False),
+    ],
+)
+def test_a_kill_logged_by_a_clock_that_is_wrong_is_told_by_its_length(
+    apart: int, longer: int, same: bool
+) -> None:
+    """Two logs of one kill of Kith'ix sat 27 minutes apart by the clock and lasted 17 ms apart."""
+    kill = a_kill(9 * DAY)
+    held = (Held("anotherLog", 3, "others", 9 * DAY + apart, LENGTH + longer),)
+
+    in_the_base = sort_kills(ranked(kill), held, frozenset())
+    twin = a_kill(9 * DAY + apart, "theirsB", length=LENGTH + longer)
+    in_the_ranking = sort_kills(ranked(kill, twin), (), frozenset())
+
+    assert (in_the_base.elsewhere, in_the_ranking.twice) == ((1, 1) if same else (0, 0))
+    assert len(in_the_ranking.kills) == (1 if same else 2)
+
+
 def test_our_own_kill_in_another_s_log_is_ours() -> None:
+    ours = frozenset({"ourNight"})
+
     found = sort_kills(
-        ranked(a_kill(DAY)), (Held("ourNight", 3, "ours", DAY + 400),), frozenset({"ourNight"})
+        ranked(a_kill(DAY)), (Held("ourNight", 3, "ours", DAY + 400, LENGTH),), ours
     )
 
     assert (found.ours, found.elsewhere, found.kills) == (1, 0, ())
@@ -90,7 +119,9 @@ def test_our_own_kill_in_another_s_log_is_ours() -> None:
 def test_a_kill_held_under_its_own_report_is_still_asked_for_what_it_lacks() -> None:
     """Whatever other log of it is held beside, it is on disk: loading it again is free."""
     kill = a_kill(DAY)
-    held = (Held("anotherLog", 3, "others", DAY), Held("theirsA", 22, "others", DAY))
+    held = (
+        Held("anotherLog", 3, "others", DAY, LENGTH), Held("theirsA", 22, "others", DAY, LENGTH)
+    )
 
     assert sort_kills(ranked(kill), held, frozenset()).kills == (logged(kill),)
 
@@ -124,13 +155,14 @@ def test_the_kills_held_are_those_the_character_is_in_whatever_the_name_s_case(
         *(player(n, 11, "Bríala", report_code="with") for n in (1, 2, 4, 5, 6)),
         player(3, 11, "Stonewake", report_code="with"),
     )
-    starts = dict(con.execute("SELECT fight_id, start_ms FROM fights").fetchall())
+    timed = con.execute("SELECT fight_id, start_ms, end_ms - start_ms FROM fights").fetchall()
+    at = {fight_id: (DAY + start, length) for fight_id, start, length in timed}
 
     held = held_kills(con, 3492, 5, "bRÍALA")
 
     con.close()
     assert set(held) == {
-        Held("with", 1, "others", DAY + starts[1]), Held("with", 2, "ours", DAY + starts[2])
+        Held("with", 1, "others", *at[1]), Held("with", 2, "ours", *at[2])
     }
 
 
