@@ -4,7 +4,9 @@
 import gzip
 import json
 import re
+import time
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -33,6 +35,7 @@ from wowperf.lab.compress import compress
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
 from wowperf.lab.cooldown_rows import read_cooldowns, read_pulls
+from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.falls import positions_of
 from wowperf.lab.figures import clock
 from wowperf.lab.mechanics.doomscale.judge import Fate
@@ -308,11 +311,11 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # The large streams are kept compressed, and nothing else is.
     pull_files = {path.name for path in (tmp_path / "raw" / "ours" / REPORT / str(WIPE)).iterdir()}
     assert {name for name in pull_files if name.endswith(".gz")} == {
-        "AuraTable.json.gz", "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz",
+        "AuraTable.json.gz", "Casts.json.gz", "DamageDonePlaces.json.gz", "DamageTaken.json.gz",
         "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "Healing.json.gz",
         "PlayerBuffs.json.gz", "PlayerDetails.json.gz",
     }
-    assert "DamageDone.json" not in pull_files
+    assert not {name for name in pull_files if name.startswith("DamageDone.")}
     # A live answer kept as plain JSON, as the lab once kept it, is compressed byte for byte.
     casts = store.directory("ours", REPORT, WIPE) / "Casts.json.gz"
     held = gzip.decompress(casts.read_bytes())
@@ -380,10 +383,34 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     finally:
         con.close()
     ((encounter_id, kill),) = encounter
+    enemies = fetch_enemies(
+        build_client(), store, tmp_path / "lab.duckdb", read_asked(store, REPORT, (KILL,)),
+        reserve=0.0, sleep=time.sleep, say=lambda _: None, now=lambda: datetime.now(UTC),
+    )
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        [(asked, readings, strangers)] = con.execute(
+            "SELECT (SELECT count(*) FROM enemy_buff_pulls), count(*), "
+            "count(*) FILTER (WHERE a.actor_type IS DISTINCT FROM 'NPC') "
+            "FROM enemy_positions p LEFT JOIN actors a USING (report_code, fight_id, actor_id)"
+        ).fetchall()
+        [(standing, placed)] = con.execute(
+            "SELECT count(*), count(x) FROM enemy_places_at(60_000)"
+        ).fetchall()
+    finally:
+        con.close()
     page = write_boss_page(tmp_path / "lab.duckdb", encounter_id, None, tmp_path / "out")
 
     assert summary.loaded == (KILL,)
     assert kill is True
+    # Its places came with its damage, so the buffs on its enemies are all it was asked for.
+    assert enemies.fetched == 1
+    assert [summary.loaded for summary in enemies.summaries] == [(KILL,)]
+    held = {path.name for path in store.directory("ours", REPORT, KILL).iterdir()}
+    assert {"EnemyBuffs.json", "DamageDonePlaces.json.gz"} <= held
+    assert "DamageDone.json.gz" not in held
+    assert asked == 1 and readings > 0 and strangers == 0
+    assert standing >= placed > 0
     # A kill reaches its end, whatever deaths came before it.
     assert reached == [("kill", True)]
     # Its adds are read at its end, so none can have arrived after a loss.

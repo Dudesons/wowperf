@@ -67,7 +67,11 @@ class PullStreams(NamedTuple):
 
     `enemy_places` holds the enemies' casts asked for with the resource flag, which places
     their casters, or None when the raw store does not hold that stream whole: the pull is
-    whole without it, and has no place of an enemy.
+    whole without it, and has no place of an enemy as it casts. Where the enemies we hit stand is
+    in the damage we dealt, on a pull that was asked for it with their places.
+
+    `enemy_buffs` holds the buffs on the enemies, or None when the raw store does not hold that
+    stream whole, as on every pull `lab enemies` was not asked about.
 
     `cheat_deaths` holds what says that a cheat death triggered and who had one, or None when
     the raw store lacks either, or the pull's buffs, which say the rest: the pull is whole
@@ -83,4 +87,5 @@ class PullStreams(NamedTuple):
     unanswered: dict[str, str]
     upkeep: dict[str, list[Event]] | None
     enemy_places: list[Event] | None
+    enemy_buffs: list[Event] | None
     cheat_deaths: CheatDeathStreams | None

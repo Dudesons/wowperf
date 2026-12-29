@@ -150,6 +150,7 @@ from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
 from wowperf.lab.database import Connection
+from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import asked_difficulty
@@ -3784,6 +3785,83 @@ def _fetch_character(
     _echo_cost_breakdown(client.costs)
     # Nothing left to load is a success, where nothing loaded of what there was is none.
     if found.kills and not kills.fetched + kills.already:
+        raise typer.Exit(1)
+
+
+@lab_app.command("enemies")
+def lab_enemies(
+    report: str = typer.Argument(..., help="Report URL or code, ours or another guild's"),
+    fight: list[int] = typer.Option(
+        [], "--fight", help="A pull the lab holds. Repeatable; the one the URL names when none "
+        "is given"
+    ),
+    max_points: float | None = typer.Option(
+        None, "--max-points", help="Points this run may spend at most, whatever the hour; above "
+        "8, which are kept in hand"
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+) -> None:
+    """Fetch where the enemies of chosen pulls stood and the buffs they held, then load those
+    pulls again, for `lab query` to read.
+
+    Each pull must be in the lab already, ours or another guild's. It is asked only for what it
+    lacks: a pull fetched since the lab reads places lacks its enemies' buffs alone, an older one
+    both. What the run should cost is said before anything is fetched.
+
+    Under --max-points, a pull whose estimate does not fit in what is left is left out, and no
+    request is sent once what is left might not pay for it.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    _check_reserve(reserve)
+    _check_max_points(max_points)
+    database = data_dir / LAB_DATABASE
+    try:
+        code, fight_from_url = parse_report_url(report)
+        named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
+        if not named:
+            raise ValueError("Name the pulls to read: --fight N, repeated for several")
+        # Every refusal comes before any request, the token's included.
+        load_catalogue()
+        windows_held(database, code)
+        store = RawStore(data_dir / LAB_RAW_SUBDIR)
+        asked = read_asked(store, code, named)
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        outcome = fetch_enemies(
+            client if max_points is None else Capped(client, max_points),
+            store,
+            database,
+            asked,
+            reserve=reserve,
+            sleep=time.sleep,
+            say=lambda line: typer.echo(line, err=True),
+            now=lambda: datetime.now(UTC),
+        )
+        after = client.rate_limit()
+    except (*REFERENCES_REFUSED, DamagedRawFile) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    left = f", {outcome.left} left out under --max-points" if outcome.left else ""
+    typer.echo(f"{outcome.fetched} fetched, {outcome.already} already there{left}.")
+    loaded = sum(len(summary.loaded) for summary in outcome.summaries)
+    typer.echo(f"{loaded} pull{'' if loaded == 1 else 's'} loaded into {database}")
+    for summary in outcome.summaries:
+        for fight_id, reason in summary.incomplete:
+            typer.secho(f"Fight {fight_id} was not loaded: {reason}", err=True, fg="yellow")
+        _echo_replaced(summary)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    if not loaded:
         raise typer.Exit(1)
 
 

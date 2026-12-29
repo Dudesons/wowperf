@@ -17,6 +17,7 @@ from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     CASTS_QUERY,
+    DAMAGE_DONE_PLACES_QUERY,
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DAMAGE_TAKEN_QUERY,
@@ -88,6 +89,7 @@ COMPRESSED = frozenset(
         _operation(AURA_TABLE_QUERY),
         _operation(CASTS_QUERY),
         _operation(DAMAGE_DONE_QUERY),
+        _operation(DAMAGE_DONE_PLACES_QUERY),
         _operation(DAMAGE_TAKEN_POSITIONS_QUERY),
         _operation(DAMAGE_TAKEN_QUERY),
         _operation(ENEMY_DEBUFFS_QUERY),
@@ -98,14 +100,16 @@ COMPRESSED = frozenset(
 )
 """The streams kept under gzip. The damage-done stream, 36.8 MB as JSON and 1.9 MB
 compressed for one 266 s pull (design `2026-12-20-lab-across-nights-design.md` section 13,
-the owner's decision of 2026-12-20). The buffs on players and the debuffs on enemies, 6.6 MB
-and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed (measured 2026-12-25,
-the `lab-player-streams` plan, pull request #118). The hits taken, with their places and
-without, the casts, the healing and the aura tables: 4.0 of the 4.8 GB of the owner's store as
-JSON, and 6 to 8 % of that compressed, 19 % for the aura tables (measured 2026-12-28 on twelve
-files of each; design `2026-12-19-raid-lab-design.md` section 6.1). The players' details, 189 KB
-for one pull and 22 KB compressed (measured 2026-12-29 on one). Every other stream weighs
-little and stays plain JSON, readable as it is.
+the owner's decision of 2026-12-20), and the same stream with the places, half as heavy again
+(1.08 MB for 0.71 on one kill, measured 2026-12-29). The buffs on players and the debuffs on
+enemies, 6.6 MB and 1.9 MB as JSON for one 282 s pull, 0.43 MB and 0.10 MB compressed
+(measured 2026-12-25, the `lab-player-streams` plan, pull request #118). The hits taken,
+with their places and without, the casts, the healing and the aura tables: 4.0 of the
+4.8 GB of the owner's store as JSON, and 6 to 8 % of that compressed, 19 % for the aura
+tables (measured 2026-12-28 on twelve files of each; design
+`2026-12-19-raid-lab-design.md` section 6.1). The players' details, 189 KB for one pull
+and 22 KB compressed (measured 2026-12-29 on one). Every other stream weighs little and stays
+plain JSON, readable as it is.
 
 The hits, the casts, the healing and the aura tables were kept as plain JSON before, so a store
 may hold either file of one: both are read (`_kept_in`), and `lab compress` turns the plain ones
@@ -580,6 +584,11 @@ class RecordingSource:
     served: `commit` puts what was fetched in their place, and leaves them where nothing was.
     Once they are replaced, what is stored is what this recording fetched: it is served, and
     a later commit adds to it.
+
+    `unless` names the queries this recording may do without: one paired with another query is
+    not fetched where the store answers that one over the same variables, and one paired with
+    None never is. It is then `NotInRawStore`, as to a replay. An answer `afresh` sets aside
+    stands for nothing here either.
     """
 
     def __init__(
@@ -589,12 +598,14 @@ class RecordingSource:
         fetch: Execute,
         now: Callable[[], datetime],
         afresh: tuple[str, int] | None = None,
+        unless: Mapping[str, str | None] | None = None,
     ) -> None:
         self._store = store
         self._side = side
         self._fetch = fetch
         self._now = now
         self._afresh = afresh
+        self._unless = dict(unless or {})
         self._held: list[RawEntry] = []
 
     def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -602,14 +613,24 @@ class RecordingSource:
         for entry in self._held:
             if entry.query == query and canonical(entry.variables) == wanted:
                 return entry.payload
-        if self._afresh is None or "fightId" not in variables:
-            stored = self._store.lookup(self._side, query, variables)
-            if stored is not None:
-                return stored
+        stored = self._stored(query, variables)
+        if stored is not None:
+            return stored
+        if query in self._unless:
+            instead = self._unless[query]
+            if instead is None or self._stored(instead, variables) is not None:
+                raise NotInRawStore(
+                    f"{_operation(query)} {wanted} is not in the raw store, and is not fetched here"
+                )
         payload = self._fetch(query, variables)
         fetched_at = self._now().isoformat(timespec="seconds")
         self._held.append(RawEntry(query, dict(variables), payload, fetched_at))
         return payload
+
+    def _stored(self, query: str, variables: dict[str, Any]) -> dict[str, Any] | None:
+        if self._afresh is not None and "fightId" in variables:
+            return None
+        return self._store.lookup(self._side, query, variables)
 
     def commit(self) -> int:
         """Write everything fetched since the last commit; how many responses that was."""
