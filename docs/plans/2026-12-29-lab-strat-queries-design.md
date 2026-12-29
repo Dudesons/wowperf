@@ -1,6 +1,6 @@
 # What the lab must answer for a raid's strategies
 
-**Status:** proposed on 2026-12-29, waiting for the owner's word. Nothing is built.
+**Status:** approved by the owner on 2026-12-29 for lot 1. Each later lot, and each paid read, waits for their word.
 
 **Would amend**, once built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
