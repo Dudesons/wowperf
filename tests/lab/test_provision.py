@@ -28,10 +28,11 @@ from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     CASTS_QUERY,
     DAMAGE_DONE_GRAPH_QUERY,
-    DAMAGE_DONE_QUERY,
+    DAMAGE_DONE_PLACES_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DAMAGE_TAKEN_QUERY,
     DEATHS_QUERY,
+    ENEMY_BUFFS_QUERY,
     ENEMY_CAST_POSITIONS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
@@ -76,8 +77,8 @@ damage graph (design `2026-12-21-lab-references-design.md` section 5.2). The oth
 under gzip (`COMPRESSED`)."""
 
 REFERENCE_COMPRESSED = {
-    "Casts.json.gz", "DamageDone.json.gz", "DamageTaken.json.gz", "DamageTakenPositions.json.gz",
-    "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
+    "Casts.json.gz", "DamageDonePlaces.json.gz", "DamageTaken.json.gz",
+    "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
 }
 """Every stream of a reference kill kept under gzip: no aura table and no healing, by the same
 section."""
@@ -133,11 +134,12 @@ OUR_PULL: list[tuple[str, dict[str, Any]]] = [
     (INTERRUPTS_QUERY, WINDOW),
     (RESURRECTS_QUERY, WINDOW),
     (DAMAGE_TAKEN_POSITIONS_QUERY, WINDOW),
-    (DAMAGE_DONE_QUERY, WINDOW),
     (ENEMY_DEATHS_QUERY, WINDOW),
+    (DAMAGE_DONE_PLACES_QUERY, WINDOW),
     (ENEMY_DEBUFFS_QUERY, WINDOW),
     (PLAYER_BUFFS_QUERY, WINDOW),
     (ENEMY_CAST_POSITIONS_QUERY, WINDOW),
+    (ENEMY_BUFFS_QUERY, WINDOW),
     (PLAYER_DEBUFFS_QUERY, CHEATS),
     (PLAYER_DETAILS_QUERY, {"code": CODE, "fightId": 22}),
     (HEALING_QUERY, RUN_UP),
@@ -146,8 +148,10 @@ OUR_PULL: list[tuple[str, dict[str, Any]]] = [
 ]
 """Every request one pull of ours makes, query text and variables, in order, as the code
 made them on 2026-12-21, the debuffs on enemies and the buffs it has asked for since
-2026-12-25, the places of enemy casters since 2026-12-27, and the cheat deaths since
-2026-12-29. Pinned so that the reference profile cannot change what our nights fetch
+2026-12-25, the places of enemy casters since 2026-12-27, and the cheat deaths and the
+places of the enemies we hit since 2026-12-29. The buffs on the enemies are asked of the
+source and never of the network: the provisioner withholds them (`ON_DEMAND`). Pinned so that
+the reference profile cannot change what our nights fetch
 (design section 5.2)."""
 
 
@@ -534,7 +538,7 @@ def test_a_rerun_fetches_only_what_an_unfinished_pull_lacks_and_then_loads_it(
     ("operation", "fight_id", "file"),
     [
         ("Casts", 22, "Casts.json.gz"),
-        ("DamageDone", 22, "DamageDone.json.gz"),
+        ("DamageDonePlaces", 22, "DamageDonePlaces.json.gz"),
         ("Healing", 22, "Healing.json.gz"),
         ("PlayerDebuffs", ULATEK, "PlayerDebuffs.json"),
         ("EnemyDebuffs", 22, "EnemyDebuffs.json.gz"),
@@ -637,7 +641,7 @@ def test_a_pull_asks_for_our_hits_and_the_enemies_deaths_over_its_window(
     provision_report(api.client(), RawStore(tmp_path), CODE, fight_ids=(30,), sleep=nothing)
 
     window = {"code": CODE, "fightId": 30, "startTime": 400_000.0, "endTime": 700_000.0}
-    assert ("DamageDone", window) in api.calls
+    assert ("DamageDonePlaces", window) in api.calls
     assert ("EnemyDeaths", window) in api.calls
     # Read once per run, beside the fights: the pull's own request is served from disk.
     assert [variables for name, variables in api.calls if name == "Actors"] == [{"code": CODE}]
@@ -645,7 +649,7 @@ def test_a_pull_asks_for_our_hits_and_the_enemies_deaths_over_its_window(
 
 @pytest.mark.parametrize(
     "lost",
-    ["Actors.json", "30/DamageDone.json.gz", "30/EnemyDeaths.json"],
+    ["Actors.json", "30/DamageDonePlaces.json.gz", "30/EnemyDeaths.json"],
     ids=["the report's actors", "the damage we dealt", "the enemies' deaths"],
 )
 def test_a_pull_without_a_new_stream_is_named_incomplete_until_provisioned_again(
@@ -694,8 +698,8 @@ def test_a_reference_pull_asks_for_no_aura_healing_ranking_talent_or_damage_grap
     assert [operation_name(query) for query, _ in asked] == [
         "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
         "Resurrects", "Fights", "Actors", "Casts", "EnemyCasts", "Deaths", "Interrupts",
-        "Resurrects", "DamageTakenPositions", "DamageDone", "EnemyDeaths", "EnemyDebuffs",
-        "PlayerBuffs", "EnemyCastPositions",
+        "Resurrects", "DamageTakenPositions", "EnemyDeaths", "DamageDonePlaces", "EnemyDebuffs",
+        "PlayerBuffs", "EnemyCastPositions", "EnemyBuffs",
     ]
     assert pull.auras == {}
     assert pull.events[HEALING_QUERY] == []

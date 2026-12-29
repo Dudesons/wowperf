@@ -54,8 +54,10 @@ def test_the_plain_files_of_both_sides_are_found_and_no_other(tmp_path: Path) ->
 
     found = {file.path.relative_to(store.root).as_posix() for file in plain_files(store)}
 
-    lean = COMPRESSED - {"AuraTable", "Healing", "PlayerDetails"}
-    assert found == {f"ours/{CODE}/22/{name}.json" for name in COMPRESSED - {"Casts"}} | {
+    # A pull is provisioned with the places in its damage, and so without the older stream.
+    fetched = COMPRESSED - {"DamageDone"}
+    lean = fetched - {"AuraTable", "Healing", "PlayerDetails"}
+    assert found == {f"ours/{CODE}/22/{name}.json" for name in fetched - {"Casts"}} | {
         f"others/refkillA/22/{name}.json" for name in lean
     }
 

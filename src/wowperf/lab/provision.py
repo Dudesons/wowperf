@@ -22,9 +22,11 @@ from wowperf.adapters.wcl.queries import (
     ACTORS_QUERY,
     AURA_TABLE_QUERY,
     CASTS_QUERY,
+    DAMAGE_DONE_PLACES_QUERY,
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     DEATHS_QUERY,
+    ENEMY_BUFFS_QUERY,
     ENEMY_CAST_POSITIONS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEATHS_QUERY,
@@ -128,9 +130,16 @@ WINDOW_QUERIES = (
     INTERRUPTS_QUERY,
     RESURRECTS_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
-    DAMAGE_DONE_QUERY,
     ENEMY_DEATHS_QUERY,
 )
+
+ON_DEMAND: dict[str, str | None] = {
+    DAMAGE_DONE_PLACES_QUERY: DAMAGE_DONE_QUERY,
+    ENEMY_BUFFS_QUERY: None,
+}
+"""What provisioning a pull does not pay for, though a load reads it where it is: the places of
+the enemies on a pull that holds its damage without them, and the enemies' buffs on any pull.
+`lab enemies` fetches both (design `2026-12-29-lab-strat-queries-design.md` section 5)."""
 
 # The two streams a pull's bands are paired from (`lab/bands.py`), read over the pull's whole
 # window on our pulls and on the kills of other guilds alike. Not among `WINDOW_QUERIES`: a
@@ -197,6 +206,28 @@ def _enemy_places(source: Execute, window: dict[str, Any]) -> list[Event] | None
         return None
 
 
+def _damage_done(source: Execute, window: dict[str, Any]) -> list[Event]:
+    """Every hit our side dealt, with the place of its target, or without on a pull that holds
+    the stream as it was asked for before. The rows are the same, the place apart, measured on
+    one kill on 2026-12-29. A pull that holds neither whole lacks the one it would be asked for."""
+    try:
+        return fetch_all_events(source, DAMAGE_DONE_PLACES_QUERY, window)
+    except NotInRawStore as lacking:
+        try:
+            return fetch_all_events(source, DAMAGE_DONE_QUERY, window)
+        except NotInRawStore:
+            raise lacking from None
+
+
+def _enemy_buffs(source: Execute, window: dict[str, Any]) -> list[Event] | None:
+    """The buffs on the enemies, or None when the raw store lacks any page of them, as it does
+    for every pull `lab enemies` was not asked about: the pull is whole without them."""
+    try:
+        return fetch_all_events(source, ENEMY_BUFFS_QUERY, window)
+    except NotInRawStore:
+        return None
+
+
 def _cheat_deaths(source: Execute, window: dict[str, Any]) -> CheatDeathStreams | None:
     """The players' debuffs that say a cheat death triggered, and the players' details, or None
     when the raw store lacks either: a pull fetched before the lab asked for them, or before
@@ -226,10 +257,11 @@ def fetch_pull(
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
     every request it makes, by query text and variables, has its answer on disk,
-    save four kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
+    save five kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
     the debuffs on enemies and the buffs (`_upkeep`), the places of the enemies'
-    casters (`_enemy_places`), and what the cheat deaths are read from
-    (`_cheat_deaths`). The core's streams are asked
+    casters (`_enemy_places`), the buffs on the enemies (`_enemy_buffs`), and what
+    the cheat deaths are read from (`_cheat_deaths`). The damage we dealt has its
+    answer with the enemies' places or without them (`_damage_done`). The core's streams are asked
     for twice, once by the assembly and once for the lab's rows; the provisioner's
     recording answers the second from what the first fetched, so the network is
     asked once. `profile` leaves parts out.
@@ -243,8 +275,10 @@ def fetch_pull(
     window = event_variables(report_code, fight)
     actors = report_actors(source, report_code)
     events = {query: fetch_all_events(source, query, window) for query in WINDOW_QUERIES}
+    events[DAMAGE_DONE_QUERY] = _damage_done(source, window)
     upkeep = _upkeep(source, window)
     enemy_places = _enemy_places(source, window)
+    enemy_buffs = _enemy_buffs(source, window)
     cheated = _cheat_deaths(source, window) if profile.cheat_deaths else None
     answers, unanswered = (
         _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
@@ -271,7 +305,7 @@ def fetch_pull(
     )
     return PullStreams(
         loaded, events, auras, actors, profile, answers, unanswered, upkeep, enemy_places,
-        cheated if upkeep is not None else None,
+        enemy_buffs, cheated if upkeep is not None else None,
     )
 
 
@@ -378,11 +412,28 @@ def provision_pull(
     # the refusal is served from what it holds, so a retry that follows an
     # hour's wait pays only for what is still missing.
     source = RecordingSource(
-        store, side, fetching(client), now, afresh=(report_code, fight_id) if moved else None
+        store, side, fetching(client), now, afresh=(report_code, fight_id) if moved else None,
+        unless=ON_DEMAND,
     )
+    return record_pull(
+        client, source, fight_id,
+        lambda: fetch_pull(source, report_code, fight_id, profile, rules=rules), sleep, say,
+    )
+
+
+def record_pull(
+    client: Client,
+    source: RecordingSource,
+    fight_id: int,
+    ask: Callable[[], object],
+    sleep: Callable[[float], None],
+    say: Callable[[str], None],
+) -> int:
+    """Ask for what a pull needs through its recording, commit what arrived, and say how many
+    answers that was. Refused for quota, it waits for the reset and asks once more."""
     try:
         try:
-            fetch_pull(source, report_code, fight_id, profile, rules=rules)
+            ask()
         except RateLimitExceeded:
             seconds = seconds_to_reset(client.last_quota)
             say(
@@ -390,7 +441,7 @@ def provision_pull(
                 "reset, then fetching what is still missing."
             )
             sleep(seconds)
-            fetch_pull(source, report_code, fight_id, profile, rules=rules)
+            ask()
     finally:
         # Committed even when the pull failed: what arrived was paid for. The
         # loader says what such a pull lacks, and the next run completes it.
