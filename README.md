@@ -161,7 +161,7 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 | --- | --- | --- |
 | `lab provision <url>` | every boss pull of one of your reports, from Warcraft Logs | the raw store, then the database |
 | `lab follow <url>` | a report while it is being logged, each pull once it is over | the same, and the night page again after each pull |
-| `lab references <encounter>` | the boss's kill board, then the kills nearest your latest night's item level | those kills, filed as another guild's |
+| `lab references <encounter>` | the boss's kill board, then the kills nearest your latest night's item level, at that boss or, before your first pull of it, at the same difficulty | those kills, filed as another guild's |
 | `lab load <url>`, `lab load --all` | the raw store | one report's rows in the database, or every report's |
 | `lab night <url>` | the database, and the night's note and plan where there is one | one boss's night page, and its measures as JSON |
 | `lab boss <encounter>` | the database | one boss's page across your nights |
@@ -175,8 +175,8 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 Only the first three ask Warcraft Logs for anything. They print what they spent, and `--reserve`
 leaves a share of the hourly budget unspent so that other commands can still run. The rest read the
 database and spend nothing. Every one takes `--data-dir` (default `lab-data/`), and those that
-write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at the
-boss in the database first.
+write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at
+the difficulty in the database first, at that boss or at another.
 
 `lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when
 it reads the shared base: `--source bucket`, or no `--source` where there is no local database. An

@@ -5,6 +5,7 @@ import math
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from enum import StrEnum
 from typing import NamedTuple, Protocol
 
 DEFAULT_COUNT = 50
@@ -79,30 +80,49 @@ class OurPull(NamedTuple):
     item_level: float | None
 
 
+class Origin(StrEnum):
+    """Where a point comes from: our latest night at the boss, our latest night at the
+    difficulty where we have not pulled the boss at it, or that night's size beside an item
+    level given by hand."""
+
+    AT_THE_BOSS = "at_the_boss"
+    ELSEWHERE = "elsewhere"
+    GIVEN = "given"
+
+
 class OurPoint(NamedTuple):
-    """What the kills are drawn and chosen against: our latest night at the boss."""
+    """What the kills are drawn and chosen against: a night of ours, `report_code`, as `origin`
+    says it was found."""
 
     encounter_id: int
     difficulty: int
     report_code: str
     item_level: float
     size: int
+    origin: Origin = Origin.AT_THE_BOSS
+
+
+def night_size(pulls: Sequence[OurPull]) -> int:
+    """The raid size most of a night's pulls had, the larger on a tie."""
+    sizes = Counter(pull.size for pull in pulls)
+    return max(sizes, key=lambda value: (sizes[value], value))
 
 
 def our_point(
-    encounter_id: int, difficulty: int, report_code: str, pulls: Sequence[OurPull]
+    encounter_id: int, difficulty: int, report_code: str, pulls: Sequence[OurPull],
+    origin: Origin = Origin.AT_THE_BOSS,
 ) -> OurPoint:
     """The median, over the night's pulls, of each pull's mean item level, and the night's raid
-    size: the size most of its pulls had, the larger on a tie."""
+    size."""
     levels = [pull.item_level for pull in pulls if pull.item_level is not None]
     if not levels:
         raise ValueError(
-            f"Our night {report_code} at boss {encounter_id} carries no item level, so no "
-            "kill can be drawn near it"
+            f"Our night {report_code} carries no item level, so no kill of boss {encounter_id} "
+            "can be drawn near it"
         )
-    sizes = Counter(pull.size for pull in pulls)
-    size = max(sizes, key=lambda value: (sizes[value], value))
-    return OurPoint(encounter_id, difficulty, report_code, statistics.median(levels), size)
+    return OurPoint(
+        encounter_id, difficulty, report_code, statistics.median(levels), night_size(pulls), origin
+    )
 
 
 class ReferencePull(NamedTuple):

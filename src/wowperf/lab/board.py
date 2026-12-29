@@ -326,10 +326,16 @@ def read_earlier(
     return Earlier(len(kept), tuple(row for page in kept for row in read_page(page.payload).rows))
 
 
+def boss_name(payload: dict[str, Any]) -> str:
+    """The boss a page of `KILL_BOARD_QUERY` is about, as Warcraft Logs names it."""
+    encounter = (payload.get("worldData") or {}).get("encounter") or {}
+    return str(_required(encounter, "name", "The kill board's boss"))
+
+
 class BoardDraw(NamedTuple):
     """One draw: the zone it read, the bracket it started from, each bracket read with its
-    number of pages, in the order read, what the rows came to, the kills it chose, and how
-    many stored pages of earlier draws it read again, and their rows."""
+    number of pages, in the order read, what the rows came to, the kills it chose, how many
+    stored pages of earlier draws it read again, and their rows, and the boss's name."""
 
     zone: Zone
     start: int
@@ -339,6 +345,7 @@ class BoardDraw(NamedTuple):
     chosen: tuple[BoardRow, ...]
     earlier_pages: int
     earlier_rows: int
+    boss: str
 
 
 def draw_board(
@@ -400,6 +407,7 @@ def draw_board(
         sifted.candidates[:count],
         earlier.pages,
         len(earlier.rows),
+        boss_name(reads[0].entries[0].payload),
     )
 
 

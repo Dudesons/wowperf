@@ -26,9 +26,9 @@ from tests.lab.rows import (
 from wowperf.lab.adds import AddState
 from wowperf.lab.boss import BossChoice, read_boss
 from wowperf.lab.boss_model import LevelRows, LevelState
-from wowperf.lab.comparable import OurPull
+from wowperf.lab.comparable import Origin, OurPoint, OurPull
 from wowperf.lab.database import Connection
-from wowperf.lab.level import our_pulls_at, our_reports, read_level
+from wowperf.lab.level import our_pulls_at, our_reports, read_level, starting_point
 from wowperf.lab.reach import Outcome
 from wowperf.lab.store import connect
 
@@ -81,6 +81,110 @@ def test_our_reports_are_every_report_of_ours_whatever_the_boss(con: Connection)
     )
 
     assert our_reports(con) == frozenset({CODE, LATER})
+
+
+ELSEWHERE = 3421
+"""A boss we have pulled, beside `ENCOUNTER`; `UNSEEN` is one we never have."""
+UNSEEN = 3500
+
+
+def nights_on_two_bosses(con: Connection) -> None:
+    """At difficulty 5, a night at Ula'tek at 690, then one a day later on two other bosses, at
+    700 and 704, most of its pulls at size 20; then a later night at difficulty 4, at 650."""
+    put(
+        con, "fights",
+        fight(1),
+        fight(2, report_code=LATER, report_start_ms=DAY, encounter_id=ELSEWHERE),
+        fight(3, report_code=LATER, report_start_ms=DAY, encounter_id=ELSEWHERE),
+        fight(4, report_code=LATER, report_start_ms=DAY, encounter_id=3429, size=19),
+        fight(5, report_code="heroic", report_start_ms=2 * DAY, encounter_id=ELSEWHERE,
+              difficulty=4, size=25),
+        fight(6, report_code="theirs", report_start_ms=3 * DAY, side="others", difficulty=3,
+              encounter_id=UNSEEN),
+    )
+    put(
+        con, "players",
+        player(1, 11, "Emberkin", item_level=690),
+        player(2, 11, "Emberkin", report_code=LATER, item_level=700),
+        player(3, 11, "Emberkin", report_code=LATER, item_level=702),
+        player(4, 11, "Emberkin", report_code=LATER, item_level=704),
+        player(5, 11, "Emberkin", report_code="heroic", item_level=650),
+        player(6, 11, "Кириллица", report_code="theirs", item_level=800),
+    )
+
+
+def test_a_boss_we_pulled_starts_from_our_night_there_though_a_later_one_is_elsewhere(
+    con: Connection,
+) -> None:
+    nights_on_two_bosses(con)
+
+    assert starting_point(con, 3492, None) == OurPoint(
+        3492, 5, CODE, 690.0, 20, Origin.AT_THE_BOSS
+    )
+
+
+def test_a_boss_we_never_pulled_starts_from_our_latest_night_at_the_difficulty_over_its_bosses(
+    con: Connection,
+) -> None:
+    nights_on_two_bosses(con)
+
+    # The median of the night's three pulls, on two bosses: 702, where one boss gives 701 or 704.
+    assert starting_point(con, UNSEEN, 5) == OurPoint(
+        UNSEEN, 5, LATER, 702.0, 20, Origin.ELSEWHERE
+    )
+    # No difficulty named: that of our latest pull of any boss, never of another guild's.
+    assert starting_point(con, UNSEEN, None) == OurPoint(
+        UNSEEN, 4, "heroic", 650.0, 25, Origin.ELSEWHERE
+    )
+
+
+def test_a_boss_pulled_at_another_difficulty_alone_starts_from_elsewhere(con: Connection) -> None:
+    nights_on_two_bosses(con)
+
+    assert starting_point(con, 3492, 4) == OurPoint(
+        3492, 4, "heroic", 650.0, 25, Origin.ELSEWHERE
+    )
+
+
+def test_a_level_given_replaces_the_level_and_not_the_size(con: Connection) -> None:
+    nights_on_two_bosses(con)
+
+    assert starting_point(con, UNSEEN, 5, 710.5) == OurPoint(
+        UNSEEN, 5, LATER, 710.5, 20, Origin.GIVEN
+    )
+    # Pulled at another difficulty alone: nothing of ours is there to choose the kills around.
+    assert starting_point(con, 3492, 4, 710.5) == OurPoint(
+        3492, 4, "heroic", 710.5, 25, Origin.GIVEN
+    )
+
+
+def test_a_level_given_at_a_boss_we_pulled_is_refused(con: Connection) -> None:
+    nights_on_two_bosses(con)
+
+    with pytest.raises(ValueError, match="--item-level is for a boss we have not pulled"):
+        starting_point(con, 3492, 5, 710.5)
+
+
+def test_a_difficulty_we_never_pulled_is_refused_and_names_those_we_did(con: Connection) -> None:
+    nights_on_two_bosses(con)
+
+    with pytest.raises(ValueError, match="holds difficulties 4, 5, and --difficulty names one"):
+        starting_point(con, UNSEEN, 3)
+
+
+def test_a_base_with_no_pull_of_ours_is_refused_and_names_provision(con: Connection) -> None:
+    put(con, "fights", fight(1, side="others"))
+
+    with pytest.raises(ValueError, match="none of our pulls; fetch a report with `wowperf lab"):
+        starting_point(con, UNSEEN, 5)
+
+
+def test_a_night_elsewhere_with_no_level_is_refused_unless_one_is_given(con: Connection) -> None:
+    put(con, "fights", fight(1))
+
+    with pytest.raises(ValueError, match="carries no item level.*--item-level gives one"):
+        starting_point(con, UNSEEN, 5)
+    assert starting_point(con, UNSEEN, 5, 700.0).item_level == 700.0
 
 
 KILL_CODES = ("refA", "refB", "refB2", "refC", "ref25")
