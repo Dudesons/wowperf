@@ -11,7 +11,9 @@ from wowperf.lab.bands import (
     UPKEEP_VERSION,
     BuffBand,
     BuffTally,
+    EnemyBuffBand,
     pair_buffs,
+    pair_enemy_buffs,
     pair_enemy_debuffs,
 )
 
@@ -253,6 +255,47 @@ def test_what_does_not_pair_on_an_enemy_is_counted_under_its_own_name() -> None:
 
     assert bands == ()
     assert tally == PairingTally(orphan_removes=1, closed_at_end=0, unresolved_targets=2)
+
+
+def test_a_buff_on_two_copies_of_one_add_is_two_bands() -> None:
+    """Read without the copies, the first removal would close both."""
+    events = [
+        {**buff("applybuff", 2_000, BOSS, ADD), "targetInstance": 1},
+        {**buff("applybuff", 2_100, BOSS, ADD), "targetInstance": 2},
+        {**buff("removebuff", 3_000, BOSS, ADD), "targetInstance": 2},
+        {**buff("removebuff", 4_000, BOSS, ADD), "targetInstance": 1},
+    ]
+
+    bands, tally = pair_enemy_buffs(events, START, END)
+
+    assert set(bands) == {
+        EnemyBuffBand(BOSS, 0, ADD, 1, 990, 2_000, 4_000),
+        EnemyBuffBand(BOSS, 0, ADD, 2, 990, 2_100, 3_000),
+    }
+    assert tally == BuffTally()
+
+
+def test_one_buff_from_two_copies_of_a_giver_is_two_bands() -> None:
+    events = [
+        {**buff("applybuff", 2_000, ADD, BOSS), "sourceInstance": 1},
+        {**buff("applybuff", 2_100, ADD, BOSS), "sourceInstance": 2},
+        {**buff("removebuff", 3_000, ADD, BOSS), "sourceInstance": 1},
+    ]
+
+    bands, tally = pair_enemy_buffs(events, START, END)
+
+    assert set(bands) == {
+        EnemyBuffBand(ADD, 1, BOSS, 0, 990, 2_000, 3_000),
+        EnemyBuffBand(ADD, 2, BOSS, 0, 990, 2_100, END),
+    }
+    assert tally == BuffTally(closed_at_end=1)
+
+
+def test_a_buff_on_an_enemy_before_the_pull_runs_from_its_start() -> None:
+    bands, tally = pair_enemy_buffs([buff("removebuff", 3_000, BOSS, BOSS)], START, END)
+
+    assert bands == (EnemyBuffBand(BOSS, 0, BOSS, 0, 990, START, 3_000),)
+    assert tally == BuffTally(from_before=1)
 
 
 def test_the_pairing_carries_a_version() -> None:

@@ -14,10 +14,10 @@ from tests.lab.boards import BOARD, board_answer
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
 from wowperf.adapters.wcl.pagination import Execute
-from wowperf.adapters.wcl.queries import operation_name
+from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawStore
+from wowperf.lab.raw_store import RawEntry, RawStore, Side
 
 CODE = RAID_REPORT_CODE
 
@@ -122,6 +122,33 @@ def _damage_done_rows(start: int) -> list[dict[str, Any]]:
         {"type": "damage", "sourceID": 11, "targetID": 701, "targetInstance": 3,
          "abilityGameID": 900, "amount": 700, "hitType": 1, "isAoE": False,
          "timestamp": start + 250_000},
+    ]
+
+
+ENEMY_SPOTS: dict[tuple[int, int], tuple[int, int]] = {
+    (701, 0): (-2_000, 5_000), (701, 2): (-2_400, 5_200), (701, 3): (-2_600, 5_300),
+    (702, 0): (100, -300), (12, 0): (900, 900),
+}
+"""Where each target of `_damage_done_rows` stands, by its id and its copy."""
+
+
+def _placed(row: dict[str, Any]) -> dict[str, Any]:
+    """A hit as the resource flag answers it: with its target's place and life, measured on
+    2026-12-29 (wcl-api skill, "Positions, and what the resource flag adds")."""
+    x, y = ENEMY_SPOTS[row["targetID"], row.get("targetInstance", 0)]
+    return {**row, "resourceActor": 2, "x": x, "y": y, "hitPoints": 5_000, "maxHitPoints": 9_000}
+
+
+def enemy_buff_rows(start: int) -> list[dict[str, Any]]:
+    """The buffs on the enemies of a pull, placed from its start: one the boss gives the add's
+    third copy for a second and a half, and one on the boss before the pull, which it loses."""
+    return [
+        {"type": "applybuff", "sourceID": 702, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 990, "fight": 22, "timestamp": start + 1_000},
+        {"type": "removebuff", "sourceID": 702, "targetID": 701, "targetInstance": 2,
+         "abilityGameID": 990, "fight": 22, "timestamp": start + 2_500},
+        {"type": "removebuff", "sourceID": 702, "targetID": 702, "abilityGameID": 991,
+         "fight": 22, "timestamp": start + 4_000},
     ]
 
 
@@ -413,6 +440,11 @@ class LabApi:
             return {"reportData": {"report": {"masterData": {"actors": actors}}}}
         if name == "DamageDone":
             return raid_events(_damage_done_rows(int(variables["startTime"])))
+        if name == "DamageDonePlaces":
+            rows = _damage_done_rows(int(variables["startTime"]))
+            return raid_events([_placed(row) for row in rows])
+        if name == "EnemyBuffs":
+            return raid_events(enemy_buff_rows(int(variables["startTime"])))
         if name == "EnemyDeaths":
             return raid_events(_enemy_death_rows(int(variables["startTime"])))
         if name == "EnemyDebuffs":
@@ -513,11 +545,32 @@ def uncompressed(path: Path) -> Path:
 
 
 def provisioned(
-    root: Path, fight_ids: Sequence[int] = (22,), api: LabApi | None = None
+    root: Path, fight_ids: Sequence[int] = (22,), api: LabApi | None = None,
+    side: Side = "ours",
 ) -> RawStore:
     """A raw store holding the fixture's pulls, provisioned the way the command does it."""
     store = RawStore(root)
     provision_report(
-        (api or LabApi()).client(), store, CODE, fight_ids=fight_ids, sleep=lambda _: None
+        (api or LabApi()).client(), store, CODE, fight_ids=fight_ids, side=side,
+        sleep=lambda _: None,
     )
+    return store
+
+
+def as_it_was_before(raw: Path, side: Side, fight_id: int = 22) -> RawStore:
+    """A store holding the pull with its damage asked for without the places, as every pull was
+    fetched before the lab asked for them."""
+    store = provisioned(raw, side=side, fight_ids=(fight_id,))
+    entries = store.entries(side, CODE, fight_id, "DamageDonePlaces")
+    assert entries
+    bare = [
+        {key: value for key, value in event.items() if key not in ("resourceActor", "x", "y")}
+        for entry in entries
+        for event in entry.payload["reportData"]["report"]["events"]["data"]
+    ]
+    payload = {"reportData": {"report": {"events": {"data": bare, "nextPageTimestamp": None}}}}
+    store.save(side, [
+        RawEntry(DAMAGE_DONE_QUERY, entries[0].variables, payload, entries[0].fetched_at)
+    ])
+    (raw / side / CODE / str(fight_id) / "DamageDonePlaces.json.gz").unlink()
     return store

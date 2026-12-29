@@ -130,6 +130,47 @@ def test_a_recording_serves_the_store_before_the_network(tmp_path: Path) -> None
     assert network.asked == []
 
 
+def test_a_query_named_with_another_is_fetched_only_where_the_store_lacks_that_one(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(DEATHS, PULL, 7)])
+    network = Network()
+    source = RecordingSource(store, "ours", network, lambda: WHEN, unless={CASTS: DEATHS})
+
+    with pytest.raises(NotInRawStore, match="Casts"):
+        source(CASTS, PULL)
+    assert network.asked == []
+
+    elsewhere = {**PULL, "startTime": 1500}
+    assert source(CASTS, elsewhere) == page(1)
+
+
+def test_a_query_named_with_none_is_served_from_the_store_and_never_fetched(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    network = Network()
+    source = RecordingSource(store, "ours", network, lambda: WHEN, unless={CASTS: None})
+
+    with pytest.raises(NotInRawStore):
+        source(CASTS, PULL)
+    store.save("ours", [entry(CASTS, PULL, 7)])
+
+    assert source(CASTS, PULL) == page(7)
+    assert network.asked == []
+
+
+def test_an_answer_set_aside_does_not_stand_in_for_another(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save("ours", [entry(DEATHS, PULL, 7)])
+    source = RecordingSource(
+        store, "ours", Network(), lambda: WHEN, afresh=("abc123", 22), unless={CASTS: DEATHS}
+    )
+
+    assert source(CASTS, PULL) == page(1)
+
+
 def test_a_request_repeated_before_commit_reaches_the_network_once(tmp_path: Path) -> None:
     network = Network()
     source = RecordingSource(RawStore(tmp_path), "ours", network, lambda: WHEN)
@@ -532,8 +573,8 @@ def test_a_large_stream_is_kept_compressed_and_read_back(
 def test_no_other_stream_is_kept_compressed() -> None:
     """The others weigh little, and stay readable as they are."""
     assert COMPRESSED == {
-        "AuraTable", "Casts", "DamageDone", "DamageTaken", "DamageTakenPositions",
-        "EnemyDebuffs", "Healing", "PlayerBuffs", "PlayerDetails",
+        "AuraTable", "Casts", "DamageDone", "DamageDonePlaces", "DamageTaken",
+        "DamageTakenPositions", "EnemyDebuffs", "Healing", "PlayerBuffs", "PlayerDetails",
     }
 
 

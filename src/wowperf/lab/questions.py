@@ -78,7 +78,55 @@ GROUP BY encounter_id, difficulty, side, drawn, ability_id, {among}occurrence
 """
 
 
+LONGEST_ENEMY_GAP_MS = 5_000
+"""Between two readings of an enemy further apart than this, its place is not guessed: about how
+long an enemy nobody hits stays drawn on the raid's own replay. Measured 2026-12-29 on one kill
+of Kith'ix, no copy went that long unseen, and six stretches went over a second."""
+
 QUESTION_VIEWS: dict[str, str] = {
+    "enemy_track": """
+SELECT report_code, fight_id, actor_id, instance, ts, x, y, 'hit' AS source
+FROM enemy_positions
+UNION ALL
+SELECT report_code, fight_id, source_id AS actor_id, source_instance AS instance, ts, x, y,
+       'cast' AS source
+FROM caster_places
+WHERE x IS NOT NULL AND y IS NOT NULL
+""",
+    "add_places": f"""
+WITH seen AS (
+  SELECT report_code, fight_id, actor_id, instance, min(ts) AS first_ts,
+         arg_min(x, ts) AS first_x, arg_min(y, ts) AS first_y, max(ts) AS last_ts,
+         arg_max(x, ts) AS last_x, arg_max(y, ts) AS last_y
+  FROM enemy_track
+  GROUP BY report_code, fight_id, actor_id, instance
+)
+SELECT {PULL_FACTS}, a.actor_id, a.instance, a.game_id, a.name, a.wave,
+       a.arrival_ms, s.first_ts - f.start_ms AS first_ms,
+       s.first_x / 100 AS first_x, s.first_y / 100 AS first_y,
+       a.death_ms, s.last_ts - f.start_ms AS last_ms,
+       s.last_x / 100 AS last_x, s.last_y / 100 AS last_y
+FROM boss_adds a
+JOIN fights f ON f.report_code = a.report_code AND f.fight_id = a.fight_id
+LEFT JOIN seen s
+  ON s.report_code = a.report_code AND s.fight_id = a.fight_id AND s.actor_id = a.actor_id
+ AND s.instance = a.instance
+""",
+    "enemy_buffs": f"""
+SELECT {PULL_FACTS}, b.ability_id, n.name AS ability_name,
+       b.target_id AS holder_id, b.target_instance AS holder_instance, h.name AS holder,
+       h.game_id AS holder_game_id, b.source_id AS giver_id,
+       b.source_instance AS giver_instance, g.name AS giver,
+       (b.start_ms - f.start_ms) / 1000 AS start_s, (b.end_ms - f.start_ms) / 1000 AS end_s
+FROM enemy_buff_bands b
+JOIN fights f ON f.report_code = b.report_code AND f.fight_id = b.fight_id
+LEFT JOIN actors h
+  ON h.report_code = b.report_code AND h.fight_id = b.fight_id AND h.actor_id = b.target_id
+LEFT JOIN actors g
+  ON g.report_code = b.report_code AND g.fight_id = b.fight_id AND g.actor_id = b.source_id
+ AND g.actor_type = 'NPC'
+LEFT JOIN abilities n ON n.report_code = b.report_code AND n.ability_id = b.ability_id
+""",
     "enemy_spells": f"""
 WITH logged AS (
   SELECT c.report_code, c.fight_id, c.seq, c.ts, c.event_type, c.source_id, c.source_instance,
@@ -199,6 +247,24 @@ WHERE c.event_type = 'cast'
 }
 
 QUESTION_NOTES: dict[str, str] = {
+    "enemy_track": (
+        "Each moment an enemy's place is known, in the log's hundredths of a yard: as a hit of "
+        "ours lands on it (`hit`, one reading every fifth of a second at most) and as its own "
+        "cast ends (`cast`). `instance` tells the copies of one add apart. A pull whose hits were "
+        "read without their places has its casts alone."
+    ),
+    "add_places": (
+        "Each add's first and last known place, in yards, beside when it arrived and died. An add "
+        "nobody hits, and that casts nothing, has none. `first_ms` can come well after "
+        "`arrival_ms` for an add the raid leaves alone: the place is then where it was found, not "
+        "where it appeared."
+    ),
+    "enemy_buffs": (
+        "Each buff on each enemy, such as a shield or an enrage: which copy holds it, who gave it, "
+        "from when to when since the pull. `giver` is NULL where a player gave it. A pull with no "
+        "row in `enemy_buff_pulls` was never asked: `wowperf lab enemies` fetches it. A buff still "
+        "on when its holder dies may read as lasting to the end of the pull."
+    ),
     "enemy_spells": (
         "Each cast of each enemy, its start and its end since the pull. `end_ms` is NULL where the "
         "log has no end, such as a cast interrupted, and `start_ms` for a spell with no cast "
@@ -240,6 +306,15 @@ QUESTION_NOTES: dict[str, str] = {
     ),
 }
 
+BETWEEN_READINGS = """       CASE WHEN gap_ms <= allowed_ms THEN
+         (from_x + (to_x - from_x) * coalesce((at_ts - from_ts) / nullif(gap_ms, 0), 0)) / 100
+       END AS x,
+       CASE WHEN gap_ms <= allowed_ms THEN
+         (from_y + (to_y - from_y) * coalesce((at_ts - from_ts) / nullif(gap_ms, 0), 0)) / 100
+       END AS y"""
+"""The place on the straight line between the two readings around a moment, in yards, for a
+player as for an enemy: none where they are too far apart."""
+
 MACROS: dict[str, Macro] = {
     "player_places_at": Macro(
         f"at_ms, longest_gap_ms := {LONGEST_GAP_MS}",
@@ -264,18 +339,51 @@ around AS (
    AND a.at_ts <= n.ts
 )
 SELECT * EXCLUDE (at_ts, allowed_ms, from_ts, from_x, from_y, to_ts, to_x, to_y),
-       CASE WHEN gap_ms <= allowed_ms THEN
-         (from_x + (to_x - from_x) * coalesce((at_ts - from_ts) / nullif(gap_ms, 0), 0)) / 100
-       END AS x,
-       CASE WHEN gap_ms <= allowed_ms THEN
-         (from_y + (to_y - from_y) * coalesce((at_ts - from_ts) / nullif(gap_ms, 0), 0)) / 100
-       END AS y
+{BETWEEN_READINGS}
 FROM around
 """,
         "Where each player stood, in yards, `at_ms` after the pull, on every pull still going "
         "then: on the straight line between the two readings around it. `gap_ms` is the time "
         "between those two, and the place is NULL where it is longer than `longest_gap_ms`, or "
         "where there is no reading before or after.",
+    ),
+    "enemy_places_at": Macro(
+        f"at_ms, longest_gap_ms := {LONGEST_ENEMY_GAP_MS}",
+        f"""
+WITH moment AS (SELECT at_ms AS moment_ms, longest_gap_ms AS allowed_ms),
+copies AS (
+  SELECT DISTINCT report_code, fight_id, actor_id, instance FROM enemy_track
+),
+asked AS (
+  SELECT {PULL_FACTS}, c.actor_id, c.instance, a.game_id, a.name,
+         f.start_ms + m.moment_ms AS at_ts, m.allowed_ms
+  FROM fights f
+  CROSS JOIN moment m
+  JOIN copies c ON c.report_code = f.report_code AND c.fight_id = f.fight_id
+  JOIN actors a
+    ON a.report_code = c.report_code AND a.fight_id = c.fight_id AND a.actor_id = c.actor_id
+  WHERE f.start_ms + m.moment_ms <= f.end_ms
+),
+around AS (
+  SELECT a.*, p.ts AS from_ts, p.x AS from_x, p.y AS from_y,
+         n.ts AS to_ts, n.x AS to_x, n.y AS to_y, n.ts - p.ts AS gap_ms
+  FROM asked a
+  ASOF JOIN enemy_track p
+    ON p.report_code = a.report_code AND p.fight_id = a.fight_id AND p.actor_id = a.actor_id
+   AND p.instance = a.instance AND a.at_ts >= p.ts
+  ASOF JOIN enemy_track n
+    ON n.report_code = a.report_code AND n.fight_id = a.fight_id AND n.actor_id = a.actor_id
+   AND n.instance = a.instance AND a.at_ts <= n.ts
+)
+SELECT * EXCLUDE (at_ts, allowed_ms, from_ts, from_x, from_y, to_ts, to_x, to_y),
+{BETWEEN_READINGS}
+FROM around
+""",
+        "Where each enemy stood, in yards, `at_ms` after the pull, on every pull still going then: "
+        "on the straight line between the two readings around it, a hit of ours or a cast of its "
+        "own. One not yet seen, or not seen again, has no row, and one between two readings "
+        "further apart than `longest_gap_ms` has no place. A pull with no row in "
+        "`enemy_positions` is known by its casts alone: `wowperf lab enemies` fetches the rest.",
     ),
     "lowest_life": Macro(
         "from_ms, to_ms",

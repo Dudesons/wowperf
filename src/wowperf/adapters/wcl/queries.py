@@ -275,6 +275,29 @@ query PlayerBuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime: 
 }
 """
 
+# Every buff on the enemies, a shield or an enrage: a raid lab stream, fetched on demand by
+# `lab enemies` alone. A page of 38 rows on one kill (wcl-api skill, "The buff stream and the
+# enemy-debuff stream on a 20-player pull", measured 2026-12-29).
+ENEMY_BUFFS_QUERY = """
+query EnemyBuffs($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: Buffs
+        hostilityType: Enemies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 # The debuffs the players took, of the abilities `$filter` names: a raid lab stream, asked
 # for by the mechanics that name abilities to follow (`src/wowperf/lab/mechanics/`). The
 # text is part of the raw store's key: a change to it is a new request for every pull.
@@ -359,6 +382,33 @@ query DamageDone($code: String!, $fightId: Int!, $startTime: Float!, $endTime: F
         fightIDs: [$fightId]
         startTime: $startTime
         endTime: $endTime
+        limit: 10000
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+# The same stream with the resource flag, which places the target of each hit: the raid lab
+# asks a pull it fetches whole for this one, and reads the one above where a pull fetched
+# before holds it. The flag changes no row and costs nothing more, measured on one kill on
+# 2026-12-29. A query of its own, since the lab finds an answer on disk by its query's text.
+# `.claude/skills/wcl-api/references/events.md`, "Positions, and what the resource flag adds",
+# records the measurement.
+DAMAGE_DONE_PLACES_QUERY = """
+query DamageDonePlaces($code: String!, $fightId: Int!, $startTime: Float!, $endTime: Float!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      events(
+        dataType: DamageDone
+        hostilityType: Friendlies
+        fightIDs: [$fightId]
+        startTime: $startTime
+        endTime: $endTime
+        includeResources: true
         limit: 10000
       ) {
         data

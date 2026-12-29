@@ -4,9 +4,11 @@
 from wowperf.adapters.wcl import queries
 from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
+    DAMAGE_DONE_PLACES_QUERY,
     DAMAGE_DONE_QUERY,
     DAMAGE_TAKEN_POSITIONS_QUERY,
     ENCOUNTER_ZONE_QUERY,
+    ENEMY_BUFFS_QUERY,
     ENEMY_CAST_POSITIONS_QUERY,
     ENEMY_CASTS_QUERY,
     ENEMY_DEBUFFS_QUERY,
@@ -160,6 +162,27 @@ def test_the_damage_done_query_asks_for_every_hit_we_deal_as_events() -> None:
     assert "dataType: DamageDone" in DAMAGE_DONE_QUERY
     assert "hostilityType: Friendlies" in DAMAGE_DONE_QUERY
     assert "nextPageTimestamp" in DAMAGE_DONE_QUERY
+
+
+def test_the_damage_done_places_query_is_the_damage_done_one_with_the_resource_flag() -> None:
+    # Measured 2026-12-29: the flag changes no row and costs nothing more, but the lab finds an
+    # answer on disk by its query's exact text, so the flagless one must stay as it is.
+    assert operation_name(DAMAGE_DONE_PLACES_QUERY) == "DamageDonePlaces"
+    assert DAMAGE_DONE_PLACES_QUERY == (
+        DAMAGE_DONE_QUERY.replace("query DamageDone(", "query DamageDonePlaces(")
+        .replace("        limit: 10000", "        includeResources: true\n        limit: 10000")
+    )
+    assert "includeResources" not in DAMAGE_DONE_QUERY
+
+
+def test_the_enemy_buffs_query_is_the_player_buffs_one_turned_to_the_enemies() -> None:
+    # Measured 2026-12-29; see the wcl-api skill, "The buff stream and the enemy-debuff stream
+    # on a 20-player pull".
+    assert operation_name(ENEMY_BUFFS_QUERY) == "EnemyBuffs"
+    assert ENEMY_BUFFS_QUERY == (
+        PLAYER_BUFFS_QUERY.replace("query PlayerBuffs(", "query EnemyBuffs(")
+        .replace("hostilityType: Friendlies", "hostilityType: Enemies")
+    )
 
 
 def test_the_kill_board_query_reads_one_item_level_bracket_of_the_speed_board() -> None:

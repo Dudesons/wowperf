@@ -239,12 +239,27 @@ rows, and every one is a player hitting themself.
 - **The enemies' buffs weigh nothing:** 38 rows, one page, 1.22 points. They are what was asked for: Voidweave on the
   Voidweavers, Voidswarm on the boss, Commanding Presence on the Hulks. All 19 applications have their removal.
 
-**What follows from it, for the owner to approve:**
+**What follows from it, approved by the owner on 2026-12-29:**
 
 - **A pull fetched from now on asks for the places in its one damage request**, and pays nothing for them. Its stored
   stream weighs half as much again, 1.1 MB for 0.7. A pull already here keeps its own, and is whole without the places.
 - **`lab enemies` is then for the buffs of any pull, and the places of the older ones.** The buffs stay on demand, at
   about a point a pull: asked for everywhere they would add some 50 points to a draw of 50 kills, for few rows read.
+
+**What its plan settled:**
+
+- **The two damage streams are two queries.** The lab finds an answer on disk by its query's text, so the flag added to
+  the old one would have had every pull paid for again. A pull that holds the older stream is not asked for the newer
+  one, but by `lab enemies`; the loader reads the newer one where it is whole, else the older.
+- **A pull is refused before any request** where it is not in the lab, was fetched before it ended or lacks its damage.
+- **The estimate counts the pages** of the stream the lab holds, at 1.1 points each, and 1.25 for the buffs.
+- **The ceiling met partway keeps what arrived:** the buffs, asked for first, are loaded, and the next run asks for the
+  places alone.
+- **`enemy_track` holds the hits and the casts together,** so that an enemy nobody hits is still placed where it casts.
+  `add_places` sets each add's first and last known place beside its arrival and its death.
+- **An enemy's place is given only between two readings.** Before the first and after the last it has no row, where a
+  player has one with no place: an add that is not there is no gap in the log.
+- **`enemy_buff_pulls` says which pulls were asked,** and counts what did not pair.
 
 ## 6. Lot 4: the strategy against our pulls, a sketch
 

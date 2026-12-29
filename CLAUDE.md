@@ -120,9 +120,8 @@ never imports another; the same boundary tests hold it. A mechanic whose tables 
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
-What each part of the lab reads and decides — a mechanic that stores nothing, the glossary, the
-measures and their verdicts, the notes, the death cards, the peaks, the cooldown moments, the plan,
-the bands and the raider's page — and each of its commands in full, is in `.claude/rules/lab.md`.
+What each part of the lab reads and decides, and each of its commands in full, is in
+`.claude/rules/lab.md`.
 
 ## Commands
 
@@ -152,6 +151,7 @@ the bands and the raider's page — and each of its commands in full, is in `.cl
 | `uv run wowperf lab boss <encounter> [--difficulty N] [--item-level X] [--data-dir DIR] [--out DIR]` | Write one boss's page: our nights against other guilds' kills, or those alone before our first pull, as `boss-<encounter>-<difficulty>.html` under `--out`; offline |
 | `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, beside the players of their specialisation in the kills, as `<name>-<encounter>.html` and `<name>-<encounter>.measures.json` under `--out`'s `players/`; offline |
 | `uv run wowperf lab references <encounter> [--difficulty N] [--item-level X] [--count N] [--character URL] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch other guilds' `--count` kills nearest our latest night at a boss, or at its difficulty if never pulled, or one character's; spends quota, leaving `--reserve`; `--ask` only counts |
+| `uv run wowperf lab enemies <url> --fight N... [--max-points N] [--reserve F] [--data-dir DIR]` | Fetch where the enemies of pulls already here stood, and their buffs, for `lab query`; spends quota |
 | `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--source local\|bucket] [--data-dir DIR]` | Ask the lab's base one `SELECT`, read-only, and print or write the answer; the one door to it from outside this repository; offline, unless the base is the shared one |
 | `uv run wowperf lab export [--report CODE]... [--ours-only] [--data-dir DIR]` | Send what changed in the lab's base, other guilds' kills included, to the private bucket the officers read; `--ours-only` sends none of theirs and takes them back from it |
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
@@ -161,9 +161,8 @@ Five commands read a report and take a report URL or a bare report code; `charac
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
 the local cache and the lab's base, and spends nothing.
-Of the lab's commands, `lab provision`, `lab follow` and `lab references` spend quota and print it
-the same way, and the others spend nothing. What each takes, files and reads is in
-`.claude/rules/lab.md`.
+Of the lab's commands, `lab provision`, `lab follow`, `lab references` and `lab enemies` spend quota
+and print it the same way, and the others spend nothing.
 
 `.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
 and pull request, and builds the wheel to check it carries the report's templates — none of

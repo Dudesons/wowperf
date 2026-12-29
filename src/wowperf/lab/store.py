@@ -26,7 +26,13 @@ from wowperf.adapters.wcl.queries import (
 )
 from wowperf.adapters.wcl.repository import read_ability_dictionary, read_report
 from wowperf.lab import mechanics
-from wowperf.lab.bands import UPKEEP_VERSION, pair_buffs, pair_enemy_debuffs
+from wowperf.lab.bands import (
+    ENEMY_BUFF_VERSION,
+    UPKEEP_VERSION,
+    pair_buffs,
+    pair_enemy_buffs,
+    pair_enemy_debuffs,
+)
 from wowperf.lab.board import (
     Draws,
     KillFacts,
@@ -49,6 +55,7 @@ from wowperf.lab.database import (
     holds,
     insert,
 )
+from wowperf.lab.enemy_places import read_places
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
 from wowperf.lab.listed_cooldowns import project_cooldowns_view
 from wowperf.lab.mechanics.base import Mechanic
@@ -456,6 +463,39 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("y", "INTEGER"),
         ("facing", "INTEGER"),
     ),
+    # Where each copy of an enemy we hit stood, a reading every fifth of a second at most
+    # (`lab/enemy_places.py`), in the log's milliseconds and hundredths of a yard. A pull with
+    # rows in `damage_done` and none here holds its hits without their places.
+    "enemy_positions": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("instance", "INTEGER"),
+        ("ts", "BIGINT"),
+        ("x", "INTEGER"),
+        ("y", "INTEGER"),
+    ),
+    # Which copy of an enemy held which buff, given by whom, from when to when, in the log's
+    # milliseconds (`lab/bands.py`, `pair_enemy_buffs`).
+    "enemy_buff_bands": (
+        *PULL_KEY,
+        ("source_id", "INTEGER"),
+        ("source_instance", "INTEGER"),
+        ("target_id", "INTEGER"),
+        ("target_instance", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    # One row per pull asked for the buffs on its enemies, with the version of the pairing and
+    # what did not pair. A pull with none was never asked, so its having no band says nothing:
+    # every reader of the bands joins this table first.
+    "enemy_buff_pulls": (
+        *PULL_KEY,
+        ("version", "INTEGER"),
+        ("from_before", "INTEGER"),
+        ("orphans", "INTEGER"),
+        ("closed_at_end", "INTEGER"),
+    ),
     # Each time a talent kept its player alive by itself (`lab/cheat_deaths.py`), in the log's
     # own milliseconds. `spell_id` is the talent's in `data/lab/cheat_deaths.toml`, never the id
     # the log shows as it triggers. `effect_end_ms` is NULL where the log shows no effect.
@@ -551,7 +591,9 @@ while empty raises no version either: `connect()` adds it, so a file of the same
 lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added in that way,
 without raising it from 8. Version 9 added to each death over how long the last of its life went
 and in how many hits, and the other healers at it. `enemy_cast_positions` was added in that way
-too, without raising it from 9. Version 10 changed no table: a player is dead until their first
+too, without raising it from 9, and the three tables of what `lab enemies` fetches,
+`enemy_positions`, `enemy_buff_bands` and `enemy_buff_pulls`, without raising it from 11.
+Version 10 changed no table: a player is dead until their first
 cast later than `DEATH_ECHO_MS` after the death, and a cooldown a raid boss gives back between
 two pulls is judged from the pull's first second
 (`docs/plans/2026-12-28-dead-and-ready-on-a-boss-design.md`). Version 11 judges three abilities
@@ -914,6 +956,27 @@ def _upkeep_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
     }
 
 
+def _enemy_buff_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
+    """The bands of the buffs on the enemies and the one row that says the pull was asked for
+    them; none of either when it was not."""
+    if pull.enemy_buffs is None:
+        return {"enemy_buff_bands": [], "enemy_buff_pulls": []}
+    encounter = pull.loaded.encounter
+    bands, tally = pair_enemy_buffs(pull.enemy_buffs, encounter.start_ms, encounter.end_ms)
+    return {
+        "enemy_buff_bands": [{**key, **band._asdict()} for band in bands],
+        "enemy_buff_pulls": [
+            {
+                **key,
+                "version": ENEMY_BUFF_VERSION,
+                "from_before": tally.from_before,
+                "orphans": tally.orphan_removes,
+                "closed_at_end": tally.closed_at_end,
+            }
+        ],
+    }
+
+
 def _cheat_death_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
     """The rows of `CHEAT_DEATH_TABLES` for one pull: each trigger, each player's talents, and
     the one row that says the pull was read for them; none of any when it was not."""
@@ -1024,6 +1087,10 @@ def _pull_rows(
     for table, query, row_of in EVENT_STREAMS:
         rows[table] = event_rows(pull.events[query], row_of)
     rows["enemy_cast_positions"] = event_rows(pull.enemy_places or [], _enemy_place_row)
+    rows["enemy_positions"] = [
+        {**key, **place._asdict()}
+        for place in read_places(pull.events[DAMAGE_DONE_QUERY], pull.actors)
+    ]
 
     rows["auras"] = [
         {
@@ -1042,6 +1109,7 @@ def _pull_rows(
     facts = named.get((report_code, fight_id))
     rows["reference_kills"] = [] if facts is None else [_reference_row(facts)]
     rows.update(_upkeep_rows(pull, key))
+    rows.update(_enemy_buff_rows(pull, key))
     rows.update(_cheat_death_rows(pull, key))
     rows.update(judge_pull(pull, catalogue, key))
     return _PullRead(

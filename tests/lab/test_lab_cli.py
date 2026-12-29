@@ -4474,3 +4474,80 @@ def test_purge_s_help_says_it_reaches_the_bucket_after_the_rest() -> None:
 
     assert "Where a bucket is named, what it holds of them goes too, after the rest" in said
     assert "the only step that is not offline" in said
+
+
+def test_enemies_help_names_each_option() -> None:
+    result = runner.invoke(app, ["lab", "enemies", "--help"])
+
+    assert result.exit_code == 0
+    offered = plain(result.stdout)
+    for option in ("--fight", "--max-points", "--reserve", "--data-dir"):
+        assert option in offered, option
+
+
+def test_enemies_fetches_loads_and_says_what_it_spent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    api = wire(monkeypatch, LabApi(spent=0.0, cost=1.0))
+
+    result = runner.invoke(
+        app, ["lab", "enemies", CODE, "--fight", "22", "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "1 fetched, 0 already there." in plain(result.stdout)
+    assert "1 pull loaded into" in plain(result.stdout)
+    said = plain(result.stderr)
+    assert "1 pull to fetch, about 1 points" in said and "Rate limit:" in said
+    assert api.operations() == ["RateLimit", "EnemyBuffs", "RateLimit"]
+
+
+def test_enemies_reads_the_pull_the_address_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi())
+    address = f"https://www.warcraftlogs.com/reports/{CODE}?fight=22"
+
+    result = runner.invoke(app, ["lab", "enemies", address, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("options", "said"),
+    [
+        ((), "Name the pulls to read"),
+        (("--fight", "30"), "does not hold every pull"),
+        (("--fight", "22", "--max-points", "8"), "--max-points"),
+        (("--fight", "22", "--reserve", "1"), "--reserve"),
+    ],
+    ids=["no pull named", "a pull that is not here", "no room under the ceiling", "no budget"],
+)
+def test_enemies_refuses_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: tuple[str, ...], said: str
+) -> None:
+    loaded_lab(tmp_path)
+    paths = wire_recording_every_request(monkeypatch)
+
+    result = runner.invoke(app, ["lab", "enemies", CODE, *options, "--data-dir", str(tmp_path)])
+
+    assert result.exit_code != 0
+    assert said in plain(result.stderr)
+    assert paths == []
+
+
+def test_enemies_leaving_every_pull_out_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path)
+    wire(monkeypatch, LabApi(spent=0.0, cost=1.0))
+
+    result = runner.invoke(
+        app, ["lab", "enemies", CODE, "--fight", "22", "--max-points", "9",
+              "--data-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 1
+    assert "0 fetched, 0 already there, 1 left out under --max-points." in plain(result.stdout)
