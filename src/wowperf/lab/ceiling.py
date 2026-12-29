@@ -25,6 +25,16 @@ POINTS_FOR_DETAILS = 2.0
 call (wcl-api skill, `references/cost.md`)."""
 
 
+OUR_PULL_POINTS = 70.0
+"""What a pull of ours should cost to fetch whole, whatever its length: no run measured it, and
+it is a sum of measures rounded up. 60.93 points a pull over a Mythic night of 30 wipes on
+2026-12-23, an aura table a player and a healing window a death included; 4.9 a pull for the
+buffs and the debuffs on enemies, added since and measured on 2026-12-26; about 1 for the
+casters' places, added since too (wcl-api skill, `references/cost.md` and `references/auras.md`).
+A pull with many deaths costs more and a short one with none less, and a kill's buffs ran to
+three times a wipe's."""
+
+
 class CeilingReached(Exception):
     """A request not sent, since what is left of a run's ceiling might not pay for it. It is no
     `WclError`: nothing refused the kill it was for."""

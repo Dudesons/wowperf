@@ -47,6 +47,7 @@ title opens a paragraph: search `references/` for it.
 | A raid kill board is read by item-level bracket | `references/raid.md` |
 | A character's raid kills are all in `encounterRankings` | `references/raid.md` |
 | Every zone and its bosses come from `worldData.zones` | `references/raid.md` |
+| A zone's public reports are listed with their pulls of one boss | `references/raid.md` |
 | A difficulty's name lives on its zone, not on the fight or the encounter | `references/raid.md` |
 | A report carries its own players' ranks, and their amounts | `references/raid.md` |
 | A raid `characterRankings` row is not a Mythic+ one | `references/raid.md` |
@@ -163,6 +164,12 @@ To measure one again you need its code. The file as it was before the reports we
 | `bucket` | `Zone.brackets` | 2026-12-21 | yes |
 | `partitions` | `Zone` | 2026-12-19 | yes |
 | `bracket` | `fightRankings` argument, a raid board's item-level bracket | 2026-12-21 | yes |
+| `zoneID` | `reportData.reports` argument | 2026-12-29 | yes |
+| `has_more_pages` | `ReportPagination` | 2026-12-29 | yes |
+| `current_page` | `ReportPagination` | 2026-12-29 | yes |
+| `last_page` | `ReportPagination`, -1 in a zone's list | 2026-12-29 | no |
+| `boundingBox` | `ReportFight` | 2026-12-29 | no |
+| `gameZone` | `ReportFight` | 2026-12-29 | no |
 
 `tests/test_skills.py` holds this table against `src/wowperf/adapters/wcl/queries.py`. When it
 rejects a row, correct the row rather than the test: the table is a claim about the code, and the

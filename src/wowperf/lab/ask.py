@@ -1,5 +1,5 @@
-# ABOUTME: Says what a draw of reference kills would add to the base and cost, fetching nothing.
-# ABOUTME: Another repository shows the answer, and the owner alone runs the command in it.
+# ABOUTME: Says what a draw of reference kills, or a report's pulls, would add and cost, fetching
+# ABOUTME: none. Another repository shows the answer; the owner alone runs the command in it.
 
 import math
 import shlex
@@ -8,12 +8,22 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from wowperf.lab.ceiling import IN_HAND, POINTS_FOR_DETAILS, estimate
+from wowperf.adapters.wcl.ingest import boss_fights, select_raid_fight
+from wowperf.adapters.wcl.repository import read_report
+from wowperf.lab.ceiling import (
+    IN_HAND,
+    OUR_PULL_POINTS,
+    POINTS_A_MINUTE,
+    POINTS_FOR_DETAILS,
+    Client,
+    estimate,
+)
 from wowperf.lab.character_kills import held_kills
 from wowperf.lab.comparable import ReferencePull
 from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, asked_difficulty, read_choice, starting_point
-from wowperf.lab.provision import DEFAULT_RESERVE
+from wowperf.lab.provision import DEFAULT_RESERVE, fetching, pull_estimate, pull_here
+from wowperf.lab.raw_store import RawStore, Side
 
 FOR_THE_BOARD = 45
 """Points left for reading the kill board, on top of the kills: 12 were spent on Kith'ix's, and
@@ -155,5 +165,72 @@ def ask_for_character(
         "note": OF_A_CHARACTER + (CHOOSE if most is None else ""),
         "command": _command(
             encounter_id, level, ["--character", "<url>"], most, reserve, data_dir
+        ),
+    }
+
+
+FOR_THE_REPORT = 4.0
+"""Points left for a report's own lists, on top of its pulls: its fights for 2.01, its abilities
+and its actors for 1.00 each (wcl-api skill, `references/cost.md`)."""
+
+HELD_ASK_LITTLE = " A pull already here is asked only for what it lacks, which is not counted."
+RATES: dict[Side, str] = {
+    "ours": (
+        f"A pull of ours is counted at {OUR_PULL_POINTS:g} points whatever its length, a sum of "
+        "what its streams were measured at: one with many deaths costs more, a short one less."
+    ),
+    "others": (
+        f"Another guild's pull is counted at {POINTS_A_MINUTE:g} points a minute of fight and "
+        f"{POINTS_FOR_DETAILS:g} for its players' details."
+    ),
+}
+"""What a pull is estimated at, by the side it is fetched for."""
+
+
+def ask_for_pulls(
+    client: Client,
+    store: RawStore,
+    report_code: str,
+    fight_ids: Sequence[int],
+    side: Side,
+    most: float | None,
+    reserve: float,
+    data_dir: Path,
+) -> dict[str, Any]:
+    """How many of a report's boss pulls, or of those named, the raw store holds, and what the
+    others should cost to fetch whole. The report's fight list is read for it, and kept nowhere:
+    the one request this makes. The command's ceiling is `most`, or one that fits them all."""
+    fights = read_report(fetching(client), report_code)["fights"]
+    asked = tuple(dict.fromkeys(fight_ids)) or tuple(
+        int(fight["id"]) for fight in boss_fights(fights)
+    )
+    if not asked:
+        raise ValueError(f"Report {report_code} holds no boss fight")
+    missing = [
+        fight for fight in (select_raid_fight(fights, fight_id) for fight_id in asked)
+        if not pull_here(store, side, report_code, fight)
+    ]
+    points = sum(pull_estimate(side, fight) for fight in missing)
+    if most is None:
+        most = math.ceil((points + FOR_THE_REPORT + IN_HAND) / 10) * 10
+    parts = ["wowperf", "lab", "provision", report_code]
+    for fight in missing:
+        parts += ["--fight", str(fight["id"])]
+    if side == "others":
+        parts.append("--others")
+    parts += ["--max-points", f"{most:g}"]
+    if reserve != DEFAULT_RESERVE:
+        parts += ["--reserve", f"{reserve:g}"]
+    return {
+        "report": report_code,
+        "side": side,
+        "asked": len(asked),
+        "held": len(asked) - len(missing),
+        "missing": len(missing),
+        "fights": [int(fight["id"]) for fight in missing],
+        "estimated_points": math.ceil(points),
+        "note": RATES[side] + (HELD_ASK_LITTLE if len(missing) < len(asked) else ""),
+        "command": (
+            shlex.join([*parts, "--data-dir", data_dir.resolve().as_posix()]) if missing else None
         ),
     }

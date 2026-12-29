@@ -168,6 +168,29 @@ encounters { id name } }`.
 - `zones(expansion_id: Int)` filters by expansion, as a published copy of the schema reads (`math280h/go-wcl`,
   `schema/schema.graphql`); not sent live.
 
+## A zone's public reports are listed with their pulls of one boss
+
+Verified 2026-12-29 by live query, on zone 60, "The Worldcore (PTR)", and its first boss, encounter 53540. The lab's
+request is `zone_reports_query`, sent by `wowperf lab reports`; its own first run is still to come.
+
+- **`reportData.reports(zoneID:, limit:, page:)` answers with no guild and no user named.** Its rows are the zone's
+  public reports. We ask each row for `code` and `startTime` alone, and never for its guild, owner or players.
+- **The list states neither a total nor a last page**: both are -1. Only `has_more_pages` says whether to go on, and
+  `current_page` which page answered.
+- **The rows are not in the order of their dates.** The newest reports are found by reading on, not by reading first.
+- **`fights(encounterID:)` can be asked inside each row**, and a report without the boss then holds no pull.
+  `Report.fights` takes `difficulty`, `encounterID`, `fightIDs`, `killType` and `translate`, read from the schema;
+  `difficulty` beside `encounterID` is not sent live yet.
+- **Cost: a point a report with its pulls, a tenth of a point a page without them.** 20 reports with their pulls of the
+  boss cost 20 points; the same page without `fights` cost 0.1. 13 of the 20 held the boss, 18 pulls in all.
+- **A night can be logged twice.** Two of the 20 held the same three pulls under two codes: as long to 50 ms, and each
+  starting 9.7 s later by one logger's clock than by the other's.
+  `same_night` (`lab/reports.py`) lists such a night once.
+- **A test zone has no kill board.** `worldData.encounter(id: 53540).fightRankings` answered
+  `{"error": "Invalid raid zone specified."}`, so `lab references` cannot reach its bosses.
+- **`ReportFight` has `boundingBox` (`minX`, `maxX`, `minY`, `maxY`), `maps` and `gameZone`.** Read from the schema and
+  not queried: the places of a pull's players and enemies say more than their bounding box.
+
 ## A difficulty's name lives on its zone, not on the fight or the encounter
 
 Introspected 2026-09-15, looking for something `raid_frame.py`'s header could print instead of
