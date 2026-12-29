@@ -191,7 +191,12 @@ def read_level(con: Connection, encounter_id: int, difficulty: int) -> LevelRows
     report_code, pulls = our_pulls_at(con, encounter_id, difficulty)
     if all(pull.item_level is None for pull in pulls):
         return LevelRows(state=LevelState.NO_ITEM_LEVEL)
-    point = our_point(encounter_id, difficulty, report_code, pulls)
+    return level_around(con, our_point(encounter_id, difficulty, report_code, pulls))
+
+
+def level_around(con: Connection, point: OurPoint) -> LevelRows:
+    """The kills of other guilds chosen around a point, and their rows, or why there are none."""
+    encounter_id, difficulty, report_code = point.encounter_id, point.difficulty, point.report_code
     choice = read_choice(con, point)
     if choice.partition is None:
         return LevelRows(state=LevelState.NO_KILLS)

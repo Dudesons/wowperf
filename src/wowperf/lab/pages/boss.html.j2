@@ -239,6 +239,7 @@
 {% if level.state == "drawn" %}
 {% set head = level.head %}
 <p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, les plus proches de notre niveau d'objet moyen : de {{ head.low }} à {{ head.high }}, pour nos {{ head.ours }} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
+{% set floor = page.damage.floor %}
 {% include "level_tables.html.j2" %}
 {% elif level.state == "too_few" %}
 <p class="note">{{ level.kills }} kill{{ "s" if level.kills > 1 else "" }} d'autres guildes comparable{{ "s" if level.kills > 1 else "" }} à notre dernière soirée, à notre taille et dans la partition du dernier tirage ; en dessous de {{ level.min_kills }} kills, aucune comparaison n'est tirée.</p>
@@ -356,6 +357,7 @@
 {% endfor %}
 {% if page.level.state == "drawn" %}
 {% set level = page.level %}
+{% set floor = page.damage.floor %}
 {% include "level_tips.html.j2" %}
 {% endif %}
 </div>

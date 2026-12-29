@@ -1,0 +1,98 @@
+{% import "kit.html.j2" as kit %}
+{% set level = page.level %}
+{% set head = level.head %}
+{% set floor = page.floor %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · comment les autres le tuent</title>
+<style>
+{% include "base/base.css" %}
+{% include "theme.css" %}
+{% include "cooldowns.css" %}
+</style>
+</head>
+<body>
+<header class="band" id="haut">
+<div class="wrap top">
+<div>
+<p class="sub">{{ kit.difficulty(page.difficulty) }} · aucun pull à nous</p>
+<h1>{{ page.boss }}</h1>
+<p class="lede">Comment les autres le tuent : le tempo, les adds, les dégâts, les morts et les cooldowns de raid des kills les plus proches de notre niveau. Dès notre premier pull, la page de nos soirées prend la place de celle-ci.</p>
+</div>
+<div class="figs">
+{{ kit.figure(head.kills, "kills", "measured") }}
+{{ kit.figure(level.durations[0].spread.median, "durée d'un kill, médiane", "derived") }}
+{{ kit.figure(level.deaths.per_pull[0].spread.median, "morts par kill, médiane", "derived") }}
+</div>
+</div>
+</header>
+<section class="band alt" id="niveau">
+<div class="wrap">
+<h2>Comment les autres le tuent</h2>
+<p class="note">{{ head.kills }} kills d'autres guildes {{ kit.badge("measured") }}, de {{ head.low }} à {{ head.high }} de niveau d'objet moyen {{ kit.badge("derived") }}, les plus proches de {{ head.ours }}, à {{ page.size }} joueurs : {% if page.origin == "given" %}le niveau d'objet demandé, et la taille de notre dernière soirée à cette difficulté{% else %}le niveau et la taille de notre dernière soirée à cette difficulté, sur un autre boss{% endif %} {{ kit.badge("derived") }}. Tués du {{ head.first }} au {{ head.last }} {{ kit.badge("measured") }}, dans la partition {{ head.partition }} du classement de Warcraft Logs {{ kit.badge("measured") }}. Les plus rapides : le quart le plus rapide de ces kills, {{ head.fastest }} {{ kit.badge("derived") }}. Aucune guilde, aucun serveur, aucun joueur n'est nommé.</p>
+{% include "level_tables.html.j2" %}
+<div class="card scroll" id="raid-moments">
+<h3>Les cooldowns de raid {{ kit.badge("derived") }}</h3>
+<p class="note">Les moments où la plupart des kills posent un cooldown de raid, et lesquels. C'est ce que les autres font, pas ce qu'il faudrait faire.</p>
+{% if page.moments %}
+<table>
+<thead><tr><th rowspan="2">Moment</th><th colspan="{{ level.columns|length }}">{{ kit.ask("En posent au moins un", "tip-h-raid-covered") }}</th><th rowspan="2">{{ kit.ask("Ce qu'ils posent", "tip-h-raid-favourites") }}</th></tr>
+<tr>{% for column in level.columns %}<th class="num">{{ kit.column_label(column) }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in page.moments %}
+<tr><td>{% if row.phase %}{{ kit.stage(row) }}, {% endif %}<b class="cdw">{{ row.start }} à {{ row.end }}</b></td>{% for cell in row.cells %}<td class="num{{ " fa" if loop.last else "" }}">{% if cell.percent is none %}—{% else %}{{ kit.value(cell.percent, " %") }} <small>sur {{ cell.kills }}</small>{% endif %}</td>{% endfor %}<td>{% for each in row.pressed %}<span class="ch"><b>{{ each.percent }} %</b> {{ kit.raid_spell(each.spell) }}</span>{% if not loop.last %} {% endif %}{% endfor %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p class="note">Aucun moment où la plupart des kills en posent un.</p>
+{% endif %}
+</div>
+</div>
+</section>
+<section class="band" id="methode">
+<div class="wrap">
+<h2>Méthode et limites</h2>
+<ul class="meth">
+<li><b>Kills retenus.</b> Même boss, même difficulté, même taille de raid, et la partition du dernier tirage ; de chaque guilde, son kill le plus ancien ; puis les {{ level.max_kills }} plus proches de notre point de départ. En dessous de {{ level.min_kills }} kills, la page n'est pas écrite. <code>wowperf lab references {{ page.encounter_id }} --difficulty {{ page.difficulty }}</code> en tire d'autres.</li>
+<li><b>Point de départ.</b> Notre dernière soirée à cette difficulté, quels que soient ses boss : la médiane, sur ses pulls, du niveau d'objet moyen de leurs joueurs, et la taille qu'avaient la plupart ; ou le niveau donné par <code>--item-level</code>. Ces kills ne sont pas tout à fait ceux que notre première soirée ici retiendra.</li>
+<li><b>Les plus rapides.</b> Le quart le plus rapide des kills retenus, arrondi au-dessus, par durée du combat.</li>
+<li><b>Tempo.</b> Le temps passé dans une phase additionne ses fenêtres, chacune de son ouverture à la phase suivante, ou à la fin du kill. « Phase inconnue » : le journal nomme une phase que la liste du boss ignore.</li>
+<li><b>Adds.</b> Tout PNJ que le journal ne marque pas comme boss et qui n'en porte pas le nom. Un add arrive au premier signe qu'en donne le journal, et meurt à sa mort dans le journal. Une arrivée qui suit de loin la précédente du même type ouvre la vague suivante.</li>
+<li><b>Dégâts.</b> Ce que la cible a encaissé, boucliers et surplus du coup fatal compris, par seconde passée dans la phase, en médiane sur les kills qui y ont passé au moins {{ floor }} secondes.</li>
+{{ kit.death_method() }}
+{{ kit.tooltips_method(page.reviewed, mobs=true, killers=true, alone=true) }}
+<li><b>Cooldowns de raid.</b> Ceux que le projet liste comme une réponse pour tout le groupe, et ceux que le lab y ajoute pour un raid. Un moment : au moins {{ cooldown_rules.answered_percent }} % des kills encore dans la phase en posent un à {{ cooldown_rules.near_seconds }} s près, et la plupart de ceux qui ont atteint la phase en posent un dans le moment. Il est donné sur l'horloge du kill médian. Le journal ne dit pas à qui un cooldown de raid a servi, ni s'il était prévu.</li>
+<li><b>Chiffres.</b> Une médiane et sa plage, ou une part. Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper.</li>
+<li><b>Ce qui n'est pas ici.</b> Les mécaniques du boss que le lab lit sur nos pulls, les défensifs et où chacun se tenait.</li>
+</ul>
+</div>
+</section>
+<footer class="band alt"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab boss</code>, depuis la base locale du lab.</p></div></footer>
+<div class="tips">
+{{ kit.class_tips(page.classes) }}
+{{ kit.spell_tips(page.spells, "ces kills") }}
+{{ kit.mob_tips(page.mobs, "ces kills", alone=true) }}
+{% if level.adds %}
+{% call kit.tip("tip-h-arrived") %}La médiane, sur les kills qui ont vu la vague.{% endcall %}
+{% call kit.tip("tip-h-killed") %}La part des adds arrivés que le raid a tués avant la fin du kill.{% endcall %}
+{% call kit.tip("tip-h-arrival") %}La médiane, depuis le début du combat.{% endcall %}
+{% call kit.tip("tip-h-life") %}De l'arrivée à la mort, en médiane, sur les adds tués.{% endcall %}
+{% endif %}
+{% if page.moments %}
+{% call kit.tip("tip-h-raid-covered") %}La part des kills de la colonne qui posent au moins un cooldown de raid dans le moment, à {{ cooldown_rules.near_seconds }} s près, parmi ceux qui ont atteint la phase.{% endcall %}
+{% call kit.tip("tip-h-raid-favourites") %}Les {{ cooldown_rules.named }} cooldowns que le plus de kills proches posent dans le moment, et la part de ceux qui les posent. Ceux de soin ne comptent en général que chez un soigneur.{% endcall %}
+{% endif %}
+{% for each in page.raid_spells %}
+{% call kit.tip(each.spell.tip_id) %}<b>{{ kit.icon(each.spell.icon) }}{{ each.spell.name }}</b><br>{% if each.reduces %}Sert à réduire les dégâts du raid.{% else %}Sert à soigner le raid.{% endif %}<br>Recharge de base : {{ each.cooldowns | join(" ou ") }}, sans les talents{% endcall %}
+{% endfor %}
+{% include "level_tips.html.j2" %}
+</div>
+<script>
+{% include "base/tips.js" %}
+</script>
+</body>
+</html>

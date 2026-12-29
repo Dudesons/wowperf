@@ -28,6 +28,7 @@ from wowperf.lab.peaks_model import NO_PEAKS, PEAK_RULES, PeaksView
 from wowperf.lab.plan_model import PLAN_RULES
 from wowperf.lab.player_model import PlayerPage
 from wowperf.lab.player_moves import PlayerOpening
+from wowperf.lab.prepared_model import PreparedPage
 from wowperf.lab.reductions import REDUCTION_RULES
 from wowperf.lab.timeline_model import TIMELINE_RULES
 from wowperf.lab.timeline_view import TimelineView
@@ -129,6 +130,11 @@ def render_night_page(
 def render_boss_page(page: BossPage) -> str:
     """One self-contained page, by the same rules as the night page."""
     return with_icon_rules(environment().get_template("boss.html.j2").render(page=page))
+
+
+def render_prepared_page(page: PreparedPage) -> str:
+    """The page of a boss we never pulled, by the same rules as the night page."""
+    return with_icon_rules(environment().get_template("prepared.html.j2").render(page=page))
 
 
 def render_player_page(page: PlayerPage, opening: PlayerOpening) -> str:
