@@ -22,17 +22,10 @@ from wowperf.lab.database import Connection
 from wowperf.lab.measures import PullKey
 
 ON_THE_BOSS = """
-  SELECT d.report_code, d.fight_id, d.ts - f.start_ms AS at_ms, d.amount
-  FROM damage_done d
-  JOIN fights f ON f.report_code = d.report_code AND f.fight_id = d.fight_id
-  JOIN actors a
-    ON a.report_code = d.report_code AND a.fight_id = d.fight_id AND a.actor_id = d.target_id
-  WHERE a.actor_type = 'NPC' AND a.sub_type = 'Boss' AND d.subtracts IS NOT TRUE
-    AND f.encounter_id = ? AND f.difficulty = ?
+  SELECT report_code, fight_id, at_ms, amount FROM boss_hits
+  WHERE encounter_id = ? AND difficulty = ?
 """
-"""Each hit on a unit the log marks as a boss, by when it landed. Those units are read as one
-life. A row that `subtracts` is a hit already counted; what a shield took and what went past a
-death are in columns of their own, and neither takes life."""
+"""The hits on one boss at one difficulty: what takes its life is the view's to say."""
 
 
 def _named(pulls: Collection[PullKey]) -> list[str]:
