@@ -35,7 +35,7 @@ merged.
 
 ## 3. Lot 1, offline: the questions as views
 
-Nothing is fetched, no table changes and `SCHEMA_VERSION` stays 10. New places are in **yards**; `positions` and
+Nothing is fetched, no table changes and `SCHEMA_VERSION` does not move for it. New places are in **yards**; `positions` and
 `caster_places` keep their hundredths, which `raid-strats` divides today. No view gives a player's name: an actor id, a
 class, a specialisation and a role.
 
