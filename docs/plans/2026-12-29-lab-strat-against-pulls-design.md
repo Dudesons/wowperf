@@ -122,8 +122,8 @@ place on a call.
 
 **For each reminder with a spell**, what became of it, by the rules « Cooldowns de raid » follows for a plan's line:
 within 5 s is on time, within 30 s early or late, otherwise dead, ready or recharging. It covers the raid's cooldowns,
-the externals and the players' own, those of `listed_cooldowns`. A spell outside those lists is named as not read, and
-so is a reminder to a role.
+the externals and the players' own, those of `listed_cooldowns`, and the buttons of "What its plans settled", 8. A spell
+outside those lists is named as not read, and so is a reminder to a role.
 
 **How full a soak was, from its blow**, is measured where places are derived. It needs three figures of one boss, the
 blow's id, how many share it and the step, so they go in the boss's file, `[gathers]` in `ulatek.toml`. Where it and the
@@ -188,9 +188,16 @@ Built whole in one pull request, from a plan of eight tasks.
    plan's file is, so a change of a soak's place does not end the comparison between two nights.
 7. **`lab plan` refuses a night held to a strategy** that asks for a raid cooldown: the reminders are to be changed in
    `raid-strats`. A strategy that asks for none leaves the plans as they are, and the command says so.
+8. **A reminder may ask for a button that is no cooldown of any list**: a taunt, a grip, Blessing of Freedom. Those are
+   in `data/lab/strat_buttons.toml`, which `lab strat` alone reads, so that no death card or finding comes to judge them.
+   The damage cooldowns of the core's list count too. A **health potion** is one button for every player: the export
+   writes the id of one, and whichever is drunk answers. The game gives it back between two pulls: of the 595 times one
+   of our players drank again in a later pull of the night, 133 came within its five minutes, and none of the 68 times a
+   player, ours or another guild's, drank twice in one pull did. So « prêt » holds for it as for a cooldown.
 
 **Rehearsed on 21 and 23 December 2026** with the strategy of the 29th, which the raid did not have. Every state of
 section 5 occurred: over both nights 2,381 readings inside, 145 at the edge, 749 elsewhere, 11 dead, 12 unknown, 317
 absent. With the file `raid-strats` exports, on the 23rd: 46 circles held of 140, 146 reminders on time of 317; 102
-reminders ask for no button, and 19 for one no list of the project holds, such as Zephyr or Blessing of Freedom. Only
-nights played after the strategy can say whether these are the officers' questions.
+reminders ask for no button. Another 19 asked for one the page did not read then, such as Zephyr or Blessing of Freedom:
+with point 8's buttons every reminder that names one is read, and 230 are on time of 481. Only nights played after the
+strategy can say whether these are the officers' questions.

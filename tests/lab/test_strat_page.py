@@ -13,15 +13,24 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_contained
-from tests.lab.rows import ENCOUNTER
+from tests.lab.rows import ENCOUNTER, put
 from tests.lab.strat_files import strategy, text_of, write_strategy
-from tests.lab.strat_nights import GATHERS, NIGHT, NIGHT_MS, strat_night
+from tests.lab.strat_nights import (
+    GATHERS,
+    MAGE,
+    NIGHT,
+    NIGHT_MS,
+    PRIEST,
+    press,
+    strat_night,
+)
 from tests.lab.test_night_page import ENGLISH, visible_text
 from tests.lab.test_strat_rows import BUTTONS, read
 from tests.test_cli import plain
 from wowperf.cli import app
 from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.pages.render import render_strat_page
+from wowperf.lab.plan_lines import Outcome
 from wowperf.lab.store import StoreError, connect
 from wowperf.lab.strat_model import (
     Fault,
@@ -224,6 +233,31 @@ def test_the_command_reads_the_night_against_the_strategy_it_was_held_to(
     html = path.read_text("utf-8")
     assert_self_contained(html)
     assert "strat du 20/12/2026" in html and "soirée du 21/12" in html
+
+
+def test_a_grip_and_a_potion_are_judged_as_any_button(built: Path, tmp_path: Path) -> None:
+    """No list of cooldowns holds the first, and the potion drunk is not the one asked for."""
+    con = connect(lab(built, tmp_path) / "lab.duckdb")
+    put(
+        con, "casts", press(1, 50, PRIEST, 73325, 62_000), press(1, 51, MAGE, 1295247, 90_000),
+        press(2, 50, PRIEST, 73325, 20_000),
+    )
+    con.close()
+    asked = [
+        {"player": who, "spell": spell, "at_s": at_s, "from": "pull", "text": "GO"}
+        for who, spell, at_s in ((["Emberkin"], 73325, 60), (["Кириллица"], 1234768, 91))
+    ]
+    write_strategy(tmp_path / "strats", reminders=asked)
+
+    page = write_strat_page(tmp_path / "lab.duckdb", NIGHT, None, None, tmp_path / "o").page
+
+    grip, potion = page.reminders
+    assert page.unread == ()
+    assert (grip.spell.name, grip.count.on_time, grip.count.pulls) == ("Leap of Faith", 1, 2)
+    assert [(each.outcome, each.pulls) for each in grip.missed] == [(Outcome.RECHARGING, 1)]
+    assert (potion.spell.name, potion.count.on_time, potion.count.pulls) == (
+        "Potion de soins", 1, 1,
+    )
 
 
 def test_the_command_reads_a_strategy_named_and_says_it_came_after(

@@ -140,9 +140,12 @@ in place. A circle lands as the boss's cast nearest its hour ends (`strat_moment
 is neither in nor out, and one who was not in the pull is held against nobody. The blow is believed before the places
 where the boss's file has it under `[gathers]` (`gathers.py`): its size before any reduction says how many shared it, or
 it strikes only those outside. Each reminder with a button is judged by the rules of a plan's line
-(`strat_reminders.py`), and those for a raid cooldown are the plan of « Cooldowns de raid » (`strat_plan.py`): a night
-with a validated plan in `plans/` too is refused, and `lab plan` leaves such a night to `raid-strats`. A file with one
-fault is refused whole, naming each. It says what the pulls did of the strategy, and never judges the strategy
+(`strat_reminders.py`). The buttons are those of the project's lists, the damage cooldowns included, then those of
+`data/lab/strat_buttons.toml`, which no other list holds, such as a taunt or a grip, and the health potion, one button
+whichever is drunk (`strat_buttons.py`); `lab strat` alone reads that file. The reminders for a raid cooldown are the
+plan of « Cooldowns de raid » (`strat_plan.py`): a night with a validated plan in `plans/` too is refused, and `lab plan`
+leaves such a night to `raid-strats`. A file with one fault is refused whole, naming each. It says what the pulls did of
+the strategy, and never judges the strategy
 (`docs/plans/2026-12-29-lab-strat-against-pulls-design.md`).
 
 **The potion before the pull** (`prepull.py`, `prepull_rows.py`, `prepull_model.py`) is read from the bands: the log has no

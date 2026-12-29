@@ -1,0 +1,62 @@
+# ABOUTME: The buttons a raid's strategy asks a player for that no other list of the project holds.
+# ABOUTME: Read by src/wowperf/lab/strat_buttons.py, for the reminders of `lab strat` alone.
+#
+# - verified: the day the entries were last checked;
+# - [buttons], by ability id: `cooldown_seconds` is its base cooldown, without talents, and
+#   `held_by` the specialisations that have it, as "Class/Spec".
+#
+# A taunt, an interrupt or a grip judges nobody: these entries only let `lab strat` say whether
+# the player asked for one pressed it on time. No death card, plan or finding reads them.
+#
+# The cooldowns and who has each are facts of the game, read in SimulationCraft's dump of build
+# 12.1.7.71586 (`SpellDataDump`), and the shortest gaps between two presses in our logs agree:
+# 8.0 s for Dark Command, 25.0 s for Blessing of Freedom, 15.4 s for Spear Hand Strike, 60.4 s
+# for Rescue. A talent shortens Zephyr and Pummel for some. Bear Form has no cooldown but the
+# global one, whose length it carries here.
+
+verified = "2026-12-29"
+
+[buttons.1044]
+name = "Blessing of Freedom"
+cooldown_seconds = 25
+held_by = ["Paladin/Holy", "Paladin/Protection", "Paladin/Retribution"]
+
+[buttons.5487]
+name = "Bear Form"
+cooldown_seconds = 1.5
+held_by = ["Druid/Balance", "Druid/Feral", "Druid/Guardian", "Druid/Restoration"]
+
+[buttons.6552]
+name = "Pummel"
+cooldown_seconds = 15
+held_by = ["Warrior/Arms", "Warrior/Fury", "Warrior/Protection"]
+
+[buttons.56222]
+name = "Dark Command"
+cooldown_seconds = 8
+held_by = ["DeathKnight/Blood", "DeathKnight/Frost", "DeathKnight/Unholy"]
+
+[buttons.73325]
+name = "Leap of Faith"
+cooldown_seconds = 90
+held_by = ["Priest/Discipline", "Priest/Holy", "Priest/Shadow"]
+
+[buttons.116705]
+name = "Spear Hand Strike"
+cooldown_seconds = 15
+held_by = ["Monk/Brewmaster", "Monk/Windwalker"]
+
+[buttons.370665]
+name = "Rescue"
+cooldown_seconds = 60
+held_by = ["Evoker/Augmentation", "Evoker/Devastation", "Evoker/Preservation"]
+
+[buttons.374227]
+name = "Zephyr"
+cooldown_seconds = 120
+held_by = ["Evoker/Augmentation", "Evoker/Devastation", "Evoker/Preservation"]
+
+[buttons.390386]
+name = "Fury of the Aspects"
+cooldown_seconds = 300
+held_by = ["Evoker/Augmentation", "Evoker/Devastation", "Evoker/Preservation"]

@@ -34,6 +34,8 @@ HANDS = ExternalAbility(
     ability_id=30, name="Hands", cooldown_seconds=300, also_cast_as=(31,), charges=2
 )
 SKIN = DefensiveAbility(ability_id=40, name="Skin", cooldown_seconds=60)
+GRIP = CooldownAbility(ability_id=50, name="Grip", cooldown_seconds=90)
+POTION = ExternalAbility(ability_id=60, name="Potion", cooldown_seconds=300, also_cast_as=(61,))
 BUTTONS = every_button(
     RaidCooldowns(entries=(("Priest/Holy", (HYMN,)),), reduces=frozenset()),
     Externals(entries=(
@@ -41,6 +43,8 @@ BUTTONS = every_button(
         ("Priest/Holy", (ExternalAbility(ability_id=1, name="Other", cooldown_seconds=9),)),
     )),
     Defensives(entries=(("Priest/Holy", (SKIN,)),)),
+    more=(("Priest/Holy", (GRIP, SKIN)), ("Priest/Shadow", (GRIP,))),
+    everyone=(POTION,),
 )
 
 
@@ -55,11 +59,12 @@ def test_every_listed_cooldown_is_a_button_the_first_list_naming_it() -> None:
     held = dict(BUTTONS.held.entries)
 
     assert [(each.ability_id, each.name) for each in held["Priest/Holy"]] == [
-        (1, "Long Hymn"), (40, "Skin"),
+        (1, "Long Hymn"), (40, "Skin"), (50, "Grip"), (60, "Potion"), (61, "Potion"),
     ]
     assert [(each.ability_id, each.charges) for each in held["Paladin/Holy"]] == [
-        (30, 2), (31, 2),
+        (30, 2), (31, 2), (60, 1), (61, 1),
     ]
+    assert [each.name for each in held["Priest/Shadow"]] == ["Grip", "Potion", "Potion"]
     assert (BUTTONS.own_id[31], BUTTONS.names[31]) == (30, "Hands")
 
 
@@ -72,9 +77,21 @@ def test_a_press_logged_under_another_id_is_of_the_cooldown_it_is_listed_by() ->
     found = under_own_ids(pull, BUTTONS)
 
     assert found.presses == (Press(50_000, EMBERKIN, 30),)
-    assert [each.ability_id for each in found.held[EMBERKIN]] == [30]
+    assert [each.ability_id for each in found.held[EMBERKIN]] == [30, 60]
     [asked] = sorted_out([reminder(spell=31)], BUTTONS).asked
     assert answers_on(found, RAID, {}, [asked]) == {0: Answer(Outcome.ON_TIME, 0)}
+
+
+def test_a_reminder_for_one_potion_is_answered_by_any() -> None:
+    drinks = dict(BUTTONS.held.entries)["Priest/Shadow"]
+    pull = under_own_ids(played(1, 400, held={EMBERKIN: drinks}).model_copy(
+        update={"presses": (Press(50_000, EMBERKIN, 61),)}
+    ), BUTTONS)
+    asked = sorted_out([reminder(50, 60), reminder(200, 60)], BUTTONS).asked
+
+    assert answers_on(pull, RAID, {}, asked) == {
+        0: Answer(Outcome.ON_TIME, 0), 1: Answer(Outcome.RECHARGING),
+    }
 
 
 def test_a_reminder_says_why_it_cannot_be_judged() -> None:
