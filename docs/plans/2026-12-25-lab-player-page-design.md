@@ -159,6 +159,10 @@ pulls that came after their first death.
 
 Not read at all: talents, hero talents and gear. The lab fetches none of them for a kill (§12).
 
+> **Amended 2026-12-29.** Talents, hero trees and the four ratings are read on both sides, in a block of their own
+> (`2026-12-29-lab-builds-design.md` §5). They do not enter the situation: a damage figure is still compared by what was
+> received alone. Gear is still not read.
+
 ## 5. The blocks
 
 Every figure is a measure (§6). A row's badge is the lab's: `mesuré` for what the log states,
@@ -480,7 +484,8 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
 - **Whether a filter can narrow the buff stream** to the buffs a player gave themself. The lab filters
   the players' debuffs by ability; no filter by source has been tried. It is not assumed.
 - **Talents.** Two peers of one specialisation may play two builds. The lab does not fetch a kill's
-  talents, so the page cannot say. Its method section says so.
+  talents, so the page cannot say. Its method section says so. (Since 2026-12-29 it does, and the page
+  shows them: `2026-12-29-lab-builds-design.md` §5.)
 - ~~How many verdicts will be clear for one raider~~: one in four of those given (§5.5).
 - **Whether three coarse roles are enough** for the survival peers: a melee and a ranged damage dealer
   are not hit by the same things. Measured on 2026-12-26: the widest
@@ -491,7 +496,7 @@ All 137 pulls the lab holds of ours are wipes, and all 63 kills are of one boss.
 
 - Healing done, and mana.
 - A table of the whole roster, for the raid leader.
-- Talents, hero talents and gear compared.
+- Gear compared. Talents and hero talents were here too, until `2026-12-29-lab-builds-design.md`.
 - A timeline of the opening casts, which the hand-made analysis had.
 - More kills drawn for a thin specialisation.
 - The buff stream in place of the twenty aura tables a pull of ours costs today. It may be a saving;

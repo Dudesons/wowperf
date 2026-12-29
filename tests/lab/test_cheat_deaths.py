@@ -226,22 +226,21 @@ def test_a_player_the_log_gives_no_talent_of_is_unknown_and_not_without_any() ->
 # The pull.
 
 
-def test_a_pull_of_ours_holds_both_answers_and_a_kill_of_another_guild_neither() -> None:
+def test_a_pull_of_ours_is_asked_for_them_and_a_kill_of_another_guild_is_not() -> None:
     api = LabApi(cheats=[put(50_000, 123981)], talents={11: (96264,)})
     asked: list[tuple[str, dict[str, Any]]] = []
 
     ours = fetch_pull(api.source([]), CODE, 22, OURS, rules=load_boss_rules())
     theirs = fetch_pull(api.source(asked), CODE, 22, REFERENCE, rules=load_boss_rules())
 
-    assert ours.cheat_deaths is not None
-    assert ours.cheat_deaths.debuffs == [put(50_000, 123981)]
-    assert ours.cheat_deaths.details == player_details({11: (96264,)})
+    assert ours.cheat_deaths == [put(50_000, 123981)]
     assert theirs.cheat_deaths is None
-    assert not {PLAYER_DETAILS_QUERY, PLAYER_DEBUFFS_QUERY} & {query for query, _ in asked}
+    assert PLAYER_DEBUFFS_QUERY not in {query for query, _ in asked}
 
 
 @pytest.mark.parametrize("lost", [PLAYER_DEBUFFS_QUERY, PLAYER_DETAILS_QUERY])
-def test_a_pull_lacking_either_answer_is_whole_and_holds_neither(lost: str) -> None:
+def test_a_pull_lacking_either_answer_is_whole_and_holds_no_cheat_death(lost: str) -> None:
+    """The players' details say who had one, so the debuffs alone say nothing."""
     answers = LabApi().source([])
 
     def replay(query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -258,7 +257,7 @@ def test_a_pull_lacking_either_answer_is_whole_and_holds_neither(lost: str) -> N
 # The rows.
 
 
-def test_the_three_tables_belong_to_a_pull() -> None:
+def test_the_two_tables_belong_to_a_pull() -> None:
     assert set(CHEAT_DEATH_TABLES) <= set(pull_tables())
 
 
@@ -290,7 +289,9 @@ def test_a_pull_fetched_before_is_whole_without_them_named_and_then_given_them_a
 
     summary = load(tmp_path, store)
 
-    assert summary == LoadSummary(loaded=(22,), incomplete=(), without_cheat_deaths=(22,))
+    assert summary == LoadSummary(
+        loaded=(22,), incomplete=(), without_cheat_deaths=(22,), without_details=(22,)
+    )
     for table in CHEAT_DEATH_TABLES:
         assert ask(tmp_path / "lab.duckdb", f"SELECT * FROM {table}") == []
 

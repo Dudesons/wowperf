@@ -12,10 +12,12 @@ import httpx
 from wowperf.adapters.wcl.client import RateLimitExceeded
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
+from wowperf.adapters.wcl.queries import PLAYER_DETAILS_QUERY
 from wowperf.lab.board import BoardDraw, draw_board
 from wowperf.lab.ceiling import (
     IN_HAND,
     POINTS_A_MINUTE,
+    POINTS_FOR_DETAILS,
     CeilingReached,
     Client,
     estimate,
@@ -25,7 +27,7 @@ from wowperf.lab.comparable import DEFAULT_COUNT, Origin, OurPoint, ReferenceCho
 from wowperf.lab.database import Connection
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports, read_choice, starting_point
-from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
+from wowperf.lab.provision import DEFAULT_RESERVE, details_variables, provision_report
 from wowperf.lab.raw_store import MalformedAnswer, RawStore
 from wowperf.lab.store import LoadSummary, load_into, open_base
 
@@ -93,20 +95,40 @@ def cost_line(kills: Sequence[RankedKill]) -> str:
     points = sum(estimate(kill.duration_ms) for kill in kills)
     return (
         f"Fetching {'it' if len(kills) == 1 else 'them'} should cost about {math.ceil(points)} "
-        f"points, at {POINTS_A_MINUTE:g} a minute of fight."
+        f"points, at {POINTS_A_MINUTE:g} a minute of fight and {POINTS_FOR_DETAILS:g} a kill."
+    )
+
+
+def count_undetailed(store: RawStore, kills: Sequence[RankedKill]) -> int:
+    """How many of these kills are here, and were fetched before their players' details were
+    asked for."""
+    return sum(
+        kill_here(store, kill) and store.lookup(
+            "others", PLAYER_DETAILS_QUERY, details_variables(kill.report_code, kill.fight_id)
+        ) is None
+        for kill in kills
+    )
+
+
+def details_line(count: int) -> str:
+    """What the kills here that lack their players' details are about to be asked for."""
+    return (
+        f"{count} of those here lack{'s' if count == 1 else ''} the players' talents and stats, "
+        f"fetched alone: about {count * POINTS_FOR_DETAILS:g} points."
     )
 
 
 def before_fetching(
-    draw: BoardDraw, point: OurPoint, whole: Sequence[RankedKill], loaded: ReferenceChoice
+    draw: BoardDraw, point: OurPoint, whole: Sequence[RankedKill], loaded: ReferenceChoice,
+    undetailed: int = 0,
 ) -> list[str]:
     """What a draw says once it has read the board, before it fetches a kill (design
     `2026-12-29-lab-prepare-boss-design.md` section 4): the boss, for a number typed wrong; how
     many kills are to be fetched whole, those with nothing on disk saying when they ended (a
     kill already here that lacks a stream is asked for that stream alone), and what that should
-    cost; and how near those
-    already loaded sit, for a draw that would change little. It names no guild, server or
-    player."""
+    cost; how many of those here, `undetailed`, are to be asked for their players' talents and
+    stats; and how near those already loaded sit, for a draw that would change little. It names
+    no guild, server or player."""
     chosen = len(draw.chosen)
     lines = [
         f"{draw.boss}, difficulty {point.difficulty}, from {point_text(point)}.",
@@ -115,6 +137,8 @@ def before_fetching(
     ]
     if whole:
         lines.append(cost_line(whole))
+    if undetailed:
+        lines.append(details_line(undetailed))
     if loaded.nearest:
         count = len(loaded.nearest)
         farthest = max(distance(kill, point.item_level) for kill in loaded.nearest)
@@ -143,8 +167,9 @@ class Refused(NamedTuple):
 class KillsOutcome(NamedTuple):
     """What became of the kills a run was to fetch: fetched now, already in the raw store,
     refused, or left out under the run's ceiling in points. `without_upkeep` counts the kills
-    loaded without their buffs and their debuffs on enemies, and `without_enemy_places` those
-    loaded without the places of their enemies' casters: a kill's report is loaded whole, and may
+    loaded without their buffs and their debuffs on enemies, `without_enemy_places` those
+    loaded without the places of their enemies' casters, and `without_details` those loaded
+    without their players' talents and stats: a kill's report is loaded whole, and may
     hold another kill that no run has fetched those streams of."""
 
     fetched: int
@@ -153,6 +178,7 @@ class KillsOutcome(NamedTuple):
     left: int
     without_upkeep: int
     without_enemy_places: int
+    without_details: int
 
 
 class ReferencesOutcome(NamedTuple):
@@ -253,6 +279,7 @@ def fetch_kills(
         fetched, already, tuple(refused), left,
         sum(len(summary.without_upkeep) for summary in summaries.values()),
         sum(len(summary.without_enemy_places) for summary in summaries.values()),
+        sum(len(summary.without_details) for summary in summaries.values()),
     )
 
 
@@ -281,7 +308,9 @@ def draw_references(
     load_catalogue()
     draw = draw_board(client.execute, store, point, ours, count, now)
     whole = [kill for kill in draw.chosen if not kill_here(store, kill)]
-    for line in before_fetching(draw, point, whole, _loaded_near(database, point, count)):
+    undetailed = count_undetailed(store, draw.chosen)
+    loaded = _loaded_near(database, point, count)
+    for line in before_fetching(draw, point, whole, loaded, undetailed):
         say(line)
     kills = fetch_kills(
         client, store, database, draw.chosen, drawn=True, reserve=reserve, sleep=sleep, say=say,

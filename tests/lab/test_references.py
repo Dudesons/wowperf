@@ -268,11 +268,11 @@ def test_a_draw_says_the_boss_its_start_and_what_it_will_fetch_before_any_kill(
         f"The Twin Fangs, difficulty 4, from our latest night at the boss, {CODE}: item level "
         "701.00, size 20."
     )
-    # Three kills of 374 s, at 6 points a minute.
+    # Three kills of 374 s, at 6 points a minute and 2 a kill.
     assert first == [
         start,
         "3 kills chosen: 0 already here, 3 to fetch whole.",
-        "Fetching them should cost about 113 points, at 6 a minute of fight.",
+        "Fetching them should cost about 119 points, at 6 a minute of fight and 2 a kill.",
     ]
     assert second[:3] == [
         start,
@@ -298,6 +298,26 @@ def test_a_kill_left_without_the_stream_that_says_when_it_ended_is_still_to_fetc
     assert lines[1] == "3 kills chosen: 1 already here, 2 to fetch whole."
 
 
+def test_a_draw_says_how_many_kills_here_it_asks_for_their_players_details_alone(
+    tmp_path: Path,
+) -> None:
+    """A kill fetched before they were asked for is here, and costs something all the same."""
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours)
+    for code in ("refkillA", "refkillD"):
+        (store.directory("others", code, 22) / "PlayerDetails.json.gz").unlink()
+    api = LabApi()
+
+    lines = said_before_the_first_kill(api, store, database, point, LATER)
+
+    assert lines[1:3] == [
+        "3 kills chosen: 3 already here, 0 to fetch whole.",
+        "2 of those here lack the players' talents and stats, fetched alone: about 4 points.",
+    ]
+    assert api.operations().count("PlayerDetails") == 2
+
+
 def test_a_single_kill_already_loaded_is_said_in_the_singular(tmp_path: Path) -> None:
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
@@ -307,7 +327,7 @@ def test_a_single_kill_already_loaded_is_said_in_the_singular(tmp_path: Path) ->
 
     assert lines[1:4] == [
         "3 kills chosen: 1 already here, 2 to fetch whole.",
-        "Fetching them should cost about 75 points, at 6 a minute of fight.",
+        "Fetching them should cost about 79 points, at 6 a minute of fight and 2 a kill.",
         "Already loaded, in partition 2: the nearest sits within 0.00 of that item level.",
     ]
 
@@ -737,7 +757,7 @@ def loaded_kills(database: Path) -> list[str]:
 def test_a_kill_whose_estimate_does_not_fit_under_the_ceiling_is_left_and_a_shorter_one_fetched(
     tmp_path: Path,
 ) -> None:
-    """Every request costs 1 point. The first kill, 374 s, is estimated at 37.4 and fits; the
+    """Every request costs 1 point. The first kill, 374 s, is estimated at 39.4 and fits; the
     second, as long, no longer does; the third, a minute long, still does."""
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
@@ -755,7 +775,7 @@ def test_a_kill_whose_estimate_does_not_fit_under_the_ceiling_is_left_and_a_shor
 def test_a_kill_that_costs_more_than_estimated_stops_at_the_ceiling_and_keeps_what_it_fetched(
     tmp_path: Path,
 ) -> None:
-    """Each kill lasts ten seconds, so each is estimated at a point, and each request costs 3."""
+    """Each kill lasts ten seconds, so is estimated at three points, and each request costs 3."""
     store, database = our_night(tmp_path)
     point, ours = our_point_in(database, 3421, None)
     api = LabApi(spent=0.0, cost=3.0, board=three_kills(10, 10, 10))

@@ -273,12 +273,16 @@ def _aura_table(actor_id: int) -> dict[str, Any]:
     return {"reportData": {"report": {"onSelf": {"data": {"auras": [aura]}}}}}
 
 
-def player_details(talents: dict[int, tuple[int, ...]]) -> dict[str, Any]:
-    """What the API answers for the players' details, with these talent entries by actor id."""
+def player_details(
+    talents: dict[int, tuple[int, ...]], stats: dict[int, dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """What the API answers for the players' details, with these talent entries by actor id, and
+    these stat blocks of its own spelling."""
     seats = [
-        {"id": actor_id, "combatantInfo": {"talentTree": [
-            {"id": entry, "nodeID": entry + 5, "rank": 1} for entry in entries
-        ]}}
+        {"id": actor_id, "combatantInfo": {
+            "talentTree": [{"id": entry, "nodeID": entry + 5, "rank": 1} for entry in entries],
+            **({} if stats is None or actor_id not in stats else {"stats": stats[actor_id]}),
+        }}
         for actor_id, entries in talents.items()
     ]
     roster = {"tanks": seats[:1], "healers": [], "dps": seats[1:]}
@@ -338,6 +342,7 @@ class LabApi:
         enemy_places: list[dict[str, Any]] | None = None,
         cheats: list[dict[str, Any]] | None = None,
         talents: dict[int, tuple[int, ...]] | None = None,
+        stats: dict[int, dict[str, Any]] | None = None,
         cost: float = 0.0,
         starts: dict[str, int] | None = None,
         character: dict[str, Any] | None = None,
@@ -347,6 +352,7 @@ class LabApi:
         self.cost = cost
         self.cheats = [] if cheats is None else cheats
         self.talents: dict[int, tuple[int, ...]] = talents or {11: (), 12: ()}
+        self.stats = stats
         self.enemy_places = enemy_places
         self.enemy_debuffs = enemy_debuffs
         self.buffs = buffs
@@ -426,7 +432,7 @@ class LabApi:
             is_cheats = variables["filter"] == debuff_filter(load_cheat_deaths())
             return raid_events(self.cheats if is_cheats else self.debuffs)
         if name == "PlayerDetails":
-            return player_details(self.talents)
+            return player_details(self.talents, self.stats)
         if name == "Deaths":
             return raid_events(self.deaths)
         if name == "Healing":

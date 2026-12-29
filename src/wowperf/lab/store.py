@@ -12,7 +12,7 @@ import duckdb
 
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, build_player_auras
-from wowperf.adapters.wcl.loadouts import build_talents
+from wowperf.adapters.wcl.loadouts import build_loadouts, build_talents
 from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
@@ -508,8 +508,12 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("at_ms", "BIGINT"),
         ("effect_end_ms", "BIGINT"),
     ),
+    # One row per pull the table above was read for. A pull with none was not, so its having no
+    # trigger says nothing: every reader of them joins this table first. The kills of other
+    # guilds are never asked.
+    "cheat_death_pulls": PULL_KEY,
     # Every talent each player had in the pull. `entry_id` is the game's TraitNodeEntry id. A
-    # player of a pull read who has no row here is one the log gives no talent of.
+    # player of a pull read (`detail_pulls`) who has no row here is one the log gives no talent of.
     "player_talents": (
         *PULL_KEY,
         ("actor_id", "INTEGER"),
@@ -517,10 +521,19 @@ TABLES: dict[str, tuple[Column, ...]] = {
         ("node_id", "BIGINT"),
         ("rank", "INTEGER"),
     ),
-    # One row per pull the two tables above were read for. A pull with none was not, so its
-    # having no trigger says nothing: every reader of them joins this table first. The kills of
-    # other guilds are never asked.
-    "cheat_death_pulls": PULL_KEY,
+    # The four ratings a player chooses between, never percentages. A player of a pull read who has
+    # no row here had one that moved during the pull, or a block that could not be read.
+    "player_stats": (
+        *PULL_KEY,
+        ("actor_id", "INTEGER"),
+        ("crit", "INTEGER"),
+        ("haste", "INTEGER"),
+        ("mastery", "INTEGER"),
+        ("versatility", "INTEGER"),
+    ),
+    # One row per pull the two tables above were read for, ours and another guild's: every reader
+    # of them joins this table first.
+    "detail_pulls": PULL_KEY,
 }
 """The base's tables. Each mechanic declares its own; `declared_tables` joins them."""
 
@@ -532,9 +545,13 @@ UPKEEP_TABLES = ("enemy_debuff_bands", "buff_bands", "upkeep_pulls")
 for a pull whose raw store lacks either stream."""
 
 
-CHEAT_DEATH_TABLES = ("cheat_deaths", "player_talents", "cheat_death_pulls")
-"""The tables filled from the players' debuffs of the cheat deaths and their details, or left
-without a row for a pull whose raw store lacks either, or the buffs."""
+CHEAT_DEATH_TABLES = ("cheat_deaths", "cheat_death_pulls")
+"""The tables filled from the players' debuffs of the cheat deaths, or left without a row for a
+pull whose raw store lacks them, the players' details or the buffs."""
+
+DETAIL_TABLES = ("player_talents", "player_stats", "detail_pulls")
+"""The tables filled from the players' details, or left without a row for a pull whose raw store
+lacks them."""
 
 
 def declared_tables() -> dict[str, tuple[Column, ...]]:
@@ -580,7 +597,9 @@ request the base now makes existed: one lacking the debuffs on enemies or the bu
 without its bands and named in `LoadSummary.without_upkeep`, one lacking the places of the
 enemies' casters is loaded without them and named in `LoadSummary.without_enemy_places`, one
 of ours lacking what the cheat deaths are read from is loaded without them and named in
-`LoadSummary.without_cheat_deaths`, one lacking any other answer is named incomplete, and the
+`LoadSummary.without_cheat_deaths`, one lacking the players' details is loaded without their
+talents and stats and named in `LoadSummary.without_details`, one lacking any other answer is
+named incomplete, and the
 next `lab provision`, or `lab references` for a kill it draws, fetches what it lacks.
 Version 1 is slice 1's, which recorded no version. Version 3 added each death's loss
 reason and the wipe-call rule each pull was read under. Version 4 added each pull's phase
@@ -594,12 +613,14 @@ lack it until it is next opened. The three tables of `UPKEEP_TABLES` were added 
 without raising it from 8. Version 9 added to each death over how long the last of its life went
 and in how many hits, and the other healers at it. `enemy_cast_positions` was added in that way
 too, without raising it from 9, and the three tables of what `lab enemies` fetches,
-`enemy_positions`, `enemy_buff_bands` and `enemy_buff_pulls`, without raising it from 11.
+`enemy_positions`, `enemy_buff_bands` and `enemy_buff_pulls`, without raising it from 11, and
+`player_stats` and `detail_pulls`: a pull with no row in the second is one no page counts as read.
 Version 10 changed no table: a player is dead until their first
 cast later than `DEATH_ECHO_MS` after the death, and a cooldown a raid boss gives back between
 two pulls is judged from the pull's first second
 (`docs/plans/2026-12-28-dead-and-ready-on-a-boss-design.md`). Version 11 judges three abilities
-under the ids their specialisation casts, and added the three tables of `CHEAT_DEATH_TABLES`
+under the ids their specialisation casts, and added the tables of `CHEAT_DEATH_TABLES` and
+`player_talents`
 (`docs/plans/2026-12-29-lab-cheat-deaths-design.md`): a trigger is read at load under
 `data/lab/cheat_deaths.toml`, so a change of an id there that asks no pull again raises this
 too."""
@@ -631,8 +652,9 @@ class LoadSummary(NamedTuple):
     read again. `malformed` repeats the reasons, among those of `incomplete`, that name a file
     to delete, one for each pull it left out. `without_upkeep` names the pulls loaded without
     their buffs and their debuffs on enemies, the raw store not holding both streams.
-    `without_enemy_places` names those loaded without the places of the enemies' casters, and
-    `without_cheat_deaths` those of ours loaded without their cheat deaths and talents."""
+    `without_enemy_places` names those loaded without the places of the enemies' casters,
+    `without_cheat_deaths` those of ours loaded without their cheat deaths, and
+    `without_details` those loaded without their players' talents and stats."""
 
     loaded: tuple[int, ...]
     incomplete: tuple[tuple[int, str], ...]
@@ -642,6 +664,7 @@ class LoadSummary(NamedTuple):
     without_upkeep: tuple[int, ...] = ()
     without_enemy_places: tuple[int, ...] = ()
     without_cheat_deaths: tuple[int, ...] = ()
+    without_details: tuple[int, ...] = ()
 
 
 # The log leaves an instance out when it is the first copy, and the core reads a
@@ -1026,37 +1049,54 @@ def _enemy_buff_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
 
 
 def _cheat_death_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
-    """The rows of `CHEAT_DEATH_TABLES` for one pull: each trigger, each player's talents, and
-    the one row that says the pull was read for them; none of any when it was not."""
+    """The rows of `CHEAT_DEATH_TABLES` for one pull: each trigger, and the one row that says the
+    pull was read for them; none of either when it was not."""
     if pull.cheat_deaths is None or pull.upkeep is None:
         return {table: [] for table in CHEAT_DEATH_TABLES}
     encounter = pull.loaded.encounter
     triggers = read_triggers(
-        load_cheat_deaths(), pull.cheat_deaths.debuffs, pull.upkeep[PLAYER_BUFFS_QUERY],
+        load_cheat_deaths(), pull.cheat_deaths, pull.upkeep[PLAYER_BUFFS_QUERY],
         encounter.start_ms, encounter.end_ms,
     )
-    talents = build_talents(pull.cheat_deaths.details)
     return {
         "cheat_deaths": [{**key, **trigger._asdict()} for trigger in triggers],
+        "cheat_death_pulls": [key],
+    }
+
+
+def _detail_rows(pull: PullStreams, key: Row) -> dict[str, list[Row]]:
+    """The rows of `DETAIL_TABLES` for one pull: each player's talents and ratings, and the one
+    row that says the pull was read for them; none of any when it was not."""
+    if pull.details is None:
+        return {table: [] for table in DETAIL_TABLES}
+    return {
         "player_talents": [
             {**key, "actor_id": actor_id, **talent._asdict()}
-            for actor_id, taken in talents.items()
+            for actor_id, taken in build_talents(pull.details).items()
             for talent in taken
         ],
-        "cheat_death_pulls": [key],
+        "player_stats": [
+            {**key, "actor_id": actor_id, "crit": stats.crit, "haste": stats.haste,
+             "mastery": stats.mastery, "versatility": stats.versatility}
+            for actor_id, loadout in build_loadouts(pull.details).items()
+            if (stats := loadout.stats) is not None
+        ],
+        "detail_pulls": [key],
     }
 
 
 class _PullRead(NamedTuple):
     """One pull's rows by table, why each mechanic that did not read it could not, and whether
     each stream it is whole without was read: its buffs with its debuffs on enemies, the
-    places of its enemies' casters, and its cheat deaths, true too where they are not asked."""
+    places of its enemies' casters, its cheat deaths, true too where they are not asked, and its
+    players' details."""
 
     rows: dict[str, list[Row]]
     unanswered: dict[str, str]
     upkept: bool
     placed: bool
     cheated: bool
+    detailed: bool
 
 
 def _pull_rows(
@@ -1159,10 +1199,12 @@ def _pull_rows(
     rows.update(_upkeep_rows(pull, key))
     rows.update(_enemy_buff_rows(pull, key))
     rows.update(_cheat_death_rows(pull, key))
+    rows.update(_detail_rows(pull, key))
     rows.update(judge_pull(pull, catalogue, key))
     return _PullRead(
         rows, pull.unanswered, pull.upkeep is not None, pull.enemy_places is not None,
         pull.cheat_deaths is not None or not pull.profile.cheat_deaths,
+        pull.details is not None,
     )
 
 
@@ -1224,17 +1266,18 @@ def load_report(
     loaded in part: a missing stream would read as a quiet pull. Each pull is replayed
     through `fetch_pull`, the provisioner's own definition of a whole pull, so a request with
     no answer on disk under its exact query text and variables, whether a page, a window or
-    one player's aura table, is a missing stream. Four kinds are done without: a mechanic's
+    one player's aura table, is a missing stream. Five kinds are done without: a mechanic's
     missing answer leaves out that mechanic alone, and is named in the summary; a missing page
     of the debuffs on enemies or of the buffs leaves the pull without its bands of either, and
     it is named in `without_upkeep`; a missing page of the casts that place the enemies leaves
     it without those places, and it is named in `without_enemy_places`; a missing answer of the
-    cheat deaths leaves a pull of ours without them and its players' talents, and it is named in
-    `without_cheat_deaths`. A pull with a stored answer the ingest cannot read, a mechanic's
+    cheat deaths leaves a pull of ours without them, and it is named in `without_cheat_deaths`;
+    missing players' details leave it without them and without the cheat deaths, and it is named
+    in `without_details` too. A pull with a stored answer the ingest cannot read, a mechanic's
     and those streams' included, is left out and named too, with the file to delete where the
     answer is malformed: only an answer never fetched lets a pull load without its mechanic, its
-    bands, its places or its cheat deaths. A malformed fight list or ability list is read for the
-    whole report, and stops its load.
+    bands, its places, its cheat deaths or its players' details. A malformed fight list or
+    ability list is read for the whole report, and stops its load.
 
     Each pull loaded is also judged (`judge.py`): the class data those judgements
     read is loaded once for the report. Another guild's pull is also given the facts of
@@ -1266,6 +1309,7 @@ def load_report(
     without_upkeep: list[int] = []
     without_enemy_places: list[int] = []
     without_cheat_deaths: list[int] = []
+    without_details: list[int] = []
     declared = declared_tables()
     con.execute("BEGIN TRANSACTION")
     try:
@@ -1314,6 +1358,8 @@ def load_report(
                 without_enemy_places.append(fight_id)
             if not read.cheated:
                 without_cheat_deaths.append(fight_id)
+            if not read.detailed:
+                without_details.append(fight_id)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
@@ -1321,6 +1367,7 @@ def load_report(
     return LoadSummary(
         tuple(loaded), tuple(incomplete), tuple(unread), replaced, tuple(malformed),
         tuple(without_upkeep), tuple(without_enemy_places), tuple(without_cheat_deaths),
+        tuple(without_details),
     )
 
 

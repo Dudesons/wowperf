@@ -1,9 +1,10 @@
 # Talents, stats and the potion before the pull, beside the kills
 
-**Status:** approved by the owner on 2026-12-29, with the three choices of section 8 as recommended. The fetch it needs
-was allowed the same day, up to 107 kills and some 215 points, once the code is ready.
+**Status:** approved by the owner on 2026-12-29, with the three choices of section 8 as recommended, and built the same
+day in two pull requests: the potion (#191), then talents and stats, save §5.4, which is dropped. The fetch it needed was
+allowed the same day, and spent 100 points on 50 kills.
 
-**Would amend**, once built, `2026-12-25-lab-player-page-design.md` §4.4, §12 and §13 (talents are no longer left out) and
+**Amends** `2026-12-25-lab-player-page-design.md` §4.4, §12 and §13 (talents are no longer left out) and
 `2026-12-29-lab-cheat-deaths-design.md` §5.3 (the players' details are asked for on the kills too).
 
 Every figure given as measured was read offline on 2026-12-29 on the lab's base, by hand queries, on Mythic Ula'tek
@@ -92,7 +93,8 @@ cheat deaths go on reading it on our side.
   the core refuses, one whose value moved, gives no row.
 - `detail_pulls`: one row per pull whose details were read, which whatever reads the kills' talents joins first.
 
-`SCHEMA_VERSION` rises by one, so the base is rebuilt by `lab load --all`. The players' details of the kills go to the
+`SCHEMA_VERSION` rises by one, so the base is rebuilt by `lab load --all`. (Amended: it does not, see the note at the
+end of this section.) The players' details of the kills go to the
 shared bucket with the rest of their rows, and the purge takes them back with them.
 
 **Fifty kills, not 107.** The pages read the 50 kills nearest a night, and only those 50 have the buffs that say what
@@ -104,8 +106,9 @@ fetch. Kith'ix's 52 kills are not part of the owner's yes.
 
 The log gives a talent by a number, the game's `TraitNodeEntry` id. SimulationCraft's `trait_data.inc`, read on
 2026-12-29 for build 12.1.7.71586, names every one of the 1,843 entries our players had, and says which are of the
-class, of the specialisation or of a hero tree. `data/lab/talents.toml` keeps, for each entry, its name, its spell, its
-node and its tree, with the build and the day it was read. No other text is taken.
+class, of the specialisation or of a hero tree. `data/lab/talents.toml` keeps, for each entry, its name, its spell
+and its tree, with the build and the day it was read. No other text is taken. (Amended: this said its node too. The log
+gives it with each talent, so the file would have held it twice.)
 
 An entry the file does not hold is counted in the method line and never shown under a guessed name. A new patch of the
 game therefore shows as a count, not as a wrong talent.
@@ -135,15 +138,51 @@ specialisation's players in the kills near that night.
   they had each set, and compares the most played.
 - Cheat deaths and defensives among the differences keep the sentence the project already has for them.
 
+> **Built 2026-12-29.** What the build settled:
+>
+> - *`SCHEMA_VERSION` stays where it was.* The two new tables say the truth while empty: a pull with no row in
+>   `detail_pulls` was never read. So no base has to be rebuilt; loading one of our reports again fills its own.
+> - *« La plupart le prennent, pas toi »*, where this section said « Presque tous »: two in three is most, not nearly all.
+> - *A difference counts points, not only talents.* Two peers in three with more points than the raider make a row, and so
+>   does a raider with more points than two peers in three.
+> - *Among peers of other hero trees, the hero trees' talents are left out*, since they would all differ.
+> - *The most played talents are those compared*, the later set where two were played as much, and the page says on how
+>   many pulls another was, and how many talents changed.
+> - *The ratings are a table, not drawn*, folded with the rest: the raider's is the median of their pulls that night.
+> - *The page's measures file holds the block* under `builds`, so that a note knows why a spell is not pressed; no note
+>   may ask for another talent.
+> - *A versatility under zero is the log's*: 246 of 1,600 players have one, ours and the kills' alike, and the page says
+>   that it is no mistake of its own.
+> - *The states occur.* On the latest night, 19 raiders of 20 are set beside 21 to 85 peers of their hero tree, and one,
+>   a Frost Mage, beside all 5 there are; one changed talents; 8 have a choice made the other way, 3 a talent at a lower
+>   rank, 6 no talent missing and 4 none of their own. No talent was without a name. More points than most occurs once,
+>   over the 80 raiders of our four nights at this boss.
+> - *An earlier night has few peers with talents*, since its 50 nearest kills are not the latest's: 4, 4 and 13 were
+>   fetched. Its page says how many peers' talents are known, and 10 of those 60 pages have too few to compare.
+> - *`lab references --ask` counts the kills held without their players' details*, since a draw pays for them.
+
 ### 5.4 Weighing a difference
 
 For each difference with at least ten peers on both sides, the page gives the damage a second of those who have the
 talent and of those who have not, at the raider's own moments and in their situation, as the damage block does. The
 badge is `exploratory`, and one sentence says that the two groups differ by more than a talent.
 
+> **Dropped 2026-12-29**, by the rule below. Over the 20 raiders of the latest night, 66 differences: 14 have ten peers
+> on both sides, before the raider's situation cuts them again, and five of those are healers', who have no damage block.
+> The page says that it does not estimate what a talent would change, and why.
+
 This part is built last, and only if the kills can feed it. A talent nearly everyone takes leaves too few on the other
 side, and the raider's situation cuts the peers again. Once the kills are fetched, the plan counts how many differences
 of our raiders pass that floor. If hardly any does, the part is dropped and the page says that the kills cannot tell.
+
+## What its plans settled
+
+One plan, of two parts, one a pull request. What each settled is in the notes of §4, §5.3 and §5.4, and:
+
+- *The players' details are asked for last*, after the cheat deaths' debuffs, and on every profile; our cheat deaths are
+  read only where both are there.
+- *A pull is counted without them by `lab load`*, and a draw says before it fetches how many kills it is to ask for them
+  alone.
 
 ## 6. What this does not do
 

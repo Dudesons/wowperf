@@ -3088,7 +3088,10 @@ ENEMY_PLACES = MissingStream(
     "the places of enemy casters: the raw store does not hold their stream", "it"
 )
 CHEAT_DEATHS = MissingStream(
-    "cheat deaths and talents: the raw store does not hold their streams", "them"
+    "cheat deaths: the raw store does not hold their streams", "them"
+)
+PLAYER_DETAILS = MissingStream(
+    "the players' talents and stats: the raw store does not hold their answer", "it"
 )
 
 
@@ -3125,8 +3128,8 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     A pull loaded without a mechanic is named with why, since its page will count it
     as unread. The pulls loaded without their buffs and their debuffs on enemies are
     counted in one line, with the command that fetches them, those loaded without the
-    places of their enemies' casters in another, and those loaded without their cheat deaths and
-    talents in a third.
+    places of their enemies' casters in another, those loaded without their cheat deaths in a
+    third, and those loaded without their players' talents and stats in a fourth.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
@@ -3138,6 +3141,7 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     _echo_ours_without(UPKEEP, len(summary.without_upkeep), code)
     _echo_ours_without(ENEMY_PLACES, len(summary.without_enemy_places), code)
     _echo_ours_without(CHEAT_DEATHS, len(summary.without_cheat_deaths), code)
+    _echo_ours_without(PLAYER_DETAILS, len(summary.without_details), code)
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
@@ -3345,6 +3349,7 @@ def _load_all(database: Path, store: RawStore) -> int:
     theirs_left_out = 0
     theirs_without_upkeep = 0
     theirs_without_places = 0
+    theirs_without_details = 0
     for number, (side, code) in enumerate(reports, start=1):
         try:
             summary = load_into(database, store, side, code)
@@ -3370,6 +3375,7 @@ def _load_all(database: Path, store: RawStore) -> int:
                 theirs_left_out += unnamed if summary.loaded or summary.incomplete else 1
                 theirs_without_upkeep += len(summary.without_upkeep)
                 theirs_without_places += len(summary.without_enemy_places)
+                theirs_without_details += len(summary.without_details)
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(
@@ -3381,6 +3387,7 @@ def _load_all(database: Path, store: RawStore) -> int:
         )
     _echo_theirs_without(UPKEEP, theirs_without_upkeep)
     _echo_theirs_without(ENEMY_PLACES, theirs_without_places)
+    _echo_theirs_without(PLAYER_DETAILS, theirs_without_details)
     if pulls:
         typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
     else:
@@ -3651,6 +3658,7 @@ def _echo_kills(outcome: KillsOutcome, asked: int) -> None:
         )
     _echo_theirs_without(UPKEEP, outcome.without_upkeep)
     _echo_theirs_without(ENEMY_PLACES, outcome.without_enemy_places)
+    _echo_theirs_without(PLAYER_DETAILS, outcome.without_details)
 
 
 REFERENCES_REFUSED = (

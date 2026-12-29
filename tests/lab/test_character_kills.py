@@ -340,7 +340,7 @@ def test_what_it_is_about_to_load_is_said_before_any_kill_and_names_nobody(
         "The Twin Fangs, difficulty 4: 3 kills ranked for this character, whatever the patch.",
         "The ranking counts 5 kills and lists 3.",
         "2 kills to load: 1 already here, 1 to fetch whole.",
-        "Fetching it should cost about 6 points, at 6 a minute of fight.",
+        "Fetching it should cost about 8 points, at 6 a minute of fight and 2 a kill.",
     ]
     said = " ".join(line for line, _ in heard).casefold()
     assert all(name.casefold() not in said for name in ("Emberkin", "Kirin", GUILD))
@@ -356,7 +356,7 @@ def test_a_character_with_no_kill_ranked_there_is_refused(tmp_path: Path) -> Non
 
 
 def test_a_character_s_kills_keep_to_the_ceiling(tmp_path: Path) -> None:
-    """At 1 point a request, two kills of a minute are estimated at 6 each."""
+    """At 1 point a request, two kills of a minute are estimated at 8 each."""
     store, database = our_night(tmp_path)
     api = LabApi(spent=0.0, cost=1.0, starts=STARTS, character=character_answer(
         [ranked_kill("theirsA", DAY + 1_000), ranked_kill("theirsB", 2 * DAY + 1_000)]

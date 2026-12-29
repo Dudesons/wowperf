@@ -18,7 +18,11 @@ two may be unpaid for when a third is judged, and the closing quota read costs 1
 POINTS_A_MINUTE = 6.0
 """What another guild's kill costs to fetch whole, by the minute it lasts: just above 5.9, 58
 points for 9:51 at Ula'tek, and 5.4, 28 for 5:12 on average over ten kills of Kith'ix, both
-measured in December 2026."""
+measured in December 2026, before its players' details were asked for."""
+
+POINTS_FOR_DETAILS = 2.0
+"""What the players' details of one pull cost, whatever its length: `PlayerDetails`, 2.00 a
+call (wcl-api skill, `references/cost.md`)."""
 
 
 class CeilingReached(Exception):
@@ -49,7 +53,7 @@ class Metered(Client, Protocol):
 
 def estimate(duration_ms: float) -> float:
     """The points another guild's kill of this length should cost to fetch whole."""
-    return duration_ms / 60_000 * POINTS_A_MINUTE
+    return duration_ms / 60_000 * POINTS_A_MINUTE + POINTS_FOR_DETAILS
 
 
 def spent(client: Metered) -> float:
