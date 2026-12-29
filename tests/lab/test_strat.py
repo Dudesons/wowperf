@@ -83,6 +83,13 @@ def test_a_side_with_no_place_leaves_the_moment_without_one() -> None:
     assert not found.meetings[0].is_placed
 
 
+def test_a_circle_with_no_radius_has_no_place_even_around_its_caster() -> None:
+    found = parse_strategy(SOURCE, text_of(with_moment(radius_yd=None, around_caster=True)))
+
+    assert found.meetings[0].radius is None
+    assert not found.meetings[0].is_placed
+
+
 @pytest.mark.parametrize(
     ("document", "said"),
     [

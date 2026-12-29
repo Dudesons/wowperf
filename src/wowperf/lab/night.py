@@ -70,6 +70,7 @@ from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_spells
 from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.strat_plan import with_strategy
 from wowperf.lab.timeline_model import build_timeline
 from wowperf.lab.timeline_rows import read_timeline
 
@@ -325,7 +326,8 @@ def write_night_page(
     are written first: a note refused for naming none of them is mended from that file.
     The note of the night before is read before the measures, because it asks for its own,
     so that one it refuses stops the page before anything is written. So are the plans of raid
-    cooldowns, read under `plans/` beside the notes.
+    cooldowns, read under `plans/` beside the notes, and the strategy of `strats/` whose
+    reminders stand in for the plan the night was held to.
 
     A night that is not over opens on its last pull, gives no verdict, and has its page read
     itself again (design `2026-12-25-lab-follow-design.md` section 5).
@@ -371,6 +373,9 @@ def write_night_page(
         measures = with_peaks(measures, peaks)
         cooldowns = read_cooldowns(con, measures, raid_cooldowns, rows.phases)
         measures = with_cooldowns(measures, cooldowns)
+        plans, strategy_notices = with_strategy(
+            con, database.parent, plans, measures, cooldowns
+        )
         planned = read_plan_lines(con, measures, cooldowns, plans, rows.phases)
         measures = with_plan(measures, planned, rows.phases)
         prepull = read_prepull(con, measures, potions)
@@ -429,5 +434,8 @@ def write_night_page(
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,
-        plans=plan_notices(planned, database.parent / PLANS, chosen.encounter_id),
+        plans=(
+            *plan_notices(planned, database.parent / PLANS, chosen.encounter_id),
+            *strategy_notices,
+        ),
     )

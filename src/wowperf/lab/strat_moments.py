@@ -155,9 +155,17 @@ def _centre(meeting: Meeting, side: Side, cast: Cast) -> Place | None:
     return cast.caster if meeting.around_caster else side.centre
 
 
-def _is_at(place: Place, meeting: Meeting, side: Side, cast: Cast) -> bool:
+def _off(place: Place | None, meeting: Meeting, side: Side, cast: Cast) -> float | None:
+    """How far outside a side's circle a place is, None where one of the two is not known."""
     centre = _centre(meeting, side, cast)
-    return centre is not None and off_edge(place, centre, meeting.radius, side.cone) <= 0
+    if place is None or centre is None or meeting.radius is None:
+        return None
+    return off_edge(place, centre, meeting.radius, side.cone)
+
+
+def _is_at(place: Place, meeting: Meeting, side: Side, cast: Cast) -> bool:
+    off = _off(place, meeting, side, cast)
+    return off is not None and off <= 0
 
 
 def side_of(meeting: Meeting, scene: Scene) -> Side:
@@ -184,11 +192,7 @@ def _stood(meeting: Meeting, side: Side, scene: Scene, actor: int) -> Stood:
     place only says how far."""
     if actor in scene.dead:
         return Stood(Presence.DEAD)
-    centre, place = _centre(meeting, side, scene.cast), scene.places.get(actor)
-    off = (
-        None if centre is None or place is None
-        else off_edge(place, centre, meeting.radius, side.cone)
-    )
+    off = _off(scene.places.get(actor), meeting, side, scene.cast)
     if scene.struck is not None:
         if actor not in scene.struck:
             return Stood(Presence.INSIDE)

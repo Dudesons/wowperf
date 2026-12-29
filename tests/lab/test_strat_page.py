@@ -192,6 +192,15 @@ def test_the_page_words_what_it_counts(page_of: Pages) -> None:
     assert "Rappel" not in bare
 
 
+def test_a_circle_of_no_known_radius_says_so(page_of: Pages) -> None:
+    document = strategy()
+    document["moments"][1]["radius_yd"] = None
+
+    html = render_strat_page(page_of(document))
+
+    assert "cercle de rayon inconnu" in html and "None" not in visible_text(html)
+
+
 def lab(built: Path, tmp_path: Path) -> Path:
     shutil.copy(built, tmp_path / "lab.duckdb")
     return tmp_path

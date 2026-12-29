@@ -21,14 +21,10 @@ FORMAT = 1
 
 FILE_NAME = re.compile(r"(\d+)-(.+)\.json")
 
-FIELDS = ("format", "encounter", "difficulty", "written", "moments", "reminders")
-MOMENT_FIELDS = (
-    "name", "kind", "spell", "at_s", "from", "radius_yd", "around_caster", "sides",
-)
-SIDE_FIELDS = ("name", "at_yd", "expected", "outside", "cone")
-REMINDER_FIELDS = ("player", "spell", "at_s", "from", "text")
-
 PULL = "pull"
+
+DAY = "%d/%m/%Y"
+"""How a page writes the day of a strategy."""
 
 
 class StrategyError(ValueError):
@@ -77,20 +73,22 @@ class Side(Frozen):
 class Meeting(Frozen):
     """One circle of the strategy at one moment. `spell` is the enemies' cast that says when it
     lands, None where nobody knows which, and `around_caster` puts the circle where the caster
-    stood rather than at a side's centre."""
+    stood rather than at a side's centre. `radius` is None in a room nobody measured."""
 
     name: str
     kind: Kind
     spell: int | None
     when: When
-    radius: float
+    radius: float | None
     around_caster: bool
     sides: tuple[Side, ...]
 
     @property
     def is_placed(self) -> bool:
-        """Whether the strategy says where the circle is, whatever the side."""
-        return self.around_caster or all(side.centre is not None for side in self.sides)
+        """Whether the strategy says where the circle is and how wide, whatever the side."""
+        return self.radius is not None and (
+            self.around_caster or all(side.centre is not None for side in self.sides)
+        )
 
 
 class Reminder(Frozen):
@@ -138,6 +136,10 @@ def _is_length(value: Any) -> str | None:
     if is_number(value) and value > 0:
         return None
     return f"must be a positive number, not {value!r}"
+
+
+def _is_maybe_length(value: Any) -> str | None:
+    return None if value is None else _is_length(value)
 
 
 def _is_flag(value: Any) -> str | None:
@@ -216,7 +218,7 @@ DOCUMENT: dict[str, Check] = {
 }
 MOMENT: dict[str, Check] = {
     "name": _is_text, "kind": _is_kind, "spell": _is_id, "at_s": _is_number, "from": _is_zero,
-    "radius_yd": _is_length, "around_caster": _is_flag, "sides": _is_list,
+    "radius_yd": _is_maybe_length, "around_caster": _is_flag, "sides": _is_list,
 }
 SIDE: dict[str, Check] = {
     "name": _is_text, "at_yd": _is_place, "expected": _are_players, "outside": _are_players,

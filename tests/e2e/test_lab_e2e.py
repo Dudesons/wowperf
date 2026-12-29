@@ -33,8 +33,9 @@ from wowperf.lab.boss_life_rows import read_totals
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.compress import compress
 from wowperf.lab.contact_rows import read_contacts
-from wowperf.lab.cooldown_moments import Moment, Stage, State, state_of
+from wowperf.lab.cooldown_moments import Moment, Pull, Stage, State, state_of
 from wowperf.lab.cooldown_rows import read_cooldowns, read_pulls
+from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.falls import positions_of
 from wowperf.lab.figures import clock
@@ -56,6 +57,8 @@ from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.reductions import read_fatal_blows, read_removed
 from wowperf.lab.store import connect, load_report
+from wowperf.lab.strat_moments import Presence
+from wowperf.lab.strat_page import write_strat_page
 from wowperf.lab.timeline_rows import read_timeline
 
 REPORT = "cW38jmwdnZfbHVL4"
@@ -421,6 +424,63 @@ def test_the_canonical_kill_reaches_its_end_and_draws_on_the_boss_page(tmp_path:
     assert "Le mur" in html
 
 
+def strategy_drawn_from(con: Connection, report: str, fight_id: int, raid: Pull) -> dict[str, Any]:
+    """A strategy one pull of ours keeps to: its first soak and its first bubble, each with the
+    whole raid in a circle around its caster, and its first raid cooldown. The names go from the
+    base to a file of the test's own folder, and are never printed."""
+    everyone = con.execute(
+        "SELECT actor_id, name FROM players WHERE report_code = ? AND fight_id = ?",
+        [report, fight_id],
+    ).fetchall()
+
+    def moment(name: str, spell: int, radius: float) -> dict[str, Any]:
+        [(at_ms,)] = con.execute(
+            "SELECT min(e.ts) - any_value(f.start_ms) FROM enemy_casts e "
+            "JOIN fights f USING (report_code, fight_id) WHERE e.report_code = ? "
+            "AND e.fight_id = ? AND e.ability_id = ? AND e.event_type = 'cast'",
+            [report, fight_id, spell],
+        ).fetchall()
+        return {
+            "name": name, "kind": "gather", "spell": spell, "at_s": at_ms / 1000, "from": "pull",
+            "radius_yd": radius, "around_caster": True,
+            "sides": [{"name": name, "at_yd": None, "expected": [[each] for _, each in everyone]}],
+        }
+
+    press = min(raid.presses, key=lambda each: each.at_ms)
+    return {
+        "format": 1, "encounter": 3492, "difficulty": 5, "written": "2026-12-01",
+        "moments": [moment("Soak", 1299010, 30), moment("Bulle", 1310763, 12)],
+        "reminders": [{
+            "player": [dict(everyone)[press.player]], "spell": press.ability_id,
+            "at_s": press.at_ms / 1000, "from": "pull", "text": "COOLDOWN",
+        }],
+    }
+
+
+def check_strategy_pages(database: Path, report: str, strategy: dict[str, Any], out: Path) -> None:
+    """What `lab strat` and the night page say of a pull that kept to its strategy."""
+    path = database.parent / "strats" / "3492-2026-12-01.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(strategy), encoding="utf-8")
+
+    page = write_strat_page(database, report, None, None, out)
+
+    assert_self_contained(page.path.read_text(encoding="utf-8"))
+    soak, bubble = page.page.cards
+    assert (soak.landed, bubble.landed, page.page.left_out) == (1, 1, ())
+    [soaked], [sheltered] = soak.pulls, bubble.pulls
+    # The blow counts the soak's players, and says who was out of the bubble with no place asked.
+    assert soaked.shared is not None and soaked.shared > 0
+    assert soaked.inside > 0 and sheltered.inside > 0
+    assert Presence.UNKNOWN not in {fault.presence for fault in sheltered.faults}
+    assert (page.page.total.on_time, page.page.total.pulls) == (1, 1)
+    # The same reminder is the plan the night page holds the pull to.
+    night = write_night_page(database, report, None, out)
+    held = night.plans[0].startswith("the night was held to the raid cooldowns of the strategy")
+    worded = "Les rappels de la strat du 01/12/2026" in night.path.read_text(encoding="utf-8")
+    assert held and worded
+
+
 @pytest.mark.e2e
 def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     store = RawStore(tmp_path / "raw")
@@ -483,6 +543,7 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
             load_externals(), load_throughput_cooldowns(), load_roles()
         )
         [[raid], _] = read_pulls(con, measures, (), raid_cooldowns)
+        strategy = strategy_drawn_from(con, MYTHIC_REPORT, MYTHIC_PULL, raid)
         cooldowns = read_cooldowns(con, measures, raid_cooldowns, read_phases(con, 3492, 5))
         timeline = read_timeline(con, measures, cooldowns, load_defensives())
         roster = read_rosters(con, measures)[MYTHIC_REPORT, MYTHIC_PULL]
@@ -747,3 +808,4 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     opened, marked = "<h1>On tient en P1</h1>" in html, "Proposition, à valider" in html
     written = f">{lost}</span> de la première série perdus" in html
     assert opened and marked and written
+    check_strategy_pages(tmp_path / "lab.duckdb", MYTHIC_REPORT, strategy, tmp_path / "strat")

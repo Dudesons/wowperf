@@ -1,7 +1,7 @@
 # The strategy against our pulls: design
 
 Lot 4 of `2026-12-29-lab-strat-queries-design.md`, whose section 6 was a sketch. Written on 2026-12-29 for the
-repository owner to approve; nothing is built. It was to wait for our first pulls of Kith'ix. Nothing but the last
+repository owner to approve, who did the same day. It was to wait for our first pulls of Kith'ix. Nothing but the last
 check needs them: Ula'tek has a strategy, its rooms measured in yards, and 199 pulls of ours in the base.
 
 Every figure below was read that day on the lab's own base, offline, by scripts thrown away since. None is a tested
@@ -81,12 +81,15 @@ names our players. Never in `dist/`, never committed.
 - **`from`** is `"pull"`, or a spell of the enemies: the zero is then the end of its first cast. The export turns its
   own hours into these, so that the 0:20 of Kith'ix's `ph:2` is written 12.
 - **`kind`** is `gather`, a circle to be in, or `avoid`, one that those in `outside` leave. `cone`, `[direction,
-  opening]` in degrees, narrows it. `around_caster` puts the circle where the caster stood, as the bubble is.
+  opening]` in degrees, narrows it on one side of the moment, since a blow drawn left or right points elsewhere on each:
+  0 points to +x of the log, counter-clockwise, from the centre of the circle. `around_caster` puts the circle where the caster stood, as the bubble is.
 - **`sides`** are places drawn at random for one hour. The same mechanic at two hours, as Kith'ix's two cycles, is two
   moments.
-- **`at_yd` may be null** where the room was never measured. The moment is then listed, and not judged.
+- **`at_yd` and `radius_yd` may be null** where the room was never measured. The moment is then listed, and not judged,
+  unless its blow says by itself who was in it.
+- **A moment may have no `spell`**, where nobody knows whose cast it is. It is listed, and not judged.
 - **`spell` may be missing from a reminder**, for an instruction such as « SORS DERRIÈRE LA LUNE ». It is counted as not
-  read, never judged.
+  read, never judged. So is one whose `player` is an empty list: it is to a role or a group.
 
 The lab refuses a file it cannot read whole, naming each fault, as it does a plan's.
 
@@ -123,7 +126,7 @@ the externals and the players' own, those of `listed_cooldowns`. A spell outside
 so is a reminder to a role.
 
 **How full a soak was, from its blow**, is measured where places are derived. It needs three figures of one boss, the
-blow's id, how many share it and the step, so they go in the boss's file, `[[soaks]]` in `ulatek.toml`. Where it and the
+blow's id, how many share it and the step, so they go in the boss's file, `[gathers]` in `ulatek.toml`. Where it and the
 places differ the page shows both. A boss without that table shows the places alone.
 
 Nothing is stored: a page is written from rows the base already holds, so no schema changes and no pull is read again.
@@ -162,3 +165,31 @@ No points, for the pulls held or for any night to come: places, casts, blows and
    and it says when the places are wrong.
 3. **The reminders replace the plan** where a strategy is in force. Recommended.
 4. **One pull request**, the page first and the plan's change after it in the same one. Recommended.
+
+## What its plans settled
+
+Built whole in one pull request, from a plan of eight tasks.
+
+1. **The edge is one yard wide.** Over the 606 soaks, the blow and the places count a different number of players on
+   24.6 % of them with no edge, 16.2 % at one yard, 10.2 % at two. Nothing in the curve stops it anywhere, so the yard
+   stays: at two, 1.2 players a soak at the edge become many more, and the page would say little of anybody.
+2. **A player who was not in the pull is held against nobody**, where section 5 counted them as missing. The strategy
+   names more characters than twenty seats hold, so a soak was full on 10 of 275 readings before, and is on 46 of 140
+   since. Their replacement reads « en plus »: the lab does not know who replaces whom.
+3. **A blow that spares those inside is believed before the places**, and it alone judges a circle nobody measured. The
+   boss's file names both kinds of blow under `[gathers]`: the soaks, shared, and the shelters, which spare those inside.
+4. **The page groups those who never move.** A row per player and side was mostly zeros: those always in place, and those
+   in none of the pulls, are named on one line each.
+5. **A reminder becomes a line of the plan on the page's clock**: its phase is the last to have opened by its hour, on
+   the median pull, and a zero is the median of its spell's first cast. On a pull whose phase opened early or late the
+   line moves with the phase, while the strategy's page keeps the hour the note shows. The two can differ by a pull.
+6. **A strategy whose reminders ask for the same raid cooldowns as the one before is the same plan**, as a copy of a
+   plan's file is, so a change of a soak's place does not end the comparison between two nights.
+7. **`lab plan` refuses a night held to a strategy** that asks for a raid cooldown: the reminders are to be changed in
+   `raid-strats`. A strategy that asks for none leaves the plans as they are, and the command says so.
+
+**Rehearsed on 21 and 23 December 2026** with the strategy of the 29th, which the raid did not have. Every state of
+section 5 occurred: over both nights 2,381 readings inside, 145 at the edge, 749 elsewhere, 11 dead, 12 unknown, 317
+absent. With the file `raid-strats` exports, on the 23rd: 46 circles held of 140, 146 reminders on time of 317; 102
+reminders ask for no button, and 19 for one no list of the project holds, such as Zephyr or Blessing of Freedom. Only
+nights played after the strategy can say whether these are the officers' questions.

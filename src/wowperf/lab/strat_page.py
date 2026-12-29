@@ -1,7 +1,7 @@
 # ABOUTME: Writes the page that sets one of our nights at a boss against the raid's strategy.
 # ABOUTME: Offline, from the lab's database and the strategy's file; it names our players alone.
 
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,7 +19,7 @@ from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night import OURS, bosses_in, choose_boss, put_page
 from wowperf.lab.night_measures import nights_up_to
-from wowperf.lab.nights import name_nights
+from wowperf.lab.nights import day_of, name_nights
 from wowperf.lab.pages.render import render_strat_page
 from wowperf.lab.plan_rows import read_difficulties
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
@@ -36,13 +36,6 @@ class StratPageFile(NamedTuple):
     path: Path
     strategy: Path
     page: StratPage
-
-
-def day_of(report_start_ms: int | None) -> date | None:
-    """The day of a night, in UTC as the pages date it."""
-    if report_start_ms is None:
-        return None
-    return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).date()
 
 
 def _strategy_for(

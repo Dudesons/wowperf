@@ -24,6 +24,7 @@ from wowperf.lab.plan_lines import (
 )
 from wowperf.lab.player_rows import Raider
 from wowperf.lab.raid_words import Spell, Words
+from wowperf.lab.strat import DAY
 
 MISSED = (
     Outcome.LATE, Outcome.EARLY, Outcome.READY, Outcome.RECHARGING, Outcome.DEAD, Outcome.ABSENT,
@@ -112,10 +113,12 @@ class PlanCard(Frozen):
     `share_before` the same the night before, None unless it was held to the same plan.
     `flatters_before` says that the plan was written after that night, which was not: a line drawn
     from what it did well is then to its advantage. `bare` are the kills' moments our pulls reached
-    where no line asks for anything, None where they reached none."""
+    where no line asks for anything, None where they reached none. `strategy` is the day of the
+    strategy whose reminders make the plan, None for a plan the raid leader wrote."""
 
     night: Night
     before: Night | None
+    strategy: str | None
     is_same_before: bool
     flatters_before: bool
     is_draft: bool
@@ -264,6 +267,9 @@ def build_plan_card(
         night=night, before=before, is_same_before=is_same,
         flatters_before=(
             before is not None and not is_same and reading.plan.night == before.report_code
+        ),
+        strategy=(
+            None if reading.plan.written is None else reading.plan.written.strftime(DAY)
         ),
         is_draft=reading.plan.status is NoteStatus.DRAFT, is_over=is_over, rows=tuple(rows),
         total=total, share=None if is_next else _share(total),

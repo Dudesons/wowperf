@@ -14,12 +14,10 @@ from wowperf.lab.nights import Night
 from wowperf.lab.plan_lines import APART, Answer, Outcome, tally_of
 from wowperf.lab.plan_model import Count, OutcomeCount, off_text, outcomes_missed
 from wowperf.lab.player_rows import Raider
-from wowperf.lab.strat import Kind, Meeting, Player, When
+from wowperf.lab.strat import DAY, Kind, Meeting, Player, When
 from wowperf.lab.strat_moments import EDGE_YARDS, NEAR_CAST_MS, Landing, Presence, Shared, Stood
 from wowperf.lab.strat_reminders import Buttons, Unread
 from wowperf.lab.strat_rows import PullReading, StrategyReading
-
-DAY = "%d/%m/%Y"
 
 
 class StratRules(Frozen):
@@ -146,7 +144,7 @@ class MeetingCard(Frozen):
     is_gather: bool
     hour: Hour
     spell: NamedSpell
-    radius: str
+    radius: str | None
     around_caster: bool
     told: Told | None
     landed: int
@@ -392,7 +390,9 @@ def _card(
     return MeetingCard(
         rank=rank, name=meeting.name, is_gather=meeting.kind is Kind.GATHER,
         hour=writer.hour(meeting.when), spell=writer.enemy_spell(meeting.spell),
-        radius=tenths_text(meeting.radius).removesuffix(",0"),
+        radius=(
+            None if meeting.radius is None else tenths_text(meeting.radius).removesuffix(",0")
+        ),
         around_caster=meeting.around_caster,
         told=(
             Told.WHO if meeting.spell in gathers.shelters

@@ -5,6 +5,7 @@ import re
 import tomllib
 from collections import Counter
 from collections.abc import Collection, Iterator, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -61,11 +62,14 @@ class PlanLine(Frozen):
 
 class Plan(Frozen):
     """A plan, its lines in the file's order. `night` is the report it is named after: it asks
-    from our next night on, once validated."""
+    from our next night on, once validated. One made of a strategy's reminders has the
+    strategy's file as its `source` and the day it was `written`."""
 
     night: str
     status: NoteStatus
     lines: tuple[PlanLine, ...] = ()
+    source: Path | None = None
+    written: date | None = None
 
     @property
     def asks(self) -> frozenset[Asks]:

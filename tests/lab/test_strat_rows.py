@@ -154,6 +154,21 @@ def test_a_circle_with_a_blow_that_tells_nothing_and_no_place_is_not_read(con: C
     assert BUBBLED not in read(con, NO_GATHERS, document).readable
 
 
+def test_a_shelter_with_no_radius_is_read_from_its_blow_and_a_soak_is_not(
+    con: Connection,
+) -> None:
+    document = strategy()
+    for rank in (SOAKED, BUBBLED):
+        document["moments"][rank]["radius_yd"] = None
+
+    reading = read(con, document=document)
+
+    assert SOAKED not in reading.readable and BUBBLED in reading.readable
+    assert presences(reading, 1, BUBBLED) == [
+        Presence.INSIDE, Presence.ELSEWHERE, Presence.ELSEWHERE,
+    ]
+
+
 def test_the_reminders_are_judged_on_each_pull_that_had_the_time(con: Connection) -> None:
     reading = read(con)
 
