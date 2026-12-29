@@ -112,6 +112,84 @@ def test_connecting_twice_keeps_the_schema_and_what_was_loaded(tmp_path: Path) -
     assert fights == [(1,)]
 
 
+def views_of(database: Path) -> dict[str, str]:
+    """Each view and function the file holds, as DuckDB writes it back."""
+    con = open_reading(database)
+    try:
+        return dict(con.execute(
+            "SELECT view_name, sql FROM duckdb_views() WHERE NOT internal UNION ALL "
+            "SELECT function_name, macro_definition FROM duckdb_functions() WHERE NOT internal"
+        ).fetchall())
+    finally:
+        con.close()
+
+
+def test_opening_a_database_that_lacks_nothing_leaves_it_as_it_was(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    before = database.read_bytes()
+
+    connect(database).close()
+
+    assert database.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DROP VIEW positions",
+        "CREATE OR REPLACE VIEW positions AS SELECT 1 AS x",
+        "CREATE OR REPLACE VIEW egg_detail AS SELECT 1 AS x",
+        "DROP TABLE lab_schema; CREATE TABLE lab_schema (version INTEGER); "
+        f"INSERT INTO lab_schema VALUES ({SCHEMA_VERSION}); DROP VIEW positions",
+    ],
+    ids=["a view gone", "a view of another code", "a mechanic's", "no mark left"],
+)
+def test_a_view_that_is_not_this_code_s_is_made_again(tmp_path: Path, change: str) -> None:
+    """Another version of the code may have opened the base since: what counts is what the file
+    holds, not what this code last left in it."""
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    whole = views_of(database)
+    con = duckdb.connect(str(database))
+    con.execute(change)
+    con.close()
+    assert views_of(database) != whole
+
+    connect(database).close()
+
+    assert views_of(database) == whole
+
+
+@pytest.mark.parametrize("group", ["VIEWS", "QUESTION_VIEWS", "MACROS"])
+def test_a_view_or_a_function_this_code_gains_reaches_a_database_made_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, group: str
+) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    gained = ("", "SELECT 1 AS x", "") if group == "MACROS" else "SELECT 1 AS x"
+    held = getattr(lab_store, group)
+    monkeypatch.setattr(lab_store, group, {**held, "gained": gained})
+
+    connect(database).close()
+
+    assert "gained" in views_of(database)
+
+
+def test_a_table_gone_from_a_database_is_made_again(tmp_path: Path) -> None:
+    database = tmp_path / "lab.duckdb"
+    connect(database).close()
+    con = duckdb.connect(str(database))
+    con.execute("DROP TABLE abilities")
+    con.close()
+
+    con = connect(database)
+    try:
+        assert con.execute("SELECT count(*) FROM abilities").fetchone() == (0,)
+    finally:
+        con.close()
+
+
 def test_a_new_database_records_the_schema_version_it_was_made_under(tmp_path: Path) -> None:
     con = connect(tmp_path / "lab.duckdb")
     try:
