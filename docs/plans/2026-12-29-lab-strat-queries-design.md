@@ -262,6 +262,10 @@ rows, and every one is a player hitting themself.
   player has one with no place: an add that is not there is no gap in the log.
 - **`enemy_buff_pulls` says which pulls were asked,** and counts what did not pair.
 
+**Run on the real base on 2026-12-29**, on the kill of the check: 6.31 points for the 5 requests, against 5.65 estimated,
+and 7.31 with the first of its two quota reads. Every other pull's rows stayed as many. Of its 55 adds, 51 have a place,
+the last one 73 ms before the death at worst; the 4 Twisted Appendages have none. All 19 buffs paired.
+
 ## 6. Lot 4: the strategy against our pulls, a sketch
 
 Not to be built from this document: it is discussed again after our first pulls.
