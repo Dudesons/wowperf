@@ -24,6 +24,7 @@ from wowperf.adapters.config.toml import load_raid_cooldowns_given_back
 from wowperf.domain.analysis.what_hit import LISTED_PERCENT, MARKED_PERCENT
 from wowperf.lab.card_rows import CardRows, ExternalFacts, HealFacts, HitFacts
 from wowperf.lab.contacts_model import build_contacts
+from wowperf.lab.glossary import Glossary
 from wowperf.lab.night_model import NightRows, ToolFacts
 from wowperf.lab.pages import render
 
@@ -422,6 +423,19 @@ def test_the_method_says_what_a_quiet_cheat_death_does_not_and_counts_the_pulls_
     assert "rien n'en est dit" not in method(read) and method(read)
     assert "Dans 1 pull, rien n'en est dit" in method(never)
     assert method(night_html(rows)) == ""
+
+
+def test_the_method_says_when_the_sentences_on_the_cheat_deaths_were_read_or_that_they_were_not(
+) -> None:
+    rows = night_rows(deaths=[death_facts(1, 1, 30)]).model_copy(
+        update={"cards": CardRows(cheats=(cheat("quiet"),))}
+    )
+    unread = method(night_html(rows))
+    read = method(night_html(rows, buttons=Glossary(reviewed="29/12/2026")))
+
+    assert "ses phrases n'ont pas encore toutes été relues par le raid leader" in unread
+    assert "ses phrases ont été relues le 29/12/2026" in read
+    assert "pas encore" not in read
 
 
 def test_a_defensive_not_touched_all_pull_is_said_so() -> None:
