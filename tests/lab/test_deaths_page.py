@@ -720,6 +720,7 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     ids = set(re.findall(r'byId\("([a-z-]+)"\)', SCRIPT))
     # Those of the timeline are asked for only where it is there: `test_timeline_page.py`.
     ids -= {"la-frise", "f-frise"}
+    script = SCRIPT.replace('getAttribute("data-vue")', "")
     # The page holds the script and the style, which name the same things: only its markup counts.
     markup = re.sub(r"<(script|style)\b.*?</\1>", "", PAGE, flags=re.S)
 
@@ -737,7 +738,7 @@ def test_the_script_looks_for_nothing_the_page_does_not_hold() -> None:
     for selector in selectors:
         assert set(re.findall(r"\.([a-z-]+)", selector)) <= classes
         assert set(re.findall(r"\[(data-[a-z-]+)\]", selector)) <= attributes
-    read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', SCRIPT))
+    read = set(re.findall(r'getAttribute\("(data-[a-z]+)"', script))
     read |= {f"data-{field}" for field in FIELDS} | {f"data-only-{field}" for field in FIELDS}
     assert read <= attributes
     assert {"data-moment", "data-window"} <= read
@@ -749,9 +750,16 @@ def function(name: str) -> str:
     return str(body)
 
 
+def point_click() -> str:
+    """What a click on a point of a curve does, told from the other clicks on the cards."""
+    clicks = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    [found] = [click for click in clicks if "a.at" in click]
+    return found
+
+
 def test_a_click_on_a_point_goes_to_its_row_and_leaves_the_address_to_the_card() -> None:
     """A tab opened on a row still names that row, so the click writes the card's address."""
-    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    click = point_click()
 
     assert 'closest("a.at")' in click and 'class="at"' in PAGE
     assert "preventDefault()" in click and "mark(byId(" in click
@@ -793,7 +801,7 @@ def test_only_the_row_marked_last_is_lit() -> None:
 def test_a_click_on_a_point_shuts_the_panels_that_would_cover_its_row() -> None:
     """A click gives the point the focus, and the engine then sets its panels at the foot of the
     window, over the rows. It hides them when the focus leaves."""
-    [click] = re.findall(r'deaths\.addEventListener\("click", (.*?)\n  \}\);', SCRIPT, re.S)
+    click = point_click()
 
     assert "point.blur();" in click
     assert 'document.addEventListener("focusout", hide);' in PAGE
@@ -807,7 +815,7 @@ def test_a_click_that_opens_another_tab_is_left_to_the_browser() -> None:
         if 'closest("a' in body or "forget(" in body
     ]
 
-    assert len(links) == 3
+    assert len(links) == 4
     assert 'night.addEventListener("click", leave);' in SCRIPT
     for body in links:
         [guard] = re.findall(r"if \([^\n]*elsewhere\(event\)\) { return; }", body)
@@ -867,8 +875,8 @@ def test_the_page_keeps_its_rules_and_every_address_leads_somewhere(rows: NightR
     assert_every_tooltip_is_named(html)
 
 
-RICH_NIGHT_BUDGET_BYTES = 101_000
-"""What `PAGE` may weigh, under two percent above the 99,555 bytes measured on 2026-12-28.
+RICH_NIGHT_BUDGET_BYTES = 102_500
+"""What `PAGE` may weigh, under two percent above the 101,078 bytes measured on 2026-12-29.
 
 A card costs about 50 KB on a real night, and a night has over a hundred. No test can read a real
 night, so the fixture that reaches every branch of a card stands for it. The budget is close to the

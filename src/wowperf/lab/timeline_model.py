@@ -69,6 +69,7 @@ from wowperf.lab.timeline_view import (
     Press,
     SpentBar,
     SpentRow,
+    Spot,
     Strip,
     Tick,
     TimelineView,
@@ -80,6 +81,9 @@ NIGHT = "nuit"
 
 SPENT_SECONDS = 3
 """The step of the raid cooldowns pressed a pull."""
+
+DEATH_BEFORE_SECONDS, DEATH_AFTER_SECONDS = 30, 10
+"""What a card shows of the timeline: this long before its death, and this long after."""
 
 PILE_SECONDS = 2
 """Deaths of the night within the same step of this length are one pile of dots."""
@@ -154,7 +158,11 @@ class _Fell(NamedTuple):
     killer: str
     is_loss: bool
     attempt: int
-    href: str
+    key: str
+
+    @property
+    def href(self) -> str:
+        return f"#mort-{self.key}"
 
 
 class _Night(NamedTuple):
@@ -737,8 +745,25 @@ def _fallen(
             killer="Chute" if death.kind is LabKind.FALL
             else death.ability or "Capacité non nommée",
             is_loss=death.is_loss, attempt=attempts[death.fight_id],
-            href=f"#mort-{card_key(attempts[death.fight_id], death.order)}",
+            key=card_key(attempts[death.fight_id], death.order),
         ))
+    return found
+
+
+def _spots(night: _Night) -> dict[str, Spot]:
+    """Where each death's card leads. A death whose player the pull does not list opens on the
+    scope the page opens on; one in a pull the timeline does not draw leads nowhere."""
+    found = {}
+    for fight_id, fell in night.fell.items():
+        if (night.rows.report_code, fight_id) not in night.rows.ours:
+            continue
+        for each in fell:
+            second = each.at_ms // SECOND_MS
+            found[each.key] = Spot(
+                pane=f"f{fight_id}", scope=each.scope or Scope.NO_TANKS,
+                from_second=max(0, second - DEATH_BEFORE_SECONDS),
+                to_second=min(night.seconds, second + DEATH_AFTER_SECONDS),
+            )
     return found
 
 
@@ -776,7 +801,10 @@ def _read(
     ours = read_series(rows.struck, rows.ours, seconds)
     kills = read_series(rows.kills_struck, rows.kills, seconds) if rows.kills else {}
     curve = ours.get(Scope.NO_TANKS)
-    sources = read_sources(rows.struck, rows.ours, curve)
+    sources = read_sources(
+        rows.struck, rows.ours, curve,
+        [death.ability for death in deaths if death.ability and death.kind is not LabKind.FALL],
+    )
     read_on = kills.get(Scope.NO_TANKS) if rows.kills else curve
     attempts = {pull.fight_id: pull.attempt for pull in page.pulls}
     labels = _labels(rows.members)
@@ -858,5 +886,5 @@ def build_timeline(
             place(second, night.seconds) for each in night.blows for second in each.seconds
         ),
         blow_width=place(1, night.seconds), blows=blows, kill_lines=_kill_lines(night),
-        panels=night.panels.written(), reviewed=buttons.reviewed,
+        panels=night.panels.written(), reviewed=buttons.reviewed, spots=_spots(night),
     )

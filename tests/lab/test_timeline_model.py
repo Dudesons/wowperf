@@ -22,6 +22,7 @@ from tests.lab.timeline_nights import (
     timeline_rows,
 )
 from wowperf.lab.cooldown_moments import Stage
+from wowperf.lab.falls import LabKind
 from wowperf.lab.night_model import build_night_page
 from wowperf.lab.timeline import Sat, Shown, Struck
 from wowperf.lab.timeline_model import build_timeline
@@ -749,3 +750,48 @@ def test_a_player_whose_role_one_pull_lacks_stands_beside_no_kill_in_that_pull_a
     assert chart(view, "f3", "dps").said == "Pas dans ce pull."
     assert chart(view, "f1", "dps").said is None
     assert chart(view, "f3", "st").said is None
+
+
+def test_a_card_leads_to_its_pull_its_player_and_the_seconds_around_its_death() -> None:
+    late = only(timeline_rows(), 1, 3).model_copy(
+        update={"ours": {("n1", 1): Sat(100_000, ROLES), ("n1", 3): Sat(40_000, ROLES)}}
+    )
+    deaths = [
+        death_facts(1, 1, 60, player="Emberkin"), death_facts(1, 2, 95, player="Кириллица"),
+        death_facts(3, 1, 5, player="Stonewake"), death_facts(4, 1, 5, player="Bríala"),
+    ]
+    listed = LISTED.model_copy(update={"deaths": tuple(deaths)})
+
+    found = timeline_of(late, listed).spots
+
+    assert {
+        key: (each.pane, each.scope, each.from_second, each.to_second)
+        for key, each in found.items()
+    } == {
+        "1-1": ("f1", f"p{MAGE}", 30, 70),
+        # Nobody the timeline lists: the scope the page opens on. The fight ends at 1:40.
+        "1-2": ("f1", "st", 65, 100),
+        "2-1": ("f3", f"p{TANK}", 0, 15),
+    }
+
+
+def test_what_kills_most_has_a_colour_though_seven_sources_weigh_more() -> None:
+    rows = timeline_rows()
+    heavy = tuple(
+        Struck(("n1", 1), MAGE, name, 3, 5_000_000 - at, 0)
+        for at, name in enumerate(("Coil", "Rage", "Slam", "Vein", "Wave", "Bite", "Claw"))
+    )
+    struck = (*rows.struck, *heavy, Struck(("n1", 1), MAGE, "Speck", 3, 1, 0))
+    deaths = [death_facts(1, order, 20, player="Emberkin", ability="Speck") for order in (1, 2)]
+    # A fall names no source, whatever the row says.
+    deaths += [
+        death_facts(1, order, 20, LabKind.FALL, player="Emberkin", ability="Claw")
+        for order in (3, 4, 5)
+    ]
+    listed = LISTED.model_copy(update={"deaths": tuple(deaths)})
+
+    view = timeline_of(rows.model_copy(update={"struck": struck}), listed)
+
+    assert [each.name for each in view.chips if not each.is_tank] == [
+        "Coil", "Rage", "Slam", "Vein", "Wave", "Speck"
+    ]

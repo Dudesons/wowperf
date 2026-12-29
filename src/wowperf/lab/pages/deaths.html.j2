@@ -94,10 +94,13 @@
 {% macro sentence(card, page) %}
 {% if card.first_life %}La vie était à {{ card.first_life }} % à {{ card.first_at }} s de la mort. {% endif %}{% if card.fatal %}Le coup fatal a pris ce qui restait : {{ card.fatal }} %. {% endif %}{% if card.taken %}En {{ page.run_up_seconds }} secondes : {{ card.taken }} % d'une vie prise, boucliers compris. Soins reçus : {{ card.healed }} %, boucliers reçus : {{ card.shielded }} %.{% endif %}
 {% endmacro %}
-{% macro draw(card, pull, page) %}
+{% macro draw(card, pull, page, spot=none) %}
 <article class="mort card" id="mort-{{ card.key }}">
 <p class="note"><i class="sw k-{{ card.death_class }}"></i>Pull {{ pull.attempt }} · {{ kit.ordinal(card.order) }} mort · {{ card.clock }}{% if card.phase %} · {{ card.phase }}{% endif %} · {{ kit.class_label(card.death_class) }}{% if card.speed %}, {{ kit.hits(card.speed) }}{% endif %}</p>
 <h3>{{ card.player }}{% if card.spec %} <small>{{ card.spec }}</small>{% endif %}, {% if card.death_class == "fall" %}chute, aucun coup fatal nommé{% else %}mort sur {{ kit.spell(kit.ability_label(card.ability, card.death_class), card.ability_id, page.spells) }}{% endif %}</h3>
+{% if spot %}
+<p class="see"><a href="#la-frise" data-vue="{{ spot.pane }}" data-qui="{{ spot.scope }}" data-debut="{{ spot.from_second }}" data-fin="{{ spot.to_second }}">Voir sur la frise</a></p>
+{% endif %}
 {% set said = sentence(card, page) | trim %}
 {% if said %}
 <p>{{ said }} {{ kit.badge("derived") }}</p>
@@ -154,7 +157,7 @@
 <p class="pn"><button type="button" class="tb" id="f-avant">← Précédente</button><button type="button" class="tb" id="f-apres">Suivante →</button><a href="#la-soiree" id="f-soiree">Revenir à la soirée</a>{% if timeline %}<a href="#la-frise" id="f-frise" hidden>Revenir à la frise</a>{% endif %}</p>
 {% for pull in deaths.pulls %}
 {% for card in pull.cards %}
-{{ draw(card, pull, page) }}
+{{ draw(card, pull, page, timeline.spots.get(card.key) if timeline) }}
 {% endfor %}
 {% endfor %}
 </div>

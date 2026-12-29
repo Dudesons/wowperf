@@ -143,7 +143,7 @@ def test_what_only_some_nights_have_is_asked_for_with_care() -> None:
 
     assert "Aucun kill de référence" in timeline_part(LONE)
     assert "Aucun kill de référence" not in timeline_part(PAGE)
-    assert 'if (!byId("les-morts"))' in SCRIPT
+    assert "if (!deaths)" in SCRIPT and "if (deaths)" in SCRIPT
 
 
 def test_a_tab_shows_its_view_and_hides_the_others() -> None:
@@ -314,9 +314,9 @@ def test_each_source_has_a_colour_of_its_own_in_both_themes(scheme: int) -> None
     assert len({pair[scheme] for pair in pairs}) == 8
 
 
-TIMELINE_BUDGET_BYTES = 276_000
-"""What the timeline of `PAGE` may weigh, under one percent above the 275,730 bytes measured on
-2026-12-28.
+TIMELINE_BUDGET_BYTES = 279_000
+"""What the timeline of `PAGE` may weigh, under one percent above the 277,548 bytes measured on
+2026-12-29.
 
 It is most of a night page: 15 MB of the 21 of the heaviest real night, which the owner accepted.
 No test can read a real night, so this fixture stands for it."""
@@ -329,3 +329,39 @@ def test_the_timeline_stays_inside_its_byte_budget() -> None:
         f"The timeline weighs {weight} bytes, past its budget of {TIMELINE_BUDGET_BYTES}. Look at "
         "what grew: each pull repeats it for every player. Raise the number only on purpose."
     )
+
+
+def test_a_card_leads_to_its_death_on_the_timeline() -> None:
+    """Each link says the pull, the player and the seconds; the script sets those and no other."""
+    links = re.findall(
+        r'<article class="mort card" id="mort-([^"]+)">.*?<a href="#la-frise" data-vue="([^"]+)" '
+        r'data-qui="([^"]+)" data-debut="(\d+)" data-fin="(\d+)">Voir sur la frise</a>',
+        PAGE, re.S,
+    )
+
+    assert links == [
+        ("1-1", "f1", f"p{MAGE}", "0", "30"), ("1-2", "f1", f"p{TANK}", "0", "30"),
+        ("1-3", "f1", "p12", "9", "40"), ("2-1", "f3", f"p{MAGE}", "0", "31"),
+    ]
+    part = timeline_part(PAGE)
+    for key, view, scope, _, _ in links:
+        assert f'<option value="{view}">' in part
+        assert f'<option value="{scope}">' in part
+        # The death's own name, in the pane shown, is what the page scrolls to and lights.
+        assert pane(PAGE, view).count(f'href="#mort-{key}" draggable="false" class="fr-name') == 1
+    for said in ('source.value = "";', 'getAttribute("data-debut")', 'getAttribute("data-fin")'):
+        assert said in SCRIPT.split("a[data-vue]")[1]
+
+
+def test_the_way_back_to_the_card_shows_once_a_card_led_here() -> None:
+    link = '<a href="#les-morts" id="fr-fiche" draggable="false" hidden>Revenir à la fiche</a>'
+
+    assert PAGE.count(link) == 1
+    assert 'byId("fr-fiche").hidden = false;' in SCRIPT
+    # It opens the card left, where any other link to the deaths opens the first of them.
+    assert "a[href='#les-morts']:not(#fr-fiche)" in DEATHS
+
+
+def test_a_card_leads_nowhere_with_no_timeline_and_a_calm_night_has_no_way_back() -> None:
+    assert "Voir sur la frise" not in markup(night_html(LISTED))
+    assert "fr-fiche" not in markup(CALM)
