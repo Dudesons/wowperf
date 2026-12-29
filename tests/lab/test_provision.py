@@ -79,12 +79,13 @@ under gzip (`COMPRESSED`)."""
 REFERENCE_COMPRESSED = {
     "Casts.json.gz", "DamageDonePlaces.json.gz", "DamageTaken.json.gz",
     "DamageTakenPositions.json.gz", "EnemyDebuffs.json.gz", "PlayerBuffs.json.gz",
+    "PlayerDetails.json.gz",
 }
 """Every stream of a reference kill kept under gzip: no aura table and no healing, by the same
 section."""
 
 COMPRESSED_STREAMS = {
-    *REFERENCE_COMPRESSED, "AuraTable.json.gz", "Healing.json.gz", "PlayerDetails.json.gz",
+    *REFERENCE_COMPRESSED, "AuraTable.json.gz", "Healing.json.gz",
 }
 """Every stream of a pull of ours kept under gzip."""
 
@@ -699,7 +700,7 @@ def test_a_reference_pull_asks_for_no_aura_healing_ranking_talent_or_damage_grap
         "Fights", "Abilities", "Casts", "Deaths", "EnemyCasts", "Interrupts", "DamageTaken",
         "Resurrects", "Fights", "Actors", "Casts", "EnemyCasts", "Deaths", "Interrupts",
         "Resurrects", "DamageTakenPositions", "EnemyDeaths", "DamageDonePlaces", "EnemyDebuffs",
-        "PlayerBuffs", "EnemyCastPositions", "EnemyBuffs",
+        "PlayerBuffs", "EnemyCastPositions", "EnemyBuffs", "PlayerDetails",
     ]
     assert pull.auras == {}
     assert pull.events[HEALING_QUERY] == []

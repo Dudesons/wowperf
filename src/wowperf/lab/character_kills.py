@@ -18,7 +18,15 @@ from wowperf.lab.database import Connection
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports
 from wowperf.lab.raw_store import RawStore, Side
-from wowperf.lab.references import KillsOutcome, cost_line, fetch_kills, kill_here, open_ours
+from wowperf.lab.references import (
+    KillsOutcome,
+    cost_line,
+    count_undetailed,
+    details_line,
+    fetch_kills,
+    kill_here,
+    open_ours,
+)
 from wowperf.urls import CharacterRef
 
 SAME_KILL_MS = 10_000
@@ -135,7 +143,8 @@ class CharacterOutcome(NamedTuple):
 
 
 def _before_fetching(
-    ranked: RankedRaidKills, difficulty: int, found: FoundKills, whole: list[LoggedKill]
+    ranked: RankedRaidKills, difficulty: int, found: FoundKills, whole: list[LoggedKill],
+    undetailed: int,
 ) -> list[str]:
     """What is said once the ranking is read, before a kill is fetched. It names nobody."""
     listed, asked = len(ranked.kills), len(found.kills)
@@ -151,6 +160,8 @@ def _before_fetching(
     )
     if whole:
         lines.append(cost_line(whole))
+    if undetailed:
+        lines.append(details_line(undetailed))
     return lines
 
 
@@ -199,7 +210,8 @@ def fetch_character(
         con.close()
     found = sort_kills(ranked, held, ours)
     whole = [kill for kill in found.kills if not kill_here(store, kill)]
-    for line in _before_fetching(ranked, difficulty, found, whole):
+    undetailed = count_undetailed(store, found.kills)
+    for line in _before_fetching(ranked, difficulty, found, whole, undetailed):
         say(line)
     kills = fetch_kills(
         client, store, database, found.kills, drawn=False, reserve=reserve, sleep=sleep, say=say,

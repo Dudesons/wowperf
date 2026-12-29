@@ -115,5 +115,5 @@ def test_the_refusal_says_the_ceiling_and_the_option() -> None:
 
 
 def test_a_kill_is_estimated_by_its_length() -> None:
-    assert estimate(5 * 60_000) == pytest.approx(30.0)
-    assert estimate(90_000) == pytest.approx(9.0)
+    assert estimate(5 * 60_000) == pytest.approx(32.0)
+    assert estimate(90_000) == pytest.approx(11.0)
