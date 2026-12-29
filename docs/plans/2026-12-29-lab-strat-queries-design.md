@@ -1,8 +1,9 @@
 # What the lab must answer for a raid's strategies
 
-**Status:** approved by the owner on 2026-12-29 for lot 1. Each later lot, and each paid read, waits for their word.
+**Status:** approved by the owner on 2026-12-29 for lot 1, which is built. It has not been checked on Kith'ix, whose
+kills are not loaded. Each later lot, and each paid read, waits for the owner's word.
 
-**Would amend**, once built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
+**Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
 
 Every figure given as measured was read offline on 2026-12-29, on a copy of the lab's base. No quota was spent.
@@ -39,8 +40,8 @@ Nothing is fetched, no table changes and `SCHEMA_VERSION` stays 10. New places a
 class, a specialisation and a role.
 
 Two of the questions take a moment or a window, which a view cannot. DuckDB keeps **table macros**, functions that
-answer a table; one stored in a base was read back through `lab query`'s own door. `lab query --schema` will list them,
-and the mirror of the shared base will have them too.
+answer a table; one stored in a base is read back through `lab query`'s own door. `lab query --schema` lists them, and
+the mirror of the shared base has them too.
 
 | Name | One row for | What it says |
 | --- | --- | --- |
@@ -50,20 +51,23 @@ and the mirror of the shared base will have them too.
 | `player_places_at(at_ms, longest_gap_ms := 2500)` | a player of a pull | their place between the two readings around the moment, NULL where those are further apart; the gap |
 | `spell_hits` | a player hit | spell, `occurrence`, role, place, whether it took anything, whether it is a tick |
 | `spell_hit_counts` | an occurrence that hit players | how many players, by role, and how many it cost something |
-| `lowest_life(from_ms, to_ms)` | a pull | the lowest share of a life the log states in the window, whose, when |
+| `lowest_life(from_ms, to_ms)` | a pull | the lowest share of a life the log states of the living in the window, whose, when; the deaths beside |
+| `listed_cooldowns` | a cooldown a specialisation has | the project's lists: `raid`, `own` or `external` |
 | `cooldown_presses` | a press | `raid`, `own` or `external`, whether a raid cooldown reduces damage, when, by which specialisation |
 
 **The rules.**
 
 - **A start is paired with its end** when the next row of the same spell by the same copy of the same caster is that
-  end. Of the 30,410 casts of Ula'tek's 107 kills, 10,461 pair, 2,527 have a start alone, such as an interrupted cast,
-  and keep an empty end, and 17,422 an end alone, an instant spell. Of those paired, 97 % last within 0.1 s of their
+  end. Of the 23,998 casts of Ula'tek's 107 kills, 10,461 pair, 2,527 have a start alone, such as an interrupted cast,
+  and keep an empty end, and 11,010 an end alone, an instant spell. Of those paired, 97 % last within 0.1 s of their
   spell's median, and nearly all the others are two spells also cast at half their length. A cast the log files under
   the environment, such as our own Anti-Magic Zone, is no enemy's.
 - **Casts of one spell share an occurrence** where each starts within 1 s of the one before, whoever casts: four adds
   casting together are one occurrence of four casters.
 - **Hits of one spell share an occurrence** within 500 ms, the lab's own rule for a contact. At 1 s, a spell that
-  strikes every second would be cut at random, its hits coming 989 ms apart. Such a spell has one occurrence a strike.
+  strikes every second would be cut at random, its hits coming 989 ms apart. Such a spell has one occurrence a
+  strike, unless it ticks on several players each in their own time: those hits may run on as one, up to 46 s on
+  Ula'tek, and `spell_hit_counts` gives the first and the last.
 - **2.5 s between two readings**, `raid-strats`' own rule. Hiding known places and guessing them back, the error is
   0.5 yd at the median and 2.3 at the 90th percentile for gaps of 1 to 2 s, 1.2 and 4.1 for 2 to 3 s, 1.7 and 6.4 for 3
   to 5 s. Gaps of 2 s or less cover 97 % of the time, of 3 s or less 99 %.
@@ -73,8 +77,8 @@ and the mirror of the shared base will have them too.
 
 **A base gains its views the next time a command opens it to write**, a load or a page. `lab query` alone does not.
 
-**Tried on Ula'tek's 107 kills**, one question each, under a second: Mother's Wrath starts at 0:21.9 (0:21.7 to 0:22.0)
-and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,139 players have a place as the second one lands.
+**Tried on Ula'tek's 107 kills**, one question each, in a second and a half at most: Mother's Wrath starts at 0:21.9 (0:21.7 to 0:22.0)
+and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,140 players have a place as the second one lands.
 
 **Lot 1 is done** when, on loaded kills of Kith'ix, one question each gives what the owner measured:
 
@@ -87,6 +91,20 @@ and ends at 0:27.0, in 107 kills of 107; 2,127 of 2,139 players have a place as 
 `raid-strats` also has a Dark Devastation at 1:02 and 2:51 and an Extinguish at 1:11 and 3:00, in the intermissions. If
 the log casts them under the same spell id, the times above are occurrences 1, 2, 4 and 5, and 1 and 3. The kills loaded
 will not all be the same ten: a gap is shown, and no view is bent to close it.
+
+**What its plan settled:**
+
+- A moment is given in milliseconds, which the functions take, and beside it in seconds, to read. `spell_schedule` is in
+  seconds alone.
+- **The dead are not the lowest life.** A killing blow leaves 0, which would hide how low the living went: it is left out,
+  and `deaths` counts who died in the window.
+- **An occurrence of several casters** goes from the first start to the last end, and belongs to the phase it opened in.
+- **A function's argument may be any column of the asker's.** DuckDB pastes it into the body, where `start_ms` read as
+  the pull's own and the answer was wrong without a word: each body now reads its arguments before it names a table.
+- **The cooldowns' lists are a view of their own**, `listed_cooldowns`, that `cooldown_presses` joins.
+- The base and the mirror make their views by one function, `make_views`, so that neither can lack one.
+- Read on a copy of the real base: of 48,373 casts, 18,480 pair, 4,305 have a start alone and 25,588 an end alone.
+  **No pull loaded comes back to a phase**, so `visit` has only been above 1 in the tests.
 
 ## 4. Lot 2: the kills of one character
 

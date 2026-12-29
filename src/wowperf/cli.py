@@ -164,6 +164,7 @@ from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
 from wowperf.lab.query import (
     file_format,
+    functions,
     one_select,
     read_answer,
     relations,
@@ -3680,7 +3681,7 @@ def lab_query(
     sql: str | None = typer.Argument(None, help="One statement, a SELECT or a WITH that reads"),
     file: Path | None = typer.Option(None, "--file", help="Read the statement from this file"),
     schema: bool = typer.Option(
-        False, "--schema", help="Print every table and view with its columns instead"
+        False, "--schema", help="Print every table, view and function with its columns"
     ),
     out: Path | None = typer.Option(
         None, "--out", help="Write the whole answer to this file: .csv, .json or .parquet"
@@ -3723,7 +3724,7 @@ def lab_query(
             file_format(out)
         with _base_to_ask(data_dir, source) as con:
             if sql is None:
-                held = relations(con)
+                held, asked = relations(con), functions(con)
             elif out is None:
                 answer = read_answer(con, sql, limit)
             else:
@@ -3738,6 +3739,10 @@ def lab_query(
             if relation.note:
                 typer.echo(f"  {relation.note}")
             typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in relation.columns)}")
+        for function in asked:
+            typer.echo(f"function {function.name}({function.parameters})")
+            typer.echo(f"  {function.note}")
+            typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in function.columns)}")
     elif out is None:
         lines = csv.writer(sys.stdout, lineterminator="\n")
         lines.writerow(answer.columns)

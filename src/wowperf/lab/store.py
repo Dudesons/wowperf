@@ -40,15 +40,18 @@ from wowperf.lab.database import (
     Column,
     Connection,
     Row,
+    create_macros,
     create_tables,
     create_views,
     holds,
     insert,
 )
 from wowperf.lab.judge import Catalogue, judge_pull, load_catalogue
+from wowperf.lab.listed_cooldowns import project_cooldowns_view
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.pull import PullStreams
+from wowperf.lab.questions import MACROS, QUESTION_VIEWS
 from wowperf.lab.raw_store import (
     MalformedAnswer,
     NotInRawStore,
@@ -781,6 +784,21 @@ def _patiently(database: Path, opened: Callable[[], Connection]) -> Connection:
         time.sleep(RETRY_SECONDS)
 
 
+def make_views(con: Connection) -> None:
+    """Every view and macro of the lab, made afresh over tables that are there already: those of a
+    base, or those a mirror makes of its files."""
+    con.execute(POSITIONS_VIEW)
+    create_views(con, VIEWS)
+    create_views(con, {"listed_cooldowns": project_cooldowns_view(), **QUESTION_VIEWS})
+    create_macros(con, MACROS)
+    for mechanic in mechanics.MECHANICS:
+        # Tables made by another version of the mechanic are left as they are, for a
+        # load to replace: its views may name columns they lack, and no page reads
+        # them, since no pull is recorded as read at this version.
+        if holds(con, mechanic.tables):
+            create_views(con, mechanic.views)
+
+
 def connect(path: Path) -> Connection:
     """Open the lab database, creating its tables and views where they are missing.
 
@@ -801,14 +819,7 @@ def connect(path: Path) -> Connection:
         if found is None:
             con.execute("CREATE TABLE lab_schema (version INTEGER)")
             con.execute("INSERT INTO lab_schema VALUES (?)", [SCHEMA_VERSION])
-        con.execute(POSITIONS_VIEW)
-        create_views(con, VIEWS)
-        for mechanic in mechanics.MECHANICS:
-            # Tables made by another version of the mechanic are left as they are, for a
-            # load to replace: its views may name columns they lack, and no page reads
-            # them, since no pull is recorded as read at this version.
-            if holds(con, mechanic.tables):
-                create_views(con, mechanic.views)
+        make_views(con)
         con.execute("COMMIT")
     except BaseException:
         # An open connection holds the file's lock: one left behind by a failed
