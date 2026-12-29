@@ -23,10 +23,9 @@ from tests.lab.rows import (
     state,
     window,
 )
-from wowperf.lab import mechanics
+from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
-from wowperf.lab.views import VIEWS
 
 
 @pytest.fixture
@@ -43,9 +42,7 @@ def test_connecting_creates_every_view(con: Connection) -> None:
         "SELECT table_name FROM information_schema.tables WHERE table_type = 'VIEW'"
     ).fetchall()
 
-    assert {name for (name,) in views} == {
-        "positions", *VIEWS, *(view for mechanic in mechanics.MECHANICS for view in mechanic.views)
-    }
+    assert {name for (name,) in views} == set(LAB_VIEWS)
 
 
 def test_a_lost_wipe_counts_its_deaths_up_to_the_loss_and_says_when_it_was_lost(
