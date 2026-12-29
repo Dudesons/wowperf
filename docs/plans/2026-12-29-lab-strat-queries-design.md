@@ -159,9 +159,17 @@ no queue to keep.
 - The estimate takes the length of the kills held of that boss. With none held, it says that the cost is not known
   rather than give one.
 
-**To be checked live before the code, for about 5 points:** the lab knows this ranking from Mythic+ alone. Whether it
-lists every raid kill or the best one, and how it takes a difficulty, is not known. If it lists the best alone, the
-command brings one kill a character, and this section comes back to the owner.
+**Checked live on 2026-12-29, for 6 points**, on one of our raiders at two bosses: the ranking lists every kill, not the
+best one alone, two on Mythic and four and seven on Heroic, as many as its own count. What the command takes from it:
+
+- **It must name the difficulty and ask for every patch** (`partition: -1`): left out, the API answers for the highest
+  difficulty and the latest patch alone, and a kill of an earlier patch would be missing without a word.
+- **A kill logged twice happens.** Our Mythic kill came back under the report of another logger, 0.4 s from ours by the
+  clock and 0.1 s from its length. The ranking gives one report a kill, not always the one held here, so the clock tells
+  them apart from a second kill, never the report's code.
+- A character costs one point a boss and difficulty, before any kill.
+- A kill with no public log has no report to read, as on Mythic+: it is counted and said, never fetched.
+- Not known: whether a Heroic ranking with no `size` leaves out some raid sizes. Mythic has one size alone.
 
 ## 5. Lot 3: the enemies, on chosen pulls
 
@@ -248,5 +256,6 @@ Not changed from here. Once the lots are in, it has to:
 2. **Loading Kith'ix for lot 1:** `lab references 3513 --difficulty 5 --count 10`. Approved and done on 2026-12-29, for 297
    points. Ten kills were enough to check the views; the page of a boss we have not pulled wants more, and a later draw
    keeps these where they are still among the nearest.
-3. **The live checks before lots 2 and 3**, about 5 and 15 points, each asked for at its turn.
+3. **The live checks before lots 2 and 3.** Lot 2's was approved and done on 2026-12-29, for 6 points; lot 3's, about 15
+   points, is asked for at its turn.
 4. **`--ask`, in lot 2** (section 4), so that `raid-strats` can say what it needs. Approved on 2026-12-29.
