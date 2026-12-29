@@ -38,10 +38,13 @@ class Client(Protocol):
 
 
 class Metered(Client, Protocol):
-    """A client that also says what each of its queries cost."""
+    """A client that also says what each of its queries cost, and how many are not told yet."""
 
     @property
     def costs(self) -> CostLedger: ...
+
+    @property
+    def unread(self) -> int: ...
 
 
 def estimate(duration_ms: float) -> float:
@@ -49,15 +52,22 @@ def estimate(duration_ms: float) -> float:
     return duration_ms / 60_000 * POINTS_A_MINUTE
 
 
-def spent(ledger: CostLedger) -> float:
+def spent(client: Metered) -> float:
     """What a run has spent, over every hour it ran through. The last query before each reset
-    has no price of its own, so it counts for the dearest there is. The counter is the API
-    client's, not the run's: what anything else spends on it meanwhile is in here too."""
-    return sum(cost.points for cost in ledger.costs()) + ledger.resets() * DEAREST_REQUEST
+    has no price of its own, so it counts for the dearest there is, and so does each request
+    whose answer carried no reading, until one comes: whether a failed one is charged is not
+    known. The counter is the API client's, not the run's: what anything else spends on it
+    meanwhile is in here too."""
+    ledger = client.costs
+    unpriced = ledger.resets() + client.unread
+    return sum(cost.points for cost in ledger.costs()) + unpriced * DEAREST_REQUEST
 
 
 class Capped:
-    """A client that sends no request once less than `IN_HAND` points are left of `most`."""
+    """A client that sends no request once less than `IN_HAND` points are left of `most`.
+
+    A request is judged once, and the client may send it again after a timeout or a server error:
+    the ceiling can be passed by what those retries cost, if they are charged at all."""
 
     def __init__(self, client: Metered, most: float) -> None:
         self._client = client
@@ -65,7 +75,7 @@ class Capped:
 
     @property
     def left(self) -> float:
-        return self.most - spent(self._client.costs)
+        return self.most - spent(self._client)
 
     @property
     def last_quota(self) -> RateLimit | None:
@@ -74,7 +84,7 @@ class Capped:
     def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
         if self.left < IN_HAND:
             raise CeilingReached(
-                f"--max-points {self.most:g} is reached: {spent(self._client.costs):.2f} points "
+                f"--max-points {self.most:g} is reached: {spent(self._client):.2f} points "
                 f"are spent, and {IN_HAND:g} are kept in hand for what is not yet counted"
             )
         return self._client.execute(query, variables)

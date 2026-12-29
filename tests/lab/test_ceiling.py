@@ -1,10 +1,12 @@
 # ABOUTME: Behaviour tests for the ceiling in points a run holds to, and for a kill's estimate.
 # ABOUTME: A real client over the fixture's API, whose counter moves as Warcraft Logs' does.
 
+import contextlib
+
+import httpx
 import pytest
 
 from tests.lab.fixture import LabApi
-from wowperf.adapters.wcl.cost import CostLedger
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY
 from wowperf.lab.ceiling import Capped, CeilingReached, estimate, spent
 
@@ -55,11 +57,43 @@ def test_a_run_that_spends_nothing_is_never_refused() -> None:
 def test_the_ceiling_holds_across_an_hour_s_reset() -> None:
     """The counter falls back, and what was spent before it still counts, with the one query the
     reset leaves unpriced."""
-    ledger = CostLedger()
+    client = LabApi().client()
     for reading in (3_000.0, 3_010.0, 3_020.0, 4.0, 10.0):
-        ledger.record("Casts", reading)
+        client.costs.record("Casts", reading)
 
-    assert spent(ledger) == pytest.approx(10 + 10 + 3.5 + 6)
+    assert spent(client) == pytest.approx(10 + 10 + 3.5 + 6)
+
+
+def test_requests_answered_without_a_reading_count_until_the_next_one() -> None:
+    """Whether a failed request is charged is not known, so it counts for the dearest there is,
+    until a reading says what was spent: nothing here, but for the opening quota read. Three are
+    sent for one that keeps meeting a 520."""
+    api = LabApi(spent=0.0, cost=1.0, outages={("EncounterZone", 0): 3})
+    client = api.client()
+    client.rate_limit()
+
+    with pytest.raises(httpx.HTTPStatusError):
+        client.execute(ENCOUNTER_ZONE_QUERY, ZONE)
+    failing = spent(client)
+    client.execute(ENCOUNTER_ZONE_QUERY, ZONE)
+
+    assert failing == pytest.approx(3 * 3.5)
+    assert spent(client) == pytest.approx(1.0)
+
+
+def test_a_run_whose_requests_all_fail_stops_at_its_ceiling() -> None:
+    """Six at 3.5 points: the second three are let go with 9.5 left, as one request would be."""
+    api = LabApi(spent=0.0, cost=1.0, outages={("EncounterZone", 0): 1_000})
+    client = api.client()
+    client.rate_limit()
+    capped = Capped(client, 20.0)
+
+    with pytest.raises(CeilingReached):
+        for _ in range(100):
+            with contextlib.suppress(httpx.HTTPStatusError):
+                capped.execute(ENCOUNTER_ZONE_QUERY, ZONE)
+
+    assert len([name for name, _ in api.calls if name == "EncounterZone"]) == 6
 
 
 def test_what_is_left_is_the_ceiling_less_what_was_spent() -> None:

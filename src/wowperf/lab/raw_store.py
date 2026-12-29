@@ -38,6 +38,10 @@ BOARDS: Literal["boards"] = "boards"
 REMOVED = ".removed"
 """The directory, under `others/`, of what is being removed from it. No report code holds a dot."""
 
+APART = "apart"
+"""The empty file, in a kill's directory, that says a character's ranking named it and no draw of
+a board chose it, so that no comparison reads it, a board page naming it or not."""
+
 Kept = Side | Literal["boards"]
 """What a file was kept for: a report of ours, another guild's, or a draw of a kill board."""
 
@@ -329,13 +333,27 @@ class RawStore:
         """
         stored = self.directory(side, report_code, fight_id).iterdir()
         for path in sorted(stored, key=lambda path: path.name == file_name(WINDOWED)):
-            path.unlink()
+            if path.name != APART:
+                path.unlink()
         self.save(side, entries)
 
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
         path = self.stream_path(side, _operation(entry.query), entry.variables)
         self._keep(path, entry.query, [_response(entry)])
+
+    def set_apart(self, report_code: str, fight_id: int, apart: bool) -> None:
+        """Keep another guild's kill out of what our nights are read against, or let it in. A
+        kill nothing was stored of has no directory, and nothing is written for it."""
+        directory = self.directory("others", report_code, fight_id)
+        if not apart:
+            (directory / APART).unlink(missing_ok=True)
+        elif directory.is_dir():
+            (directory / APART).touch()
+
+    def is_apart(self, side: Side, report_code: str, fight_id: int) -> bool:
+        """Whether `set_apart` keeps this pull out of the comparisons: never one of ours."""
+        return side == "others" and (self.directory(side, report_code, fight_id) / APART).exists()
 
     def window(
         self, side: Side, report_code: str, fight_id: int

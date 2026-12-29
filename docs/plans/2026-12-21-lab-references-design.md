@@ -146,7 +146,7 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
 ```
 
 > **Added to on 2026-12-29** by [`lab-strat-queries`](2026-12-29-lab-strat-queries-design.md) §4: `--character` fetches
-> the kills of one character, which no page reads, `--max-points` holds a run to a number of points, and `--ask` says
+> the kills of one character, kept out of the comparisons, `--max-points` holds a run to a number of points, and `--ask` says
 > what a draw would cost without making one.
 
 - **Our reference point is our latest night at the boss**: the latest report of ours, by

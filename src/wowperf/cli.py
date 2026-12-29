@@ -3680,11 +3680,12 @@ def lab_references(
             with closing(open_reading(database)) as con:
                 answer = (
                     ask_for_kills(
-                        con, encounter, difficulty, item_level, count, max_points, data_dir
+                        con, encounter, difficulty, item_level, count, max_points, reserve,
+                        data_dir,
                     )
                     if ref is None
                     else ask_for_character(
-                        con, encounter, difficulty, ref.name, max_points, data_dir
+                        con, encounter, difficulty, ref.name, max_points, reserve, data_dir
                     )
                 )
         except (ValueError, StoreError) as error:

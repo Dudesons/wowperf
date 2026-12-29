@@ -196,14 +196,17 @@ It shows, hides and positions pre-rendered tooltips, which start hidden (`docs/p
 ## The kills of one character, and a ceiling in points
 
 `lab references --character` (`character_kills.py`) loads the kills Warcraft Logs ranks for one character, as another
-guild's. No board draw names them, so no page reads them and `drawn` is false in the views; one a later draw names joins
-the comparisons then. A ranked kill is one the lab holds where a pull of the boss at the difficulty starts within ten
+guild's, and keeps them out of the comparisons: an empty file, `apart`, in the kill's directory of the raw store says so
+to every load, which then gives it no row in `reference_kills` though a stored board page names it. No page reads it and
+`drawn` is false in the views. A draw that chooses it removes the file, and a kill a draw had chosen never gets one. A ranked kill is one the lab holds where a pull of the boss at the difficulty starts within ten
 seconds of it by the clock with a player of that name, whatever report either is in: it is not fetched again. A kill of
 our own raid whose night was never provisioned is not told from another guild's, and would be filed as theirs. The
 ranking is kept nowhere, since it names guilds, and no line printed names the character.
 
 `--max-points` (`ceiling.py`) counts what the run spends, over an hour's reset too, and keeps 8 points in hand, since a
-request's cost is known only from the next one's answer. A kill is estimated at 6 points a minute of fight. `--ask`
+request's cost is known only from the next one's answer. One answered without a quota reading counts for 3.5 until the
+next reading; the client's own retries of one request, after a timeout or a server error, are judged once together, and
+could pass the ceiling if Warcraft Logs charges them, which is not known. A kill is estimated at 6 points a minute of fight. `--ask`
 (`ask.py`) makes no request and reads no credentials: it counts what is held, and cannot say which kills are missing
 (`docs/plans/2026-12-29-lab-strat-queries-design.md` §4).
 

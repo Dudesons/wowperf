@@ -131,9 +131,9 @@ these are not known to be the same kills.
 **`wowperf lab references 3513 --character <url>`** reads the kills Warcraft Logs ranks for that character at the boss,
 at `--difficulty`, and loads them as other guilds' kills. The address is read by the parser `wowperf character` uses.
 
-- **Apart without a new table.** Our comparisons choose among the kills a board draw named (`reference_kills`). These
-  are named by none, so no page reads them, and `drawn` is false in the views. One a later draw names joins the
-  comparisons then, as any other.
+- **Apart without a new table.** Our comparisons choose among the kills of `reference_kills`. These get no row there,
+  so no page reads them, and `drawn` is false in the views. One a later draw chooses joins the comparisons then, as any
+  other.
 - **Any raid size**, since the comparisons never see them.
 - **One kill logged twice counts once.** A ranked kill is one the lab holds where a pull of the same boss and difficulty
   starts within 10 s of it by the clock and has a player of that character's name: nobody is in two kills at once. It is
@@ -146,7 +146,7 @@ where `--reserve` is a share of the hour. A kill whose estimate does not fit in 
 is sent once less than 8 points are left: a request's cost is known only from the next one's answer, the dearest page of
 events on record cost 3.3, and the closing quota read costs 1. So the ceiling holds even where the estimate is wrong, as
 long as no page costs more than that. The query an hour's reset leaves unpriced counts as 3.5. What anything else spends
-on the same API client meanwhile counts too, since the counter is one for both: the run then stops early, never late.
+on the same API client meanwhile counts too, since the counter is one for both: the run then stops early.
 What a stopped kill had fetched stays, and is not paid for again once the answer that says over which window it was
 fetched is among it; a kill stopped before that one, its first requests, is fetched whole again.
 
@@ -157,7 +157,7 @@ nothing, as today: a low `--max-points` is how to see it without paying for the 
 **`--ask`, so that `raid-strats` says what it needs**, approved by the owner on 2026-12-29. Beside the same options, it
 fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
 base holds, how many are missing, their estimated cost, and the command that would fetch them, under a `--max-points`
-that leaves 20 points for the board and the 8 kept in hand. With `--character`, only what is held of that character is known. `raid-strats` can call it
+that leaves 45 points for the board and the 8 kept in hand. With `--character`, only what is held of that character is known. `raid-strats` can call it
 and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
 no queue to keep.
 
@@ -180,6 +180,13 @@ best one alone, two on Mythic and four and seven on Heroic, as many as its own c
 
 **What its plan settled:**
 
+- **A kill is kept apart by a mark in the raw store**, an empty file in its directory. A load gives a row of
+  `reference_kills` to any kill a stored board page names, chosen or not, and a draw keeps whole brackets: on Kith'ix,
+  with 10 kills loaded of the 50 the pages look for, a recruit's kill would have joined them at once. The mark survives
+  `lab load --all`, goes with a purge, and is removed by a draw that chooses the kill.
+- **A request answered without a quota reading counts for 3.5** until the next reading, since whether a failed one is
+  charged is not known. The one way left past the ceiling is the client's own retries of one request after a timeout or
+  a server error: two by default, 7 points, if they are charged.
 - **A kill that reaches the ceiling partway is counted as left out, and the run goes on**: a kill after it may be on disk
   and ask for nothing. Each kill is judged on its own estimate, so a short one can still fit after a long one did not.
 - `--max-points` must be above 8, or not one request could be sent.
@@ -189,7 +196,9 @@ best one alone, two on Mythic and four and seven on Heroic, as many as its own c
 - **A kill of ours the base lacks is filed as another guild's.** Nothing in the ranking says which guild is ours without
   keeping guilds' names.
 - The ranking is not kept in the raw store: it names guilds, and costs a point to ask again.
-- `--ask` gives a ceiling rounded up to ten points. With `--character` it writes `<url>` in the command, not the address.
+- `--ask` gives a ceiling rounded up to ten points, with 45 for the board: 12 were spent on Kith'ix's, but two full
+  brackets of Ula'tek's cost 36. Where the cost is not known, the command holds `--max-points <points>`, for the owner to
+  fill in, so that none is without a ceiling. With `--character` it writes `<url>`, not the address.
 
 ## 5. Lot 3: the enemies, on chosen pulls
 

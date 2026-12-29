@@ -21,13 +21,15 @@ from wowperf.lab.character_kills import (
     held_kills,
     sort_kills,
 )
+from wowperf.lab.comparable import OurPoint
 from wowperf.lab.level import read_choice
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.references import our_point_in
+from wowperf.lab.references import draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
 from wowperf.urls import parse_character_url
 
 WHEN = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 30, 10, 0, tzinfo=UTC)
 
 DAY = 86_400_000
 STARTS = {"theirsA": 1 * DAY, "theirsB": 2 * DAY, "theirsC": 3 * DAY}
@@ -178,6 +180,82 @@ def test_a_character_s_kills_are_loaded_as_another_guild_s_and_stay_out_of_the_c
         ("theirsA", "others", True, False), ("theirsB", "others", True, False)
     ]
     assert (choice.partition, choice.nearest) == (None, ())
+
+
+def drawn_two_of_three(store: RawStore, database: Path) -> OurPoint:
+    """Our point, once a draw of the board has chosen two of its three guilds' kills. The third,
+    `refkillE`, is on the stored pages as they are."""
+    point, ours = our_point_in(database, 3421, 4)
+    draw_references(
+        LabApi().client(), store, database, point, ours, 2,
+        reserve=0.0, sleep=lambda _: None, say=lambda _: None, now=lambda: WHEN,
+    )
+    return point
+
+
+def chosen(database: Path, point: OurPoint) -> tuple[list[str], list[str]]:
+    """The kills our night is read against, and those the views call drawn."""
+    con = connect(database)
+    try:
+        nearest = sorted(kill.report_code for kill in read_choice(con, point).nearest)
+        views = con.execute(
+            "SELECT DISTINCT report_code FROM spell_hits WHERE drawn ORDER BY report_code"
+        ).fetchall()
+        return nearest, [str(code) for (code,) in views]
+    finally:
+        con.close()
+
+
+def test_a_character_s_kill_a_stored_board_page_names_stays_out_until_a_draw_chooses_it(
+    tmp_path: Path,
+) -> None:
+    store, database = our_night(tmp_path)
+    point = drawn_two_of_three(store, database)
+    before = chosen(database, point)
+    api = LabApi(character=character_answer([ranked_kill("refkillE", 9 * DAY)]))
+
+    outcome = fetch(api, store, database)
+    fetched = chosen(database, point)
+    load_into(database, store, "others", "refkillE")
+    loaded_again = chosen(database, point)
+    draw_references(
+        LabApi().client(), store, database, point, frozenset({CODE}), 3,
+        reserve=0.0, sleep=lambda _: None, say=lambda _: None, now=lambda: LATER,
+    )
+
+    assert before == (["refkillA", "refkillD"],) * 2
+    assert outcome.kills.fetched == 1
+    assert fetched == loaded_again == before
+    assert chosen(database, point) == (["refkillA", "refkillD", "refkillE"],) * 2
+
+
+def test_a_drawn_kill_a_character_is_in_stays_drawn(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point = drawn_two_of_three(store, database)
+    before = chosen(database, point)
+
+    outcome = fetch(
+        LabApi(character=character_answer([ranked_kill("refkillA", 9 * DAY)])), store, database
+    )
+
+    assert outcome.kills.already == 1
+    assert chosen(database, point) == before
+
+
+def test_a_character_s_kill_stopped_partway_is_apart_once_finished(tmp_path: Path) -> None:
+    """The first run reaches its ceiling inside the kill, and the second finds it on disk."""
+    store, database = our_night(tmp_path)
+    point = drawn_two_of_three(store, database)
+    before = chosen(database, point)
+    answer = character_answer([ranked_kill("refkillE", 9 * DAY, duration=10_000)])
+
+    stopped = fetch(LabApi(spent=0.0, cost=3.0, character=answer), store, database, most=30.0)
+    on_disk = store.directory("others", "refkillE", 22).is_dir()
+    finished = fetch(LabApi(character=answer), store, database)
+
+    assert (stopped.kills.left, on_disk) == (1, True)
+    assert finished.kills.fetched + finished.kills.already == 1
+    assert chosen(database, point) == before
 
 
 def test_the_request_names_the_character_as_its_page_does(tmp_path: Path) -> None:

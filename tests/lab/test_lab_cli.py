@@ -811,7 +811,7 @@ def asked(tmp_path: Path, *options: str) -> dict[str, Any]:
 def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request(
     lab_api: LabApi, tmp_path: Path
 ) -> None:
-    """Three kills of 374 s are held, of the five asked for: two more, 74.8 points, and 28 for
+    """Three kills of 374 s are held, of the five asked for: two more, 74.8 points, and 53 for
     the board and what the ceiling keeps in hand."""
     loaded_lab(tmp_path)
     drawn = runner.invoke(
@@ -832,7 +832,7 @@ def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request
         "held": 3,
         "missing": 2,
         "estimated_points": 75,
-        "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 110 "
+        "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 130 "
         f"--data-dir {shlex.quote(tmp_path.resolve().as_posix())}",
     }
 
@@ -859,9 +859,19 @@ def test_ask_gives_no_cost_for_a_boss_no_kill_of_which_is_held(
     assert answer["boss"] == {"id": 3513, "name": None}
     assert (answer["held"], answer["missing"], answer["estimated_points"]) == (0, 10, None)
     assert "--item-level 705" in answer["command"]
-    assert "--max-points" not in answer["command"]
+    assert "--max-points '<points>'" in answer["command"]
+    assert "<points>" in answer["note"]
     assert "not known" in answer["note"]
     assert lab_api.calls == []
+
+
+def test_ask_keeps_a_reserve_given_in_its_command(lab_api: LabApi, tmp_path: Path) -> None:
+    loaded_lab(tmp_path)
+
+    kept = asked(tmp_path, "3513", "--reserve", "0.5")["command"]
+
+    assert "--reserve 0.5" in kept
+    assert "--reserve" not in asked(tmp_path, "3513")["command"]
 
 
 def test_ask_about_a_character_counts_what_is_held_and_does_not_repeat_their_address(

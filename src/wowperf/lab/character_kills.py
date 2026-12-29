@@ -1,5 +1,5 @@
 # ABOUTME: Loads the kills of one boss Warcraft Logs ranks for a character, as other guilds' kills.
-# ABOUTME: No draw names them, so no comparison reads them; one logged twice is loaded once.
+# ABOUTME: They are kept apart, so no comparison reads them; one logged twice is loaded once.
 
 import unicodedata
 from collections.abc import Callable
@@ -151,9 +151,9 @@ def fetch_character(
     """Load every kill of the boss ranked for the character at the difficulty, whatever its raid
     size and patch, as another guild's (`fetch_kills`).
 
-    No board draw names them, so the pages leave them out of what our nights are read against; one
-    a draw did name, or comes to name, is read there as any other. The ranking is not kept: it
-    names guilds, and costs one point to ask again.
+    They are kept apart from what our nights are read against, whatever the stored board pages
+    name; one a draw chose, or comes to choose, is read there as any other. The ranking is not
+    kept: it names guilds, and costs one point to ask again.
     """
     load_catalogue()
     payload = client.execute(
@@ -183,6 +183,7 @@ def fetch_character(
     for line in _before_fetching(ranked, difficulty, found, whole):
         say(line)
     kills = fetch_kills(
-        client, store, database, found.kills, reserve=reserve, sleep=sleep, say=say, now=now
+        client, store, database, found.kills, drawn=False, reserve=reserve, sleep=sleep, say=say,
+        now=now,
     )
     return CharacterOutcome(ranked.boss, found, kills)

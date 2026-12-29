@@ -11,15 +11,18 @@ from wowperf.lab.ceiling import IN_HAND, estimate
 from wowperf.lab.character_kills import held_kills
 from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, asked_difficulty, read_choice, starting_point
+from wowperf.lab.provision import DEFAULT_RESERVE
 
-FOR_THE_BOARD = 20
-"""Points left for reading the kill board, on top of the kills: 12 were spent on Kith'ix's
-(design `2026-12-29-lab-strat-queries-design.md` section 4)."""
+FOR_THE_BOARD = 45
+"""Points left for reading the kill board, on top of the kills: 12 were spent on Kith'ix's, and
+two full brackets of Ula'tek's cost 20.20 and 16.15 (design
+`2026-12-29-lab-strat-queries-design.md` section 4)."""
 
 AT_LEAST = (
-    "The board is not read, so which kills are missing is not known, nor is its reading, about "
-    "12 points, in the estimate."
+    "The board is not read, so which kills are missing is not known. Reading it costs 12 to 40 "
+    "points more than the estimate."
 )
+CHOOSE = " Put how many points it may spend in place of <points>."
 ALL_HERE = "The board is not read: a draw would add the kills it now shows nearer than these."
 NO_LENGTH = "No kill of this boss is held to tell how long one lasts, so the cost is not known."
 OF_A_CHARACTER = (
@@ -47,13 +50,20 @@ def _median_length(con: Connection, encounter_id: int, difficulty: int) -> float
 
 
 def _command(
-    encounter_id: int, difficulty: int, options: list[str], most: float | None, data_dir: Path
+    encounter_id: int,
+    difficulty: int,
+    options: list[str],
+    most: float | None,
+    reserve: float,
+    data_dir: Path,
 ) -> str:
-    """The command that fetches, whole: it is read far from the folder it is about."""
+    """The command that fetches, whole: it is read far from the folder it is about. It always
+    has a ceiling, left for its reader to write where the cost is not known."""
     parts = ["wowperf", "lab", "references", str(encounter_id), "--difficulty", str(difficulty)]
     parts += options
-    if most is not None:
-        parts += ["--max-points", f"{most:g}"]
+    parts += ["--max-points", "<points>" if most is None else f"{most:g}"]
+    if reserve != DEFAULT_RESERVE:
+        parts += ["--reserve", f"{reserve:g}"]
     return shlex.join([*parts, "--data-dir", data_dir.resolve().as_posix()])
 
 
@@ -64,6 +74,7 @@ def ask_for_kills(
     item_level: float | None,
     count: int,
     most: float | None,
+    reserve: float,
     data_dir: Path,
 ) -> dict[str, Any]:
     """How many of the `count` kills nearest our point are held, and what the others should cost,
@@ -78,6 +89,8 @@ def ask_for_kills(
     note = ALL_HERE
     if missing:
         note = AT_LEAST if points is not None else f"{AT_LEAST} {NO_LENGTH}"
+        if most is None:
+            note += CHOOSE
     options = ["--count", str(count)]
     if item_level is not None:
         options += ["--item-level", f"{item_level:g}"]
@@ -90,7 +103,9 @@ def ask_for_kills(
         "estimated_points": 0 if not missing else None if points is None else math.ceil(points),
         "note": note,
         "command": (
-            _command(encounter_id, point.difficulty, options, most, data_dir) if missing else None
+            _command(encounter_id, point.difficulty, options, most, reserve, data_dir)
+            if missing
+            else None
         ),
     }
 
@@ -101,6 +116,7 @@ def ask_for_character(
     difficulty: int | None,
     name: str,
     most: float | None,
+    reserve: float,
     data_dir: Path,
 ) -> dict[str, Any]:
     """How many kills of other guilds a character is in are held. Neither their name nor their
@@ -116,6 +132,8 @@ def ask_for_character(
         "held": len(held),
         "missing": None,
         "estimated_points": None,
-        "note": OF_A_CHARACTER,
-        "command": _command(encounter_id, level, ["--character", "<url>"], most, data_dir),
+        "note": OF_A_CHARACTER + (CHOOSE if most is None else ""),
+        "command": _command(
+            encounter_id, level, ["--character", "<url>"], most, reserve, data_dir
+        ),
     }

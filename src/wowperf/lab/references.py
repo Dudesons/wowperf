@@ -177,6 +177,7 @@ def fetch_kills(
     database: Path,
     kills: Sequence[RankedKill],
     *,
+    drawn: bool,
     reserve: float,
     sleep: Callable[[float], None],
     say: Callable[[str], None],
@@ -197,6 +198,10 @@ def fetch_kills(
     is left out, and so is one that reaches the ceiling partway: what it had fetched stays on
     disk, and it is not loaded. The kills after it are still tried, since one already on disk may
     ask for nothing.
+
+    `drawn` says that a draw of the board chose these kills, and so lets them into what our nights
+    are read against. Otherwise each is kept apart from it, unless it was here already: a kill a
+    draw chose before stays one.
     """
     fetched = 0
     already = 0
@@ -204,10 +209,8 @@ def fetch_kills(
     refused: list[Refused] = []
     summaries: dict[str, LoadSummary] = {}
     for kill in kills:
-        if (
-            not kill_here(store, kill)
-            and estimate(kill.duration_ms) > points_left(client) - IN_HAND
-        ):
+        here = kill_here(store, kill)
+        if not here and estimate(kill.duration_ms) > points_left(client) - IN_HAND:
             left += 1
             continue
         try:
@@ -230,6 +233,10 @@ def fetch_kills(
         except (IngestError, WclError, httpx.HTTPError, MalformedAnswer) as error:
             refused.append(Refused(kill.report_code, kill.fight_id, str(error)))
             continue
+        finally:
+            # However the kill ended: one stopped partway is found here by the next run.
+            if drawn or not here:
+                store.set_apart(kill.report_code, kill.fight_id, apart=not drawn)
         summary = load_into(database, store, "others", kill.report_code)
         for fight_id, reason in summary.incomplete:
             say(
@@ -277,6 +284,7 @@ def draw_references(
     for line in before_fetching(draw, point, whole, _loaded_near(database, point, count)):
         say(line)
     kills = fetch_kills(
-        client, store, database, draw.chosen, reserve=reserve, sleep=sleep, say=say, now=now
+        client, store, database, draw.chosen, drawn=True, reserve=reserve, sleep=sleep, say=say,
+        now=now,
     )
     return ReferencesOutcome(point, draw, kills)

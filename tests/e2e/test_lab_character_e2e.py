@@ -43,11 +43,15 @@ def test_a_character_s_kills_are_listed_and_left_out_under_a_low_ceiling(tmp_pat
     store = RawStore(tmp_path / "raw")
     heard: list[str] = []
 
-    outcome = fetch_character(
-        Capped(client, MOST), store, database, parse_character_url(address),
-        fight["encounterID"], fight["difficulty"],
-        reserve=0.0, sleep=time.sleep, say=heard.append, now=lambda: datetime.now(UTC),
-    )
+    try:
+        outcome = fetch_character(
+            Capped(client, MOST), store, database, parse_character_url(address),
+            fight["encounterID"], fight["difficulty"],
+            reserve=0.0, sleep=time.sleep, say=heard.append, now=lambda: datetime.now(UTC),
+        )
+    except Exception as error:
+        # A traceback would show the arguments of the call that failed, the name among them.
+        pytest.fail(f"reading the character's kills raised {type(error).__name__}", pytrace=False)
     client.rate_limit()
 
     found = outcome.found
@@ -58,4 +62,4 @@ def test_a_character_s_kills_are_listed_and_left_out_under_a_low_ceiling(tmp_pat
     assert outcome.kills.fetched == outcome.kills.already == 0
     assert store.reports("others") == ()
     assert heard[-1].startswith("Fetching ")
-    assert spent(client.costs) <= MOST
+    assert spent(client) <= MOST
