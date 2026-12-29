@@ -1,7 +1,8 @@
 # What the lab must answer for a raid's strategies
 
 **Status:** approved by the owner on 2026-12-29 for lot 1, which is built and was checked on ten
-kills of Kith'ix the same day (section 3). Each later lot, and each paid read, waits for the owner's word.
+kills of Kith'ix the same day (section 3), and for lot 2 the same day. Lots 3 and 4, and each paid read, wait for the
+owner's word.
 
 **Would amend**, once lots 2 and 3 are built: `2026-12-21-lab-references-design.md` §4 (a second way to choose kills) and
 `2026-12-27-lab-caster-places-design.md` §8 (an enemy's movement).
@@ -134,23 +135,29 @@ at `--difficulty`, and loads them as other guilds' kills. The address is read by
   are named by none, so no page reads them, and `drawn` is false in the views. One a later draw names joins the
   comparisons then, as any other.
 - **Any raid size**, since the comparisons never see them.
-- **One kill logged twice counts once.** Two logs hold the same kill where the boss and difficulty are the same, they
-  start within 10 s of each other by the clock, and they share most of their players. The one already here is kept.
+- **One kill logged twice counts once.** A ranked kill is one the lab holds where a pull of the same boss and difficulty
+  starts within 10 s of it by the clock and has a player of that character's name: nobody is in two kills at once. It is
+  told before anything of the kill is fetched, where comparing whole rosters would cost 4 points a kill. The one already
+  here is kept, ours included. A ranked kill whose report is one of ours is set aside too, as the draw does.
 - `--item-level` and `--count` are refused beside `--character`. The character's name is in no line printed.
 
 **`--max-points N`**, on `lab references` and on lot 3's command, counts what this run spends, over an hour's reset too,
 where `--reserve` is a share of the hour. A kill whose estimate does not fit in what is left is not started. No request
-is sent once less than 7 points are left: a request's cost is known only from the next one's answer, and the dearest
-page of events on record cost 3.3. So the ceiling holds even where the estimate is wrong, as long as no page costs more
-than that; what a stopped kill had fetched stays, and is not paid for again.
+is sent once less than 8 points are left: a request's cost is known only from the next one's answer, the dearest page of
+events on record cost 3.3, and the closing quota read costs 1. So the ceiling holds even where the estimate is wrong, as
+long as no page costs more than that. The query an hour's reset leaves unpriced counts as 3.5. What anything else spends
+on the same API client meanwhile counts too, since the counter is one for both: the run then stops early, never late.
+What a stopped kill had fetched stays, and is not paid for again once the answer that says over which window it was
+fetched is among it; a kill stopped before that one, its first requests, is fetched whole again.
 
 **The estimate** is printed once the board or the character is read, before any kill: a kill's length times the points a
-minute measured on ours: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks
+minute, 6, just above the two measured: 5.9 on Ula'tek (58 points for 9:51), 5.4 on Kith'ix (28 for 5:12). It asks
 nothing, as today: a low `--max-points` is how to see it without paying for the kills.
 
 **`--ask`, so that `raid-strats` says what it needs**, approved by the owner on 2026-12-29. Beside the same options, it
 fetches nothing and answers in JSON: the boss, the difficulty and the number of kills asked for, how many the
-base holds, how many are missing, their estimated cost, and the command that would fetch them. `raid-strats` can call it
+base holds, how many are missing, their estimated cost, and the command that would fetch them, under a `--max-points`
+that leaves 20 points for the board. With `--character`, only what is held of that character is known. `raid-strats` can call it
 and show the answer; the owner runs the command, under `--max-points`. So a request never spends by itself, and there is
 no queue to keep.
 
