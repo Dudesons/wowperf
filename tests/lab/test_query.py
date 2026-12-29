@@ -8,19 +8,20 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.lab.rows import fight, put
-from wowperf.lab import mechanics
+from tests.lab.rows import PULL_MS, actor, enemy_cast, fight, player, put, taken
+from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab.database import Connection
 from wowperf.lab.query import (
     QueryRefused,
+    functions,
     one_select,
     read_answer,
     relations,
     view_notes,
     write_answer,
 )
+from wowperf.lab.questions import MACROS
 from wowperf.lab.store import connect, declared_tables, open_reading
-from wowperf.lab.views import VIEWS
 
 THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
 
@@ -263,8 +264,7 @@ def test_a_file_of_another_kind_is_refused_and_nothing_is_written(
 def test_the_schema_names_every_table_then_every_view_with_its_note(con: Connection) -> None:
     held = relations(con)
 
-    views = {"positions", *VIEWS}.union(*(mechanic.views for mechanic in mechanics.MECHANICS))
-    assert {relation.name for relation in held if relation.is_view} == views
+    assert {relation.name for relation in held if relation.is_view} == set(LAB_VIEWS)
     assert {relation.name for relation in held if not relation.is_view} == {
         *declared_tables(), "lab_schema",
     }
@@ -275,9 +275,49 @@ def test_the_schema_names_every_table_then_every_view_with_its_note(con: Connect
 
 
 def test_a_note_is_of_a_view_there_is() -> None:
-    views = {"positions", *VIEWS}.union(*(mechanic.views for mechanic in mechanics.MECHANICS))
+    assert set(view_notes()) == set(LAB_VIEWS)
 
-    assert set(view_notes()) == views
+
+def test_the_schema_names_every_question_that_takes_a_moment(con: Connection) -> None:
+    held = functions(con)
+
+    assert [each.name for each in held] == sorted(MACROS)
+    places = next(each for each in held if each.name == "player_places_at")
+    assert places.parameters == "at_ms, longest_gap_ms := 2500"
+    assert places.note == MACROS["player_places_at"].note
+    assert places.columns[0] == ("report_code", "VARCHAR")
+    assert places.columns[-2:] == (("x", "DOUBLE"), ("y", "DOUBLE"))
+
+
+def test_a_base_no_command_wrote_since_has_no_question_to_name(con: Connection) -> None:
+    for name in MACROS:
+        con.execute(f"DROP MACRO TABLE {name}")
+
+    assert functions(con) == ()
+
+
+def test_no_question_gives_a_player_s_name_or_server(con: Connection) -> None:
+    put(con, "players", player(1, 11, "Emberkin", class_name="Warrior", spec="Protection"))
+    put(con, "actors", actor(1, 11, "Emberkin", "Player"), actor(1, 701, "Priestess"))
+    put(
+        con, "enemy_casts",
+        enemy_cast(1, 0, 5_000, 900), enemy_cast(1, 1, 5_000, 900, source_id=11),
+    )
+    put(con, "damage_taken", taken(1, 0, 5_000, 11, 5, resource_actor=2, x=0, y=0, hit_points=1,
+                                   max_hit_points=2))
+    put(con, "casts", {
+        "report_code": "abc123", "fight_id": 1, "seq": 0, "ts": PULL_MS + 5_000,
+        "event_type": "cast", "source_id": 11, "ability_id": 97_462,
+    })
+    of_players = [
+        "enemy_spells", "spell_hits", "spell_hit_counts", "cooldown_presses",
+        "player_places_at(5_000)", "lowest_life(0, 9_000)",
+    ]
+
+    for asked in of_players:
+        said = con.execute(f"FROM {asked} WHERE fight_id = 1").fetchall()
+        assert said, asked
+        assert "Emberkin" not in str(said) and "Hyjal" not in str(said), asked
 
 
 def test_a_table_of_the_owner_s_own_is_listed_as_a_table(con: Connection) -> None:

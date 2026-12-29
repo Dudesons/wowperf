@@ -1,5 +1,5 @@
 # ABOUTME: One read-only question to the lab's base: a single SELECT, its rows printed or written.
-# ABOUTME: Also what the base holds, table by table and view by view, for whoever writes it.
+# ABOUTME: Also what the base holds, its tables, its views and its functions, for whoever writes it.
 
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -8,6 +8,8 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.database import Column, Connection
+from wowperf.lab.listed_cooldowns import LISTED_NOTE
+from wowperf.lab.questions import MACROS, QUESTION_NOTES
 from wowperf.lab.store import POSITIONS_NOTE, StoreError, declared_tables
 from wowperf.lab.views import VIEW_NOTES
 
@@ -41,6 +43,15 @@ class Relation(NamedTuple):
 
     name: str
     is_view: bool
+    note: str
+    columns: tuple[Column, ...]
+
+
+class Function(NamedTuple):
+    """One question of the base that takes a moment or a window, with the columns it answers."""
+
+    name: str
+    parameters: str
     note: str
     columns: tuple[Column, ...]
 
@@ -115,7 +126,9 @@ def write_answer(con: Connection, sql: str, out: Path) -> Written:
 
 def view_notes() -> dict[str, str]:
     """What each view of the lab holds, the mechanics' views included."""
-    notes = {"positions": POSITIONS_NOTE, **VIEW_NOTES}
+    notes = {
+        "positions": POSITIONS_NOTE, "listed_cooldowns": LISTED_NOTE, **VIEW_NOTES, **QUESTION_NOTES
+    }
     for mechanic in mechanics.MECHANICS:
         notes.update(mechanic.view_notes)
     return notes
@@ -144,3 +157,23 @@ def relations(con: Connection) -> tuple[Relation, ...]:
         Relation(name, name in views, notes.get(name, ""), tuple(columns[name]))
         for name in sorted(columns, key=lambda name: (name in views, name))
     )
+
+
+def functions(con: Connection) -> tuple[Function, ...]:
+    """Every function of the lab the base holds, by name. A base no command has opened to write
+    since a function was declared does not hold it yet, as it lacks a view."""
+    held = {
+        name
+        for (name,) in con.execute(
+            "SELECT function_name FROM duckdb_functions() "
+            "WHERE function_type = 'table_macro' AND NOT internal"
+        ).fetchall()
+    }
+    found = []
+    for name in sorted(held & set(MACROS)):
+        macro = MACROS[name]
+        needed = ", ".join("NULL" for each in macro.parameters.split(", ") if ":=" not in each)
+        described = con.execute(f"DESCRIBE SELECT * FROM {name}({needed})").fetchall()
+        columns = tuple((column, kind) for column, kind, *_ in described)
+        found.append(Function(name, macro.parameters, macro.note, columns))
+    return tuple(found)

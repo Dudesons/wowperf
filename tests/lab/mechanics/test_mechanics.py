@@ -9,11 +9,12 @@ from typing import Any
 import pytest
 
 from tests.lab.mechanics.marks.mechanic import MARKS
+from tests.lab.view_names import BASE_VIEWS
 from wowperf.lab import mechanics
 from wowperf.lab.database import holds
 from wowperf.lab.mechanics.base import Mechanic
+from wowperf.lab.questions import MACROS
 from wowperf.lab.store import TABLES, connect
-from wowperf.lab.views import VIEWS
 
 PAGE_FILES = (
     "boss_level.html.j2",
@@ -89,7 +90,7 @@ def test_no_two_mechanics_and_no_base_table_or_id_share_a_name_or_an_anchor() ->
     already uses would be one id twice on a page. The tests' own mechanic stands beside the
     shipped ones, so that there are always two to compare."""
     compared = (*mechanics.MECHANICS, MARKS)
-    stored = Counter([*TABLES, *VIEWS])
+    stored = Counter([*TABLES, *BASE_VIEWS, *MACROS])
     for mechanic in compared:
         stored.update([*mechanic.tables, *mechanic.views])
 
