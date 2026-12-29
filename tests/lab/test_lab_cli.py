@@ -842,6 +842,7 @@ def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request
         "asked": 5,
         "held": 3,
         "missing": 2,
+        "without_details": 0,
         "estimated_points": 79,
         "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 140 "
         f"--data-dir {shlex.quote(tmp_path.resolve().as_posix())}",
@@ -857,6 +858,25 @@ def test_ask_has_no_command_where_nothing_is_missing(lab_api: LabApi, tmp_path: 
     assert (answer["held"], answer["missing"]) == (3, 0)
     assert (answer["estimated_points"], answer["command"]) == (0, None)
     assert "missing" not in answer["note"]
+
+
+def test_ask_counts_the_details_the_kills_held_lack(lab_api: LabApi, tmp_path: Path) -> None:
+    """A draw would ask for them, so a cost of nothing would be wrong."""
+    loaded_lab(tmp_path)
+    runner.invoke(app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)])
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute(
+        "DELETE FROM detail_pulls WHERE report_code IN "
+        "(SELECT report_code FROM fights WHERE side = 'others' ORDER BY report_code LIMIT 2)"
+    )
+    con.close()
+
+    answer = asked(tmp_path, "3421", "--count", "3")
+
+    assert (answer["missing"], answer["without_details"]) == (0, 2)
+    assert answer["estimated_points"] == 4
+    assert "--max-points 60" in answer["command"]
+    assert "2 of the kills held lack their players' talents and stats" in answer["note"]
 
 
 def test_ask_gives_no_cost_for_a_boss_no_kill_of_which_is_held(
