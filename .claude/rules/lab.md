@@ -203,7 +203,8 @@ It shows, hides and positions pre-rendered tooltips, which start hidden (`docs/p
 guild's, and keeps them out of the comparisons: an empty file, `apart`, in the kill's directory of the raw store says so
 to every load, which then gives it no row in `reference_kills` though a stored board page names it. No page reads it and
 `drawn` is false in the views. A draw that chooses it removes the file, and a kill a draw had chosen never gets one. A ranked kill is one the lab holds where a pull of the boss at the difficulty starts within ten
-seconds of it by the clock with a player of that name, whatever report either is in: it is not fetched again. A kill of
+seconds of it by the clock with a player of that name, whatever report either is in, or within half a day and lasts as
+long to 0.2 s, since a logger's clock can be wrong: it is not fetched again. A kill of
 our own raid whose night was never provisioned is not told from another guild's, and would be filed as theirs. The
 ranking is kept nowhere, since it names guilds, and no line printed names the character.
 
