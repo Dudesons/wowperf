@@ -777,7 +777,7 @@ def test_a_character_whose_kills_are_all_here_is_no_failure(
 def test_references_says_how_many_kills_it_left_under_the_ceiling(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Each kill of the board lasts 374 s, so is estimated at 37.4 points."""
+    """Each kill of the board lasts 374 s, so is estimated at 39.4 points."""
     loaded_lab(tmp_path)
     api = LabApi(spent=0.0, cost=1.0)
     wire(monkeypatch, api)
@@ -822,7 +822,7 @@ def asked(tmp_path: Path, *options: str) -> dict[str, Any]:
 def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request(
     lab_api: LabApi, tmp_path: Path
 ) -> None:
-    """Three kills of 374 s are held, of the five asked for: two more, 74.8 points, and 53 for
+    """Three kills of 374 s are held, of the five asked for: two more, 78.8 points, and 53 for
     the board and what the ceiling keeps in hand."""
     loaded_lab(tmp_path)
     drawn = runner.invoke(
@@ -842,8 +842,9 @@ def test_ask_says_what_is_held_what_is_missing_and_the_command_without_a_request
         "asked": 5,
         "held": 3,
         "missing": 2,
-        "estimated_points": 75,
-        "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 130 "
+        "without_details": 0,
+        "estimated_points": 79,
+        "command": "wowperf lab references 3421 --difficulty 4 --count 5 --max-points 140 "
         f"--data-dir {shlex.quote(tmp_path.resolve().as_posix())}",
     }
 
@@ -857,6 +858,25 @@ def test_ask_has_no_command_where_nothing_is_missing(lab_api: LabApi, tmp_path: 
     assert (answer["held"], answer["missing"]) == (3, 0)
     assert (answer["estimated_points"], answer["command"]) == (0, None)
     assert "missing" not in answer["note"]
+
+
+def test_ask_counts_the_details_the_kills_held_lack(lab_api: LabApi, tmp_path: Path) -> None:
+    """A draw would ask for them, so a cost of nothing would be wrong."""
+    loaded_lab(tmp_path)
+    runner.invoke(app, ["lab", "references", "3421", "--count", "3", "--data-dir", str(tmp_path)])
+    con = connect(tmp_path / "lab.duckdb")
+    con.execute(
+        "DELETE FROM detail_pulls WHERE report_code IN "
+        "(SELECT report_code FROM fights WHERE side = 'others' ORDER BY report_code LIMIT 2)"
+    )
+    con.close()
+
+    answer = asked(tmp_path, "3421", "--count", "3")
+
+    assert (answer["missing"], answer["without_details"]) == (0, 2)
+    assert answer["estimated_points"] == 4
+    assert "--max-points 60" in answer["command"]
+    assert "2 of the kills held lack their players' talents and stats" in answer["note"]
 
 
 def test_ask_gives_no_cost_for_a_boss_no_kill_of_which_is_held(
@@ -2405,22 +2425,25 @@ def test_load_all_counts_the_kills_loaded_without_buffs_and_debuffs_and_names_no
     assert "refkill" not in result.stdout + result.stderr
 
 
-CHEATS_FILE = "PlayerDetails.json.gz"
+DETAILS_FILE = "PlayerDetails.json.gz"
 
-WITHOUT_CHEATS = (
-    "loaded without cheat deaths and talents: the raw store does not hold their streams; "
+WITHOUT_CHEATS = "loaded without cheat deaths: the raw store does not hold their streams; "
+WITHOUT_DETAILS = (
+    "loaded without the players' talents and stats: the raw store does not hold their answer; "
 )
 
 
-def test_load_counts_our_pulls_loaded_without_cheat_deaths_and_provision_fetches_them(
+def test_load_counts_the_pulls_loaded_without_their_players_details_and_provision_fetches_them(
     lab_api: LabApi, tmp_path: Path
 ) -> None:
     """A pull fetched before the lab asked for them is whole without them, and one command gives
-    them back, asking nothing else of that pull. A kill of another guild is never said to lack
-    them: it is never asked."""
+    them back, asking nothing else of that pull. Ours has no cheat death without them, which a
+    kill of another guild is never said to lack: it is never asked."""
     provisioned(tmp_path / "raw", fight_ids=(22, 30))
     reference_kill(tmp_path, "refkillA")
-    (tmp_path / "raw" / "ours" / CODE / "30" / CHEATS_FILE).unlink()
+    (tmp_path / "raw" / "ours" / CODE / "30" / DETAILS_FILE).unlink()
+    for path in (tmp_path / "raw" / "others").rglob(DETAILS_FILE):
+        path.unlink()
 
     every = runner.invoke(app, ["lab", "load", "--all", "--data-dir", str(tmp_path)])
     lab_api.calls.clear()
@@ -2430,6 +2453,8 @@ def test_load_counts_our_pulls_loaded_without_cheat_deaths_and_provision_fetches
     said = plain(every.stderr)
     assert f"1 pull of {CODE} {WITHOUT_CHEATS}{OURS_REMEDY}" in said
     assert said.count("without cheat deaths") == 1
+    assert f"1 pull of {CODE} {WITHOUT_DETAILS}{OURS_PLACES_REMEDY}" in said
+    assert f"1 kill of other guilds {WITHOUT_DETAILS}{THEIRS_PLACES_REMEDY}" in said
     assert lab_api.operations_of(30) == ["PlayerDetails"]
     assert "without cheat deaths" not in again.stdout + again.stderr
 

@@ -3,12 +3,14 @@
 
 import math
 import shlex
+from collections.abc import Sequence
 from pathlib import Path
 from statistics import median
 from typing import Any
 
-from wowperf.lab.ceiling import IN_HAND, estimate
+from wowperf.lab.ceiling import IN_HAND, POINTS_FOR_DETAILS, estimate
 from wowperf.lab.character_kills import held_kills
+from wowperf.lab.comparable import ReferencePull
 from wowperf.lab.database import Connection
 from wowperf.lab.level import OTHERS, asked_difficulty, read_choice, starting_point
 from wowperf.lab.provision import DEFAULT_RESERVE
@@ -24,6 +26,10 @@ AT_LEAST = (
 )
 CHOOSE = " Put how many points it may spend in place of <points>."
 ALL_HERE = "The board is not read: a draw would add the kills it now shows nearer than these."
+UNDETAILED = (
+    " {} of the kills held lack their players' talents and stats, which a draw asks for alone; "
+    "the estimate counts them."
+)
 NO_LENGTH = "No kill of this boss is held to tell how long one lasts, so the cost is not known."
 OF_A_CHARACTER = (
     "What Warcraft Logs ranks for this character is not read, so how many kills are missing and "
@@ -47,6 +53,12 @@ def _median_length(con: Connection, encounter_id: int, difficulty: int) -> float
         [encounter_id, difficulty],
     ).fetchall()
     return median(length for (length,) in lengths) if lengths else None
+
+
+def _undetailed(con: Connection, kills: Sequence[ReferencePull]) -> int:
+    """How many of these kills were loaded without their players' details."""
+    read = set(con.execute("SELECT report_code, fight_id FROM detail_pulls").fetchall())
+    return sum((kill.report_code, kill.fight_id) not in read for kill in kills)
 
 
 def _command(
@@ -78,12 +90,17 @@ def ask_for_kills(
     data_dir: Path,
 ) -> dict[str, Any]:
     """How many of the `count` kills nearest our point are held, and what the others should cost,
-    by the length of those held. The command's ceiling is `most`, or one that fits them all."""
+    by the length of those held, with the players' details those held lack. The command's ceiling
+    is `most`, or one that fits them all."""
     point = starting_point(con, encounter_id, difficulty, item_level)
-    held = len(read_choice(con, point, count).nearest)
+    nearest = read_choice(con, point, count).nearest
+    held, undetailed = len(nearest), _undetailed(con, nearest)
     missing = count - held
     length = _median_length(con, encounter_id, point.difficulty)
-    points = None if length is None else missing * estimate(length)
+    points = (
+        None if length is None
+        else missing * estimate(length) + undetailed * POINTS_FOR_DETAILS
+    )
     if most is None and points is not None:
         most = math.ceil((points + FOR_THE_BOARD + IN_HAND) / 10) * 10
     note = ALL_HERE
@@ -91,6 +108,8 @@ def ask_for_kills(
         note = AT_LEAST if points is not None else f"{AT_LEAST} {NO_LENGTH}"
         if most is None:
             note += CHOOSE
+    if undetailed:
+        note += UNDETAILED.format(undetailed)
     options = ["--count", str(count)]
     if item_level is not None:
         options += ["--item-level", f"{item_level:g}"]
@@ -100,11 +119,12 @@ def ask_for_kills(
         "asked": count,
         "held": held,
         "missing": missing,
-        "estimated_points": 0 if not missing else None if points is None else math.ceil(points),
+        "without_details": undetailed,
+        "estimated_points": None if points is None else math.ceil(points),
         "note": note,
         "command": (
             _command(encounter_id, point.difficulty, options, most, reserve, data_dir)
-            if missing
+            if missing or undetailed
             else None
         ),
     }

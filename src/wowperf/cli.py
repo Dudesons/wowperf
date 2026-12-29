@@ -62,6 +62,7 @@ from wowperf.adapters.wcl.pace import load_pace_sample
 from wowperf.adapters.wcl.queries import ABILITY_TAKEN_TABLE_QUERY, DAMAGE_DONE_TARGETS_QUERY
 from wowperf.adapters.wcl.ranking_repository import WclRankingRepository
 from wowperf.adapters.wcl.repository import RaidReference, WclRunRepository
+from wowperf.adapters.wcl.zone_list import load_zone, load_zones
 from wowperf.domain.analysis.encounter_service import analyse_encounter
 from wowperf.domain.analysis.night_service import analyse_night_boss
 from wowperf.domain.analysis.progression_service import analyse_progression
@@ -140,6 +141,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.lab.ask import ask_for_character, ask_for_kills
 from wowperf.lab.audit import read_spec_casts
 from wowperf.lab.board import read_draws
@@ -525,6 +527,65 @@ def fetch(
     typer.echo(_quota_sentence(after, repository.client.costs), err=True)
     _echo_cost_breakdown(repository.client.costs)
     typer.echo(run.model_dump_json(indent=2))
+
+
+def _zone_lines(zones: Sequence[ZoneEntry], *, bosses: bool) -> list[str]:
+    """One line a zone, in columns, each followed by its bosses' encounter ids where asked."""
+    id_width = max(len(str(zone.id)) for zone in zones)
+    name_width = max(len(zone.name) for zone in zones)
+    expansion_width = max(len(zone.expansion.name) for zone in zones)
+    lines = []
+    for zone in zones:
+        difficulties = ", ".join(f"{one.id} {one.name}".rstrip() for one in zone.difficulties)
+        lines.append(
+            f"{zone.id:>{id_width}}  {zone.name:<{name_width}}  "
+            f"{zone.expansion.name:<{expansion_width}}  {difficulties}".rstrip()
+        )
+        if bosses:
+            lines += [f"    {boss.id}  {boss.name}" for boss in zone.encounters]
+    return lines
+
+
+@app.command("zones")
+def list_zones(
+    zone: str | None = typer.Argument(
+        None, help="A zone id, or part of a raid's, a dungeon's or a boss's name"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print the zones as JSON, for a script"),
+    cache_dir: Path = typer.Option(DEFAULT_CACHE_DIR, help="Where to cache API responses"),
+) -> None:
+    """List Warcraft Logs' zones, or one zone's bosses with their encounter ids.
+
+    A raid lists the difficulties 3 Normal and 4 Heroic, and nearly always 5 Mythic; a season's
+    dungeons list 10 alone. A zone that is not open yet is not in the list: only its id finds it.
+    Answers are kept for a day.
+    """
+    # See the matching comment on `fetch`: names may not fit Windows' own encoding.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    try:
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        cache = _transient_cache(cache_dir)
+        if zone is not None and zone.strip().isdecimal():
+            found: tuple[ZoneEntry, ...] = (load_zone(client, cache, int(zone)),)
+        else:
+            found = load_zones(client, cache)
+        typer.echo(_quota_sentence(client.rate_limit(), client.costs), err=True)
+        _echo_cost_breakdown(client.costs)
+        if zone is not None and not zone.strip().isdecimal():
+            found = matching_zones(found, zone)
+    except (ValueError, WclError, httpx.HTTPError, OSError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    if as_json:
+        rows = [one.model_dump() for one in found]
+        typer.echo(json.dumps(rows, ensure_ascii=False, indent=2))
+        return
+    for line in _zone_lines(found, bosses=zone is not None):
+        typer.echo(line)
 
 
 @app.command("audit-data")
@@ -3028,7 +3089,10 @@ ENEMY_PLACES = MissingStream(
     "the places of enemy casters: the raw store does not hold their stream", "it"
 )
 CHEAT_DEATHS = MissingStream(
-    "cheat deaths and talents: the raw store does not hold their streams", "them"
+    "cheat deaths: the raw store does not hold their streams", "them"
+)
+PLAYER_DETAILS = MissingStream(
+    "the players' talents and stats: the raw store does not hold their answer", "it"
 )
 
 
@@ -3065,8 +3129,8 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     A pull loaded without a mechanic is named with why, since its page will count it
     as unread. The pulls loaded without their buffs and their debuffs on enemies are
     counted in one line, with the command that fetches them, those loaded without the
-    places of their enemies' casters in another, and those loaded without their cheat deaths and
-    talents in a third.
+    places of their enemies' casters in another, those loaded without their cheat deaths in a
+    third, and those loaded without their players' talents and stats in a fourth.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
@@ -3078,6 +3142,7 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     _echo_ours_without(UPKEEP, len(summary.without_upkeep), code)
     _echo_ours_without(ENEMY_PLACES, len(summary.without_enemy_places), code)
     _echo_ours_without(CHEAT_DEATHS, len(summary.without_cheat_deaths), code)
+    _echo_ours_without(PLAYER_DETAILS, len(summary.without_details), code)
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
@@ -3285,6 +3350,7 @@ def _load_all(database: Path, store: RawStore) -> int:
     theirs_left_out = 0
     theirs_without_upkeep = 0
     theirs_without_places = 0
+    theirs_without_details = 0
     for number, (side, code) in enumerate(reports, start=1):
         try:
             summary = load_into(database, store, side, code)
@@ -3310,6 +3376,7 @@ def _load_all(database: Path, store: RawStore) -> int:
                 theirs_left_out += unnamed if summary.loaded or summary.incomplete else 1
                 theirs_without_upkeep += len(summary.without_upkeep)
                 theirs_without_places += len(summary.without_enemy_places)
+                theirs_without_details += len(summary.without_details)
         typer.echo(f"report {number} of {len(reports)} read", err=True)
     if theirs_left_out:
         typer.secho(
@@ -3321,6 +3388,7 @@ def _load_all(database: Path, store: RawStore) -> int:
         )
     _echo_theirs_without(UPKEEP, theirs_without_upkeep)
     _echo_theirs_without(ENEMY_PLACES, theirs_without_places)
+    _echo_theirs_without(PLAYER_DETAILS, theirs_without_details)
     if pulls:
         typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} loaded into {database}")
     else:
@@ -3631,6 +3699,7 @@ def _echo_kills(outcome: KillsOutcome, asked: int) -> None:
         )
     _echo_theirs_without(UPKEEP, outcome.without_upkeep)
     _echo_theirs_without(ENEMY_PLACES, outcome.without_enemy_places)
+    _echo_theirs_without(PLAYER_DETAILS, outcome.without_details)
 
 
 REFERENCES_REFUSED = (

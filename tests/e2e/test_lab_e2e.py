@@ -266,6 +266,7 @@ def test_the_canonical_wipe_is_provisioned_judged_and_drawn_offline(tmp_path: Pa
     # The same assumption for the enemies' casts: the stream that places them holds the core's.
     assert summary.without_enemy_places == ()
     assert summary.without_cheat_deaths == ()
+    assert summary.without_details == ()
     assert (enemy_casts > 0, apart) == (True, 0)
     # A cast is placed as it ends, whole or not at all.
     assert (placed > 0, half_placed, starts) == (True, 0, 0)

@@ -49,7 +49,7 @@ from wowperf.adapters.wcl.repository import (
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.ceiling import Client
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
-from wowperf.lab.pull import CheatDeathStreams, Event, PullProfile, PullStreams
+from wowperf.lab.pull import Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
     NotInRawStore,
     RawEntry,
@@ -111,10 +111,10 @@ REFERENCE = PullProfile(
     mechanics=False,
     cheat_deaths=False,
 )
-"""A kill of another guild: no aura table, no healing, no report rankings, no talents, no
-damage graph and no mechanic's request, which only the findings, the defensive states and, on our
-own pulls, the mechanics with tables read. Nor the players' cheat deaths and talents: no page
-sets ours beside theirs. A logged kill does not change: its report is read
+"""A kill of another guild: no aura table, no healing, no report rankings, no talents of the
+core's own request, no damage graph and no mechanic's request, which only the findings, the
+defensive states and, on our own pulls, the mechanics with tables read. Nor the players' cheat
+deaths: no page sets ours beside theirs. A logged kill does not change: its report is read
 once."""
 
 PROFILES: dict[Side, PullProfile] = {"ours": OURS, "others": REFERENCE}
@@ -228,18 +228,30 @@ def _enemy_buffs(source: Execute, window: dict[str, Any]) -> list[Event] | None:
         return None
 
 
-def _cheat_deaths(source: Execute, window: dict[str, Any]) -> CheatDeathStreams | None:
-    """The players' debuffs that say a cheat death triggered, and the players' details, or None
-    when the raw store lacks either: a pull fetched before the lab asked for them, or before
-    the list named one of those debuffs, is whole without them. The provisioner's source
-    fetches what the store lacks, so it never answers None."""
+def _cheat_deaths(source: Execute, window: dict[str, Any]) -> list[Event] | None:
+    """The players' debuffs that say a cheat death triggered, or None when the raw store lacks
+    them: a pull fetched before the lab asked for them, or before the list named one of those
+    debuffs, is whole without them. The provisioner's source fetches what the store lacks, so it
+    never answers None."""
     variables = {**window, "filter": debuff_filter(load_cheat_deaths())}
-    seated = {"code": window["code"], "fightId": window["fightId"]}
     try:
-        return CheatDeathStreams(
-            debuffs=fetch_all_events(source, PLAYER_DEBUFFS_QUERY, variables),
-            details=source(PLAYER_DETAILS_QUERY, seated),
-        )
+        return fetch_all_events(source, PLAYER_DEBUFFS_QUERY, variables)
+    except NotInRawStore:
+        return None
+
+
+def details_variables(report_code: str, fight_id: int) -> dict[str, Any]:
+    """What a pull's players' details are asked with."""
+    return {"code": report_code, "fightId": fight_id}
+
+
+def _details(source: Execute, report_code: str, fight_id: int) -> dict[str, Any] | None:
+    """The players' details, their talents and stats, or None when the raw store lacks them: a
+    pull fetched before the lab asked for them is whole without them (design
+    `2026-12-29-lab-builds-design.md` section 5.1). The provisioner's source fetches what the
+    store lacks, so it never answers None."""
+    try:
+        return source(PLAYER_DETAILS_QUERY, details_variables(report_code, fight_id))
     except NotInRawStore:
         return None
 
@@ -257,18 +269,20 @@ def fetch_pull(
     The one definition of a whole pull. The provisioner fetches through it and
     the loader replays it from the raw store, so a pull is complete exactly when
     every request it makes, by query text and variables, has its answer on disk,
-    save five kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
+    save six kinds a pull is whole without: a mechanic's (`_mechanic_answers`),
     the debuffs on enemies and the buffs (`_upkeep`), the places of the enemies'
-    casters (`_enemy_places`), the buffs on the enemies (`_enemy_buffs`), and what
-    the cheat deaths are read from (`_cheat_deaths`). The damage we dealt has its
+    casters (`_enemy_places`), the buffs on the enemies (`_enemy_buffs`), what the
+    cheat deaths are read from (`_cheat_deaths`) and the players' details
+    (`_details`). The damage we dealt has its
     answer with the enemies' places or without them (`_damage_done`). The core's streams are asked
     for twice, once by the assembly and once for the lab's rows; the provisioner's
     recording answers the second from what the first fetched, so the network is
     asked once. `profile` leaves parts out.
     `rules` says which mechanics read the pull's boss at its difficulty, and each asks
     for its own streams; a profile without mechanics asks for none of them.
-    The debuffs on enemies, the buffs and the casters' places are asked for on every
-    profile.
+    The debuffs on enemies, the buffs, the casters' places and the players' details are asked
+    for on every profile. The cheat deaths are said with who had one and with the buffs that say
+    the rest, so a pull lacking its details or its buffs has none.
     """
     loaded = assemble_encounter(source, report_code, fight_id, skip=profile.skip)
     fight = select_raid_fight(read_report(source, report_code)["fights"], fight_id)
@@ -280,6 +294,7 @@ def fetch_pull(
     enemy_places = _enemy_places(source, window)
     enemy_buffs = _enemy_buffs(source, window)
     cheated = _cheat_deaths(source, window) if profile.cheat_deaths else None
+    details = _details(source, report_code, fight_id)
     answers, unanswered = (
         _mechanic_answers(source, report_code, fight, rules) if profile.mechanics else ({}, {})
     )
@@ -305,7 +320,7 @@ def fetch_pull(
     )
     return PullStreams(
         loaded, events, auras, actors, profile, answers, unanswered, upkeep, enemy_places,
-        enemy_buffs, cheated if upkeep is not None else None,
+        enemy_buffs, cheated if upkeep is not None and details is not None else None, details,
     )
 
 

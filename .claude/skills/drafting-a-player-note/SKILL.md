@@ -66,6 +66,10 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
 - `footing`: what their damage a second stands beside. `even`: at least three peers alike. Otherwise it
   stands beside nobody: `uneven`, fewer than three alike; `unread`, the raider's own buffs that night are
   not known; `few`, fewer than three peers; `no_kill`, no kill to read.
+- `builds`: the talents they played on most pulls that night and their four ratings, beside the
+  `compared` peers, who share their `hero_tree` where `is_one_hero_tree` is true. `missing` is what most of
+  those have and the raider has not, `own` what they have and few do, each with its `holders`, and `instead`
+  the raider's own choice at the same point of the tree. `null` where the log gave no talent.
 - `measures`: each with its `key`, its French `label`, its `badge`, whether it is `better` `higher` or
   `lower`, its value on each of the `nights` in their order, the `verdict` against the night before with
   the `chance` behind it, and what it stands beside. A value of `null` means that there is none.
@@ -127,8 +131,9 @@ Order them by what the raid loses, not by what moved most.
 2. **Do they keep up what their specialisation keeps up?** `player.on.` and `player.own.` against the peers'
    middle half, first where the peers' `median` is high.
 3. **Do they press what they have?** `player.silent`, then `player.cooldown.`, then a spell of `player.casts.`
-   far outside the middle half. A spell pressed more or less can be another build: the file knows no
-   talents, so ask. `player.silent.running` and `player.silent.standing` say what a silence was spent
+   far outside the middle half. A spell pressed more or less can be another build: `builds` in the
+   file says which talents most peers have and the raider has not, and the reverse, or is null where the log
+   gave none. It explains a gap and is never one: **no point asks for another talent or another rating**. `player.silent.running` and `player.silent.standing` say what a silence was spent
    on: running calls for an instant spell or an earlier start, standing for a cast. The rest of the
    silence, where the log gives no place, is in neither. **Never call a run or a throw a fault, nor one of the page's
    moments, before the raid leader has said whether they asked for it**: the log holds where the raider

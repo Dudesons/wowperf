@@ -1,0 +1,3443 @@
+# ABOUTME: The name of each talent of the game by the number the log gives it, and its tree.
+# ABOUTME: Read by src/wowperf/lab/talents.py; a raider's page compares talents by these names.
+#
+# - build: the build of the game the names were read in, and verified: the day they were;
+# - [hero_trees]: the talent that chooses a hero tree, by its number, and the tree's name;
+# - [class], [spec] and [hero]: a talent of the class's tree, of a specialisation's or of a hero
+#   tree, by its number, the game's TraitNodeEntry id (`talentTree[].id` in the players' details),
+#   with its name and the spell it gives.
+#
+# Facts of the game, read in SimulationCraft's `trait_data.inc`: the number is a row's third field,
+# the spell its eighth, the name its fourteenth, the hero tree its last but one, and the tree its
+# first (1 class, 2 specialisation, 3 hero, 4 the choice of a hero tree). Tree 6, which belongs to
+# no class, and the few rows with no name are left out. No other text was taken. Every talent our
+# players had by the day below, 1,843 of them, is here. A talent of a later build is not: the page
+# counts it and gives it no name.
+
+build = "12.1.7.71586"
+verified = "2026-12-29"
+
+[hero_trees]
+123287 = "Voidweaver"
+123288 = "Voidweaver"
+123289 = "Archon"
+123290 = "Oracle"
+123291 = "Archon"
+123292 = "Oracle"
+123295 = "Elune's Chosen"
+123296 = "Wildstalker"
+123297 = "Druid of the Claw"
+123298 = "Wildstalker"
+123299 = "Keeper of the Grove"
+123300 = "Keeper of the Grove"
+123301 = "Druid of the Claw"
+123302 = "Elune's Chosen"
+123321 = "San'layn"
+123322 = "Rider of the Apocalypse"
+123323 = "Rider of the Apocalypse"
+123324 = "Deathbringer"
+123325 = "San'layn"
+123326 = "Deathbringer"
+123328 = "Aldrachi Reaver"
+123329 = "Fel-Scarred"
+123330 = "Aldrachi Reaver"
+123331 = "Scalecommander"
+123332 = "Flameshaper"
+123333 = "Scalecommander"
+123334 = "Chronowarden"
+123335 = "Chronowarden"
+123336 = "Flameshaper"
+123339 = "Spellslinger"
+123340 = "Sunfury"
+123341 = "Sunfury"
+123342 = "Frostfire"
+123343 = "Frostfire"
+123344 = "Spellslinger"
+123345 = "Sentinel"
+123346 = "Dark Ranger"
+123347 = "Pack Leader"
+123348 = "Dark Ranger"
+123349 = "Sentinel"
+123350 = "Pack Leader"
+123357 = "Templar"
+123358 = "Templar"
+123359 = "Lightsmith"
+123360 = "Herald of the Sun"
+123361 = "Lightsmith"
+123362 = "Herald of the Sun"
+123370 = "Trickster"
+123371 = "Fatebound"
+123372 = "Trickster"
+123373 = "Deathstalker"
+123374 = "Fatebound"
+123375 = "Deathstalker"
+123376 = "Stormbringer"
+123377 = "Farseer"
+123378 = "Totemic"
+123379 = "Totemic"
+123380 = "Farseer"
+123381 = "Stormbringer"
+123382 = "Hellcaller"
+123383 = "Soul Harvester"
+123384 = "Soul Harvester"
+123385 = "Diabolist"
+123386 = "Diabolist"
+123387 = "Hellcaller"
+123388 = "Mountain Thane"
+123389 = "Slayer"
+123390 = "Slayer"
+123391 = "Colossus"
+123392 = "Mountain Thane"
+123393 = "Colossus"
+125027 = "Shado-Pan"
+125028 = "Master of Harmony"
+125044 = "Master of Harmony"
+125045 = "Conduit of the Celestials"
+125046 = "Shado-Pan"
+125047 = "Conduit of the Celestials"
+134251 = "Annihilator"
+134253 = "Annihilator"
+136623 = "Void-Scarred"
+
+[class]
+80140 = { spell = 30449, name = "Spellsteal" }
+80141 = { spell = 414658, name = "Ice Cold" }
+80142 = { spell = 1265517, name = "Permafrost Bauble" }
+80143 = { spell = 386763, name = "Freezing Cold" }
+80144 = { spell = 113724, name = "Ring of Frost" }
+80147 = { spell = 455428, name = "Barrier Diffusion" }
+80153 = { spell = 382268, name = "Flow of Time" }
+80155 = { spell = 382490, name = "Tome of Antonidas" }
+80157 = { spell = 386828, name = "Energized Barriers" }
+80159 = { spell = 342249, name = "Master of Time" }
+80161 = { spell = 382297, name = "Quick Witted" }
+80163 = { spell = 212653, name = "Shimmer" }
+80165 = { spell = 1250315, name = "Frost Conditioning" }
+80168 = { spell = 343183, name = "Improved Frost Nova" }
+80170 = { spell = 382293, name = "Incantation of Swiftness" }
+80173 = { spell = 383092, name = "Arcane Warding" }
+80174 = { spell = 342245, name = "Alter Time" }
+80175 = { spell = 475, name = "Remove Curse" }
+80176 = { spell = 11426, name = "Ice Barrier" }
+80178 = { spell = 235313, name = "Blazing Barrier" }
+80180 = { spell = 235450, name = "Prismatic Barrier" }
+80181 = { spell = 45438, name = "Ice Block" }
+80182 = { spell = 382424, name = "Winter's Protection" }
+80183 = { spell = 55342, name = "Mirror Image" }
+80187 = { spell = 382493, name = "Tome of Rhonin" }
+80189 = { spell = 387807, name = "Time Manipulation" }
+91422 = { spell = 386648, name = "Nightmare" }
+91424 = { spell = 389590, name = "Demonic Resilience" }
+91425 = { spell = 452902, name = "Swift Artifice" }
+91430 = { spell = 386617, name = "Demonic Fortitude" }
+91431 = { spell = 1270701, name = "Gorefiend's Avarice" }
+91432 = { spell = 389367, name = "Fel Synergy" }
+91434 = { spell = 386689, name = "Pact of Gluttony" }
+91438 = { spell = 288843, name = "Demonic Embrace" }
+91439 = { spell = 333889, name = "Fel Domination" }
+91440 = { spell = 386113, name = "Fel Pact" }
+91441 = { spell = 1311653, name = "Soul Leech" }
+91444 = { spell = 108416, name = "Dark Pact" }
+91445 = { spell = 386686, name = "Frequent Donor" }
+91446 = { spell = 386664, name = "Ichor of Devils" }
+91447 = { spell = 385881, name = "Teachings of the Black Harvest" }
+91451 = { spell = 1270255, name = "Oppressive Darkness" }
+91452 = { spell = 6789, name = "Mortal Coil" }
+91454 = { spell = 710, name = "Banish" }
+91457 = { spell = 30283, name = "Shadowfury" }
+91458 = { spell = 5484, name = "Howl of Terror" }
+91459 = { spell = 386110, name = "Fiendish Stride" }
+91460 = { spell = 111400, name = "Burning Rush" }
+91461 = { spell = 386124, name = "Fel Armor" }
+91463 = { spell = 219272, name = "Demon Skin" }
+91465 = { spell = 389609, name = "Abyss Walker" }
+91466 = { spell = 111771, name = "Demonic Gateway" }
+91467 = { spell = 386659, name = "Dark Accord" }
+91468 = { spell = 317138, name = "Strength of Will" }
+91469 = { spell = 385899, name = "Soulburn" }
+96172 = { spell = 207167, name = "Blinding Sleet" }
+96173 = { spell = 207104, name = "Runic Attenuation" }
+96174 = { spell = 205727, name = "Anti-Magic Barrier" }
+96176 = { spell = 374383, name = "Assimilation" }
+96178 = { spell = 457574, name = "Unyielding Will" }
+96179 = { spell = 391566, name = "Insidious Chill" }
+96180 = { spell = 391571, name = "Gloom Ward" }
+96181 = { spell = 454851, name = "Vestigial Shell" }
+96182 = { spell = 206967, name = "Will of the Necropolis" }
+96183 = { spell = 454788, name = "Runic Protection" }
+96184 = { spell = 374598, name = "Blood Draw" }
+96186 = { spell = 273952, name = "Grip of the Dead" }
+96187 = { spell = 389682, name = "Unholy Endurance" }
+96188 = { spell = 111673, name = "Control Undead" }
+96189 = { spell = 1267028, name = "Blood Bond" }
+96190 = { spell = 374504, name = "Brittle" }
+96193 = { spell = 221562, name = "Asphyxiate" }
+96194 = { spell = 51052, name = "Anti-Magic Zone" }
+96195 = { spell = 207200, name = "Permafrost" }
+96196 = { spell = 374277, name = "Improved Death Strike" }
+96197 = { spell = 48263, name = "Veteran of the Third War" }
+96198 = { spell = 374265, name = "Unholy Momentum" }
+96200 = { spell = 49998, name = "Death Strike" }
+96201 = { spell = 46585, name = "Raise Dead" }
+96202 = { spell = 316916, name = "Cleaving Strikes" }
+96203 = { spell = 391546, name = "March of Darkness" }
+96204 = { spell = 48743, name = "Death Pact" }
+96205 = { spell = 374261, name = "Unholy Bond" }
+96207 = { spell = 374030, name = "Blood Scent" }
+96208 = { spell = 374574, name = "Rune Mastery" }
+96209 = { spell = 454822, name = "Subduing Grasp" }
+96210 = { spell = 48792, name = "Icebound Fortitude" }
+96212 = { spell = 378848, name = "Coldthirst" }
+96213 = { spell = 47528, name = "Mind Freeze" }
+96214 = { spell = 194878, name = "Icy Talons" }
+96215 = { spell = 454786, name = "Ice Prison" }
+96216 = { spell = 374049, name = "Suppression" }
+96217 = { spell = 454835, name = "Osmosis" }
+100543 = { spell = 187707, name = "Muzzle" }
+101964 = { spell = 383016, name = "Improved Purify Spirit" }
+102443 = { spell = 386738, name = "Divine Resonance" }
+102464 = { spell = 406101, name = "Faith's Armor" }
+102465 = { spell = 375576, name = "Divine Toll" }
+102476 = { spell = 213644, name = "Cleanse Toxins" }
+102477 = { spell = 393024, name = "Improved Cleanse" }
+102518 = { spell = 204054, name = "Consecrated Ground" }
+102583 = { spell = 633, name = "Lay on Hands" }
+102584 = { spell = 115750, name = "Blinding Light" }
+102587 = { spell = 385633, name = "Auras of the Resolute" }
+102590 = { spell = 231663, name = "Greater Judgment" }
+102591 = { spell = 96231, name = "Rebuke" }
+102592 = { spell = 230332, name = "Cavalier" }
+102594 = { spell = 384914, name = "Recompense" }
+102595 = { spell = 384820, name = "Sacrifice of the Just" }
+102596 = { spell = 146956, name = "Light's Revocation" }
+102597 = { spell = 385515, name = "Holy Aegis" }
+102601 = { spell = 385414, name = "Afterimage" }
+102602 = { spell = 6940, name = "Blessing of Sacrifice" }
+102603 = { spell = 114154, name = "Unbreakable Spirit" }
+102604 = { spell = 1022, name = "Blessing of Protection" }
+102606 = { spell = 384909, name = "Improved Blessing of Protection" }
+102608 = { spell = 469337, name = "Sacred Strength" }
+102612 = { spell = 385450, name = "Seal of Might" }
+102620 = { spell = 469309, name = "Eye for an Eye" }
+102622 = { spell = 385427, name = "Obduracy" }
+102623 = { spell = 10326, name = "Turn Evil" }
+102624 = { spell = 469304, name = "Steed of Liberty" }
+102625 = { spell = 190784, name = "Divine Steed" }
+103275 = { spell = 252216, name = "Tiger Dash" }
+103276 = { spell = 102401, name = "Wild Charge" }
+103277 = { spell = 1822, name = "Rake" }
+103278 = { spell = 197626, name = "Starsurge" }
+103279 = { spell = 194153, name = "Starfire" }
+103280 = { spell = 78674, name = "Starsurge" }
+103283 = { spell = 48438, name = "Wild Growth" }
+103284 = { spell = 377796, name = "Natural Recovery" }
+103285 = { spell = 102359, name = "Mass Entanglement" }
+103286 = { spell = 24858, name = "Moonkin Form" }
+103287 = { spell = 132469, name = "Typhoon" }
+103288 = { spell = 197524, name = "Astral Influence" }
+103289 = { spell = 2637, name = "Hibernate" }
+103292 = { spell = 33873, name = "Nurturing Instinct" }
+103295 = { spell = 774, name = "Rejuvenation" }
+103296 = { spell = 301768, name = "Verdant Heart" }
+103297 = { spell = 449182, name = "Ursoc's Spirit" }
+103298 = { spell = 22842, name = "Frenzied Regeneration" }
+103299 = { spell = 22570, name = "Maim" }
+103300 = { spell = 1079, name = "Rip" }
+103301 = { spell = 213764, name = "Swipe" }
+103302 = { spell = 159286, name = "Primal Fury" }
+103303 = { spell = 108299, name = "Killer Instinct" }
+103305 = { spell = 192081, name = "Ironfur" }
+103306 = { spell = 16931, name = "Thick Hide" }
+103307 = { spell = 2908, name = "Soothe" }
+103308 = { spell = 288826, name = "Improved Stampeding Roar" }
+103309 = { spell = 1261867, name = "Heart of the Wild" }
+103311 = { spell = 378988, name = "Lycara's Teachings" }
+103312 = { spell = 106898, name = "Stampeding Roar" }
+103313 = { spell = 377847, name = "Well-Honed Instincts" }
+103314 = { spell = 131768, name = "Feline Swiftness" }
+103315 = { spell = 5211, name = "Mighty Bash" }
+103316 = { spell = 99, name = "Incapacitating Roar" }
+103318 = { spell = 474526, name = "Grievous Wounds" }
+103319 = { spell = 231040, name = "Lingering Healing" }
+103320 = { spell = 2782, name = "Remove Corruption" }
+103322 = { spell = 106839, name = "Skull Bash" }
+103323 = { spell = 400129, name = "Forestwalk" }
+103324 = { spell = 29166, name = "Innervate" }
+103326 = { spell = 449193, name = "Fluid Form" }
+103677 = { spell = 528, name = "Dispel Magic" }
+103678 = { spell = 205364, name = "Dominate Mind" }
+103818 = { spell = 1250818, name = "Spiritual Guidance" }
+103819 = { spell = 459559, name = "Phantom Reach" }
+103821 = { spell = 108945, name = "Angelic Bulwark" }
+103823 = { spell = 193063, name = "Protective Light" }
+103825 = { spell = 368275, name = "Binding Heals" }
+103826 = { spell = 373450, name = "Light's Inspiration" }
+103828 = { spell = 238100, name = "Angel's Mercy" }
+103831 = { spell = 238100, name = "Angel's Mercy" }
+103833 = { spell = 390972, name = "Twist of Fate" }
+103834 = { spell = 10060, name = "Power Infusion" }
+103835 = { spell = 373446, name = "Translucent Image" }
+103836 = { spell = 390670, name = "Improved Fade" }
+103837 = { spell = 1250820, name = "Strength of Resolve" }
+103840 = { spell = 1251077, name = "Twin Disciplines" }
+103841 = { spell = 1251030, name = "Painful Invocation" }
+103843 = { spell = 9484, name = "Shackle Horror" }
+103845 = { spell = 390919, name = "Sheer Terror" }
+103846 = { spell = 390676, name = "Inspiration" }
+103847 = { spell = 373456, name = "Unwavering Will" }
+103849 = { spell = 390620, name = "Move with Grace" }
+103851 = { spell = 8122, name = "Psychic Scream" }
+103852 = { spell = 1249233, name = "Everlasting Light" }
+103853 = { spell = 121536, name = "Angelic Feather" }
+103854 = { spell = 213634, name = "Purify Disease" }
+103855 = { spell = 390632, name = "Improved Purify" }
+103859 = { spell = 1250691, name = "Void Tendrils" }
+103860 = { spell = 196704, name = "Psychic Voice" }
+103862 = { spell = 605, name = "Mind Control" }
+103863 = { spell = 373223, name = "Tithe Evasion" }
+103864 = { spell = 32379, name = "Shadow Word: Death" }
+103865 = { spell = 8092, name = "Mind Blast" }
+103867 = { spell = 73325, name = "Leap of Faith" }
+103868 = { spell = 109186, name = "Surge of Light" }
+103869 = { spell = 393870, name = "Improved Flash Heal" }
+103870 = { spell = 132157, name = "Holy Nova" }
+103871 = { spell = 1246549, name = "Lightburst" }
+112112 = { spell = 386164, name = "Battle Stance" }
+112179 = { spell = 382896, name = "Two-Handed Weapon Specialization" }
+112181 = { spell = 382895, name = "One-Handed Weapon Specialization" }
+112182 = { spell = 386196, name = "Berserker Stance" }
+112183 = { spell = 202168, name = "Impending Victory" }
+112184 = { spell = 386164, name = "Battle Stance" }
+112185 = { spell = 262231, name = "War Machine" }
+112186 = { spell = 3411, name = "Intervene" }
+112187 = { spell = 386208, name = "Defensive Stance" }
+112188 = { spell = 97462, name = "Rallying Cry" }
+112190 = { spell = 29838, name = "Second Wind" }
+112198 = { spell = 107570, name = "Storm Bolt" }
+112205 = { spell = 6343, name = "Thunder Clap" }
+112206 = { spell = 382260, name = "Fast Footwork" }
+112208 = { spell = 6544, name = "Heroic Leap" }
+112209 = { spell = 383082, name = "Barbaric Training" }
+112210 = { spell = 1271925, name = "Fearless" }
+112211 = { spell = 384100, name = "Berserker Shout" }
+112214 = { spell = 64382, name = "Shattering Throw" }
+112215 = { spell = 384110, name = "Wrecking Throw" }
+112216 = { spell = 392792, name = "Frothing Berserker" }
+112217 = { spell = 382549, name = "Pain and Gain" }
+112219 = { spell = 202163, name = "Bounding Stride" }
+112224 = { spell = 382946, name = "Wild Strikes" }
+112233 = { spell = 384124, name = "Armored to the Teeth" }
+112235 = { spell = 382939, name = "Reinforced Plates" }
+112238 = { spell = 382258, name = "Leeching Strikes" }
+112240 = { spell = 382900, name = "Dual Wield Specialization" }
+112241 = { spell = 275339, name = "Rumbling Earth" }
+112242 = { spell = 46968, name = "Shockwave" }
+112245 = { spell = 382767, name = "Overwhelming Rage" }
+112247 = { spell = 376079, name = "Champion's Spear" }
+112248 = { spell = 392777, name = "Cruel Strikes" }
+112249 = { spell = 103827, name = "Double Time" }
+112253 = { spell = 23920, name = "Spell Reflection" }
+112521 = { spell = 378436, name = "Master Poisoner" }
+112522 = { spell = 319066, name = "Improved Wound Poison" }
+112523 = { spell = 470668, name = "Forced Induction" }
+112524 = { spell = 470669, name = "Echoing Reprimand" }
+112525 = { spell = 470347, name = "Supercharger" }
+112526 = { spell = 378996, name = "Recuperator" }
+112572 = { spell = 2094, name = "Blind" }
+112574 = { spell = 57934, name = "Tricks of the Trade" }
+112575 = { spell = 231691, name = "Improved Sprint" }
+112576 = { spell = 108208, name = "Subterfuge" }
+112579 = { spell = 393970, name = "Soothing Darkness" }
+112580 = { spell = 381620, name = "Improved Ambush" }
+112583 = { spell = 394931, name = "Thrill Seeking" }
+112585 = { spell = 31224, name = "Cloak of Shadows" }
+112630 = { spell = 5938, name = "Shiv" }
+112631 = { spell = 1776, name = "Gouge" }
+112632 = { spell = 79008, name = "Elusiveness" }
+112633 = { spell = 381542, name = "Deadly Precision" }
+112634 = { spell = 193546, name = "Iron Stomach" }
+112635 = { spell = 378427, name = "Nimble Fingers" }
+112636 = { spell = 1267210, name = "Quick Fingers" }
+112638 = { spell = 381543, name = "Virulent Poisons" }
+112639 = { spell = 382245, name = "Cold Blooded Killer" }
+112640 = { spell = 382238, name = "Lethality" }
+112642 = { spell = 193531, name = "Deeper Stratagem" }
+112643 = { spell = 193539, name = "Alacrity" }
+112644 = { spell = 381988, name = "Swift Slasher" }
+112646 = { spell = 423647, name = "Graceful Guile" }
+112648 = { spell = 469779, name = "Thistle Tea" }
+112650 = { spell = 280716, name = "Leeching Poison" }
+112651 = { spell = 14983, name = "Vigor" }
+112652 = { spell = 1267220, name = "Danger Sense" }
+112654 = { spell = 5277, name = "Evasion" }
+112655 = { spell = 381637, name = "Atrophic Poison" }
+112656 = { spell = 5761, name = "Numbing Poison" }
+112657 = { spell = 378813, name = "Fleet Footed" }
+112837 = { spell = 1266316, name = "Burn It Out" }
+112838 = { spell = 1266329, name = "Demon Muzzle" }
+112839 = { spell = 1266328, name = "Remorseless" }
+112840 = { spell = 320635, name = "Vengeful Bonds" }
+112841 = { spell = 320386, name = "Bouncing Glaives" }
+112844 = { spell = 207347, name = "Aura of Pain" }
+112845 = { spell = 393822, name = "Internal Struggle" }
+112846 = { spell = 389696, name = "Illidari Knowledge" }
+112847 = { spell = 204909, name = "Soul Rending" }
+112848 = { spell = 183782, name = "Disrupting Fury" }
+112849 = { spell = 320361, name = "Improved Disrupt" }
+112850 = { spell = 389846, name = "Felfire Haste" }
+112851 = { spell = 320654, name = "Pursuit" }
+112852 = { spell = 320770, name = "Unrestrained Fury" }
+112853 = { spell = 198793, name = "Vengeful Retreat" }
+112858 = { spell = 320418, name = "Improved Sigil of Misery" }
+112859 = { spell = 207684, name = "Sigil of Misery" }
+112860 = { spell = 389849, name = "Lost in Darkness" }
+112861 = { spell = 213010, name = "Charred Warblades" }
+112862 = { spell = 1266330, name = "Soul Splitter" }
+112863 = { spell = 389824, name = "Shattered Restoration" }
+112911 = { spell = 179057, name = "Chaos Nova" }
+112912 = { spell = 389763, name = "Master of the Glaive" }
+112914 = { spell = 391397, name = "Erratic Felheart" }
+112917 = { spell = 391409, name = "Aldrachi Design" }
+112918 = { spell = 389695, name = "Will of the Illidari" }
+112919 = { spell = 389783, name = "Pitch Black" }
+112920 = { spell = 389781, name = "Long Night" }
+112921 = { spell = 196718, name = "Darkness" }
+112923 = { spell = 1266762, name = "Felbound" }
+112924 = { spell = 320331, name = "Infernal Armor" }
+112925 = { spell = 320313, name = "Swallowed Anger" }
+112926 = { spell = 278326, name = "Consume Magic" }
+112927 = { spell = 217832, name = "Imprison" }
+112928 = { spell = 232893, name = "Felblade" }
+112967 = { spell = 197628, name = "Starfire" }
+112969 = { spell = 197628, name = "Starfire" }
+112970 = { spell = 197625, name = "Moonkin Form" }
+114292 = { spell = 231644, name = "Greater Judgment" }
+114300 = { spell = 1232897, name = "Lycara's Inspiration" }
+114588 = { spell = 55676, name = "Petrifying Scream" }
+114643 = { spell = 386208, name = "Defensive Stance" }
+114644 = { spell = 386208, name = "Defensive Stance" }
+114737 = { spell = 31230, name = "Cheat Death" }
+115034 = { spell = 402964, name = "Sanctified Plates" }
+115168 = { spell = 379391, name = "Quickened Invocation" }
+115239 = { spell = 403479, name = "Lightforged Blessing" }
+115444 = { spell = 403530, name = "Punishment" }
+115447 = { spell = 469476, name = "Divine Reach" }
+115454 = { spell = 305394, name = "Unbound Freedom" }
+115459 = { spell = 56244, name = "Horrify" }
+115465 = { spell = 379391, name = "Quickened Invocation" }
+115466 = { spell = 386738, name = "Divine Resonance" }
+115467 = { spell = 379391, name = "Quickened Invocation" }
+115468 = { spell = 384027, name = "Divine Resonance" }
+115479 = { spell = 305394, name = "Unbound Freedom" }
+115480 = { spell = 385414, name = "Afterimage" }
+115481 = { spell = 326734, name = "Healing Hands" }
+115482 = { spell = 385414, name = "Afterimage" }
+115489 = { spell = 469337, name = "Sacred Strength" }
+115490 = { spell = 469337, name = "Sacred Strength" }
+115576 = { spell = 375528, name = "Forger of Mountains" }
+115577 = { spell = 369990, name = "Ancient Flame" }
+115594 = { spell = 387341, name = "Walloping Blow" }
+115595 = { spell = 370888, name = "Twin Guardian" }
+115596 = { spell = 370665, name = "Rescue" }
+115597 = { spell = 375406, name = "Obsidian Bulwark" }
+115598 = { spell = 375556, name = "Tailwind" }
+115599 = { spell = 370886, name = "Bountiful Bloom" }
+115600 = { spell = 376930, name = "Attuned to the Dream" }
+115601 = { spell = 360806, name = "Sleep Walk" }
+115602 = { spell = 374251, name = "Cauterizing Flame" }
+115603 = { spell = 375554, name = "Enkindled" }
+115606 = { spell = 374346, name = "Overawe" }
+115607 = { spell = 372048, name = "Oppressing Roar" }
+115608 = { spell = 375542, name = "Exuberance" }
+115609 = { spell = 376166, name = "Draconic Legacy" }
+115610 = { spell = 371806, name = "Recall" }
+115611 = { spell = 375520, name = "Innate Magic" }
+115613 = { spell = 363916, name = "Obsidian Scales" }
+115614 = { spell = 358385, name = "Landslide" }
+115615 = { spell = 365585, name = "Expunge" }
+115616 = { spell = 1264378, name = "Unravel" }
+115617 = { spell = 410352, name = "Stretch Time" }
+115618 = { spell = 375510, name = "Blast Furnace" }
+115619 = { spell = 376164, name = "Instinctive Arcana" }
+115620 = { spell = 386405, name = "Inner Radiance" }
+115621 = { spell = 369913, name = "Natural Convergence" }
+115654 = { spell = 372469, name = "Scarlet Adaptation" }
+115655 = { spell = 360995, name = "Verdant Embrace" }
+115656 = { spell = 371032, name = "Terror of the Skies" }
+115657 = { spell = 369939, name = "Leaping Flames" }
+115658 = { spell = 369459, name = "Source of Magic" }
+115660 = { spell = 375574, name = "Foci of Life" }
+115661 = { spell = 374227, name = "Zephyr" }
+115662 = { spell = 375561, name = "Lush Growth" }
+115663 = { spell = 387761, name = "Panacea" }
+115664 = { spell = 375517, name = "Extended Flight" }
+115665 = { spell = 370553, name = "Tip the Scales" }
+115666 = { spell = 374968, name = "Time Spiral" }
+115667 = { spell = 365933, name = "Aerial Mastery" }
+115668 = { spell = 387787, name = "Regenerative Magic" }
+115669 = { spell = 374348, name = "Renewing Blaze" }
+115670 = { spell = 375544, name = "Inherent Resistance" }
+115673 = { spell = 183416, name = "Blessing of Dawn" }
+115872 = { spell = 387801, name = "Echoing Blessings" }
+115877 = { spell = 110959, name = "Greater Invisibility" }
+115878 = { spell = 414664, name = "Mass Invisibility" }
+115883 = { spell = 108942, name = "Phantasm" }
+115884 = { spell = 415416, name = "Benevolence" }
+116102 = { spell = 93402, name = "Sunfire" }
+116103 = { spell = 418101, name = "Potent Mana" }
+117143 = { spell = 379005, name = "Blackjack" }
+117144 = { spell = 400804, name = "Unbreakable Stride" }
+117145 = { spell = 1267216, name = "Deep Cuts" }
+117146 = { spell = 423662, name = "Stillshroud" }
+117151 = { spell = 423701, name = "Superior Mixture" }
+117152 = { spell = 381621, name = "Tight Spender" }
+117740 = { spell = 200733, name = "Airborne Irritant" }
+117755 = { spell = 1266307, name = "Demonic Resilience" }
+117758 = { spell = 1266497, name = "First In, Last Out" }
+117759 = { spell = 320416, name = "Blazing Path" }
+117761 = { spell = 428607, name = "Live by the Glaive" }
+117762 = { spell = 1266326, name = "Furious" }
+117767 = { spell = 1266296, name = "Focused Ire" }
+117768 = { spell = 429211, name = "Champion of the Glaive" }
+118850 = { spell = 391271, name = "Honed Reflexes" }
+118853 = { spell = 203201, name = "Crackling Thunder" }
+123792 = { spell = 474750, name = "Symbiotic Relationship" }
+123793 = { spell = 377842, name = "Ursine Vigor" }
+123794 = { spell = 1262034, name = "Gift of the Wild" }
+123795 = { spell = 449191, name = "Oakskin" }
+123796 = { spell = 385786, name = "Matted Fur" }
+123868 = { spell = 451211, name = "Starlight Conduit" }
+124694 = { spell = 268358, name = "Demonic Circle" }
+124866 = { spell = 388874, name = "Improved Detox" }
+124867 = { spell = 218164, name = "Detox" }
+124923 = { spell = 392910, name = "Profound Rebuttal" }
+124924 = { spell = 387276, name = "Strength of Spirit" }
+124925 = { spell = 198898, name = "Song of Chi-Ji" }
+124926 = { spell = 116844, name = "Ring of Peace" }
+124927 = { spell = 432181, name = "Dance of the Wind" }
+124928 = { spell = 450595, name = "Spirit's Essence" }
+124929 = { spell = 432181, name = "Dance of the Wind" }
+124930 = { spell = 322113, name = "Improved Touch of Death" }
+124931 = { spell = 450432, name = "Pressure Points" }
+124932 = { spell = 115078, name = "Paralysis" }
+124933 = { spell = 115175, name = "Soothing Mist" }
+124934 = { spell = 388681, name = "Elusive Mists" }
+124935 = { spell = 388812, name = "Vivacious Vivification" }
+124936 = { spell = 388811, name = "Grace of the Crane" }
+124937 = { spell = 116841, name = "Tiger's Lust" }
+124938 = { spell = 450514, name = "Wind's Reach" }
+124939 = { spell = 116095, name = "Disable" }
+124940 = { spell = 450335, name = "Crashing Momentum" }
+124941 = { spell = 218164, name = "Detox" }
+124942 = { spell = 450631, name = "Energy Transfer" }
+124943 = { spell = 116705, name = "Spear Hand Strike" }
+124944 = { spell = 388664, name = "Calming Presence" }
+124946 = { spell = 450154, name = "Rushing Reflexes" }
+124947 = { spell = 450622, name = "Swift Art" }
+124948 = { spell = 392900, name = "Vigorous Expulsion" }
+124949 = { spell = 389579, name = "Save Them All" }
+124950 = { spell = 328670, name = "Hasty Provocation" }
+124951 = { spell = 450503, name = "Quick Footed" }
+124953 = { spell = 1272781, name = "Tiger Fang" }
+124954 = { spell = 450553, name = "Jade Walk" }
+124955 = { spell = 450520, name = "Bounding Agility" }
+124956 = { spell = 1272694, name = "Zenith Stomp" }
+124957 = { spell = 450448, name = "Peace and Prosperity" }
+124958 = { spell = 1242910, name = "Jade Infusion" }
+124960 = { spell = 414131, name = "Yu'lon's Grace" }
+124961 = { spell = 388674, name = "Ferocity of Xuen" }
+124962 = { spell = 101643, name = "Transcendence" }
+124963 = { spell = 449582, name = "Lighter Than Air" }
+124964 = { spell = 450426, name = "Chi Proficiency" }
+124965 = { spell = 450569, name = "Flow of Chi" }
+124966 = { spell = 450560, name = "Healing Winds" }
+124967 = { spell = 115315, name = "Summon Black Ox Statue" }
+124968 = { spell = 388917, name = "Fortifying Brew" }
+124969 = { spell = 388813, name = "Expeditious Fortification" }
+124970 = { spell = 388814, name = "Ironshell Brew" }
+124971 = { spell = 157411, name = "Windwalking" }
+124972 = { spell = 434774, name = "Transcendence: Linked Spirits" }
+124973 = { spell = 394110, name = "Escape from Reality" }
+124974 = { spell = 1272452, name = "Chi Transfer" }
+124975 = { spell = 394123, name = "Fatal Touch" }
+124976 = { spell = 450427, name = "Martial Instincts" }
+124977 = { spell = 450638, name = "Celestial Determination" }
+124979 = { spell = 414132, name = "Dance of the Wind" }
+124980 = { spell = 264348, name = "Tiger Tail Sweep" }
+124981 = { spell = 115008, name = "Chi Torpedo" }
+124982 = { spell = 115173, name = "Celerity" }
+124983 = { spell = 344359, name = "Ancient Arts" }
+124984 = { spell = 388809, name = "Fast Feet" }
+124985 = { spell = 107428, name = "Rising Sun Kick" }
+125606 = { spell = 373930, name = "Proliferating Chill" }
+125610 = { spell = 406732, name = "Spatial Paradox" }
+125614 = { spell = 382513, name = "Without a Trace" }
+125615 = { spell = 423683, name = "Featherfoot" }
+125818 = { spell = 157980, name = "Supernova" }
+125819 = { spell = 31661, name = "Dragon's Breath" }
+126015 = { spell = 356367, name = "Death's Echo" }
+126016 = { spell = 454842, name = "Null Magic" }
+126060 = { spell = 1244031, name = "Spatial Manipulation" }
+126352 = { spell = 147362, name = "Counter Shot" }
+126443 = { spell = 1267003, name = "Precision Strikes" }
+126444 = { spell = 385539, name = "Rejuvenating Wind" }
+126446 = { spell = 343242, name = "Wilderness Medicine" }
+126447 = { spell = 459502, name = "Serrated Tips" }
+126450 = { spell = 459527, name = "Unnatural Causes" }
+126452 = { spell = 459517, name = "Emergency Salve" }
+126453 = { spell = 459542, name = "Specialized Arsenal" }
+126454 = { spell = 388039, name = "Lone Survivor" }
+126457 = { spell = 187698, name = "Tar Trap" }
+126458 = { spell = 459507, name = "Territorial Instincts" }
+126459 = { spell = 343244, name = "Disruptive Rounds" }
+126460 = { spell = 459534, name = "Trigger Finger" }
+126461 = { spell = 19577, name = "Intimidation" }
+126465 = { spell = 270581, name = "Natural Mending" }
+126466 = { spell = 147362, name = "Counter Shot" }
+126468 = { spell = 378002, name = "Pathfinding" }
+126470 = { spell = 459450, name = "Padded Armor" }
+126471 = { spell = 5116, name = "Concussive Shot" }
+126473 = { spell = 378004, name = "Keen Eyesight" }
+126475 = { spell = 109215, name = "Posthaste" }
+126476 = { spell = 459546, name = "No Hard Feelings" }
+126478 = { spell = 1268868, name = "Improved Snaring" }
+126479 = { spell = 459991, name = "Devilsaur Tranquilizer" }
+126480 = { spell = 459983, name = "Kodo Tranquilizer" }
+126481 = { spell = 266921, name = "Born To Be Wild" }
+126483 = { spell = 343247, name = "Improved Traps" }
+126484 = { spell = 34477, name = "Misdirection" }
+126488 = { spell = 264735, name = "Survival of the Fittest" }
+126489 = { spell = 384799, name = "Hunter's Avoidance" }
+126490 = { spell = 1258485, name = "Improved Aspect of the Turtle" }
+126491 = { spell = 459506, name = "Kindling Flare" }
+126500 = { spell = 450391, name = "Chi Wave" }
+126501 = { spell = 123986, name = "Chi Burst" }
+126502 = { spell = 450391, name = "Chi Wave" }
+127851 = { spell = 192058, name = "Capacitor Totem" }
+127853 = { spell = 378075, name = "Thunderous Paws" }
+127854 = { spell = 260878, name = "Spirit Wolf" }
+127855 = { spell = 381689, name = "Brimming with Life" }
+127856 = { spell = 188443, name = "Chain Lightning" }
+127857 = { spell = 79206, name = "Spiritwalker's Grace" }
+127858 = { spell = 198103, name = "Earth Elemental" }
+127859 = { spell = 381650, name = "Elemental Warding" }
+127860 = { spell = 381930, name = "Mana Spring" }
+127861 = { spell = 1064, name = "Chain Heal" }
+127863 = { spell = 392915, name = "Healing Stream Totem" }
+127864 = { spell = 192063, name = "Gust of Wind" }
+127865 = { spell = 58875, name = "Spirit Walk" }
+127868 = { spell = 1217622, name = "Therazane's Resilience" }
+127869 = { spell = 378211, name = "Refreshing Waters" }
+127871 = { spell = 974, name = "Earth Shield" }
+127873 = { spell = 51505, name = "Lava Burst" }
+127874 = { spell = 8143, name = "Tremor Totem" }
+127875 = { spell = 204268, name = "Voodoo Mastery" }
+127876 = { spell = 462368, name = "Elemental Resistance" }
+127877 = { spell = 383010, name = "Elemental Orbit" }
+127880 = { spell = 382886, name = "Fire and Ice" }
+127881 = { spell = 462796, name = "Enhanced Imbues" }
+127882 = { spell = 462817, name = "Jet Stream" }
+127883 = { spell = 462791, name = "Ascending Air" }
+127884 = { spell = 51886, name = "Cleanse Spirit" }
+127886 = { spell = 382197, name = "Ancestral Wolf Affinity" }
+127887 = { spell = 377933, name = "Astral Bulwark" }
+127888 = { spell = 381647, name = "Planes Traveler" }
+127889 = { spell = 1279819, name = "Primordial Bond" }
+127890 = { spell = 30884, name = "Nature's Guardian" }
+127891 = { spell = 382215, name = "Winds of Al'Akir" }
+127892 = { spell = 57994, name = "Wind Shear" }
+127893 = { spell = 108271, name = "Astral Shift" }
+127894 = { spell = 381655, name = "Nature's Fury" }
+127896 = { spell = 265046, name = "Static Charge" }
+127899 = { spell = 378081, name = "Nature's Swiftness" }
+127902 = { spell = 51485, name = "Earthgrab Totem" }
+127903 = { spell = 51514, name = "Hex" }
+127904 = { spell = 378773, name = "Greater Purge" }
+127905 = { spell = 370, name = "Purge" }
+127906 = { spell = 382201, name = "Totemic Focus" }
+127907 = { spell = 378077, name = "Spiritwalker's Aegis" }
+127908 = { spell = 192088, name = "Graceful Spirit" }
+127909 = { spell = 192077, name = "Wind Rush Totem" }
+127910 = { spell = 355630, name = "Windveil" }
+128216 = { spell = 368838, name = "Heavy Wingbeats" }
+128217 = { spell = 375443, name = "Clobbering Sweep" }
+128240 = { spell = 406468, name = "Lightforged Blessing" }
+128241 = { spell = 1241958, name = "Vengeful Wrath" }
+128242 = { spell = 406468, name = "Lightforged Blessing" }
+128243 = { spell = 408459, name = "Divine Purpose" }
+128244 = { spell = 223817, name = "Divine Purpose" }
+128245 = { spell = 406468, name = "Lightforged Blessing" }
+128246 = { spell = 223817, name = "Divine Purpose" }
+128247 = { spell = 469325, name = "Light's Countenance" }
+128248 = { spell = 469321, name = "Righteous Protection" }
+128249 = { spell = 469317, name = "Stand Against Evil" }
+128250 = { spell = 460720, name = "Wrench Evil" }
+128251 = { spell = 1044, name = "Blessing of Freedom" }
+128252 = { spell = 377128, name = "Golden Path" }
+128253 = { spell = 469409, name = "Divine Spurs" }
+128254 = { spell = 469411, name = "A Just Reward" }
+128255 = { spell = 387791, name = "Empyreal Ward" }
+128256 = { spell = 469445, name = "Holy Reprieve" }
+128257 = { spell = 469416, name = "Lightbearer" }
+128258 = { spell = 469316, name = "Stoicism" }
+128259 = { spell = 1241945, name = "Blessing of Dusk" }
+128260 = { spell = 469439, name = "Inspired Guard" }
+128261 = { spell = 469279, name = "Worthy Sacrifice" }
+128262 = { spell = 199422, name = "Holy Ritual" }
+128263 = { spell = 469780, name = "Lead the Charge" }
+128264 = { spell = 469770, name = "Blessed Calling" }
+128309 = { spell = 469434, name = "Selfless Healer" }
+128412 = { spell = 19577, name = "Intimidation" }
+128413 = { spell = 474421, name = "Intimidation" }
+128579 = { spell = 474541, name = "Circle of the Heavens" }
+128580 = { spell = 474530, name = "Circle of the Wild" }
+128581 = { spell = 474678, name = "Aessina's Renewal" }
+128582 = { spell = 400140, name = "Incessant Tempest" }
+128583 = { spell = 400142, name = "Gale Winds" }
+128584 = { spell = 449185, name = "Lore of the Grove" }
+128585 = { spell = 449184, name = "Instincts of the Claw" }
+128586 = { spell = 1213597, name = "Perfectly-Honed Instincts" }
+128587 = { spell = 33786, name = "Cyclone" }
+128588 = { spell = 202918, name = "Light of the Sun" }
+128589 = { spell = 102793, name = "Ursol's Vortex" }
+128590 = { spell = 392378, name = "Improved Nature's Cure" }
+128591 = { spell = 327993, name = "Improved Barkskin" }
+131438 = { spell = 305394, name = "Unbound Freedom" }
+132288 = { spell = 1223171, name = "Guile" }
+132289 = { spell = 1234195, name = "Void Nova" }
+133480 = { spell = 114165, name = "Holy Prism" }
+133481 = { spell = 1241288, name = "Hammer of Wrath" }
+133518 = { spell = 212552, name = "Wraith Walk" }
+133997 = { spell = 115313, name = "Summon Jade Serpent Statue" }
+134029 = { spell = 1243287, name = "Diffuse Magic" }
+134031 = { spell = 1280961, name = "Stance Mastery" }
+134032 = { spell = 152278, name = "Anger Management" }
+134033 = { spell = 424742, name = "Battlefield Commander" }
+134182 = { spell = 1244090, name = "Temporal Realignment" }
+134183 = { spell = 1244087, name = "Time Walk" }
+134184 = { spell = 1270872, name = "Captured Thoughts" }
+134185 = { spell = 1244069, name = "Improved Ice Barrier" }
+134186 = { spell = 321708, name = "Improved Blazing Barrier" }
+134187 = { spell = 1244107, name = "Charm of Medivh" }
+134188 = { spell = 1244105, name = "Charm of Aegwynn" }
+134189 = { spell = 210476, name = "Master of Escape" }
+134190 = { spell = 458437, name = "Inspired Intellect" }
+134191 = { spell = 390218, name = "Overflowing Energy" }
+134192 = { spell = 1244025, name = "Improved Conjuration" }
+134194 = { spell = 321745, name = "Improved Prismatic Barrier" }
+134197 = { spell = 1244340, name = "Improved Blink" }
+134198 = { spell = 383121, name = "Mass Polymorph" }
+134199 = { spell = 157997, name = "Ice Nova" }
+134213 = { spell = 1244088, name = "Interpose" }
+134214 = { spell = 3411, name = "Intervene" }
+134216 = { spell = 1244088, name = "Interpose" }
+134217 = { spell = 3411, name = "Intervene" }
+134225 = { spell = 1243660, name = "Resonant Voice" }
+134226 = { spell = 382764, name = "Crushing Force" }
+134254 = { spell = 5246, name = "Intimidating Shout" }
+134271 = { spell = 232893, name = "Felblade" }
+134272 = { spell = 1245412, name = "Voidblade" }
+134281 = { spell = 1266762, name = "Felbound" }
+134282 = { spell = 179057, name = "Chaos Nova" }
+134283 = { spell = 14914, name = "Holy Fire" }
+134284 = { spell = 373466, name = "Twins of the Sun Priestess" }
+134841 = { spell = 1250806, name = "False Autonomy" }
+134844 = { spell = 390667, name = "Spell Warding" }
+134845 = { spell = 1251029, name = "Mindpierce" }
+134846 = { spell = 19236, name = "Desperate Prayer" }
+134848 = { spell = 1250378, name = "Spectral Illusion" }
+134849 = { spell = 586, name = "Fade" }
+134852 = { spell = 341167, name = "Mental Agility" }
+134859 = { spell = 1250835, name = "Dark Enlightenment" }
+134860 = { spell = 373218, name = "Sanguine Teachings" }
+135091 = { spell = 1249230, name = "Focused Power" }
+135564 = { spell = 375576, name = "Divine Toll" }
+135590 = { spell = 108287, name = "Totemic Projection" }
+135591 = { spell = 1270350, name = "Instinctive Imbuements" }
+135592 = { spell = 381867, name = "Totemic Surge" }
+135593 = { spell = 60103, name = "Lava Lash" }
+135597 = { spell = 772, name = "Rend" }
+135704 = { spell = 1258509, name = "Guttural Roar" }
+135705 = { spell = 459455, name = "Scout's Instincts" }
+135706 = { spell = 1258486, name = "Improved Feign Death" }
+135707 = { spell = 1513, name = "Scare Beast" }
+135708 = { spell = 1258407, name = "Improved Aspect of the Cheetah" }
+135709 = { spell = 1258404, name = "Catlike Reflexes" }
+135710 = { spell = 1258402, name = "Touch of Grass" }
+135711 = { spell = 109248, name = "Binding Shot" }
+135712 = { spell = 19801, name = "Tranquilizing Shot" }
+135717 = { spell = 462764, name = "Arctic Snowstorm" }
+135718 = { spell = 196840, name = "Frost Shock" }
+135719 = { spell = 462762, name = "Encasing Cold" }
+136085 = { spell = 1261543, name = "Fast Feet" }
+136086 = { spell = 115069, name = "Stagger" }
+136100 = { spell = 1265813, name = "Foul Mouth" }
+136101 = { spell = 1265801, name = "Frequent Traveler" }
+136102 = { spell = 108415, name = "Soul Link" }
+136103 = { spell = 1270695, name = "Pact of the Eredar" }
+136104 = { spell = 1265810, name = "Infernal Beneficiary" }
+136105 = { spell = 1265816, name = "Improved Mortal Coil" }
+136106 = { spell = 1714, name = "Curse of Tongues" }
+136107 = { spell = 334275, name = "Curse of Exhaustion" }
+136108 = { spell = 1265799, name = "Blight of Weakness" }
+136127 = { spell = 1261562, name = "Shield of Vengeance" }
+136157 = { spell = 32375, name = "Mass Dispel" }
+136185 = { spell = 64129, name = "Body and Soul" }
+136466 = { spell = 205036, name = "Ice Ward" }
+136485 = { spell = 1265541, name = "Fear No Evil" }
+136486 = { spell = 1265549, name = "Brought to Light" }
+136487 = { spell = 234299, name = "Fist of Justice" }
+136496 = { spell = 375576, name = "Divine Toll" }
+136500 = { spell = 1266493, name = "Wings of Wrath" }
+136501 = { spell = 1266500, name = "Final Breath" }
+136502 = { spell = 1266496, name = "Soul Cleanse" }
+136503 = { spell = 404357, name = "Guided Prayer" }
+136510 = { spell = 1266811, name = "Mist Caller" }
+136511 = { spell = 392900, name = "Vigorous Expulsion" }
+136512 = { spell = 1266748, name = "Vital Clarity" }
+136513 = { spell = 392910, name = "Profound Rebuttal" }
+136514 = { spell = 387276, name = "Strength of Spirit" }
+136515 = { spell = 388812, name = "Vivacious Vivification" }
+136516 = { spell = 1266734, name = "Serene Surge" }
+136517 = { spell = 1266719, name = "Silent Sanctuary" }
+136518 = { spell = 1266733, name = "Stillstep Coil" }
+136519 = { spell = 388812, name = "Vivacious Vivification" }
+136520 = { spell = 1266740, name = "Reinvigoration" }
+136523 = { spell = 392566, name = "Enfeeble" }
+136524 = { spell = 1266819, name = "Death Notes" }
+136525 = { spell = 1266818, name = "Death Defiance" }
+136526 = { spell = 276079, name = "Death's Reach" }
+136559 = { spell = 369909, name = "Protracted Talons" }
+136560 = { spell = 1267206, name = "Strike from Above" }
+136567 = { spell = 383013, name = "Poison Cleansing Totem" }
+136568 = { spell = 1270693, name = "Pact of the Annihilan" }
+136569 = { spell = 1270691, name = "Pact of the Satyr" }
+136570 = { spell = 1270690, name = "Pact of the Nathrezim" }
+136571 = { spell = 1271694, name = "Fortified Soul" }
+136572 = { spell = 1271699, name = "Empowered Healthstone" }
+136573 = { spell = 1271689, name = "Empowered Drain Life" }
+136576 = { spell = 1270847, name = "Improved Remove Curse" }
+136577 = { spell = 1270865, name = "Improved Counterspell" }
+136578 = { spell = 1270845, name = "Mana Confluence" }
+136579 = { spell = 461261, name = "Brainstorm" }
+136580 = { spell = 1270829, name = "Reflection" }
+136581 = { spell = 1270827, name = "Improved Spellsteal" }
+136584 = { spell = 462454, name = "Reactive Warding" }
+136585 = { spell = 1270375, name = "Spiritual Awakening" }
+136592 = { spell = 403530, name = "Punishment" }
+136593 = { spell = 1277443, name = "Armory of Light" }
+136594 = { spell = 96231, name = "Rebuke" }
+136596 = { spell = 450631, name = "Energy Transfer" }
+136598 = { spell = 1277444, name = "Chi Warding" }
+136599 = { spell = 116705, name = "Spear Hand Strike" }
+136625 = { spell = 1271948, name = "Javelineer" }
+136626 = { spell = 1271926, name = "Field Dressing" }
+136627 = { spell = 12323, name = "Piercing Howl" }
+136670 = { spell = 472729, name = "Horsehair Tether" }
+136671 = { spell = 459460, name = "Tar-Coated Bindings" }
+136672 = { spell = 1268671, name = "Cold Feet" }
+136673 = { spell = 1267218, name = "Shell Wall" }
+136674 = { spell = 459488, name = "Moment of Opportunity" }
+136675 = { spell = 199921, name = "Trailblazer" }
+136676 = { spell = 199483, name = "Camouflage" }
+136677 = { spell = 1268871, name = "Combat Experience" }
+136685 = { spell = 1272094, name = "Guardian's Hide" }
+136686 = { spell = 53480, name = "Roar of Sacrifice" }
+136738 = { spell = 1271802, name = "Blight of Tongues" }
+136881 = { spell = 231719, name = "Deadened Nerves" }
+136882 = { spell = 378807, name = "Shadowrunner" }
+136883 = { spell = 1267182, name = "Toxic Stiletto" }
+137380 = { spell = 1293135, name = "Sanguine Vial" }
+137410 = { spell = 1297073, name = "Improved Warding" }
+137464 = { spell = 1298826, name = "Thistle Tea" }
+137471 = { spell = 384277, name = "Blood and Thunder" }
+137472 = { spell = 1299025, name = "Storm of Blood" }
+
+[spec]
+80214 = { spell = 378448, name = "Fractured Frost" }
+80216 = { spell = 205021, name = "Ray of Frost" }
+80220 = { spell = 1248825, name = "Frostbite" }
+80226 = { spell = 56377, name = "Splitting Ice" }
+80227 = { spell = 112965, name = "Fingers of Frost" }
+80234 = { spell = 460590, name = "Permafrost Lances" }
+80237 = { spell = 378406, name = "Wintertide" }
+80239 = { spell = 1247090, name = "Cone of Frost" }
+80241 = { spell = 30455, name = "Ice Lance" }
+80242 = { spell = 84714, name = "Frozen Orb" }
+80243 = { spell = 44614, name = "Flurry" }
+80244 = { spell = 190447, name = "Brain Freeze" }
+80245 = { spell = 205030, name = "Frozen Touch" }
+80247 = { spell = 378919, name = "Piercing Cold" }
+80248 = { spell = 1247729, name = "Thermal Void" }
+80250 = { spell = 1247798, name = "Glaciate" }
+80251 = { spell = 1247777, name = "Comet Storm" }
+91423 = { spell = 1244941, name = "Alythess's Ire" }
+91473 = { spell = 417234, name = "Crashing Chaos" }
+91474 = { spell = 1244460, name = "Improved Havoc" }
+91477 = { spell = 1244928, name = "Destructive Rapidity" }
+91478 = { spell = 387108, name = "Conflagration of Chaos" }
+91479 = { spell = 387275, name = "Chaos Incarnate" }
+91481 = { spell = 387173, name = "Diabolic Embers" }
+91482 = { spell = 387252, name = "Ashen Remains" }
+91484 = { spell = 453105, name = "Summoner's Embrace" }
+91485 = { spell = 387259, name = "Flashpoint" }
+91486 = { spell = 388832, name = "Scalding Flames" }
+91488 = { spell = 152108, name = "Cataclysm" }
+91489 = { spell = 1280483, name = "Inferno" }
+91493 = { spell = 80240, name = "Havoc" }
+91494 = { spell = 387506, name = "Mayhem" }
+91495 = { spell = 266134, name = "Internal Combustion" }
+91496 = { spell = 205148, name = "Reverse Entropy" }
+91499 = { spell = 196408, name = "Fire and Brimstone" }
+91500 = { spell = 387384, name = "Backlash" }
+91502 = { spell = 1122, name = "Summon Infernal" }
+91504 = { spell = 1280733, name = "Nether Plating" }
+91552 = { spell = 48181, name = "Haunt" }
+91553 = { spell = 234876, name = "Death's Embrace" }
+91554 = { spell = 205180, name = "Summon Darkglare" }
+91558 = { spell = 453105, name = "Summoner's Embrace" }
+91562 = { spell = 453096, name = "Contagion" }
+91566 = { spell = 453080, name = "Improved Shadow Bolt" }
+91567 = { spell = 453087, name = "Malediction" }
+91568 = { spell = 108558, name = "Nightfall" }
+91570 = { spell = 980, name = "Agony" }
+91571 = { spell = 27243, name = "Seed of Corruption" }
+91572 = { spell = 196103, name = "Absolute Corruption" }
+91576 = { spell = 453172, name = "Cunning Cruelty" }
+91577 = { spell = 386976, name = "Withering Bolt" }
+91580 = { spell = 264000, name = "Creeping Death" }
+91581 = { spell = 388827, name = "Explosive Potential" }
+91582 = { spell = 17877, name = "Shadowburn" }
+91583 = { spell = 1244788, name = "Chaotic Inferno" }
+91584 = { spell = 454744, name = "Emberstorm" }
+91586 = { spell = 1214442, name = "Demonfire Infusion" }
+91587 = { spell = 231793, name = "Improved Conflagrate" }
+91588 = { spell = 1244310, name = "Roaring Blaze" }
+91589 = { spell = 387103, name = "Ruin" }
+91590 = { spell = 196406, name = "Backdraft" }
+91591 = { spell = 17962, name = "Conflagrate" }
+91592 = { spell = 5740, name = "Rain of Fire" }
+96161 = { spell = 392950, name = "Icebreaker" }
+96165 = { spell = 1230223, name = "Howling Blades" }
+96167 = { spell = 1265790, name = "Boiling Point" }
+96168 = { spell = 391517, name = "Umbilicus Eternus" }
+96169 = { spell = 391477, name = "Coagulopathy" }
+96170 = { spell = 108199, name = "Gorefiend's Grasp" }
+96171 = { spell = 273953, name = "Voracious" }
+96220 = { spell = 281238, name = "Obliteration" }
+96221 = { spell = 377073, name = "Frigid Executioner" }
+96222 = { spell = 1249658, name = "Breath of Sindragosa" }
+96223 = { spell = 455993, name = "Frostbane" }
+96224 = { spell = 207057, name = "Shattering Blade" }
+96225 = { spell = 47568, name = "Empower Rune Weapon" }
+96228 = { spell = 1230301, name = "Frostreaper" }
+96229 = { spell = 376938, name = "Everfrost" }
+96230 = { spell = 253593, name = "Inexorable Assault" }
+96231 = { spell = 435005, name = "Smothering Offense" }
+96232 = { spell = 376251, name = "Runic Command" }
+96233 = { spell = 316803, name = "Runic Overflow" }
+96235 = { spell = 207142, name = "Avalanche" }
+96236 = { spell = 279302, name = "Frostwyrm's Fury" }
+96238 = { spell = 456238, name = "Hyperpyrexia" }
+96239 = { spell = 1230284, name = "Northwinds" }
+96240 = { spell = 194912, name = "Gathering Storm" }
+96242 = { spell = 377056, name = "Biting Cold" }
+96243 = { spell = 207230, name = "Frostscythe" }
+96244 = { spell = 49184, name = "Howling Blast" }
+96245 = { spell = 49143, name = "Frost Strike" }
+96246 = { spell = 49020, name = "Obliterate" }
+96247 = { spell = 51128, name = "Killing Machine" }
+96248 = { spell = 456230, name = "Arctic Assault" }
+96252 = { spell = 207061, name = "Murderous Efficiency" }
+96253 = { spell = 377098, name = "Bonegrinder" }
+96254 = { spell = 1230153, name = "Killing Streak" }
+96255 = { spell = 374747, name = "Perseverance of the Ebon Blade" }
+96256 = { spell = 391398, name = "Bloodshot" }
+96257 = { spell = 374717, name = "Improved Heart Strike" }
+96258 = { spell = 1263781, name = "Sanguinary Burst" }
+96259 = { spell = 1263743, name = "Blood Mist" }
+96260 = { spell = 377637, name = "Insatiable Blade" }
+96261 = { spell = 377668, name = "Everlasting Bond" }
+96262 = { spell = 391458, name = "Sanguine Ground" }
+96263 = { spell = 205723, name = "Red Thirst" }
+96264 = { spell = 114556, name = "Purgatory" }
+96266 = { spell = 221536, name = "Heartbreaker" }
+96268 = { spell = 273946, name = "Hemostasis" }
+96269 = { spell = 49028, name = "Dancing Rune Weapon" }
+96271 = { spell = 1279633, name = "Bloody Reflection" }
+96272 = { spell = 317133, name = "Improved Vampiric Blood" }
+96273 = { spell = 194662, name = "Rapid Decomposition" }
+96274 = { spell = 374715, name = "Improved Bone Shield" }
+96276 = { spell = 1264296, name = "Lifeblood" }
+96277 = { spell = 219786, name = "Ossuary" }
+96278 = { spell = 377629, name = "Leeching Strike" }
+96279 = { spell = 317610, name = "Relish in Blood" }
+96280 = { spell = 195679, name = "Bloodworms" }
+96282 = { spell = 390196, name = "Magus of the Dead" }
+96283 = { spell = 390259, name = "Commander of the Dead" }
+96284 = { spell = 377440, name = "Unholy Aura" }
+96286 = { spell = 377590, name = "Ancient Power" }
+96289 = { spell = 1290864, name = "Cycle of Death" }
+96290 = { spell = 390270, name = "Coil of Devastation" }
+96294 = { spell = 377592, name = "Morbidity" }
+96296 = { spell = 455396, name = "Foul Infections" }
+96301 = { spell = 1264235, name = "Deadly Reach" }
+96302 = { spell = 206974, name = "Foul Bulwark" }
+96303 = { spell = 195182, name = "Marrowrend" }
+96304 = { spell = 206930, name = "Heart Strike" }
+96305 = { spell = 50842, name = "Blood Boil" }
+96306 = { spell = 458572, name = "Bone Collector" }
+96307 = { spell = 391395, name = "Iron Heart" }
+96308 = { spell = 55233, name = "Vampiric Blood" }
+96309 = { spell = 391386, name = "Blood Feast" }
+96311 = { spell = 1242608, name = "Raise Abomination" }
+96313 = { spell = 276023, name = "Harbinger of Doom" }
+96314 = { spell = 343294, name = "Soul Reaper" }
+96317 = { spell = 194916, name = "All Will Serve" }
+96318 = { spell = 1241705, name = "Outnumber" }
+96321 = { spell = 1241858, name = "Unholy Devotion" }
+96322 = { spell = 1233448, name = "Dark Transformation" }
+96323 = { spell = 390166, name = "Plague Mastery" }
+96324 = { spell = 207272, name = "Infected Claws" }
+96326 = { spell = 77575, name = "Outbreak" }
+96327 = { spell = 55090, name = "Scourge Strike" }
+96328 = { spell = 49530, name = "Sudden Doom" }
+96329 = { spell = 390283, name = "Superstrain" }
+96330 = { spell = 455397, name = "Festering Scythe" }
+96331 = { spell = 377587, name = "Ghoulish Frenzy" }
+96333 = { spell = 42650, name = "Army of the Dead" }
+96334 = { spell = 207269, name = "Ebon Fever" }
+101799 = { spell = 382888, name = "Flurry" }
+101801 = { spell = 384149, name = "Raging Maelstrom" }
+101802 = { spell = 384143, name = "Overflowing Maelstrom" }
+101804 = { spell = 187880, name = "Maelstrom Weapon" }
+101805 = { spell = 318038, name = "Flametongue Weapon" }
+101806 = { spell = 334033, name = "Molten Assault" }
+101808 = { spell = 1251026, name = "Overcharge" }
+101809 = { spell = 201900, name = "Hot Hand" }
+101811 = { spell = 390370, name = "Ashen Catalyst" }
+101812 = { spell = 334046, name = "Lashing Flames" }
+101813 = { spell = 384444, name = "Thorim's Invocation" }
+101814 = { spell = 384411, name = "Static Accumulation" }
+101815 = { spell = 210853, name = "Elemental Assault" }
+101816 = { spell = 378270, name = "Deeply Rooted Elements" }
+101818 = { spell = 384355, name = "Elemental Weapons" }
+101819 = { spell = 470057, name = "Voltaic Blaze" }
+101823 = { spell = 33757, name = "Windfury Weapon" }
+101824 = { spell = 384352, name = "Doom Winds" }
+101825 = { spell = 319930, name = "Stormblast" }
+101826 = { spell = 1250364, name = "Elemental Tempo" }
+101827 = { spell = 289874, name = "Ride the Lightning" }
+101828 = { spell = 1218047, name = "Primordial Storm" }
+101829 = { spell = 382042, name = "Surging Elements" }
+101832 = { spell = 392352, name = "Storm's Wrath" }
+101833 = { spell = 390288, name = "Unruly Winds" }
+101834 = { spell = 262647, name = "Forceful Winds" }
+101839 = { spell = 384363, name = "Converging Storms" }
+101840 = { spell = 187874, name = "Crash Lightning" }
+101841 = { spell = 197214, name = "Sundering" }
+101842 = { spell = 382045, name = "Primal Tide Core" }
+101844 = { spell = 117013, name = "Primal Elementalist" }
+101850 = { spell = 333919, name = "Echo of the Elements" }
+101853 = { spell = 60188, name = "Elemental Fury" }
+101854 = { spell = 8042, name = "Earth Shock" }
+101855 = { spell = 462620, name = "Earthquake" }
+101859 = { spell = 191634, name = "Stormkeeper" }
+101860 = { spell = 114050, name = "Ascendance" }
+101861 = { spell = 381936, name = "Flash of Lightning" }
+101862 = { spell = 468625, name = "Charged Conduit" }
+101864 = { spell = 378255, name = "Call of Fire" }
+101865 = { spell = 462840, name = "Fusion of Elements" }
+101867 = { spell = 468626, name = "Earthshatter" }
+101869 = { spell = 191861, name = "Power of the Maelstrom" }
+101870 = { spell = 462862, name = "Lightning Capacitor" }
+101871 = { spell = 191717, name = "Fury of the Storms" }
+101872 = { spell = 1258843, name = "Molten Wrath" }
+101873 = { spell = 273221, name = "Aftershock" }
+101874 = { spell = 1258899, name = "Tectonic Collapse" }
+101876 = { spell = 381726, name = "Mountains Will Fall" }
+101877 = { spell = 381708, name = "Eye of the Storm" }
+101879 = { spell = 318038, name = "Flametongue Weapon" }
+101880 = { spell = 381782, name = "Searing Flames" }
+101883 = { spell = 470057, name = "Voltaic Blaze" }
+101884 = { spell = 1259471, name = "Purging Flames" }
+101885 = { spell = 1259047, name = "Inferno Arc" }
+101887 = { spell = 170374, name = "Earthen Rage" }
+101889 = { spell = 210689, name = "Lightning Rod" }
+101892 = { spell = 382032, name = "Echo Chamber" }
+101893 = { spell = 381707, name = "Swelling Maelstrom" }
+101895 = { spell = 382482, name = "Living Stream" }
+101899 = { spell = 382030, name = "Water Totem Mastery" }
+101900 = { spell = 392916, name = "Healing Stream Totem" }
+101902 = { spell = 16196, name = "Resurgence" }
+101905 = { spell = 61295, name = "Riptide" }
+101910 = { spell = 382039, name = "Flow of the Tides" }
+101911 = { spell = 382732, name = "Ancestral Reach" }
+101912 = { spell = 114052, name = "Ascendance" }
+101913 = { spell = 462440, name = "First Ascendant" }
+101919 = { spell = 200076, name = "Deluge" }
+101920 = { spell = 1253093, name = "Current Control" }
+101922 = { spell = 378443, name = "Acid Rain" }
+101923 = { spell = 73920, name = "Healing Rain" }
+101924 = { spell = 98008, name = "Spirit Link Totem" }
+101925 = { spell = 470076, name = "Coalescing Water" }
+101927 = { spell = 382309, name = "Ancestral Awakening" }
+101928 = { spell = 51564, name = "Tidal Waves" }
+101931 = { spell = 1254210, name = "Earthweaver" }
+101932 = { spell = 462587, name = "White Water" }
+101934 = { spell = 1253099, name = "Quickstream" }
+101935 = { spell = 382021, name = "Earthliving Weapon" }
+101936 = { spell = 382315, name = "Improved Earthliving Weapon" }
+101937 = { spell = 378270, name = "Deeply Rooted Elements" }
+101939 = { spell = 382194, name = "Undercurrent" }
+101942 = { spell = 333919, name = "Echo of the Elements" }
+102429 = { spell = 385167, name = "Everlasting Frost" }
+102430 = { spell = 204019, name = "Blessed Hammer" }
+102431 = { spell = 53595, name = "Hammer of the Righteous" }
+102432 = { spell = 1245354, name = "Vision of Sanctity" }
+102433 = { spell = 391142, name = "Zealot's Paragon" }
+102434 = { spell = 378457, name = "Soaring Shield" }
+102437 = { spell = 378285, name = "Tyr's Enforcer" }
+102439 = { spell = 1245979, name = "Valiant Crusade" }
+102440 = { spell = 204074, name = "Righteous Protector" }
+102445 = { spell = 31850, name = "Ardent Defender" }
+102446 = { spell = 378762, name = "Ferren Marcus's Fervor" }
+102448 = { spell = 31884, name = "Avenging Wrath" }
+102449 = { spell = 378279, name = "Gift of the Golden Val'kyr" }
+102450 = { spell = 379022, name = "Consecration in Flame" }
+102451 = { spell = 1245891, name = "Solace" }
+102452 = { spell = 469883, name = "Refining Fire" }
+102453 = { spell = 85043, name = "Grand Crusader" }
+102454 = { spell = 1277162, name = "Instrument of the Divine" }
+102455 = { spell = 321136, name = "Shining Light" }
+102456 = { spell = 86659, name = "Guardian of Ancient Kings" }
+102457 = { spell = 386653, name = "Bulwark of Righteous Fury" }
+102459 = { spell = 1244019, name = "Undying Embers" }
+102460 = { spell = 380188, name = "Crusader's Resolve" }
+102461 = { spell = 393071, name = "Strength in Adversity" }
+102462 = { spell = 280373, name = "Redoubt" }
+102463 = { spell = 1276945, name = "Imbued Shield" }
+102466 = { spell = 389539, name = "Sentinel" }
+102467 = { spell = 384815, name = "Seal of Charity" }
+102468 = { spell = 209389, name = "Bulwark of Order" }
+102470 = { spell = 1244070, name = "Searing Sunlight" }
+102471 = { spell = 31935, name = "Avenger's Shield" }
+102472 = { spell = 378405, name = "Light of the Titans" }
+102473 = { spell = 204077, name = "Final Stand" }
+102474 = { spell = 1246488, name = "Sweeping Verdict" }
+102475 = { spell = 383388, name = "Relentless Inquisitor" }
+102491 = { spell = 383228, name = "Swift Justice" }
+102493 = { spell = 406064, name = "Art of War" }
+102494 = { spell = 402912, name = "Righteous Cause" }
+102497 = { spell = 255937, name = "Wake of Ashes" }
+102498 = { spell = 184575, name = "Blade of Justice" }
+102499 = { spell = 53385, name = "Divine Storm" }
+102504 = { spell = 383328, name = "Final Verdict" }
+102505 = { spell = 405461, name = "Improved Judgment" }
+102506 = { spell = 404512, name = "Highlord's Wrath" }
+102511 = { spell = 406157, name = "Judge, Jury and Executioner" }
+102515 = { spell = 403010, name = "Blessed Champion" }
+102516 = { spell = 402971, name = "Jurisdiction" }
+102519 = { spell = 31884, name = "Avenging Wrath" }
+102521 = { spell = 403826, name = "Blade of Vengeance" }
+102525 = { spell = 458359, name = "Radiant Glory" }
+102532 = { spell = 200025, name = "Beacon of Virtue" }
+102533 = { spell = 156910, name = "Beacon of Faith" }
+102534 = { spell = 20473, name = "Holy Shock" }
+102535 = { spell = 461244, name = "Overflowing Light" }
+102536 = { spell = 392961, name = "Imbued Infusions" }
+102537 = { spell = 415364, name = "Reclamation" }
+102539 = { spell = 448040, name = "Bestow Light" }
+102540 = { spell = 447985, name = "Light of the Martyr" }
+102541 = { spell = 414443, name = "Shining Righteousness" }
+102544 = { spell = 417855, name = "Awestruck" }
+102545 = { spell = 85222, name = "Light of Dawn" }
+102546 = { spell = 200430, name = "Protection of Tyr" }
+102547 = { spell = 392911, name = "Unwavering Spirit" }
+102548 = { spell = 31821, name = "Aura Mastery" }
+102549 = { spell = 197446, name = "Beacon of the Lightbringer" }
+102550 = { spell = 53576, name = "Infusion of Light" }
+102551 = { spell = 1270916, name = "Divine Favor" }
+102552 = { spell = 392902, name = "Resplendent Light" }
+102553 = { spell = 387786, name = "Moment of Compassion" }
+102556 = { spell = 414720, name = "Tirion's Devotion" }
+102557 = { spell = 157047, name = "Saved by the Light" }
+102558 = { spell = 1271221, name = "Unending Light" }
+102559 = { spell = 1241805, name = "Glistening Radiance" }
+102562 = { spell = 387808, name = "Divine Revelations" }
+102563 = { spell = 1232616, name = "Pillars of Light" }
+102564 = { spell = 387781, name = "Commanding Light" }
+102565 = { spell = 392938, name = "Veneration" }
+102567 = { spell = 387879, name = "Breaking Dawn" }
+102568 = { spell = 394088, name = "Avenging Crusader" }
+102569 = { spell = 31884, name = "Avenging Wrath" }
+102570 = { spell = 387805, name = "Divine Glimpse" }
+102572 = { spell = 1241511, name = "Call of the Righteous" }
+102573 = { spell = 1241275, name = "Tyr's Deliverance" }
+102574 = { spell = 1271077, name = "Divine Overload" }
+102575 = { spell = 461278, name = "Extrication" }
+102576 = { spell = 1241358, name = "Empyrean Legacy" }
+102577 = { spell = 392907, name = "Inflorescence of the Sunwell" }
+102578 = { spell = 53376, name = "Sanctified Wrath" }
+102579 = { spell = 1241714, name = "Seraphic Barrier" }
+102580 = { spell = 1271016, name = "Seek Deliverance" }
+102581 = { spell = 1277651, name = "Rising Sunlight" }
+102600 = { spell = 204023, name = "Crusader's Judgment" }
+103096 = { spell = 328025, name = "Improved Wild Growth" }
+103097 = { spell = 392221, name = "Waking Dream" }
+103098 = { spell = 18562, name = "Swiftmend" }
+103099 = { spell = 145108, name = "Ysera's Gift" }
+103100 = { spell = 33763, name = "Lifebloom" }
+103101 = { spell = 132158, name = "Nature's Swiftness" }
+103102 = { spell = 382550, name = "Passing Seasons" }
+103103 = { spell = 203651, name = "Overgrowth" }
+103105 = { spell = 1264649, name = "Intensity" }
+103106 = { spell = 197721, name = "Flourish" }
+103108 = { spell = 740, name = "Tranquility" }
+103109 = { spell = 158478, name = "Soul of the Forest" }
+103110 = { spell = 392220, name = "Flash of Clarity" }
+103111 = { spell = 145205, name = "Efflorescence" }
+103112 = { spell = 404521, name = "Rampant Growth" }
+103113 = { spell = 155675, name = "Germination" }
+103114 = { spell = 470562, name = "Renewing Surge" }
+103117 = { spell = 383191, name = "Regenesis" }
+103118 = { spell = 393371, name = "Cenarius' Guidance" }
+103119 = { spell = 391528, name = "Convoke the Spirits" }
+103120 = { spell = 33891, name = "Incarnation: Tree of Life" }
+103121 = { spell = 392302, name = "Power of the Archdruid" }
+103122 = { spell = 158504, name = "Dream of Cenarius" }
+103123 = { spell = 426784, name = "Call of the Elder Druid" }
+103124 = { spell = 447131, name = "Thriving Vegetation" }
+103125 = { spell = 392356, name = "Reforestation" }
+103126 = { spell = 392124, name = "Embrace of the Dream" }
+103127 = { spell = 392325, name = "Verdancy" }
+103128 = { spell = 1263879, name = "Nature's Bounty" }
+103129 = { spell = 274902, name = "Photosynthesis" }
+103130 = { spell = 426702, name = "Liveliness" }
+103131 = { spell = 392116, name = "Regenerative Heartwood" }
+103132 = { spell = 392099, name = "Nurturing Dormancy" }
+103134 = { spell = 392256, name = "Harmonious Blooming" }
+103138 = { spell = 382559, name = "Unstoppable Growth" }
+103139 = { spell = 382552, name = "Improved Ironbark" }
+103140 = { spell = 197061, name = "Stonebark" }
+103141 = { spell = 102342, name = "Ironbark" }
+103142 = { spell = 231032, name = "Improved Regrowth" }
+103144 = { spell = 449537, name = "Coiled to Spring" }
+103145 = { spell = 391700, name = "Double-Clawed Rake" }
+103147 = { spell = 48484, name = "Infected Wounds" }
+103149 = { spell = 1244532, name = "Blood Spattered" }
+103150 = { spell = 158476, name = "Soul of the Forest" }
+103152 = { spell = 400320, name = "Circle of Life and Death" }
+103153 = { spell = 391347, name = "Rip and Tear" }
+103154 = { spell = 391978, name = "Veinripper" }
+103155 = { spell = 421432, name = "Saber Jaws" }
+103156 = { spell = 1244547, name = "Hunger for Battle" }
+103157 = { spell = 1244632, name = "Lacerating Claws" }
+103159 = { spell = 391709, name = "Rampant Ferocity" }
+103160 = { spell = 449645, name = "Savage Fury" }
+103161 = { spell = 391174, name = "Berserk: Heart of the Lion" }
+103162 = { spell = 343223, name = "Berserk" }
+103163 = { spell = 202031, name = "Sabertooth" }
+103164 = { spell = 231063, name = "Merciless Claws" }
+103165 = { spell = 384665, name = "Taste for Blood" }
+103166 = { spell = 390864, name = "Wild Slashes" }
+103167 = { spell = 236068, name = "Moment of Clarity" }
+103168 = { spell = 391872, name = "Tiger's Tenacity" }
+103169 = { spell = 391078, name = "Raging Fury" }
+103170 = { spell = 155580, name = "Lunar Inspiration" }
+103172 = { spell = 391881, name = "Apex Predator's Craving" }
+103173 = { spell = 390902, name = "Carnivorous Instinct" }
+103174 = { spell = 1244544, name = "Focused Frenzy" }
+103175 = { spell = 274837, name = "Feral Frenzy" }
+103176 = { spell = 391548, name = "Ashamane's Guidance" }
+103177 = { spell = 391528, name = "Convoke the Spirits" }
+103178 = { spell = 102543, name = "Incarnation: Avatar of Ashamane" }
+103179 = { spell = 391875, name = "Frantic Momentum" }
+103180 = { spell = 61336, name = "Survival Instincts" }
+103181 = { spell = 1280316, name = "Panther's Guile" }
+103182 = { spell = 391045, name = "Dreadful Bleeding" }
+103183 = { spell = 390772, name = "Pouncing Strikes" }
+103184 = { spell = 285381, name = "Primal Wrath" }
+103185 = { spell = 383352, name = "Tireless Energy" }
+103186 = { spell = 202021, name = "Predator" }
+103187 = { spell = 16864, name = "Omen of Clarity" }
+103188 = { spell = 5217, name = "Tiger's Fury" }
+103190 = { spell = 210706, name = "Gore" }
+103191 = { spell = 6807, name = "Maul" }
+103193 = { spell = 61336, name = "Survival Instincts" }
+103195 = { spell = 372618, name = "Vulnerable Flesh" }
+103198 = { spell = 370586, name = "Elune's Favored" }
+103199 = { spell = 393414, name = "Ursoc's Guidance" }
+103200 = { spell = 391528, name = "Convoke the Spirits" }
+103201 = { spell = 102558, name = "Incarnation: Guardian of Ursoc" }
+103202 = { spell = 400254, name = "Raze" }
+103203 = { spell = 370695, name = "Fury of Nature" }
+103205 = { spell = 377835, name = "Front of the Pack" }
+103206 = { spell = 371905, name = "After the Wildfire" }
+103208 = { spell = 158477, name = "Soul of the Forest" }
+103209 = { spell = 203962, name = "Blood Frenzy" }
+103210 = { spell = 203965, name = "Survival of the Fittest" }
+103211 = { spell = 1250906, name = "Memory of Ysera" }
+103212 = { spell = 203964, name = "Galactic Guardian" }
+103213 = { spell = 238049, name = "Scintillating Moonlight" }
+103214 = { spell = 372567, name = "Twin Moonfire" }
+103215 = { spell = 471492, name = "Ursol's Warding" }
+103216 = { spell = 50334, name = "Berserk" }
+103218 = { spell = 1251406, name = "Persistence" }
+103220 = { spell = 372943, name = "Untamed Savagery" }
+103221 = { spell = 204053, name = "Rend and Tear" }
+103222 = { spell = 1252994, name = "Killing Blow" }
+103223 = { spell = 393427, name = "Flashing Claws" }
+103225 = { spell = 1278789, name = "Natural Resilience" }
+103226 = { spell = 372945, name = "Reinvigoration" }
+103228 = { spell = 377210, name = "Ursoc's Fury" }
+103229 = { spell = 377811, name = "Innate Resolve" }
+103230 = { spell = 155835, name = "Bristling Fur" }
+103231 = { spell = 393618, name = "Reinforced Fur" }
+103674 = { spell = 228260, name = "Voidform" }
+103675 = { spell = 392988, name = "Divine Image" }
+103676 = { spell = 471504, name = "Lasting Words" }
+103681 = { spell = 392507, name = "Deathspeaker" }
+103682 = { spell = 1228516, name = "Subservient Shadows" }
+103683 = { spell = 373212, name = "Insidious Ire" }
+103686 = { spell = 407469, name = "Spectral Horrors" }
+103687 = { spell = 62618, name = "Power Word: Barrier" }
+103688 = { spell = 238135, name = "Eternal Barrier" }
+103690 = { spell = 1250218, name = "Purge the Wicked" }
+103692 = { spell = 1252217, name = "Shadow Mend" }
+103693 = { spell = 215768, name = "Blaze of Light" }
+103694 = { spell = 1253724, name = "Greater Smite" }
+103695 = { spell = 34433, name = "Shadowfiend" }
+103696 = { spell = 197862, name = "Archangel" }
+103697 = { spell = 390691, name = "Borrowed Time" }
+103698 = { spell = 390786, name = "Weal and Woe" }
+103700 = { spell = 193134, name = "Castigation" }
+103702 = { spell = 472433, name = "Evangelism" }
+103703 = { spell = 390689, name = "Pain and Suffering" }
+103704 = { spell = 472568, name = "Encroaching Shadows" }
+103705 = { spell = 373003, name = "Revel in Darkness" }
+103706 = { spell = 1235211, name = "Shadow Tap" }
+103708 = { spell = 1250293, name = "Occultist" }
+103709 = { spell = 373054, name = "Abyssal Reverie" }
+103711 = { spell = 390832, name = "Expiation" }
+103712 = { spell = 1280131, name = "Searing Light" }
+103713 = { spell = 33206, name = "Pain Suppression" }
+103714 = { spell = 373035, name = "Protector of the Frail" }
+103715 = { spell = 372991, name = "Pain Transformation" }
+103717 = { spell = 197045, name = "Shield Discipline" }
+103718 = { spell = 372969, name = "Holy Ray" }
+103719 = { spell = 390685, name = "Enduring Luminescence" }
+103720 = { spell = 390684, name = "Bright Pupil" }
+103721 = { spell = 322115, name = "Light's Promise" }
+103722 = { spell = 194509, name = "Power Word: Radiance" }
+103723 = { spell = 81749, name = "Atonement" }
+103724 = { spell = 198068, name = "Power of the Dark Side" }
+103725 = { spell = 372972, name = "Dark Indulgence" }
+103726 = { spell = 390686, name = "Painful Punishment" }
+103727 = { spell = 238063, name = "Lenience" }
+103728 = { spell = 472361, name = "Divine Procession" }
+103729 = { spell = 373180, name = "Harsh Discipline" }
+103731 = { spell = 390693, name = "Inner Focus" }
+103732 = { spell = 47515, name = "Divine Aegis" }
+103733 = { spell = 1215275, name = "Holy Celerity" }
+103734 = { spell = 390992, name = "Lightweaver" }
+103735 = { spell = 1215265, name = "Dispersing Light" }
+103738 = { spell = 1250684, name = "Radiant Plea" }
+103739 = { spell = 372307, name = "Burning Vehemence" }
+103740 = { spell = 414553, name = "Epiphany" }
+103741 = { spell = 391381, name = "Desperate Times" }
+103743 = { spell = 235587, name = "Miracle Worker" }
+103744 = { spell = 390967, name = "Prismatic Echoes" }
+103745 = { spell = 1246517, name = "Ultimate Serenity" }
+103747 = { spell = 419110, name = "Seraphic Crescendo" }
+103748 = { spell = 200183, name = "Apotheosis" }
+103749 = { spell = 391186, name = "Say Your Prayers" }
+103750 = { spell = 390977, name = "Prayers of the Virtuous" }
+103751 = { spell = 391233, name = "Divine Service" }
+103752 = { spell = 193155, name = "Enlightenment" }
+103753 = { spell = 200199, name = "Censure" }
+103754 = { spell = 390994, name = "Voice of Harmony" }
+103755 = { spell = 64843, name = "Divine Hymn" }
+103756 = { spell = 1250562, name = "Uplifting Words" }
+103757 = { spell = 1247131, name = "Efficient Prayers" }
+103762 = { spell = 1250565, name = "Angelic Touch" }
+103763 = { spell = 390954, name = "Crisis Management" }
+103764 = { spell = 196985, name = "Light of the Naaru" }
+103765 = { spell = 238136, name = "Cosmic Ripple" }
+103766 = { spell = 34861, name = "Holy Word: Sanctify" }
+103767 = { spell = 596, name = "Prayer of Healing" }
+103769 = { spell = 391209, name = "Prayerful Litany" }
+103770 = { spell = 1247166, name = "Healing Focus" }
+103771 = { spell = 196707, name = "Afterlife" }
+103773 = { spell = 391124, name = "Restitution" }
+103774 = { spell = 47788, name = "Guardian Spirit" }
+103775 = { spell = 2050, name = "Holy Word: Serenity" }
+103776 = { spell = 88625, name = "Holy Word: Chastise" }
+103777 = { spell = 372616, name = "Empyreal Blaze" }
+103779 = { spell = 193157, name = "Light's Resurgence" }
+103780 = { spell = 341997, name = "Renewed Faith" }
+103781 = { spell = 373280, name = "Idol of N'Zoth" }
+103782 = { spell = 377349, name = "Idol of C'Thun" }
+103783 = { spell = 373427, name = "Inescapable Torment" }
+103784 = { spell = 391151, name = "Mastermind" }
+103785 = { spell = 73510, name = "Shadeburst" }
+103786 = { spell = 407470, name = "Mind's Eye" }
+103787 = { spell = 373310, name = "Idol of Y'Shaarj" }
+103788 = { spell = 1230339, name = "Mindbender" }
+103789 = { spell = 375767, name = "Screams of the Void" }
+103792 = { spell = 341491, name = "Shadowy Apparitions" }
+103795 = { spell = 406788, name = "Thought Harvester" }
+103796 = { spell = 1279353, name = "Maddening Tentacles" }
+103797 = { spell = 1279354, name = "Crushing Void" }
+103798 = { spell = 341240, name = "Improved Voidform" }
+103799 = { spell = 1279355, name = "Haunting Shadows" }
+103801 = { spell = 1250492, name = "Tormenting Whispers" }
+103802 = { spell = 1240388, name = "Dark Thoughts" }
+103805 = { spell = 391228, name = "Maddening Touch" }
+103806 = { spell = 199484, name = "Psychic Link" }
+103808 = { spell = 335467, name = "Shadow Word: Madness" }
+103809 = { spell = 238558, name = "Misery" }
+103810 = { spell = 391284, name = "Tormented Spirits" }
+103811 = { spell = 155271, name = "Auspicious Spirits" }
+103812 = { spell = 391399, name = "Surge of Insanity" }
+103813 = { spell = 375888, name = "Shadowy Insight" }
+103814 = { spell = 1242666, name = "Descending Darkness" }
+103816 = { spell = 1240394, name = "Madness Weaving" }
+103817 = { spell = 373273, name = "Idol of Yogg-Saron" }
+108225 = { spell = 231682, name = "Sanctuary" }
+108226 = { spell = 373049, name = "Indemnity" }
+109832 = { spell = 1240206, name = "Total Eclipse" }
+109833 = { spell = 279620, name = "Twin Moons" }
+109834 = { spell = 468936, name = "Sunseeker Mushroom" }
+109835 = { spell = 343647, name = "Solstice" }
+109836 = { spell = 406890, name = "Wild Surges" }
+109838 = { spell = 391528, name = "Convoke the Spirits" }
+109839 = { spell = 394013, name = "Incarnation: Chosen of Elune" }
+109840 = { spell = 202345, name = "Starlord" }
+109842 = { spell = 383195, name = "Umbral Intensity" }
+109843 = { spell = 327541, name = "Aetherial Kindling" }
+109844 = { spell = 205636, name = "Force of Nature" }
+109846 = { spell = 450212, name = "Stellar Amplification" }
+109847 = { spell = 394121, name = "Radiant Moonlight" }
+109848 = { spell = 394048, name = "Balance of All Things" }
+109849 = { spell = 395022, name = "Celestial Alignment" }
+109850 = { spell = 1240188, name = "Sculpt the Stars" }
+109852 = { spell = 394094, name = "Sundered Firmament" }
+109853 = { spell = 114107, name = "Soul of the Forest" }
+109855 = { spell = 390378, name = "Orbital Strike" }
+109856 = { spell = 468743, name = "Whirling Stars" }
+109857 = { spell = 450356, name = "Touch the Cosmos" }
+109858 = { spell = 1239669, name = "Eclipse" }
+109859 = { spell = 202770, name = "Fury of Elune" }
+109860 = { spell = 274281, name = "New Moon" }
+109861 = { spell = 202342, name = "Shooting Stars" }
+109862 = { spell = 202430, name = "Nature's Balance" }
+109863 = { spell = 400059, name = "Cosmic Rapidity" }
+109864 = { spell = 393991, name = "Elune's Guidance" }
+109867 = { spell = 78675, name = "Solar Beam" }
+109868 = { spell = 1240907, name = "Meteorites" }
+109870 = { spell = 393760, name = "Umbral Embrace" }
+109871 = { spell = 394046, name = "Power of Goldrinn" }
+109872 = { spell = 393954, name = "Rattle the Stars" }
+109873 = { spell = 393940, name = "Starweaver" }
+111886 = { spell = 204018, name = "Blessing of Spellwarding" }
+111887 = { spell = 393114, name = "Improved Ardent Defender" }
+112110 = { spell = 1235022, name = "Hunker Down" }
+112115 = { spell = 385704, name = "Bloodborne" }
+112116 = { spell = 386477, name = "Violent Outburst" }
+112121 = { spell = 118038, name = "Die by the Sword" }
+112122 = { spell = 12294, name = "Mortal Strike" }
+112123 = { spell = 7384, name = "Overpower" }
+112125 = { spell = 316405, name = "Improved Execute" }
+112126 = { spell = 29725, name = "Sudden Death" }
+112128 = { spell = 383103, name = "Fueled by Violence" }
+112129 = { spell = 384361, name = "Bloodsurge" }
+112131 = { spell = 385571, name = "Improved Overpower" }
+112134 = { spell = 184783, name = "Tactician" }
+112135 = { spell = 383287, name = "Bloodborne" }
+112137 = { spell = 262150, name = "Dreadnaught" }
+112144 = { spell = 167105, name = "Colossus Smash" }
+112145 = { spell = 281001, name = "Massacre" }
+112146 = { spell = 383430, name = "Impale" }
+112147 = { spell = 845, name = "Cleave" }
+112149 = { spell = 190456, name = "Ignore Pain" }
+112150 = { spell = 1264330, name = "Devastating Focus" }
+112151 = { spell = 236279, name = "Devastator" }
+112152 = { spell = 6572, name = "Revenge" }
+112153 = { spell = 452494, name = "Fight Through the Flames" }
+112154 = { spell = 384361, name = "Bloodsurge" }
+112155 = { spell = 394311, name = "Instigate" }
+112156 = { spell = 871, name = "Shield Wall" }
+112157 = { spell = 384041, name = "Strategist" }
+112158 = { spell = 386030, name = "Brace For Impact" }
+112159 = { spell = 1160, name = "Demoralizing Shout" }
+112160 = { spell = 1234769, name = "Armor Specialization" }
+112162 = { spell = 385840, name = "Thunderlord" }
+112163 = { spell = 202560, name = "Best Served Cold" }
+112165 = { spell = 1261060, name = "Deep Wounds" }
+112166 = { spell = 386027, name = "Enduring Defenses" }
+112167 = { spell = 203177, name = "Heavy Repercussions" }
+112169 = { spell = 1235088, name = "Heavy Handed" }
+112170 = { spell = 202743, name = "Booming Voice" }
+112171 = { spell = 386011, name = "Shield Specialization" }
+112173 = { spell = 385952, name = "Shield Charge" }
+112174 = { spell = 397103, name = "Defender's Aegis" }
+112176 = { spell = 383103, name = "Fueled by Violence" }
+112177 = { spell = 385888, name = "Tough as Nails" }
+112255 = { spell = 392936, name = "Wrath and Fury" }
+112259 = { spell = 383854, name = "Improved Raging Blow" }
+112260 = { spell = 1265357, name = "Rampaging Ruin" }
+112261 = { spell = 23881, name = "Bloodthirst" }
+112263 = { spell = 208154, name = "Warpaint" }
+112264 = { spell = 184364, name = "Enraged Regeneration" }
+112265 = { spell = 85288, name = "Raging Blow" }
+112266 = { spell = 383852, name = "Spite" }
+112267 = { spell = 383848, name = "Frenzied Enrage" }
+112268 = { spell = 215568, name = "Fresh Meat" }
+112270 = { spell = 385703, name = "Bloodborne" }
+112271 = { spell = 383959, name = "Cold Steel, Hot Blood" }
+112272 = { spell = 383486, name = "Focus in Chaos" }
+112274 = { spell = 393950, name = "Bloodcraze" }
+112275 = { spell = 335077, name = "Frenzy" }
+112276 = { spell = 383877, name = "Hack and Slash" }
+112277 = { spell = 184367, name = "Rampage" }
+112279 = { spell = 206315, name = "Massacre" }
+112281 = { spell = 1719, name = "Recklessness" }
+112284 = { spell = 227847, name = "Bladestorm" }
+112285 = { spell = 107574, name = "Avatar" }
+112292 = { spell = 383295, name = "Deft Experience" }
+112296 = { spell = 383297, name = "Critical Thinking" }
+112298 = { spell = 12950, name = "Improved Whirlwind" }
+112299 = { spell = 392931, name = "Cruelty" }
+112300 = { spell = 316402, name = "Improved Execute" }
+112301 = { spell = 29725, name = "Sudden Death" }
+112304 = { spell = 1235113, name = "Whirling Blade" }
+112305 = { spell = 107574, name = "Avatar" }
+112306 = { spell = 202095, name = "Indomitable" }
+112307 = { spell = 386394, name = "Battle-Scarred Veteran" }
+112310 = { spell = 383154, name = "Bloodletting" }
+112311 = { spell = 383703, name = "Fatality" }
+112314 = { spell = 227847, name = "Bladestorm" }
+112317 = { spell = 389306, name = "Critical Thinking" }
+112318 = { spell = 386634, name = "Executioner's Precision" }
+112320 = { spell = 383341, name = "Sharpened Blades" }
+112321 = { spell = 275334, name = "Punish" }
+112323 = { spell = 1235047, name = "Unyielding Stance" }
+112324 = { spell = 1235023, name = "Spellbreaker" }
+112325 = { spell = 384036, name = "Brutal Vitality" }
+112507 = { spell = 328085, name = "Blindside" }
+112509 = { spell = 381640, name = "Lethal Dose" }
+112510 = { spell = 381632, name = "Improved Garrote" }
+112511 = { spell = 1249809, name = "Finish the Job" }
+112513 = { spell = 1247993, name = "Motivated Murderer" }
+112515 = { spell = 381629, name = "Thrown Precision" }
+112518 = { spell = 381626, name = "Bloody Mess" }
+112519 = { spell = 1250359, name = "Canny Strikes" }
+112520 = { spell = 381624, name = "Improved Poisons" }
+112527 = { spell = 381845, name = "Audacity" }
+112529 = { spell = 1259612, name = "Deadly Pursuit" }
+112530 = { spell = 1259480, name = "Fast Action" }
+112531 = { spell = 1259498, name = "Expert Duelist" }
+112533 = { spell = 381878, name = "Deft Maneuvers" }
+112534 = { spell = 61329, name = "Combat Potency" }
+112535 = { spell = 271877, name = "Blade Rush" }
+112537 = { spell = 381839, name = "Sleight of Hand" }
+112538 = { spell = 381989, name = "Keep It Rolling" }
+112539 = { spell = 1259481, name = "Dragon-Bone Dice" }
+112540 = { spell = 395422, name = "Improved Adrenaline Rush" }
+112541 = { spell = 1259465, name = "Heightened Rush" }
+112542 = { spell = 256170, name = "Loaded Dice" }
+112545 = { spell = 13750, name = "Adrenaline Rush" }
+112547 = { spell = 1259499, name = "Crescendo of Violence" }
+112548 = { spell = 35551, name = "Fatal Flourish" }
+112549 = { spell = 196938, name = "Quick Draw" }
+112551 = { spell = 455143, name = "Acrobatic Strikes" }
+112552 = { spell = 1277933, name = "Preparation" }
+112553 = { spell = 381846, name = "Fan the Hammer" }
+112554 = { spell = 1259469, name = "Grand Melee" }
+112555 = { spell = 381828, name = "Ace Up Your Sleeve" }
+112556 = { spell = 272026, name = "Dancing Steel" }
+112557 = { spell = 1259485, name = "Zero In" }
+112558 = { spell = 381619, name = "Thief's Versatility" }
+112560 = { spell = 256188, name = "Retractable Hook" }
+112562 = { spell = 383281, name = "Hidden Opportunity" }
+112563 = { spell = 381990, name = "Summarily Dispatched" }
+112565 = { spell = 1259457, name = "Find an Opening" }
+112566 = { spell = 381885, name = "Heavy Hitter" }
+112567 = { spell = 394321, name = "Devious Stratagem" }
+112568 = { spell = 14161, name = "Ruthlessness" }
+112569 = { spell = 196922, name = "Hit and Run" }
+112571 = { spell = 279876, name = "Opportunity" }
+112578 = { spell = 91023, name = "Find Weakness" }
+112586 = { spell = 382507, name = "Shrouded in Darkness" }
+112587 = { spell = 200758, name = "Gloomblade" }
+112588 = { spell = 343160, name = "Premeditation" }
+112589 = { spell = 257505, name = "Shot in the Dark" }
+112591 = { spell = 382508, name = "Planned Execution" }
+112592 = { spell = 382512, name = "Improved Find Weakness" }
+112593 = { spell = 382015, name = "The Rotten" }
+112594 = { spell = 469642, name = "Death Perception" }
+112595 = { spell = 382518, name = "Perforated Veins" }
+112597 = { spell = 58423, name = "Relentless Strikes" }
+112598 = { spell = 319951, name = "Improved Shuriken Storm" }
+112601 = { spell = 382017, name = "Veiltouched" }
+112602 = { spell = 277953, name = "Night Terrors" }
+112603 = { spell = 1279444, name = "Improved Secret Technique" }
+112604 = { spell = 382506, name = "Replicating Shadows" }
+112605 = { spell = 1264764, name = "Shuriken Tornado" }
+112606 = { spell = 1265952, name = "Potent Powder" }
+112607 = { spell = 382504, name = "Dark Brew" }
+112608 = { spell = 382525, name = "Finality" }
+112609 = { spell = 382517, name = "Deeper Daggers" }
+112610 = { spell = 394320, name = "Secret Stratagem" }
+112611 = { spell = 382511, name = "Shadowed Finishers" }
+112612 = { spell = 426591, name = "Goremaw's Bite" }
+112614 = { spell = 121471, name = "Shadow Blades" }
+112615 = { spell = 196976, name = "Master of Shadows" }
+112616 = { spell = 382503, name = "Quick Decisions" }
+112618 = { spell = 382528, name = "Danse Macabre" }
+112619 = { spell = 382524, name = "Lingering Shadow" }
+112620 = { spell = 245687, name = "Dark Shadow" }
+112621 = { spell = 382514, name = "Fade to Nothing" }
+112622 = { spell = 382515, name = "Cloaked in Shadows" }
+112623 = { spell = 108209, name = "Shadow Focus" }
+112625 = { spell = 185314, name = "Deepening Shadows" }
+112627 = { spell = 193537, name = "Weaponmaster" }
+112628 = { spell = 1281468, name = "Umbral Edge" }
+112629 = { spell = 319949, name = "Improved Backstab" }
+112645 = { spell = 235484, name = "Improved Between the Eyes" }
+112647 = { spell = 428377, name = "Precision Shot" }
+112649 = { spell = 14190, name = "Seal Fate" }
+112659 = { spell = 455072, name = "Rapid Injection" }
+112660 = { spell = 1250036, name = "Inspiring Strike" }
+112661 = { spell = 79134, name = "Venomous Wounds" }
+112662 = { spell = 360194, name = "Deathmark" }
+112663 = { spell = 385627, name = "Kingsbane" }
+112664 = { spell = 381664, name = "Amplifying Poison" }
+112665 = { spell = 392384, name = "Fatal Concoction" }
+112667 = { spell = 1250358, name = "Avulsion" }
+112668 = { spell = 381799, name = "Scent of Blood" }
+112669 = { spell = 385478, name = "Shrouded Suffocation" }
+112670 = { spell = 381652, name = "Systemic Failure" }
+112672 = { spell = 421975, name = "Caustic Spatter" }
+112673 = { spell = 1249802, name = "Razor Wire" }
+112676 = { spell = 2823, name = "Deadly Poison" }
+112677 = { spell = 1298812, name = "Unstable Toxin" }
+112678 = { spell = 381798, name = "Zoldyck Recipe" }
+112679 = { spell = 381797, name = "Dashing Scoundrel" }
+112823 = { spell = 428232, name = "Scars of Suffering" }
+112824 = { spell = 258881, name = "Trail of Ruin" }
+112825 = { spell = 390158, name = "Growing Inferno" }
+112826 = { spell = 391189, name = "Burning Wound" }
+112827 = { spell = 388107, name = "Ragefire" }
+112828 = { spell = 1220506, name = "Screaming Brutality" }
+112830 = { spell = 370965, name = "The Hunt" }
+112831 = { spell = 213410, name = "Demonic" }
+112832 = { spell = 320374, name = "Burning Hatred" }
+112834 = { spell = 206416, name = "First Blood" }
+112864 = { spell = 204021, name = "Fiery Brand" }
+112865 = { spell = 389729, name = "Retaliation" }
+112866 = { spell = 389724, name = "Felfire Fist" }
+112867 = { spell = 391178, name = "Roaring Fire" }
+112868 = { spell = 389705, name = "Fel Flame Fortification" }
+112869 = { spell = 395446, name = "Soul Sigils" }
+112870 = { spell = 1265924, name = "Soul Barrier" }
+112871 = { spell = 343014, name = "Revel in Pain" }
+112872 = { spell = 389220, name = "Fiery Demise" }
+112873 = { spell = 207739, name = "Burning Alive" }
+112875 = { spell = 428603, name = "Ascending Flame" }
+112876 = { spell = 389732, name = "Down in Flames" }
+112877 = { spell = 336639, name = "Charred Flesh" }
+112878 = { spell = 389718, name = "Cycle of Binding" }
+112879 = { spell = 389715, name = "Chains of Anger" }
+112880 = { spell = 326853, name = "Ruinous Bulwark" }
+112881 = { spell = 202137, name = "Sigil of Silence" }
+112882 = { spell = 389720, name = "Calcified Spikes" }
+112883 = { spell = 1265800, name = "Tempered Steel" }
+112884 = { spell = 207697, name = "Feast of Souls" }
+112886 = { spell = 320387, name = "Perfectly Balanced Glaive" }
+112887 = { spell = 207548, name = "Agonizing Flames" }
+112888 = { spell = 227174, name = "Fallout" }
+112889 = { spell = 389711, name = "Soulmonger" }
+112890 = { spell = 268175, name = "Void Reaver" }
+112891 = { spell = 343207, name = "Focused Cleave" }
+112892 = { spell = 207387, name = "Painbringer" }
+112893 = { spell = 389958, name = "Frailty" }
+112894 = { spell = 390163, name = "Sigil of Spite" }
+112895 = { spell = 209258, name = "Last Resort" }
+112896 = { spell = 389985, name = "Soulcrush" }
+112897 = { spell = 389976, name = "Vulnerability" }
+112898 = { spell = 207407, name = "Soul Carver" }
+112899 = { spell = 1265818, name = "Vengeful Beast" }
+112900 = { spell = 393827, name = "Stoke the Flames" }
+112901 = { spell = 389708, name = "Darkglare Boon" }
+112902 = { spell = 390808, name = "Volatile Flameblood" }
+112903 = { spell = 390213, name = "Burning Blood" }
+112905 = { spell = 218612, name = "Feed the Demon" }
+112906 = { spell = 209281, name = "Quickened Sigils" }
+112907 = { spell = 247454, name = "Spirit Bomb" }
+112908 = { spell = 212084, name = "Fel Devastation" }
+112932 = { spell = 391275, name = "Accelerated Blade" }
+112933 = { spell = 389977, name = "Relentless Onslaught" }
+112934 = { spell = 390154, name = "Serrated Glaive" }
+112936 = { spell = 389978, name = "Dancing with Fate" }
+112938 = { spell = 428241, name = "Demon Hide" }
+112939 = { spell = 198013, name = "Eye Beam" }
+112942 = { spell = 347461, name = "Unbound Chaos" }
+112943 = { spell = 206476, name = "Exergy" }
+112944 = { spell = 389688, name = "Tactical Retreat" }
+112947 = { spell = 388112, name = "Chaotic Transformation" }
+112948 = { spell = 343311, name = "Furious Gaze" }
+112949 = { spell = 203550, name = "Blind Fury" }
+112950 = { spell = 388108, name = "Initiative" }
+112951 = { spell = 320413, name = "Critical Chaos" }
+112953 = { spell = 343206, name = "Improved Chaos Strike" }
+112954 = { spell = 388116, name = "Shattered Destiny" }
+112955 = { spell = 258887, name = "Cycle of Hatred" }
+112956 = { spell = 258860, name = "Essence Break" }
+112957 = { spell = 388118, name = "Know Your Enemy" }
+112958 = { spell = 389687, name = "Chaos Theory" }
+112959 = { spell = 388113, name = "Isolated Prey" }
+114291 = { spell = 114051, name = "Ascendance" }
+114698 = { spell = 372119, name = "Dream of Cenarius" }
+114699 = { spell = 400278, name = "Moonless Night" }
+114700 = { spell = 204066, name = "Lunar Beam" }
+114701 = { spell = 1253799, name = "Sundering Roar" }
+114733 = { spell = 400205, name = "Overpowering Finish" }
+114739 = { spell = 1261050, name = "Powerful Momentum" }
+114740 = { spell = 1261057, name = "Master Tactician" }
+114771 = { spell = 384667, name = "Sudden Ambush" }
+114808 = { spell = 403521, name = "Tranquil Mind" }
+114809 = { spell = 289237, name = "Master Shapeshifter" }
+114811 = { spell = 73685, name = "Unleash Life" }
+114813 = { spell = 383222, name = "Overflowing Shores" }
+114824 = { spell = 446663, name = "Burn to Ash" }
+114828 = { spell = 404436, name = "Light of Justice" }
+114830 = { spell = 383344, name = "Expurgation" }
+115021 = { spell = 405278, name = "Boundless Judgment" }
+115022 = { spell = 383342, name = "Holy Blade" }
+115023 = { spell = 403745, name = "Improved Blade of Justice" }
+115024 = { spell = 403026, name = "Burning Crusade" }
+115043 = { spell = 405355, name = "Seething Flames" }
+115051 = { spell = 326732, name = "Empyrean Power" }
+115165 = { spell = 403509, name = "Zealot's Fervor" }
+115244 = { spell = 393029, name = "Furious Throws" }
+115245 = { spell = 427794, name = "Never Say Die" }
+115246 = { spell = 427776, name = "Deflecting Dance" }
+115248 = { spell = 205411, name = "Desperate Instincts" }
+115435 = { spell = 343527, name = "Execution Sentence" }
+115438 = { spell = 406545, name = "Holy Flames" }
+115439 = { spell = 406872, name = "Divine Wrath" }
+115440 = { spell = 403495, name = "Judgment of Justice" }
+115443 = { spell = 403664, name = "Blades of Light" }
+115448 = { spell = 1227280, name = "Tentacle Slam" }
+115452 = { spell = 383396, name = "Tempest of the Lightbringer" }
+115453 = { spell = 387170, name = "Empyrean Legacy" }
+115458 = { spell = 1240906, name = "Improved Eclipse" }
+115473 = { spell = 406646, name = "Templar Strikes" }
+115475 = { spell = 407067, name = "Rush of Light" }
+115483 = { spell = 406154, name = "Heart of the Crusader" }
+115488 = { spell = 382536, name = "Sanctify" }
+115493 = { spell = 1268881, name = "Improved Defy Fate" }
+115495 = { spell = 410261, name = "Inferno's Blessing" }
+115496 = { spell = 395152, name = "Ebon Might" }
+115498 = { spell = 395160, name = "Eruption" }
+115499 = { spell = 369908, name = "Power Nexus" }
+115500 = { spell = 408002, name = "Tectonic Locus" }
+115501 = { spell = 412733, name = "Unyielding Domain" }
+115502 = { spell = 396286, name = "Upheaval" }
+115504 = { spell = 459120, name = "Rumbling Earth" }
+115505 = { spell = 406904, name = "Volcanism" }
+115506 = { spell = 408004, name = "Momentum Shift" }
+115507 = { spell = 406659, name = "Ricocheting Pyroclast" }
+115508 = { spell = 360827, name = "Blistering Scales" }
+115509 = { spell = 409329, name = "Reactive Hide" }
+115510 = { spell = 410643, name = "Molten Blood" }
+115511 = { spell = 406907, name = "Regenerative Chitin" }
+115512 = { spell = 375796, name = "Hoarded Power" }
+115513 = { spell = 410260, name = "Overlord" }
+115515 = { spell = 410685, name = "Symbiotic Bloom" }
+115517 = { spell = 407243, name = "Aspects' Favor" }
+115518 = { spell = 403208, name = "Draconic Attunements" }
+115519 = { spell = 375722, name = "Essence Attunement" }
+115520 = { spell = 396187, name = "Essence Burst" }
+115521 = { spell = 407814, name = "Pupil of Alexstrasza" }
+115522 = { spell = 404195, name = "Defy Fate" }
+115523 = { spell = 407869, name = "Anachronism" }
+115526 = { spell = 454983, name = "Arcane Reach" }
+115527 = { spell = 407866, name = "Plot the Future" }
+115528 = { spell = 1250914, name = "Clairvoyant" }
+115530 = { spell = 407876, name = "Accretion" }
+115531 = { spell = 409267, name = "Motes of Possibility" }
+115532 = { spell = 408083, name = "Font of Magic" }
+115533 = { spell = 404977, name = "Time Skip" }
+115534 = { spell = 408233, name = "Bestow Weyrnstone" }
+115536 = { spell = 403631, name = "Breath of Eons" }
+115537 = { spell = 410253, name = "Perilous Fate" }
+115538 = { spell = 376179, name = "Lifeforce Mender" }
+115539 = { spell = 371426, name = "Life-Giver's Flame" }
+115540 = { spell = 375722, name = "Essence Attunement" }
+115541 = { spell = 369297, name = "Essence Burst" }
+115542 = { spell = 355936, name = "Dream Breath" }
+115543 = { spell = 362874, name = "Temporal Compression" }
+115544 = { spell = 376150, name = "Spiritual Clarity" }
+115545 = { spell = 376138, name = "Empath" }
+115546 = { spell = 1241669, name = "Dream Simulacrum" }
+115549 = { spell = 1239581, name = "Unshakable" }
+115550 = { spell = 377100, name = "Exhilarating Burst" }
+115551 = { spell = 359793, name = "Fluttering Seedlings" }
+115552 = { spell = 370062, name = "Field of Dreams" }
+115553 = { spell = 369908, name = "Power Nexus" }
+115554 = { spell = 373834, name = "Call of Ysera" }
+115555 = { spell = 381921, name = "Ouroboros" }
+115556 = { spell = 375783, name = "Font of Magic" }
+115557 = { spell = 373270, name = "Lifebind" }
+115558 = { spell = 372527, name = "Time Lord" }
+115559 = { spell = 378196, name = "Golden Hour" }
+115560 = { spell = 385696, name = "Flow State" }
+115561 = { spell = 373861, name = "Temporal Anomaly" }
+115562 = { spell = 376237, name = "Nozdormu's Teachings" }
+115563 = { spell = 1291636, name = "Temporal Barrier" }
+115564 = { spell = 368412, name = "Time of Need" }
+115565 = { spell = 376239, name = "Grace Period" }
+115566 = { spell = 372233, name = "Energy Loop" }
+115567 = { spell = 1237978, name = "Tempo Charged" }
+115568 = { spell = 376240, name = "Timeless Magic" }
+115570 = { spell = 381922, name = "Temporal Artificer" }
+115571 = { spell = 1242031, name = "Twin Echoes" }
+115572 = { spell = 1242745, name = "Inner Flame" }
+115573 = { spell = 359816, name = "Dream Flight" }
+115574 = { spell = 371257, name = "Renewing Breath" }
+115575 = { spell = 377099, name = "Spark of Insight" }
+115578 = { spell = 386272, name = "Titanic Wrath" }
+115579 = { spell = 1265867, name = "Azure Sweep" }
+115580 = { spell = 375618, name = "Arcane Intensity" }
+115581 = { spell = 359073, name = "Eternity Surge" }
+115582 = { spell = 369908, name = "Power Nexus" }
+115584 = { spell = 369846, name = "Feed the Flames" }
+115585 = { spell = 370837, name = "Engulfing Blaze" }
+115586 = { spell = 411212, name = "Font of Magic" }
+115587 = { spell = 386283, name = "Catalyze" }
+115588 = { spell = 375725, name = "Heat Wave" }
+115590 = { spell = 365937, name = "Ruby Embers" }
+115591 = { spell = 369089, name = "Volatility" }
+115592 = { spell = 371034, name = "Lay Waste" }
+115593 = { spell = 376872, name = "Ruby Essence Burst" }
+115622 = { spell = 370819, name = "Scorching Embers" }
+115623 = { spell = 1266151, name = "Strafing Run" }
+115624 = { spell = 375801, name = "Burnout" }
+115626 = { spell = 1265826, name = "Star Salvo" }
+115627 = { spell = 1265802, name = "Shattering Stars" }
+115628 = { spell = 370455, name = "Charged Blast" }
+115629 = { spell = 411164, name = "Event Horizon" }
+115630 = { spell = 411165, name = "Eye of Infinity" }
+115631 = { spell = 375722, name = "Essence Attunement" }
+115632 = { spell = 375757, name = "Eternity's Span" }
+115633 = { spell = 370867, name = "Iridescence" }
+115634 = { spell = 370839, name = "Power Swell" }
+115635 = { spell = 370845, name = "Spellweaver's Dominance" }
+115636 = { spell = 370821, name = "Scintillation" }
+115637 = { spell = 1219723, name = "Azure Celerity" }
+115638 = { spell = 370781, name = "Imminent Destruction" }
+115639 = { spell = 386348, name = "Onyx Legacy" }
+115640 = { spell = 376888, name = "Tyranny" }
+115641 = { spell = 371038, name = "Honed Aggression" }
+115642 = { spell = 375797, name = "Animosity" }
+115643 = { spell = 375087, name = "Dragonrage" }
+115645 = { spell = 351338, name = "Quell" }
+115646 = { spell = 375721, name = "Azure Essence Burst" }
+115647 = { spell = 357211, name = "Pyre" }
+115648 = { spell = 376204, name = "Just in Time" }
+115649 = { spell = 376207, name = "Delay Harm" }
+115650 = { spell = 357170, name = "Time Dilation" }
+115651 = { spell = 363534, name = "Rewind" }
+115652 = { spell = 366155, name = "Reversion" }
+115653 = { spell = 364343, name = "Echo" }
+115671 = { spell = 409044, name = "Distorted Reality" }
+115675 = { spell = 409311, name = "Prescience" }
+115678 = { spell = 410687, name = "Prolong Life" }
+115679 = { spell = 412710, name = "Timelessness" }
+115680 = { spell = 410784, name = "Echoing Strike" }
+115683 = { spell = 375777, name = "Causality" }
+115685 = { spell = 412774, name = "Fate Mirror" }
+115686 = { spell = 412713, name = "Interwoven Threads" }
+115687 = { spell = 412723, name = "Tomorrow, Today" }
+115688 = { spell = 408775, name = "Ignition Rush" }
+115690 = { spell = 351338, name = "Quell" }
+115706 = { spell = 409676, name = "Chrono Ward" }
+115873 = { spell = 461246, name = "Glorious Dawn" }
+115874 = { spell = 461243, name = "Light's Protection" }
+115875 = { spell = 414113, name = "Righteous Judgment" }
+115881 = { spell = 414969, name = "Dream of Spring" }
+116182 = { spell = 421453, name = "Ultimate Penitence" }
+116205 = { spell = 414195, name = "Awakening" }
+116376 = { spell = 414073, name = "Light's Conviction" }
+117100 = { spell = 450598, name = "Astral Communion" }
+117104 = { spell = 1226140, name = "Grove Guardians" }
+117105 = { spell = 400533, name = "Wild Synthesis" }
+117106 = { spell = 423054, name = "Path of Blood" }
+117129 = { spell = 423136, name = "Sudden Demise" }
+117130 = { spell = 1250325, name = "Regicide's Reward" }
+117131 = { spell = 381801, name = "Dragon-Tempered Blades" }
+117133 = { spell = 457512, name = "Sanguine Stratagem" }
+117135 = { spell = 255544, name = "Poison Bomb" }
+117137 = { spell = 381673, name = "Doomblade" }
+117139 = { spell = 1247227, name = "Crimson Tempest" }
+117148 = { spell = 51690, name = "Killing Spree" }
+117168 = { spell = 426594, name = "Shadowcraft" }
+117169 = { spell = 382505, name = "The First Dance" }
+117170 = { spell = 385722, name = "Silent Storm" }
+117172 = { spell = 426555, name = "Warning Signs" }
+117741 = { spell = 427775, name = "A Fire Inside" }
+117743 = { spell = 328725, name = "Mortal Dance" }
+117744 = { spell = 427640, name = "Inertia" }
+117754 = { spell = 428492, name = "Chaotic Disposition" }
+117764 = { spell = 388106, name = "Soulscar" }
+119112 = { spell = 440277, name = "Powerful Enrage" }
+119139 = { spell = 396749, name = "Reckless Abandon" }
+123293 = { spell = 443264, name = "Titan's Gift" }
+123294 = { spell = 443177, name = "Lifespark" }
+124691 = { spell = 108503, name = "Grimoire of Sacrifice" }
+124692 = { spell = 388667, name = "Drain Soul" }
+124693 = { spell = 452999, name = "Siphon Life" }
+124750 = { spell = 108853, name = "Fire Blast" }
+124756 = { spell = 190319, name = "Combustion" }
+124759 = { spell = 11366, name = "Pyroblast" }
+124760 = { spell = 383391, name = "Feel the Burn" }
+124765 = { spell = 450831, name = "Fire's Ire" }
+124769 = { spell = 383967, name = "Slow Burn" }
+124771 = { spell = 205029, name = "Flame On" }
+124778 = { spell = 269650, name = "Pyroclasm" }
+124779 = { spell = 1254857, name = "Deep Impact" }
+124783 = { spell = 383810, name = "Fevered Incantation" }
+124786 = { spell = 153561, name = "Meteor" }
+124789 = { spell = 1254194, name = "Kindling" }
+124793 = { spell = 387044, name = "Fervent Flickering" }
+124795 = { spell = 117216, name = "Critical Mass" }
+124805 = { spell = 458623, name = "Ferociousness" }
+124806 = { spell = 261917, name = "Sharp Reflexes" }
+124807 = { spell = 115396, name = "Ascension" }
+124809 = { spell = 451485, name = "Brawler's Intensity" }
+124810 = { spell = 392958, name = "Glory of the Dawn" }
+124811 = { spell = 392985, name = "Thunderfist" }
+124812 = { spell = 451576, name = "Communion With Wind" }
+124814 = { spell = 1248837, name = "Hurricane's Vault" }
+124815 = { spell = 1248833, name = "Airborne Rhythm" }
+124816 = { spell = 392994, name = "Path of Jade" }
+124817 = { spell = 457974, name = "Jadefire Stomp" }
+124818 = { spell = 1272175, name = "Universal Energy" }
+124819 = { spell = 391383, name = "Hardened Soles" }
+124820 = { spell = 451294, name = "Momentum Boost" }
+124821 = { spell = 388856, name = "Touch of the Tiger" }
+124822 = { spell = 392979, name = "Jade Ignition" }
+124823 = { spell = 1249832, name = "Obsidian Spiral" }
+124824 = { spell = 280197, name = "Spiritual Focus" }
+124825 = { spell = 391370, name = "Drinking Horn Cover" }
+124826 = { spell = 1249625, name = "Zenith" }
+124827 = { spell = 116645, name = "Teachings of the Monastery" }
+124828 = { spell = 451823, name = "Dual Threat" }
+124829 = { spell = 451498, name = "Energy Burst" }
+124830 = { spell = 1248749, name = "Cyclone's Drift" }
+124833 = { spell = 451515, name = "Sequenced Strikes" }
+124834 = { spell = 325201, name = "Dance of Chi-Ji" }
+124835 = { spell = 391330, name = "Meridian Strikes" }
+124836 = { spell = 392982, name = "Shadowboxing Treads" }
+124837 = { spell = 1263346, name = "Swift as a Coursing River" }
+124838 = { spell = 119582, name = "Purifying Brew" }
+124839 = { spell = 387625, name = "Staggering Strikes" }
+124841 = { spell = 322507, name = "Celestial Brew" }
+124842 = { spell = 322960, name = "Fortifying Brew: Determination" }
+124843 = { spell = 115181, name = "Breath of Fire" }
+124844 = { spell = 1262334, name = "Jade Flash" }
+124845 = { spell = 124502, name = "Gift of the Ox" }
+124846 = { spell = 383695, name = "Improved Blackout Kick" }
+124847 = { spell = 322740, name = "Mighty Stomp" }
+124848 = { spell = 387219, name = "Walk with the Ox" }
+124849 = { spell = 132578, name = "Invoke Niuzao, the Black Ox" }
+124850 = { spell = 1263353, name = "Celestial Flames" }
+124851 = { spell = 1241136, name = "Zen State" }
+124852 = { spell = 387230, name = "Fluidity of Motion" }
+124853 = { spell = 387638, name = "Shadowboxing Treads" }
+124854 = { spell = 383785, name = "Counterstrike" }
+124855 = { spell = 389942, name = "Face Palm" }
+124856 = { spell = 386937, name = "Anvil and Stave" }
+124857 = { spell = 383714, name = "Training of Niuzao" }
+124858 = { spell = 325093, name = "Light Brewing" }
+124859 = { spell = 383700, name = "Gai Plin's Imperial Brew" }
+124860 = { spell = 393357, name = "Tranquil Spirit" }
+124861 = { spell = 1241097, name = "Niuzao's Resolve" }
+124862 = { spell = 455139, name = "Elixir of Determination" }
+124863 = { spell = 400629, name = "Spirit of the Ox" }
+124864 = { spell = 322120, name = "Shuffle" }
+124865 = { spell = 121253, name = "Keg Smash" }
+124869 = { spell = 388551, name = "Uplifted Spirits" }
+124871 = { spell = 197900, name = "Mist Wrap" }
+124872 = { spell = 388511, name = "Overflowing Mists" }
+124873 = { spell = 467270, name = "Refreshment" }
+124874 = { spell = 388218, name = "Calming Coalescence" }
+124875 = { spell = 116849, name = "Life Cocoon" }
+124876 = { spell = 446260, name = "Crane Style" }
+124877 = { spell = 399226, name = "Burst of Life" }
+124878 = { spell = 202424, name = "Chrysalis" }
+124879 = { spell = 388548, name = "Mists of Life" }
+124880 = { spell = 388038, name = "Yu'lon's Whisper" }
+124881 = { spell = 1268807, name = "Emperor's Elixir" }
+124882 = { spell = 467293, name = "Jadefire Teachings" }
+124884 = { spell = 1271431, name = "Amplified Rush" }
+124885 = { spell = 1243155, name = "Way of the Serpent" }
+124887 = { spell = 438439, name = "Dance of Chi-Ji" }
+124888 = { spell = 1268817, name = "Misty Coalescence" }
+124889 = { spell = 446326, name = "Zen Pulse" }
+124890 = { spell = 122280, name = "Healing Elixir" }
+124891 = { spell = 274586, name = "Invigorating Mists" }
+124892 = { spell = 388847, name = "Rapid Diffusion" }
+124893 = { spell = 388701, name = "Dancing Mists" }
+124894 = { spell = 388212, name = "Gift of the Celestials" }
+124895 = { spell = 388031, name = "Jade Bond" }
+124896 = { spell = 388682, name = "Misty Peaks" }
+124897 = { spell = 197895, name = "Focused Thunder" }
+124898 = { spell = 388593, name = "Peaceful Mending" }
+124899 = { spell = 274909, name = "Rising Mist" }
+124900 = { spell = 387991, name = "Tear of Morning" }
+124901 = { spell = 404408, name = "Legacy of Wisdom" }
+124902 = { spell = 1270621, name = "Tranquil Tea" }
+124903 = { spell = 400053, name = "Veil of Pride" }
+124904 = { spell = 399491, name = "Sheilun's Gift" }
+124905 = { spell = 458431, name = "Lotus Infusion" }
+124906 = { spell = 446345, name = "Deep Clarity" }
+124907 = { spell = 1280297, name = "Mistline" }
+124908 = { spell = 388491, name = "Secret Infusion" }
+124909 = { spell = 1277302, name = "Morning Breeze" }
+124910 = { spell = 467316, name = "Jade Empowerment" }
+124911 = { spell = 388020, name = "Resplendent Mist" }
+124913 = { spell = 343655, name = "Celestial Harmony" }
+124914 = { spell = 325197, name = "Invoke Chi-Ji, the Red Crane" }
+124915 = { spell = 322118, name = "Invoke Yu'lon, the Jade Serpent" }
+124916 = { spell = 197915, name = "Lifecycles" }
+124917 = { spell = 422031, name = "Energizing Brew" }
+124918 = { spell = 388615, name = "Restoral" }
+124919 = { spell = 115310, name = "Revival" }
+124920 = { spell = 115869, name = "Mana Tea" }
+124921 = { spell = 116680, name = "Thunder Focus Tea" }
+124922 = { spell = 124682, name = "Enveloping Mist" }
+124986 = { spell = 386965, name = "Charred Passions" }
+124987 = { spell = 383994, name = "Dragonfire Brew" }
+124988 = { spell = 383697, name = "Sal'salabim's Strength" }
+124989 = { spell = 383698, name = "Scalding Brew" }
+124990 = { spell = 196737, name = "High Tolerance" }
+124991 = { spell = 115399, name = "Black Ox Brew" }
+124992 = { spell = 280515, name = "Bob and Weave" }
+124996 = { spell = 196736, name = "Blackout Combo" }
+124997 = { spell = 418359, name = "Press the Advantage" }
+124999 = { spell = 383707, name = "Stormstout's Last Keg" }
+125000 = { spell = 1262628, name = "Awakening Spirit" }
+125001 = { spell = 325153, name = "Exploding Keg" }
+125002 = { spell = 1262329, name = "Empty the Cellar" }
+125003 = { spell = 1262017, name = "Fuel on the Fire" }
+125004 = { spell = 455068, name = "Ox Stance" }
+125006 = { spell = 393516, name = "Pretense of Instability" }
+125007 = { spell = 116847, name = "Rushing Jade Wind" }
+125008 = { spell = 196730, name = "Special Delivery" }
+125009 = { spell = 1250042, name = "Echo Technique" }
+125010 = { spell = 451524, name = "Revolving Whirl" }
+125011 = { spell = 452137, name = "Flurry of Xuen" }
+125012 = { spell = 388849, name = "Rising Star" }
+125013 = { spell = 1272678, name = "Weapon of Wind" }
+125014 = { spell = 392983, name = "Strike of the Windlord" }
+125015 = { spell = 1272685, name = "Martial Agility" }
+125016 = { spell = 454969, name = "Memory of the Monastery" }
+125017 = { spell = 392993, name = "Xuen's Battlegear" }
+125018 = { spell = 388848, name = "Crane Vortex" }
+125019 = { spell = 451529, name = "Knowledge of the Broken Temple" }
+125020 = { spell = 1272415, name = "Sunfire Spiral" }
+125021 = { spell = 397768, name = "Inner Peace" }
+125022 = { spell = 137384, name = "Combo Breaker" }
+125023 = { spell = 196740, name = "Hit Combo" }
+125025 = { spell = 121817, name = "Combat Wisdom" }
+125026 = { spell = 113656, name = "Fists of Fury" }
+125611 = { spell = 454484, name = "One With the Wind" }
+125618 = { spell = 108503, name = "Grimoire of Sacrifice" }
+125619 = { spell = 394930, name = "Double Dance" }
+125815 = { spell = 455135, name = "Menacing Magus" }
+125816 = { spell = 455386, name = "Doomed Bidding" }
+125828 = { spell = 267214, name = "Sacrificed Souls" }
+125829 = { spell = 386194, name = "Carnivorous Stalkers" }
+125830 = { spell = 264078, name = "Dreadlash" }
+125834 = { spell = 1250273, name = "Hand of Gul'dan" }
+125835 = { spell = 453800, name = "Improved Demonic Tactics" }
+125836 = { spell = 196277, name = "Implosion" }
+125837 = { spell = 104316, name = "Call Dreadstalkers" }
+125838 = { spell = 455450, name = "Mark of F'harg" }
+125839 = { spell = 455449, name = "Mark of Shatug" }
+125848 = { spell = 1276947, name = "Demonic Calling" }
+125850 = { spell = 265187, name = "Summon Demonic Tyrant" }
+125854 = { spell = 1240189, name = "Master Summoner" }
+125855 = { spell = 453699, name = "Flametouched" }
+125860 = { spell = 453744, name = "Rune of Shadows" }
+125863 = { spell = 1276672, name = "Summon Doomguard" }
+125866 = { spell = 453908, name = "Demonic Brutality" }
+125869 = { spell = 416230, name = "Imp-erator" }
+125873 = { spell = 392928, name = "Tirion's Devotion" }
+125874 = { spell = 51271, name = "Pillar of Frost" }
+125875 = { spell = 377190, name = "Enduring Strength" }
+125876 = { spell = 377076, name = "Rage of the Frozen Champion" }
+125877 = { spell = 456240, name = "The Long Winter" }
+125878 = { spell = 435010, name = "Icy Death Torrent" }
+125932 = { spell = 173841, name = "Pool of Mists" }
+126002 = { spell = 456951, name = "Improved Chaos Bolt" }
+126003 = { spell = 387166, name = "Raging Demonfire" }
+126004 = { spell = 1245633, name = "Fiendish Cruelty" }
+126017 = { spell = 377226, name = "Frozen Dominion" }
+126026 = { spell = 451573, name = "Singularly Focused Jade" }
+126064 = { spell = 458034, name = "Improved Haunt" }
+126296 = { spell = 458753, name = "Bloodied Blade" }
+126298 = { spell = 1265869, name = "Plague Infusion" }
+126300 = { spell = 1263824, name = "Consumption" }
+126301 = { spell = 458752, name = "Carnage" }
+126303 = { spell = 459440, name = "Ravenous Afflictions" }
+126304 = { spell = 459537, name = "Imminent Destruction" }
+126305 = { spell = 1291457, name = "Mighty Inferno" }
+126307 = { spell = 1217413, name = "Slicing Winds" }
+126311 = { spell = 1311963, name = "Bombardier" }
+126314 = { spell = 259489, name = "Kill Command" }
+126316 = { spell = 1262409, name = "Lethal Calibration" }
+126322 = { spell = 186270, name = "Raptor Strike" }
+126323 = { spell = 260285, name = "Tip of the Spear" }
+126324 = { spell = 259495, name = "Wildfire Bomb" }
+126328 = { spell = 460198, name = "Wildfire Infusion" }
+126330 = { spell = 260248, name = "Bloodseeker" }
+126332 = { spell = 378934, name = "Lunge" }
+126339 = { spell = 459964, name = "Flanker's Advantage" }
+126341 = { spell = 378937, name = "Explosives Expert" }
+126342 = { spell = 1257011, name = "Vulnerability" }
+126345 = { spell = 264332, name = "Guerrilla Tactics" }
+126349 = { spell = 321290, name = "Improved Wildfire Bomb" }
+126397 = { spell = 1264934, name = "Frenzy" }
+126398 = { spell = 1217524, name = "Dire Cleave" }
+126399 = { spell = 378209, name = "Training Expert" }
+126400 = { spell = 407412, name = "Bloody Frenzy" }
+126402 = { spell = 19574, name = "Bestial Wrath" }
+126403 = { spell = 115939, name = "Beast Cleave" }
+126404 = { spell = 193532, name = "Scent of Blood" }
+126405 = { spell = 393933, name = "War Orders" }
+126406 = { spell = 468695, name = "Snakeskin Quiver" }
+126407 = { spell = 1265051, name = "Thrill of the Hunt" }
+126408 = { spell = 34026, name = "Kill Command" }
+126409 = { spell = 199530, name = "Stomp" }
+126412 = { spell = 386870, name = "Brutal Companion" }
+126413 = { spell = 191384, name = "Aspect of the Beast" }
+126415 = { spell = 469880, name = "Barbed Scales" }
+126416 = { spell = 193455, name = "Cobra Shot" }
+126417 = { spell = 378207, name = "Kill Cleave" }
+126418 = { spell = 424557, name = "Savagery" }
+126419 = { spell = 459550, name = "Go for the Throat" }
+126420 = { spell = 1265044, name = "Jagged Wounds" }
+126421 = { spell = 424558, name = "Master Handler" }
+126422 = { spell = 1265052, name = "Razor Sharp" }
+126424 = { spell = 1272099, name = "Bloodshed" }
+126425 = { spell = 1264359, name = "Wild Thrash" }
+126426 = { spell = 273887, name = "Killer Instinct" }
+126427 = { spell = 378743, name = "Dire Command" }
+126430 = { spell = 385810, name = "Dire Frenzy" }
+126431 = { spell = 269737, name = "Alpha Predator" }
+126432 = { spell = 459552, name = "Laceration" }
+126433 = { spell = 459693, name = "Thundering Hooves" }
+126434 = { spell = 392053, name = "Piercing Fangs" }
+126435 = { spell = 468701, name = "Serpentine Strikes" }
+126436 = { spell = 231548, name = "The Beast Within" }
+126437 = { spell = 321014, name = "Pack Tactics" }
+126438 = { spell = 199532, name = "Killer Cobra" }
+126439 = { spell = 120679, name = "Dire Beast" }
+126440 = { spell = 217200, name = "Barbed Shot" }
+126493 = { spell = 1244877, name = "Lake of Fire" }
+126494 = { spell = 266086, name = "Rain of Chaos" }
+126508 = { spell = 1243435, name = "Orb Mastery" }
+126509 = { spell = 1241462, name = "Arcane Pulse" }
+126510 = { spell = 457521, name = "Mana Bomb" }
+126511 = { spell = 452997, name = "Energized Familiar" }
+126515 = { spell = 321420, name = "Improved Clearcasting" }
+126516 = { spell = 1223798, name = "Intuition" }
+126519 = { spell = 365350, name = "Arcane Surge" }
+126521 = { spell = 461257, name = "Focusing Crystal" }
+126523 = { spell = 383676, name = "Impetus" }
+126524 = { spell = 12051, name = "Evocation" }
+126530 = { spell = 205025, name = "Presence of Mind" }
+126532 = { spell = 281482, name = "Reverberate" }
+126537 = { spell = 5143, name = "Arcane Missiles" }
+126538 = { spell = 321507, name = "Touch of the Magi" }
+126539 = { spell = 205022, name = "Arcane Familiar" }
+126540 = { spell = 321387, name = "Enlightened" }
+126541 = { spell = 231564, name = "Arcing Cleave" }
+126542 = { spell = 461248, name = "High Voltage" }
+126544 = { spell = 384858, name = "Orb Barrage" }
+126545 = { spell = 384651, name = "Charged Orb" }
+126546 = { spell = 1243542, name = "Overflowing Insight" }
+126550 = { spell = 384612, name = "Prodigious Savant" }
+126571 = { spell = 461287, name = "Liberation" }
+127671 = { spell = 381946, name = "Wavespeaker's Blessing" }
+127672 = { spell = 1252874, name = "Soothing Rain" }
+127673 = { spell = 207401, name = "Ancestral Vigor" }
+127674 = { spell = 382020, name = "Earthen Harmony" }
+127678 = { spell = 200072, name = "Torrent" }
+127679 = { spell = 462424, name = "Tidewaters" }
+127680 = { spell = 1253014, name = "Water Expulsion" }
+127682 = { spell = 462486, name = "Downpour" }
+127912 = { spell = 378266, name = "Flames of the Cauldron" }
+127913 = { spell = 1258895, name = "Elemental Resonance" }
+127914 = { spell = 1269215, name = "Crackling Fury" }
+127915 = { spell = 462866, name = "Elemental Unity" }
+127916 = { spell = 462867, name = "Everlasting Elements" }
+127917 = { spell = 462695, name = "Storm Frenzy" }
+127918 = { spell = 1258889, name = "Storm Infusion" }
+127919 = { spell = 1269360, name = "Amped Up" }
+127920 = { spell = 378193, name = "Primordial Fury" }
+127921 = { spell = 462440, name = "First Ascendant" }
+127922 = { spell = 381784, name = "Flames of the Firelord" }
+127924 = { spell = 117014, name = "Elemental Blast" }
+127925 = { spell = 61882, name = "Earthquake" }
+128077 = { spell = 418733, name = "Splintering Ray" }
+128221 = { spell = 467307, name = "Rushing Wind Kick" }
+128223 = { spell = 468571, name = "Herald of the Storms" }
+128224 = { spell = 462443, name = "Preeminence" }
+128230 = { spell = 469004, name = "Hail of Stars" }
+128231 = { spell = 1240185, name = "Celestial Fire" }
+128232 = { spell = 88747, name = "Wild Mushroom" }
+128236 = { spell = 469314, name = "Feral Spirit" }
+128265 = { spell = 378244, name = "Cobra Senses" }
+128270 = { spell = 344357, name = "Stormflurry" }
+128274 = { spell = 470549, name = "Improved Swiftmend" }
+128277 = { spell = 207383, name = "Abundance" }
+128278 = { spell = 1246481, name = "Empyrean Authority" }
+128315 = { spell = 200209, name = "Guardian Angel" }
+128316 = { spell = 372370, name = "Gales of Song" }
+128331 = { spell = 471668, name = "Light in the Darkness" }
+128332 = { spell = 462383, name = "Spouting Spirits" }
+128333 = { spell = 1248418, name = "Cosmic Wave" }
+128344 = { spell = 471761, name = "Emperor's Favor" }
+128367 = { spell = 288613, name = "Trueshot" }
+128370 = { spell = 1232955, name = "Unmatched Precision" }
+128372 = { spell = 473523, name = "Windrunner Quiver" }
+128375 = { spell = 1277572, name = "Critical Precision" }
+128376 = { spell = 260243, name = "Volley" }
+128377 = { spell = 470945, name = "Aspect of the Hydra" }
+128378 = { spell = 257621, name = "Trick Shots" }
+128379 = { spell = 260404, name = "Calling the Shots" }
+128380 = { spell = 471350, name = "Obsidian Arrowhead" }
+128381 = { spell = 400456, name = "Salvo" }
+128383 = { spell = 257044, name = "Rapid Fire" }
+128384 = { spell = 389019, name = "Bulletstorm" }
+128386 = { spell = 459783, name = "Penetrating Shots" }
+128388 = { spell = 471366, name = "Tensile Bowstring" }
+128396 = { spell = 260309, name = "Master Marksman" }
+128397 = { spell = 459794, name = "Quick Draw" }
+128399 = { spell = 260240, name = "Precise Shots" }
+128400 = { spell = 459802, name = "Small Game Hunter" }
+128401 = { spell = 1277546, name = "Focus Fire" }
+128404 = { spell = 19434, name = "Aimed Shot" }
+128406 = { spell = 470943, name = "Feathered Frenzy" }
+128407 = { spell = 204089, name = "Bullseye" }
+128408 = { spell = 474456, name = "Tenacious" }
+128411 = { spell = 474440, name = "Cunning" }
+128599 = { spell = 196447, name = "Channel Demonfire" }
+128600 = { spell = 1280868, name = "Dimensional Rift" }
+128601 = { spell = 1214467, name = "Rain of Fire" }
+128609 = { spell = 1319011, name = "Blood Fletching" }
+128611 = { spell = 1215241, name = "Divinity" }
+128612 = { spell = 1215245, name = "Eternal Sanctity" }
+128613 = { spell = 200128, name = "Trail of Light" }
+128689 = { spell = 153626, name = "Arcane Orb" }
+128703 = { spell = 1252882, name = "Double Dip" }
+128707 = { spell = 113043, name = "Omen of Clarity" }
+128708 = { spell = 1217941, name = "Lifetreading" }
+128710 = { spell = 466867, name = "Avian Specialization" }
+128711 = { spell = 1248704, name = "Skyfire Heel" }
+128712 = { spell = 1250041, name = "Harmonic Combo" }
+128714 = { spell = 471348, name = "On Target" }
+128715 = { spell = 321460, name = "Deadeye" }
+128716 = { spell = 378767, name = "Focused Aim" }
+128717 = { spell = 391559, name = "Surging Shots" }
+129619 = { spell = 1223323, name = "Unbreakable Bond" }
+131618 = { spell = 456237, name = "Cryogenic Chamber" }
+131619 = { spell = 1230272, name = "Icy Onslaught" }
+132188 = { spell = 1232739, name = "Wildspeaker" }
+132189 = { spell = 459730, name = "Huntmaster's Call" }
+132192 = { spell = 378913, name = "Light Ammo" }
+132193 = { spell = 194595, name = "Lock and Load" }
+132194 = { spell = 474738, name = "Unerring Vision" }
+132195 = { spell = 471428, name = "Accuracy By Volume" }
+132278 = { spell = 473728, name = "Void Ray" }
+132280 = { spell = 1244295, name = "Sweet Suffering" }
+132281 = { spell = 1221167, name = "Collapsing Star" }
+132282 = { spell = 471306, name = "Void Metamorphosis" }
+132283 = { spell = 1227707, name = "Impending Apocalypse" }
+132284 = { spell = 1238739, name = "Soulshaper" }
+132285 = { spell = 1237270, name = "Feast of Souls" }
+132286 = { spell = 1241937, name = "Soul Immolation" }
+132287 = { spell = 1226033, name = "Eradicate" }
+132878 = { spell = 281001, name = "Massacre" }
+132879 = { spell = 1243659, name = "Last Stand" }
+132880 = { spell = 228920, name = "Ravager" }
+132881 = { spell = 384072, name = "Impenetrable Wall" }
+132882 = { spell = 384063, name = "Enduring Alacrity" }
+132883 = { spell = 384067, name = "Focused Vigor" }
+132884 = { spell = 29725, name = "Sudden Death" }
+132885 = { spell = 202603, name = "Into the Fray" }
+132886 = { spell = 386071, name = "Disrupting Shout" }
+133106 = { spell = 1238488, name = "Moment of Craving" }
+133107 = { spell = 1215617, name = "Predator's Thirst" }
+133110 = { spell = 1240203, name = "Focused Ray" }
+133111 = { spell = 1272847, name = "Gift of the Void" }
+133362 = { spell = 1238680, name = "Frostbound Will" }
+133365 = { spell = 1238900, name = "Grave Mastery" }
+133368 = { spell = 1272842, name = "Umbral Blade" }
+133370 = { spell = 1223918, name = "Waste Not" }
+133377 = { spell = 1240364, name = "Death's Torment" }
+133378 = { spell = 375994, name = "Mental Decay" }
+133400 = { spell = 391090, name = "Shattered Psyche" }
+133403 = { spell = 383197, name = "Orbit Breaker" }
+133404 = { spell = 450558, name = "Harmony of the Heavens" }
+133405 = { spell = 394065, name = "Denizen of the Dream" }
+133406 = { spell = 1240262, name = "Meteor Storm" }
+133407 = { spell = 461273, name = "Truth Prevails" }
+133479 = { spell = 1241542, name = "Ringing of the Heavens" }
+133501 = { spell = 1242008, name = "Hand of Divinity" }
+133503 = { spell = 1241704, name = "Wings of Liberty" }
+133511 = { spell = 1261684, name = "Entropy" }
+133512 = { spell = 1242492, name = "Emptiness" }
+133513 = { spell = 1271974, name = "Blightfall" }
+133514 = { spell = 1242147, name = "Summon Gargoyle" }
+133515 = { spell = 1254552, name = "Blightburst" }
+133516 = { spell = 1242604, name = "Scourging" }
+133517 = { spell = 377514, name = "Reaping" }
+133522 = { spell = 1247378, name = "Putrefy" }
+133523 = { spell = 1241567, name = "Clawing Shadows" }
+133527 = { spell = 370537, name = "Stasis" }
+133531 = { spell = 1239519, name = "Hungering Slash" }
+133538 = { spell = 1244222, name = "Devourer's Edge" }
+133542 = { spell = 407430, name = "Voidtouched" }
+133546 = { spell = 377580, name = "Putrid Echoes" }
+133549 = { spell = 1242862, name = "Instilled Doubt" }
+133550 = { spell = 373202, name = "Mind Devourer" }
+134001 = { spell = 388779, name = "Way of the Crane" }
+134020 = { spell = 1243507, name = "Aegwynn's Technique" }
+134022 = { spell = 461251, name = "Charged Missiles" }
+134023 = { spell = 1243307, name = "Aether Attunement" }
+134024 = { spell = 461260, name = "Consortium's Bauble" }
+134025 = { spell = 236457, name = "Slipstream" }
+134026 = { spell = 1244001, name = "Arcane Singularity" }
+134027 = { spell = 414379, name = "Concentrated Power" }
+134028 = { spell = 384452, name = "Arcane Salvo" }
+134030 = { spell = 205028, name = "Resonance" }
+134047 = { spell = 384060, name = "Illuminated Thoughts" }
+134051 = { spell = 391099, name = "Dark Evangelism" }
+134052 = { spell = 1231346, name = "Ancient Madness" }
+134148 = { spell = 1272832, name = "Singed Spirit" }
+134149 = { spell = 1242768, name = "Sweet Release" }
+134180 = { spell = 1244110, name = "Glacial Bulwark" }
+134181 = { spell = 235219, name = "Cold Snap" }
+134196 = { spell = 452198, name = "Eureka" }
+134203 = { spell = 1244557, name = "Glaive Tempest" }
+134211 = { spell = 1243807, name = "Frantic Frenzy" }
+134212 = { spell = 1244258, name = "Chomp" }
+134219 = { spell = 1244284, name = "Practiced Chaos" }
+134221 = { spell = 6353, name = "Soul Fire" }
+134227 = { spell = 390152, name = "Collective Anguish" }
+134274 = { spell = 321291, name = "Death and Madness" }
+134275 = { spell = 1246562, name = "Duty Eternal" }
+134279 = { spell = 1246558, name = "Scythe's Embrace" }
+134280 = { spell = 1246555, name = "Tempered Soul" }
+134330 = { spell = 1272817, name = "Improved Consume" }
+134331 = { spell = 1247534, name = "Soul Glutton" }
+134405 = { spell = 378947, name = "Glacial Assault" }
+134406 = { spell = 31687, name = "Summon Water Elemental" }
+134407 = { spell = 379993, name = "Flash Freeze" }
+134408 = { spell = 1247743, name = "Rimecaster" }
+134409 = { spell = 1216953, name = "Freezing Winds" }
+134411 = { spell = 1247769, name = "Improved Flurry" }
+134413 = { spell = 1247742, name = "Hailstones" }
+134414 = { spell = 1247759, name = "Glacial Attunement" }
+134415 = { spell = 1246811, name = "Improved Shatter" }
+134416 = { spell = 270233, name = "Freezing Rain" }
+134418 = { spell = 1247055, name = "Frigid Focus" }
+134420 = { spell = 1280779, name = "Glacial Chill" }
+134421 = { spell = 190356, name = "Blizzard" }
+134452 = { spell = 152175, name = "Whirling Dragon Punch" }
+134453 = { spell = 1248747, name = "Crashing Fists" }
+134538 = { spell = 1248829, name = "Blizzard" }
+134540 = { spell = 417489, name = "Winter's Blessing" }
+134543 = { spell = 1250566, name = "Rushing Wind Kick" }
+134834 = { spell = 1243557, name = "Expanded Mind" }
+134835 = { spell = 1250318, name = "Poisoner's Drive" }
+134836 = { spell = 1250141, name = "Secondary Poisoning" }
+134837 = { spell = 381631, name = "Flying Daggers" }
+134838 = { spell = 196861, name = "Iron Wire" }
+134839 = { spell = 381630, name = "Intent to Kill" }
+134840 = { spell = 381627, name = "Internal Bleeding" }
+134850 = { spell = 288733, name = "Intangibility" }
+134851 = { spell = 34433, name = "Shadowfiend" }
+135252 = { spell = 1262635, name = "Thunder Capacitor" }
+135253 = { spell = 1251069, name = "Stormbind" }
+135254 = { spell = 334308, name = "Chaining Storms" }
+135255 = { spell = 384450, name = "Lightning Strikes" }
+135303 = { spell = 1250921, name = "Antoran Armaments" }
+135306 = { spell = 426115, name = "Demoniac" }
+135310 = { spell = 1276956, name = "Blighted Maw" }
+135311 = { spell = 386185, name = "Demonic Knowledge" }
+135312 = { spell = 1250372, name = "Fel Intellect" }
+135313 = { spell = 1250375, name = "Practiced Rituals" }
+135314 = { spell = 1251778, name = "Summon Vilefiend" }
+135315 = { spell = 1250768, name = "Imp Gang Boss" }
+135319 = { spell = 30146, name = "Summon Felguard" }
+135336 = { spell = 1252871, name = "Red Moon" }
+135337 = { spell = 1250923, name = "Ward of the Forest" }
+135485 = { spell = 462443, name = "Preeminence" }
+135486 = { spell = 108280, name = "Healing Tide Totem" }
+135487 = { spell = 1254251, name = "Rip Current" }
+135488 = { spell = 1253461, name = "Waking Nightmare" }
+135490 = { spell = 1253035, name = "Harnessed Rage" }
+135491 = { spell = 1251876, name = "Gift of an Ancient Guardian" }
+135493 = { spell = 1253176, name = "Flamebreak" }
+135495 = { spell = 1253053, name = "Razor Edge" }
+135496 = { spell = 1253137, name = "Sic 'Em" }
+135497 = { spell = 459939, name = "Outland Venom" }
+135498 = { spell = 385737, name = "Bloody Claws" }
+135500 = { spell = 1253172, name = "Shrapnel Bomb" }
+135501 = { spell = 1252708, name = "Mongoose Fury" }
+135502 = { spell = 1262442, name = "Bonding" }
+135503 = { spell = 378955, name = "Killer Companion" }
+135504 = { spell = 378950, name = "Sweeping Spear" }
+135507 = { spell = 1253945, name = "Mongoose Rounds" }
+135508 = { spell = 459843, name = "Grenade Juggler" }
+135510 = { spell = 1252931, name = "Shellshock" }
+135511 = { spell = 1251790, name = "Savagery" }
+135512 = { spell = 1251717, name = "Strike as One" }
+135514 = { spell = 1250646, name = "Takedown" }
+135515 = { spell = 1261193, name = "Boomstick" }
+135565 = { spell = 1253598, name = "Crusade" }
+135566 = { spell = 200854, name = "Gory Fur" }
+135567 = { spell = 345208, name = "Infected Wounds" }
+135568 = { spell = 393611, name = "Ursoc's Endurance" }
+135569 = { spell = 155578, name = "Guardian of Elune" }
+135570 = { spell = 203953, name = "Brambles" }
+135600 = { spell = 342344, name = "From the Ashes" }
+135601 = { spell = 453282, name = "Flame Accelerant" }
+135602 = { spell = 1254851, name = "Flamestrike" }
+135603 = { spell = 384174, name = "Master of Flame" }
+135604 = { spell = 383634, name = "Fiery Rush" }
+135605 = { spell = 1254865, name = "Cinderstorm" }
+135606 = { spell = 457803, name = "Molten Fury" }
+135607 = { spell = 343230, name = "Mote of Flame" }
+135608 = { spell = 416719, name = "Blast Zone" }
+135609 = { spell = 383669, name = "Controlled Destruction" }
+135610 = { spell = 416714, name = "Intensifying Flame" }
+135612 = { spell = 86949, name = "Cauterize" }
+135613 = { spell = 1254828, name = "Wildfire" }
+135615 = { spell = 416094, name = "Fuel the Fire" }
+135616 = { spell = 1254756, name = "Ignition" }
+135617 = { spell = 450746, name = "Scald" }
+135618 = { spell = 1254512, name = "Burn It All" }
+135619 = { spell = 2120, name = "Flamestrike" }
+135621 = { spell = 457735, name = "Heat Shimmer" }
+135622 = { spell = 451875, name = "Spontaneous Combustion" }
+135676 = { spell = 1256813, name = "Lord of the Dead" }
+135688 = { spell = 462036, name = "Blackrock Munitions" }
+135689 = { spell = 1272139, name = "Twin Fangs" }
+135698 = { spell = 1244329, name = "Overpowered Missiles" }
+135699 = { spell = 342231, name = "Arcane Echo" }
+135713 = { spell = 53351, name = "Kill Shot" }
+135714 = { spell = 343248, name = "Deathblow" }
+135716 = { spell = 462757, name = "Thunderstrike Ward" }
+135730 = { spell = 1246556, name = "Spontaneous Immolation" }
+135731 = { spell = 1259492, name = "Flickering Steel" }
+135732 = { spell = 1256630, name = "Menacing Rush" }
+135733 = { spell = 256165, name = "Blinding Powder" }
+135734 = { spell = 381877, name = "Combat Stamina" }
+135736 = { spell = 1246167, name = "The Hunt" }
+135749 = { spell = 1260511, name = "Spiritfont" }
+135932 = { spell = 202316, name = "Fervor of Battle" }
+135933 = { spell = 386630, name = "Battlelord" }
+135934 = { spell = 1273062, name = "Martial Prowess" }
+135935 = { spell = 1261047, name = "Efficiency" }
+135936 = { spell = 1261046, name = "Brute Force" }
+135937 = { spell = 334779, name = "Collateral Damage" }
+135938 = { spell = 1261056, name = "Crushing Combo" }
+135939 = { spell = 1261051, name = "Tactical Edge" }
+135940 = { spell = 1261060, name = "Deep Wounds" }
+135941 = { spell = 1261062, name = "Mortal Wounds" }
+135942 = { spell = 1261049, name = "Broad Strokes" }
+135943 = { spell = 1261048, name = "Just Warming Up" }
+135944 = { spell = 400803, name = "Strength of Arms" }
+136066 = { spell = 1261229, name = "Wildfire Shells" }
+136109 = { spell = 1260209, name = "Sudden Onset" }
+136110 = { spell = 386986, name = "Sacrolash's Dark Strike" }
+136111 = { spell = 1312998, name = "Impetuous Wrath" }
+136112 = { spell = 1260229, name = "Fatal Echoes" }
+136113 = { spell = 1311969, name = "Hedonic Gorging" }
+136114 = { spell = 196226, name = "Sow the Seeds" }
+136115 = { spell = 1261124, name = "Cascading Calamity" }
+136117 = { spell = 1260264, name = "Shard Instability" }
+136118 = { spell = 1261149, name = "Malefic Grasp" }
+136119 = { spell = 1259886, name = "Cull the Weak" }
+136120 = { spell = 1257052, name = "Dark Harvest" }
+136121 = { spell = 1259825, name = "Shared Agony" }
+136122 = { spell = 1259790, name = "Unstable Affliction" }
+136123 = { spell = 1279510, name = "Niskaran Methods" }
+136124 = { spell = 1259815, name = "Potent Soul Shards" }
+136125 = { spell = 416615, name = "Xavius' Gambit" }
+136126 = { spell = 1259838, name = "Seeds of Destruction" }
+136131 = { spell = 1242956, name = "Voidrage" }
+136144 = { spell = 1252738, name = "Wallop" }
+136145 = { spell = 387046, name = "Elusive Footwork" }
+136146 = { spell = 1241059, name = "Celestial Infusion" }
+136147 = { spell = 454483, name = "August Blessing" }
+136148 = { spell = 388505, name = "Quick Sip" }
+136149 = { spell = 1262659, name = "Vital Flame" }
+136150 = { spell = 1262329, name = "Empty the Cellar" }
+136176 = { spell = 1260666, name = "Fire Nova" }
+136177 = { spell = 1263245, name = "Heart of the Ox" }
+136182 = { spell = 1246832, name = "Icicles" }
+136183 = { spell = 1247799, name = "Heart of Ice" }
+136213 = { spell = 1263569, name = "Abomination Limb" }
+136223 = { spell = 377065, name = "Mental Fortitude" }
+136227 = { spell = 1263941, name = "Infernal Rapidity" }
+136229 = { spell = 1263935, name = "Fel Armaments" }
+136447 = { spell = 1265356, name = "Ragedrinker" }
+136448 = { spell = 383885, name = "Vicious Contempt" }
+136449 = { spell = 1265359, name = "Surge of Adrenaline" }
+136450 = { spell = 1265361, name = "Kill or Be Killed" }
+136451 = { spell = 1261060, name = "Deep Wounds" }
+136452 = { spell = 280392, name = "Meat Cleaver" }
+136453 = { spell = 1265570, name = "Executioner's Wrath" }
+136454 = { spell = 1265355, name = "Scent of Blood" }
+136465 = { spell = 321526, name = "Mana Adept" }
+136488 = { spell = 428387, name = "Terrifying Pace" }
+136499 = { spell = 1239537, name = "Second Helping" }
+136561 = { spell = 1269364, name = "Path of the Seer" }
+136574 = { spell = 196926, name = "Crusader's Might" }
+136582 = { spell = 1271104, name = "Earthen Accord" }
+136583 = { spell = 1253090, name = "Crashing Waves" }
+136587 = { spell = 417467, name = "Inflame" }
+136588 = { spell = 1271171, name = "Conflagration" }
+136589 = { spell = 1271177, name = "Burnout" }
+136590 = { spell = 451466, name = "Pyromaniac" }
+136678 = { spell = 474746, name = "Solitary Companion" }
+136679 = { spell = 267116, name = "Animal Companion" }
+136680 = { spell = 1272154, name = "Primal Surge" }
+136681 = { spell = 1252943, name = "Wildfire Imbuement" }
+136682 = { spell = 1256938, name = "Flanked" }
+136683 = { spell = 1272136, name = "Quick Reload" }
+136684 = { spell = 1251718, name = "Two Against Many" }
+136690 = { spell = 1247538, name = "Demonic Instinct" }
+136691 = { spell = 1242495, name = "Calamitous" }
+136692 = { spell = 1240201, name = "Devourer's Bite" }
+136693 = { spell = 1244237, name = "Rolling Torment" }
+136694 = { spell = 1240202, name = "Voidglare Boon" }
+136695 = { spell = 1272770, name = "Singular Strikes" }
+136696 = { spell = 1272432, name = "Soulforged Blades" }
+136697 = { spell = 1240204, name = "Star Fragments" }
+136698 = { spell = 1272422, name = "Voidrush" }
+136699 = { spell = 1244220, name = "Voidpurge" }
+136701 = { spell = 1277297, name = "Ignore Pain" }
+136702 = { spell = 228920, name = "Ravager" }
+136703 = { spell = 107574, name = "Avatar" }
+136713 = { spell = 1273485, name = "Lava Flows" }
+136714 = { spell = 16166, name = "Master of the Elements" }
+136719 = { spell = 1276746, name = "Tyrant's Oblation" }
+136720 = { spell = 1279575, name = "Empowered Felstorm" }
+136721 = { spell = 428394, name = "Spiteful Reconstitution" }
+136722 = { spell = 267216, name = "Inner Demons" }
+136723 = { spell = 1276433, name = "Dominant Hand" }
+136724 = { spell = 1276661, name = "Stabilized Portals" }
+136725 = { spell = 1276467, name = "Grimoire: Fel Ravager" }
+136726 = { spell = 1276452, name = "Grimoire: Imp Lord" }
+136727 = { spell = 1250897, name = "Hellbent Commander" }
+136728 = { spell = 1281511, name = "To Hell and Back" }
+136729 = { spell = 460551, name = "Doom" }
+136730 = { spell = 1276748, name = "Reign of Tyranny" }
+136731 = { spell = 264130, name = "Power Siphon" }
+136732 = { spell = 1277005, name = "Adjudication" }
+136735 = { spell = 385059, name = "Odyn's Fury" }
+136796 = { spell = 1247025, name = "Deep Shatter" }
+136797 = { spell = 288848, name = "Necromancer's Cunning" }
+136806 = { spell = 1278886, name = "Dream Guide" }
+136807 = { spell = 428486, name = "Exhilarating Execution" }
+136808 = { spell = 426563, name = "Ephemeral Bond" }
+136809 = { spell = 404542, name = "Crusading Strikes" }
+136811 = { spell = 1279350, name = "Invoked Nightmare" }
+136812 = { spell = 1259811, name = "Practiced Pestilence" }
+136813 = { spell = 1279521, name = "Eye Contract" }
+136828 = { spell = 1240364, name = "Death's Torment" }
+136829 = { spell = 1280137, name = "Mindbender" }
+136830 = { spell = 373427, name = "Inescapable Torment" }
+136831 = { spell = 1240283, name = "Elune's Challenge" }
+136832 = { spell = 450347, name = "Nature's Grace" }
+136833 = { spell = 1245089, name = "Avatar of Destruction" }
+136834 = { spell = 454735, name = "Devastation" }
+136835 = { spell = 116858, name = "Chaos Bolt" }
+136837 = { spell = 1247544, name = "Crystalline Refraction" }
+136838 = { spell = 1280780, name = "Glacial Shatter" }
+136839 = { spell = 205024, name = "Lonely Winter" }
+136878 = { spell = 205026, name = "Firestarter" }
+136879 = { spell = 2948, name = "Scorch" }
+136880 = { spell = 1281638, name = "White Out" }
+136890 = { spell = 383468, name = "Invigorating Fury" }
+136915 = { spell = 1264351, name = "Dance of Midnight" }
+136916 = { spell = 1264405, name = "Dance of Midnight" }
+136917 = { spell = 1264506, name = "Dance of Midnight" }
+136918 = { spell = 1256566, name = "Forbidden Knowledge" }
+136919 = { spell = 1256565, name = "Forbidden Knowledge" }
+136920 = { spell = 1242158, name = "Forbidden Knowledge" }
+136966 = { spell = 1265637, name = "Chosen of Frostbrood" }
+136967 = { spell = 1265633, name = "Chosen of Frostbrood" }
+136968 = { spell = 1265632, name = "Chosen of Frostbrood" }
+136969 = { spell = 1252373, name = "Storm Unleashed" }
+136970 = { spell = 1262761, name = "Storm Unleashed" }
+136971 = { spell = 1262713, name = "Storm Unleashed" }
+136972 = { spell = 1270064, name = "Feedback Loop" }
+136973 = { spell = 1270062, name = "Feedback Loop" }
+136974 = { spell = 1270061, name = "Feedback Loop" }
+136975 = { spell = 1267120, name = "Stormstream Totem" }
+136976 = { spell = 1267093, name = "Stormstream Totem" }
+136977 = { spell = 1267016, name = "Stormstream Totem" }
+136978 = { spell = 1276222, name = "Dominion of Argus" }
+136979 = { spell = 1276190, name = "Dominion of Argus" }
+136980 = { spell = 1276163, name = "Dominion of Argus" }
+136981 = { spell = 1261992, name = "Shadow of Nathreza" }
+136982 = { spell = 1261990, name = "Shadow of Nathreza" }
+136983 = { spell = 1261984, name = "Shadow of Nathreza" }
+136984 = { spell = 1265774, name = "Embers of Nihilam" }
+136985 = { spell = 1265772, name = "Embers of Nihilam" }
+136986 = { spell = 1265770, name = "Embers of Nihilam" }
+136987 = { spell = 1269307, name = "Master of Warfare" }
+136988 = { spell = 1269306, name = "Master of Warfare" }
+136989 = { spell = 1269314, name = "Master of Warfare" }
+136990 = { spell = 1264107, name = "Void Apparitions" }
+136991 = { spell = 1264104, name = "Void Apparitions" }
+136992 = { spell = 1264096, name = "Void Apparitions" }
+136993 = { spell = 1262760, name = "Benediction" }
+136994 = { spell = 1262758, name = "Benediction" }
+136995 = { spell = 1262755, name = "Benediction" }
+136996 = { spell = 1253827, name = "Master the Darkness" }
+136997 = { spell = 1253845, name = "Master the Darkness" }
+136998 = { spell = 1253590, name = "Master the Darkness" }
+136999 = { spell = 1269313, name = "Phalanx" }
+137000 = { spell = 1269312, name = "Phalanx" }
+137001 = { spell = 1269311, name = "Phalanx" }
+137002 = { spell = 1269310, name = "Rampaging Berserker" }
+137003 = { spell = 1269309, name = "Rampaging Berserker" }
+137004 = { spell = 1269308, name = "Rampaging Berserker" }
+137005 = { spell = 1256689, name = "Merithra's Blessing" }
+137006 = { spell = 1256682, name = "Merithra's Blessing" }
+137007 = { spell = 1256577, name = "Merithra's Blessing" }
+137008 = { spell = 1271788, name = "Rising Fury" }
+137009 = { spell = 1271796, name = "Rising Fury" }
+137010 = { spell = 1271687, name = "Rising Fury" }
+137011 = { spell = 1259175, name = "Duplicate" }
+137012 = { spell = 1259174, name = "Duplicate" }
+137013 = { spell = 1259173, name = "Duplicate" }
+137014 = { spell = 1250094, name = "Midnight" }
+137015 = { spell = 1250088, name = "Midnight" }
+137016 = { spell = 1242486, name = "Midnight" }
+137017 = { spell = 1245368, name = "Beacon of the Savior" }
+137018 = { spell = 1245367, name = "Beacon of the Savior" }
+137019 = { spell = 1244878, name = "Beacon of the Savior" }
+137020 = { spell = 1267215, name = "Glory of the Vanguard" }
+137021 = { spell = 1267211, name = "Glory of the Vanguard" }
+137022 = { spell = 1267203, name = "Glory of the Vanguard" }
+137023 = { spell = 1261159, name = "Light Within" }
+137024 = { spell = 1261111, name = "Light Within" }
+137025 = { spell = 1261113, name = "Light Within" }
+137026 = { spell = 1295946, name = "Prismatic Bolt" }
+137027 = { spell = 1295944, name = "Prismatic Bolt" }
+137028 = { spell = 1295923, name = "Prismatic Bolt" }
+137029 = { spell = 1261566, name = "Ascendant Eclipses" }
+137030 = { spell = 1261565, name = "Ascendant Eclipses" }
+137031 = { spell = 1261564, name = "Ascendant Eclipses" }
+137032 = { spell = 1263249, name = "Hand of Frost" }
+137033 = { spell = 1262981, name = "Hand of Frost" }
+137034 = { spell = 1262935, name = "Hand of Frost" }
+137035 = { spell = 1257348, name = "Fired Up" }
+137036 = { spell = 1257349, name = "Fired Up" }
+137037 = { spell = 1257343, name = "Fired Up" }
+137038 = { spell = 1244470, name = "Everbloom" }
+137039 = { spell = 1244331, name = "Everbloom" }
+137040 = { spell = 392167, name = "Everbloom" }
+137041 = { spell = 1270449, name = "Untethered Rage" }
+137042 = { spell = 1270448, name = "Untethered Rage" }
+137043 = { spell = 1270444, name = "Untethered Rage" }
+137044 = { spell = 1263660, name = "Unseen Predator" }
+137045 = { spell = 1263658, name = "Unseen Predator" }
+137046 = { spell = 1263657, name = "Unseen Predator" }
+137047 = { spell = 1270901, name = "Eternal Hunt" }
+137048 = { spell = 1270900, name = "Eternal Hunt" }
+137049 = { spell = 1270898, name = "Eternal Hunt" }
+137050 = { spell = 1273126, name = "Nature's Ally" }
+137051 = { spell = 1273065, name = "Nature's Ally" }
+137052 = { spell = 1273043, name = "Nature's Ally" }
+137053 = { spell = 1259019, name = "Raptor Swipe" }
+137054 = { spell = 1259017, name = "Raptor Swipe" }
+137055 = { spell = 1259003, name = "Raptor Swipe" }
+137056 = { spell = 1273128, name = "Take Aim" }
+137057 = { spell = 1273129, name = "Take Aim" }
+137058 = { spell = 1273132, name = "Take Aim" }
+137059 = { spell = 1269619, name = "Wild Guardian" }
+137060 = { spell = 1269617, name = "Wild Guardian" }
+137061 = { spell = 1269614, name = "Wild Guardian" }
+137062 = { spell = 1268939, name = "Ancient Arts" }
+137063 = { spell = 1268936, name = "Ancient Arts" }
+137064 = { spell = 1268932, name = "Ancient Arts" }
+137065 = { spell = 1265387, name = "Implacable" }
+137066 = { spell = 1265386, name = "Implacable" }
+137067 = { spell = 1265385, name = "Implacable" }
+137068 = { spell = 1265863, name = "Gravedigger" }
+137069 = { spell = 1265862, name = "Gravedigger" }
+137070 = { spell = 1265861, name = "Gravedigger" }
+137071 = { spell = 1260680, name = "Spiritfont" }
+137072 = { spell = 1260677, name = "Spiritfont" }
+137073 = { spell = 1265141, name = "Bring Me Another" }
+137074 = { spell = 1265138, name = "Bring Me Another" }
+137075 = { spell = 1265129, name = "Bring Me Another" }
+137076 = { spell = 1261703, name = "Tigereye Brew" }
+137077 = { spell = 1261844, name = "Tigereye Brew" }
+137078 = { spell = 1261849, name = "Tigereye Brew" }
+137084 = { spell = 383980, name = "Arcane Tempo" }
+137375 = { spell = 473385, name = "No Scope" }
+137376 = { spell = 1301406, name = "Tactical Reload" }
+137377 = { spell = 471369, name = "Precision Detonation" }
+137378 = { spell = 212431, name = "Explosive Shot" }
+137379 = { spell = 1292996, name = "Negotiable Contract" }
+137463 = { spell = 1298779, name = "Grim Deliverance" }
+137473 = { spell = 1273075, name = "Mass Execution" }
+137474 = { spell = 1299572, name = "Vital Expenditure" }
+137487 = { spell = 1300463, name = "Carving Blades" }
+137505 = { spell = 1301732, name = "Blessed Word" }
+137506 = { spell = 473369, name = "Eagle's Accuracy" }
+137507 = { spell = 200383, name = "Prosperity" }
+137508 = { spell = 392410, name = "Verdant Infusion" }
+137510 = { spell = 200390, name = "Cultivation" }
+137635 = { spell = 473520, name = "Unstable Trigger" }
+137827 = { spell = 389693, name = "Inner Demon" }
+137841 = { spell = 236628, name = "Amplification" }
+137842 = { spell = 1309497, name = "Refractive Images" }
+137854 = { spell = 315924, name = "Hand of the Protector" }
+137855 = { spell = 377053, name = "Seal of Reprisal" }
+137856 = { spell = 378845, name = "Focused Enmity" }
+137857 = { spell = 378425, name = "Uther's Counsel" }
+137858 = { spell = 379021, name = "Sanctuary" }
+140663 = { spell = 1312843, name = "Swelling Tides" }
+
+[hero]
+117176 = { spell = 428655, name = "The Light of Elune" }
+117177 = { spell = 429539, name = "Lunation" }
+117178 = { spell = 429540, name = "Arcane Affinity" }
+117179 = { spell = 424113, name = "The Eternal Moon" }
+117181 = { spell = 429530, name = "Lunar Insight" }
+117183 = { spell = 429523, name = "Lunar Calling" }
+117184 = { spell = 429215, name = "Bounteous Bloom" }
+117185 = { spell = 434220, name = "Power of the Dream" }
+117186 = { spell = 433748, name = "Protective Growth" }
+117188 = { spell = 429420, name = "Potent Enchantments" }
+117189 = { spell = 429402, name = "Grove's Inspiration" }
+117190 = { spell = 429668, name = "Stellar Command" }
+117192 = { spell = 429538, name = "Moondust" }
+117193 = { spell = 429520, name = "Moon Guardian" }
+117194 = { spell = 428544, name = "Treants of the Moon" }
+117195 = { spell = 433831, name = "Dream Surge" }
+117196 = { spell = 429433, name = "Blooming Infusion" }
+117197 = { spell = 429399, name = "Expansiveness" }
+117199 = { spell = 455797, name = "Cenarius' Might" }
+117200 = { spell = 429227, name = "Durability of Nature" }
+117201 = { spell = 428859, name = "Power of Nature" }
+117203 = { spell = 428731, name = "Harmony of the Grove" }
+117204 = { spell = 429532, name = "Atmospheric Exposure" }
+117205 = { spell = 424058, name = "Boundless Moonlight" }
+117206 = { spell = 441583, name = "Ravage" }
+117207 = { spell = 441678, name = "Wildshape Mastery" }
+117208 = { spell = 441841, name = "Bestial Strength" }
+117209 = { spell = 441691, name = "Wildpower Surge" }
+117210 = { spell = 441689, name = "Empowered Shapeshifting" }
+117211 = { spell = 441835, name = "Claw Rampage" }
+117213 = { spell = 441846, name = "Tear Down the Mighty" }
+117214 = { spell = 441845, name = "Strike for the Heart" }
+117215 = { spell = 441844, name = "Pack's Endurance" }
+117216 = { spell = 441829, name = "Aggravate Wounds" }
+117218 = { spell = 441675, name = "Fount of Strength" }
+117219 = { spell = 1271839, name = "Exacerbating Wounds" }
+117220 = { spell = 441809, name = "Dreadful Wound" }
+117221 = { spell = 439926, name = "Wildstalker's Power" }
+117222 = { spell = 439895, name = "Entangling Vortex" }
+117223 = { spell = 439890, name = "Strategic Infusion" }
+117224 = { spell = 455461, name = "Lethal Preservation" }
+117225 = { spell = 439929, name = "Bond with Nature" }
+117226 = { spell = 439528, name = "Thriving Growth" }
+117227 = { spell = 440119, name = "Vigorous Creepers" }
+117229 = { spell = 440118, name = "Implant" }
+117230 = { spell = 440117, name = "Twin Sprouts" }
+117231 = { spell = 439868, name = "Hunt Beneath the Open Skies" }
+117232 = { spell = 1270592, name = "Patient Custodian" }
+117233 = { spell = 439882, name = "Root Network" }
+117234 = { spell = 439880, name = "Resilient Flourishing" }
+117235 = { spell = 431178, name = "Flash Freezeburn" }
+117236 = { spell = 431067, name = "Elemental Affinity" }
+117237 = { spell = 1248014, name = "Dualcasting Adept" }
+117238 = { spell = 431095, name = "Isothermic Core" }
+117239 = { spell = 431044, name = "Frostfire Bolt" }
+117240 = { spell = 1248016, name = "Blast Radius" }
+117241 = { spell = 1248002, name = "Heat Sink" }
+117242 = { spell = 431166, name = "Frostfire Infusion" }
+117243 = { spell = 431117, name = "Thermal Conditioning" }
+117244 = { spell = 431176, name = "Frostfire Empowerment" }
+117245 = { spell = 431066, name = "Imbued Warding" }
+117246 = { spell = 1260272, name = "Ashes of Inspiration" }
+117247 = { spell = 451035, name = "Burden of Power" }
+117248 = { spell = 449382, name = "Codex of the Sunstriders" }
+117249 = { spell = 449619, name = "Memory of Al'ar" }
+117250 = { spell = 448601, name = "Spellfire Spheres" }
+117251 = { spell = 449596, name = "Rondurmancy" }
+117252 = { spell = 449330, name = "Merely a Setback" }
+117253 = { spell = 449412, name = "Savor the Moment" }
+117254 = { spell = 449627, name = "Lessons in Debilitation" }
+117255 = { spell = 448658, name = "Invocation: Arcane Phoenix" }
+117256 = { spell = 449293, name = "Mana Cascade" }
+117257 = { spell = 443783, name = "Splinterstorm" }
+117258 = { spell = 444986, name = "Spellfrost Teachings" }
+117259 = { spell = 444483, name = "Controlled Instincts" }
+117261 = { spell = 444968, name = "Archmage's Wrath" }
+117262 = { spell = 444752, name = "Slippery Slinging" }
+117263 = { spell = 444827, name = "Reactive Barrier" }
+117264 = { spell = 444256, name = "Splintering Orbs" }
+117265 = { spell = 1280165, name = "Augury Abounds" }
+117266 = { spell = 444719, name = "Force of Will" }
+117267 = { spell = 443739, name = "Splintering Sorcery" }
+117271 = { spell = 451840, name = "Devour Matter" }
+117272 = { spell = 450612, name = "Void Infusion" }
+117273 = { spell = 448278, name = "Inner Quietus" }
+117276 = { spell = 1246799, name = "Prompt Prognosis" }
+117277 = { spell = 440671, name = "Preemptive Care" }
+117278 = { spell = 440670, name = "Divine Feathers" }
+117279 = { spell = 453845, name = "Resonant Energy" }
+117280 = { spell = 453917, name = "Perfected Form" }
+117281 = { spell = 449874, name = "Energy Compression" }
+117282 = { spell = 440681, name = "Waste No Time" }
+117283 = { spell = 1272308, name = "Energy Conservation" }
+117284 = { spell = 453109, name = "Power Surge" }
+117286 = { spell = 1248423, name = "Guiding Light" }
+117287 = { spell = 263165, name = "Void Torrent" }
+117288 = { spell = 453828, name = "Energy Cycle" }
+117289 = { spell = 453852, name = "Shock Pulse" }
+117290 = { spell = 440742, name = "Twinsight" }
+117291 = { spell = 453799, name = "Empowered Surges" }
+117292 = { spell = 440738, name = "Foreseen Circumstances" }
+117293 = { spell = 433905, name = "Prophet's Will" }
+117294 = { spell = 440766, name = "Assured Safety" }
+117295 = { spell = 1266845, name = "Quickened Pulse" }
+117296 = { spell = 451204, name = "No Escape" }
+117297 = { spell = 448403, name = "Collapsing Void" }
+117299 = { spell = 451311, name = "Void Leech" }
+117300 = { spell = 120644, name = "Halo" }
+117301 = { spell = 440662, name = "Preventive Measures" }
+117302 = { spell = 453783, name = "Manifested Power" }
+117303 = { spell = 1246802, name = "Piety" }
+117305 = { spell = 449806, name = "Divine Halo" }
+117306 = { spell = 450405, name = "Void Blast" }
+117381 = { spell = 444771, name = "Show No Mercy" }
+117382 = { spell = 435607, name = "Thunder Blast" }
+117383 = { spell = 444778, name = "Culling Cyclone" }
+117384 = { spell = 444773, name = "Fierce Followthrough" }
+117385 = { spell = 444769, name = "Imminent Demise" }
+117386 = { spell = 429639, name = "Boneshaker" }
+117389 = { spell = 436201, name = "Gathering Clouds" }
+117390 = { spell = 429636, name = "Dominance of the Colossus" }
+117391 = { spell = 431548, name = "Precise Might" }
+117392 = { spell = 444776, name = "Relentless Pursuit" }
+117393 = { spell = 429647, name = "Practiced Strikes" }
+117394 = { spell = 437079, name = "Flashing Skies" }
+117395 = { spell = 438590, name = "Keep Your Feet on the Ground" }
+117396 = { spell = 429637, name = "One Against Many" }
+117397 = { spell = 436148, name = "Ground Current" }
+117398 = { spell = 444779, name = "Slayer's Malice" }
+117400 = { spell = 434969, name = "Lightning Strikes" }
+117402 = { spell = 437134, name = "Avatar of the Storm" }
+117403 = { spell = 429642, name = "Mountain of Muscle and Scars" }
+117404 = { spell = 437118, name = "Burst of Power" }
+117405 = { spell = 437068, name = "Strength of the Mountain" }
+117406 = { spell = 444775, name = "Reap the Storm" }
+117407 = { spell = 444772, name = "Overwhelming Blades" }
+117408 = { spell = 429641, name = "Tide of Battle" }
+117409 = { spell = 429638, name = "Martial Expert" }
+117410 = { spell = 444770, name = "Death Drive" }
+117411 = { spell = 444767, name = "Slayer's Dominance" }
+117412 = { spell = 429644, name = "No Stranger to Pain" }
+117413 = { spell = 436707, name = "Crashing Thunder" }
+117414 = { spell = 436162, name = "Storm Bolts" }
+117415 = { spell = 436358, name = "Demolish" }
+117416 = { spell = 429634, name = "Colossal Might" }
+117417 = { spell = 444780, name = "Unrelenting Onslaught" }
+117418 = { spell = 449631, name = "Wicked Reaping" }
+117419 = { spell = 440057, name = "Curse of the Satyr" }
+117420 = { spell = 449704, name = "Shared Fate" }
+117421 = { spell = 449707, name = "Eternal Servitude" }
+117422 = { spell = 449620, name = "Necrolyte Teachings" }
+117423 = { spell = 428518, name = "Secrets of the Coven" }
+117426 = { spell = 440055, name = "Seeds of Their Demise" }
+117427 = { spell = 428522, name = "Ruination" }
+117428 = { spell = 429581, name = "Abyssal Dominion" }
+117429 = { spell = 449629, name = "Demoniac's Fervor" }
+117430 = { spell = 429657, name = "Flames of Xoroth" }
+117431 = { spell = 440046, name = "Mark of Xavius" }
+117432 = { spell = 440065, name = "Zevrim's Resilience" }
+117433 = { spell = 428911, name = "Soul-Etched Circles" }
+117434 = { spell = 440043, name = "Blackened Soul" }
+117435 = { spell = 449637, name = "Sataiel's Volition" }
+117437 = { spell = 445465, name = "Wither" }
+117439 = { spell = 430014, name = "Malevolence" }
+117440 = { spell = 429899, name = "Gloom of Nathreza" }
+117441 = { spell = 440045, name = "Mark of Peroth'arn" }
+117442 = { spell = 440040, name = "Xalan's Cruelty" }
+117443 = { spell = 449634, name = "Quietus" }
+117444 = { spell = 449624, name = "Soul Anathema" }
+117445 = { spell = 429902, name = "Cruelty of Kerxan" }
+117446 = { spell = 428517, name = "Cloven Souls" }
+117447 = { spell = 449701, name = "Gorebound Fortitude" }
+117448 = { spell = 449614, name = "Demonic Soul" }
+117449 = { spell = 429115, name = "Infernal Vitality" }
+117450 = { spell = 440044, name = "Xalan's Ferocity" }
+117451 = { spell = 440048, name = "Hatefury Rituals" }
+117452 = { spell = 428514, name = "Diabolic Ritual" }
+117453 = { spell = 429893, name = "Touch of Rancora" }
+117454 = { spell = 449638, name = "Shadow of Death" }
+117455 = { spell = 443442, name = "Natural Harmony" }
+117456 = { spell = 445026, name = "Oversized Totems" }
+117457 = { spell = 443448, name = "Primordial Capacity" }
+117458 = { spell = 443425, name = "Spiritwalker's Momentum" }
+117459 = { spell = 443449, name = "Latent Wisdom" }
+117460 = { spell = 467778, name = "Lightning Conduit" }
+117463 = { spell = 445032, name = "Pulse Capacitor" }
+117464 = { spell = 455129, name = "Awakening Storms" }
+117465 = { spell = 455123, name = "Conductive Energy" }
+117466 = { spell = 443418, name = "Elemental Reverb" }
+117467 = { spell = 454919, name = "Voltaic Surge" }
+117468 = { spell = 445028, name = "Imbuement Mastery" }
+117469 = { spell = 445035, name = "Splitstream" }
+117470 = { spell = 455088, name = "Storm Swell" }
+117471 = { spell = 445029, name = "Amplification Core" }
+117472 = { spell = 443446, name = "Final Calling" }
+117474 = { spell = 455630, name = "Surging Totem" }
+117476 = { spell = 445024, name = "Whirling Elements" }
+117477 = { spell = 454027, name = "Nature's Protection" }
+117478 = { spell = 445036, name = "Totemic Coordination" }
+117479 = { spell = 445034, name = "Lively Totems" }
+117480 = { spell = 443447, name = "Maelstrom Supremacy" }
+117481 = { spell = 443444, name = "Heed My Call" }
+117482 = { spell = 455096, name = "Arc Discharge" }
+117483 = { spell = 454391, name = "Unlimited Power" }
+117484 = { spell = 443451, name = "Offering from Beyond" }
+117485 = { spell = 443450, name = "Call of the Ancestors" }
+117486 = { spell = 454026, name = "Rolling Thunder" }
+117487 = { spell = 445025, name = "Totemic Rebound" }
+117488 = { spell = 445031, name = "Wind Barrier" }
+117489 = { spell = 454009, name = "Tempest" }
+117490 = { spell = 454021, name = "Stormcaller" }
+117491 = { spell = 448861, name = "Ancestral Swiftness" }
+117492 = { spell = 442492, name = "Incisive Blade" }
+117493 = { spell = 442714, name = "Army Unto Oneself" }
+117494 = { spell = 442806, name = "Wounded Quarry" }
+117495 = { spell = 442718, name = "Fury of the Aldrachi" }
+117496 = { spell = 452406, name = "Set Fire to the Pain" }
+117498 = { spell = 452415, name = "Demonic Intensity" }
+117499 = { spell = 452412, name = "Student of Suffering" }
+117500 = { spell = 442679, name = "Reaver's Mark" }
+117501 = { spell = 452411, name = "Untethered Fury" }
+117502 = { spell = 452408, name = "Burning Blades" }
+117503 = { spell = 1272153, name = "Bladecraft" }
+117506 = { spell = 452414, name = "Monster Rising" }
+117507 = { spell = 442497, name = "Keen Engagement" }
+117508 = { spell = 444926, name = "Evasive Action" }
+117509 = { spell = 452409, name = "Violent Transformation" }
+117510 = { spell = 452403, name = "Wave of Debilitation" }
+117511 = { spell = 442683, name = "Aldrachi Tactics" }
+117512 = { spell = 442290, name = "Art of the Glaive" }
+117513 = { spell = 452410, name = "Enduring Torment" }
+117514 = { spell = 452402, name = "Demonsurge" }
+117515 = { spell = 452405, name = "Focused Hatred" }
+117516 = { spell = 442686, name = "Thrill of the Fight" }
+117517 = { spell = 445625, name = "Titanic Precision" }
+117518 = { spell = 441176, name = "Melt Armor" }
+117519 = { spell = 444088, name = "Consume Flame" }
+117520 = { spell = 1218447, name = "Fulminous Roar" }
+117522 = { spell = 431615, name = "Reverberations" }
+117525 = { spell = 441212, name = "Extended Battle" }
+117526 = { spell = 431875, name = "Afterimage" }
+117528 = { spell = 444322, name = "Lifecinders" }
+117529 = { spell = 431874, name = "Double-time" }
+117530 = { spell = 441180, name = "Hardened Scales" }
+117531 = { spell = 441246, name = "Unrelenting Siege" }
+117532 = { spell = 431873, name = "Temporality" }
+117533 = { spell = 434300, name = "Bombardments" }
+117534 = { spell = 444849, name = "Trailblazer" }
+117536 = { spell = 436335, name = "Mass Disintegrate" }
+117538 = { spell = 433871, name = "Maneuverability" }
+117539 = { spell = 432004, name = "Golden Opportunity" }
+117540 = { spell = 441253, name = "Nimble Flyer" }
+117541 = { spell = 441245, name = "Onslaught" }
+117542 = { spell = 1264321, name = "Deep Exhalation" }
+117543 = { spell = 444020, name = "Burning Adrenaline" }
+117544 = { spell = 431715, name = "Nozdormu Adept" }
+117545 = { spell = 429483, name = "Warp" }
+117546 = { spell = 444843, name = "Conduit of Flame" }
+117547 = { spell = 1264269, name = "Legacy of the Lifebinder" }
+117548 = { spell = 431657, name = "Primacy" }
+117549 = { spell = 441705, name = "Might of the Black Dragonflight" }
+117550 = { spell = 441206, name = "Wingleader" }
+117551 = { spell = 431442, name = "Chrono Flame" }
+117552 = { spell = 431695, name = "Temporal Burst" }
+117553 = { spell = 444016, name = "Enkindle" }
+117554 = { spell = 467902, name = "Banshee's Mark" }
+117555 = { spell = 1253751, name = "Stargazer" }
+117557 = { spell = 430712, name = "Dark Chains" }
+117558 = { spell = 467749, name = "Bleak Arrows" }
+117559 = { spell = 472357, name = "Better Together" }
+117562 = { spell = 1253852, name = "Lunar Calling" }
+117563 = { spell = 472741, name = "Stampede!" }
+117564 = { spell = 472707, name = "Shell Cover" }
+117565 = { spell = 469638, name = "Soul Drinker" }
+117566 = { spell = 472660, name = "No Mercy" }
+117567 = { spell = 1253846, name = "Arcane Talons" }
+117568 = { spell = 450379, name = "Invigorating Pulse" }
+117569 = { spell = 472476, name = "Ursine Fury" }
+117570 = { spell = 1253825, name = "Moon's Blessing" }
+117571 = { spell = 467911, name = "Bleak Powder" }
+117573 = { spell = 1253599, name = "Sentinel" }
+117575 = { spell = 1253732, name = "Lunar Storm" }
+117576 = { spell = 472719, name = "Slicked Shoes" }
+117577 = { spell = 1253887, name = "Conditioning" }
+117578 = { spell = 1253831, name = "Sanctified Armaments" }
+117581 = { spell = 472550, name = "Fury of the Wyvern" }
+117582 = { spell = 472358, name = "Pack Mentality" }
+117583 = { spell = 467897, name = "Ebon Bowstring" }
+117584 = { spell = 466932, name = "Black Arrow" }
+117585 = { spell = 472639, name = "Hogstrider" }
+117586 = { spell = 450373, name = "Don't Look Back" }
+117587 = { spell = 1253830, name = "Can't Miss, Won't Miss" }
+117588 = { spell = 471876, name = "Howl of the Pack Leader" }
+117589 = { spell = 472352, name = "Dire Summons" }
+117590 = { spell = 466990, name = "Withering Fire" }
+117629 = { spell = 443560, name = "Swift and Painful" }
+117630 = { spell = 434143, name = "Infliction of Sorrow" }
+117631 = { spell = 434905, name = "Grim Reaper" }
+117632 = { spell = 440476, name = "Pact of the Deathbringer" }
+117633 = { spell = 439851, name = "Wave of Souls" }
+117634 = { spell = 444074, name = "Horsemen's Aid" }
+117637 = { spell = 434151, name = "Incite Terror" }
+117638 = { spell = 444040, name = "Apocalypse Now" }
+117639 = { spell = 444069, name = "Fury of the Horsemen" }
+117640 = { spell = 440031, name = "Bind in Darkness" }
+117641 = { spell = 444037, name = "Hungering Thirst" }
+117642 = { spell = 1280658, name = "Inevitable" }
+117643 = { spell = 434260, name = "The Blood is Life" }
+117644 = { spell = 444033, name = "Whitemane's Famine" }
+117645 = { spell = 434033, name = "Blood-Soaked Ground" }
+117646 = { spell = 437122, name = "Death's Messenger" }
+117648 = { spell = 433901, name = "Vampiric Strike" }
+117650 = { spell = 434152, name = "Gift of the San'layn" }
+117651 = { spell = 444099, name = "Mawsworn Menace" }
+117652 = { spell = 434261, name = "Pact of the San'layn" }
+117653 = { spell = 434100, name = "Vampiric Aura" }
+117654 = { spell = 436687, name = "Dark Talons" }
+117655 = { spell = 441894, name = "Wither Away" }
+117656 = { spell = 444052, name = "Nazgrim's Conquest" }
+117657 = { spell = 444008, name = "On a Paler Horse" }
+117658 = { spell = 437161, name = "Soul Rupture" }
+117659 = { spell = 439843, name = "Reaper's Mark" }
+117660 = { spell = 444097, name = "Trollbane's Icy Fury" }
+117661 = { spell = 433934, name = "Newly Turned" }
+117662 = { spell = 434075, name = "Frenzied Bloodthirst" }
+117663 = { spell = 444005, name = "Rider's Champion" }
+117664 = { spell = 444047, name = "Mograine's Might" }
+117665 = { spell = 441378, name = "Exterminate" }
+117666 = { spell = 439760, name = "Aurora" }
+117668 = { spell = 445200, name = "Blessing of An'she" }
+117669 = { spell = 431413, name = "Sun Sear" }
+117670 = { spell = 431482, name = "Morning Star" }
+117677 = { spell = 431402, name = "Luminosity" }
+117683 = { spell = 431474, name = "Second Sunrise" }
+117691 = { spell = 1263782, name = "Walk Into Light" }
+117692 = { spell = 156322, name = "Eternal Flame" }
+117695 = { spell = 431423, name = "Illumine" }
+117696 = { spell = 431377, name = "Dawnlight" }
+117702 = { spell = 431425, name = "Sun's Avatar" }
+117703 = { spell = 457022, name = "Ethereal Cloak" }
+117704 = { spell = 454419, name = "Deal Fate" }
+117705 = { spell = 1248785, name = "Corrupt the Blood" }
+117706 = { spell = 457056, name = "Lingering Darkness" }
+117707 = { spell = 1248793, name = "Clear the Witnesses" }
+117708 = { spell = 441321, name = "Flawless Form" }
+117711 = { spell = 1249190, name = "Overflowing Purse" }
+117712 = { spell = 441423, name = "Coup de Grace" }
+117713 = { spell = 441429, name = "Cloud Cover" }
+117714 = { spell = 457055, name = "Singular Focus" }
+117715 = { spell = 441274, name = "Disorienting Strikes" }
+117716 = { spell = 1249194, name = "Delivered Doom" }
+117717 = { spell = 453457, name = "Edge Case" }
+117718 = { spell = 441273, name = "Surprising Strikes" }
+117719 = { spell = 453428, name = "Mean Streak" }
+117720 = { spell = 457057, name = "Shadewalker" }
+117722 = { spell = 452536, name = "Hand of Fate" }
+117724 = { spell = 1248970, name = "Lucky Coin" }
+117725 = { spell = 441367, name = "Nimble Flurry" }
+117726 = { spell = 1249204, name = "Rush to the Inevitable" }
+117727 = { spell = 454432, name = "Inexorable March" }
+117728 = { spell = 457067, name = "Momentum of Despair" }
+117729 = { spell = 457054, name = "Hunt Them Down" }
+117730 = { spell = 441263, name = "Devious Distractions" }
+117731 = { spell = 441403, name = "So Tricky" }
+117732 = { spell = 1248774, name = "Unshakeable Drive" }
+117733 = { spell = 457052, name = "Deathstalker's Mark" }
+117734 = { spell = 441346, name = "Thousand Cuts" }
+117735 = { spell = 1249201, name = "Chosen's Revelry" }
+117736 = { spell = 1249215, name = "Fate Intertwined" }
+117737 = { spell = 441146, name = "Unseen Blade" }
+117738 = { spell = 441247, name = "Smoke" }
+117739 = { spell = 457058, name = "Darkest Night" }
+117769 = { spell = 429533, name = "Glistening Fur" }
+117772 = { spell = 429536, name = "Astral Insight" }
+117775 = { spell = 431112, name = "Flame and Frost" }
+117776 = { spell = 431131, name = "Meltdown" }
+117777 = { spell = 431406, name = "Will of the Dawn" }
+117778 = { spell = 431480, name = "Gleaming Rays" }
+117779 = { spell = 431407, name = "Lingering Radiance" }
+117784 = { spell = 432008, name = "Motes of Acceleration" }
+117786 = { spell = 431984, name = "Time Convergence" }
+117810 = { spell = 431551, name = "Wrathful Descent" }
+117811 = { spell = 431687, name = "Higher Calling" }
+117812 = { spell = 431730, name = "Sacrosanct Crusade" }
+117813 = { spell = 427445, name = "Light's Guidance" }
+117814 = { spell = 432992, name = "Bonds of Fellowship" }
+117815 = { spell = 425518, name = "Light's Deliverance" }
+117816 = { spell = 431463, name = "Zealous Vindication" }
+117818 = { spell = 432463, name = "Hammerfall" }
+117819 = { spell = 432977, name = "Sanctification" }
+117820 = { spell = 432615, name = "Endless Wrath" }
+117822 = { spell = 432626, name = "Undisputed Ruling" }
+117823 = { spell = 431533, name = "Shake the Heavens" }
+117858 = { spell = 432990, name = "Unrelenting Charger" }
+117873 = { spell = 432802, name = "Solidarity" }
+117874 = { spell = 432919, name = "Valiance" }
+117875 = { spell = 433011, name = "Blessing of the Forge" }
+117876 = { spell = 432804, name = "Forewarning" }
+117877 = { spell = 432964, name = "Divine Inspiration" }
+117878 = { spell = 469701, name = "Tempered in Battle" }
+117879 = { spell = 469886, name = "Authoritative Rebuke" }
+117880 = { spell = 433583, name = "Rite of Adjuration" }
+117881 = { spell = 433568, name = "Rite of Sanctification" }
+117882 = { spell = 432459, name = "Holy Armaments" }
+117883 = { spell = 433015, name = "Blessed Assurance" }
+117884 = { spell = 433106, name = "Divine Guidance" }
+117885 = { spell = 432866, name = "Laying Down Arms" }
+117886 = { spell = 432821, name = "Shared Resolve" }
+117887 = { spell = 1271466, name = "Reflection of Radiance" }
+117891 = { spell = 434136, name = "Bloody Fortitude" }
+117892 = { spell = 434028, name = "Vampiric Speed" }
+117893 = { spell = 434263, name = "Sanguine Scent" }
+117894 = { spell = 434249, name = "Control of the Dream" }
+117895 = { spell = 428937, name = "Early Spring" }
+118833 = { spell = 456270, name = "Snap Induction" }
+118834 = { spell = 436152, name = "Thorim's Might" }
+118835 = { spell = 438597, name = "Storm Shield" }
+118836 = { spell = 434970, name = "Steadfast as the Peaks" }
+118837 = { spell = 429072, name = "Annihilan's Bellow" }
+118838 = { spell = 429917, name = "Infernal Machine" }
+118839 = { spell = 429130, name = "Infernal Bulwark" }
+119331 = { spell = 440669, name = "Save the Day" }
+119854 = { spell = 440116, name = "Harmonious Constitution" }
+119855 = { spell = 439901, name = "Flower Walk" }
+119856 = { spell = 440995, name = "Arterial Bleed" }
+119857 = { spell = 440993, name = "Veteran Vitality" }
+119858 = { spell = 440992, name = "Earthquaker" }
+120123 = { spell = 441257, name = "Slipstream" }
+120124 = { spell = 441219, name = "Diverted Power" }
+120125 = { spell = 441181, name = "Menacing Presence" }
+120130 = { spell = 441250, name = "Mirrors" }
+120131 = { spell = 441359, name = "Flickerstrike" }
+120132 = { spell = 441398, name = "No Scruples" }
+120133 = { spell = 441415, name = "Don't Be Suspicious" }
+122279 = { spell = 438587, name = "Mass Eruption" }
+122422 = { spell = 444997, name = "Preemptive Strike" }
+123046 = { spell = 442736, name = "Incorruptible Spirit" }
+123047 = { spell = 444931, name = "Unhindered Assault" }
+123304 = { spell = 443046, name = "Elune's Grace" }
+123308 = { spell = 440070, name = "Illhoof's Design" }
+123309 = { spell = 440059, name = "Aura of Enfeeblement" }
+123310 = { spell = 440051, name = "Bleakheart Tactics" }
+123404 = { spell = 445074, name = "Shape of Flame" }
+123405 = { spell = 445958, name = "Draconic Instincts" }
+123408 = { spell = 444777, name = "Vicious Agility" }
+123409 = { spell = 446085, name = "Brutal Finish" }
+123410 = { spell = 444083, name = "Pact of the Apocalypse" }
+123411 = { spell = 444072, name = "A Feast of Souls" }
+123412 = { spell = 444010, name = "Death Charge" }
+123416 = { spell = 1264365, name = "Ashes in Motion" }
+123417 = { spell = 444784, name = "Phantasmal Image" }
+123418 = { spell = 444756, name = "Look Again" }
+123420 = { spell = 440282, name = "Rune Carved Plates" }
+123630 = { spell = 443445, name = "Routine Communication" }
+123631 = { spell = 443441, name = "Earthen Communion" }
+123632 = { spell = 443423, name = "Ancient Fellowship" }
+123770 = { spell = 444774, name = "Opportunist" }
+123779 = { spell = 430709, name = "Smoke Screen" }
+123781 = { spell = 1268705, name = "Masterful Call" }
+123838 = { spell = 389623, name = "Gorefiend's Resolve" }
+123839 = { spell = 449706, name = "Feast of Souls" }
+123840 = { spell = 449703, name = "Friends In Dark Places" }
+123841 = { spell = 451234, name = "Voidwraith" }
+123844 = { spell = 451569, name = "Embrace the Shadow" }
+123845 = { spell = 451018, name = "Dark Energy" }
+123867 = { spell = 449349, name = "Sunfury Execution" }
+123870 = { spell = 1253892, name = "Scout's Vigil" }
+124009 = { spell = 452413, name = "Flamebound" }
+124010 = { spell = 452407, name = "Improved Soul Rending" }
+124011 = { spell = 452404, name = "Pursuit of Angriness" }
+125029 = { spell = 451024, name = "Overwhelming Force" }
+125030 = { spell = 451043, name = "Roar from the Heavens" }
+125031 = { spell = 451041, name = "Tiger's Vigor" }
+125032 = { spell = 450875, name = "Manifestation" }
+125033 = { spell = 450508, name = "Aspect of Harmony" }
+125034 = { spell = 450870, name = "Harmonic Gambit" }
+125035 = { spell = 450867, name = "Purified Spirit" }
+125036 = { spell = 450892, name = "Endless Draught" }
+125037 = { spell = 450965, name = "Way of a Thousand Strikes" }
+125038 = { spell = 450912, name = "Path of Resurgence" }
+125039 = { spell = 450529, name = "Coalescence" }
+125040 = { spell = 451017, name = "Clarity of Purpose" }
+125041 = { spell = 451029, name = "Mantra of Tenacity" }
+125042 = { spell = 451036, name = "Mantra of Purity" }
+125043 = { spell = 450889, name = "Balanced Stratagem" }
+125048 = { spell = 443625, name = "Yu'lon's Knowledge" }
+125049 = { spell = 442719, name = "Restore Balance" }
+125050 = { spell = 1273154, name = "Path of the Falling Star" }
+125052 = { spell = 443571, name = "Inner Compass" }
+125053 = { spell = 442687, name = "Xuen's Guidance" }
+125054 = { spell = 442743, name = "Temple Training" }
+125055 = { spell = 443566, name = "Chi-Ji's Swiftness" }
+125056 = { spell = 443059, name = "Jade Sanctuary" }
+125057 = { spell = 442747, name = "Niuzao's Protection" }
+125058 = { spell = 443589, name = "Unity Within" }
+125059 = { spell = 1262756, name = "Stampede of the Ancients" }
+125061 = { spell = 443087, name = "Courage of the White Tiger" }
+125062 = { spell = 123904, name = "Invoke Xuen, the White Tiger" }
+125063 = { spell = 450993, name = "Vigilant Watch" }
+125064 = { spell = 450992, name = "Predictive Training" }
+125065 = { spell = 450991, name = "Whirling Steel" }
+125066 = { spell = 450990, name = "Martial Precision" }
+125067 = { spell = 450982, name = "High Impact" }
+125068 = { spell = 450979, name = "Pride of Pandaria" }
+125069 = { spell = 450615, name = "Flurry Strikes" }
+125070 = { spell = 450987, name = "Veteran's Eye" }
+125071 = { spell = 450988, name = "One Versus Many" }
+125072 = { spell = 450989, name = "Efficient Training" }
+125073 = { spell = 1272821, name = "Wisdom of the Wall" }
+125074 = { spell = 450986, name = "Against All Odds" }
+125075 = { spell = 1272849, name = "Initiator's Edge" }
+125076 = { spell = 1272844, name = "Combat Stance" }
+125083 = { spell = 453918, name = "Incessant Screams" }
+125085 = { spell = 454001, name = "Sustained Potency" }
+125132 = { spell = 454286, name = "Tempted Fate" }
+125139 = { spell = 454435, name = "Destiny Defined" }
+125140 = { spell = 454433, name = "Death's Arrival" }
+125617 = { spell = 454372, name = "Surging Currents" }
+125821 = { spell = 450138, name = "Void Empowerment" }
+125822 = { spell = 455590, name = "Earthsurge" }
+125823 = { spell = 445030, name = "Oversurge" }
+125824 = { spell = 445033, name = "Supportive Imbuements" }
+125825 = { spell = 445027, name = "Swift Recall" }
+125982 = { spell = 449912, name = "Darkening Horizon" }
+126027 = { spell = 457063, name = "Shroud of Night" }
+126028 = { spell = 457068, name = "Follow the Blood" }
+126029 = { spell = 457034, name = "Bait and Switch" }
+126030 = { spell = 457062, name = "Symbolic Victory" }
+126068 = { spell = 458718, name = "Desperate Measures" }
+126310 = { spell = 431484, name = "Instability Matrix" }
+128219 = { spell = 467741, name = "Shadow Dagger" }
+128225 = { spell = 455110, name = "Supercharge" }
+128226 = { spell = 454022, name = "Electroshock" }
+128234 = { spell = 439948, name = "Expelling Shield" }
+128238 = { spell = 1264291, name = "Blighted Quiver" }
+128266 = { spell = 469870, name = "Reaper's Onslaught" }
+128267 = { spell = 470021, name = "Signature Spell" }
+128358 = { spell = 472524, name = "Sharpened Claws" }
+128713 = { spell = 444845, name = "Expanded Lungs" }
+132888 = { spell = 1235397, name = "Umbral Reach" }
+134249 = { spell = 1246030, name = "Explosive Potential" }
+134273 = { spell = 120517, name = "Halo" }
+134441 = { spell = 431189, name = "Severe Temperatures" }
+135589 = { spell = 1253807, name = "Open Fire" }
+135598 = { spell = 1255166, name = "Time Twist" }
+135659 = { spell = 1253402, name = "State of Matter" }
+135660 = { spell = 1256353, name = "World Killer" }
+135661 = { spell = 1253817, name = "Otherworldly Focus" }
+135662 = { spell = 1256307, name = "Dark Matter" }
+135663 = { spell = 1253805, name = "Final Hour" }
+135664 = { spell = 1253391, name = "Meteoric Fall" }
+135665 = { spell = 1256295, name = "Mass Acceleration" }
+135666 = { spell = 1253399, name = "Path to Oblivion" }
+135667 = { spell = 1253304, name = "Voidfall" }
+135668 = { spell = 1253676, name = "Doomsayer" }
+135669 = { spell = 1253415, name = "Celestial Echoes" }
+135670 = { spell = 1256245, name = "Phase Shift" }
+135671 = { spell = 1253769, name = "Catastrophe" }
+135672 = { spell = 1253668, name = "Swift Erasure" }
+135673 = { spell = 1253377, name = "Meteoric Rise" }
+135741 = { spell = 1260647, name = "Overclock" }
+135742 = { spell = 1291522, name = "Chronal Dynamo" }
+135743 = { spell = 1260484, name = "Chronoboon" }
+135918 = { spell = 1261082, name = "Polished Focus" }
+135919 = { spell = 1261080, name = "Infused Splinters" }
+135920 = { spell = 1261106, name = "Attuned Familiar" }
+135921 = { spell = 1262845, name = "Elemental Conduit" }
+135922 = { spell = 1262844, name = "Molten Chill" }
+135923 = { spell = 1262843, name = "Duality" }
+135924 = { spell = 1260616, name = "Spellfire Salvo" }
+135925 = { spell = 1260673, name = "Pyrocosm" }
+135926 = { spell = 449394, name = "Glorious Incandescence" }
+135946 = { spell = 444675, name = "Shifting Shards" }
+135952 = { spell = 1270958, name = "Harmonic Surge" }
+135953 = { spell = 1271048, name = "Potential Energy" }
+135954 = { spell = 1271105, name = "Meditative Focus" }
+135955 = { spell = 1262612, name = "Shado Over the Battlefield" }
+135956 = { spell = 1262603, name = "Stand Ready" }
+135957 = { spell = 1262610, name = "Weapons of the Wall" }
+135958 = { spell = 1262672, name = "Flowing Wisdom" }
+135959 = { spell = 443294, name = "Heart of the Jade Serpent" }
+135970 = { spell = 1264899, name = "Spirit of the Thicket" }
+135971 = { spell = 1264776, name = "Dryad's Dance" }
+135972 = { spell = 1264614, name = "Sylvan Beckoning" }
+135973 = { spell = 1270586, name = "Rampancy" }
+135974 = { spell = 440120, name = "Bursting Growth" }
+135975 = { spell = 1270565, name = "Green Thumb" }
+135976 = { spell = 1271305, name = "Bask in Moonlight" }
+135977 = { spell = 1271261, name = "Penumbral Swell" }
+135978 = { spell = 1271206, name = "Star Cascade" }
+135979 = { spell = 1271635, name = "Twin Claw" }
+135980 = { spell = 1271540, name = "Limb from Limb" }
+135981 = { spell = 441814, name = "Ruthless Aggression" }
+135982 = { spell = 1260874, name = "Primal Catalyst" }
+135983 = { spell = 1263288, name = "Elemental Attunement" }
+135984 = { spell = 1260644, name = "Totemic Momentum" }
+135985 = { spell = 1264688, name = "Descending Skies" }
+135986 = { spell = 1264691, name = "Natural Gift" }
+135987 = { spell = 1264762, name = "Stormwell" }
+135988 = { spell = 1270450, name = "Mystic Knowledge" }
+135989 = { spell = 1270447, name = "Windspeaker" }
+135990 = { spell = 1270446, name = "Ancestral Influence" }
+135991 = { spell = 1265855, name = "Echoing Fury" }
+135992 = { spell = 1265932, name = "Deathly Blows" }
+135993 = { spell = 1265859, name = "Frigid Resolve" }
+135994 = { spell = 1265574, name = "Transfusion" }
+135995 = { spell = 1265547, name = "Thrill of Blood" }
+135996 = { spell = 434157, name = "Visceral Strength" }
+135997 = { spell = 1265971, name = "Unholy Armaments" }
+135998 = { spell = 1265949, name = "Let Terror Reign" }
+135999 = { spell = 1265959, name = "Ride or Die!" }
+136000 = { spell = 1271387, name = "Masterwork" }
+136001 = { spell = 433718, name = "Hammer and Anvil" }
+136002 = { spell = 1271553, name = "Resounding Strike" }
+136003 = { spell = 1260429, name = "Divine Exaction" }
+136004 = { spell = 1261525, name = "Light's Judicator" }
+136005 = { spell = 432929, name = "Divine Hammer" }
+136006 = { spell = 1263787, name = "Endless Gleam" }
+136007 = { spell = 1263920, name = "Born in Sunlight" }
+136008 = { spell = 431404, name = "Solar Grace" }
+136018 = { spell = 1273035, name = "Mass Casualty" }
+136019 = { spell = 1273017, name = "Quietus Celeris" }
+136020 = { spell = 1272989, name = "Precise Killer" }
+136021 = { spell = 1276679, name = "Clever Combatant" }
+136022 = { spell = 1276630, name = "Flashing Steel" }
+136023 = { spell = 1276626, name = "Hoodwink" }
+136024 = { spell = 1276809, name = "Ravenholdt Mint" }
+136025 = { spell = 1277030, name = "Sometimes Lucky" }
+136026 = { spell = 1276816, name = "Controlled Chaos" }
+136027 = { spell = 442502, name = "Warblade's Hunger" }
+136028 = { spell = 1272138, name = "Keen Edge" }
+136029 = { spell = 1272143, name = "Broken Spirit" }
+136030 = { spell = 1272453, name = "Volatile Instinct" }
+136031 = { spell = 1272364, name = "Blind Focus" }
+136032 = { spell = 1272405, name = "Undying Embers" }
+136033 = { spell = 1272326, name = "Realized Potential" }
+136034 = { spell = 453726, name = "Word of Supremacy" }
+136035 = { spell = 1272320, name = "Focused Outburst" }
+136036 = { spell = 1266883, name = "Overwhelming Shadows" }
+136037 = { spell = 1266856, name = "Touch of the Void" }
+136038 = { spell = 449880, name = "Voidheart" }
+136039 = { spell = 1272363, name = "Unfolding Vision" }
+136040 = { spell = 1272352, name = "Words of the Wise" }
+136041 = { spell = 1272359, name = "Prophet's Insight" }
+136051 = { spell = 1261452, name = "Refined Essence" }
+136052 = { spell = 1261448, name = "Concentrated Power" }
+136053 = { spell = 1260745, name = "Command Squadron" }
+136054 = { spell = 1265992, name = "Fire Torrent" }
+136055 = { spell = 1265993, name = "Essence Well" }
+136056 = { spell = 1265979, name = "Twin Flame" }
+136057 = { spell = 1264690, name = "Pact of the Hollow" }
+136058 = { spell = 1264290, name = "Wailing Dead" }
+136059 = { spell = 1264289, name = "Corpsecaller" }
+136060 = { spell = 1264775, name = "Sharpened Fangs" }
+136061 = { spell = 1264781, name = "Lethal Barbs" }
+136062 = { spell = 1264797, name = "Hoof and Blade" }
+136063 = { spell = 1264903, name = "Radiant Edge" }
+136065 = { spell = 1264902, name = "Moonlight Chakram" }
+136068 = { spell = 1270724, name = "Capacitance" }
+136069 = { spell = 1270723, name = "Conductivity" }
+136070 = { spell = 275336, name = "Storm Surge" }
+136071 = { spell = 1270710, name = "Celeritous Conclusion" }
+136072 = { spell = 1270709, name = "Cut to the Bone" }
+136073 = { spell = 1270704, name = "Decimator" }
+136074 = { spell = 386628, name = "Unhinged" }
+136075 = { spell = 1270718, name = "Deadly Focus" }
+136076 = { spell = 1270717, name = "Violent Euphoria" }
+136090 = { spell = 1268716, name = "Mind's Eyes" }
+136091 = { spell = 1268713, name = "Looks That Kill" }
+136092 = { spell = 1268709, name = "Diabolic Oculi" }
+136093 = { spell = 1266803, name = "Alzzin's Iniquity" }
+136094 = { spell = 1266805, name = "Devil Fruit" }
+136095 = { spell = 1266799, name = "Through the Felvine" }
+136096 = { spell = 1268903, name = "Eternal Hunger" }
+136097 = { spell = 1268889, name = "Shared Vessel" }
+136098 = { spell = 1268884, name = "Manifested Avarice" }
+136184 = { spell = 1263252, name = "Seal of the Templar" }
+136231 = { spell = 467644, name = "The Bell Tolls" }
+136236 = { spell = 1264792, name = "Wyvern's Gaze" }
+136441 = { spell = 431044, name = "Frostfire Bolt" }
+136446 = { spell = 466930, name = "Black Arrow" }
+136498 = { spell = 447444, name = "Entropic Rift" }
+136521 = { spell = 1266069, name = "Stalk and Strike" }
+136522 = { spell = 1264904, name = "Twilight Requiem" }
+136562 = { spell = 443028, name = "Celestial Conduit" }
+136606 = { spell = 452411, name = "Untethered Fury" }
+136607 = { spell = 1272364, name = "Blind Focus" }
+136608 = { spell = 452414, name = "Monster Rising" }
+136609 = { spell = 1272405, name = "Undying Embers" }
+136610 = { spell = 452408, name = "Burning Blades" }
+136611 = { spell = 1272453, name = "Volatile Instinct" }
+136612 = { spell = 452405, name = "Focused Hatred" }
+136613 = { spell = 452402, name = "Voidsurge" }
+136614 = { spell = 452413, name = "Flamebound" }
+136615 = { spell = 452410, name = "Enduring Torment" }
+136616 = { spell = 452412, name = "Student of Suffering" }
+136617 = { spell = 452415, name = "Demonic Intensity" }
+136618 = { spell = 452407, name = "Improved Soul Rending" }
+136619 = { spell = 452404, name = "Pursuit of Angriness" }
+136620 = { spell = 452406, name = "Set Fire to the Pain" }
+136621 = { spell = 452403, name = "Wave of Debilitation" }
+136622 = { spell = 452409, name = "Violent Transformation" }
+136624 = { spell = 441824, name = "Killing Strikes" }
+136687 = { spell = 453729, name = "Heightened Alteration" }
+136688 = { spell = 1247178, name = "Spiritwell" }
+136742 = { spell = 1277565, name = "Through the Eyes" }
+136744 = { spell = 392986, name = "Xuen's Bond" }
+136745 = { spell = 1248989, name = "Celestial Conduit" }
+136747 = { spell = 443110, name = "Strength of the Black Ox" }
+136754 = { spell = 1262667, name = "Yu'lon's Avatar" }
+136760 = { spell = 442719, name = "Restore Balance" }
+136795 = { spell = 1289728, name = "Holy Armaments" }
+136810 = { spell = 1279247, name = "Harness the Cosmos" }
+136836 = { spell = 1234559, name = "Desecrate" }

@@ -15,6 +15,7 @@ from wowperf.adapters.config.toml import (
 )
 from wowperf.domain.season import Defensives, ThroughputCooldowns
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
+from wowperf.lab.build_rows import read_builds
 from wowperf.lab.cycle_rows import key_as_read, read_cycle
 from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
@@ -49,6 +50,7 @@ from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
 from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
 from wowperf.lab.store import StoreError, open_base
 from wowperf.lab.survival_rows import read_survival
+from wowperf.lab.talents import NO_TALENT_NAMES, TalentNames, load_talent_names
 
 PLAYERS = "players"
 """The directory of the raiders' pages, under the nights' and the bosses'."""
@@ -98,10 +100,11 @@ def player_page(
     sentences: PlayerSentences = NO_SENTENCES,
     *,
     potions: Collection[int],
+    talents: TalentNames = NO_TALENT_NAMES,
 ) -> PlayerFindings:
     """One raider's night, read and built. `note_of` gives the raider's note of one of their
     nights: what the one of the night before follows keeps its row. `potions` are the combat
-    potions."""
+    potions, and `talents` the names of the game's talents."""
     rows = read_player(con, choice, received.raid_wide.ability_ids)
     before = played_nights(rows)[:-1]
     note = note_of(before[-1].report_code) if before else None
@@ -153,6 +156,7 @@ def player_page(
         rows, received, names, phases, mobs, cycle, cooldowns or ThroughputCooldowns(),
         survival, placed, defensives or Defensives(), spells, asked, sentences,
         read_starts(con, {each.seat[:2] for each in (*rows.ours, *rows.peers)}, potions),
+        read_builds(con, [each.seat for each in (*rows.ours, *rows.peers)]), talents,
     )
     return PlayerFindings(
         page, read_moves(page, asked), previous,
@@ -181,7 +185,7 @@ def write_player_page(
         )
     received, names, rules = load_received_rules(), load_spec_names(), load_boss_rules()
     sentences = PlayerSentences(load_spell_sentences(), load_defensive_sentences())
-    potions = combat_potions(load_consumables())
+    potions, talents = combat_potions(load_consumables()), load_talent_names()
     con = open_base(database)
     try:
         choice = choose_player(con, asked, boss, report_code)
@@ -194,7 +198,7 @@ def write_player_page(
         page, moves, previous, others, renamed = player_page(
             con, choice, received, names, rules, load_throughput_cooldowns(), load_defensives(),
             lambda code: read_note(source(code), GRAMMAR),
-            sentences, potions=potions,
+            sentences, potions=potions, talents=talents,
         )
         lexicon = read_lexicon(con, rules.glossary_for(choice.encounter_id), *sentences)
         if previous is not None:

@@ -19,7 +19,7 @@ class PullProfile(NamedTuple):
     report's fight list, abilities and actors again on every run. `mechanics`
     makes the requests of each mechanic that reads the pull's boss (design
     `2026-12-22-lab-any-boss-design.md` section 5). `cheat_deaths` asks for what
-    says that a talent kept its player alive, and for the players' talents (design
+    says that a talent kept its player alive (design
     `2026-12-29-lab-cheat-deaths-design.md` section 5.3).
     """
 
@@ -38,14 +38,6 @@ class PullProfile(NamedTuple):
         """Whether the core's findings and the defensive states can be read: both read
         the healing and the auras."""
         return self.auras and self.healing
-
-
-class CheatDeathStreams(NamedTuple):
-    """The players' debuffs of the cheat deaths, every event, and the players' details, which
-    hold their talents."""
-
-    debuffs: list[Event]
-    details: dict[str, Any]
 
 
 class PullStreams(NamedTuple):
@@ -73,9 +65,13 @@ class PullStreams(NamedTuple):
     `enemy_buffs` holds the buffs on the enemies, or None when the raw store does not hold that
     stream whole, as on every pull `lab enemies` was not asked about.
 
-    `cheat_deaths` holds what says that a cheat death triggered and who had one, or None when
-    the raw store lacks either, or the pull's buffs, which say the rest: the pull is whole
-    without them. It is None on a profile that does not ask for them too.
+    `cheat_deaths` holds the players' debuffs that say a cheat death triggered, or None when the
+    raw store lacks them, the players' details, which say who had one, or the pull's buffs, which
+    say the rest: the pull is whole without them. It is None on a profile that does not ask for
+    them too.
+
+    `details` holds the players' details, their talents and stats among them, or None when the
+    raw store lacks them: the pull is whole without them.
     """
 
     loaded: LoadedEncounter
@@ -88,4 +84,5 @@ class PullStreams(NamedTuple):
     upkeep: dict[str, list[Event]] | None
     enemy_places: list[Event] | None
     enemy_buffs: list[Event] | None
-    cheat_deaths: CheatDeathStreams | None
+    cheat_deaths: list[Event] | None
+    details: dict[str, Any] | None

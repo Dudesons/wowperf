@@ -7,6 +7,8 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import CooldownAbility, Defensives, ThroughputCooldowns
+from wowperf.lab.build_rows import NO_BUILDS, BuildRows
+from wowperf.lab.builds_model import BuildBlock, build_builds
 from wowperf.lab.cycle import only_as_listed, presses, without_echoes
 from wowperf.lab.cycle_model import CycleBlock, build_cycle
 from wowperf.lab.cycle_rows import CycleRows
@@ -57,6 +59,7 @@ from wowperf.lab.specs import SpecNames
 from wowperf.lab.spell_facts import Mob, Spell
 from wowperf.lab.survival_model import SurvivalBlock, build_survival
 from wowperf.lab.survival_rows import SurvivalRows
+from wowperf.lab.talents import NO_TALENT_NAMES, TalentNames
 
 SHARE_FLOOR = 2
 """A type of enemy has its row where it takes this share of the damage, in percent, tonight or
@@ -172,6 +175,7 @@ class PlayerPage(Frozen):
     cycle: CycleBlock
     survival: SurvivalBlock
     placement: PlacementBlock
+    builds: BuildBlock | None
     mobs: dict[int, Mob]
     spells: dict[int, Spell]
     explained: dict[str, Explained]
@@ -501,10 +505,13 @@ def build_player_page(
     asked: Collection[str] = (),
     sentences: PlayerSentences = NO_SENTENCES,
     starts: Mapping[Seat, Start] = NO_STARTS,
+    builds: BuildRows = NO_BUILDS,
+    talents: TalentNames = NO_TALENT_NAMES,
 ) -> PlayerPage:
     """The page's own view model. A measure whose key is `asked`, since a note follows it, keeps
     its row where it would have been too small for one. `starts` says of each pull read whether a
-    potion was on as it started."""
+    potion was on as it started. `builds` holds everyone's talents and ratings, and `talents`
+    their names."""
     named = {night.report_code: night for night in name_nights(rows.nights)}
     nights = played_nights(rows)
     tonight = nights[-1].report_code
@@ -548,6 +555,9 @@ def build_player_page(
     unsaid = {
         seen.ability_id for seen in (*placed.casts.values(), *placed.hits.values())
     } - placement.ability_ids - set(survival.names)
+    built = build_builds(
+        rows.ours, rows.peers, nights[-1].report_code, builds, talents
+    )
     given_to = _received(rows, rules, names, nights, buffs, asked)
     played = build_cycle(rows, cycle, by_seat, timed, guarding.keys(), nights, phases, asked)
     survived = build_survival(rows, survival, cycle, by_seat, guarding, nights, phases, asked)
@@ -599,11 +609,18 @@ def build_player_page(
         cycle=played,
         survival=survived,
         placement=placement,
+        builds=built,
         mobs=dict(mobs),
         spells={
             ability_id: spell for ability_id, spell in spells.items() if ability_id not in unsaid
         },
-        explained=explain(_written(played, survived, given_to, read > 0), cycle, sentences),
+        explained=explain(
+            [
+                *_written(played, survived, given_to, read > 0),
+                *(() if built is None else built.spells),
+            ],
+            cycle, sentences,
+        ),
         sentences=sentences,
     )
 
@@ -662,6 +679,7 @@ def as_json(page: PlayerPage, judged: Mapping[str, Judged]) -> str:
             ],
             "peers": page.peers.model_dump(mode="json"),
             "footing": page.footing.value,
+            "builds": None if page.builds is None else page.builds.model_dump(mode="json"),
             "measures": [
                 {
                     "key": reading.key, "label": reading.label, "badge": reading.badge.value,
