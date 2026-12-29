@@ -316,12 +316,21 @@ and 3 a live end-to-end test each, on the owner's word.
 
 ## 9. Left to `raid-strats`
 
-Not changed from here. Once the lots are in, it has to:
+Not changed from here. Read on 2026-12-29, once lot 3 was merged, it already asks through `wowperf lab query`. It has to:
 
-1. ask through `wowperf lab query` rather than open the DuckDB file;
-2. drop the interpolation of `relever.py`, which draws a straight line through any hole in a player's track;
-3. read `enemy_positions` in place of its own request to Warcraft Logs, and drop its `.ennemis/` cache;
-4. correct the skill `mesurer-mecanique`, which says the base does not follow an enemy between two casts;
+1. read `enemy_positions` in place of the request of `relever.py --ennemis`: `ts, actor_id, instance, x, y`, in the
+   order of `ts`, are the rows its `coups` returns. On the one kill both rules were run on, the 2,445 readings
+   `relever.py` keeps are all in the table, equal, beside 43 more, the last hits of enemies. A pull with no row there was
+   never asked for: `lab enemies` fetches it, and `relever.py` then needs neither the Python of `wow_perf` nor a request
+   of its own;
+2. keep reading the 13 pulls its `.ennemis/` cache holds, and write nothing more there. The lab has none of their
+   places, and fetching them again would cost about 130 points for the same rows;
+3. stop drawing a player's track across a hole. `relever.py` joins any two readings by a straight line, where
+   `player_places_at` gives no place past 2.5 s. On our pulls such holes are at most 1.3 % of the players' time at
+   Ula'tek and 2.6 % at the Coiled Altar, the time spent dead included, and 613 and 318 of them end more than 10 yards
+   from where they began. A pull's file has no way to say that a place is unknown, so its page has to learn one first;
+4. correct what its documents say of the enemies' places: the skills `mesurer-mecanique`, `demander-wow-perf` (and its
+   `vues.md`) and `ajouter-replay`, the `README.md` of Ula'tek's pulls, and its `CLAUDE.md`;
 5. for lot 4, write the JSON file, a `spellid` on the reminders, and Kith'ix's `salles`.
 
 ## 10. For the owner to decide
