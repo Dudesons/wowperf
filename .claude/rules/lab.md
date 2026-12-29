@@ -113,8 +113,8 @@ on the kills near us or on our own pulls with none: it is not a peak, and most a
 `cooldown_rows.py` or as a death card reads it, and its effect is the band of the same name that starts with
 it. It shows both and says neither that a press was late nor that a button was ready. An empty row says why,
 not pressed, not in the pull, or not the specialisation, which is known where a talent is not. The source that deals
-the most counted deaths has a colour whatever its weight, and a cheat death that triggered that night is a row among its
-player's own defensives. A night being
+the most counted deaths has a colour whatever its weight. Every cheat death a player's specialisation can take is a row
+among their own defensives, over the night and pull by pull, and an empty one says whether the talent was taken. A night being
 followed has none, and it is most of the page's weight, up to 21 MB in all
 (`docs/plans/2026-12-28-lab-damage-timeline-design.md`).
 

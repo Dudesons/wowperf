@@ -150,8 +150,8 @@ Most blows are no peak.
 
 ### 5.3 The cooldowns
 
-> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §5.4: a cheat death that triggered has a row among its player's
-> defensives.
+> **Amended 2026-12-29** by `docs/plans/2026-12-29-lab-cheat-deaths-design.md` §5.4: every cheat death a player can take has a row among
+> their defensives, triggered or not.
 
 **The presses are read by the lab's own readers**: a raid cooldown by `cooldown_rows.py`, which knows
 who holds what and counts a channelled cast once, and a player's defensive as the death cards read it. A

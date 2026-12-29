@@ -848,3 +848,44 @@ def test_an_empty_row_of_a_cheat_death_says_why() -> None:
     assert his_row(view, "f4").said == "Pas dans ce pull"
     assert his_row(unread, "f3").said == "Cheat death pas lus sur ce pull"
     assert his_row(untold, "f5").said == "Talents absents du journal sur ce pull"
+
+
+def test_a_cheat_death_that_never_triggered_that_night_says_so_and_whether_it_was_taken() -> None:
+    quiet = cheating(shown={})
+    untaken = cheating(shown={}, held=frozenset())
+    partly = cheating(shown={}, held=frozenset(), unread=frozenset({3}))
+    unknown = cheating(
+        shown={}, held=frozenset(), unread=frozenset({1, 3}), untold=frozenset({5})
+    )
+
+    assert his_row(quiet, "nuit").said == "Jamais déclenché avant la perte"
+    assert his_row(untaken, "nuit").said == "Talent pas pris de la soirée"
+    assert his_row(partly, "nuit").said == "Talent pas pris, sur les pulls où on le sait"
+    assert his_row(unknown, "nuit").said == "On ne sait pas si le talent est pris"
+    assert his_row(cheating(), "nuit").said is None
+    assert his_row(untaken, "f1").said == "Talent pas pris sur ce pull"
+    assert panel(quiet, his_row(quiet, "nuit").tip_id).lines[-1] == (
+        "Jamais déclenché avant la perte, sur les 2 pulls où le talent est pris"
+    )
+    assert panel(untaken, his_row(untaken, "nuit").tip_id).lines[-1] == (
+        "Talent pas pris de la soirée"
+    )
+
+
+def test_a_cheat_death_of_a_pull_played_in_another_specialisation_is_not_said_untaken() -> None:
+    view = cheating(shown={}, held=frozenset({1, 3}), off_spec=frozenset({5}))
+
+    assert his_row(view, "f5").said == "Pas sa spécialisation sur ce pull"
+    assert his_row(view, "nuit").said == "Jamais déclenché avant la perte"
+    untaken = cheating(shown={}, held=frozenset(), off_spec=frozenset({5}))
+    assert his_row(untaken, "nuit").said == "Talent pas pris de la soirée"
+
+
+def test_a_row_that_never_triggered_comes_after_those_that_were_pressed() -> None:
+    quiet = button(MAGE, CHEAT, "Cauterize", {}, held=(1, 3), is_raid=False).model_copy(
+        update={"is_cheat": True}
+    )
+    view = timeline_of(timeline_rows(own=(quiet, *timeline_rows().own)))
+
+    [rows] = [each.rows for each in pane(view, "nuit").own if each.scope == "p13"]
+    assert [each.name for each in rows] == ["Pale Veil", "Cauterize"]
