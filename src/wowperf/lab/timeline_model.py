@@ -472,11 +472,19 @@ def _button_lines(button: Button, night: _Night) -> list[str]:
     ]
     if lasted:
         lines.append(f"Effet vu dans le journal : {_seconds(median(lasted))}, en médiane")
+    lines.append(f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents")
+    if not button.shown:
+        quiet = _why_quiet(button, night)
+        if button.held:
+            quiet += (
+                ", sur le seul pull où le talent est pris" if len(button.held) == 1
+                else f", sur les {len(button.held)} pulls où le talent est pris"
+            )
+        return [*lines, quiet]
     whose = "le talent est pris" if button.is_cheat else "sa spécialisation l'a"
     done = "Déclenché avant la perte" if button.is_cheat else _done(button)
     return [
         *lines,
-        f"Recharge de base : {length_text(button.cooldown_seconds)}, sans les talents",
         f"{done} dans {_times(len(button.shown), 'pull')}"
         + (
             f", le seul où {whose}" if len(button.held) == 1
@@ -499,6 +507,7 @@ def _night_row(button: Button, night: _Night) -> ButtonRow:
     player, icon = night.labels[button.player], night.icons.url(button.ability_id)
     return ButtonRow(
         player=player, name=button.name, icon=icon,
+        said=None if button.shown else _why_quiet(button, night),
         tip_id=night.panels.tip(button.name, *_button_lines(button, night), icon=icon),
         marks=tuple(
             Mark(night.left(each.at_ms), night.panels.tip(
@@ -509,10 +518,28 @@ def _night_row(button: Button, night: _Night) -> ButtonRow:
     )
 
 
+def _why_quiet(button: Button, night: _Night) -> str:
+    """What a whole night says of a cheat death that never triggered in it: the one button with a
+    row all the same, since a pressed one has none on a night without a press."""
+    if button.held:
+        return "Jamais déclenché avant la perte"
+    open_to = {
+        fight_id for (_, fight_id), sat in night.rows.ours.items() if button.player in sat.roles
+    } - button.off_spec
+    unknown = open_to & (button.unread | button.untold)
+    if not unknown:
+        return "Talent pas pris de la soirée"
+    if unknown == open_to:
+        return "On ne sait pas si le talent est pris"
+    return "Talent pas pris, sur les pulls où on le sait"
+
+
 def _why_empty(button: Button, fight_id: int, night: _Night) -> str:
     """Why a button's row of a pull holds no press."""
     if button.player not in night.rows.ours[night.rows.report_code, fight_id].roles:
         return "Pas dans ce pull"
+    if fight_id in button.off_spec:
+        return "Pas sa spécialisation sur ce pull"
     if fight_id in button.unread:
         return "Cheat death pas lus sur ce pull"
     if fight_id in button.untold:
@@ -568,9 +595,10 @@ def _pull_row(button: Button, fight_id: int, reach_ms: int, night: _Night) -> Bu
     )
 
 
-def _first_press(button: Button) -> tuple[float, str, int]:
-    """The order of the rows: by the median first press of the night."""
-    return median(shown[0].at_ms for shown in button.shown.values()), button.name, button.player
+def _first_press(button: Button) -> tuple[bool, float, str, int]:
+    """The order of the rows: by the median first press of the night, those without one last."""
+    firsts = [shown[0].at_ms for shown in button.shown.values()]
+    return not firsts, median(firsts) if firsts else 0, button.name, button.player
 
 
 def _button_rows(

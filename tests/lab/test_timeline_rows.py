@@ -462,3 +462,52 @@ def test_a_cheat_death_that_triggered_is_a_row_of_its_player_s(con: Connection) 
         ),
     )
     assert drawn(con).own == ()
+
+
+def test_a_cheat_death_a_player_can_take_is_a_row_though_it_never_triggered(
+    con: Connection,
+) -> None:
+    """The rogue never took theirs. The mage played Fire, whose talent Cauterize is, in pull 2
+    alone, and has no row for any that another class or specialisation takes."""
+    listed = {each.name: each for each in load_cheat_deaths()}
+    our_night(con, pulls=2)
+    con.execute(
+        "UPDATE players SET spec = 'Fire' WHERE report_code = 'n1' AND fight_id = 2 "
+        "AND actor_id = ?", [MAGE],
+    )
+    put(con, "cheat_death_pulls", *({"report_code": "n1", "fight_id": n} for n in (1, 2)))
+    put(con, "player_talents", *(
+        {"report_code": "n1", "fight_id": n, "actor_id": who, "entry_id": entry, "node_id": 1,
+         "rank": 1}
+        for n, who, entry in (
+            (1, ROGUE, 1), (2, ROGUE, 1), (1, MAGE, 1), (2, MAGE, listed["Cauterize"].talent_id),
+        )
+    ))
+
+    found = read_timeline(
+        con, measured(con, "n1"), read(con, "n1"), OWN, load_cheat_deaths()
+    )
+
+    assert found is not None
+    assert {
+        (each.player, each.name): (each.held, each.off_spec, each.shown) for each in found.own
+    } == {
+        (ROGUE, "Cheat Death"): (frozenset(), frozenset(), {}),
+        (MAGE, "Cauterize"): (frozenset({2}), frozenset({1}), {}),
+    }
+
+
+def test_the_art_of_a_cheat_death_no_log_of_that_night_names_is_another_report_s(
+    con: Connection,
+) -> None:
+    our_night(con, pulls=1)
+    put(con, "abilities", {
+        **ability(45182, "Cheating Death"), "report_code": "k1", "icon": "spell_x.jpg",
+    }, {**ability(OTHER_BOLT, "Bolt"), "report_code": "k1", "icon": "spell_y.jpg"})
+
+    found = read_timeline(
+        con, measured(con, "n1"), read(con, "n1"), OWN, load_cheat_deaths()
+    )
+
+    assert found is not None
+    assert found.icons == {31230: "spell_x.jpg"}

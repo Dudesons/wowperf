@@ -17,6 +17,7 @@ CLAUDE_MD_BUDGET = 24_000
 
 # The files each rule is read with: Claude Code loads it when one of them is opened.
 RULE_PATHS = {
+    "ci.md": (".github/workflows/*", "tests/parts.py", "tests/conftest.py"),
     "code.md": ("src/**/*", "tests/**/*"),
     "core.md": (
         "src/wowperf/cli.py", "src/wowperf/domain/**/*", "src/wowperf/adapters/**/*",

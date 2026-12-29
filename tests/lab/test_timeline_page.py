@@ -14,6 +14,7 @@ from tests.lab.timeline_nights import (
     MAGE,
     ROLES,
     TANK,
+    button,
     only,
     timeline_of,
     timeline_rows,
@@ -295,6 +296,19 @@ def test_the_method_states_the_rules_from_the_code_that_applies_them() -> None:
     assert "à 6 s au plus" in casts
     assert "trop tôt ou trop tard" in limits
     assert "n'ont pas encore toutes été relues par le raid leader" in cooldowns
+    assert "dit s'il ne s'est pas déclenché ou si le talent n'est pas pris" in cooldowns
+
+
+def test_a_cheat_death_not_taken_is_drawn_with_the_reason_over_the_night_and_in_a_pull() -> None:
+    untaken = button(MAGE, 86949, "Cauterize", {}, held=(), is_raid=False).model_copy(
+        update={"is_cheat": True}
+    )
+    part = timeline_part(
+        night_html(LISTED, timeline=timeline_of(timeline_rows(own=(untaken,))))
+    )
+
+    assert part.count('<span class="fr-none">Talent pas pris de la soirée</span>') == 1
+    assert part.count('<span class="fr-none">Talent pas pris sur ce pull</span>') == 3
 
 
 def test_the_method_gives_the_day_the_sentences_were_read() -> None:
