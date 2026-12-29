@@ -33,7 +33,7 @@ from wowperf.lab.provision import provision_report
 from wowperf.lab.pull import Event, PullStreams
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.sections import measures_of, read_mechanics
-from wowperf.lab.store import LoadSummary, connect, load_into
+from wowperf.lab.store import LoadSummary, connect, load_into, open_reading
 
 ULATEK, FANGS = 3492, 3421
 SECOND = "def456"
@@ -102,7 +102,7 @@ def load(tmp_path: Path, store: RawStore, code: str = CODE) -> LoadSummary:
 
 
 def rows(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
-    con = connect(tmp_path / "lab.duckdb")
+    con = open_reading(tmp_path / "lab.duckdb")
     try:
         return con.execute(sql).fetchall()
     finally:

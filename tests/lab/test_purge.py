@@ -25,6 +25,7 @@ from wowperf.lab.store import (
     StoreError,
     connect,
     load_into,
+    open_reading,
     pull_tables,
 )
 
@@ -74,7 +75,7 @@ def ask(database: Path, sql: str) -> list[tuple[object, ...]]:
 
 def rows_of(database: Path, code: str) -> dict[str, list[str]]:
     """Every row one report has, table by table, whatever order the tables keep them in."""
-    con = connect(database)
+    con = open_reading(database)
     try:
         return {
             table: sorted(

@@ -11,7 +11,14 @@ import pytest
 from tests.lab.fixture import CODE, LabApi, provisioned
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawStore, Side
-from wowperf.lab.store import SCHEMA_VERSION, LoadSummary, connect, load_into, pull_tables
+from wowperf.lab.store import (
+    SCHEMA_VERSION,
+    LoadSummary,
+    connect,
+    load_into,
+    open_reading,
+    pull_tables,
+)
 
 START = 1_000
 """Where fight 22 starts. The fixture places a pull's enemy casts from it."""
@@ -21,7 +28,7 @@ TABLE = "enemy_cast_positions"
 
 
 def ask(database: Path, sql: str) -> list[tuple[Any, ...]]:
-    con = connect(database)
+    con = open_reading(database)
     try:
         return con.execute(sql).fetchall()
     finally:
