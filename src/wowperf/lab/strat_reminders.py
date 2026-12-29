@@ -126,8 +126,12 @@ def lines_of(
     """The reminders for a raid cooldown, those `names` gives, as a plan's lines, and those of
     them no line can stand for: their zero is on no pull. `opens` is when each stage opens and
     `zeros` when each zero falls, over the pulls read, so that a line reads its hour from the
-    opening of the stage that hour falls in."""
-    stages = sorted((at_ms, stage) for stage, at_ms in opens.items())
+    opening of the stage that hour falls in, the last named of those that open together. One
+    counted from the pull keeps that hour too, which is when the note shows it."""
+    stages = sorted(
+        ((at_ms, stage) for stage, at_ms in opens.items()),
+        key=lambda known: (known[0], known[1].phase_id is not None, str(known[1])),
+    )
     lines: list[PlanLine] = []
     undated: list[Reminder] = []
     for each in reminders:
@@ -137,13 +141,13 @@ def lines_of(
         if hour is None:
             undated.append(each)
             continue
-        opened_ms, stage = max(
-            (known for known in stages if known[0] <= hour), default=(0, Stage(None))
+        opened_ms, stage = next(
+            (known for known in reversed(stages) if known[0] <= hour), (0, Stage(None))
         )
         first, *others = each.player
         line = PlanLine(
             stage=stage, at_ms=hour - opened_ms, player=first, others=tuple(others),
-            cooldown=names[each.spell],
+            cooldown=names[each.spell], pull_ms=hour if each.when.zero is None else None,
         )
         if line.asks not in {known.asks for known in lines}:
             lines.append(line)

@@ -22,7 +22,7 @@
 {% macro card(each) %}
 <div class="card scroll st" id="cercle-{{ each.rank }}">
 <h3>{{ each.name }}, {{ hour(each.hour) }} {{ kit.badge("derived") }}</h3>
-<p>{% if each.landed %}{% if each.expected != "0" %}<b>{{ each.inside }}</b> en place sur {{ each.expected }}, en médiane. {% endif %}{% if each.is_gather %}Complet{% else %}Tenu{% endif %} sur <b>{{ each.held }}</b> des {{ pulls(each.landed) }} qui l'ont vu.{% if each.unsaid %} Sur {{ each.unsaid }}, une place manque pour le dire.{% endif %}{% else %}Aucun pull ne l'a vu.{% endif %}{% if each.uncast %} {{ pulls(each.uncast) | capitalize }} {{ "ont" if each.uncast > 1 else "a" }} passé cette heure sans que le boss lance le sort à {{ strat_rules.near_seconds }} s près.{% endif %}</p>
+<p>{% if each.landed %}{% if each.expected != "0" %}<b>{{ each.inside }}</b> en place sur {{ each.expected }}, en médiane. {% endif %}{% if each.is_gather %}Complet{% else %}Tenu{% endif %} sur <b>{{ each.held }}</b> des {{ pulls(each.landed) }} qui l'ont vu.{% if each.unsaid %} Sur {{ each.unsaid }}, rien ne permet de le dire : une place manque, ou aucun des joueurs nommés n'était là.{% endif %}{% else %}Aucun pull ne l'a vu.{% endif %}{% if each.uncast %} {{ pulls(each.uncast) | capitalize }} {{ "ont" if each.uncast > 1 else "a" }} passé cette heure sans que le boss lance le sort à {{ strat_rules.near_seconds }} s près.{% endif %}</p>
 <p class="note">{{ kit.raid_spell(each.spell) }}, cercle {% if each.radius %}de {{ each.radius }} yd{% else %}de rayon inconnu{% endif %} {% if each.around_caster %}autour de son lanceur{% else %}au lieu écrit dans la strat{% endif %}.{% if each.told == "who" %} Le coup ne frappe que ceux qui sont dehors : c'est lui qui dit qui était dedans.{% elif each.told == "count" %} Le coup dit aussi combien ils étaient dedans.{% endif %}{% if each.doubtful %} Sur {{ pulls(each.doubtful) }}, il en compte un autre nombre que les places : la strat, le rayon ou une place y est faux.{% endif %}</p>
 {% if each.landed %}
 <table class="stack">
@@ -93,7 +93,7 @@
 <h3>Pas lus</h3>
 <ul>
 {% for each in page.left_out %}
-<li>{{ each.name }}, {{ hour(each.hour) }} : {% if each.why == "no_spell" %}la strat ne dit pas quel sort l'annonce{% elif each.why == "no_place" %}la strat ne dit pas où{% else %}aucun pull n'est allé jusque-là{% endif %}</li>
+<li>{{ each.name }}, {{ hour(each.hour) }} : {% if each.why == "no_spell" %}la strat ne dit pas quel sort l'annonce{% elif each.why == "no_place" %}la strat ne dit pas où{% else %}aucun pull n'est allé jusque-là{% if each.hour.zero %}, ou n'a vu le sort d'où cette heure est comptée{% endif %}{% endif %}</li>
 {% endfor %}
 </ul>
 </div>

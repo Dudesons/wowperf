@@ -112,6 +112,8 @@ def test_a_circle_with_no_radius_has_no_place_even_around_its_caster() -> None:
         (without(strategy(), "moments", 0, "radius_yd"),
          "moments, number 1: this moment has no radius_yd"),
         (with_side(at_yd=[1]), "moments, number 1: side 2: at_yd must be [x, y] in yards"),
+        (with_side(name="Queue à droite"),
+         "moments, number 1: two sides are named 'Queue à droite'"),
         (with_side(cone=[0, 0]), "moments, number 1: side 2: cone must be [direction, opening]"),
         (with_side(expected=["Emberkin"]),
          "moments, number 1: side 2: expected holds a player who must be the list of one"),

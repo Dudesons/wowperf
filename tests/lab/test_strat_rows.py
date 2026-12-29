@@ -169,6 +169,21 @@ def test_a_shelter_with_no_radius_is_read_from_its_blow_and_a_soak_is_not(
     ]
 
 
+def test_a_shelter_whose_side_cannot_be_told_is_not_read(con: Connection) -> None:
+    document = strategy()
+    [side] = document["moments"][BUBBLED]["sides"]
+    document["moments"][BUBBLED].update(
+        {"radius_yd": None, "sides": [side, {**side, "name": "Autre", "expected": []}]}
+    )
+
+    assert BUBBLED not in read(con, document=document).readable
+
+    for at, each in enumerate(document["moments"][BUBBLED]["sides"]):
+        each["at_yd"] = [40 * at, 1500]
+
+    assert BUBBLED in read(con, document=document).readable
+
+
 def test_the_reminders_are_judged_on_each_pull_that_had_the_time(con: Connection) -> None:
     reading = read(con)
 

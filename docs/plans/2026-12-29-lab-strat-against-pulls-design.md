@@ -180,9 +180,10 @@ Built whole in one pull request, from a plan of eight tasks.
    boss's file names both kinds of blow under `[gathers]`: the soaks, shared, and the shelters, which spare those inside.
 4. **The page groups those who never move.** A row per player and side was mostly zeros: those always in place, and those
    in none of the pulls, are named on one line each.
-5. **A reminder becomes a line of the plan on the page's clock**: its phase is the last to have opened by its hour, on
-   the median pull, and a zero is the median of its spell's first cast. On a pull whose phase opened early or late the
-   line moves with the phase, while the strategy's page keeps the hour the note shows. The two can differ by a pull.
+5. **A reminder becomes a line of the plan.** Its phase is the last to have opened by its hour on the median pull, and
+   names the line and its measure. One counted from the pull is asked at that hour on every pull, whenever the phase
+   opened there, since that is when the note shows it. One counted from a spell follows its phase's opening, from the
+   median hour of that spell: right where the spell opens the phase, as on Kith'ix, and a few seconds off elsewhere.
 6. **A strategy whose reminders ask for the same raid cooldowns as the one before is the same plan**, as a copy of a
    plan's file is, so a change of a soak's place does not end the comparison between two nights.
 7. **`lab plan` refuses a night held to a strategy** that asks for a raid cooldown: the reminders are to be changed in

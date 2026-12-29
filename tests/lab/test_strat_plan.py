@@ -1,6 +1,7 @@
 # ABOUTME: A strategy's reminders as the plan of raid cooldowns a night was held to.
 # ABOUTME: Which nights it held, what is refused, and what the night page and `lab plan` say of it.
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from tests.lab.rows import ENCOUNTER, enemy_cast, put
+from tests.lab.rows import ENCOUNTER, PULL_MS, enemy_cast, put
 from tests.lab.strat_files import DOME, ECLIPSE, HYMN, strategy, write_strategy
 from tests.lab.test_cooldown_rows import LISTED, MAGE, PRIEST, casts, measured, our_night
 from tests.lab.test_cooldown_rows import read as read_cooldowns_of
@@ -24,7 +25,9 @@ from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan_lines import Outcome
 from wowperf.lab.plan_rows import plan_notices, read_plan_lines
 from wowperf.lab.store import connect
+from wowperf.lab.strat import parse_strategy
 from wowperf.lab.strat_plan import StrategyPlans, strategy_asking, with_strategy
+from wowperf.lab.strat_reminders import lines_of
 
 NIGHTS = ("aaaaBBBBccccDDD1", "aaaaBBBBccccDDD2", "aaaaBBBBccccDDD3")
 """Our nights of 2, 3 and 4 January 1970: `DAY` counts from the clock's start."""
@@ -167,6 +170,48 @@ def test_the_lines_are_judged_as_a_plan_s_by_any_character(
     assert plan_notices(lines, tmp_path / "plans", ENCOUNTER)[0] == (
         f"the night was held to the raid cooldowns of the strategy at {path}"
     )
+
+
+def test_a_reminder_counted_from_the_pull_is_judged_at_its_hour_whenever_the_phase_opens(
+    con: Connection, tmp_path: Path
+) -> None:
+    # Stage Two opens at 100 s on the median pull, and at 80 s and 140 s on tonight's two.
+    three_nights(con)
+    for fight_id, opened_ms in ((1, 80_000), (2, 140_000)):
+        con.execute(
+            "UPDATE phase_windows SET start_ms = ? "
+            "WHERE report_code = ? AND fight_id = ? AND phase_id = 2",
+            [fight_id * PULL_MS + opened_ms, NIGHTS[2], fight_id],
+        )
+        con.execute(
+            "UPDATE phase_windows SET end_ms = ? "
+            "WHERE report_code = ? AND fight_id = ? AND phase_id = 1",
+            [fight_id * PULL_MS + opened_ms, NIGHTS[2], fight_id],
+        )
+        casts(con, NIGHTS[2], fight_id, PRIEST, HYMN, 121_000)
+    at_the_hour = [{**strategy()["reminders"][0], "at_s": 120}]
+    written(tmp_path, "1970-01-03", reminders=at_the_hour)
+    night, cooldowns = measured(con, NIGHTS[2]), read_cooldowns_of(con, NIGHTS[2])
+
+    plans = planned(con, tmp_path).plans
+    lines = read_plan_lines(con, night, cooldowns, plans, {1: "P1", 2: "P2"})
+
+    assert plans.in_force is not None and lines.in_force is not None
+    assert [line.stage for line in plans.in_force.lines] == [Stage(2)]
+    assert [
+        lines.in_force.given[NIGHTS[2], fight_id][0].outcome for fight_id in (1, 2)
+    ] == [Outcome.ON_TIME, Outcome.ON_TIME]
+
+
+def test_a_pull_with_no_phase_beside_those_that_have_some_dates_a_reminder_all_the_same() -> None:
+    [hymn, *_] = parse_strategy(Path("x"), json.dumps(strategy())).reminders
+
+    lines, undated = lines_of(
+        [hymn], {HYMN: "Long Hymn"}, {Stage(None): 0, Stage(1): 0, Stage(2): 100_000}, {}
+    )
+
+    assert [(line.stage, line.at_ms) for line in lines] == [(Stage(1), 50_000)]
+    assert undated == ()
 
 
 def test_a_night_with_no_day_or_no_strategy_is_asked_for_nothing(tmp_path: Path) -> None:

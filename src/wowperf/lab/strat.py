@@ -255,6 +255,10 @@ def _moment_faults(table: dict[str, Any]) -> Iterator[str]:
         return
     if not sides:
         yield "sides must hold one side or more"
+    names = [side.get("name") for side in sides or ()]
+    for name in dict.fromkeys(names):
+        if isinstance(name, str) and names.count(name) > 1:
+            yield f"two sides are named {name!r}"
     for number, side in enumerate(sides or (), start=1):
         for fault in _faults("a side", side, SIDE, ("outside", "cone")):
             yield f"side {number}: {fault}"

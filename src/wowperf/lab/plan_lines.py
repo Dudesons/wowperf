@@ -170,7 +170,10 @@ class Ask(NamedTuple):
 
 def _asks_at(pull: Pull, line: PlanLine) -> int | None:
     """When a line asks for its button, from the pull's start, or None where it never did: the
-    pull never opened the phase, or had left it for the next by then."""
+    pull never opened the phase, or had left it for the next by then. A line with an hour of the
+    pull asks at that hour."""
+    if line.pull_ms is not None:
+        return line.pull_ms
     stretch = pull.stretches.get(line.stage)
     if stretch is None:
         return None

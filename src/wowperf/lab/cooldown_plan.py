@@ -41,7 +41,9 @@ Asks = tuple[Stage, int, str, str]
 class PlanLine(Frozen):
     """One raid cooldown asked for: whose, and when, from the opening of its stage. `player` is
     `Name`, or `Name-Server`, as written, and `others` the other characters they may come with,
-    which a strategy alone states. `measure` names the measure the line has of its own."""
+    which a strategy alone states. So does `pull_ms`, the hour of a reminder counted from the
+    pull: each pull is asked at that hour, whenever its phase opened. `measure` names the measure
+    the line has of its own."""
 
     stage: Stage
     at_ms: int
@@ -49,6 +51,7 @@ class PlanLine(Frozen):
     cooldown: str
     measure: str | None = None
     others: tuple[str, ...] = ()
+    pull_ms: int | None = None
 
     def is_for(self, raider: Raider) -> bool:
         """Whether a raider is the player the line asks, by any of their characters."""

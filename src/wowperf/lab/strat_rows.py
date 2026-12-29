@@ -220,8 +220,11 @@ def _hit_of(meeting: Meeting, gathers: Gathers) -> int | None:
 
 def can_be_read(meeting: Meeting, gathers: Gathers) -> bool:
     """Whether a circle can be read on a pull: its cast is known, and so is where it is, unless
-    its blow says who was in it."""
-    return meeting.spell is not None and (meeting.is_placed or meeting.spell in gathers.shelters)
+    its blow says who was in it and the side drawn is no question."""
+    is_told = meeting.spell in gathers.shelters and (
+        len(meeting.sides) == 1 or all(side.centre is not None for side in meeting.sides)
+    )
+    return meeting.spell is not None and (meeting.is_placed or is_told)
 
 
 def read_strategy_on(
