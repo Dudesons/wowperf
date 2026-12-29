@@ -17,6 +17,7 @@ from wowperf.lab.plan_draft import draft_text, habits_of
 from wowperf.lab.plan_rows import read_difficulties, read_night_plans, read_rosters
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.strat_plan import strategy_asking
 
 
 class PlanDraft(NamedTuple):
@@ -30,7 +31,8 @@ class PlanDraft(NamedTuple):
 def write_plan_draft(database: Path, report_code: str, boss: int | None) -> PlanDraft:
     """Write `plans/<report>-<encounter>.toml` beside the database, a draft drawn from what the
     night's own pulls did. Refused where that file is there already, or where the night was held
-    to a plan: the raid leader changes a copy of that one, not a fresh reading of habits."""
+    to a plan: the raid leader changes a copy of that one, not a fresh reading of habits. Refused
+    too where a strategy's reminders are the plan: the next one is raid-strats' to write."""
     if not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "
@@ -58,6 +60,14 @@ def write_plan_draft(database: Path, report_code: str, boss: int | None) -> Plan
                 'set status = "draft" in the copy, and change that one'
             )
         [*_, own] = nights_up_to(con, report_code, chosen.encounter_id, difficulty)
+        strategy = strategy_asking(
+            database.parent, own, chosen.encounter_id, difficulty, listed
+        )
+        if strategy is not None:
+            raise ValueError(
+                f"The night was held to the raid cooldowns of the strategy at {strategy.source}: "
+                "change the reminders in raid-strats and export them again"
+            )
         measures = NightMeasures(
             encounter_id=chosen.encounter_id, boss=chosen.boss_name, difficulty=difficulty,
             nights=name_nights([own]), kills=0, readings=(), is_record=False, unread=(),

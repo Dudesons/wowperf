@@ -212,6 +212,7 @@ from wowperf.lab.store import (
     open_reading,
     windows_held,
 )
+from wowperf.lab.strat_page import write_strat_page
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -3510,6 +3511,46 @@ def lab_plan(
     lines = f"{written.lines} line{'' if written.lines == 1 else 's'}"
     left_out = f"{written.left_out} habit{'' if written.left_out == 1 else 's'}"
     typer.echo(f"draft written to {written.path}: {lines}, and {left_out} left as comments")
+
+
+@lab_app.command("strat")
+def lab_strat(
+    report: str = typer.Argument(..., help="Report URL or code"),
+    boss: int | None = typer.Option(
+        None, "--boss", help="Encounter id of the boss to draw; required when the report holds "
+        "several"
+    ),
+    strat: Path | None = typer.Option(
+        None, "--strat", help="Strategy to read instead of the one the night was held to"
+    ),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raw store and the database live"
+    ),
+    out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+) -> None:
+    """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
+    the officers: who was in each soak, and what became of each reminder. Offline: spends
+    nothing."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    # A strategy refused is quoted on stderr, with the names it holds.
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    try:
+        code, _ = parse_report_url(report)
+        written = write_strat_page(data_dir / LAB_DATABASE, code, boss, strat, out)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    page = written.page
+    typer.echo(f"the night was read against the strategy at {written.strategy}")
+    if page.is_after:
+        typer.echo("that strategy was written after the night, which was not held to it")
+    if page.unread:
+        typer.echo(f"{len(page.unread)} reminders could not be read; the page lists them")
+    typer.echo(f"page written to {written.path}")
 
 
 @lab_app.command("boss")

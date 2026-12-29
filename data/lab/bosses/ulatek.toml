@@ -32,6 +32,16 @@
 # - [[doomscale.corners]]: where each egg appears, as the page names it, in yards in the log's
 #   frame, in the order the page lists them; haut is the boss's side, as in [eggs.room].
 #
+# [gathers] is what the boss's blows say of the circles the raid gathers in, for the page that
+# sets a strategy against our pulls (docs/plans/2026-12-29-lab-strat-against-pulls-design.md,
+# sections 2 and 5); src/wowperf/lab/gathers.py reads it:
+# - verified and difficulties: as in [eggs];
+# - [[gathers.soaks]]: a blow that strikes the whole raid, lighter for each player in the circle.
+#   cast is what the boss casts and hit the blow; empty is what it deals each player, before any
+#   reduction, with nobody in the circle, step_percent what each player there takes off it, and
+#   most how many count;
+# - [[gathers.shelters]]: a blow that strikes those outside the circle alone.
+#
 # [glossary] says in French what an ability or an add does, for the tooltips of the lab's pages
 # (docs/plans/2026-12-23-lab-readability-design.md, section 6.3); a boss without this table keeps
 # its tooltips' other lines, read from the log:
@@ -132,6 +142,21 @@ at = [-65, 1474]
 [[doomscale.corners]]
 name = "bas droite"
 at = [67, 1477]
+
+[gathers]
+verified = "2026-12-29"
+difficulties = [5]
+
+[[gathers.soaks]]
+cast = 1299010                  # the tail's
+hit = 1287265                   # Spectral Coils
+empty = 733397                  # nine sizes in 606 blows of 195 pulls, a step apart
+step_percent = 5
+most = 8
+
+[[gathers.shelters]]
+cast = 1310763                  # Fester Burst, the Wretch's
+hit = 1310763
 
 [glossary]
 verified = "2026-12-28"

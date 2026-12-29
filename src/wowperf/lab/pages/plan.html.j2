@@ -30,13 +30,13 @@
 {% endmacro %}
 {% macro in_force(plan, deaths) %}
 <div class="card scroll" id="raid-plan">
-<h3>Le plan, ligne par ligne {{ kit.badge("derived") }}</h3>
+<h3>{% if plan.strategy %}Les rappels de la strat du {{ plan.strategy }}{% else %}Le plan, ligne par ligne{% endif %} {{ kit.badge("derived") }}</h3>
 {% if plan.share %}
 <p>{{ cooldowns(plan.total.on_time) }} sur {{ plan.total.pulls }} à l'heure, soit <b>{{ plan.share }} %</b>{% if plan.share_before %}, contre {{ plan.share_before }} % le {{ plan.before.label }} avec le même plan{% endif %}.</p>
 {% elif plan.rows %}
 <p>Aucun pull ne compte pour une ligne du plan.</p>
 {% endif %}
-<p class="note">À l'heure : à {{ plan_rules.on_time_seconds }} s près. Un pull compte pour une ligne s'il était encore dans la phase à ce moment-là, s'il a duré assez pour qu'on voie le bouton partir, et si le joueur était là.{% if plan.before and not plan.is_same_before %} Le {{ plan.before.label }} est lu avec ce plan-ci, qu'il n'avait pas.{% endif %}{% if plan.flatters_before %} Le plan a été écrit après cette soirée-là : une ligne tirée de ce qu'elle faisait déjà bien y est à son avantage.{% endif %}{% if plan.is_over %} « Rarement à l'heure » : au moins {{ plan_rules.least_pulls }} pulls comptés, et moins de {{ plan_rules.rare_percent }} % à l'heure.{% endif %}</p>
+<p class="note">À l'heure : à {{ plan_rules.on_time_seconds }} s près. Un pull compte pour une ligne {% if not plan.strategy %}s'il était encore dans la phase à ce moment-là, {% endif %}s'il a duré assez pour qu'on voie le bouton partir, et si le joueur était là.{% if plan.before and not plan.is_same_before %} Le {{ plan.before.label }} est lu avec ce plan-ci, qu'il n'avait pas.{% endif %}{% if plan.flatters_before %} Le plan a été écrit après cette soirée-là : une ligne tirée de ce qu'elle faisait déjà bien y est à son avantage.{% endif %}{% if plan.is_over %} « Rarement à l'heure » : au moins {{ plan_rules.least_pulls }} pulls comptés, et moins de {{ plan_rules.rare_percent }} % à l'heure.{% endif %}</p>
 {{ lines(plan, deaths) }}
 </div>
 {% endmacro %}
@@ -70,7 +70,7 @@
 {% endmacro %}
 {% macro method(cooldowns) %}
 {% if cooldowns.plan or cooldowns.following %}
-<li><b>Plan de cooldowns.</b> Écrit par le raid leader dans un fichier à côté de la base, il vaut à partir de la soirée qui suit celle dont il porte le nom. Un pull compte pour une ligne quand il était encore dans la phase au moment prévu, qu'il a été perdu plus de {{ plan_rules.on_time_seconds }} s après, et que le joueur y était, dans une spécialisation qui a ce bouton. Un bouton pressé est à la ligne la plus proche qui le demande à ce joueur. À l'heure : à {{ plan_rules.on_time_seconds }} s près. Plus tôt ou plus tard : à {{ plan_rules.close_seconds }} s près ; au-delà, c'est un autre usage du bouton. Sinon, au moment prévu : {% if cooldowns.holders %}mort, prêt ou en recharge, lus comme dans « Nos cooldowns, un par un ».{% else %}{{ kit.standing() }}{% endif %} Absent, ou dans une autre spécialisation : le pull ne compte pas pour la ligne.</li>
+<li><b>Plan de cooldowns.</b> {% if cooldowns.plan and cooldowns.plan.strategy %}Les rappels de la dernière strat écrite ce jour-là ou avant, ceux qui demandent un cooldown de raid à un joueur ; l'heure d'un rappel compté depuis le pull est la sienne sur chaque pull, et la phase écrite celle où elle tombe d'habitude ; un rappel compté depuis un sort du boss suit l'ouverture de sa phase, d'après l'heure médiane de ce sort.{% else %}Écrit par le raid leader dans un fichier à côté de la base, il vaut à partir de la soirée qui suit celle dont il porte le nom.{% endif %} Un pull compte pour une ligne quand il {% if not (cooldowns.plan and cooldowns.plan.strategy) %}était encore dans la phase au moment prévu, qu'il {% endif %}a été perdu plus de {{ plan_rules.on_time_seconds }} s après, et que le joueur y était, dans une spécialisation qui a ce bouton. Un bouton pressé est à la ligne la plus proche qui le demande à ce joueur. À l'heure : à {{ plan_rules.on_time_seconds }} s près. Plus tôt ou plus tard : à {{ plan_rules.close_seconds }} s près ; au-delà, c'est un autre usage du bouton. Sinon, au moment prévu : {% if cooldowns.holders %}mort, prêt ou en recharge, lus comme dans « Nos cooldowns, un par un ».{% else %}{{ kit.standing() }}{% endif %} Absent, ou dans une autre spécialisation : le pull ne compte pas pour la ligne.</li>
 {% endif %}
 {% if cooldowns.keeps %}
 <li><b>Gardé.</b> Un bouton prêt à un moment est gardé quand le plan ne le met pas dans ce moment, à {{ cooldown_rules.near_seconds }} s près, mais plus tard, et avant que sa recharge de base ne le rende si on le posait à la fin du moment. L'heure écrite est celle du plan, sur l'horloge de la page. C'est ce que le plan veut du bouton, pas ce que le pull en a fait ensuite.</li>

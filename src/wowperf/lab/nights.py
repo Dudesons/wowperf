@@ -2,7 +2,7 @@
 # ABOUTME: A night is one of our reports; the pages order them by date, the latest last.
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 from wowperf.domain.base import Frozen
@@ -32,11 +32,17 @@ class Night(Frozen):
     link: str
 
 
-def _date(report_start_ms: int | None) -> str | None:
-    """The night's day and month, read in UTC as the night page reads its date."""
+def day_of(report_start_ms: int | None) -> date | None:
+    """The day of a night, read in UTC as the night page reads its date."""
     if report_start_ms is None:
         return None
-    return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).strftime("%d/%m")
+    return datetime.fromtimestamp(report_start_ms / 1000, tz=UTC).date()
+
+
+def _date(report_start_ms: int | None) -> str | None:
+    """The night's day and month."""
+    day = day_of(report_start_ms)
+    return None if day is None else day.strftime("%d/%m")
 
 
 def in_order(facts: Sequence[NightFacts]) -> list[NightFacts]:
@@ -54,16 +60,16 @@ def name_nights(facts: Sequence[NightFacts]) -> tuple[Night, ...]:
     start."""
     ordered = in_order(facts)
     dates = [_date(night.report_start_ms) for night in ordered]
-    shared = {date for date in dates if date is not None and dates.count(date) > 1}
+    shared = {dated for dated in dates if dated is not None and dates.count(dated) > 1}
     last = len(ordered) - 1
     nights = []
-    for index, (night, date) in enumerate(zip(ordered, dates, strict=True)):
-        if date is None:
+    for index, (night, dated) in enumerate(zip(ordered, dates, strict=True)):
+        if dated is None:
             label = night.report_code
-        elif date in shared:
-            label = f"{date} · {night.report_code}"
+        elif dated in shared:
+            label = f"{dated} · {night.report_code}"
         else:
-            label = date
+            label = dated
         tone = (
             Tone.LATEST if index == last else Tone.PREVIOUS if index == last - 1 else Tone.OLDER
         )

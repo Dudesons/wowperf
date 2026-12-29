@@ -1,0 +1,177 @@
+{#- One of our nights against the raid's strategy, in French: each circle, then the reminders. -#}
+{% import "kit.html.j2" as kit %}
+{% import "plan.html.j2" as plan %}
+{% macro hour(at) %}{% if at.clock %}<b class="cdw">{{ at.clock }}</b>{% else %}<b class="cdw">{{ at.seconds }} s</b> {{ "avant" if at.is_before else "après" }} la fin de {{ kit.raid_spell(at.zero) }}{% endif %}{% endmacro %}
+{% macro pulls(n) %}{{ n }} pull{{ "s" if n > 1 }}{% endmacro %}
+{% macro times(n) %}{% if n %}{{ n }}{% else %}<span class="z">0</span>{% endif %}{% endmacro %}
+{% macro faulty(n) %}{% if n %}<b class="no">{{ n }}</b>{% else %}<span class="z">0</span>{% endif %}{% endmacro %}
+{% macro where(fault) %}{% if fault.is_in %}dedans, à ne pas prendre{% elif fault.presence == "elsewhere" %}{% if fault.off %}à {{ fault.off }} yd du bord{% else %}ailleurs{% endif %}{% elif fault.presence == "dead" %}mort{% elif fault.presence == "absent" %}absent{% else %}place inconnue{% endif %}{% endmacro %}
+{% macro player_rows(group, drawn, n) %}
+{% set is_out = group.is_out %}
+<tr class="rg"><th colspan="7">{{ drawn }}attendus {{ "dehors" if is_out else "dedans" }}, {{ pulls(n) }}</th></tr>
+{% if group.always %}
+<tr><td class="all" colspan="7">Toujours {{ "dehors" if is_out else "dedans" }} : {{ group.always | join(", ") }}</td></tr>
+{% endif %}
+{% if group.missing %}
+<tr><td class="all" colspan="7">Dans aucun de ces pulls : {{ group.missing | join(", ") }}</td></tr>
+{% endif %}
+{% for row in group.rows %}
+<tr><td data-l="Joueur">{{ row.name }}</td><td class="num" data-l="Dedans">{{ faulty(row.inside) if is_out else times(row.inside) }}</td><td class="num" data-l="Au bord">{{ times(row.edge) }}</td><td class="num" data-l="Ailleurs">{{ times(row.elsewhere) if is_out else faulty(row.elsewhere) }}{% if row.off %} <small>à {{ row.off }} yd</small>{% endif %}</td><td class="num" data-l="Mort">{{ times(row.dead) }}</td><td class="num" data-l="Absent">{{ times(row.absent) }}</td><td class="num" data-l="Place inconnue">{{ times(row.unknown) }}</td></tr>
+{% endfor %}
+{% endmacro %}
+{% macro card(each) %}
+<div class="card scroll st" id="cercle-{{ each.rank }}">
+<h3>{{ each.name }}, {{ hour(each.hour) }} {{ kit.badge("derived") }}</h3>
+<p>{% if each.landed %}{% if each.expected != "0" %}<b>{{ each.inside }}</b> en place sur {{ each.expected }}, en médiane. {% endif %}{% if each.is_gather %}Complet{% else %}Tenu{% endif %} sur <b>{{ each.held }}</b> des {{ pulls(each.landed) }} qui l'ont vu.{% if each.unsaid %} Sur {{ each.unsaid }}, rien ne permet de le dire : une place manque, ou aucun des joueurs nommés n'était là.{% endif %}{% else %}Aucun pull ne l'a vu.{% endif %}{% if each.uncast %} {{ pulls(each.uncast) | capitalize }} {{ "ont" if each.uncast > 1 else "a" }} passé cette heure sans que le boss lance le sort à {{ strat_rules.near_seconds }} s près.{% endif %}</p>
+<p class="note">{{ kit.raid_spell(each.spell) }}, cercle {% if each.radius %}de {{ each.radius }} yd{% else %}de rayon inconnu{% endif %} {% if each.around_caster %}autour de son lanceur{% else %}au lieu écrit dans la strat{% endif %}.{% if each.told == "who" %} Le coup ne frappe que ceux qui sont dehors : c'est lui qui dit qui était dedans.{% elif each.told == "count" %} Le coup dit aussi combien ils étaient dedans.{% endif %}{% if each.doubtful %} Sur {{ pulls(each.doubtful) }}, il en compte un autre nombre que les places : la strat, le rayon ou une place y est faux.{% endif %}</p>
+{% if each.landed %}
+<table class="stack">
+<thead><tr><th>Joueur</th><th class="num">Dedans</th><th class="num">Au bord</th><th class="num">Ailleurs, <small>médiane depuis le bord</small></th><th class="num">Mort</th><th class="num">Absent</th><th class="num">Place inconnue</th></tr></thead>
+<tbody>
+{% for side in each.sides %}
+{% set drawn = (side.name ~ ", ") if each.has_sides else "" %}
+{% for group in side.groups %}{{ player_rows(group, drawn, side.pulls) }}{% endfor %}
+{% endfor %}
+</tbody>
+</table>
+<details><summary>Pull par pull</summary>
+<table class="stack">
+<thead><tr><th class="num">Pull</th><th class="num">Heure</th>{% if each.has_sides %}<th>Côté</th>{% endif %}<th class="num">En place</th>{% if each.told == "count" %}<th class="num">Selon le coup</th>{% endif %}<th>Pas en place</th>{% if each.is_gather %}<th>En plus</th>{% endif %}</tr></thead>
+<tbody>
+{% for row in each.pulls %}
+<tr><td class="num" data-l="Pull">{{ row.attempt }}{% if row.kill %} <small>kill</small>{% endif %}</td><td class="num" data-l="Heure">{{ row.clock }}</td>{% if each.has_sides %}<td data-l="Côté">{{ row.side }}</td>{% endif %}<td class="num" data-l="En place">{{ row.inside }} <small>sur {{ row.expected }}</small>{% if row.absent %}<br><small>{{ row.absent | length }} absent{{ "s" if row.absent | length > 1 }}</small>{% endif %}</td>{% if each.told == "count" %}<td class="num" data-l="Selon le coup">{% if row.shared is none %}<span class="z">—</span>{% else %}{{ row.shared }}{% if row.is_most %} ou plus{% endif %}{% if row.is_doubtful %} <small>≠ places</small>{% endif %}{% endif %}</td>{% endif %}<td data-l="Pas en place">{% for fault in row.faults %}<span class="ch"><b>{{ fault.name }}</b> {{ where(fault) }}</span>{% else %}<span class="z">—</span>{% endfor %}</td>{% if each.is_gather %}<td data-l="En plus">{% for name in row.others %}<span class="ch">{{ name }}</span>{% else %}<span class="z">—</span>{% endfor %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% endif %}
+</div>
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.boss }} · {{ kit.difficulty(page.difficulty) }} · {{ page.night.label }} · la strat face à nos pulls</title>
+<style>
+{% include "base/base.css" %}
+{% include "theme.css" %}
+{% include "cooldowns.css" %}
+{% include "peaks.css" %}
+{% include "strat.css" %}
+</style>
+</head>
+<body>
+<header class="band" id="haut">
+<div class="wrap top">
+<div>
+<p class="sub">{{ kit.difficulty(page.difficulty) }} · <a href="{{ page.night.link }}">soirée du {{ page.night.label }}</a> · strat du {{ page.written }}</p>
+<h1>{{ page.boss }}</h1>
+<p class="lede">La strat face à nos pulls : qui était à sa place, et ce que sont devenus les rappels.</p>
+<p class="note">Pour les officiers : cette page nomme les joueurs. Elle n'est pas à mettre sur le site des strats, qui est public.</p>
+</div>
+<div class="figs">
+{{ kit.figure(page.pulls, "pulls lus" if page.pulls > 1 else "pull lu", "measured") }}
+{{ kit.figure(page.held if page.landed else "—", "soaks et zones tenus", "derived", note=("sur " ~ page.landed ~ " lus") if page.landed else "") }}
+{{ kit.figure(page.share ~ " %" if page.share else "—", "rappels à l'heure", "derived", note=(page.total.on_time ~ " sur " ~ page.total.pulls) if page.total.pulls else "") }}
+</div>
+</div>
+</header>
+<section class="band alt" id="cercles">
+<div class="wrap">
+<h2>Qui était à sa place</h2>
+{% if page.is_after %}
+<p class="warn"><b>Cette strat a été écrite après la soirée.</b> Les joueurs ne l'avaient pas : ce qui suit dit ce que la soirée faisait déjà comme elle, pas qui s'est trompé.</p>
+{% endif %}
+{% for each in page.cards %}
+{{ card(each) }}
+{% else %}
+<p>Aucun moment de la strat ne se lit sur cette soirée.</p>
+{% endfor %}
+{% if page.left_out %}
+<div class="card" id="non-lus">
+<h3>Pas lus</h3>
+<ul>
+{% for each in page.left_out %}
+<li>{{ each.name }}, {{ hour(each.hour) }} : {% if each.why == "no_spell" %}la strat ne dit pas quel sort l'annonce{% elif each.why == "no_place" %}la strat ne dit pas où{% else %}aucun pull n'est allé jusque-là{% if each.hour.zero %}, ou n'a vu le sort d'où cette heure est comptée{% endif %}{% endif %}</li>
+{% endfor %}
+</ul>
+</div>
+{% endif %}
+</div>
+</section>
+{% if page.reminders or page.unread %}
+<section class="band" id="rappels">
+<div class="wrap">
+<h2>Les rappels</h2>
+{% if page.reminders %}
+<div class="card scroll">
+<h3>Rappel par rappel {{ kit.badge("derived") }}</h3>
+<p class="note">À l'heure : à {{ plan_rules.on_time_seconds }} s près. Un pull compte s'il a duré assez pour qu'on voie le bouton partir, et si le joueur était là, dans une spécialisation qui a ce bouton.{% if not page.is_after %} « Rarement à l'heure » : au moins {{ plan_rules.least_pulls }} pulls comptés, et moins de {{ plan_rules.rare_percent }} % à l'heure.{% endif %}</p>
+<table class="stack pm">
+<thead><tr><th>Moment</th><th>Bouton</th><th>Joueur</th><th class="num">À l'heure</th><th>Sinon {{ kit.badge("inferred") }}</th></tr></thead>
+<tbody>
+{% for row in page.reminders %}
+<tr><td data-l="Moment">{{ hour(row.hour) }}{% if row.is_rare %}<br><span class="pk pk-ready cdw">rarement à l'heure</span>{% endif %}</td><td data-l="Bouton">{{ kit.raid_spell(row.spell) }}</td><td data-l="Joueur">{{ row.player }}</td><td class="num" data-l="À l'heure">{{ plan.count(row.count) }}</td><td data-l="Sinon">{{ plan.missed(row, true) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if page.reminder_pulls %}
+<details><summary>Pull par pull</summary>
+<table class="stack st">
+<thead><tr><th class="num">Pull</th><th class="num">À l'heure</th><th>Pas à l'heure {{ kit.badge("inferred") }}</th></tr></thead>
+<tbody>
+{% for each in page.reminder_pulls %}
+<tr><td class="num" data-l="Pull">{{ each.attempt }}{% if each.kill %} <small>kill</small>{% endif %}</td><td class="num" data-l="À l'heure">{{ plan.count(each.count) }}</td><td data-l="Pas à l'heure">{% for one in each.missed %}<span class="ch">{{ hour(one.hour) }} {{ kit.raid_spell(one.spell) }}, <b>{{ one.player }}</b> : {% if one.off %}{{ one.off }} s {% endif %}{{ plan.outcome_word(one.outcome, false, true) }}</span>{% else %}<span class="z">—</span>{% endfor %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% endif %}
+</div>
+{% endif %}
+{% if page.unread %}
+<div class="card" id="rappels-non-lus">
+<h3>Rappels pas lus</h3>
+<p class="note">{% for why, group in page.unread | groupby("why") %}{{ group | length }} {% if why == "no_spell" %}sans bouton à vérifier{% elif why == "no_player" %}à un rôle ou à un groupe{% else %}pour un bouton que le projet ne liste pas{% endif %}{{ ", " if not loop.last }}{% endfor %}.</p>
+<details><summary>Les voir</summary>
+<ul>
+{% for each in page.unread %}
+<li>{{ hour(each.hour) }}{% if each.player %}, {{ each.player }}{% endif %} : {{ each.text }}</li>
+{% endfor %}
+</ul>
+</details>
+</div>
+{% endif %}
+</div>
+</section>
+{% endif %}
+<section class="band alt" id="methode">
+<div class="wrap">
+<h2>Méthode et limites</h2>
+<ul class="meth">
+<li><b>La strat.</b> L'export de raid-strats écrit le {{ page.written }}{% if not page.is_after %}, le dernier que la soirée pouvait connaître, ou celui donné à la commande{% endif %}. Le lab ne la juge pas : il dit ce que les pulls en ont fait.</li>
+<li><b>Le moment.</b> Celui où le boss finit de lancer le sort que la strat nomme, le plus proche de l'heure écrite, à {{ strat_rules.near_seconds }} s près. Un pull s'arrête à sa perte : ce qui vient après n'est pas lu.</li>
+<li><b>Les places.</b> Entre les deux relevés du journal qui entourent ce moment. À moins de {{ strat_rules.edge_yards }} yd du bord, d'un côté ou de l'autre, un joueur est « au bord », et compte comme en place : le journal n'est pas assez fin pour trancher. Sans relevé assez proche, sa place est inconnue.</li>
+<li><b>Le côté.</b> Quand la strat en prévoit plusieurs, celui dont le centre est le plus proche du lanceur ; si le journal ne le place pas, celui où il y a le plus de monde.</li>
+<li><b>Complet ou tenu.</b> Tous les attendus dedans ou au bord, et personne de ceux qui devaient sortir. Un mort suffit à ne pas l'être. Un joueur qui n'est pas dans le pull n'est compté contre personne, et son remplaçant est « en plus » : le lab ne sait pas qui remplace qui.</li>
+<li><b>Mort.</b> Jusqu'à la première chose que le joueur lance après avoir été relevé.</li>
+<li><b>Le coup.</b> Pour les sorts que le fichier du boss décrit, sa taille avant toute réduction dit combien de joueurs l'ont partagé, ou bien il ne frappe que ceux qui sont dehors. Il passe avant les places.</li>
+{% if page.reminders %}
+<li><b>Rappels.</b> Lus comme les lignes d'un plan. Un bouton pressé est au rappel le plus proche qui le demande à ce joueur. Plus tôt ou plus tard : à {{ plan_rules.close_seconds }} s près ; au-delà, c'est un autre usage du bouton. Sinon, au moment prévu : {{ kit.standing() }}</li>
+{% endif %}
+<li><b>Chiffres.</b> Mesuré : lu dans le journal. Dérivé : reconstruit par une règle écrite, qui peut se tromper. Déduit : l'explication la plus probable.</li>
+</ul>
+</div>
+</section>
+<footer class="band"><div class="wrap"><p class="note">Page écrite hors ligne par <code>wowperf lab strat</code>, depuis la base locale du lab.</p></div></footer>
+<div class="tips">
+{% for each in page.spells %}
+{% call kit.tip(each.tip_id) %}<b>{{ kit.icon(each.icon) }}{{ each.name }}</b>{% if each.sentence %}<br>{{ each.sentence }}{% endif %}{% if each.recharges %}<br>Recharge de base : {{ each.recharges | join(" ou ") }}, sans les talents{% endif %}{% endcall %}
+{% endfor %}
+</div>
+<script>
+{% include "base/tips.js" %}
+</script>
+</body>
+</html>

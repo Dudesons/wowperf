@@ -1,4 +1,4 @@
-# ABOUTME: What the lab knows of each boss, from data/lab/bosses/: wipe call, sentences, mechanics.
+# ABOUTME: What the lab knows of each boss: wipe call, sentences, circles, mechanics.
 # ABOUTME: One place claims each table of each file, so a table nothing reads is refused by name.
 
 from pathlib import Path
@@ -6,15 +6,18 @@ from typing import Any, NamedTuple
 
 from wowperf.lab import mechanics
 from wowperf.lab.boss_data import BossDataError, BossFile, read_boss_files, table_place
+from wowperf.lab.gathers import NO_GATHERS, Gathers, gathers
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary, glossary
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.wipe_calls import WipeCallRule, wipe_call_rule
 
 WIPE_CALL = "wipe_call"
 GLOSSARY = "glossary"
-OWN_TABLES = (WIPE_CALL, GLOSSARY)
-"""The tables of a boss file the base reads: the first moves every pull's loss, the second
-only words the pages' tooltips. Every other table is named after the mechanic that reads it."""
+GATHERS = "gathers"
+OWN_TABLES = (WIPE_CALL, GLOSSARY, GATHERS)
+"""The tables of a boss file the base reads: the first moves every pull's loss, the second only
+words the pages' tooltips, and the third is read by the strategy's page alone. Every other table
+is named after the mechanic that reads it."""
 
 
 class Reading(NamedTuple):
@@ -31,12 +34,18 @@ class BossRules(NamedTuple):
     wipe_calls: dict[int, WipeCallRule]
     glossaries: dict[int, Glossary]
     readings: dict[int, tuple[Reading, ...]]
+    gathers: dict[int, Gathers] = {}
 
     def wipe_call_for(self, encounter_id: int) -> WipeCallRule | None:
         return self.wipe_calls.get(encounter_id)
 
     def glossary_for(self, encounter_id: int) -> Glossary:
         return self.glossaries.get(encounter_id, NO_GLOSSARY)
+
+    def gathers_for(self, encounter_id: int, difficulty: int) -> Gathers:
+        """The circles the boss's blows tell of, at a difficulty they were measured on."""
+        found = self.gathers.get(encounter_id, NO_GATHERS)
+        return found if difficulty in found.difficulties else NO_GATHERS
 
     def readings_for(self, encounter_id: int, difficulty: int) -> tuple[Reading, ...]:
         """The mechanics that read a pull of this boss at this difficulty, in the order of
@@ -70,6 +79,11 @@ def load_boss_rules(directory: Path | None = None) -> BossRules:
             if GLOSSARY in file.tables
         },
         readings={file.encounter_id: _readings(file) for file in files},
+        gathers={
+            file.encounter_id: gathers(table_place(file, GATHERS), file.tables[GATHERS])
+            for file in files
+            if GATHERS in file.tables
+        },
     )
 
 

@@ -139,7 +139,9 @@ def plan_notices(planned: NightPlan, directory: Path, encounter_id: int) -> tupl
     ):
         if reading is None:
             continue
-        path = plan_path(directory, reading.plan.night, encounter_id)
+        path = reading.plan.source or plan_path(directory, reading.plan.night, encounter_id)
+        if reading.plan.source is not None:
+            said = "the night was held to the raid cooldowns of the strategy at"
         found.append(f"{said} {path}")
         found += [
             f"{path}, {line.player}'s {line.cooldown} at {clock(line.at_ms)}: {DOUBTS[doubt]}"
