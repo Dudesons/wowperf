@@ -3405,20 +3405,28 @@ def lab_boss(
     encounter: int = typer.Argument(..., help="Encounter id of the boss"),
     difficulty: int | None = typer.Option(
         None, "--difficulty", help="Difficulty id to draw; defaults to that of our latest pull "
-        "of the boss"
+        "of the boss, or of any boss where we never pulled this one"
+    ),
+    item_level: float | None = typer.Option(
+        None, "--item-level", help="Item level to choose the kills around, for a boss we have "
+        "not pulled at the difficulty, as for `lab references`"
     ),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
-    """Write one boss's page across our nights, in French, from the lab's database. Offline:
-    spends nothing."""
+    """Write one boss's page across our nights, in French, from the lab's database. Of a boss we
+    have not pulled at the difficulty, the page shows how the kills `lab references` drew kill it,
+    until our first pull. Offline: spends nothing."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    _check_item_level(item_level)
 
     try:
-        written = write_boss_page(data_dir / LAB_DATABASE, encounter, difficulty, out)
+        written = write_boss_page(
+            data_dir / LAB_DATABASE, encounter, difficulty, out, item_level
+        )
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3429,6 +3437,11 @@ def lab_boss(
             f"report {left_out.report_code}: fights {fights} left out, at another difficulty "
             f"than {written.difficulty}",
             err=True, fg="yellow",
+        )
+    if written.kills_alone is not None:
+        typer.echo(
+            f"no pull of ours at difficulty {written.difficulty}: the page shows "
+            f"{written.kills_alone} kills of other guilds"
         )
     typer.echo(f"page written to {written.path}")
 

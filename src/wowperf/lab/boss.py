@@ -1,5 +1,5 @@
 # ABOUTME: Reads one boss across our nights from the lab's views, and writes its page.
-# ABOUTME: Our side, and the kills near our level through `lab/level.py`; nothing here judges.
+# ABOUTME: Of a boss we never pulled it writes the kills' page, through `lab/prepared.py`.
 
 from collections import Counter
 from pathlib import Path
@@ -22,9 +22,11 @@ from wowperf.lab.boss_model import (
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.database import Connection, records
-from wowperf.lab.level import read_level
+from wowperf.lab.level import level_refused, read_level, starting_point
 from wowperf.lab.nights import NightFacts
-from wowperf.lab.pages.render import render_boss_page
+from wowperf.lab.pages.render import render_boss_page, render_prepared_page
+from wowperf.lab.prepared import read_prepared
+from wowperf.lab.prepared_model import build_prepared_page
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_mobs, read_spells
 from wowperf.lab.store import StoreError, open_base
@@ -40,6 +42,10 @@ class BossChoice(NamedTuple):
     encounter_id: int
     boss_name: str
     difficulty: int
+
+
+class NotPulled(ValueError):
+    """The lab holds pulls of ours, and none of the boss at the difficulty."""
 
 
 class LeftOut(NamedTuple):
@@ -72,7 +78,7 @@ def choose_difficulty(con: Connection, encounter_id: int, difficulty: int | None
                 "`wowperf lab provision <report>` first"
             )
         listing = "; ".join(f"{code} {name} ({_pulls(count)})" for code, name, count in bosses)
-        raise ValueError(
+        raise NotPulled(
             f"The lab holds no pull of ours at boss {encounter_id}; it holds: {listing}"
         )
     chosen = int(found[0][0]) if difficulty is None else difficulty
@@ -82,7 +88,7 @@ def choose_difficulty(con: Connection, encounter_id: int, difficulty: int | None
         listing = "; ".join(
             f"{level} ({_pulls(count)})" for level, count in sorted(levels.items())
         )
-        raise ValueError(
+        raise NotPulled(
             f"The lab holds no pull of ours at boss {encounter_id} at difficulty {chosen}; "
             f"it holds difficulties {listing}"
         )
@@ -200,15 +206,40 @@ def left_out_of(con: Connection, choice: BossChoice) -> tuple[LeftOut, ...]:
 
 
 class BossPageFile(NamedTuple):
+    """`kills_alone` is how many kills of other guilds the page shows where we never pulled the
+    boss at the difficulty, None on a boss we have."""
+
     path: Path
     difficulty: int
     left_out: tuple[LeftOut, ...]
+    kills_alone: int | None = None
+
+
+def _never_pulled(
+    con: Connection, encounter_id: int, difficulty: int | None, item_level: float | None,
+    rules: BossRules, missing: NotPulled,
+) -> tuple[str, BossChoice, int]:
+    """The page of a boss we have not pulled at the difficulty, what it is of, and how many kills
+    it shows. A refusal opens on `missing`, which lists what we did pull."""
+    try:
+        rows = read_prepared(con, starting_point(con, encounter_id, difficulty, item_level), rules)
+    except ValueError as error:
+        raise ValueError(f"{missing}. {error}") from error
+    return (
+        render_prepared_page(build_prepared_page(rows)),
+        BossChoice(encounter_id, rows.boss, rows.difficulty),
+        len(rows.level.kills),
+    )
 
 
 def write_boss_page(
-    database: Path, encounter_id: int, difficulty: int | None, out: Path
+    database: Path, encounter_id: int, difficulty: int | None, out: Path,
+    item_level: float | None = None,
 ) -> BossPageFile:
     """Read one boss over our nights and write its page as `boss-<encounter>-<difficulty>.html`.
+    Where we have not pulled it at the difficulty, the page is that of the kills other guilds
+    made of it, chosen around `starting_point`, which `item_level` moves (design
+    `2026-12-29-lab-prepare-boss-design.md` section 5).
 
     Offline. A missing database is refused rather than created: `open_base` would
     make an empty one, and the page would then report a boss never loaded.
@@ -221,8 +252,17 @@ def write_boss_page(
     rules = load_boss_rules()
     con = open_base(database)
     try:
-        choice = choose_difficulty(con, encounter_id, difficulty)
-        rows = read_boss(con, choice, rules)
+        kills_alone = None
+        try:
+            choice = choose_difficulty(con, encounter_id, difficulty)
+        except NotPulled as missing:
+            html, choice, kills_alone = _never_pulled(
+                con, encounter_id, difficulty, item_level, rules, missing
+            )
+        else:
+            if item_level is not None:
+                raise level_refused(encounter_id, choice.difficulty)
+            html = render_boss_page(build_boss_page(read_boss(con, choice, rules)))
         left_out = left_out_of(con, choice)
     except duckdb.Error as error:
         raise StoreError(
@@ -232,5 +272,5 @@ def write_boss_page(
         con.close()
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"boss-{choice.encounter_id}-{choice.difficulty}.html"
-    path.write_text(render_boss_page(build_boss_page(rows)), encoding="utf-8")
-    return BossPageFile(path, choice.difficulty, left_out)
+    path.write_text(html, encoding="utf-8")
+    return BossPageFile(path, choice.difficulty, left_out, kills_alone)

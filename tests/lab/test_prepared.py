@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.lab.rows import ENCOUNTER, fight, player, put, taken
-from tests.lab.test_level import LATER, their_kills
+from tests.lab.rows import ENCOUNTER, fight, player, put, reach, taken
+from tests.lab.test_level import DAY, KILL_CODES, LATER, our_nights, their_kills
+from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.comparable import Origin
 from wowperf.lab.database import Connection
@@ -92,3 +93,54 @@ def test_below_three_kills_the_page_is_refused_and_names_the_command(con: Connec
     with pytest.raises(ValueError, match="holds 1 comparable kill of it.*needs 3.*"
                                          "wowperf lab references 3492 --difficulty 5"):
         read_prepared(con, starting_point(con, ENCOUNTER, 5), load_boss_rules())
+
+
+def test_the_page_is_written_where_the_boss_page_will_be_and_names_no_one(
+    database: Path, tmp_path: Path
+) -> None:
+    written = write_boss_page(database, ENCOUNTER, None, tmp_path / "out")
+
+    assert written.path == tmp_path / "out" / "boss-3492-5.html"
+    assert (written.difficulty, written.kills_alone, written.left_out) == (5, 3, ())
+    html = written.path.read_text(encoding="utf-8")
+    assert "Comment les autres le tuent" in html
+    for name in ("Кириллица", "Kirin Tor", *KILL_CODES):
+        assert name not in html
+
+
+def test_a_level_given_reaches_the_page(database: Path, tmp_path: Path) -> None:
+    written = write_boss_page(database, ENCOUNTER, None, tmp_path / "out", 704.0)
+
+    html = written.path.read_text(encoding="utf-8")
+    assert "les plus proches de 704,00, à 20 joueurs" in html
+
+
+def test_our_first_pull_brings_the_usual_page_back(database: Path, tmp_path: Path) -> None:
+    con = connect(database)
+    try:
+        our_nights(con)
+        put(con, "pull_reach", reach(1, "lost", 30_000), reach(2, "lost", 30_000,
+                                                              report_code=LATER))
+    finally:
+        con.close()
+
+    written = write_boss_page(database, ENCOUNTER, None, tmp_path / "out")
+
+    assert written.kills_alone is None
+    html = written.path.read_text(encoding="utf-8")
+    assert "Comment les autres le tuent" not in html and "Face aux kills" in html
+
+
+def test_a_boss_pulled_at_another_difficulty_alone_is_prepared_at_this_one(
+    database: Path, tmp_path: Path
+) -> None:
+    con = connect(database)
+    try:
+        put(con, "fights", fight(1, report_code="heroic", difficulty=4, report_start_ms=2 * DAY))
+    finally:
+        con.close()
+
+    written = write_boss_page(database, ENCOUNTER, 5, tmp_path / "out")
+
+    assert (written.difficulty, written.kills_alone) == (5, 3)
+    assert [each.report_code for each in written.left_out] == ["heroic"]

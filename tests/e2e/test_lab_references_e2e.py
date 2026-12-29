@@ -1,5 +1,5 @@
-# ABOUTME: End-to-end: one kill of another guild drawn against a Mythic wipe, live. Marked e2e.
-# ABOUTME: The board read stops, the kill loads as another guild's, the page holds it, it is purged.
+# ABOUTME: End-to-end: kills of other guilds drawn, at a boss we pulled and at one we did not.
+# ABOUTME: The board read stops, the kills load as other guilds', a page holds them. Marked e2e.
 
 import time
 from datetime import UTC, datetime
@@ -11,6 +11,7 @@ from tests.lab.page_rules import assert_self_contained
 from wowperf.cli import build_client
 from wowperf.lab.board import MAX_PAGE, read_draws, read_earlier
 from wowperf.lab.boss import write_boss_page
+from wowperf.lab.comparable import Origin
 from wowperf.lab.level import read_choice
 from wowperf.lab.provision import provision_report
 from wowperf.lab.purge import purge, read_holdings
@@ -22,6 +23,7 @@ REPORT = "6jHcTvtB4XAMGZag"
 # The Mythic wipe CLAUDE.md names for the council test. Every row of a Mythic board is
 # twenty players, so the board answers this night with candidates where a Heroic one may not.
 WIPE = 8
+NOT_PULLED = 3492
 
 
 @pytest.mark.e2e
@@ -188,3 +190,35 @@ def test_one_kill_nearest_a_mythic_wipe_is_drawn_fetched_and_chosen(tmp_path: Pa
     assert casters == [(REPORT,)]
     # The kill's bands went with it, and our wipe's stayed.
     assert banded == [(REPORT,)]
+
+
+@pytest.mark.e2e
+def test_a_boss_we_never_pulled_is_drawn_from_a_night_elsewhere_and_has_its_page(
+    tmp_path: Path,
+) -> None:
+    """Three kills, the fewest a page is written from, of Ula'tek, which the wipe is not of. No
+    page needs our pull of it. The report's players are real people: nothing here prints a
+    name."""
+    client = build_client()
+    store = RawStore(tmp_path / "raw")
+    database = tmp_path / "lab.duckdb"
+    provision_report(client, store, REPORT, fight_ids=(WIPE,), reserve=0.0)
+    load_into(database, store, "ours", REPORT)
+    point, ours = our_point_in(database, NOT_PULLED, None)
+    said: list[str] = []
+
+    outcome = draw_references(
+        client, store, database, point, ours, 3, reserve=0.0, sleep=time.sleep,
+        say=said.append, now=lambda: datetime.now(UTC),
+    )
+
+    assert (point.report_code, point.origin) == (REPORT, Origin.ELSEWHERE)
+    assert (outcome.fetched, outcome.refused) == (3, ())
+    assert any(line.startswith("Ula'tek, difficulty 5, from ") for line in said)
+    written = write_boss_page(database, NOT_PULLED, None, tmp_path / "out")
+    assert (written.difficulty, written.kills_alone) == (point.difficulty, 3)
+    html = written.path.read_text(encoding="utf-8")
+    assert_self_contained(html)
+    assert "Comment les autres le tuent" in html
+    for kill in outcome.draw.chosen:
+        assert kill.report_code not in html
