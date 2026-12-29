@@ -333,10 +333,14 @@ def test_the_kills_named_are_read_with_no_night_of_ours_beside_them(con: Connect
     casts(con, "n1", 1, PRIEST, HYMN.ability_id, 30_000)
     their_kills(con, "k1", "k2", "k3")
     put(con, "abilities", {**ability(1, "Long Hymn"), "report_code": "k1"})
+    # Named too, and fought at another difficulty.
+    pull(con, "k4", 1, "Кириллица", side="others", kill=True, difficulty=4)
+    casts(con, "k4", 1, PRIEST, HYMN.ability_id, 50_000)
 
-    found = read_kill_cooldowns(con, ENCOUNTER, 5, [("k1", 1), ("k3", 1)], LISTED)
+    found = read_kill_cooldowns(con, ENCOUNTER, 5, [("k1", 1), ("k3", 1), ("k4", 1)], LISTED)
 
     assert [each.key for each in found.pulls] == [("k1", 1), ("k3", 1)]
+    assert found.cooldowns == {1: (90, 120), 2: (240,)}
     assert [each.presses for each in found.pulls] == [(Press(50_000, PRIEST, 1),)] * 2
     assert (found.names, found.reduces, found.icons) == (
         {1: "Long Hymn", 2: "Grand Dome"}, frozenset({2}), {1: "spell_x.jpg"},

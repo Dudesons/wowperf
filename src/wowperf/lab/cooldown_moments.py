@@ -226,7 +226,7 @@ def _opens(pulls: Sequence[Pull], stage: Stage) -> int:
 
 def openings_of(pulls: Sequence[Pull]) -> dict[Stage, int]:
     """When each stage opens, in the median pull of those that reached it."""
-    return {stage: _opens(reached, stage) for stage, reached in _in_order(pulls).items()}
+    return {stage: _opens(there, stage) for stage, there in _in_order(pulls).items()}
 
 
 def _openings(tonight: Sequence[Pull], kills: Sequence[Pull]) -> dict[Stage, int]:
@@ -293,15 +293,21 @@ class Answer(NamedTuple):
     pressing: Mapping[int, int]
 
 
-def answer_of(kills: Sequence[Pull], moment: Moment) -> Answer:
-    pressed = [
-        {press.ability_id for press in presses_in(kill.stretches[moment.stage], moment)}
-        for kill in kills if moment.stage in kill.stretches
-    ]
+def _answer(pressed: Collection[Sequence[Press]]) -> Answer:
+    """The answer of the kills whose presses in a moment are `pressed`, one list for each."""
     return Answer(
         kills=len(pressed), answering=sum(map(bool, pressed)),
-        pressing=Counter(ability_id for each in pressed for ability_id in each),
+        pressing=Counter(
+            ability_id for each in pressed for ability_id in {press.ability_id for press in each}
+        ),
     )
+
+
+def answer_of(kills: Sequence[Pull], moment: Moment) -> Answer:
+    return _answer([
+        presses_in(kill.stretches[moment.stage], moment)
+        for kill in kills if moment.stage in kill.stretches
+    ])
 
 
 def reached(pull: Pull, moment: Moment) -> bool:
@@ -383,11 +389,8 @@ def _read_moment(
     pressed = [presses_in(pull.stretches[moment.stage], moment) for pull in ours]
     covered = sum(map(bool, pressed))
     every = theirs.every
-    pressing = sum(map(bool, every))
-    share = 100 * pressing / len(every)
-    favourites = Counter(
-        ability_id for each in every for ability_id in {press.ability_id for press in each}
-    )
+    answer = _answer(every)
+    share = 100 * answer.answering / answer.kills
     states: dict[tuple[int, int], Counter[State]] = defaultdict(Counter)
     for pull in ours:
         for player, abilities in pull.held.items():
@@ -401,11 +404,12 @@ def _read_moment(
         spent=_spent(pressed, reduces),
         kills_share=share, kills_spent=_spent(every, reduces),
         kills_press={
-            ability_id: 100 * times / len(every) for ability_id, times in favourites.items()
+            ability_id: 100 * times / answer.kills
+            for ability_id, times in answer.pressing.items()
         },
         is_bare=(
             len(ours) >= LEAST_PULLS
-            and 100 * covered * len(every) < BARE_PERCENT * pressing * len(ours)
+            and 100 * covered * answer.kills < BARE_PERCENT * answer.answering * len(ours)
         ),
         states=states,
     )
