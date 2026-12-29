@@ -16,7 +16,9 @@ from obstore.store import LocalStore
 
 from tests.lab.fixture import CODE
 from tests.lab.links import linked
+from tests.lab.rows import put
 from tests.lab.two_sides import BOTH, ONE, build_two_sides
+from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
@@ -27,7 +29,7 @@ from wowperf.lab.mirror import (
     reading_mirror,
     theirs_in,
 )
-from wowperf.lab.query import QueryRefused, read_answer, relations, write_answer
+from wowperf.lab.query import QueryRefused, functions, read_answer, relations, write_answer
 from wowperf.lab.share import export, withdraw
 from wowperf.lab.store import (
     SCHEMA_VERSION,
@@ -36,10 +38,8 @@ from wowperf.lab.store import (
     declared_tables,
     open_reading,
 )
-from wowperf.lab.views import VIEWS
 
 TOP = f"v{SCHEMA_VERSION}"
-VIEW_NAMES = ("positions", *VIEWS, *(view for m in mechanics.MECHANICS for view in m.views))
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +74,15 @@ def fill_empty_tables(database: Path) -> None:
             if con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,):
                 row = {name: ANY[kind] for name, kind in columns}
                 insert(con, table, columns, [{**row, "report_code": CODE, "fight_id": 22}])
+        # The fixture's kills name no phase and press no listed cooldown, and a view reads each:
+        # actor 12 is a Protection warrior, and 97462 their Rallying Cry.
+        put(con, "phase_windows", {
+            "report_code": CODE, "fight_id": 22, "seq": 0, "phase_id": 1, "start_ms": 1_000,
+        })
+        put(con, "casts", {
+            "report_code": CODE, "fight_id": 22, "seq": 9_000, "ts": 2_000, "event_type": "cast",
+            "source_id": 12, "ability_id": 97_462,
+        })
     finally:
         con.close()
 
@@ -124,10 +133,24 @@ def test_every_table_and_view_reads_as_it_does_in_the_base(lab: Path) -> None:
     mirror = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
     base = open_reading(lab / "lab.duckdb")
     try:
-        for name in (*declared_tables(), *VIEW_NAMES):
+        for name in (*declared_tables(), *LAB_VIEWS):
             assert content(mirror, name) == content(base, name), name
         # What the comparison above would pass on, were both sides empty.
         assert [name for name in declared_tables() if not content(base, name)[1]] == []
+    finally:
+        mirror.close()
+        base.close()
+
+
+@pytest.mark.parametrize("asked", ["player_places_at(5_000)", "lowest_life(0, 20_000)"])
+def test_a_question_with_a_moment_reads_as_it_does_in_the_base(lab: Path, asked: str) -> None:
+    root = lab / "mirror"
+    mirror = open_mirror(root, bring_up_to_date(shared(lab), root).manifest)
+    base = open_reading(lab / "lab.duckdb")
+    try:
+        assert content(mirror, asked) == content(base, asked)
+        assert content(base, asked)[1]
+        assert functions(mirror) == functions(base) != ()
     finally:
         mirror.close()
         base.close()
@@ -753,7 +776,7 @@ def test_a_mirror_answers_once_the_disk_is_shut_off_and_nothing_beside_it_does(
         con.execute("SET lock_configuration = true")
 
         assert con.execute("SELECT count(*) FROM fights").fetchall() == [(5,)]
-        for name in (*declared_tables(), *VIEW_NAMES):
+        for name in (*declared_tables(), *LAB_VIEWS):
             assert content(con, name)[1], name
         for file in beside:
             for written in (file.as_posix(), (root / ".." / file.name).as_posix()):

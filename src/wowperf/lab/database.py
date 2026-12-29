@@ -33,6 +33,12 @@ def create_views(con: Connection, views: Mapping[str, str]) -> None:
         con.execute(f"CREATE OR REPLACE VIEW {name} AS {body}")
 
 
+def create_macros(con: Connection, macros: Mapping[str, tuple[str, str, str]]) -> None:
+    """Each a function that answers a table: its parameters, its body and its note."""
+    for name, (parameters, body, _) in macros.items():
+        con.execute(f"CREATE OR REPLACE MACRO {name}({parameters}) AS TABLE {body}")
+
+
 def holds(con: Connection, tables: Tables) -> bool:
     """Whether the database holds every one of these tables with the columns declared here,
     names and types, in whatever order."""

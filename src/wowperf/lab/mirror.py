@@ -11,7 +11,7 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
-from wowperf.lab.database import Column, Connection, create_views, holds
+from wowperf.lab.database import Column, Connection, create_views
 from wowperf.lab.share import (
     MANIFEST,
     Manifest,
@@ -27,12 +27,11 @@ from wowperf.lab.share import (
 from wowperf.lab.store import (
     BOARD_TABLES,
     OFFLINE,
-    POSITIONS_VIEW,
     SCHEMA_VERSION,
     StoreError,
     declared_tables,
+    make_views,
 )
-from wowperf.lab.views import VIEWS
 
 
 class Mirrored(NamedTuple):
@@ -389,11 +388,7 @@ def open_mirror(root: Path, manifest: Manifest) -> Connection:
             table: _table_view(columns, _files(root, manifest, table))
             for table, columns in declared_tables().items()
         })
-        con.execute(POSITIONS_VIEW)
-        create_views(con, VIEWS)
-        for mechanic in mechanics.MECHANICS:
-            if holds(con, mechanic.tables):
-                create_views(con, mechanic.views)
+        make_views(con)
         # The views open the mirror's files at each question, so they have to answer still where
         # whoever asks it turns `enable_external_access` off. Nothing changes until then, and
         # DuckDB refuses to add a folder once it is off.

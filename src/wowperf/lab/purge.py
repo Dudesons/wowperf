@@ -306,8 +306,10 @@ def purge(store: RawStore, database: Path, encounter_id: int | None = None) -> P
     if database.exists():
         before = database.stat().st_size
         _rewrite(database, encounter_id, ours, theirs)
-        freed += before - database.stat().st_size
         unloaded = _unloaded(store, database, theirs.intersection(ours))
+        # Counted once nothing opens the database any more: opening it makes its views again,
+        # which can add to the file.
+        freed += before - database.stat().st_size
     try:
         store.remove_of_theirs(directories)
     except OSError as error:

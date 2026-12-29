@@ -22,8 +22,8 @@ from tests.lab.fixture import (
     stored_document,
 )
 from tests.lab.holding import held
+from tests.lab.view_names import LAB_VIEWS
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
-from wowperf.lab import mechanics
 from wowperf.lab import store as lab_store
 from wowperf.lab.database import Connection
 from wowperf.lab.provision import provision_report
@@ -46,7 +46,6 @@ from wowperf.lab.store import (
     open_reading,
     windows_held,
 )
-from wowperf.lab.views import VIEWS
 
 LOCK_PROBE = (
     "import sys\n"
@@ -87,9 +86,7 @@ def test_connecting_creates_every_table_and_the_positions_view(tmp_path: Path) -
     assert {name for name, kind in kinds.items() if kind == "BASE TABLE"} == {
         *declared_tables(), "lab_schema"
     }
-    assert {name for name, kind in kinds.items() if kind == "VIEW"} == {
-        "positions", *VIEWS, *(view for mechanic in mechanics.MECHANICS for view in mechanic.views)
-    }
+    assert {name for name, kind in kinds.items() if kind == "VIEW"} == set(LAB_VIEWS)
     assert ts_type == [("BIGINT",)]
 
 
