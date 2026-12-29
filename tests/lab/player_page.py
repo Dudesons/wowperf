@@ -28,6 +28,7 @@ from wowperf.lab.player_model import PlayerPage, build_player_page
 from wowperf.lab.player_moves import build_player_opening, read_moves
 from wowperf.lab.player_rows import Enemy, PlayerChoice, PlayerRows, Raider
 from wowperf.lab.player_spells import NO_SENTENCES, PlayerSentences
+from wowperf.lab.prepull import NO_STARTS, Start
 from wowperf.lab.received import Given, RaidWide, ReceivedRules
 from wowperf.lab.specs import load_spec_names
 from wowperf.lab.spell_facts import Spell as SpellTip
@@ -267,11 +268,12 @@ def page_of(
     asked: Collection[str] = (), placed: PlacementRows | None = None,
     spells: Mapping[int, SpellTip] | None = None,
     sentences: PlayerSentences = NO_SENTENCES,
+    starts: Mapping[Seat, Start] = NO_STARTS,
 ) -> PlayerPage:
     return build_player_page(
         rows, RULES, load_spec_names(), PHASES, {}, played or cycle(), COOLDOWNS,
         survived or survival(), placed or placement(), DEFENSIVES, spells or {}, asked,
-        sentences,
+        sentences, starts,
     )
 
 

@@ -17,6 +17,7 @@ from wowperf.lab.opening_model import Opening, build_opening
 from wowperf.lab.pages.render import render_night_page
 from wowperf.lab.peaks_model import NO_PEAKS, PeaksView
 from wowperf.lab.plan_model import PullPlan
+from wowperf.lab.prepull_model import NO_PREPULL, PrepullView
 from wowperf.lab.timeline_view import TimelineView
 
 DAY = 86_400_000
@@ -101,8 +102,11 @@ def night_html(
     plan: PullPlan | None = None,
     timeline: TimelineView | None = None,
     buttons: Glossary = NO_GLOSSARY,
+    prepull: PrepullView = NO_PREPULL,
 ) -> str:
     page = build_night_page(rows, contacts)
     deaths = build_deaths(rows, page, cooldowns, buttons)
     last = None if opening.is_over else last_pull(page, deaths, plan)
-    return render_night_page(page, opening, deaths, life, last, peaks, cooldowns, timeline)
+    return render_night_page(
+        page, opening, deaths, life, last, peaks, cooldowns, timeline, prepull
+    )

@@ -3,6 +3,7 @@
 {% import "contacts.html.j2" as contact %}
 {% import "peaks.html.j2" as peak %}
 {% import "cooldowns.html.j2" as raid %}
+{% import "prepull.html.j2" as start_of_pull %}
 {% import "deaths.html.j2" as death %}
 {% import "boss_life.html.j2" as boss_life %}
 {% import "last_pull.html.j2" as last_pull %}
@@ -156,6 +157,7 @@
 {% endif %}
 </div>
 </section>
+{{ start_of_pull.section(prepull, deaths) }}
 {% set page_template = "/night_section.html.j2" %}
 {% set reload = "wowperf lab load " ~ page.report_code %}
 {% include "mechanics.html.j2" %}
@@ -184,6 +186,7 @@
 {{ peak.method(peaks) }}
 {% endif %}
 {{ raid.method(cooldowns) }}
+{{ start_of_pull.method(prepull) }}
 {% if timeline %}
 {{ frise.method(timeline) }}
 {% endif %}
@@ -227,6 +230,7 @@
 {{ contact.tips(page.contacts) }}
 {{ peak.tips(peaks) }}
 {{ raid.tips(cooldowns) }}
+{{ start_of_pull.tips(prepull) }}
 {{ boss_life.tips(life) }}
 {% if deaths %}
 {{ death.tips(deaths, page) }}

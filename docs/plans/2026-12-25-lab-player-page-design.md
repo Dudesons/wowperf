@@ -218,6 +218,8 @@ own figure is. That is the core's floor (`uptime.py`).
   Death Knight's Dancing Rune Weapon still on after its free 8 s is a press: 8 of the 11 held are.*
 - *A player's spell the page names has a tooltip saying what it does (2026-12-28, the owner's request),
   where `data/lab/spells.toml` or `defensives.toml` has a sentence on it. The other names have none.*
+- *How many pulls were started with a combat potion on opens the block (2026-12-29), beside the peers added
+  up: `2026-12-29-lab-builds-design.md` section 4.*
 - *A buff put on before the pull and never touched has no band. A pull of ours that our aura table shows
   it in is left out rather than read as 0 %, and so is a peer never seen with it.*
 

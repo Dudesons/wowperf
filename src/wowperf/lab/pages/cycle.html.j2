@@ -37,6 +37,23 @@
 {% else %}
 <p>{{ no_peers() }}</p>
 {% endif %}
+<div class="card scroll" id="avant-le-pull">
+<h3>Avant le pull</h3>
+{% if page.start is none %}
+<p class="note">Aucun de tes pulls de cette soirée ne dit si tu es parti avec une potion : ils ont duré moins de {{ prepull_rules.opening_seconds }} secondes, ou leurs améliorations ne sont pas dans la base.</p>
+{% else %}
+{% set began = page.start %}
+<table>
+<thead><tr><th>Pulls partis avec une potion de combat active</th><th class="num">Toi {{ kit.badge("derived") }}</th><th class="num">Pairs, ensemble {{ kit.badge("derived") }}</th><th>Part des pulls lus</th></tr></thead>
+<tbody>
+<tr><td>{{ began.before or "aucun" }} sur {{ began.pulls }}</td><td class="num">{{ began.share.marks[-1].text }}</td><td class="num">{% if began.share.kills %}{{ began.share.kills.text }}{% else %}—{% endif %}</td><td class="bc">{{ kit.among(began.share) }}</td></tr>
+</tbody>
+</table>
+{% if began.late or began.neither %}
+<p class="note">Dans les autres : {% if began.late %}{{ began.late }} fois une potion bue dans les {{ prepull_rules.opening_seconds }} premières secondes{% endif %}{% if began.late and began.neither %}, {% endif %}{% if began.neither %}{{ began.neither }} fois aucune potion au départ ni dans les {{ prepull_rules.opening_seconds }} premières secondes{% endif %}.</p>
+{% endif %}
+{% endif %}
+</div>
 <div class="card scroll" id="sorts">
 <h3>Tes sorts</h3>
 {% if block.spells or block.other_spells %}
