@@ -895,6 +895,19 @@ def test_availability_groups_own_defensives_consumables_and_teammates_externals(
     ]
 
 
+def test_an_external_pressed_under_its_other_id_is_read_as_pressed() -> None:
+    hands = ExternalAbility(
+        ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, also_cast_as=(471195,)
+    )
+    at = availability_at(
+        (DUDE, TREE), (press(471195, 195_000, actor_id=2, target_id=1),), a_death(at_ms=200_000),
+        Defensives(), Consumables(),
+        Externals(entries=(("Druid/Restoration", (hands,)),)), visible_from_ms=0,
+    )
+    [state] = at.externals
+    assert (state.state, state.seconds, state.ability_id) == (PRESSED, 5.0, 633)
+
+
 def test_a_defensives_state_carries_the_ability_id_it_was_judged_from() -> None:
     at = availability_at(
         (DUDE,), (), a_death(), Defensives(entries=(("DeathKnight/Blood", (ICEBOUND,)),)),

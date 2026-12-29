@@ -47,8 +47,10 @@ The first two entries take the id the log casts. So does the lab's own table of 
 
 **An external can have a second id.** `ExternalAbility` gains `also_cast_as`, and what reads presses
 of an external matches `cast_ids`, the entry's id then its others. Its `ability_id` stays the one the
-pages draw and key on. The field is on externals alone, because the only entry that needs it is one;
-a second entry of the same name would have shown « Lay on Hands, never pressed » beside « Lay on
+pages draw and key on. The field is on externals alone. The audit below, once built,
+found a defensive that needs it too, Guardian of Ancient Kings, which 8 of 32 Protection paladins cast
+under 212641, none of them ours: many more readers match a defensive by one id, so it is work of its
+own. A second entry of the same name would have shown « Lay on Hands, never pressed » beside « Lay on
 Hands, ready ». A test refuses it on an external marked `group`: the lab reads the raid's cooldowns by
 one id.
 

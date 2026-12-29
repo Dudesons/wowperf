@@ -478,6 +478,45 @@ def test_a_group_marker_is_read_and_its_absence_reads_false(tmp_path: Path) -> N
     assert (intervene.name, intervene.group) == ("Intervene", False)
 
 
+def test_the_other_ids_of_an_external_are_read_and_their_absence_reads_none(
+    tmp_path: Path,
+) -> None:
+    from wowperf.adapters.config.toml import load_externals
+
+    path = tmp_path / "externals.toml"
+    path.write_text(
+        'verified = "2026-12-29"\n\n'
+        '["Paladin/Holy"]\n'
+        "abilities = [\n"
+        '  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, '
+        "also_cast_as = [471195] },\n"
+        '  { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    [hands, sacrifice] = load_externals(path).for_spec("Paladin", "Holy")
+    assert hands.cast_ids == (633, 471195)
+    assert sacrifice.cast_ids == (6940,)
+
+
+def test_a_defensive_with_other_ids_is_refused_since_nothing_would_read_them(
+    tmp_path: Path,
+) -> None:
+    from wowperf.adapters.config.toml import load_defensives
+
+    path = tmp_path / "defensives.toml"
+    path.write_text(
+        '["Paladin/Holy"]\n'
+        "abilities = [\n"
+        '  { ability_id = 498, name = "Divine Protection", cooldown_seconds = 60.0, '
+        "also_cast_as = [403876] },\n"
+        "]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Divine Protection: also_cast_as is an external's alone"):
+        load_defensives(path)
+
+
 def test_a_magic_only_marker_is_read_and_its_absence_reads_false(tmp_path: Path) -> None:
     from wowperf.adapters.config.toml import load_externals
 

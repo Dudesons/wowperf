@@ -118,7 +118,7 @@ from wowperf.domain.comparison.spells import boss_seconds
 from wowperf.domain.comparison.tables import comparison_measures
 from wowperf.domain.comparison.targets import TargetRow
 from wowperf.domain.comparison.tempo import TempoMeasures, tempo_measures
-from wowperf.domain.data_audit import AuditEntry, audit_lines, never_cast
+from wowperf.domain.data_audit import AuditEntry, audit_lines, by_spec, never_cast, spec_lines
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.findings import Finding, rank_findings
@@ -139,6 +139,7 @@ from wowperf.domain.report.players import slugs_by_actor
 from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
+from wowperf.lab.audit import read_spec_casts
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, open_bucket
@@ -201,6 +202,8 @@ lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database,
 app.add_typer(lab_app, name="lab")
 
 DEFAULT_CACHE_DIR = Path("cache")
+DEFAULT_LAB_DIR = Path("lab-data")
+LAB_DATABASE = "lab.duckdb"
 
 REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
@@ -511,9 +514,13 @@ def fetch(
 @app.command("audit-data")
 def audit_data(
     cache_dir: Path = typer.Option(DEFAULT_CACHE_DIR, help="The cache of API responses to read"),
+    data_dir: Path = typer.Option(
+        DEFAULT_LAB_DIR, help="Where the raid lab's database lives, read too where there is one"
+    ),
 ) -> None:
     """Check the ability ids in data/defensives.toml, data/externals.toml and
-    data/throughput_cooldowns.toml against the ids the cached logs cast. Offline.
+    data/throughput_cooldowns.toml against the ids the cached logs cast, then each against what
+    its own specialisation casts in the raid lab's database, where there is one. Offline.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -523,7 +530,10 @@ def audit_data(
 
     cached = scan_cache(cache_dir)
     entries = tuple(
-        AuditEntry(file=file, spec=spec, ability_id=ability.ability_id, name=ability.name)
+        AuditEntry(
+            file=file, spec=spec, ability_id=ability.ability_id, name=ability.name,
+            also_cast_as=getattr(ability, "also_cast_as", ()),
+        )
         for file, collection in (
             ("defensives", load_defensives().entries),
             ("externals", load_externals().entries),
@@ -537,6 +547,19 @@ def audit_data(
     typer.echo(
         f"Read {cached.pages} cached pages: {len(cached.casts)} distinct ability ids cast."
     )
+    database = data_dir / LAB_DATABASE
+    if not database.is_file():
+        typer.echo(f"by specialisation: not checked, no raid lab database at {database}")
+        return
+    try:
+        with closing(open_reading(database)) as con:
+            read = read_spec_casts(con)
+    except StoreError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for line in spec_lines(by_spec(entries, read.casts, read.named)):
+        typer.echo(line)
+    typer.echo(f"Read {read.pulls} raid pulls: {len(read.casts)} specialisations played.")
 
 
 def _echo_cost_breakdown(costs: CostLedger) -> None:
@@ -2918,9 +2941,7 @@ def night(
     _echo_cost_breakdown(repository.client.costs)
 
 
-DEFAULT_LAB_DIR = Path("lab-data")
 LAB_RAW_SUBDIR = "raw"
-LAB_DATABASE = "lab.duckdb"
 LAB_MIRROR = "mirror"
 LAB_SENDING = ".sending"
 NO_BUCKET = (
