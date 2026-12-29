@@ -59,19 +59,22 @@ def before_fetching(
 ) -> list[str]:
     """What a draw says once it has read the board, before it fetches a kill (design
     `2026-12-29-lab-prepare-boss-design.md` section 4): the boss, for a number typed wrong; how
-    many kills are to be fetched, and how near those already loaded sit, for a draw that would
-    change little. It names no guild, server or player."""
+    many kills are to be fetched whole, those with nothing on disk saying when they ended (a
+    kill already here that lacks a stream is asked for that stream alone), and how near those
+    already loaded sit, for a draw that would change little. It names no guild, server or
+    player."""
     chosen = len(draw.chosen)
     lines = [
         f"{draw.boss}, difficulty {point.difficulty}, from {point_text(point)}.",
         f"{chosen} kill{'' if chosen == 1 else 's'} chosen: {on_disk} already here, "
-        f"{chosen - on_disk} to fetch.",
+        f"{chosen - on_disk} to fetch whole.",
     ]
     if loaded.nearest:
         count = len(loaded.nearest)
         farthest = max(distance(kill, point.item_level) for kill in loaded.nearest)
+        nearest = "the nearest sits" if count == 1 else f"the {count} nearest sit"
         lines.append(
-            f"Already loaded, in partition {loaded.partition}: the {count} nearest sit within "
+            f"Already loaded, in partition {loaded.partition}: {nearest} within "
             f"{farthest:.2f} of that item level."
         )
     if not draw.zone.low <= point.item_level <= draw.zone.high:
@@ -149,7 +152,7 @@ def draw_references(
     load_catalogue()
     draw = draw_board(client.execute, store, point, ours, count, now)
     on_disk = sum(
-        kill.fight_id in store.fight_ids("others", kill.report_code) for kill in draw.chosen
+        store.window("others", kill.report_code, kill.fight_id) is not None for kill in draw.chosen
     )
     for line in before_fetching(draw, point, on_disk, _loaded_near(database, point, count)):
         say(line)

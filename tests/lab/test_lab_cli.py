@@ -883,10 +883,34 @@ def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_agai
     assert "3 kills d'autres guildes" in html
 
 
+def test_references_draws_around_an_item_level_outside_the_board_s_and_says_so(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path, (30,))
+
+    result = runner.invoke(
+        app,
+        ["lab", "references", "3421", "--item-level", "33.5", "--count", "3",
+         "--data-dir", str(tmp_path)],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "That item level is outside the board's" in plain(result.stderr)
+
+
 @pytest.mark.parametrize(
-    ("option", "value"), [("--count", "0"), ("--reserve", "1"), ("--reserve", "-0.1")]
+    ("option", "value"),
+    [
+        ("--count", "0"),
+        ("--reserve", "1"),
+        ("--reserve", "-0.1"),
+        ("--item-level", "nan"),
+        ("--item-level", "inf"),
+        ("--item-level", "0"),
+        ("--item-level", "-5"),
+    ],
 )
-def test_references_refuses_a_count_or_reserve_it_cannot_honour_before_any_request(
+def test_references_refuses_an_option_it_cannot_honour_before_any_request(
     lab_api: LabApi, tmp_path: Path, option: str, value: str
 ) -> None:
     loaded_lab(tmp_path)

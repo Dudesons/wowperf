@@ -4,6 +4,7 @@
 import csv
 import functools
 import json
+import math
 import os
 import sys
 import time
@@ -2958,6 +2959,20 @@ def _check_reserve(reserve: float) -> None:
         )
 
 
+def _check_item_level(item_level: float | None) -> None:
+    """Refuse an item level no kill can sit around, before anything is fetched.
+
+    The board clamps a level outside its brackets to the nearest one, so 0 or less would
+    pay for the lowest-geared kills; NaN and infinity have no bracket at all. A level that
+    is merely implausible is drawn around, and the draw says it lies outside the board's.
+    """
+    if item_level is not None and not (math.isfinite(item_level) and item_level > 0):
+        raise typer.BadParameter(
+            f"--item-level is the item level to draw around, so it must be a number above 0; "
+            f"{item_level} is not"
+        )
+
+
 class MissingStream(NamedTuple):
     """What a pull is loaded without when its raw store lacks an answer it is whole without:
     the words for it and for what the store lacks, and the pronoun that takes it up."""
@@ -3563,6 +3578,7 @@ def lab_references(
             f"--count is how many kills to draw, so it must be at least 1; {count} is not"
         )
     _check_reserve(reserve)
+    _check_item_level(item_level)
 
     database = data_dir / LAB_DATABASE
     try:

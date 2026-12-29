@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.lab.boards import GUILD, REALM, board_page, board_row
+from tests.lab.boards import GUILD, REALM, THEIR_REALM, board_page, board_row
 from tests.lab.boss_files import BROKEN_EGGS, use_boss_files
 from tests.lab.fixture import CODE, LabApi, provisioned, store_document, stored_document
 from tests.lab.rows import fight, player, put
@@ -68,10 +68,11 @@ def draw(
     ours: frozenset[str],
     when: datetime = WHEN,
     say: Callable[[str], None] = lambda _: None,
+    count: int = 3,
 ) -> ReferencesOutcome:
-    """Draw three kills, every wait kept from the test's run, and every line said given to `say`."""
+    """Draw `count` kills, keeping every wait from the test's run, each line said going to `say`."""
     return draw_references(
-        api.client(), store, database, point, ours, 3,
+        api.client(), store, database, point, ours, count,
         sleep=lambda _: None, say=say, now=lambda: when,
     )
 
@@ -258,11 +259,41 @@ def test_a_draw_says_the_boss_its_start_and_what_it_will_fetch_before_any_kill(
         f"The Twin Fangs, difficulty 4, from our latest night at the boss, {CODE}: item level "
         "701.00, size 20."
     )
-    assert first == [start, "3 kills chosen: 0 already here, 3 to fetch."]
+    assert first == [start, "3 kills chosen: 0 already here, 3 to fetch whole."]
     assert second[:3] == [
         start,
-        "3 kills chosen: 3 already here, 0 to fetch.",
+        "3 kills chosen: 3 already here, 0 to fetch whole.",
         "Already loaded, in partition 2: the 3 nearest sit within 2.00 of that item level.",
+    ]
+
+
+def test_a_kill_left_without_the_stream_that_says_when_it_ended_is_still_to_fetch_whole(
+    tmp_path: Path,
+) -> None:
+    """A draw stopped partway leaves a kill its directory and no window, and `lab provision`'s
+    own fetch takes such a kill whole again (`provision_pull`)."""
+    store, database = our_night(tmp_path)
+    point, _ = our_point_in(database, 3421, None)
+    provision_report(
+        LabApi().client(), store, "refkillD", fight_ids=(22,), side="others", now=lambda: WHEN
+    )
+    store.directory("others", "refkillA", 22).mkdir(parents=True)
+
+    lines = said_before_the_first_kill(LabApi(), store, database, point)
+
+    assert lines[1] == "3 kills chosen: 1 already here, 2 to fetch whole."
+
+
+def test_a_single_kill_already_loaded_is_said_in_the_singular(tmp_path: Path) -> None:
+    store, database = our_night(tmp_path)
+    point, ours = our_point_in(database, 3421, None)
+    draw(LabApi(), store, database, point, ours, count=1)
+
+    lines = said_before_the_first_kill(LabApi(), store, database, point, LATER)
+
+    assert lines[1:3] == [
+        "3 kills chosen: 1 already here, 2 to fetch whole.",
+        "Already loaded, in partition 2: the nearest sits within 0.00 of that item level.",
     ]
 
 
@@ -302,15 +333,26 @@ def test_our_own_night_outside_the_board_s_levels_is_said_without_the_option(
     assert lines[2] == "That item level is outside the board's, 680.00 to 720.00."
 
 
-def test_what_a_draw_says_names_no_guild_and_no_realm(tmp_path: Path) -> None:
+def test_what_a_draw_says_names_no_guild_no_realm_and_no_player(tmp_path: Path) -> None:
     store, database = our_night(tmp_path)
     point, _ = our_point_in(database, 3421, None)
+    api = LabApi(realms={code: THEIR_REALM for code in ("refkillA", "refkillD", "refkillE")})
     lines: list[str] = []
 
-    draw(LabApi(), store, database, point, frozenset({CODE}), say=lines.append)
+    draw(api, store, database, point, frozenset({CODE}), say=lines.append)
 
+    con = connect(database)
+    try:
+        theirs = con.execute(
+            "SELECT DISTINCT name, server FROM players WHERE report_code LIKE 'refkill%'"
+        ).fetchall()
+    finally:
+        con.close()
+    names = {name for name, _ in theirs}
+    assert names and THEIR_REALM in {server for _, server in theirs}
     assert lines
-    assert not any(GUILD in line or REALM in line for line in lines)
+    for hidden in {GUILD, REALM, THEIR_REALM} | names:
+        assert not any(hidden in line for line in lines), hidden
 
 
 def test_a_boss_file_the_lab_cannot_apply_refuses_the_draw_before_any_request(
