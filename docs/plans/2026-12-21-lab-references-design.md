@@ -150,6 +150,10 @@ wowperf lab references <encounter> [--difficulty N] [--count N] [--reserve F] [-
   - The difficulty defaults to that of our latest pull at the boss, as `lab boss` chooses it.
   - With no night of ours at the boss, the command refuses before it fetches anything, and names
     `lab provision`.
+
+    > **Proposed 2026-12-29** by `docs/plans/2026-12-29-lab-prepare-boss-design.md` §3, not built yet: the
+    > point is then our latest night at the difficulty, whatever its bosses, or a level given by hand.
+
   - **Our item level** is the median, over that night's pulls, of each pull's mean player item level.
   - **Our size** is that night's raid size.
 - **The patch** is the zone's default partition, read live at each draw. Our wipes carry none, since
