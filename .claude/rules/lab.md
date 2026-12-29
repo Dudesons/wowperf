@@ -58,6 +58,10 @@ names it beside the ability only where it stands apart from the other roles toge
 The log states the boss's life only where a pull ends. `boss_life.py` rebuilds it from our hits, and
 that statement is its check: a pull that ends more than a point away is left out, and a night most of whose
 pulls do, such as on a boss that states its life afresh in each phase, has no curve and the page says why.
+The view `phase_life` gives `lab query` the same life pull by pull, as each phase opened, on every kill held and
+not the nearest alone; it keeps the pulls the pages leave out and says so in `readable`. It holds the rule again in
+SQL, with the constants of `boss_life.py`, and `tests/lab/test_phase_life.py` holds the two equal. What takes the
+boss's life is said once, in the view `boss_hits`, which both read.
 
 A **death card** (`cards.py`) shows the ten seconds before one counted death: the life, as the core walks it
 between the lives the log states on the hits (`with_health`), what each ability took, what the player still

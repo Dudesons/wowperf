@@ -474,6 +474,9 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
         ).fetchall()
         left = [float(share) for (share,) in con.execute(BALANCE_QUERY).fetchall()]
         [hurt] = read_totals(con, 3492, 5)
+        lives_at_openings = con.execute(
+            "SELECT phase_id, life_left, off_by, readable FROM phase_life ORDER BY phase_id"
+        ).fetchall()
         # The page of the damage dealer with the lowest actor id; the test never prints them.
         [(name, server)] = con.execute(
             "SELECT name, server FROM players WHERE role = 'damage' ORDER BY actor_id LIMIT 1"
@@ -709,6 +712,8 @@ def test_a_mythic_pull_of_ours_carries_its_eggs_live(tmp_path: Path) -> None:
     lacking = "Trop peu de pulls pour lire la vie du boss" in html
     assert lacking and full_lives([hurt]) == {}
     assert full_lives([hurt] * 3) == {20: pytest.approx(1_673_000_000, rel=0.01)}
+    # The view that `lab query` reads says so too: the phases that opened, and no life at them.
+    assert lives_at_openings[:2] == [(1, None, None, False), (2, None, None, False)]
     # The page opens on the note, its figures the eggs' own as the measures file writes them.
     assert page.note_status is NoteStatus.DRAFT
     [lost] = measures_in(page.measures)["eggs.lost.1"]["nights"]
