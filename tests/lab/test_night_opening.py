@@ -13,21 +13,25 @@ from tests.lab.page_rules import assert_every_tooltip_is_named, assert_self_cont
 from tests.lab.rows import (
     ENCOUNTER,
     PULL_MS,
+    buff_band,
     death,
     fight,
     player,
     put,
     reach,
     taken,
+    upkeep,
     window,
 )
 from tests.lab.test_cooldowns_page import rows
 from tests.lab.test_night_measures import DAY, NIGHTS, our_nights, their_kills
 from tests.lab.test_night_page import tip_text, visible_text
 from tests.lab.test_opening_page import headings, rows_of
+from wowperf.adapters.config.toml import load_consumables
 from wowperf.lab.cooldown_plan import PlanError
 from wowperf.lab.night import NightPageFile, read_key_figures, write_night_page
 from wowperf.lab.notes import NoteError, NoteStatus
+from wowperf.lab.prepull import combat_potions
 from wowperf.lab.store import connect
 
 RALLY = 97462
@@ -62,6 +66,29 @@ def lab(tmp_path: Path) -> Path:
     finally:
         con.close()
     return tmp_path
+
+
+def test_the_potion_before_the_pull_is_on_the_page_and_a_note_can_follow_it(lab: Path) -> None:
+    """One of the night's two pulls starts with a potion on, and neither of the night before's:
+    the block, the measures' file and the note read one figure."""
+    potion = min(combat_potions(load_consumables()))
+    con = connect(lab / "lab.duckdb")
+    put(con, "upkeep_pulls", *(
+        upkeep(n, report_code=code) for code in ("n3", "n4") for n in (1, 2)
+    ))
+    put(con, "buff_bands", buff_band(1, 11, 11, potion, 0, 25_000, report_code="n4"))
+    con.close()
+    work = '[[work]]\ntitle = "Les potions"\nwhy = "{prepull.damage} au départ."\n'
+    write_note(lab, "n3", work=work + 'measure = "prepull.damage"\n')
+    write_note(lab, "n4", work=work)
+
+    written = write(lab)
+
+    html = html_of(written)
+    assert measures_of(written)["prepull.damage"]["nights"] == [None, "0,0 %", "50,0 %"]
+    assert "50,0 % au départ." in " ".join(visible_text(html).split())
+    assert 'id="prepull"' in html
+    assert_every_tooltip_is_named(html)
 
 
 def write_note(lab: Path, night: str, status: str = "validated", work: str = LOSS) -> Path:

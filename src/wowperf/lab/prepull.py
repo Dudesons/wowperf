@@ -2,8 +2,9 @@
 # ABOUTME: Pure. A potion drunk before the pull shows as a buff already on when the pull starts.
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
+from types import MappingProxyType
 from typing import NamedTuple
 
 from wowperf.domain.season import Consumables
@@ -42,6 +43,10 @@ class Starter(NamedTuple):
     server: str | None
     role: str | None
     start: Start
+
+
+NO_STARTS: Mapping[Seat, Start] = MappingProxyType({})
+"""No pull read."""
 
 
 def start_of(first_ms: int | None) -> Start:

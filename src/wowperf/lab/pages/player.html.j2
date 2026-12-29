@@ -167,6 +167,7 @@
 {% if page.explained %}
 <li><b>Ce que fait un sort.</b> Un sort de joueur souligné en pointillés s'explique à la souris ou au clavier. Les phrases sont écrites à la main et disent ce que fait le sort, sans compter ce que tes talents y changent ; un sort sans pointillés n'en a pas.{% if page.sentences.defensives.reviewed %} Celles des défensifs ont été relues le {{ page.sentences.defensives.reviewed }}.{% endif %} Les autres {% if page.sentences.spells.reviewed %}ont été relues le {{ page.sentences.spells.reviewed }}{% else %}n'ont pas encore toutes été relues par le raid leader{% endif %}.</li>
 {% endif %}
+<li><b>Avant le pull.</b> Le journal ne montre pas une potion bue avant le pull : il montre son effet, déjà là quand le pull commence. Un pull de moins de {{ prepull_rules.opening_seconds }} secondes n'est pas lu, car l'effet peut durer plus longtemps que lui et ne laisser aucune trace. Un pair ne joue qu'un kill : les pairs sont donc additionnés en un seul chiffre. Une potion bue plus tard dans le pull n'est pas montrée.</li>
 <li><b>Un appui.</b> Les lignes d'un même sort écrites à {{ page.cycle.echo_ms }} millièmes de seconde au plus l'une de l'autre sont un seul appui, et un sort est son nom : deux versions d'un même sort comptent ensemble. Un sort que le journal réécrit à l'impact ou au rebond, sous un autre numéro, ne compte qu'une fois. Le journal écrit aussi des effets déclenchés ou automatiques, et les pulsations de certains sorts canalisés, comme des sorts lancés ; ils ont leur ligne, chez toi comme chez les pairs. Un sort a la sienne si tu l'as lancé cette soirée avant ta mort ou la perte du pull, ou si au moins la moitié des pairs l'ont lancé.</li>
 <li><b>Les gros temps de recharge.</b> Ce que la recharge permettait est compté sur sa durée de base. Des talents la raccourcissent, donc le chiffre peut dépasser 100 %, chez les pairs aussi. Un pair qui ne l'a jamais lancé n'est pas compté : il ne l'a peut-être pas dans ses talents, et toi non plus si ta ligne dit « jamais lancé ». Le journal ne contient pas un sort lancé avant le pull : quand l'effet du même nom est déjà là au départ, la page compte un appui à 0:00, chez toi comme chez les pairs. L'effet de certains sorts arrive aussi sans appui, par un talent par exemple : quand il disparaît aussi vite que dans ce cas, la page ne compte rien, car rien ne dit d'où il vient. Un sort dont l'effet porte un autre nom lui échappe.</li>
 <li><b>Le temps sans lancer.</b> Un trou va d'un sort au suivant, lancé ou commencé ; le début du pull et la fin de ce qui est lu en bornent un aussi. Un effet automatique que le journal écrit comme un sort coupe un trou, donc le vrai chiffre peut être plus haut. Un sort canalisé fait un trou, comme un déplacement ou une mécanique : c'est l'écart avec les pairs qui parle, pas le chiffre seul.</li>
@@ -216,6 +217,9 @@
 {{ kit.beside_tip(row.rate, even_peers) }}
 {% endfor %}
 {% endfor %}
+{% endif %}
+{% if page.start is not none %}
+{{ kit.among_tip(page.start.share, "", all_peers) }}
 {% endif %}
 {% for reading in page.cycle.readings %}
 {{ kit.beside_tip(reading, all_peers) }}

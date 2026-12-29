@@ -1,0 +1,55 @@
+{#- The potion before the pull on a night page: its section, its part of the method and its tooltips, in French. -#}
+{% import "kit.html.j2" as kit %}
+{% import "deaths.html.j2" as death %}
+{% macro side_label(side) %}{% if side %}{{ kit.night_label(side) }}{% else %}<span class="nl nt-kills"><i class="sw"></i>Kills proches</span>{% endif %}{% endmacro %}
+{% macro section(prepull, deaths) %}
+{% if prepull.players or prepull.unread %}
+<section class="band alt" id="prepull">
+<div class="wrap">
+<h2>Avant le pull</h2>
+{% if prepull.roles %}
+<p class="note">Une potion de combat bue juste avant le pull est déjà active quand il commence.</p>
+<div class="card scroll">
+<h3>Partis avec une potion active</h3>
+<table class="stack">
+<thead><tr><th>Rôle</th>{% for side in prepull.sides %}<th class="num">{{ side_label(side) }} {{ kit.badge("derived") }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in prepull.roles %}
+<tr><td data-l="Rôle">{{ kit.role_label(row.role) }}</td>{% for each in row.shares %}{% set side = prepull.sides[loop.index0] %}<td class="num" data-l="{{ side.label if side else "Kills proches" }}">{% if each %}{{ kit.value(each.share) }} <small>sur {{ each.starts }}</small>{% else %}—{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="note">Chaque joueur compte une fois par pull.</p>
+</div>
+{% if prepull.players %}
+<div class="card scroll">
+<h3>Qui, sur la soirée</h3>
+<table class="stack">
+<thead><tr><th>Joueur</th><th>Rôle</th><th class="num">{{ kit.ask("Potion active au départ", "tip-h-start-before") }} {{ kit.badge("derived") }}</th><th class="num">{{ kit.ask("Bue dans les " ~ prepull_rules.opening_seconds ~ " premières secondes", "tip-h-start-late") }} {{ kit.badge("derived") }}</th><th class="num">Ni l'un ni l'autre {{ kit.badge("derived") }}</th><th class="num">Pulls</th></tr></thead>
+<tbody>
+{% for row in prepull.players %}
+<tr><td data-l="Joueur">{{ death.player_link(deaths, row.player, row.server) }}</td><td data-l="Rôle">{{ "Tank" if row.role == "tank" else "DPS" }}</td><td class="num" data-l="Potion active au départ">{{ kit.value(row.before) }}</td><td class="num" data-l="Bue dans les {{ prepull_rules.opening_seconds }} premières secondes">{{ kit.value(row.late) }}</td><td class="num" data-l="Ni l'un ni l'autre">{{ kit.value(row.neither) }}</td><td class="num" data-l="Pulls">{{ row.pulls }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="note">Les soigneurs n'ont pas de ligne ici : leur rôle est dans le tableau du dessus.</p>
+</div>
+{% endif %}
+{% else %}
+<p>Les améliorations des pulls de cette soirée n'ont pas été lues : la page ne sait pas qui est parti avec une potion.</p>
+{% endif %}
+</div>
+</section>
+{% endif %}
+{% endmacro %}
+{% macro method(prepull) %}
+{% if prepull.players or prepull.short or prepull.unread %}
+<li><b>Avant le pull.</b> Le journal ne montre pas une potion bue avant le pull : il montre son effet, déjà là quand le pull commence. Les potions sont celles de la liste du projet. Bue plus tard dans le pull, une potion n'est pas montrée ici. Un pull de moins de {{ prepull_rules.opening_seconds }} secondes n'est pas lu, car l'effet peut durer plus longtemps que lui et ne laisser aucune trace{% if prepull.short %} : {{ prepull.short }} cette soirée{% endif %}.{% if prepull.unread %} Les améliorations de {{ prepull.unread }} pull{{ "s" if prepull.unread > 1 }} de cette soirée ne sont pas dans la base : {{ "ils ne comptent" if prepull.unread > 1 else "il ne compte" }} pas.{% endif %}{% if prepull.kills %} Les kills proches sont les {{ prepull.kills }} dont les améliorations ont été lues.{% endif %}</li>
+{% endif %}
+{% endmacro %}
+{% macro tips(prepull) %}
+{% if prepull.players %}
+{% call kit.tip("tip-h-start-before") %}Les pulls où l'effet d'une potion de combat était déjà sur le joueur au départ : il l'a bue juste avant.{% endcall %}
+{% call kit.tip("tip-h-start-late") %}Aucune potion au départ, mais une bue dans les {{ prepull_rules.opening_seconds }} premières secondes du pull.{% endcall %}
+{% endif %}
+{% endmacro %}

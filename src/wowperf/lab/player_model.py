@@ -36,6 +36,8 @@ from wowperf.lab.player_measures import (
 )
 from wowperf.lab.player_rows import Enemy, PlayerRows, shared_names
 from wowperf.lab.player_spells import NO_SENTENCES, Explained, PlayerSentences, explain
+from wowperf.lab.prepull import NO_STARTS, Start
+from wowperf.lab.prepull_model import OwnStart, build_own_start
 from wowperf.lab.readings import (
     NAMELESS,
     AmongReading,
@@ -166,6 +168,7 @@ class PlayerPage(Frozen):
     raid_wide: Reading
     received: tuple[ReceivedRow, ...]
     damage: DamageBlock | None
+    start: OwnStart | None
     cycle: CycleBlock
     survival: SurvivalBlock
     placement: PlacementBlock
@@ -497,9 +500,11 @@ def build_player_page(
     spells: Mapping[int, Spell],
     asked: Collection[str] = (),
     sentences: PlayerSentences = NO_SENTENCES,
+    starts: Mapping[Seat, Start] = NO_STARTS,
 ) -> PlayerPage:
     """The page's own view model. A measure whose key is `asked`, since a note follows it, keeps
-    its row where it would have been too small for one."""
+    its row where it would have been too small for one. `starts` says of each pull read whether a
+    potion was on as it started."""
     named = {night.report_code: night for night in name_nights(rows.nights)}
     nights = played_nights(rows)
     tonight = nights[-1].report_code
@@ -590,6 +595,7 @@ def build_player_page(
         ),
         received=given_to,
         damage=None if is_healer else _damage_block(rows, nights, alike, phases, asked),
+        start=build_own_start(rows.ours, rows.peers, starts, nights),
         cycle=played,
         survival=survived,
         placement=placement,
@@ -614,6 +620,7 @@ def readings_of(page: PlayerPage) -> list[Reading | AmongReading]:
             reading for table in damage.targets for row in table.rows
             for reading in (row.share, row.rate)
         ),
+        *(() if page.start is None else (page.start.share,)),
         *page.cycle.readings,
         *page.survival.readings,
         *page.placement.readings,

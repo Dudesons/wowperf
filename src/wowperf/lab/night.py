@@ -10,6 +10,7 @@ import duckdb
 
 from wowperf.adapters.cache.disk import write_atomically
 from wowperf.adapters.config.toml import (
+    load_consumables,
     load_defensives,
     load_externals,
     load_raid_cooldowns_given_back,
@@ -60,6 +61,9 @@ from wowperf.lab.peaks import deaths_behind
 from wowperf.lab.peaks_model import build_peaks
 from wowperf.lab.plan_model import build_pull_plan
 from wowperf.lab.plan_rows import plan_notices, read_night_plans, read_plan_lines, with_plan
+from wowperf.lab.prepull import combat_potions
+from wowperf.lab.prepull_model import build_prepull
+from wowperf.lab.prepull_rows import read_prepull, with_prepull
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raid_words import Words
 from wowperf.lab.reductions import read_fatal_blows, read_removed
@@ -338,6 +342,7 @@ def write_night_page(
     base_defensives, externals = load_defensives(), load_externals()
     defensive_sentences = load_defensive_sentences()
     raid_cooldowns = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
+    potions = combat_potions(load_consumables())
     notes = database.parent / NOTES
     con = open_base(database)
     try:
@@ -368,6 +373,8 @@ def write_night_page(
         measures = with_cooldowns(measures, cooldowns)
         planned = read_plan_lines(con, measures, cooldowns, plans, rows.phases)
         measures = with_plan(measures, planned, rows.phases)
+        prepull = read_prepull(con, measures, potions)
+        measures = with_prepull(measures, prepull)
         contacts = build_contacts(read_contacts(con, measures), is_over=is_over)
         lives = read_life(con, measures)
         lexicon = read_lexicon(con, rows.glossary, defensive_sentences)
@@ -416,7 +423,9 @@ def write_night_page(
         seconds, page, rows.deaths, raid_cooldowns.reduces, rows.phases, rows.glossary,
         buttons,
     )
-    put_page(path, render_night_page(page, opening, deaths, life, last, ready, raid, timeline))
+    put_page(path, render_night_page(
+        page, opening, deaths, life, last, ready, raid, timeline, build_prepull(prepull)
+    ))
     return NightPageFile(
         path=path, measures=figures, note=source,
         note_status=None if note is None else note.status, left_out=rows.left_out,
