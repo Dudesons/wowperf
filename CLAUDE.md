@@ -11,13 +11,14 @@ Personal working preferences belong in your own `~/.claude/CLAUDE.md`.
 
 ## Where the rest of the rules are
 
-This file holds what is true whatever you came to do. The rest is in three rules, each read with the
+This file holds what is true whatever you came to do. The rest is in four rules, each read with the
 files it binds:
 
 | Rule | Read it before you touch | It holds |
 | --- | --- | --- |
 | `.claude/rules/code.md` | `src/`, `tests/` | how code is written here, and what a test must be |
 | `.claude/rules/core.md` | the domain, the adapters, `cli.py`, their tests, `data/*.toml` | what the ingest, the analysers, the comparison and the pages each do |
+| `.claude/rules/ci.md` | `.github/workflows/`, `tests/parts.py`, `tests/conftest.py` | the jobs of the gate, and what to do when it is slow or red |
 | `.claude/rules/lab.md` | `src/wowperf/lab/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
 
 ---
@@ -165,13 +166,11 @@ Of the lab's commands, `lab provision`, `lab follow` and `lab references` spend 
 the same way, and the others spend nothing. What each takes, files and reads is in
 `.claude/rules/lab.md`.
 
-`.github/workflows/gate.yml` runs the lint, the type check and the offline suite on every push
-and pull request, and builds the wheel to check it carries the report's templates — none of
-them is a `.py` file, so no test running from the source tree would notice one missing. A pull
-request that changes `docs/` alone skips the suite there, so no test may read `docs/`.
-The gate checks the documents too, on every pull request, the suite skipped or not: every design
-has one row in `docs/plans/README.md`, and no tracked file names a dated document that folder does
-not hold (`tests/design_index.py`).
+`.github/workflows/gate.yml` runs the lint, the type check, the offline suite in parts and the build of
+the wheel on every push to `main` and every pull request (`.claude/rules/ci.md`). A pull request that
+changes `docs/` alone skips the suite there, so no test may read `docs/`. The gate also checks that every
+design has one row in `docs/plans/README.md`, and that no tracked file names a dated document that folder
+does not hold.
 
 ---
 

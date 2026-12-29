@@ -177,9 +177,9 @@ Three details worth naming:
 
 `CLAUDE.md` is loaded whole by every session, so it holds what is true whatever the session does: the
 invariants, the commands, git, the names a test may use. A test keeps it under a byte budget. The rest
-waits until it is of use. The three files of `.claude/rules/` name the paths they bind, and Claude Code
+waits until it is of use. The four files of `.claude/rules/` name the paths they bind, and Claude Code
 loads one when a session opens a matching file: `code.md` for how code and tests are written, `core.md`
-for what each part of the core does, `lab.md` for the raid lab. The skills below are read when the work
+for what each part of the core does, `lab.md` for the raid lab, `ci.md` for the gate. The skills below are read when the work
 or the question calls for them.
 
 ## The skills
