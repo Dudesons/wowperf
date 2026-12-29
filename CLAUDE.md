@@ -141,28 +141,29 @@ What each part of the lab reads and decides, and each of its commands in full, i
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report; `--note` opens the page on a note |
 | `uv run wowperf zones [<zone>] [--json] [--cache-dir DIR]` | List Warcraft Logs' zones, or the bosses and encounter ids of those a name or an id finds, an unopened one by id alone; spends quota |
 | `uv run wowperf audit-data [--cache-dir DIR] [--data-dir DIR]` | Check the ability ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against those the cached logs cast, and print each entry never cast with what its name was cast as, then by specialisation in the lab's base, if any; offline |
-| `uv run wowperf lab provision <url> [--fight N]... [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then load it into `lab.duckdb` beside it; spends quota, leaving `--reserve` of the hourly budget unspent |
-| `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write that boss's night page again under `--out`; spends quota, until Ctrl+C or an hour without a change |
+| `uv run wowperf lab provision <url> [--fight N]... [--others] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then into `lab.duckdb` beside it; `--others` files the named ones as another guild's; spends quota, leaving `--reserve`; `--ask` only counts |
+| `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write its boss's night page again; spends quota, until Ctrl+C or an hour without a change |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the lab's database from its raw store; offline |
 | `uv run wowperf lab load --all [--data-dir DIR]` | Rebuild every report of the raw store; takes minutes; offline |
-| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, as `<code>-<encounter>.html` and `<code>-<encounter>.measures.json` under `--out` (default `out/lab/`); offline |
-| `uv run wowperf lab plan <url> [--boss ID] [--data-dir DIR]` | Draft a plan of raid cooldowns from one night's habits, as `plans/<code>-<encounter>.toml` under `--data-dir`, for the raid leader to validate; offline |
-| `uv run wowperf lab strat <url> [--boss ID] [--strat FILE] [--data-dir DIR] [--out DIR]` | Set a night against the raid's strategy, from `strats/` under `--data-dir`, as `<code>-<encounter>.strat.html` under `--out`, for the officers; offline |
-| `uv run wowperf lab boss <encounter> [--difficulty N] [--item-level X] [--data-dir DIR] [--out DIR]` | Write one boss's page: our nights against other guilds' kills, or those alone before our first pull, as `boss-<encounter>-<difficulty>.html` under `--out`; offline |
-| `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, beside the players of their specialisation in the kills, as `<name>-<encounter>.html` and `<name>-<encounter>.measures.json` under `--out`'s `players/`; offline |
+| `uv run wowperf lab night <url> [--boss ID] [--data-dir DIR] [--out DIR]` | Write one boss's night page, in French, and its measures as JSON, under `--out` (default `out/lab/`); offline |
+| `uv run wowperf lab plan <url> [--boss ID] [--data-dir DIR]` | Draft a plan of raid cooldowns from one night's habits, in `plans/` under `--data-dir`, for the raid leader to validate; offline |
+| `uv run wowperf lab strat <url> [--boss ID] [--strat FILE] [--data-dir DIR] [--out DIR]` | Set a night against the raid's strategy, from `strats/` under `--data-dir`, on a page for the officers; offline |
+| `uv run wowperf lab boss <encounter> [--difficulty N] [--item-level X] [--data-dir DIR] [--out DIR]` | Write one boss's page: our nights against other guilds' kills, or those alone before our first pull; offline |
+| `uv run wowperf lab player <name> [--boss ID] [--night REPORT] [--data-dir DIR] [--out DIR]` | Write one raider's page at a boss, beside the players of their specialisation in the kills, and its measures as JSON; offline |
 | `uv run wowperf lab references <encounter> [--difficulty N] [--item-level X] [--count N] [--character URL] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch other guilds' `--count` kills nearest our latest night at a boss, or at its difficulty if never pulled, or one character's; spends quota, leaving `--reserve`; `--ask` only counts |
+| `uv run wowperf lab reports <encounter> [--difficulty N] [--count N] [--max-points N] [--ask] [--json] [--reserve F]` | List a boss's public pulls from its zone's reports, as on the test server, with no kill board; names no guild; spends quota |
 | `uv run wowperf lab enemies <url> --fight N... [--max-points N] [--reserve F] [--data-dir DIR]` | Fetch where the enemies of pulls already here stood, and their buffs, for `lab query`; spends quota |
 | `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--source local\|bucket] [--data-dir DIR]` | Ask the lab's base one `SELECT`, read-only, and print or write the answer; the one door to it from outside this repository; offline, unless the base is the shared one |
 | `uv run wowperf lab export [--report CODE]... [--ours-only] [--data-dir DIR]` | Send what changed in the lab's base, other guilds' kills included, to the private bucket the officers read; `--ours-only` sends none of theirs and takes them back from it |
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
-| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too; without `--yes` it only counts what would go; for good |
+| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too; without `--yes` it only counts; for good |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
 the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
 the local cache and the lab's base, and spends nothing.
-Of the lab's commands, `lab provision`, `lab follow`, `lab references` and `lab enemies` spend quota
-and print it the same way, and the others spend nothing.
+Of the lab's commands, those whose row says so spend quota and print it the same way, and the
+others spend nothing.
 
 `.github/workflows/gate.yml` runs the lint, the type check, the offline suite in parts and the build of
 the wheel on every push to `main` and every pull request (`.claude/rules/ci.md`). A pull request that

@@ -47,7 +47,14 @@ from wowperf.adapters.wcl.repository import (
     require_report,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
-from wowperf.lab.ceiling import Client
+from wowperf.lab.ceiling import (
+    IN_HAND,
+    OUR_PULL_POINTS,
+    CeilingReached,
+    Client,
+    estimate,
+    points_left,
+)
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.pull import Event, PullProfile, PullStreams
 from wowperf.lab.raw_store import (
@@ -66,10 +73,12 @@ It keeps a command run by hand possible while a night is being fetched."""
 
 
 class ProvisionOutcome(NamedTuple):
-    """The pulls a run provisioned, and how many responses it fetched to do it."""
+    """The pulls a run was to provision, how many responses it fetched to do it, and the pulls
+    among them it left out under its ceiling in points."""
 
     pulls: tuple[int, ...]
     fetched: int
+    left: tuple[int, ...] = ()
 
 
 def _utc_now() -> datetime:
@@ -465,6 +474,24 @@ def record_pull(
     return count
 
 
+def pull_estimate(side: Side, fight: dict[str, Any]) -> float:
+    """The points one pull should cost to fetch whole, `fight` being its row of the fight list:
+    another guild's by its length, on the lean profile, and ours by the pull, since most of
+    what ours costs follows its players and its deaths."""
+    if side == "ours":
+        return OUR_PULL_POINTS
+    return estimate(float(fight["endTime"]) - float(fight["startTime"]))
+
+
+def pull_here(store: RawStore, side: Side, report_code: str, fight: dict[str, Any]) -> bool:
+    """Whether the raw store holds the pull over the window the fight list gives it: such a
+    pull is asked only for what it lacks."""
+    window = event_variables(report_code, fight)
+    return store.window(side, report_code, int(fight["id"])) == (
+        window["startTime"], window["endTime"]
+    )
+
+
 def provision_report(
     client: Client,
     store: RawStore,
@@ -472,6 +499,7 @@ def provision_report(
     *,
     fight_ids: Sequence[int] = (),
     side: Side = "ours",
+    leaving_out: bool = False,
     reserve: float = DEFAULT_RESERVE,
     sleep: Callable[[float], None] = time.sleep,
     say: Callable[[str], None] = _silent,
@@ -486,6 +514,13 @@ def provision_report(
     Each pull is committed whole once it has arrived (`provision_pull`). One refused
     for quota, waited for and refused again stops the run, and every pull committed
     before it stays on disk.
+
+    With `leaving_out`, under a ceiling in points, a pull to fetch whole whose estimate
+    (`pull_estimate`) does not fit in what is left is left out, and so is one that reaches the
+    ceiling partway, which keeps on disk what had arrived; the pulls after it are still tried,
+    since one already here may ask for nothing. Without it the ceiling's refusal goes on to the
+    caller, as `fetch_kills` expects, which counts its kills itself. The report's own lists are
+    read before any pull is judged, and a ceiling they reach stops the run either way.
     """
     # Read before anything is fetched, so that a broken boss file costs nothing. No
     # mechanic with tables reads another guild's kill, so its provision does not read the files; the
@@ -495,9 +530,56 @@ def provision_report(
 
     fights = read_report(ReplaySource(store, side), report_code)["fights"]
     pulls = tuple(fight_ids) or tuple(int(fight["id"]) for fight in boss_fights(fights))
+    left: list[int] = []
     for fight in [select_raid_fight(fights, fight_id) for fight_id in pulls]:
-        fetched += provision_pull(
-            client, store, report_code, fight, rules=rules, side=side, reserve=reserve,
-            sleep=sleep, say=say, now=now,
+        if (
+            leaving_out
+            and not pull_here(store, side, report_code, fight)
+            and pull_estimate(side, fight) > points_left(client) - IN_HAND
+        ):
+            left.append(int(fight["id"]))
+            continue
+        try:
+            fetched += provision_pull(
+                client, store, report_code, fight, rules=rules, side=side, reserve=reserve,
+                sleep=sleep, say=say, now=now,
+            )
+        except CeilingReached:
+            if not leaving_out:
+                raise
+            left.append(int(fight["id"]))
+    return ProvisionOutcome(pulls, fetched, tuple(left))
+
+
+def provision_theirs(
+    client: Client,
+    store: RawStore,
+    report_code: str,
+    fight_ids: Sequence[int],
+    *,
+    leaving_out: bool = False,
+    reserve: float = DEFAULT_RESERVE,
+    sleep: Callable[[float], None] = time.sleep,
+    say: Callable[[str], None] = _silent,
+    now: Callable[[], datetime] = _utc_now,
+) -> ProvisionOutcome:
+    """Fetch the pulls named of another guild's report, on the side and the profile of other
+    guilds' kills (`provision_report`).
+
+    No draw of a kill board chose them, so each is kept apart from what our nights are read
+    against, as a character's kills are: a stored board page that names one would else make it
+    a reference kill. One that was here already stays as it was, since a draw may have chosen
+    it. However the run ended: a pull stopped partway is found here by the next one.
+    """
+    new = [
+        fight_id for fight_id in fight_ids
+        if store.window("others", report_code, fight_id) is None
+    ]
+    try:
+        return provision_report(
+            client, store, report_code, fight_ids=fight_ids, side="others",
+            leaving_out=leaving_out, reserve=reserve, sleep=sleep, say=say, now=now,
         )
-    return ProvisionOutcome(pulls, fetched)
+    finally:
+        for fight_id in new:
+            store.set_apart(report_code, fight_id, apart=True)

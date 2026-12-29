@@ -142,7 +142,7 @@ from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.domain.zones import ZoneEntry, matching_zones
-from wowperf.lab.ask import ask_for_character, ask_for_kills
+from wowperf.lab.ask import ask_for_character, ask_for_kills, ask_for_pulls
 from wowperf.lab.audit import read_spec_casts
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
@@ -168,7 +168,7 @@ from wowperf.lab.night import write_night_page
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import write_plan_draft
 from wowperf.lab.player import write_player_page
-from wowperf.lab.provision import DEFAULT_RESERVE, provision_report
+from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_theirs
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
 from wowperf.lab.query import (
     file_format,
@@ -187,6 +187,20 @@ from wowperf.lab.references import (
     open_ours,
     our_point_in,
     point_text,
+)
+from wowperf.lab.reports import (
+    DEFAULT_MOST,
+    DEFAULT_REPORTS,
+    PAGE_POINTS,
+    asking_json,
+    asking_line,
+    boss_line,
+    list_reports,
+    listing_json,
+    provision_command,
+    pull_lines,
+    read_boss,
+    reading_line,
 )
 from wowperf.lab.share import (
     Manifest,
@@ -3096,14 +3110,17 @@ PLAYER_DETAILS = MissingStream(
 )
 
 
-def _echo_ours_without(stream: MissingStream, count: int, code: str) -> None:
-    """Say in one line how many pulls of our report were loaded without this, and which command
+def _echo_ours_without(
+    stream: MissingStream, count: int, code: str, side: Side = "ours"
+) -> None:
+    """Say in one line how many pulls of the report were loaded without this, and which command
     fetches it; nothing when every pull holds it."""
     if not count:
         return
+    others = "" if side == "ours" else " --others --fight N"
     typer.secho(
         f"{count} pull{'' if count == 1 else 's'} of {code} loaded without {stream.what}; "
-        f"`wowperf lab provision {code}` fetches {stream.pronoun}, and spends quota",
+        f"`wowperf lab provision {code}{others}` fetches {stream.pronoun}, and spends quota",
         err=True, fg="yellow",
     )
 
@@ -3120,7 +3137,9 @@ def _echo_theirs_without(stream: MissingStream, count: int) -> None:
     )
 
 
-def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
+def _echo_lab_summary(
+    code: str, summary: LoadSummary, database: Path, side: Side = "ours"
+) -> None:
     """Say which pulls were left out and why, then what was loaded.
 
     The reasons come first, so that a load which loaded nothing has already
@@ -3130,7 +3149,9 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
     as unread. The pulls loaded without their buffs and their debuffs on enemies are
     counted in one line, with the command that fetches them, those loaded without the
     places of their enemies' casters in another, those loaded without their cheat deaths in a
-    third, and those loaded without their players' talents and stats in a fourth.
+    third, and those loaded without their players' talents and stats in a fourth. A report
+    read as another guild's is said to be, and nothing is said of its cheat deaths, which that
+    side is never asked for.
     """
     for fight_id, reason in summary.incomplete:
         typer.secho(f"fight {fight_id} left out: {reason}", err=True, fg="yellow")
@@ -3139,15 +3160,35 @@ def _echo_lab_summary(code: str, summary: LoadSummary, database: Path) -> None:
             f"fight {unread.fight_id} loaded without its {unread.mechanic}: {unread.reason}",
             err=True, fg="yellow",
         )
-    _echo_ours_without(UPKEEP, len(summary.without_upkeep), code)
-    _echo_ours_without(ENEMY_PLACES, len(summary.without_enemy_places), code)
-    _echo_ours_without(CHEAT_DEATHS, len(summary.without_cheat_deaths), code)
-    _echo_ours_without(PLAYER_DETAILS, len(summary.without_details), code)
+    _echo_ours_without(UPKEEP, len(summary.without_upkeep), code, side)
+    _echo_ours_without(ENEMY_PLACES, len(summary.without_enemy_places), code, side)
+    if side == "ours":
+        _echo_ours_without(CHEAT_DEATHS, len(summary.without_cheat_deaths), code)
+    _echo_ours_without(PLAYER_DETAILS, len(summary.without_details), code, side)
     if not summary.loaded:
         typer.echo(f"No pull of {code} was loaded into {database}", err=True)
         return
     pulls = len(summary.loaded)
-    typer.echo(f"{pulls} pull{'' if pulls == 1 else 's'} of {code} loaded into {database}")
+    theirs = "" if side == "ours" else ", as another guild's"
+    typer.echo(
+        f"{pulls} pull{'' if pulls == 1 else 's'} of {code} loaded into {database}{theirs}"
+    )
+
+
+def _echo_left_out(left: Sequence[int], most: float | None) -> None:
+    """Say which pulls a run left out under its ceiling in points; nothing when it left none."""
+    if not left or most is None:
+        return
+    named = [str(fight_id) for fight_id in left]
+    fights = (
+        f"fight {named[0]}" if len(named) == 1
+        else f"fights {', '.join(named[:-1])} and {named[-1]}"
+    )
+    typer.secho(
+        f"{len(left)} pull{'' if len(left) == 1 else 's'} left out under --max-points "
+        f"{most:g}: {fights}",
+        err=True, fg="yellow",
+    )
 
 
 @lab_app.command("provision")
@@ -3159,6 +3200,18 @@ def lab_provision(
         help="A boss fight to fetch. Repeatable; every boss fight in the report when none "
         "is named",
     ),
+    others: bool = typer.Option(
+        False, "--others", help="File the report as another guild's: the pulls named with "
+        "--fight alone, on the lean profile, among what `lab purge` removes"
+    ),
+    max_points: float | None = typer.Option(
+        None, "--max-points", help="Points this run may spend at most, whatever the hour; above "
+        "8, which are kept in hand"
+    ),
+    ask: bool = typer.Option(
+        False, "--ask", help="Fetch no pull: read the report's fight list and print as JSON how "
+        "many pulls are here, what the others should cost, and the command that fetches them"
+    ),
     reserve: float = typer.Option(
         DEFAULT_RESERVE,
         help="Share of the hourly point budget left unspent, so other commands can still "
@@ -3169,6 +3222,14 @@ def lab_provision(
     ),
 ) -> None:
     """Fetch one of our reports into the lab's raw store, then load it into the database.
+
+    With --others the report is another guild's, such as a pull of a boss on the test server
+    that `lab reports` listed: only the pulls named are read, without aura tables, healing or
+    a mechanic's requests, and they are no reference kill of any page. `lab query` reads them,
+    and `lab enemies` adds where their enemies stood.
+
+    Under --max-points, a pull whose estimate does not fit in what is left is left out, and no
+    request is sent once what is left might not pay for it.
 
     A pull already on disk is asked only for what it lacks, as one fetched before
     the lab read its buffs, its debuffs on enemies or where its enemies stood as
@@ -3183,11 +3244,24 @@ def lab_provision(
         sys.stdout.reconfigure(encoding="utf-8")
 
     _check_reserve(reserve)
+    _check_max_points(max_points)
 
     database = data_dir / LAB_DATABASE
+    side: Side = "others" if others else "ours"
     try:
         code, fight_from_url = parse_report_url(report)
         named = tuple(fight) or ((fight_from_url,) if fight_from_url is not None else ())
+        store = RawStore(data_dir / LAB_RAW_SUBDIR)
+        if others and not named:
+            raise ValueError(
+                "--others reads the pulls named alone, never every boss pull of another "
+                "guild's night: name them with --fight N, repeated for several"
+            )
+        if others and store.directory("ours", code).is_dir():
+            raise ValueError(
+                f"Report {code} is one of ours in the raw store at {store.root}, so it is not "
+                "read as another guild's"
+            )
         # Every pull is loaded under the lab's data files, so one the lab cannot apply is
         # refused before any request, the token's included.
         load_catalogue()
@@ -3196,14 +3270,25 @@ def lab_provision(
         windows_held(database, code)
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
-        store = RawStore(data_dir / LAB_RAW_SUBDIR)
-        outcome = provision_report(
-            client,
-            store,
-            code,
-            fight_ids=named,
-            reserve=reserve,
-            say=lambda line: typer.echo(line, err=True),
+        if ask:
+            answer = ask_for_pulls(
+                client, store, code, named, side, max_points, reserve, data_dir
+            )
+            typer.echo(_quota_sentence(client.rate_limit(), client.costs), err=True)
+            _echo_cost_breakdown(client.costs)
+            typer.echo(json.dumps(answer, ensure_ascii=False, indent=2))
+            return
+        capped = client if max_points is None else Capped(client, max_points)
+        say = functools.partial(typer.echo, err=True)
+        outcome = (
+            provision_theirs(
+                capped, store, code, named, leaving_out=True, reserve=reserve, say=say
+            )
+            if others
+            else provision_report(
+                capped, store, code, fight_ids=named, leaving_out=True, reserve=reserve,
+                say=say,
+            )
         )
         # `provision_report` answers a report with no boss fight with no pulls
         # rather than raising. Refused here, before the load, so that no
@@ -3212,15 +3297,18 @@ def lab_provision(
         if not outcome.pulls:
             raise ValueError(f"Report {code} holds no boss fight")
         after = client.rate_limit()
-        summary = load_into(database, store, "ours", code)
-    except (ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError) as error:
+        summary = load_into(database, store, side, code)
+    except (
+        ValueError, NotInRawStore, WclError, httpx.HTTPError, OSError, StoreError, CeilingReached
+    ) as error:
         # IngestError subclasses ValueError, and NotInRawStore is a LookupError,
         # named here for that reason. Anything else keeps its traceback, because
         # an unexpected failure is a bug and should look like one.
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
-    _echo_lab_summary(code, summary, database)
+    _echo_left_out(outcome.left, max_points)
+    _echo_lab_summary(code, summary, database, side)
     _echo_replaced(summary)
     typer.echo(_quota_sentence(after, client.costs), err=True)
     _echo_cost_breakdown(client.costs)
@@ -3895,6 +3983,108 @@ def _fetch_character(
     _echo_cost_breakdown(client.costs)
     # Nothing left to load is a success, where nothing loaded of what there was is none.
     if found.kills and not kills.fetched + kills.already:
+        raise typer.Exit(1)
+
+
+@lab_app.command("reports")
+def lab_reports(
+    encounter: int = typer.Argument(..., help="Encounter id of the boss, a test server's too"),
+    difficulty: int | None = typer.Option(
+        None, "--difficulty", help="Difficulty id of the pulls to list; every one when not given"
+    ),
+    count: int = typer.Option(
+        DEFAULT_REPORTS, "--count", help="How many reports holding the boss to list; at least 1"
+    ),
+    max_points: float = typer.Option(
+        DEFAULT_MOST, "--max-points", help="Points the pages read may cost at most, at a point "
+        f"a report; at least {PAGE_POINTS:g}, a page's"
+    ),
+    ask: bool = typer.Option(
+        False, "--ask", help="Read no report: name the boss and its zone, and say what a page "
+        "costs"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print the answer as JSON, for a script"),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+) -> None:
+    """List the public pulls of one boss, newest report first, from its zone's reports: for a
+    boss with no kill board to draw from, as on the test server.
+
+    One line a pull: its report's code, its fight, its day, its difficulty, the raid's size, a
+    kill or the share of the fight left, and its length. Pages of 20 reports are read until
+    --count of them hold the boss, the zone has no more, or the next page would pass
+    --max-points. A night logged twice is listed once. No guild, server or player is asked for,
+    and nothing is kept on disk: `lab provision <code> --fight N --others` reads a pull listed.
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    if count < 1:
+        raise typer.BadParameter(
+            f"--count is how many reports to list, so it must be at least 1; {count} is not"
+        )
+    if not (math.isfinite(max_points) and max_points >= PAGE_POINTS):
+        raise typer.BadParameter(
+            f"--max-points is what the pages read may cost, so it must be a number of at least "
+            f"{PAGE_POINTS:g}, what one page costs; {max_points:g} is not"
+        )
+    _check_reserve(reserve)
+
+    listing = None
+    try:
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        boss = read_boss(client.execute, encounter)
+        if not ask:
+            listing = list_reports(
+                client, boss, difficulty=difficulty, count=count, most=max_points,
+                reserve=reserve, sleep=time.sleep, say=lambda line: typer.echo(line, err=True),
+            )
+        after = client.rate_limit()
+    except (ValueError, WclError, httpx.HTTPError, OSError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    if listing is None:
+        if as_json:
+            typer.echo(json.dumps(
+                asking_json(boss, count, max_points), ensure_ascii=False, indent=2
+            ))
+        else:
+            typer.echo(boss_line(boss))
+            typer.echo(asking_line(count, max_points))
+    elif as_json:
+        typer.echo(json.dumps(listing_json(listing), ensure_ascii=False, indent=2))
+    else:
+        typer.echo(boss_line(boss))
+        for line in pull_lines(listing):
+            typer.echo(line)
+        command = provision_command(listing)
+        if command is not None:
+            typer.echo(
+                "The first kill listed, read as another guild's pull (add --ask to be told its "
+                "cost first):"
+            )
+            typer.echo(f"  {command}")
+        elif listing.reports:
+            typer.echo(
+                "No kill is listed. `wowperf lab provision <code> --fight N --others` reads a "
+                "pull as another guild's."
+            )
+    if listing is not None:
+        typer.echo(reading_line(listing, max_points), err=True)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    # An empty list would read as a success, as "0 pulls loaded" would for `lab provision`.
+    if listing is not None and not listing.reports:
+        typer.echo(
+            "No public report read holds a pull of this boss; a higher --max-points reads "
+            "further where the zone has more",
+            err=True,
+        )
         raise typer.Exit(1)
 
 

@@ -952,6 +952,58 @@ query EncounterZone($encounterId: Int!) {
 """
 
 
+# A boss's name and its zone's, for a command that is given an encounter id typed by hand
+# (wcl-api skill, "A zone's public reports are listed with their pulls of one boss").
+ENCOUNTER_NAME_QUERY = """
+query EncounterName($encounterId: Int!) {
+  worldData {
+    encounter(id: $encounterId) {
+      id
+      name
+      zone { id name }
+    }
+  }
+}
+"""
+
+
+def zone_reports_query(*, difficulty: bool) -> str:
+    """One page of a zone's public reports, each with its pulls of one boss, at one difficulty
+    where `difficulty` says so.
+
+    Nothing here names who logged a report or who played in it: no guild, no owner, no server
+    and no player is asked for, so none can be kept or printed. The difficulty is an argument
+    of the text itself rather than a variable left null, since what the API makes of a null
+    one was not measured (wcl-api skill, "A zone's public reports are listed with their pulls
+    of one boss").
+    """
+    declared = ", $difficulty: Int!" if difficulty else ""
+    passed = ", difficulty: $difficulty" if difficulty else ""
+    return f"""
+query ZoneReports($zoneId: Int!, $encounterId: Int!, $limit: Int!, $page: Int!{declared}) {{
+  reportData {{
+    reports(zoneID: $zoneId, limit: $limit, page: $page) {{
+      data {{
+        code
+        startTime
+        fights(encounterID: $encounterId{passed}) {{
+          id
+          difficulty
+          kill
+          size
+          startTime
+          endTime
+          fightPercentage
+        }}
+      }}
+      has_more_pages
+      current_page
+    }}
+  }}
+}}
+"""
+
+
 CHARACTER_KILLS_QUERY = """
 query CharacterKills(
   $name: String!, $serverSlug: String!, $serverRegion: String!,

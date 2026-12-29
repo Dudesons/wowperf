@@ -164,9 +164,10 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 
 | Command | Reads | Writes |
 | --- | --- | --- |
-| `lab provision <url>` | every boss pull of one of your reports, from Warcraft Logs | the raw store, then the database |
+| `lab provision <url>` | every boss pull of one of your reports, from Warcraft Logs, or with `--others` the pulls you name of another guild's | the raw store, then the database |
 | `lab follow <url>` | a report while it is being logged, each pull once it is over | the same, and the night page again after each pull |
 | `lab references <encounter>` | the boss's kill board, then the kills nearest your latest night's item level, at that boss or, before your first pull of it, at the same difficulty | those kills, filed as another guild's |
+| `lab reports <encounter>` | the public reports of the boss's zone, with their pulls of the boss | nothing: it lists those pulls, and names no guild |
 | `lab load <url>`, `lab load --all` | the raw store | one report's rows in the database, or every report's |
 | `lab night <url>` | the database, and the night's note and plan where there is one | one boss's night page, and its measures as JSON |
 | `lab boss <encounter>` | the database | one boss's page across your nights, or of the kills alone before your first pull |
@@ -177,11 +178,17 @@ item level, and answers the recurring questions from it, offline. Its pages are 
 | `lab compress` | the raw store | the large streams still there as plain JSON, under gzip; it only counts them without `--yes` |
 | `lab purge` | the raw store, the database and the copy of the shared base, then the private bucket where one is named | nothing: it removes what the lab holds of other guilds, there too, and only counts it without `--yes` |
 
-Only the first three ask Warcraft Logs for anything. They print what they spent, and `--reserve`
+Only the first four ask Warcraft Logs for anything. They print what they spent, and `--reserve`
 leaves a share of the hourly budget unspent so that other commands can still run. The rest read the
-database and spend nothing. Every one takes `--data-dir` (default `lab-data/`), and those that
-write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at
+database and spend nothing. Every one but `lab reports` takes `--data-dir` (default `lab-data/`), and
+those that write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at
 the difficulty in the database first, at that boss or at another.
+
+A raid is on the test server for weeks before it opens, and no kill board holds its bosses yet.
+`lab reports <encounter>` lists the public pulls of one of them, by the encounter id `wowperf zones`
+gives for the test server's zone, and ends on the command that reads the first kill listed:
+`lab provision <code> --fight N --others`, which files that pull as another guild's, for `lab query`
+to read. `--ask` on either says what it would cost before it spends it, and `--max-points` caps it.
 
 `lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when
 it reads the shared base: `--source bucket`, or no `--source` where there is no local database. An
