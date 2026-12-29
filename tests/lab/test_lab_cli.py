@@ -684,7 +684,7 @@ def test_references_help_names_each_option() -> None:
 
     assert result.exit_code == 0
     offered = plain(result.stdout)
-    for option in ("--difficulty", "--count", "--reserve", "--data-dir"):
+    for option in ("--difficulty", "--item-level", "--count", "--reserve", "--data-dir"):
         assert option in offered, option
 
 
@@ -700,8 +700,8 @@ def test_references_draws_fetches_and_says_what_it_read(
     assert result.exit_code == 0, result.stderr
     said = plain(result.stdout)
     assert (
-        f"Our night {CODE}: item level 701.00 at size 20, bracket 6 of 10, patch 12.1.5 "
-        "(partition 2)." in said
+        f"The Twin Fangs, from our latest night at the boss, {CODE}: item level 701.00, size 20; "
+        "bracket 6 of 10, patch 12.1.5 (partition 2)." in said
     )
     assert "Brackets read: 6 (2 pages), 5 (1 page)." in said
     assert "Earlier draws read again: none." in said
@@ -843,25 +843,74 @@ def test_references_without_a_database_says_how_to_make_one_before_any_request(
     assert not (tmp_path / "lab.duckdb").exists()
 
 
-def test_references_refuses_a_boss_we_never_pulled_before_any_request(
-    lab_api: LabApi, tmp_path: Path
+@pytest.mark.parametrize(
+    ("options", "refusal"),
+    [
+        (("3492", "--difficulty", "5"), "holds difficulties 4, and --difficulty names one"),
+        (("3421", "--item-level", "705"), "--item-level is for a boss we have not pulled"),
+    ],
+)
+def test_references_refuses_a_start_it_cannot_take_before_any_request(
+    lab_api: LabApi, tmp_path: Path, options: tuple[str, ...], refusal: str
 ) -> None:
     loaded_lab(tmp_path)
     lab_api.calls.clear()
 
-    result = runner.invoke(app, ["lab", "references", "3492", "--data-dir", str(tmp_path)])
+    result = runner.invoke(app, ["lab", "references", *options, "--data-dir", str(tmp_path)])
 
     assert result.exit_code == 1
-    refusal = plain(result.stderr)
-    assert "no pull of ours at boss 3492" in refusal
-    assert "wowperf lab provision" in refusal
+    assert refusal in plain(result.stderr)
     assert lab_api.calls == []
 
 
+def test_kills_drawn_before_our_first_pull_are_what_our_first_night_is_read_against(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    """Design `2026-12-29-lab-prepare-boss-design.md` section 6. Fight 30 is a night at Ula'tek:
+    The Twin Fangs are drawn from it, and fight 22, our first pull of them, finds the kills."""
+    loaded_lab(tmp_path, (30,))
+    data = ["--data-dir", str(tmp_path)]
+
+    drawn = runner.invoke(app, ["lab", "references", "3421", "--count", "3", *data])
+
+    assert drawn.exit_code == 0, drawn.stderr
+    assert f"our latest night at this difficulty, {CODE}, on another boss" in plain(drawn.stderr)
+    loaded_lab(tmp_path, (22, 30))
+    out = tmp_path / "pages"
+    paged = runner.invoke(app, ["lab", "boss", "3421", *data, "--out", str(out)])
+    assert paged.exit_code == 0, paged.stderr
+    html = (out / "boss-3421-4.html").read_text(encoding="utf-8")
+    assert "3 kills d'autres guildes" in html
+
+
+def test_references_draws_around_an_item_level_outside_the_board_s_and_says_so(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    loaded_lab(tmp_path, (30,))
+
+    result = runner.invoke(
+        app,
+        ["lab", "references", "3421", "--item-level", "33.5", "--count", "3",
+         "--data-dir", str(tmp_path)],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert "That item level is outside the board's" in plain(result.stderr)
+
+
 @pytest.mark.parametrize(
-    ("option", "value"), [("--count", "0"), ("--reserve", "1"), ("--reserve", "-0.1")]
+    ("option", "value"),
+    [
+        ("--count", "0"),
+        ("--reserve", "1"),
+        ("--reserve", "-0.1"),
+        ("--item-level", "nan"),
+        ("--item-level", "inf"),
+        ("--item-level", "0"),
+        ("--item-level", "-5"),
+    ],
 )
-def test_references_refuses_a_count_or_reserve_it_cannot_honour_before_any_request(
+def test_references_refuses_an_option_it_cannot_honour_before_any_request(
     lab_api: LabApi, tmp_path: Path, option: str, value: str
 ) -> None:
     loaded_lab(tmp_path)

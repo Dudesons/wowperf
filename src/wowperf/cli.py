@@ -4,6 +4,7 @@
 import csv
 import functools
 import json
+import math
 import os
 import sys
 import time
@@ -171,7 +172,12 @@ from wowperf.lab.query import (
 )
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import Recorded, Records, UnwritableRecord
-from wowperf.lab.references import ReferencesOutcome, draw_references, our_point_in
+from wowperf.lab.references import (
+    ReferencesOutcome,
+    draw_references,
+    our_point_in,
+    point_text,
+)
 from wowperf.lab.share import (
     Manifest,
     SendingStopped,
@@ -2974,6 +2980,20 @@ def _check_reserve(reserve: float) -> None:
         )
 
 
+def _check_item_level(item_level: float | None) -> None:
+    """Refuse an item level no kill can sit around, before anything is fetched.
+
+    The board clamps a level outside its brackets to the nearest one, so 0 or less would
+    pay for the lowest-geared kills; NaN and infinity have no bracket at all. A level that
+    is merely implausible is drawn around, and the draw says it lies outside the board's.
+    """
+    if item_level is not None and not (math.isfinite(item_level) and item_level > 0):
+        raise typer.BadParameter(
+            f"--item-level is the item level to draw around, so it must be a number above 0; "
+            f"{item_level} is not"
+        )
+
+
 class MissingStream(NamedTuple):
     """What a pull is loaded without when its raw store lacks an answer it is whole without:
     the words for it and for what the store lacks, and the pronoun that takes it up."""
@@ -3494,9 +3514,8 @@ def _echo_draw(outcome: ReferencesOutcome) -> None:
     or player: the report codes alone address the kills."""
     point, draw = outcome.point, outcome.draw
     typer.echo(
-        f"Our night {point.report_code}: item level {point.item_level:.2f} at size "
-        f"{point.size}, bracket {draw.start} of {draw.zone.last}, patch {draw.zone.patch} "
-        f"(partition {draw.zone.partition})."
+        f"{draw.boss}, from {point_text(point)}; bracket {draw.start} of {draw.zone.last}, "
+        f"patch {draw.zone.patch} (partition {draw.zone.partition})."
     )
     read = ", ".join(
         f"{bracket} ({pages} page{'' if pages == 1 else 's'})" for bracket, pages in draw.brackets
@@ -3542,7 +3561,11 @@ def lab_references(
     encounter: int = typer.Argument(..., help="Encounter id of the boss"),
     difficulty: int | None = typer.Option(
         None, "--difficulty", help="Difficulty id to draw at; defaults to that of our latest "
-        "pull of the boss"
+        "pull of the boss, or of any boss where we never pulled this one"
+    ),
+    item_level: float | None = typer.Option(
+        None, "--item-level", help="Item level to draw around, for a boss we have not pulled at "
+        "the difficulty; defaults to that of our latest night there, whatever its bosses"
     ),
     count: int = typer.Option(
         DEFAULT_COUNT, "--count", help="How many kills nearest our item level to draw and "
@@ -3558,14 +3581,20 @@ def lab_references(
     ),
 ) -> None:
     """Draw the kills of other guilds nearest our latest night at a boss from its kill board,
-    and fetch them into the lab as another guild's, then load them.
+    and fetch them into the lab as another guild's, then load them. For a boss we have not
+    pulled at the difficulty, the draw starts from our latest night there, whatever its bosses,
+    or from --item-level.
+
+    Once the board is read, and before a kill is fetched, it says which boss it is, where it
+    starts from and how many kills it is about to fetch; Ctrl+C stops it, and keeps every kill
+    already fetched.
 
     A kill already on disk is asked only for what it lacks, as one fetched before the lab read
     its buffs, its debuffs on enemies or where its enemies stood as they cast lacks those, and
     costs nothing when it lacks nothing.
     One with nothing on disk saying when it ended is fetched whole again. Nothing is fetched
-    without a night of ours at the boss in the lab's database. No guild, server or player is
-    named.
+    without a night of ours at the difficulty in the lab's database. No guild, server or player
+    is named.
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -3575,12 +3604,13 @@ def lab_references(
             f"--count is how many kills to draw, so it must be at least 1; {count} is not"
         )
     _check_reserve(reserve)
+    _check_item_level(item_level)
 
     database = data_dir / LAB_DATABASE
     try:
         # Our point and the lab's data files are read first, so that a refusal over either
         # makes no request at all, the token's included.
-        point, ours = our_point_in(database, encounter, difficulty)
+        point, ours = our_point_in(database, encounter, difficulty, item_level)
         load_catalogue()
         client = build_client()
         client.rate_limit()  # opens the ledger that _quota_sentence sums
