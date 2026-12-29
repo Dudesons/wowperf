@@ -82,7 +82,7 @@
     "superpowers@superpowers-marketplace": true,
     "elements-of-style@superpowers-marketplace": true,
     "superpowers-lab@superpowers-marketplace": true,
-    "osgrep@osgrep": true,
+    "osgrep@osgrep": false,
     "typescript-lsp@claude-plugins-official": false,
     "frontend-design@claude-plugins-official": true,
     "pr-review-toolkit@claude-plugins-official": true,
