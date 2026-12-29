@@ -148,6 +148,26 @@ on Mythic, four and seven on Heroic, each as many as the block's `totalKills`.
   under a report we do not hold, starting 0.4 s after our own log's and 0.1 s shorter.
 - One point for each aliased `encounterRankings`.
 
+## Every zone and its bosses come from `worldData.zones`
+
+Verified 2026-12-29 by live query, through `ZONES_QUERY`: `zones { id name expansion { id name } difficulties { id name }
+encounters { id name } }`.
+
+- **It lists 44 zones, ids up to 55, and leaves out those not open yet.** `zone(id: 60)` answered "The Worldcore (PTR)",
+  and `encounter(id: 3540) { zone { id name } }` zone 59, "The Worldcore"; neither is in the list. An unlisted zone is
+  asked for by its id, with `ZONE_QUERY`.
+- **A test server's zone has encounter ids of its own**: zone 60 lists 53540 to 53547 where zone 59 lists
+  3540 to 3547, the same bosses.
+- **A boss's name is not settled before its zone opens.** Zone 59 names encounter 3540 "Azerite Elemental", where
+  `encounter(id: 3540)` and zone 60 say "Azhemoth", the same day. Its id is what to keep.
+- **The difficulties tell a raid from the rest, and Mythic is not one of every raid.** 26 zones list 1, 3, 4 and 5, one of
+  them 2 as well; two raids list no 5 (Throne of Thunder, Blackrock Depths); 15 list 10 alone, a season's dungeons;
+  "Delves" lists 108 and 109, whose names are empty.
+- **A zone can hold several raids under a name that spells none**: zone 46 is "VS / DR / MQD".
+- **Cost: 2.65 points for the list, 1.00 for one zone** asked for with one encounter beside it.
+- `zones(expansion_id: Int)` filters by expansion, as a published copy of the schema reads (`math280h/go-wcl`,
+  `schema/schema.graphql`); not sent live.
+
 ## A difficulty's name lives on its zone, not on the fight or the encounter
 
 Introspected 2026-09-15, looking for something `raid_frame.py`'s header could print instead of

@@ -46,6 +46,7 @@ title opens a paragraph: search `references/` for it.
 | `fightRankings` takes `difficulty` and `partition`, and `execution` is a deathless-kill board | `references/raid.md` |
 | A raid kill board is read by item-level bracket | `references/raid.md` |
 | A character's raid kills are all in `encounterRankings` | `references/raid.md` |
+| Every zone and its bosses come from `worldData.zones` | `references/raid.md` |
 | A difficulty's name lives on its zone, not on the fight or the encounter | `references/raid.md` |
 | A report carries its own players' ranks, and their amounts | `references/raid.md` |
 | A raid `characterRankings` row is not a Mythic+ one | `references/raid.md` |
