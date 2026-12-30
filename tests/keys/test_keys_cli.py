@@ -1,6 +1,7 @@
 # ABOUTME: The four commands of `wowperf keys`, through the real wiring over the fixture's API.
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from wowperf.adapters.wcl.client import RateLimit, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
 from wowperf.keys.fetch import fetch_keys
-from wowperf.keys.people import KeyId, read_people
+from wowperf.keys.people import KeyId, read_people, write_people
 from wowperf.keys.purge import leaving, remove_guest
 from wowperf.keys.tables import open_base
 from wowperf.urls import parse_character_url
@@ -393,3 +394,38 @@ def test_an_answer_is_written_to_a_file(api: KeysApi) -> None:
 
     assert "2 rows written to answer.csv" in written.output
     assert Path("answer.csv").read_text(encoding="utf-8").splitlines()[0] == "dungeon"
+
+
+def people_file_changed_while_fetching(
+    monkeypatch: pytest.MonkeyPatch, change: Callable[[Path], None]
+) -> None:
+    """The file of people is changed by hand once `keys add` has begun to fetch."""
+
+    def changed_then_fetched(*arguments: Any, **options: Any) -> Any:
+        change(Path("keys-data/people.toml"))
+        return fetch_keys(*arguments, **options)
+
+    monkeypatch.setattr(cli, "fetch_keys", changed_then_fetched)
+
+
+def without_the_owner(people_file: Path) -> None:
+    write_people(people_file, [one for one in read_people(people_file) if one.kind != "mine"])
+
+
+@pytest.mark.parametrize("change", [without_the_owner, Path.unlink])
+def test_one_s_own_keys_are_never_removed_by_an_add(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch, change: Callable[[Path], None]
+) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    people_file_changed_while_fetching(monkeypatch, change)
+
+    refused = keys("add", CHARACTER_URL)
+
+    assert refused.exit_code == 1
+    assert "Their answers are still on disk" in refused.output
+    assert "the same `wowperf keys add` puts them back" in refused.output
+    for fight_id in (FIRST, SECOND):
+        assert Path(f"keys-data/raw/{CODE}/{fight_id}/Resurrects.json.gz").exists()
+    # The second key stays as the guest's load left it; nothing is loaded for the owner.
+    assert keys("query", "SELECT fight_id FROM keys").stdout == f"fight_id\n{SECOND}\n"
+    assert keys("query", "SELECT name FROM people").stdout == "name\nStonewake\n"

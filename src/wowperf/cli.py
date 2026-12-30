@@ -5555,16 +5555,22 @@ def _load_fetched(
     terminal while it was fetched does not come back."""
     now = read_people(kept.people_file)
     failed = [key for key, _ in fetched.failed]
-    purged = remove_purged(
+    nobodys = remove_purged(
         kept.files, people, now, [*fetched.here, *fetched.left, *failed]
     )
     if not any(one.is_at(ref) for one in now):
+        if any(one.is_at(ref) and one.kind == "mine" for one in people):
+            raise ValueError(
+                f"{ref.name} is no longer in {kept.people_file}, changed while their keys were "
+                "being fetched: nothing was loaded. Their answers are still on disk, and the "
+                "same `wowperf keys add` puts them back"
+            )
         raise ValueError(
             f"{ref.name} was removed from {kept.people_file} while their keys were being "
             "fetched: nothing was loaded"
         )
     loading = keys_to_load(
-        kept.database, kept.files, fetched.here, [*fetched.left, *failed, *purged]
+        kept.database, kept.files, fetched.here, [*fetched.left, *failed, *nobodys]
     )
     return load_keys(kept.database, kept.files, now, loading)
 

@@ -24,8 +24,10 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
   were added, and the keys kept for them by zone. The commands write it whole, so a comment left in it goes. What the
   file holds is read whole or refused with the reason: an unknown name, a field of another type, a character twice. Read
   as nothing, it would be erased by the next write. It is written before a key is fetched and after one is removed: no
-  key is ever here for nobody. `keys add` reads it again before it loads, so that a guest purged from another terminal
-  while it waited does not come back: what that run fetched of their keys is removed.
+  command leaves a key here for nobody, which only a change to the file by hand does. `keys add` reads it again before it
+  loads, so that a guest purged from another terminal while it waited does not come back: what that run fetched of their
+  keys is removed. Only a guest's: a character kept as mine who is gone from the file has nothing removed, and that run
+  only leaves their keys unloaded.
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
   `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it.
 
