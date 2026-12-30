@@ -29,6 +29,17 @@ class PlanDraft(NamedTuple):
     left_out: int
 
 
+def path_of_draft(directory: Path, report_code: str, encounter_id: int) -> Path:
+    """Where the draft goes, refused where a plan is there already."""
+    path = plan_path(directory, report_code, encounter_id)
+    if path.exists():
+        raise ValueError(
+            f'There is a plan at {path} already: change that one, with status = "draft" until '
+            "it is agreed to"
+        )
+    return path
+
+
 def write_plan_draft(
     database: Path, report_code: str, boss: int | None, *, base: Connection | None = None
 ) -> PlanDraft:
@@ -48,12 +59,7 @@ def write_plan_draft(
     con = open_base(database) if base is None else base
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
-        path = plan_path(directory, report_code, chosen.encounter_id)
-        if path.exists():
-            raise ValueError(
-                f'There is a plan at {path} already: change that one, with status = "draft" until '
-                "it is agreed to"
-            )
+        path = path_of_draft(directory, report_code, chosen.encounter_id)
         difficulty = read_difficulties(con, chosen.encounter_id)[report_code]
         in_force = read_night_plans(
             con, directory, report_code, chosen.encounter_id, difficulty, listed.names
