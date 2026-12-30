@@ -5,13 +5,13 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import obstore
-from obstore.exceptions import BaseError
+from obstore.exceptions import AlreadyExistsError, BaseError, PreconditionError
 from obstore.store import ObjectStore, S3Store
 
 from wowperf.lab.store import StoreError
@@ -47,6 +47,10 @@ _PRINTABLE = re.compile(r"[!-~]+")
 
 class BucketError(StoreError):
     """The bucket cannot be used as it is set up, or refused what was asked of it."""
+
+
+class FileGone(BucketError):
+    """The bucket is not there, or a file of it that was named has gone."""
 
 
 class BucketUnreachable(BucketError):
@@ -92,7 +96,7 @@ def _said(what: str, error: Exception) -> BucketError:
             f"another bucket ({KEY_ID}, {SECRET}, {BUCKET})"
         )
     if status == 404 or isinstance(error, FileNotFoundError):
-        return BucketError(
+        return FileGone(
             f"The bucket could not {what}{http}: it is not there, or a file of it has just gone "
             f"({BUCKET}, {ENDPOINT})"
         )
@@ -125,9 +129,41 @@ class Bucket:
             except FileNotFoundError:
                 return None
 
+    def read_tagged(self, name: str) -> tuple[bytes, str] | None:
+        """One file's content with the tag of that very version of it, None where there is none."""
+        with _asked(f"read {name}"):
+            try:
+                answer = obstore.get(self._store, name)
+            except FileNotFoundError:
+                return None
+            tag = answer.meta["e_tag"]
+            if tag is None:
+                raise BucketError(f"The bucket gave no tag for {name}, so it cannot be changed")
+            return bytes(answer.bytes()), tag
+
     def write(self, name: str, content: bytes) -> None:
         with _asked(f"write {name}"):
             obstore.put(self._store, name, content)
+
+    def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+        """Write a file only over the version `tag` names, or only where there is none with no
+        tag, and say whether it was written. The bucket judges it at the moment of the write. A
+        write whose answer is lost is sent again by the client, and can so be refused because of
+        itself: whoever is refused reads the file before believing it."""
+        with _asked(f"write {name}"):
+            try:
+                self._put_over(name, content, tag)
+            except (AlreadyExistsError, PreconditionError):
+                return False
+            except FileNotFoundError:
+                # The version named has gone. With no tag, the bucket itself is missing.
+                if tag is None:
+                    raise
+                return False
+        return True
+
+    def _put_over(self, name: str, content: bytes, tag: str | None) -> None:
+        obstore.put(self._store, name, content, mode="create" if tag is None else {"e_tag": tag})
 
     def send(self, files: Mapping[str, Path]) -> None:
         """Write each local file under its name; the first refusal stops the lot.
@@ -160,8 +196,16 @@ class Bucket:
 
     def names(self, folder: str) -> list[str]:
         """Every file under a folder, at any depth."""
+        return list(self.dates(folder))
+
+    def dates(self, folder: str) -> dict[str, datetime]:
+        """Every file under a folder, at any depth, with when it was written, by the bucket's own
+        clock."""
         with _asked(f"list {folder}"):
-            return [entry["path"] for page in obstore.list(self._store, folder) for entry in page]
+            return {
+                entry["path"]: entry["last_modified"]
+                for page in obstore.list(self._store, folder) for entry in page
+            }
 
     def folders(self) -> list[str]:
         """The folders at the top of the bucket."""

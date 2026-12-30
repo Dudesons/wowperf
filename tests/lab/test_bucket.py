@@ -8,14 +8,16 @@ from pathlib import Path
 
 import obstore
 import pytest
-from obstore.store import LocalStore
+from obstore.store import LocalStore, MemoryStore, ObjectStore
 
 from tests.lab.answering import NAME, Answering, answering
+from tests.lab.folder_bucket import FolderBucket
 from wowperf.lab.bucket import (
     SETTINGS,
     Bucket,
     BucketError,
     BucketUnreachable,
+    FileGone,
     _s3_bucket,
     _s3_store,
     open_bucket,
@@ -33,6 +35,9 @@ ASKED: dict[str, Callable[[Bucket], object]] = {
     "names": lambda bucket: bucket.names("v1"),
     "folders": lambda bucket: bucket.folders(),
     "write": lambda bucket: bucket.write("v1/manifest.json", b"{}"),
+    "write over": lambda bucket: bucket.write_over("v1/manifest.json", b"{}", '"tag"'),
+    "read tagged": lambda bucket: bucket.read_tagged("v1/manifest.json"),
+    "dates": lambda bucket: bucket.dates("v1"),
     "remove": lambda bucket: bucket.remove(["v1/manifest.json"]),
 }
 
@@ -195,7 +200,7 @@ def test_any_other_answer_is_a_refusal_and_not_a_silence(
     # A server's own words, made to look like the client's.
     server.body = b"<Error><Message>Server returned non-2xx status code: 503</Message></Error>"
 
-    assert type(failure(server, asked)) is BucketError
+    assert type(failure(server, asked)) is (FileGone if status == 404 else BucketError)
 
 
 @pytest.mark.parametrize("asked", list(ASKED))
@@ -400,3 +405,64 @@ def test_a_refused_file_is_not_named(
         getattr(server.bucket(), asked)({"v1/others/theirCode/deaths.parquet": local})
 
     assert "theirCode" not in str(refused.value)
+
+
+@pytest.mark.parametrize("folder", [False, True], ids=["memory", "folder"])
+def test_a_file_is_written_only_over_the_version_that_was_read(
+    tmp_path: Path, folder: bool
+) -> None:
+    """The store in memory judges the condition as the bucket does, and the tests' folder as it."""
+    store: ObjectStore = LocalStore(str(tmp_path)) if folder else MemoryStore()
+    bucket = FolderBucket(store) if folder else Bucket(store)
+    name = "v1/manifest.json"
+
+    # Two writes of one size can share a store's own tag, so the version read is judged by content.
+    turns = "v1/turns.json"
+    for turn in range(50):
+        bucket.write(turns, f"{turn:04d}-a".encode())
+        read = bucket.read_tagged(turns)
+        assert read is not None
+        bucket.write(turns, f"{turn:04d}-b".encode())
+        assert not bucket.write_over(turns, b"over the read", read[1])
+
+    assert bucket.read_tagged(name) is None
+    assert bucket.write_over(name, b"first", None)
+    assert not bucket.write_over(name, b"another first", None)
+    first = bucket.read_tagged(name)
+    assert first is not None and first[0] == b"first"
+    assert bucket.write_over(name, b"the second", first[1])
+    assert not bucket.write_over(name, b"over the first", first[1])
+    second = bucket.read_tagged(name)
+    assert second is not None and second[0] == b"the second"
+    bucket.remove([name])
+    assert not bucket.write_over(name, b"over nothing", second[1])
+    assert bucket.read(name) is None
+
+
+def test_the_condition_is_the_bucket_s_to_judge(server: Answering) -> None:
+    server.status = 412
+
+    assert not server.bucket().write_over("v1/manifest.json", b"{}", '"tag"')
+    assert not server.bucket().write_over("v1/manifest.json", b"{}", None)
+
+    over, first = (request.headers for request in server.seen)
+    assert (over["if-match"], over.get("if-none-match")) == ('"tag"', None)
+    assert (first.get("if-match"), first["if-none-match"]) == (None, "*")
+
+
+def test_a_first_write_to_a_bucket_that_is_not_there_is_gone(server: Answering) -> None:
+    server.status = 404
+
+    with pytest.raises(FileGone):
+        server.bucket().write_over("v1/manifest.json", b"{}", None)
+
+
+def test_each_file_has_the_date_it_was_written(tmp_path: Path) -> None:
+    bucket = Bucket(LocalStore(str(tmp_path)))
+    bucket.write("v1/ours/a.parquet", b"rows")
+    bucket.write("v10/b.parquet", b"another version's")
+
+    [(name, written)] = bucket.dates("v1").items()
+
+    assert name == "v1/ours/a.parquet"
+    assert abs(written.timestamp() - (tmp_path / name).stat().st_mtime) < 1

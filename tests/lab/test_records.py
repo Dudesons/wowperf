@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from wowperf.lab.records import Records
+from wowperf.lab.records import PurgeNotes, Records, UnwritableNote
 from wowperf.lab.share import Manifest, Shared, SharedBoard, UnreadableManifest
 
 TWINS, ULATEK = 3421, 3492
@@ -62,18 +62,21 @@ def test_a_record_replaced_says_just_what_is_left(records: Records) -> None:
     assert records.read(10) == manifest(10, OTHER)
 
 
-def test_a_record_replaced_keeps_the_reports_of_ours_the_bucket_no_longer_names(
+def test_a_record_replaced_keeps_what_the_sweep_left_and_no_manifest_names(
     records: Records,
 ) -> None:
-    """An export's sweep leaves their files. The former rows of one that is named have gone."""
+    """A report of ours it never removes, and what an export stopped the same day had sent."""
     lost, former, later = (
         report(code, digest, 3, ULATEK, side="ours")
         for code, digest in (("ourA", "eee"), ("ourB", "fff"), ("ourB", "ggg"))
     )
-    records.widen(manifest(10, lost, former, FORMER))
-    records.replace(manifest(10, later))
+    board = SharedBoard(digest="ddd", folder="board/ddd", tables=("partitions",))
+    records.widen(manifest(10, lost, former, FORMER, OTHER, board=board))
+    records.replace(manifest(10, later), (lost.folder, OTHER.folder, board.folder, "ours/x/y"))
 
-    assert records.read(10) == manifest(10, later, lost)
+    assert records.read(10) == manifest(10, later, lost, OTHER, board=board)
+    records.replace(manifest(10, later))
+    assert records.read(10) == manifest(10, later)
 
 
 def test_a_record_after_a_withdrawal_still_names_every_report_of_ours(records: Records) -> None:
@@ -132,6 +135,103 @@ def test_a_record_that_cannot_be_read_is_named_and_never_written_over(
     assert file.read_bytes() == held
     assert read.kills() == 1
     assert [str(file) in str(error) for error in read.unreadable] == [True]
+
+
+@pytest.fixture
+def notes(tmp_path: Path) -> PurgeNotes:
+    return PurgeNotes(tmp_path / "lab")
+
+
+def test_the_purges_noted_are_known_until_each_has_ended(notes: PurgeNotes) -> None:
+    assert notes.read() == (frozenset(), None)
+
+    notes.start(TWINS)
+    notes.start(ULATEK)
+    notes.start(ULATEK)
+
+    assert notes.read().bosses == {TWINS, ULATEK}
+    assert notes.read().covers(TWINS) and not notes.read().covers(9999)
+    notes.end(ULATEK)
+    notes.end(ULATEK)
+    assert notes.read().bosses == {TWINS}
+
+
+def test_a_purge_of_every_boss_covers_each_and_ends_them_all(notes: PurgeNotes) -> None:
+    notes.start(TWINS)
+    notes.start(None)
+    assert notes.read().covers(ULATEK)
+
+    notes.end(TWINS)
+    assert notes.read().bosses == {None}
+
+    notes.start(TWINS)
+    notes.end(None)
+    assert notes.read().bosses == frozenset()
+
+
+def test_the_end_of_a_purge_of_every_boss_where_the_notes_cannot_be_listed(
+    notes: PurgeNotes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its own note is known by name, and goes. Those at one boss may be there, which is said."""
+    notes.start(TWINS)
+    notes.start(None)
+
+    def refuse(_: Path) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    with monkeypatch.context() as unlisted:
+        unlisted.setattr(Path, "iterdir", refuse)
+        with pytest.raises(UnwritableNote, match="Access is denied.*may be there still"):
+            notes.end(None)
+        notes.end(ULATEK)
+
+    assert notes.read().bosses == {TWINS}
+
+
+def test_a_note_and_a_record_are_not_taken_for_one_another(
+    notes: PurgeNotes, records: Records
+) -> None:
+    records.widen(manifest(10, OTHER))
+    notes.start(ULATEK)
+    notes.start(None)
+
+    assert notes.read().bosses == {ULATEK, None}
+    assert [each.schema_version for each in records.read_all().manifests] == [10]
+    assert records.read_all().unreadable == ()
+
+
+def test_a_note_the_disk_refuses_leaves_nothing_half_written(
+    notes: PurgeNotes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("wowperf.adapters.cache.disk.os.replace", refuse)
+
+    with pytest.raises(UnwritableNote, match="3492.*Access is denied"):
+        notes.start(ULATEK)
+
+    assert list((tmp_path / "lab" / "shared").iterdir()) == []
+    assert notes.read().bosses == frozenset()
+
+
+def test_notes_that_cannot_be_listed_or_removed_are_said(
+    notes: PurgeNotes, tmp_path: Path
+) -> None:
+    (tmp_path / "lab").mkdir()
+    folder = tmp_path / "lab" / "shared"
+    folder.write_bytes(b"not a folder")
+
+    read = notes.read()
+    assert read.bosses == frozenset()
+    assert read.unreadable is not None and str(folder) in read.unreadable
+    with pytest.raises(UnwritableNote):
+        notes.start(ULATEK)
+
+    folder.unlink()
+    (folder / "purge-3492.txt").mkdir(parents=True)
+    with pytest.raises(UnwritableNote, match="could not be removed"):
+        notes.end(ULATEK)
 
 
 def test_a_record_the_disk_refuses_is_said_the_same(records: Records, tmp_path: Path) -> None:

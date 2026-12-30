@@ -15,6 +15,7 @@ import pytest
 from obstore.store import LocalStore
 
 from tests.lab.fixture import CODE
+from tests.lab.folder_bucket import FolderBucket
 from tests.lab.links import linked
 from tests.lab.rows import put
 from tests.lab.two_sides import BOTH, ONE, build_two_sides
@@ -22,6 +23,7 @@ from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
 from wowperf.lab.database import Connection, insert
+from wowperf.lab.export import export
 from wowperf.lab.mirror import (
     bring_up_to_date,
     drawing_from_mirror,
@@ -31,7 +33,8 @@ from wowperf.lab.mirror import (
     theirs_in,
 )
 from wowperf.lab.query import QueryRefused, functions, read_answer, relations, write_answer
-from wowperf.lab.share import export, withdraw
+from wowperf.lab.raw_store import RawStore
+from wowperf.lab.share import change_manifest, withdraw
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     StoreError,
@@ -48,7 +51,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The small lab of two sides, with a row in every table, and a bucket it was exported to."""
     root = build_two_sides(tmp_path_factory.mktemp("lab"))
     fill_empty_tables(root / "lab.duckdb")
-    send(root / "lab.duckdb", Bucket(LocalStore(str(root / "bucket"), mkdir=True)))
+    send(root / "lab.duckdb", FolderBucket(LocalStore(str(root / "bucket"), mkdir=True)))
     return root
 
 
@@ -91,16 +94,16 @@ def fill_empty_tables(database: Path) -> None:
 def send(database: Path, bucket: Bucket) -> None:
     con = open_reading(database)
     try:
-        export(con, bucket, database.parent / ".sending")
+        export(con, bucket, database.parent / ".sending", RawStore(database.parent / "raw"))
     finally:
         con.close()
 
 
 def shared(lab: Path) -> Bucket:
-    return Bucket(LocalStore(str(lab / "bucket")))
+    return FolderBucket(LocalStore(str(lab / "bucket")))
 
 
-class Unanswering(Bucket):
+class Unanswering(FolderBucket):
     """A bucket out of reach, as with no connection."""
 
     def read(self, name: str) -> bytes | None:
@@ -222,7 +225,7 @@ def test_the_mirror_of_another_schema_version_goes_too(lab: Path) -> None:
 def test_a_fetch_stopped_partway_is_fetched_again_whole(lab: Path) -> None:
     root = lab / "mirror"
 
-    class Stopping(Bucket):
+    class Stopping(FolderBucket):
         def fetch(self, files: object) -> None:
             for path in dict(files).values():  # type: ignore[call-overload]
                 path.write_bytes(b"half")
@@ -242,7 +245,7 @@ def test_a_mirror_half_brought_up_to_date_is_not_read_as_if_it_were_whole(lab: P
     con.close()
     send(lab / "lab.duckdb", shared(lab))
 
-    class Falling(Bucket):
+    class Falling(FolderBucket):
         def fetch(self, files: object) -> None:
             raise BucketUnreachable("The bucket did not answer")
 
@@ -287,10 +290,54 @@ def test_a_bucket_without_this_schema_version_names_those_it_has(lab: Path) -> N
 
 
 def test_an_empty_bucket_says_it_holds_none(lab: Path, tmp_path: Path) -> None:
-    empty = Bucket(LocalStore(str(tmp_path / "empty"), mkdir=True))
+    empty = FolderBucket(LocalStore(str(tmp_path / "empty"), mkdir=True))
 
     with pytest.raises(BucketError, match="it holds: none"):
         bring_up_to_date(empty, lab / "mirror")
+
+
+def emptied(lab: Path) -> Bucket:
+    """The bucket as a purge leaves it where nobody sent a night of ours: this version's manifest
+    is there, and names nothing."""
+    bucket = shared(lab)
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": manifest.theirs()
+    }))
+    return bucket
+
+
+def test_a_manifest_that_names_nothing_is_no_base_to_read(lab: Path) -> None:
+    withdraw(emptied(lab))
+
+    with pytest.raises(
+        BucketError, match=f"holds no base of schema version {SCHEMA_VERSION}.* it holds: none"
+    ):
+        bring_up_to_date(shared(lab), lab / "mirror")
+
+
+def test_a_mirror_of_what_a_purge_emptied_loses_its_kills_and_is_not_read(lab: Path) -> None:
+    root = lab / "mirror"
+    bucket = emptied(lab)
+    bring_up_to_date(bucket, root)
+    assert folders(root)
+    withdraw(bucket)
+
+    with pytest.raises(BucketError, match="holds no base of schema version"):
+        bring_up_to_date(bucket, root)
+
+    assert folders(root) == set()
+    # Nor is it an empty base once the bucket is out of reach.
+    with pytest.raises(BucketUnreachable, match="held no base of schema version"):
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+
+
+def test_kill_boards_alone_are_a_base_to_read(lab: Path) -> None:
+    change_manifest(shared(lab), SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": ()
+    }))
+
+    kills = "SELECT count(*) > 0 FROM guild_first_kills"
+    assert rows(lab / "mirror", shared(lab), kills) == [(True,)]
 
 
 def test_a_mechanic_s_rows_of_another_version_are_left_out(
@@ -403,7 +450,7 @@ def test_a_folder_that_lacks_a_file_is_fetched_again(lab: Path) -> None:
 
 
 def test_a_file_that_cannot_be_written_is_said_in_the_lab_s_words(lab: Path) -> None:
-    class Full(Bucket):
+    class Full(FolderBucket):
         def fetch(self, files: Mapping[str, Path]) -> None:
             raise OSError(28, "No space left on device")
 
@@ -444,7 +491,7 @@ class Stopped(Exception):
     """A run cut at one of its calls to the bucket."""
 
 
-class Stopping(Bucket):
+class Stopping(FolderBucket):
     """Counts the calls, and stops at the n-th: before it, or with half its files fetched."""
 
     def __init__(self, folder: Path, stop_at: int) -> None:
@@ -1003,7 +1050,7 @@ def test_a_folder_named_as_a_partition_gives_the_rows_no_column(lab: Path) -> No
 
 
 def test_a_bucket_that_answers_no_manifest_is_not_taken_as_out_of_reach(lab: Path) -> None:
-    class Falling(Bucket):
+    class Falling(FolderBucket):
         def read(self, name: str) -> bytes | None:
             return None
 

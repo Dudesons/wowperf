@@ -92,7 +92,7 @@ table says otherwise:
 
 | Invariant | Core | Lab |
 | --- | --- | --- |
-| No corpus of other players' logs | yes | no: a local store with a purge, by the repository owner's decision of 2026-12-19, shared with the raid's officers alone through a private bucket the purge reaches, by theirs of 2026-12-28. RPGLogs §2c still binds both: one API client, never several credentials |
+| No corpus of other players' logs | yes | no: a local store with a purge, by the repository owner's decision of 2026-12-19, shared with the raid's officers alone through a private bucket the purge reaches, by theirs of 2026-12-28, which officers may send to, by theirs of 2026-12-30. RPGLogs §2c still binds both: one API client a person |
 | Page language | English | French |
 | Boss knowledge | none | in the component's own data files, one per boss, under `data/lab/bosses/` |
 | A figure comes from tested code | always | always, or the figure carries the badge `exploratory` |
@@ -154,9 +154,9 @@ What each part of the lab reads and decides, and each of its commands in full, i
 | `uv run wowperf lab reports <encounter> [--difficulty N] [--count N] [--max-points N] [--ask] [--json] [--reserve F]` | List a boss's public pulls from its zone's reports, as on the test server, with no kill board; spends quota |
 | `uv run wowperf lab enemies <url> --fight N... [--max-points N] [--reserve F] [--data-dir DIR]` | Fetch where the enemies of pulls already here stood, and their buffs, for `lab query`; spends quota |
 | `uv run wowperf lab query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--source local\|bucket] [--data-dir DIR]` | Ask the lab's base one `SELECT`, read-only, and print or write the answer |
-| `uv run wowperf lab export [--report CODE]... [--ours-only] [--data-dir DIR]` | Send what changed in the lab's base, other guilds' kills included, to the private bucket the officers read; `--ours-only` takes theirs back from it |
+| `uv run wowperf lab export [--report CODE]... [--ours-only] [--data-dir DIR]` | Send what changed in the lab's base, other guilds' kills included, to the private bucket the officers read; `--ours-only` sends none of theirs |
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
-| `uv run wowperf lab purge [--boss ID] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too; without `--yes` it only counts; for good |
+| `uv run wowperf lab purge [--boss ID] [--only here\|bucket] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too, for everybody; without `--yes` it only counts; for good |
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what

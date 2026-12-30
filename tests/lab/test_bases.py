@@ -12,6 +12,7 @@ from obstore.store import LocalStore
 
 from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE
+from tests.lab.folder_bucket import FolderBucket
 from tests.lab.holding import held
 from tests.lab.rows import put
 from tests.lab.shared_night import (
@@ -35,7 +36,6 @@ from wowperf.lab.bases import (
     look,
     open_both,
 )
-from wowperf.lab.bucket import Bucket
 from wowperf.lab.database import Connection
 from wowperf.lab.mirror import bring_up_to_date
 from wowperf.lab.raw_store import Side
@@ -59,7 +59,7 @@ def a_lab(root: Path, build: Callable[[Path], None]) -> Path:
 
 def both(database: Path, sent: Path, root: Path) -> Connection:
     """`database` and the export of `sent`, read as one."""
-    bucket = Bucket(LocalStore(str(root / "bucket"), mkdir=True))
+    bucket = FolderBucket(LocalStore(str(root / "bucket"), mkdir=True))
     send(sent, bucket)
     mirror = root / "mirror"
     return open_both(mirror, bring_up_to_date(bucket, mirror).manifest, database)
@@ -473,7 +473,7 @@ def test_a_mechanic_s_tables_of_another_version_are_left_out_of_a_report_read_fr
             here, "DROP VIEW IF EXISTS egg_outcomes CASCADE",
             "ALTER TABLE eggs ADD COLUMN another INTEGER",
         )
-    bucket = Bucket(LocalStore(str(tmp_path / "bucket"), mkdir=True))
+    bucket = FolderBucket(LocalStore(str(tmp_path / "bucket"), mkdir=True))
     send(there, bucket)
     manifest = bring_up_to_date(bucket, tmp_path / "mirror").manifest
     if another == "there":

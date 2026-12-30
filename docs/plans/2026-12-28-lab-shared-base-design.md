@@ -139,12 +139,20 @@ It reads the local base and writes one Parquet file per table and per report:
 
   > **As built:** it takes them back at every schema version the bucket holds, not at this code's alone. Where an
   > older one cannot be read it does the rest, says so and exits 1.
+  >
+  > **Amended on 2026-12-30** by `2026-12-30-lab-several-exporters-design.md`: it takes nothing back any more. It leaves
+  > them out, and what the bucket holds of them stays; `lab purge --only bucket` is what takes them back.
 
 - **A report the base does not hold stays in the bucket**: another officer may have sent it.
 - **A new schema version writes under a new `v<N>/`.** The old one stays until removed by hand: an officer whose
   code is one version behind keeps reading. `lab export` prints the versions the bucket holds.
 - **One person exports at a time.** Nothing locks the manifest, and two exports at once would lose one's reports from
   it until the next. The owner alone exports today (section 7).
+
+  > **Amended on 2026-12-30** by `2026-12-30-lab-several-exporters-design.md`: several people export, at the same time
+  > too. The manifest is written only over the one that was read, a report never loses what the bucket holds of it, and
+  > the sweep leaves what others sent until it is a day older than the manifest.
+
 - **Nothing private that the base does not hold is added.** `lab-data/raid.md`, the notes and the plans stay on the
   machine: they are the raid leader's words, not the log's.
 
@@ -226,6 +234,11 @@ commercial use. This design records that decision; it does not argue it.
   that was stopped included. Without the settings it says how many kills the last export from
   this machine left there.
 - **`--ours-only` is the way back**: an export that never sends them, and takes back those it finds.
+
+  > **Amended on 2026-12-30** by `2026-12-30-lab-several-exporters-design.md`: it only leaves them out, and `lab purge
+  > --only bucket` takes them back. The bucket remembers a purge, so that no later export brings back what was fetched
+  > before it.
+
 - **A report with pulls on both sides is ours whole**, under `ours/` and left there by a purge, since the log is
   our raid's.
 - **§2c is unchanged**: one API client per person, never several to multiply a quota. An officer who provisions a
@@ -243,6 +256,10 @@ commercial use. This design records that decision; it does not argue it.
   not.
 - **Two kinds of token**, made in Cloudflare by the owner: one that reads, per officer, and one that writes, for
   whoever exports. A token is revoked alone.
+
+  > **Amended on 2026-12-30** by `2026-12-30-lab-several-exporters-design.md`: each officer who sends has one that
+  > writes, given once their `wowperf` is up to date.
+
 - **They are read from the environment or from `.env`**, as `WCL_CLIENT_ID` is, and never written to a file of the
   repository: `WOWPERF_R2_ENDPOINT`, `WOWPERF_R2_BUCKET`, `WOWPERF_R2_ACCESS_KEY_ID` and
   `WOWPERF_R2_SECRET_ACCESS_KEY`. Not the `AWS_` names, which every S3 client reads by itself: a machine may hold
@@ -288,8 +305,10 @@ Test first, each test seen failing before its code:
 - **Automatic export** after `lab provision` or `lab follow`. A command run by hand first.
 - **The raw store.** It stays on the machine that fetched it. An officer who wants to rebuild a base provisions
   their own.
-- **A base an officer writes to.** The bucket is read-only for all but the exporter.
-- **A lock on the manifest**, for two exporters at once. It waits for a second exporter.
+- **A base an officer writes to.** The bucket is read-only for all but the exporter. Since
+  `2026-12-30-lab-several-exporters-design.md` an officer can send to it too.
+- **A lock on the manifest**, for two exporters at once. `2026-12-30-lab-several-exporters-design.md` writes it on a
+  condition instead.
 - **Two first questions at once on one mirror.** Both would fetch it, and one would be refused. A mirror up to date is
   only read, by as many as ask.
 - **Reaching an officer's mirror.** It drops a purged kill at that officer's next question, and not before.

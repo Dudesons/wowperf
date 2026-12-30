@@ -195,16 +195,20 @@ gives for the test server's zone, and ends on the command that reads the first k
 `lab provision <code> --fight N --others`, which files that pull as another guild's, for `lab query`
 to read. `--ask` on either says what it would cost before it spends it, and `--max-points` caps it.
 
-`lab export` and `lab purge` reach the private bucket named in `.env`, and so do `lab query` and
-the five pages, `lab night`, `lab boss`, `lab player`, `lab plan` and `lab strat`, when they read
-the shared base. An officer needs only a token that reads: any of the six keeps a copy of the files
-under `--data-dir` and counts on stderr those it fetches. A page reads the local database first, and
-both as one where that one lacks something of it; `--source` keeps it to one. `lab query` reads one
-of the two, the shared one with `--source bucket`, or with no `--source` where there is no local
-database: once an officer has a database of their own, it answers in the place of the shared one,
-and a line says so. Run `lab export` once the raid is over: it holds the database open for its whole
+`lab export` and `lab purge` reach the private bucket named in `.env`, and so do `lab query` and the
+five pages, `lab night`, `lab boss`, `lab player`, `lab plan` and `lab strat`, when they read the
+shared base. An officer who only reads needs only a token that reads: any of the six keeps a copy
+of the files under `--data-dir` and counts on stderr those it fetches. A page reads the local
+database first, and both as one where that one lacks something of it; `--source` keeps it to one.
+`lab query` reads one of the two, the shared one with `--source bucket`, or with no `--source` where
+there is no local database: once an officer has a database of their own, it answers in the place of
+the shared one, and a line says so. Run `lab export` once the raid is over: it holds the database open for its whole
 length, and a load or a page waits for it a minute at most, then fails; `lab follow` says so and
-tries again.
+tries again. Several people may send, each with a token that writes, at the same time too. A report
+never loses what the bucket holds of it, but for a night filed as ours, which is kept over the same
+one filed as another guild's, even where that copy had more. Each export says how many of our nights
+it left because the bucket has more of them, and names those where each side has something the other
+lacks.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
@@ -217,20 +221,22 @@ another guild, its server or its players.
 The lab reads any boss with no file of its own. What only one boss has is kept in that boss's
 file under `data/lab/bosses/`.
 
-One invariant differs here, on purpose. The rest of the tool fetches a reference for one
-comparison and never keeps a collection of other players' logs. The lab does keep other guilds'
-kills, in a local store, by the repository owner's decision of 2026-12-19, and `lab purge` removes
-them from it. By their decision of 2026-12-28 `lab export` shares them with the raid's officers
-alone, in the private bucket, and `lab export --ours-only` takes them back from there. One API client
-still serves everything.
+One invariant differs here, on purpose. The rest of the tool fetches a reference for one comparison
+and never keeps a collection of other players' logs. The lab does keep other guilds' kills, in a
+local store, by the repository owner's decision of 2026-12-19, and `lab purge` removes them from it.
+By their decision of 2026-12-28 `lab export` shares them with the raid's officers alone, in the
+private bucket, and by that of 2026-12-30 the officers may send theirs too. Each person has one API
+client, their own.
 
-`lab purge` takes them back from the bucket too, after it has removed them from the store and the
-database. Where the bucket does not answer or refuses, it says that they may still be there and
-exits 1, and the same command finishes it. Where no bucket is named, it says what this machine
-recorded sending there. What an export that was killed had written under `--data-dir` and not sent
-goes with any `lab purge --yes`, or with the next export. The copy of the shared base that
-`lab query` and the pages keep on this machine loses all it holds of other guilds; an officer's copy
-drops them the next time either reaches the bucket.
+`lab purge` takes them back from the bucket too, for everybody who reads it, after it has removed
+them from the store and the database; `--only here` leaves the bucket alone, and `--only bucket`
+this machine. The bucket remembers a purge, and a kill fetched before it is not sent again. Where
+the bucket does not answer or refuses, it says that they may still be there and exits 1, and the
+same command finishes it. Where no bucket is named, it says what this machine recorded sending
+there. What an export that was killed had written under `--data-dir` and not sent goes with any `lab
+purge --yes`, except with `--only bucket`, or with the next export. Except with `--only bucket`, the
+copy of the shared base that `lab query` and the pages keep on this machine loses all it holds of
+other guilds; an officer's copy drops them the next time either reaches the bucket.
 
 The design is `docs/plans/2026-12-19-raid-lab-design.md`. `CLAUDE.md`, under "The lab component",
 holds what the lab may and may not do, and `.claude/rules/lab.md` the rest: what each block of a

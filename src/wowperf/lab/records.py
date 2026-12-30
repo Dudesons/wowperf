@@ -1,8 +1,8 @@
-# ABOUTME: What this machine sent to the bucket, kept beside the base: one manifest per version.
-# ABOUTME: A purge that cannot reach the bucket has nothing else to say what is left there.
+# ABOUTME: What this machine sent to the bucket, one manifest per version, and the purges it began.
+# ABOUTME: A purge that the bucket stops, or that cannot reach it, has nothing else to go by.
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import NamedTuple
 
@@ -18,11 +18,15 @@ from wowperf.lab.share import (
 from wowperf.lab.store import StoreError
 
 SHARED = "shared"
-"""The records' folder, under `--data-dir`."""
+"""The folder of the records and of the notes of a purge, under `--data-dir`."""
 
 
 class UnwritableRecord(StoreError):
     """A record the disk refused to change: it says what it said before. The message names it."""
+
+
+class UnwritableNote(StoreError):
+    """A note of a purge the disk refused to write or to remove. The message names it."""
 
 
 class Recorded(NamedTuple):
@@ -114,28 +118,35 @@ class Records:
             })
         self._write(coming)
 
-    def replace(self, left: Manifest) -> None:
-        """Make its version's record say just what the bucket holds, once it has been swept of the
-        rest: what the manifest names, and each report of ours the record named that it names
-        nowhere, whose files the sweep leaves."""
-        codes = {report.report_code for report in left.reports}
-        self._bring_down(left, lambda report: report.report_code not in codes)
+    def replace(self, left: Manifest, lying: Collection[str] = ()) -> None:
+        """Make its version's record say what the bucket holds once an export has swept it: what
+        the manifest names, and what the record named whose folder is in `lying`, those the sweep
+        left though no manifest names them."""
+        self._bring_down(left, lambda report: report.folder in lying, lying)
 
     def take_back(self, left: Manifest) -> None:
         """Make its version's record say what a withdrawal left in the bucket: what the manifest
         names, and every report of ours the record named, since a withdrawal removes no file of
         ours, named or not."""
         named = {report.folder for report in left.reports}
-        self._bring_down(left, lambda report: report.folder not in named)
-
-    def _bring_down(self, left: Manifest, stays: Callable[[Shared], bool]) -> None:
-        """Write what the manifest names, and the reports of ours the record named that `stays`
-        says are there still. A record that cannot be read is not written over."""
-        former = self.read(left.schema_version)
-        still = () if former is None else tuple(
-            report for report in former.reports if report.side == "ours" and stays(report)
+        self._bring_down(
+            left, lambda report: report.side == "ours" and report.folder not in named
         )
-        self._write(left.model_copy(update={"reports": (*left.reports, *still)}))
+
+    def _bring_down(
+        self, left: Manifest, stays: Callable[[Shared], bool], lying: Collection[str] = ()
+    ) -> None:
+        """Write what the manifest names, and the reports the record named that `stays` says are
+        there still, the kill boards too where their folder is in `lying`. A record that cannot be
+        read is not written over."""
+        former = self.read(left.schema_version)
+        still: tuple[Shared, ...] = ()
+        board = left.board
+        if former is not None:
+            still = tuple(report for report in former.reports if stays(report))
+            if board is None and former.board is not None and former.board.folder in lying:
+                board = former.board
+        self._write(left.model_copy(update={"reports": (*left.reports, *still), "board": board}))
 
     def _write(self, manifest: Manifest) -> None:
         path = self.path(manifest.schema_version)
@@ -144,3 +155,86 @@ class Records:
             write_atomically(path, manifest.model_dump_json(indent=1))
         except OSError as error:
             raise UnwritableRecord(f"{path} could not be written ({error.strerror})") from error
+
+
+class Noted(NamedTuple):
+    """The purges of the bucket started on this machine and not known to have ended, each by its
+    boss, None being one of every boss, and why they could not be read, None where they were."""
+
+    bosses: frozenset[int | None]
+    unreadable: str | None
+
+    def covers(self, encounter_id: int) -> bool:
+        """Whether one of them is at this boss, or at every one."""
+        return bool(self.bosses & {encounter_id, None})
+
+
+class PurgeNotes:
+    """One file per purge under way, `shared/purge-<boss>.txt`, or `purge-all.txt` for every boss.
+
+    A purge removes what tells its boss: this machine's kills, then those the manifests name. One
+    the bucket stops would have the same command refuse the boss, and the versions it had not come
+    to would never remember it. So it is noted before anything goes, until the bucket has been
+    through whole. The name says it all: several purges can be under way, each with a file nobody
+    else writes, and what the file holds is for whoever opens it. No report and no guild is there.
+
+    As a record, a note does not say which bucket it is of.
+    """
+
+    def __init__(self, data_dir: Path) -> None:
+        self._folder = data_dir / SHARED
+
+    def _path(self, encounter_id: int | None) -> Path:
+        return self._folder / f"purge-{'all' if encounter_id is None else encounter_id}.txt"
+
+    def read(self) -> Noted:
+        """The purges under way. Nothing is raised: a purge goes on without them."""
+        try:
+            names = [path.name for path in self._folder.iterdir()]
+        except FileNotFoundError:
+            names = []
+        except OSError as error:
+            return Noted(frozenset(), f"{self._folder} cannot be read ({error.strerror})")
+        found = (re.fullmatch(r"purge-(\d+|all)\.txt", name) for name in names)
+        return Noted(
+            frozenset(None if match[1] == "all" else int(match[1]) for match in found if match),
+            None,
+        )
+
+    def start(self, encounter_id: int | None) -> None:
+        """Note a purge, whole or not at all. One already noted is left as it is."""
+        path = self._path(encounter_id)
+        at = "every boss" if encounter_id is None else f"boss {encounter_id}"
+        try:
+            if path.is_file():
+                return
+            self._folder.mkdir(parents=True, exist_ok=True)
+            write_atomically(
+                path, f"A purge of other guilds' kills at {at} was started here, and the bucket "
+                "has not been through it whole. The same purge removes this file at its end.\n"
+            )
+        except OSError as error:
+            raise UnwritableNote(f"{path} could not be written ({error.strerror})") from error
+
+    def end(self, encounter_id: int | None) -> None:
+        """Take away the note of a purge that went through every version of the bucket. One of
+        every boss ends those at one boss too: each version now remembers them all as purged.
+        Where they cannot be listed, its own goes all the same, and the others are said to stay."""
+        noted = Noted(frozenset(), None) if encounter_id is not None else self.read()
+        ended = {encounter_id, *noted.bosses}
+        refused: list[OSError] = []
+        stay = []
+        for path in map(self._path, ended):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                refused.append(error)
+                stay.append(str(path))
+        if refused:
+            raise UnwritableNote(
+                f"{' and '.join(sorted(stay))} could not be removed ({refused[0].strerror})"
+            ) from refused[0]
+        if noted.unreadable is not None:
+            raise UnwritableNote(
+                f"{noted.unreadable}, and the note of a purge at one boss may be there still"
+            )
