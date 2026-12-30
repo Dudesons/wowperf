@@ -34,7 +34,7 @@ from wowperf.lab.mirror import (
 )
 from wowperf.lab.query import QueryRefused, functions, read_answer, relations, write_answer
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.share import withdraw
+from wowperf.lab.share import change_manifest, withdraw
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     StoreError,
@@ -294,6 +294,50 @@ def test_an_empty_bucket_says_it_holds_none(lab: Path, tmp_path: Path) -> None:
 
     with pytest.raises(BucketError, match="it holds: none"):
         bring_up_to_date(empty, lab / "mirror")
+
+
+def emptied(lab: Path) -> Bucket:
+    """The bucket as a purge leaves it where nobody sent a night of ours: this version's manifest
+    is there, and names nothing."""
+    bucket = shared(lab)
+    change_manifest(bucket, SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": manifest.theirs()
+    }))
+    return bucket
+
+
+def test_a_manifest_that_names_nothing_is_no_base_to_read(lab: Path) -> None:
+    withdraw(emptied(lab))
+
+    with pytest.raises(
+        BucketError, match=f"holds no base of schema version {SCHEMA_VERSION}.* it holds: none"
+    ):
+        bring_up_to_date(shared(lab), lab / "mirror")
+
+
+def test_a_mirror_of_what_a_purge_emptied_loses_its_kills_and_is_not_read(lab: Path) -> None:
+    root = lab / "mirror"
+    bucket = emptied(lab)
+    bring_up_to_date(bucket, root)
+    assert folders(root)
+    withdraw(bucket)
+
+    with pytest.raises(BucketError, match="holds no base of schema version"):
+        bring_up_to_date(bucket, root)
+
+    assert folders(root) == set()
+    # Nor is it an empty base once the bucket is out of reach.
+    with pytest.raises(BucketUnreachable, match="held no base of schema version"):
+        bring_up_to_date(Unanswering(LocalStore(str(lab / "bucket"))), root)
+
+
+def test_kill_boards_alone_are_a_base_to_read(lab: Path) -> None:
+    change_manifest(shared(lab), SCHEMA_VERSION, lambda manifest: manifest.model_copy(update={
+        "reports": ()
+    }))
+
+    kills = "SELECT count(*) > 0 FROM guild_first_kills"
+    assert rows(lab / "mirror", shared(lab), kills) == [(True,)]
 
 
 def test_a_mechanic_s_rows_of_another_version_are_left_out(

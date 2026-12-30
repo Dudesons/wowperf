@@ -145,10 +145,36 @@ def _check_root(root: Path) -> None:
         )
 
 
+def _no_base(bucket: Bucket) -> BucketError:
+    others = ", ".join(
+        str(version) for version in versions(bucket) if version != SCHEMA_VERSION
+    ) or "none"
+    return BucketError(
+        f"The bucket holds no base of schema version {SCHEMA_VERSION}, the one this "
+        f"wowperf reads; it holds: {others}. Update wowperf, or ask whoever exports it to"
+    )
+
+
 def bring_up_to_date(
     bucket: Bucket, root: Path, say: Callable[[str], None] = lambda _: None
 ) -> Mirrored:
-    """Make the mirror hold what the bucket's manifest names, no more and no less.
+    """Make the mirror hold what the bucket's manifest names, no more and no less (`_follow`). A
+    manifest that names nothing, as a purge leaves where nobody has sent anything at this schema
+    version, is no base: the mirror is emptied after it, and it is refused as one that is not
+    there."""
+    mirrored = _follow(bucket, root, say)
+    if mirrored.manifest.reports or mirrored.manifest.board is not None:
+        return mirrored
+    if mirrored.offline:
+        raise BucketUnreachable(
+            f"The bucket did not answer, and held no base of schema version {SCHEMA_VERSION} when "
+            f"the mirror at {root} was last brought up to date: ask again with a connection"
+        )
+    raise _no_base(bucket)
+
+
+def _follow(bucket: Bucket, root: Path, say: Callable[[str], None]) -> Mirrored:
+    """Make the mirror hold what the manifest names, whatever it names.
 
     What the manifest no longer names goes before anything is read. A folder is fetched beside
     its place and moved into it whole, so one stopped partway is fetched again. A mirror that
@@ -180,11 +206,7 @@ def bring_up_to_date(
             ) from None
         return Mirrored(manifest, 0, offline=True)
     if manifest is None:
-        others = ", ".join(str(version) for version in versions(bucket)) or "none"
-        raise BucketError(
-            f"The bucket holds no base of schema version {SCHEMA_VERSION}, the one this "
-            f"wowperf reads; it holds: {others}. Update wowperf, or ask whoever exports it to"
-        )
+        raise _no_base(bucket)
 
     content = manifest.model_dump_json(indent=1).encode("utf-8")
     try:
