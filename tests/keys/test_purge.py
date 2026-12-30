@@ -1,18 +1,22 @@
 # ABOUTME: A guest removed: their keys, but for those kept for somebody else too.
 # ABOUTME: Finished by the same command when it stopped, and never applied to one's own keys.
 
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
+from tests.lab.holding import held
 from wowperf.keys import purge
 from wowperf.keys.fetch import fetch_keys, refresh_fight_list
 from wowperf.keys.load import load_keys
 from wowperf.keys.people import KeyId, Person, read_people, write_people
 from wowperf.keys.purge import leaving, remove_guest
-from wowperf.keys.tables import open_question
+from wowperf.keys.tables import SCHEMA_VERSION, open_base, open_question
+from wowperf.storage.files import RawFiles
+from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 from wowperf.urls import CharacterRef
 
 ONE, TWO = KeyId(CODE, FIRST), KeyId(CODE, SECOND)
@@ -36,34 +40,144 @@ def test_nobody_of_that_name_is_said() -> None:
         leaving([OURS], THEM)
 
 
-def test_a_guest_leaves_the_raw_store_the_base_and_the_file_even_after_a_stop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_somebody_of_that_name_kept_elsewhere_is_named_with_where() -> None:
+    with pytest.raises(ValueError, match="one of that name is kept at eu, argent-dawn"):
+        leaving([OURS], CharacterRef("eu", "hyjal", "emberkin", None))
+
+
+def kept(tmp_path: Path, people: tuple[Person, ...]) -> tuple[RawFiles, Path, Path]:
+    """The raw store, the file of people and the base, holding everybody's keys."""
     files, path, base = files_under(tmp_path), tmp_path / "people.toml", tmp_path / "keys.duckdb"
-    fetch_keys(KeysApi().client(), files, [ONE, TWO], sleep=no_wait, now=lambda: WHEN)
-    people = (OURS, GUEST)
+    keys = sorted({key for one in people for key in one.held})
+    fetch_keys(KeysApi().client(), files, keys, sleep=no_wait, now=lambda: WHEN)
     write_people(path, people)
     load_keys(base, files, people)
+    return files, path, base
 
-    def stop(*_: object) -> None:
-        raise OSError("the disk is full")
+
+def asked(base: Path, sql: str) -> list[tuple[object, ...]]:
+    con = open_question(base)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def stop(*_: object) -> None:
+    raise OSError("the disk is full")
+
+
+def assert_gone(files: RawFiles, path: Path, base: Path) -> None:
+    assert read_people(path) == (OURS,)
+    assert files.fight_ids(CODE) == (FIRST,)
+    assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
+    assert asked(base, "SELECT name FROM people") == [("Emberkin",)]
+    assert sorted(one.name for one in base.parent.iterdir()) == [
+        "keys.duckdb", "people.toml", "raw",
+    ]
+
+
+def test_a_stop_in_the_base_leaves_everything_and_the_same_removal_finishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The base goes first: nothing else is removed while it still holds the guest."""
+    people = (OURS, GUEST)
+    files, path, base = kept(tmp_path, people)
+    before = base.read_bytes()
 
     with monkeypatch.context() as broken:
         broken.setattr(purge, "forget_keys", stop)
-        with pytest.raises(OSError, match="full"):
+        with pytest.raises(StoreError, match="full"):
             remove_guest(path, base, files, people, leaving(people, THEM))
+    assert files.fight_ids(CODE) == (FIRST, SECOND)
     assert read_people(path) == people
+    assert base.read_bytes() == before
+    assert sorted(one.name for one in tmp_path.iterdir()) == ["keys.duckdb", "people.toml", "raw"]
 
     remove_guest(path, base, files, people, leaving(read_people(path), THEM))
 
-    assert read_people(path) == (OURS,)
-    assert files.fight_ids(CODE) == (FIRST,)
-    con = open_question(base)
-    try:
-        assert con.execute("SELECT fight_id FROM keys").fetchall() == [(FIRST,)]
-        assert con.execute("SELECT name FROM people").fetchall() == [("Emberkin",)]
-    finally:
+    assert_gone(files, path, base)
+
+
+@pytest.mark.parametrize("stopped", ["the raw answers", "the file of people"])
+def test_a_stop_after_the_base_is_finished_by_the_same_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: str
+) -> None:
+    people = (OURS, GUEST)
+    files, path, base = kept(tmp_path, people)
+
+    with monkeypatch.context() as broken:
+        if stopped == "the raw answers":
+            broken.setattr(files, "remove_fight", stop)
+        else:
+            broken.setattr(purge, "write_people", stop)
+        with pytest.raises(OSError, match="full"):
+            remove_guest(path, base, files, people, leaving(people, THEM))
+    assert read_people(path) == people
+    assert asked(base, "SELECT fight_id FROM keys") == [(FIRST,)]
+
+    remove_guest(path, base, files, people, leaving(read_people(path), THEM))
+
+    assert_gone(files, path, base)
+
+
+@pytest.mark.parametrize("refusal", ["another version", "held elsewhere"])
+def test_a_base_that_is_refused_is_said_by_its_path_and_nothing_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: str
+) -> None:
+    people = (OURS, GUEST)
+    files, path, base = kept(tmp_path, people)
+    if refusal == "another version":
+        con = open_base(base)
+        con.execute("UPDATE keys_schema SET version = ?", [SCHEMA_VERSION + 1])
         con.close()
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
+    before = base.read_bytes()
+
+    refused_as, meanwhile = (
+        (SchemaOutdated, nullcontext()) if refusal == "another version"
+        else (DatabaseUnavailable, held(base, "reading", 60))
+    )
+    with meanwhile, pytest.raises(refused_as) as refused:
+        remove_guest(path, base, files, people, leaving(people, THEM))
+
+    assert str(base) in str(refused.value)
+    assert ".purging" not in str(refused.value)
+    assert files.fight_ids(CODE) == (FIRST, SECOND)
+    assert read_people(path) == people
+    assert base.read_bytes() == before
+
+
+def test_nothing_of_a_guest_is_left_in_the_base_s_file(tmp_path: Path) -> None:
+    """Deleting a row leaves its bytes in the file. The guest here is in no party, so only
+    what is theirs could hold their name."""
+    theirs = "zzTheirReport"
+    guest = Person(
+        "eu", "ysondre", "Кириллица", "guest", DAY,
+        {47: (KeyId(theirs, FIRST), KeyId(theirs, SECOND))},
+    )
+    people = (OURS, guest)
+    files, path, base = kept(tmp_path, people)
+    traces = [one.encode("utf-8") for one in (guest.name, guest.realm, theirs)]
+    held_before = base.read_bytes()
+    assert all(trace in held_before for trace in traces)
+    others = (
+        "SELECT * FROM runs ORDER BY ALL",
+        "SELECT * FROM casts WHERE report_code = 'abc123' ORDER BY ALL",
+        "SELECT * FROM findings WHERE report_code = 'abc123' ORDER BY ALL",
+    )
+    answered = [asked(base, sql) for sql in others[1:]]
+    mine = asked(base, "SELECT * FROM runs WHERE character = 'Emberkin' ORDER BY ALL")
+
+    remove_guest(path, base, files, people, leaving(people, CharacterRef(
+        "eu", "ysondre", "Кириллица", None
+    )))
+
+    held_after = base.read_bytes()
+    assert [trace for trace in traces if trace in held_after] == []
+    assert asked(base, others[0]) == mine
+    assert [asked(base, sql) for sql in others[1:]] == answered
+    assert sorted(one.name for one in tmp_path.iterdir()) == ["keys.duckdb", "people.toml", "raw"]
 
 
 def test_a_key_that_was_never_fetched_leaves_nothing_of_its_report(tmp_path: Path) -> None:
