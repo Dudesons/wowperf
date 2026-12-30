@@ -6,11 +6,11 @@ from collections.abc import Callable, Sequence
 from operator import itemgetter
 from typing import Any
 
-from wowperf.lab.database import Connection, records
 from wowperf.lab.measures import PullKey
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
 from wowperf.lab.mechanics.doomscale.judge import PullLog, Standing, hatch_of, judge_eggs
 from wowperf.lab.mechanics.doomscale.rules import DoomscaleRule
+from wowperf.storage.database import Connection, records
 
 ByPull = dict[PullKey, dict[int, list[Any]]]
 """What each pull holds under an id: moments, or places."""

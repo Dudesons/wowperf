@@ -15,7 +15,7 @@ from wowperf.lab.share import (
     parse_manifest,
     version_folder,
 )
-from wowperf.lab.store import StoreError
+from wowperf.storage.opening import StoreError
 
 SHARED = "shared"
 """The folder of the records and of the notes of a purge, under `--data-dir`."""

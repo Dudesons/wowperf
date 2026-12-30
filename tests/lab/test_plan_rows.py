@@ -23,7 +23,6 @@ from tests.lab.test_cooldown_rows import (
 from tests.lab.test_night_measures import reading
 from wowperf.lab.cooldown_plan import Plans, plan_path
 from wowperf.lab.cooldown_rows import read_cooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import Verdict
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan_lines import NO_PLAN, Doubt, NightPlan, Outcome, PlanReading
@@ -34,6 +33,7 @@ from wowperf.lab.plan_rows import (
     read_plan_lines,
     with_plan,
 )
+from wowperf.storage.database import Connection
 
 __all__ = ["con"]
 

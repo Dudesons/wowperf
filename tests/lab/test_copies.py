@@ -19,9 +19,9 @@ from wowperf.lab.copies import (
     joined,
     read_parts,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.share import Shared
 from wowperf.lab.store import BOARD_TABLES, declared_tables, open_reading
+from wowperf.storage.database import Connection
 
 OF_MECHANICS = {table for each in mechanics.MECHANICS for table in each.tables}
 OF_REPORTS = {

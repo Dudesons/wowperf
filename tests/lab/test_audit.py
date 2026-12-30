@@ -9,8 +9,8 @@ import pytest
 from tests.lab.rows import CODE, PULL_MS, Row, ability, fight, player, put
 from wowperf.domain.data_audit import Pressed
 from wowperf.lab.audit import SpecCasts, read_pressed, read_spec_casts
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 HOLY, RETRIBUTION = 498, 403876
 

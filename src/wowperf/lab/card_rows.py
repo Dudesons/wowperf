@@ -12,8 +12,8 @@ from wowperf.domain.auras import Aura, AuraBand, PlayerAuras, band_holding, reso
 from wowperf.domain.base import Frozen
 from wowperf.domain.season import ExternalAbility
 from wowperf.lab.cheat_deaths import CheatDeath, art_of, state_at
-from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.views import TOOK_SOMETHING
+from wowperf.storage.database import Connection, Row, records
 
 RUN_UP_MS = round(1000 * RUN_UP_SECONDS)
 """How far back a card goes: the core's run-up, which is also how far the healing a dying player

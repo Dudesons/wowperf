@@ -38,11 +38,11 @@ from wowperf.lab.cooldown_rows import (
     read_pulls,
     with_cooldowns,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.raid_cooldowns import RaidCooldowns
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 HYMN = CooldownAbility(ability_id=1, name="Long Hymn", cooldown_seconds=120, group=True)
 QUICK_HYMN = HYMN.model_copy(update={"cooldown_seconds": 90})

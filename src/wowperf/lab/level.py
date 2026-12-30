@@ -25,7 +25,7 @@ from wowperf.lab.comparable import (
     night_size,
     our_point,
 )
-from wowperf.lab.database import Connection, records
+from wowperf.storage.database import Connection, records
 
 OTHERS = "side = 'others' AND encounter_id = ? AND difficulty = ?"
 """Every loaded kill of another guild at the boss and difficulty; the chosen ones are kept

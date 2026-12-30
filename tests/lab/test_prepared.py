@@ -13,10 +13,10 @@ from wowperf.lab.boss import write_boss_page
 from wowperf.lab.boss_data import BossDataError
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.comparable import Origin
-from wowperf.lab.database import Connection
 from wowperf.lab.level import starting_point
 from wowperf.lab.prepared import read_prepared
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 ELSEWHERE = 3421
 

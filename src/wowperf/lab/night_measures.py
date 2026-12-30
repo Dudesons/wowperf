@@ -16,7 +16,6 @@ from wowperf.lab.base_measures import (
 from wowperf.lab.boss_life_rows import read_boss_lives
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules
 from wowperf.lab.contacts_model import ContactRow
-from wowperf.lab.database import Connection, records
 from wowperf.lab.figures import Badge, percent_text
 from wowperf.lab.level import kills_near
 from wowperf.lab.measures import (
@@ -31,6 +30,7 @@ from wowperf.lab.measures import (
 )
 from wowperf.lab.nights import Night, NightFacts, in_order, name_nights
 from wowperf.lab.sections import measures_of, read_mechanics, unread_pulls
+from wowperf.storage.database import Connection, records
 
 COMPARED = 3
 """The nights a page sets side by side: its own and the two before it (design

@@ -15,7 +15,8 @@ from pydantic import ConfigDict, StringConstraints, ValidationError
 from wowperf.domain.base import Frozen
 from wowperf.lab.bucket import Bucket, BucketError, FileGone
 from wowperf.lab.raw_store import Side
-from wowperf.lab.store import SCHEMA_VERSION, StoreError
+from wowperf.lab.store import SCHEMA_VERSION
+from wowperf.storage.opening import StoreError
 
 MANIFEST = "manifest.json"
 Folder = Annotated[str, StringConstraints(pattern=r"^(ours|others|board)(/[A-Za-z0-9]+)+$")]

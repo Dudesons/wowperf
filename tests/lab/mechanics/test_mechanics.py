@@ -11,10 +11,10 @@ import pytest
 from tests.lab.mechanics.marks.mechanic import MARKS
 from tests.lab.view_names import BASE_VIEWS
 from wowperf.lab import mechanics
-from wowperf.lab.database import holds
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.questions import MACROS
 from wowperf.lab.store import TABLES, connect
+from wowperf.storage.database import holds
 
 PAGE_FILES = (
     "boss_level.html.j2",

@@ -60,8 +60,9 @@ from wowperf.lab.provision import (
     report_actors,
 )
 from wowperf.lab.pull import PullProfile
-from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource, Side, canonical
+from wowperf.lab.raw_store import RawStore, ReplaySource, Side
 from wowperf.lab.store import LoadSummary, connect, load_report
+from wowperf.storage.files import NotInRawStore, canonical
 
 PULL_STREAMS = {
     "Talents", "ReportRankings", "Deaths", "EnemyCasts", "Interrupts", "DamageDoneGraph",

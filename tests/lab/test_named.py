@@ -15,12 +15,12 @@ from tests.lab.rows import actor, put
 from tests.lab.test_night_model import a_night
 from tests.lab.test_opening_page import EARLIER
 from tests.lab.test_player_opening_page import CLEAR
-from wowperf.lab.database import Connection
 from wowperf.lab.glossary import NO_GLOSSARY, Glossary
 from wowperf.lab.named import Term, cited, cut_at, read_lexicon
 from wowperf.lab.notes import WorkPoint
 from wowperf.lab.opening_model import build_opening
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 WAVES = Term(tip_id="tip-nom-sort-900", name="Caustic Waves", icon=None, said=("Des vagues.",))
 RAGE = Term(tip_id="tip-nom-sort-901", name="Rage", icon=None, said=("Une rage.",))

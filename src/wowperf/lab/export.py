@@ -28,7 +28,6 @@ from wowperf.lab.copies import (
     read_later,
     read_parts,
 )
-from wowperf.lab.database import Column, Connection, holds
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.mirror import rows_in_files
 from wowperf.lab.raw_store import RawStore, Side
@@ -44,7 +43,9 @@ from wowperf.lab.share import (
     unnamed,
     version_folder,
 )
-from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, StoreError, declared_tables
+from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, declared_tables
+from wowperf.storage.database import Column, Connection, holds
+from wowperf.storage.opening import StoreError
 
 STALE = timedelta(days=1)
 """How much older than the manifest a file it does not name must be before an export removes it:

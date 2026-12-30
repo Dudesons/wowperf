@@ -12,11 +12,11 @@ from wowperf.adapters.wcl.repository import event_variables
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
 from wowperf.lab.boss_data import check_verified, require
-from wowperf.lab.database import PULL_KEY, Column, Connection, Row, records
 from wowperf.lab.figures import Badge
 from wowperf.lab.measures import Better, Measure, Part, Unit
 from wowperf.lab.mechanics.base import Mechanic, Request
 from wowperf.lab.pull import Event, PullStreams
+from wowperf.storage.database import FIGHT_KEY, Column, Connection, Row, records
 
 MARK = 900
 MARKS_TABLE = f'[marks]\nability = {MARK}\ndifficulties = [4, 5]\nverified = "2026-12-22"\n'
@@ -44,7 +44,7 @@ class Marks(Mechanic[MarkRule, tuple[PullMarks, ...]]):
     title = "Les marques"
     anchor = "marques"
     pages = Path(__file__).parent / "pages"
-    tables: Mapping[str, tuple[Column, ...]] = {"marks": (*PULL_KEY, ("taken", "INTEGER"))}
+    tables: Mapping[str, tuple[Column, ...]] = {"marks": (*FIGHT_KEY, ("taken", "INTEGER"))}
     views: Mapping[str, str] = {
         "marked_pulls": "SELECT m.*, f.side, f.encounter_id, f.difficulty FROM marks m "
         "JOIN fights f USING (report_code, fight_id)"

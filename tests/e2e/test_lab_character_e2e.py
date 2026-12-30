@@ -11,10 +11,10 @@ import pytest
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.adapters.wcl.queries import FIGHTS_QUERY
 from wowperf.cli import build_client
-from wowperf.lab.ceiling import Capped, spent
 from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import connect
+from wowperf.storage.budget import Capped, spent
 from wowperf.urls import parse_character_url, parse_report_url
 
 MOST = 14.0

@@ -5,7 +5,7 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from wowperf.domain.data_audit import Pressed
-from wowperf.lab.database import Connection
+from wowperf.storage.database import Connection
 
 
 class SpecCasts(NamedTuple):

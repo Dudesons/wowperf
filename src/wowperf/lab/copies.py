@@ -8,10 +8,11 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.lab import bands, mechanics
-from wowperf.lab.database import Column, Connection
 from wowperf.lab.mirror import rows_in_files
 from wowperf.lab.share import Shared
-from wowperf.lab.store import StoreError, declared_tables
+from wowperf.lab.store import declared_tables
+from wowperf.storage.database import Column, Connection
+from wowperf.storage.opening import StoreError
 
 READ = {
     "fights": ("''", "1"),

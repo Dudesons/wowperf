@@ -21,9 +21,9 @@ from tests.lab.rows import (
 )
 from wowperf.lab.cycle import Life, Row, Visit
 from wowperf.lab.cycle_rows import CycleRows, Kept, OnEnemy, key_as_read, read_cycle
-from wowperf.lab.database import Connection
 from wowperf.lab.player_measures import Alive
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 RUPTURE, ENVENOM, LUST = 1943, 32645, 2825
 RAWLING, BOSS = 900_701, 900_702

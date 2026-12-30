@@ -33,11 +33,11 @@ from wowperf.domain.season import DefensiveAbility, Defensives
 from wowperf.lab.cheat_deaths import load_cheat_deaths
 from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.cooldown_rows import read_cooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.raid_cooldowns import RaidCooldowns
 from wowperf.lab.store import connect
 from wowperf.lab.timeline import Shown, Struck
 from wowperf.lab.timeline_rows import UNNAMED, Button, Member, TimelineRows, read_timeline
+from wowperf.storage.database import Connection
 
 VEIL = DefensiveAbility(ability_id=5, name="Pale Veil", cooldown_seconds=60)
 GUARD = DefensiveAbility(ability_id=6, name="Iron Guard", cooldown_seconds=90)

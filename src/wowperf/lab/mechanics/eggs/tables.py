@@ -3,9 +3,9 @@
 
 from collections.abc import Iterable
 
-from wowperf.lab.database import EVENT_KEY, PULL_KEY, Column, Row
 from wowperf.lab.mechanics.eggs.judge import Egg
 from wowperf.lab.pull import Event
+from wowperf.storage.database import EVENT_KEY, FIGHT_KEY, Column, Row
 
 TABLES: dict[str, tuple[Column, ...]] = {
     # The debuffs our players took of the abilities the boss's `[eggs]` names: an egg's
@@ -29,7 +29,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # none does. `cause` and `cause_read` are NULL on an egg delivered, on the ground or
     # carried past the loss.
     "eggs": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("series", "INTEGER"),
         ("carrier_id", "INTEGER"),
         ("applied_ms", "BIGINT"),
@@ -46,7 +46,7 @@ TABLES: dict[str, tuple[Column, ...]] = {
     # The carried eggs of `eggs` whose hatch was read past Stage One's end, by carrier and
     # application: the vipers are counted in Stage One, so the cross-check leaves these out.
     "eggs_hatched_after_stage_one": (
-        *PULL_KEY,
+        *FIGHT_KEY,
         ("carrier_id", "INTEGER"),
         ("applied_ms", "BIGINT"),
     ),

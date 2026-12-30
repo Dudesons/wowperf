@@ -1,5 +1,5 @@
-# ABOUTME: How the lab talks to DuckDB: a table's declaration, its rows, and rows read by name.
-# ABOUTME: Names no table of its own, so the store and every mechanic declare theirs through it.
+# ABOUTME: How a base talks to DuckDB: a table's declaration, its rows, and rows read by name.
+# ABOUTME: Names no table, so whatever keeps a base declares its own through it.
 
 import json
 import tempfile
@@ -17,8 +17,8 @@ Row = dict[str, Any]
 Connection = duckdb.DuckDBPyConnection
 """The database connection, named here so that tests need not import DuckDB."""
 
-PULL_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
-EVENT_KEY: tuple[Column, ...] = (*PULL_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
+FIGHT_KEY: tuple[Column, ...] = (("report_code", "VARCHAR"), ("fight_id", "INTEGER"))
+EVENT_KEY: tuple[Column, ...] = (*FIGHT_KEY, ("seq", "INTEGER"), ("ts", "BIGINT"))
 
 
 def create_tables(con: Connection, tables: Tables) -> None:

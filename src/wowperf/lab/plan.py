@@ -10,7 +10,6 @@ import duckdb
 from wowperf.adapters.config.toml import load_externals, load_roles, load_throughput_cooldowns
 from wowperf.lab.cooldown_plan import PLANS, plan_path
 from wowperf.lab.cooldown_rows import read_cooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night import bosses_in, choose_boss, read_phases
 from wowperf.lab.night_measures import nights_up_to
@@ -18,8 +17,10 @@ from wowperf.lab.nights import NightFacts, name_nights
 from wowperf.lab.plan_draft import draft_text, habits_of
 from wowperf.lab.plan_rows import night_plans_of, read_difficulties, read_rosters
 from wowperf.lab.raid_cooldowns import RaidCooldowns, load_raid_cooldowns
-from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.store import open_base
 from wowperf.lab.strat_plan import strategy_asking
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import StoreError
 
 
 class PlanDraft(NamedTuple):

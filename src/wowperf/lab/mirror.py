@@ -11,7 +11,6 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
-from wowperf.lab.database import PULL_KEY, Column, Connection, create_views
 from wowperf.lab.share import (
     MANIFEST,
     Manifest,
@@ -24,14 +23,9 @@ from wowperf.lab.share import (
     version_folder,
     versions,
 )
-from wowperf.lab.store import (
-    BOARD_TABLES,
-    OFFLINE,
-    SCHEMA_VERSION,
-    StoreError,
-    declared_tables,
-    make_views,
-)
+from wowperf.lab.store import BOARD_TABLES, SCHEMA_VERSION, declared_tables, make_views
+from wowperf.storage.database import FIGHT_KEY, Column, Connection, create_views
+from wowperf.storage.opening import OFFLINE, StoreError
 
 
 class Mirrored(NamedTuple):
@@ -369,14 +363,14 @@ def pulls_in_files(
     read is said as `open_mirror` says it. So are columns of another type than those declared, and
     a value left out: the caller writes these ids into a view's text, and whoever may write to the
     bucket chose them."""
-    files = rows_in_files(PULL_KEY, table_files(root, manifest, table))
+    files = rows_in_files(FIGHT_KEY, table_files(root, manifest, table))
     try:
         cursor = con.execute(files)
         kinds = tuple((column[0], str(column[1])) for column in cursor.description or ())
         pulls = frozenset(cursor.fetchall())
     except (duckdb.Error, UnicodeDecodeError) as error:
         raise _damaged(root) from error
-    if kinds != PULL_KEY or any(None in pull for pull in pulls):
+    if kinds != FIGHT_KEY or any(None in pull for pull in pulls):
         raise _damaged(root)
     return pulls
 
@@ -412,8 +406,8 @@ def _is_damage(error: Exception, con: Connection, root: Path) -> bool:
 @contextmanager
 def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
     """Say a file of the mirror found damaged while a question is asked of it as `open_mirror`
-    does, `query.py` having made DuckDB's error a `StoreError` or not. Any other error is left as
-    it is."""
+    does, `storage/question.py` having made DuckDB's error a `StoreError` or not. Any other error
+    is left as it is."""
     try:
         yield
     except (duckdb.Error, StoreError, UnicodeDecodeError) as error:

@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from wowperf.domain.base import Frozen
-from wowperf.lab.database import Connection, Row, Tables
 from wowperf.lab.measures import Measure
 from wowperf.lab.pull import Event, PullStreams
+from wowperf.storage.database import Connection, Row, Tables
 
 
 class MechanicRule(Protocol):

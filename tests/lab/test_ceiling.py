@@ -8,7 +8,8 @@ import pytest
 
 from tests.lab.fixture import LabApi
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY
-from wowperf.lab.ceiling import Capped, CeilingReached, estimate, spent
+from wowperf.lab.ceiling import estimate
+from wowperf.storage.budget import Capped, CeilingReached, spent
 
 ZONE = {"encounterId": 3421}
 

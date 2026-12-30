@@ -14,7 +14,7 @@ import obstore
 from obstore.exceptions import AlreadyExistsError, BaseError, PreconditionError
 from obstore.store import ObjectStore, S3Store
 
-from wowperf.lab.store import StoreError
+from wowperf.storage.opening import StoreError
 
 if TYPE_CHECKING:
     # Told to the type checker alone: obstore 0.12.1 has no such names at run time.

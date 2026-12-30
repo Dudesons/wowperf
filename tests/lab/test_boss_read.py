@@ -24,10 +24,10 @@ from tests.lab.rows import (
 from wowperf.lab.adds import AddState
 from wowperf.lab.boss import BossChoice, LeftOut, choose_difficulty, left_out_of, read_boss
 from wowperf.lab.boss_rules import load_boss_rules
-from wowperf.lab.database import Connection
 from wowperf.lab.falls import LabKind
 from wowperf.lab.reach import Outcome
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 OTHER = "def456"
 """A second report of ours, a day after `CODE`."""

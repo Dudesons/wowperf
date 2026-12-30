@@ -35,7 +35,6 @@ from wowperf.lab.compress import compress
 from wowperf.lab.contact_rows import read_contacts
 from wowperf.lab.cooldown_moments import Moment, Pull, Stage, State, state_of
 from wowperf.lab.cooldown_rows import read_cooldowns, read_pulls
-from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.falls import positions_of
 from wowperf.lab.figures import clock
@@ -61,6 +60,7 @@ from wowperf.lab.strat_buttons import load_strat_buttons
 from wowperf.lab.strat_moments import Presence
 from wowperf.lab.strat_page import write_strat_page
 from wowperf.lab.timeline_rows import read_timeline
+from wowperf.storage.database import Connection
 
 REPORT = "cW38jmwdnZfbHVL4"
 WIPE = 30  # the canonical wipe CLAUDE.md names

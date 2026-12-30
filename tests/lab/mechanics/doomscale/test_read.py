@@ -25,11 +25,11 @@ from tests.lab.mechanics.doomscale.pulls import (
 )
 from tests.lab.mechanics.doomscale.table import APPEARED, HATCH, RAVENOUS, RULE, SHELL
 from tests.lab.rows import ENCOUNTER, put, taken
-from wowperf.lab.database import Connection
 from wowperf.lab.mechanics.doomscale.facts import DoomscalePull, DoomscaleRows
 from wowperf.lab.mechanics.doomscale.judge import Bystander, Fate
 from wowperf.lab.mechanics.doomscale.read import read_doomscale
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 ALL = "encounter_id = ? AND difficulty = ?"
 HIGH_LEFT = RULE.corners[0]

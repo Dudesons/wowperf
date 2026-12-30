@@ -6,16 +6,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
-from wowperf.adapters.wcl.answers import require_lists
-from wowperf.adapters.wcl.client import (
-    CYCLE_SECONDS,
-    RESET_MARGIN_SECONDS,
-    RateLimit,
-    RateLimitExceeded,
-)
-from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights, select_raid_fight
-from wowperf.adapters.wcl.loadouts import listed_players
 from wowperf.adapters.wcl.pagination import Execute, fetch_all_events
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
@@ -44,32 +35,23 @@ from wowperf.adapters.wcl.repository import (
     event_variables,
     healing_variables,
     read_report,
-    require_report,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
-from wowperf.lab.ceiling import (
-    IN_HAND,
-    OUR_PULL_POINTS,
-    CeilingReached,
-    Client,
-    estimate,
-    points_left,
-)
+from wowperf.lab.ceiling import OUR_PULL_POINTS, estimate
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.pull import Event, PullProfile, PullStreams
-from wowperf.lab.raw_store import (
-    NotInRawStore,
-    RawEntry,
-    RawStore,
-    RecordingSource,
-    ReplaySource,
-    Side,
+from wowperf.lab.raw_store import RawStore, ReplaySource, Side
+from wowperf.storage.budget import (
+    DEFAULT_RESERVE,
+    IN_HAND,
+    CeilingReached,
+    Client,
+    fetching,
+    points_left,
+    record_fight,
+    wait_for_reserve,
 )
-
-DEFAULT_RESERVE = 0.2
-"""Share of the hourly budget provisioning leaves unspent: 720 of 3600 (design section 7.3).
-
-It keeps a command run by hand possible while a night is being fetched."""
+from wowperf.storage.files import NotInRawStore, RawEntry, Recording
 
 
 class ProvisionOutcome(NamedTuple):
@@ -87,24 +69,6 @@ def _utc_now() -> datetime:
 
 def _silent(_: str) -> None:
     return None
-
-
-def fetching(client: Client) -> Execute:
-    """The network as a payload source, refusing a null report or a malformed answer before it
-    is stored: every later run reads the raw store first, so one kept would be read for ever."""
-
-    def fetch(query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        payload = client.execute(query, variables)
-        require_report(payload, variables)
-        require_lists(query, variables, payload)
-        if query == PLAYER_DETAILS_QUERY and not listed_players(payload):
-            raise WclError(
-                f"Warcraft Logs answered PlayerDetails for fight {variables['fightId']} without "
-                "any player; the answer was not stored, so the next run asks for it again"
-            )
-        return payload
-
-    return fetch
 
 
 OURS = PullProfile(
@@ -333,37 +297,6 @@ def fetch_pull(
     )
 
 
-def seconds_to_reset(reading: RateLimit | None) -> float:
-    """How long to wait for the reset a reading names, past it by the client's margin.
-
-    With no reading to count from, a whole cycle: the one wait sure to cross a
-    reset, as `WclClient` itself reasons. Takes the reading rather than the
-    client, so a caller that has just judged one reading waits on that same one.
-    """
-    remaining = float(reading.points_reset_in) if reading is not None else CYCLE_SECONDS
-    return remaining + RESET_MARGIN_SECONDS
-
-
-def wait_for_reserve(
-    client: Client,
-    reserve: float,
-    sleep: Callable[[float], None],
-    say: Callable[[str], None],
-) -> None:
-    """Wait for the reset when the hour's spend has reached the reserve, and say so."""
-    reading = client.last_quota
-    if reading is None:
-        return
-    if reading.points_spent_this_hour < reading.limit_per_hour * (1 - reserve):
-        return
-    seconds = seconds_to_reset(reading)
-    say(
-        f"{reading.points_spent_this_hour:.0f} of {reading.limit_per_hour} points spent this "
-        f"hour, the {reserve:.0%} reserve reached; waiting {seconds:.0f} s for the reset."
-    )
-    sleep(seconds)
-
-
 def refresh_report(
     client: Client,
     store: RawStore,
@@ -435,43 +368,14 @@ def provision_pull(
     # One recording for the pull, asked again on a retry: what arrived before
     # the refusal is served from what it holds, so a retry that follows an
     # hour's wait pays only for what is still missing.
-    source = RecordingSource(
-        store, side, fetching(client), now, afresh=(report_code, fight_id) if moved else None,
+    source = Recording(
+        store.files(side), fetching(client), now, afresh=(report_code, fight_id) if moved else None,
         unless=ON_DEMAND,
     )
-    return record_pull(
+    return record_fight(
         client, source, fight_id,
         lambda: fetch_pull(source, report_code, fight_id, profile, rules=rules), sleep, say,
     )
-
-
-def record_pull(
-    client: Client,
-    source: RecordingSource,
-    fight_id: int,
-    ask: Callable[[], object],
-    sleep: Callable[[float], None],
-    say: Callable[[str], None],
-) -> int:
-    """Ask for what a pull needs through its recording, commit what arrived, and say how many
-    answers that was. Refused for quota, it waits for the reset and asks once more."""
-    try:
-        try:
-            ask()
-        except RateLimitExceeded:
-            seconds = seconds_to_reset(client.last_quota)
-            say(
-                f"Fight {fight_id} was refused for quota; waiting {seconds:.0f} s for the "
-                "reset, then fetching what is still missing."
-            )
-            sleep(seconds)
-            ask()
-    finally:
-        # Committed even when the pull failed: what arrived was paid for. The
-        # loader says what such a pull lacks, and the next run completes it.
-        count = source.commit()
-    say(f"Fight {fight_id}: {count} responses fetched.")
-    return count
 
 
 def pull_estimate(side: Side, fight: dict[str, Any]) -> float:

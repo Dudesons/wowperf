@@ -7,9 +7,10 @@ import pytest
 
 from tests.lab.fixture import CODE, LabApi, provisioned
 from wowperf.adapters.wcl.client import RateLimitExceeded
-from wowperf.lab.ceiling import OUR_PULL_POINTS, Capped, estimate
+from wowperf.lab.ceiling import OUR_PULL_POINTS, estimate
 from wowperf.lab.provision import provision_report, provision_theirs, pull_estimate
 from wowperf.lab.raw_store import RawStore
+from wowperf.storage.budget import Capped
 
 
 def nothing(_: object) -> None:

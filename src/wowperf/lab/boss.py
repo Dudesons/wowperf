@@ -22,7 +22,6 @@ from wowperf.lab.boss_model import (
     build_boss_page,
 )
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
-from wowperf.lab.database import Connection, records
 from wowperf.lab.level import level_refused, read_level, starting_point
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.pages.render import render_boss_page, render_prepared_page
@@ -30,8 +29,10 @@ from wowperf.lab.prepared import read_prepared
 from wowperf.lab.prepared_model import build_prepared_page
 from wowperf.lab.sections import read_mechanics
 from wowperf.lab.spell_facts import read_mobs, read_spells
-from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.store import open_base
 from wowperf.lab.wipe_calls import Suicide
+from wowperf.storage.database import Connection, records
+from wowperf.storage.opening import StoreError
 
 SCOPE = "side = 'ours' AND encounter_id = ? AND difficulty = ?"
 """The page's scope: our side, one boss, one difficulty, every report. No other guild's row

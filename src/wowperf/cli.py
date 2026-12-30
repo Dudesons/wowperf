@@ -165,11 +165,9 @@ from wowperf.lab.bases import (
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, open_bucket
-from wowperf.lab.ceiling import IN_HAND, Capped, CeilingReached
 from wowperf.lab.character_kills import fetch_character
 from wowperf.lab.comparable import DEFAULT_COUNT
 from wowperf.lab.compress import FilesDiffer, PlainFile, compress, plain_files
-from wowperf.lab.database import Connection
 from wowperf.lab.enemies import fetch_enemies, read_asked
 from wowperf.lab.export import Exported, export
 from wowperf.lab.follow import LOOK, follow_report
@@ -191,18 +189,11 @@ from wowperf.lab.nights import NightFacts, day_of
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan import path_of_draft, write_plan_draft
 from wowperf.lab.player import write_player_page
-from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_theirs
+from wowperf.lab.provision import provision_report, provision_theirs
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
-from wowperf.lab.query import (
-    file_format,
-    functions,
-    one_select,
-    read_answer,
-    relations,
-    write_answer,
-)
+from wowperf.lab.query import functions, relations
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
-from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
+from wowperf.lab.raw_store import SIDES, RawStore, Side
 from wowperf.lab.records import (
     Noted,
     PurgeNotes,
@@ -247,9 +238,7 @@ from wowperf.lab.share import (
 )
 from wowperf.lab.store import (
     SCHEMA_VERSION,
-    DatabaseUnavailable,
     LoadSummary,
-    StoreError,
     drop_loaded_as_theirs,
     load_into,
     open_question,
@@ -259,6 +248,11 @@ from wowperf.lab.store import (
 from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
+from wowperf.storage.budget import DEFAULT_RESERVE, IN_HAND, Capped, CeilingReached
+from wowperf.storage.database import Connection
+from wowperf.storage.files import DamagedRawFile, NotInRawStore
+from wowperf.storage.opening import DatabaseUnavailable, StoreError
+from wowperf.storage.question import file_format, one_select, read_answer, write_answer
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -4567,7 +4561,7 @@ def lab_query(
                 raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
         # Whatever can be refused without the base is, before it is opened.
         if sql is not None:
-            sql = one_select(sql)
+            sql = one_select(sql, "lab query")
         if out is not None:
             file_format(out)
         with _base_to_ask(data_dir, source) as con:

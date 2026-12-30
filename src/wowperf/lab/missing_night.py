@@ -10,16 +10,18 @@ import duckdb
 
 from wowperf.adapters.wcl.ingest import IngestError, boss_fights
 from wowperf.adapters.wcl.repository import read_report
-from wowperf.lab.ceiling import OUR_PULL_POINTS, Client
-from wowperf.lab.database import Connection
+from wowperf.lab.ceiling import OUR_PULL_POINTS
 from wowperf.lab.night import BossPulls, choose_boss
 from wowperf.lab.night_measures import nights_at, up_to
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.plan_rows import read_difficulties
 from wowperf.lab.player_rows import Raider
-from wowperf.lab.provision import fetching, pull_here
+from wowperf.lab.provision import pull_here
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import StoreError, open_reading
+from wowperf.lab.store import open_reading
+from wowperf.storage.budget import Client, fetching
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import StoreError
 
 
 class Known(NamedTuple):

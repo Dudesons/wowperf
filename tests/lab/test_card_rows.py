@@ -34,8 +34,8 @@ from wowperf.lab.card_rows import (
     read_card_rows,
 )
 from wowperf.lab.cheat_deaths import load_cheat_deaths
-from wowperf.lab.database import Connection
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 DIES = 60_000
 BARRIER = 11426

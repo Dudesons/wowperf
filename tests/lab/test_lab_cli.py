@@ -40,7 +40,7 @@ from wowperf.lab.mirror import drop_theirs
 from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.purge import purge
-from wowperf.lab.raw_store import SIDES, RawEntry, RawStore
+from wowperf.lab.raw_store import SIDES, RawStore
 from wowperf.lab.records import PurgeNotes, Records
 from wowperf.lab.share import (
     TRIES,
@@ -59,6 +59,7 @@ from wowperf.lab.store import (
     open_reading,
     pull_tables,
 )
+from wowperf.storage.files import RawEntry
 
 runner = CliRunner()
 
@@ -5183,7 +5184,7 @@ def test_a_purge_at_one_boss_waits_once_for_a_base_held_elsewhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     two_bosses_of_theirs(tmp_path)
-    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
     waits = 0
 
     def counted(database: Path) -> Any:
@@ -5260,7 +5261,7 @@ def test_a_purge_that_cannot_open_the_base_leaves_an_export_its_files(
     """The export may be running, and it holds the base for its whole length."""
     two_bosses_of_theirs(tmp_path)
     left = left_by_a_killed_export(tmp_path)
-    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
 
     with holding.held(tmp_path / "lab.duckdb", "reading", 60):
         result = purged(tmp_path, "--yes")

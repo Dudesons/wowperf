@@ -1,19 +1,13 @@
 # ABOUTME: The raid lab's raw store: every API response it fetched, one file per stream.
-# ABOUTME: Replays those responses to the core's assembly, and fetches only what is not on disk.
+# ABOUTME: Keeps ours and other guilds' apart, and the kill boards' draws, over storage/files.py.
 
-import gzip
-import json
 import shutil
-import zlib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, NamedTuple, cast
+from typing import Any, Literal
 
-from wowperf.adapters.cache.disk import write_atomically
-from wowperf.adapters.wcl.answers import missing_list
 from wowperf.adapters.wcl.errors import WclError
-from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import (
     AURA_TABLE_QUERY,
     CASTS_QUERY,
@@ -25,10 +19,15 @@ from wowperf.adapters.wcl.queries import (
     HEALING_QUERY,
     PLAYER_BUFFS_QUERY,
     PLAYER_DETAILS_QUERY,
-    RESURRECTS_QUERY,
-    operation_name,
 )
-from wowperf.urls import REPORT_CODE
+from wowperf.storage.files import (
+    DamagedRawFile,
+    RawEntry,
+    RawFiles,
+    Replay,
+    operation,
+    stream_file_name,
+)
 
 Side = Literal["ours", "others"]
 SIDES: tuple[Side, ...] = ("ours", "others")
@@ -50,55 +49,18 @@ Kept = Side | Literal["boards"]
 """What a file was kept for: a report of ours, another guild's, or a draw of a kill board."""
 
 
-class NotInRawStore(LookupError):
-    """A request the raw store holds no response for."""
-
-
-class DamagedRawFile(ValueError):
-    """A raw store file that cannot be read as the store writes them."""
-
-
-class MalformedAnswer(DamagedRawFile):
-    """A raw store file written whole around an answer the lab cannot read. It spoils the
-    pulls that read it, and no other."""
-
-
-class RawEntry(NamedTuple):
-    """One request and its response, as the store keeps them."""
-
-    query: str
-    variables: dict[str, Any]
-    payload: dict[str, Any]
-    fetched_at: str
-
-
-def canonical(variables: Mapping[str, Any]) -> str:
-    """One spelling per set of variables, whatever order its keys came in."""
-    return json.dumps(variables, sort_keys=True, separators=(",", ":"))
-
-
-def _operation(query: str) -> str:
-    name = operation_name(query)
-    if name is None:
-        raise ValueError(
-            "The raw store files a response under its query's operation name, and this "
-            "query has none"
-        )
-    return name
-
-
 COMPRESSED = frozenset(
     {
-        _operation(AURA_TABLE_QUERY),
-        _operation(CASTS_QUERY),
-        _operation(DAMAGE_DONE_QUERY),
-        _operation(DAMAGE_DONE_PLACES_QUERY),
-        _operation(DAMAGE_TAKEN_POSITIONS_QUERY),
-        _operation(DAMAGE_TAKEN_QUERY),
-        _operation(ENEMY_DEBUFFS_QUERY),
-        _operation(HEALING_QUERY),
-        _operation(PLAYER_BUFFS_QUERY),
-        _operation(PLAYER_DETAILS_QUERY),
+        operation(AURA_TABLE_QUERY),
+        operation(CASTS_QUERY),
+        operation(DAMAGE_DONE_QUERY),
+        operation(DAMAGE_DONE_PLACES_QUERY),
+        operation(DAMAGE_TAKEN_POSITIONS_QUERY),
+        operation(DAMAGE_TAKEN_QUERY),
+        operation(ENEMY_DEBUFFS_QUERY),
+        operation(HEALING_QUERY),
+        operation(PLAYER_BUFFS_QUERY),
+        operation(PLAYER_DETAILS_QUERY),
     }
 )
 """The streams kept under gzip. The damage-done stream, 36.8 MB as JSON and 1.9 MB
@@ -115,51 +77,13 @@ and 22 KB compressed (measured 2026-12-29 on one). Every other stream weighs lit
 plain JSON, readable as it is.
 
 The hits, the casts, the healing and the aura tables were kept as plain JSON before, so a store
-may hold either file of one: both are read (`_kept_in`), and `lab compress` turns the plain ones
-into the others."""
-
-
-WINDOWED = _operation(RESURRECTS_QUERY)
-"""The stream whose request says over which window a pull was fetched: the smallest of those
-asked for over the whole pull. The talents, the report rankings and the aura tables are asked for
-without it, so a stored pull is only as good as what this stream says of it: the provisioner
-fetches whole again one whose window is not the fight's, or is not said at all."""
+may hold either file of one: both are read (`RawFiles`, `storage/files.py`), and `lab compress`
+turns the plain ones into the others."""
 
 
 def file_name(operation: str) -> str:
     """The file one stream is written to: `<operation>.json`, or `.json.gz` when compressed."""
-    return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
-
-
-def _kept_in(directory: Path, operation: str) -> Path:
-    """The file one stream is read from: the one it is written to, unless a compressed stream
-    is there as plain JSON alone. Where both are, a save stopped before it removed the plain
-    one, and the compressed one holds all it did."""
-    written = directory / file_name(operation)
-    plain = directory / f"{operation}.json"
-    return plain if not written.exists() and plain.exists() else written
-
-
-def _response(entry: RawEntry) -> dict[str, Any]:
-    return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
-
-
-def well_formed(document: Any) -> bool:
-    """Whether a parsed file holds a query text and its responses, as `_write` lays them out."""
-    if not isinstance(document, dict):
-        return False
-    responses = document.get("responses")
-    return (
-        isinstance(document.get("query"), str)
-        and isinstance(responses, list)
-        and all(
-            isinstance(response, dict)
-            and isinstance(response.get("variables"), dict)
-            and isinstance(response.get("payload"), dict)
-            and isinstance(response.get("fetched_at"), str)
-            for response in responses
-        )
-    )
+    return stream_file_name(operation, operation in COMPRESSED)
 
 
 # `lab provision` files a report as ours, so it is the remedy on our side alone: named for
@@ -174,180 +98,57 @@ REMEDIES: dict[Kept, str] = {
 }
 
 
-def _damage(kept: Kept, path: Path, problem: str) -> str:
-    """What is wrong with a stored file, and what to do about it."""
-    return f"The raw store file {path} {problem}. Delete it, then {REMEDIES[kept]}"
-
-
 class RawStore:
-    """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream.
+    """`<root>/<side>/<report>/[<fight>/]<operation>.json`, one file per stream: the files of
+    `storage/files.py` on each side, and under `others/` the draws of the kill boards.
 
-    The streams `COMPRESSED` names are written to `<operation>.json.gz` instead, the same
-    document under gzip. One still there as plain JSON is read as well, until something is
-    saved to it or `lab compress` converts it.
-
-    A request carrying a `fightId` belongs to that pull's directory, and one
-    without belongs to the report's. A file holds one query text and every
-    response fetched for it, in the order they arrived: the pages of a stream,
-    the windows of the healing stream, one aura table per player. Addressed by
-    run rather than by a hash of the query, so that a night, a guild or a boss
-    can be read or purged by its directory (design section 6.1).
+    The streams `COMPRESSED` names are written under gzip. A night, a guild or a boss can be read
+    or purged by its directory (design section 6.1).
     """
 
     def __init__(self, root: Path) -> None:
         self._root = root
+        places: dict[Kept, Path] = {
+            "ours": root / "ours", "others": root / "others", BOARDS: root / "others" / BOARDS
+        }
+        self._files = {
+            kept: RawFiles(
+                place, compressed=COMPRESSED.__contains__, remedy=REMEDIES[kept],
+                spared=frozenset({APART}),
+            )
+            for kept, place in places.items()
+        }
 
     @property
     def root(self) -> Path:
         return self._root
 
+    def files(self, side: Side) -> RawFiles:
+        """One side's files, for what replays or records them."""
+        return self._files[side]
+
     def directory(self, side: Side, report_code: str, fight_id: int | None = None) -> Path:
         """Where one report is kept, or one of its pulls."""
-        # A code read from a kill board is the API's to choose: refused unless it is one
-        # path segment of a report code's own alphabet, so no path leaves `<root>/<side>/`.
-        if not REPORT_CODE.fullmatch(report_code):
-            raise ValueError(
-                f"{report_code!r} is not a report code, so it names no directory of the raw store"
-            )
-        report = self._root / side / report_code
-        return report if fight_id is None else report / str(fight_id)
+        return self._files[side].directory(report_code, fight_id)
 
     def stream_path(self, side: Side, operation: str, variables: Mapping[str, Any]) -> Path:
         """The file that holds this request's stream, or that it would be written to."""
-        fight_id = variables.get("fightId")
-        directory = self.directory(
-            side, str(variables["code"]), None if fight_id is None else int(fight_id)
-        )
-        return _kept_in(directory, operation)
-
-    @staticmethod
-    def _read(kept: Kept, path: Path) -> dict[str, Any] | None:
-        if not path.exists():
-            return None
-        raw = path.read_bytes()
-        if path.suffix == ".gz":
-            try:
-                raw = gzip.decompress(raw)
-            except (gzip.BadGzipFile, EOFError, zlib.error) as error:
-                # Not gzip at all, cut short, or a corrupt deflate stream.
-                raise DamagedRawFile(
-                    _damage(kept, path, f"is not a whole gzip file ({error})")
-                ) from error
-        try:
-            document = json.loads(raw.decode("utf-8"))
-        except ValueError as error:
-            # JSONDecodeError and UnicodeDecodeError both subclass ValueError.
-            raise DamagedRawFile(
-                _damage(kept, path, f"is not valid JSON ({error})")
-            ) from error
-        if not well_formed(document):
-            raise DamagedRawFile(
-                _damage(kept, path, "does not hold a query text and its responses")
-            )
-        return cast(dict[str, Any], document)
-
-    @staticmethod
-    def _write(path: Path, query: str, responses: list[dict[str, Any]]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        document = {"operation": _operation(query), "query": query, "responses": responses}
-        text = json.dumps(document)
-        if path.suffix == ".gz":
-            # No timestamp in the header, so the same responses write the same bytes.
-            write_atomically(path, gzip.compress(text.encode("utf-8"), compresslevel=6, mtime=0))
-        else:
-            write_atomically(path, text)
-
-    def _keep(self, path: Path, query: str, responses: list[dict[str, Any]]) -> None:
-        """Write the stream found at `path` under the name it is written to, and only then
-        remove the plain JSON it was found in, where that is another file."""
-        written = path.with_name(file_name(_operation(query)))
-        self._write(written, query, responses)
-        if path != written:
-            path.unlink()
+        return self._files[side].stream_path(operation, variables)
 
     def lookup(
         self, side: Side, query: str, variables: Mapping[str, Any]
     ) -> dict[str, Any] | None:
-        """The stored answer to exactly this query and these variables, or None.
-
-        A file written for another query text answers nothing: a response to an
-        older selection may lack a field the current one reads. An answer the lab
-        cannot read is refused by the name of its file, whether a load replays it or
-        a provision is about to fetch what is missing: it is on disk, so it would be
-        served again on every run.
-        """
-        path = self.stream_path(side, _operation(query), variables)
-        return self.answer(side, path, self.document(side, path), query, variables)
-
-    def document(self, side: Side, path: Path) -> dict[str, Any] | None:
-        """One stream's whole file, or None with no file."""
-        return self._read(side, path)
-
-    @staticmethod
-    def answer(
-        side: Side,
-        path: Path,
-        document: Mapping[str, Any] | None,
-        query: str,
-        variables: Mapping[str, Any],
-    ) -> dict[str, Any] | None:
-        """What `lookup` answers, from the stream's file already read."""
-        if document is None or document["query"] != query:
-            return None
-        wanted = canonical(variables)
-        for response in document["responses"]:
-            if canonical(response["variables"]) != wanted:
-                continue
-            payload = cast(dict[str, Any], response["payload"])
-            missing = missing_list(query, payload)
-            if missing is not None:
-                raise MalformedAnswer(
-                    _damage(side, path, f"holds an answer without its `{missing}`")
-                )
-            return payload
-        return None
+        """The stored answer to exactly this query and these variables, or None
+        (`RawFiles.lookup`)."""
+        return self._files[side].lookup(query, variables)
 
     def save(self, side: Side, entries: Sequence[RawEntry]) -> None:
-        """Add responses to their streams, each file rewritten whole and atomically.
-
-        A response to a request the stream already answers replaces the stored
-        one, so that saving the same responses twice stores each of them once.
-        """
-        grouped: dict[Path, list[RawEntry]] = {}
-        for entry in entries:
-            path = self.stream_path(side, _operation(entry.query), entry.variables)
-            grouped.setdefault(path, []).append(entry)
-        for path, group in grouped.items():
-            query = group[0].query
-            if any(entry.query != query for entry in group):
-                raise ValueError(f"Two query texts were fetched for one stream, {path.name}")
-            document = self._read(side, path)
-            stored = document["responses"] if document and document["query"] == query else []
-            fresh = {canonical(entry.variables): _response(entry) for entry in group}
-            kept = [
-                response for response in stored if canonical(response["variables"]) not in fresh
-            ]
-            self._keep(path, query, [*kept, *fresh.values()])
-
-    def replace_pull(
-        self, side: Side, report_code: str, fight_id: int, entries: Sequence[RawEntry]
-    ) -> None:
-        """Make these responses the pull's only ones: for a stored pull that does not cover its
-        fight.
-
-        The stream that says over which window it was fetched goes last, so that a removal
-        stopped partway leaves the old window, or none, and the pull is fetched whole again.
-        """
-        stored = self.directory(side, report_code, fight_id).iterdir()
-        for path in sorted(stored, key=lambda path: path.name == file_name(WINDOWED)):
-            if path.name != APART:
-                path.unlink()
-        self.save(side, entries)
+        """Add responses to their streams (`RawFiles.save`)."""
+        self._files[side].save(entries)
 
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
-        path = self.stream_path(side, _operation(entry.query), entry.variables)
-        self._keep(path, entry.query, [_response(entry)])
+        self._files[side].replace(entry)
 
     def set_apart(self, report_code: str, fight_id: int, apart: bool) -> None:
         """Keep another guild's kill out of what our nights are read against, or let it in. A
@@ -366,29 +167,14 @@ class RawStore:
         self, side: Side, report_code: str, fight_id: int
     ) -> tuple[float, float] | None:
         """The start and the end over which a stored pull was fetched, or None where the store
-        does not say. A pull read twice while it grew holds both windows, the first one first."""
-        stored = self.entries(side, report_code, fight_id, WINDOWED)
-        if not stored:
-            return None
-        return float(stored[0].variables["startTime"]), float(stored[0].variables["endTime"])
+        does not say."""
+        return self._files[side].window(report_code, fight_id)
 
     def entries(
         self, side: Side, report_code: str, fight_id: int | None, operation: str
     ) -> list[RawEntry] | None:
         """Every stored response of one stream, in arrival order, or None with no file."""
-        path = _kept_in(self.directory(side, report_code, fight_id), operation)
-        document = self._read(side, path)
-        if document is None:
-            return None
-        return [
-            RawEntry(
-                document["query"],
-                response["variables"],
-                response["payload"],
-                response["fetched_at"],
-            )
-            for response in document["responses"]
-        ]
+        return self._files[side].entries(report_code, fight_id, operation)
 
     def draw_directory(self, encounter_id: int, difficulty: int, drawn_at: datetime) -> Path:
         """`others/boards/<encounter>-<difficulty>/<start>/`, one directory per draw of one
@@ -416,7 +202,7 @@ class RawStore:
         found = False
         # The smallest first: an earlier answer is found without opening the streams.
         for path in sorted(paths, key=lambda each: each.stat().st_size):
-            document = self._read("others", path)
+            document = self._files["others"].document(path)
             for response in () if document is None else document["responses"]:
                 if datetime.fromisoformat(response["fetched_at"]) <= moment:
                     return False
@@ -493,7 +279,7 @@ class RawStore:
         path = self.draw_directory(encounter_id, difficulty, drawn_at) / f"{name}.json"
         if path.exists():
             raise FileExistsError(f"The draw file {path} exists, and a draw is never replaced")
-        self._write(path, query, [_response(entry) for entry in entries])
+        self._files[BOARDS].write(path, query, entries)
         return path
 
     def board_pages(self, read: Callable[[dict[str, Any]], object]) -> list[RawEntry]:
@@ -509,7 +295,7 @@ class RawStore:
                 read(page.payload)
             except WclError as error:
                 problem = f"holds a kill board page the lab cannot read ({error})"
-                raise DamagedRawFile(_damage(BOARDS, path, problem)) from error
+                raise DamagedRawFile(self._files[BOARDS].damage(path, problem)) from error
         return [page for _, page in pages]
 
     def board_zones(self) -> list[RawEntry]:
@@ -522,153 +308,27 @@ class RawStore:
         file it is in."""
         entries: list[tuple[Path, RawEntry]] = []
         for path in sorted((self._root / "others" / BOARDS).glob(f"*/*/{name}")):
-            document = self._read(BOARDS, path)
-            if document is None:
-                continue
-            entries.extend(
-                (
-                    path,
-                    RawEntry(
-                        document["query"],
-                        response["variables"],
-                        response["payload"],
-                        response["fetched_at"],
-                    ),
-                )
-                for response in document["responses"]
-            )
+            entries.extend((path, each) for each in self._files[BOARDS].responses(path) or ())
         return entries
 
     def reports(self, side: Side) -> tuple[str, ...]:
         """The code of every report kept on this side, in order. The kill boards' draws, kept
         beside the other guilds' reports, are not one, nor is a directory no code can name."""
-        directory = self._root / side
-        if not directory.is_dir():
-            return ()
-        return tuple(
-            sorted(
-                path.name
-                for path in directory.iterdir()
-                if path.is_dir() and path.name != BOARDS and REPORT_CODE.fullmatch(path.name)
-            )
-        )
+        return tuple(code for code in self._files[side].reports() if code != BOARDS)
 
     def fight_ids(self, side: Side, report_code: str) -> tuple[int, ...]:
         """The pulls of one report that have a directory, in fight order."""
-        report = self.directory(side, report_code, None)
-        if not report.is_dir():
-            return ()
-        pulls = (path for path in report.iterdir() if path.is_dir() and path.name.isdigit())
-        return tuple(sorted(int(path.name) for path in pulls))
+        return self._files[side].fight_ids(report_code)
 
 
-class ReplaySource:
-    """A payload source answering from the raw store alone: it never reaches the network.
-
-    It keeps the last stream it read. A stream's pages are asked for one after another, and its
-    file holds them all: read again for each, the damage done of one kill was unpacked and
-    parsed 33 times. Only the last is kept, since a pull's streams together weigh far more.
-    So one replay is for a store nothing writes to while it reads.
-    """
+class ReplaySource(Replay):
+    """One side of the raw store as a payload source, which never reaches the network."""
 
     def __init__(self, store: RawStore, side: Side) -> None:
-        self._store = store
-        self._side = side
-        self._last: tuple[Path, dict[str, Any] | None] | None = None
-
-    def _document(self, path: Path) -> dict[str, Any] | None:
-        if self._last is None or self._last[0] != path:
-            # Let go before the next is read, so that two are never held at once.
-            self._last = None
-            self._last = path, self._store.document(self._side, path)
-        return self._last[1]
-
-    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        operation = _operation(query)
-        path = self._store.stream_path(self._side, operation, variables)
-        payload = self._store.answer(self._side, path, self._document(path), query, variables)
-        if payload is None:
-            # `lab provision` files a report as ours, so it is the remedy on our side alone:
-            # named for another guild's kill, it would file that kill as one of ours.
-            remedy = (
-                f"; `wowperf lab provision {variables['code']}` fetches it, and spends quota"
-                if self._side == "ours"
-                else ""
-            )
-            raise NotInRawStore(
-                f"{operation} {canonical(variables)} is not in the raw store at {path}{remedy}"
-            )
-        return payload
+        # `lab provision` files a report as ours, so it is the remedy on our side alone:
+        # named for another guild's kill, it would file that kill as one of ours.
+        super().__init__(store.files(side), _provision_it if side == "ours" else lambda _: "")
 
 
-class RecordingSource:
-    """A payload source that answers from the store first and fetches the rest.
-
-    What it fetches is held back until `commit`, which rewrites each stream's
-    file whole and atomically, so no file is ever half-written. A pull can
-    still be partly on disk until it is finished, as when a commit fails after
-    writing some of its streams: a later recording over the same store fetches only
-    what is missing.
-
-    `afresh` names a pull, by its report and its fight, whose stored answers are not to be
-    served: `commit` puts what was fetched in their place, and leaves them where nothing was.
-    Once they are replaced, what is stored is what this recording fetched: it is served, and
-    a later commit adds to it.
-
-    `unless` names the queries this recording may do without: one paired with another query is
-    not fetched where the store answers that one over the same variables, and one paired with
-    None never is. It is then `NotInRawStore`, as to a replay. An answer `afresh` sets aside
-    stands for nothing here either.
-    """
-
-    def __init__(
-        self,
-        store: RawStore,
-        side: Side,
-        fetch: Execute,
-        now: Callable[[], datetime],
-        afresh: tuple[str, int] | None = None,
-        unless: Mapping[str, str | None] | None = None,
-    ) -> None:
-        self._store = store
-        self._side = side
-        self._fetch = fetch
-        self._now = now
-        self._afresh = afresh
-        self._unless = dict(unless or {})
-        self._held: list[RawEntry] = []
-
-    def __call__(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        wanted = canonical(variables)
-        for entry in self._held:
-            if entry.query == query and canonical(entry.variables) == wanted:
-                return entry.payload
-        stored = self._stored(query, variables)
-        if stored is not None:
-            return stored
-        if query in self._unless:
-            instead = self._unless[query]
-            if instead is None or self._stored(instead, variables) is not None:
-                raise NotInRawStore(
-                    f"{_operation(query)} {wanted} is not in the raw store, and is not fetched here"
-                )
-        payload = self._fetch(query, variables)
-        fetched_at = self._now().isoformat(timespec="seconds")
-        self._held.append(RawEntry(query, dict(variables), payload, fetched_at))
-        return payload
-
-    def _stored(self, query: str, variables: dict[str, Any]) -> dict[str, Any] | None:
-        if self._afresh is not None and "fightId" in variables:
-            return None
-        return self._store.lookup(self._side, query, variables)
-
-    def commit(self) -> int:
-        """Write everything fetched since the last commit; how many responses that was."""
-        if self._afresh is not None and self._held:
-            self._store.replace_pull(self._side, *self._afresh, self._held)
-            self._afresh = None
-        else:
-            self._store.save(self._side, self._held)
-        written = len(self._held)
-        self._held = []
-        return written
+def _provision_it(variables: Mapping[str, Any]) -> str:
+    return f"; `wowperf lab provision {variables['code']}` fetches it, and spends quota"

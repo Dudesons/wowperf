@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/wowperf/lab/**/*"
+  - "src/wowperf/storage/**/*"
   - "tests/lab/**/*"
   - "data/lab/**/*"
 ---
@@ -9,6 +10,27 @@ paths:
 
 `CLAUDE.md` holds the lab's invariants and its boundaries, under "The lab component". This file
 holds what each part of the lab reads and decides, and each of its commands in full.
+
+## What it shares with any base
+
+`src/wowperf/storage/` holds what keeping a base takes and imports no component: tables declared by name
+(`database.py`), opening a file another process may hold and refusing one of another schema (`opening.py`, through a
+`Blueprint` that each component fills), the raw answers under `<report>/<fight>` (`files.py`), the hourly reserve, the
+ceiling in points and the fetching of one fight, asked for once more after a refusal for quota (`budget.py`), one
+`SELECT` shut off from the disk and the network (`question.py`), and a finding as a row (`findings.py`). `store.py`
+gives it the lab's schema, views and functions, `raw_store.py` its two sides and which streams are compressed,
+`provision.py` its requests, `query.py` the notes of its views, and `judge.py` its findings. The estimates of
+`ceiling.py` stay the lab's. A change there is a change to every component that keeps a base.
+
+## Mechanics
+
+The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic: a
+table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
+its rule, its requests, its database tables, its judgement of a pull and its sections of the two
+pages (`mechanics/base.py`). Only `mechanics/__init__.py` imports that folder, and a mechanic
+never imports another; `tests/test_boundaries.py` holds it. A mechanic whose tables or judgement change
+raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
+version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 
 ## What each part reads and decides
 
@@ -257,11 +279,11 @@ long to 0.2 s, since a logger's clock can be wrong: it is not fetched again. A k
 our own raid whose night was never provisioned is not told from another guild's, and would be filed as theirs. The
 ranking is kept nowhere, since it names guilds, and no line printed names the character.
 
-`--max-points` (`ceiling.py`) counts what the run spends, over an hour's reset too, and keeps 8 points in hand, since a
+`--max-points` (`Capped`, `storage/budget.py`) counts what the run spends, over an hour's reset too, and keeps 8 points in hand, since a
 request's cost is known only from the next one's answer. One answered without a quota reading counts for 3.5 until the
 next reading; the client's own retries of one request, after a timeout or a server error, are judged once together, and
-could pass the ceiling if Warcraft Logs charges them, which is not known. A kill is estimated at 6 points a minute of fight, and 2 for
-its players' details. `--ask` (`ask.py`) makes no request and reads no credentials: it counts what is held, those held
+could pass the ceiling if Warcraft Logs charges them, which is not known. A kill is estimated at 6 points a minute of
+fight, and 2 for its players' details (`ceiling.py`). `--ask` (`ask.py`) makes no request and reads no credentials: it counts what is held, those held
 without their players' details, which a draw asks for alone, and cannot say which kills are missing
 (`docs/plans/2026-12-29-lab-strat-queries-design.md` §4).
 
@@ -272,7 +294,7 @@ already what they will be. The zone comes from the boss, and its public reports 
 nested, a point a report. The list states neither a total nor a last page, and its rows are in no order of date: pages
 are read until enough reports hold the boss, and the newest of those found are kept. Two reports are one night logged
 twice when they hold as many pulls of the boss, each starting and lasting the same to a second (`same_night`). Its
-ceiling counts each page at its estimate, 20 points, and not the run's readings as `ceiling.py` does: a page is priced
+ceiling counts each page at its estimate, 20 points, and not the run's readings as `Capped` does: a page is priced
 only by the next request's answer, and costs more than the 8 points that rule keeps in hand. No guild, owner, server or
 player is asked for, and nothing is kept: not in the raw store, and in no cache.
 
@@ -340,7 +362,7 @@ needs no load, no page and no command, only a checkout that has it. A load, a pa
 wait there. A question cannot fetch from an address off the machine:
 DuckDB does that by an extension, and `open_reading` lets it install and load none (`OFFLINE`). Nor can it read a
 file beside the base: `read_answer` and `write_answer` shut the connection off from the disk before the statement
-runs, `--out`'s file excepted (`_confine`), and that connection answers no other. Whoever opens a base made of files
+runs, `--out`'s file excepted (`_confine`, `storage/question.py`), and that connection answers no other. Whoever opens a base made of files
 puts their folder in `allowed_directories` first. It is no sandbox: a question can still fill the memory. A figure
 read through it is `exploratory`: a question asked again and again becomes a tested view. Each view says what it
 holds in `VIEW_NOTES` (`views.py`) or `QUESTION_NOTES` (`questions.py`), `positions` in `POSITIONS_NOTE`

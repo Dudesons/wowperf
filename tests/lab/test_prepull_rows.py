@@ -21,12 +21,12 @@ from tests.lab.rows import (
 from tests.lab.test_night_measures import DAY
 from wowperf.adapters.config.toml import load_consumables
 from wowperf.domain.season import ConsumableCategory, Consumables
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, Reading, Verdict
 from wowperf.lab.night_measures import read_night_measures
 from wowperf.lab.prepull import KEY, OPENING_MS, Start, combat_potions, start_of
 from wowperf.lab.prepull_rows import NightPrepull, read_prepull, read_starts, with_prepull
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 RECKLESS, LIGHT = 1236994, 1236616
 POTIONS = frozenset({RECKLESS, LIGHT})

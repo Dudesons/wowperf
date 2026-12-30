@@ -8,10 +8,10 @@ import pytest
 
 from wowperf.domain.base import Frozen
 from wowperf.lab import mechanics
-from wowperf.lab.database import Connection
 from wowperf.lab.figures import Badge
 from wowperf.lab.measures import Better, Measure, Part, Unit
 from wowperf.lab.mechanics.base import Mechanic
+from wowperf.storage.database import Connection
 
 TALLIES_TABLE = "[tallies]\ndifficulties = [5]\n"
 

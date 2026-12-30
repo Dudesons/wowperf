@@ -18,7 +18,6 @@ from tests.lab.rows import (
     put,
     taken,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.glossary import Covers
 from wowperf.lab.reductions import (
     BARE_HITS,
@@ -35,6 +34,7 @@ from wowperf.lab.reductions import (
     reduction_of,
 )
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 BOLT, POOL = 900, 901
 BLUR, BLUR_AURA, BARKSKIN, IRONBARK, RENEW = 198589, 212800, 22812, 102342, 139

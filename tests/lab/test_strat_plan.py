@@ -18,7 +18,6 @@ from tests.test_cli import plain
 from wowperf.cli import app
 from wowperf.lab.cooldown_moments import Stage
 from wowperf.lab.cooldown_plan import Plan, Plans
-from wowperf.lab.database import Connection
 from wowperf.lab.night import write_night_page
 from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import NoteStatus
@@ -28,6 +27,7 @@ from wowperf.lab.store import connect
 from wowperf.lab.strat import parse_strategy
 from wowperf.lab.strat_plan import StrategyPlans, strategy_asking, with_strategy
 from wowperf.lab.strat_reminders import lines_of
+from wowperf.storage.database import Connection
 
 NIGHTS = ("aaaaBBBBccccDDD1", "aaaaBBBBccccDDD2", "aaaaBBBBccccDDD3")
 """Our nights of 2, 3 and 4 January 1970: `DAY` counts from the clock's start."""

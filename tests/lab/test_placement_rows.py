@@ -21,7 +21,6 @@ from tests.lab.rows import (
     taken,
     window,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.placement import Moment, Moves, Swing
 from wowperf.lab.placement_rows import (
     Step,
@@ -38,6 +37,7 @@ from wowperf.lab.placement_rows import (
 from wowperf.lab.player_measures import Alive
 from wowperf.lab.player_rows import choose_player, read_player, read_teammates
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 NIGHT = "n1"
 ME, MATE, SWITCHED = 11, 12, 13

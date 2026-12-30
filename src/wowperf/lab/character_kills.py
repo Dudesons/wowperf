@@ -13,8 +13,6 @@ from wowperf.adapters.wcl.character_runs import (
     build_ranked_raid_kills,
 )
 from wowperf.adapters.wcl.queries import CHARACTER_KILLS_QUERY
-from wowperf.lab.ceiling import Client
-from wowperf.lab.database import Connection
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports
 from wowperf.lab.raw_store import RawStore, Side
@@ -27,6 +25,8 @@ from wowperf.lab.references import (
     kill_here,
     open_ours,
 )
+from wowperf.storage.budget import Client
+from wowperf.storage.database import Connection
 from wowperf.urls import CharacterRef
 
 SAME_KILL_MS = 10_000

@@ -12,7 +12,6 @@ from tests.lab.characters import ADDRESS, character_answer, ranked_kill
 from tests.lab.fixture import CODE, LabApi, provisioned
 from tests.lab.rows import fight, player, put
 from wowperf.adapters.wcl.character_runs import RankedRaidKill, RankedRaidKills
-from wowperf.lab.ceiling import Capped
 from wowperf.lab.character_kills import (
     CharacterOutcome,
     Held,
@@ -26,6 +25,7 @@ from wowperf.lab.level import read_choice
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import draw_references, our_point_in
 from wowperf.lab.store import connect, load_into
+from wowperf.storage.budget import Capped
 from wowperf.urls import parse_character_url
 
 WHEN = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)

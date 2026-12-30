@@ -17,8 +17,8 @@ from tests.lab.rows import (
     window,
 )
 from tests.lab.strat_files import BLOW, BUBBLE, ECLIPSE, SOAK
-from wowperf.lab.database import Connection
 from wowperf.lab.gathers import Gathers, Shelter, Soak
+from wowperf.storage.database import Connection
 
 NIGHT = "aBcDeFgH12345678"
 NIGHT_MS = 1_797_890_400_000

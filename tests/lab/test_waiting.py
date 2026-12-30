@@ -15,7 +15,8 @@ from wowperf.lab.player import write_player_page
 from wowperf.lab.purge import read_holdings
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.references import our_point_in
-from wowperf.lab.store import HELD_ELSEWHERE, DatabaseUnavailable, connect
+from wowperf.lab.store import connect
+from wowperf.storage.opening import HELD_ELSEWHERE, DatabaseUnavailable
 
 BOSS = 3421
 
@@ -73,7 +74,7 @@ def test_a_wait_that_runs_out_is_said_by_every_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     database = our_night(tmp_path)
-    monkeypatch.setattr("wowperf.lab.store.WAIT_SECONDS", 0.3)
+    monkeypatch.setattr("wowperf.storage.opening.WAIT_SECONDS", 0.3)
     commands: dict[str, Callable[[Path], object]] = {
         **READERS,
         "references": lambda database: our_point_in(database, BOSS, None),

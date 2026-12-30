@@ -5,7 +5,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import Measure
 from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.mechanics.doomscale.facts import DoomscaleRows
@@ -18,6 +17,7 @@ from wowperf.lab.mechanics.doomscale.model import (
 )
 from wowperf.lab.mechanics.doomscale.read import read_doomscale
 from wowperf.lab.mechanics.doomscale.rules import DoomscaleRule, doomscale_rule
+from wowperf.storage.database import Connection
 
 
 class Doomscale(Mechanic[DoomscaleRule, DoomscaleRows]):

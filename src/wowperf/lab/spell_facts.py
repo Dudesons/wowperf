@@ -5,10 +5,10 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from wowperf.adapters.render.icons import CdnIcons
 from wowperf.domain.base import Frozen
-from wowperf.lab.database import Connection, records
 from wowperf.lab.death_classes import ClassCount, DeathClass, classes_found
 from wowperf.lab.figures import clock
 from wowperf.lab.glossary import Glossary
+from wowperf.storage.database import Connection, records
 
 HIGH_SHARE = 0.9
 """The hits that take at least `Spell.high_share` of a life are one in ten."""

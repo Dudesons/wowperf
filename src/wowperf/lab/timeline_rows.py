@@ -10,10 +10,10 @@ from wowperf.lab.card_rows import read_cheat_art
 from wowperf.lab.cheat_deaths import CheatDeath
 from wowperf.lab.cooldown_moments import Pull, Stage
 from wowperf.lab.cooldown_rows import PULLS, NightCooldowns
-from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import compared_scope
 from wowperf.lab.timeline import Band, Sat, Shown, Struck, effects_of, turns_of
+from wowperf.storage.database import Connection
 
 UNNAMED = "Source non nommée"
 """What the page calls a hit whose ability the log does not name."""

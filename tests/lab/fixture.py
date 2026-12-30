@@ -17,7 +17,8 @@ from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import DAMAGE_DONE_QUERY, operation_name
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawEntry, RawStore, Side
+from wowperf.lab.raw_store import RawStore, Side
+from wowperf.storage.files import RawEntry
 
 CODE = RAID_REPORT_CODE
 

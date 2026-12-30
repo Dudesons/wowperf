@@ -22,7 +22,6 @@ from tests.lab.two_sides import BOTH, ONE, build_two_sides
 from tests.lab.view_names import LAB_VIEWS
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
-from wowperf.lab.database import Connection, insert
 from wowperf.lab.export import export
 from wowperf.lab.mirror import (
     bring_up_to_date,
@@ -32,16 +31,13 @@ from wowperf.lab.mirror import (
     reading_mirror,
     theirs_in,
 )
-from wowperf.lab.query import QueryRefused, functions, read_answer, relations, write_answer
+from wowperf.lab.query import functions, relations
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.share import change_manifest, withdraw
-from wowperf.lab.store import (
-    SCHEMA_VERSION,
-    StoreError,
-    connect,
-    declared_tables,
-    open_reading,
-)
+from wowperf.lab.store import SCHEMA_VERSION, connect, declared_tables, open_reading
+from wowperf.storage.database import Connection, insert
+from wowperf.storage.opening import StoreError
+from wowperf.storage.question import QueryRefused, read_answer, write_answer
 
 TOP = f"v{SCHEMA_VERSION}"
 
@@ -791,8 +787,8 @@ def garble_a_name(file: Path) -> None:
 
 ASKED: dict[str, Callable[[Connection, Path], object]] = {
     "asked": lambda con, _: con.execute("SELECT * FROM fights").fetchall(),
-    "read by query.py": lambda con, _: read_answer(con, "SELECT * FROM fights", 5),
-    "written by query.py": lambda con, folder: write_answer(
+    "read by question.py": lambda con, _: read_answer(con, "SELECT * FROM fights", 5),
+    "written by question.py": lambda con, folder: write_answer(
         con, "SELECT * FROM fights", folder / "answer.csv"
     ),
 }

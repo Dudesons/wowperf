@@ -416,15 +416,22 @@ src/wowperf/
 │   ├── cache/             disk.py: content-addressed JSON, one file per key; scan.py reads it for `audit-data`
 │   ├── config/            .env in any encoding; data/*.toml -> value objects
 │   └── render/            html.py + icons.py + the Jinja templates; base/ is what every page starts from
+├── storage/               what keeping a base takes, whoever keeps it; it knows no component
+│   ├── database.py        tables declared by name, and rows
+│   ├── opening.py         opening a base, waiting for the file, refusing another schema version
+│   ├── files.py           raw answers on disk, one file per stream, their recording and their replay
+│   ├── budget.py          the share of the hourly points left unspent, and the ceiling of one run
+│   ├── question.py        one read-only `SELECT`, shut off from the disk and the network
+│   └── findings.py        a finding as a row
 └── lab/                   the raid lab, `wowperf lab …` — a component apart
-    ├── raw_store.py       every API response the lab fetched, one file per stream, the large ones under gzip, replayed offline
+    ├── raw_store.py       the two sides of the raw store, ours and other guilds', each a folder of `storage/files.py`
     ├── provision.py       fetches whole nights into the raw store — `lab provision`
     ├── missing_night.py   a night of ours a page asks for and no base holds, read from its fight list
     ├── follow.py          reads a report while it is being logged — `lab follow`
     ├── references.py      draws and fetches the kills of other guilds near our level — `lab references`
     ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
     ├── views.py           the stored judgements counted and joined, never re-judged
-    ├── query.py           one read-only question to the database, and what it holds — `lab query`
+    ├── query.py           what the base holds: its tables, views and functions, with their notes — `lab query`
     ├── bucket.py · share.py · mirror.py    the database shared as files, and an officer's copy of them
     ├── export.py · copies.py    sends what the bucket lacks, beside others who send — `lab export`
     ├── records.py         what this machine sent to the bucket, one file per schema version
@@ -438,8 +445,8 @@ src/wowperf/
 
 The lab is a separate component inside the repository (`docs/plans/2026-12-19-raid-lab-design.md`).
 The core never imports it: `cli.py`, the composition root, is the one module outside `lab/` that
-may, to register its commands, and DuckDB and `obstore` are imported under `lab/` alone.
-`tests/test_boundaries.py` enforces both. The one folder of the core a lab template can name is
+may, to register its commands. DuckDB is imported under `lab/` and `storage/`, and `obstore` under `lab/`
+alone. `tests/test_boundaries.py` enforces all of it. The one folder of the core a lab template can name is
 `adapters/render/base/`, the stylesheet and the tooltip script every page starts from. The lab's
 data files are under `data/lab/`; its raw store, its database, the notes and the plans are under
 `lab-data/`, which is git-ignored. So are the copy of the shared base (`mirror/`), the records of

@@ -18,13 +18,13 @@ from tests.lab.rows import (
     taken,
     window,
 )
-from wowperf.lab.database import Connection
 from wowperf.lab.death_tools import Tool
 from wowperf.lab.falls import LabKind
 from wowperf.lab.player_rows import PlayerRows, choose_player, read_player
 from wowperf.lab.store import connect
 from wowperf.lab.survival import Fell
 from wowperf.lab.survival_rows import OwnDeath, SurvivalRows, read_survival
+from wowperf.storage.database import Connection
 
 DAY = 86_400_000
 VENOM, OTHER = 900, 901

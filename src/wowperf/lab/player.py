@@ -17,7 +17,6 @@ from wowperf.domain.season import Defensives, ThroughputCooldowns
 from wowperf.lab.boss_rules import NO_BOSS_RULES, BossRules, load_boss_rules
 from wowperf.lab.build_rows import read_builds
 from wowperf.lab.cycle_rows import key_as_read, read_cycle
-from wowperf.lab.database import Connection
 from wowperf.lab.death_classes import death_class
 from wowperf.lab.glossary import load_defensive_sentences, load_spell_sentences
 from wowperf.lab.named import read_lexicon
@@ -48,9 +47,11 @@ from wowperf.lab.prepull_rows import read_starts
 from wowperf.lab.received import ReceivedRules, load_received_rules
 from wowperf.lab.specs import NO_SPEC_NAMES, SpecNames, load_spec_names
 from wowperf.lab.spell_facts import mob_tips, read_mobs, spell_tips
-from wowperf.lab.store import StoreError, open_base
+from wowperf.lab.store import open_base
 from wowperf.lab.survival_rows import read_survival
 from wowperf.lab.talents import NO_TALENT_NAMES, TalentNames, load_talent_names
+from wowperf.storage.database import Connection
+from wowperf.storage.opening import StoreError
 
 PLAYERS = "players"
 """The directory of the raiders' pages, under the nights' and the bosses'."""

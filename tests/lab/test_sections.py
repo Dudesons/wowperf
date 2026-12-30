@@ -14,13 +14,13 @@ from tests.lab.test_boss_page import level_rows
 from tests.lab.test_night_page import rich_rows
 from wowperf.lab.boss_model import build_boss_page
 from wowperf.lab.boss_rules import NO_BOSS_RULES, load_boss_rules
-from wowperf.lab.database import Connection
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.mechanics.eggs.model import EggRows
 from wowperf.lab.night import OURS
 from wowperf.lab.pages.render import render_boss_page
 from wowperf.lab.sections import MechanicFacts, read_mechanics
 from wowperf.lab.store import connect
+from wowperf.storage.database import Connection
 
 NIGHT_OF_OURS = [CODE, ENCOUNTER, 5]
 
