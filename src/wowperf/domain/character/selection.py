@@ -23,7 +23,7 @@ def require_mythic_plus(zone: Zone) -> None:
     if zone.difficulty_ids != (MYTHIC_PLUS_DIFFICULTY,):
         raise ValueError(
             f"Zone {zone.zone_id} ({zone.name}) is not a Mythic+ zone; "
-            "the character command reads Mythic+ runs only"
+            "only Mythic+ runs are read here"
         )
 
 

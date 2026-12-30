@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from wowperf.adapters.config.dotenv import apply_dotenv
 from wowperf.cli import app
+from wowperf.keys.people import read_people
 from wowperf.keys.tables import KEY_TABLES
 
 pytestmark = pytest.mark.e2e
@@ -55,3 +56,9 @@ def test_a_real_key_is_kept_asked_about_and_removed(tmp_path: Path) -> None:
     assert "0 keys loaded" not in keys("load")
     keys("purge", "--character", url, "--yes")
     assert not any((tmp_path / "raw").glob("*/*"))
+    assert read_people(tmp_path / "people.toml") == ()
+    emptied = " UNION ALL ".join(
+        f"SELECT '{table}', count(*) FROM {table}" for table in ("keys", "players", "people")
+    )
+    left = dict(list(csv.reader(io.StringIO(keys("query", emptied))))[1:])
+    assert left == {"keys": "0", "players": "0", "people": "0"}

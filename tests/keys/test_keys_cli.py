@@ -2,15 +2,30 @@
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 from typer.testing import CliRunner, Result
 
-from tests.keys.fixture import CHARACTER_URL, CODE, FIRST, GUEST_URL, SECOND, KeysApi
+from tests.keys.fixture import (
+    CHARACTER_URL,
+    CODE,
+    FIRST,
+    GUEST_URL,
+    SECOND,
+    KeysApi,
+    files_under,
+)
+from wowperf import cli
+from wowperf.adapters.wcl.client import RateLimit, WclClient
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
-from wowperf.keys.people import read_people
+from wowperf.keys.fetch import fetch_keys
+from wowperf.keys.people import KeyId, read_people
+from wowperf.keys.purge import leaving, remove_guest
 from wowperf.keys.tables import open_base
+from wowperf.urls import parse_character_url
 
 runner = CliRunner()
 
@@ -107,10 +122,148 @@ def test_a_key_that_fails_is_named_and_the_other_is_kept(api: KeysApi) -> None:
 
 
 def test_under_a_ceiling_what_does_not_fit_is_left_for_another_run(api: KeysApi) -> None:
-    left = keys("add", CHARACTER_URL, "--max-points", "20")
+    for _ in range(2):
+        left = keys("add", CHARACTER_URL, "--max-points", "20")
 
-    assert left.exit_code == 1
-    assert "2 keys left for another run" in left.output
+        assert left.exit_code == 1
+        assert "2 keys left" in left.output
+        assert "--max-points 20 is too low for one key: about 52 is needed" in left.output
+        assert "goes on from here" not in left.output
+
+
+def test_a_ceiling_with_room_for_a_key_goes_on_run_by_run(api: KeysApi) -> None:
+    first = keys("add", CHARACTER_URL, "--max-points", "50")
+
+    assert "1 key loaded" in first.output
+    assert "1 key left for another run" in first.output
+    assert "goes on from here" in first.output and "too low" not in first.output
+    assert "2 keys loaded" in keys("add", CHARACTER_URL, "--max-points", "50").output
+
+
+def damage_the_window_of_the_first_key() -> None:
+    Path(f"keys-data/raw/{CODE}/{FIRST}/Resurrects.json.gz").write_bytes(b"not gzip")
+
+
+def test_a_damaged_key_is_named_and_the_others_go_on(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL)
+    damage_the_window_of_the_first_key()
+
+    again = keys("add", CHARACTER_URL)
+
+    assert again.exit_code == 0, again.output
+    assert "1 key loaded" in again.output
+    assert f"{CODE}/{FIRST} was not fetched" in again.output
+
+
+def test_a_damaged_key_does_not_stop_ask(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL)
+    damage_the_window_of_the_first_key()
+
+    asked = keys("add", CHARACTER_URL, "--ask")
+
+    assert asked.exit_code == 0, asked.output
+    assert "0 keys to fetch" in asked.output
+    assert "CharacterRuns" in asked.stderr
+
+
+def test_a_key_fetched_and_never_loaded_is_loaded_by_the_next_add(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL, "--level", "15")
+    # As an add stopped after this key was fetched leaves it.
+    fetch_keys(api.client(), files_under(Path("keys-data")), [KeyId(CODE, FIRST)])
+
+    again = keys("add", CHARACTER_URL, "--level", "15")
+
+    assert "2 keys loaded" in again.output
+    held = keys("query", "SELECT fight_id FROM keys ORDER BY 1")
+    assert held.stdout == f"fight_id\n{FIRST}\n{SECOND}\n"
+
+
+def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = WclClient.rate_limit
+    reads: list[None] = []
+
+    def failing(client: WclClient) -> RateLimit:
+        reads.append(None)
+        if len(reads) > 1:
+            raise WclError("the quota read failed")
+        return real(client)
+
+    monkeypatch.setattr(WclClient, "rate_limit", failing)
+
+    added = keys("add", CHARACTER_URL)
+
+    assert added.exit_code == 0, added.output
+    assert "2 keys loaded" in added.output
+    assert "the quota read failed" in added.stderr
+    assert "CharacterRuns" in added.stderr
+
+
+def test_a_purge_says_how_many_of_a_guest_s_keys_are_on_disk(api: KeysApi) -> None:
+    keys("add", GUEST_URL, "--guest", "--max-points", "20")
+
+    counted = keys("purge", "--character", GUEST_URL)
+    removed = keys("purge", "--character", GUEST_URL, "--yes")
+
+    for said in (counted, removed):
+        assert "2 keys" in said.output
+        assert "0 of those 2 are on disk" in said.output
+
+
+def purge_while_fetching(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guest is purged, as from another terminal, once `keys add` has begun to fetch."""
+
+    def purged_then_fetched(*arguments: Any, **options: Any) -> Any:
+        people_file = Path("keys-data/people.toml")
+        people = read_people(people_file)
+        gone = leaving(people, parse_character_url(GUEST_URL))
+        remove_guest(
+            people_file, Path("keys-data/keys.duckdb"), files_under(Path("keys-data")),
+            people, gone,
+        )
+        return fetch_keys(*arguments, **options)
+
+    monkeypatch.setattr(cli, "fetch_keys", purged_then_fetched)
+
+
+def test_a_guest_purged_while_keys_are_fetched_stays_purged(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    purge_while_fetching(monkeypatch)
+
+    added = keys("add", CHARACTER_URL)
+
+    assert added.exit_code == 0, added.output
+    assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
+    assert keys("query", "SELECT name FROM people").stdout == "name\nEmberkin\n"
+
+
+def test_keys_of_a_character_purged_while_fetched_are_not_kept(
+    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys("add", CHARACTER_URL, "--level", "15")
+    purge_while_fetching(monkeypatch)
+
+    refused = keys("add", GUEST_URL, "--guest")
+
+    assert refused.exit_code == 1
+    assert "Stonewake was removed" in refused.output
+    # The key Emberkin holds too stays; the one that was the guest's alone does not.
+    assert not Path(f"keys-data/raw/{CODE}/{FIRST}").exists()
+    assert Path(f"keys-data/raw/{CODE}/{SECOND}").exists()
+    assert keys("query", "SELECT fight_id FROM keys").stdout == f"fight_id\n{SECOND}\n"
+
+
+def test_a_load_says_what_completes_a_key_partly_fetched(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL)
+    Path(f"keys-data/raw/{CODE}/{FIRST}/Casts.json.gz").unlink()
+
+    loaded = keys("load")
+
+    assert f"{CODE}/{FIRST} was left out of the base" in loaded.output
+    assert "`wowperf keys add` for its character fetches what is missing" in loaded.output
 
 
 @pytest.mark.parametrize(

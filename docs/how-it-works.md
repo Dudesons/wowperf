@@ -519,7 +519,7 @@ The base of Mythic+ keys has its commands under `wowperf keys`:
 | Command | Reads | Writes |
 | --- | --- | --- |
 | `keys add` | a character's ranked keys, then each one not here yet, from the API | the raw answers, who they are for, then the base |
-| `keys load` | the raw answers | the base, whole |
+| `keys load` | the raw answers and `people.toml` | the base, whole |
 | `keys query` | the base | the answer to one `SELECT`, printed or written to a file |
 | `keys purge` | who is followed | the base and `people.toml` without a guest, whose keys nobody else needs are removed |
 

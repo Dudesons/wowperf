@@ -19,7 +19,7 @@ files it binds:
 | `.claude/rules/code.md` | `src/`, `tests/` | how code is written here, and what a test must be |
 | `.claude/rules/core.md` | the domain, the adapters, `cli.py`, their tests, `data/*.toml` | what the ingest, the analysers, the comparison and the pages each do |
 | `.claude/rules/ci.md` | `.github/workflows/`, `tests/parts.py`, `tests/conftest.py` | the jobs of the gate, and what to do when it is slow or red |
-| `.claude/rules/keys.md` | `src/wowperf/keys/`, `src/wowperf/storage/`, their tests | what the base of Mythic+ keys holds, and its commands |
+| `.claude/rules/keys.md` | `src/wowperf/keys/`, `src/wowperf/storage/`, their tests | what the base of Mythic+ keys holds, and how its keys are read, chosen and removed |
 | `.claude/rules/lab.md` | `src/wowperf/lab/`, `src/wowperf/storage/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
 
 ---

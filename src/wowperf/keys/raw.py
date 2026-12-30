@@ -4,7 +4,7 @@
 from pathlib import Path
 
 from wowperf.keys.people import KeyId
-from wowperf.storage.files import RawFiles
+from wowperf.storage.files import DamagedRawFile, RawFiles
 
 
 def key_files(root: Path) -> RawFiles:
@@ -13,6 +13,15 @@ def key_files(root: Path) -> RawFiles:
         root, compressed=lambda _: True,
         remedy="run `wowperf keys add` for its character again, which fetches it and spends quota",
     )
+
+
+def is_fetched(files: RawFiles, key: KeyId) -> bool:
+    """Whether the raw store says over which window this key was asked for. One whose file
+    cannot be read counts: it is on disk, and its fetch names it."""
+    try:
+        return files.window(*key) is not None
+    except DamagedRawFile:
+        return True
 
 
 def keys_held(files: RawFiles) -> tuple[KeyId, ...]:

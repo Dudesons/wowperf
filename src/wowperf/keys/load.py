@@ -13,9 +13,9 @@ from wowperf.keys.people import KeyId, Person
 from wowperf.keys.raw import keys_held
 from wowperf.keys.rows import key_rows
 from wowperf.keys.streams import UNREADABLE, read_key, why
-from wowperf.keys.tables import KEY_TABLES, PEOPLE_TABLES, open_base
+from wowperf.keys.tables import KEY_TABLES, PEOPLE_TABLES, open_base, open_question
 from wowperf.storage.database import Connection, Row, insert
-from wowperf.storage.files import RawFiles, Replay
+from wowperf.storage.files import NotInRawStore, RawFiles, Replay
 from wowperf.storage.opening import StoreError
 
 
@@ -86,6 +86,11 @@ def _fill(
         try:
             streams = read_key(source, *key)
             tables = key_rows(streams, catalogue, zones.get(key))
+        except NotInRawStore as error:
+            left_out.append(
+                (key, f"{why(error)}; `wowperf keys add` for its character fetches what is missing")
+            )
+            continue
         except UNREADABLE as error:
             left_out.append((key, why(error)))
             continue
@@ -126,6 +131,29 @@ def load_keys(
     A key lacking a stream it can be read without is loaded, and named; one lacking any other,
     or holding an answer or a file that cannot be read, is left out and named (`UNREADABLE`)."""
     return _changed(database, "Loading the keys", lambda con: _fill(con, files, people, keys))
+
+
+def _keys_in_base(database: Path) -> frozenset[KeyId]:
+    """The keys the base holds rows of, none where there is no base."""
+    if not database.exists():
+        return frozenset()
+    con = open_question(database)
+    try:
+        rows = con.execute("SELECT report_code, fight_id FROM keys").fetchall()
+    except duckdb.Error as error:
+        raise StoreError(f"Reading the keys of {database} failed: {error}") from error
+    finally:
+        con.close()
+    return frozenset(KeyId(code, fight_id) for code, fight_id in rows)
+
+
+def keys_to_load(
+    database: Path, files: RawFiles, fetched: Collection[KeyId], unfetched: Collection[KeyId]
+) -> frozenset[KeyId]:
+    """What a load after a fetch reads: the keys fetched, and every key on disk the base does not
+    hold, as one a stopped run paid for, but for those this fetch left or failed."""
+    unheld = frozenset(keys_held(files)) - _keys_in_base(database)
+    return (frozenset(fetched) | unheld) - frozenset(unfetched)
 
 
 def forget_keys(database: Path, people: Sequence[Person], keys: Collection[KeyId]) -> None:

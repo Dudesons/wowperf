@@ -83,8 +83,9 @@ def test_no_ranked_run_at_all_is_refused() -> None:
 
 
 def test_a_raid_zone_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"not a Mythic\+ zone"):
+    with pytest.raises(ValueError, match=r"not a Mythic\+ zone") as refused:
         require_mythic_plus(Zone(zone_id=42, name="Some Raid", difficulty_ids=(3, 4, 5)))
+    assert "command" not in str(refused.value)
     require_mythic_plus(ZONE)
 
 

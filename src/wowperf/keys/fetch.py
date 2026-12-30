@@ -40,6 +40,16 @@ KEY_POINTS = 30.0
 """What one whole key costs to fetch: 27.6 on average over six, from 24.4 to 33.3, and 2.17 for
 the damage by ability (2026-12-30, design section 3 and `references/damage.md`)."""
 
+OPENING_POINTS = 10.0
+"""What a run spends before its first key: the opening quota read, the zone, and the rankings of
+eight dungeons, 1.00 and 8.01 (`references/mythic-plus.md`)."""
+
+LIST_POINTS = 4.0
+"""About what a report's lists cost, asked for before its first key."""
+
+FIRST_KEY_CEILING = OPENING_POINTS + LIST_POINTS + KEY_POINTS + IN_HAND
+"""The ceiling under which a run that holds nothing yet can fetch its first key."""
+
 
 def _silent(_: str) -> None:
     return None
@@ -141,9 +151,11 @@ def is_here(files: RawFiles, report_code: str, fight: Mapping[str, Any]) -> bool
     return files.window(report_code, int(fight["id"])) == (window["startTime"], window["endTime"])
 
 
-def _after_the_reserve(ask: Execute, wait: Callable[[], None]) -> Execute:
+def _after_the_reserve(
+    ask: Execute, wait: Callable[[], None], answered: Callable[[], None]
+) -> Execute:
     """`ask`, waiting for the reserve before the first request made through it: a key that asks
-    for nothing waits for nothing."""
+    for nothing waits for nothing. `answered` is told of each request that got its answer."""
     waited = False
 
     def fetch(query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -151,7 +163,9 @@ def _after_the_reserve(ask: Execute, wait: Callable[[], None]) -> Execute:
         if not waited:
             wait()
             waited = True
-        return ask(query, variables)
+        payload = ask(query, variables)
+        answered()
+        return payload
 
     return fetch
 
@@ -165,6 +179,7 @@ def _fetch_key(
     sleep: Callable[[float], None],
     say: Callable[[str], None],
     now: Callable[[], datetime],
+    answered: Callable[[], None],
 ) -> None:
     """Fetch one key, or what it lacks. One on disk over another window than its report now gives
     it, or whose files say none, is fetched whole, and what it held goes with the first answers
@@ -185,7 +200,7 @@ def _fetch_key(
         )
         named(f"Fight {fight_id} {found}; fetching it whole again.")
     ask = _after_the_reserve(
-        _asking(client), lambda: wait_for_reserve(client, reserve, sleep, named)
+        _asking(client), lambda: wait_for_reserve(client, reserve, sleep, named), answered
     )
     # The affixes are `refresh_affixes`' to ask for: a key is read without them.
     source = Recording(
@@ -276,6 +291,7 @@ def fetch_keys(
     sleep: Callable[[float], None] = time.sleep,
     say: Callable[[str], None] = _silent,
     now: Callable[[], datetime] = _utc_now,
+    answered: Callable[[], None] = lambda: None,
 ) -> Fetched:
     """Fetch these keys in their order, and any other key of their reports whose bounds moved.
 
@@ -283,7 +299,8 @@ def fetch_keys(
     the API fails to give, or whose answer or file cannot be read, is named and the next is tried; a
     budget spent twice over stops the run. Under a ceiling in points, a key that does not fit in
     what is left (`KEY_POINTS`) is left out, and those after it are still tried, since one here
-    already may ask for nothing."""
+    already may ask for nothing. `answered` is told of each answer got for a key, so that a
+    caller can say whether the run brought any key further."""
     here: list[KeyId] = []
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []
@@ -306,7 +323,9 @@ def fetch_keys(
                 affixes_asked = refresh_affixes(
                     client, files, fight.get("keystoneAffixes") or (), now
                 )
-            _fetch_key(client, files, key.report_code, fight, reserve, sleep, say, now)
+            _fetch_key(
+                client, files, key.report_code, fight, reserve, sleep, say, now, answered
+            )
         except CeilingReached:
             left.append(key)
             continue

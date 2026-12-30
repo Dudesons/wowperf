@@ -1,7 +1,7 @@
 # ABOUTME: Takes one guest out: their keys, but for those kept for somebody else too.
 # ABOUTME: Counts before it removes, and can be run again where it was stopped.
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -42,6 +42,30 @@ def leaving(people: Sequence[Person], ref: CharacterRef) -> Leaving:
     return Leaving(
         found, tuple(sorted(found.held - others)), tuple(sorted(found.held & others))
     )
+
+
+def on_disk(files: RawFiles, keys: Sequence[KeyId]) -> int:
+    """How many of these keys the raw store holds anything of."""
+    return sum(files.directory(*key).is_dir() for key in keys)
+
+
+def remove_purged(
+    files: RawFiles, before: Sequence[Person], now: Sequence[Person], touched: Collection[KeyId]
+) -> frozenset[KeyId]:
+    """Finish a purge made while keys were being fetched: of the keys the fetch touched, remove
+    those of a character who was followed when it began, is not any more, and whose keys nobody
+    else holds. Returns them."""
+    refs = [CharacterRef(one.region, one.realm, one.name, None) for one in before]
+    gone = [
+        one for one, ref in zip(before, refs, strict=True)
+        if not any(other.is_at(ref) for other in now)
+    ]
+    theirs = frozenset(key for one in gone for key in one.held)
+    held = frozenset(key for one in now for key in one.held)
+    removed = (theirs - held) & frozenset(touched)
+    for key in removed:
+        files.remove_fight(*key)
+    return removed
 
 
 def remove_guest(

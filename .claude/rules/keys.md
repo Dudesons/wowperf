@@ -24,7 +24,8 @@ Everything is under `keys-data/`, which git ignores, and the base is rebuilt fro
   were added, and the keys kept for them by zone. The commands write it whole, so a comment left in it goes. What the
   file holds is read whole or refused with the reason: an unknown name, a field of another type, a character twice. Read
   as nothing, it would be erased by the next write. It is written before a key is fetched and after one is removed: no
-  key is ever here for nobody.
+  key is ever here for nobody. `keys add` reads it again before it loads, so that a guest purged from another terminal
+  while it waited does not come back: what that run fetched of their keys is removed.
 - **`keys.duckdb`** (`tables.py`). One schema version: a change to a table, or to what fills it, raises
   `SCHEMA_VERSION`, and a base of another version is refused with the command that rebuilds it.
 
@@ -42,6 +43,9 @@ game's affixes names its own by their ids. Any other missing stream leaves the k
 
 An answer that breaks its reader leaves its key out too, at the fetch and at the load, named with the error, and the
 others go on (`UNREADABLE`, `streams.py`).
+
+`keys add` loads the keys it has fetched, and every key on disk the base does not hold, as one a stopped run paid for,
+but for those it left or failed (`keys_to_load`, `load.py`).
 
 **A query whose text changes** is asked again, and what was stored under the older text goes only once the whole key is
 in hand (`Recording.commit`): a guest's report may be archived by then. A reader that still accepts an older text names
@@ -67,10 +71,12 @@ through `keys query` is exploratory.
 
 ## What it costs
 
-About 30 points a key (`KEY_POINTS`), and 10 for the zone and the rankings, asked for afresh at every `keys add`,
-`--ask` included. Under `--max-points` a key that does not fit in what is left is left for another run. 8 points are
-kept in hand there, so a new key needs about 38. A key stopped partway counts as here in what `--ask` says, and its rest
-is not in the price.
+About 30 points a key (`KEY_POINTS`), and 10 for the opening quota read, the zone and the rankings, asked for afresh at
+every `keys add`, `--ask` included. Under `--max-points` a key that does not fit in what is left is left for another run.
+8 points are kept in hand there, so a new key needs about 38 left, and a first run a ceiling of about 52
+(`FIRST_KEY_CEILING`): under a lower one the same command may never get further, and it says so. A low ceiling is not
+refused, since it can finish a key stopped partway. In what `--ask` says, a key stopped partway counts as here, and so
+does one whose log has grown since it was fetched, which is fetched whole: neither is in the price.
 
 ## What a removal takes
 
