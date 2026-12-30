@@ -677,8 +677,8 @@ query CharacterRankings(
 """
 
 # The score board the base of keys draws its samples from, in one region or, with a null
-# `serverRegion`, in the world. `LogsOnly` leaves out the rows with no public log, which are 9 to
-# 42 in 100: the 20 pages a board answers then reach further down. Measured 2026-12-30.
+# `serverRegion`, in the world. `LogsOnly` leaves out the rows with no public log, which are 11 to
+# 44 in 100: the 20 pages a board answers then reach further down. Measured 2026-12-30.
 SCORE_BOARD_QUERY = """
 query ScoreBoard(
   $encounterId: Int!, $bracket: Int!, $page: Int!, $className: String!, $specName: String!,

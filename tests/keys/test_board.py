@@ -6,9 +6,10 @@ from typing import Any
 
 import pytest
 
-from tests.keys.fixture import board_row
+from tests.keys.fixture import ENDED_LONG_AGO, HOUR_MS, board_row
 from wowperf.adapters.wcl.errors import BracketMismatch, WclError
-from wowperf.keys.board import LAST_PAGE, Board, best_rows, read_page, rows_near
+from wowperf.keys.board import LAST_PAGE, Board, BoardRow, best_rows, gap, read_page, rows_near
+from wowperf.keys.people import KeyId
 
 
 class Pages:
@@ -59,8 +60,26 @@ def test_a_board_is_asked_for_by_bracket_and_region() -> None:
     assert pages.variables["serverRegion"] is None
 
 
-def test_a_row_that_names_no_player_is_passed_over() -> None:
+def test_a_row_is_read_as_the_whole_of_what_the_board_gives() -> None:
+    row = board_row(0, 460.0, code="ABC123", fight_id=5, name="Someone", server="Hyjal")
+    page = read_page(page_of([row]), 16)
+
+    assert page.rows == (BoardRow(
+        "Someone", "Hyjal", "eu", 460.0, ENDED_LONG_AGO + 100 * HOUR_MS, 1_920_000,
+        KeyId("ABC123", 5),
+    ),)
+
+
+def test_a_row_whose_report_code_is_hidden_is_passed_over() -> None:
     hidden = board_row(1, 459.0, code="a:MZkN1aDcdQjtv6Gn")
+    page = read_page(page_of([board_row(0, 460.0), hidden]), 16)
+
+    assert [row.score for row in page.rows] == [460.0]
+    assert (page.top, page.bottom) == (460.0, 459.0)
+
+
+def test_a_row_that_names_no_server_is_passed_over() -> None:
+    hidden = board_row(1, 459.0)
     del hidden["server"]
     page = read_page(page_of([board_row(0, 460.0), hidden]), 16)
 
@@ -111,9 +130,12 @@ def test_a_score_above_the_first_row_takes_the_first() -> None:
 
 
 def test_a_score_under_the_last_row_of_a_board_that_ends_takes_the_last() -> None:
-    near = rows_near(Pages([460.0 - place for place in range(18)]).board(), 400.0, 2)
+    pages = Pages([460.0 - place for place in range(18)])
+
+    near = rows_near(pages.board(), 400.0, 2)
 
     assert scores(near)[-2:] == [444.0, 443.0]
+    assert pages.asked == [1, 11, 6, 4, 5]
 
 
 def test_a_score_under_what_the_board_reaches_takes_nobody() -> None:
@@ -145,3 +167,27 @@ def test_a_page_is_asked_for_once() -> None:
     best_rows(board, 8)
 
     assert pages.asked == [1, 2]
+
+
+def test_the_best_stop_at_the_last_page_the_board_answers() -> None:
+    pages = Pages([500.0 - place for place in range(81)])
+
+    rows = best_rows(pages.board(None), 100)
+
+    assert len(rows) == 80
+    assert pages.asked == list(range(1, LAST_PAGE + 1))
+
+
+def test_a_score_on_the_last_row_of_the_last_page_asks_no_page_past_it() -> None:
+    """The board holds a page 21, which Warcraft Logs refuses: the score is taken on page 20."""
+    pages = Pages([500.0 - place for place in range(81)])
+
+    near = rows_near(pages.board(), 421.0, 2)
+
+    assert scores(near) == [424.0, 423.0, 422.0, 421.0]
+    assert max(pages.asked) == LAST_PAGE
+
+
+def test_a_gap_is_read_to_the_tenth() -> None:
+    assert gap(460.0, 459.96) == gap(460.0, 459.99) == 0.0
+    assert gap(460.0, 459.94) == 0.1
