@@ -107,8 +107,10 @@ class RawFiles:
 
     `earlier` names, for a query, the older texts of it whose answers its reader still accepts.
     An answer kept under one of them is served, and stays beside what is fetched under the text
-    of today. `remedy` is what to do once a damaged file is deleted. `spared` names the files of
-    a fight's directory that hold no answer, which `replace_fight` leaves where they are.
+    of today. The next save of its stream writes it again under today's text, so an older text
+    once accepted has to be accepted under every later one. `remedy` is what to do once a
+    damaged file is deleted. `spared` names the files of a fight's directory that hold no
+    answer, which `replace_fight` leaves where they are.
     """
 
     def __init__(
@@ -406,6 +408,8 @@ class Recording:
 
     `afresh` names a fight, by its report and its fight, whose stored answers are not to be
     served: `commit` puts what was fetched in their place, and leaves them where nothing was.
+    It does so even for a fight that stopped partway: the old answers go, so none of the new
+    ones is held back for their sake.
     Once they are replaced, what is stored is what this recording fetched: it is served, and
     a later commit adds to it.
 
@@ -459,8 +463,10 @@ class Recording:
         """Write everything fetched since the last commit; how many responses that was.
 
         Unless the fight is `finished`, a response that would drop older answers of its stream
-        is left out: they are replaced once all that takes their place is in hand."""
-        if not finished:
+        is left out: they are replaced once all that takes their place is in hand. A fight still
+        `afresh` is the exception: its old answers go whether or not it is finished, so all
+        that was fetched takes their place."""
+        if not finished and self._afresh is None:
             self._held = [entry for entry in self._held if not self._files.outdates(entry)]
         if self._afresh is not None and self._held:
             self._files.replace_fight(*self._afresh, self._held)

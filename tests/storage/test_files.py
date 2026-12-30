@@ -104,3 +104,16 @@ def test_a_fight_removed_takes_the_report_s_answers_with_the_last_one(tmp_path: 
     kept.remove_fight("abc123", 2)
     assert kept.reports() == ()
     assert not kept.directory("abc123", None).exists()
+
+
+def test_a_fight_fetched_afresh_keeps_all_it_fetched_even_unfinished(tmp_path: Path) -> None:
+    kept = files(tmp_path)
+    kept.save([entry(OLD, 1, "old 1"), entry(OLD, 2, "old 2")])
+    source = Recording(kept, lambda *_: {"marker": "new 1"}, lambda: WHEN, afresh=("abc123", 1))
+    source(NEW, asked(1))
+
+    assert source.commit(finished=False) == 1
+    assert Replay(kept)(NEW, asked(1)) == {"marker": "new 1"}
+    for actor in (1, 2):
+        with pytest.raises(NotInRawStore):
+            Replay(kept)(OLD, asked(actor))
