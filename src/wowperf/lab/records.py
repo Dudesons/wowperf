@@ -218,8 +218,10 @@ class PurgeNotes:
 
     def end(self, encounter_id: int | None) -> None:
         """Take away the note of a purge that went through every version of the bucket. One of
-        every boss ends those at one boss too: each version now remembers them all as purged."""
-        ended = self.read().bosses if encounter_id is None else {encounter_id}
+        every boss ends those at one boss too: each version now remembers them all as purged.
+        Where they cannot be listed, its own goes all the same, and the others are said to stay."""
+        noted = Noted(frozenset(), None) if encounter_id is not None else self.read()
+        ended = {encounter_id, *noted.bosses}
         refused: list[OSError] = []
         stay = []
         for path in map(self._path, ended):
@@ -232,3 +234,7 @@ class PurgeNotes:
             raise UnwritableNote(
                 f"{' and '.join(sorted(stay))} could not be removed ({refused[0].strerror})"
             ) from refused[0]
+        if noted.unreadable is not None:
+            raise UnwritableNote(
+                f"{noted.unreadable}, and the note of a purge at one boss may be there still"
+            )

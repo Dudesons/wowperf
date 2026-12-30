@@ -169,6 +169,25 @@ def test_a_purge_of_every_boss_covers_each_and_ends_them_all(notes: PurgeNotes) 
     assert notes.read().bosses == frozenset()
 
 
+def test_the_end_of_a_purge_of_every_boss_where_the_notes_cannot_be_listed(
+    notes: PurgeNotes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its own note is known by name, and goes. Those at one boss may be there, which is said."""
+    notes.start(TWINS)
+    notes.start(None)
+
+    def refuse(_: Path) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    with monkeypatch.context() as unlisted:
+        unlisted.setattr(Path, "iterdir", refuse)
+        with pytest.raises(UnwritableNote, match="Access is denied.*may be there still"):
+            notes.end(None)
+        notes.end(ULATEK)
+
+    assert notes.read().bosses == {TWINS}
+
+
 def test_a_note_and_a_record_are_not_taken_for_one_another(
     notes: PurgeNotes, records: Records
 ) -> None:
