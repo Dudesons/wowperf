@@ -348,8 +348,9 @@ bucket's copy is counted whole then, what another version of a mechanic read inc
 filed as ours is kept over the same one filed as another guild's, even where that copy had more, so one filed by
 mistake as ours leaves the bucket by hand alone. The two copies of another guild's report are sent as one, pull by
 pull, and so are the kill boards; the manifest names each mechanic either copy gives, the ones the sender's own base
-waits for a load to read included, or the mirror would leave its rows out. What a later wowperf wrote there, with a later version of a mechanic or a table this
-code does not declare, is left alone, whichever side sends, the kill boards too, and the export says to update.
+waits for a load to read included, or the mirror would leave its rows out. What a later wowperf wrote there, with a
+later version of a mechanic or a table this code does not declare, is left alone, whichever side sends, the kill boards
+too, and the export says to update.
 
 An export ends by removing the files it sent and did not name, those its own replaced, and any other the manifest does
 not name once it is a day older than it, except a report of ours the manifest names nowhere, which a lost manifest may
@@ -365,8 +366,8 @@ a boss's boards only where every draw was (`drawn_since`). A purge lists the fil
 those of other guilds listed that it does not name. A sender who finds the manifest's `withdrawn` or `cleared` changed
 sends its files again under another name, since they may have gone. So does one that finds, by its own clock, that it
 began to send them more than half a day before (`VOID`), as after a night asleep: another's export may have swept them.
-A new schema version starts with the purges of the
-earlier ones.
+A new schema version, or one removed by hand and sent again, starts with the purges of every other version it can
+read.
 
 An officer's `lab query`, or a page of the lab that reads the shared base, keeps a mirror under `--data-dir`
 (`mirror.py`): it fetches what the manifest names and it lacks, drops what the manifest no longer names, and makes this
@@ -381,9 +382,8 @@ the mirror refills from the bucket. The mirror is marked first, and not read aga
 where it cannot be emptied, the bucket's part goes on all the same, and the command exits 1. Then the purge withdraws,
 at every schema version, each report with a kill of the boss, whole, and the kill boards; it removes no file of ours. A
 boss that neither this machine, its records nor the bucket holds a kill of, and that no purge under way is noted for
-here, is refused, and takes no kill and no board;
-the files a stopped export or purge left in the bucket go all the same. No record stops it: one it cannot read or cut
-down is said, as is a file of the mirror that cannot be removed. What a record names and the bucket does not hold may
+here, is refused, and takes no kill and no board; the files a stopped export or purge left in the bucket go all the
+same. No record stops it: one it cannot read or cut down is said, as is a file of the mirror that cannot be removed. What a record names and the bucket does not hold may
 have been removed from the bucket by hand, be in another one, or never have been sent by an export that was stopped:
 the purge says all three, and leaves it in the record. A record keeps every report of ours it named, since their files
 stay, even at a version whose manifest is missing. On every way out but those of `--only bucket`, the purge says what

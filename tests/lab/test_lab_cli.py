@@ -43,6 +43,7 @@ from wowperf.lab.purge import purge
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.records import PurgeNotes, Records
 from wowperf.lab.share import (
+    TRIES,
     Manifest,
     Shared,
     change_manifest,
@@ -2907,6 +2908,32 @@ def our_night_changed(tmp_path: Path) -> None:
     con = connect(tmp_path / "lab.duckdb")
     con.execute("UPDATE fights SET boss_name = 'Renamed' WHERE side = 'ours'")
     con.close()
+
+
+def test_an_export_whose_manifest_is_always_refused_ends_and_forgets_nothing_it_sent(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    monkeypatch.setattr("wowperf.lab.share.WAIT", 0.0)
+    refused = []
+
+    class Busy(FolderBucket):
+        def write_over(self, name: str, content: bytes, tag: str | None) -> bool:
+            refused.append(name)
+            return False
+
+    busy = Busy(LocalStore(str(shared_folder), mkdir=True))
+    result = exported_through(monkeypatch, busy, tmp_path, "--report", "refkillA")
+
+    assert result.exit_code == 1
+    assert "somebody else is sending. Run the same command again" in result.stderr
+    assert "refkill" not in result.stdout + result.stderr
+    assert len(refused) == TRIES
+    assert not (shared_folder / f"v{SCHEMA_VERSION}" / "manifest.json").exists()
+    assert_nothing_is_understated(shared_folder, tmp_path)
+    assert last_sent(tmp_path) == [("others", "refkillA")]
+    # What is sent once is not sent again at each try.
+    assert len(list(shared_folder.glob("*/others/refkillA/*"))) == 1
 
 
 @pytest.mark.parametrize("second", ["stopped at our night", "its sweep refused"])

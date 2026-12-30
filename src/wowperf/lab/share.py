@@ -260,14 +260,13 @@ def _nothing(version: int) -> Manifest:
 
 
 def _first_manifest(bucket: Bucket, version: int) -> Manifest:
-    """What the first manifest of a version starts from: nothing but the purges the earlier ones
-    remember, those that can be read."""
+    """What the first manifest of a version starts from: nothing but the purges those of the other
+    versions remember, where they can be read. The later ones too: a version removed by hand and
+    sent again had them."""
     purges: dict[int | None, Purged] = {}
-    for earlier in versions(bucket):
-        if earlier >= version:
-            continue
+    for other in versions(bucket):
         try:
-            manifest = read_manifest(bucket, earlier) or _nothing(earlier)
+            manifest = read_manifest(bucket, other) or _nothing(other)
         except UnreadableManifest:
             continue
         for each in manifest.withdrawn:

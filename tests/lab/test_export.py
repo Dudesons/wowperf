@@ -515,6 +515,25 @@ def test_a_new_schema_version_starts_with_the_purges_of_the_one_before(
     assert manifest_of(bucket).withdrawn == purge
 
 
+def test_a_schema_version_removed_by_hand_and_sent_again_remembers_what_a_later_one_does(
+    officer: Path, bucket: Bucket
+) -> None:
+    """Whoever sends still has this version's wowperf, and the purge was made at both."""
+    later = SCHEMA_VERSION + 1
+    bucket.write(
+        f"v{later}/manifest.json",
+        Manifest(schema_version=later, written_at="").model_dump_json().encode(),
+    )
+    withdraw(bucket)
+    purge = read_manifest(bucket, later)
+    assert purge is not None and purge.withdrawn
+    bucket.remove(bucket.names(TOP))
+
+    assert sent(officer, bucket).others == 0
+
+    assert manifest_of(bucket).withdrawn == purge.withdrawn
+
+
 # Others at the same time.
 
 
