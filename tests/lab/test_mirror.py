@@ -31,12 +31,13 @@ from wowperf.lab.mirror import (
     reading_mirror,
     theirs_in,
 )
-from wowperf.lab.query import QueryRefused, functions, read_answer, relations, write_answer
+from wowperf.lab.query import functions, relations
 from wowperf.lab.raw_store import RawStore
 from wowperf.lab.share import change_manifest, withdraw
 from wowperf.lab.store import SCHEMA_VERSION, connect, declared_tables, open_reading
 from wowperf.storage.database import Connection, insert
 from wowperf.storage.opening import StoreError
+from wowperf.storage.question import QueryRefused, read_answer, write_answer
 
 TOP = f"v{SCHEMA_VERSION}"
 

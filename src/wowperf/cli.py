@@ -192,14 +192,7 @@ from wowperf.lab.plan import path_of_draft, write_plan_draft
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_theirs
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
-from wowperf.lab.query import (
-    file_format,
-    functions,
-    one_select,
-    read_answer,
-    relations,
-    write_answer,
-)
+from wowperf.lab.query import functions, relations
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import (
@@ -258,6 +251,7 @@ from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
 from wowperf.storage.database import Connection
 from wowperf.storage.opening import DatabaseUnavailable, StoreError
+from wowperf.storage.question import file_format, one_select, read_answer, write_answer
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -4566,7 +4560,7 @@ def lab_query(
                 raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
         # Whatever can be refused without the base is, before it is opened.
         if sql is not None:
-            sql = one_select(sql)
+            sql = one_select(sql, "lab query")
         if out is not None:
             file_format(out)
         with _base_to_ask(data_dir, source) as con:

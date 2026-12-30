@@ -10,18 +10,11 @@ import pytest
 
 from tests.lab.rows import PULL_MS, actor, enemy_cast, fight, player, put, taken, window
 from tests.lab.view_names import LAB_VIEWS
-from wowperf.lab.query import (
-    QueryRefused,
-    functions,
-    one_select,
-    read_answer,
-    relations,
-    view_notes,
-    write_answer,
-)
+from wowperf.lab.query import functions, relations, view_notes
 from wowperf.lab.questions import MACROS
 from wowperf.lab.store import connect, declared_tables, open_question, open_reading
 from wowperf.storage.database import Connection
+from wowperf.storage.question import QueryRefused, one_select, read_answer, write_answer
 
 THREE = "SELECT fight_id, boss_name FROM fights ORDER BY fight_id"
 
@@ -44,7 +37,7 @@ def con(tmp_path: Path) -> Iterator[Connection]:
     ],
 )
 def test_one_statement_that_reads_is_kept_as_written(sql: str) -> None:
-    assert one_select(sql) == sql
+    assert one_select(sql, "lab query") == sql
 
 
 @pytest.mark.parametrize(
@@ -57,12 +50,12 @@ def test_one_statement_that_reads_is_kept_as_written(sql: str) -> None:
 )
 def test_anything_else_is_refused(sql: str) -> None:
     with pytest.raises(QueryRefused, match="one statement, a SELECT or a WITH"):
-        one_select(sql)
+        one_select(sql, "lab query")
 
 
 def test_a_statement_that_does_not_parse_is_refused_in_duckdb_s_words() -> None:
     with pytest.raises(QueryRefused, match="syntax error"):
-        one_select("SELEC 1")
+        one_select("SELEC 1", "lab query")
 
 
 @pytest.mark.parametrize(
@@ -174,7 +167,7 @@ def test_a_question_reads_no_file_beside_the_base(
     (tmp_path / "outside.csv").write_text("secret\nhush\n", encoding="utf-8")
 
     with pytest.raises(QueryRefused, match="Cannot access file") as refused:
-        read_answer(con, one_select(sql.format(folder=tmp_path.as_posix())), limit=5)
+        read_answer(con, one_select(sql.format(folder=tmp_path.as_posix()), "lab query"), limit=5)
 
     assert "hush" not in str(refused.value)
 
@@ -187,7 +180,7 @@ def test_an_answer_written_to_a_file_holds_nothing_read_beside_the_base(
     out = tmp_path / "answer.csv"
 
     with pytest.raises(QueryRefused, match="Cannot access file"):
-        write_answer(con, one_select(sql.format(folder=tmp_path.as_posix())), out)
+        write_answer(con, one_select(sql.format(folder=tmp_path.as_posix()), "lab query"), out)
 
     assert not out.exists()
 
@@ -228,7 +221,7 @@ def test_an_answer_takes_the_place_of_the_one_before(
 def test_whatever_reads_can_be_written_too(con: Connection, tmp_path: Path, sql: str) -> None:
     out = tmp_path / "answer.csv"
 
-    assert write_answer(con, one_select(sql), out).rows == 1
+    assert write_answer(con, one_select(sql, "lab query"), out).rows == 1
 
 
 def test_a_folder_allowed_by_whoever_opened_the_base_stays_readable_alone(tmp_path: Path) -> None:
