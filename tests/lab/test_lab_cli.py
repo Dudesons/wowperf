@@ -3632,15 +3632,42 @@ def test_purge_only_bucket_at_a_boss_is_finished_by_the_same_command(
 
     assert stopped.exit_code == 1 and UNFINISHED in stopped.stderr
     assert (SCHEMA_VERSION, "refkillB") in left
+    assert counted.exit_code == 0, counted.stderr
     assert "holds files of other guilds" in counted.stdout
+    assert "holds no kill at boss" not in counted.stderr
     assert kills_there(shared_folder) == left
     assert again.exit_code == 1 and "some may be there still" in again.stderr
 
     finished = purged(tmp_path, *asked, "--yes")
 
+    assert finished.exit_code == 0, finished.stderr
     assert "left in the bucket" in finished.stdout and "are removed" in finished.stdout
-    assert "nothing of other guilds" not in finished.stderr
+    assert "holds no kill at boss" not in finished.stderr
     assert kills_there(shared_folder) == {(SCHEMA_VERSION, "refkillA")}
+
+    nothing_to_finish = purged(tmp_path, *asked, "--yes")
+
+    assert nothing_to_finish.exit_code == 1
+    assert "The bucket holds no kill at boss 3492; it holds: 1 kill" in nothing_to_finish.stderr
+
+
+def test_purge_only_bucket_at_a_boss_beside_a_version_it_cannot_read_still_fails(
+    shared_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_bosses_of_theirs(tmp_path)
+    exported(tmp_path)
+    asked = ("--only", "bucket", "--boss", "3492")
+    purged_through(
+        monkeypatch, Failing(shared_folder, at_removal=True), tmp_path, *asked, "--yes"
+    )
+    older = older_version_unreadable(shared_folder)
+
+    counted, done = purged(tmp_path, *asked), purged(tmp_path, *asked, "--yes")
+
+    assert (counted.exit_code, done.exit_code) == (1, 1)
+    for result in (counted, done):
+        assert f"{older}/manifest.json in the bucket cannot be read" in result.stderr
+    assert (SCHEMA_VERSION, "refkillB") not in kills_there(shared_folder)
 
 
 @pytest.mark.parametrize("away", ["no bucket", "does not answer", "a wrong setting"])

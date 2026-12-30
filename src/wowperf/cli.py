@@ -4810,12 +4810,19 @@ def _purge_bucket_alone(
         raise typer.Exit(1) from error
     _echo_records(records, recorded, boss, theirs, bucket_named=True)
     if boss is not None and not theirs.kills(boss):
-        held = _of_theirs(theirs, None) or ("" if theirs.unnamed else "nothing of other guilds")
-        holds = f"; it holds: {held}" if held else ""
-        typer.echo(f"The bucket holds no kill at boss {boss}{holds}", err=True)
+        # Files no manifest names belong to no boss: they are what a stopped purge at this one
+        # left, and removing them finishes it.
+        if theirs.unnamed:
+            if theirs.unreadable is not None:
+                _echo_unreadable(theirs.unreadable)
+            gone = _end_left_in_bucket(bucket, theirs, yes=yes)
+            if not gone or theirs.unreadable is not None:
+                raise typer.Exit(1)
+            return
+        held = _of_theirs(theirs, None) or "nothing of other guilds"
+        typer.echo(f"The bucket holds no kill at boss {boss}; it holds: {held}", err=True)
         if theirs.unreadable is not None:
             _echo_unreadable(theirs.unreadable)
-        _end_left_in_bucket(bucket, theirs, yes=yes)
         raise typer.Exit(1)
     if not yes:
         if _echo_shared(theirs, boss):
