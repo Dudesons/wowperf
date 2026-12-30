@@ -2,13 +2,13 @@
 # ABOUTME: or off cooldown at a death, one pull at a time or pooled across a boss. All inferred.
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 
 from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.findings import Confidence, Finding, quantity
 from wowperf.domain.model import Player
 from wowperf.domain.progression import LoadedProgression
-from wowperf.domain.season import CooldownAbility, DefensiveAbility, Defensives
+from wowperf.domain.season import CooldownAbility, Defensives
 from wowperf.domain.slug import player_slug
 
 CEILING_USE_FRACTION = 0.2
@@ -135,7 +135,7 @@ def understated_clause(given_back_seconds: float | None) -> str:
 
 def defensives_up_at(
     casts: tuple[CastEvent, ...],
-    abilities: tuple[DefensiveAbility, ...],
+    abilities: Sequence[CooldownAbility],
     actor_id: int,
     death_ms: int,
     *,
@@ -172,6 +172,9 @@ def defensives_up_at(
     unavailable. Each understates what was up, and understating cannot produce
     a false accusation.
 
+    An external of the player's own is up by the same rule, whoever they last cast
+    it on: given to a teammate, it was spent all the same.
+
     Returned in the order the abilities were given, so a caller controls the
     reading order rather than inheriting a set's.
     """
@@ -179,13 +182,13 @@ def defensives_up_at(
     return tuple(
         ability.name
         for ability in abilities
-        if any(cast.ability_id == ability.ability_id for cast in ours)
+        if any(cast.ability_id in ability.cast_ids for cast in ours)
         and window_inside_log(
             death_ms, ability.cooldown_seconds, visible_from_ms,
             run_up_seconds=RUN_UP_SECONDS, given_back_seconds=given_back_seconds,
         )
         and not any(
-            cast.ability_id == ability.ability_id
+            cast.ability_id in ability.cast_ids
             and death_ms - (ability.cooldown_seconds + RUN_UP_SECONDS) * 1000
             <= cast.timestamp_ms
             <= death_ms
@@ -259,7 +262,7 @@ def analyse_defensives_at_death(
 
     findings = []
     for player in players:
-        abilities = defensives.for_spec(player.class_name, player.spec)
+        abilities = defensives.at_death(player.class_name, player.spec)
         if not abilities:
             continue
 
@@ -370,7 +373,7 @@ def repeat_defensives_up(
     for one in series.attempts_with_events:
         pull_start_ms = one.window_ms[0]
         for player in one.players:
-            abilities = defensives.for_spec(player.class_name, player.spec)
+            abilities = defensives.at_death(player.class_name, player.spec)
             cast_ids = {
                 cast.ability_id for cast in one.casts if cast.actor_id == player.actor_id
             }
@@ -382,7 +385,7 @@ def repeat_defensives_up(
                     visible_from_ms=pull_start_ms, given_back_seconds=given_back_seconds,
                 )
                 for ability in abilities:
-                    if ability.ability_id not in cast_ids:
+                    if cast_ids.isdisjoint(ability.cast_ids):
                         continue
                     if not window_inside_log(
                         death.timestamp_ms, ability.cooldown_seconds, pull_start_ms,

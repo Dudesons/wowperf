@@ -2,7 +2,8 @@
 # ABOUTME: the state of every saving tool at the killing blow, and how the player came back. Pure.
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from types import MappingProxyType
 from typing import Protocol
 
 from wowperf.domain.analysis.consumables import consumable_window_start
@@ -30,7 +31,9 @@ from wowperf.domain.model import Player
 from wowperf.domain.season import (
     ConsumableCategory,
     Consumables,
+    CooldownAbility,
     Defensives,
+    ExternalAbility,
     Externals,
     SelfResurrections,
 )
@@ -557,11 +560,13 @@ def state_of(
     blow_ms: int | None = None,
     visible_from_ms: int,
     given_back_seconds: float | None = None,
+    is_held: bool = False,
 ) -> AbilityState:
     """Which of the seven states one ability was in at the death.
 
     Never pressed in the fight is UNSEEN: a talent not taken looks exactly like
-    a button never pressed, so it is listed and not judged. A press inside the
+    a button never pressed, so it is listed and not judged, unless `is_held` says
+    the player has it: it then goes on to be judged as one never spent. A press inside the
     run-up is PRESSED — for an external, only a press on the dying player
     (`on_target`) or with no target at all, since an untargeted cast covers an
     area or the whole group rather than aiming at one player, while a cast on
@@ -587,7 +592,7 @@ def state_of(
     charge refresh or talent reduction, so the true remaining time is at most
     the bound and the true ready moment is no later than the one computed.
     """
-    if not presses:
+    if not presses and not is_held:
         return AbilityState(name=name, state=UNSEEN, owner_id=owner_id, ability_id=ability_id)
     run_up_start = death_ms - RUN_UP_SECONDS * 1000
     in_run_up = [
@@ -666,6 +671,10 @@ def consumable_state(
     return None if state.state == UNSEEN else state
 
 
+NO_TALENTS: Mapping[int, Collection[int]] = MappingProxyType({})
+"""What a caller hands in that knows nobody's talents: nothing is then held without a press."""
+
+
 def availability_at(
     players: tuple[Player, ...],
     casts: tuple[CastEvent, ...],
@@ -679,8 +688,18 @@ def availability_at(
     window: tuple[int, int] | None = None,
     blow_ms: int | None = None,
     given_back_seconds: float | None = None,
+    talents: Mapping[int, Collection[int]] = NO_TALENTS,
 ) -> AvailabilityAt:
     """The player's own defensives, the consumables, and every teammate's externals.
+
+    The player's own are `Defensives.at_death`: their defensives, then the externals
+    they can cast on themself. One of those cast on somebody else is spent and is no
+    press on the player, as a teammate's is, but its aura is read as a defensive's,
+    since its caster is the player whose table is at hand.
+
+    `talents` holds the talent entries each player took, by actor id, where the
+    caller knows them. An external whose `talent` is among its holder's was theirs
+    to press, so one never pressed is judged rather than UNSEEN (`state_of`).
 
     Takes the two things it reads -- who was there, and what they pressed --
     rather than the fight that carries them. A keystone run and a boss fight
@@ -722,17 +741,28 @@ def availability_at(
             if cast.actor_id == actor_id and cast.ability_id in ability_ids
         )
 
+    def is_held(actor_id: int, ability: CooldownAbility) -> bool:
+        return (
+            isinstance(ability, ExternalAbility)
+            and ability.talent is not None
+            and ability.talent in talents.get(actor_id, ())
+        )
+
     own = None
     if player is not None:
-        known = defensives.for_spec(player.class_name, player.spec)
+        known = defensives.at_death(player.class_name, player.spec)
         if known:
             own = tuple(
                 state_of(
-                    presses_of(death.actor_id, (ability.ability_id,)),
+                    presses_of(death.actor_id, ability.cast_ids),
                     ability.name, ability.cooldown_seconds, ability.charges, death_ms,
+                    on_target=(
+                        death.actor_id if isinstance(ability, ExternalAbility) else None
+                    ),
                     ability_id=ability.ability_id,
                     auras=auras, window=window, blow_ms=blow_ms,
                     visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
+                    is_held=is_held(death.actor_id, ability),
                 )
                 for ability in known
             )
@@ -762,6 +792,7 @@ def availability_at(
                     owner_id=mate.actor_id, on_target=death.actor_id,
                     ability_id=ability.ability_id,
                     visible_from_ms=visible_from_ms, given_back_seconds=given_back_seconds,
+                    is_held=is_held(mate.actor_id, ability),
                 )
             )
     return AvailabilityAt(own=own, consumables=drinks, externals=tuple(mates))

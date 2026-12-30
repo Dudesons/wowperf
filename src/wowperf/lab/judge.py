@@ -2,19 +2,19 @@
 # ABOUTME: Each runs tested Python, the core's or the lab's own; this module only makes rows.
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import NamedTuple
 
 from wowperf.adapters.config.toml import (
     load_consumables,
-    load_defensives,
-    load_externals,
     load_raid_cooldowns_given_back,
     load_roles,
+    load_saving_tools,
     load_self_resurrections,
     load_throughput_cooldowns,
 )
 from wowperf.adapters.wcl.ingest import build_player_auras
+from wowperf.adapters.wcl.loadouts import build_talents
 from wowperf.adapters.wcl.queries import (
     CASTS_QUERY,
     DAMAGE_DONE_QUERY,
@@ -63,9 +63,10 @@ class Catalogue(NamedTuple):
 
 
 def load_catalogue() -> Catalogue:
+    defensives, externals = load_saving_tools()
     return Catalogue(
-        defensives=load_defensives(),
-        externals=load_externals(),
+        defensives=defensives,
+        externals=externals,
         consumables=load_consumables(),
         roles=load_roles(),
         self_resurrections=load_self_resurrections(),
@@ -170,13 +171,15 @@ def defensive_rows(
     readings: tuple[DeathReading, ...],
     catalogue: Catalogue,
     key: Row,
+    talents: Mapping[int, Collection[int]],
 ) -> list[Row]:
     """Every saving tool at every roster death, judged exactly as the death card judges it.
 
     The arguments are the ones `domain/report/deaths.py` passes: visible from
     the fight's start, the dying player's own bands, the killing blow's
     moment rather than the death's, and the length a raid boss gives cooldowns
-    back at.
+    back at. `talents`, the entries each player took, is what the core's card has not:
+    an external never pressed whose talent was taken was there to press.
     """
     rows: list[Row] = []
     for reading in readings:
@@ -189,6 +192,7 @@ def defensive_rows(
             window=loaded.window_ms,
             blow_ms=killing_blow_ms(loaded.damage_taken, death),
             given_back_seconds=catalogue.given_back_seconds,
+            talents=talents,
         )
         groups: tuple[tuple[str, tuple[AbilityState, ...]], ...] = (
             ("own", at.own or ()),
@@ -368,13 +372,17 @@ def judge_pull(pull: PullStreams, catalogue: Catalogue, key: Row) -> dict[str, l
     loss_ms = next(
         (lab.reading.death.timestamp_ms for lab in deaths if lab.is_loss), None
     )
+    talents = {
+        actor_id: {talent.entry_id for talent in taken}
+        for actor_id, taken in build_talents(pull.details or {}).items()
+    }
     carded = tuple(lab.reading for lab in deaths) if pull.profile.judged else ()
     reach = reach_row(loaded.encounter, loss_ms, key)
     cut_ms = loaded.encounter.start_ms + int(reach["reach_ms"])
     rows: dict[str, list[Row]] = {
         "findings": finding_rows(findings, key),
         "death_kinds": death_kind_rows(deaths, loaded.damage_taken, key),
-        "death_defensives": defensive_rows(loaded, carded, catalogue, key),
+        "death_defensives": defensive_rows(loaded, carded, catalogue, key, talents),
         **healer_rows(loaded, carded, catalogue, key),
         "phase_windows": window_rows(loaded.encounter, key),
         "pull_reach": [reach],

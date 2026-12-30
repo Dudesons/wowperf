@@ -1,7 +1,7 @@
 # ABOUTME: What a defensive's tooltip says: its base cooldown, its sentence and the deaths it lists.
 # ABOUTME: One tooltip per player and defensive they used, whatever the order they are named in.
 
-from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.domain.season import DefensiveAbility, Defensives, ExternalAbility
 from wowperf.lab.death_classes import DeathClass
 from wowperf.lab.death_tools import Tool, defensive_table
 from wowperf.lab.defensive_tips import DeathPlace, DefensiveTip, OwnDeath, OwnTool, defensive_tips
@@ -315,3 +315,18 @@ def test_a_defensive_against_magic_has_a_figure_and_says_nothing_of_a_blow() -> 
     # The lab keeps no hit's school: the figure is made of physical hits too, and says so.
     assert tip.reductions == ("20 % tous coups confondus",)
     assert tip.ready == (place(1),)
+
+
+def test_an_external_of_the_player_s_own_states_its_cooldown() -> None:
+    hands = ExternalAbility(
+        ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, on_self=True
+    )
+    base = Defensives(entries=(), own_externals=(("Paladin/Retribution", (hands,)),))
+    death = OwnDeath(
+        player="Emberkin", server="Hyjal", class_name="Paladin", spec="Retribution",
+        tools=(Tool(ability_id=633, ability="Lay on Hands", state="ready"),), place=place(1),
+    )
+
+    [tip] = defensive_tips([death], base, NO_GLOSSARY).values()
+
+    assert (tip.name, tip.cooldowns, tip.ready) == ("Lay on Hands", ("10 min",), (place(1),))

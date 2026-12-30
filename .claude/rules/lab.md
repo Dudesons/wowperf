@@ -67,8 +67,10 @@ A **death card** (`cards.py`) shows the ten seconds before one counted death: th
 between the lives the log states on the hits (`with_health`), what each ability took, what the player still
 had, and what the others could have given. Its events (`card_events.py`) are one row per hit and per press,
 the heals and shields between two of those folded into one, each row a point on the curve, rows of one
-tenth of a second sharing one, and the curve stays pinned above them. The other healers have one row each
-(`card_healers.py`), read at load by the core's `healer_side` into `death_healers` and
+tenth of a second sharing one, and the curve stays pinned above them. An external the player can cast on
+themself is among their own, and one never pressed is judged where the pull's details say its talent was
+taken, theirs or a teammate's (`judge.py`); the peaks and the timeline read neither. The other healers have one
+row each (`card_healers.py`), read at load by the core's `healer_side` into `death_healers` and
 `death_healer_cooldowns`. How fast a death came is stored at load too, in
 `death_kinds`, by the core's `last_of_life`. Its link, « Voir sur la frise », opens the timeline on that death, from
 the place `TimelineView.spots` gives. A card describes and never judges: `ready` does not say that it

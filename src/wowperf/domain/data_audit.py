@@ -1,7 +1,7 @@
 # ABOUTME: Checks the hand-maintained ability data against the ability ids real logs cast.
 # ABOUTME: An entry never cast, whose name the logs cast under another id, reads as a wrong id.
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from wowperf.domain.base import Frozen
 
@@ -41,6 +41,31 @@ class OtherIds(Frozen):
     entry: AuditEntry
     casts: int
     cast_as: tuple[tuple[int, int], ...]
+
+
+class Pressed(Frozen):
+    """How the players of one specialisation press one ability. `gap_seconds` is the time between
+    two presses of one player in one pull, the shortest 2 % left out, to a tenth: None where
+    nobody pressed it twice in a pull. `classes` counts the classes that cast it at all."""
+
+    spec: str
+    ability_id: int
+    name: str | None
+    presses: int
+    players: int
+    gap_seconds: float | None
+    classes: int
+
+
+LEAST_GAP_SECONDS = 45.0
+"""The shortest rhythm that reads as a cooldown, and the shortest base cooldown
+`data/throughput_cooldowns.toml` holds."""
+
+LEAST_PLAYERS = 5
+"""Below that, a rhythm is one player's habit."""
+
+SHARED_CLASSES = 3
+"""What that many classes cast is no class's button: a racial, a trinket or an item."""
 
 
 class SpecAudit(Frozen):
@@ -111,6 +136,29 @@ def by_spec(
     return SpecAudit(never=tuple(never), others=tuple(others), unseen=tuple(unseen))
 
 
+def unlisted(
+    entries: Sequence[AuditEntry],
+    pressed: Sequence[Pressed],
+    consumables: Collection[int] = (),
+) -> tuple[Pressed, ...]:
+    """What a specialisation presses on the rhythm of a cooldown and none of its entries names,
+    in the order given. One an entry names under another id is for the checks above.
+
+    Most of it belongs on no list, a grip or a movement spell among them: it is a list to read.
+    A button whose cooldown is often cut short has no such rhythm, and is missed.
+    """
+    ids = {(entry.spec, ability_id) for entry in entries for ability_id in entry.cast_ids}
+    names = {(entry.spec, entry.name.casefold()) for entry in entries}
+    return tuple(
+        one for one in pressed
+        if one.gap_seconds is not None and one.gap_seconds >= LEAST_GAP_SECONDS
+        and one.players >= LEAST_PLAYERS and one.classes < SHARED_CLASSES
+        and one.ability_id not in consumables
+        and (one.spec, one.ability_id) not in ids
+        and (one.spec, (one.name or "").casefold()) not in names
+    )
+
+
 def _ids_text(cast_as: Sequence[tuple[int, int]]) -> str:
     return ", ".join(f"{other} x{count}" for other, count in cast_as)
 
@@ -158,3 +206,17 @@ def spec_lines(found: SpecAudit) -> tuple[str, ...]:
     if found.unseen:
         lines.append(f"by specialisation: nobody played {', '.join(found.unseen)}")
     return tuple(lines)
+
+
+def unlisted_lines(found: Sequence[Pressed]) -> tuple[str, ...]:
+    """What no list holds as the command prints it."""
+    buttons = "1 button" if len(found) == 1 else f"{len(found)} buttons"
+    return (
+        f"on no list: {buttons} pressed at least {LEAST_GAP_SECONDS:.0f} s apart by "
+        f"{LEAST_PLAYERS} players or more",
+        *(
+            f"  {one.spec}  {one.name or 'unnamed'}  {one.ability_id} x{one.presses}: "
+            f"{one.players} players, {one.gap_seconds:.1f} s apart"
+            for one in found
+        ),
+    )

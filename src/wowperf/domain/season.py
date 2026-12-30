@@ -41,9 +41,37 @@ class CooldownAbility(Frozen):
     # the damage read here carries no school and may have been physical.
     magic_only: bool = False
 
+    @property
+    def cast_ids(self) -> tuple[int, ...]:
+        """Every id a press of it can be logged under, its own first."""
+        return (self.ability_id,)
+
 
 class DefensiveAbility(CooldownAbility):
     """One personal damage-reduction cooldown."""
+
+
+class ExternalAbility(CooldownAbility):
+    """One cooldown a player casts on someone else to keep them alive.
+
+    `also_cast_as` holds the other ids the log gives a press of it: Lay on Hands is
+    logged under one of two, by which its player has. One that answers for the group
+    has none, since those who read a group cooldown match `ability_id` alone.
+
+    `on_self` is whether its holder can cast it on themself, and `talent` the entry of
+    the game's talent table that gives it, None where the file names none: the log of a
+    fight shows a press, so only the talents taken tell a button never pressed from one
+    never held.
+    """
+
+    also_cast_as: tuple[int, ...] = ()
+    on_self: bool = False
+    talent: int | None = None
+
+    @property
+    def cast_ids(self) -> tuple[int, ...]:
+        """Every id a press of it can be logged under, its own first."""
+        return (self.ability_id, *self.also_cast_as)
 
 
 class Defensives(Frozen):
@@ -51,9 +79,15 @@ class Defensives(Frozen):
 
     A tuple of pairs rather than a dict, so the model stays hashable and cannot
     be mutated through the field.
+
+    `own_externals` are the externals each specialisation can cast on itself, which
+    `with_own_externals` fills. They are read at a death alone (`at_death`): what
+    could have saved the player is the question there, while an external kept for a
+    teammate is no defensive left unpressed anywhere else.
     """
 
     entries: tuple[tuple[str, tuple[DefensiveAbility, ...]], ...] = ()
+    own_externals: tuple[tuple[str, tuple[ExternalAbility, ...]], ...] = ()
 
     def for_spec(self, class_name: str, spec: str) -> tuple[DefensiveAbility, ...]:
         """The known defensive abilities for a class/spec, or `()` if the list has none."""
@@ -63,21 +97,16 @@ class Defensives(Frozen):
                 return abilities
         return ()
 
-
-class ExternalAbility(CooldownAbility):
-    """One cooldown a player casts on someone else to keep them alive.
-
-    `also_cast_as` holds the other ids the log gives a press of it: Lay on Hands is
-    logged under one of two, by which its player has. One that answers for the group
-    has none, since those who read a group cooldown match `ability_id` alone.
-    """
-
-    also_cast_as: tuple[int, ...] = ()
-
-    @property
-    def cast_ids(self) -> tuple[int, ...]:
-        """Every id a press of it can be logged under, its own first."""
-        return (self.ability_id, *self.also_cast_as)
+    def at_death(
+        self, class_name: str, spec: str
+    ) -> tuple[DefensiveAbility | ExternalAbility, ...]:
+        """What a player of a class/spec could press to save themself: their defensives, then
+        the externals they can cast on themself."""
+        wanted = f"{class_name}/{spec}"
+        return (
+            *self.for_spec(class_name, spec),
+            *(ability for key, held in self.own_externals if key == wanted for ability in held),
+        )
 
 
 class Externals(Frozen):
@@ -98,6 +127,14 @@ class Externals(Frozen):
             if key == wanted:
                 return abilities
         return ()
+
+
+def with_own_externals(defensives: Defensives, externals: Externals) -> Defensives:
+    """The defensives, with the externals each specialisation can cast on itself beside them."""
+    return defensives.model_copy(update={"own_externals": tuple(
+        (key, tuple(ability for ability in held if ability.on_self))
+        for key, held in externals.entries
+    )})
 
 
 class ConsumableCategory(Frozen):
