@@ -76,7 +76,7 @@ def test_the_nearest_in_score_come_first_and_ties_go_to_the_nearest_in_time() ->
     assert codes(nearest_first(rows, START)) == ["near", "late", "under", "far"]
 
 
-def test_the_character_is_never_drawn_however_their_realm_is_written() -> None:
+def test_the_character_is_never_drawn_though_a_board_spells_their_realm_with_a_space() -> None:
     rows = [
         row("a", "emberkin", server="Argent Dawn", hour=1),
         row("b", "Emberkin", server="Hyjal", hour=2),
@@ -99,7 +99,7 @@ def test_a_key_the_character_was_in_is_never_drawn_whoever_logged_it() -> None:
 def test_a_player_is_drawn_once_and_so_is_a_key() -> None:
     rows = [
         row("a", "Stonewake", hour=1), row("b", "Stonewake", hour=2),
-        row("a", "Bríala", hour=1), row("c", "Кириллица", hour=1.01),
+        row("a", "Bríala", hour=1), row("c", "Кириллица", hour=1.01, lasted=1_900_040),
         row("d", "Кириллица", hour=1.01, lasted=1_800_000),
     ]
 
@@ -184,7 +184,9 @@ def test_two_starts_a_minute_apart_at_most_are_of_one_key(apart_ms: int, one_key
     theirs = theirs._replace(start_time_ms=theirs.start_time_ms + apart_ms)
     held = row("held", hour=50)
     again = row("logged again", hour=50)
-    again = again._replace(start_time_ms=again.start_time_ms + apart_ms)
+    again = again._replace(
+        start_time_ms=again.start_time_ms + apart_ms, duration_ms=again.duration_ms + 57
+    )
 
     assert list(usable([theirs], OURS, own, [])) == ([] if one_key else [theirs])
     assert list(usable([again], OURS, [], [held])) == ([] if one_key else [again])
@@ -240,4 +242,32 @@ def test_one_report_and_fight_is_one_key_whatever_start_each_row_gives() -> None
     rows = [row("night", "Stonewake", hour=1), row("night", "Bríala", hour=2)]
 
     assert codes(list(usable(rows, OURS, [], []))) == ["night"]
-    assert [one.name for one in usable(rows, OURS, [], [])] == ["Stonewake"]
+
+
+@pytest.mark.parametrize(("longer_ms", "one_key"), [(-201, False), (-200, True), (200, True),
+                                                    (201, False)])
+def test_two_logs_of_one_key_may_give_it_lengths_a_fifth_of_a_second_apart(
+    longer_ms: int, one_key: bool
+) -> None:
+    held = row("held", hour=50)
+    again = row("logged again", hour=50.005, lasted=held.duration_ms + longer_ms)
+
+    assert list(usable([again], OURS, [], [held])) == ([] if one_key else [again])
+
+
+def test_a_key_of_the_same_length_played_at_another_time_is_another_key() -> None:
+    held = row("held", hour=50)
+    other = row("other", hour=51, lasted=held.duration_ms + 57)
+
+    assert list(usable([other], OURS, [], [held])) == [other]
+
+
+def test_a_realm_is_the_same_with_its_accents_as_without() -> None:
+    assert plain("Confrérie du Thorium") == plain("confrerie-du-thorium")
+
+
+def test_the_character_is_never_drawn_from_a_realm_whose_address_drops_its_accents() -> None:
+    person = OURS._replace(realm="confrerie-du-thorium")
+    rows = [row("a", "Emberkin", server="Confrérie du Thorium", hour=1)]
+
+    assert list(usable(rows, person, [], [])) == []

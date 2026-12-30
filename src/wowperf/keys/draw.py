@@ -2,6 +2,7 @@
 # ABOUTME: One key a player and one player a key; never the character, nor a key they were in.
 
 import re
+import unicodedata
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from typing import NamedTuple
 
@@ -10,13 +11,23 @@ from wowperf.keys.board import BoardRow, gap
 from wowperf.keys.people import KeyId, Person
 
 SAME_START_MS = 60_000
-"""How far apart two logs may put the start of one key: each is dated by its logger's clock."""
+"""How far apart two logs may put the start of one key: each is dated by its logger's clock.
+
+A logger whose clock is minutes off gives a second key: a character's own ranked keys carry no
+duration here to tell it by."""
+
+SAME_LENGTH_MS = 200
+"""How far apart two logs may put the length of one key. In the cached rankings answers, read
+2026-12-31, 8 pairs of rows at one level and score under different reports start 0.15 to 35 s
+apart and last 4 to 117 ms apart."""
 
 
 def plain(name: str) -> str:
-    """A realm as letters and digits alone: a page's address says `argent-dawn` where the log
-    says `ArgentDawn` and a board `Argent Dawn`."""
-    return re.sub(r"[\W_]", "", name.casefold())
+    """A realm as unaccented letters and digits alone: a page's address says
+    `confrerie-du-thorium` where a board says `Confrérie du Thorium`. A realm whose address is in
+    another script than its name stays unmatched."""
+    # Decomposed, an accent is a mark of its own, which is no letter and so goes with the rest.
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKD", name.casefold()))
 
 
 class Start(NamedTuple):
@@ -66,7 +77,7 @@ def nearest_first(rows: Iterable[BoardRow], start: Start) -> list[BoardRow]:
 def _one_key(row: BoardRow, other: BoardRow) -> bool:
     """Whether two rows are of one key, which two players may each have logged."""
     return row.key == other.key or (
-        row.duration_ms == other.duration_ms
+        abs(row.duration_ms - other.duration_ms) <= SAME_LENGTH_MS
         and abs(row.start_time_ms - other.start_time_ms) <= SAME_START_MS
     )
 
