@@ -145,6 +145,11 @@ It reads the local base and writes one Parquet file per table and per report:
   code is one version behind keeps reading. `lab export` prints the versions the bucket holds.
 - **One person exports at a time.** Nothing locks the manifest, and two exports at once would lose one's reports from
   it until the next. The owner alone exports today (section 7).
+
+  > **To be amended** by `2026-12-30-lab-several-exporters-design.md`, proposed on 2026-12-30: several people
+  > export, the manifest is written on a condition, a report never loses what the bucket holds of it, and the sweep
+  > waits a day.
+
 - **Nothing private that the base does not hold is added.** `lab-data/raid.md`, the notes and the plans stay on the
   machine: they are the raid leader's words, not the log's.
 
@@ -226,6 +231,10 @@ commercial use. This design records that decision; it does not argue it.
   that was stopped included. Without the settings it says how many kills the last export from
   this machine left there.
 - **`--ours-only` is the way back**: an export that never sends them, and takes back those it finds.
+
+  > **To be amended** by `2026-12-30-lab-several-exporters-design.md`: it only leaves them out, `lab purge --only
+  > bucket` takes them back, and a purge is remembered, so that no later export brings them back.
+
 - **A report with pulls on both sides is ours whole**, under `ours/` and left there by a purge, since the log is
   our raid's.
 - **§2c is unchanged**: one API client per person, never several to multiply a quota. An officer who provisions a
@@ -243,6 +252,9 @@ commercial use. This design records that decision; it does not argue it.
   not.
 - **Two kinds of token**, made in Cloudflare by the owner: one that reads, per officer, and one that writes, for
   whoever exports. A token is revoked alone.
+
+  > **To be amended** by `2026-12-30-lab-several-exporters-design.md`: each officer who sends has one that writes.
+
 - **They are read from the environment or from `.env`**, as `WCL_CLIENT_ID` is, and never written to a file of the
   repository: `WOWPERF_R2_ENDPOINT`, `WOWPERF_R2_BUCKET`, `WOWPERF_R2_ACCESS_KEY_ID` and
   `WOWPERF_R2_SECRET_ACCESS_KEY`. Not the `AWS_` names, which every S3 client reads by itself: a machine may hold
@@ -288,8 +300,10 @@ Test first, each test seen failing before its code:
 - **Automatic export** after `lab provision` or `lab follow`. A command run by hand first.
 - **The raw store.** It stays on the machine that fetched it. An officer who wants to rebuild a base provisions
   their own.
-- **A base an officer writes to.** The bucket is read-only for all but the exporter.
-- **A lock on the manifest**, for two exporters at once. It waits for a second exporter.
+- **A base an officer writes to.** The bucket is read-only for all but the exporter. Officers are to send to it too
+  (`2026-12-30-lab-several-exporters-design.md`).
+- **A lock on the manifest**, for two exporters at once. It waits for a second exporter:
+  `2026-12-30-lab-several-exporters-design.md` writes it on a condition instead.
 - **Two first questions at once on one mirror.** Both would fetch it, and one would be refused. A mirror up to date is
   only read, by as many as ask.
 - **Reaching an officer's mirror.** It drops a purged kill at that officer's next question, and not before.

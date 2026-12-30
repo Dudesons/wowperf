@@ -1,0 +1,170 @@
+# Several people send to the shared base, and nothing is lost
+
+**Status:** proposed on 2026-12-30, not built. The owner decided that day that the officers send to the bucket too, the
+kills of other guilds included. The choices of section 9 are for them to confirm.
+
+**Amends:** `2026-12-28-lab-shared-base-design.md`: section 4 ("One person exports at a time", the sweep, and what
+`--ours-only` takes back), section 6 (the purge and the way back), section 7 (who holds a token that writes) and two
+lines of section 10.
+
+It is built after pull request #198, whose rule for reading two bases as one (`bases.py`) it uses to send them as one.
+
+## 1. What is wrong today
+
+`lab export` was written for one sender. With two, on made-up bases and a bucket in memory (2026-12-30):
+
+| What happens | What it does to the bucket |
+| --- | --- |
+| Someone sends a night with fewer pulls than the bucket's | theirs replaces it, and the pulls are lost |
+| Two exports run at once | the manifest written last forgets the reports of the other |
+| An export ends while another is sending | its sweep removes the other's files, which no manifest names yet. The other then names them, and no mirror can be brought up to date any more |
+| An officer runs `lab export --ours-only` | every kill of another guild goes, for everyone |
+| An officer exports after a purge | the kills that were purged come back |
+
+None of it has happened: on 2026-12-30 the owner's base and the mirror of the bucket held 167 reports alike, one where
+the base has more, and eight that only the base has.
+
+## 2. The rules
+
+1. **The manifest is written only over the one that was read.** Otherwise the sender reads it again and decides again.
+2. **A report never loses what the bucket holds of it.**
+3. **No export removes what another is sending.**
+4. **A purge is remembered in the manifest**, and what was fetched before it does not come back.
+5. **An export takes nothing of other guilds back.** Only a purge does.
+
+The command holds these rules, not the key. Cloudflare's page on R2 tokens limits one to a bucket and names no limit to
+a folder (read 2026-12-30), so whoever holds a key that writes can remove anything in the bucket with another program.
+
+## 3. Writing the manifest
+
+R2 accepts a write on a condition and refuses it with HTTP 412 where the condition fails, judged at the moment of the
+write (its page on the S3 API, read 2026-12-30). `obstore` 0.12.1 asks for it: `mode="create"` where no manifest was
+read, and `mode={"e_tag": ...}` with the tag of the one that was.
+
+- **Refused, the sender reads the manifest again and decides again** for the report in hand: it may have nothing left to
+  send. It waits a short random time between tries, and gives up after a number of them, saying that others are sending.
+- **A refusal is not always a stranger's.** A write that landed but whose answer was lost is sent again by the client,
+  and refused because of itself. A manifest read back that is byte for byte the one just written is therefore a success.
+- **A purge writes the same way**, and so does any other change of a manifest.
+
+## 4. What an export may replace
+
+The digest says that two versions of a report differ, not which one has more. **Its parts** say it: for each pull, the
+row in each table that says what was read of it.
+
+| Table | What a row says was read |
+| --- | --- |
+| `fights` | the pull |
+| `mechanic_pulls`, `upkeep_pulls`, `enemy_buff_pulls` | a mechanic, the bands, the enemies' buffs, each with the version that read it: a later version has more |
+| `cheat_death_pulls`, `detail_pulls` | the cheat deaths, the talents and ratings |
+| `enemy_cast_positions`, `enemy_positions` | any row: the places of the casters, of the enemies |
+
+No other table counts: a rule that is corrected may well leave a pull with fewer rows. A test holds each table of the
+lab to be in this list or named as one that says nothing, so that a stream added later is not forgotten.
+
+The manifest does not hold the parts. The sender fetches those tables' files, for the reports that differ alone: one of
+176 on the owner's base today.
+
+| The report | What the sender does |
+| --- | --- |
+| Not in the bucket | sends it |
+| Ours, and the sender has every part the bucket has | replaces it. With the same parts and other rows, the last to send is kept |
+| Ours, and the bucket has every part and more | leaves it |
+| Ours, and each has something the other lacks | leaves the bucket's, and says so: `lab provision` fetches what is missing, then the export goes through. Two versions of a night are never mixed |
+| Ours on one side, another guild's on the other | ours is kept, whole: it is our own log |
+| Another guild's on both sides | sends the two as one: every pull of either, each from the side with more parts, the sender's where both have the same, the bucket's where each lacks one. The report's files are fetched for that |
+
+Where the two sides read a mechanic at different versions, its tables come from the later one alone, since their columns
+may differ. A kill either side drew is a reference, with its earliest draw. The kill boards' tables are sent as one too:
+each guild's oldest kill, and one name a partition.
+
+## 5. Files on their way
+
+- **Each sending has a folder of its own**: the digest, then a random part. Two people who send the same rows no longer
+  write in the same place, so removing one's files never removes the other's.
+- **An export's sweep removes a file no manifest names only once it is a day older than the manifest**, both dates being
+  the bucket's own. A report's former rows therefore stay a day, and an officer who is fetching them can finish. The
+  files of ours that no manifest names at all stay, as today.
+- **A sender removes at once the files it sent and ends up not naming.** One that was killed leaves them to the sweep.
+
+## 6. A purge that lasts
+
+- **The manifest gains `withdrawn`**: for each boss purged, or for all of them, the date of the last purge.
+- **A kill fetched before that date is not sent.** Its date is the earliest `fetched_at` of its answers in the raw store:
+  of nine real kills read, five had been completed on a later day. It is read only for the kills of a boss that was
+  purged. One whose raw files are not there has no date, and is not sent either.
+- **It holds pull by pull.** A report with a kill of two bosses keeps the other one.
+- **A boss's rows of the kill boards are sent only where every draw held here is later than the purge.**
+- **The sender is told**: how many kills stay out, the date of the purge, and the command that removes them here.
+- **A new schema version starts with the purges of the earlier ones** it can read.
+
+**A purge while someone is sending.** The purge writes the manifest first, even where it takes nothing out of it, then
+removes each file of other guilds that it does not name and that is older than that write, by the bucket's own dates.
+On the other side, whatever was sent before a purge is void: a sender who finds a new purge in the manifest sends its
+files again under another name, or not at all. Section 8 shows that neither rule does without the other.
+
+**Who a purge is for.** `lab purge` keeps its meaning: this machine, then the bucket. An officer who only wants the disk
+space back would empty the bucket for everyone, so:
+
+- `--only here` leaves the bucket alone, and `--only bucket` leaves this machine alone;
+- without `--yes`, the count says that the bucket's part goes for the whole raid.
+
+`--ours-only` sends our reports alone and touches nothing else. `lab purge --only bucket` takes its place as the way
+back.
+
+## 7. Moving to it
+
+- **An older `wowperf` refuses the new manifest**, since it holds a field it does not know, and says to update. That is
+  wanted: an older export would break every rule here. The officers who only read have to update too, from the first
+  export or purge made with this code.
+- **The keys come last.** The owner makes in Cloudflare one key "Object Read & Write" per officer who sends, on this
+  bucket alone, once that officer's `wowperf` is up to date. A key is revoked alone.
+- **Fetching stays personal.** An officer's kills come from their own Warcraft Logs client (§2c): the bucket gathers what
+  each fetched for themself.
+- **`CLAUDE.md` and `.claude/rules/lab.md`** change with the pull request that builds this: who sends, what
+  `--ours-only` does, and "one person exports at a time", which goes.
+
+## 8. How it is checked
+
+**The rules were tried first**, on 2026-12-30, in a model of the protocol: three senders and, one time in two, a purge,
+at once on a bucket in memory with real conditional writes, 6,000 times. No night lost a pull, no kill was lost, no
+manifest named a file that was gone, no purged kill or file of one was left. In 1,000 runs with one rule taken out:
+
+| Without | Runs that went wrong |
+| --- | --- |
+| the write on a condition | 897 lost pulls of a night, 863 lost a kill |
+| the parts | 827 lost pulls of a night, 490 lost a kill |
+| the memory of a purge | 479 brought a purged kill back |
+| what was sent before a purge being void | 20 named a file that was gone |
+| the purge sparing files later than its write | 51 named a file that was gone |
+| a folder of its own for each sending | 18 named a file that was gone |
+
+The model knows neither a sender killed partway nor an answer that is lost: those are for the tests.
+
+**The tests.** `obstore`'s folder has no write on a condition, and its store in memory has: the suite's bucket becomes
+that one. The cases of section 1 are tests, each red on today's code, and so is each row of section 4. A purge or
+another export is made to run at each step of an export, by hand and not by chance.
+
+**On the real bucket**, on the owner's word, in the test bucket: creating twice, writing over the right tag and over an
+old one, and writing over a manifest that has gone, for which Cloudflare's page gives no status. The conditional write
+has been tried in memory alone.
+
+**On the real base**, before anything is sent: what the first export would replace, leave and join, counted.
+
+## 9. Choices to confirm
+
+1. **Each side has something of one of our nights:** the bucket's stays, and the sender is told what to run. Joining them
+   would mix two readings of one night.
+2. **A purge holds for everyone, the owner included.** A kill comes back only once it is fetched again, for points.
+3. **`lab purge` still reaches the bucket by itself**, and `--only here` is the exception. A purge asked for other guilds'
+   sake must not depend on an option someone forgot.
+4. **Everyone updates before the first export made with this code.**
+
+## 10. What is left out
+
+- **A record of who sent what.** It would name people in the bucket, and no rule needs it.
+- **Undoing a purge.** Fetching the kills again does it.
+- **A lock.** One left by an export that was killed would stop everyone.
+- **Keys that open one folder.** Two buckets, ours and theirs, would come near it, for twice the settings: worth it only
+  if a key must one day go to someone who may not touch the kills.
+- **Automatic export.** A command run by hand, as before.
