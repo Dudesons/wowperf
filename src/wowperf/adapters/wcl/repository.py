@@ -11,6 +11,7 @@ from wowperf.adapters.config.toml import load_raid_partition
 from wowperf.adapters.wcl.answers import missing_list, require_lists
 from wowperf.adapters.wcl.client import RateLimit, RateLimitExceeded, WclClient
 from wowperf.adapters.wcl.errors import WclError
+from wowperf.adapters.wcl.growing_report import is_final, stale_requests
 from wowperf.adapters.wcl.ingest import (
     IngestError,
     boss_fights,
@@ -214,6 +215,19 @@ def require_report(payload: dict[str, Any], variables: dict[str, Any]) -> None:
         )
 
 
+def fetch_answer(client: WclClient, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+    """The API's answer to one query about a report, refused unless its reader can walk it."""
+    payload = client.execute(query, variables)
+    require_report(payload, variables)
+    require_lists(query, variables, payload)
+    return payload
+
+
+def is_whole(query: str, stored: dict[str, Any]) -> bool:
+    """Whether a stored answer is one `fetch_answer` would have let through."""
+    return holds_report(stored) and missing_list(query, stored) is None
+
+
 def cached_query(
     client: WclClient, cache: DiskCache, query: str, variables: dict[str, Any]
 ) -> tuple[dict[str, Any], bool]:
@@ -234,13 +248,10 @@ def cached_query(
     """
 
     def fetch() -> dict[str, Any]:
-        payload = client.execute(query, variables)
-        require_report(payload, variables)
-        require_lists(query, variables, payload)
-        return payload
+        return fetch_answer(client, query, variables)
 
     def usable(stored: dict[str, Any]) -> bool:
-        return holds_report(stored) and missing_list(query, stored) is None
+        return is_whole(query, stored)
 
     return cache.get_or_fetch(cache_key(query, variables), fetch, usable)
 
@@ -433,6 +444,7 @@ class WclRunRepository:
     def __init__(self, client: WclClient, cache: DiskCache) -> None:
         self._client = client
         self._cache = cache
+        self._lists_asked_for: set[str] = set()
 
     @property
     def client(self) -> WclClient:
@@ -451,10 +463,42 @@ class WclRunRepository:
         concurrent loads must not race a shared "was that a hit" flag, so the
         aggregate is threaded through explicitly instead of stored on `self`.
         """
-        payload, hit = cached_query(self._client, self._cache, query, variables)
+        if query == FIGHTS_QUERY and not self._cache.expires:
+            payload, hit = self._fight_list(variables["code"])
+        else:
+            payload, hit = cached_query(self._client, self._cache, query, variables)
         if hits is not None:
             hits.append(hit)
         return payload
+
+    def _fight_list(self, report_code: str) -> tuple[dict[str, Any], bool]:
+        """A report's fight list, asked for again while the report can still grow.
+
+        For the cache that keeps its entries for good, where a list read once would hide
+        every fight logged since. One that expires bounds that by itself, and what a
+        reference run costs stays what it was.
+
+        Asked for once per repository, which is once per command, and served from disk
+        after that: a command reads the list again for each of its parts, and they must all
+        describe one state of the report. What a changed list makes stale is forgotten
+        before the list is stored, so that a run stopped between the two leaves the change
+        still to be seen by the next one.
+        """
+        variables = {"code": report_code}
+        key = cache_key(FIGHTS_QUERY, variables)
+        entry = self._cache.stored(key)
+        held = None
+        if entry is not None and is_whole(FIGHTS_QUERY, entry[0]):
+            held, written_at = entry
+            if report_code in self._lists_asked_for or is_final(held, written_at):
+                return held, True
+
+        fresh = fetch_answer(self._client, FIGHTS_QUERY, variables)
+        for query, stale in stale_requests(report_code, held, fresh):
+            self._cache.forget(cache_key(query, stale))
+        self._cache.store(key, fresh)
+        self._lists_asked_for.add(report_code)
+        return fresh, False
 
     def _execute_with(self, hits: list[bool] | None) -> Execute:
         """`_query` as a plain payload source, recording hits into `hits` when given."""

@@ -270,7 +270,8 @@ REFERENCE_CACHE_SECONDS = 24 * 3600.0
 Long enough for the second run the analyzing-a-run skill relies on, the one that
 adds a run's note or a character's, to be served from cache; short
 enough that no standing store of other players' logs
-accumulates (RPGLogs terms §5d). Our own run's responses never expire. A
+accumulates (RPGLogs terms §5d). Our own run's responses never expire, but for
+its report's fight list while the report can grow (`growing_report.py`). A
 character's list of ranked runs is kept the same day: it changes with every key
 they play, and the permanent tier would freeze it.
 """
