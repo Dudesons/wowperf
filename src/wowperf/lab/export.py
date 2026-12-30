@@ -309,17 +309,21 @@ class _Sending:
         here = held_copy(code, self._tables, {each.name for each in self._mechanics}, out)
         if there is None or there.side != report.side:
             return _Offer(self._described(report, here) if out else report, here.rows)
+        # A later wowperf wrote the bucket's copy, with a later mechanic or a table this code
+        # does not declare: what it holds would be lost to a copy made here.
+        known = {each.name: each.version for each in mechanics.MECHANICS}
+        if any(version > known.get(name, 0) for name, version in there.mechanics.items()) or (
+            set(there.tables) - set(declared_tables())
+        ):
+            self.fuller.add(code)
+            return None
         if report.side == "ours":
-            parts_here, parts_there = (
-                read_parts(self._con, copy) for copy in (here, self._fetched(there, READ))
-            )
+            # The bucket's copy would be replaced, so every part it reads counts.
+            parts_here = read_parts(self._con, here)
+            parts_there = read_parts(self._con, self._fetched(there, READ), every=True)
             if has_all(parts_here, parts_there):
                 return _Offer(report, here.rows)
             (self.fuller if has_all(parts_there, parts_here) else self.split).add(code)
-            return None
-        known = {each.name: each.version for each in mechanics.MECHANICS}
-        if any(version > known.get(name, 0) for name, version in there.mechanics.items()):
-            self.fuller.add(code)
             return None
         copy = self._fetched(there, there.tables)
         both = joined(here, copy, read_parts(self._con, here), read_parts(self._con, copy))

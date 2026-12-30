@@ -40,7 +40,7 @@ from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.raw_store import RawEntry, RawStore
 from wowperf.lab.records import Records
-from wowperf.lab.share import withdraw
+from wowperf.lab.share import parse_manifest, withdraw
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, open_base, open_reading
 
 runner = CliRunner()
@@ -3689,6 +3689,7 @@ def test_purge_only_bucket_leaves_what_is_here(shared_folder: Path, tmp_path: Pa
     assert "for everybody who reads it" in counted.stdout
     closing = counted.stdout.splitlines()[-1]
     assert closing.startswith("Nothing was removed. Add --yes")
+    assert "no export brings back a kill until it is fetched again, for quota" in closing
     assert "take this back from the bucket" in closing and "this machine keeps" in closing
     assert "for good" not in closing and "our nights" not in closing
     assert "The bucket holds no kill at boss 9999; it holds: 2 kills" in unknown.stderr
@@ -4107,6 +4108,11 @@ def test_files_left_in_the_bucket_go_and_a_boss_held_nowhere_is_refused_all_the_
     assert {name for name in after if after[name] != before[name]} == {
         f"v{SCHEMA_VERSION}/manifest.json"
     }
+    # Files went whatever their age, which whoever is sending has to see; the refused boss is
+    # not remembered as purged.
+    said = after[f"v{SCHEMA_VERSION}/manifest.json"]
+    manifest = parse_manifest(said, "the manifest", SCHEMA_VERSION)
+    assert manifest.cleared is not None and manifest.withdrawn == ()
 
 
 def test_the_kill_boards_alone_are_counted_and_taken_back(

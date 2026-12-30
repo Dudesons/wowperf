@@ -3064,7 +3064,8 @@ NOTHING_REMOVED_HERE = (
 )
 NOTHING_REMOVED_IN_BUCKET = (
     "Nothing was removed. Add --yes to take this back from the bucket: whoever reads it loses it, "
-    "and this machine keeps what it holds, which `wowperf lab export` would send again."
+    "and this machine keeps what it holds, though no export brings back a kill until it is "
+    "fetched again, for quota."
 )
 REMOVED_FROM_BUCKET = (
     "The files of other guilds left in the bucket by an export or a purge, stopped partway, are "

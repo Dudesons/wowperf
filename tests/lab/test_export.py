@@ -261,20 +261,73 @@ def test_the_kill_boards_of_two_bases_are_sent_as_one(
     assert not sent(owner, bucket).board_sent
 
 
+@pytest.mark.parametrize("code", [ONE, CODE], ids=["another guild's", "ours"])
 def test_a_report_read_by_a_later_mechanic_is_left_as_it_is(
-    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch
+    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch, code: str
 ) -> None:
     eggs = mechanics.named("eggs")
-    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{ONE}', 22)")
+    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{code}', 22)")
     monkeypatch.setattr(eggs, "version", eggs.version + 1)
     sent(owner, bucket)
     monkeypatch.undo()
-    before = manifest_of(bucket).report(ONE)
+    before = manifest_of(bucket).report(code)
     change(officer, "UPDATE deaths SET killer_id = 2")
 
-    assert sent(officer, bucket, only=[ONE]).fuller == 1
+    exported = sent(officer, bucket, only=[code])
 
-    assert manifest_of(bucket).report(ONE) == before
+    assert (exported.fuller, exported.split) == (1, ())
+    assert manifest_of(bucket).report(code) == before
+
+
+@pytest.mark.parametrize(
+    ("lacked", "fuller", "split"), [((), 1, ()), (("upkeep_pulls",), 0, (CODE,))],
+    ids=["nothing of its own", "a stream the bucket lacks"],
+)
+def test_a_night_does_not_drop_a_mechanic_an_earlier_version_read(
+    owner: Path, officer: Path, bucket: Bucket, monkeypatch: pytest.MonkeyPatch,
+    lacked: tuple[str, ...], fuller: int, split: tuple[str, ...],
+) -> None:
+    """The sender has no eggs read for the night, and a later version of the mechanic."""
+    change(owner, f"INSERT INTO eggs (report_code, fight_id) VALUES ('{CODE}', 22)",
+           FILLED["mechanic_pulls"], *(f"DELETE FROM {table}" for table in lacked))
+    change(officer, "UPDATE deaths SET killer_id = 2")
+    sent(owner, bucket)
+    before = manifest_of(bucket).report(CODE)
+    eggs = mechanics.named("eggs")
+    monkeypatch.setattr(eggs, "version", eggs.version + 1)
+
+    exported = sent(officer, bucket, only=[CODE])
+
+    assert (exported.ours, exported.fuller, exported.split) == (0, fuller, split)
+    assert manifest_of(bucket).report(CODE) == before
+
+
+@pytest.mark.parametrize("code", [ONE, CODE], ids=["another guild's", "ours"])
+def test_a_report_with_a_table_this_code_does_not_declare_is_left_as_it_is(
+    owner: Path, officer: Path, bucket: Bucket, code: str, tmp_path: Path
+) -> None:
+    sent(owner, bucket)
+    there = manifest_of(bucket).report(code)
+    assert there is not None
+    added = tmp_path / "glimmers.parquet"
+    added.write_bytes(b"rows of a later wowperf")
+    bucket.send({f"{TOP}/{there.folder}/glimmers.parquet": added})
+
+    def widened(manifest: Manifest) -> Manifest:
+        return manifest.model_copy(update={"reports": tuple(
+            each.model_copy(update={"tables": (*each.tables, "glimmers")})
+            if each.report_code == code else each
+            for each in manifest.reports
+        )})
+
+    change_manifest(bucket, SCHEMA_VERSION, widened)
+    before = manifest_of(bucket).report(code)
+    change(officer, "UPDATE deaths SET killer_id = 2")
+
+    exported = sent(officer, bucket, only=[code])
+
+    assert (exported.fuller, exported.split) == (1, ())
+    assert manifest_of(bucket).report(code) == before
 
 
 # A purge that lasts.
