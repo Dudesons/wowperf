@@ -49,7 +49,7 @@ def test_one_statement_that_reads_is_kept_as_written(sql: str) -> None:
     ],
 )
 def test_anything_else_is_refused(sql: str) -> None:
-    with pytest.raises(QueryRefused, match="one statement, a SELECT or a WITH"):
+    with pytest.raises(QueryRefused, match="lab query runs one statement"):
         one_select(sql, "lab query")
 
 

@@ -406,8 +406,8 @@ def _is_damage(error: Exception, con: Connection, root: Path) -> bool:
 @contextmanager
 def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
     """Say a file of the mirror found damaged while a question is asked of it as `open_mirror`
-    does, `query.py` having made DuckDB's error a `StoreError` or not. Any other error is left as
-    it is."""
+    does, `storage/question.py` having made DuckDB's error a `StoreError` or not. Any other error
+    is left as it is."""
     try:
         yield
     except (duckdb.Error, StoreError, UnicodeDecodeError) as error:

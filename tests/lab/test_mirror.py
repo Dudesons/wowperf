@@ -787,8 +787,8 @@ def garble_a_name(file: Path) -> None:
 
 ASKED: dict[str, Callable[[Connection, Path], object]] = {
     "asked": lambda con, _: con.execute("SELECT * FROM fights").fetchall(),
-    "read by query.py": lambda con, _: read_answer(con, "SELECT * FROM fights", 5),
-    "written by query.py": lambda con, folder: write_answer(
+    "read by question.py": lambda con, _: read_answer(con, "SELECT * FROM fights", 5),
+    "written by question.py": lambda con, folder: write_answer(
         con, "SELECT * FROM fights", folder / "answer.csv"
     ),
 }

@@ -60,6 +60,11 @@ without it, so a stored fight is only as good as what this stream says of it: wh
 fetches whole again one whose window is not the fight's, or is not said at all."""
 
 
+def stream_file_name(operation: str, compressed: bool) -> str:
+    """The file one stream is written to: `<operation>.json`, or `.json.gz` when compressed."""
+    return f"{operation}.json.gz" if compressed else f"{operation}.json"
+
+
 def _response(entry: RawEntry) -> dict[str, Any]:
     return {"variables": entry.variables, "fetched_at": entry.fetched_at, "payload": entry.payload}
 
@@ -120,14 +125,14 @@ class RawFiles:
 
     def file_name(self, operation: str) -> str:
         """The file one stream is written to."""
-        return f"{operation}.json.gz" if self._compressed(operation) else f"{operation}.json"
+        return stream_file_name(operation, self._compressed(operation))
 
     def _kept_in(self, directory: Path, operation: str) -> Path:
         """The file one stream is read from: the one it is written to, unless a compressed stream
         is there as plain JSON alone. Where both are, a save stopped before it removed the plain
         one, and the compressed one holds all it did."""
         written = directory / self.file_name(operation)
-        plain = directory / f"{operation}.json"
+        plain = directory / stream_file_name(operation, compressed=False)
         return plain if not written.exists() and plain.exists() else written
 
     def directory(self, report_code: str, fight_id: int | None = None) -> Path:

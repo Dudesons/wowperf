@@ -41,7 +41,7 @@ class CeilingReached(Exception):
 
 
 class Client(Protocol):
-    """What fetching a pull asks of a client: its answers, and its latest quota reading."""
+    """What fetching a fight asks of a client: its answers, and its latest quota reading."""
 
     def execute(
         self, query: str, variables: dict[str, Any] | None = None

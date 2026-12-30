@@ -1,5 +1,5 @@
 # ABOUTME: The raid lab's raw store: every API response it fetched, one file per stream.
-# ABOUTME: Replays those responses to the core's assembly, and fetches only what is not on disk.
+# ABOUTME: Keeps ours and other guilds' apart, and the kill boards' draws, over storage/files.py.
 
 import shutil
 from collections.abc import Callable, Mapping, Sequence
@@ -20,7 +20,14 @@ from wowperf.adapters.wcl.queries import (
     PLAYER_BUFFS_QUERY,
     PLAYER_DETAILS_QUERY,
 )
-from wowperf.storage.files import DamagedRawFile, RawEntry, RawFiles, Replay, operation
+from wowperf.storage.files import (
+    DamagedRawFile,
+    RawEntry,
+    RawFiles,
+    Replay,
+    operation,
+    stream_file_name,
+)
 
 Side = Literal["ours", "others"]
 SIDES: tuple[Side, ...] = ("ours", "others")
@@ -70,13 +77,13 @@ and 22 KB compressed (measured 2026-12-29 on one). Every other stream weighs lit
 plain JSON, readable as it is.
 
 The hits, the casts, the healing and the aura tables were kept as plain JSON before, so a store
-may hold either file of one: both are read (`_kept_in`), and `lab compress` turns the plain ones
-into the others."""
+may hold either file of one: both are read (`RawFiles`, `storage/files.py`), and `lab compress`
+turns the plain ones into the others."""
 
 
 def file_name(operation: str) -> str:
     """The file one stream is written to: `<operation>.json`, or `.json.gz` when compressed."""
-    return f"{operation}.json.gz" if operation in COMPRESSED else f"{operation}.json"
+    return stream_file_name(operation, operation in COMPRESSED)
 
 
 # `lab provision` files a report as ours, so it is the remedy on our side alone: named for
@@ -138,13 +145,6 @@ class RawStore:
     def save(self, side: Side, entries: Sequence[RawEntry]) -> None:
         """Add responses to their streams (`RawFiles.save`)."""
         self._files[side].save(entries)
-
-    def replace_pull(
-        self, side: Side, report_code: str, fight_id: int, entries: Sequence[RawEntry]
-    ) -> None:
-        """Make these responses the pull's only ones (`RawFiles.replace_fight`). The mark that
-        keeps a kill out of the comparisons stays."""
-        self._files[side].replace_fight(report_code, fight_id, entries)
 
     def replace(self, side: Side, entry: RawEntry) -> None:
         """Make this response the stream's only one: for what must be read afresh each run."""
