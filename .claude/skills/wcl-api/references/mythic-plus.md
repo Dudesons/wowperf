@@ -174,7 +174,7 @@ of zone 55 for DeathKnight/Blood, two dungeons, keystone levels 18 to 23. No pla
 - **`bracket` is the keystone level less one**, as assumed above: the zone's brackets run from 2 to 30 under the name
   "Keystone Level", and bracket 18 returned the +19 keys.
 - **Between 56 and 89 rows in 100 carry a report**, by page and level. The others cannot be read.
-- **`playerscore` rates the group's key**, by its level and its time: rows with the same score had the same duration.
+- **`playerscore` rates the party's key**, by its level and its time: rows with the same score had the same duration.
   It does not rate how the player played.
 - **A row gives no item level.** `includeCombatantInfo: true` adds `gear`, whose 18 items hold only `icon`, `id`, `name`
   and `quality`, and a `talents` list that came back empty. The item level comes from the report's own fight list.
@@ -183,7 +183,7 @@ of zone 55 for DeathKnight/Blood, two dungeons, keystone levels 18 to 23. No pla
   says nothing of whether an item-level filter exists.
 
 **A whole reference key costs 27.6 points on average** (six +19 keys, 24.4 to 33.3), with its player's auras and the
-group's debuffs. The healing windows before each death are 3.8 of them. One key weighs 11.7 MB as JSON, 0.7 MB gzipped.
+party's debuffs. The healing windows before each death are 3.8 of them. One key weighs 11.7 MB as JSON, 0.7 MB gzipped.
 
 ## A character's ranked runs (verified 2026-10-14)
 

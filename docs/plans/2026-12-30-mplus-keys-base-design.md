@@ -1,4 +1,4 @@
-# A base of Mythic+ keys: a player's own, and two groups to set them beside
+# A base of Mythic+ keys: a player's own, and two samples to set them beside
 
 **Status:** written 2026-12-30 for the owner to review. Section 2 holds what they decided; section 13 lists the choices
 made while writing, each of them theirs to change. Nothing is built.
@@ -28,7 +28,7 @@ and beside the best at the same key.
 1. **A base apart from the raid's**, in a file of its own.
 2. **It keeps reference runs**, not only the player's keys. The first recommendation was to keep none; the owner decided
    otherwise, knowing what the terms say (section 9).
-3. **Two groups of references**: players at an equivalent level, and much stronger ones.
+3. **Two samples of references**: players at an equivalent level, and much stronger ones.
 4. **"Much stronger" means the best of the board at the same key level**, not higher keys. The conditions are then the
    same, so a gap speaks of the player.
 5. **Somebody else may ask to have their runs analysed**, at any time.
@@ -55,13 +55,13 @@ hundred carry a public log.
 page of the world board, took 6 requests and 5 to 6 points. The ten nearest rows with a log sat within 0.01 of the
 player's score; the probe did not take the player's own row out.
 
-**Two groups that differ.** Three keys of each were read whole:
+**Two samples that differ.** Three keys of each were read whole:
 
 | | Nearest our score | Best of the board |
 | --- | --- | --- |
 | Length of the key, ten rows | 27.6 min | 20.3 to 21.5 min |
 | Item level of the player | 327, 330, 331 | 334, 335, 338 |
-| Deaths in the group | 3, 6, 9 | 1, 2, 2 |
+| Deaths in the party of five | 3, 6, 9 | 1, 2, 2 |
 | Points to read it whole | 31.8, 33.3, 25.0 | 24.6, 24.4, 26.7 |
 
 The mean is 27.6 points a key, of which 3.8 are the healing windows before each death.
@@ -101,8 +101,8 @@ core's analysers and comparisons, unchanged. None is written again in SQL.
 
 Rejected:
 - **The lab's own base.** Its schema has one version for everything: 11 in ten days, each a reload
-  of every pull kept, 411 today. On Windows a load shuts every other program out of the file. The base is shared with the raid's officers, who have no use
-  for one player's keys. And a "pull" is a boss fight there, a pack of a dungeon here.
+  of every pull kept, 411 today. On Windows a load shuts every other program out of the file. The base
+  is shared with the raid's officers, who have no use for one player's keys. And a "pull" is a boss fight there, a pack of a dungeon here.
 - **A folder inside the lab.** The lab is about a raid: its sides, its bosses and its pages. Keys would bend each of them.
 - **`analyze` reading a base in place of its cache.** It would gain nothing a reader sees.
 
@@ -111,13 +111,13 @@ Rejected:
 Everything sits under `keys-data/`, which git ignores: the raw answers, the base, and the file of people.
 
 **The raw store**, `raw/<report>/<fight>/<stream>.json.gz`. A key is stored **once**, whoever it is there for: it says
-nothing of who. Two guests in one group, or a guest who is also a reference, cost one key.
+nothing of who. Two guests in one party, or a guest who is also a reference, cost one key.
 
 **People**, `people.toml`, written by the commands and readable by hand: each character followed, by region, realm and
 name, `mine` or `guest`, with the day they were added.
 
 **Draws**, `raw/boards/`: each board page read for a draw, with its date. They say why a key is a reference: for whom,
-for which dungeon and level, in which group.
+for which dungeon and level, in which sample.
 
 **The base**, `keys.duckdb`, rebuilt from those three without the network:
 
@@ -130,7 +130,7 @@ for which dungeon and level, in which group.
 | `buff_bands`, `debuff_bands` | who had what, and who put it on which enemy |
 | `damage_by_ability` | each player's damage by ability, from the key's damage table |
 | `findings`, `measures` | what the core judged of the key, and each compared figure with its median and range |
-| `people`, `reference_keys` | who is followed; which key stands in which group, for which draw |
+| `people`, `reference_keys` | who is followed; which key stands in which sample, for which draw |
 
 The damage of a key is kept by ability and not hit by hit: hit by hit is 36 of the lab's 52 million rows.
 
@@ -139,12 +139,16 @@ stranger's report may be archived or gone. So an answer already stored is replac
 a query may name the earlier texts its reader still accepts. A key left without a stream is loaded without it and named,
 unless the stream is one the key cannot be read without.
 
+**When a report grows.** A report's fight list can gain fights, or see one's bounds move, while its log is still being
+uploaded. Pull request #203, open as this is written, settles when the core asks for the list again. The base follows the same rule and does not
+copy it: a key whose bounds moved since it was stored is fetched again, and the command says so.
+
 ## 6. The commands
 
 | Command | Does | Spends |
 | --- | --- | --- |
 | `wowperf keys add <character-url> [--guest] [--level N]... [--ask] [--max-points N]` | Keeps a character's ranked keys that have a public log | yes |
-| `wowperf keys references <character-url> [--count N] [--ask] [--max-points N]` | Draws and keeps the two groups for that character | yes |
+| `wowperf keys references <character-url> [--count N] [--ask] [--max-points N]` | Draws and keeps the two samples for that character | yes |
 | `wowperf keys page <character-url>` | Writes the character's page | no |
 | `wowperf keys query [<sql>]` | Answers one `SELECT` over the base | no |
 | `wowperf keys load` | Rebuilds the base from the raw store | no |
@@ -153,15 +157,19 @@ unless the stream is one the key cannot be read without.
 - **`keys add` keeps the highest level the character finished in each dungeon and the one below**, newest first, the rule
   `wowperf character` already follows. The owner has 172 ranked keys this season, of which 23 are at +18 or +19: all of
   them would cost close to 5,000 points. `--level` names others.
-- **A key already there is not paid for again.** A command stopped partway goes on from there when it is run again.
+- **A key already there is not paid for again**, unless its bounds moved (section 5). A command stopped
+  partway goes on from there when it is run again.
 - **Both spending commands leave the hourly reserve** the lab leaves, 720 points of 3,600, and print what they spent by
   operation. `--ask` says what it would cost and stops.
 - `analyze` and `character` stay as they are, and read nothing here.
 
-## 7. The two groups
+## 7. The two samples
 
-For each dungeon, the point of departure is the character's best key with a public log. Both groups are drawn at **that
+For each dungeon, the point of departure is the character's best key with a public log. Both samples are drawn at **that
 dungeon, that key level and that specialisation**, ten players each.
+
+**A sample is not a party.** A Mythic+ party is five people. A sample is ten players of the character's own
+specialisation, each taken from a different key, with four other people around them who are not compared.
 
 **At their level.** The board of the character's region, searched for the page that holds their score by halving, then
 read on either side. Rows are taken by distance in score, rounded to a tenth. Ties are many, so they go to the key played
@@ -173,16 +181,16 @@ In both:
 - one key per player, and never the character themself, nor a key they were in;
 - a row with no public log, or whose report cannot be read, is passed over and counted;
 - where the region's board stops above the character's score, the nearest reachable rows are not passed off as equals:
-  the group is said to be missing, and why.
+  the sample is said to be missing, and why.
 
-**A group is redrawn when the character's best key in a dungeon changes level**, and not each week, so that two pages
-written a month apart are read against the same players. The page says when each group was drawn.
+**A sample is redrawn when the character's best key in a dungeon changes level**, and not each week, so that two pages
+written a month apart are read against the same players. The page says when each sample was drawn.
 
-**What an equal score means.** `playerscore` says how high and how fast the group's key was. It does not say that two
-players play equally well. The page says so, and shows the item level of each group beside the character's: it is on no
+**What an equal score means.** `playerscore` says how high and how fast the party's key was. It does not say that two
+players play equally well. The page says so, and shows the item level of each sample beside the character's: it is on no
 board, and is known only once a key is loaded.
 
-**What it costs.** Eight dungeons, two groups of ten: 160 keys. At the 27.6 points measured, about 4,400. A reference
+**What it costs.** Eight dungeons, two samples of ten: 160 keys. At the 27.6 points measured, about 4,400. A reference
 needs no healing windows, which only our own death cards read: about 3,800 without them. The reserve leaves 2,880 points
 an hour, so a full draw runs into a second hour of quota for one specialisation. `--count 5`
 halves it, and fits in one.
@@ -192,10 +200,10 @@ halves it, and fits in one.
 One page for one character, for them to read. It names no teammate and no reference player.
 
 1. **Where their keys stand.** For each measure, the character's keys one by one, over the range and the median of each
-   group. The measures are the core's: casts on bosses and on packs, buffs, debuffs, deaths, interrupts, stats and
+   sample. The measures are the core's: casts on bosses and on packs, buffs, debuffs, deaths, interrupts, stats and
    talents, by the rules of `domain/comparison/`, each with its badge.
 2. **What changed.** The same measures in the order the keys were played.
-3. **What was not read**: groups missing or under three keys, dungeons without a public log.
+3. **What was not read**: samples missing or under three keys, dungeons without a public log.
 
 **The page gives no verdict on progress of its own accord.** The unit is the key, and a player has few. The owner's
 sixteen keys were cut at the day they received advice, six before and ten after: 5 abilities of 24 moved at one chance
@@ -237,7 +245,7 @@ Each has its plan, is built test first, and is done only once it has run on real
 | # | Slice | Done when |
 | --- | --- | --- |
 | 1 | **The keys.** `storage/` taken out of the lab, `assemble_run`, the raw store, the base, `keys add`, `load` and `query`, and a guest's removal. | The owner's keys are kept, a guest's too, and a question over all of them is answered offline |
-| 2 | **The two groups.** `keys references` and its purge. | Both groups are drawn for one character, the purge removes them, and how often a group came up short is reported |
+| 2 | **The two samples.** `keys references` and its purge. | Both samples are drawn for one character, the purge removes them, and how often a sample came up short is reported |
 | 3 | **The page.** | The owner reads it on their own keys, and how often each state occurs is reported |
 | 4 | **The bucket.** | Built only on request |
 
@@ -253,13 +261,14 @@ keys.
   a player ranked twice; the character among the rows.
 - **The purge:** a key held for two reasons survives the removal of one.
 - **Every table** is read back from a small base built in the test. Test data uses the sanctioned names only.
-- **Live:** one key added, one group of three drawn, both removed.
+- **Live:** one key added, one sample of three drawn, both removed.
 
 ## 13. Choices made while writing, for the owner to confirm
 
-1. **Ten players a group**, at about 3,800 points a specialisation. Five is the core's sample, and half the price.
+1. **Ten players a sample**, of the character's specialisation and from ten keys, at about 3,800 points a
+   specialisation. Five is the core's sample, and half the price.
 2. **`keys add` takes the top level and the one below**, and not the 172 keys.
-3. **A group is kept until the character's level changes**, so that progress is read against the same players.
+3. **A sample is kept until the character's level changes**, so that progress is read against the same players.
 4. **No verdict on progress outside the note's points.**
 5. **The page is in French**, as the lab's are, since the people who will ask are the owner's own circle. The language of
    the core's pages stays open in issue #99.
@@ -267,7 +276,7 @@ keys.
 ## 14. Left out
 
 - Keys abandoned before the end: the rankings do not list them, and the core refuses them.
-- Higher keys as a third group (section 2, decision 4).
-- The group's route as a subject of its own: `analyze` reads it, against the fastest runs.
+- Higher keys as a third sample (section 2, decision 4).
+- The party's route as a subject of its own: `analyze` reads it, against the fastest runs.
 - Class resources (issue #90), which would be new measures for both.
 - Following a character without being asked: a command is run by hand.

@@ -272,3 +272,15 @@ is at most a hint of where to measure: it is never cited as support, in a design
 an answer. Where no current source exists, say so and say that the measurement stands alone.
 
 **Scope:** any claim about how the game behaves, in a design, a data file, a skill or an answer.
+
+## 2026-12-30 — In Mythic+, "group" means the five people of a key, and nothing else
+
+**What happened:** A design and its summary called a set of ten reference players "a group", and asked the
+owner to confirm "ten players a group". They read it as a party and answered that a Mythic+ key has five
+players, not ten. The same design used the word for the party as well, a few lines apart.
+
+**The rule:** A word the game already owns keeps the game's meaning. Players a comparison draws on are a
+"sample", the core's word, and the five people of a key are the "party". In French, "groupe" is the party
+alone, and the players compared with are "joueurs de référence".
+
+**Scope:** designs, pages, findings and answers about Mythic+; in a raid, "group" is a raid's party of five.
