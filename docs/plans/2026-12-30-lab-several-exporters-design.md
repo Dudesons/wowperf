@@ -1,7 +1,8 @@
 # Several people send to the shared base, and nothing is lost
 
 **Status:** approved by the owner on 2026-12-30, the four choices of section 9 included; not built. They decided that day
-that the officers send to the bucket too, the kills of other guilds included.
+that the officers send to the bucket too, the kills of other guilds included. Its plan is
+`2026-12-30-lab-several-exporters-plan.md`. Writing it corrected sections 3, 4, 5, 6 and 8, each where it says so.
 
 **Amends:** `2026-12-28-lab-shared-base-design.md`: section 4 ("One person exports at a time", the sweep, and what
 `--ours-only` takes back), section 6 (the purge and the way back), section 7 (who holds a token that writes) and two
@@ -46,6 +47,8 @@ read, and `mode={"e_tag": ...}` with the tag of the one that was.
 - **A refusal is not always a stranger's.** A write that landed but whose answer was lost is sent again by the client,
   and refused because of itself. A manifest read back that is byte for byte the one just written is therefore a success.
 - **A purge writes the same way**, and so does any other change of a manifest.
+- **A file that goes while the sender is reading it** is no error where the manifest has changed since: somebody replaced
+  that report, and the sender decides again. (Found while writing the plan.)
 
 ## 4. What an export may replace
 
@@ -71,7 +74,7 @@ The manifest does not hold the parts. The sender fetches those tables' files, fo
 | Ours, and the sender has every part the bucket has | replaces it. With the same parts and other rows, the last to send is kept |
 | Ours, and the bucket has every part and more | leaves it |
 | Ours, and each has something the other lacks | leaves the bucket's, and says so: `lab provision` fetches what is missing, then the export goes through. Two versions of a night are never mixed |
-| Ours on one side, another guild's on the other | ours is kept, whole: it is our own log |
+| Ours on one side, another guild's on the other | ours is kept, whole: it is our own log. A report filed as ours by mistake can so no longer be corrected by a later export: its files are removed from the bucket by hand |
 | Another guild's on both sides | sends the two as one: every pull of either, each from the side with more parts, the sender's where both have the same, the bucket's where each lacks one. The report's files are fetched for that |
 
 Where the two sides read a mechanic at different versions, its tables come from the later one alone, since their columns
@@ -82,10 +85,11 @@ each guild's oldest kill, and one name a partition.
 
 - **Each sending has a folder of its own**: the digest, then a random part. Two people who send the same rows no longer
   write in the same place, so removing one's files never removes the other's.
-- **An export's sweep removes a file no manifest names only once it is a day older than the manifest**, both dates being
-  the bucket's own. A report's former rows therefore stay a day, and an officer who is fetching them can finish. The
-  files of ours that no manifest names at all stay, as today.
-- **A sender removes at once the files it sent and ends up not naming.** One that was killed leaves them to the sweep.
+- **An export removes at its end what is its own**: the files it sent and ends up not naming, and those of the rows it
+  replaced. An officer who is fetching those at that very moment asks again, as today. (This section said that they stay
+  a day: they cannot, since a file's age counts from the day it was sent.)
+- **Any other file no manifest names goes only once it is a day older than the manifest**, both dates being the bucket's
+  own. That is what an export that was killed leaves. The files of ours that no manifest names at all stay, as today.
 
 ## 6. A purge that lasts
 
@@ -98,10 +102,12 @@ each guild's oldest kill, and one name a partition.
 - **The sender is told**: how many kills stay out, the date of the purge, and the command that removes them here.
 - **A new schema version starts with the purges of the earlier ones** it can read.
 
-**A purge while someone is sending.** The purge writes the manifest first, even where it takes nothing out of it, then
-removes each file of other guilds that it does not name and that is older than that write, by the bucket's own dates.
-On the other side, whatever was sent before a purge is void: a sender who finds a new purge in the manifest sends its
-files again under another name, or not at all. Section 8 shows that neither rule does without the other.
+**A purge while someone is sending.** The purge lists the files first, then writes the manifest, even where it takes
+nothing out of it, then removes each file of other guilds it had listed and that the manifest does not name. No date is
+compared: what is sent after the list was made is not on it. The manifest also gains `cleared`, the last time somebody
+was about to remove such files whatever their age, as a purge refused for its boss does too. On the other side, whatever
+was sent before is void: a sender who finds a new purge or a new `cleared` in the manifest sends its files again under
+another name, or not at all. Section 8 shows that neither rule does without the other.
 
 **Who a purge is for.** `lab purge` keeps its meaning: this machine, then the bucket. An officer who only wants the disk
 space back would empty the bucket for everyone, so:
@@ -136,20 +142,32 @@ manifest named a file that was gone, no purged kill or file of one was left. In 
 | the parts | 827 lost pulls of a night, 490 lost a kill |
 | the memory of a purge | 479 brought a purged kill back |
 | what was sent before a purge being void | 20 named a file that was gone |
-| the purge sparing files later than its write | 51 named a file that was gone |
+| the purge sparing files later than its write (then by their dates) | 51 named a file that was gone |
 | a folder of its own for each sending | 18 named a file that was gone |
 
-The model knows neither a sender killed partway nor an answer that is lost: those are for the tests.
+With the purge that lists before it writes, 12,000 more runs went wrong in none, and 32 in 1,000 did once what was sent
+before a purge was no longer void. The model knows neither a sender killed partway nor an answer that is lost: those are
+for the tests.
 
-**The tests.** `obstore`'s folder has no write on a condition, and its store in memory has: the suite's bucket becomes
-that one. The cases of section 1 are tests, each red on today's code, and so is each row of section 4. A purge or
-another export is made to run at each step of an export, by hand and not by chance.
+**The whole of it was then built in a throwaway copy**, to cut the plan from code that runs. The tests make another
+export or a purge run at each step of an export, by hand and not by chance. Each of these fourteen rules was taken out
+in turn, and a test went red each time: the write on a condition, the parts, the kills sent as one, the purge remembered
+for the kills and for the boards, what was sent being void, a folder of its own, the young files spared, the list made
+before the write, the purges a new schema version starts with, ours kept over theirs, the earliest draw, a mechanic a
+later wowperf read, and one's own write taken for a stranger's refusal. Two of them had no test at first, and have one now.
+
+`obstore`'s folder has no write on a condition, and its store in memory has. The suite keeps its folder, whose files the
+tests look at and age, with a condition judged by the tests themselves, and one test holds it to what the memory does.
+
+**The first export was rehearsed on the real base** the same day, read from the mirror, with nothing sent: 167 reports as
+they are, eight kills the bucket lacks, one report of another guild that goes from one kill to three, no night of ours
+replaced, 16 MB, 3.4 seconds.
 
 **On the real bucket**, on the owner's word, in the test bucket: creating twice, writing over the right tag and over an
 old one, and writing over a manifest that has gone, for which Cloudflare's page gives no status. The conditional write
 has been tried in memory alone.
 
-**On the real base**, before anything is sent: what the first export would replace, leave and join, counted.
+**On the real base**, again on the day it is built, before anything is sent: the same rehearsal.
 
 ## 9. Choices the owner confirmed
 
