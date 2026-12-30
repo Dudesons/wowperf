@@ -33,6 +33,8 @@ and beside the best at the same key.
    same, so a gap speaks of the player.
 5. **Somebody else may ask to have their runs analysed**, at any time.
 6. **A bucket is never required.** Whether one is used depends on the user's own setup.
+7. **Ten players a sample**, of the character's specialisation and from ten different keys. Five, the core's sample, would
+   cost half as much, and let one unusual player weigh more.
 
 ## 3. What was measured
 
@@ -265,12 +267,10 @@ keys.
 
 ## 13. Choices made while writing, for the owner to confirm
 
-1. **Ten players a sample**, of the character's specialisation and from ten keys, at about 3,800 points a
-   specialisation. Five is the core's sample, and half the price.
-2. **`keys add` takes the top level and the one below**, and not the 172 keys.
-3. **A sample is kept until the character's level changes**, so that progress is read against the same players.
-4. **No verdict on progress outside the note's points.**
-5. **The page is in French**, as the lab's are, since the people who will ask are the owner's own circle. The language of
+1. **`keys add` takes the top level and the one below**, and not the 172 keys.
+2. **A sample is kept until the character's level changes**, so that progress is read against the same players.
+3. **No verdict on progress outside the note's points.**
+4. **The page is in French**, as the lab's are, since the people who will ask are the owner's own circle. The language of
    the core's pages stays open in issue #99.
 
 ## 14. Left out
