@@ -1,13 +1,13 @@
 # ABOUTME: Fills the base from the raw answers and the file of people, without the network.
 # ABOUTME: One key or all of them, in one transaction: a load that stops leaves the base as it was.
 
-import re
 from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 
+from wowperf.keys.draw import plain
 from wowperf.keys.judge import load_catalogue
 from wowperf.keys.people import KeyId, Person
 from wowperf.keys.raw import COMPLETED_BY, keys_held
@@ -28,18 +28,12 @@ class LoadSummary(NamedTuple):
     lacking: tuple[tuple[KeyId, tuple[str, ...]], ...]
 
 
-def _plain(name: str) -> str:
-    """A realm as letters and digits alone: a page's address says `argent-dawn` where the log
-    says `ArgentDawn` or `Argent Dawn`."""
-    return re.sub(r"[\W_]", "", name.casefold())
-
-
 def actor_of(person: Person, players: Sequence[Row]) -> int | None:
     """Who a character is in one key's party: the one of their name, or the one of their name and
     realm where two share it. None where neither tells, as after a change of name."""
     named = [row for row in players if row["name"].casefold() == person.name.casefold()]
     if len(named) > 1:
-        named = [row for row in named if _plain(row["server"] or "") == _plain(person.realm)]
+        named = [row for row in named if plain(row["server"] or "") == plain(person.realm)]
     return int(named[0]["actor_id"]) if len(named) == 1 else None
 
 
