@@ -326,7 +326,8 @@ def _read_casts(
         f"FROM enemy_casts c JOIN ({PULLS}) f ON f.report_code = c.report_code "
         "AND f.fight_id = c.fight_id AND f.side = 'ours' AND c.ts < f.cut_ms "
         "JOIN abilities a ON a.report_code = c.report_code AND a.ability_id = c.ability_id "
-        "WHERE c.event_type = 'begincast' AND a.name IS NOT NULL ORDER BY c.fight_id, c.ts",
+        "WHERE c.event_type = 'begincast' AND a.name IS NOT NULL "
+        "ORDER BY c.fight_id, c.ts, a.name",
         scope,
     ).fetchall():
         starts[fight_id][name].append(at_ms)

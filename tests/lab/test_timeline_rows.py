@@ -244,6 +244,18 @@ def test_a_boss_s_spell_is_marked_where_it_starts_in_our_pulls_up_to_the_loss(
     assert drawn(con).casts == {1: {"Bolt": (3_000, 40_000)}}
 
 
+def test_two_spells_started_at_once_come_in_the_order_of_their_names(con: Connection) -> None:
+    """The page stacks their names in this order: it is the same file whichever base is read."""
+    our_night(con, pulls=1)
+    named(con, (POOL, "Pool"), (BOLT, "Bolt"))
+    put(con, "enemy_casts", *(
+        enemy_cast(1, seq, 3_000, each, report_code="n1", event_type="begincast")
+        for seq, each in enumerate((POOL, BOLT))
+    ))
+
+    assert list(drawn(con).casts[1]) == ["Bolt", "Pool"]
+
+
 def test_a_phase_opens_where_the_pull_reached_it(con: Connection) -> None:
     our_night(con, pulls=1)
     pull(con, "n1", 2, "Emberkin", reach_ms=90_000)
