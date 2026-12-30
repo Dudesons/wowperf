@@ -19,6 +19,7 @@ from tests.keys.fixture import (
     HOUR_MS,
     SECOND,
     KeysApi,
+    a_sample,
     fight,
     files_under,
 )
@@ -29,6 +30,7 @@ from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
 from wowperf.keys.people import KeyId, read_people, with_key, write_people
 from wowperf.keys.raw import COMPLETED_BY
+from wowperf.keys.samples import write_samples
 from wowperf.keys.tables import open_base
 
 runner = CliRunner()
@@ -282,6 +284,23 @@ def test_a_key_fetched_and_never_loaded_is_loaded_by_the_next_add(api: KeysApi) 
     assert "2 keys loaded" in again.output
     held = keys("query", "SELECT fight_id FROM keys ORDER BY 1")
     assert held.stdout == f"fight_id\n{FIRST}\n{SECOND}\n"
+
+
+def test_a_key_of_a_sample_alone_is_loaded_by_an_add_and_by_a_load(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL, "--level", "15")
+    write_samples(Path("keys-data/samples.json"), [a_sample(KeyId(CODE, FIRST))])
+    fetch_keys(api.client(), files_under(Path("keys-data")), [KeyId(CODE, FIRST)])
+    drawn = "SELECT fight_id, keystone_level FROM reference_runs"
+
+    again = keys("add", CHARACTER_URL, "--level", "15")
+
+    assert "2 keys loaded" in again.output
+    assert keys("query", drawn).stdout == f"fight_id,keystone_level\n{FIRST},16\n"
+
+    rebuilt = keys("load")
+
+    assert rebuilt.exit_code == 0, rebuilt.output
+    assert keys("query", drawn).stdout == f"fight_id,keystone_level\n{FIRST},16\n"
 
 
 def test_a_closing_quota_read_that_fails_keeps_what_was_fetched(

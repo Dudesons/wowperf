@@ -229,6 +229,7 @@ def test_a_specialisation_or_item_level_the_log_does_not_give_is_stored_as_nothi
         (None, None, None),
         ("Protection", "tank", 321),
     ]
+    assert classes_played(base, OURS) == {}
 
 
 def rewrite(
@@ -402,12 +403,13 @@ def test_a_load_that_fails_leaves_the_base_as_it_was(
     assert ask(base, "SELECT name FROM people") == [("Emberkin",)]
 
 
+@pytest.mark.parametrize("version", [1, SCHEMA_VERSION + 1])
 def test_a_base_of_another_version_is_refused_with_how_to_rebuild_it(
-    files: RawFiles, base: Path
+    files: RawFiles, base: Path, version: int
 ) -> None:
     load_keys(base, files, [OURS], ())
     con = open_base(base)
-    con.execute("UPDATE keys_schema SET version = ?", [SCHEMA_VERSION + 1])
+    con.execute("UPDATE keys_schema SET version = ?", [version])
     con.close()
 
     for opened in (lambda: load_keys(base, files, [OURS], ()), lambda: open_question(base)):
@@ -488,6 +490,50 @@ def test_only_a_key_here_to_be_compared_with_goes_without_its_healing_unsaid(
     assert summary.lacking == ((ONE, ("Healing",)),)
     assert ask(base, "SELECT fight_id, stream FROM missing_streams ORDER BY 1") == [
         (FIRST, "Healing"), (SECOND, "Healing"),
+    ]
+
+
+def test_the_tables_of_samples_say_what_the_file_says_now(files: RawFiles, base: Path) -> None:
+    sample = a_sample(TWO, KeyId(CODE, 999), kind="best")
+    abroad = sample.model_copy(update={
+        "references": tuple(one.model_copy(update={"region": "us"}) for one in sample.references)
+    })
+    load_keys(base, files, [OURS], (abroad,))
+    con = open_base(base)
+    # A namesake from another realm: the realm of the player drawn tells the two apart.
+    con.execute(
+        "INSERT INTO players (report_code, fight_id, actor_id, name, server) "
+        "VALUES (?, ?, 99, 'Stonewake', 'Archimonde')", [CODE, SECOND],
+    )
+    con.close()
+
+    forget_keys(base, [OURS], (abroad,), [])
+
+    # A key the base holds no rows of is in the sample, and not in the view.
+    assert ask(base, "SELECT kind, fight_id, actor_id FROM reference_keys ORDER BY 2") == [
+        ("best", SECOND, WARRIOR), ("best", 999, None),
+    ]
+    assert ask(
+        base,
+        "SELECT sample, realm, region, player_region, fight_id FROM reference_runs",
+    ) == [("best", "argent-dawn", "eu", "us", SECOND)]
+
+    forget_keys(base, [OURS], (), [])
+
+    assert ask(base, "SELECT count(*) FROM samples") == [(0,)]
+    assert ask(base, "SELECT count(*) FROM reference_keys") == [(0,)]
+
+
+def test_a_key_of_a_sample_alone_has_its_zone_and_its_other_gaps_named(
+    files: RawFiles, base: Path
+) -> None:
+    (files.directory(CODE, SECOND) / "DamageByAbility.json.gz").unlink()
+
+    summary = load_keys(base, files, [OURS._replace(keys={47: (ONE,)})], (a_sample(TWO),))
+
+    assert summary.lacking == ((TWO, ("DamageByAbility",)),)
+    assert ask(base, "SELECT fight_id, zone_id FROM keys ORDER BY 1") == [
+        (FIRST, 47), (SECOND, 47),
     ]
 
 
