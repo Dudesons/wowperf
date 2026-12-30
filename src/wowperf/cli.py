@@ -238,6 +238,7 @@ from wowperf.lab.store import (
     DatabaseUnavailable,
     LoadSummary,
     StoreError,
+    drop_loaded_as_theirs,
     load_into,
     open_question,
     open_reading,
@@ -3207,18 +3208,22 @@ def _echo_lab_summary(
     )
 
 
+def _fights(fight_ids: Sequence[int]) -> str:
+    """Pulls as a line names them: `fight 3`, or `fights 3, 5 and 8`."""
+    named = [str(fight_id) for fight_id in fight_ids]
+    return (
+        f"fight {named[0]}" if len(named) == 1
+        else f"fights {', '.join(named[:-1])} and {named[-1]}"
+    )
+
+
 def _echo_left_out(left: Sequence[int], most: float | None) -> None:
     """Say which pulls a run left out under its ceiling in points; nothing when it left none."""
     if not left or most is None:
         return
-    named = [str(fight_id) for fight_id in left]
-    fights = (
-        f"fight {named[0]}" if len(named) == 1
-        else f"fights {', '.join(named[:-1])} and {named[-1]}"
-    )
     typer.secho(
         f"{len(left)} pull{'' if len(left) == 1 else 's'} left out under --max-points "
-        f"{most:g}: {fights}",
+        f"{most:g}: {_fights(left)}",
         err=True, fg="yellow",
     )
 
@@ -3442,8 +3447,38 @@ def lab_follow(
     _echo_cost_breakdown(client.costs)
 
 
+def _echo_both_sides(store: RawStore, codes: Sequence[str]) -> None:
+    """Say how many reports are on both sides of the raw store, and which pulls of each our side
+    lacks: they are ours, and only fetching them as ours loads them."""
+    if not codes:
+        return
+    one = len(codes) == 1
+    typer.secho(
+        f"{len(codes)} report{' is' if one else 's are'} on both sides of the raw store: "
+        f"{'it is' if one else 'they are'} read as ours alone",
+        err=True, fg="yellow",
+    )
+    for code in codes:
+        ours = store.fight_ids("ours", code)
+        lacking = [each for each in store.fight_ids("others", code) if each not in ours]
+        if lacking:
+            asked = "".join(f" --fight {fight_id}" for fight_id in lacking)
+            typer.secho(
+                f"{_fights(lacking)} of {code} left out: the raw store holds "
+                f"{'it' if len(lacking) == 1 else 'them'} as another guild's alone; "
+                f"`wowperf lab provision {code}{asked}` fetches "
+                f"{'it' if len(lacking) == 1 else 'them'} as ours, and spends quota",
+                err=True, fg="yellow",
+            )
+
+
 def _load_all(database: Path, store: RawStore) -> int:
     """Load every report the raw store holds, ours first, and how many pulls that was.
+
+    A report our side holds is ours whole, whatever the others' side holds of it: that copy is
+    not loaded, and the rows an earlier load made of it go. A pull it alone holds is left out,
+    since loaded as another guild's it would split the night, and set our own kill among those
+    our nights are read against.
 
     Ours are named and summed up as a single load sums one up, and say which mechanics'
     tables they replaced. The other guilds' are counted and never named, except by the path of
@@ -3454,18 +3489,24 @@ def _load_all(database: Path, store: RawStore) -> int:
     # Read once ahead of every report, so that a data file the lab cannot apply is refused
     # here rather than after the first of them.
     load_catalogue()
+    ours = store.reports("ours")
+    both = [code for code in store.reports("others") if code in ours]
     reports: list[tuple[Side, str]] = [
         (side, code) for side in SIDES for code in store.reports(side)
+        if side == "ours" or code not in both
     ]
     if not reports:
         raise NotInRawStore(
             f"The raw store at {store.root} holds no report; fetch one with "
             "`wowperf lab provision <report>` first"
         )
-    if store.reports("others"):
+    if any(side == "others" for side, _ in reports):
         # Read ahead for the same reason: each load of theirs reads every draw kept, so one
         # draw file it cannot read would leave out every kill of theirs, one after another.
         read_draws(store)
+    _echo_both_sides(store, both)
+    if both:
+        drop_loaded_as_theirs(database, both)
     pulls = 0
     theirs_left_out = 0
     theirs_without_upkeep = 0

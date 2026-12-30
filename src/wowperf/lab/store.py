@@ -1484,6 +1484,29 @@ def windows_held(database: Path, report_code: str) -> dict[int, tuple[int, int]]
     return {int(fight_id): (int(start), int(end)) for fight_id, start, end in rows}
 
 
+def drop_loaded_as_theirs(database: Path, report_codes: Sequence[str]) -> None:
+    """Remove the rows of every pull of these reports of ours that the database holds as another
+    guild's. A report's ability names stay: loading it as ours writes them again."""
+    con = open_base(database)
+    try:
+        con.execute("BEGIN TRANSACTION")
+        pulls = con.execute(
+            "SELECT report_code, fight_id FROM fights "
+            "WHERE side = 'others' AND list_contains(?, report_code)", [list(report_codes)],
+        ).fetchall()
+        for pull in pulls:
+            for table in pull_tables():
+                con.execute(f"DELETE FROM {table} WHERE report_code = ? AND fight_id = ?", pull)
+        con.execute("COMMIT")
+    except duckdb.Error as error:
+        raise StoreError(
+            f"Removing from {database} what it holds of our reports as another guild's failed: "
+            f"{error}"
+        ) from error
+    finally:
+        con.close()
+
+
 def load_into(
     database: Path,
     store: RawStore,
