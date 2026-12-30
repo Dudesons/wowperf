@@ -8,7 +8,7 @@ import math
 import os
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -46,6 +46,7 @@ from wowperf.adapters.render.icons import CdnIcons
 from wowperf.adapters.wcl.ability_tables import build_ability_taken_rows
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.character_repository import WclCharacterRepository
+from wowperf.adapters.wcl.character_runs import build_ranked_runs, build_zone
 from wowperf.adapters.wcl.client import (
     CYCLE_SECONDS,
     TIMEOUT_PAUSE_SECONDS,
@@ -60,7 +61,12 @@ from wowperf.adapters.wcl.encounter_rankings import WclEncounterRankingRepositor
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.ingest import IngestError
 from wowperf.adapters.wcl.pace import load_pace_sample
-from wowperf.adapters.wcl.queries import ABILITY_TAKEN_TABLE_QUERY, DAMAGE_DONE_TARGETS_QUERY
+from wowperf.adapters.wcl.queries import (
+    ABILITY_TAKEN_TABLE_QUERY,
+    DAMAGE_DONE_TARGETS_QUERY,
+    ZONE_QUERY,
+    character_runs_query,
+)
 from wowperf.adapters.wcl.ranking_repository import WclRankingRepository
 from wowperf.adapters.wcl.repository import RaidReference, WclRunRepository
 from wowperf.adapters.wcl.zone_list import load_zone, load_zones
@@ -132,7 +138,7 @@ from wowperf.domain.data_audit import (
 )
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.encounter import Encounter, LoadedEncounter
-from wowperf.domain.findings import Finding, rank_findings
+from wowperf.domain.findings import Finding, quantity, rank_findings
 from wowperf.domain.model import LoadedRun, Player, Run
 from wowperf.domain.report.build import build_report
 from wowperf.domain.report.character_build import (
@@ -151,6 +157,16 @@ from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.domain.zones import ZoneEntry, matching_zones
+from wowperf.keys.chosen import choose_keys
+from wowperf.keys.fetch import KEY_POINTS, fetch_keys
+from wowperf.keys.load import LoadSummary as KeysLoaded
+from wowperf.keys.load import load_keys
+from wowperf.keys.people import KeyId, Kind, Person, keep, read_people, with_key, write_people
+from wowperf.keys.purge import leaving, remove_guest
+from wowperf.keys.raw import key_files
+from wowperf.keys.raw import keys_held as keys_in
+from wowperf.keys.tables import open_question as open_keys
+from wowperf.keys.tables import relations as key_relations
 from wowperf.lab.ask import ask_for_character, ask_for_kills, ask_for_pulls
 from wowperf.lab.audit import read_pressed, read_spec_casts
 from wowperf.lab.bases import (
@@ -250,18 +266,32 @@ from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
 from wowperf.storage.budget import DEFAULT_RESERVE, IN_HAND, Capped, CeilingReached
 from wowperf.storage.database import Connection
-from wowperf.storage.files import DamagedRawFile, NotInRawStore
+from wowperf.storage.files import DamagedRawFile, NotInRawStore, RawFiles
 from wowperf.storage.opening import DatabaseUnavailable, StoreError
-from wowperf.storage.question import file_format, one_select, read_answer, write_answer
+from wowperf.storage.question import (
+    Answer,
+    Relation,
+    Written,
+    file_format,
+    one_select,
+    read_answer,
+    write_answer,
+)
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
 lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database.")
 app.add_typer(lab_app, name="lab")
+keys_app = typer.Typer(help="A player's own Mythic+ keys, kept in a local database.")
+app.add_typer(keys_app, name="keys")
 
 DEFAULT_CACHE_DIR = Path("cache")
 DEFAULT_LAB_DIR = Path("lab-data")
 LAB_DATABASE = "lab.duckdb"
+DEFAULT_KEYS_DIR = Path("keys-data")
+KEYS_DATABASE = "keys.duckdb"
+KEYS_RAW_SUBDIR = "raw"
+KEYS_PEOPLE = "people.toml"
 
 REFERENCE_CACHE_SUBDIR = "references"
 REFERENCE_CACHE_SECONDS = 24 * 3600.0
@@ -4518,6 +4548,59 @@ def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
         yield con
 
 
+def _statement(
+    sql: str | None, file: Path | None, out: Path | None, command: str
+) -> str | None:
+    """The one statement a base is asked, or None for its schema. Whatever can be refused
+    without the base is, before it is opened."""
+    if file is not None:
+        try:
+            sql = file.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
+    if out is not None:
+        file_format(out)
+    return None if sql is None else one_select(sql, command)
+
+
+def _check_question(
+    sql: str | None, file: Path | None, schema: bool, out: Path | None
+) -> None:
+    """Refuse a question that is not one."""
+    if sum((sql is not None, file is not None, schema)) != 1:
+        raise typer.BadParameter("give one statement, or --file, or --schema")
+    if schema and out is not None:
+        raise typer.BadParameter("--schema is only printed: leave out --out")
+
+
+def _echo_relations(held: Sequence[Relation]) -> None:
+    """Print each table and view of a base with its columns."""
+    for relation in held:
+        typer.echo(f"{'view' if relation.is_view else 'table'} {relation.name}")
+        if relation.note:
+            typer.echo(f"  {relation.note}")
+        typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in relation.columns)}")
+
+
+def _echo_answer(answer: Answer, limit: int) -> None:
+    """Print the rows as CSV, and say on stderr that there are more."""
+    lines = csv.writer(sys.stdout, lineterminator="\n")
+    lines.writerow(answer.columns)
+    lines.writerows(["NULL" if value is None else value for value in row] for row in answer.rows)
+    if answer.cut:
+        typer.echo(
+            f"only the first {limit} rows are printed; --limit prints more, and --out FILE "
+            "writes them all",
+            err=True,
+        )
+
+
+def _echo_written(written: Written, out: Path) -> None:
+    """Say what was written, and the columns of the file."""
+    typer.echo(f"{written.rows} row{'' if written.rows == 1 else 's'} written to {out}")
+    typer.echo(", ".join(f"{name} {kind}" for name, kind in written.columns))
+
+
 @lab_app.command("query")
 def lab_query(
     sql: str | None = typer.Argument(None, help="One statement, a SELECT or a WITH that reads"),
@@ -4549,21 +4632,9 @@ def lab_query(
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
-    if sum((sql is not None, file is not None, schema)) != 1:
-        raise typer.BadParameter("give one statement, or --file, or --schema")
-    if schema and out is not None:
-        raise typer.BadParameter("--schema is only printed: leave out --out")
+    _check_question(sql, file, schema, out)
     try:
-        if file is not None:
-            try:
-                sql = file.read_text(encoding="utf-8-sig")
-            except UnicodeDecodeError as error:
-                raise ValueError(f"{file} is not UTF-8; save it as UTF-8") from error
-        # Whatever can be refused without the base is, before it is opened.
-        if sql is not None:
-            sql = one_select(sql, "lab query")
-        if out is not None:
-            file_format(out)
+        sql = _statement(sql, file, out, "lab query")
         with _base_to_ask(data_dir, source) as con:
             if sql is None:
                 held, asked = relations(con), functions(con)
@@ -4576,30 +4647,15 @@ def lab_query(
         raise typer.Exit(1) from error
 
     if sql is None:
-        for relation in held:
-            typer.echo(f"{'view' if relation.is_view else 'table'} {relation.name}")
-            if relation.note:
-                typer.echo(f"  {relation.note}")
-            typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in relation.columns)}")
+        _echo_relations(held)
         for function in asked:
             typer.echo(f"function {function.name}({function.parameters})")
             typer.echo(f"  {function.note}")
             typer.echo(f"  {', '.join(f'{name} {kind}' for name, kind in function.columns)}")
     elif out is None:
-        lines = csv.writer(sys.stdout, lineterminator="\n")
-        lines.writerow(answer.columns)
-        lines.writerows(
-            ["NULL" if value is None else value for value in row] for row in answer.rows
-        )
-        if answer.cut:
-            typer.echo(
-                f"only the first {limit} rows are printed; --limit prints more, and --out FILE "
-                "writes them all",
-                err=True,
-            )
+        _echo_answer(answer, limit)
     else:
-        typer.echo(f"{written.rows} row{'' if written.rows == 1 else 's'} written to {out}")
-        typer.echo(", ".join(f"{name} {kind}" for name, kind in written.columns))
+        _echo_written(written, out)
 
 
 def _reports_named(given: Sequence[str]) -> list[str]:
@@ -5460,6 +5516,257 @@ def _purge_bucket(
         )
         typer.echo(str(unreadable), err=True)
         raise typer.Exit(1) from unreadable
+
+
+class _KeysHeld(NamedTuple):
+    """Where the keys are kept, and who they are kept for."""
+
+    people_file: Path
+    database: Path
+    files: RawFiles
+    people: tuple[Person, ...]
+
+
+def _keys_held(data_dir: Path) -> _KeysHeld:
+    people_file = data_dir / KEYS_PEOPLE
+    return _KeysHeld(
+        people_file, data_dir / KEYS_DATABASE, key_files(data_dir / KEYS_RAW_SUBDIR),
+        read_people(people_file),
+    )
+
+
+def _echo_loaded(summary: KeysLoaded) -> None:
+    """Say how many keys the base read, and name each it left out or read without a stream."""
+    typer.echo(f"{quantity(len(summary.loaded), 'key', 'keys')} loaded")
+    for key, why in summary.left_out:
+        typer.secho(f"{key} was left out of the base: {why}", err=True, fg="yellow")
+    for key, streams in summary.lacking:
+        typer.secho(
+            f"{key} was loaded without {', '.join(streams)}: `wowperf keys add` for its character "
+            "fetches what is missing",
+            err=True, fg="yellow",
+        )
+
+
+@keys_app.command("add")
+def keys_add(
+    url: str = typer.Argument(..., help="Warcraft Logs character page URL"),
+    zone: int | None = typer.Option(None, help="Zone id; defaults to the URL's ?zone="),
+    guest: bool = typer.Option(
+        False, "--guest", help="Somebody else's character, whose keys `keys purge` can remove"
+    ),
+    level: list[int] = typer.Option(
+        [], "--level", help="Keep the ranked keys of this level. Repeatable; without it, the "
+        "highest level of each dungeon and the one below"
+    ),
+    ask: bool = typer.Option(
+        False, "--ask", help="Keep nothing: say which keys would be, and about what they cost"
+    ),
+    max_points: float | None = typer.Option(
+        None, "--max-points", help="Points this run may spend at most, whatever the hour: 8 are "
+        "kept in hand, and a new key takes about 30"
+    ),
+    reserve: float = typer.Option(
+        DEFAULT_RESERVE,
+        help="Share of the hourly point budget left unspent, so other commands can still "
+        "run; at least 0 and below 1",
+    ),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+) -> None:
+    """Keep a character's ranked Mythic+ keys that have a public log, and load them in the base.
+
+    A key already here is asked only for what it lacks; its report's fight list is asked for
+    again while the report can still grow. One fetched before its log ended is fetched whole
+    again. A command that was stopped goes on where it was when it is run again.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    _check_reserve(reserve)
+    _check_max_points(max_points)
+    kind: Kind = "guest" if guest else "mine"
+    say = functools.partial(typer.echo, err=True)
+    try:
+        ref = parse_character_url(url)
+        zone_id = zone if zone is not None else ref.zone_id
+        if zone_id is None:
+            raise ValueError(NO_ZONE_MESSAGE)
+        kept = _keys_held(data_dir)
+        person = next((one for one in kept.people if one.is_at(ref)), None)
+        if person is not None and person.kind != kind:
+            raise ValueError(
+                f"{person.name} is kept as {person.kind} in {kept.people_file}: run it "
+                f"{'with' if person.kind == 'guest' else 'without'} --guest"
+            )
+        # Opened for its refusals alone: a base of another schema, or a damaged one, would
+        # refuse the load once the keys are paid for.
+        if kept.database.exists():
+            open_keys(kept.database).close()
+        client = build_client()
+        client.rate_limit()  # opens the ledger that _quota_sentence sums
+        found_zone = build_zone(client.execute(ZONE_QUERY, {"zoneId": zone_id}))
+        require_mythic_plus(found_zone)
+        query = character_runs_query([one.encounter_id for one in found_zone.dungeons])
+        ranked = build_ranked_runs(
+            client.execute(
+                query, {"name": ref.name, "serverSlug": ref.realm, "serverRegion": ref.region}
+            ),
+            found_zone.dungeons,
+        )
+        chosen = choose_keys(ranked, level)
+        if not chosen.keys:
+            raise ValueError(
+                f"No ranked key of {ref.name} in {found_zone.name} to keep: "
+                f"{len(ranked)} ranked, {chosen.without_log} of those asked for with no public log"
+            )
+        names = {one.encounter_id: one.name for one in found_zone.dungeons}
+        absent = [
+            one for one in chosen.keys if kept.files.window(*one.key) is None
+        ]
+        for one in chosen.keys:
+            here = "to fetch" if one in absent else "here"
+            typer.echo(f"{names[one.encounter_id]} +{one.keystone_level}  {one.key}  {here}")
+        if chosen.without_log:
+            typer.echo(f"{chosen.without_log} more have no public log")
+        if ask:
+            typer.echo(
+                f"{quantity(len(absent), 'key', 'keys')} to fetch, about "
+                f"{len(absent) * KEY_POINTS:.0f} points"
+            )
+            typer.echo(_quota_sentence(client.rate_limit(), client.costs), err=True)
+            return
+
+        # Written before anything is fetched, so that no key is ever here for nobody.
+        person = person or Person(
+            ref.region, ref.realm, ref.name, kind, datetime.now().date(), {}
+        )
+        for one in chosen.keys:
+            person = with_key(person, zone_id, one.key)
+        people = keep(kept.people, person)
+        write_people(kept.people_file, people)
+        capped = client if max_points is None else Capped(client, max_points)
+        fetched = fetch_keys(
+            capped, kept.files, [one.key for one in chosen.keys], reserve=reserve, say=say
+        )
+        after = client.rate_limit()
+        loading: Collection[KeyId] = fetched.here
+        if not kept.database.exists():
+            # A base made now holds nobody else's keys either: it takes every key kept.
+            undone = {*fetched.left, *(key for key, _ in fetched.failed)}
+            loading = [key for key in keys_in(kept.files) if key not in undone]
+        summary = load_keys(kept.database, kept.files, people, loading)
+    except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+    _echo_loaded(summary)
+    for key, why in fetched.failed:
+        typer.secho(f"{key} was not fetched: {why}", err=True, fg="yellow")
+    if fetched.left:
+        typer.secho(
+            f"{quantity(len(fetched.left), 'key', 'keys')} left for another run, under "
+            f"--max-points {max_points:g}: the same command goes on from here",
+            err=True, fg="yellow",
+        )
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    if not summary.loaded:
+        raise typer.Exit(1)
+
+
+@keys_app.command("load")
+def keys_load(
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+) -> None:
+    """Rebuild the base from the raw answers and the file of people. Offline."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    try:
+        kept = _keys_held(data_dir)
+        if not keys_in(kept.files):
+            raise ValueError(
+                f"No key is kept under {data_dir}: `wowperf keys add <character-url>` keeps some"
+            )
+        summary = load_keys(kept.database, kept.files, kept.people)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    _echo_loaded(summary)
+    if not summary.loaded:
+        raise typer.Exit(1)
+
+
+@keys_app.command("query")
+def keys_query(
+    sql: str | None = typer.Argument(None, help="One statement, a SELECT or a WITH that reads"),
+    file: Path | None = typer.Option(None, "--file", help="Read the statement from this file"),
+    schema: bool = typer.Option(
+        False, "--schema", help="Print every table and view with its columns"
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", help="Write the whole answer to this file: .csv, .json or .parquet"
+    ),
+    limit: int = typer.Option(200, "--limit", min=1, help="How many rows to print"),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+) -> None:
+    """Ask the base of keys one question, read-only, and print the answer as CSV. A figure read
+    this way is exploratory: no test holds it. Offline.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    _check_question(sql, file, schema, out)
+    try:
+        sql = _statement(sql, file, out, "keys query")
+        con = open_keys(data_dir / KEYS_DATABASE)
+        try:
+            if sql is None:
+                _echo_relations(key_relations(con))
+            elif out is None:
+                _echo_answer(read_answer(con, sql, limit), limit)
+            else:
+                _echo_written(write_answer(con, sql, out), out)
+        finally:
+            con.close()
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+@keys_app.command("purge")
+def keys_purge(
+    character: str = typer.Option(
+        ..., "--character", help="The guest to remove, by their Warcraft Logs page URL"
+    ),
+    yes: bool = typer.Option(
+        False, "--yes", help="Remove them, for good; without it, only say what would go"
+    ),
+    data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
+) -> None:
+    """Remove a guest: their name and their keys, but for those kept for somebody else too.
+    Offline."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    try:
+        kept = _keys_held(data_dir)
+        gone = leaving(kept.people, parse_character_url(character))
+        if yes:
+            remove_guest(kept.people_file, kept.database, kept.files, kept.people, gone)
+    except (ValueError, OSError, StoreError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(
+        f"{gone.person.name}: {quantity(len(gone.keys), 'key', 'keys')} "
+        f"{'removed' if yes else 'to remove'}, {len(gone.shared)} kept for somebody else too"
+    )
+    if not yes:
+        typer.echo("Nothing was removed: --yes removes them, for good.")
 
 
 if __name__ == "__main__":

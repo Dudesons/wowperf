@@ -422,7 +422,14 @@ src/wowperf/
 │   ├── files.py           raw answers on disk, one file per stream, their recording and their replay
 │   ├── budget.py          the share of the hourly points left unspent, and the ceiling of one run
 │   ├── question.py        one read-only `SELECT`, shut off from the disk and the network
+│   ├── rewriting.py       a base written again without what was deleted, in one move
 │   └── findings.py        a finding as a row
+├── keys/                  a base of Mythic+ keys, `wowperf keys …` — a component apart
+│   ├── people.py · chosen.py    who is followed and their keys, and which ranked keys are kept
+│   ├── streams.py         every stream of one key, read from the API or from the raw answers
+│   ├── fetch.py · raw.py  fetches the keys not here yet, and where their answers are
+│   ├── tables.py · rows.py · judge.py · load.py    the schema, and what fills it — `keys load`
+│   └── purge.py           a guest's removal — `keys purge`
 └── lab/                   the raid lab, `wowperf lab …` — a component apart
     ├── raw_store.py       the two sides of the raw store, ours and other guilds', each a folder of `storage/files.py`
     ├── provision.py       fetches whole nights into the raw store — `lab provision`
@@ -445,7 +452,7 @@ src/wowperf/
 
 The lab is a separate component inside the repository (`docs/plans/2026-12-19-raid-lab-design.md`).
 The core never imports it: `cli.py`, the composition root, is the one module outside `lab/` that
-may, to register its commands. DuckDB is imported under `lab/` and `storage/`, and `obstore` under `lab/`
+may, to register its commands. DuckDB is imported under `lab/`, `keys/` and `storage/`, and `obstore` under `lab/`
 alone. `tests/test_boundaries.py` enforces all of it. The one folder of the core a lab template can name is
 `adapters/render/base/`, the stylesheet and the tooltip script every page starts from. The lab's
 data files are under `data/lab/`; its raw store, its database, the notes and the plans are under
@@ -506,6 +513,15 @@ The other commands are shorter variations:
 | `night` | `LoadedNight`: every boss and every pull of one report | each pull as `raid` does, without the parse axis, and each boss as `progression` does, plus its rollups | `<code>.night.json` + one HTML page behind two dropdowns |
 | `character` | one `LoadedRun` per chosen dungeon | `analyze`'s own analysis for each run, then the cross-run counts | `character.json` + 4-tab HTML, plus each run's findings JSON and HTML |
 | `audit-data` | the response cache, offline | the ability ids in `defensives.toml`, `externals.toml` and `throughput_cooldowns.toml` against the ids the cached logs cast | the entries never cast, to stdout |
+
+The base of Mythic+ keys has its commands under `wowperf keys`:
+
+| Command | Reads | Writes |
+| --- | --- | --- |
+| `keys add` | a character's ranked keys, then each one not here yet, from the API | the raw answers, who they are for, then the base |
+| `keys load` | the raw answers | the base, whole |
+| `keys query` | the base | the answer to one `SELECT`, printed or written to a file |
+| `keys purge` | who is followed | the base and `people.toml` without a guest, whose keys nobody else needs are removed |
 
 The raid lab's commands sit under `wowperf lab`, and write their pages in French:
 

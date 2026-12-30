@@ -160,6 +160,24 @@ load is listed with its reason and the page counts what loaded; a spent point bu
 command rather than writing a page the budget shrank. A page needs at least six loaded runs to state
 a consistent direction and says so when it has fewer.
 
+## Keeping your keys
+
+`character` reads one key per dungeon to write its page. `wowperf keys` keeps your keys, in a local DuckDB
+database under `keys-data/`, so that a question can be asked across weeks of keys with no connection:
+
+```bash
+uv run wowperf keys add https://www.warcraftlogs.com/character/eu/<realm>/<name>?zone=<id> --ask
+uv run wowperf keys query "SELECT dungeon, keystone_level, own_deaths FROM runs ORDER BY started_at"
+```
+
+`keys add` keeps the ranked keys that have a public log, at the highest level of each dungeon and the one
+below, or at each `--level` given. A key costs about 30 points of the hourly 3600, and one already here
+whole is not fetched again: `--ask` says which would be fetched and keeps none, and `--max-points` caps a
+run, which the same command then goes on from. `--guest` keeps somebody else's keys, who asked you to read
+them, and `keys purge --character <url> --yes` removes them again, but for a key kept for somebody else
+too. `keys query --schema` lists what can be asked, and `keys load` rebuilds the database from the answers
+already fetched. Nothing leaves your machine.
+
 ## The raid lab
 
 `wowperf lab` is a component apart, for a raid leader working on one guild's progression. The

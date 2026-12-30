@@ -17,7 +17,8 @@ holds what each part of the lab reads and decides, and each of its commands in f
 (`database.py`), opening a file another process may hold and refusing one of another schema (`opening.py`, through a
 `Blueprint` that each component fills), the raw answers under `<report>/<fight>` (`files.py`), the hourly reserve, the
 ceiling in points and the fetching of one fight, asked for once more after a refusal for quota (`budget.py`), one
-`SELECT` shut off from the disk and the network (`question.py`), and a finding as a row (`findings.py`). `store.py`
+`SELECT` shut off from the disk and the network (`question.py`), a base written again without what was deleted, in
+one move (`rewriting.py`), and a finding as a row (`findings.py`). `store.py`
 gives it the lab's schema, views and functions, `raw_store.py` its two sides and which streams are compressed,
 `provision.py` its requests, `query.py` the notes of its views, and `judge.py` its findings. The estimates of
 `ceiling.py` stay the lab's. A change there is a change to every component that keeps a base.
