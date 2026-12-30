@@ -1,5 +1,5 @@
 # ABOUTME: Writes the page that sets one of our nights at a boss against the raid's strategy.
-# ABOUTME: Offline, from the lab's database and the strategy's file; it names our players alone.
+# ABOUTME: It reads the lab's base and the strategy's file; it names our players alone.
 
 from datetime import date
 from pathlib import Path
@@ -96,19 +96,22 @@ def _read_named(con: Connection, spells: set[int]) -> tuple[dict[int, str], dict
 
 
 def write_strat_page(
-    database: Path, report_code: str, boss: int | None, given: Path | None, out: Path
+    database: Path, report_code: str, boss: int | None, given: Path | None, out: Path,
+    *, base: Connection | None = None,
 ) -> StratPageFile:
     """Write `<code>-<encounter>.strat.html` under `out`: the night against the strategy it was
     held to, the latest one written that day or before under `strats/` beside the database, or
-    against the file `given`."""
-    if not database.exists():
+    against the file `given`.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone."""
+    if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
         )
     buttons = project_buttons()
     rules = load_boss_rules()
-    con = open_base(database)
+    con = open_base(database) if base is None else base
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         encounter_id = chosen.encounter_id
@@ -131,7 +134,8 @@ def write_strat_page(
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:
-        con.close()
+        if base is None:
+            con.close()
     page = build_strat_page(
         reading, measures.nights[-1], day, chosen.boss_name, gathers, buttons,
         SpellWords(

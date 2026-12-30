@@ -239,23 +239,25 @@ def _never_pulled(
 
 def write_boss_page(
     database: Path, encounter_id: int, difficulty: int | None, out: Path,
-    item_level: float | None = None,
+    item_level: float | None = None, *, base: Connection | None = None,
 ) -> BossPageFile:
     """Read one boss over our nights and write its page as `boss-<encounter>-<difficulty>.html`.
     Where we have not pulled it at the difficulty, the page is that of the kills other guilds
     made of it, chosen around `starting_point`, which `item_level` moves (design
     `2026-12-29-lab-prepare-boss-design.md` section 5).
 
-    Offline. A missing database is refused rather than created: `open_base` would
-    make an empty one, and the page would then report a boss never loaded.
+    A missing database is refused rather than created: `open_base` would make an empty one, and
+    the page would then report a boss never loaded.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone.
     """
-    if not database.exists():
+    if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch a report with "
             "`wowperf lab provision <report>` first"
         )
     rules = load_boss_rules()
-    con = open_base(database)
+    con = open_base(database) if base is None else base
     try:
         kills_alone = None
         try:
@@ -274,7 +276,8 @@ def write_boss_page(
             f"Reading boss {encounter_id} from {database} failed: {error}"
         ) from error
     finally:
-        con.close()
+        if base is None:
+            con.close()
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"boss-{choice.encounter_id}-{choice.difficulty}.html"
     path.write_text(html, encoding="utf-8")

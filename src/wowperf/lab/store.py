@@ -832,7 +832,8 @@ def _schema_version(con: Connection) -> int | None:
         name
         for (name,) in con.execute(
             "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE'"
+            "WHERE table_schema = 'main' AND table_type = 'BASE TABLE' "
+            "AND table_catalog = current_database()"
         ).fetchall()
     }
     if "lab_schema" in tables:
@@ -1392,8 +1393,8 @@ def open_reading(database: Path) -> Connection:
     if not database.is_file():
         raise DatabaseUnavailable(
             f"There is no lab database at {database}: `wowperf lab provision <report>` makes one, "
-            "and `wowperf lab query` reads the raid's shared one where a bucket is named "
-            "(WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
+            "and `wowperf lab query` and the lab's pages read the raid's shared one where a bucket "
+            "is named (WOWPERF_R2_ENDPOINT and the three beside it in .env.example)"
         )
     try:
         con = _patiently(
@@ -1405,18 +1406,47 @@ def open_reading(database: Path) -> Connection:
             f"writing it: {error}"
         ) from error
     try:
+        _checked(con, database)
+    except BaseException:
+        con.close()
+        raise
+    return con
+
+
+def _checked(con: Connection, database: Path) -> None:
+    """Refuse the database `con` is the current one of if the lab did not make it, or made it under
+    another schema version than this code reads. Nothing is written, and `con` is left open."""
+    try:
         found = _schema_version(con)
     except duckdb.Error as error:
-        con.close()
         raise DatabaseUnavailable(
             f"The schema version of the lab database at {database} could not be read: {error}"
         ) from error
     if found == SCHEMA_VERSION:
-        return con
-    con.close()
+        return
     if found is None:
         raise DatabaseUnavailable(f"The database at {database} is not one the lab made")
     raise SchemaOutdated(_outdated(database, found))
+
+
+def attach_base(con: Connection, database: Path, name: str) -> None:
+    """Attach the database to `con` under `name`, read only, once no other process is writing it,
+    and check its schema version as `open_reading` does. The file stays attached until `con`
+    closes, so the caller reads it through `name` and does not open it again in this process. The
+    current database of `con` is what it was on return, whatever happened."""
+    quoted = database.resolve().as_posix().replace("'", "''")
+    home = con.execute("SELECT current_database()").fetchall()[0][0]
+    try:
+        _patiently(database, lambda: con.execute(f"ATTACH '{quoted}' AS {name} (READ_ONLY)"))
+        con.execute(f"USE {name}")
+    except duckdb.Error as error:
+        raise DatabaseUnavailable(
+            f"The lab database at {database} could not be read beside the shared one: {error}"
+        ) from error
+    try:
+        _checked(con, database)
+    finally:
+        con.execute(f"USE {home}")
 
 
 def open_question(database: Path) -> Connection:

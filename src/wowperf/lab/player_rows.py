@@ -395,7 +395,7 @@ def enemies_of(
         "coalesce(bool_or(a.sub_type = 'Boss'), false) FROM actors a "
         "WHERE a.actor_type = 'NPC' AND a.game_id IN (SELECT unnest(?)) "
         "AND (a.report_code, a.fight_id) IN (SELECT (report_code, fight_id) FROM seats) "
-        "GROUP BY a.game_id",
+        "GROUP BY a.game_id ORDER BY a.game_id",
         [*seats_of(alive), sorted(set(game_ids))],
     ).fetchall()
     return {int(game_id): Enemy(name, bool(is_boss)) for game_id, name, is_boss in rows}

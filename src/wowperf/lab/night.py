@@ -317,7 +317,8 @@ def put_page(path: Path, html: str, sleep: Callable[[float], None] = time.sleep)
 
 
 def write_night_page(
-    database: Path, report_code: str, boss: int | None, out: Path, *, is_over: bool = True
+    database: Path, report_code: str, boss: int | None, out: Path, *, is_over: bool = True,
+    base: Connection | None = None,
 ) -> NightPageFile:
     """Read one boss's night from the database and write its page as `<code>-<encounter>.html`,
     and its measures beside it as `<code>-<encounter>.measures.json`.
@@ -332,10 +333,12 @@ def write_night_page(
     A night that is not over opens on its last pull, gives no verdict, and has its page read
     itself again (design `2026-12-25-lab-follow-design.md` section 5).
 
-    Offline. A missing database is refused rather than created: `open_base` would
-    make an empty one, and the page would then report a report never loaded.
+    A missing database is refused rather than created: `open_base` would make an empty one, and
+    the page would then report a report never loaded.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone.
     """
-    if not database.exists():
+    if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
@@ -346,7 +349,7 @@ def write_night_page(
     raid_cooldowns = load_raid_cooldowns(externals, load_throughput_cooldowns(), load_roles())
     potions = combat_potions(load_consumables())
     notes = database.parent / NOTES
-    con = open_base(database)
+    con = open_base(database) if base is None else base
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         rows = read_night(
@@ -394,7 +397,8 @@ def write_night_page(
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:
-        con.close()
+        if base is None:
+            con.close()
     out.mkdir(parents=True, exist_ok=True)
     name = f"{report_code}-{chosen.encounter_id}"
     figures = out / f"{name}.measures.json"

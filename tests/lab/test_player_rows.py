@@ -466,3 +466,18 @@ def test_only_the_enemies_that_were_hit_are_listed(con: Connection) -> None:
     put(con, "damage_done", dealt(1, 0, 10_000, 11, 702, 1_000))
 
     assert rows_of(con).enemies == {900_702: Enemy("Ula'tek", True)}
+
+
+def test_the_enemies_that_were_hit_come_by_their_id(con: Connection) -> None:
+    """The page writes their tooltips in this order: it is the same file whichever base is read.
+    Ids far apart, as the game's are: DuckDB groups those that are close in order by itself."""
+    one_pull(con)
+    adds = range(730, 710, -1)
+    put(con, "actors", *(
+        actor(1, each, f"Add {each}", game_id=each * 10_007) for each in adds
+    ))
+    put(con, "damage_done", *(
+        dealt(1, seq, 10_000, 11, each, 1_000) for seq, each in enumerate(adds)
+    ))
+
+    assert list(rows_of(con).enemies) == [each * 10_007 for each in sorted(adds)]

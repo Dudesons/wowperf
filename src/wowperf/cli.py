@@ -144,6 +144,15 @@ from wowperf.domain.season import Consumables, Defensives, Externals, Roles, Thr
 from wowperf.domain.zones import ZoneEntry, matching_zones
 from wowperf.lab.ask import ask_for_character, ask_for_kills, ask_for_pulls
 from wowperf.lab.audit import read_spec_casts
+from wowperf.lab.bases import (
+    Asks,
+    Coverage,
+    asks_boss,
+    asks_night,
+    asks_player,
+    look,
+    open_both,
+)
 from wowperf.lab.board import read_draws
 from wowperf.lab.boss import write_boss_page
 from wowperf.lab.bucket import BUCKET, SETTINGS, Bucket, open_bucket
@@ -157,8 +166,10 @@ from wowperf.lab.follow import LOOK, follow_report
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import asked_difficulty
 from wowperf.lab.mirror import (
+    Mirrored,
     TheirsHere,
     bring_up_to_date,
+    drawing_from_mirror,
     drop_theirs,
     open_mirror,
     reading_mirror,
@@ -230,7 +241,7 @@ from wowperf.lab.strat_page import write_strat_page
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
-lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database, read offline.")
+lab_app = typer.Typer(help="The raid lab: whole raid nights in a local database.")
 app.add_typer(lab_app, name="lab")
 
 DEFAULT_CACHE_DIR = Path("cache")
@@ -3529,6 +3540,140 @@ def _echo_note(note: Path, status: NoteStatus | None) -> None:
         typer.echo(f"the page opens on the {status} note at {note}")
 
 
+class Source(StrEnum):
+    """Which base a command of the lab reads."""
+
+    LOCAL = "local"
+    BUCKET = "bucket"
+
+
+PAGE_SOURCE = "Keep to one base: the local one, or the one shared in the bucket. By default the " \
+    "local one where it holds what the page needs, or else both, where a bucket is named"
+
+
+def shared_bucket() -> Bucket | None:
+    """The bucket named in the environment or a `.env` file, None where neither names one."""
+    apply_dotenv(Path.cwd() / ".env", os.environ)
+    return open_bucket(os.environ)
+
+
+def _bring_up_to_date(root: Path) -> Mirrored:
+    """The mirror of the bucket at `root`, brought up to date, with what was done said on stderr."""
+    bucket = shared_bucket()
+    if bucket is None:
+        raise StoreError(NO_BUCKET)
+    mirrored = bring_up_to_date(bucket, root, lambda line: typer.echo(line, err=True))
+    if mirrored.offline:
+        typer.secho(
+            f"the bucket did not answer: this is the mirror of {mirrored.manifest.written_at}",
+            err=True, fg="yellow",
+        )
+    elif mirrored.fetched:
+        typer.echo(
+            f"mirror brought up to date: {mirrored.fetched} "
+            f"folder{'' if mirrored.fetched == 1 else 's'} fetched",
+            err=True,
+        )
+    return mirrored
+
+
+def _open_shared(root: Path) -> Connection:
+    """The shared base, from the mirror of the bucket at `root`, brought up to date."""
+    return open_mirror(root, _bring_up_to_date(root).manifest)
+
+
+WITHOUT_KILLS = "not enough kills of other guilds were found near our night to set the page beside"
+"""True of a night with no item level too, which no kill can be near."""
+
+DRAWS_KILLS = "`wowperf lab references <encounter id>` is what draws them, and spends quota"
+
+
+class Opened(NamedTuple):
+    """The base a page is read from: the connection, None for the local base, which the page opens
+    itself; the line that says which answered, None where there was no other to ask; and how much
+    of the page it holds, None where the source was named and nobody looked."""
+
+    con: Connection | None
+    answered: str | None = None
+    covers: Coverage | None = None
+
+
+def _echo_opened(opened: Opened) -> None:
+    if opened.answered is not None:
+        typer.echo(opened.answered, err=True)
+    if opened.covers is Coverage.OURS_ALONE:
+        typer.secho(f"{WITHOUT_KILLS}: {DRAWS_KILLS}", err=True, fg="yellow")
+
+
+def _bucket_is_named() -> bool:
+    try:
+        return shared_bucket() is not None
+    except StoreError:
+        # Named wrongly: whoever reads it says how.
+        return True
+
+
+@contextmanager
+def _base_for_page(
+    data_dir: Path, source: Source | None, asks: Asks
+) -> Iterator[Connection | None]:
+    """The connection one page is read from (`_opened_for_page`), once which base answered is
+    said."""
+    with _opened_for_page(data_dir, source, asks) as opened:
+        _echo_opened(opened)
+        yield opened.con
+
+
+def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connection, Coverage]:
+    """The shared base, read as one with `database` where there is one, and how much of a page it
+    holds; closed again where it cannot be asked."""
+    manifest = _bring_up_to_date(root).manifest
+    if database is None:
+        con = open_mirror(root, manifest)
+    else:
+        con = open_both(root, manifest, database)
+    try:
+        with drawing_from_mirror(con, root):
+            covers = asks(con)
+    except BaseException:
+        con.close()
+        raise
+    return con, covers
+
+
+@contextmanager
+def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Iterator[Opened]:
+    """The source named, or else the local base alone where it holds all that `asks` looks for or
+    no bucket is named, or else both read as one; closed after the page. A shared base that cannot
+    be opened or asked stops the page only where the local one holds nothing of it. An error met
+    once the page is being drawn from it stops the page, said without any file of the mirror."""
+    database, root = data_dir / LAB_DATABASE, data_dir / LAB_MIRROR
+    if source is Source.LOCAL:
+        yield Opened(None)
+        return
+    covers = Coverage.NOTHING if source is Source.BUCKET else look(database, asks)
+    if covers is Coverage.ENOUGH:
+        asked = "the local base answered; --source bucket asks the shared one"
+        yield Opened(None, asked if _bucket_is_named() else None, covers)
+        return
+    if source is None and not _bucket_is_named():
+        yield Opened(None, None, covers)
+        return
+    beside = source is None and database.is_file()
+    try:
+        con, held = _ask_shared(root, database if beside else None, asks)
+    except StoreError as error:
+        if covers is Coverage.NOTHING:
+            raise
+        alone = f"the local base answered alone, since the shared one could not be read: {error}"
+    else:
+        with closing(con), drawing_from_mirror(con, root):
+            answered = "the local base and the shared one" if beside else "the shared base"
+            yield Opened(con, f"{answered} answered", held)
+        return
+    yield Opened(None, alone, covers)
+
+
 @lab_app.command("night")
 def lab_night(
     report: str = typer.Argument(..., help="Report URL or code"),
@@ -3536,14 +3681,15 @@ def lab_night(
         None, "--boss", help="Encounter id of the boss to draw; required when the report holds "
         "several"
     ),
+    source: Source | None = typer.Option(None, "--source", help=PAGE_SOURCE),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Write one boss's night page, in French, from the lab's database, and its measures as
-    JSON beside it. The page opens on the night's note when there is one. Offline: spends
-    nothing."""
+    JSON beside it. The page opens on the night's note when there is one. Spends nothing: reads
+    the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A note or a plan refused is quoted on stderr, in its own French.
@@ -3552,7 +3698,8 @@ def lab_night(
 
     try:
         code, _ = parse_report_url(report)
-        written = write_night_page(data_dir / LAB_DATABASE, code, boss, out)
+        with _base_for_page(data_dir, source, asks_night(code, boss)) as con:
+            written = write_night_page(data_dir / LAB_DATABASE, code, boss, out, base=con)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3577,12 +3724,14 @@ def lab_plan(
         None, "--boss", help="Encounter id of the boss to plan for; required when the report holds "
         "several"
     ),
+    source: Source | None = typer.Option(None, "--source", help=PAGE_SOURCE),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
 ) -> None:
     """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
-    correct and validate. Writes over no file. Offline: spends nothing."""
+    correct and validate. Writes over no file. Spends nothing: reads the local base, and the
+    shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A plan refused is quoted on stderr, with the names it holds.
@@ -3591,7 +3740,8 @@ def lab_plan(
 
     try:
         code, _ = parse_report_url(report)
-        written = write_plan_draft(data_dir / LAB_DATABASE, code, boss)
+        with _base_for_page(data_dir, source, asks_night(code, boss)) as con:
+            written = write_plan_draft(data_dir / LAB_DATABASE, code, boss, base=con)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3611,14 +3761,15 @@ def lab_strat(
     strat: Path | None = typer.Option(
         None, "--strat", help="Strategy to read instead of the one the night was held to"
     ),
+    source: Source | None = typer.Option(None, "--source", help=PAGE_SOURCE),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
-    the officers: who was in each soak, and what became of each reminder. Offline: spends
-    nothing."""
+    the officers: who was in each soak, and what became of each reminder. Spends nothing: reads
+    the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A strategy refused is quoted on stderr, with the names it holds.
@@ -3627,7 +3778,9 @@ def lab_strat(
 
     try:
         code, _ = parse_report_url(report)
-        written = write_strat_page(data_dir / LAB_DATABASE, code, boss, strat, out)
+        asks = asks_night(code, boss, kills=False)
+        with _base_for_page(data_dir, source, asks) as con:
+            written = write_strat_page(data_dir / LAB_DATABASE, code, boss, strat, out, base=con)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3652,6 +3805,7 @@ def lab_boss(
         None, "--item-level", help="Item level to choose the kills around, for a boss we have "
         "not pulled at the difficulty, as for `lab references`"
     ),
+    source: Source | None = typer.Option(None, "--source", help=PAGE_SOURCE),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
@@ -3659,15 +3813,17 @@ def lab_boss(
 ) -> None:
     """Write one boss's page across our nights, in French, from the lab's database. Of a boss we
     have not pulled at the difficulty, the page shows how the kills `lab references` drew kill it,
-    until our first pull. Offline: spends nothing."""
+    until our first pull. Spends nothing: reads the local base, and the shared one where that
+    lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     _check_item_level(item_level)
 
     try:
-        written = write_boss_page(
-            data_dir / LAB_DATABASE, encounter, difficulty, out, item_level
-        )
+        with _base_for_page(data_dir, source, asks_boss(encounter, difficulty, item_level)) as con:
+            written = write_boss_page(
+                data_dir / LAB_DATABASE, encounter, difficulty, out, item_level, base=con
+            )
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -3698,6 +3854,7 @@ def lab_player(
         None, "--night", help="Report URL or code of the night; defaults to that of their latest "
         "pull of the boss"
     ),
+    source: Source | None = typer.Option(None, "--source", help=PAGE_SOURCE),
     data_dir: Path = typer.Option(
         DEFAULT_LAB_DIR, help="Where the raw store and the database live"
     ),
@@ -3706,8 +3863,8 @@ def lab_player(
     """Write one raider's page at a boss, in French, from the lab's database, and its measures
     as JSON beside it: what others gave them, their damage, their cycle and their survival,
     beside the players of their specialisation in the kills near the night, and what moved
-    since their night before. The page opens on the raider's note when there is one. Offline:
-    spends nothing."""
+    since their night before. The page opens on the raider's note when there is one. Spends
+    nothing: reads the local base, and the shared one where that lacks something of the page."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A refusal lists our raiders, whose names the console's own encoding may not hold.
@@ -3716,7 +3873,8 @@ def lab_player(
 
     try:
         code = None if night is None else parse_report_url(night)[0]
-        written = write_player_page(data_dir / LAB_DATABASE, name, boss, code, out)
+        with _base_for_page(data_dir, source, asks_player(name, boss, code)) as con:
+            written = write_player_page(data_dir / LAB_DATABASE, name, boss, code, out, base=con)
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -4173,39 +4331,6 @@ def _their_holding(held: Held) -> str:
     )
 
 
-class Source(StrEnum):
-    """Where `lab query` reads the base from."""
-
-    LOCAL = "local"
-    BUCKET = "bucket"
-
-
-def shared_bucket() -> Bucket | None:
-    """The bucket named in the environment or a `.env` file, None where neither names one."""
-    apply_dotenv(Path.cwd() / ".env", os.environ)
-    return open_bucket(os.environ)
-
-
-def _open_shared(root: Path) -> Connection:
-    """The shared base, from the mirror of the bucket at `root`, brought up to date."""
-    bucket = shared_bucket()
-    if bucket is None:
-        raise StoreError(NO_BUCKET)
-    mirrored = bring_up_to_date(bucket, root, lambda line: typer.echo(line, err=True))
-    if mirrored.offline:
-        typer.secho(
-            f"the bucket did not answer: this is the mirror of {mirrored.manifest.written_at}",
-            err=True, fg="yellow",
-        )
-    elif mirrored.fetched:
-        typer.echo(
-            f"mirror brought up to date: {mirrored.fetched} "
-            f"folder{'' if mirrored.fetched == 1 else 's'} fetched",
-            err=True,
-        )
-    return open_mirror(root, mirrored.manifest)
-
-
 @contextmanager
 def _base_to_ask(data_dir: Path, source: Source | None) -> Iterator[Connection]:
     """The base one question is asked of, closed after it: the source named, or else the local
@@ -4336,8 +4461,8 @@ def lab_export(
     ),
 ) -> None:
     """Send the lab's base to the private bucket, for the raid's officers to read with
-    `lab query`: each report whose rows the bucket lacks or holds otherwise, the kills of other
-    guilds included, unless --ours-only is given.
+    `lab query` and the lab's pages: each report whose rows the bucket lacks or holds otherwise,
+    the kills of other guilds included, unless --ours-only is given.
 
     Run it once the raid is over: it holds the base open until it ends, and a load or a page
     started meanwhile waits a minute at most, then fails; `lab follow` says so and tries again.
@@ -4745,7 +4870,8 @@ def _echo_mirror(root: Path, mirror: TheirsHere | None) -> None:
     if mirror is not None and mirror.paths:
         typer.echo(
             f"The mirror of the shared base at {root} holds files of other guilds: a purge removes "
-            "them all, at every boss, and `lab query` fetches again what the bucket still holds"
+            "them all, at every boss, and the next `lab query` or page of the lab that reads the "
+            "shared base fetches again what the bucket still holds"
         )
 
 
@@ -4935,7 +5061,10 @@ def _purge_bucket(
     place = "the bucket" if unreadable is None else EVERY_READABLE_VERSION
     named = _counted(taken.kills, taken.board, boss)
     if named:
-        mirrors = "an officer's mirror drops them at its next `wowperf lab query`"
+        mirrors = (
+            "an officer's mirror drops them the next time `wowperf lab query` or a page of the lab "
+            "reads the shared base"
+        )
         typer.echo(f"{named} taken back from {place}; {mirrors}")
     if theirs.unnamed:
         typer.echo(f"{REMOVED_FROM_BUCKET} {place}")

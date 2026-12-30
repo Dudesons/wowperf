@@ -1,5 +1,5 @@
 # ABOUTME: Writes one raider's page at a boss, in French, and its measures as JSON beside it.
-# ABOUTME: Offline, from the lab's database; the names and buffs it reads by are data files.
+# ABOUTME: It reads the lab's base; the names and buffs it reads by are data files.
 
 import unicodedata
 from collections.abc import Callable, Collection
@@ -166,7 +166,8 @@ def player_page(
 
 
 def write_player_page(
-    database: Path, asked: str, boss: int | None, report_code: str | None, out: Path
+    database: Path, asked: str, boss: int | None, report_code: str | None, out: Path,
+    *, base: Connection | None = None,
 ) -> PlayerPageFile:
     """Read one raider's night and write its page as `players/<player>-<encounter>.html`, and
     its measures beside it as `players/<player>-<encounter>.measures.json`. The server joins the
@@ -177,8 +178,10 @@ def write_player_page(
     The note of the night before is read before them, because what it follows keeps its row.
 
     A missing database is refused rather than created: `open_base` would make an empty one.
+
+    `base` is the connection to read, left open, `database` then giving its folder alone.
     """
-    if not database.exists():
+    if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch a report with "
             "`wowperf lab provision <report>` first"
@@ -186,7 +189,7 @@ def write_player_page(
     received, names, rules = load_received_rules(), load_spec_names(), load_boss_rules()
     sentences = PlayerSentences(load_spell_sentences(), load_defensive_sentences())
     potions, talents = combat_potions(load_consumables()), load_talent_names()
-    con = open_base(database)
+    con = open_base(database) if base is None else base
     try:
         choice = choose_player(con, asked, boss, report_code)
         raider = choice.raider
@@ -210,7 +213,8 @@ def write_player_page(
     except duckdb.Error as error:
         raise StoreError(f"Reading {asked} from {database} failed: {error}") from error
     finally:
-        con.close()
+        if base is None:
+            con.close()
     directory = out / PLAYERS
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}-{choice.encounter_id}.html"

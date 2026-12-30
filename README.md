@@ -164,7 +164,8 @@ a consistent direction and says so when it has fewer.
 `wowperf lab` is a component apart, for a raid leader working on one guild's progression. The
 commands above read a report and keep nothing but a cache; the lab keeps whole raid nights in a
 local DuckDB database under `lab-data/`, beside the kills of other guilds nearest that guild's
-item level, and answers the recurring questions from it, offline. Its pages are in French.
+item level, and answers the recurring questions from it. Its pages are in French, and read the base
+your raid shares in a private bucket, where one is named, for what the local one lacks.
 
 | Command | Reads | Writes |
 | --- | --- | --- |
@@ -194,13 +195,16 @@ gives for the test server's zone, and ends on the command that reads the first k
 `lab provision <code> --fight N --others`, which files that pull as another guild's, for `lab query`
 to read. `--ask` on either says what it would cost before it spends it, and `--max-points` caps it.
 
-`lab export` and `lab purge` reach the private bucket named in `.env`, and so does `lab query` when
-it reads the shared base: `--source bucket`, or no `--source` where there is no local database. An
-officer needs only a token that reads and `lab query`, which keeps a copy of the files under
-`--data-dir` and counts on stderr those it fetches. Once an officer has a database of their own, it
-answers in the place of the shared one, and a line says so: `--source bucket` still asks the shared
-one. Run `lab export` once the raid is over: it holds the database open for its whole length, and a
-load or a page waits for it a minute at most, then fails; `lab follow` says so and tries again.
+`lab export` and `lab purge` reach the private bucket named in `.env`, and so do `lab query` and
+the five pages, `lab night`, `lab boss`, `lab player`, `lab plan` and `lab strat`, when they read
+the shared base. An officer needs only a token that reads: any of the six keeps a copy of the files
+under `--data-dir` and counts on stderr those it fetches. A page reads the local database first, and
+both as one where that one lacks something of it; `--source` keeps it to one. `lab query` reads one
+of the two, the shared one with `--source bucket`, or with no `--source` where there is no local
+database: once an officer has a database of their own, it answers in the place of the shared one,
+and a line says so. Run `lab export` once the raid is over: it holds the database open for its whole
+length, and a load or a page waits for it a minute at most, then fails; `lab follow` says so and
+tries again.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
@@ -224,9 +228,9 @@ still serves everything.
 database. Where the bucket does not answer or refuses, it says that they may still be there and
 exits 1, and the same command finishes it. Where no bucket is named, it says what this machine
 recorded sending there. What an export that was killed had written under `--data-dir` and not sent
-goes with any `lab purge --yes`, or with the next export. The copy `lab query` keeps of the shared
-base on this machine loses all it holds of other guilds; an officer's copy drops them the next time
-`lab query` reaches the bucket.
+goes with any `lab purge --yes`, or with the next export. The copy of the shared base that
+`lab query` and the pages keep on this machine loses all it holds of other guilds; an officer's copy
+drops them the next time either reaches the bucket.
 
 The design is `docs/plans/2026-12-19-raid-lab-design.md`. `CLAUDE.md`, under "The lab component",
 holds what the lab may and may not do, and `.claude/rules/lab.md` the rest: what each block of a

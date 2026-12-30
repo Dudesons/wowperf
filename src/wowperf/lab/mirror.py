@@ -2,7 +2,7 @@
 # ABOUTME: It fetches what it lacks, drops what the manifest no longer names, and adds no row.
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -11,7 +11,7 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
-from wowperf.lab.database import Column, Connection, create_views
+from wowperf.lab.database import PULL_KEY, Column, Connection, create_views
 from wowperf.lab.share import (
     MANIFEST,
     Manifest,
@@ -280,8 +280,9 @@ def theirs_in(root: Path) -> TheirsHere:
 
 def drop_theirs(root: Path) -> None:
     """Remove all the mirror holds of other guilds, at every schema version, whatever the boss:
-    it is a copy, and the next question with a connection fetches what the bucket still holds.
-    Until then it is marked, and not read. What cannot be removed keeps nothing else from going."""
+    it is a copy, and the next `lab query` or page of the lab that reads the shared base with a
+    connection fetches what the bucket still holds. Until then it is marked, and not read. What
+    cannot be removed keeps nothing else from going."""
     paths = theirs_in(root).paths
     if not paths:
         return
@@ -298,7 +299,7 @@ def drop_theirs(root: Path) -> None:
         ) from refused[0]
 
 
-def _files(root: Path, manifest: Manifest, table: str) -> list[str]:
+def table_files(root: Path, manifest: Manifest, table: str) -> list[str]:
     """The files that hold a table's rows. A mechanic's files another version of it wrote are left
     out: their columns may differ."""
     top = root / version_folder(manifest.schema_version)
@@ -317,7 +318,7 @@ def _files(root: Path, manifest: Manifest, table: str) -> list[str]:
     ]
 
 
-def _table_view(columns: tuple[Column, ...], files: list[str]) -> str:
+def rows_in_files(columns: tuple[Column, ...], files: list[str]) -> str:
     """A table's rows over its files, or no row of the same columns where there is no file."""
     if not files:
         empty = ", ".join(f"CAST(NULL AS {kind}) AS {name}" for name, kind in columns)
@@ -336,6 +337,26 @@ def _damaged(root: Path) -> StoreError:
         f"A file of the mirror at {root} is missing or damaged: remove the folder "
         f"{root / version_folder(SCHEMA_VERSION)} and ask again with a connection"
     )
+
+
+def pulls_in_files(
+    con: Connection, root: Path, manifest: Manifest, table: str
+) -> frozenset[tuple[str, int]]:
+    """The pulls a table has a row for in the mirror's files of these reports, by report and fight
+    id. They are read here and now, before any view stands over them, so a file that cannot be
+    read is said as `open_mirror` says it. So are columns of another type than those declared, and
+    a value left out: the caller writes these ids into a view's text, and whoever may write to the
+    bucket chose them."""
+    files = rows_in_files(PULL_KEY, table_files(root, manifest, table))
+    try:
+        cursor = con.execute(files)
+        kinds = tuple((column[0], str(column[1])) for column in cursor.description or ())
+        pulls = frozenset(cursor.fetchall())
+    except (duckdb.Error, UnicodeDecodeError) as error:
+        raise _damaged(root) from error
+    if kinds != PULL_KEY or any(None in pull for pull in pulls):
+        raise _damaged(root)
+    return pulls
 
 
 def _reads_whole(con: Connection) -> bool:
@@ -379,21 +400,51 @@ def reading_mirror(con: Connection, root: Path) -> Iterator[None]:
         raise
 
 
-def open_mirror(root: Path, manifest: Manifest) -> Connection:
-    """A database in memory with every table of the lab, read from the mirror's files, and every
-    view of it, made as `connect` makes them."""
-    con = duckdb.connect(config=OFFLINE)
+@contextmanager
+def drawing_from_mirror(con: Connection, root: Path) -> Iterator[None]:
+    """`reading_mirror` for a page, whose reader wrote no query. An error that names a file of the
+    mirror, and with it a report, is said without it, and any other error of DuckDB's own becomes
+    a `StoreError` that quotes it. A `StoreError` that names no such file, as one the page's own
+    code raised, is left as it is."""
     try:
-        create_views(con, {
-            table: _table_view(columns, _files(root, manifest, table))
-            for table, columns in declared_tables().items()
-        })
+        with reading_mirror(con, root):
+            yield
+    except (duckdb.Error, StoreError) as error:
+        files = f"{(root / version_folder(SCHEMA_VERSION)).as_posix()}/"
+        if files in str(error).replace("\\", "/"):
+            raise StoreError(
+                f"A file of the mirror at {root} could not be read: ask again, or keep to the "
+                "local base with --source local"
+            ) from error
+        if isinstance(error, duckdb.Error):
+            raise StoreError(f"Reading the shared base failed: {error}") from error
+        raise
+
+
+def views_over(con: Connection, root: Path, tables: Mapping[str, str]) -> None:
+    """Give a database in memory every table of the lab, each a view whose text `tables` holds and
+    reads the files of the mirror at `root`, and over them every view of the lab, made as `connect`
+    makes them."""
+    try:
+        create_views(con, tables)
         make_views(con)
         # The views open the mirror's files at each question, so they have to answer still where
         # whoever asks it turns `enable_external_access` off. Nothing changes until then, and
         # DuckDB refuses to add a folder once it is off.
         con.execute("SET allowed_directories = $1", [[root.as_posix()]])
     except (duckdb.Error, UnicodeDecodeError) as error:
-        con.close()
         raise _damaged(root) from error
+
+
+def open_mirror(root: Path, manifest: Manifest) -> Connection:
+    """The lab read from the mirror's files alone."""
+    con = duckdb.connect(config=OFFLINE)
+    try:
+        views_over(con, root, {
+            table: rows_in_files(columns, table_files(root, manifest, table))
+            for table, columns in declared_tables().items()
+        })
+    except BaseException:
+        con.close()
+        raise
     return con
