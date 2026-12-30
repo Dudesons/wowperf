@@ -252,7 +252,7 @@ def test_a_database_made_before_the_table_is_given_it_and_not_refused(tmp_path: 
 
     load(tmp_path, provisioned(tmp_path / "raw"))
 
-    assert SCHEMA_VERSION == 11
+    assert SCHEMA_VERSION == 12
     assert ask(database, "SELECT count(*) FROM caster_places") == [(5,)]
 
 

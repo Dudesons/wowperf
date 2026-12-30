@@ -40,28 +40,37 @@
 # Amended 2026-12-29: also_cast_as holds the other ids the logs cast an entry under. Lay on
 # Hands is logged as 633 or as 471195, one player nearly always under the same one, read that
 # day on the raid lab's pulls (docs/plans/2026-12-29-lab-cheat-deaths-design.md, section 3).
+#
+# Amended 2026-12-30: on_self = true marks an external its holder can cast on themself, and has: a
+# death then lists it among their own too. Blessing of Sacrifice is not one, and no log read that day
+# holds it cast on its caster. talent is the entry of the game's talent table that gives an ability,
+# from data/lab/talents.toml: whoever cast one on the raid lab's pulls had it, but for Pain
+# Suppression, which had no caster to check it by. It lets a reader who has the talents taken say of a
+# button never pressed that it was there. Added the same day: Blessing of Spellwarding, whose id is the
+# one those logs cast and whose cooldown is the live game's own data's, build 12.1.7.71586
+# (docs/plans/2026-12-30-own-externals-design.md).
 verified = "2026-09-07"
 
 
 ["Priest/Discipline"]
 abilities = [
-  { ability_id = 33206, name = "Pain Suppression", cooldown_seconds = 180.0 },
+  { ability_id = 33206, name = "Pain Suppression", cooldown_seconds = 180.0, on_self = true, talent = 103713 },
   { ability_id = 62618, name = "Power Word: Barrier", cooldown_seconds = 180.0, group = true },
 ]
 
 ["Priest/Holy"]
 abilities = [
-  { ability_id = 47788, name = "Guardian Spirit", cooldown_seconds = 180.0 },
+  { ability_id = 47788, name = "Guardian Spirit", cooldown_seconds = 180.0, on_self = true, talent = 103774 },
 ]
 
 ["Druid/Restoration"]
 abilities = [
-  { ability_id = 102342, name = "Ironbark", cooldown_seconds = 90.0 },
+  { ability_id = 102342, name = "Ironbark", cooldown_seconds = 90.0, on_self = true, talent = 103141 },
 ]
 
 ["Monk/Mistweaver"]
 abilities = [
-  { ability_id = 116849, name = "Life Cocoon", cooldown_seconds = 120.0 },
+  { ability_id = 116849, name = "Life Cocoon", cooldown_seconds = 120.0, on_self = true, talent = 124875 },
 ]
 
 ["Shaman/Restoration"]
@@ -71,29 +80,32 @@ abilities = [
 
 ["Evoker/Preservation"]
 abilities = [
-  { ability_id = 357170, name = "Time Dilation", cooldown_seconds = 60.0 },
+  { ability_id = 357170, name = "Time Dilation", cooldown_seconds = 60.0, on_self = true, talent = 115650 },
 ]
 
 ["Paladin/Holy"]
 abilities = [
-  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
+  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0, on_self = true, talent = 102604 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195], on_self = true, talent = 102583 },
   { ability_id = 31821, name = "Aura Mastery", cooldown_seconds = 180.0, group = true },
 ]
 
 ["Paladin/Protection"]
 abilities = [
-  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
+  # The two blessings share one cooldown, read in the game's data on 2026-12-30: neither names its
+  # talent, since the one never pressed would read as ready after the other was.
+  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0, on_self = true },
+  { ability_id = 204018, name = "Blessing of Spellwarding", cooldown_seconds = 300.0, on_self = true },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195], on_self = true, talent = 102583 },
 ]
 
 ["Paladin/Retribution"]
 abilities = [
-  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0 },
+  { ability_id = 1022, name = "Blessing of Protection", cooldown_seconds = 300.0, on_self = true, talent = 102604 },
   { ability_id = 6940, name = "Blessing of Sacrifice", cooldown_seconds = 120.0 },
-  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195] },
+  { ability_id = 633, name = "Lay on Hands", cooldown_seconds = 600.0, also_cast_as = [471195], on_self = true, talent = 102583 },
 ]
 
 ["Warrior/Arms"]

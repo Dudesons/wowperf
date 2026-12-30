@@ -37,6 +37,7 @@ from wowperf.domain.season import (
     Defensives,
     ExternalAbility,
     Externals,
+    with_own_externals,
 )
 
 DEATH_MS = 60_000
@@ -1298,3 +1299,94 @@ def test_the_blow_is_picked_among_any_hits_that_have_a_moment_and_an_overkill() 
     assert latest_blow([saved, plain, past, later]) is past
     assert latest_blow([plain, saved]) is plain
     assert latest_blow([]) is None
+
+
+# --- the dying player's own externals -----------------------------------------
+
+DIES_MS = 200_000
+HANDS = ExternalAbility(
+    ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, also_cast_as=(471195,),
+    on_self=True, talent=102583,
+)
+BLESSING = ExternalAbility(
+    ability_id=1022, name="Blessing of Protection", cooldown_seconds=300.0, on_self=True
+)
+KNIGHT = Player(actor_id=1, name="Emberkin", class_name="Paladin", spec="Holy", item_level=680)
+OTHER_KNIGHT = KNIGHT.model_copy(update={"actor_id": 3, "name": "Stonewake"})
+
+
+def own_hands(
+    *casts: CastEvent, ability: ExternalAbility = HANDS, talents: tuple[int, ...] = (),
+    auras: PlayerAuras | None = None, visible_from_ms: int = LOG_FROM,
+) -> AbilityState:
+    """The state of the dying paladin's own `ability`, the one saving tool of theirs."""
+    externals = Externals(entries=(("Paladin/Holy", (ability,)),))
+    at = availability_at(
+        (KNIGHT,), casts, a_death(at_ms=DIES_MS), with_own_externals(Defensives(), externals),
+        Consumables(), externals, visible_from_ms, auras=auras,
+        window=(0, DIES_MS), blow_ms=DIES_MS, talents={1: talents},
+    )
+    assert at.externals == ()
+    assert at.own is not None
+    [state] = at.own
+    return state
+
+
+def test_an_external_the_player_can_take_is_among_their_own_and_has_no_other_owner() -> None:
+    state = own_hands(press(633, DIES_MS - 1_000_000, target_id=2), visible_from_ms=-2_000_000)
+    assert (state.name, state.state, state.owner_id) == ("Lay on Hands", READY, None)
+    assert state.ability_id == 633
+
+
+@pytest.mark.parametrize("ability_id", (633, 471195))
+@pytest.mark.parametrize("target_id", (1, None))
+def test_a_player_s_own_external_cast_on_themself_is_pressed(
+    ability_id: int, target_id: int | None
+) -> None:
+    state = own_hands(press(ability_id, DIES_MS - 4_000, target_id=target_id))
+    assert (state.state, state.seconds) == (PRESSED, 4.0)
+
+
+def test_a_player_s_own_external_given_to_another_is_spent_and_not_pressed() -> None:
+    state = own_hands(press(471195, DIES_MS - 4_000, target_id=2))
+    assert (state.state, state.seconds) == (COOLDOWN, 596)
+
+
+def test_a_player_s_own_external_still_up_at_the_blow_is_held() -> None:
+    auras = PlayerAuras(actor_id=1, on_self=(Aura(
+        ability_id=1022, name="Blessing of Protection", total_uptime_ms=8_000, uses=1,
+        bands=(AuraBand(start_ms=DIES_MS - 4_000, end_ms=DIES_MS),),
+    ),))
+    state = own_hands(
+        press(1022, DIES_MS - 4_000, target_id=1), ability=BLESSING, auras=auras
+    )
+    assert state.state == HELD
+
+
+def test_an_external_never_pressed_is_ready_where_its_talent_was_taken() -> None:
+    assert own_hands().state == UNSEEN
+    assert own_hands(talents=(102604,)).state == UNSEEN
+    taken = own_hands(talents=(102604, 102583))
+    assert (taken.state, taken.seconds) == (READY, None)
+
+
+def test_an_external_that_names_no_talent_is_never_seen_whatever_the_player_took() -> None:
+    assert own_hands(ability=BLESSING, talents=(102583,)).state == UNSEEN
+
+
+def test_a_talent_taken_does_not_judge_a_cooldown_that_reaches_before_the_log() -> None:
+    assert own_hands(talents=(102583,), visible_from_ms=0).state == UNJUDGED
+
+
+def test_a_teammate_s_external_is_judged_by_the_talents_of_who_holds_it() -> None:
+    externals = Externals(entries=(("Paladin/Holy", (HANDS,)),))
+
+    def states(talents: dict[int, tuple[int, ...]]) -> list[str]:
+        at = availability_at(
+            (KNIGHT, OTHER_KNIGHT), (), a_death(at_ms=DIES_MS), Defensives(), Consumables(),
+            externals, LOG_FROM, talents=talents,
+        )
+        return [state.state for state in at.externals]
+
+    assert states({3: (102583,)}) == [READY]
+    assert states({1: (102583,)}) == [UNSEEN]

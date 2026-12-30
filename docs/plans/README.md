@@ -61,11 +61,12 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) |
+| [`death-recap`](2026-09-07-death-recap-design.md) | A death card becomes a recap: a health timeline, plus each defensive, consumable and external's state. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (a seventh state); [`common-death-card`](2026-12-26-common-death-card-design.md); [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md); [`own-externals`](2026-12-30-own-externals-design.md) (§3.3, §4.3) |
 | [`defensives-at-a-hit`](2026-09-20-defensives-at-a-hit-design.md) | A press before a death splits into held, faded or pressed, by whether its aura was up at the killing blow. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) |
 | [`retire-defensives-never`](2026-09-20-retire-defensives-never-design.md) | Retire the defensives.never finding: the death card's "not seen this run" row already says it. | `amended` | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) (the count of states) |
 | [`not-judged-before-the-log`](2026-09-29-not-judged-before-the-log-design.md) | A cooldown whose base window reaches before the log's first second reads "not judged", never ready. | `amended` | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md): §2, on a raid boss |
 | [`dead-and-ready-on-a-boss`](2026-12-28-dead-and-ready-on-a-boss-design.md) | A player is dead until their first cast, and on a raid boss a cooldown of 120 s and more is judged from the pull's first second. | `in force` | pull request #163 built it; §3.3 then has the core's card name an external's dead holder |
+| [`own-externals`](2026-12-30-own-externals-design.md) | A player's own externals, Lay on Hands first, are read at their death; a talent taken is a button held; the audit lists what is pressed and on no list. | `in force` |  |
 | [`common-death-card`](2026-12-26-common-death-card-design.md) | One death card for both stacks: its rules live in the core, and the core's and the lab's cards read them. | `amended` | [`lab-damage-timeline`](2026-12-28-lab-damage-timeline-design.md) (§6.6) |
 
 ## Raid fights and wipes
@@ -113,7 +114,7 @@ What a plan settled against its design is in the design, under "What its plans s
 
 | Design | What it decides | Status | By |
 | --- | --- | --- | --- |
-| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) §3: the check is also made by specialisation, on the lab's base |
+| [`cast-ids-from-the-log`](2026-09-30-cast-ids-from-the-log-design.md) | Ability ids in data/ must be the ids the log casts, checked against cached logs, not merely ids that resolve. | `amended` | [`lab-cheat-deaths`](2026-12-29-lab-cheat-deaths-design.md) §3: the check is also made by specialisation, on the lab's base; [`own-externals`](2026-12-30-own-externals-design.md) §5: it lists what is pressed and on no list |
 
 ## The page base
 

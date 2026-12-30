@@ -38,6 +38,7 @@ from wowperf.domain.season import (
     Externals,
     Roles,
     SelfResurrections,
+    with_own_externals,
 )
 
 NO_EXTERNALS = Externals()
@@ -1085,6 +1086,39 @@ def test_an_externals_tooltip_counts_the_presses_of_its_other_id() -> None:
     card = build_deaths(loaded, NO_DEFENSIVES, NO_CONSUMABLES,
                         externals=Externals(entries=(("Paladin/Holy", (hands,)),)))[0]
     [row] = card.availability[2].rows
+    assert row.tooltip is not None
+    labels = {line.label: line.value for line in row.tooltip.lines}
+    assert labels["Presses"] == "1"
+
+
+def test_the_tooltip_of_a_player_s_own_external_leaves_out_what_they_gave_to_others() -> None:
+    paladin = Player(actor_id=1, name="Emberkin", class_name="Paladin", spec="Holy",
+                     item_level=680)
+    hands = ExternalAbility(
+        ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, also_cast_as=(471195,),
+        on_self=True,
+    )
+    externals = Externals(entries=(("Paladin/Holy", (hands,)),))
+    loaded = LoadedRun(
+        run=a_run(players=(paladin,), pulls=(a_pull(0, 0, 120_000),)),
+        deaths=(a_death(1, 60_000),),
+        casts=tuple(
+            CastEvent(actor_id=1, ability_id=471195, ability_name="Lay on Hands",
+                      timestamp_ms=at_ms, target_id=target_id)
+            for at_ms, target_id in ((55_000, 1), (20_000, 3))
+        ),
+        auras=(
+            PlayerAuras(actor_id=1, on_self=(
+                Aura(ability_id=471195, name="Lay on Hands", total_uptime_ms=8_000, uses=1,
+                     bands=(AuraBand(start_ms=55_000, end_ms=63_000),)),
+            )),
+        ),
+    )
+    card = build_deaths(
+        loaded, with_own_externals(Defensives(), externals), NO_CONSUMABLES, externals=externals
+    )[0]
+    [row] = card.availability[0].rows
+    assert (row.ability, card.availability[2].rows) == ("Lay on Hands", ())
     assert row.tooltip is not None
     labels = {line.label: line.value for line in row.tooltip.lines}
     assert labels["Presses"] == "1"

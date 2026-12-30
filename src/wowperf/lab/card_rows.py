@@ -3,13 +3,14 @@
 
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from itertools import groupby
 
 from wowperf.domain.analysis.cooldown_reading import DEATH_ECHO_MS
 from wowperf.domain.analysis.defensives import RUN_UP_SECONDS
 from wowperf.domain.auras import Aura, AuraBand, PlayerAuras, band_holding, resolve_aura
 from wowperf.domain.base import Frozen
+from wowperf.domain.season import ExternalAbility
 from wowperf.lab.cheat_deaths import CheatDeath, art_of, state_at
 from wowperf.lab.database import Connection, Row, records
 from wowperf.lab.views import TOOK_SOMETHING
@@ -266,25 +267,33 @@ def _covered(press: Row, bands: Sequence[Row]) -> tuple[int, int] | None:
 
 
 def _read_presses(
-    con: Connection, scope_sql: str, scope: Sequence[object]
+    con: Connection, scope_sql: str, scope: Sequence[object],
+    own_externals: Collection[ExternalAbility],
 ) -> tuple[PressFacts, ...]:
     """One row per press and per stretch a buff of its id or its name was up, or one row alone
-    where there is none; the rows of one press are folded into it."""
+    where there is none; the rows of one press are folded into it. One of `own_externals` is
+    pressed under any id it is cast as, on the player themself or on no one in particular: given
+    to a teammate, it is no press for the one who dies."""
+    ids = sorted({(one.ability_id, cast_id) for one in own_externals for cast_id in one.cast_ids})
     rows = records(
         con,
         f"""
 WITH {_counted(scope_sql)},
+own_externals AS (SELECT unnest(?::INTEGER[]) AS ability_id, unnest(?::INTEGER[]) AS cast_id),
 pressed AS (
   SELECT d.report_code, d.fight_id, d.actor_id, d.death_order, d.ts AS died_ts,
-         {FIRST_MOMENT} AS first_ts, c.ts, c.seq, c.ability_id,
+         {FIRST_MOMENT} AS first_ts, c.ts, c.seq, x.ability_id,
          coalesce(a.name, x.name) AS ability
   FROM counted d
   JOIN death_defensives x
     ON x.report_code = d.report_code AND x.fight_id = d.fight_id
    AND x.actor_id = d.actor_id AND x.ts = d.ts AND x.grp = 'own'
+  LEFT JOIN own_externals o ON o.ability_id = x.ability_id
   JOIN casts c
     ON c.report_code = d.report_code AND c.fight_id = d.fight_id AND c.source_id = d.actor_id
-   AND c.ability_id = x.ability_id AND c.event_type = 'cast' AND c.ts {LAST_SECONDS}
+   AND c.ability_id = coalesce(o.cast_id, x.ability_id) AND c.event_type = 'cast'
+   AND c.ts {LAST_SECONDS}
+   AND (o.cast_id IS NULL OR coalesce(c.target_id, -1) IN (-1, d.actor_id))
   LEFT JOIN abilities a ON a.report_code = c.report_code AND a.ability_id = c.ability_id
 )
 SELECT p.*, u.ability_id AS aura_id, u.name AS aura, u.start_ms, u.end_ms
@@ -294,7 +303,7 @@ LEFT JOIN auras u
  AND (u.ability_id = p.ability_id OR u.name = p.ability)
 ORDER BY p.fight_id, p.death_order, p.ts, p.seq, aura_id, aura, u.start_ms
 """,
-        scope,
+        [*scope, [one for one, _ in ids], [cast_id for _, cast_id in ids]],
     )
     found: list[PressFacts] = []
     for _, each in groupby(rows, key=lambda row: (row["fight_id"], row["death_order"], row["seq"])):
@@ -477,10 +486,12 @@ def read_cheat_art(con: Connection, listed: Sequence[CheatDeath]) -> dict[int, s
 
 
 def read_card_rows(
-    con: Connection, scope_sql: str, scope: Sequence[object], listed: Sequence[CheatDeath] = ()
+    con: Connection, scope_sql: str, scope: Sequence[object], listed: Sequence[CheatDeath] = (),
+    own_externals: Collection[ExternalAbility] = (),
 ) -> CardRows:
     """The rows of the counted deaths of the pulls `scope_sql` keeps, in the order of the deaths
-    and, for the hits, the heals and the presses, of time. `listed` are the cheat deaths."""
+    and, for the hits, the heals and the presses, of time. `listed` are the cheat deaths, and
+    `own_externals` the externals a player can cast on themself."""
     cheats, unread = _read_cheats(con, scope_sql, scope, listed)
     # The ids are those of every report's deaths: more art than these pulls' cards name.
     icons = con.execute(
@@ -499,7 +510,7 @@ ORDER BY a.ability_id
     return CardRows(
         hits=_read_hits(con, scope_sql, scope),
         heals=_read_heals(con, scope_sql, scope),
-        presses=_read_presses(con, scope_sql, scope),
+        presses=_read_presses(con, scope_sql, scope, own_externals),
         externals=_read_externals(con, scope_sql, scope),
         healers=_read_healers(con, scope_sql, scope),
         healer_cooldowns=_read_healer_cooldowns(con, scope_sql, scope),

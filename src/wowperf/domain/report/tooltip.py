@@ -291,11 +291,12 @@ def run_ability_tooltip(
     the player in question: aimed at them, or aimed at no one in particular
     (an untargeted cast covers an area or the whole group). None on a player's
     own defensive, which needs no such scoping -- every press is already "for"
-    them. Set to the subject's own id for a teammate's external, matching the
-    rule `analysis/recap.py:state_of` already applies to that row's own
-    PRESSED state: a cast on someone else was a use, not a save, and the
-    tooltip beside that row must not disagree with it. `also_cast_as` holds the
-    other ids its presses are logged under, for the same reason.
+    them. Set to the subject's own id for an external, a teammate's or one the
+    subject can cast on themself, matching the rule
+    `analysis/recap.py:state_of` already applies to that row's own PRESSED
+    state: a cast on someone else was a use, not a save, and the tooltip beside
+    that row must not disagree with it. `also_cast_as` holds the other ids its
+    presses are logged under, for the same reason.
 
     Generic over its window, which is what lets a death card and a ledger card
     share it: a death passes the run-up it draws, a ledger card passes the

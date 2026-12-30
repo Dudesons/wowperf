@@ -81,7 +81,8 @@ A zone that is not open yet is not in the list, and only its id finds it. Answer
 `uv run wowperf audit-data` is for whoever maintains the class data. It checks the ability ids in
 `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the ids
 the cached logs cast, and prints the entries never cast with what their name was cast as instead.
-It reads only the cache, so it spends nothing.
+Beside a raid lab's database, it also lists what each specialisation presses on the rhythm of a
+cooldown and no file holds. It reads only what is on the disk, so it spends nothing.
 
 ## Analysing a raid
 
@@ -295,7 +296,8 @@ defensive or external that would otherwise read ready, while its base cooldown r
 the log's first second, reads not judged instead — the seventh; a consumable whose window
 reaches that far is left off the card instead. A teammate's external has an eighth: "its holder
 was dead", in place of ready, on cooldown or not judged; one never pressed stays not seen, and one
-given to you just before stays pressed. On a raid boss, a defensive or
+given to you just before stays pressed. An external you can cast on yourself, such as Lay on Hands,
+is listed among your own defensives too. On a raid boss, a defensive or
 external whose base cooldown is 120 seconds or more is judged from the pull's first second all the
 same, because our logs of repeated pulls show the game giving it back between two pulls; on the
 first pull at a boss, or after a pull of a few seconds, that can be wrong.
