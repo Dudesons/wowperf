@@ -146,7 +146,7 @@ It reads the local base and writes one Parquet file per table and per report:
 - **One person exports at a time.** Nothing locks the manifest, and two exports at once would lose one's reports from
   it until the next. The owner alone exports today (section 7).
 
-  > **To be amended** by `2026-12-30-lab-several-exporters-design.md`, proposed on 2026-12-30: several people
+  > **To be amended** by `2026-12-30-lab-several-exporters-design.md`, approved on 2026-12-30: several people
   > export, the manifest is written on a condition, a report never loses what the bucket holds of it, and the sweep
   > waits a day.
 

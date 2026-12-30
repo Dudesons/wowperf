@@ -1,7 +1,7 @@
 # Several people send to the shared base, and nothing is lost
 
-**Status:** proposed on 2026-12-30, not built. The owner decided that day that the officers send to the bucket too, the
-kills of other guilds included. The choices of section 9 are for them to confirm.
+**Status:** approved by the owner on 2026-12-30, the four choices of section 9 included; not built. They decided that day
+that the officers send to the bucket too, the kills of other guilds included.
 
 **Amends:** `2026-12-28-lab-shared-base-design.md`: section 4 ("One person exports at a time", the sweep, and what
 `--ours-only` takes back), section 6 (the purge and the way back), section 7 (who holds a token that writes) and two
@@ -151,7 +151,7 @@ has been tried in memory alone.
 
 **On the real base**, before anything is sent: what the first export would replace, leave and join, counted.
 
-## 9. Choices to confirm
+## 9. Choices the owner confirmed
 
 1. **Each side has something of one of our nights:** the bucket's stays, and the sender is told what to run. Joining them
    would mix two readings of one night.
