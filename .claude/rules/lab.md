@@ -13,13 +13,14 @@ holds what each part of the lab reads and decides, and each of its commands in f
 
 ## What it shares with any base
 
-`src/wowperf/storage/` holds what keeping a base takes and names nothing of a raid: tables declared by name
+`src/wowperf/storage/` holds what keeping a base takes and imports no component: tables declared by name
 (`database.py`), opening a file another process may hold and refusing one of another schema (`opening.py`, through a
 `Blueprint` that each component fills), the raw answers under `<report>/<fight>` (`files.py`), the hourly reserve, the
-ceiling in points and the loop that fetches a fight (`budget.py`), one `SELECT` shut off from the disk and the network
-(`question.py`), and a finding as a row (`findings.py`). `store.py`, `raw_store.py`, `provision.py`, `ceiling.py`,
-`query.py` and `judge.py` give it what is the lab's: its schema, its two sides, its requests, its estimates and its
-functions. A change there is a change to every component that keeps a base.
+ceiling in points and the fetching of one fight, asked for once more after a refusal for quota (`budget.py`), one
+`SELECT` shut off from the disk and the network (`question.py`), and a finding as a row (`findings.py`). `store.py`
+gives it the lab's schema, views and functions, `raw_store.py` its two sides and which streams are compressed,
+`provision.py` its requests, `query.py` the notes of its views, and `judge.py` its findings. The estimates of
+`ceiling.py` stay the lab's. A change there is a change to every component that keeps a base.
 
 ## Mechanics
 
@@ -27,7 +28,7 @@ The lab reads any boss with no file and no code of its own. What only one boss h
 table of its own in the boss's file, and a folder under `src/wowperf/lab/mechanics/` that provides
 its rule, its requests, its database tables, its judgement of a pull and its sections of the two
 pages (`mechanics/base.py`). Only `mechanics/__init__.py` imports that folder, and a mechanic
-never imports another; the same boundary tests hold it. A mechanic whose tables or judgement change
+never imports another; `tests/test_boundaries.py` holds it. A mechanic whose tables or judgement change
 raises its own `version`, not the lab's schema's: the pages then say how many pulls the earlier
 version read, until `lab load` reads them again (`docs/plans/2026-12-22-lab-any-boss-design.md` §5).
 

@@ -152,9 +152,8 @@ The data never enters git: the database and the raw store live in a git-ignored 
 
 - **Imports run one way.** The core never imports `lab`, and DuckDB is imported under `lab` only.
 
-> **To be amended by `docs/plans/2026-12-30-mplus-keys-base-design.md`, section 4**, once its first
-> slice is built: DuckDB is then imported under `lab`, `keys` and `storage`, the last holding what the
-> two components share. Until then this rule stands as written.
+> **Amended by `docs/plans/2026-12-30-mplus-keys-base-design.md`, section 4**: DuckDB is imported under `lab` and
+> `storage`, the last holding what any component that keeps a base shares, and under `keys` once that component is built.
 
 - **A test enforces it, and the domain invariant with it.** No test today checks that
   `src/wowperf/domain/` imports nothing from the adapters (grep, 2026-12-19). It holds by
