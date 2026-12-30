@@ -1,7 +1,7 @@
 # ABOUTME: Takes one guest out: their keys, but for those kept for somebody else too.
 # ABOUTME: Counts before it removes, and can be run again where it was stopped.
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,28 +47,6 @@ def leaving(people: Sequence[Person], ref: CharacterRef) -> Leaving:
 def on_disk(files: RawFiles, keys: Sequence[KeyId]) -> int:
     """How many of these keys the raw store holds anything of."""
     return sum(files.directory(*key).is_dir() for key in keys)
-
-
-def remove_purged(
-    files: RawFiles, before: Sequence[Person], now: Sequence[Person], touched: Collection[KeyId]
-) -> frozenset[KeyId]:
-    """Deal with characters followed when a fetch began who are not any more, and return the
-    keys that were theirs and are nobody's now, which are not to be loaded.
-
-    Of those the fetch touched, the ones of a guest are removed, which finishes a purge made
-    meanwhile. Nothing of a character kept as mine is ever removed: `keys purge` refuses to, so
-    their going is a change made to the file by hand, and their answers stay."""
-    refs = [CharacterRef(one.region, one.realm, one.name, None) for one in before]
-    gone = [
-        one for one, ref in zip(before, refs, strict=True)
-        if not any(other.is_at(ref) for other in now)
-    ]
-    held = frozenset(key for one in now for key in one.held)
-    mine = frozenset(key for one in gone if one.kind == "mine" for key in one.held)
-    guests = frozenset(key for one in gone if one.kind == "guest" for key in one.held)
-    for key in (guests - mine - held) & frozenset(touched):
-        files.remove_fight(*key)
-    return (mine | guests) - held
 
 
 def remove_guest(

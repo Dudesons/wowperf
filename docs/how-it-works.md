@@ -426,6 +426,7 @@ src/wowperf/
 │   └── findings.py        a finding as a row
 ├── keys/                  a base of Mythic+ keys, `wowperf keys …` — a component apart
 │   ├── people.py · chosen.py    who is followed and their keys, and which ranked keys are kept
+│   ├── alone.py           one command that writes at a time over a data folder
 │   ├── streams.py         every stream of one key, read from the API or from the raw answers
 │   ├── fetch.py · raw.py  fetches the keys not here yet, and where their answers are
 │   ├── tables.py · rows.py · judge.py · load.py    the schema, and what fills it — `keys load`

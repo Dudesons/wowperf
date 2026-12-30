@@ -148,12 +148,16 @@ def _keys_in_base(database: Path) -> frozenset[KeyId]:
 
 
 def keys_to_load(
-    database: Path, files: RawFiles, fetched: Collection[KeyId], unfetched: Collection[KeyId]
+    database: Path, files: RawFiles, people: Sequence[Person],
+    fetched: Collection[KeyId], unfetched: Collection[KeyId],
 ) -> frozenset[KeyId]:
     """What a load after a fetch reads: the keys fetched, and every key on disk the base does not
-    hold, as one a stopped run paid for, but for those this fetch left or failed."""
-    unheld = frozenset(keys_held(files)) - _keys_in_base(database)
-    return (frozenset(fetched) | unheld) - frozenset(unfetched)
+    hold, as one a stopped run paid for; but for those this fetch left or failed, and for one
+    that neither the base nor anybody of `people` holds."""
+    followed = frozenset(key for one in people for key in one.held)
+    in_base = _keys_in_base(database)
+    found = frozenset(fetched) | (frozenset(keys_held(files)) - in_base)
+    return (found & (followed | in_base)) - frozenset(unfetched)
 
 
 def forget_keys(database: Path, people: Sequence[Person], keys: Collection[KeyId]) -> None:

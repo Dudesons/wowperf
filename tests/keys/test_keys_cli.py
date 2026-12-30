@@ -1,7 +1,8 @@
 # ABOUTME: The four commands of `wowperf keys`, through the real wiring over the fixture's API.
 # ABOUTME: What each prints, what each refuses before spending, and what it leaves on disk.
 
-from collections.abc import Callable
+import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -18,15 +19,13 @@ from tests.keys.fixture import (
     KeysApi,
     files_under,
 )
-from wowperf import cli
 from wowperf.adapters.wcl.client import RateLimit, WclClient
 from wowperf.adapters.wcl.errors import WclError
 from wowperf.cli import app
+from wowperf.keys.alone import alone
 from wowperf.keys.fetch import fetch_keys
-from wowperf.keys.people import KeyId, read_people, write_people
-from wowperf.keys.purge import leaving, remove_guest
+from wowperf.keys.people import KeyId, read_people, with_key, write_people
 from wowperf.keys.tables import open_base
-from wowperf.urls import parse_character_url
 
 runner = CliRunner()
 
@@ -108,7 +107,7 @@ def test_nothing_to_keep_is_an_error_that_writes_nothing(api: KeysApi) -> None:
 
     assert refused.exit_code == 1
     assert "No ranked key of Emberkin in Season 1" in refused.output
-    assert not Path("keys-data").exists()
+    assert [one.name for one in Path("keys-data").iterdir()] == ["keys.lock"]
 
 
 def test_a_key_that_fails_is_named_and_the_other_is_kept(api: KeysApi) -> None:
@@ -128,7 +127,8 @@ def test_under_a_ceiling_what_does_not_fit_is_left_for_another_run(api: KeysApi)
 
         assert left.exit_code == 1
         assert "2 keys left" in left.output
-        assert "--max-points 20 is too low for one key: about 52 is needed" in left.output
+        assert "no key fits under --max-points 20 after what the run spends first" in left.output
+        assert "--max-points 52 would fetch one" in left.output
         assert "goes on from here" not in left.output
 
 
@@ -137,8 +137,25 @@ def test_a_ceiling_with_room_for_a_key_goes_on_run_by_run(api: KeysApi) -> None:
 
     assert "1 key loaded" in first.output
     assert "1 key left for another run" in first.output
-    assert "goes on from here" in first.output and "too low" not in first.output
+    assert "goes on from here" in first.output and "no key fits" not in first.output
     assert "2 keys loaded" in keys("add", CHARACTER_URL, "--max-points", "50").output
+
+
+@pytest.mark.parametrize("reports", [1, 3, 6])
+def test_the_figure_given_fetches_a_key(api: KeysApi, reports: int) -> None:
+    api.started = int(time.time() * 1000) - 2 * 3_600_000  # every report can still grow
+    api.cost = 2.0  # a whole key of the fixture then costs about what a real one does
+    api.ranks = [
+        api.rank(FIRST, 16, number, code=f"report{number}") for number in range(reports)
+    ]
+
+    left = keys("add", CHARACTER_URL, "--max-points", "30")
+    figure = re.search(r"--max-points (\d+) would fetch one", left.output)
+
+    assert figure is not None, left.output
+    assert reports == 1 or int(figure[1]) > 52
+    again = keys("add", CHARACTER_URL, "--max-points", figure[1])
+    assert "1 key loaded" in again.output, again.output
 
 
 def damage_the_window_of_the_first_key() -> None:
@@ -169,7 +186,10 @@ def test_a_damaged_key_does_not_stop_ask(api: KeysApi) -> None:
 
 def test_a_key_fetched_and_never_loaded_is_loaded_by_the_next_add(api: KeysApi) -> None:
     keys("add", CHARACTER_URL, "--level", "15")
-    # As an add stopped after this key was fetched leaves it.
+    # As an add stopped after this key was fetched leaves it: listed, on disk, not loaded.
+    people_file = Path("keys-data/people.toml")
+    [emberkin] = read_people(people_file)
+    write_people(people_file, [with_key(emberkin, 47, KeyId(CODE, FIRST))])
     fetch_keys(api.client(), files_under(Path("keys-data")), [KeyId(CODE, FIRST)])
 
     again = keys("add", CHARACTER_URL, "--level", "15")
@@ -207,54 +227,103 @@ def test_a_purge_says_how_many_of_a_guest_s_keys_are_on_disk(api: KeysApi) -> No
     counted = keys("purge", "--character", GUEST_URL)
     removed = keys("purge", "--character", GUEST_URL, "--yes")
 
-    for said in (counted, removed):
-        assert "2 keys" in said.output
-        assert "0 of those 2 are on disk" in said.output
+    assert "2 keys to remove" in counted.output
+    assert "0 of those 2 are on disk" in counted.output
+    assert "2 keys removed, 0 of them on disk" in removed.output
+    assert "never fetched" not in removed.output
 
 
-def purge_while_fetching(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The guest is purged, as from another terminal, once `keys add` has begun to fetch."""
+def test_a_key_nobody_holds_is_not_loaded_by_an_add(api: KeysApi) -> None:
+    keys("add", CHARACTER_URL, "--level", "15")
+    # On disk and in nobody's list, as a character taken out of the file by hand leaves a key.
+    fetch_keys(api.client(), files_under(Path("keys-data")), [KeyId(CODE, FIRST)])
 
-    def purged_then_fetched(*arguments: Any, **options: Any) -> Any:
-        people_file = Path("keys-data/people.toml")
-        people = read_people(people_file)
-        gone = leaving(people, parse_character_url(GUEST_URL))
-        remove_guest(
-            people_file, Path("keys-data/keys.duckdb"), files_under(Path("keys-data")),
-            people, gone,
-        )
-        return fetch_keys(*arguments, **options)
+    again = keys("add", CHARACTER_URL, "--level", "15")
 
-    monkeypatch.setattr(cli, "fetch_keys", purged_then_fetched)
+    assert "1 key loaded" in again.output
+    assert keys("query", "SELECT fight_id FROM keys").stdout == f"fight_id\n{SECOND}\n"
 
 
-def test_a_guest_purged_while_keys_are_fetched_stays_purged(
-    api: KeysApi, monkeypatch: pytest.MonkeyPatch
+def while_fetching(api: KeysApi, do: Any) -> None:
+    """Do this once, when the API is asked for a key's casts."""
+    answer, done = api.answer, False
+
+    def answering(name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        nonlocal done
+        if name == "Casts" and not done:
+            done = True
+            do()
+        return answer(name, variables)
+
+    api.answer = answering  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("purge", "--character", GUEST_URL, "--yes"),
+        ("add", GUEST_URL, "--guest"),
+        ("load",),
+    ],
+)
+def test_a_command_that_writes_is_refused_while_an_add_runs(
+    api: KeysApi, arguments: tuple[str, ...]
 ) -> None:
     keys("add", GUEST_URL, "--guest", "--level", "15")
-    purge_while_fetching(monkeypatch)
+    seen: list[Result] = []
+    while_fetching(api, lambda: seen.append(keys(*arguments)))
 
     added = keys("add", CHARACTER_URL)
 
-    assert added.exit_code == 0, added.output
-    assert [one.name for one in read_people(Path("keys-data/people.toml"))] == ["Emberkin"]
-    assert keys("query", "SELECT name FROM people").stdout == "name\nEmberkin\n"
-
-
-def test_keys_of_a_character_purged_while_fetched_are_not_kept(
-    api: KeysApi, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    keys("add", CHARACTER_URL, "--level", "15")
-    purge_while_fetching(monkeypatch)
-
-    refused = keys("add", GUEST_URL, "--guest")
-
+    [refused] = seen
     assert refused.exit_code == 1
-    assert "Stonewake was removed" in refused.output
-    # The key Emberkin holds too stays; the one that was the guest's alone does not.
-    assert not Path(f"keys-data/raw/{CODE}/{FIRST}").exists()
-    assert Path(f"keys-data/raw/{CODE}/{SECOND}").exists()
-    assert keys("query", "SELECT fight_id FROM keys").stdout == f"fight_id\n{SECOND}\n"
+    assert "another `wowperf keys` command is running" in refused.output
+    assert added.exit_code == 0, added.output
+    assert "2 keys loaded" in added.output
+    assert [one.name for one in read_people(Path("keys-data/people.toml"))] == [
+        "Stonewake", "Emberkin",
+    ]
+
+
+def test_ask_and_a_count_of_a_purge_need_no_lock(api: KeysApi) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+
+    with alone(Path("keys-data")):
+        asked = keys("add", CHARACTER_URL, "--ask")
+        counted = keys("purge", "--character", GUEST_URL)
+
+    assert asked.exit_code == 0, asked.output
+    assert counted.exit_code == 0, counted.output
+
+
+def test_a_purge_with_nothing_kept_makes_no_folder(api: KeysApi) -> None:
+    refused = keys("purge", "--character", GUEST_URL, "--yes")
+
+    assert refused.exit_code == 1 and "No key is kept" in refused.output
+    assert not Path("keys-data").exists()
+
+
+@pytest.mark.parametrize(
+    ("running", "gone"),
+    [
+        (("add", CHARACTER_URL), "Emberkin"),
+        (("add", CHARACTER_URL), "Stonewake"),
+        (("add", GUEST_URL, "--guest"), "Stonewake"),
+    ],
+)
+def test_an_add_never_deletes_an_answer(
+    api: KeysApi, running: tuple[str, ...], gone: str
+) -> None:
+    keys("add", GUEST_URL, "--guest", "--level", "15")
+    people_file = Path("keys-data/people.toml")
+    while_fetching(api, lambda: write_people(
+        people_file, [one for one in read_people(people_file) if one.name != gone]
+    ))
+
+    keys(*running)
+
+    for fight_id in (FIRST, SECOND):
+        assert Path(f"keys-data/raw/{CODE}/{fight_id}/Resurrects.json.gz").exists()
 
 
 def test_a_load_says_what_completes_a_key_partly_fetched(api: KeysApi) -> None:
@@ -333,6 +402,7 @@ def test_a_load_with_nothing_kept_says_how_to_keep_some(api: KeysApi) -> None:
     refused = keys("load")
 
     assert refused.exit_code == 1 and "wowperf keys add" in refused.output
+    assert not Path("keys-data").exists()
 
 
 def test_a_guest_is_counted_then_removed(api: KeysApi) -> None:
@@ -394,38 +464,3 @@ def test_an_answer_is_written_to_a_file(api: KeysApi) -> None:
 
     assert "2 rows written to answer.csv" in written.output
     assert Path("answer.csv").read_text(encoding="utf-8").splitlines()[0] == "dungeon"
-
-
-def people_file_changed_while_fetching(
-    monkeypatch: pytest.MonkeyPatch, change: Callable[[Path], None]
-) -> None:
-    """The file of people is changed by hand once `keys add` has begun to fetch."""
-
-    def changed_then_fetched(*arguments: Any, **options: Any) -> Any:
-        change(Path("keys-data/people.toml"))
-        return fetch_keys(*arguments, **options)
-
-    monkeypatch.setattr(cli, "fetch_keys", changed_then_fetched)
-
-
-def without_the_owner(people_file: Path) -> None:
-    write_people(people_file, [one for one in read_people(people_file) if one.kind != "mine"])
-
-
-@pytest.mark.parametrize("change", [without_the_owner, Path.unlink])
-def test_one_s_own_keys_are_never_removed_by_an_add(
-    api: KeysApi, monkeypatch: pytest.MonkeyPatch, change: Callable[[Path], None]
-) -> None:
-    keys("add", GUEST_URL, "--guest", "--level", "15")
-    people_file_changed_while_fetching(monkeypatch, change)
-
-    refused = keys("add", CHARACTER_URL)
-
-    assert refused.exit_code == 1
-    assert "Their answers are still on disk" in refused.output
-    assert "the same `wowperf keys add` puts them back" in refused.output
-    for fight_id in (FIRST, SECOND):
-        assert Path(f"keys-data/raw/{CODE}/{fight_id}/Resurrects.json.gz").exists()
-    # The second key stays as the guest's load left it; nothing is loaded for the owner.
-    assert keys("query", "SELECT fight_id FROM keys").stdout == f"fight_id\n{SECOND}\n"
-    assert keys("query", "SELECT name FROM people").stdout == "name\nStonewake\n"

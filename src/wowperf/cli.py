@@ -157,12 +157,13 @@ from wowperf.domain.report.progression_build import build_progression_report
 from wowperf.domain.report.raid_build import build_raid_report
 from wowperf.domain.season import Consumables, Defensives, Externals, Roles, ThroughputCooldowns
 from wowperf.domain.zones import ZoneEntry, matching_zones
+from wowperf.keys.alone import alone
 from wowperf.keys.chosen import choose_keys
-from wowperf.keys.fetch import FIRST_KEY_CEILING, KEY_POINTS, Fetched, fetch_keys
+from wowperf.keys.fetch import FIRST_KEY_CEILING, KEY_POINTS, fetch_keys
 from wowperf.keys.load import LoadSummary as KeysLoaded
 from wowperf.keys.load import keys_to_load, load_keys
 from wowperf.keys.people import Kind, Person, keep, read_people, with_key, write_people
-from wowperf.keys.purge import leaving, on_disk, remove_guest, remove_purged
+from wowperf.keys.purge import leaving, on_disk, remove_guest
 from wowperf.keys.raw import is_fetched, key_files
 from wowperf.keys.raw import keys_held as keys_in
 from wowperf.keys.tables import open_question as open_keys
@@ -264,7 +265,7 @@ from wowperf.lab.store import (
 from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
-from wowperf.storage.budget import DEFAULT_RESERVE, IN_HAND, Capped, CeilingReached
+from wowperf.storage.budget import DEFAULT_RESERVE, IN_HAND, Capped, CeilingReached, spent
 from wowperf.storage.database import Connection
 from wowperf.storage.files import DamagedRawFile, NotInRawStore, RawFiles
 from wowperf.storage.opening import DatabaseUnavailable, StoreError
@@ -5548,35 +5549,9 @@ def _echo_loaded(summary: KeysLoaded) -> None:
         )
 
 
-def _load_fetched(
-    kept: _KeysHeld, ref: CharacterRef, people: Sequence[Person], fetched: Fetched
-) -> KeysLoaded:
-    """Load what was fetched, for whoever is followed now: a character purged from another
-    terminal while it was fetched does not come back."""
-    now = read_people(kept.people_file)
-    failed = [key for key, _ in fetched.failed]
-    nobodys = remove_purged(
-        kept.files, people, now, [*fetched.here, *fetched.left, *failed]
-    )
-    if not any(one.is_at(ref) for one in now):
-        if any(one.is_at(ref) and one.kind == "mine" for one in people):
-            raise ValueError(
-                f"{ref.name} is no longer in {kept.people_file}, changed while their keys were "
-                "being fetched: nothing was loaded. Their answers are still on disk, and the "
-                "same `wowperf keys add` puts them back"
-            )
-        raise ValueError(
-            f"{ref.name} was removed from {kept.people_file} while their keys were being "
-            "fetched: nothing was loaded"
-        )
-    loading = keys_to_load(
-        kept.database, kept.files, fetched.here, [*fetched.left, *failed, *nobodys]
-    )
-    return load_keys(kept.database, kept.files, now, loading)
-
-
-def _echo_left(left: int, max_points: float | None, further: bool) -> None:
-    """Say what a ceiling left out, and whether the same command would get any further."""
+def _echo_left(left: int, max_points: float | None, further: bool, run_spent: float) -> None:
+    """Say what a ceiling left out, and whether the same command would get any further. Where it
+    would not, name a ceiling that would: what this run spent, and room for one key."""
     if not left:
         return
     keys = quantity(left, "key", "keys")
@@ -5584,8 +5559,9 @@ def _echo_left(left: int, max_points: float | None, further: bool) -> None:
         f"{keys} left for another run, under --max-points {max_points:g}: the same command goes "
         "on from here"
         if further else
-        f"{keys} left: --max-points {max_points:g} is too low for one key: about "
-        f"{FIRST_KEY_CEILING:.0f} is needed",
+        f"{keys} left: no key fits under --max-points {max_points:g} after what the run spends "
+        "first; --max-points "
+        f"{math.ceil(max(FIRST_KEY_CEILING, run_spent + KEY_POINTS + IN_HAND))} would fetch one",
         err=True, fg="yellow",
     )
 
@@ -5602,6 +5578,7 @@ def _echo_spent(client: WclClient) -> None:
 
 @keys_app.command("add")
 def keys_add(
+    ctx: typer.Context,
     url: str = typer.Argument(..., help="Warcraft Logs character page URL"),
     zone: int | None = typer.Option(None, help="Zone id; defaults to the URL's ?zone="),
     guest: bool = typer.Option(
@@ -5617,7 +5594,7 @@ def keys_add(
     max_points: float | None = typer.Option(
         None, "--max-points", help="Points this run may spend at most, whatever the hour: "
         f"{IN_HAND:g} are kept in hand, a new key takes about {KEY_POINTS:.0f}, and about "
-        f"{FIRST_KEY_CEILING:.0f} fetch a first one"
+        f"{FIRST_KEY_CEILING:.0f} fetch a first one, more where several reports are recent"
     ),
     reserve: float = typer.Option(
         DEFAULT_RESERVE,
@@ -5645,6 +5622,8 @@ def keys_add(
         zone_id = zone if zone is not None else ref.zone_id
         if zone_id is None:
             raise ValueError(NO_ZONE_MESSAGE)
+        if not ask:
+            ctx.with_resource(alone(data_dir, make=True))
         kept = _keys_held(data_dir)
         person = next((one for one in kept.people if one.is_at(ref)), None)
         if person is not None and person.kind != kind:
@@ -5702,7 +5681,9 @@ def keys_add(
             capped, kept.files, [one.key for one in chosen.keys], reserve=reserve, say=say,
             answered=lambda: answers.append(None),
         )
-        summary = _load_fetched(kept, ref, people, fetched)
+        unfetched = [*fetched.left, *(key for key, _ in fetched.failed)]
+        loading = keys_to_load(kept.database, kept.files, people, fetched.here, unfetched)
+        summary = load_keys(kept.database, kept.files, people, loading)
     except (ValueError, WclError, httpx.HTTPError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -5710,7 +5691,7 @@ def keys_add(
     _echo_loaded(summary)
     for key, why in fetched.failed:
         typer.secho(f"{key} was not fetched: {why}", err=True, fg="yellow")
-    _echo_left(len(fetched.left), max_points, bool(answers))
+    _echo_left(len(fetched.left), max_points, bool(answers), spent(client))
     _echo_spent(client)
     if not summary.loaded:
         raise typer.Exit(1)
@@ -5718,6 +5699,7 @@ def keys_add(
 
 @keys_app.command("load")
 def keys_load(
+    ctx: typer.Context,
     data_dir: Path = typer.Option(DEFAULT_KEYS_DIR, help="Where the keys and the base live"),
 ) -> None:
     """Rebuild the base from the raw answers and the file of people. Offline."""
@@ -5726,6 +5708,7 @@ def keys_load(
             stream.reconfigure(encoding="utf-8")
 
     try:
+        ctx.with_resource(alone(data_dir))
         kept = _keys_held(data_dir)
         if not keys_in(kept.files):
             raise ValueError(
@@ -5780,6 +5763,7 @@ def keys_query(
 
 @keys_app.command("purge")
 def keys_purge(
+    ctx: typer.Context,
     character: str = typer.Option(
         ..., "--character", help="The guest to remove, by their Warcraft Logs page URL"
     ),
@@ -5795,6 +5779,8 @@ def keys_purge(
             stream.reconfigure(encoding="utf-8")
 
     try:
+        if yes:
+            ctx.with_resource(alone(data_dir))
         kept = _keys_held(data_dir)
         gone = leaving(kept.people, parse_character_url(character))
         held = on_disk(kept.files, gone.keys)
@@ -5803,17 +5789,20 @@ def keys_purge(
     except (ValueError, OSError, StoreError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
-    typer.echo(
-        f"{gone.person.name}: {quantity(len(gone.keys), 'key', 'keys')} "
-        f"{'removed' if yes else 'to remove'}, {len(gone.shared)} kept for somebody else too"
-    )
-    if held != len(gone.keys):
+    keys = quantity(len(gone.keys), "key", "keys")
+    shared = f"{len(gone.shared)} kept for somebody else too"
+    partly = held != len(gone.keys)
+    if yes:
+        on_it = f", {held} of them on disk" if partly else ""
+        typer.echo(f"{gone.person.name}: {keys} removed{on_it}, {shared}")
+        return
+    typer.echo(f"{gone.person.name}: {keys} to remove, {shared}")
+    if partly:
         typer.echo(
             f"{held} of those {len(gone.keys)} {'is' if held == 1 else 'are'} on disk: the rest "
             "were never fetched"
         )
-    if not yes:
-        typer.echo("Nothing was removed: --yes removes them, for good.")
+    typer.echo("Nothing was removed: --yes removes them, for good.")
 
 
 if __name__ == "__main__":

@@ -173,7 +173,8 @@ uv run wowperf keys query "SELECT dungeon, keystone_level, own_deaths FROM runs 
 `keys add` keeps the ranked keys that have a public log, at the highest level of each dungeon and the one
 below, or at each `--level` given. A key costs about 30 points of the hourly 3600, and one already here
 whole is not fetched again: `--ask` says which would be fetched and keeps none, and `--max-points` caps a
-run, which the same command then goes on from, given about 52 points, the least that fetches a first key.
+run, which the same command then goes on from, given about 52 points for a first key, more where several
+reports are recent.
 `--guest` keeps somebody else's keys, who asked you to read them, and `keys purge --character <url> --yes`
 removes them again, but for a key kept for somebody else too. `keys query --schema` lists what can be
 asked, and `keys load` rebuilds the database from the answers already fetched. Nothing leaves your machine.
