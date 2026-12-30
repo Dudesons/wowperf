@@ -405,7 +405,7 @@ def test_the_note_skill_s_command_and_paths_are_the_lab_s() -> None:
     text = NOTE_SKILL.read_text(encoding="utf-8")
 
     assert "uv run wowperf lab night <url>" in text
-    assert set(FLAG.findall(text)) == {"--boss"} <= offered_flags("lab night")
+    assert set(FLAG.findall(text)) == {"--boss", "--source"} <= offered_flags("lab night")
     note = note_path(DEFAULT_LAB_DIR / NOTES, "<code>", 0).as_posix()
     assert f"`{note.replace('-0.', '-<encounter>.')}`" in text
     assert "uv run wowperf lab plan <url>" in text

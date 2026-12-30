@@ -1,7 +1,8 @@
 # The lab's pages read the bases first, and Warcraft Logs for a missing night
 
-**Status:** agreed to by the owner on 2026-12-30, every choice of section 10 included. Its plan is
-`2026-12-30-lab-pages-from-bases-plan.md`. Sections 4 and 5 are built; section 6 is not.
+**Status:** agreed to by the owner on 2026-12-30, every choice of section 10 included. Built:
+sections 4 and 5 by pull request #198, section 6 by the one that deleted its plan. What the build settled against this
+text is under "What its plans settled".
 
 **Amends:** `2026-12-28-lab-shared-base-design.md` §5, where `lab query` alone reads the shared base; and the rule that
 the lab's pages are offline and spend nothing, stated in `CLAUDE.md`, `.claude/rules/lab.md`, `README.md` and the
@@ -202,3 +203,32 @@ Two pull requests, one after the other, never stacked.
 
 1. **The two bases**: sections 4 and 5, for the five commands. An officer draws any shared night for no point.
 2. **The fetch**: section 6.
+
+## What its plans settled
+
+- **The writers keep the path of the base and take a connection beside it**, where section 7 had them take the
+  connection and the folder: the calls of the tests and `lab follow` stay as they were.
+- **One request reads the fight list and the actors**, the first reading of section 6.
+- **A bucket that does not answer pays for nothing even where an older mirror is kept and read**: the night may have been
+  shared since. So does one that refuses the key, or holds nothing at this schema version.
+- **A night is fetched only where no pull of its report is held**, on either side.
+- **`lab night` and `lab plan` refuse before paying what they would refuse to draw**: a night two plans of raid cooldowns
+  bind, and for `lab plan` one that a validated plan or a strategy already binds. The page and the first reading go by the
+  same rule and the same sentence.
+- **`lab player --night` with no `--boss` is not refused** on a report of several bosses: that page refuses none.
+- **A report the raw store holds as another guild's alone is refused** before any request, though no base holds it.
+- **A night fetched while it is still being logged is not completed by a page.** The command names the `lab provision`
+  that reads the pulls logged since.
+- **Left as it is:** a note or a plan file that cannot be read is said after the fetch. The night is loaded by then, and
+  the page costs nothing once the file is mended.
+
+Tried on 2026-12-30, on the night of 23 December:
+
+- **The fetch**, in a folder that held the night's raw answers but for one short pull, with no base and no bucket: that
+  pull alone was fetched, 62 answers for 91.89 points, the report's lists included, and the page came in 2 min 10. The
+  same command again spent nothing and wrote the same bytes. Of the 39 tables that name a report, 38 held the same rows
+  as the owner's base; `enemy_positions` held more, from a stream the owner's copy of that pull was stored without.
+- **A shared night**, in an empty folder with the bucket's settings and no Warcraft Logs key: 90 s the first time, for a
+  mirror of 554 MB, then 32 s. The page and its measures are the bytes the owner's base gives.
+- **Not tried:** a whole night fetched, and `tests/e2e/test_lab_missing_night_e2e.py`, which reads a short report of one
+  boss. The shortest night the owner's base holds has 25 pulls.

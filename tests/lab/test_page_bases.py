@@ -523,15 +523,24 @@ def test_a_bucket_partly_named_stops_a_page_the_local_base_lacks_and_says_what_i
     assert all(name in plain(result.stderr) for name in SETTINGS if name != BUCKET)
 
 
-@pytest.mark.parametrize("page", PAGES)
-def test_the_help_of_a_page_says_which_bases_it_reads(page: str) -> None:
+def help_of(page: str) -> str:
     lab: Any = typer.main.get_command(app)
-    said = " ".join(lab.commands["lab"].commands[page].help.split())
+    return " ".join(lab.commands["lab"].commands[page].help.split())
 
+
+def test_the_help_of_a_boss_s_page_says_that_it_spends_nothing() -> None:
     assert (
         "Spends nothing: reads the local base, and the shared one where that lacks something of "
-        "the page." in said
+        "the page." in help_of("boss")
     )
+
+
+@pytest.mark.parametrize("page", [each for each in PAGES if each != "boss"])
+def test_the_help_of_a_page_of_a_night_says_that_it_may_spend_quota(page: str) -> None:
+    said = help_of(page)
+
+    assert "Reads the local base, the shared one where that lacks something of the page," in said
+    assert "from Warcraft Logs, which spends quota; with --source, nothing is fetched." in said
     assert "offline" not in said.lower()
 
 

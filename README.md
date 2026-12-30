@@ -184,11 +184,15 @@ your raid shares in a private bucket, where one is named, for what the local one
 | `lab compress` | the raw store | the large streams still there as plain JSON, under gzip; it only counts them without `--yes` |
 | `lab purge` | the raw store, the database and the copy of the shared base, then the private bucket where one is named | nothing: it removes what the lab holds of other guilds, there too, and only counts it without `--yes` |
 
-Only the first four ask Warcraft Logs for anything. They print what they spent, and `--reserve`
-leaves a share of the hourly budget unspent so that other commands can still run. The rest read the
-database and spend nothing. Every one but `lab reports` takes `--data-dir` (default `lab-data/`), and
-those that write a page take `--out` (default `out/lab/`). `lab references` needs a night of yours at
-the difficulty in the database first, at that boss or at another.
+The first four ask Warcraft Logs, and so do `lab enemies`, which fetches where the enemies of pulls
+already here stood, and a page asked for a night that no base holds, which it fetches first;
+`--source local` keeps a page offline. All of these print what they spent. `lab provision`,
+`lab follow`, `lab references`, `lab reports` and `lab enemies` take `--reserve`, which leaves a share
+of the hourly budget unspent so that other commands can still run; a page that fetches leaves the
+default share. The other commands of the table spend nothing. Every one but `lab reports` takes
+`--data-dir` (default `lab-data/`), and those that write a page take `--out` (default `out/lab/`).
+`lab references` needs a night of yours at the difficulty in the database first, at that boss or at
+another.
 
 A raid is on the test server for weeks before it opens, and no kill board holds its bosses yet.
 `lab reports <encounter>` lists the public pulls of one of them, by the encounter id `wowperf zones`

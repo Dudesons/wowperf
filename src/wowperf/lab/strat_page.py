@@ -32,9 +32,10 @@ class StratPageFile(NamedTuple):
     page: StratPage
 
 
-def _strategy_for(
+def strategy_for(
     directory: Path, given: Path | None, encounter_id: int, difficulty: int, day: date | None
 ) -> Strategy:
+    """The strategy a night of that day was held to, or the file `given`."""
     if given is not None:
         found = read_strategy(given)
         if (found.encounter_id, found.difficulty) != (encounter_id, difficulty):
@@ -118,7 +119,7 @@ def write_strat_page(
         difficulty = read_difficulties(con, encounter_id)[report_code]
         [*_, own] = nights_up_to(con, report_code, encounter_id, difficulty)
         day = day_of(own.report_start_ms)
-        strategy = _strategy_for(
+        strategy = strategy_for(
             database.parent / STRATS, given, encounter_id, difficulty, day
         )
         measures = NightMeasures(

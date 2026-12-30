@@ -2,7 +2,7 @@
 # ABOUTME: Our side alone, over the pulls the raid's cooldowns are read on already.
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from wowperf.lab.cooldown_plan import Plan, Plans, plan_path, plans_of
@@ -11,6 +11,7 @@ from wowperf.lab.database import Connection
 from wowperf.lab.figures import clock
 from wowperf.lab.measures import NightMeasures, PullKey
 from wowperf.lab.night_measures import OURS_ON, nights_up_to, read_apart
+from wowperf.lab.nights import NightFacts
 from wowperf.lab.notes import NoteStatus
 from wowperf.lab.plan_lines import (
     NO_PLAN,
@@ -54,11 +55,22 @@ def read_night_plans(
 ) -> Plans:
     """The plans of one of our nights: the one it was held to and the one named after it.
     `cooldowns` names every raid cooldown there is."""
-    nights = nights_up_to(con, report_code, encounter_id, difficulty)
-    own = read_difficulties(con, encounter_id)
+    return night_plans_of(
+        directory, encounter_id, difficulty,
+        nights_up_to(con, report_code, encounter_id, difficulty),
+        read_difficulties(con, encounter_id), cooldowns,
+    )
+
+
+def night_plans_of(
+    directory: Path, encounter_id: int, difficulty: int, nights: Sequence[NightFacts],
+    difficulties: Mapping[str, int], cooldowns: frozenset[str],
+) -> Plans:
+    """The plans of the last of `nights`, which are those up to it at the boss and difficulty.
+    `difficulties` is each night's, as `read_difficulties` gives it."""
     return plans_of(
         directory, encounter_id, [night.report_code for night in nights],
-        [code for code, first in own.items() if first == difficulty], cooldowns,
+        [code for code, first in difficulties.items() if first == difficulty], cooldowns,
     )
 
 

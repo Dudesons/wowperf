@@ -185,9 +185,11 @@ from wowperf.lab.mirror import (
     reading_mirror,
     theirs_in,
 )
+from wowperf.lab.missing_night import Known, Wanted, known_here, read_known, read_missing
 from wowperf.lab.night import write_night_page
+from wowperf.lab.nights import NightFacts, day_of
 from wowperf.lab.notes import NoteStatus
-from wowperf.lab.plan import write_plan_draft
+from wowperf.lab.plan import path_of_draft, write_plan_draft
 from wowperf.lab.player import write_player_page
 from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_theirs
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
@@ -199,6 +201,7 @@ from wowperf.lab.query import (
     relations,
     write_answer,
 )
+from wowperf.lab.raid_cooldowns import load_raid_cooldowns
 from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
 from wowperf.lab.records import (
     Noted,
@@ -253,7 +256,9 @@ from wowperf.lab.store import (
     open_reading,
     windows_held,
 )
-from wowperf.lab.strat_page import write_strat_page
+from wowperf.lab.strat import STRATS
+from wowperf.lab.strat_page import strategy_for, write_strat_page
+from wowperf.lab.strat_plan import refuse_night_of_two_plans
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -3620,6 +3625,9 @@ class Source(StrEnum):
     BUCKET = "bucket"
 
 
+PAGE_ERRORS = (ValueError, OSError, StoreError, NotInRawStore, WclError, httpx.HTTPError)
+"""What a page is refused with in one sentence, the fetch of a missing night included."""
+
 PAGE_SOURCE = "Keep to one base: the local one, or the one shared in the bucket. By default the " \
     "local one where it holds what the page needs, or else both, where a bucket is named"
 
@@ -3663,12 +3671,14 @@ DRAWS_KILLS = "`wowperf lab references <encounter id>` is what draws them, and s
 
 class Opened(NamedTuple):
     """The base a page is read from: the connection, None for the local base, which the page opens
-    itself; the line that says which answered, None where there was no other to ask; and how much
-    of the page it holds, None where the source was named and nobody looked."""
+    itself; the line that says which answered, None where there was no other to ask; how much of
+    the page it holds, None where the source was named and nobody looked; and whether it is read
+    from a mirror the bucket did not answer for, so that the bucket may hold more."""
 
     con: Connection | None
     answered: str | None = None
     covers: Coverage | None = None
+    is_old: bool = False
 
 
 def _echo_opened(opened: Opened) -> None:
@@ -3686,21 +3696,82 @@ def _bucket_is_named() -> bool:
         return True
 
 
+def _fetch_night(data_dir: Path, wanted: Wanted, known: Known) -> None:
+    """Fetch one of our nights that no base holds, and load it into the local one, as
+    `lab provision` does, once its fight list has said that a page can be drawn from it."""
+    code, database = wanted.report_code, data_dir / LAB_DATABASE
+    store = RawStore(data_dir / LAB_RAW_SUBDIR)
+    others, ours = (store.directory(side, code).is_dir() for side in ("others", "ours"))
+    if others and not ours:
+        raise ValueError(
+            f"Report {code} is held as another guild's in the raw store at {store.root}, so it is "
+            "not read as ours: `wowperf lab load --all` puts it back in the base as theirs, and "
+            f"`wowperf lab provision {code}` reads it as ours if it is"
+        )
+    typer.echo(f"{code} is in no base here: it is read from Warcraft Logs", err=True)
+    # Both for their refusal alone, before anything is paid for (see `lab_provision`).
+    load_catalogue()
+    windows_held(database, code)
+    client = build_client()
+    client.rate_limit()  # opens the ledger that _quota_sentence sums
+    missing = read_missing(client, store, wanted, known)
+    typer.echo(
+        f"{missing.pulls} boss pull{'' if missing.pulls == 1 else 's'}, {missing.here} already on "
+        f"the disk: the rest should cost about {missing.points:.0f} points; a fetch stopped "
+        "partway goes on from there when the same command is run again",
+        err=True,
+    )
+    provision_report(client, store, code, say=functools.partial(typer.echo, err=True))
+    after = client.rate_limit()
+    summary = load_into(database, store, "ours", code)
+    _echo_lab_summary(code, summary, database, "ours")
+    _echo_replaced(summary)
+    typer.echo(_quota_sentence(after, client.costs), err=True)
+    _echo_cost_breakdown(client.costs)
+    if not summary.loaded:
+        raise ValueError(f"No pull of {code} could be loaded, so no page is written")
+    typer.echo(
+        f"A pull logged since is not looked for again by a page: `wowperf lab provision {code}` "
+        "reads it",
+        err=True,
+    )
+
+
 @contextmanager
 def _base_for_page(
-    data_dir: Path, source: Source | None, asks: Asks
+    data_dir: Path, source: Source | None, asks: Asks, wanted: Wanted | None = None
 ) -> Iterator[Connection | None]:
-    """The connection one page is read from (`_opened_for_page`), once which base answered is
-    said."""
+    """The connection one page is read from (`_opened_for_page`), once the night it is `wanted` for
+    has been fetched where no base holds its report. A night held in part is not fetched, nor one
+    filed as another guild's, nor any where the source is named or the bucket did not answer."""
+    if wanted is not None and source is None:
+        with _opened_for_page(data_dir, source, asks) as opened:
+            known = (
+                known_here(data_dir / LAB_DATABASE, wanted.report_code) if opened.con is None
+                else read_known(opened.con, wanted.report_code)
+            )
+            if known.side is not None:
+                _echo_opened(opened)
+                yield opened.con
+                return
+            if opened.is_old:
+                raise StoreError(
+                    f"{wanted.report_code} is not here, and the bucket, which did not answer, may "
+                    f"hold it: nothing is fetched. `wowperf lab provision {wanted.report_code}` "
+                    "reads it from Warcraft Logs all the same"
+                )
+        _fetch_night(data_dir, wanted, known)
     with _opened_for_page(data_dir, source, asks) as opened:
         _echo_opened(opened)
         yield opened.con
 
 
-def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connection, Coverage]:
-    """The shared base, read as one with `database` where there is one, and how much of a page it
-    holds; closed again where it cannot be asked."""
-    manifest = _bring_up_to_date(root).manifest
+def _ask_shared(
+    root: Path, database: Path | None, asks: Asks
+) -> tuple[Connection, Coverage, bool]:
+    """The shared base, read as one with `database` where there is one, how much of a page it holds,
+    and whether the bucket did not answer for it; closed again where it cannot be asked."""
+    manifest, _, is_old = _bring_up_to_date(root)
     if database is None:
         con = open_mirror(root, manifest)
     else:
@@ -3711,7 +3782,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
     except BaseException:
         con.close()
         raise
-    return con, covers
+    return con, covers, is_old
 
 
 @contextmanager
@@ -3734,7 +3805,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
         return
     beside = source is None and database.is_file()
     try:
-        con, held = _ask_shared(root, database if beside else None, asks)
+        con, held, is_old = _ask_shared(root, database if beside else None, asks)
     except StoreError as error:
         if covers is Coverage.NOTHING:
             raise
@@ -3742,7 +3813,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
     else:
         with closing(con), drawing_from_mirror(con, root):
             answered = "the local base and the shared one" if beside else "the shared base"
-            yield Opened(con, f"{answered} answered", held)
+            yield Opened(con, f"{answered} answered", held, is_old)
         return
     yield Opened(None, alone, covers)
 
@@ -3761,8 +3832,9 @@ def lab_night(
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Write one boss's night page, in French, from the lab's database, and its measures as
-    JSON beside it. The page opens on the night's note when there is one. Spends nothing: reads
-    the local base, and the shared one where that lacks something of the page."""
+    JSON beside it. The page opens on the night's note when there is one. Reads
+    the local base, the shared one where that lacks something of the page, and a night neither
+    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A note or a plan refused is quoted on stderr, in its own French.
@@ -3771,9 +3843,18 @@ def lab_night(
 
     try:
         code, _ = parse_report_url(report)
-        with _base_for_page(data_dir, source, asks_night(code, boss)) as con:
+        def one_plan(encounter: int, difficulty: int, night: NightFacts, known: Known) -> None:
+            refuse_night_of_two_plans(
+                data_dir, encounter, difficulty,
+                known.nights_with(encounter, difficulty, night),
+                known.difficulties_with(encounter, difficulty, night),
+                load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles()),
+            )
+
+        wanted = Wanted(code, boss, refuse=one_plan)
+        with _base_for_page(data_dir, source, asks_night(code, boss), wanted) as con:
             written = write_night_page(data_dir / LAB_DATABASE, code, boss, out, base=con)
-    except (ValueError, OSError, StoreError) as error:
+    except PAGE_ERRORS as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
@@ -3803,8 +3884,9 @@ def lab_plan(
     ),
 ) -> None:
     """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
-    correct and validate. Writes over no file. Spends nothing: reads the local base, and the
-    shared one where that lacks something of the page."""
+    correct and validate. Writes over no file. Reads
+    the local base, the shared one where that lacks something of the page, and a night neither
+    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A plan refused is quoted on stderr, with the names it holds.
@@ -3813,9 +3895,17 @@ def lab_plan(
 
     try:
         code, _ = parse_report_url(report)
-        with _base_for_page(data_dir, source, asks_night(code, boss)) as con:
+        def no_draft(encounter: int, difficulty: int, night: NightFacts, known: Known) -> None:
+            path_of_draft(
+                data_dir, encounter, difficulty, known.nights_with(encounter, difficulty, night),
+                known.difficulties_with(encounter, difficulty, night),
+                load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles()),
+            )
+
+        wanted = Wanted(code, boss, refuse=no_draft)
+        with _base_for_page(data_dir, source, asks_night(code, boss), wanted) as con:
             written = write_plan_draft(data_dir / LAB_DATABASE, code, boss, base=con)
-    except (ValueError, OSError, StoreError) as error:
+    except PAGE_ERRORS as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
@@ -3841,8 +3931,9 @@ def lab_strat(
     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
 ) -> None:
     """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
-    the officers: who was in each soak, and what became of each reminder. Spends nothing: reads
-    the local base, and the shared one where that lacks something of the page."""
+    the officers: who was in each soak, and what became of each reminder. Reads
+    the local base, the shared one where that lacks something of the page, and a night neither
+    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A strategy refused is quoted on stderr, with the names it holds.
@@ -3851,10 +3942,15 @@ def lab_strat(
 
     try:
         code, _ = parse_report_url(report)
+        def no_strategy(encounter: int, difficulty: int, night: NightFacts, _: Known) -> None:
+            day = day_of(night.report_start_ms)
+            strategy_for(data_dir / STRATS, strat, encounter, difficulty, day)
+
+        wanted = Wanted(code, boss, refuse=no_strategy)
         asks = asks_night(code, boss, kills=False)
-        with _base_for_page(data_dir, source, asks) as con:
+        with _base_for_page(data_dir, source, asks, wanted) as con:
             written = write_strat_page(data_dir / LAB_DATABASE, code, boss, strat, out, base=con)
-    except (ValueError, OSError, StoreError) as error:
+    except PAGE_ERRORS as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 
@@ -3936,8 +4032,10 @@ def lab_player(
     """Write one raider's page at a boss, in French, from the lab's database, and its measures
     as JSON beside it: what others gave them, their damage, their cycle and their survival,
     beside the players of their specialisation in the kills near the night, and what moved
-    since their night before. The page opens on the raider's note when there is one. Spends
-    nothing: reads the local base, and the shared one where that lacks something of the page."""
+    since their night before. The page opens on the raider's note when there is one. Reads
+    the local base, the shared one where that lacks something of the page, and a night of
+    --night neither holds from Warcraft Logs, which spends quota; with --source, nothing
+    is fetched."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # A refusal lists our raiders, whose names the console's own encoding may not hold.
@@ -3946,9 +4044,10 @@ def lab_player(
 
     try:
         code = None if night is None else parse_report_url(night)[0]
-        with _base_for_page(data_dir, source, asks_player(name, boss, code)) as con:
+        wanted = None if code is None else Wanted(code, boss, name)
+        with _base_for_page(data_dir, source, asks_player(name, boss, code), wanted) as con:
             written = write_player_page(data_dir / LAB_DATABASE, name, boss, code, out, base=con)
-    except (ValueError, OSError, StoreError) as error:
+    except PAGE_ERRORS as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
 

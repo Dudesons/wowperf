@@ -529,7 +529,9 @@ def test_night_refuses_a_boss_the_report_does_not_hold(tmp_path: Path) -> None:
 
 
 def test_night_without_a_database_says_how_to_make_one(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["lab", "night", CODE, "--data-dir", str(tmp_path)])
+    result = runner.invoke(
+        app, ["lab", "night", CODE, "--source", "local", "--data-dir", str(tmp_path)]
+    )
 
     assert result.exit_code == 1
     assert "wowperf lab provision" in plain(result.stderr)

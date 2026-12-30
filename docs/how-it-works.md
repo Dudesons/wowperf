@@ -419,6 +419,7 @@ src/wowperf/
 └── lab/                   the raid lab, `wowperf lab …` — a component apart
     ├── raw_store.py       every API response the lab fetched, one file per stream, the large ones under gzip, replayed offline
     ├── provision.py       fetches whole nights into the raw store — `lab provision`
+    ├── missing_night.py   a night of ours a page asks for and no base holds, read from its fight list
     ├── follow.py          reads a report while it is being logged — `lab follow`
     ├── references.py      draws and fetches the kills of other guilds near our level — `lab references`
     ├── store.py           the DuckDB schema, and the loader that fills it from the raw store — `lab load`
@@ -516,9 +517,11 @@ The raid lab's commands sit under `wowperf lab`, and write their pages in French
 | `lab compress` | the raw store | the large streams still there as plain JSON, under gzip |
 | `lab purge` | the raw store, the database and the mirror of the shared base, then the private bucket where one is named | nothing: it removes what the lab holds of other guilds, there too |
 
-Only `lab provision`, `lab follow` and `lab references` ask Warcraft Logs for anything. The others read
-the lab's own store and spend nothing; `lab export` and `lab purge` reach the private bucket too, and so
-does `lab query` when it reads the shared base.
+`lab provision`, `lab follow`, `lab references`, `lab reports` and `lab enemies` ask Warcraft Logs, and so
+does a page of one of our nights that no base holds (`lab night`, `lab plan`, `lab strat`, or `lab player`
+with `--night`): it fetches the night first (`missing_night.py`), unless `--source` keeps it to one base,
+and `--source local` reads the local base alone. The others spend nothing; `lab export` and `lab purge`
+reach the private bucket, and so do `lab query` and the pages when they read the shared base.
 
 `raid` drops time decomposition, trash efficiency and the activity half of the player analysis — a
 boss fight has no keystone timer, no enemy-forces requirement, and no pull windows.

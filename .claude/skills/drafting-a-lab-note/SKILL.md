@@ -17,10 +17,12 @@ never writes a note itself.
    uv run wowperf lab night <url>
    ```
 
-   It spends nothing. Add `--boss ID` when the report holds several bosses. It prints the
-   path of `<code>-<encounter>.measures.json` and the path where it looks for the note,
-   `lab-data/notes/<code>-<encounter>.toml`. If the report is not in the database, the command
-   says which command loads it. It also says whether a note is there already.
+   It spends nothing where the night is in the local base or in the one the raid shares. Where it is in
+   neither, the command fetches it, some 70 points a pull, and says so first: ask the raid leader before you
+   run it on a night you have not seen here, or add `--source local`, which fetches nothing. Add `--boss ID`
+   when the report holds several bosses. It prints the path of `<code>-<encounter>.measures.json` and the
+   path where it looks for the note, `lab-data/notes/<code>-<encounter>.toml`. It also says whether a note
+   is there already.
 
 2. **Read the measures file, never the HTML.** The file holds everything a note may state.
 
@@ -173,14 +175,14 @@ uv run wowperf lab plan <url>
 
 Add `--boss ID` when the report holds several bosses, as for `lab night`.
 
-It spends nothing. It writes a draft from what this night's own pulls did: each habit that held
-is a line, and the comments give the habits that did not, then the moments that the kills near us cover
-and no line does, with who had a button ready there. They are habits, not advice. It writes over no
-file. Where the night was held to a plan already, it writes nothing and names the one to copy. **Set
-`status = "draft"` in the copy before you change anything in it**: a plan in force says `validated`, and
-a changed copy that still said so would be asked of the raid without anyone having agreed to it. A copy
-that asks for the same lines goes on with the figures of the plan it copies. One that moves, adds or
-removes a line starts its phases' measures afresh.
+It spends nothing, unless the night is in no base, as in step 1. It writes a draft from what this night's
+own pulls did: each habit that held is a line, and the comments give the habits that did not, then the
+moments that the kills near us cover and no line does, with who had a button ready there. They are habits,
+not advice. It writes over no file. Where the night was held to a plan already, it writes nothing and names
+the one to copy. **Set `status = "draft"` in the copy before you change anything in it**: a plan in force
+says `validated`, and a changed copy that still said so would be asked of the raid without anyone having
+agreed to it. A copy that asks for the same lines goes on with the figures of the plan it copies. One that
+moves, adds or removes a line starts its phases' measures afresh.
 
 - **You may propose to add, move or remove a line**, and say why. Its time is one the draft's comments
   give or one the raid leader gave, never one read off a page. Where a plan is in force there is no new
