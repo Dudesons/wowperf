@@ -8,8 +8,9 @@ from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CODE, provisioned
 from tests.lab.two_sides import TWINS, ULATEK, their_report
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
-from wowperf.lab.raw_store import RawEntry, RawStore
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import load_into
+from wowperf.storage.files import RawEntry
 
 KILLS = ("refkillA", "refkillB", "refkillC")
 

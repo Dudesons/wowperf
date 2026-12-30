@@ -25,15 +25,9 @@ from wowperf.lab.provision import (
     record_pull,
     wait_for_reserve,
 )
-from wowperf.lab.raw_store import (
-    SIDES,
-    NotInRawStore,
-    RawStore,
-    RecordingSource,
-    ReplaySource,
-    Side,
-)
+from wowperf.lab.raw_store import SIDES, RawStore, ReplaySource, Side
 from wowperf.lab.store import LoadSummary, load_into
+from wowperf.storage.files import NotInRawStore, Recording
 
 PAGE_POINTS = 1.1
 """What a page of the damage we dealt costs with the places: 4.28 points for the 4 pages of one
@@ -119,7 +113,7 @@ def fetch_enemies(
                 left += 1
                 continue
             wait_for_reserve(client, reserve, sleep, say)
-            source = RecordingSource(store, side, fetching(client), now)
+            source = Recording(store.files(side), fetching(client), now)
             try:
                 record_pull(client, source, pull.fight_id, partial(_ask, source, pull), sleep, say)
                 fetched += 1

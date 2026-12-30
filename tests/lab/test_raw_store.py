@@ -27,17 +27,13 @@ from wowperf.adapters.wcl.queries import (
     RESURRECTS_QUERY,
     operation_name,
 )
-from wowperf.lab.raw_store import (
-    BOARDS,
-    COMPRESSED,
+from wowperf.lab.raw_store import BOARDS, COMPRESSED, RawStore, ReplaySource, Side
+from wowperf.storage.files import (
     DamagedRawFile,
     MalformedAnswer,
     NotInRawStore,
     RawEntry,
-    RawStore,
-    RecordingSource,
-    ReplaySource,
-    Side,
+    Recording,
 )
 
 CASTS = (
@@ -110,7 +106,7 @@ def test_a_recording_fetches_what_the_store_lacks_and_writes_it_only_on_commit(
     tmp_path: Path,
 ) -> None:
     store = RawStore(tmp_path)
-    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    source = Recording(store.files("ours"), Network(), lambda: WHEN)
 
     assert source(CASTS, PULL) == page(1)
     assert store.lookup("ours", CASTS, PULL) is None
@@ -124,7 +120,7 @@ def test_a_recording_serves_the_store_before_the_network(tmp_path: Path) -> None
     store.save("ours", [entry(CASTS, PULL, 7)])
     network = Network()
 
-    answer = RecordingSource(store, "ours", network, lambda: WHEN)(CASTS, PULL)
+    answer = Recording(store.files("ours"), network, lambda: WHEN)(CASTS, PULL)
 
     assert answer == page(7)
     assert network.asked == []
@@ -136,7 +132,7 @@ def test_a_query_named_with_another_is_fetched_only_where_the_store_lacks_that_o
     store = RawStore(tmp_path)
     store.save("ours", [entry(DEATHS, PULL, 7)])
     network = Network()
-    source = RecordingSource(store, "ours", network, lambda: WHEN, unless={CASTS: DEATHS})
+    source = Recording(store.files("ours"), network, lambda: WHEN, unless={CASTS: DEATHS})
 
     with pytest.raises(NotInRawStore, match="Casts"):
         source(CASTS, PULL)
@@ -151,7 +147,7 @@ def test_a_query_named_with_none_is_served_from_the_store_and_never_fetched(
 ) -> None:
     store = RawStore(tmp_path)
     network = Network()
-    source = RecordingSource(store, "ours", network, lambda: WHEN, unless={CASTS: None})
+    source = Recording(store.files("ours"), network, lambda: WHEN, unless={CASTS: None})
 
     with pytest.raises(NotInRawStore):
         source(CASTS, PULL)
@@ -164,8 +160,8 @@ def test_a_query_named_with_none_is_served_from_the_store_and_never_fetched(
 def test_an_answer_set_aside_does_not_stand_in_for_another(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
     store.save("ours", [entry(DEATHS, PULL, 7)])
-    source = RecordingSource(
-        store, "ours", Network(), lambda: WHEN, afresh=("abc123", 22), unless={CASTS: DEATHS}
+    source = Recording(
+        store.files("ours"), Network(), lambda: WHEN, afresh=("abc123", 22), unless={CASTS: DEATHS}
     )
 
     assert source(CASTS, PULL) == page(1)
@@ -173,7 +169,7 @@ def test_an_answer_set_aside_does_not_stand_in_for_another(tmp_path: Path) -> No
 
 def test_a_request_repeated_before_commit_reaches_the_network_once(tmp_path: Path) -> None:
     network = Network()
-    source = RecordingSource(RawStore(tmp_path), "ours", network, lambda: WHEN)
+    source = Recording(RawStore(tmp_path).files("ours"), network, lambda: WHEN)
 
     source(CASTS, PULL)
     source(CASTS, PULL)
@@ -183,7 +179,7 @@ def test_a_request_repeated_before_commit_reaches_the_network_once(tmp_path: Pat
 
 def test_entries_keep_the_order_their_pages_arrived_in(tmp_path: Path) -> None:
     store = RawStore(tmp_path)
-    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    source = Recording(store.files("ours"), Network(), lambda: WHEN)
     second = {**PULL, "startTime": 1500}
     source(CASTS, PULL)
     source(CASTS, second)
@@ -299,7 +295,7 @@ def test_a_recording_made_afresh_serves_the_report_s_answers_and_none_of_the_pul
     store = RawStore(tmp_path)
     store.save("ours", [entry(CASTS, PULL, 90), entry(FIGHTS, {"code": "abc123"}, 91)])
     network = Network()
-    source = RecordingSource(store, "ours", network, lambda: WHEN, afresh=("abc123", 22))
+    source = Recording(store.files("ours"), network, lambda: WHEN, afresh=("abc123", 22))
 
     assert source(FIGHTS, {"code": "abc123"}) == page(91)
     assert source(CASTS, PULL) == page(1)
@@ -315,7 +311,7 @@ def test_a_recording_made_afresh_that_fetched_nothing_leaves_the_pull_as_it_was(
     store = RawStore(tmp_path)
     store.save("ours", [entry(CASTS, PULL, 90)])
 
-    source = RecordingSource(store, "ours", Network(), lambda: WHEN, afresh=("abc123", 22))
+    source = Recording(store.files("ours"), Network(), lambda: WHEN, afresh=("abc123", 22))
 
     assert source.commit() == 0
     assert store.lookup("ours", CASTS, PULL) == page(90)
@@ -326,7 +322,7 @@ def test_a_second_commit_after_a_replacement_keeps_what_the_first_wrote(tmp_path
     store.save("ours", [entry(RESURRECTS_QUERY, PULL, 90)])
     longer = {**PULL, "endTime": 2500.0}
     network = Network()
-    source = RecordingSource(store, "ours", network, lambda: WHEN, afresh=("abc123", 22))
+    source = Recording(store.files("ours"), network, lambda: WHEN, afresh=("abc123", 22))
 
     source(RESURRECTS_QUERY, longer)
     source.commit()
@@ -392,7 +388,7 @@ def test_a_paginated_stream_is_recorded_page_by_page_and_replays_the_same_events
     tmp_path: Path,
 ) -> None:
     store = RawStore(tmp_path)
-    source = RecordingSource(store, "ours", PagedNetwork(), lambda: WHEN)
+    source = Recording(store.files("ours"), PagedNetwork(), lambda: WHEN)
     requests = 0
 
     def capped(query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -484,7 +480,7 @@ def test_a_commit_that_fails_to_write_keeps_what_was_fetched_for_the_next_try(
 ) -> None:
     store = RawStore(tmp_path)
     network = Network()
-    source = RecordingSource(store, "ours", network, lambda: WHEN)
+    source = Recording(store.files("ours"), network, lambda: WHEN)
     source(CASTS, PULL)
     blocker = store.stream_path("ours", "Casts", PULL)
     blocker.mkdir(parents=True)
@@ -503,7 +499,7 @@ def test_a_commit_retried_after_a_partial_write_stores_each_response_once(
 ) -> None:
     """The first try writes Casts, then fails on Deaths; the retry writes both again."""
     store = RawStore(tmp_path)
-    source = RecordingSource(store, "ours", Network(), lambda: WHEN)
+    source = Recording(store.files("ours"), Network(), lambda: WHEN)
     source(CASTS, PULL)
     source(DEATHS, PULL)
     blocker = store.stream_path("ours", "Deaths", PULL)
@@ -600,7 +596,7 @@ def test_a_stream_still_kept_as_plain_json_is_served_and_never_fetched_again(
     assert store.lookup("ours", CASTS, PULL) == page(1)
     assert store.entries("ours", "abc123", 22, "Casts") == [entry(CASTS, PULL, 1)]
     assert ReplaySource(store, "ours")(CASTS, PULL) == page(1)
-    assert RecordingSource(store, "ours", network, lambda: WHEN)(CASTS, PULL) == page(1)
+    assert Recording(store.files("ours"), network, lambda: WHEN)(CASTS, PULL) == page(1)
     assert network.asked == []
     assert plain.exists()
 
@@ -641,7 +637,7 @@ def test_a_plain_stream_outlives_a_save_that_could_not_be_written(
     def refuse(path: Path, content: str | bytes) -> None:
         raise OSError("No space left on device")
 
-    monkeypatch.setattr("wowperf.lab.raw_store.write_atomically", refuse)
+    monkeypatch.setattr("wowperf.storage.files.write_atomically", refuse)
     with pytest.raises(OSError):
         store.save("ours", [entry(CASTS, {**PULL, "startTime": 1500.0}, 2)])
 
@@ -762,7 +758,7 @@ def test_a_malformed_answer_on_disk_is_named_with_its_file_and_the_remedy_of_its
     store = RawStore(tmp_path)
 
     for source in (
-        ReplaySource(store, side), RecordingSource(store, side, network, lambda: WHEN)
+        ReplaySource(store, side), Recording(store.files(side), network, lambda: WHEN)
     ):
         with pytest.raises(MalformedAnswer) as refused:
             source(query, variables)

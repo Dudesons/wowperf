@@ -57,14 +57,8 @@ from wowperf.lab.ceiling import (
 )
 from wowperf.lab.cheat_deaths import debuff_filter, load_cheat_deaths
 from wowperf.lab.pull import Event, PullProfile, PullStreams
-from wowperf.lab.raw_store import (
-    NotInRawStore,
-    RawEntry,
-    RawStore,
-    RecordingSource,
-    ReplaySource,
-    Side,
-)
+from wowperf.lab.raw_store import RawStore, ReplaySource, Side
+from wowperf.storage.files import NotInRawStore, RawEntry, Recording
 
 DEFAULT_RESERVE = 0.2
 """Share of the hourly budget provisioning leaves unspent: 720 of 3600 (design section 7.3).
@@ -435,8 +429,8 @@ def provision_pull(
     # One recording for the pull, asked again on a retry: what arrived before
     # the refusal is served from what it holds, so a retry that follows an
     # hour's wait pays only for what is still missing.
-    source = RecordingSource(
-        store, side, fetching(client), now, afresh=(report_code, fight_id) if moved else None,
+    source = Recording(
+        store.files(side), fetching(client), now, afresh=(report_code, fight_id) if moved else None,
         unless=ON_DEMAND,
     )
     return record_pull(
@@ -447,7 +441,7 @@ def provision_pull(
 
 def record_pull(
     client: Client,
-    source: RecordingSource,
+    source: Recording,
     fight_id: int,
     ask: Callable[[], object],
     sleep: Callable[[float], None],

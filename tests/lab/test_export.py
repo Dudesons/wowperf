@@ -512,10 +512,10 @@ def fetched_again(lab: Path, when: datetime) -> None:
     raw = RawStore(lab / "raw")
     for code in raw.reports("others"):
         for path in (lab / "raw" / "others" / code).rglob("*.json*"):
-            document = raw.document("others", path)
-            assert document is not None
-            responses = [{**each, "fetched_at": when.isoformat()} for each in document["responses"]]
-            raw._write(path, document["query"], responses)
+            kept = raw.files("others").responses(path)
+            assert kept
+            dated = [each._replace(fetched_at=when.isoformat()) for each in kept]
+            raw.files("others").write(path, kept[0].query, dated)
     for _, directory in raw.draw_directories():
         for draw in directory.iterdir():
             draw.rename(directory / when.strftime("%Y%m%dT%H%M%S%fZ"))

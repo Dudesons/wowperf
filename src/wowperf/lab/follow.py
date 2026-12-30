@@ -25,8 +25,9 @@ from wowperf.lab.provision import (
     seconds_to_reset,
     wait_for_reserve,
 )
-from wowperf.lab.raw_store import NotInRawStore, RawStore, ReplaySource
+from wowperf.lab.raw_store import RawStore, ReplaySource
 from wowperf.lab.store import LoadSummary, load_into, windows_held
+from wowperf.storage.files import NotInRawStore
 from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 
 LOOK = 15.0

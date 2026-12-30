@@ -9,8 +9,9 @@ from typing import NamedTuple
 import duckdb
 
 from wowperf.adapters.wcl.queries import FIGHTS_QUERY, operation_name
-from wowperf.lab.raw_store import DamagedRawFile, RawStore
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import BOARD_TABLES, open_base, pull_tables
+from wowperf.storage.files import DamagedRawFile
 from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
 
 Pull = tuple[str, int]

@@ -19,7 +19,7 @@ from wowperf.lab.cheat_deaths import (
     read_triggers,
 )
 from wowperf.lab.provision import OURS, REFERENCE, fetch_pull, provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawStore, Side
+from wowperf.lab.raw_store import RawStore, Side
 from wowperf.lab.store import (
     CHEAT_DEATH_TABLES,
     LoadSummary,
@@ -27,6 +27,7 @@ from wowperf.lab.store import (
     load_into,
     pull_tables,
 )
+from wowperf.storage.files import NotInRawStore
 
 LISTED = load_cheat_deaths()
 CHEAT_DEATH, PURGATORY, BLOOD_DRAW, LAST_RESORT = 31230, 114556, 374598, 209258

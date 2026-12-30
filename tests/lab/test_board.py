@@ -33,7 +33,8 @@ from wowperf.lab.board import (
     zone_of,
 )
 from wowperf.lab.comparable import OurPoint
-from wowperf.lab.raw_store import RawEntry, RawStore
+from wowperf.lab.raw_store import RawStore
+from wowperf.storage.files import RawEntry
 
 ULATEK = Zone(low=272.0, high=344.0, bucket=3.0, partition=2, patch="12.1.5")
 """Zone 53's brackets as read on 2026-12-21 (design `2026-12-21-lab-references-design.md`

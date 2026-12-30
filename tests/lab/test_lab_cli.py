@@ -40,7 +40,7 @@ from wowperf.lab.mirror import drop_theirs
 from wowperf.lab.player import file_name
 from wowperf.lab.provision import provision_report
 from wowperf.lab.purge import purge
-from wowperf.lab.raw_store import SIDES, RawEntry, RawStore
+from wowperf.lab.raw_store import SIDES, RawStore
 from wowperf.lab.records import PurgeNotes, Records
 from wowperf.lab.share import (
     TRIES,
@@ -59,6 +59,7 @@ from wowperf.lab.store import (
     open_reading,
     pull_tables,
 )
+from wowperf.storage.files import RawEntry
 
 runner = CliRunner()
 

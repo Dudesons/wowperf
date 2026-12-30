@@ -28,7 +28,7 @@ from tests.lab.view_names import LAB_VIEWS
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab import store as lab_store
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import DamagedRawFile, NotInRawStore, RawEntry, RawStore, file_name
+from wowperf.lab.raw_store import RawStore, file_name
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     connect,
@@ -39,6 +39,7 @@ from wowperf.lab.store import (
     windows_held,
 )
 from wowperf.storage.database import Connection
+from wowperf.storage.files import DamagedRawFile, NotInRawStore, RawEntry
 from wowperf.storage.opening import HELD_ELSEWHERE, DatabaseUnavailable, SchemaOutdated, StoreError
 
 LOCK_PROBE = (

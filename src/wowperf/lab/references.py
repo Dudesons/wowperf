@@ -27,9 +27,10 @@ from wowperf.lab.comparable import DEFAULT_COUNT, Origin, OurPoint, ReferenceCho
 from wowperf.lab.judge import load_catalogue
 from wowperf.lab.level import our_reports, read_choice, starting_point
 from wowperf.lab.provision import DEFAULT_RESERVE, details_variables, provision_report
-from wowperf.lab.raw_store import MalformedAnswer, RawStore
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import LoadSummary, load_into, open_base
 from wowperf.storage.database import Connection
+from wowperf.storage.files import MalformedAnswer
 
 
 def open_ours(database: Path) -> Connection:

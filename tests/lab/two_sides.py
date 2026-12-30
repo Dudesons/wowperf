@@ -8,8 +8,9 @@ from tests.lab.boards import board_page, board_row, zone_payload
 from tests.lab.fixture import CODE, LabApi, provisioned
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.lab.provision import provision_report
-from wowperf.lab.raw_store import RawEntry, RawStore
+from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import load_into
+from wowperf.storage.files import RawEntry
 
 TWINS, ULATEK = 3421, 3492
 """The bosses of the fixture's fights 22 and 30."""

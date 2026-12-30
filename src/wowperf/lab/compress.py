@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from wowperf.adapters.cache.disk import write_atomically
-from wowperf.lab.raw_store import COMPRESSED, SIDES, RawStore, file_name, well_formed
+from wowperf.lab.raw_store import COMPRESSED, SIDES, RawStore, file_name
+from wowperf.storage.files import well_formed
 
 
 class PlainFile(NamedTuple):

@@ -11,8 +11,9 @@ from tests.lab.test_cheat_deaths import ask, load, nothing
 from wowperf.adapters.wcl.queries import PLAYER_DETAILS_QUERY
 from wowperf.lab.boss_rules import load_boss_rules
 from wowperf.lab.provision import PROFILES, fetch_pull, provision_report
-from wowperf.lab.raw_store import NotInRawStore, RawStore, Side
+from wowperf.lab.raw_store import RawStore, Side
 from wowperf.lab.store import DETAIL_TABLES, LoadSummary, pull_tables
+from wowperf.storage.files import NotInRawStore
 
 DETAILS_FILE = "PlayerDetails.json.gz"
 

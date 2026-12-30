@@ -48,7 +48,7 @@ from wowperf.lab.mechanics.base import Mechanic
 from wowperf.lab.provision import PROFILES, fetch_pull
 from wowperf.lab.pull import PullStreams
 from wowperf.lab.questions import MACROS, QUESTION_VIEWS
-from wowperf.lab.raw_store import MalformedAnswer, NotInRawStore, RawStore, ReplaySource, Side
+from wowperf.lab.raw_store import RawStore, ReplaySource, Side
 from wowperf.lab.views import VIEWS
 from wowperf.storage import opening
 from wowperf.storage.database import (
@@ -63,6 +63,7 @@ from wowperf.storage.database import (
     holds,
     insert,
 )
+from wowperf.storage.files import MalformedAnswer, NotInRawStore
 from wowperf.storage.findings import FINDINGS
 from wowperf.storage.opening import Blueprint, DatabaseUnavailable, StoreError, checked, patiently
 

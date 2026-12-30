@@ -194,7 +194,7 @@ from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_t
 from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
 from wowperf.lab.query import functions, relations
 from wowperf.lab.raid_cooldowns import load_raid_cooldowns
-from wowperf.lab.raw_store import SIDES, DamagedRawFile, NotInRawStore, RawStore, Side
+from wowperf.lab.raw_store import SIDES, RawStore, Side
 from wowperf.lab.records import (
     Noted,
     PurgeNotes,
@@ -250,6 +250,7 @@ from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
 from wowperf.lab.strat_plan import refuse_night_of_two_plans
 from wowperf.storage.database import Connection
+from wowperf.storage.files import DamagedRawFile, NotInRawStore
 from wowperf.storage.opening import DatabaseUnavailable, StoreError
 from wowperf.storage.question import file_format, one_select, read_answer, write_answer
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url

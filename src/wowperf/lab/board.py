@@ -12,7 +12,8 @@ from wowperf.adapters.wcl.pagination import Execute
 from wowperf.adapters.wcl.queries import ENCOUNTER_ZONE_QUERY, KILL_BOARD_QUERY
 from wowperf.adapters.wcl.rankings import rankings_block, report_of
 from wowperf.lab.comparable import TIE_DIGITS, OurPoint, distance, nearest, oldest_per_guild
-from wowperf.lab.raw_store import RawEntry, RawStore
+from wowperf.lab.raw_store import RawStore
+from wowperf.storage.files import RawEntry
 from wowperf.urls import REPORT_CODE
 
 MAX_PAGE = 20

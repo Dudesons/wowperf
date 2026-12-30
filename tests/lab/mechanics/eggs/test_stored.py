@@ -14,8 +14,9 @@ from wowperf.lab.judge import judge_pull, load_catalogue
 from wowperf.lab.mechanics.eggs.mechanic import EGGS
 from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.pull import PullStreams
-from wowperf.lab.raw_store import DamagedRawFile, RawStore, Side
+from wowperf.lab.raw_store import RawStore, Side
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_into, load_report
+from wowperf.storage.files import DamagedRawFile
 
 SHELL, HATCH, CONTACT = 1307612, 1301268, 1307635
 # The fixture's Ula'tek pull, fight 30, starts at 400 000; its first Stage One runs to 574 000.
