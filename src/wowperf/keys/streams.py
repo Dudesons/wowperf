@@ -96,7 +96,7 @@ def build_damage_by_ability(
 
     A row's `sources` stop at five, and a party is five, so one request answers for everybody
     (`wcl-api` skill, `references/damage.md`)."""
-    rows = payload["reportData"]["report"]["byAbility"]["data"].get("entries") or ()
+    rows = payload["reportData"]["report"]["byAbility"]["data"]["entries"]
     return tuple(
         AbilityDamage(
             _dealer(players, str(one["name"]), str(one["type"])), str(one["name"]),

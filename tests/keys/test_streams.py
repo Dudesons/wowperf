@@ -2,15 +2,16 @@
 # ABOUTME: Tests the party's damage by ability too, which comes from one table for everybody.
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.keys.fixture import CODE, FIRST, MAGE, SECOND, WARRIOR, KeysApi
+from tests.keys.fixture import CODE, FIRST, MAGE, SECOND, WARRIOR, KeysApi, files_under
 from wowperf.adapters.wcl.queries import operation_name
 from wowperf.domain.model import Player
 from wowperf.keys.streams import AbilityDamage, build_damage_by_ability, read_key
-from wowperf.storage.files import NotInRawStore
+from wowperf.storage.files import MalformedAnswer, NotInRawStore, RawEntry, Replay
 
 
 def source(*lacking: str) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
@@ -31,7 +32,7 @@ def test_a_key_is_read_whole() -> None:
     read = read_key(source(), CODE, FIRST)
 
     assert read.lacking == ()
-    assert [one.keystone_level for one in (read.loaded.run,)] == [16]
+    assert read.loaded.run.keystone_level == 16
     assert read.loaded.run.affix_names == ("Tyrannical", "Fortified")
     assert [len(one.on_self) for one in read.loaded.auras] == [1, 1]
     assert read.servers == {MAGE: "ArgentDawn", WARRIOR: "Hyjal"}
@@ -44,9 +45,47 @@ def test_a_key_is_read_whole() -> None:
 
 
 def test_the_second_key_of_a_report_reads_its_own_window() -> None:
-    read = read_key(source(), CODE, SECOND)
+    answers = source()
+    windows: dict[str, set[tuple[float, float]]] = {}
+
+    def recording(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if "startTime" in variables:
+            name = operation_name(query)
+            assert name is not None
+            windows.setdefault(name, set()).add((variables["startTime"], variables["endTime"]))
+        return answers(query, variables)
+
+    read = read_key(recording, CODE, SECOND)
 
     assert [one.timestamp_ms for one in read.loaded.deaths] == [3_604_800]
+    # Healing is asked for over the run-up of each death, and not over the key.
+    assert {end for _, end in windows.pop("Healing")} == {3_604_800}
+    second = next(one for one in KeysApi().fights if one["id"] == SECOND)
+    assert {"Casts", "Deaths", "DamageTaken", "Resurrects", "EnemyDebuffs"} <= set(windows)
+    assert set().union(*windows.values()) == {(second["startTime"], second["endTime"])}
+
+
+def test_a_stored_damage_table_without_its_rows_is_refused_and_not_read_as_no_damage(
+    tmp_path: Path,
+) -> None:
+    answers = source()
+    stored: list[RawEntry] = []
+
+    def recording(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = answers(query, variables)
+        stored.append(RawEntry(query, dict(variables), payload, "2026-12-30T20:00:00+00:00"))
+        return payload
+
+    read_key(recording, CODE, FIRST)
+    emptied: dict[str, Any] = {"reportData": {"report": {"byAbility": {"data": {}}}}}
+    files = files_under(tmp_path)
+    files.save([
+        one._replace(payload=emptied) if operation_name(one.query) == "DamageByAbility" else one
+        for one in stored
+    ])
+
+    with pytest.raises(MalformedAnswer, match="byAbility.data.entries"):
+        read_key(Replay(files), CODE, FIRST)
 
 
 @pytest.mark.parametrize(

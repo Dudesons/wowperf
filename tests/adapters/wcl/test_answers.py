@@ -12,6 +12,7 @@ from wowperf.adapters.wcl.queries import (
     ACTORS_QUERY,
     AURA_TABLE_QUERY,
     CASTS_QUERY,
+    DAMAGE_BY_ABILITY_QUERY,
     FIGHTS_QUERY,
     LIVE_FIGHTS_QUERY,
     NPC_ACTORS_QUERY,
@@ -27,6 +28,8 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
 
     assert missing_list(CASTS_QUERY, raid_events([])) is None
     assert missing_list(FIGHTS_QUERY, bare) is None
+    nobody: dict[str, Any] = {"reportData": {"report": {"byAbility": {"data": {"entries": []}}}}}
+    assert missing_list(DAMAGE_BY_ABILITY_QUERY, nobody) is None
 
 
 @pytest.mark.parametrize(
@@ -44,11 +47,15 @@ def test_a_pull_without_an_event_and_a_report_without_a_fight_lack_nothing() -> 
         (NPC_ACTORS_QUERY, {"masterData": None}, "masterData.actors"),
         (REFERENCE_FIGHT_QUERY, {"fights": None, "masterData": {"actors": []}}, "fights"),
         (REFERENCE_FIGHT_QUERY, {"fights": [], "masterData": None}, "masterData.actors"),
+        (DAMAGE_BY_ABILITY_QUERY, {"byAbility": None}, "byAbility.data.entries"),
+        (DAMAGE_BY_ABILITY_QUERY, {"byAbility": {"data": None}}, "byAbility.data.entries"),
+        (DAMAGE_BY_ABILITY_QUERY, {"byAbility": {"data": {}}}, "byAbility.data.entries"),
     ],
     ids=["no page", "a page without events", "a mechanic's page", "the buffs' page", "fights",
          "players",
          "live fights", "abilities", "actors", "enemies", "a reference kill's fight",
-         "a reference kill's players"],
+         "a reference kill's players", "no damage table", "a damage table without data",
+         "a damage table without rows"],
 )
 def test_a_malformed_answer_is_named_by_the_list_its_reader_lacks(
     query: str, report: dict[str, Any], missing: str
