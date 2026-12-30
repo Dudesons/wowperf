@@ -27,7 +27,7 @@ whose fault it was, nor what they had been told to do.
 2. **The latest validated note**, the night's in `lab-data/notes/` or the player's in
    `lab-data/notes/players/`: what the raid is already working on. A draft asked nothing of anyone.
 3. **The latest measures file**, `out/lab/<code>-<encounter>.measures.json`, or
-   `out/lab/players/<name>-<encounter>.measures.json`. `lab night` and `lab player` write it, offline.
+   `out/lab/players/<name>-<encounter>.measures.json`. `lab night` and `lab player` write it.
    A code is no date: a night's file gives its nights under `nights`, the latest last. For a key or
    one boss fight, it is the findings file, and `analyzing-a-run` says how to get one.
 4. **The raid's plan of cooldowns**, in `lab-data/plans/`. A validated one is what was asked of the

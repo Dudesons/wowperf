@@ -183,7 +183,7 @@ unchanged over them. A query written for the local base runs as it is.
   nothing else of the disk (section 3).
 - **Where no local base exists, `bucket` is the default source.** An officer's machine needs no `lab-data/`.
 
-> **Amended on 2026-12-30** by `2026-12-30-lab-pages-from-bases-design.md`, not built yet: the lab's pages read the shared base too,
+> **Amended on 2026-12-30** by `2026-12-30-lab-pages-from-bases-design.md`: the lab's pages read the shared base too,
 > beside the local one, where the local one alone lacks what a page needs. `lab query` keeps one source at a time.
 
 **Decided by the owner on 2026-12-28, after the trial: a local mirror.**

@@ -1,7 +1,7 @@
 # The lab's pages read the bases first, and Warcraft Logs for a missing night
 
 **Status:** agreed to by the owner on 2026-12-30, every choice of section 10 included. Its plan is
-`2026-12-30-lab-pages-from-bases-plan.md`. Nothing is built.
+`2026-12-30-lab-pages-from-bases-plan.md`. Sections 4 and 5 are built; section 6 is not.
 
 **Amends:** `2026-12-28-lab-shared-base-design.md` §5, where `lab query` alone reads the shared base; and the rule that
 the lab's pages are offline and spend nothing, stated in `CLAUDE.md`, `.claude/rules/lab.md`, `README.md` and the

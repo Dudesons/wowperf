@@ -19,7 +19,7 @@ The note of a whole night is another file with other rules: see `drafting-a-lab-
    uv run wowperf lab player <name>
    ```
 
-   Offline, it spends nothing. `<name>` is `Name`, or `Name-Server` where two of ours share it. The
+   It spends nothing. `<name>` is `Name`, or `Name-Server` where two of ours share it. The
    boss and the night are those of their latest pull; `--boss ID` and `--night REPORT` name others.
    The command prints the path of `<name>-<encounter>.measures.json` and the path where it looks for the
    note, `lab-data/notes/players/<name>-<code>-<encounter>.toml`, and says whether one is there.

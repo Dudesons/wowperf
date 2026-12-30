@@ -160,7 +160,8 @@ a consistent direction and says so when it has fewer.
 `wowperf lab` is a component apart, for a raid leader working on one guild's progression. The
 commands above read a report and keep nothing but a cache; the lab keeps whole raid nights in a
 local DuckDB database under `lab-data/`, beside the kills of other guilds nearest that guild's
-item level, and answers the recurring questions from it, offline. Its pages are in French.
+item level, and answers the recurring questions from it. Its pages are in French, and read the base
+your raid shares in a private bucket, where one is named, for what the local one lacks.
 
 | Command | Reads | Writes |
 | --- | --- | --- |

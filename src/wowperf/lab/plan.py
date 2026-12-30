@@ -9,6 +9,7 @@ import duckdb
 from wowperf.adapters.config.toml import load_externals, load_roles, load_throughput_cooldowns
 from wowperf.lab.cooldown_plan import PLANS, plan_path
 from wowperf.lab.cooldown_rows import read_cooldowns
+from wowperf.lab.database import Connection
 from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night import bosses_in, choose_boss, read_phases
 from wowperf.lab.night_measures import nights_up_to
@@ -28,19 +29,21 @@ class PlanDraft(NamedTuple):
     left_out: int
 
 
-def write_plan_draft(database: Path, report_code: str, boss: int | None) -> PlanDraft:
+def write_plan_draft(
+    database: Path, report_code: str, boss: int | None, *, base: Connection | None = None
+) -> PlanDraft:
     """Write `plans/<report>-<encounter>.toml` beside the database, a draft drawn from what the
     night's own pulls did. Refused where that file is there already, or where the night was held
     to a plan: the raid leader changes a copy of that one, not a fresh reading of habits. Refused
     too where a strategy's reminders are the plan: the next one is raid-strats' to write."""
-    if not database.exists():
+    if base is None and not database.exists():
         raise ValueError(
             f"There is no lab database at {database}; fetch the report with "
             f"`wowperf lab provision {report_code}` first"
         )
     listed = load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles())
     directory = database.parent / PLANS
-    con = open_base(database)
+    con = open_base(database) if base is None else base
     try:
         chosen = choose_boss(report_code, bosses_in(con, report_code), boss)
         path = plan_path(directory, report_code, chosen.encounter_id)
@@ -78,7 +81,8 @@ def write_plan_draft(database: Path, report_code: str, boss: int | None) -> Plan
     except duckdb.Error as error:
         raise StoreError(f"Reading report {report_code} from {database} failed: {error}") from error
     finally:
-        con.close()
+        if base is None:
+            con.close()
     directory.mkdir(exist_ok=True)
     path.write_text(draft_text(habits, night, phases), encoding="utf-8", newline="\n")
     kept = sum(habit.is_kept for habit in habits)
