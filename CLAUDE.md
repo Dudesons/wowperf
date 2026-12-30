@@ -11,7 +11,7 @@ Personal working preferences belong in your own `~/.claude/CLAUDE.md`.
 
 ## Where the rest of the rules are
 
-This file holds what is true whatever you came to do. The rest is in four rules, each read with the
+This file holds what is true whatever you came to do. The rest is in five rules, each read with the
 files it binds:
 
 | Rule | Read it before you touch | It holds |
@@ -19,6 +19,7 @@ files it binds:
 | `.claude/rules/code.md` | `src/`, `tests/` | how code is written here, and what a test must be |
 | `.claude/rules/core.md` | the domain, the adapters, `cli.py`, their tests, `data/*.toml` | what the ingest, the analysers, the comparison and the pages each do |
 | `.claude/rules/ci.md` | `.github/workflows/`, `tests/parts.py`, `tests/conftest.py` | the jobs of the gate, and what to do when it is slow or red |
+| `.claude/rules/keys.md` | `src/wowperf/keys/`, `src/wowperf/storage/`, their tests | what the base of Mythic+ keys holds, and how its keys are read, chosen and removed |
 | `.claude/rules/lab.md` | `src/wowperf/lab/`, `src/wowperf/storage/`, `tests/lab/`, `data/lab/` | what each part of the raid lab reads and decides, and its commands in full |
 
 ---
@@ -65,7 +66,7 @@ settled". Where a design and the code disagree, the code is the record.
   whole offline suite green, and only the distribution said so.
 - **Never accumulate a corpus of other players' logs.** RPGLogs terms §5d prohibit it.
   Reference runs are fetched for one comparison and cached locally, never warehoused. This
-  binds the core; the lab below is scoped apart.
+  binds the core; the lab and the keys below are scoped apart.
 - **No hardcoded season data.** Zone, encounter, and affix IDs resolve from `worldData` and
   `gameData` at runtime. Constants with no API source live in `data/season.toml` with a
   verified-on date.
@@ -101,22 +102,24 @@ table says otherwise:
 The core never imports the lab. `src/wowperf/cli.py`, the composition root, is the one module
 outside `src/wowperf/lab/` that may, to register its commands. What keeping a base takes, whatever it
 holds, is in `src/wowperf/storage/`: opening one, its raw answers, the point budget, one question. It
-knows no component, and the core never imports it. DuckDB is imported there and in the lab alone,
-`obstore` in the lab alone. `tests/test_boundaries.py` enforces all of it.
+knows no component, and the core never imports it. DuckDB is imported there, in the lab and in the keys
+alone, `obstore` in the lab alone. `tests/test_boundaries.py` enforces all of it.
 
-Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
-the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
-of the core a template of the lab can name, as `base/…`, and it holds those two files only;
-`tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
-stays in its own `theme.css`, and what only the core draws in `report.css.j2`
-(`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
-which the engine places, and a host names one panel or several, shown in the order named.
+Every page starts from the **common base**, `src/wowperf/adapters/render/base/`, the one folder of the
+core a template of the lab can name (`.claude/rules/code.md`).
 
 The lab reads any boss with no file and no code of its own. What only one boss has is a mechanic, in
 a folder of its own under `src/wowperf/lab/mechanics/`, and a mechanic never imports another.
 
 What each part of the lab reads and decides, and each of its commands in full, is in
 `.claude/rules/lab.md`.
+
+### The keys component
+
+`src/wowperf/keys/`, run as `wowperf keys`, keeps a player's Mythic+ keys, and a guest's, in a base of
+their own under `keys-data/` (`docs/plans/2026-12-30-mplus-keys-base-design.md`). Neither it nor the lab
+imports the other. Every invariant above binds it but one: it keeps other players' logs, on this machine
+alone and with a purge, by the owner's decision of 2026-12-30.
 
 ## Commands
 
@@ -138,6 +141,10 @@ What each part of the lab reads and decides, and each of its commands in full, i
 | `uv run wowperf character <character-url> [--zone ID] [--spec NAME] [--note FILE] [--cache-dir DIR] [--out DIR]` | Analyse one recent high key per dungeon for one character and write `character.json` and `character.html` under `--out/<region>-<realm>-<name>/`, beside each run's own findings file and report; `--note` opens the page on a note |
 | `uv run wowperf zones [<zone>] [--json] [--cache-dir DIR]` | List Warcraft Logs' zones, or the bosses and encounter ids of those a name or an id finds, an unopened one by id alone; spends quota |
 | `uv run wowperf audit-data [--cache-dir DIR] [--data-dir DIR]` | Check the ids in `data/defensives.toml`, `data/externals.toml` and `data/throughput_cooldowns.toml` against the cached logs, naming each entry never cast and what its name was cast as, then by specialisation in the lab's base, if any, with buttons on no list; offline |
+| `uv run wowperf keys add <character-url> [--zone ID] [--guest] [--level N]... [--ask] [--max-points N] [--reserve F] [--data-dir DIR]` | Keep a character's ranked keys that have a public log, under `--data-dir` (default `keys-data/`); spends quota, leaving `--reserve`; `--ask` only counts |
+| `uv run wowperf keys load [--data-dir DIR]` | Rebuild the base of keys from the raw answers; offline |
+| `uv run wowperf keys query [<sql>] [--file FILE] [--schema] [--out FILE] [--limit N] [--data-dir DIR]` | Ask the base of keys one `SELECT`, read-only; offline |
+| `uv run wowperf keys purge --character URL [--yes] [--data-dir DIR]` | Remove a guest and the keys nobody else needs; without `--yes` it only counts; for good |
 | `uv run wowperf lab provision <url> [--fight N]... [--others] [--max-points N] [--ask] [--reserve F] [--data-dir DIR]` | Fetch every boss pull of one of our reports, or the named ones, into the lab's raw store under `--data-dir` (default `lab-data/`), then into `lab.duckdb` beside it; `--others` files the named ones as another guild's; spends quota, leaving `--reserve`; `--ask` only counts |
 | `uv run wowperf lab follow <url> [--boss ID] [--reserve F] [--data-dir DIR] [--out DIR]` | Follow one of our reports while it is being logged: read each boss pull once it is over, and write its boss's night page again; spends quota, until Ctrl+C or an hour without a change |
 | `uv run wowperf lab load <url> [--data-dir DIR]` | Rebuild one report's rows in the lab's database from its raw store; offline |
@@ -155,12 +162,12 @@ What each part of the lab reads and decides, and each of its commands in full, i
 | `uv run wowperf lab compress [--yes] [--data-dir DIR]` | Gzip the raw store's large streams still in plain JSON; only counts without `--yes` |
 | `uv run wowperf lab purge [--boss ID] [--only here\|bucket] [--yes] [--data-dir DIR]` | Remove what the lab holds of other guilds, at one boss or at every one, then in the shared bucket too, for everybody; without `--yes` it only counts; for good |
 
-Five commands read a report and take a report URL or a bare report code; `character` takes a
-character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
-the run spent from the hourly point budget, broken down by operation.
-Of the lab's commands, those whose row says so spend quota and print it the same way. A page
-may fetch a night no base holds, unless given `--source`. The others are offline, but for the
-raid's bucket.
+Five commands read a report and take a report URL or a bare report code; `character` and `keys add`
+take a character page URL instead, with `?zone=` or `--zone` naming the season, and `keys purge` takes one
+in `--character`. All but `keys purge` print what they spent of the hourly points, by operation.
+Of the lab's commands and the keys', those whose row says so spend quota and print it the same way. A
+page of the lab may fetch a night no base holds, unless given `--source`. The others are offline, but
+for the raid's bucket.
 
 `.github/workflows/gate.yml` runs the lint, the type check, the offline suite in parts and the build of
 the wheel on every push to `main` and every pull request (`.claude/rules/ci.md`). A pull request that
@@ -208,23 +215,10 @@ The method is in `.claude/skills/testing/test-driven-development/SKILL.md`.
   `Bríala` and `Кириллица` — plus the accent-stripped spelling of one of those where a test needs
   two distinct names that reduce to one slug. Real names reach this repository through findings
   files and rendered reports, and the fixtures are the one place they can be kept out for good.
-- The five players on report `6Kx1P9GbNXrcLdHa` are real people. Refer to them by class, spec,
-  role or index — in code, in tests, in commit messages and in documents.
-- The twenty players on report `cW38jmwdnZfbHVL4` are real people. The raid end-to-end tests
-  run against it: **fight 2 is the canonical kill and fight 30 the canonical wipe**, and
-  `.env.example` carries both as `WOWPERF_E2E_RAID_KILL` and `WOWPERF_E2E_RAID_WIPE`. Point
-  them at a different fight and tests unrelated to your change will fail. Refer to the players
-  by class, spec, role or index — in code, in tests, in commit messages and in documents.
-- The twenty players on report `6jHcTvtB4XAMGZag` are real people. It is a Mythic night, and the
-  council end-to-end test reads **fight 8** (an Entombed Sentinels wipe): a Heroic board offers
-  no reference kill at size 20 for that boss, so only a Mythic pull reaches the summing. Refer to
-  the players by class, spec, role or index — in code, in tests, in commit messages and in
-  documents.
-- The twenty players on report `jMB8vZQWh7N6PyD1` are real people. It is one of the repository
-  owner's Mythic Ula'tek nights, and the lab's end-to-end test reads **fight 21**, a pull that
-  reached Stage Two, for the eggs: the canonical wipe is a Heroic pull, which the egg entry does
-  not read (`data/lab/bosses/ulatek.toml`, `[eggs]`, `difficulties`). Refer to the players by
-  class, spec, role or index — in code, in tests, in commit messages and in documents.
+- The players on reports `6Kx1P9GbNXrcLdHa`, `cW38jmwdnZfbHVL4`, `6jHcTvtB4XAMGZag` and
+  `jMB8vZQWh7N6PyD1`, which the end-to-end tests read, are real people. Refer to them by class, spec,
+  role or index — in code, in tests, in commit messages and in documents. `.claude/rules/code.md` says
+  which fight of each a test reads, and why.
 
 ---
 

@@ -9,6 +9,7 @@ from wowperf.adapters.wcl.queries import (
     ABILITY_TAKEN_TABLE_QUERY,
     ACTORS_QUERY,
     AURA_TABLE_QUERY,
+    DAMAGE_BY_ABILITY_QUERY,
     DAMAGE_DONE_TARGETS_QUERY,
     NPC_ACTORS_QUERY,
     PLAYER_DETAILS_QUERY,
@@ -73,6 +74,7 @@ def requests_without_the_window(report_code: str, fight: dict[str, Any]) -> list
     requests: list[Request] = [
         (PLAYER_DETAILS_QUERY, of_fight),
         (ABILITY_TAKEN_TABLE_QUERY, of_fight),
+        (DAMAGE_BY_ABILITY_QUERY, of_fight),
         (talents_query(players), of_fight),
         (REPORT_RANKINGS_QUERY, {**of_fight, "metric": "dps"}),
         (REPORT_RANKINGS_QUERY, {**of_fight, "metric": "bossdps"}),

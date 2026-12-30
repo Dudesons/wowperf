@@ -163,6 +163,7 @@ def record_fight(
 ) -> int:
     """Ask for what a fight needs through its recording, commit what arrived, and say how many
     answers that was. Refused for quota, it waits for the reset and asks once more."""
+    finished = False
     try:
         try:
             ask()
@@ -174,9 +175,11 @@ def record_fight(
             )
             sleep(seconds)
             ask()
+        finished = True
     finally:
-        # Committed even when the fight failed: what arrived was paid for. The
+        # Committed even when the fight failed: what arrived was paid for. Only an answer that
+        # would replace one kept under an older query text is not, until the fight is whole. The
         # loader says what such a fight lacks, and the next run completes it.
-        count = source.commit()
+        count = source.commit(finished=finished)
     say(f"Fight {fight_id}: {count} responses fetched.")
     return count

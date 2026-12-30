@@ -1,7 +1,7 @@
 # ABOUTME: Assembles a Run from Warcraft Logs, caching every response it fetches.
 # ABOUTME: Satisfies the RunRepository port so services never learn where a run came from.
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, NamedTuple, cast
 
 import httpx
@@ -63,14 +63,17 @@ from wowperf.domain.comparison.raid_reference import ReportRankings
 from wowperf.domain.debuffs import DebuffLog
 from wowperf.domain.encounter import Encounter, LoadedEncounter
 from wowperf.domain.events import CastEvent, Death, HealingEvent
-from wowperf.domain.loadout import Loadout
 from wowperf.domain.model import LoadedRun, Player, Pull, Run
 from wowperf.domain.night import FailedPull, LoadedNight, Night
 from wowperf.domain.progression import LoadedProgression, Progression, build_progression
 
 # `full` loads everything our own run needs. `speed` and `parse` are the two
 # trimmed reference profiles, each fetching only the streams its own axis reads.
-_Profile = Literal["full", "speed", "parse"]
+Profile = Literal["full", "speed", "parse"]
+
+RunPart = Literal["talents", "loadouts", "damage_graph", "healing"]
+"""A part of `assemble_run` a caller may leave out. The base of keys leaves out one its raw store
+lacks; the core's commands leave out none."""
 
 AssemblyPart = Literal["report_rankings", "talents", "damage_graph", "healing"]
 """A part of `assemble_encounter` a caller may leave out. The raid lab's reference kills
@@ -440,6 +443,157 @@ def assemble_encounter(
     )
 
 
+def read_actors(query: Execute, report_code: str) -> list[dict[str, Any]]:
+    """Every actor row of the report, untyped, as the actors query returns them."""
+    report = query(ACTORS_QUERY, {"code": report_code})["reportData"]["report"]
+    actors = (report.get("masterData") or {}).get("actors")
+    if actors is None:
+        raise WclError(f"Report {report_code} returned no masterData.actors block")
+    return cast(list[dict[str, Any]], actors)
+
+
+def assemble_run(
+    query: Execute,
+    report_code: str,
+    fight_id: int | None,
+    *,
+    affix_names: Callable[[Sequence[int]], tuple[str, ...]],
+    profile: Profile = "full",
+    skip: frozenset[RunPart] = frozenset(),
+) -> LoadedRun:
+    """The streams one profile reads of a Mythic+ key, as the analysers read them.
+
+    `query` answers one GraphQL request with its `data` block. `load` passes the API behind the
+    response cache; the base of keys passes its raw store. The same requests, in the same order,
+    build the same `LoadedRun` wherever their answers come from.
+
+    `affix_names` is asked apart: the affix table is the game's and no report's, and each caller
+    keeps it in its own way.
+
+    A part named in `skip` is never asked for, and reads as a log that gives none: no talents, no
+    gear or ratings, no damage graph and no healing. What each profile leaves out is said by
+    `load_speed_reference` and `load_parse_reference`.
+    """
+    report = read_report(query, report_code)
+    fight = select_keystone_fight(report["fights"], fight_id)
+    # Route, tempo and confounds never read a player's talent build, so a
+    # speed reference leaves the aliased per-player talentImportCode query
+    # unfetched; build_run accepts no talents just as readily as some.
+    talents = (
+        {} if profile == "speed" or "talents" in skip
+        else read_talents(query, report_code, fight)
+    )
+    # Gear and stat ratings, at 2.00 points, measured 2026-09-14. A report that returns nothing
+    # usable yields an empty map, and every consumer reads that as unknown.
+    loadouts = (
+        {} if profile == "speed" or "loadouts" in skip
+        else build_loadouts(
+            query(PLAYER_DETAILS_QUERY, {"code": report_code, "fightId": fight["id"]})
+        )
+    )
+    run = build_run(report, fight, talents, loadouts)
+    run = run.model_copy(update={"affix_names": affix_names(run.affix_ids)})
+
+    ability_names, ability_icons = read_ability_dictionary(query, report_code)
+
+    window = event_variables(report_code, fight)
+
+    if profile == "parse":
+        cast_events = fetch_all_events(query, CASTS_QUERY, window)
+        return LoadedRun(
+            run=run,
+            casts=build_casts(cast_events, run.pulls, ability_names),
+            ability_icons=ability_icons,
+        )
+
+    death_events = fetch_all_events(query, DEATHS_QUERY, window)
+    enemy_cast_events = fetch_all_events(query, ENEMY_CASTS_QUERY, window)
+    interrupt_events = fetch_all_events(query, INTERRUPTS_QUERY, window)
+    # A speed reference never fetches its own cast stream either, even
+    # though build_deaths below takes one: it only uses it to time how long
+    # a death kept the player out (seconds_until_next_action), a reading no
+    # speed comparison reads. An empty tuple costs that one reading and
+    # nothing else.
+    cast_events = fetch_all_events(query, CASTS_QUERY, window) if profile == "full" else []
+    casts = build_casts(cast_events, run.pulls, ability_names)
+    player_names = {player.actor_id: player.name for player in run.players}
+    deaths = build_deaths(death_events, run.pulls, casts, player_names, ability_names)
+    enemy_cast_rows = build_enemy_cast_rows(enemy_cast_events, run.pulls, ability_names)
+    interrupts = build_interrupts(interrupt_events, run.pulls, player_names)
+
+    if profile == "speed":
+        return LoadedRun(
+            run=run,
+            deaths=deaths,
+            enemy_cast_rows=enemy_cast_rows,
+            interrupts=interrupts,
+            ability_icons=ability_icons,
+        )
+
+    enemy_death_events = fetch_all_events(query, ENEMY_DEATHS_QUERY, window)
+    damage_taken_events = fetch_all_events(query, DAMAGE_TAKEN_QUERY, window)
+    # Pre-aggregated by the API, so one call rather than a paginated stream.
+    # One response carries a series for every player, which is why widening
+    # to the whole roster costs nothing more here.
+    damage_done = (
+        () if "damage_graph" in skip else build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, window))
+    )
+    resurrections = build_resurrections(
+        fetch_all_events(query, RESURRECTS_QUERY, window), ability_names
+    )
+    # Every actor and not the NPCs alone: a death can target a Pet actor as well, since a
+    # mechanic that encases a player is modelled as a hostile pet owned by that player.
+    game_ids = {actor["id"]: actor["gameID"] for actor in read_actors(query, report_code)}
+    enemy_deaths = build_enemy_deaths(enemy_death_events, run, game_ids, dict(run.npc_count_map))
+    damage_taken = build_damage_taken(damage_taken_events, run.pulls, ability_names)
+
+    # One healing window per stretch of run-ups, scoped to the dying player.
+    # Resurrections are fetched once above, fight-wide, because the All
+    # stream ignores `targetID` while a server-side filter on
+    # `type = 'resurrect'` costs one point for the whole fight rather than
+    # one point per death.
+    healing: list[HealingEvent] = []
+    if "healing" not in skip:
+        for scoped in healing_variables(report_code, run.fight_id, deaths):
+            healing.extend(
+                build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
+            )
+
+    return LoadedRun(
+        run=run,
+        casts=casts,
+        deaths=deaths,
+        enemy_cast_rows=enemy_cast_rows,
+        interrupts=interrupts,
+        enemy_deaths=enemy_deaths,
+        damage_taken=damage_taken,
+        damage_done=damage_done,
+        health_samples=build_health_samples(cast_events),
+        healing=tuple(healing),
+        resurrections=resurrections,
+        ability_icons=ability_icons,
+    )
+
+
+def read_debuff_log(query: Execute, report_code: str, fight_id: int) -> DebuffLog:
+    """One keystone fight's enemy-debuff stream, with the actors that read it per player.
+
+    The fight's enemy deaths ride along, because a council boss's life ends at its death. Where
+    the whole key was read, they are here already and cost nothing; a reference pays about one
+    point.
+    """
+    report = read_report(query, report_code)
+    fight = select_keystone_fight(report["fights"], fight_id)
+    ability_names, _ = read_ability_dictionary(query, report_code)
+    window = event_variables(report_code, fight)
+    events = fetch_all_events(query, ENEMY_DEBUFFS_QUERY, window)
+    death_events = fetch_all_events(query, ENEMY_DEATHS_QUERY, window)
+    return build_debuff_log(
+        events, read_actors(query, report_code), ability_names, int(fight["endTime"]),
+        death_events=death_events,
+    )
+
+
 class WclRunRepository:
     def __init__(self, client: WclClient, cache: DiskCache) -> None:
         self._client = client
@@ -566,27 +720,6 @@ class WclRunRepository:
         run = build_run(report, select_keystone_fight(report["fights"], fight_id))
         return run.model_copy(update={"affix_names": self._affix_names(run.affix_ids)})
 
-    def _actor_game_ids(
-        self, report_code: str, hits: list[bool] | None = None
-    ) -> dict[int, int]:
-        """Map every actor in the report to its game id, so an enemy death always resolves.
-
-        A death can target a Pet actor as well as an NPC one: a dungeon mechanic
-        that encases a player is modelled as a hostile pet owned by that player.
-        Fetching every actor, not only type "NPC", is what makes that resolve.
-        """
-        return {actor["id"]: actor["gameID"] for actor in self._actors(report_code, hits)}
-
-    def _actors(self, report_code: str, hits: list[bool] | None = None) -> list[dict[str, Any]]:
-        """Every actor row of the report, untyped, as the actors query returns them."""
-        payload = self._query(ACTORS_QUERY, {"code": report_code}, hits)
-        report = payload["reportData"]["report"]
-        master = report.get("masterData") or {}
-        actors = master.get("actors")
-        if actors is None:
-            raise WclError(f"Report {report_code} returned no masterData.actors block")
-        return cast(list[dict[str, Any]], actors)
-
     def _talents(
         self, report_code: str, fight: dict[str, Any], hits: list[bool] | None = None
     ) -> dict[int, str]:
@@ -598,19 +731,6 @@ class WclRunRepository:
     ) -> tuple[dict[int, str], tuple[tuple[int, str], ...]]:
         """See `read_ability_dictionary`."""
         return read_ability_dictionary(self._execute_with(hits), report_code)
-
-    def _loadouts(
-        self, report_code: str, fight: dict[str, Any], hits: list[bool] | None = None
-    ) -> dict[int, Loadout]:
-        """Gear and stat ratings per player, keyed by actor id.
-
-        Costs 2.00 points, measured 2026-09-14. A report that returns nothing
-        usable yields an empty map, and every consumer reads that as unknown.
-        """
-        payload = self._query(
-            PLAYER_DETAILS_QUERY, {"code": report_code, "fightId": fight["id"]}, hits
-        )
-        return build_loadouts(payload)
 
     def load(self, report_code: str, fight_id: int | None) -> LoadedRun:
         """Every stream the analysers and the death cards read."""
@@ -624,7 +744,7 @@ class WclRunRepository:
         `select_raid_fight` and `build_encounter` standing in for their keystone
         counterparts. Two Mythic+-only steps are skipped rather than adapted:
         `_affix_names`, because an `Encounter` carries no affix vocabulary to
-        resolve at all, and the enemy-deaths forces splice (`_actor_game_ids` and
+        resolve at all, and the enemy-deaths forces splice (`read_actors` and
         `ENEMY_DEATHS_QUERY`), because `LoadedEncounter` deliberately carries no
         `enemy_deaths` field -- that stream exists to price a keystone's
         enemy-forces requirement, which a boss fight has none of.
@@ -1136,106 +1256,12 @@ class WclRunRepository:
         )
 
     def _load(
-        self, report_code: str, fight_id: int | None, *, profile: _Profile
+        self, report_code: str, fight_id: int | None, *, profile: Profile
     ) -> tuple[LoadedRun, bool]:
         hits: list[bool] = []
-        report = self._report(report_code, hits)
-        fight = select_keystone_fight(report["fights"], fight_id)
-        # Route, tempo and confounds never read a player's talent build, so a
-        # speed reference leaves the aliased per-player talentImportCode query
-        # unfetched; build_run accepts no talents just as readily as some.
-        talents = {} if profile == "speed" else self._talents(report_code, fight, hits)
-        loadouts = {} if profile == "speed" else self._loadouts(report_code, fight, hits)
-        run = build_run(report, fight, talents, loadouts)
-        run = run.model_copy(update={"affix_names": self._affix_names(run.affix_ids, hits)})
-
-        ability_names, ability_icons = self._ability_dictionary(report_code, hits)
-
-        event_variables = {
-            "code": report_code,
-            "fightId": run.fight_id,
-            "startTime": float(fight["startTime"]),
-            "endTime": float(fight["endTime"]),
-        }
-
-        def query(one_query: str, variables: dict[str, Any]) -> dict[str, Any]:
-            return self._query(one_query, variables, hits)
-
-        if profile == "parse":
-            cast_events = fetch_all_events(query, CASTS_QUERY, event_variables)
-            loaded = LoadedRun(
-                run=run,
-                casts=build_casts(cast_events, run.pulls, ability_names),
-                ability_icons=ability_icons,
-            )
-            return loaded, all(hits)
-
-        death_events = fetch_all_events(query, DEATHS_QUERY, event_variables)
-        enemy_cast_events = fetch_all_events(query, ENEMY_CASTS_QUERY, event_variables)
-        interrupt_events = fetch_all_events(query, INTERRUPTS_QUERY, event_variables)
-        # A speed reference never fetches its own cast stream either, even
-        # though build_deaths below takes one: it only uses it to time how long
-        # a death kept the player out (seconds_until_next_action), a reading no
-        # speed comparison reads. An empty tuple costs that one reading and
-        # nothing else.
-        cast_events = (
-            fetch_all_events(query, CASTS_QUERY, event_variables) if profile == "full" else []
-        )
-        casts = build_casts(cast_events, run.pulls, ability_names)
-        player_names = {player.actor_id: player.name for player in run.players}
-        deaths = build_deaths(death_events, run.pulls, casts, player_names, ability_names)
-        enemy_cast_rows = build_enemy_cast_rows(enemy_cast_events, run.pulls, ability_names)
-        interrupts = build_interrupts(interrupt_events, run.pulls, player_names)
-
-        if profile == "speed":
-            loaded = LoadedRun(
-                run=run,
-                deaths=deaths,
-                enemy_cast_rows=enemy_cast_rows,
-                interrupts=interrupts,
-                ability_icons=ability_icons,
-            )
-            return loaded, all(hits)
-
-        enemy_death_events = fetch_all_events(query, ENEMY_DEATHS_QUERY, event_variables)
-        damage_taken_events = fetch_all_events(query, DAMAGE_TAKEN_QUERY, event_variables)
-        # Pre-aggregated by the API, so one call rather than a paginated stream.
-        # One response carries a series for every player, which is why widening
-        # to the whole roster costs nothing more here.
-        damage_done = build_damage_done(query(DAMAGE_DONE_GRAPH_QUERY, event_variables))
-        resurrections = build_resurrections(
-            fetch_all_events(query, RESURRECTS_QUERY, event_variables), ability_names
-        )
-        actor_game_ids = self._actor_game_ids(report_code, hits)
-        enemy_deaths = build_enemy_deaths(
-            enemy_death_events, run, actor_game_ids, dict(run.npc_count_map)
-        )
-        damage_taken = build_damage_taken(damage_taken_events, run.pulls, ability_names)
-
-        # One healing window per stretch of run-ups, scoped to the dying player.
-        # Resurrections are fetched once above, fight-wide, because the All
-        # stream ignores `targetID` while a server-side filter on
-        # `type = 'resurrect'` costs one point for the whole fight rather than
-        # one point per death.
-        healing: list[HealingEvent] = []
-        for scoped in healing_variables(report_code, run.fight_id, deaths):
-            healing.extend(
-                build_healing(fetch_all_events(query, HEALING_QUERY, scoped), ability_names)
-            )
-
-        loaded = LoadedRun(
-            run=run,
-            casts=casts,
-            deaths=deaths,
-            enemy_cast_rows=enemy_cast_rows,
-            interrupts=interrupts,
-            enemy_deaths=enemy_deaths,
-            damage_taken=damage_taken,
-            damage_done=damage_done,
-            health_samples=build_health_samples(cast_events),
-            healing=tuple(healing),
-            resurrections=resurrections,
-            ability_icons=ability_icons,
+        loaded = assemble_run(
+            self._execute_with(hits), report_code, fight_id, profile=profile,
+            affix_names=lambda affix_ids: self._affix_names(affix_ids, hits),
         )
         return loaded, all(hits)
 
@@ -1258,36 +1284,11 @@ class WclRunRepository:
         return build_player_auras(payload, actor_id)
 
     def debuff_log(self, report_code: str, fight_id: int) -> DebuffLog:
-        """One keystone fight's enemy-debuff stream, with the actors that read it per player.
+        """One keystone fight's enemy-debuff stream (`read_debuff_log`).
 
         Fetched on its own, like `auras`, rather than folded into `load`: only a
         compared run reads it, and one stream serves every player in the group,
         so the caller fetches it once per run. The fight's window and its end
         come from the report the cache already holds.
-
-        The fight's enemy deaths ride along, because a council boss's life ends
-        at its death. On our own run, the full load already read them, so it
-        costs nothing; a reference pays about one point.
         """
-        report = self._report(report_code)
-        fight = select_keystone_fight(report["fights"], fight_id)
-        ability_names, _ = self._ability_dictionary(report_code)
-        variables = {
-            "code": report_code,
-            "fightId": fight["id"],
-            "startTime": float(fight["startTime"]),
-            "endTime": float(fight["endTime"]),
-        }
-
-        def query(one_query: str, query_variables: dict[str, Any]) -> dict[str, Any]:
-            return self._query(one_query, query_variables)
-
-        events = fetch_all_events(query, ENEMY_DEBUFFS_QUERY, variables)
-        death_events = fetch_all_events(query, ENEMY_DEATHS_QUERY, variables)
-        return build_debuff_log(
-            events,
-            self._actors(report_code),
-            ability_names,
-            int(fight["endTime"]),
-            death_events=death_events,
-        )
+        return read_debuff_log(self._query, report_code, fight_id)

@@ -143,6 +143,23 @@ occurred), so nothing may assume an index. `comparison/targets._boss_share` read
 there has never been another, so the behaviour is unobserved rather than known to be safe. A
 two-boss encounter — a council fight — is the shape that would test it, and none has been read.
 
+## A party's damage by ability comes from one table
+
+Verified 2026-12-30 on report `6Kx1P9GbNXrcLdHa` fight 36, a party of five. `table(dataType: DamageDone, viewBy: Ability,
+fightIDs: [Int])` answers `{data: {entries: [...]}}` with one row per ability (76 there), each with `guid`, `name`,
+`total` and **`sources`**: who dealt it, by `name` and `type` (the class), with `total`, `totalReduced` and `icon`, and
+**no actor id**.
+
+- **`sources` stops at five**, as the lists of the tables by target do. A party is five, so nobody is missing; on a raid
+  players would be.
+- **A pet's damage is its owner's**, folded into the owner's own row.
+- **The sources of a row sum to its `total`**, and each player's rows equal, to the point, the same table asked for with
+  that player's `sourceID`, rows of zero damage aside.
+- Each player's sum stands 0.1 to 0.5% above the total rebuilt from the damage graph.
+- **It costs 2.17 points**, against 1 to 2 for each player asked for alone.
+
+`DAMAGE_BY_ABILITY_QUERY` asks for it, for `wowperf keys` alone.
+
 ## A damage graph can be scoped to the boss, and the boss is found by `subType` and name
 
 Introspected and measured 2026-09-27 against the canonical raid report.

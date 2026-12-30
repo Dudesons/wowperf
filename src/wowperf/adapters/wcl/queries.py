@@ -869,6 +869,21 @@ query DamageDoneTargets($code: String!, $fightId: Int!, $sourceId: Int!) {
 """
 
 
+# A whole Mythic+ party's damage by ability, in one table: each row's `sources` name who dealt it,
+# by name and class, their pets' share included. They stop at five, and a party is five: on a raid
+# they would leave players out. Measured 2026-12-30 at 2.17 points, against 1 to 2 for each player
+# asked for alone, with the same figures -- see `.claude/skills/wcl-api/references/damage.md`.
+DAMAGE_BY_ABILITY_QUERY = """
+query DamageByAbility($code: String!, $fightId: Int!) {
+  reportData {
+    report(code: $code, allowUnlisted: true) {
+      byAbility: table(fightIDs: [$fightId], dataType: DamageDone, viewBy: Ability)
+    }
+  }
+}
+"""
+
+
 def talents_query(actor_ids: Sequence[int]) -> str:
     """One aliased `talentImportCode` per player.
 

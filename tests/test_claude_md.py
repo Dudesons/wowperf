@@ -23,6 +23,10 @@ RULE_PATHS = {
         "src/wowperf/cli.py", "src/wowperf/domain/**/*", "src/wowperf/adapters/**/*",
         "tests/domain/**/*", "tests/adapters/**/*", "data/*.toml",
     ),
+    "keys.md": (
+        "src/wowperf/keys/**/*", "src/wowperf/storage/**/*", "tests/keys/**/*",
+        "tests/storage/**/*",
+    ),
     "lab.md": (
         "src/wowperf/lab/**/*", "src/wowperf/storage/**/*", "tests/lab/**/*", "data/lab/**/*",
     ),

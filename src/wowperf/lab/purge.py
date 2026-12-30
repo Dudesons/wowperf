@@ -13,6 +13,7 @@ from wowperf.lab.raw_store import RawStore
 from wowperf.lab.store import BOARD_TABLES, open_base, pull_tables
 from wowperf.storage.files import DamagedRawFile
 from wowperf.storage.opening import DatabaseUnavailable, SchemaOutdated, StoreError
+from wowperf.storage.rewriting import rewrite
 
 Pull = tuple[str, int]
 """One pull, by its report's code and its fight id."""
@@ -218,19 +219,6 @@ def _drop_rows(database: Path, encounter_id: int | None, ours: Iterable[str]) ->
         con.close()
 
 
-def _copy(database: Path, target: Path) -> None:
-    """Write the database into a new file, every table and view of it, the owner's own
-    included. The copy holds no trace of a row deleted before it."""
-    con = duckdb.connect()
-    try:
-        for path, name, options in ((database, "held", " (READ_ONLY)"), (target, "copy", "")):
-            quoted = path.as_posix().replace("'", "''")
-            con.execute(f"ATTACH '{quoted}' AS {name}{options}")
-        con.execute("COPY FROM DATABASE held TO copy")
-    finally:
-        con.close()
-
-
 def _rewrite(
     database: Path, encounter_id: int | None, ours: Iterable[str], theirs: Iterable[str]
 ) -> None:
@@ -238,20 +226,9 @@ def _rewrite(
     is not touched. The rows are deleted in a copy, and that copy is copied again, since
     deleting rows leaves a file its size. An error is told without the codes of `theirs`, which
     DuckDB quotes from a row it could not delete."""
-    working, fresh = (
-        database.with_name(f"{database.name}.{suffix}") for suffix in ("purging", "fresh")
-    )
     try:
-        for path in (working, fresh):
-            path.unlink(missing_ok=True)
-        _copy(database, working)
-        _drop_rows(working, encounter_id, ours)
-        _copy(working, fresh)
-        working.unlink()
-        fresh.replace(database)
+        rewrite(database, lambda working: _drop_rows(working, encounter_id, ours))
     except (duckdb.Error, DatabaseUnavailable, OSError) as error:
-        for path in (working, fresh):
-            path.unlink(missing_ok=True)
         said = str(error)
         for code in theirs:
             said = said.replace(code, "(a report of another guild)")

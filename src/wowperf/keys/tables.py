@@ -1,0 +1,266 @@
+# ABOUTME: What the base of Mythic+ keys holds: its tables, its view, and how it is opened.
+# ABOUTME: Every row comes from the raw answers and the file of people, so it can be rebuilt.
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from wowperf.storage import opening, question
+from wowperf.storage.database import EVENT_KEY, FIGHT_KEY, Column, Connection, create_views
+from wowperf.storage.findings import FINDINGS
+from wowperf.storage.opening import Blueprint
+from wowperf.storage.question import Relation
+
+SCHEMA_VERSION = 1
+"""Raised when a table's columns or what fills them change: a base of another version is refused,
+with how to rebuild it."""
+
+_PACK: tuple[Column, ...] = (("pack", "INTEGER"),)
+"""Which pull of the key the row fell in, counted from 0; NULL between two."""
+
+KEY_TABLES: dict[str, tuple[Column, ...]] = {
+    # A time ending in `_ms` or named `ts` counts from the report's start, as the log does.
+    # `started_at` is the key's own start on the clock, in UTC. `chests` is 0 on a key over time.
+    # `zone_id` is NULL for a key nobody of `people.toml` holds.
+    "keys": (
+        *FIGHT_KEY,
+        ("zone_id", "INTEGER"),
+        ("encounter_id", "INTEGER"),
+        ("dungeon", "VARCHAR"),
+        ("keystone_level", "INTEGER"),
+        ("affixes", "VARCHAR[]"),
+        ("started_at", "TIMESTAMP"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+        ("keystone_time_ms", "BIGINT"),
+        ("chests", "INTEGER"),
+        ("forces_reached", "INTEGER"),
+        ("forces_required", "INTEGER"),
+    ),
+    "packs": (
+        *FIGHT_KEY,
+        *_PACK,
+        ("name", "VARCHAR"),
+        ("encounter_id", "INTEGER"),
+        ("is_boss", "BOOLEAN"),
+        ("killed", "BOOLEAN"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+        ("x", "INTEGER"),
+        ("y", "INTEGER"),
+        ("enemy_game_ids", "BIGINT[]"),
+    ),
+    "players": (
+        *FIGHT_KEY,
+        ("actor_id", "INTEGER"),
+        ("name", "VARCHAR"),
+        ("server", "VARCHAR"),
+        ("class_name", "VARCHAR"),
+        ("spec", "VARCHAR"),
+        ("role", "VARCHAR"),
+        ("item_level", "INTEGER"),
+        ("talents", "VARCHAR"),
+        ("crit", "INTEGER"),
+        ("haste", "INTEGER"),
+        ("mastery", "INTEGER"),
+        ("versatility", "INTEGER"),
+    ),
+    "casts": (
+        *EVENT_KEY,
+        *_PACK,
+        ("actor_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("target_id", "INTEGER"),
+    ),
+    # `amount` is the hit before anything reduced it; what reached the player's health, what a
+    # shield soaked and what was reduced stand beside it.
+    "damage_taken": (
+        *EVENT_KEY,
+        *_PACK,
+        ("actor_id", "INTEGER"),
+        ("source_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("amount", "BIGINT"),
+        ("health_damage", "BIGINT"),
+        ("absorbed", "BIGINT"),
+        ("mitigated", "BIGINT"),
+        ("overkill", "BIGINT"),
+        ("is_area", "BOOLEAN"),
+        ("is_tick", "BOOLEAN"),
+        ("buff_ids", "BIGINT[]"),
+    ),
+    "deaths": (
+        *EVENT_KEY,
+        *_PACK,
+        ("actor_id", "INTEGER"),
+        ("killing_ability_id", "BIGINT"),
+        ("killing_ability", "VARCHAR"),
+        ("seconds_until_next_action", "DOUBLE"),
+    ),
+    "resurrections": (
+        *EVENT_KEY,
+        ("actor_id", "INTEGER"),
+        ("caster_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+    ),
+    # Not the key's healing: what landed on a dying player in the run-up to each of their deaths.
+    # `absorbed` marks a hit a shield soaked, `ability_name` being the shield's.
+    "healing": (
+        *EVENT_KEY,
+        ("actor_id", "INTEGER"),
+        ("source_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("amount", "BIGINT"),
+        ("absorbed", "BOOLEAN"),
+    ),
+    "enemy_casts": (
+        *EVENT_KEY,
+        *_PACK,
+        ("source_id", "INTEGER"),
+        ("source_instance", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("is_start", "BOOLEAN"),
+    ),
+    "enemy_deaths": (
+        *EVENT_KEY,
+        *_PACK,
+        ("actor_id", "INTEGER"),
+        ("game_id", "BIGINT"),
+        ("forces", "INTEGER"),
+    ),
+    "interrupts": (
+        *EVENT_KEY,
+        *_PACK,
+        ("actor_id", "INTEGER"),
+        ("interrupted_ability_id", "BIGINT"),
+        ("target_id", "INTEGER"),
+        ("target_instance", "INTEGER"),
+    ),
+    "buff_bands": (
+        *FIGHT_KEY,
+        ("actor_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    # Whose debuff sat on which copy of which enemy. A pet's is its owner's.
+    "debuff_bands": (
+        *FIGHT_KEY,
+        ("actor_id", "INTEGER"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("target_game_id", "BIGINT"),
+        ("target_instance", "INTEGER"),
+        ("start_ms", "BIGINT"),
+        ("end_ms", "BIGINT"),
+    ),
+    "damage_by_ability": (
+        *FIGHT_KEY,
+        ("actor_id", "INTEGER"),
+        ("player_name", "VARCHAR"),
+        ("ability_id", "BIGINT"),
+        ("ability_name", "VARCHAR"),
+        ("amount", "BIGINT"),
+    ),
+    "findings": FINDINGS,
+    # Each stream a key was loaded without, by its query's name: its table is empty for that key
+    # because nothing is known, not because nothing happened.
+    "missing_streams": (*FIGHT_KEY, ("stream", "VARCHAR")),
+}
+"""The tables a key's own answers fill, deleted and filled again together."""
+
+PEOPLE_TABLES: dict[str, tuple[Column, ...]] = {
+    "people": (
+        ("region", "VARCHAR"),
+        ("realm", "VARCHAR"),
+        ("name", "VARCHAR"),
+        ("kind", "VARCHAR"),
+        ("added", "DATE"),
+    ),
+    # `actor_id` is who they are in the key, NULL where the party holds no one of their name, and
+    # for a key the base holds no rows of, which `runs` leaves out.
+    "people_keys": (
+        *FIGHT_KEY,
+        ("region", "VARCHAR"),
+        ("realm", "VARCHAR"),
+        ("name", "VARCHAR"),
+        ("actor_id", "INTEGER"),
+    ),
+}
+"""The tables `people.toml` fills."""
+
+TABLES: Mapping[str, tuple[Column, ...]] = {**KEY_TABLES, **PEOPLE_TABLES}
+
+VIEWS = {
+    "runs": """
+        SELECT p.name AS character, p.realm, p.region, p.kind, k.*, a.actor_id, a.class_name,
+               a.spec, a.role, a.item_level,
+               CASE WHEN pk.actor_id IS NOT NULL THEN
+                   (SELECT count(*) FROM deaths d
+                    WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id
+                      AND d.actor_id = pk.actor_id)
+               END AS own_deaths,
+               (SELECT count(*) FROM deaths d
+                WHERE d.report_code = k.report_code AND d.fight_id = k.fight_id) AS party_deaths
+        FROM people_keys pk
+        JOIN people p USING (region, realm, name)
+        JOIN keys k USING (report_code, fight_id)
+        LEFT JOIN players a ON a.report_code = pk.report_code AND a.fight_id = pk.fight_id
+                           AND a.actor_id = pk.actor_id
+    """,
+}
+
+VIEW_NOTES = {
+    "runs": "one row for each key of each character followed: the key, who they were in it, "
+    "and the deaths, their own and the party's; `actor_id` and `own_deaths` are NULL where the "
+    "party holds no one of their name",
+}
+
+
+def make_views(con: Connection, *, temporary: bool = False) -> None:
+    create_views(con, VIEWS, temporary=temporary)
+
+
+def _rebuild(path: Path, found: int) -> str:
+    return (
+        f"The base of keys at {path} holds schema version {found}, and this wowperf reads version "
+        f"{SCHEMA_VERSION}. Delete {path}, then run `wowperf keys load`, which rebuilds it "
+        "offline from the raw answers. It is not deleted for you, because it may hold tables of "
+        "your own."
+    )
+
+
+KEYS = Blueprint(
+    called="base of keys",
+    maker="`wowperf keys`",
+    versions="keys_schema",
+    version=SCHEMA_VERSION,
+    tables=lambda: TABLES,
+    declared=lambda: (TABLES, VIEWS),
+    make_views=make_views,
+    outdated=_rebuild,
+    missing=lambda path: (
+        f"There is no base of keys at {path}: `wowperf keys add <character-url>` makes one"
+    ),
+    writing="wowperf keys load",
+)
+
+
+def open_base(database: Path) -> Connection:
+    """The base open to write, made where it is missing (`opening.open_base`)."""
+    return opening.open_base(database, KEYS)
+
+
+def open_question(database: Path) -> Connection:
+    """The base open to read alone, with this code's view (`opening.open_question`)."""
+    return opening.open_question(database, KEYS)
+
+
+def relations(con: Connection) -> tuple[Relation, ...]:
+    """Every table of the base, then its view, by name (`question.relations`)."""
+    return question.relations(con, VIEW_NOTES, TABLES)

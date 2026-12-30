@@ -75,6 +75,7 @@ title opens a paragraph: search `references/` for it.
 | `hostilityType` does not exclude friendly sources | `references/damage.md` |
 | A damage-taken table's damage is mitigated | `references/damage.md` |
 | A damage-done table split by target names the boss itself | `references/damage.md` |
+| A party's damage by ability comes from one table | `references/damage.md` |
 | A damage graph can be scoped to the boss, and the boss is found by `subType` and name | `references/damage.md` |
 | What the damage-done stream sums to, and where the tables fall short | `references/damage.md` |
 | Damage-taken events name their source, and some of it is friendly | `references/damage.md` |
@@ -214,7 +215,9 @@ of 2026-12-19. `wowperf lab purge` removes what is other guilds' from it
 (`docs/plans/2026-12-19-raid-lab-design.md` §7.6). By their decision of 2026-12-28 `wowperf lab export`
 shares them with the raid's officers alone, in a private bucket, and the purge takes them back from
 it (`docs/plans/2026-12-28-lab-shared-base-design.md` §6). By that of 2026-12-30 the officers may send
-theirs there too (`docs/plans/2026-12-30-lab-several-exporters-design.md`). §2c binds both: each person
+theirs there too (`docs/plans/2026-12-30-lab-several-exporters-design.md`). `wowperf keys` keeps a
+player's own keys and a guest's, on the machine alone, by their decision of the same day, and
+`wowperf keys purge` removes a guest (`docs/plans/2026-12-30-mplus-keys-base-design.md` §9). §2c binds all: each person
 fetches with one API client, their own, never several credentials.
 
 ## Corrections to widespread errors

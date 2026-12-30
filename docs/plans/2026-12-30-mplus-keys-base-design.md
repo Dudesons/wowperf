@@ -1,7 +1,7 @@
 # A base of Mythic+ keys: a player's own, and two samples to set them beside
 
 **Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
-while writing, which they accepted the same day. Nothing is built.
+while writing, which they accepted the same day. Slice 1 is built; slices 2 to 4 are not.
 
 **Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
 
@@ -280,3 +280,39 @@ keys.
 - The party's route as a subject of its own: `analyze` reads it, against the fastest runs.
 - Class resources (issue #90), which would be new measures for both.
 - Following a character without being asked: a command is run by hand.
+
+## 15. What its plans settled
+
+**Slice 1**, planned and built on 2026-12-30, in two pull requests: #207, the move out of the lab, then the keys. The
+live test kept one real key and removed it, for 53 points, the zone and the rankings included.
+
+**What is kept**
+
+- **`people.toml` names each character's keys too**, by zone: nothing in the raw store says who a key is for. The base has
+  a table for it, `people_keys`. The file is written whole by the commands, so it is read strictly: what was read as
+  nothing would be erased.
+- **Two more tables.** `healing` holds what landed on a player before each death, which the core reads.
+  `missing_streams` names what a key was loaded without, so that an empty table is not read as nothing having happened.
+- **The party's damage by ability is one table of the API**, at 2.17 points, and not one per player.
+- **An answer under an older query text stays until the whole key is fetched again** (section 5), but for a key whose log
+  grew: its older answers describe a window the report no longer gives, and go with the first new ones. No query names an
+  earlier text yet: the first whose text changes will.
+
+**The commands**
+
+- **`keys add` keeps keys of any specialisation**, and takes `--zone` where the address names none.
+- **A report that can no longer be asked for** is read from the fight list kept, and that is said: a guest's archived
+  report is what section 5 keeps answers for.
+- **A stopped key is completed by the same command only while it is among the character's highest.** Afterwards
+  `--level N` completes it, as the messages say. Going back to every key by itself would spend points `--ask` does not
+  announce.
+- **A stream the API refuses ends that key's fetch for the run.** The key is loaded if what is there can be read, with
+  its gap named, and the next run asks for the rest.
+- **An answer that breaks its reader leaves out its key and no other.** It is named with its folder, and nothing is
+  deleted by the program, since the fault may be in our own code.
+- **`keys add`, `load` and `purge` run one at a time over a data folder**, by a lock the system frees when the program
+  ends, however it ends. A purge during an add brought the guest back.
+
+**The removal** (section 9) goes base, raw answers, name, so that a base that cannot be opened refuses before anything is
+gone, and the same command finishes one that was stopped. The base is written afresh: deleted rows stayed readable in
+DuckDB's file. The lab's purge did so already, and the two now share `storage/rewriting.py`.

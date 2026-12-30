@@ -49,7 +49,37 @@ Before implementing new functionality:
 
 - For code modification and refactoring, use standard editing tools rather than sed/awk.
 
+# The common page base
+
+Every page starts from the **common base**, `src/wowperf/adapters/render/base/`: `base.css`,
+the palette and the parts any page draws, and `tips.js`, the tooltip engine. It is the one folder
+of the core a template of the lab can name, as `base/…`, and it holds those two files only;
+`tests/lab/test_kit.py` and `tests/adapters/render/test_base.py` hold both. What only the lab draws
+stays in its own `theme.css`, and what only the core draws in `report.css.j2`
+(`docs/plans/2026-12-25-common-page-base-design.md`). Every panel of a page sits in one box,
+which the engine places, and a host names one panel or several, shown in the order named.
+
 # Testing
+
+## The reports the end-to-end tests read
+
+- The five players on report `6Kx1P9GbNXrcLdHa` are real people. Refer to them by class, spec,
+  role or index — in code, in tests, in commit messages and in documents.
+- The twenty players on report `cW38jmwdnZfbHVL4` are real people. The raid end-to-end tests
+  run against it: **fight 2 is the canonical kill and fight 30 the canonical wipe**, and
+  `.env.example` carries both as `WOWPERF_E2E_RAID_KILL` and `WOWPERF_E2E_RAID_WIPE`. Point
+  them at a different fight and tests unrelated to your change will fail. Refer to the players
+  by class, spec, role or index — in code, in tests, in commit messages and in documents.
+- The twenty players on report `6jHcTvtB4XAMGZag` are real people. It is a Mythic night, and the
+  council end-to-end test reads **fight 8** (an Entombed Sentinels wipe): a Heroic board offers
+  no reference kill at size 20 for that boss, so only a Mythic pull reaches the summing. Refer to
+  the players by class, spec, role or index — in code, in tests, in commit messages and in
+  documents.
+- The twenty players on report `jMB8vZQWh7N6PyD1` are real people. It is one of the repository
+  owner's Mythic Ula'tek nights, and the lab's end-to-end test reads **fight 21**, a pull that
+  reached Stage Two, for the eggs: the canonical wipe is a Heroic pull, which the egg entry does
+  not read (`data/lab/bosses/ulatek.toml`, `[eggs]`, `difficulties`). Refer to the players by
+  class, spec, role or index — in code, in tests, in commit messages and in documents.
 
 ## Principles
 

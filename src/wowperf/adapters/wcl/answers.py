@@ -9,6 +9,7 @@ from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.queries import (
     ABILITIES_QUERY,
     ACTORS_QUERY,
+    DAMAGE_BY_ABILITY_QUERY,
     FIGHTS_QUERY,
     LIVE_FIGHTS_QUERY,
     NPC_ACTORS_QUERY,
@@ -23,6 +24,7 @@ REPORT_LISTS: dict[str, tuple[str, ...]] = {
     ACTORS_QUERY: ("masterData.actors",),
     NPC_ACTORS_QUERY: ("masterData.actors",),
     REFERENCE_FIGHT_QUERY: ("fights", "masterData.actors"),
+    DAMAGE_BY_ABILITY_QUERY: ("byAbility.data.entries",),
 }
 """The lists a reader walks in each of a report's own answers, as paths under the report."""
 
@@ -38,9 +40,10 @@ def missing_list(query: str, payload: dict[str, Any]) -> str | None:
 
     A query that fails on the API's side can answer HTTP 200, no error, and a null where the
     list belongs. An empty list is whole: a stream can hold no event. An event stream is told
-    by its query's text, since each of the raid lab's mechanics brings its own queries. The
-    aura tables, the talents, the report rankings and the damage graphs are not judged here:
-    no reader of theirs stops a pull while the raid lab fetches it.
+    by its query's text, since each of the raid lab's mechanics brings its own queries. The table
+    of a party's damage by ability is judged too: without its rows it would read as a key where
+    nobody did damage. The aura tables, the talents, the report rankings and the damage graphs
+    are not judged here: no reader of theirs stops a pull while the raid lab fetches it.
     """
     paths = EVENTS if _SELECTS_EVENTS.search(query) else REPORT_LISTS.get(query, ())
     for path in paths:

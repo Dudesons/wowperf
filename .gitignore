@@ -8,6 +8,7 @@ __pycache__/
 /cache/
 out/
 /lab-data/
+/keys-data/
 dist/
 
 # Other players' logs, fetched for one comparison and never warehoused. These
