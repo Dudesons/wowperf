@@ -1,7 +1,7 @@
 # A base of Mythic+ keys: a player's own, and two samples to set them beside
 
-**Status:** written 2026-12-30 for the owner to review. Section 2 holds what they decided; section 13 lists the choices
-made while writing, each of them theirs to change. Nothing is built.
+**Status:** agreed with the owner on 2026-12-30. Section 2 holds what they decided, and section 13 the choices made
+while writing, which they accepted the same day. Nothing is built.
 
 **Answers** issue #88, "follow our own keys over time", and the part of issue #89 that asks who a key is compared with.
 
@@ -265,7 +265,7 @@ keys.
 - **Every table** is read back from a small base built in the test. Test data uses the sanctioned names only.
 - **Live:** one key added, one sample of three drawn, both removed.
 
-## 13. Choices made while writing, for the owner to confirm
+## 13. Choices made while writing, accepted by the owner on 2026-12-30
 
 1. **`keys add` takes the top level and the one below**, and not the 172 keys.
 2. **A sample is kept until the character's level changes**, so that progress is read against the same players.
