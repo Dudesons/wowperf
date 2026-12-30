@@ -5,7 +5,7 @@ import copy
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,9 @@ import httpx
 
 from wowperf.adapters.wcl.auth import TokenProvider
 from wowperf.adapters.wcl.client import WclClient
+from wowperf.keys.people import KeyId
 from wowperf.keys.raw import key_files
+from wowperf.keys.samples import Kind, Reference, Sample
 from wowperf.storage.files import RawFiles
 
 CODE = "abc123"
@@ -104,6 +106,24 @@ def board_row(
             "code": code or f"board{place}", "fightID": fight_id, "startTime": ENDED_LONG_AGO,
         },
     }
+
+
+def a_sample(*keys: KeyId, kind: Kind = "level", **fields: Any) -> Sample:
+    """A sample of Emberkin's, holding Stonewake once for each of these keys."""
+    return Sample(**{
+        "region": "eu", "realm": "argent-dawn", "name": "Emberkin", "zone_id": 47,
+        "encounter_id": 12660, "dungeon": "Den of Nalorakk", "keystone_level": 16,
+        "class_name": "Mage", "spec": "Arcane", "kind": kind, "score": 460.0, "wanted": 2,
+        "references": tuple(
+            Reference(
+                report_code=key.report_code, fight_id=key.fight_id, name="Stonewake",
+                server="Hyjal", region="eu", score=460.5, start_time_ms=ENDED_LONG_AGO,
+                duration_ms=1_920_000, drawn=date(2026, 12, 30),
+            )
+            for key in keys
+        ),
+        **fields,
+    })
 
 
 class KeysApi:
