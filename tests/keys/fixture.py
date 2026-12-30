@@ -93,8 +93,9 @@ class KeysApi:
 
     `asked` lists each operation with the fight it names, 0 where it names none. `outages` maps
     such a pair to how many times it fails, by an error of the API's. `null` names the operations
-    whose table comes back null. `gone` answers a null report, as an archived one does.
-    `ranks` is what the character's rankings hold, by dungeon."""
+    whose table comes back null. `gone` answers a null report, as one not found or not accessible
+    does; an archived one fails its query with an error instead. `ranks` is what the character's
+    rankings hold, by dungeon."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, int]] = []

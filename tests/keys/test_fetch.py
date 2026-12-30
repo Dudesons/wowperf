@@ -4,16 +4,18 @@
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from tests.keys.fixture import CODE, FIRST, SECOND, WHEN, KeysApi, files_under, no_wait
 from wowperf.adapters.wcl.client import RateLimitExceeded
+from wowperf.adapters.wcl.errors import WclError
 from wowperf.adapters.wcl.queries import AURA_TABLE_QUERY, DEATHS_QUERY, FIGHTS_QUERY
 from wowperf.keys import streams
 from wowperf.keys.fetch import KEY_POINTS, Fetched, fetch_keys
 from wowperf.keys.people import KeyId
 from wowperf.keys.streams import read_key
-from wowperf.storage.budget import Capped, CeilingReached, Client
+from wowperf.storage.budget import Capped, Client
 from wowperf.storage.files import RawFiles, Replay
 
 ONE, TWO = KeyId(CODE, FIRST), KeyId(CODE, SECOND)
@@ -314,21 +316,30 @@ def test_a_table_that_lacks_an_id_is_asked_for_once_a_run(tmp_path: Path) -> Non
     assert api.count("Affixes") == 1
 
 
-@pytest.mark.parametrize(
-    "stop", [RateLimitExceeded("the budget is spent"), CeilingReached("the ceiling is reached")]
-)
-def test_a_stop_at_the_affixes_is_not_passed_over(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: Exception
+def test_a_quota_refusal_at_the_affixes_is_not_passed_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     api, files = KeysApi(), files_under(tmp_path)
-    answering(monkeypatch, api, "Affixes", stop)
+    answering(monkeypatch, api, "Affixes", RateLimitExceeded("the budget is spent"))
 
-    if isinstance(stop, RateLimitExceeded):
-        with pytest.raises(RateLimitExceeded):
-            fetch(api.client(), files, ONE)
-    else:
-        assert fetch(api.client(), files, ONE) == Fetched((), (ONE,), ())
+    with pytest.raises(RateLimitExceeded):
+        fetch(api.client(), files, ONE)
+
     assert "Resurrects" not in names(api)
+
+
+def test_a_ceiling_spent_at_the_affixes_does_not_leave_out_a_key_already_whole(
+    tmp_path: Path,
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    api.fights[0]["keystoneAffixes"] = [9, 147]
+    fetch(api.client(), files, ONE)
+    api.asked.clear()
+
+    fetched = fetch(Capped(api.client(), 0), files, ONE, TWO)
+
+    assert fetched == Fetched((ONE,), (TWO,), ())
+    assert api.asked == []
 
 
 def reserve_reached(api: KeysApi) -> Client:
@@ -475,13 +486,58 @@ def test_the_names_and_the_actors_are_written_before_the_list(tmp_path: Path) ->
     assert names(api) == ["Fights", "Abilities", "Actors"]
 
 
-def test_a_key_that_failed_and_is_then_fetched_has_not_failed(tmp_path: Path) -> None:
+UNREADABLE = [
+    WclError("This report has been archived"), httpx.ConnectError("the host is unreachable")
+]
+
+
+@pytest.mark.parametrize("error", UNREADABLE)
+def test_keys_whole_on_disk_are_here_when_the_fight_list_cannot_be_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
     api, files = KeysApi(), files_under(tmp_path)
     growing(api)
     fetch(api.client(), files, ONE, TWO)
-    api.fights[0]["endTime"] += 60_000
-    api.outages[("Fights", 0)] = 1
+    api.asked.clear()
+    answering(monkeypatch, api, "Fights", error)
+
+    fetched, said = said_by(api.client(), files, ONE, TWO)
+
+    assert fetched == Fetched((ONE, TWO), (), ())
+    assert names(api) == ["Fights"]
+    assert [one for one in said if str(error) in one and "list held" in one]
+
+
+@pytest.mark.parametrize("error", UNREADABLE)
+def test_a_fight_list_that_cannot_be_asked_for_and_is_not_held_is_asked_for_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    answering(monkeypatch, api, "Fights", error)
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((TWO, ONE), (), ())
+    assert fetched == Fetched((), (), ((ONE, str(error)), (TWO, str(error))))
+    assert names(api) == ["Fights"]
+
+
+def test_a_quota_refusal_at_the_fight_list_stops_the_run_though_one_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+    answering(monkeypatch, api, "Fights", RateLimitExceeded("the budget is spent"))
+
+    with pytest.raises(RateLimitExceeded):
+        fetch(api.client(), files, ONE)
+
+
+def test_a_ceiling_spent_at_the_fight_list_leaves_the_key_though_one_is_held(
+    tmp_path: Path,
+) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    growing(api)
+    fetch(api.client(), files, ONE)
+
+    assert fetch(Capped(api.client(), 0), files, ONE) == Fetched((), (ONE,), ())

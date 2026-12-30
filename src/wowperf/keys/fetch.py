@@ -111,11 +111,12 @@ def refresh_affixes(
     client: Client, files: RawFiles, affix_ids: Sequence[int], now: Callable[[], datetime]
 ) -> bool:
     """Ask for the game's affixes unless the table on disk names every one of these, and say
-    whether it was asked. The table is the game's own and changes when it adds one.
+    whether that was tried. The table is the game's own and changes when it adds one.
 
     No key fails for want of it, as in the core (`WclRunRepository._affix_names`): an answer
     that is no use, or none at all, is not stored, and a key then names its affixes by their
-    ids. A spent budget or a reached ceiling still stops the asking."""
+    ids. Only the quota's refusal goes through: a ceiling reached here stops a new key at its
+    next request, and must not leave out one already whole."""
     held = files.lookup(AFFIXES_QUERY, {})
     known = {int(row["id"]) for row in held["gameData"]["affixes"]} if held else set()
     if known.issuperset(affix_ids):
@@ -124,7 +125,7 @@ def refresh_affixes(
         payload = client.execute(AFFIXES_QUERY, {})
     except RateLimitExceeded:
         raise
-    except (WclError, httpx.HTTPError):
+    except (CeilingReached, WclError, httpx.HTTPError):
         return True
     if (payload.get("gameData") or {}).get("affixes"):
         files.replace(
@@ -222,8 +223,9 @@ def _moved(
 
 
 class _ReportLists:
-    """Each report's fight list, read once a run. A report that is gone is read from the list
-    held of it, or, with none held, fails every key of it without being asked for again."""
+    """Each report's fight list, read once a run. Where it cannot be asked for, as of a report
+    gone or archived, the list held of it is read; with none held, every key of it fails without
+    the report being asked for again."""
 
     def __init__(
         self,
@@ -237,12 +239,12 @@ class _ReportLists:
         self._say = say
         self._now = now
         self._read: dict[str, list[dict[str, Any]]] = {}
-        self._gone: dict[str, IngestError] = {}
+        self._unreadable: dict[str, IngestError | WclError | httpx.HTTPError] = {}
 
     def of(self, report_code: str) -> tuple[list[dict[str, Any]], list[KeyId]]:
         """The report's fights and, the first time it is read, the keys of it that moved."""
-        if report_code in self._gone:
-            raise self._gone[report_code]
+        if report_code in self._unreadable:
+            raise self._unreadable[report_code]
         if report_code in self._read:
             return self._read[report_code], []
         fights = self._read[report_code] = self._fights(report_code)
@@ -251,12 +253,17 @@ class _ReportLists:
     def _fights(self, report_code: str) -> list[dict[str, Any]]:
         try:
             return refresh_fight_list(self._client, self._files, report_code, self._now)
-        except IngestError as error:
+        except RateLimitExceeded:
+            raise
+        except (IngestError, WclError, httpx.HTTPError) as error:
             held = self._files.lookup(FIGHTS_QUERY, {"code": report_code})
             if held is None:
-                self._gone[report_code] = error
+                self._unreadable[report_code] = error
                 raise
-            self._say(f"{report_code}: {error} Going on with the fight list held.")
+            self._say(
+                f"{report_code}: going on with the fight list held, since the report's could "
+                f"not be read: {error}"
+            )
             return list(held["reportData"]["report"]["fights"])
 
 
@@ -279,7 +286,7 @@ def fetch_keys(
     already may ask for nothing."""
     here: list[KeyId] = []
     left: list[KeyId] = []
-    failed: dict[KeyId, str] = {}
+    failed: list[tuple[KeyId, str]] = []
     lists = _ReportLists(client, files, say, now)
     affixes_asked = False
     waiting = list(dict.fromkeys(keys))
@@ -306,9 +313,7 @@ def fetch_keys(
         except RateLimitExceeded:
             raise
         except (IngestError, WclError, httpx.HTTPError, DamagedRawFile) as error:
-            failed[key] = str(error)
+            failed.append((key, str(error)))
             continue
-        # It may have failed before another key of its report brought it back.
-        failed.pop(key, None)
         here.append(key)
-    return Fetched(tuple(here), tuple(left), tuple(failed.items()))
+    return Fetched(tuple(here), tuple(left), tuple(failed))
