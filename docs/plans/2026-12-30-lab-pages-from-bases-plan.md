@@ -12,6 +12,8 @@
 
 **Where this code comes from.** Every block below was built and run in a throwaway copy of the repository at commit `64161460`, task after task, each test seen failing first. The outputs quoted are those of that run. The end-to-end test of task 6 alone was never run, since it spends quota.
 
+**Tasks 1 to 4 are built**, on 2026-12-30, and there the code is the record, not the blocks below. Their reviews changed four things: the local base is attached first and read through that one attachment, so that it is held from the decision to the end; `look` names the base it could not read; a shared base found damaged as the page's need is asked of it leaves the page to the local one; and nothing DuckDB says over the mirror comes out as it is, since a path there holds a report's code (`drawing_from_mirror`, `mirror.py`). Task 5's change to `cli.py` was cut again over that code and its tests run on it.
+
 ## Global Constraints
 
 - **Two pull requests, one after the other, never stacked.** Tasks 1 to 4 are the first, tasks 5 and 6 the second, on a branch cut from `main` once the first is merged.
@@ -2309,7 +2311,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  from wowperf.lab.database import Connection
  from wowperf.lab.enemies import fetch_enemies, read_asked
  from wowperf.lab.follow import LOOK, follow_report
-@@ -174,9 +175,10 @@ from wowperf.lab.mirror import (
+@@ -175,9 +176,10 @@ from wowperf.lab.mirror import (
      reading_mirror,
      theirs_in,
  )
@@ -2321,7 +2323,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  from wowperf.lab.player import write_player_page
  from wowperf.lab.provision import DEFAULT_RESERVE, provision_report, provision_theirs
  from wowperf.lab.purge import Held, purge, read_aside, read_holdings, read_unplaced
-@@ -236,7 +238,8 @@ from wowperf.lab.store import (
+@@ -237,7 +239,8 @@ from wowperf.lab.store import (
      open_reading,
      windows_held,
  )
@@ -2331,7 +2333,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
  
  app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
-@@ -3546,6 +3549,9 @@ class Source(StrEnum):
+@@ -3547,6 +3550,9 @@ class Source(StrEnum):
      BUCKET = "bucket"
  
  
@@ -2341,7 +2343,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  PAGE_SOURCE = "Keep to one base: the local one, or the one shared in the bucket. By default the " \
      "local one where it holds what the page needs, or else both, where a bucket is named"
  
-@@ -3589,12 +3595,14 @@ WITHOUT_KILLS = (
+@@ -3590,12 +3596,14 @@ WITHOUT_KILLS = (
  
  class Opened(NamedTuple):
      """The base a page is read from: the connection, None for the local base, which the page opens
@@ -2358,7 +2360,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
  
  
  def _echo_opened(opened: Opened) -> None:
-@@ -3612,12 +3620,65 @@ def _bucket_is_named() -> bool:
+@@ -3613,21 +3621,76 @@ def _bucket_is_named() -> bool:
          return True
  
  
@@ -2427,25 +2429,61 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
      with _opened_for_page(data_dir, source, asks) as opened:
          _echo_opened(opened)
          yield opened.con
-@@ -3642,7 +3703,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+ 
+ 
+-def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connection, Coverage]:
+-    """The shared base, read as one with `database` where there is one, and how much of a page it
+-    holds; closed again where it cannot be asked."""
+-    manifest = _bring_up_to_date(root).manifest
++def _ask_shared(
++    root: Path, database: Path | None, asks: Asks
++) -> tuple[Connection, Coverage, bool]:
++    """The shared base, read as one with `database` where there is one, how much of a page it holds,
++    and whether the bucket did not answer for it; closed again where it cannot be asked."""
++    manifest, _, is_old = _bring_up_to_date(root)
+     if database is None:
+         con = open_mirror(root, manifest)
+     else:
+@@ -3638,7 +3701,7 @@ def _ask_shared(root: Path, database: Path | None, asks: Asks) -> tuple[Connecti
+     except BaseException:
+         con.close()
+         raise
+-    return con, covers
++    return con, covers, is_old
+ 
+ 
+ @contextmanager
+@@ -3661,7 +3724,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
          return
      beside = source is None and database.is_file()
      try:
--        manifest = _bring_up_to_date(root).manifest
-+        manifest, _, is_old = _bring_up_to_date(root)
-         con = open_both(root, manifest, database) if beside else open_mirror(root, manifest)
+-        con, held = _ask_shared(root, database if beside else None, asks)
++        con, held, is_old = _ask_shared(root, database if beside else None, asks)
      except StoreError as error:
          if covers is Coverage.NOTHING:
-@@ -3654,7 +3715,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+             raise
+@@ -3669,7 +3732,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
+     else:
+         with closing(con), drawing_from_mirror(con, root):
+             answered = "the local base and the shared one" if beside else "the shared base"
+-            yield Opened(con, f"{answered} answered", held)
++            yield Opened(con, f"{answered} answered", held, is_old)
          return
-     with closing(con), reading_mirror(con, root):
-         answered = "the local base and the shared one" if beside else "the shared base"
--        yield Opened(con, f"{answered} answered", asks(con))
-+        yield Opened(con, f"{answered} answered", asks(con), is_old)
+     yield Opened(None, alone, covers)
  
- 
- @lab_app.command("night")
-@@ -3681,9 +3742,10 @@ def lab_night(
+@@ -3688,8 +3751,9 @@ def lab_night(
+     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+ ) -> None:
+     """Write one boss's night page, in French, from the lab's database, and its measures as
+-    JSON beside it. The page opens on the night's note when there is one. Spends nothing: reads
+-    the local base, and the shared one where that lacks something of the page."""
++    JSON beside it. The page opens on the night's note when there is one. Reads
++    the local base, the shared one where that lacks something of the page, and a night neither
++    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
+     if hasattr(sys.stdout, "reconfigure"):
+         sys.stdout.reconfigure(encoding="utf-8")
+     # A note or a plan refused is quoted on stderr, in its own French.
+@@ -3698,9 +3762,10 @@ def lab_night(
  
      try:
          code, _ = parse_report_url(report)
@@ -2458,7 +2496,19 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3722,9 +3784,13 @@ def lab_plan(
+@@ -3730,8 +3795,9 @@ def lab_plan(
+     ),
+ ) -> None:
+     """Draft a plan of raid cooldowns from what one of our nights did, for the raid leader to
+-    correct and validate. Writes over no file. Spends nothing: reads the local base, and the
+-    shared one where that lacks something of the page."""
++    correct and validate. Writes over no file. Reads
++    the local base, the shared one where that lacks something of the page, and a night neither
++    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
+     if hasattr(sys.stdout, "reconfigure"):
+         sys.stdout.reconfigure(encoding="utf-8")
+     # A plan refused is quoted on stderr, with the names it holds.
+@@ -3740,9 +3806,13 @@ def lab_plan(
  
      try:
          code, _ = parse_report_url(report)
@@ -2474,7 +2524,19 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3760,10 +3826,13 @@ def lab_strat(
+@@ -3768,8 +3838,9 @@ def lab_strat(
+     out: Path = typer.Option(DEFAULT_LAB_OUT, help="Where to write the page"),
+ ) -> None:
+     """Set one of our nights at a boss against the strategy raid-strats exported, in French and for
+-    the officers: who was in each soak, and what became of each reminder. Spends nothing: reads
+-    the local base, and the shared one where that lacks something of the page."""
++    the officers: who was in each soak, and what became of each reminder. Reads
++    the local base, the shared one where that lacks something of the page, and a night neither
++    holds from Warcraft Logs, which spends quota; with --source, nothing is fetched."""
+     if hasattr(sys.stdout, "reconfigure"):
+         sys.stdout.reconfigure(encoding="utf-8")
+     # A strategy refused is quoted on stderr, with the names it holds.
+@@ -3778,10 +3849,13 @@ def lab_strat(
  
      try:
          code, _ = parse_report_url(report)
@@ -2490,7 +2552,20 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
          typer.echo(str(error), err=True)
          raise typer.Exit(1) from error
  
-@@ -3854,9 +3923,10 @@ def lab_player(
+@@ -3863,8 +3937,10 @@ def lab_player(
+     """Write one raider's page at a boss, in French, from the lab's database, and its measures
+     as JSON beside it: what others gave them, their damage, their cycle and their survival,
+     beside the players of their specialisation in the kills near the night, and what moved
+-    since their night before. The page opens on the raider's note when there is one. Spends
+-    nothing: reads the local base, and the shared one where that lacks something of the page."""
++    since their night before. The page opens on the raider's note when there is one. Reads
++    the local base, the shared one where that lacks something of the page, and a night of
++    --night neither holds from Warcraft Logs, which spends quota; with --source, nothing
++    is fetched."""
+     if hasattr(sys.stdout, "reconfigure"):
+         sys.stdout.reconfigure(encoding="utf-8")
+     # A refusal lists our raiders, whose names the console's own encoding may not hold.
+@@ -3873,9 +3949,10 @@ def lab_player(
  
      try:
          code = None if night is None else parse_report_url(night)[0]
@@ -2508,7 +2583,7 @@ The fetch is the ours path of `lab_provision`, in the same order. The shared bas
 - [ ] **Step 7: See them pass**
 
 Run: `uv run pytest -q -n auto tests/lab/test_missing_night.py tests/lab/test_page_bases.py tests/lab/test_lab_cli.py`
-Expected: `356 passed`. Then `uv run ruff check .` and `uv run mypy`.
+Expected: `375 passed`. Then `uv run ruff check .` and `uv run mypy`.
 
 - [ ] **Step 8: Commit**
 
@@ -2676,7 +2751,7 @@ Run: `uv run python -m tests.design_index docs/plans`. Expected: `the index and 
 
 - [ ] **Step 6: Run everything, commit, open the pull request**
 
-Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9733 passed`.
+Run: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q -n auto --dist worksteal`. Expected: all clean, `9760 passed`.
 
 ```bash
 git add CLAUDE.md .claude/rules/lab.md README.md .claude/skills/drafting-a-lab-note/SKILL.md .claude/skills/drafting-a-player-note/SKILL.md tests/test_skills.py .env.example tests/e2e/test_lab_missing_night_e2e.py docs/plans/README.md docs/plans/2026-12-30-lab-pages-from-bases-design.md
