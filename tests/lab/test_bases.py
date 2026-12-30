@@ -35,6 +35,7 @@ from wowperf.lab.share import Manifest, Shared
 from wowperf.lab.store import (
     SCHEMA_VERSION,
     SchemaOutdated,
+    StoreError,
     connect,
     declared_tables,
     open_reading,
@@ -250,7 +251,7 @@ ASKED: dict[str, tuple[Asks, Coverage, Coverage, Coverage]] = {
     "a boss": (
         asks_boss(TWINS, None, None), Coverage.ENOUGH, Coverage.OURS_ALONE, Coverage.NOTHING
     ),
-    "a boss never pulled, near a level": (
+    "a boss at a difficulty we have no pull at, near a level": (
         asks_boss(TWINS, 5, 700.0), Coverage.NOTHING, Coverage.NOTHING, Coverage.NOTHING
     ),
 }
@@ -274,3 +275,32 @@ def test_a_report_held_as_another_guild_s_is_no_night_of_ours(tmp_path: Path) ->
     whole = a_lab(tmp_path / "whole", build_shared_night)
 
     assert look(whole, asks_night(KILLS[0], TWINS)) is Coverage.NOTHING
+
+
+def test_a_boss_we_never_pulled_is_read_from_its_kills_alone(tmp_path: Path) -> None:
+    kills = a_lab(tmp_path / "kills", build_shared_night)
+    con = connect(kills)
+    con.execute("DELETE FROM fights WHERE side = 'ours' AND encounter_id = ?", [TWINS])
+    con.close()
+
+    assert look(kills, asks_boss(TWINS, None, None)) is Coverage.ENOUGH
+    assert look(kills, asks_boss(TWINS, None, 700.0)) is Coverage.ENOUGH
+
+    bare = a_lab(tmp_path / "bare", build_night_alone)
+    con = connect(bare)
+    con.execute("DELETE FROM fights WHERE side = 'ours' AND encounter_id = ?", [TWINS])
+    con.close()
+
+    assert look(bare, asks_boss(TWINS, None, None)) is Coverage.NOTHING
+    assert look(bare, asks_boss(TWINS, None, 700.0)) is Coverage.NOTHING
+
+
+def test_a_base_damaged_so_that_a_page_cannot_read_it_is_named_by_its_file(tmp_path: Path) -> None:
+    database = a_lab(tmp_path / "damaged", build_shared_night)
+    con = connect(database)
+    con.execute("ALTER TABLE fights ALTER encounter_id TYPE VARCHAR")
+    con.close()
+
+    with pytest.raises(StoreError) as refused:
+        look(database, asks_boss(TWINS, None, None))
+    assert str(database) in str(refused.value)

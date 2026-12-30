@@ -20,6 +20,7 @@ from wowperf.lab.store import (
     BOARD_TABLES,
     OFFLINE,
     TABLES,
+    StoreError,
     attach_base,
     declared_tables,
     open_question,
@@ -102,6 +103,8 @@ def look(database: Path, asks: Asks) -> Coverage:
     con = open_question(database)
     try:
         return asks(con)
+    except duckdb.Error as error:
+        raise StoreError(f"Reading {database} failed: {error}") from error
     finally:
         con.close()
 
