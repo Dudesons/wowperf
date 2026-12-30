@@ -15,7 +15,13 @@ from typer.testing import CliRunner
 
 from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE, LabApi
-from tests.lab.shared_night import build_kills_alone, build_night_alone, build_shared_night
+from tests.lab.shared_night import (
+    build_kills_alone,
+    build_night_alone,
+    build_night_and_every_kill,
+    build_night_and_kills_elsewhere,
+    build_shared_night,
+)
 from tests.lab.strat_files import write_strategy
 from tests.lab.test_lab_cli import wire
 from tests.lab.test_mirror import garble, send
@@ -146,6 +152,23 @@ def test_a_page_is_the_same_file_whichever_base_answers(
     assert lab_api.calls == []
 
 
+@pytest.mark.parametrize("page", [page for page in PAGES if page != "strat"])
+def test_the_kills_of_the_boss_are_found_in_reports_held_here_for_another_boss(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, page: str
+) -> None:
+    whole = a_lab(tmp_path / "whole", build_night_and_every_kill)
+    assert draw(whole, page).exit_code == 0
+    share(monkeypatch, tmp_path, build_kills_alone)
+    here = a_lab(tmp_path / "here", build_night_and_kills_elsewhere)
+
+    result = draw(here, page)
+
+    assert result.exit_code == 0, result.stderr
+    assert "the local base and the shared one answered" in result.stderr
+    assert NOT_ENOUGH not in result.stderr
+    assert written(here) == written(whole) != {}
+
+
 @pytest.mark.parametrize("page", PAGES)
 def test_a_local_base_that_is_enough_asks_the_shared_one_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, page: str
@@ -187,7 +210,7 @@ def test_a_night_with_no_item_level_is_not_told_that_too_few_kills_are_here(
     assert NOT_ENOUGH in result.stderr
 
 
-def test_a_night_without_kills_in_both_bases_names_the_shared_one_before_a_draw(
+def test_a_night_without_kills_in_either_base_names_a_draw_alone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     share(monkeypatch, tmp_path, build_night_alone)
@@ -196,8 +219,9 @@ def test_a_night_without_kills_in_both_bases_names_the_shared_one_before_a_draw(
 
     assert result.exit_code == 0, result.stderr
     assert "the local base and the shared one answered" in result.stderr
-    said = result.stderr[result.stderr.index(NOT_ENOUGH):]
-    assert 0 < said.index("--source bucket") < said.index("wowperf lab references")
+    assert NOT_ENOUGH in result.stderr
+    assert "wowperf lab references" in result.stderr
+    assert "--source bucket" not in result.stderr
 
 
 def test_a_night_without_kills_in_the_shared_base_alone_names_a_draw_alone(
@@ -323,6 +347,22 @@ def test_a_file_of_the_mirror_without_its_footer_leaves_the_page_to_the_local_ba
     of_a_kill(here, "fights").write_bytes(b"not Parquet at all, by any reading")
 
     check_alone(draw(here, "night"), here)
+
+
+@pytest.mark.parametrize("table", ["fights", "reference_kills"])
+def test_a_file_found_garbled_as_the_two_are_compared_leaves_the_page_to_the_local_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, table: str
+) -> None:
+    share(monkeypatch, tmp_path, build_kills_alone)
+    here = a_lab(tmp_path / "here", build_night_and_kills_elsewhere)
+    assert draw(here, "night").exit_code == 0
+    shutil.rmtree(here / "out")
+    garble(of_a_kill(here, table))
+
+    result = draw(here, "night")
+
+    check_alone(result, here)
+    assert "missing or damaged" in plain(result.stderr)
 
 
 def test_a_file_found_garbled_by_the_ask_leaves_the_page_to_the_local_base(

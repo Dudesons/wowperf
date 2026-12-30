@@ -80,10 +80,15 @@ Two consequences, both said rather than hidden:
 A connection in memory, as a mirror's is, where each table is the union of the mirror's files and of the local base,
 attached to read alone. The code's own views and functions are then made over it. No page's query changes.
 
-- **A report comes whole from one side**, never pull by pull. One held on both is taken where it is ours before
-  another guild's, then where it holds the most pulls, then from the local base. Where both hold one report of another
-  guild for two different bosses, the kill on the side left out is not seen. `--source bucket` reads the shared base
-  alone, with the kills it holds.
+- **A report that is ours on either side comes whole from one side**, never pull by pull: two versions of one of our
+  nights are never mixed. It is taken where it is ours before another guild's, then where it holds the most pulls, then
+  from the local base.
+- **A report that is another guild's on both sides is read pull by pull**: every pull the local base holds, and from
+  the shared one those the local base lacks, so that a guild's kills at two bosses are both seen where each side holds
+  one. The names of its abilities, kept by report, are the local ones, then the shared ones of the abilities the local
+  base has no name for. A kill held on both sides is a reference where either drew it, by the local row first. The
+  shared files of these reports are read once as the two are opened, for their pulls and their references, and those of
+  a report with nothing to add are not read again.
 - **The kill boards' tables belong to no report.** `guild_first_kills` keeps each guild's oldest kill over the two, which
   is what the table means; `partitions` keeps one name for each partition, the shared one's first.
 - **A mechanic's tables written by another version of it are left out**, on the local side as the mirror already does
@@ -155,8 +160,11 @@ Test first, each test seen failing before its code.
 - **The same page from every source.** On a small lab built by the test and exported to a folder, each of the five
   commands writes the same bytes from the local base, from the mirror, and from the two with the night on one side
   only.
-- **One report, one side:** more pulls in the mirror, more in the local base, as many in both; ours on one side and
-  another guild's on the other. No row twice in any table.
+- **One of our nights, one side:** more pulls in the mirror, more in the local base, as many in both; ours on one side
+  and another guild's on the other.
+- **Another guild's report, both sides:** a kill at one boss here and at another there, the same kill on both, one drawn
+  on one side alone, a mechanic's tables of another version on either. No row twice in any table, and no shared file
+  read for a report with nothing to add.
 - **When the local base is enough:** the shared one is not touched. Seen by a bucket that fails when it is asked.
 - **Each refusal of section 6** spends no more than the first reading, counted on the requests sent.
 - **Never paid for:** a bucket that does not answer or refuses, a source that is named, a night held in part.
@@ -185,6 +193,8 @@ Test first, each test seen failing before its code.
 5. **Nothing is paid where the shared base did not answer** (section 5). Agreed. An older mirror kept on
    the disk changes nothing to it: the page may be drawn from that mirror, and nothing is fetched.
 6. **A report with none of our raiders is refused before it is paid for** (section 6). Agreed.
+7. **Another guild's report held on both sides is read pull by pull** (section 5). Agreed on 2026-12-30, after a review
+   found that a guild's kill at a second boss could go unseen.
 
 ## 11. Delivery
 

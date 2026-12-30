@@ -13,8 +13,15 @@ from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE
 from tests.lab.holding import held
 from tests.lab.rows import put
-from tests.lab.shared_night import KILLS, build_kills_alone, build_night_alone, build_shared_night
-from tests.lab.test_mirror import content, send
+from tests.lab.shared_night import (
+    KILLS,
+    build_kills_alone,
+    build_night_alone,
+    build_night_and_every_kill,
+    build_night_and_kills_elsewhere,
+    build_shared_night,
+)
+from tests.lab.test_mirror import content, garble, send
 from tests.lab.two_sides import TWINS, ULATEK
 from wowperf.lab import bases, mechanics
 from wowperf.lab.bases import (
@@ -39,6 +46,7 @@ from wowperf.lab.store import (
     connect,
     declared_tables,
     open_reading,
+    pull_tables,
 )
 
 
@@ -98,13 +106,204 @@ def manifest_of(*reports: tuple[Side, int]) -> Manifest:
     ((True, 1), ("others", 9), True),
     ((False, 9), ("ours", 1), False),
     ((False, 1), ("others", 1), True),
+    ((False, 1), ("others", 9), True),
 ])
-def test_a_report_is_read_from_one_side_ours_first_then_the_fuller_then_here(
+def test_ours_is_read_here_where_it_is_ours_and_as_full_and_another_guild_s_always(
     local: tuple[bool, int], shared: tuple[Side, int] | None, here: bool
 ) -> None:
     manifest = manifest_of() if shared is None else manifest_of(shared)
 
     assert from_local({"r": local}, manifest) == (frozenset({"r"}) if here else frozenset())
+
+
+def change(database: Path, *statements: str) -> None:
+    con = connect(database)
+    for statement in statements:
+        con.execute(statement)
+    con.close()
+
+
+def without(code: str, fight_id: int) -> list[str]:
+    """What takes one pull out of a base."""
+    return [
+        f"DELETE FROM {table} WHERE report_code = '{code}' AND fight_id = {fight_id}"
+        for table in pull_tables()
+    ]
+
+
+def asked_of_both(database: Path, sent: Path, root: Path, sql: str) -> list[tuple[object, ...]]:
+    con = both(database, sent, root)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_a_guild_s_kills_at_two_bosses_one_on_each_side_are_both_read_once(
+    tmp_path: Path, swapped: bool
+) -> None:
+    whole = a_lab(tmp_path / "whole", build_night_and_every_kill)
+    sides = [
+        a_lab(tmp_path / "elsewhere", build_night_and_kills_elsewhere),
+        a_lab(tmp_path / "alone", build_kills_alone),
+    ]
+    here, there = reversed(sides) if swapped else sides
+
+    con, alone = both(here, there, tmp_path), open_reading(whole)
+    try:
+        for table in declared_tables():
+            assert content(con, table) == content(alone, table), table
+        assert con.execute(
+            "SELECT fight_id, count(*) FROM reference_kills GROUP BY ALL ORDER BY ALL"
+        ).fetchall() == [(22, len(KILLS)), (30, len(KILLS))]
+        assert con.execute(
+            "SELECT count(*), count(DISTINCT ability_id) FROM abilities WHERE report_code = ?",
+            [KILLS[0]],
+        ).fetchall() == alone.execute(
+            "SELECT count(*), count(*) FROM abilities WHERE report_code = ?", [KILLS[0]]
+        ).fetchall() != [(0, 0)]
+    finally:
+        con.close()
+        alone.close()
+
+
+def test_a_kill_held_on_both_sides_is_read_here_and_the_shared_one_adds_the_rest(
+    tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_night_and_every_kill)
+    change(here, "UPDATE fights SET boss_name = 'here'")
+    change(there, "UPDATE fights SET boss_name = 'there'")
+
+    assert asked_of_both(
+        here, there, tmp_path,
+        "SELECT report_code, fight_id, boss_name FROM fights WHERE side = 'others' ORDER BY ALL",
+    ) == [
+        (code, fight_id, name) for code in KILLS for fight_id, name in ((22, "here"), (30, "there"))
+    ]
+
+
+def test_an_ability_is_named_here_first_and_by_the_shared_base_where_none_is(
+    tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_night_and_every_kill)
+    for database, name in ((here, "here"), (there, "there")):
+        con = connect(database)
+        con.execute("DELETE FROM abilities")
+        put(con, "abilities", *(
+            {"report_code": KILLS[0], "ability_id": ability_id, "name": name}
+            for ability_id in ((1, 2) if name == "here" else (2, 3))
+        ))
+        con.close()
+
+    assert asked_of_both(
+        here, there, tmp_path, "SELECT ability_id, name FROM abilities ORDER BY ALL"
+    ) == [(1, "here"), (2, "here"), (3, "there")]
+
+
+@pytest.mark.parametrize(("drawn", "guild_ids"), [
+    (("here", "there"), [1]), (("here",), [1]), (("there",), [2]), ((), []),
+])
+def test_a_kill_held_on_both_sides_is_a_reference_where_either_drew_it(
+    tmp_path: Path, drawn: tuple[str, ...], guild_ids: list[int]
+) -> None:
+    sides = {
+        name: a_lab(tmp_path / name, build_kills_alone) for name in ("here", "there")
+    }
+    for guild_id, (name, database) in enumerate(sides.items(), start=1):
+        change(
+            database,
+            f"DELETE FROM reference_kills WHERE report_code <> '{KILLS[0]}'"
+            if name in drawn else "DELETE FROM reference_kills",
+            f"UPDATE reference_kills SET guild_id = {guild_id}",
+        )
+
+    con = both(sides["here"], sides["there"], tmp_path)
+    try:
+        assert con.execute("SELECT guild_id FROM reference_kills").fetchall() == [
+            (guild_id,) for guild_id in guild_ids
+        ]
+        assert con.execute("SELECT count(*) FROM fights").fetchone() == (len(KILLS),)
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(("lacking", "theirs", "read"), [
+    ("here", None, "there"), ("there", None, "here"),
+    ("here", "there", "here"), ("there", "here", "there"),
+])
+def test_a_report_that_is_ours_on_either_side_is_never_mixed(
+    tmp_path: Path, lacking: str, theirs: str | None, read: str
+) -> None:
+    sides = {
+        name: a_lab(tmp_path / name, build_night_alone) for name in ("here", "there")
+    }
+    for name, database in sides.items():
+        change(
+            database,
+            f"UPDATE fights SET boss_name = '{name}'",
+            f"UPDATE abilities SET name = '{name}'",
+            *(without(CODE, 22) if name == lacking else ()),
+            *(["UPDATE fights SET side = 'others'"] if name == theirs else ()),
+        )
+
+    con = both(sides["here"], sides["there"], tmp_path)
+    try:
+        assert con.execute("SELECT fight_id, boss_name FROM fights ORDER BY ALL").fetchall() == [
+            (fight_id, read) for fight_id in ((30,) if read == lacking else (22, 30))
+        ]
+        assert con.execute("SELECT DISTINCT name FROM abilities").fetchall() == [(read,)]
+    finally:
+        con.close()
+
+
+def files_read(con: Connection) -> dict[str, set[str]]:
+    """For each table, the other guilds' reports whose shared files it is read from."""
+    texts = dict(con.execute("SELECT view_name, sql FROM duckdb_views() WHERE NOT internal")
+                 .fetchall())
+    return {
+        table: {code for code in KILLS if f"/others/{code}/" in texts[table]}
+        for table in declared_tables()
+    }
+
+
+def test_no_shared_file_is_read_for_a_report_with_nothing_the_local_base_lacks(
+    tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_night_and_every_kill)
+    first, second, third = KILLS
+    change(here, f"DELETE FROM reference_kills WHERE report_code = '{first}'")
+    change(there, *without(first, 30), *without(third, 30))
+
+    con = both(here, there, tmp_path)
+    try:
+        read = files_read(con)
+    finally:
+        con.close()
+
+    assert read.pop("reference_kills") == {first, second}
+    assert read["fights"] == read["abilities"] == read["damage_taken"] == {second}
+    assert set().union(*read.values()) == {second}
+
+
+@pytest.mark.parametrize("table", ["fights", "reference_kills"])
+def test_a_shared_file_found_damaged_as_the_two_are_compared_names_no_file(
+    tmp_path: Path, table: str
+) -> None:
+    here = a_lab(tmp_path / "here", build_kills_alone)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    both(here, there, tmp_path).close()
+    [file] = (tmp_path / "mirror").glob(f"*/others/{KILLS[0]}/*/{table}.parquet")
+    garble(file)
+
+    with pytest.raises(StoreError, match="missing or damaged") as refused:
+        both(here, there, tmp_path)
+
+    assert KILLS[0] not in str(refused.value)
+    assert ".parquet" not in str(refused.value)
 
 
 def test_the_boards_keep_each_guild_s_oldest_kill_and_one_name_a_partition(tmp_path: Path) -> None:
@@ -199,6 +398,46 @@ def test_a_mechanic_s_tables_of_another_shape_here_are_left_out(tmp_path: Path) 
         for table in eggs.tables:
             assert con.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table
         assert con.execute("SELECT count(*) FROM fights").fetchone() == (5,)
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize(("another", "read"), [(None, [22, 30]), ("here", [22]), ("there", [30])])
+def test_a_mechanic_s_tables_of_another_version_are_left_out_of_a_report_read_from_both(
+    tmp_path: Path, another: str | None, read: list[int]
+) -> None:
+    eggs = next(mechanic for mechanic in mechanics.MECHANICS if "eggs" in mechanic.tables)
+    here = a_lab(tmp_path / "here", build_night_and_kills_elsewhere)
+    there = a_lab(tmp_path / "there", build_kills_alone)
+    for database, fight_id in ((here, 30), (there, 22)):
+        con = connect(database)
+        put(con, "eggs", {
+            "report_code": KILLS[0], "fight_id": fight_id, "series": 1, "end_ms": 20_000,
+            "outcome": "hatched",
+        })
+        con.close()
+    if another == "here":
+        change(
+            here, "DROP VIEW IF EXISTS egg_outcomes CASCADE",
+            "ALTER TABLE eggs ADD COLUMN another INTEGER",
+        )
+    bucket = Bucket(LocalStore(str(tmp_path / "bucket"), mkdir=True))
+    send(there, bucket)
+    manifest = bring_up_to_date(bucket, tmp_path / "mirror").manifest
+    if another == "there":
+        manifest = manifest.model_copy(update={"reports": tuple(
+            report.model_copy(update={"mechanics": {eggs.name: eggs.version + 1}})
+            for report in manifest.reports
+        )})
+
+    con = open_both(tmp_path / "mirror", manifest, here)
+    try:
+        assert con.execute("SELECT fight_id FROM eggs ORDER BY ALL").fetchall() == [
+            (fight_id,) for fight_id in read
+        ]
+        assert con.execute(
+            "SELECT fight_id FROM fights WHERE report_code = ? ORDER BY ALL", [KILLS[0]]
+        ).fetchall() == [(22,), (30,)]
     finally:
         con.close()
 

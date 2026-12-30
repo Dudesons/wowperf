@@ -11,7 +11,7 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.bucket import Bucket, BucketError, BucketUnreachable
-from wowperf.lab.database import Column, Connection, create_views
+from wowperf.lab.database import PULL_KEY, Column, Connection, create_views
 from wowperf.lab.share import (
     MANIFEST,
     Manifest,
@@ -337,6 +337,19 @@ def _damaged(root: Path) -> StoreError:
         f"A file of the mirror at {root} is missing or damaged: remove the folder "
         f"{root / version_folder(SCHEMA_VERSION)} and ask again with a connection"
     )
+
+
+def pulls_in_files(
+    con: Connection, root: Path, manifest: Manifest, table: str
+) -> frozenset[tuple[str, int]]:
+    """The pulls a table has a row for in the mirror's files of these reports, by report and fight
+    id. They are read here and now, before any view stands over them, so a file that cannot be
+    read is said as `open_mirror` says it."""
+    files = rows_in_files(PULL_KEY, table_files(root, manifest, table))
+    try:
+        return frozenset(con.execute(files).fetchall())
+    except (duckdb.Error, UnicodeDecodeError) as error:
+        raise _damaged(root) from error
 
 
 def _reads_whole(con: Connection) -> bool:

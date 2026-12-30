@@ -289,18 +289,19 @@ nothing (`docs/plans/2026-12-29-lab-test-server-pulls-design.md`).
 needs (`bases.py`): the night, or a pull of the raider, and enough kills near it, by the rule that draws the comparison;
 `lab strat` reads no kill and asks for none. Where it does not and a bucket is named, the mirror is brought up to date
 as for `lab query`, and the two are read as one (`open_both`): a connection in memory over the mirror's files and the
-local file attached to read alone, where each report comes whole from one side, ours before another guild's, then the
-one with the most pulls, then the local one. Where both hold one report of another guild for two different bosses, the
-kill on the side left out is not seen: `--source bucket` reads the shared base alone, with the kills it holds. The kill
-boards' tables belong to no report: a guild's oldest kill is kept over the two. A line on stderr says which base
-answered, and another says where not enough kills were found near our night: it names `--source bucket` first where the
-two were read as one, then `lab references`. A shared base that cannot be opened, or that is found damaged as the page's need is asked of it, leaves the
-page to the local one, with the reason, and stops it only where the local one holds nothing of it. A damaged file met
-only once the page is being drawn stops the command, said as `lab query` says it, and no error names a file of the
-mirror (`drawing_from_mirror`, `mirror.py`). `--source` keeps to one base, `local` being the offline command. The
-notes, the plans and the strategies are read from the folders under `--data-dir` wherever the rows come from. The same
-rows give the same file whichever base they come from, so a query a page reads has a last sort key: rows that tie come
-in another order from the mirror (`docs/plans/2026-12-30-lab-pages-from-bases-design.md`).
+local file attached to read alone. A report that is ours on either side comes whole from one, ours before another
+guild's, then the one with the most pulls, then the local one, so that two versions of a night are never mixed. One that
+is another guild's on both is read pull by pull: every pull of the local base, then those the shared one alone holds, and
+a kill either side drew is a reference. The shared files of those reports are read once as the two are opened, and none
+of a report with nothing to add is read again. The kill boards' tables belong to no report: a guild's oldest kill is
+kept over the two. A line on stderr says which base answered, and another says where not enough kills were found near our
+night, with `lab references`, which draws them. A shared base that cannot be opened, or that is found damaged as the
+page's need is asked of it, leaves the page to the local one, with the reason, and stops it only where the local one
+holds nothing of it. A damaged file met only once the page is being drawn stops the command, said as `lab query` says
+it, and no error names a file of the mirror (`drawing_from_mirror`, `mirror.py`). `--source` keeps to one base, `local`
+being the offline command. The notes, the plans and the strategies are read from the folders under `--data-dir` wherever
+the rows come from. The same rows give the same file whichever base they come from, so a query a page reads has a last
+sort key: rows that tie come in another order from the mirror (`docs/plans/2026-12-30-lab-pages-from-bases-design.md`).
 
 ## Asking the base a question
 

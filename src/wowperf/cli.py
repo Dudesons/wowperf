@@ -3587,32 +3587,22 @@ WITHOUT_KILLS = "not enough kills of other guilds were found near our night to s
 
 DRAWS_KILLS = "`wowperf lab references <encounter id>` is what draws them, and spends quota"
 
-SHARED_ALONE = (
-    "`--source bucket` reads the shared base alone, which may hold a kill this page was read "
-    "without"
-)
-
 
 class Opened(NamedTuple):
     """The base a page is read from: the connection, None for the local base, which the page opens
-    itself; the line that says which answered, None where there was no other to ask; how much of
-    the page it holds, None where the source was named and nobody looked; and whether it is the
-    two bases read as one."""
+    itself; the line that says which answered, None where there was no other to ask; and how much
+    of the page it holds, None where the source was named and nobody looked."""
 
     con: Connection | None
     answered: str | None = None
     covers: Coverage | None = None
-    both: bool = False
 
 
 def _echo_opened(opened: Opened) -> None:
     if opened.answered is not None:
         typer.echo(opened.answered, err=True)
     if opened.covers is Coverage.OURS_ALONE:
-        # Of a report both hold, one side alone is read: a kill may be in the bucket all the same,
-        # and that is asked before quota is spent.
-        remedy = f"{SHARED_ALONE}; {DRAWS_KILLS}" if opened.both else DRAWS_KILLS
-        typer.secho(f"{WITHOUT_KILLS}: {remedy}", err=True, fg="yellow")
+        typer.secho(f"{WITHOUT_KILLS}: {DRAWS_KILLS}", err=True, fg="yellow")
 
 
 def _bucket_is_named() -> bool:
@@ -3679,7 +3669,7 @@ def _opened_for_page(data_dir: Path, source: Source | None, asks: Asks) -> Itera
     else:
         with closing(con), drawing_from_mirror(con, root):
             answered = "the local base and the shared one" if beside else "the shared base"
-            yield Opened(con, f"{answered} answered", held, both=beside)
+            yield Opened(con, f"{answered} answered", held)
         return
     yield Opened(None, alone, covers)
 
