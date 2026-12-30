@@ -1,7 +1,8 @@
-# ABOUTME: The local base and the shared one, read as one base for a page of the lab.
-# ABOUTME: Each report comes whole from one of the two; neither is changed.
+# ABOUTME: What a page of the lab is read from: the local base, the shared one, or the two as one.
+# ABOUTME: Says how much of a page a base holds; which is opened is the command's to decide.
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
+from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -9,7 +10,11 @@ import duckdb
 
 from wowperf.lab import mechanics
 from wowperf.lab.database import Connection, holds
+from wowperf.lab.level import kills_near, read_choice, starting_point
 from wowperf.lab.mirror import rows_in_files, table_files, views_over
+from wowperf.lab.night import bosses_in
+from wowperf.lab.plan_rows import read_difficulties
+from wowperf.lab.player_rows import choose_player
 from wowperf.lab.share import Manifest
 from wowperf.lab.store import (
     BOARD_TABLES,
@@ -17,10 +22,88 @@ from wowperf.lab.store import (
     TABLES,
     attach_base,
     declared_tables,
+    open_question,
 )
 
 LOCAL = "held"
 """The name the local base is attached under, beside the mirror's files."""
+
+
+class Coverage(IntEnum):
+    """How much of what a page is read from a base holds: nothing it can be drawn from, our side
+    of it without enough kills to set beside, or all of it."""
+
+    NOTHING = 0
+    OURS_ALONE = 1
+    ENOUGH = 2
+
+
+Asks = Callable[[Connection], Coverage]
+"""What one page asks of a base."""
+
+
+def asks_night(report_code: str, boss: int | None, *, kills: bool = True) -> Asks:
+    """A page of one of our nights at a boss. Without `kills`, one that sets nothing beside it."""
+
+    def held(con: Connection) -> Coverage:
+        fits = [
+            each.encounter_id for each in bosses_in(con, report_code)
+            if boss in (None, each.encounter_id)
+        ]
+        if not fits:
+            return Coverage.NOTHING
+        # Several bosses and none named: the page refuses it, and lists them from here.
+        if not kills or len(fits) > 1:
+            return Coverage.ENOUGH
+        difficulty = read_difficulties(con, fits[0])[report_code]
+        near = kills_near(con, report_code, fits[0], difficulty)
+        return Coverage.ENOUGH if near else Coverage.OURS_ALONE
+
+    return held
+
+
+def asks_player(name: str, boss: int | None, report_code: str | None) -> Asks:
+    """The page of one of our raiders, on the night named or on their latest."""
+
+    def held(con: Connection) -> Coverage:
+        try:
+            choice = choose_player(con, name, boss, report_code)
+        except ValueError:
+            return Coverage.NOTHING
+        near = kills_near(con, choice.report_code, choice.encounter_id, choice.difficulty)
+        return Coverage.ENOUGH if near else Coverage.OURS_ALONE
+
+    return held
+
+
+def asks_boss(encounter_id: int, difficulty: int | None, item_level: float | None) -> Asks:
+    """The page of a boss across our nights, or of the kills alone where we never pulled it."""
+
+    def held(con: Connection) -> Coverage:
+        pulled = con.execute(
+            "SELECT count(*) FROM fights WHERE side = 'ours' AND encounter_id = ? "
+            "AND difficulty = coalesce(?, difficulty)",
+            [encounter_id, difficulty],
+        ).fetchone()
+        ours = Coverage.OURS_ALONE if pulled is not None and pulled[0] else Coverage.NOTHING
+        try:
+            point = starting_point(con, encounter_id, difficulty, item_level)
+        except ValueError:
+            return ours
+        return Coverage.ENOUGH if read_choice(con, point).drawn else ours
+
+    return held
+
+
+def look(database: Path, asks: Asks) -> Coverage:
+    """What the local base holds of a page; nothing where there is no base."""
+    if not database.is_file():
+        return Coverage.NOTHING
+    con = open_question(database)
+    try:
+        return asks(con)
+    finally:
+        con.close()
 
 
 class _Local(NamedTuple):

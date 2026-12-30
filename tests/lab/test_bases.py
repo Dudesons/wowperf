@@ -1,4 +1,4 @@
-# ABOUTME: Behaviour tests for the lab's local base and its shared one, read as one.
+# ABOUTME: Behaviour tests for the lab's two bases read as one, and for what a page asks of a base.
 # ABOUTME: Our night is on one side and the kills on the other, or a report is on both.
 
 import subprocess
@@ -13,11 +13,20 @@ from tests.lab.built_once import copy_of
 from tests.lab.fixture import CODE
 from tests.lab.holding import held
 from tests.lab.rows import put
-from tests.lab.shared_night import build_kills_alone, build_night_alone, build_shared_night
+from tests.lab.shared_night import KILLS, build_kills_alone, build_night_alone, build_shared_night
 from tests.lab.test_mirror import content, send
-from tests.lab.two_sides import TWINS
+from tests.lab.two_sides import TWINS, ULATEK
 from wowperf.lab import bases, mechanics
-from wowperf.lab.bases import from_local, open_both
+from wowperf.lab.bases import (
+    Asks,
+    Coverage,
+    asks_boss,
+    asks_night,
+    asks_player,
+    from_local,
+    look,
+    open_both,
+)
 from wowperf.lab.bucket import Bucket
 from wowperf.lab.database import Connection
 from wowperf.lab.mirror import bring_up_to_date
@@ -212,3 +221,56 @@ def test_a_local_base_held_by_a_load_is_waited_for(tmp_path: Path) -> None:
 
     assert con.execute("SELECT count(*) FROM fights").fetchone() == (5,)
     con.close()
+
+
+ASKED: dict[str, tuple[Asks, Coverage, Coverage, Coverage]] = {
+    "a night": (
+        asks_night(CODE, TWINS), Coverage.ENOUGH, Coverage.OURS_ALONE, Coverage.NOTHING
+    ),
+    "a night read beside nothing": (
+        asks_night(CODE, TWINS, kills=False), Coverage.ENOUGH, Coverage.ENOUGH, Coverage.NOTHING
+    ),
+    "a night of two bosses, none named": (
+        asks_night(CODE, None), Coverage.ENOUGH, Coverage.ENOUGH, Coverage.NOTHING
+    ),
+    "a boss the night does not hold": (
+        asks_night(CODE, 99), Coverage.NOTHING, Coverage.NOTHING, Coverage.NOTHING
+    ),
+    "a boss no kill was drawn of": (
+        asks_night(CODE, ULATEK), Coverage.OURS_ALONE, Coverage.OURS_ALONE, Coverage.NOTHING
+    ),
+    "a raider": (
+        asks_player("Emberkin", TWINS, None),
+        Coverage.ENOUGH, Coverage.OURS_ALONE, Coverage.NOTHING,
+    ),
+    "a raider on another night": (
+        asks_player("Emberkin", TWINS, "elsewhere"),
+        Coverage.NOTHING, Coverage.NOTHING, Coverage.NOTHING,
+    ),
+    "a boss": (
+        asks_boss(TWINS, None, None), Coverage.ENOUGH, Coverage.OURS_ALONE, Coverage.NOTHING
+    ),
+    "a boss never pulled, near a level": (
+        asks_boss(TWINS, 5, 700.0), Coverage.NOTHING, Coverage.NOTHING, Coverage.NOTHING
+    ),
+}
+
+
+@pytest.mark.parametrize("asked", ASKED)
+def test_a_base_says_how_much_of_a_page_it_holds(tmp_path: Path, asked: str) -> None:
+    asks, whole, night, kills = ASKED[asked]
+
+    assert look(a_lab(tmp_path / "whole", build_shared_night), asks) is whole
+    assert look(a_lab(tmp_path / "night", build_night_alone), asks) is night
+    assert look(a_lab(tmp_path / "kills", build_kills_alone), asks) is kills
+
+
+def test_no_base_holds_nothing_and_none_is_made(tmp_path: Path) -> None:
+    assert look(tmp_path / "lab.duckdb", asks_night(CODE, None)) is Coverage.NOTHING
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_report_held_as_another_guild_s_is_no_night_of_ours(tmp_path: Path) -> None:
+    whole = a_lab(tmp_path / "whole", build_shared_night)
+
+    assert look(whole, asks_night(KILLS[0], TWINS)) is Coverage.NOTHING
