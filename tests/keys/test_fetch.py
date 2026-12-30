@@ -79,7 +79,7 @@ def test_a_fetched_key_is_read_back_whole_without_the_network(tmp_path: Path) ->
 
     fetched = fetch(api.client(), files, ONE)
 
-    assert fetched == Fetched((ONE,), (), ())
+    assert fetched == Fetched((ONE,), (), (), renewed=(ONE,))
     assert read_key(Replay(files), CODE, FIRST).lacking == ()
     assert files.fight_ids(CODE) == (FIRST,)
 
@@ -318,7 +318,7 @@ def test_an_affix_table_that_is_no_use_is_asked_for_once_and_not_stored(
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((ONE, TWO), (), ())
+    assert fetched == Fetched((ONE, TWO), (), (), renewed=(ONE, TWO))
     assert api.count("Affixes") == 1
     assert not (files.root / "Affixes.json.gz").exists()
     assert read_key(Replay(files), CODE, FIRST).loaded.run.affix_names == ("9", "10")
@@ -340,7 +340,8 @@ def test_the_affixes_query_being_down_fails_no_key(tmp_path: Path, seen: bool) -
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((ONE, TWO), (), ())
+    # Whole on disk already, the two keys themselves ask for nothing.
+    assert fetched == Fetched((ONE, TWO), (), (), renewed=() if seen else (ONE, TWO))
     assert api.count("Affixes") == 1
 
 
@@ -568,7 +569,11 @@ def test_a_fight_list_that_cannot_be_asked_for_and_is_not_held_is_asked_for_once
 
     fetched = fetch(api.client(), files, ONE, TWO)
 
-    assert fetched == Fetched((), (), ((ONE, str(error)), (TWO, str(error))))
+    # Only an error of the network's says nothing of the keys themselves.
+    unreached = (ONE, TWO) if isinstance(error, httpx.HTTPError) else ()
+    assert fetched == Fetched(
+        (), (), ((ONE, str(error)), (TWO, str(error))), unreached=unreached
+    )
     assert names(api) == ["Fights"]
 
 
@@ -592,3 +597,27 @@ def test_a_ceiling_spent_at_the_fight_list_leaves_the_key_though_one_is_held(
     fetch(api.client(), files, ONE)
 
     assert fetch(Capped(api.client(), 0), files, ONE) == Fetched((), (ONE,), ())
+
+
+def test_a_key_here_to_be_compared_with_is_not_asked_for_its_healing(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+
+    fetched = fetch_keys(
+        api.client(), files, [ONE, TWO], sleep=no_wait, now=lambda: WHEN, unhealed={ONE}
+    )
+
+    assert fetched.here == (ONE, TWO)
+    assert [one for one in api.asked if one[0] == "Healing"] == [("Healing", SECOND)]
+    assert read_key(Replay(files), CODE, FIRST).lacking == ("Healing",)
+
+
+def test_its_healing_is_asked_for_once_the_key_is_kept_for_itself(tmp_path: Path) -> None:
+    api, files = KeysApi(), files_under(tmp_path)
+    fetch_keys(api.client(), files, [ONE], sleep=no_wait, now=lambda: WHEN, unhealed={ONE})
+    api.asked.clear()
+
+    fetched = fetch(api.client(), files, ONE)
+
+    assert api.asked == [("Healing", FIRST)]
+    assert fetched.renewed == (ONE,)
+    assert read_key(Replay(files), CODE, FIRST).lacking == ()

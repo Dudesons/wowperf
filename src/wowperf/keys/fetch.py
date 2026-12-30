@@ -2,7 +2,7 @@
 # ABOUTME: A report's lists are asked for again while it can grow; affixes never fail a key.
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -19,6 +19,7 @@ from wowperf.adapters.wcl.queries import (
     AFFIXES_QUERY,
     AURA_TABLE_QUERY,
     FIGHTS_QUERY,
+    HEALING_QUERY,
     RESURRECTS_QUERY,
 )
 from wowperf.adapters.wcl.repository import event_variables
@@ -57,11 +58,14 @@ def _utc_now() -> datetime:
 
 class Fetched(NamedTuple):
     """What a fetch did, key by key: those whole on disk, those left out under a ceiling, and
-    those that failed, with why."""
+    those that failed, with why. `renewed` are those of the first that got an answer in this
+    run, and `unreached` those of the last that Warcraft Logs did not answer for."""
 
     here: tuple[KeyId, ...]
     left: tuple[KeyId, ...]
     failed: tuple[tuple[KeyId, str], ...]
+    renewed: tuple[KeyId, ...] = ()
+    unreached: tuple[KeyId, ...] = ()
 
 
 def _asking(client: Client) -> Execute:
@@ -147,7 +151,7 @@ def is_here(files: RawFiles, report_code: str, fight: Mapping[str, Any]) -> bool
     return files.window(report_code, int(fight["id"])) == (window["startTime"], window["endTime"])
 
 
-def _after_the_reserve(
+def after_the_reserve(
     ask: Execute, wait: Callable[[], None], answered: Callable[[], None]
 ) -> Execute:
     """`ask`, waiting for the reserve before the first request made through it: a key that asks
@@ -176,10 +180,12 @@ def _fetch_key(
     say: Callable[[str], None],
     now: Callable[[], datetime],
     answered: Callable[[], None],
-) -> None:
-    """Fetch one key, or what it lacks. One on disk over another window than its report now gives
-    it, or whose files say none, is fetched whole, and what it held goes with the first answers
-    that take its place."""
+    healing: bool,
+) -> int:
+    """Fetch one key, or what it lacks, and say how many answers that took. One on disk over
+    another window than its report now gives it, or whose files say none, is fetched whole, and
+    what it held goes with the first answers that take its place. Without `healing`, what healed
+    a player before a death is not asked for."""
     fight_id = int(fight["id"])
 
     def named(line: str) -> None:
@@ -195,13 +201,16 @@ def _fetch_key(
             else "was fetched before its log ended"
         )
         named(f"Fight {fight_id} {found}; fetching it whole again.")
-    ask = _after_the_reserve(
+    ask = after_the_reserve(
         _asking(client), lambda: wait_for_reserve(client, reserve, sleep, named), answered
     )
     # The affixes are `refresh_affixes`' to ask for: a key is read without them.
+    without: dict[str, str | None] = {AFFIXES_QUERY: None}
+    if not healing:
+        without[HEALING_QUERY] = None
     source = Recording(
         files, ask, now, afresh=(report_code, fight_id) if moved else None,
-        unless={AFFIXES_QUERY: None},
+        unless=without,
     )
 
     def read() -> None:
@@ -210,7 +219,7 @@ def _fetch_key(
         source(RESURRECTS_QUERY, event_variables(report_code, dict(fight)))
         read_key(source, report_code, fight_id)
 
-    record_fight(client, source, fight_id, read, sleep, named)
+    return record_fight(client, source, fight_id, read, sleep, named)
 
 
 def _moved(
@@ -288,6 +297,7 @@ def fetch_keys(
     say: Callable[[str], None] = _silent,
     now: Callable[[], datetime] = _utc_now,
     answered: Callable[[], None] = lambda: None,
+    unhealed: Collection[KeyId] = (),
 ) -> Fetched:
     """Fetch these keys in their order, and any other key of their reports whose bounds moved.
 
@@ -296,10 +306,13 @@ def fetch_keys(
     budget spent twice over stops the run. Under a ceiling in points, a key that does not fit in
     what is left (`KEY_POINTS`) is left out, and those after it are still tried, since one here
     already may ask for nothing. `answered` is told of each answer got for a key, so that a
-    caller can say whether the run brought any key further."""
+    caller can say whether the run brought any key further. What healed a player before a death is
+    not asked for in the keys of `unhealed`, those here to be compared with."""
     here: list[KeyId] = []
     left: list[KeyId] = []
     failed: list[tuple[KeyId, str]] = []
+    renewed: list[KeyId] = []
+    unreached: list[KeyId] = []
     lists = _ReportLists(client, files, say, now)
     affixes_asked = False
     waiting = list(dict.fromkeys(keys))
@@ -319,9 +332,11 @@ def fetch_keys(
                 affixes_asked = refresh_affixes(
                     client, files, fight.get("keystoneAffixes") or (), now
                 )
-            _fetch_key(
-                client, files, key.report_code, fight, reserve, sleep, say, now, answered
-            )
+            if _fetch_key(
+                client, files, key.report_code, fight, reserve, sleep, say, now, answered,
+                healing=key not in unhealed,
+            ):
+                renewed.append(key)
         except CeilingReached:
             left.append(key)
             continue
@@ -329,9 +344,12 @@ def fetch_keys(
             raise
         except httpx.HTTPError as error:
             failed.append((key, str(error)))
+            unreached.append(key)
             continue
         except UNREADABLE as error:
             failed.append((key, why(error, files, key)))
             continue
         here.append(key)
-    return Fetched(tuple(here), tuple(left), tuple(failed))
+    return Fetched(
+        tuple(here), tuple(left), tuple(failed), tuple(renewed), tuple(unreached)
+    )
