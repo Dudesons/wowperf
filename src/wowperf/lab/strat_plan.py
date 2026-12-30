@@ -14,6 +14,7 @@ from wowperf.lab.measures import NightMeasures
 from wowperf.lab.night_measures import nights_up_to
 from wowperf.lab.nights import NightFacts, day_of
 from wowperf.lab.notes import NoteStatus
+from wowperf.lab.plan_rows import night_plans_of
 from wowperf.lab.raid_cooldowns import RaidCooldowns
 from wowperf.lab.strat import STRATS, Reminder, Strategy, strategy_on
 from wowperf.lab.strat_reminders import lines_of, zeros_of
@@ -47,6 +48,34 @@ def strategy_asking(
     ids = {each.ability_id for _, abilities in listed.entries for each in abilities}
     found = _held_to(lab / STRATS, night, encounter_id, difficulty)
     return found if found is not None and raid_reminders(found, ids) else None
+
+
+def _refuse_two_plans(
+    lab: Path, encounter_id: int, in_force: Plan | None, strategy: Strategy
+) -> None:
+    """A night has one plan of raid cooldowns: the one in force in `plans/`, or the reminders of
+    its strategy."""
+    if in_force is not None:
+        raise ValueError(
+            f"The night has two plans of raid cooldowns: "
+            f"{plan_path(lab / PLANS, in_force.night, encounter_id)}, and the reminders of "
+            f'{strategy.source}. Set status = "draft" in the first, or move the second away'
+        )
+
+
+def refuse_night_of_two_plans(
+    lab: Path, encounter_id: int, difficulty: int, nights: Sequence[NightFacts],
+    difficulties: Mapping[str, int], listed: RaidCooldowns,
+) -> None:
+    """Refuse the last of `nights` where its page could not tell which plan it was held to, before
+    any pull of it is read. `nights` and `difficulties` are what `night_plans_of` takes."""
+    strategy = strategy_asking(lab, nights[-1], encounter_id, difficulty, listed)
+    if strategy is None:
+        return
+    in_force = night_plans_of(
+        lab / PLANS, encounter_id, difficulty, nights, difficulties, listed.names
+    ).in_force
+    _refuse_two_plans(lab, encounter_id, in_force, strategy)
 
 
 def _zeros(
@@ -104,12 +133,7 @@ def with_strategy(
         return StrategyPlans(
             plans, (f"the strategy at {own.source} asks no player for a raid cooldown",)
         )
-    if plans.in_force is not None:
-        raise ValueError(
-            f"The night has two plans of raid cooldowns: "
-            f"{plan_path(lab / PLANS, plans.in_force.night, encounter_id)}, and the reminders of "
-            f'{own.source}. Set status = "draft" in the first, or move the second away'
-        )
+    _refuse_two_plans(lab, encounter_id, plans.in_force, own)
     zeros = _zeros(con, cooldowns, [
         each for strategy in strategies if strategy is not None for each in strategy.reminders
     ])

@@ -28,8 +28,9 @@ from tests.lab.test_page_bases import (
 from tests.lab.two_sides import TWINS, ULATEK, their_report
 from tests.test_cli import plain
 from wowperf.cli import app
+from wowperf.lab.missing_night import read_known
 from wowperf.lab.raw_store import RawStore
-from wowperf.lab.store import connect
+from wowperf.lab.store import connect, open_reading
 
 runner = CliRunner()
 
@@ -368,8 +369,56 @@ def test_a_report_the_raw_store_holds_as_another_guild_s_is_not_read_as_ours(
     result = draw(here, "night")
 
     assert result.exit_code == 1 and lab_api.calls == []
-    assert "another guild's in the raw store at" in plain(result.stderr)
+    said = plain(result.stderr)
+    assert "another guild's in the raw store at" in said
+    assert "`wowperf lab load --all` puts it back in the base as theirs" in said
+    assert f"`wowperf lab provision {CODE}` reads it as ours if it is" in said
     assert not (here / "raw" / "ours").exists()
+
+
+@pytest.mark.parametrize(("command", "side"), [
+    (("load", "--all"), "others"), (("provision", CODE), "ours"),
+])
+def test_each_way_out_of_that_refusal_puts_the_report_in_the_base(
+    lab_api: LabApi, tmp_path: Path, command: tuple[str, ...], side: str
+) -> None:
+    here = a_lab(tmp_path / "here", None)
+    their_report(RawStore(here / "raw"), CODE, (22,))
+
+    result = runner.invoke(app, ["lab", *command, "--data-dir", str(here)])
+
+    assert result.exit_code == 0, result.stderr
+    con = open_reading(here / "lab.duckdb")
+    held = con.execute(
+        "SELECT DISTINCT side FROM fights WHERE report_code = ?", [CODE]
+    ).fetchall()
+    con.close()
+    assert held == [(side,)]
+
+
+def test_a_report_the_raw_store_holds_on_both_sides_is_one_of_ours(
+    lab_api: LabApi, tmp_path: Path
+) -> None:
+    here = a_lab(tmp_path / "here", None)
+    their_report(RawStore(here / "raw"), CODE, (22,))
+    (here / "raw" / "ours" / CODE).mkdir(parents=True)
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 0, result.stderr
+
+
+def test_what_is_known_of_us_is_not_read_for_a_report_that_is_held(tmp_path: Path) -> None:
+    here = a_lab(tmp_path / "here", build_shared_night)
+    con = open_reading(here / "lab.duckdb")
+
+    held, lacking = read_known(con, CODE), read_known(con, "elsewhere")
+    con.close()
+
+    assert held.side == "ours"
+    assert (held.raiders, held.nights, held.difficulties) == (frozenset(), {}, {})
+    assert lacking.side is None
+    assert lacking.raiders and lacking.nights and lacking.difficulties
 
 
 def test_a_fetched_night_says_that_a_later_pull_is_not_looked_for(
@@ -485,3 +534,61 @@ def test_a_local_base_damaged_where_only_the_fetch_reads_stops_in_a_sentence(
     assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
     assert f"Reading {here / 'lab.duckdb'} failed" in result.stderr
     assert lab_api.calls == []
+
+
+def held_later(here: Path) -> None:
+    """Put the earlier night after the report asked for, whose start is then at zero."""
+    con = connect(here / "lab.duckdb")
+    con.execute("UPDATE fights SET report_start_ms = ? WHERE report_code = 'earlier'", [LATER])
+    con.close()
+
+
+@pytest.mark.parametrize("held_to", ["a plan of a later night", "a strategy written since"])
+def test_a_night_older_than_what_would_hold_it_is_fetched_and_drafted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, held_to: str
+) -> None:
+    here = after_an_earlier_night(tmp_path)
+    held_later(here)
+    wire(monkeypatch, LabApi())
+    if held_to == "a plan of a later night":
+        a_plan(here, "validated")
+    else:
+        a_strategy(here, reminders=A_COOLDOWN)
+
+    result = draw(here, "plan")
+
+    assert result.exit_code == 0, result.stderr
+    assert (here / "plans" / f"{CODE}-{TWINS}.toml").is_file()
+
+
+def test_a_night_held_to_two_plans_is_not_paid_for_to_be_refused_its_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    here = after_an_earlier_night(tmp_path)
+    api = wire(monkeypatch, LabApi(starts={CODE: LATER}))
+    a_plan(here, "validated")
+    a_strategy(here, reminders=A_COOLDOWN)
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 1
+    assert "The night has two plans of raid cooldowns" in plain(result.stderr)
+    assert api.operations() == FIRST_READING
+    assert not (here / "raw").exists() and loaded_pulls(here) == []
+
+
+@pytest.mark.parametrize("held_to", ["a plan", "a strategy", "a strategy without a cooldown"])
+def test_a_night_held_to_one_plan_is_fetched_and_its_page_drawn(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, held_to: str
+) -> None:
+    here = after_an_earlier_night(tmp_path)
+    wire(monkeypatch, LabApi(starts={CODE: LATER}))
+    if held_to != "a strategy":
+        a_plan(here, "validated")
+    if held_to != "a plan":
+        a_strategy(here, reminders=A_COOLDOWN if held_to == "a strategy" else NO_COOLDOWN)
+
+    result = draw(here, "night")
+
+    assert result.exit_code == 0, result.stderr
+    assert written(here)

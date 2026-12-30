@@ -38,6 +38,12 @@ class Known(NamedTuple):
         held = self.nights.get((encounter_id, difficulty), ())
         return up_to((*held, own), own.report_code)
 
+    def difficulties_with(
+        self, encounter_id: int, difficulty: int, own: NightFacts
+    ) -> Mapping[str, int]:
+        """The difficulty of each of our nights at the boss, `own`'s among them."""
+        return {**self.difficulties.get(encounter_id, {}), own.report_code: difficulty}
+
 
 NOTHING_KNOWN = Known(None, frozenset(), {}, {})
 
@@ -65,10 +71,14 @@ class Missing(NamedTuple):
 
 
 def read_known(con: Connection, report_code: str) -> Known:
+    """The side a report is held on, and, where it is held on none, what is known of us: a page of
+    a night that is held asks nothing more."""
     side = con.execute(
         "SELECT min(side) FILTER (side = 'ours'), min(side) FROM fights WHERE report_code = ?",
         [report_code],
     ).fetchone()
+    if side is not None and side[1] is not None:
+        return Known(side[0] or side[1], frozenset(), {}, {})
     names = con.execute(
         "SELECT DISTINCT p.name FROM players p JOIN fights f "
         "ON f.report_code = p.report_code AND f.fight_id = p.fight_id WHERE f.side = 'ours'"
@@ -77,7 +87,7 @@ def read_known(con: Connection, report_code: str) -> Known:
         "SELECT DISTINCT encounter_id, difficulty FROM fights WHERE side = 'ours'"
     ).fetchall()
     return Known(
-        None if side is None else side[0] or side[1],
+        None,
         frozenset(str(name) for (name,) in names),
         {(boss, difficulty): nights_at(con, boss, difficulty) for boss, difficulty in at},
         {boss: read_difficulties(con, boss) for boss in {boss for boss, _ in at}},

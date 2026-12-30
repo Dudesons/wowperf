@@ -257,6 +257,7 @@ from wowperf.lab.store import (
 )
 from wowperf.lab.strat import STRATS
 from wowperf.lab.strat_page import strategy_for, write_strat_page
+from wowperf.lab.strat_plan import refuse_night_of_two_plans
 from wowperf.urls import CharacterRef, parse_character_url, parse_report_url
 
 app = typer.Typer(help="Analyse World of Warcraft logs and report what to improve.")
@@ -3659,10 +3660,12 @@ def _fetch_night(data_dir: Path, wanted: Wanted, known: Known) -> None:
     `lab provision` does, once its fight list has said that a page can be drawn from it."""
     code, database = wanted.report_code, data_dir / LAB_DATABASE
     store = RawStore(data_dir / LAB_RAW_SUBDIR)
-    if store.directory("others", code).is_dir():
+    others, ours = (store.directory(side, code).is_dir() for side in ("others", "ours"))
+    if others and not ours:
         raise ValueError(
             f"Report {code} is held as another guild's in the raw store at {store.root}, so it is "
-            "not read as ours"
+            "not read as ours: `wowperf lab load --all` puts it back in the base as theirs, and "
+            f"`wowperf lab provision {code}` reads it as ours if it is"
         )
     typer.echo(f"{code} is in no base here: it is read from Warcraft Logs", err=True)
     # Both for their refusal alone, before anything is paid for (see `lab_provision`).
@@ -3799,7 +3802,15 @@ def lab_night(
 
     try:
         code, _ = parse_report_url(report)
-        wanted = Wanted(code, boss)
+        def one_plan(encounter: int, difficulty: int, night: NightFacts, known: Known) -> None:
+            refuse_night_of_two_plans(
+                data_dir, encounter, difficulty,
+                known.nights_with(encounter, difficulty, night),
+                known.difficulties_with(encounter, difficulty, night),
+                load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles()),
+            )
+
+        wanted = Wanted(code, boss, refuse=one_plan)
         with _base_for_page(data_dir, source, asks_night(code, boss), wanted) as con:
             written = write_night_page(data_dir / LAB_DATABASE, code, boss, out, base=con)
     except PAGE_ERRORS as error:
@@ -3846,7 +3857,7 @@ def lab_plan(
         def no_draft(encounter: int, difficulty: int, night: NightFacts, known: Known) -> None:
             path_of_draft(
                 data_dir, encounter, difficulty, known.nights_with(encounter, difficulty, night),
-                {**known.difficulties.get(encounter, {}), code: difficulty},
+                known.difficulties_with(encounter, difficulty, night),
                 load_raid_cooldowns(load_externals(), load_throughput_cooldowns(), load_roles()),
             )
 
