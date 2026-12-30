@@ -160,10 +160,10 @@ What each part of the lab reads and decides, and each of its commands in full, i
 
 Five commands read a report and take a report URL or a bare report code; `character` takes a
 character page URL instead, with `?zone=` or `--zone` naming the season. Each prints what
-the run spent from the hourly point budget, broken down by operation. `audit-data` reads only
-the local cache and the lab's base, and spends nothing.
-Of the lab's commands, those whose row says so spend quota and print it the same way. The others
-are offline, but for the raid's bucket.
+the run spent from the hourly point budget, broken down by operation.
+Of the lab's commands, those whose row says so spend quota and print it the same way. A page
+may fetch a night no base holds, unless given `--source`. The others are offline, but for the
+raid's bucket.
 
 `.github/workflows/gate.yml` runs the lint, the type check, the offline suite in parts and the build of
 the wheel on every push to `main` and every pull request (`.claude/rules/ci.md`). A pull request that
