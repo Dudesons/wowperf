@@ -51,7 +51,13 @@ heaviest moments of damage taken and whether a group cooldown answered each, rea
 up to its fourth roster death, the recap behind each death card, and what the other healers were
 doing when each player died. The class data they read — cooldowns, teammates' externals,
 self-resurrections, roles, and which aura ids are one cause (`aura_groups.toml`, read by the
-buff comparison alone) — is hand-maintained under `data/`.
+buff comparison alone) — is hand-maintained under `data/`. An external marked `on_self` in
+`externals.toml`, such as Lay on Hands, is its holder's own too: `load_saving_tools` hands it over
+beside the defensives, and a death alone reads it (`Defensives.at_death`), pressed on themself alone
+and spent when given to another. `talent` names what gives it: whoever hands in the talents taken, as
+the lab does, has one never pressed judged rather than never seen
+(`2026-12-30-own-externals-design.md`). `audit-data` lists beside the lab's base what a
+specialisation presses on the rhythm of a cooldown and no list holds; most of it belongs on none.
 
 ## The comparison
 

@@ -23,6 +23,9 @@ from wowperf.lab.provision import fetch_pull, provision_report
 from wowperf.lab.raw_store import RawStore, Side, file_name
 from wowperf.lab.store import SCHEMA_VERSION, connect, load_report
 
+LAY_ON_HANDS = 102583
+"""The talent that gives it, as `data/externals.toml` names it."""
+
 Change = Callable[[dict[str, Any]], None]
 
 
@@ -314,6 +317,66 @@ def test_at_each_death_every_own_defensive_and_every_teammate_s_external_is_stor
         (11, 5_000, "own", None, 235450, "Prismatic Barrier", "unseen", None),
         (11, 5_000, "own", None, 342245, "Alter Time", "unseen", None),
         (11, 5_000, "own", None, 414658, "Ice Cold", "unseen", None),
+    ]
+
+
+class PaladinsApi(LabApi):
+    """The fixture's report, its two players as Retribution paladins."""
+
+    def _answer(self, name: str, variables: dict[str, Any]) -> dict[str, Any]:
+        payload = super()._answer(name, variables)
+        if name == "Fights":
+            report = payload["reportData"]["report"]
+            for actor in report["masterData"]["actors"][:2]:
+                actor["subType"] = "Paladin"
+            for fight in report["fights"]:
+                if fight["encounterID"]:
+                    fight["friendlySpecs"] = ["Retribution", "Retribution"]
+        return payload
+
+
+def paladins_hands(tmp_path: Path, api: LabApi, *lost: str) -> list[tuple[object, ...]]:
+    """What the first paladin's death stores of either's Lay on Hands, the streams `lost` taken
+    out of the raw store before the load."""
+    store = provisioned(tmp_path / "raw", api=api)
+    for stream in lost:
+        (tmp_path / "raw" / "ours" / CODE / "22" / file_name(stream)).unlink()
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        assert load_report(con, store, "ours", CODE).loaded == (22,)
+        return con.execute(
+            "SELECT grp, owner_id, state, seconds FROM death_defensives "
+            "WHERE ability_id = 633 ORDER BY grp"
+        ).fetchall()
+    finally:
+        con.close()
+
+
+def test_an_external_never_pressed_is_stored_ready_for_who_took_its_talent(
+    tmp_path: Path,
+) -> None:
+    """At the same death, the one that died with the talent had it, and the other did not."""
+    api = PaladinsApi(talents={11: (LAY_ON_HANDS,), 12: ()})
+    assert paladins_hands(tmp_path, api) == [
+        ("external", 12, "unseen", None), ("own", None, "ready", None),
+    ]
+
+
+def test_a_teammate_s_external_is_stored_ready_where_they_took_its_talent(
+    tmp_path: Path,
+) -> None:
+    api = PaladinsApi(talents={11: (), 12: (LAY_ON_HANDS,)})
+    assert paladins_hands(tmp_path, api) == [
+        ("external", 12, "ready", None), ("own", None, "unseen", None),
+    ]
+
+
+def test_with_no_player_s_details_an_external_never_pressed_is_stored_unseen(
+    tmp_path: Path,
+) -> None:
+    api = PaladinsApi(talents={11: (LAY_ON_HANDS,), 12: (LAY_ON_HANDS,)})
+    assert paladins_hands(tmp_path, api, "PlayerDetails") == [
+        ("external", 12, "unseen", None), ("own", None, "unseen", None),
     ]
 
 
@@ -784,7 +847,7 @@ def test_the_length_a_load_judges_under_moves_with_the_schema_s_version() -> Non
     length edited alone would leave them judged under the old one, beside peaks and method
     lines read under the new. Whoever edits it raises `SCHEMA_VERSION`, which refuses the
     database until `lab load --all` rebuilds it, and writes both figures here."""
-    assert (load_raid_cooldowns_given_back(), SCHEMA_VERSION) == (120.0, 11)
+    assert (load_raid_cooldowns_given_back(), SCHEMA_VERSION) == (120.0, 12)
 
 
 HEALER_COUNTS = (

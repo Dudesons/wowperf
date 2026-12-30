@@ -4,7 +4,15 @@
 import pytest
 from pydantic import ValidationError
 
-from wowperf.domain.season import DefensiveAbility, ExternalAbility, Externals, Roles, SeasonData
+from wowperf.domain.season import (
+    DefensiveAbility,
+    Defensives,
+    ExternalAbility,
+    Externals,
+    Roles,
+    SeasonData,
+    with_own_externals,
+)
 
 
 def a_season() -> SeasonData:
@@ -61,3 +69,42 @@ def test_externals_resolve_per_spec_and_default_to_none_listed() -> None:
     assert externals.for_spec("Monk", "Mistweaver") == (cocoon,)
     assert externals.for_spec("Monk", "Windwalker") == ()
     assert Externals().for_spec("Monk", "Mistweaver") == ()
+
+
+SHIELD = DefensiveAbility(ability_id=498, name="Divine Protection", cooldown_seconds=60.0)
+HANDS = ExternalAbility(
+    ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, also_cast_as=(471195,),
+    on_self=True,
+)
+SACRIFICE = ExternalAbility(
+    ability_id=6940, name="Blessing of Sacrifice", cooldown_seconds=120.0
+)
+
+
+def test_a_player_has_at_a_death_their_defensives_then_the_externals_they_can_take() -> None:
+    held = with_own_externals(
+        Defensives(entries=(("Paladin/Holy", (SHIELD,)),)),
+        Externals(entries=(("Paladin/Holy", (SACRIFICE, HANDS)),)),
+    )
+    assert held.at_death("Paladin", "Holy") == (SHIELD, HANDS)
+
+
+def test_what_is_kept_for_others_is_none_of_a_specialisation_s_defensives() -> None:
+    held = with_own_externals(
+        Defensives(entries=(("Paladin/Holy", (SHIELD,)),)),
+        Externals(entries=(("Paladin/Holy", (HANDS,)),)),
+    )
+    assert held.for_spec("Paladin", "Holy") == (SHIELD,)
+
+
+def test_a_specialisation_with_externals_alone_still_has_them_at_a_death() -> None:
+    held = with_own_externals(
+        Defensives(), Externals(entries=(("Paladin/Holy", (SACRIFICE, HANDS)),))
+    )
+    assert held.at_death("Paladin", "Holy") == (HANDS,)
+    assert held.at_death("Mage", "Frost") == ()
+
+
+def test_a_defensive_is_cast_under_its_own_id_alone() -> None:
+    assert SHIELD.cast_ids == (498,)
+    assert HANDS.cast_ids == (633, 471195)

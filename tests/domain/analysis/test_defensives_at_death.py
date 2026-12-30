@@ -15,7 +15,13 @@ from wowperf.domain.events import CastEvent, Death
 from wowperf.domain.findings import Confidence, Finding
 from wowperf.domain.model import EnemyNpc, Player, Pull, Run
 from wowperf.domain.progression import LoadedProgression
-from wowperf.domain.season import DefensiveAbility, Defensives
+from wowperf.domain.season import (
+    DefensiveAbility,
+    Defensives,
+    ExternalAbility,
+    Externals,
+    with_own_externals,
+)
 
 ICE_BLOCK = DefensiveAbility(ability_id=45438, name="Ice Block", cooldown_seconds=240.0)
 BARRIER = DefensiveAbility(ability_id=235450, name="Prismatic Barrier", cooldown_seconds=25.0)
@@ -796,3 +802,48 @@ def test_on_a_raid_boss_the_pooled_finding_says_which_cooldowns_it_judges_all_th
         a_loaded_series(owned_and_died(1, IBF), owned_and_died(2, IBF)), BLOOD
     )
     assert "raid boss" not in plain.detail
+
+
+# --- the externals a player can cast on themself ------------------------------
+
+BOP = ExternalAbility(
+    ability_id=1022, name="Blessing of Protection", cooldown_seconds=100.0,
+    also_cast_as=(1023,), on_self=True,
+)
+SACRIFICE = ExternalAbility(ability_id=6940, name="Blessing of Sacrifice", cooldown_seconds=100.0)
+PALADIN = Player(actor_id=1, name="Emberkin", class_name="Paladin", spec="Holy", item_level=600)
+THEIRS = with_own_externals(
+    Defensives(), Externals(entries=(("Paladin/Holy", (SACRIFICE, BOP)),))
+)
+
+
+def blessed(ability_id: int, at_ms: int) -> CastEvent:
+    return CastEvent(
+        actor_id=1, ability_id=ability_id, ability_name="x", timestamp_ms=at_ms, target_id=2
+    )
+
+
+def unused(*casts: CastEvent) -> list[Finding]:
+    return analyse_defensives_at_death(
+        (PALADIN,), casts, THEIRS, (a_death(actor_id=1),), locate=locate_in_a_run,
+        visible_from_ms=LOG_FROM, shape="run",
+    )
+
+
+def test_a_death_with_an_external_of_their_own_ready_is_a_finding() -> None:
+    [finding] = unused(blessed(1023, 1_000), blessed(6940, 1_000))
+    assert finding.evidence[1].endswith("with Blessing of Protection off cooldown")
+
+
+def test_an_external_given_to_another_under_its_second_id_was_not_available() -> None:
+    assert unused(blessed(1022, 1_000), blessed(1023, 280_000)) == []
+
+
+def test_an_external_of_their_own_is_pooled_across_pulls_under_either_id() -> None:
+    def pull(fight_id: int, ability_id: int) -> LoadedEncounter:
+        one = a_pull(fight_id, deaths=((PALADIN, 400.0),), players=(PALADIN,))
+        cast = blessed(ability_id, one.encounter.start_ms + 1_000)
+        return one.model_copy(update={"casts": (cast,)})
+
+    [finding] = repeat_defensives_up(a_loaded_series(pull(1, 1022), pull(2, 1023)), THEIRS)
+    assert finding.title == "Emberkin: Blessing of Protection up at 2 of 2 deaths"

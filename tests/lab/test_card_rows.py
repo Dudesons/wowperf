@@ -20,6 +20,7 @@ from tests.lab.rows import (
     state,
     taken,
 )
+from wowperf.domain.season import ExternalAbility
 from wowperf.lab.card_rows import (
     RUN_UP_MS,
     CardRows,
@@ -348,6 +349,37 @@ def test_only_a_cast_of_the_player_s_own_listed_defensive_is_a_press(con: Connec
     )
 
     assert [press.ago_ms for press in read(con).presses] == [500]
+
+
+HANDS = ExternalAbility(
+    ability_id=633, name="Lay on Hands", cooldown_seconds=600.0, also_cast_as=(471195,),
+    on_self=True,
+)
+
+
+def test_a_player_s_own_external_is_a_press_under_any_of_its_ids_and_on_themself_alone(
+    con: Connection,
+) -> None:
+    """The third press saves the second player: it is no press of the one who dies."""
+    put(con, "abilities", ability(633, "Lay on Hands"), ability(471195, "Lay on Hands"))
+    put(
+        con, "death_defensives",
+        state(1, 11, DIES, "Lay on Hands", "pressed", ability_id=633), barrier(),
+    )
+    put(
+        con, "casts",
+        cast(1, DIES - 5_000, 11, ability_id=471195),
+        {**cast(2, DIES - 4_000, 11, ability_id=633), "target_id": None},
+        {**cast(3, DIES - 3_000, 11, ability_id=471195), "target_id": 12},
+        # A defensive is the player's own wherever the log says it was aimed.
+        {**cast(4, DIES - 2_000, 11, ability_id=BARRIER), "target_id": 12},
+    )
+
+    found = read_card_rows(con, OURS, [CODE], own_externals=(HANDS,)).presses
+
+    assert [(press.ago_ms, press.ability_id) for press in found] == [
+        (5_000, 633), (4_000, 633), (2_000, BARRIER),
+    ]
 
 
 def test_a_press_is_read_over_the_card_s_seconds_alone(con: Connection) -> None:

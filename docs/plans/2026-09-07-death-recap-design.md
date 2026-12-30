@@ -152,6 +152,9 @@ Paladin/Holy, Paladin/Protection and Paladin/Retribution no longer produce a "de
 pressed" finding for them, and a death card judges each as a teammate's tool rather than the
 player's own.
 
+*Amended 2026-12-30:* an external its holder can cast on themself is read at their own death too, among
+their defensives; see `2026-12-30-own-externals-design.md` §2.
+
 ### 3.4 Telling a self-resurrection from a release
 
 A player who comes back without a `resurrect` event either released and ran back, or brought
@@ -272,6 +275,9 @@ and is judged from the pull's first second; see `2026-12-28-dead-and-ready-on-a-
 
 *Amended 2026-12-28:* a teammate's external whose holder was dead reads so, in place of ready, on
 cooldown or not judged; see `2026-12-28-dead-and-ready-on-a-boss-design.md` §3.3.
+
+*Amended 2026-12-30:* an external never pressed whose talent the lab knows was taken is judged like one that
+was pressed, in place of never seen; see `2026-12-30-own-externals-design.md` §3.
 
 ### 4.4 The return
 

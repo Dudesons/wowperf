@@ -2,6 +2,7 @@
 # ABOUTME: The only place that knows these constants live on disk rather than in code.
 
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from wowperf.domain.season import (
     SelfResurrections,
     SlotNames,
     ThroughputCooldowns,
+    with_own_externals,
 )
 
 DATA_DIR = Path(__file__).resolve().parents[3].parent / "data"
@@ -42,7 +44,10 @@ def _read(path: Path) -> dict[str, object]:
         return tomllib.load(handle)
 
 
-ALSO_CAST_AS = "also_cast_as"
+EXTERNAL_ALONE: dict[str, Callable[[Any], object]] = {
+    "also_cast_as": lambda ids: tuple(int(one) for one in ids), "on_self": bool, "talent": int,
+}
+"""The fields an external alone can have, each with how it is read."""
 
 
 def _load_cooldowns[AbilityT: CooldownAbility](
@@ -53,8 +58,9 @@ def _load_cooldowns[AbilityT: CooldownAbility](
     The defensives, the externals and the throughput cooldowns hold the same
     four fields -- plus the optional `group` and `magic_only` markers -- under
     the same spec keys and differ only in the record they build, so all three
-    are read here. An external alone can name the other ids it is cast under:
-    those who read the other two match one id. A top-level key that is not a
+    are read here. An external alone can name the other ids it is cast under,
+    since those who read the other two match one id, whether its holder can
+    take it, and the talent that gives it. A top-level key that is not a
     table is the `verified` date, which the domain does not use.
     """
     def read(item: dict[str, Any]) -> AbilityT:
@@ -66,10 +72,12 @@ def _load_cooldowns[AbilityT: CooldownAbility](
             "group": bool(item.get("group", False)),
             "magic_only": bool(item.get("magic_only", False)),
         }
-        if ALSO_CAST_AS in item:
-            if ALSO_CAST_AS not in ability.model_fields:
-                raise ValueError(f"{path}: {item['name']}: {ALSO_CAST_AS} is an external's alone")
-            fields[ALSO_CAST_AS] = tuple(int(one) for one in item[ALSO_CAST_AS])
+        for field, read_as in EXTERNAL_ALONE.items():
+            if field not in item:
+                continue
+            if field not in ability.model_fields:
+                raise ValueError(f"{path}: {item['name']}: {field} is an external's alone")
+            fields[field] = read_as(item[field])
         return ability.model_validate(fields)
 
     entries: list[tuple[str, tuple[AbilityT, ...]]] = []
@@ -131,6 +139,14 @@ def load_defensives(path: Path = DEFAULT_DEFENSIVES_PATH) -> Defensives:
 def load_externals(path: Path = DEFAULT_EXTERNALS_PATH) -> Externals:
     """Read the hand-maintained list of cooldowns cast on other players."""
     return Externals(entries=_load_cooldowns(path, ExternalAbility))
+
+
+def load_saving_tools() -> tuple[Defensives, Externals]:
+    """The two lists a death is read with: the defensives, which hold beside them the externals
+    each specialisation can cast on itself, and the externals. One read, so that what a player
+    has of their own and what they have for others never disagree."""
+    externals = load_externals()
+    return with_own_externals(load_defensives(), externals), externals
 
 
 def load_consumables(path: Path = DEFAULT_CONSUMABLES_PATH) -> Consumables:

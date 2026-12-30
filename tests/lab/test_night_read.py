@@ -12,6 +12,7 @@ from tests.lab.boss_files import boss_files
 from tests.lab.rows import (
     CODE,
     ENCOUNTER,
+    PULL_MS,
     ability,
     actor,
     death,
@@ -428,6 +429,41 @@ def test_the_page_written_measures_with_the_project_s_own_lists(tmp_path: Path) 
     assert "Réduction, d'après ses coups reçus ces semaines-là : 25 %, talents compris" in flat(
         tip_text(html, "tip-own-1-1")
     )
+
+
+def test_the_page_written_reads_an_external_the_player_pressed_on_themself(
+    tmp_path: Path,
+) -> None:
+    """The log casts Lay on Hands under its other id: the card names it once, as pressed, and
+    its tooltip states the project's cooldown."""
+    con = connect(tmp_path / "lab.duckdb")
+    try:
+        put(con, "fights", fight(1))
+        put(
+            con, "players",
+            player(1, 11, "Emberkin", class_name="Paladin", spec="Retribution"),
+        )
+        put(con, "actors", actor(1, 701, "Ula'tek"))
+        put(con, "abilities", ability(633, "Lay on Hands"), ability(471195, "Lay on Hands"))
+        put(con, "death_kinds", death(1, 11, 1, 30_000))
+        put(
+            con, "death_defensives",
+            state(1, 11, 30_000, "Lay on Hands", "pressed", ability_id=633, seconds=5.0),
+        )
+        put(
+            con, "casts",
+            {"report_code": CODE, "fight_id": 1, "seq": 1, "event_type": "cast",
+             "source_id": 11, "target_id": 11, "ability_id": 471195, "ts": PULL_MS + 25_000},
+        )
+    finally:
+        con.close()
+
+    written = write_night_page(tmp_path / "lab.duckdb", CODE, ENCOUNTER, tmp_path / "out")
+    html = written.path.read_text(encoding="utf-8")
+    [card] = html.split('<article class="mort card" ')[1:]
+
+    assert "10 min" in flat(tip_text(html, "tip-own-1-1"))
+    assert "</i>Lay on Hands</td>" in card.partition("<tbody>")[2]
 
 
 def test_a_night_s_peaks_are_read_under_the_season_s_length(
