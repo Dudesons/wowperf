@@ -204,7 +204,8 @@ of the two, the shared one with `--source bucket`, or with no `--source` where t
 database: once an officer has a database of their own, it answers in the place of the shared one,
 and a line says so. Run `lab export` once the raid is over: it holds the database open for its whole
 length, and a load or a page waits for it a minute at most, then fails; `lab follow` says so and
-tries again.
+tries again. Several people may send, each with a token that writes, at the same time too: a report
+never loses what the bucket holds of it, and each says what it left alone and why.
 
 A night page says what killed and how fast, whether the raid is hit too often or does not survive
 the hit, who had a defensive up at each blow that strikes half the raid, and what the raid's
@@ -221,11 +222,12 @@ One invariant differs here, on purpose. The rest of the tool fetches a reference
 comparison and never keeps a collection of other players' logs. The lab does keep other guilds'
 kills, in a local store, by the repository owner's decision of 2026-12-19, and `lab purge` removes
 them from it. By their decision of 2026-12-28 `lab export` shares them with the raid's officers
-alone, in the private bucket, and `lab export --ours-only` takes them back from there. One API client
-still serves everything.
+alone, in the private bucket, and by that of 2026-12-30 the officers may send theirs too; `lab purge`
+takes them back from there. Each person has one API client, their own.
 
-`lab purge` takes them back from the bucket too, after it has removed them from the store and the
-database. Where the bucket does not answer or refuses, it says that they may still be there and
+`lab purge` takes them back from the bucket too, for everybody who reads it, after it has removed
+them from the store and the database; `--only here` leaves the bucket alone, and `--only bucket`
+this machine. The bucket remembers a purge, and a kill fetched before it is not sent again. Where the bucket does not answer or refuses, it says that they may still be there and
 exits 1, and the same command finishes it. Where no bucket is named, it says what this machine
 recorded sending there. What an export that was killed had written under `--data-dir` and not sent
 goes with any `lab purge --yes`, or with the next export. The copy of the shared base that
